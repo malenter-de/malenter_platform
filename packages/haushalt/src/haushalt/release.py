@@ -39,6 +39,7 @@ from haushalt.answers import (
     InvestmentCheckRow,
     PublishedRelease,
     ResultCheckRow,
+    SupplementCheckRow,
     SupplementOverallRow,
     TaxOverviewCorrectionRow,
     TaxOverviewRow,
@@ -119,6 +120,7 @@ from haushalt.supplement import (
     SupplementTable,
     apply_supplements,
 )
+from haushalt.supplements_api import compute_supplement_checks
 from haushalt.tax_overview import (
     AccountsSingleAccount,
     LoadedTaxOverviewAmount,
@@ -552,6 +554,7 @@ class ReleaseResult:
     flow_checks: tuple[FlowCheckRow, ...] = ()
     investment_checks: tuple[InvestmentCheckRow, ...] = ()
     result_checks: tuple[ResultCheckRow, ...] = ()
+    supplement_checks: tuple[SupplementCheckRow, ...] = ()
     topics_count: int = 0
     topics_validated: bool = True
     tax_overview_rows: int = 0
@@ -3557,6 +3560,46 @@ def _insert_investment_checks(
     )
 
 
+def _insert_supplement_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    checks: Sequence[SupplementCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_supplement_check (
+            release_id, ars, plan_year, supplement_count, status,
+            result_overall_status, financial_overall_status, commitment_status,
+            changed_units_count, derived_units_count, changed_tables_count,
+            dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        [
+            (
+                release_id,
+                c.ars,
+                c.plan_year,
+                c.supplement_count,
+                c.status,
+                c.result_overall_status,
+                c.financial_overall_status,
+                c.commitment_status,
+                c.changed_units_count,
+                c.derived_units_count,
+                c.changed_tables_count,
+                c.dropped_items_count,
+                c.tax_overview_changed_count,
+                c.tax_overview_unchanged_count,
+            )
+            for c in checks
+        ],
+    )
+
+
 def _insert_result_checks(
     cur: psycopg.Cursor[Any],
     *,
@@ -3582,6 +3625,46 @@ def _insert_result_checks(
                 c.source_plan_year,
                 c.column_role,
                 json.dumps(list(c.whole_budget_diffs), ensure_ascii=False),
+            )
+            for c in checks
+        ],
+    )
+
+
+def _insert_supplement_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    checks: Sequence[SupplementCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_supplement_check (
+            release_id, ars, plan_year, supplement_count, status,
+            result_overall_status, financial_overall_status, commitment_status,
+            changed_units_count, derived_units_count, changed_tables_count,
+            dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        [
+            (
+                release_id,
+                c.ars,
+                c.plan_year,
+                c.supplement_count,
+                c.status,
+                c.result_overall_status,
+                c.financial_overall_status,
+                c.commitment_status,
+                c.changed_units_count,
+                c.derived_units_count,
+                c.changed_tables_count,
+                c.dropped_items_count,
+                c.tax_overview_changed_count,
+                c.tax_overview_unchanged_count,
             )
             for c in checks
         ],
@@ -4066,6 +4149,12 @@ def release(
                 compute_result_checks(snapshot, context=series_ctx) if snapshot is not None else ()
             )
             _insert_result_checks(cur, release_id=release_id, checks=result_checks)
+            supplement_checks = (
+                compute_supplement_checks(snapshot, context=series_ctx)
+                if snapshot is not None
+                else ()
+            )
+            _insert_supplement_checks(cur, release_id=release_id, checks=supplement_checks)
             topics_validated = True
             if all_topics or instance.questions:
                 topics_validated = (
@@ -4181,6 +4270,7 @@ def release(
         flow_checks=flow_checks,
         investment_checks=investment_checks,
         result_checks=result_checks,
+        supplement_checks=supplement_checks,
         topics_count=len(all_topics),
         topics_validated=topics_validated,
         tax_overview_rows=len(tax_reconciled.rows),
@@ -4470,6 +4560,25 @@ def format_release_summary(result: ReleaseResult) -> str:
                     f"units {diff['units_eur']} EUR vs printed {diff['printed_eur']} EUR "
                     f"(diff {diff['diff_eur']} EUR)"
                 )
+
+    if result.supplement_checks:
+        supp_plans = [sc for sc in result.supplement_checks if sc.supplement_count > 0]
+        s_verified = sum(1 for sc in supp_plans if sc.status == "verified")
+        s_derived = sum(1 for sc in supp_plans if sc.status == "derived")
+        lines.append(
+            f"supplement checks: {len(result.supplement_checks)} plans "
+            f"({len(supp_plans)} supplemented: {s_verified} verified, {s_derived} derived)"
+        )
+        for sc in supp_plans:
+            lines.append(
+                f"  - supplement {sc.plan_year} ({sc.supplement_count} applied): "
+                f"status={sc.status}, result={sc.result_overall_status}, "
+                f"financial={sc.financial_overall_status}, commitment={sc.commitment_status}, "
+                f"{sc.changed_units_count} changed units ({sc.derived_units_count} derived), "
+                f"{sc.changed_tables_count} tables, {sc.dropped_items_count} dropped accounts "
+                f"({sc.tax_overview_changed_count} tax-overview changed, "
+                f"{sc.tax_overview_unchanged_count} within rounding)"
+            )
 
     if result.topics_count:
         status = "validated" if result.topics_validated else "not checked"

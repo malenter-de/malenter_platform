@@ -33,6 +33,7 @@ from haushalt.series import (
     compute_investment_checks,
     compute_result_checks,
 )
+from haushalt.supplements_api import compute_supplement_checks
 
 pytestmark = pytest.mark.unit
 
@@ -44,6 +45,7 @@ def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
         flow_checks=compute_flow_checks(rel),
         investment_checks=compute_investment_checks(rel),
         result_checks=compute_result_checks(rel),
+        supplement_checks=compute_supplement_checks(rel),
     )
 
 

@@ -236,11 +236,13 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         assert len(rel_res.flow_checks) == 1
         assert len(rel_res.investment_checks) == 1
         assert len(rel_res.result_checks) == 1
+        assert len(rel_res.supplement_checks) == 1
 
         summary = format_release_summary(rel_res)
         assert "whole-budget financial diffs: 1" in summary
         assert "borrowing" in summary
         assert "whole-budget result checks: 1 rows" in summary
+        assert "supplement checks: 1 plans" in summary
 
         with conn.cursor() as cur:
             cur.execute(
@@ -272,6 +274,19 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
                 (SYNTHETIC_ARS,),
             )
             res_rows = cur.fetchall()
+            cur.execute(
+                """
+                SELECT plan_year, supplement_count, status, result_overall_status,
+                       financial_overall_status, commitment_status,
+                       changed_units_count, derived_units_count, changed_tables_count,
+                       dropped_items_count, tax_overview_changed_count,
+                       tax_overview_unchanged_count
+                FROM published.haushalt_supplement_check
+                WHERE ars = %s
+                """,
+                (SYNTHETIC_ARS,),
+            )
+            supp_rows = cur.fetchall()
         conn.rollback()
 
         assert flow_rows == [(2026, "default", "ok", 0, 0)]
@@ -283,6 +298,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         }
         assert inv_rows == [(2026, "default", "exact", 40_000, 40_000, [loan_diff])]
         assert res_rows == [(2026, "default", 2026, "plan", [])]
+        assert supp_rows == [(2026, 0, "none", "none", "none", "none", 0, 0, 0, 0, 0, 0)]
 
         assert rel_res.out_dir is not None
         api_dir = rel_res.out_dir / "api"
@@ -294,6 +310,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         )
         rel_paths = {p.relative_to(api_dir).as_posix() for p in written}
         assert f"v1/budget/{SYNTHETIC_ARS}/series.json" in rel_paths
+        assert f"v1/budget/{SYNTHETIC_ARS}/supplements.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/comparisons/2026.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/flow/2026.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json" in rel_paths
@@ -301,6 +318,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         validator = load_contract_validator(OPENAPI_SPEC)
         for op_id, path_rel in (
             ("getSeries", f"v1/budget/{SYNTHETIC_ARS}/series.json"),
+            ("getSupplements", f"v1/budget/{SYNTHETIC_ARS}/supplements.json"),
             ("getComparisons", f"v1/budget/{SYNTHETIC_ARS}/comparisons/2026.json"),
             ("getFlow", f"v1/budget/{SYNTHETIC_ARS}/flow/2026.json"),
             ("getInvestments", f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json"),
@@ -311,6 +329,20 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
             (api_dir / f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json").read_text("utf-8")
         )
         assert investments["default"]["whole_budget_financial_diffs"] == [loan_diff]
+
+        # Removing supplement checks simulates a pre-0024 release -> freeze must abort.
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM published.haushalt_supplement_check WHERE ars = %s",
+                (SYNTHETIC_ARS,),
+            )
+        with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+            freeze_release(
+                conn,
+                tmp_path / "api_missing_supp",
+                release=rel_res.label or "latest",
+                spec_path=OPENAPI_SPEC,
+            )
 
         # Removing result checks simulates a pre-0022 release -> freeze must abort.
         with conn.transaction(), conn.cursor() as cur:

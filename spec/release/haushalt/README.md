@@ -224,9 +224,24 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   whole-budget financial figures, leaf investment units, the stored
   `InvestmentUnitsCheck`, and `whole_budget_financial_diffs`. `haushalt.freeze`
   refuses to freeze a release missing rows in `published.haushalt_flow_check`,
-  `published.haushalt_investment_check`, or `published.haushalt_result_check`,
-  and the portal refuses to build from a frozen folder missing any of these
-  answers or their check fields.
+  `published.haushalt_investment_check`, `published.haushalt_result_check`, or
+  `published.haushalt_supplement_check`, and the portal refuses to build from
+  a frozen folder missing any of these answers or their check fields.
+- **Supplementary budgets (`getSupplements`):** during `haushalt release`,
+  per-plan-year supplementary-budget verification checks (whole-budget
+  printed-overall vs derived status, changed unit and table counts, dropped
+  single accounts, and preliminary-report rounding-precision checks) are
+  computed and persisted in `published.haushalt_supplement_check` (migration
+  `0024`) and named in the release summary. In `api/`, `getSupplements`
+  (`/v1/budget/{ars}/supplements.json`) delivers the stored `checks`, complete
+  before-and-after comparisons per plan, unit and table (including every
+  changed line, every dropped account, preliminary-report rounding outcomes,
+  and printed pages), per-lens node and kind notices, and multi-year overview,
+  trend and income-kind supplement entries. `getOriginalPlan` and
+  `getOriginalLens` remain frozen for backward compatibility and are marked
+  deprecated in the contract. `haushalt.freeze` refuses a release missing
+  `published.haushalt_supplement_check`, and the portal refuses to build from
+  a frozen folder missing `supplements.json` or its check fields.
 
 ## Versioning and address stability
 

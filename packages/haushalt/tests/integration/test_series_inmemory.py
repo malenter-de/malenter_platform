@@ -231,11 +231,20 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
 
     # Removing published.haushalt_result_check rows also aborts freeze.
     db.published_investment_checks.extend(saved_inv)
+    saved_res = list(db.published_result_checks)
     db.published_result_checks.clear()
     pub_no_res = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
     with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
         freeze_release(pub_no_res, tmp_path / "api_no_res")
     assert not (tmp_path / "api_no_res").exists()
+
+    # Removing published.haushalt_supplement_check rows also aborts freeze.
+    db.published_result_checks.extend(saved_res)
+    db.published_supplement_checks.clear()
+    pub_no_supp = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
+    with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+        freeze_release(pub_no_supp, tmp_path / "api_no_supp")
+    assert not (tmp_path / "api_no_supp").exists()
 
 
 def test_release_and_summary_record_whole_budget_result_and_financial_diffs(

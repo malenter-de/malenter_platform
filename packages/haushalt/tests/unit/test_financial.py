@@ -958,6 +958,7 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.supplements_api import compute_supplement_checks
 
     rel_checked = replace(
         rel,
@@ -965,6 +966,7 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
         flow_checks=compute_flow_checks(rel),
         investment_checks=compute_investment_checks(rel),
         result_checks=compute_result_checks(rel),
+        supplement_checks=compute_supplement_checks(rel),
     )
     for op_id, address, payload in build_frozen_answers(rel_checked):
         validator.validate(op_id, address, payload)
@@ -1136,13 +1138,16 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
+    supplements_rel = f"v1/budget/{ars}/supplements.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     series_year_rels = {
         f"v1/budget/{ars}/{kind}/{y}.json"
         for kind in ("comparisons", "flow", "investments")
         for y in (2023, 2024, 2025, 2026)
     }
-    additive_rels = {tax_overview_rel, topics_rel, series_rel} | income_rels | series_year_rels
+    additive_rels = (
+        {tax_overview_rel, topics_rel, series_rel, supplements_rel} | income_rels | series_year_rels
+    )
     assert actual_paths == set(_BASELINE_FROZEN_SHA256) | additive_rels
 
     for path in written:
@@ -1258,6 +1263,7 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.supplements_api import compute_supplement_checks
 
     rel_checked = replace(
         rel,
@@ -1265,6 +1271,7 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
         flow_checks=compute_flow_checks(rel),
         investment_checks=compute_investment_checks(rel),
         result_checks=compute_result_checks(rel),
+        supplement_checks=compute_supplement_checks(rel),
     )
     with pytest.raises(ContractValidationError) as exc_freeze:
         freeze_release(rel_checked, out_dir, spec_path=haushalt_openapi_spec)

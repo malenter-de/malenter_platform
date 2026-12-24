@@ -1786,3 +1786,42 @@ def test_migration_0023_adds_refile_printed_unit_slug(
     assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
     assert "DROP COLUMN IF EXISTS printed_unit_slug" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
+
+
+def test_migration_0024_creates_supplement_check_table_and_privileges(
+    role_privilege_contract: Any,
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0024 adds published.haushalt_supplement_check."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    assert "published.haushalt_supplement_check" in specs_by_table
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, _ = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert relations["published.haushalt_supplement_check"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0023:0024", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "CREATE TABLE published.haushalt_supplement_check" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0024:0023", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "DROP TABLE IF EXISTS published.haushalt_supplement_check" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql

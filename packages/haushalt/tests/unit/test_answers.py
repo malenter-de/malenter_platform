@@ -738,6 +738,24 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                 )
                 for c in sample_release.result_checks
             ],
+            [
+                (
+                    f"{c.ars} ",
+                    c.plan_year,
+                    c.supplement_count,
+                    c.status,
+                    c.result_overall_status,
+                    c.financial_overall_status,
+                    c.commitment_status,
+                    c.changed_units_count,
+                    c.derived_units_count,
+                    c.changed_tables_count,
+                    c.dropped_items_count,
+                    c.tax_overview_changed_count,
+                    c.tax_overview_unchanged_count,
+                )
+                for c in sample_release.supplement_checks
+            ],
             (0,),
             [],
             [],
@@ -745,7 +763,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
     )
     loaded = load_release(conn_ok, release="latest")
     assert loaded == sample_release
-    assert len(executed_sql) == 15
+    assert len(executed_sql) == 16
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query
@@ -933,7 +951,7 @@ def test_build_frozen_answers_reuses_plan_context_once_per_plan_year(
     monkeypatch.setattr(answers_mod, "_build_plan_context", counting_build)
     answers = build_frozen_answers(sample_release)
 
-    assert len(answers) == 39
+    assert len(answers) == 40
     assert sorted(calls) == [2025, 2026]
 
 
@@ -1293,6 +1311,7 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.supplements_api import compute_supplement_checks
 
     large = replace(
         sample_release,
@@ -1306,12 +1325,13 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
         flow_checks=compute_flow_checks(large),
         investment_checks=compute_investment_checks(large),
         result_checks=compute_result_checks(large),
+        supplement_checks=compute_supplement_checks(large),
     )
     answers = build_frozen_answers(large)
     # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview + 1 getTopics + 1 getSeries
-    # + 1 getPlan + 2 getLens + 300 getUnit + 4 getIncome (2024..2027)
-    # + 3*3 comparisons/flow/investments (2024..2026) = 322
-    assert len(answers) == 22 + unit_count
+    # + 1 getSupplements + 1 getPlan + 2 getLens + 300 getUnit + 4 getIncome (2024..2027)
+    # + 3*3 comparisons/flow/investments (2024..2026) = 323
+    assert len(answers) == 23 + unit_count
     plan_payload = next(payload for op, _addr, payload in answers if op == "getPlan")
     plan_2026 = next(t for t in plan_payload["totals"] if t["fiscal_year"] == 2026)
     assert plan_2026 == {

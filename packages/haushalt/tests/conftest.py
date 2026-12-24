@@ -322,6 +322,11 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         _insert_investment_checks(cur, release_id=rel.release_id, checks=inv_checks)
         res_checks = sample.result_checks or compute_result_checks(sample)
         _insert_result_checks(cur, release_id=rel.release_id, checks=res_checks)
+        from haushalt.release import _insert_supplement_checks
+        from haushalt.supplements_api import compute_supplement_checks
+
+        supp_checks = sample.supplement_checks or compute_supplement_checks(sample)
+        _insert_supplement_checks(cur, release_id=rel.release_id, checks=supp_checks)
         _insert_published_topics(
             cur,
             release_id=rel.release_id,
@@ -835,6 +840,7 @@ def build_sample_release() -> PublishedRelease:
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.supplements_api import compute_supplement_checks
 
     base = PublishedRelease(
         release=release,
@@ -848,6 +854,7 @@ def build_sample_release() -> PublishedRelease:
         flow_checks=compute_flow_checks(base),
         investment_checks=compute_investment_checks(base),
         result_checks=compute_result_checks(base),
+        supplement_checks=compute_supplement_checks(base),
     )
 
 

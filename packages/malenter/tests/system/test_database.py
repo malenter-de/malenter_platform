@@ -1009,6 +1009,78 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_supplement_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_supplement_check (
+                        release_id, ars, plan_year, supplement_count, status,
+                        result_overall_status, financial_overall_status, commitment_status,
+                        changed_units_count, derived_units_count, changed_tables_count,
+                        dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+                    ) VALUES (
+                        %s, '999990000001', 2026, 1, %s,
+                        'verified', 'verified', 'unchanged',
+                        1, 0, 1, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_supplement_check", "result_overall_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_supplement_check (
+                        release_id, ars, plan_year, supplement_count, status,
+                        result_overall_status, financial_overall_status, commitment_status,
+                        changed_units_count, derived_units_count, changed_tables_count,
+                        dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+                    ) VALUES (
+                        %s, '999990000001', 2026, 1, 'verified',
+                        %s, 'verified', 'unchanged',
+                        1, 0, 1, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_supplement_check", "financial_overall_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_supplement_check (
+                        release_id, ars, plan_year, supplement_count, status,
+                        result_overall_status, financial_overall_status, commitment_status,
+                        changed_units_count, derived_units_count, changed_tables_count,
+                        dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+                    ) VALUES (
+                        %s, '999990000001', 2026, 1, 'verified',
+                        'verified', %s, 'unchanged',
+                        1, 0, 1, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_supplement_check", "commitment_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_supplement_check (
+                        release_id, ars, plan_year, supplement_count, status,
+                        result_overall_status, financial_overall_status, commitment_status,
+                        changed_units_count, derived_units_count, changed_tables_count,
+                        dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+                    ) VALUES (
+                        %s, '999990000001', 2026, 1, 'verified',
+                        'verified', 'verified', %s,
+                        1, 0, 1, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_correction", "kind"): lambda c, val: (
                 c.execute(
                     """

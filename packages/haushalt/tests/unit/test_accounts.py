@@ -284,6 +284,7 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.supplements_api import compute_supplement_checks
 
     merged = replace(
         sample_release,
@@ -298,6 +299,7 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
         flow_checks=compute_flow_checks(merged),
         investment_checks=compute_investment_checks(merged),
         result_checks=compute_result_checks(merged),
+        supplement_checks=compute_supplement_checks(merged),
     )
 
 
@@ -456,9 +458,9 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
     assert f"v1/budget/{ars}/accounts/2025.json" in rel_paths
     # jahresabschluss must never be frozen as a plan unit.
     assert not any("jahresabschluss" in rel for rel in rel_paths)
-    # Total files = 20 plan/municipality + 1 topics + 1 series + 2 accounts + 5 income
+    # Total files = 20 plan/municipality + 1 topics + 1 series + 1 supplements + 2 accounts + 5 income
     # + 4 comparisons + 4 flow + 4 investments.
-    assert len(written) == 41
+    assert len(written) == 42
 
 
 def _without_corrections(value: Any) -> Any:
@@ -506,13 +508,16 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
+    supplements_rel = f"v1/budget/{ars}/supplements.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     series_year_rels = {
         f"v1/budget/{ars}/{kind}/{y}.json"
         for kind in ("comparisons", "flow", "investments")
         for y in (2023, 2024, 2025, 2026)
     }
-    additive_rels = {tax_overview_rel, topics_rel, series_rel} | income_rels | series_year_rels
+    additive_rels = (
+        {tax_overview_rel, topics_rel, series_rel, supplements_rel} | income_rels | series_year_rels
+    )
     assert rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | additive_rels
 
     budget_rel = f"v1/budget/{ars}.json"
@@ -727,6 +732,25 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                         list(c.whole_budget_diffs),
                     )
                     for c in combined.result_checks
+                ]
+            elif "FROM published.haushalt_supplement_check" in q:
+                self._rows = [
+                    (
+                        f"{c.ars} ",
+                        c.plan_year,
+                        c.supplement_count,
+                        c.status,
+                        c.result_overall_status,
+                        c.financial_overall_status,
+                        c.commitment_status,
+                        c.changed_units_count,
+                        c.derived_units_count,
+                        c.changed_tables_count,
+                        c.dropped_items_count,
+                        c.tax_overview_changed_count,
+                        c.tax_overview_unchanged_count,
+                    )
+                    for c in combined.supplement_checks
                 ]
             elif "FROM published.haushalt_topic_release" in q:
                 self._one = (len(combined.topics),) if combined.topics_released else None

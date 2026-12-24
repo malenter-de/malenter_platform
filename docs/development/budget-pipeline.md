@@ -601,7 +601,8 @@ uv run --locked python -m haushalt.freeze \
   `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
   stored rows in `published.haushalt_income_check`,
   `published.haushalt_topic_release`, `published.haushalt_flow_check`,
-  `published.haushalt_investment_check`, or `published.haushalt_result_check`:
+  `published.haushalt_investment_check`, `published.haushalt_result_check`, or
+  `published.haushalt_supplement_check`:
   run `haushalt release` again before `haushalt freeze`.
   Curated everyday topics are frozen under `getTopics`
   (`/v1/budget/{ars}/topics.json`) from the validated definitions in
@@ -623,11 +624,16 @@ uv run --locked python -m haushalt.freeze \
   `published.haushalt_investment_check` (migration `0021`), and
   `published.haushalt_result_check` (migration `0022`) and returned inside the
   frozen answers.
+  Supplementary-budget before-and-after comparisons per plan, unit, table,
+  node and multi-year series are frozen under `getSupplements`
+  (`/v1/budget/{ars}/supplements.json`), backed by the release-time
+  verification checks stored in `published.haushalt_supplement_check`
+  (migration `0024`) and reported in the release summary.
   Any row lacking a valid `block` aborts `haushalt.freeze` before writing
   `--out`, and aborts the portal build. An older data release frozen before
   these fields, `income/{fiscal_year}.json`, `topics.json`, `series.json`,
-  `comparisons/{fiscal_year}.json`, `flow/{fiscal_year}.json`, or
-  `investments/{fiscal_year}.json` were added aborts
+  `comparisons/{fiscal_year}.json`, `flow/{fiscal_year}.json`,
+  `investments/{fiscal_year}.json`, or `supplements.json` were added aborts
   the portal build: run `haushalt release` and `haushalt freeze` again before
   building the portal.
 - **Person decides:** choose the release label to publish and hand the release

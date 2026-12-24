@@ -1869,6 +1869,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.supplements_api import compute_supplement_checks
 
     base = PublishedRelease(
         release=ReleaseRow(
@@ -1893,6 +1894,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         flow_checks=compute_flow_checks(base),
         investment_checks=compute_investment_checks(base),
         result_checks=compute_result_checks(base),
+        supplement_checks=compute_supplement_checks(base),
     )
 
 

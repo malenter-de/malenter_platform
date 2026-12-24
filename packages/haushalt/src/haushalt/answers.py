@@ -404,6 +404,25 @@ class ResultCheckRow:
 
 
 @dataclass(frozen=True)
+class SupplementCheckRow:
+    """One row of ``published.haushalt_supplement_check``."""
+
+    ars: str
+    plan_year: int
+    supplement_count: int
+    status: str
+    result_overall_status: str
+    financial_overall_status: str
+    commitment_status: str
+    changed_units_count: int
+    derived_units_count: int
+    changed_tables_count: int
+    dropped_items_count: int
+    tax_overview_changed_count: int
+    tax_overview_unchanged_count: int
+
+
+@dataclass(frozen=True)
 class PublishedTopicRow:
     """One row of ``published.haushalt_topic``."""
 
@@ -452,6 +471,7 @@ class PublishedRelease:
     flow_checks: tuple[FlowCheckRow, ...] = ()
     investment_checks: tuple[InvestmentCheckRow, ...] = ()
     result_checks: tuple[ResultCheckRow, ...] = ()
+    supplement_checks: tuple[SupplementCheckRow, ...] = ()
     topics: tuple[PublishedTopicRow, ...] = ()
     question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
     topics_released: bool = True
@@ -635,6 +655,7 @@ def _load_release_scoped(
     include_flow_checks: bool = False,
     include_investment_checks: bool = False,
     include_result_checks: bool = False,
+    include_supplement_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1217,6 +1238,41 @@ def _load_release_scoped(
                 )
             result_checks = tuple(parsed_res)
 
+        supplement_checks: tuple[SupplementCheckRow, ...] = ()
+        if include_supplement_checks:
+            supp_rows = cur.execute(
+                """
+                SELECT ars, plan_year, supplement_count, status,
+                       result_overall_status, financial_overall_status,
+                       commitment_status, changed_units_count,
+                       derived_units_count, changed_tables_count,
+                       dropped_items_count, tax_overview_changed_count,
+                       tax_overview_unchanged_count
+                FROM published.haushalt_supplement_check
+                WHERE release_id = %s
+                ORDER BY plan_year DESC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            supplement_checks = tuple(
+                SupplementCheckRow(
+                    ars=str(r[0]).strip(),
+                    plan_year=int(r[1]),
+                    supplement_count=int(r[2]),
+                    status=str(r[3]),
+                    result_overall_status=str(r[4]),
+                    financial_overall_status=str(r[5]),
+                    commitment_status=str(r[6]),
+                    changed_units_count=int(r[7]),
+                    derived_units_count=int(r[8]),
+                    changed_tables_count=int(r[9]),
+                    dropped_items_count=int(r[10]),
+                    tax_overview_changed_count=int(r[11]),
+                    tax_overview_unchanged_count=int(r[12]),
+                )
+                for r in supp_rows
+            )
+
         topics: tuple[PublishedTopicRow, ...] = ()
         question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
         topics_released = True
@@ -1298,6 +1354,7 @@ def _load_release_scoped(
         flow_checks=flow_checks,
         investment_checks=investment_checks,
         result_checks=result_checks,
+        supplement_checks=supplement_checks,
         topics=topics,
         question_slots=question_slots,
         topics_released=topics_released,
@@ -1341,6 +1398,7 @@ def load_release(
         include_flow_checks=True,
         include_investment_checks=True,
         include_result_checks=True,
+        include_supplement_checks=True,
         include_topics=True,
         plan_year=None,
     )
@@ -1409,6 +1467,7 @@ def _resolve_release(
     include_flow_checks: bool = False,
     include_investment_checks: bool = False,
     include_result_checks: bool = False,
+    include_supplement_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1424,6 +1483,7 @@ def _resolve_release(
         include_flow_checks=include_flow_checks,
         include_investment_checks=include_investment_checks,
         include_result_checks=include_result_checks,
+        include_supplement_checks=include_supplement_checks,
         include_topics=include_topics,
         plan_year=plan_year,
     )
@@ -4492,6 +4552,34 @@ def get_investments(
         data,
         ars,
         fiscal_year,
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
+    )
+
+
+def get_supplements(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Answer ``getSupplements`` (``GET /v1/budget/{ars}/supplements``)."""
+    from haushalt.supplements_api import build_supplements_answer
+
+    data = _resolve_release(
+        source,
+        release,
+        include_units=True,
+        include_amounts=True,
+        include_tax_overview=True,
+        include_supplement_checks=True,
+    )
+    _require_area(data, ars)
+    return build_supplements_answer(
+        data,
+        ars,
         product_areas=product_areas,
         require_stored_checks=require_stored_checks,
     )
