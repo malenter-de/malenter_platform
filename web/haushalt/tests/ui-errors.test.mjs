@@ -741,6 +741,94 @@ test("Req 4 (Money flow when selected): only bands fade, never lettering; toolti
 		})()`);
 		assert.equal(afterEsc.tipHidden, true, "Escape must close the tooltip");
 		assert.equal(afterEsc.hasActive, false, "Escape must clear the flow selection");
+
+		// H1: for every desktop a[data-flow-link], approach in steps from the upper left,
+		// move 30 px along inside the band, click, and verify the page navigates to that link's href.
+		const linkCount = await browser.eval(`document.querySelectorAll(".flow-svg-desktop a[data-flow-link]").length`);
+		assert.ok(linkCount >= 4, `/2026/: expected >= 4 desktop a[data-flow-link] bands, got ${linkCount}`);
+
+		for (let i = 0; i < linkCount; i += 1) {
+			await browser.goto(`${srv.origin}/2026/`);
+			const probe = await browser.eval(`(() => {
+				const wrap = document.querySelector("[data-flow-wrap]");
+				wrap.scrollIntoView({ block: "center" });
+				const link = wrap.querySelectorAll(".flow-svg-desktop a[data-flow-link]")[${i}];
+				const href = link.getAttribute("href");
+				const r = link.getBoundingClientRect();
+				let best = null;
+				for (let y = Math.ceil(r.top + 3); y <= Math.floor(r.bottom - 3); y += 3) {
+					let runStart = null;
+					for (let x = Math.ceil(r.left + 2); x <= Math.floor(r.right - 2); x += 3) {
+						const el = document.elementFromPoint(x, y);
+						const inside = Boolean(el && el.closest("a[data-flow-link]") === link);
+						if (inside) {
+							if (runStart === null) runStart = x;
+							const runLen = x - runStart;
+							if (!best || runLen > best.len) {
+								best = { entryX: runStart + 2, clickX: Math.min(x - 2, runStart + 32), y, len: runLen };
+							}
+						} else {
+							runStart = null;
+						}
+					}
+				}
+				let clickY = best ? best.y : 0;
+				if (best) {
+					for (const dy of [8, 6, 4, 2, 0]) {
+						const el = document.elementFromPoint(best.clickX, best.y + dy);
+						if (el && el.closest("a[data-flow-link]") === link) {
+							clickY = best.y + dy;
+							break;
+						}
+					}
+				}
+				return { href, best: best ? { ...best, clickY } : null };
+			})()`);
+			assert.ok(
+				probe.best && probe.best.len >= 30,
+				`a[data-flow-link]#${i} (${probe.href}): expected >= 30 px hit span`,
+			);
+			const { entryX, clickX, y, clickY } = probe.best;
+			const startX = Math.max(2, entryX - 40);
+			const startY = Math.max(2, y - 40);
+			for (let s = 0; s <= 5; s += 1) {
+				const mx = Math.round(startX + ((entryX - startX) * s) / 5);
+				const my = Math.round(startY + ((y - startY) * s) / 5);
+				await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: mx, y: my });
+			}
+			// Move 30 px along inside the band in steps, then click.
+			for (let s = 1; s <= 4; s += 1) {
+				const mx = Math.round(entryX + ((clickX - entryX) * s) / 4);
+				const my = Math.round(y + ((clickY - y) * s) / 4);
+				await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: mx, y: my });
+			}
+			await browser.send("Input.dispatchMouseEvent", {
+				type: "mousePressed",
+				x: clickX,
+				y: clickY,
+				button: "left",
+				clickCount: 1,
+			});
+			await browser.send("Input.dispatchMouseEvent", {
+				type: "mouseReleased",
+				x: clickX,
+				y: clickY,
+				button: "left",
+				clickCount: 1,
+			});
+			// Wait up to 1.5 s for navigation to the link's href.
+			let landed = "";
+			for (let attempt = 0; attempt < 15; attempt += 1) {
+				await new Promise((r) => setTimeout(r, 100));
+				landed = await browser.eval("window.location.pathname + window.location.hash");
+				if (landed !== "/2026/") break;
+			}
+			assert.equal(
+				landed,
+				probe.href,
+				`H1: clicking a[data-flow-link]#${i} after upper-left approach + 30 px move must navigate to ${probe.href}, stayed at ${landed}`,
+			);
+		}
 	} finally {
 		await browser.close();
 		await srv.close();
