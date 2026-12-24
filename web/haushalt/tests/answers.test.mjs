@@ -23,7 +23,12 @@ import { prepareExplainProps } from "../src/lib/explain-props.ts";
 import { heldBackBreakdownFromSummary } from "../src/lib/held-back.ts";
 import { prepareDistrictStateLeviesView } from "../src/lib/income.ts";
 import { prepareInvestmentUnits } from "../src/lib/investments.ts";
-import { buildTermNotes, formatHeldBackCount } from "../src/lib/view-helpers.ts";
+import {
+	buildTermNotes,
+	formatHeldBackCount,
+	formatHeldBackDetail,
+	formatSourceHeldBackNote,
+} from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichAccountsPayload, enrichApiDir, enrichKind, enrichNode } from "./helpers/row-meta.mjs";
@@ -1612,4 +1617,48 @@ test("Review 2 L3 (built): accounts card remainder uses neutral label when non-i
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
+});
+
+test("Review 1 L2: formatHeldBackDetail and formatSourceHeldBackNote keep detailed wording when only financial tables are held back", () => {
+	const doc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: "a".repeat(64),
+		pages: 100,
+		fetched_at: "2026-01-15T10:00:00Z",
+		tables: 17,
+		held_back: 1,
+	};
+	const financialOnlySummary = {
+		result_count: 0,
+		financial_count: 1,
+		total_count: 1,
+		tables: [
+			{
+				unit: { slug: "produktbudget-11203", level: "Produktbudget", key: "11203", name: "Wahlen und Statistik" },
+				statement: "financial",
+				part: 1,
+				reason: "check incomplete",
+			},
+		],
+	};
+
+	assert.equal(
+		formatHeldBackDetail(2026, 1, "de", doc, financialOnlySummary),
+		"Haushaltsplan 2026: 1 Tabelle: 1 Teilfinanzplan zurückgehalten",
+	);
+	assert.equal(
+		formatHeldBackDetail(2026, 1, "en", doc, financialOnlySummary),
+		"Budget plan 2026: 1 table: 1 partial financial plan held back",
+	);
+	assert.equal(
+		formatSourceHeldBackNote(doc, 1, "de", financialOnlySummary),
+		"Hinweis: Aus diesem Dokument ist 1 Tabelle: 1 Teilfinanzplan zurückgehalten.",
+	);
+	assert.equal(
+		formatSourceHeldBackNote(doc, 1, "en", financialOnlySummary),
+		"Note: 1 table: 1 partial financial plan from this document is held back.",
+	);
 });
