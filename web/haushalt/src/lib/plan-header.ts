@@ -54,6 +54,7 @@ import {
 	selectTargetYearView,
 	type YearContext,
 } from "./budget.ts";
+import { formatEuroExact } from "./format.ts";
 import { findIncomeKindByRow, hasReportedIncomeKinds, resolveIncomeKindLabel, selectIncomeView } from "./income.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { findTopicYear } from "./topics.ts";
@@ -1183,7 +1184,36 @@ export function buildTopicContext(budget: Budget, ctx: YearContext, topic: Topic
 		return buildMenuItem(entry.fiscal_year, targetBasis, fallbackHref, false, true, null, locale);
 	});
 
+	const yearData = findTopicYear(topic, ctx.fiscalYear);
+	const showingActual = ctx.isPartsActual;
 	const accountsOnlySubpage = isAccountsOnlyActual(ctx.entry);
+
+	if (ctx.hasBothViews) {
+		const otherAmount = showingActual ? (yearData?.planned_eur ?? null) : (yearData?.actual_eur ?? null);
+		if (otherAmount !== null) {
+			const t = copy[locale];
+			const template = showingActual ? t.ui.basisNoteTopicHasPlan : t.ui.basisNoteTopicHasActual;
+			const [beforeRaw, afterRaw = ""] = template.split("{link}");
+			const otherView: YearViewMode = showingActual ? "plan" : "default";
+			const otherStatusWord = showingActual ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
+			const slots = { year: ctx.fiscalYear, amount: formatEuroExact(otherAmount, locale) };
+			return {
+				planHeader: assemblePlanHeader(ctx.fiscalYear, "default", currentBasis, items, planningItems, locale),
+				basisControl: {
+					kind: "note",
+					reason: "fallback",
+					textBefore: fill(beforeRaw, slots),
+					link: {
+						href: yearRoute(locale, ctx.fiscalYear, otherView),
+						label: t.nodeKinds.root,
+						suffix: fill(t.ui.basisNoteFallbackSuffix, { status: otherStatusWord }),
+					},
+					textAfter: fill(afterRaw, slots),
+				},
+			};
+		}
+	}
+
 	if (accountsOnlySubpage) {
 		return {
 			planHeader: assemblePlanHeader(ctx.fiscalYear, "default", currentBasis, items, planningItems, locale),
@@ -1193,7 +1223,7 @@ export function buildTopicContext(budget: Budget, ctx: YearContext, topic: Topic
 
 	const otherTarget: ResolvedPlaceTarget | null = ctx.hasBothViews
 		? {
-				href: yearRoute(locale, ctx.fiscalYear, "plan"),
+				href: yearRoute(locale, ctx.fiscalYear, showingActual ? "plan" : "default"),
 				isFallback: true,
 				fallbackTargetLabel: null,
 			}
