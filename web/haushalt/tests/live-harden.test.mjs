@@ -21,9 +21,12 @@ import YAML from "yaml";
 import astroConfig from "../astro.config.mjs";
 import {
 	collectInlineScriptHashes,
+	evaluateHtaccessHeaders,
 	parseHtmlHeadInfo,
+	parseLatestRewritesFromHtaccess,
 	renderRobotsTxt,
 	renderSitemapXml,
+	resolveLatestRewrite,
 } from "../scripts/live-build.mjs";
 import { externalLinks } from "../src/i18n/routes.ts";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
@@ -80,32 +83,6 @@ async function expectedScriptHashes(distDir) {
 function extractCspFromHtaccess(htaccess) {
 	const m = htaccess.match(/^\s*Header\s+always\s+set\s+Content-Security-Policy\s+"([^"]+)"/m);
 	return m ? m[1] : null;
-}
-
-/** Extract every `<If "...">...</If>` block setting a given header name and value. */
-function extractIfExprsForHeader(htaccess, headerName, valuePattern) {
-	const exprs = [];
-	for (const m of htaccess.matchAll(/<If\s+"([^"]+)">([\s\S]*?)<\/If>/gi)) {
-		const [, expr, body] = m;
-		const re = new RegExp(`Header\\s+(?:always\\s+)?set\\s+${headerName}\\s+"([^"]+)"`, "i");
-		const hm = body.match(re);
-		if (hm && valuePattern.test(hm[1])) {
-			exprs.push(expr);
-		}
-	}
-	return exprs;
-}
-
-/** Evaluate a simple Apache `<If>` expression using `%{REQUEST_URI} =~ m#...#` and `!~ m#...#` joined by `&&`. */
-function evalApacheUriExpr(expr, requestUri) {
-	const parts = expr.split(/\s*&&\s*/);
-	return parts.every((part) => {
-		const m = part.trim().match(/^%\{REQUEST_URI\}\s*(=~|!~)\s*m#(.+)#$/);
-		assert.ok(m, `Unsupported Apache <If> clause in test evaluator: ${part}`);
-		const [, op, pattern] = m;
-		const matched = new RegExp(pattern).test(requestUri);
-		return op === "=~" ? matched : !matched;
-	});
 }
 
 /** Start a static HTTP server for `distDir` that attaches `extraHeaders` to every response. */
@@ -259,40 +236,113 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		assert.ok(csp.includes("form-action 'self'"));
 		assert.ok(csp.includes("frame-ancestors 'none'"));
 
-		// Cache rules: /_astro/* and release folders immutable; html/xml/txt and root json no-cache.
-		const immutableExprs = extractIfExprsForHeader(htaccess, "Cache-Control", /max-age=31536000.*immutable/);
-		assert.ok(immutableExprs.length >= 2, "expected immutable Cache-Control rules for /_astro/ and release folders");
-		const isImmutable = (uri) => immutableExprs.some((expr) => evalApacheUriExpr(expr, uri));
-		assert.equal(isImmutable("/_astro/Layout.abc123.css"), true);
-		assert.equal(isImmutable(`/daten/${releaseLabel}/manifest.json`), true);
-		assert.equal(isImmutable(`/daten/${releaseLabel}/api/v1/budget.json`), true);
-		assert.equal(isImmutable(`/daten/bevoelkerung/${releaseLabel}/manifest.json`), true);
-		assert.equal(isImmutable(`/daten/finanzstatistik/${releaseLabel}/api/v1/finance-stats.json`), true);
-		assert.equal(isImmutable("/daten/"), false, "/daten/ HTML page must not be immutable");
-		assert.equal(isImmutable("/daten/index.html"), false, "/daten/index.html must not be immutable");
-		assert.equal(isImmutable("/glossar.json"), false, "root JSON file must not be immutable");
+		// Cache & CORS rules evaluated in exact Apache file order (both REQUEST_URI and THE_REQUEST).
+		const popMeta = JSON.parse(await readFile(path.join(popFixtureApiDir, "v1", "population.json"), "utf8"));
+		const fsMeta = JSON.parse(await readFile(path.join(fsFixtureApiDir, "v1", "finance-stats.json"), "utf8"));
+		const popLabel = popMeta.release.label;
+		const fsLabel = fsMeta.release.label;
+		const evalHdrs = (requestTarget, requestUri = requestTarget, status = 200) =>
+			evaluateHtaccessHeaders(htaccess, { method: "GET", requestTarget, requestUri, status });
 
-		assert.match(
-			htaccess,
-			/<FilesMatch\s+"\\\.\(html\|xml\|txt\)\$">[\s\S]*?Header\s+set\s+Cache-Control\s+"no-cache"/,
+		// /_astro/* and dated release folders are immutable; /daten/.../aktuell/ overrides to max-age=300;
+		// HTML/XML/TXT and root JSON/YAML are no-cache.
+		assert.equal(evalHdrs("/_astro/Layout.abc123.css")["cache-control"], "public, max-age=31536000, immutable");
+		assert.equal(
+			evalHdrs(`/daten/${releaseLabel}/manifest.json`)["cache-control"],
+			"public, max-age=31536000, immutable",
 		);
-		const noCacheExprs = extractIfExprsForHeader(htaccess, "Cache-Control", /^no-cache$/);
-		assert.ok(noCacheExprs.length >= 1, "expected no-cache rule for root JSON files");
-		const isRootNoCache = (uri) => noCacheExprs.some((expr) => evalApacheUriExpr(expr, uri));
-		assert.equal(isRootNoCache("/glossar.json"), true);
-		assert.equal(isRootNoCache("/themen.json"), true);
-		assert.equal(isRootNoCache(`/daten/${releaseLabel}/manifest.json`), false);
+		assert.equal(
+			evalHdrs(`/daten/${releaseLabel}/api/v1/budget.json`)["cache-control"],
+			"public, max-age=31536000, immutable",
+		);
+		assert.equal(
+			evalHdrs(`/daten/bevoelkerung/${popLabel}/manifest.json`)["cache-control"],
+			"public, max-age=31536000, immutable",
+		);
+		assert.equal(
+			evalHdrs(`/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`)["cache-control"],
+			"public, max-age=31536000, immutable",
+		);
+		assert.equal(evalHdrs("/daten/")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/daten/index.html")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/glossar.json")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/themen.json")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/openapi.yaml")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/sitemap.xml")["cache-control"], "no-cache");
+
+		// /daten/.../aktuell/ internal rewrites for all 3 datasets: short cache time (max-age=300) + CORS *.
+		for (const [latestTarget, rewrittenUri] of [
+			["/daten/aktuell/manifest.json", `/daten/${releaseLabel}/manifest.json`],
+			["/daten/aktuell/LICENSE.txt", `/daten/${releaseLabel}/LICENSE.txt`],
+			["/daten/bevoelkerung/aktuell/api/v1/population.json", `/daten/bevoelkerung/${popLabel}/api/v1/population.json`],
+			[
+				"/daten/finanzstatistik/aktuell/api/v1/finance-stats.json",
+				`/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`,
+			],
+		]) {
+			const h = evalHdrs(latestTarget, rewrittenUri, 200);
+			assert.equal(h["cache-control"], "public, max-age=300", `${latestTarget} must evaluate to short cache`);
+			assert.equal(h["access-control-allow-origin"], "*", `${latestTarget} must carry CORS *`);
+		}
+
+		// Missing target under /daten/.../aktuell/ falls through to /404.html: no CORS, no immutable, no max-age=300.
+		for (const missingTarget of [
+			"/daten/aktuell/missing.json",
+			"/daten/bevoelkerung/aktuell/missing.json",
+			"/daten/finanzstatistik/aktuell/missing.json",
+		]) {
+			const h404 = evalHdrs(missingTarget, "/404.html", 404);
+			assert.equal(h404["access-control-allow-origin"], undefined, `${missingTarget} 404 must not leak CORS`);
+			assert.equal(h404["cache-control"], undefined, `${missingTarget} 404 must not set onsuccess Cache-Control`);
+			// Even evaluated on 200 (testing the REQUEST_URI =~ ^/daten/ guard itself), /404.html stays no-cache & no CORS.
+			const hGuard = evalHdrs(missingTarget, "/404.html", 200);
+			assert.equal(hGuard["cache-control"], "no-cache", `${missingTarget} -> /404.html must stay no-cache`);
+			assert.equal(hGuard["access-control-allow-origin"], undefined, `${missingTarget} -> /404.html must have no CORS`);
+		}
+
+		// F2 mutation guard: all 3 broken-rule mutations must fail to produce max-age=300 (evaluating to immutable instead).
+		const immBlockRe =
+			/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/\(\?:[^"]+#">\r?\nHeader set Cache-Control "public, max-age=31536000, immutable"\r?\n<\/If>/;
+		const shortBlockRe =
+			/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/# && %\{THE_REQUEST\} =~ m#[^"]+#">\r?\nHeader set Cache-Control "public, max-age=300"\r?\n<\/If>/;
+		const immMatch = htaccess.match(immBlockRe);
+		const shortMatch = htaccess.match(shortBlockRe);
+		assert.ok(immMatch && shortMatch, "expected both dated-release and /aktuell/ Cache-Control <If> blocks");
+		const brokenVariants = [
+			[
+				"short moved before immutable",
+				htaccess
+					.replace(shortMatch[0], "__SHORT__")
+					.replace(immMatch[0], `${shortMatch[0]}\n${immMatch[0]}`)
+					.replace(/\r?\n?__SHORT__/, ""),
+			],
+			[
+				"THE_REQUEST replaced with REQUEST_URI",
+				htaccess.replace(shortMatch[0], shortMatch[0].replace("%{THE_REQUEST}", "%{REQUEST_URI}")),
+			],
+			["impossible condition", htaccess.replace(shortMatch[0], shortMatch[0].replace("aktuell/", "never-matches/"))],
+		];
+		for (const [desc, brokenHtaccess] of brokenVariants) {
+			const h = evaluateHtaccessHeaders(brokenHtaccess, {
+				method: "GET",
+				requestTarget: "/daten/aktuell/manifest.json",
+				requestUri: `/daten/${releaseLabel}/manifest.json`,
+				status: 200,
+			});
+			assert.equal(
+				h["cache-control"],
+				"public, max-age=31536000, immutable",
+				`mutation (${desc}) must evaluate to immutable instead of max-age=300`,
+			);
+		}
 
 		// CORS: * for /daten/ non-HTML files and root machine files, never for HTML.
-		const corsExprs = extractIfExprsForHeader(htaccess, "Access-Control-Allow-Origin", /^\*$/);
-		assert.ok(corsExprs.length >= 2, "expected CORS rules for /daten/ files and root machine files");
-		const hasCors = (uri) => corsExprs.some((expr) => evalApacheUriExpr(expr, uri));
 		for (const uri of [
 			`/daten/${releaseLabel}/manifest.json`,
 			`/daten/${releaseLabel}/amounts.csv`,
 			`/daten/${releaseLabel}/api/v1/budget.json`,
-			`/daten/bevoelkerung/${releaseLabel}/api/v1/population.json`,
-			`/daten/finanzstatistik/${releaseLabel}/api/v1/finance-stats.json`,
+			`/daten/bevoelkerung/${popLabel}/api/v1/population.json`,
+			`/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`,
 			"/openapi.yaml",
 			"/bevoelkerung.openapi.yaml",
 			"/finanzstatistik.openapi.yaml",
@@ -316,10 +366,18 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			"/en/budget-supplements.txt",
 			"/en/budget-terms.txt",
 		]) {
-			assert.equal(hasCors(uri), true, `expected Access-Control-Allow-Origin: * for ${uri}`);
+			assert.equal(
+				evalHdrs(uri)["access-control-allow-origin"],
+				"*",
+				`expected Access-Control-Allow-Origin: * for ${uri}`,
+			);
 		}
 		for (const htmlUri of ["/", "/index.html", "/daten/", "/daten/index.html", `/${newestYear}/`, "/404.html"]) {
-			assert.equal(hasCors(htmlUri), false, `HTML address must not get CORS: ${htmlUri}`);
+			assert.equal(
+				evalHdrs(htmlUri)["access-control-allow-origin"],
+				undefined,
+				`HTML address must not get CORS: ${htmlUri}`,
+			);
 		}
 
 		// Compression: landing page types plus text/csv.
@@ -641,7 +699,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		assert.match(stepAstro, /--reverse\b/);
 		assert.doesNotMatch(stepAstro, /--delete\b/);
 
-		// Step 3: pages transferred unconditionally (no --ignore-time, no --delete), includes daten/index.html, excludes daten/*/ and _astro/.
+		// Step 3: pages transferred unconditionally (no --ignore-time, no --delete), includes daten/index.html, excludes daten/*/, _astro/ and .htaccess.
 		assert.match(stepPages, /^mirror\b.*'dist\/'\s+\.\/$/);
 		assert.match(stepPages, /--reverse\b/);
 		assert.match(
@@ -654,10 +712,19 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		const pageExcludeStrings = extractExcludes(stepPages);
 		const pageDatenExcludeStr = pageExcludeStrings.find((rx) => rx.includes("daten"));
 		const pageAstroExcludeStr = pageExcludeStrings.find((rx) => rx.includes("_astro"));
+		const pageHtaccessExcludeStr = pageExcludeStrings.find((rx) => rx.includes("htaccess"));
 		assert.ok(pageDatenExcludeStr, "step 3 must carry a daten/ subfolder exclude pattern");
 		assert.ok(pageAstroExcludeStr, "step 3 must exclude _astro/ (already uploaded in step 2)");
+		assert.ok(pageHtaccessExcludeStr, "step 3 must exclude .htaccess so it uploads after pages");
 		assert.equal(new RegExp(pageAstroExcludeStr).test("_astro/"), true);
 		assert.equal(new RegExp(pageAstroExcludeStr).test("_astro/Layout.abc.css"), true);
+		assert.equal(new RegExp(pageHtaccessExcludeStr).test(".htaccess"), true);
+
+		const htaccessPutIdx = commands.findIndex((line) => line.startsWith("put ") && line.endsWith("-o './.htaccess'"));
+		assert.ok(
+			htaccessPutIdx > pagesIdx && htaccessPutIdx < deleteIdx,
+			".htaccess must upload via put strictly after pages and before deletions",
+		);
 
 		// Step 4: deletions last, preserving earlier release folders under daten/.
 		assert.match(stepDelete, /^mirror\b.*'dist\/'\s+\.\/$/);
@@ -712,7 +779,9 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		const fsLabel = fsMeta.release.label;
 		const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
 		const cspHeader = extractCspFromHtaccess(htaccess);
+		const latestRewrites = parseLatestRewritesFromHtaccess(htaccess);
 		assert.ok(cspHeader, "generated .htaccess must contain CSP header");
+		assert.equal(latestRewrites.length, 3, "generated .htaccess must carry all 3 /aktuell/ internal rewrite rules");
 
 		const faults = {
 			staleDatenLabel: false,
@@ -727,6 +796,9 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			transientFailOncePath: null,
 			staleCspHashes: false,
 			prependWoff2Preload: false,
+			redirectLatestBudget: false,
+			immutableLatestPop: false,
+			staleLatestFsBody: false,
 		};
 		const transientHit = new Set();
 		const requestLog = [];
@@ -820,45 +892,62 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 					return;
 				}
 
-				// Serve frozen release datasets under /daten/<label>/...
-				if (pathname === `/daten/${releaseLabel}/manifest.json`) {
+				// Apply generated .htaccess internal rewrites for /daten/.../aktuell/...
+				if (faults.redirectLatestBudget && pathname === "/daten/aktuell/manifest.json") {
+					res.writeHead(302, { location: `/daten/${releaseLabel}/manifest.json` });
+					res.end();
+					return;
+				}
+				const rewrittenPathname = resolveLatestRewrite(pathname, latestRewrites);
+				const effectivePathname = rewrittenPathname ?? pathname;
+				const isLatestAlias = rewrittenPathname !== null;
+				const evaluated200 = evaluateHtaccessHeaders(htaccess, {
+					method: req.method ?? "GET",
+					requestTarget: pathname,
+					requestUri: effectivePathname,
+					status: 200,
+				});
+				const htaccessDataHeaders = {};
+				if (evaluated200["cache-control"]) htaccessDataHeaders["cache-control"] = evaluated200["cache-control"];
+				if (evaluated200["access-control-allow-origin"]) {
+					htaccessDataHeaders["access-control-allow-origin"] = evaluated200["access-control-allow-origin"];
+				}
+
+				// Serve frozen release datasets under /daten/<label>/... (and internally rewritten /daten/.../aktuell/...)
+				if (effectivePathname === `/daten/${releaseLabel}/manifest.json`) {
 					sendResponse(
 						200,
 						Buffer.from(JSON.stringify({ release: { label: releaseLabel } })),
 						"application/json; charset=utf-8",
-						{
-							"cache-control": "public, max-age=31536000, immutable",
-							"access-control-allow-origin": "*",
-						},
+						htaccessDataHeaders,
 					);
 					return;
 				}
-				if (pathname === `/daten/${releaseLabel}/api/v1/budget.json`) {
+				if (effectivePathname === `/daten/${releaseLabel}/api/v1/budget.json`) {
 					const data = await readFile(path.join(fixtureApiDir, "v1", "budget.json"));
-					sendResponse(200, data, "application/json; charset=utf-8", {
-						"cache-control": "public, max-age=31536000, immutable",
-						"access-control-allow-origin": "*",
-					});
+					sendResponse(200, data, "application/json; charset=utf-8", htaccessDataHeaders);
 					return;
 				}
-				if (pathname === `/daten/bevoelkerung/${popLabel}/api/v1/population.json`) {
+				if (effectivePathname === `/daten/bevoelkerung/${popLabel}/api/v1/population.json`) {
 					const data = await readFile(path.join(popFixtureApiDir, "v1", "population.json"));
 					sendResponse(200, data, "application/json; charset=utf-8", {
-						"cache-control": "public, max-age=31536000, immutable",
-						"access-control-allow-origin": "*",
+						...htaccessDataHeaders,
+						...(isLatestAlias && faults.immutableLatestPop
+							? { "cache-control": "public, max-age=31536000, immutable" }
+							: {}),
 					});
 					return;
 				}
-				if (pathname === `/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`) {
-					const data = await readFile(path.join(fsFixtureApiDir, "v1", "finance-stats.json"));
-					sendResponse(200, data, "application/json; charset=utf-8", {
-						"cache-control": "public, max-age=31536000, immutable",
-						"access-control-allow-origin": "*",
-					});
+				if (effectivePathname === `/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`) {
+					const data =
+						isLatestAlias && faults.staleLatestFsBody
+							? Buffer.from('{"stale":true}')
+							: await readFile(path.join(fsFixtureApiDir, "v1", "finance-stats.json"));
+					sendResponse(200, data, "application/json; charset=utf-8", htaccessDataHeaders);
 					return;
 				}
 
-				let rel = pathname.replace(/^\/+/, "");
+				let rel = effectivePathname.replace(/^\/+/, "");
 				if (rel === "" || rel.endsWith("/")) rel += "index.html";
 				const filePath = path.resolve(distDir, rel);
 				if (!filePath.startsWith(path.resolve(distDir))) {
@@ -884,17 +973,9 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 					".csv": "text/csv; charset=utf-8",
 				};
 				const extraHeaders = {};
-				if (pathname.startsWith("/_astro/")) {
-					extraHeaders["cache-control"] = "public, max-age=31536000, immutable";
-				} else if (ext === ".html" || ext === ".xml" || ext === ".txt" || /^\/[^/]+\.(?:json|ya?ml)$/.test(pathname)) {
-					extraHeaders["cache-control"] = "no-cache";
-				}
-				if (
-					/^\/(?:(?:[a-z0-9-]+\.)?openapi\.yaml|glossar\.json|themen\.json|llms\.txt|haushalt-[a-z0-9-]+\.txt|en\/budget-[a-z0-9-]+\.txt)$/.test(
-						pathname,
-					)
-				) {
-					extraHeaders["access-control-allow-origin"] = "*";
+				if (evaluated200["cache-control"]) extraHeaders["cache-control"] = evaluated200["cache-control"];
+				if (evaluated200["access-control-allow-origin"]) {
+					extraHeaders["access-control-allow-origin"] = evaluated200["access-control-allow-origin"];
 				}
 
 				let text = null;
@@ -1128,6 +1209,45 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				`check-live.sh must not fail when an uncompressed .woff2 preload precedes CSS:\n${woffRes.stdout}\n${woffRes.stderr}`,
 			);
 			faults.prependWoff2Preload = false;
+
+			// 7. Fault injection on fixed /aktuell/ aliases: redirect, immutable cache, and body mismatch must all fail.
+			faults.redirectLatestBudget = true;
+			faults.immutableLatestPop = true;
+			faults.staleLatestFsBody = true;
+			const latestFaultRes = await runCheckLive([
+				origin,
+				"--label",
+				releaseLabel,
+				"--population",
+				popLabel,
+				"--finance-stats",
+				fsLabel,
+			]);
+			assert.equal(
+				latestFaultRes.code,
+				1,
+				"check-live.sh must fail when /aktuell/ aliases redirect, cache immutable, or mismatch",
+			);
+			const latestFailLines = latestFaultRes.stderr.split(/\r?\n/).filter((line) => line.startsWith("[FAIL] "));
+			assert.ok(
+				latestFailLines.some((line) => /GET \/daten\/aktuell\/manifest\.json expected 200.*got 302/.test(line)),
+				`expected [FAIL] for redirect on /daten/aktuell/manifest.json, got:\n${latestFailLines.join("\n")}`,
+			);
+			assert.ok(
+				latestFailLines.some((line) =>
+					/\/daten\/bevoelkerung\/aktuell\/api\/v1\/population\.json: Cache-Control expected short/.test(line),
+				),
+				`expected [FAIL] for immutable cache on population /aktuell/, got:\n${latestFailLines.join("\n")}`,
+			);
+			assert.ok(
+				latestFailLines.some((line) =>
+					/\/daten\/finanzstatistik\/aktuell\/api\/v1\/finance-stats\.json: body differs/.test(line),
+				),
+				`expected [FAIL] for body mismatch on finance-stats /aktuell/, got:\n${latestFailLines.join("\n")}`,
+			);
+			faults.redirectLatestBudget = false;
+			faults.immutableLatestPop = false;
+			faults.staleLatestFsBody = false;
 		} finally {
 			await new Promise((resolve) => server.close(resolve));
 			await new Promise((resolve) => redirectServer.close(resolve));

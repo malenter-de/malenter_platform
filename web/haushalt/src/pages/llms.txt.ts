@@ -7,18 +7,27 @@ import type { APIRoute } from "astro";
 import { copy } from "../copy/index.ts";
 import {
 	datasetFileRoute,
+	datasetPrefixRoute,
 	developmentRoute,
 	directoryRoute,
 	financeStatsDatasetFileRoute,
+	financeStatsDatasetPrefixRoute,
 	financeStatsFrozenApiPrefixRoute,
 	financeStatsFrozenApiUrl,
+	financeStatsLatestDatasetPrefixRoute,
+	financeStatsLatestFrozenApiPrefixRoute,
 	frozenApiPrefixRoute,
 	frozenApiUrl,
+	latestDatasetPrefixRoute,
+	latestFrozenApiPrefixRoute,
 	machineJsonRoutes,
 	openApiRoutes,
 	populationDatasetFileRoute,
+	populationDatasetPrefixRoute,
 	populationFrozenApiPrefixRoute,
 	populationFrozenApiUrl,
+	populationLatestDatasetPrefixRoute,
+	populationLatestFrozenApiPrefixRoute,
 	routes,
 	statisticsRoute,
 	supplementRoute,
@@ -110,6 +119,9 @@ export const GET: APIRoute = async ({ site }) => {
 	const sampleAccountsYear = accountsYears[0] ?? null;
 
 	const apiPrefix = frozenApiPrefixRoute(release.label);
+	const latestApiPrefix = latestFrozenApiPrefixRoute();
+	const labelledFilesPrefix = datasetPrefixRoute(release.label);
+	const latestFilesPrefix = latestDatasetPrefixRoute();
 	const apiRootUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget"));
 	const apiBudgetUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars));
 	const apiDocumentsUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "documents"));
@@ -291,6 +303,9 @@ export const GET: APIRoute = async ({ site }) => {
 			(fileName) => `- ${fileName}: ${abs(populationDatasetFileRoute(popLabel, fileName))}`,
 		);
 		const popApiPrefix = populationFrozenApiPrefixRoute(popLabel);
+		const popLatestApiPrefix = populationLatestFrozenApiPrefixRoute();
+		const popLabelledFilesPrefix = populationDatasetPrefixRoute(popLabel);
+		const popLatestFilesPrefix = populationLatestDatasetPrefixRoute();
 		const popOpenApiUrl = abs(openApiRoutes.bevoelkerung);
 		const popApiAreasUrl = populationFrozenApiUrl(site, popLabel, joinPath("v1", "population"));
 		const popApiAreaUrl = populationFrozenApiUrl(site, popLabel, joinPath("v1", "population", ars));
@@ -298,6 +313,13 @@ export const GET: APIRoute = async ({ site }) => {
 			`## ${t.populationHeading}`,
 			"",
 			t.populationSummary,
+			"",
+			fill(t.latestCitationNote, {
+				latestPrefix: popLatestFilesPrefix,
+				latestApiPrefix: popLatestApiPrefix,
+				labelledPrefix: popLabelledFilesPrefix,
+				labelledApiPrefix: popApiPrefix,
+			}),
 			"",
 			`- ${t.releaseLabel}: ${popLabel}`,
 			`- ${t.releasedAtLabel}: ${population.release.released_at}`,
@@ -308,6 +330,7 @@ export const GET: APIRoute = async ({ site }) => {
 				? [`- ${t.populationDatesLabel}: ${fill(t.populationDateRange, { first: firstDate, last: lastDate })}`]
 				: []),
 			`- ${t.populationApiPrefixLabel}: \`${popApiPrefix}\``,
+			`- ${t.populationApiLatestPrefixLabel}: \`${popLatestApiPrefix}\``,
 			`- ${t.populationOpenApiLabel}: ${popOpenApiUrl}`,
 			`- ${t.populationApiAreasLabel}: ${popApiAreasUrl}`,
 			`- ${t.populationApiAreaLabel}: ${popApiAreaUrl}`,
@@ -335,6 +358,9 @@ export const GET: APIRoute = async ({ site }) => {
 				})}`,
 		);
 		const fsApiPrefix = financeStatsFrozenApiPrefixRoute(fsLabel);
+		const fsLatestApiPrefix = financeStatsLatestFrozenApiPrefixRoute();
+		const fsLabelledFilesPrefix = financeStatsDatasetPrefixRoute(fsLabel);
+		const fsLatestFilesPrefix = financeStatsLatestDatasetPrefixRoute();
 		const fsOpenApiUrl = abs(openApiRoutes.finanzstatistik);
 		const fsApiAreasUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats"));
 		const fsApiAreaUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats", ars));
@@ -352,6 +378,13 @@ export const GET: APIRoute = async ({ site }) => {
 			"",
 			t.financeStatsSummary,
 			"",
+			fill(t.latestCitationNote, {
+				latestPrefix: fsLatestFilesPrefix,
+				latestApiPrefix: fsLatestApiPrefix,
+				labelledPrefix: fsLabelledFilesPrefix,
+				labelledApiPrefix: fsApiPrefix,
+			}),
+			"",
 			`- ${t.releaseLabel}: ${fsLabel}`,
 			`- ${t.releasedAtLabel}: ${financeStats.release.released_at}`,
 			`- ${t.licenceLabel}: ${financeStats.release.licence}`,
@@ -365,6 +398,7 @@ export const GET: APIRoute = async ({ site }) => {
 			`- ${t.developmentPageDeLabel}: ${abs(developmentRoute("de"))}`,
 			`- ${t.developmentPageEnLabel}: ${abs(developmentRoute("en"))}`,
 			`- ${t.financeStatsApiPrefixLabel}: \`${fsApiPrefix}\``,
+			`- ${t.financeStatsApiLatestPrefixLabel}: \`${fsLatestApiPrefix}\``,
 			`- ${t.financeStatsOpenApiLabel}: ${fsOpenApiUrl}`,
 			`- ${t.financeStatsApiAreasLabel}: ${fsApiAreasUrl}`,
 			`- ${t.financeStatsApiAreaLabel}: ${fsApiAreaUrl}`,
@@ -459,7 +493,15 @@ export const GET: APIRoute = async ({ site }) => {
 		"",
 		t.apiFrozenNote,
 		"",
+		fill(t.latestCitationNote, {
+			latestPrefix: latestFilesPrefix,
+			latestApiPrefix,
+			labelledPrefix: labelledFilesPrefix,
+			labelledApiPrefix: apiPrefix,
+		}),
+		"",
 		`- ${t.apiPrefixLabel}: \`${apiPrefix}\``,
+		`- ${t.apiLatestPrefixLabel}: \`${latestApiPrefix}\``,
 		`- ${t.openApiLabel}: ${openApiUrl}`,
 		`- ${t.apiEntryLabel}: ${apiRootUrl}`,
 		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,

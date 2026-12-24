@@ -12,8 +12,8 @@ import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
-	frozenApiUrl,
 	type GlossaryTermId,
+	latestFrozenApiUrl,
 	routes,
 	supplementAlternates,
 	supplementRoute,
@@ -145,7 +145,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 	municipality={plan.area.name}
 	release={plan.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 >
 	<section class="section hero" data-supplement-page data-supplement-year={String(planYear)}>
 		<div class="wrap hero-stack">
@@ -576,8 +576,8 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 				methodHref={routes.method[locale]}
 				methodLabel={t.source.methodLinkLabel}
 				apiLabel={t.source.apiLabel}
-				apiHref={frozenApiUrl(Astro.site, plan.release.label, originalPlan ? originalApiPath : primaryApiPath)}
-				apiUrl={frozenApiUrl(Astro.site, plan.release.label, originalPlan ? originalApiPath : primaryApiPath)}
+				apiHref={latestFrozenApiUrl(Astro.site, originalPlan ? originalApiPath : primaryApiPath)}
+				apiUrl={latestFrozenApiUrl(Astro.site, originalPlan ? originalApiPath : primaryApiPath)}
 			/>
 			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />
 		</div>

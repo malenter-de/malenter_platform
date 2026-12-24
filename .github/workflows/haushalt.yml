@@ -242,7 +242,7 @@ jobs:
           # only asks whether there is one), plan the ordered upload and deletions via
           # web/haushalt/scripts/deploy-sync.mjs, and execute the generated lftp
           # script: release folders -> _astro/ -> remove remote list -> pages ->
-          # deletions (keeping earlier daten/*/ folders) -> write remote list.
+          # .htaccess -> deletions (keeping earlier daten/*/ folders) -> write remote list.
           # A full upload removes the remote list before anything else.
           # Try fetching ./.deploy-manifest.json directly first so FTP servers
           # that hide dotfiles in LIST still run incrementally. Only consult

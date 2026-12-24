@@ -19,7 +19,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	developmentRoute,
-	financeStatsFrozenApiUrl,
+	financeStatsLatestFrozenApiUrl,
 	type GlossaryTermId,
 	routes,
 	statisticsAlternates,
@@ -80,7 +80,7 @@ const description = fill(t.meta.statisticsDescription, {
 	municipality: stats.area.name,
 	firstYear: model.firstYear,
 });
-const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, `/v1/finance-stats/${stats.area.ars}`);
+const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-stats/${stats.area.ars}`);
 ---
 
 <Layout

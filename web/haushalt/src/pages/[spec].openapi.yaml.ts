@@ -5,7 +5,12 @@
 // Each document's `servers` names the active release's frozen prefix so paths resolve.
 
 import type { APIRoute, GetStaticPaths } from "astro";
-import { financeStatsFrozenApiPrefixUrl, populationFrozenApiPrefixUrl } from "../i18n/routes.ts";
+import {
+	financeStatsFrozenApiPrefixUrl,
+	financeStatsLatestFrozenApiPrefixUrl,
+	populationFrozenApiPrefixUrl,
+	populationLatestFrozenApiPrefixUrl,
+} from "../i18n/routes.ts";
 import { getFinanceStats, getPopulation, readOpenApiSpec, resolveMunicipality } from "../lib/api/index.ts";
 import { bindOpenApiFrozenServer } from "../lib/openapi.ts";
 
@@ -43,7 +48,9 @@ export const GET: APIRoute = async ({ props, site }) => {
 		dataset === "bevoelkerung"
 			? populationFrozenApiPrefixUrl(site, releaseLabel)
 			: financeStatsFrozenApiPrefixUrl(site, releaseLabel);
-	const bound = bindOpenApiFrozenServer(spec, serverUrl, releaseLabel);
+	const latestServerUrl =
+		dataset === "bevoelkerung" ? populationLatestFrozenApiPrefixUrl(site) : financeStatsLatestFrozenApiPrefixUrl(site);
+	const bound = bindOpenApiFrozenServer(spec, serverUrl, releaseLabel, latestServerUrl);
 	return new Response(bound, {
 		headers: { "Content-Type": "application/yaml; charset=utf-8" },
 	});

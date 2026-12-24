@@ -10,6 +10,11 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+	evaluateHtaccessHeaders,
+	parseLatestRewritesFromHtaccess,
+	resolveLatestRewrite,
+} from "../../scripts/live-build.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "../..");
@@ -23,6 +28,11 @@ export const MIME_TYPES = {
 	".svg": "image/svg+xml",
 	".json": "application/json; charset=utf-8",
 	".txt": "text/plain; charset=utf-8",
+	".csv": "text/csv; charset=utf-8",
+	".yaml": "application/yaml; charset=utf-8",
+	".yml": "application/yaml; charset=utf-8",
+	".xml": "application/xml; charset=utf-8",
+	".parquet": "application/vnd.apache.parquet",
 	".woff2": "font/woff2",
 };
 
@@ -197,14 +207,24 @@ export function findHeadlessChrome() {
 
 /**
  * Serve a built `distDir` on 127.0.0.1 with an ephemeral port.
- * Missing paths serve `404.html` with HTTP 404 when present.
+ * Honours `/daten/.../aktuell/` internal rewrites from `distDir/.htaccess`
+ * (status 200, short cache time, CORS `*` on non-HTML `/daten/` files, 404 on
+ * missing targets). Missing paths serve `404.html` with HTTP 404 when present.
  */
 export async function startDistServer(distDir, transformHtml) {
 	const resolvedRoot = path.resolve(distDir);
+	const htaccessPath = path.join(resolvedRoot, ".htaccess");
+	const htaccessText = existsSync(htaccessPath) ? readFileSync(htaccessPath, "utf8") : "";
+	const latestRewrites = htaccessText ? parseLatestRewritesFromHtaccess(htaccessText) : [];
 	const server = http.createServer(async (req, res) => {
+		const method = req.method ?? "GET";
+		let rawPathname = "/";
 		try {
 			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-			let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
+			rawPathname = decodeURIComponent(urlObj.pathname);
+			const rewritten = resolveLatestRewrite(rawPathname, latestRewrites);
+			const effectivePathname = rewritten ?? rawPathname;
+			let rel = effectivePathname.replace(/^\/+/, "");
 			if (rel === "" || rel.endsWith("/")) rel += "index.html";
 			const filePath = path.resolve(resolvedRoot, rel);
 			if (!filePath.startsWith(resolvedRoot)) {
@@ -216,15 +236,41 @@ export async function startDistServer(distDir, transformHtml) {
 			if (ext === ".html" && typeof transformHtml === "function") {
 				content = Buffer.from(transformHtml(content.toString("utf8"), urlObj), "utf8");
 			}
-			res.writeHead(200, { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" });
+			const headers = { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" };
+			if (htaccessText) {
+				const evaluated = evaluateHtaccessHeaders(htaccessText, {
+					method,
+					requestTarget: rawPathname,
+					requestUri: effectivePathname,
+					status: 200,
+				});
+				if (evaluated["cache-control"]) headers["cache-control"] = evaluated["cache-control"];
+				if (evaluated["access-control-allow-origin"]) {
+					headers["access-control-allow-origin"] = evaluated["access-control-allow-origin"];
+				}
+			}
+			res.writeHead(200, headers);
 			res.end(content);
 		} catch {
+			const errHeaders = { "content-type": "text/html; charset=utf-8" };
+			if (htaccessText) {
+				const evaluated = evaluateHtaccessHeaders(htaccessText, {
+					method,
+					requestTarget: rawPathname,
+					requestUri: "/404.html",
+					status: 404,
+				});
+				if (evaluated["cache-control"]) errHeaders["cache-control"] = evaluated["cache-control"];
+				if (evaluated["access-control-allow-origin"]) {
+					errHeaders["access-control-allow-origin"] = evaluated["access-control-allow-origin"];
+				}
+			}
 			try {
 				const fallback404 = await readFile(path.join(resolvedRoot, "404.html"));
-				res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
+				res.writeHead(404, errHeaders);
 				res.end(fallback404);
 			} catch {
-				res.writeHead(404).end();
+				res.writeHead(404, errHeaders).end();
 			}
 		}
 	});

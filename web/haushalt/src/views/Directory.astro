@@ -17,8 +17,8 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	directoryAlternates,
 	directoryRoute,
-	frozenApiUrl,
 	type GlossaryTermId,
+	latestFrozenApiUrl,
 	routes,
 	statisticsRoute,
 	urlHost,
@@ -228,7 +228,7 @@ const termNotes = buildTermNotes(termIds, locale);
 	municipality={plan.area.name}
 	release={plan.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 >
 	<section class="section hero" id="dir-top" data-directory-head>
 		<div class="wrap hero-stack">
@@ -576,8 +576,8 @@ const termNotes = buildTermNotes(termIds, locale);
 				methodHref={routes.method[locale]}
 				methodLabel={t.source.methodLinkLabel}
 				apiLabel={t.source.apiLabel}
-				apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
-				apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+				apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+				apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 			/>
 
 			<TermNotes heading={t.ui.termsHeading} items={termNotes} />

@@ -28,11 +28,11 @@ import {
 	dataDocumentsRoute,
 	directoryRoute,
 	expenseKindRoute,
-	frozenApiUrl,
 	glossaryAnchor,
 	type GlossaryTermId,
 	incomeRoute,
 	investmentsRoute,
+	latestFrozenApiUrl,
 	lensAlternates,
 	routes,
 	statisticsRoute,
@@ -877,7 +877,7 @@ const primaryApiPath =
 	municipality={plan.area.name}
 	release={plan.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-level-head>
@@ -1290,8 +1290,8 @@ const primaryApiPath =
 					planDiffNote={accountsPlanDiffNote && !accountsPlanDiffAboveThreshold ? accountsPlanDiffNote : undefined}
 					planDiffNoteSegments={accountsPlanDiffSourceSegments}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
-					apiUrl={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+					apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+					apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 				/>
 			) : (
 				<SourceNotice
@@ -1315,8 +1315,8 @@ const primaryApiPath =
 					heldBackHref={nodeHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
 					heldBackLinkLabel={nodeHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
-					apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+					apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+					apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 				/>
 			)}
 			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />

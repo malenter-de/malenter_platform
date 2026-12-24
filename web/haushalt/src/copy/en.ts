@@ -190,8 +190,7 @@ export const en: Copy = {
 			"Names of municipalities, budget units, row labels and official documents are shown in German as the official document prints them.",
 		populationAttributionPrefix: "Population figures:",
 		populationAttributionChangeNote: "per-resident amounts calculated by us.",
-		meta: "As of {releaseDate} (release {releaseLabel})",
-		printMeta: "URL: {url} · Release {releaseLabel}",
+		printMeta: "URL: {url}",
 		groups: {
 			understand: "Understanding the budget",
 			data: "Using the data",
@@ -1772,7 +1771,9 @@ export const en: Copy = {
 			apiSearchNote:
 				"Searching and filtering come with a running interface; until then amounts.csv holds every released amount in this release.",
 			apiStabilityNote:
-				"Every release stays unchanged at its address. The interface's addresses begin with /v1/. If their structure changes fundamentally, /v2/ is added and /v1/ stays.",
+				"Latest release: {latestPrefix} (API: {latestApiPrefix}); cite the permanent labelled address {labelledPrefix}. Interface paths begin with /v1/ – a breaking change adds /v2/ and /v1/ stays.",
+			latestAddressNote:
+				"Latest release: {latestPrefix} (API: {latestApiPrefix}); cite the permanent labelled address {labelledPrefix}.",
 			openApiDesc: "Describes the read API and the structure of every answer.",
 			llmsTxtDesc: "Summarises the dataset and every key address for programs and agents.",
 			apiEndpointDescriptions: {
@@ -2399,7 +2400,10 @@ export const en: Copy = {
 		amountsRowNote:
 			"Each row of amounts.csv carries one whole-euro amount in force (including applied supplementary budgets) together with the municipality, unit, statement, line label, column role/kind, PDF page number (empty for computed upper sums), SHA-256 checksum of the source document, and the supplement columns supplement, replaced_amount_eur, replaced_document_sha256, replaced_page and supplement_derived.",
 		apiHeading: "Frozen read API (budget)",
-		apiPrefixLabel: "Frozen API prefix",
+		apiPrefixLabel: "Frozen API prefix (labelled release)",
+		apiLatestPrefixLabel: "Fixed API prefix (latest release)",
+		latestCitationNote:
+			"Use the fixed address `{latestPrefix}` (API: `{latestApiPrefix}`) for the newest release; cite the permanent labelled address `{labelledPrefix}` (API: `{labelledApiPrefix}`) for reproducible references because its contents never change.",
 		apiFrozenNote:
 			"These JSON files are frozen per release; no live query server runs yet. All standard answers carry figures in force (applying any supplementary budgets, with the original values kept in `replaced`). Every `x-frozen: true` path (and every `x-frozen: when-supplemented` path for supplemented plan years) in the OpenAPI specification resolves directly as a static file at `<prefix><path>.json`.",
 		openApiLabel: "OpenAPI specification (budget; `servers` names the frozen prefix)",
@@ -2447,7 +2451,8 @@ export const en: Copy = {
 		populationSourceUrlLabel: "Source page",
 		populationDatesLabel: "Reference dates",
 		populationDateRange: "{first} to {last}",
-		populationApiPrefixLabel: "Frozen API prefix (population)",
+		populationApiPrefixLabel: "Frozen API prefix (population, labelled release)",
+		populationApiLatestPrefixLabel: "Fixed API prefix (population, latest release)",
 		populationOpenApiLabel: "OpenAPI specification (population; `servers` names the frozen prefix)",
 		populationFilesHeading: "Population dataset files",
 		populationApiAreasLabel: "Frozen population API area list (`listPopulationAreas`)",
@@ -2466,7 +2471,8 @@ export const en: Copy = {
 		financeStatsBreaksHeading: "Documented breaks in the time series",
 		financeStatsBreakLine: "{year} ({kind}, {series}): {text}",
 		taxOverviewBreaksHeading: "Breaks in the preliminary-report tax and levy overview",
-		financeStatsApiPrefixLabel: "Frozen API prefix (finance statistics)",
+		financeStatsApiPrefixLabel: "Frozen API prefix (finance statistics, labelled release)",
+		financeStatsApiLatestPrefixLabel: "Fixed API prefix (finance statistics, latest release)",
 		financeStatsOpenApiLabel: "OpenAPI specification (finance statistics; `servers` names the frozen prefix)",
 		financeStatsFilesHeading: "Official finance-statistics dataset files",
 		financeStatsApiAreasLabel: "Frozen finance-statistics API area list (`listFinanceStatsAreas`)",
@@ -2668,6 +2674,12 @@ export const en: Copy = {
 		metaPopulationAttributionLine: "{publisher}, licence {licence} ({url}), release {releaseLabel}.",
 		metaFinanceStatsAttribution: "Official finance statistics",
 		metaFinanceStatsAttributionLine: "{sources}; release {releaseLabel}.",
+		metaAddresses: "Data addresses",
+		metaAddressesLine:
+			"Latest release at {latestPrefix} (API: {latestApiPrefix}); cite the permanent labelled address {labelledPrefix}.",
+		metaAddressesExtra: "{label}: latest {latestPrefix}, cite {labelledPrefix}.",
+		metaAddressesPopulationLabel: "Population",
+		metaAddressesFinanceStatsLabel: "Finance statistics",
 		metaGlossary: "Terms (glossary)",
 		otherFilesHeading: "Further files",
 		sec4Heading: "All fiscal years at a glance",

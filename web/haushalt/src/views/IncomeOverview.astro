@@ -23,10 +23,10 @@ import {
 	dataDocumentRoute,
 	developmentRoute,
 	directoryRoute,
-	frozenApiUrl,
 	type GlossaryTermId,
 	incomeAlternates,
 	incomeRoute,
+	latestFrozenApiUrl,
 	investmentsRoute,
 	routes,
 	urlHost,
@@ -365,7 +365,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 	municipality={plan.area.name}
 	release={plan.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-level-head data-income-overview>
@@ -504,8 +504,8 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
-					apiUrl={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+					apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+					apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 				/>
 			) : (
 				<SourceNotice
@@ -522,8 +522,8 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
-					apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+					apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+					apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 				/>
 			)}
 			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />

@@ -93,11 +93,14 @@ The workflow:
       match the previous deploy (unlinked new release or `_astro/` files left
       by an abort before step 3 are harmless and are cleaned up on the next full
       upload);
-   4. HTML pages and root files (including `daten/index.html`, `.htaccess`,
-      `sitemap.xml`, and `robots.txt`) with no deletions;
-   5. deletions last, removing retired pages and obsolete `_astro/` assets while
+   4. HTML pages and root files (including `daten/index.html`, `sitemap.xml`,
+      and `robots.txt`, excluding `.htaccess`) with no deletions;
+   5. `.htaccess` after pages, switching the `/daten/.../aktuell/` internal
+      rewrites only once the new release folders and pages are already on the
+      webspace so a visitor never hits an address whose folder is missing;
+   6. deletions last, removing retired pages and obsolete `_astro/` assets while
       never deleting earlier release folders under `daten/*/`;
-   6. write the new `.deploy-manifest.json` last, after all deletions succeed.
+   7. write the new `.deploy-manifest.json` last, after all deletions succeed.
 6. Runs [scripts/check-live.sh](../../scripts/check-live.sh) against the live
    address (unless `smoke=false`).
 7. Always writes a deploy summary to the GitHub Actions run summary stating
@@ -114,6 +117,57 @@ gh workflow run haushalt.yml --ref main \
   -f finance_stats="finanzstatistik-data-<label>" \
   -f full=true
 ```
+
+## 2a. Fixed newest-release addresses and incremental release uploads
+
+Each dataset has a fixed address that always answers from the newest release
+folder via an internal Apache `RewriteRule` in the generated `.htaccess` (no
+HTTP redirect and no file copy — status 200, identical body, same `Content-Type`
+and CORS headers, short `Cache-Control: public, max-age=300`, HTTP 404 when a
+file is missing):
+
+| Dataset | Fixed newest-release prefix | Immutable labelled prefix (for citing) |
+|---|---|---|
+| Budget | `/daten/aktuell/…` | `/daten/<label>/…` |
+| Population | `/daten/bevoelkerung/aktuell/…` | `/daten/bevoelkerung/<label>/…` |
+| Finance statistics | `/daten/finanzstatistik/aktuell/…` | `/daten/finanzstatistik/<label>/…` |
+
+Labelled addresses stay unchanged on the webspace and never change meaning;
+`/daten/`, `/en/data/`, `/llms.txt`, the assistant text briefs, and the OpenAPI
+documents show both prefixes and state that the labelled address is the one to
+cite. Ordinary portal pages link the fixed `/aktuell/` addresses and carry no
+release label or release date in the footer or print line (`"Quellen und Daten"`
+leads to `/daten/`).
+
+Because ordinary pages do not embed the release label, **a new data release
+whose figures did not change uploads only**:
+
+- the new release folder(s) under `daten/<label>/` (and `daten/bevoelkerung/<label>/`,
+  `daten/finanzstatistik/<label>/` when updated),
+- the data pages (`daten/index.html`, `en/data/index.html`),
+- the machine-readable files (`llms.txt`, `openapi.yaml`,
+  `bevoelkerung.openapi.yaml`, `finanzstatistik.openapi.yaml`, `glossar.json`,
+  `themen.json`, `haushalt-*.txt`, `en/budget-*.txt`),
+- `sitemap.xml` (release date `lastmod`), and
+- `.htaccess` (uploaded last before deletions to switch the `/aktuell/` rewrites).
+
+All other portal HTML pages and `/_astro/` assets stay byte-identical and are
+skipped by the SHA-256 diff.
+
+**Transition windows when `.htaccess` changes:**
+
+- **First deploy introducing `/aktuell/`:** because pages go up before
+  `.htaccess`, on the one-time upgrade from a live `.htaccess` that does not
+  yet carry the `/aktuell/` rewrite rules, newly uploaded pages link
+  `/daten/aktuell/…` until step 5 uploads `.htaccess` (up to 40–50 minutes on a
+  full page upload). Trigger that first deploy promptly after merging to `main`
+  so the scheduled daily `live.yml` check does not run against the pre-upgrade
+  site in between. Every later release keeps the live `/aktuell/` rules working
+  throughout the upload.
+- **Inline-script CSP hash changes:** `.htaccess` also carries the `script-src`
+  SHA-256 hashes of inline scripts. Whenever a code change alters an inline
+  script, updated pages briefly run under the previous `.htaccess` CSP until
+  step 5 uploads the new `.htaccess`.
 
 ## 3. Roll back to an earlier release
 
@@ -148,11 +202,20 @@ below the 10-minute workflow timeout) so it always collects failures, prints the
 summary, and exits 1 if any check fails:
 
 - `/`, `/en/`, `/daten/`, `/en/data/`, `/methode/`, `/ki-fragen/`, `/en/ask-ai/`,
-  and the newest fiscal year's page return HTTP 200 and show one consistent
-  release label (matching `--label` when given).
+  and the newest fiscal year's page return HTTP 200, and `/daten/` and
+  `/en/data/` show one consistent release label in `data-release-section`
+  (matching `--label` when given).
 - `/daten/<label>/manifest.json` and `/daten/<label>/api/v1/budget.json` return
   HTTP 200 with the release label, along with the population and
   finance-statistics endpoints when provided or linked from `/daten/`.
+- Each dataset's fixed `/aktuell/` address (`/daten/aktuell/manifest.json`,
+  `/daten/aktuell/api/v1/budget.json`,
+  `/daten/bevoelkerung/aktuell/api/v1/population.json`,
+  `/daten/finanzstatistik/aktuell/api/v1/finance-stats.json`) returns HTTP 200
+  (never a redirect) with a body byte-identical to the labelled address, the
+  same `Content-Type` (UTF-8), `Access-Control-Allow-Origin: *`, and a short
+  `Cache-Control` (1–3600 s, not `immutable`), while a missing file under
+  `/daten/aktuell/` returns HTTP 404.
 - An unknown path returns HTTP 404 with the portal's own 404 page (`plan-years`).
 - Plain HTTP redirects with HTTP 301 to HTTPS.
 - Security, charset, cache, CORS, and compression headers match the build rules
@@ -188,12 +251,13 @@ appends the following blocks, each wrapped in `<IfModule>`:
 | Rule / Header | Purpose |
 |---|---|
 | `mod_rewrite` 301 | Redirects plain HTTP and non-canonical hosts to the HTTPS host configured in `astro.config.mjs`. |
+| `mod_rewrite` `/aktuell/` | Internally rewrites `/daten/aktuell/…`, `/daten/bevoelkerung/aktuell/…`, and `/daten/finanzstatistik/aktuell/…` to the active build's newest release folder (`[L]`, status 200, no redirect; 404 on missing files). |
 | `AddDefaultCharset` / `AddCharset` | Announces UTF-8 for text files as well as `.csv`, `.json`, `.txt`, and `.yaml`. |
 | `Strict-Transport-Security: max-age=31536000` | Enforces HTTPS for one year on this host without `includeSubDomains` or `preload`. |
 | `X-Content-Type-Options: nosniff` | Prevents browsers from MIME-sniffing responses away from their declared type. |
 | `Referrer-Policy: strict-origin-when-cross-origin` | Sends only the origin on cross-origin links while keeping full paths on same-origin navigation. |
 | `Permissions-Policy` | Disables `camera`, `geolocation`, and `microphone` features the static portal never uses. |
 | `Content-Security-Policy` | Restricts scripts to `'self'` plus the exact SHA-256 hashes of the build's final executable inline scripts (excluding JSON-LD data blocks), disables plugins (`object-src 'none'`), and forbids framing (`frame-ancestors 'none'`). |
-| `Cache-Control` | Caches `/_astro/*` and immutable release folders (`/daten/<label>/…`, `/daten/bevoelkerung/<label>/…`, `/daten/finanzstatistik/<label>/…`) for one year (`public, max-age=31536000, immutable`); sets `no-cache` on HTML, XML, TXT, and root JSON/YAML files so deploys appear immediately. |
+| `Cache-Control` | Caches `/_astro/*` and immutable release folders (`/daten/<label>/…`, `/daten/bevoelkerung/<label>/…`, `/daten/finanzstatistik/<label>/…`) for one year (`public, max-age=31536000, immutable`); sets a short cache time (`public, max-age=300`) on `/daten/.../aktuell/` aliases; sets `no-cache` on HTML, XML, TXT, and root JSON/YAML files so deploys appear immediately. |
 | `Access-Control-Allow-Origin: *` | Allows third-party browser apps to fetch open data files under `/daten/` and machine-readable files (`openapi.yaml`, `*.openapi.yaml`, `glossar.json`, `themen.json`, `llms.txt`, `haushalt-*.txt`, `en/budget-*.txt`), while excluding HTML pages. |
 | `mod_deflate` | Compresses HTML, CSS, plain text, CSV, XML, JS, JSON, YAML, and SVG responses. |

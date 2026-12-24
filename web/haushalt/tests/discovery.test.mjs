@@ -181,9 +181,9 @@ describe("Machine discovery endpoints (Requirement 13)", () => {
 		}
 	});
 
-	it("emits <link rel='alternate' type='application/json'> on every plan page pointing to an existing frozen JSON", async () => {
+	it("emits <link rel='alternate' type='application/json'> on every plan page pointing to an existing frozen JSON via /daten/aktuell/api/", async () => {
 		const htmlFiles = allDistFiles.filter((f) => f.endsWith(".html"));
-		const apiPrefix = `/daten/${releaseLabel}/api/`;
+		const apiPrefix = "/daten/aktuell/api/";
 		let planPageCount = 0;
 
 		for (const relPath of htmlFiles) {

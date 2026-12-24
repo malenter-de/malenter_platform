@@ -24,10 +24,10 @@ import {
 	dataDocumentRoute,
 	developmentRoute,
 	directoryRoute,
-	frozenApiUrl,
 	type GlossaryTermId,
 	incomeKindAlternates,
 	incomeKindRoute,
+	latestFrozenApiUrl,
 	incomeRoute,
 	type KindRouteRef,
 	routes,
@@ -477,11 +477,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 	municipality={plan.area.name}
 	release={useAccountsMode && currentAccounts ? currentAccounts.release : plan.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(
-		Astro.site,
-		useAccountsMode && currentAccounts ? currentAccounts.release.label : plan.release.label,
-		primaryApiPath,
-	)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 >
 	<section class="section hero" data-level-head data-income-kind={String(row)}>
 		<div class="wrap hero-stack">
@@ -698,8 +694,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiUrl(Astro.site, currentAccounts.release.label, primaryApiPath)}
-					apiUrl={frozenApiUrl(Astro.site, currentAccounts.release.label, primaryApiPath)}
+					apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+					apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 				/>
 			) : (
 				<SourceNotice
@@ -722,8 +718,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
-					apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+					apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+					apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 				/>
 			)}
 			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />

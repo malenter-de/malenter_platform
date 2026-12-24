@@ -323,12 +323,76 @@ get_header() {
 	'
 }
 
-# Extract the release label printed in <p class="foot-meta ...">...</p>.
+# Extract the budget release label from <section ... data-release-section> on /daten/ or /en/data/.
 extract_release_label() {
 	local body_file="$1"
-	grep -oE '<p class="foot-meta[^"]*"[^>]*>[^<]*</p>' "$body_file" \
-		| grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+' \
-		| head -n 1 || true
+	awk '
+		{ gsub(/\r/, ""); doc = (NR == 1 ? $0 : doc " " $0) }
+		END {
+			if (match(doc, /<section[^>]*data-release-section[^>]*>.*<\/section>/)) {
+				seg = substr(doc, RSTART, RLENGTH)
+				sub(/<\/section>.*/, "", seg)
+				if (match(seg, /[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+/)) {
+					print substr(seg, RSTART, RLENGTH)
+				}
+			}
+		}
+	' "$body_file"
+}
+
+# Verify a fixed /daten/.../aktuell/... address against its labelled counterpart:
+# HTTP 200 (never a redirect), identical body, matching Content-Type (UTF-8),
+# CORS *, short Cache-Control (1..3600 s, never immutable), and common headers.
+check_latest_alias() {
+	local latest_path="$1"
+	local labelled_path="$2"
+	local labelled_hdr="$3"
+	local labelled_body="$4"
+
+	local hdr_file="$TMP_DIR/latest_$(printf '%s' "$latest_path" | tr '/.' '__').hdr"
+	local body_file="$TMP_DIR/latest_$(printf '%s' "$latest_path" | tr '/.' '__').body"
+
+	fetch_url "${BASE_URL}${latest_path}" "$hdr_file" "$body_file" --compressed || true
+	if [ "$FETCH_STATUS" != "200" ]; then
+		fail "GET $latest_path expected 200 (internal rewrite, no redirect), got $FETCH_STATUS"
+		return
+	fi
+	pass "GET $latest_path -> 200"
+
+	if [ -s "$labelled_body" ]; then
+		if cmp -s "$labelled_body" "$body_file"; then
+			pass "$latest_path: body matches $labelled_path"
+		else
+			fail "$latest_path: body differs from $labelled_path"
+		fi
+	fi
+
+	check_common_headers "latest $latest_path" "$hdr_file"
+
+	local latest_ct labelled_ct latest_cors latest_cc max_age
+	latest_ct="$(get_header "$hdr_file" "Content-Type")"
+	labelled_ct="$(get_header "$labelled_hdr" "Content-Type")"
+	latest_cors="$(get_header "$hdr_file" "Access-Control-Allow-Origin")"
+	latest_cc="$(get_header "$hdr_file" "Cache-Control")"
+
+	if [ -n "$labelled_ct" ] && [ "${latest_ct,,}" = "${labelled_ct,,}" ] && [[ "${latest_ct,,}" == *"utf-8"* ]]; then
+		pass "$latest_path: Content-Type matches $labelled_path ($latest_ct)"
+	else
+		fail "$latest_path: Content-Type expected '${labelled_ct:-<utf-8>}', got '${latest_ct:-<missing>}'"
+	fi
+
+	if [ "$latest_cors" = "*" ]; then
+		pass "$latest_path: Access-Control-Allow-Origin *"
+	else
+		fail "$latest_path: Access-Control-Allow-Origin expected '*', got '${latest_cors:-<missing>}'"
+	fi
+
+	max_age="$(printf '%s\n' "${latest_cc,,}" | grep -oE 'max-age=[0-9]+' | head -n 1 | cut -d= -f2 || true)"
+	if [[ "${latest_cc,,}" != *"immutable"* ]] && [ -n "$max_age" ] && [ "$max_age" -gt 0 ] && [ "$max_age" -le 3600 ]; then
+		pass "$latest_path: short Cache-Control ($latest_cc)"
+	else
+		fail "$latest_path: Cache-Control expected short max-age (1..3600) without immutable, got '${latest_cc:-<missing>}'"
+	fi
 }
 
 # Extract the newest 4-digit fiscal year from the page's plan-years navigation.
@@ -574,10 +638,10 @@ for p in "${KEY_PATHS[@]}"; do
 		cp "$body" "$DATEN_BODY"
 	fi
 
-	if [ "$status" = "200" ]; then
+	if [ "$status" = "200" ] && { [ "$p" = "/daten/" ] || [ "$p" = "/en/data/" ]; }; then
 		found_label="$(extract_release_label "$body")"
 		if [ -z "$found_label" ]; then
-			fail "Page $p carries no release label in foot-meta"
+			fail "Page $p carries no release label in data-release-section"
 		else
 			if [ -z "$ACTIVE_LABEL" ]; then
 				ACTIVE_LABEL="$found_label"
@@ -591,7 +655,7 @@ for p in "${KEY_PATHS[@]}"; do
 	fi
 done
 
-# 2. Release data files: manifest.json and api/v1/budget.json.
+# 2. Release data files: labelled manifest.json / api/v1/budget.json and fixed /daten/aktuell/ equivalents.
 DATA_HDR="$TMP_DIR/manifest.hdr"
 DATA_BODY="$TMP_DIR/manifest.json"
 : >"$DATA_HDR"
@@ -614,6 +678,18 @@ if [ -n "$ACTIVE_LABEL" ]; then
 	else
 		fail "GET /daten/${ACTIVE_LABEL}/api/v1/budget.json failed (HTTP $FETCH_STATUS or missing label $ACTIVE_LABEL)"
 	fi
+
+	check_latest_alias "/daten/aktuell/manifest.json" "/daten/${ACTIVE_LABEL}/manifest.json" "$DATA_HDR" "$DATA_BODY"
+	check_latest_alias "/daten/aktuell/api/v1/budget.json" "/daten/${ACTIVE_LABEL}/api/v1/budget.json" "$budget_hdr" "$budget_body"
+
+	latest_404_hdr="$TMP_DIR/latest_404.hdr"
+	latest_404_body="$TMP_DIR/latest_404.body"
+	fetch_url "${BASE_URL}/daten/aktuell/diesen-pfad-gibt-es-nicht.json" "$latest_404_hdr" "$latest_404_body" --compressed || true
+	if [ "$FETCH_STATUS" = "404" ]; then
+		pass "GET /daten/aktuell/diesen-pfad-gibt-es-nicht.json -> 404"
+	else
+		fail "GET /daten/aktuell/diesen-pfad-gibt-es-nicht.json expected 404, got $FETCH_STATUS"
+	fi
 else
 	fail "Could not determine active release label to check manifest.json and api/v1/budget.json"
 fi
@@ -633,6 +709,7 @@ if [ -n "$POP_LABEL" ]; then
 	else
 		fail "GET /daten/bevoelkerung/${POP_LABEL}/api/v1/population.json failed (HTTP $FETCH_STATUS or missing label $POP_LABEL)"
 	fi
+	check_latest_alias "/daten/bevoelkerung/aktuell/api/v1/population.json" "/daten/bevoelkerung/${POP_LABEL}/api/v1/population.json" "$pop_hdr" "$pop_body"
 fi
 
 FS_LABEL="$EXPECTED_FS_LABEL"
@@ -649,6 +726,7 @@ if [ -n "$FS_LABEL" ]; then
 	else
 		fail "GET /daten/finanzstatistik/${FS_LABEL}/api/v1/finance-stats.json failed (HTTP $FETCH_STATUS or missing label $FS_LABEL)"
 	fi
+	check_latest_alias "/daten/finanzstatistik/aktuell/api/v1/finance-stats.json" "/daten/finanzstatistik/${FS_LABEL}/api/v1/finance-stats.json" "$fs_hdr" "$fs_body"
 fi
 
 # 4. Unknown path answers 404 with the portal's own 404 page.

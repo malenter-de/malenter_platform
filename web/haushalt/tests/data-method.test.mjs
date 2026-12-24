@@ -39,15 +39,18 @@ test("Requirement 6: frozen API links resolve on every page, data page shows ARS
 	try {
 		runAstroBuild(fixtureApiRoot, distDir);
 		const releaseLabel = "2026-01-15.1";
-		const apiPrefix = `/daten/${releaseLabel}/api/`;
+		const labelledApiPrefix = `/daten/${releaseLabel}/api/`;
+		const latestApiPrefix = "/daten/aktuell/api/";
 
 		// 1. Every data-frozen-api-link across ALL built HTML pages must resolve to a real JSON file in fixtureApiRoot
-		//    and display a full https:// URL without template placeholders.
+		//    and display a full https:// URL without template placeholders (labelled on data pages, fixed /aktuell/ elsewhere).
 		const allFiles = await collectFiles(distDir);
 		const htmlFiles = allFiles.filter((f) => f.endsWith(".html"));
 		let frozenLinkCount = 0;
 		for (const rel of htmlFiles) {
 			const html = await readFile(path.join(distDir, rel), "utf8");
+			const isDataPage = rel === "daten/index.html" || rel === "en/data/index.html";
+			const expectedPrefix = isDataPage ? labelledApiPrefix : latestApiPrefix;
 			for (const m of html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*data-frozen-api-link[^>]*>([\s\S]*?)<\/a>/gi)) {
 				frozenLinkCount += 1;
 				const href = m[1];
@@ -60,13 +63,13 @@ test("Requirement 6: frozen API links resolve on every page, data page shows ARS
 				}
 				assert.equal(parsed.origin, siteOrigin, `${rel}: Review 1 L3 — frozen API link origin must equal site origin`);
 				assert.ok(
-					parsed.pathname.startsWith(apiPrefix),
-					`${rel}: frozen link pathname must start with ${apiPrefix} (got ${parsed.pathname})`,
+					parsed.pathname.startsWith(expectedPrefix),
+					`${rel}: frozen link pathname must start with ${expectedPrefix} (got ${parsed.pathname})`,
 				);
 				assert.ok(parsed.pathname.endsWith(".json"), `${rel}: frozen link pathname must end with .json (got ${href})`);
 				assert.equal(text, href, `${rel}: visible URL text must match full href`);
 				assert.doesNotMatch(text, /\{[^}]+\}/, `${rel}: must contain no template placeholders`);
-				await access(path.join(fixtureApiRoot, parsed.pathname.slice(apiPrefix.length)));
+				await access(path.join(fixtureApiRoot, parsed.pathname.slice(expectedPrefix.length)));
 			}
 		}
 		assert.ok(

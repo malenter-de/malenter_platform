@@ -580,10 +580,12 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 				docAnchorLinksChecked += 1;
 				assert.ok(deDocIds.has(m[1]), `${rel}: broken document anchor #${m[1]}`);
 			}
-			// Verify every frozen API link resolves to a real JSON file in accountsApiRoot.
+			// Verify every frozen API link resolves to a real JSON file in accountsApiRoot
+			// (labelled prefix on data pages, fixed /daten/aktuell/api/ on all other pages).
+			const isDataPage = rel === "daten/index.html" || rel === "en/data/index.html";
+			const apiPrefix = isDataPage ? "/daten/2026-12-18.1/api/" : "/daten/aktuell/api/";
 			for (const m of html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*data-frozen-api-link[^>]*>/gi)) {
 				const parsed = new URL(m[1]);
-				const apiPrefix = "/daten/2026-12-18.1/api/";
 				assert.ok(parsed.pathname.startsWith(apiPrefix), `${rel}: unexpected frozen API path ${parsed.pathname}`);
 				await access(path.join(accountsApiRoot, parsed.pathname.slice(apiPrefix.length)));
 			}

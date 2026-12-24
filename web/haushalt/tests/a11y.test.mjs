@@ -279,11 +279,11 @@ test("Requirement 7, nav L1-L3, actual L2: all built pages have unique landmarks
 			if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
 			checkPageLandmarksAndLinks(html, rel);
 
-			// Requirement 9: every non-redirect page carries print-only footer line with full page URL and release label.
+			// Print footer carries full page URL and no release label (hh-web-latest Req 3).
 			const printMeta = html.match(/<p\b[^>]*data-print-meta[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(
-				printMeta.includes("https://") && printMeta.includes("2026-01-15.1"),
-				`${rel}: Req 9 — print footer must carry full page URL and release label (got "${printMeta}")`,
+				printMeta.includes("https://") && !printMeta.includes("2026-01-15.1"),
+				`${rel}: print footer must carry full page URL without release label (got "${printMeta}")`,
 			);
 
 			if (html.includes('class="plan-years')) {
@@ -330,8 +330,8 @@ test("hh-web-polish Req 13 (a11y on fixture-taxes): income and investment pages 
 
 			const printMeta = html.match(/<p\b[^>]*data-print-meta[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(
-				printMeta.includes("https://") && printMeta.includes("2026-12-18.1"),
-				`taxes:${rel}: print footer must carry full page URL and release label (got "${printMeta}")`,
+				printMeta.includes("https://") && !printMeta.includes("2026-12-18.1"),
+				`taxes:${rel}: print footer must carry full page URL without release label (got "${printMeta}")`,
 			);
 
 			if (html.includes('class="plan-years')) {

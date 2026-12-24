@@ -15,11 +15,18 @@ import {
 	briefTopicPart,
 	briefTopicRoute,
 	dataDocumentsRoute,
+	datasetPrefixRoute,
 	developmentRoute,
+	financeStatsDatasetPrefixRoute,
+	financeStatsLatestDatasetPrefixRoute,
 	incomeKindRoute,
 	incomeRoute,
 	investmentsRoute,
 	type KindRouteRef,
+	latestDatasetPrefixRoute,
+	latestFrozenApiPrefixRoute,
+	populationDatasetPrefixRoute,
+	populationLatestDatasetPrefixRoute,
 	routes,
 	statisticsRoute,
 	supplementRoute,
@@ -383,7 +390,17 @@ function wrapBriefFile(
 ): CompactBriefFile {
 	const routePath = briefPartRoute(ctx.locale, spec.part);
 	const head = buildBriefHead(ctx, routePath, spec.title, spec.description);
-	const text = `${head}\n\n${spec.bodyLines.join("\n").trim()}\n\n${ctx.cb.endOfFile}\n`;
+	// Overview carries all active datasets' addresses in its Sources section; every other
+	// self-contained brief states the budget fixed/labelled pair and citation rule above endOfFile.
+	const budgetAddressFooter =
+		spec.topic === "overview"
+			? ""
+			: `${ctx.cb.metaAddresses}: ${fill(ctx.cb.metaAddressesLine, {
+					latestPrefix: latestDatasetPrefixRoute(),
+					latestApiPrefix: latestFrozenApiPrefixRoute(),
+					labelledPrefix: datasetPrefixRoute(ctx.inp.budget.release.label),
+				})}\n\n`;
+	const text = `${head}\n\n${spec.bodyLines.join("\n").trim()}\n\n${budgetAddressFooter}${ctx.cb.endOfFile}\n`;
 	if (enforce && text.length > ctx.maxChars) {
 		throw new Error(`Brief file ${routePath} exceeds ${ctx.maxChars} characters: ${text.length} characters.`);
 	}
@@ -730,7 +747,40 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 			`- ${cb.metaFinanceStatsAttribution}: ${fill(cb.metaFinanceStatsAttributionLine, { sources: src || financeStats.release.licence, releaseLabel: financeStats.release.label })}`,
 		);
 	}
-	lines.push(`- ${cb.metaGlossary}: ${routes.glossary[locale]}`, "", `## ${cb.otherFilesHeading}`, "");
+	const addressExtras: string[] = [];
+	if (population) {
+		addressExtras.push(
+			fill(cb.metaAddressesExtra, {
+				label: cb.metaAddressesPopulationLabel,
+				latestPrefix: populationLatestDatasetPrefixRoute(),
+				labelledPrefix: populationDatasetPrefixRoute(population.release.label),
+			}),
+		);
+	}
+	if (financeStats) {
+		addressExtras.push(
+			fill(cb.metaAddressesExtra, {
+				label: cb.metaAddressesFinanceStatsLabel,
+				latestPrefix: financeStatsLatestDatasetPrefixRoute(),
+				labelledPrefix: financeStatsDatasetPrefixRoute(financeStats.release.label),
+			}),
+		);
+	}
+	const addressesBody = [
+		fill(cb.metaAddressesLine, {
+			latestPrefix: latestDatasetPrefixRoute(),
+			latestApiPrefix: latestFrozenApiPrefixRoute(),
+			labelledPrefix: datasetPrefixRoute(budget.release.label),
+		}),
+		...addressExtras,
+	].join(" ");
+	lines.push(
+		`- ${cb.metaAddresses}: ${addressesBody}`,
+		`- ${cb.metaGlossary}: ${routes.glossary[locale]}`,
+		"",
+		`## ${cb.otherFilesHeading}`,
+		"",
+	);
 	for (const f of otherFiles.filter((file) => !file.isIndex)) {
 		lines.push(`- ${f.promptLabel}: ${site ? new URL(f.path, site).href : f.path}`);
 	}

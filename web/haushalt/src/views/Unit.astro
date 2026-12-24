@@ -24,10 +24,10 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentsRoute,
 	directoryRoute,
-	frozenApiUrl,
 	type GlossaryTermId,
 	glossaryAnchor,
 	investmentsRoute,
+	latestFrozenApiUrl,
 	routes,
 	tableCsvDataHref,
 	tableCsvFileName,
@@ -612,9 +612,8 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 	municipality={detail.area.name}
 	release={detail.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(
+	alternateJsonHref={latestFrozenApiUrl(
 		Astro.site,
-		detail.release.label,
 		`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
 	)}
 >
@@ -1077,16 +1076,11 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 					heldBackHref={unitHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
 					heldBackLinkLabel={unitHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiUrl(
+					apiHref={latestFrozenApiUrl(
 						Astro.site,
-						detail.release.label,
 						`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
 					)}
-					apiUrl={frozenApiUrl(
-						Astro.site,
-						detail.release.label,
-						`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
-					)}
+					apiUrl={latestFrozenApiUrl(Astro.site, `/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`)}
 				/>
 				<TermNotes heading={t.ui.termsHeading} items={allUnitTermNotes} />
 			</div>

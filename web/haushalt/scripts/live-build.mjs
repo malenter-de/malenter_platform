@@ -17,6 +17,11 @@ import { fileURLToPath } from "node:url";
 export const HTACCESS_MARKER = "# ── generated at build by scripts/live-build.mjs ──";
 export const MAX_SITEMAP_URLS = 50_000;
 export const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
+export const LATEST_CACHE_CONTROL = "public, max-age=300";
+
+const RELEASE_LABEL_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$/;
+const LATEST_REWRITE_LINE_RE =
+	/^RewriteRule\s+\^(daten\/(?:(?:bevoelkerung|finanzstatistik)\/)?aktuell\/)\(\.\+\)\$\s+(\/daten\/(?:(?:bevoelkerung|finanzstatistik)\/)?[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[L\]$/;
 
 const EXECUTABLE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|haushalt-[a-z0-9-]+\.txt|[^/]+\.(?:json|ya?ml))$/i;
@@ -251,11 +256,155 @@ export async function discoverRootMachineFiles(outDir) {
 }
 
 /**
- * Render the build-generated Apache `.htaccess` section (every block wrapped in `<IfModule>`).
- * @param {{ host: string; scriptHashes: string[]; rootMachineFiles: string[] }} options
+ * Parse `/daten/.../aktuell/` internal rewrite rules from a built `.htaccess` file.
+ * @param {string} htaccess
+ * @returns {Array<{ prefix: string; targetPrefix: string }>}
+ */
+export function parseLatestRewritesFromHtaccess(htaccess) {
+	/** @type {Array<{ prefix: string; targetPrefix: string }>} */
+	const rules = [];
+	for (const rawLine of htaccess.split(/\r?\n/)) {
+		const line = rawLine.trim();
+		const m = line.match(LATEST_REWRITE_LINE_RE);
+		if (m) {
+			rules.push({ prefix: `/${m[1]}`, targetPrefix: m[2] });
+		}
+	}
+	return rules;
+}
+
+/**
+ * Resolve a request pathname against parsed `/daten/.../aktuell/` internal rewrite rules.
+ * Returns the rewritten target pathname (without redirect) or `null` when no rule matches.
+ * @param {string} pathname
+ * @param {ReadonlyArray<{ prefix: string; targetPrefix: string }>} rules
+ * @returns {string | null}
+ */
+export function resolveLatestRewrite(pathname, rules) {
+	for (const rule of rules) {
+		if (pathname.startsWith(rule.prefix) && pathname.length > rule.prefix.length) {
+			return `${rule.targetPrefix}${pathname.slice(rule.prefix.length)}`;
+		}
+	}
+	return null;
+}
+
+/**
+ * Evaluate a single Apache `<If "...">` expression composed of `&&`-joined
+ * `%{REQUEST_URI}` / `%{THE_REQUEST}` regex clauses (`=~` or `!~`, `m#...#`).
+ * Throws on unsupported syntax so broken rules never silently match or pass.
+ * @param {string} expr
+ * @param {{ requestUri: string; theRequest: string }} vars
+ * @returns {boolean}
+ */
+export function evaluateApacheIfExpression(expr, { requestUri, theRequest }) {
+	const parts = expr.split(/\s*&&\s*/);
+	return parts.every((part) => {
+		const m = part.trim().match(/^%\{(REQUEST_URI|THE_REQUEST)\}\s*(=~|!~)\s*m#(.+)#$/);
+		if (!m) {
+			throw new Error(`live-build: unsupported Apache <If> clause: ${part}`);
+		}
+		const [, varName, op, pattern] = m;
+		const value = varName === "REQUEST_URI" ? requestUri : theRequest;
+		const matched = new RegExp(pattern).test(value);
+		return op === "=~" ? matched : !matched;
+	});
+}
+
+/**
+ * Evaluate `<IfModule mod_headers.c>` blocks in a generated `.htaccess` file in
+ * exact top-to-bottom Apache file order and return the resulting lowercased HTTP
+ * response headers for a given request.
+ *
+ * Models Apache's per-directory rewrite and `mod_headers` behaviour:
+ * - `%{REQUEST_URI}` is the post-rewrite internal URI (`requestUri`).
+ * - `%{THE_REQUEST}` is the original HTTP request line (`"${method} ${requestTarget} HTTP/1.1"`).
+ * - `<FilesMatch>` tests the filename component of `requestUri` (`index.html` for directory URIs).
+ * - `Header set` (without `always`) applies only on 2xx responses; `Header always set` applies on all statuses.
+ * - Later matching rules overwrite earlier ones for the same header name.
+ *
+ * @param {string} htaccess
+ * @param {{ method?: string; requestTarget: string; requestUri: string; status?: number }} req
+ * @returns {Record<string, string>}
+ */
+export function evaluateHtaccessHeaders(htaccess, { method = "GET", requestTarget, requestUri, status = 200 }) {
+	/** @type {Record<string, string>} */
+	const headers = {};
+	const theRequest = `${method} ${requestTarget} HTTP/1.1`;
+	const filename = requestUri.endsWith("/") ? "index.html" : path.posix.basename(requestUri);
+	const isSuccess = status >= 200 && status < 300;
+
+	for (const blockMatch of htaccess.matchAll(/<IfModule\s+mod_headers\.c>([\s\S]*?)<\/IfModule>/gi)) {
+		const body = blockMatch[1];
+		/** @type {boolean | null} */
+		let blockActive = null;
+		for (const rawLine of body.split(/\r?\n/)) {
+			const line = rawLine.trim();
+			if (!line || line.startsWith("#")) continue;
+
+			const fmOpen = line.match(/^<FilesMatch\s+"([^"]+)">$/i);
+			if (fmOpen) {
+				if (blockActive !== null) {
+					throw new Error(`live-build: nested <FilesMatch> is not supported: ${line}`);
+				}
+				blockActive = new RegExp(fmOpen[1]).test(filename);
+				continue;
+			}
+			if (/^<\/FilesMatch>$/i.test(line)) {
+				blockActive = null;
+				continue;
+			}
+
+			const ifOpen = line.match(/^<If\s+"([^"]+)">$/i);
+			if (ifOpen) {
+				if (blockActive !== null) {
+					throw new Error(`live-build: nested <If> is not supported: ${line}`);
+				}
+				blockActive = evaluateApacheIfExpression(ifOpen[1], { requestUri, theRequest });
+				continue;
+			}
+			if (/^<\/If>$/i.test(line)) {
+				blockActive = null;
+				continue;
+			}
+
+			const headerMatch = line.match(/^Header\s+(?:(always)\s+)?set\s+([A-Za-z0-9-]+)\s+"([^"]*)"$/i);
+			if (headerMatch) {
+				if (blockActive === false) continue;
+				const [, alwaysFlag, name, value] = headerMatch;
+				if (!alwaysFlag && !isSuccess) continue;
+				headers[name.toLowerCase()] = value;
+			}
+		}
+	}
+
+	return headers;
+}
+
+/**
+ * Validate a release label before interpolating it into Apache rewrite rules.
+ * @param {string} label
+ * @param {string} dataset
  * @returns {string}
  */
-export function buildHtaccessRules({ host, scriptHashes, rootMachineFiles }) {
+function assertReleaseLabel(label, dataset) {
+	if (!RELEASE_LABEL_RE.test(label)) {
+		throw new Error(`live-build: invalid ${dataset} release label "${label}".`);
+	}
+	return label;
+}
+
+/**
+ * Render the build-generated Apache `.htaccess` section (every block wrapped in `<IfModule>`).
+ * @param {{
+ *   host: string;
+ *   scriptHashes: string[];
+ *   rootMachineFiles: string[];
+ *   releaseLabels?: { budget: string; population?: string | null; financeStats?: string | null };
+ * }} options
+ * @returns {string}
+ */
+export function buildHtaccessRules({ host, scriptHashes, rootMachineFiles, releaseLabels }) {
 	const escapedHost = escapeRegex(host);
 	const sortedHashes = [...new Set(scriptHashes)].sort(codePointOrder);
 	const policy = [
@@ -270,6 +419,26 @@ export function buildHtaccessRules({ host, scriptHashes, rootMachineFiles }) {
 		"form-action 'self'",
 		"frame-ancestors 'none'",
 	].join("; ");
+
+	const latestRewriteLines = [];
+	if (releaseLabels?.budget) {
+		const budgetLabel = assertReleaseLabel(releaseLabels.budget, "budget");
+		latestRewriteLines.push(`RewriteRule ^daten/aktuell/(.+)$ /daten/${budgetLabel}/$1 [L]`);
+	}
+	if (releaseLabels?.population) {
+		const popLabel = assertReleaseLabel(releaseLabels.population, "population");
+		latestRewriteLines.push(`RewriteRule ^daten/bevoelkerung/aktuell/(.+)$ /daten/bevoelkerung/${popLabel}/$1 [L]`);
+	}
+	if (releaseLabels?.financeStats) {
+		const fsLabel = assertReleaseLabel(releaseLabels.financeStats, "financeStats");
+		latestRewriteLines.push(
+			`RewriteRule ^daten/finanzstatistik/aktuell/(.+)$ /daten/finanzstatistik/${fsLabel}/$1 [L]`,
+		);
+	}
+	const latestRewriteBlock =
+		latestRewriteLines.length > 0
+			? `\n# Fixed addresses for the newest release (internal rewrite, status 200, no redirect)\n${latestRewriteLines.join("\n")}`
+			: "";
 
 	const rootCorsBlock =
 		rootMachineFiles.length > 0
@@ -287,7 +456,7 @@ Header set Access-Control-Allow-Origin "*"
 RewriteEngine On
 RewriteCond %{SERVER_PORT} !=443 [OR]
 RewriteCond %{HTTP_HOST} !^${escapedHost}$ [NC]
-RewriteRule ^(.*)$ https://${host}/$1 [R=301,L]
+RewriteRule ^(.*)$ https://${host}/$1 [R=301,L]${latestRewriteBlock}
 </IfModule>
 
 # Text and data files are announced as UTF-8
@@ -312,6 +481,10 @@ Header set Cache-Control "public, max-age=31536000, immutable"
 # Files under a dated release folder never change under their release label
 <If "%{REQUEST_URI} =~ m#^/daten/(?:(?:bevoelkerung|finanzstatistik)/)?[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+/#">
 Header set Cache-Control "public, max-age=31536000, immutable"
+</If>
+# Fixed /aktuell/ addresses always serve the newest release and carry a short cache time
+<If "%{REQUEST_URI} =~ m#^/daten/# && %{THE_REQUEST} =~ m#^[A-Z]+ /daten/(?:(?:bevoelkerung|finanzstatistik)/)?aktuell/#">
+Header set Cache-Control "${LATEST_CACHE_CONTROL}"
 </If>
 
 # Open data under /daten/ (never HTML pages) may be read from any browser origin
@@ -516,6 +689,82 @@ export async function resolveReleaseDate(outDir) {
 }
 
 /**
+ * Resolve the active release labels for budget (required) and optional population /
+ * finance-statistics datasets from the frozen API directories or built metadata files.
+ * @param {string} outDir
+ * @returns {Promise<{ budget: string; population: string | null; financeStats: string | null }>}
+ */
+export async function resolveReleaseLabels(outDir) {
+	/** @type {string | null} */
+	let budget = null;
+	const budgetApiDir = process.env.HAUSHALT_API_DIR?.trim();
+	if (budgetApiDir) {
+		const budgetPath = path.join(path.resolve(budgetApiDir), "v1", "budget.json");
+		if (existsSync(budgetPath)) {
+			const data = JSON.parse(await readFile(budgetPath, "utf8"));
+			if (typeof data?.release?.label === "string" && RELEASE_LABEL_RE.test(data.release.label)) {
+				budget = data.release.label;
+			}
+		}
+	}
+	if (!budget) {
+		const llmsPath = path.join(outDir, "llms.txt");
+		if (existsSync(llmsPath)) {
+			const llms = await readFile(llmsPath, "utf8");
+			const m = llms.match(/^-\s+Release label:\s*([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)$/m);
+			if (m) budget = m[1];
+		}
+	}
+	if (!budget) {
+		throw new Error("live-build: could not determine budget release label for .htaccess latest rewrite.");
+	}
+
+	/** @type {string | null} */
+	let population = null;
+	const popApiDir = process.env.BEVOELKERUNG_API_DIR?.trim();
+	if (popApiDir) {
+		const popPath = path.join(path.resolve(popApiDir), "v1", "population.json");
+		if (existsSync(popPath)) {
+			const data = JSON.parse(await readFile(popPath, "utf8"));
+			if (typeof data?.release?.label === "string" && RELEASE_LABEL_RE.test(data.release.label)) {
+				population = data.release.label;
+			}
+		}
+	}
+	if (!population) {
+		const popSpecPath = path.join(outDir, "bevoelkerung.openapi.yaml");
+		if (existsSync(popSpecPath)) {
+			const spec = await readFile(popSpecPath, "utf8");
+			const m = spec.match(/\/daten\/bevoelkerung\/([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)\/api\b/);
+			if (m) population = m[1];
+		}
+	}
+
+	/** @type {string | null} */
+	let financeStats = null;
+	const fsApiDir = process.env.FINANZSTATISTIK_API_DIR?.trim();
+	if (fsApiDir) {
+		const fsPath = path.join(path.resolve(fsApiDir), "v1", "finance-stats.json");
+		if (existsSync(fsPath)) {
+			const data = JSON.parse(await readFile(fsPath, "utf8"));
+			if (typeof data?.release?.label === "string" && RELEASE_LABEL_RE.test(data.release.label)) {
+				financeStats = data.release.label;
+			}
+		}
+	}
+	if (!financeStats) {
+		const fsSpecPath = path.join(outDir, "finanzstatistik.openapi.yaml");
+		if (existsSync(fsSpecPath)) {
+			const spec = await readFile(fsSpecPath, "utf8");
+			const m = spec.match(/\/daten\/finanzstatistik\/([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)\/api\b/);
+			if (m) financeStats = m[1];
+		}
+	}
+
+	return { budget, population, financeStats };
+}
+
+/**
  * Write `.htaccess`, `sitemap.xml`, and `robots.txt` for a completed build in `outDir`.
  * @param {{ outDir: string; site: string }} options
  */
@@ -574,7 +823,8 @@ export async function writeLiveBuildArtifacts({ outDir, site }) {
 			"live-build: public/.htaccess already defines a host-name RewriteCond; let the build generate redirect rules from `site`.",
 		);
 	}
-	const generatedHtaccess = buildHtaccessRules({ host, scriptHashes, rootMachineFiles });
+	const releaseLabels = await resolveReleaseLabels(outDir);
+	const generatedHtaccess = buildHtaccessRules({ host, scriptHashes, rootMachineFiles, releaseLabels });
 	await writeFile(htaccessPath, `${ownPart ? `${ownPart}\n\n` : ""}${generatedHtaccess}`, "utf8");
 
 	// 3. Write sitemap.xml from indexable, self-canonical pages with release date lastmod.

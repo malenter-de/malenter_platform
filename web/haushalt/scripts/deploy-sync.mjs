@@ -15,6 +15,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 export const MANIFEST_FILENAME = ".deploy-manifest.json";
+export const HTACCESS_FILENAME = ".htaccess";
 export const MANIFEST_VERSION = 1;
 export const OPTIONAL_DATASET_PARTS = ["population", "finance_stats"];
 
@@ -75,12 +76,16 @@ export function isProtectedReleasePath(relPath) {
 
 /**
  * Classify a dist/ relative path into its upload phase.
+ * `.htaccess` is uploaded in its own phase strictly after pages so internal
+ * `/daten/.../aktuell/` rewrites only switch once release folders and pages
+ * are already in place.
  * @param {string} relPath
- * @returns {"release" | "asset" | "page"}
+ * @returns {"release" | "asset" | "page" | "htaccess"}
  */
 export function classifyPath(relPath) {
 	if (isProtectedReleasePath(relPath)) return "release";
 	if (relPath.startsWith(ASTRO_PREFIX)) return "asset";
+	if (relPath === HTACCESS_FILENAME) return "htaccess";
 	return "page";
 }
 
@@ -143,8 +148,9 @@ export function parseManifest(rawText) {
  * Order invariant:
  *   1. releaseUploads (`daten/<sub...>/...`, no deletions)
  *   2. assetUploads (`_astro/...`, no deletions)
- *   3. pageUploads (pages and root files including `daten/index.html`)
- *   4. deletions (retired pages and obsolete `_astro/` assets; earlier `daten/<dir>/` never deleted)
+ *   3. pageUploads (pages and root files including `daten/index.html`, excluding `.htaccess`)
+ *   4. htaccessUploads (`.htaccess`, uploaded after release folders and pages)
+ *   5. deletions (retired pages and obsolete `_astro/` assets; earlier `daten/<dir>/` never deleted)
  *
  * @param {{ version: number; files: Record<string, string> }} localManifest
  * @param {string | { version: number; files: Record<string, string> } | null | undefined} remoteInput
@@ -197,6 +203,8 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 	/** @type {string[]} */
 	const pageUploads = [];
 	/** @type {string[]} */
+	const htaccessUploads = [];
+	/** @type {string[]} */
 	const kept = [];
 	/** @type {string[]} */
 	const deletions = [];
@@ -210,6 +218,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		const kind = classifyPath(relPath);
 		if (kind === "release") releaseUploads.push(relPath);
 		else if (kind === "asset") assetUploads.push(relPath);
+		else if (kind === "htaccess") htaccessUploads.push(relPath);
 		else pageUploads.push(relPath);
 	};
 
@@ -226,6 +235,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 			releaseUploads,
 			assetUploads,
 			pageUploads,
+			htaccessUploads,
 			kept,
 			deletions,
 			emptyDirs,
@@ -235,6 +245,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 				releaseSent: releaseUploads.length,
 				assetSent: assetUploads.length,
 				pageSent: pageUploads.length,
+				htaccessSent: htaccessUploads.length,
 				kept: 0,
 				deleted: /** @type {number | null} */ (null),
 				preservedReleases: 0,
@@ -247,7 +258,8 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		if (Object.hasOwn(remoteFiles, relPath) && remoteFiles[relPath] === localFiles[relPath]) {
 			kept.push(relPath);
 		} else {
-			if (Object.hasOwn(remoteFiles, relPath) && classifyPath(relPath) !== "page") {
+			const kind = classifyPath(relPath);
+			if (Object.hasOwn(remoteFiles, relPath) && (kind === "release" || kind === "asset")) {
 				overwritesExistingReleaseOrAsset = true;
 			}
 			addUpload(relPath);
@@ -294,7 +306,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		);
 	}
 
-	const sent = releaseUploads.length + assetUploads.length + pageUploads.length;
+	const sent = releaseUploads.length + assetUploads.length + pageUploads.length + htaccessUploads.length;
 	const noOp = sent === 0 && deletions.length === 0;
 
 	return {
@@ -306,6 +318,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		releaseUploads,
 		assetUploads,
 		pageUploads,
+		htaccessUploads,
 		kept,
 		deletions,
 		emptyDirs,
@@ -315,6 +328,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 			releaseSent: releaseUploads.length,
 			assetSent: assetUploads.length,
 			pageSent: pageUploads.length,
+			htaccessSent: htaccessUploads.length,
 			kept: kept.length,
 			deleted: deletions.length,
 			preservedReleases: preservedReleases.length,
@@ -389,12 +403,22 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 				`mirror --reverse --transfer-all --parallel=8 --verbose ${quoteLftpArg(`${normDist}/_astro/`)} ./_astro/`,
 			);
 		}
-		lines.push("# 3. Pages and root files including daten/index.html (unconditional transfer, no --delete)");
 		lines.push(
-			`mirror --reverse --transfer-all --parallel=8 --verbose --exclude '^daten/[^/]+/' --exclude '^_astro/' ${quoteLftpArg(`${normDist}/`)} ./`,
+			"# 3. Pages and root files including daten/index.html, excluding .htaccess (unconditional transfer, no --delete)",
 		);
+		lines.push(
+			`mirror --reverse --transfer-all --parallel=8 --verbose --exclude '^daten/[^/]+/' --exclude '^_astro/' --exclude '^\\.htaccess$' ${quoteLftpArg(`${normDist}/`)} ./`,
+		);
+		if (plan.htaccessUploads.length > 0) {
+			lines.push(
+				"# 4. .htaccess after pages (switches /daten/.../aktuell/ rewrites only once release folders and pages are live)",
+			);
+			lines.push(
+				`put ${quoteLftpArg(`${normDist}/${HTACCESS_FILENAME}`)} -o ${quoteLftpArg(`./${HTACCESS_FILENAME}`)}`,
+			);
+		}
 		lines.push(`echo ${DELETION_MARKER}`);
-		lines.push("# 4. Deletions last (removes retired pages and obsolete _astro/ assets; keeps daten/*/)");
+		lines.push("# 5. Deletions last (removes retired pages and obsolete _astro/ assets; keeps daten/*/)");
 		lines.push(
 			`mirror --reverse --delete --ignore-time --ignore-size --parallel=8 --verbose --exclude '^daten/[^/]+/' ${quoteLftpArg(`${normDist}/`)} ./`,
 		);
@@ -427,12 +451,20 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 	}
 	if (plan.pageUploads.length > 0) {
 		lines.push(
-			"# 3. New or changed pages and root files including daten/index.html (unconditional transfer, no --delete)",
+			"# 3. New or changed pages and root files including daten/index.html, excluding .htaccess (unconditional transfer, no --delete)",
 		);
 		lines.push(`mirror --reverse --transfer-all --parallel=8 --verbose ${quoteLftpArg(`${normStage}/pages/`)} ./`);
 	}
+	if (plan.htaccessUploads.length > 0) {
+		lines.push(
+			"# 4. .htaccess after pages (switches /daten/.../aktuell/ rewrites only once release folders and pages are live)",
+		);
+		lines.push(
+			`put ${quoteLftpArg(`${normStage}/htaccess/${HTACCESS_FILENAME}`)} -o ${quoteLftpArg(`./${HTACCESS_FILENAME}`)}`,
+		);
+	}
 	if (plan.deletions.length > 0) {
-		lines.push("# 4. Deletions last (retired pages and obsolete _astro/ assets; keeps daten/*/)");
+		lines.push("# 5. Deletions last (retired pages and obsolete _astro/ assets; keeps daten/*/)");
 		for (const relPath of plan.deletions) {
 			lines.push(`rm ${quoteLftpArg(`./${relPath}`)}`);
 		}
@@ -463,7 +495,7 @@ export function formatDeploySummary(plan) {
 		version_mismatch: "unsupported remote manifest version",
 	};
 	const c = plan.counts;
-	const breakdown = `${c.releaseSent} release, ${c.assetSent} _astro, ${c.pageSent} pages`;
+	const breakdown = `${c.releaseSent} release, ${c.assetSent} _astro, ${c.pageSent} pages${c.htaccessSent > 0 ? `, ${c.htaccessSent} .htaccess` : ""}`;
 	const deletedPart = c.deleted === null ? "deletions unknown until mirror --delete completes" : `${c.deleted} deleted`;
 	const lines = [
 		`Deploy plan: ${plan.mode} (${reasonLabels[plan.reason]})`,
@@ -648,6 +680,9 @@ export async function stageUploads(plan, distDir, stageDir) {
 	}
 	for (const relPath of plan.pageUploads) {
 		await copyOne(relPath, `pages/${relPath}`);
+	}
+	for (const relPath of plan.htaccessUploads) {
+		await copyOne(relPath, `htaccess/${relPath}`);
 	}
 }
 

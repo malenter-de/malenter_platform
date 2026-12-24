@@ -17,7 +17,7 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	developmentAlternates,
 	developmentRoute,
-	financeStatsFrozenApiUrl,
+	financeStatsLatestFrozenApiUrl,
 	type GlossaryTermId,
 	type KindRouteRef,
 	routes,
@@ -108,11 +108,7 @@ const description = fill(t.meta.developmentDescription, {
 	municipality: model.municipality,
 	firstYear: model.firstYear,
 });
-const primaryApiUrl = financeStatsFrozenApiUrl(
-	Astro.site,
-	financeStats.release.label,
-	`/v1/finance-stats/${financeStats.area.ars}`,
-);
+const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-stats/${financeStats.area.ars}`);
 
 const termTracker = createSectionTermTracker(locale, `dev-intro-${locale}`);
 const breaksIntroSegments = annotateTextWithTerms(dev.breaksIntro, termTracker);
