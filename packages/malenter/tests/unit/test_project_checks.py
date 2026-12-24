@@ -1220,6 +1220,27 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "web/haushalt/src/lib/x.ts",
             "function resolveQuestionCodeNodes(index: unknown, codes: string[]) { return { index, codes }; }\n",
         ),
+        # Review 3 L3: destructured parts reduce/for-of, dropped_original_items reduce, and nodes filter-by-code reduce.
+        (
+            "r3_l3_destructured_parts_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (yearData: { parts: { expenses_eur: number }[] }) => { const { parts } = yearData; return parts.reduce((s, p) => s + p.expenses_eur, 0); };\n",
+        ),
+        (
+            "r3_l3_destructured_for_of_parts_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (yearData: { parts: { expenses_eur: number }[] }) => { let t = 0; for (const { expenses_eur } of yearData.parts) { t += expenses_eur; } return t; };\n",
+        ),
+        (
+            "r3_l3_dropped_original_items_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (accounts: { dropped_original_items: { original_amount_eur: number }[] }) => accounts.dropped_original_items.reduce((s, i) => s + i.original_amount_eur, 0);\n",
+        ),
+        (
+            "r3_l3_nodes_filter_by_code_then_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (nodes: { code?: string; amount: number }[], codes: string[]) => nodes.filter((n) => n.code && codes.includes(n.code)).reduce((s, n) => s + n.amount, 0);\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(

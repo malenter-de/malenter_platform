@@ -821,10 +821,26 @@ test("review_2 L6: validateTopicsPayload rejects topics.json missing whole_budge
 				{
 					topics: [{ ...baseTopic, years: [{ fiscal_year: 2026 }] }],
 					whole_budget_interest: [],
+					question_targets: [],
 				},
 				"test topics",
 			),
 		/amount_eur.*haushalt release.*haushalt freeze/i,
 		"L6: validateTopicsPayload must refuse topic years lacking amount_eur",
+	);
+});
+
+test("review_3 M2: validateTopicsPayload rejects topics.json missing question_targets", () => {
+	assert.throws(
+		() =>
+			validateTopicsPayload(
+				{
+					topics: [],
+					whole_budget_interest: [],
+				},
+				"test topics",
+			),
+		/question_targets.*haushalt release.*haushalt freeze/i,
+		"M2: validateTopicsPayload must refuse topics.json lacking question_targets",
 	);
 });

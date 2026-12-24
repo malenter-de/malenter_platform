@@ -666,8 +666,122 @@ culture = { codes = ["2.1.7", "2.1.9"] }
 	);
 	// Unmatched code ends build with its name.
 	assert.throws(
-		() => questionsMod.validateQuestionsConfig({ sport: { codes: ["9.9.9"] } }, topics, trees),
+		() => questionsMod.validateQuestionsConfig({ sport: { codes: ["9.9.9"] } }, topics, trees, []),
 		/sport.*9\.9\.9|9\.9\.9.*sport/,
+	);
+});
+
+test("review_3 M2: validateQuestionsConfig and prepareQuestionsPageModel refuse missing or mismatched question_targets", async () => {
+	const questionsMod = await import("../src/lib/questions.ts");
+	const fakeTree = {
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "G",
+				code: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 1_000_000, result: -1_000_000 }],
+			},
+			{
+				id: "u-fire",
+				parent: "root",
+				kind: "unit",
+				label: "Feuerwehr",
+				code: "1.2.6",
+				unit: { slug: "u-fire", code: "1.2.6", name: "Feuerwehr" },
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 500_000, result: -500_000 }],
+			},
+			{
+				id: "u-sport",
+				parent: "root",
+				kind: "unit",
+				label: "Sport",
+				code: "5.7.5",
+				unit: { slug: "u-sport", code: "5.7.5", name: "Sport" },
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+		],
+	};
+	const idx = indexLensTree(fakeTree);
+	const trees = new Map([[2026, idx]]);
+	const topics = [];
+	const staleTargets = [{ slot: "sport", codes: ["4.2.1"], years: [] }];
+
+	// 1. Mismatched codes between instance.toml [questions] and released question_targets.
+	assert.throws(
+		() => questionsMod.validateQuestionsConfig({ sport: { codes: ["5.7.5"] } }, topics, trees, staleTargets),
+		/sport.*haushalt release.*haushalt freeze/is,
+		"M2: mismatched codes must fail with release and freeze again hint",
+	);
+	// 2. Missing target for a configured codes slot (e.g. fire changed from topic to codes).
+	assert.throws(
+		() => questionsMod.validateQuestionsConfig({ fire: { codes: ["1.2.6"] } }, topics, trees, staleTargets),
+		/fire.*haushalt release.*haushalt freeze/is,
+		"M2: missing question_targets entry for a codes slot must fail with release and freeze again hint",
+	);
+	// 3. Answer lacks question_targets altogether.
+	assert.throws(
+		() => questionsMod.validateQuestionsConfig({ sport: { codes: ["5.7.5"] } }, topics, trees, undefined),
+		/question_targets.*haushalt release.*haushalt freeze/is,
+		"M2: missing question_targets array must fail with release and freeze again hint",
+	);
+	// 4. prepareQuestionsPageModel itself must refuse stale or missing question_targets for a codes slot.
+	const minBudget = {
+		release: { label: "r1", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterdorf" },
+		plans: [{ plan_year: 2026, supplements: [], document: { title: "P26" } }],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", totals: { income: 0, expenses: 1_000_000, result: -1_000_000 } },
+				planned: { plan_year: 2026, role: "plan", totals: { income: 0, expenses: 1_000_000, result: -1_000_000 } },
+			},
+		],
+	};
+	const minPlan = { plan_year: 2026, lenses: ["task"], supplements: [], document: { title: "P26" } };
+	assert.throws(
+		() =>
+			prepareQuestionsPageModel({
+				locale: "de",
+				budget: minBudget,
+				documents: [],
+				featuredPlan: minPlan,
+				featuredTaskIndex: idx,
+				featuredAccounts: null,
+				financeStats: null,
+				topics,
+				questionTargets: staleTargets,
+				questionsConfig: { sport: { codes: ["5.7.5"] } },
+				taxOverview: null,
+				areasEn: null,
+				supplementedYear: null,
+			}),
+		/sport.*haushalt release.*haushalt freeze/is,
+		"M2: prepareQuestionsPageModel must refuse mismatched question_targets codes",
+	);
+	assert.throws(
+		() =>
+			prepareQuestionsPageModel({
+				locale: "de",
+				budget: minBudget,
+				documents: [],
+				featuredPlan: minPlan,
+				featuredTaskIndex: idx,
+				featuredAccounts: null,
+				financeStats: null,
+				topics,
+				questionTargets: undefined,
+				questionsConfig: { sport: { codes: ["5.7.5"] } },
+				taxOverview: null,
+				areasEn: null,
+				supplementedYear: null,
+			}),
+		/question_targets.*haushalt release.*haushalt freeze/is,
+		"M2: prepareQuestionsPageModel must refuse missing question_targets when codes slots exist",
 	);
 });
 

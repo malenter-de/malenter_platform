@@ -420,6 +420,37 @@ items = ["401", "402", "403", "4111000"]
 	);
 });
 
+test("review_3 M1: prepareTopicDroppedOriginalTable prints dropped_original_total_eur matching listed rows", async () => {
+	const { prepareTopicDroppedOriginalTable } = await import("../src/lib/topics.ts");
+	const item = (id, amt) => ({
+		id,
+		item: id,
+		label: id,
+		display_label: id,
+		label_truncated: false,
+		row: 1,
+		block: "ordinary_income",
+		slug_en: "taxes",
+		row_label: "Steuern",
+		original_amount_eur: amt,
+		unit_slug: "u",
+		unit_code: "6.1.1",
+		unit_name: "U",
+		page: 1,
+		matched: true,
+	});
+	const accounts = {
+		mode: "items",
+		dropped_original_items: [item("4012000", 2_400_000), item("4013000", 2_000_000)],
+		original_total_eur: 10_400_000,
+		dropped_original_total_eur: 4_400_000,
+	};
+	const topic = { id: "steuern", name_de: "Steuern", name_en: "Taxes", measure: "income", items: ["4"] };
+	const m = prepareTopicDroppedOriginalTable({ topic, accounts, fiscalYear: 2026, locale: "de" });
+	assert.ok(m, "table model must be built for non-empty dropped_original_items");
+	assert.equal(m.totalExact, "4.400.000\u00a0€");
+});
+
 test("Req 2 & 5 (unit): absent is never 0 in interest, items-course, directory, topic years, machine-data, and headline guard", async () => {
 	const { taskIndex, detailsBySlug } = await buildDroppedItemsFixture();
 	const col = { fiscalYear: 2026, role: "plan" };
