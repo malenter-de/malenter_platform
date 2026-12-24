@@ -241,25 +241,25 @@ dd {
 	}
 
 	.fig-card {
-		grid-row: auto;
-		grid-template-rows: auto;
-		grid-template-columns: minmax(0, 1fr) auto;
+		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
+		justify-content: space-between;
 		gap: 0.2rem 0.65rem;
 		padding: 0.55rem 0.8rem;
 	}
 
 	dt {
-		grid-column: 1;
-		grid-row: 1;
+		flex: 1 1 12.5rem;
+		min-width: 0;
 		font-size: 0.82rem;
 		line-height: 1.24;
 	}
 
 	.fig-amount,
 	.fig-missing {
-		grid-column: 2;
-		grid-row: 1;
+		flex: 0 1 auto;
+		margin-inline-start: auto;
 		text-align: right;
 		font-size: 1.05rem;
 		white-space: normal;
@@ -275,20 +275,20 @@ dd {
 	}
 
 	.fig-original {
-		grid-column: 1 / -1;
+		flex: 1 0 100%;
 		font-size: 0.76rem;
 		line-height: 1.24;
 	}
 
 	.fig-per-capita {
-		grid-column: 1 / -1;
+		flex: 1 0 100%;
 		padding-top: 0.2rem;
 		font-size: 0.78rem;
 		line-height: 1.25;
 	}
 
 	.fig-bridge {
-		grid-column: 1 / -1;
+		flex: 1 0 100%;
 		font-size: 0.75rem;
 		line-height: 1.24;
 	}
@@ -296,16 +296,12 @@ dd {
 	/* On supplemented mobile pages, flex rows lay out headline + amount independently
 	   from original + per-resident while keeping at least 0.5 rem above and below each card. */
 	[data-has-original] .fig-card {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
 		gap: 0.2rem 0.5rem;
 		padding: 0.55rem 0.75rem;
 	}
 
 	[data-has-original] dt {
-		flex: 1 1 55%;
+		flex: 1 1 12.5rem;
 		min-width: 0;
 		font-size: 0.78rem;
 		line-height: 1.18;

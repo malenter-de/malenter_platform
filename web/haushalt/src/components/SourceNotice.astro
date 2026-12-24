@@ -109,18 +109,16 @@ const resolvedDataLabel = dataLabel ?? (isEn ? "Sources and data" : "Quellen und
 	)}
 	{supplements && supplements.length > 0 && (
 		<p class="source-supplements" data-source-supplements>
-			{supplements.map((s, idx) => (
-				<>
-					{idx > 0 && " · "}
-					<span>{s.label}: </span>
+			{supplements.map((s) => (
+				<span class="source-supplement-group">
+					<span>{s.label}:</span>
 					<a class="source-doc-entry" href={s.pageHref}>
 						{s.pageLinkLabel}
 					</a>
-					{" · "}
 					<a class="source-doc-entry" href={s.officialUrl} rel="noopener noreferrer external">
 						{s.linkLabel}
 					</a>
-				</>
+				</span>
 			))}
 		</p>
 	)}
@@ -135,7 +133,6 @@ const resolvedDataLabel = dataLabel ?? (isEn ? "Sources and data" : "Quellen und
 	</p>
 	<p class="source-method">
 		<a class="source-method-link" href={methodHref}>{methodLabel}</a>
-		<span class="source-sep" aria-hidden="true"> · </span>
 		<a class="source-method-link" href={resolvedDataHref} data-source-data-link>{resolvedDataLabel}</a>
 	</p>
 	{extraNote && <p class="source-extra">{extraNoteSegments ? <TermText segments={extraNoteSegments} /> : extraNote}</p>}
@@ -224,6 +221,27 @@ const resolvedDataLabel = dataLabel ?? (isEn ? "Sources and data" : "Quellen und
 
 .source-ext:hover {
 	color: var(--blue-hover);
+}
+
+.source-supplements {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem 1rem;
+}
+
+.source-supplement-group {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 0.75rem;
+}
+
+.source-method {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem 1rem;
 }
 
 .source-method-link {

@@ -223,10 +223,8 @@ const {
 					{/if}
 					{#if supplementNotice.links.length > 0}
 						<p class="compare-supplement-links" data-supplement-links>
-							{#each supplementNotice.links as link, idx (link.kind + link.href)}
-								{#if idx > 0}
-									<span class="compare-supplement-sep" aria-hidden="true">{" · "}</span>
-								{/if}{#if link.external}
+							{#each supplementNotice.links as link (link.kind + link.href)}
+								{#if link.external}
 									<a
 										class="compare-supplement-link"
 										href={link.href}
@@ -572,11 +570,7 @@ const {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.15rem 0.45rem;
-}
-
-.compare-supplement-sep {
-	color: var(--muted);
+	gap: 0.15rem 1rem;
 }
 
 .compare-correction-line strong {
