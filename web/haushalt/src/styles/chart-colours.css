@@ -788,8 +788,7 @@ span.other-swatch {
    SVG lettering adopts system CanvasText / LinkText, while swatches and chart
    areas preserve their meaningful colour and gain a crisp CanvasText edge. */
 @media (forced-colors: active) {
-	#main svg text,
-	#main svg tspan {
+	#main svg :is(text, tspan) {
 		fill: CanvasText;
 	}
 
@@ -797,16 +796,17 @@ span.other-swatch {
 		stroke: Canvas;
 	}
 
-	#main svg a text,
-	#main svg a tspan,
-	#main svg .flow-lbl-link,
-	#main svg .flow-lbl-link tspan,
-	#main svg .mob-lbl-link,
-	#main svg .mob-lbl-link tspan,
-	#main svg .mob-key-link,
-	#main svg .mob-key-link tspan,
-	#main svg .year-col-link .year-tick,
-	#main svg .narrow-year-link .year-tick {
+	#main
+		svg
+		:is(
+			a text,
+			a tspan,
+			.flow-lbl-link,
+			.mob-lbl-link,
+			.mob-key-link,
+			.year-col-link .year-tick,
+			.narrow-year-link .year-tick
+		) {
 		fill: LinkText;
 	}
 
@@ -882,8 +882,7 @@ span.other-swatch {
 		stroke-width: 2px;
 	}
 
-	#main .bar-track-wrap,
-	#main .flow-tip {
+	#main :is(.bar-track-wrap, .flow-tip) {
 		border-color: CanvasText;
 	}
 }

@@ -200,7 +200,7 @@ const {
 						</ul>
 					{/if}
 					{#if supplementNotice.allChanges.length > 0 && supplementNotice.allChangesSummary}
-						<details class="compare-supplement-all-details" data-supplement-all-changes data-print-open>
+						<details class="compare-supplement-all-details" data-supplement-all-changes data-print-expand>
 							<summary class="compare-supplement-all-summary">{supplementNotice.allChangesSummary}</summary>
 							<ul class="compare-supplement-changes compare-supplement-all-list tnum">
 								{#each supplementNotice.allChanges as item, idx (idx)}

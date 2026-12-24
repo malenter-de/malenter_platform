@@ -1077,7 +1077,9 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 						// Check year-axis alignment AND non-collision across all 4 charts on /entwicklung/ at 1280px (F1)
 						if (width === 1280 && route === "/entwicklung/") {
 							const align = await browser.eval(`(() => {
-								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')];
+								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')].filter(
+									(svg) => svg.getBoundingClientRect().width > 0,
+								);
 								return svgs.map((svg) => {
 									const rect = svg.getBoundingClientRect();
 									const ticks = [...svg.querySelectorAll('.year-tick')].map((el) => {
@@ -1132,11 +1134,13 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 								const sec = document.querySelector('[data-dev-section="tax-rates"]');
 								if (!sec) return null;
 								const legend = sec.querySelector('[data-step-chart-legend]')?.textContent ?? '';
-								const breakLabels = [...sec.querySelectorAll('.step-break-label, .step-source-label')].map((el) => ({
-									text: el.textContent?.trim() ?? '',
-									top: el.getBoundingClientRect().top,
-									bottom: el.getBoundingClientRect().bottom,
-								}));
+								const breakLabels = [...sec.querySelectorAll('.step-break-label, .step-source-label')]
+									.filter((el) => el.getBoundingClientRect().width > 0)
+									.map((el) => ({
+										text: el.textContent?.trim() ?? '',
+										top: el.getBoundingClientRect().top,
+										bottom: el.getBoundingClientRect().bottom,
+									}));
 								return { legend, breakLabels };
 							})()`);
 							assert.ok(rateCheck, "missing tax-rates section");
@@ -1539,7 +1543,9 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 									sw: Math.round(el.scrollWidth),
 									cw: Math.round(el.clientWidth),
 								}));
-								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')].map((svg, idx) => {
+								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')]
+									.filter((svg) => svg.getBoundingClientRect().width > 0)
+									.map((svg, idx) => {
 									const vbW = svg.viewBox?.baseVal?.width || 620;
 									const rect = svg.getBoundingClientRect();
 									const scale = rect.width / vbW;

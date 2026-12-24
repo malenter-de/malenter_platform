@@ -70,7 +70,7 @@ const hasAny = $derived(model.major.length > 0 || model.minor.length > 0);
 			{/if}
 
 			{#if model.minor.length > 0 && model.minorSummary}
-				<details class="inv-units-minor" data-investments-units-minor data-print-open>
+				<details class="inv-units-minor" data-investments-units-minor data-print-expand>
 					<summary class="inv-units-minor-summary">{model.minorSummary}</summary>
 					{#if model.minorNote}
 						<p class="inv-units-minor-note">{model.minorNote}</p>

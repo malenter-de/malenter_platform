@@ -1216,7 +1216,9 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 				// Figure as in hh-web-overview rule 3 + hh-web-picture req 11 (clickable year columns linking to level in that year)
 				const figMatch = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i);
 				assert.ok(figMatch, `${route}: Req 8 — missing years chart figure`);
-				const figAnchors = parseAnchors(figMatch[1]);
+				const desktopSvgHtml =
+					figMatch[1].match(/<svg\b[^>]*years-svg-desktop[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? figMatch[1];
+				const figAnchors = parseAnchors(desktopSvgHtml);
 				assert.equal(figAnchors.length, 4, `${route}: Req 11 — every present year column in figure must be a link`);
 				for (const yr of [2023, 2024, 2025, 2026]) {
 					const expectedYrHref =

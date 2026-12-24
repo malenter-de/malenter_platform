@@ -70,7 +70,7 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 				</p>
 
 				{(notice.originallySummary || entryChanges.length > 0 || entryDocLinks.length > 0 || notice.derivedNote) && (
-					<details class="supplement-all-details" data-supplement-entry-fold data-print-open>
+					<details class="supplement-all-details" data-supplement-entry-fold data-print-expand>
 						<summary class="supplement-all-summary">{notice.entryFoldSummary ?? notice.allChangesSummary}</summary>
 						<div class="supplement-fold-body">
 							{notice.originallySummary && (
@@ -154,7 +154,7 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 				)}
 
 				{notice.allChanges.length > 0 && notice.allChangesSummary && (
-					<details class="supplement-all-details" data-supplement-all-changes data-print-open>
+					<details class="supplement-all-details" data-supplement-all-changes data-print-expand>
 						<summary class="supplement-all-summary">{notice.allChangesSummary}</summary>
 						<ul class="supplement-changes supplement-all-list tnum">
 							{notice.allChanges.map((item) => (

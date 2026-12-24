@@ -1237,9 +1237,9 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 				const origSupports = CSS.supports.bind(CSS);
 				CSS.supports = () => false;
 				const tableDetails = [...document.querySelectorAll("main details")].filter((d) => d.querySelector("table"));
-				const printNoteDetails = [...document.querySelectorAll("main details[data-print-open]")];
+				const printNoteDetails = [...document.querySelectorAll("main details[data-print-expand]")];
 				const otherDetails = [...document.querySelectorAll("main details")].filter(
-					(d) => !d.querySelector("table") && !d.hasAttribute("data-print-open"),
+					(d) => !d.querySelector("table") && !d.hasAttribute("data-print-expand"),
 				);
 				// Manually open the first table <details> before print to verify it stays open after print.
 				tableDetails[0].open = true;

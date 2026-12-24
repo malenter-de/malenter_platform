@@ -651,7 +651,7 @@ test("Req 5 (Printing): printing opens folded notes on supplements, corrections 
 					open: d.open,
 					height: Math.round(d.getBoundingClientRect().height),
 					visible: child ? child.checkVisibility({ contentVisibilityAuto: true }) : false,
-					hasPrintOpen: d.hasAttribute("data-print-open"),
+					hasPrintOpen: d.hasAttribute("data-print-expand"),
 				};
 			};
 			return {

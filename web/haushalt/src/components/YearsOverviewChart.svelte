@@ -508,10 +508,29 @@ const showPlanningLegend = $derived(
 	Boolean(legendPlanning) && (hasAnyPlanning || slots.some((s) => s.present && s.planningExpenses != null)),
 );
 const capId = $derived(`${idPrefix}-cap`);
+const narrowCompactPaths = $derived.by(() => {
+	if (hasLinks || showIncomeAndResult) return null;
+	const r0 = (n: number) => Math.round(n);
+	const rectD = (b: { x: number; y: number; width: number; height: number }) =>
+		`M${r0(b.x)} ${r0(b.y)}h${Math.max(1, r0(b.width))}v${Math.max(1, r0(b.height))}h${-Math.max(1, r0(b.width))}z`;
+	const actual: string[] = [];
+	const plan: string[] = [];
+	const planning: string[] = [];
+	for (const item of narrowLayout.items) {
+		if (item.actualBar) actual.push(rectD(item.actualBar));
+		if (item.plannedBar) plan.push(rectD(item.plannedBar));
+		if (item.planningBar) planning.push(rectD(item.planningBar));
+	}
+	return {
+		actualD: actual.join(""),
+		planD: plan.join(""),
+		planningD: planning.join(""),
+	};
+});
+
 const titleId = $derived(`${idPrefix}-title`);
 const descId = $derived(`${idPrefix}-desc`);
-const narrowTitleId = $derived(`${idPrefix}-narrow-title`);
-const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
+const narrowTitleId = $derived(`${idPrefix}-n-title`);
 </script>
 
 {#snippet slotMarks(item: (typeof layout.items)[number], chartLayout: typeof layout, patPrefix: string)}
@@ -540,12 +559,12 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 	{#if item.actualBar}
 		<rect
 			class="year-bar is-actual"
-			data-bar-kind="actual"
+			data-bar-kind={compact ? undefined : "actual"}
 			x={item.actualBar.x}
 			y={item.actualBar.y}
 			width={item.actualBar.width}
 			height={item.actualBar.height}
-			rx="2"
+			rx={compact ? undefined : "2"}
 		/>
 	{/if}
 	{#if item.plannedBar}
@@ -762,7 +781,6 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 
 			{#each layout.items as item (item.slot.year)}
 				<g
-					class="year-slot"
 					data-year-slot={item.slot.year}
 					data-year-present={item.slot.present ? "true" : "false"}
 					data-held-back={item.slot.hasHeldBack ? "true" : undefined}
@@ -781,7 +799,7 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 							{@render slotMarks(item, layout, idPrefix)}
 						</a>
 					{:else}
-						{#if item.slot.present}
+						{#if item.slot.present && !compact}
 							<title>{item.slot.markAlt}</title>
 						{/if}
 						{@render slotMarks(item, layout, idPrefix)}
@@ -794,11 +812,10 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 			class="years-svg-narrow"
 			viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
 			role={hasLinks ? undefined : "img"}
-			data-years-svg-narrow={hasLinks ? idPrefix : undefined}
-			aria-labelledby={`${narrowTitleId} ${narrowDescId}`}
+			data-years-svg={hasLinks ? `${idPrefix}-narrow` : undefined}
+			aria-labelledby={`${narrowTitleId} ${descId}`}
 		>
 			<title id={narrowTitleId}>{captionTitle}</title>
-			<desc id={narrowDescId}>{altSentence}</desc>
 			{#if showIncomeAndResult}
 				<defs>
 					<pattern
@@ -873,16 +890,14 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 			{/if}
 
 			{#each narrowLayout.breakLines as brk (brk.year)}
-				<g class="census-break-marker">
-					<line
-						x1={brk.x}
-						x2={brk.x}
-						y1={narrowLayout.padTop - 6}
-						y2={narrowLayout.height - narrowLayout.padBottom + 4}
-						class="census-break-line"
-					/>
-					<text class="census-break-label" x={brk.labelX} y={brk.labelY} text-anchor="middle">{brk.label}</text>
-				</g>
+				<line
+					x1={brk.x}
+					x2={brk.x}
+					y1={narrowLayout.padTop - 6}
+					y2={narrowLayout.height - narrowLayout.padBottom + 4}
+					class="census-break-line"
+				/>
+				<text class="census-break-label" x={brk.labelX} y={brk.labelY} text-anchor="middle">{brk.label}</text>
 			{/each}
 
 			{#each narrowLayout.compositionBreakLines as cbrk (cbrk.year)}
@@ -895,34 +910,58 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 				/>
 			{/each}
 
-			{#each narrowLayout.items as item (item.slot.year)}
-				<g class="year-slot" data-narrow-year-slot={item.slot.year}>
-					{#if item.slot.present && item.slot.href}
-						<a
-							class="narrow-year-link"
-							href={item.slot.href}
-							aria-label={item.slot.markAlt}
-							data-year-link={item.slot.year}
+			{#if narrowCompactPaths}
+				{#if narrowCompactPaths.actualD}
+					<path class="year-bar is-actual" d={narrowCompactPaths.actualD} />
+				{/if}
+				{#if narrowCompactPaths.planD}
+					<path class="year-bar is-plan" d={narrowCompactPaths.planD} />
+				{/if}
+				{#if narrowCompactPaths.planningD}
+					<path class="year-bar is-planning" d={narrowCompactPaths.planningD} />
+				{/if}
+				{#each narrowLayout.items as item (item.slot.year)}
+					{#if item.showTick}
+						<text
+							class={`year-tick tnum${item.slot.present ? "" : " is-missing"}`}
+							x={item.tickX}
+							y={narrowLayout.zeroY + 22}
+							text-anchor={item.tickAnchor}
 						>
-							<title>{item.slot.markAlt}</title>
-							<rect
-								class="year-hit"
-								x={item.hitX}
-								y="4"
-								width={item.hitWidth}
-								height={narrowLayout.height - 8}
-								rx="4"
-							/>
-							{@render slotMarks(item, narrowLayout, `${idPrefix}-n`)}
-						</a>
-					{:else}
-						{#if item.slot.present}
-							<title>{item.slot.markAlt}</title>
-						{/if}
-						{@render slotMarks(item, narrowLayout, `${idPrefix}-n`)}
+							{item.slot.year}
+						</text>
 					{/if}
-				</g>
-			{/each}
+				{/each}
+			{:else}
+				{#each narrowLayout.items as item (item.slot.year)}
+					<g class="year-slot" data-narrow-year-slot={item.slot.year}>
+						{#if item.slot.present && item.slot.href}
+							<a
+								class="narrow-year-link"
+								href={item.slot.href}
+								aria-label={item.slot.markAlt}
+								data-year-link={item.slot.year}
+							>
+								<title>{item.slot.markAlt}</title>
+								<rect
+									class="year-hit"
+									x={item.hitX}
+									y="4"
+									width={item.hitWidth}
+									height={narrowLayout.height - 8}
+									rx="4"
+								/>
+								{@render slotMarks(item, narrowLayout, `${idPrefix}-n`)}
+							</a>
+						{:else}
+							{#if item.slot.present}
+								<title>{item.slot.markAlt}</title>
+							{/if}
+							{@render slotMarks(item, narrowLayout, `${idPrefix}-n`)}
+						{/if}
+					</g>
+				{/each}
+			{/if}
 		</svg>
 	</section>
 	{#if compositionNote}

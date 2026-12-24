@@ -71,7 +71,7 @@
 		window.addEventListener("beforeprint", () => {
 			if (supportsPrintDetailsCss()) return;
 			for (const details of document.querySelectorAll("main details:not([open])")) {
-				if (details.hasAttribute("data-print-open") || details.querySelector("table")) {
+				if (details.hasAttribute("data-print-expand") || details.querySelector("table")) {
 					details.open = true;
 					printOpenedDetails.push(details);
 				}

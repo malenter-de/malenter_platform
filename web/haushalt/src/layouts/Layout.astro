@@ -1002,7 +1002,6 @@ const footerGroups: FooterGroup[] = [
 		grid-row: 1;
 		grid-column: 1 / -1;
 		position: relative;
-		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: 0.25rem;
 		padding: 0.08rem clamp(0.45rem, 2vw, 0.75rem);
@@ -1012,7 +1011,7 @@ const footerGroups: FooterGroup[] = [
 	}
 
 	.brand {
-		flex: 1 1 auto;
+		flex: 1 1 0;
 		flex-wrap: wrap;
 		min-width: 0;
 		gap: 0.06rem clamp(0.2rem, 1vw, 0.32rem);
@@ -1090,9 +1089,8 @@ const footerGroups: FooterGroup[] = [
 		position: sticky;
 		top: 0;
 		z-index: 40;
-		flex-wrap: wrap;
 		justify-content: flex-start;
-		gap: 0.2rem 0.35rem;
+		gap: 0.35rem;
 		min-height: 3rem;
 		padding: 0.1rem 0.75rem;
 		background: var(--hh-sticky-bg);

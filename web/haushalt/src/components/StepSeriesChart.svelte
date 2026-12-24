@@ -120,31 +120,40 @@ function buildStepLayout(isNarrow: boolean) {
 		.curve(curveStepAfter);
 
 	const sparseTicks = years.length > 12;
-	const minTickGapPx = isNarrow ? 50 : 48;
+	const tickW = isNarrow ? 44 : 36;
+	const tickPad = isNarrow ? 12 : 10;
+	const tickBounds = (x: number, anchor: "start" | "middle" | "end") =>
+		anchor === "start" ? [x, x + tickW] : anchor === "end" ? [x - tickW, x] : [x - tickW / 2, x + tickW / 2];
+	const makeTick = (year: number) => {
+		const rawX = Math.round(xScale(year) * 10) / 10;
+		const anchor: "start" | "middle" | "end" =
+			isNarrow && rawX < 24 ? "start" : isNarrow && rawX > width - 24 ? "end" : "middle";
+		const x = anchor === "start" ? Math.max(2, rawX - 14) : anchor === "end" ? Math.min(width - 2, rawX + 14) : rawX;
+		const [left, right] = tickBounds(x, anchor);
+		return { year, x, anchor, left, right };
+	};
 	const lastYearTick = years[years.length - 1];
-	const lastTickX = lastYearTick !== undefined ? Math.round(xScale(lastYearTick) * 10) / 10 : 0;
-	const xTicks: { year: number; x: number; anchor: "start" | "middle" | "end" }[] = [];
+	const lastTick = lastYearTick !== undefined ? makeTick(lastYearTick) : null;
+	const xTicks: { year: number; x: number; anchor: "start" | "middle" | "end"; left: number; right: number }[] = [];
 	for (let idx = 0; idx < years.length; idx++) {
 		const year = years[idx];
-		const rawX = Math.round(xScale(year) * 10) / 10;
 		const isFirst = idx === 0;
 		const isLast = idx === years.length - 1;
-		const anchor: "start" | "middle" | "end" =
-			isNarrow && rawX < 22 ? "start" : isNarrow && rawX > width - 22 ? "end" : "middle";
-		const x = anchor === "start" ? Math.max(2, rawX - 14) : anchor === "end" ? Math.min(width - 2, rawX + 14) : rawX;
+		const cand = makeTick(year);
 		if (isFirst || isLast) {
-			if (isLast && xTicks.length > 0 && rawX - xTicks[xTicks.length - 1].x < minTickGapPx) {
+			if (isLast && xTicks.length > 0 && cand.left < xTicks[xTicks.length - 1].right + tickPad) {
 				if (xTicks.length > 1) xTicks.pop();
 			}
 			if (xTicks.length === 0 || xTicks[xTicks.length - 1].year !== year) {
-				xTicks.push({ year, x, anchor });
+				xTicks.push(cand);
 			}
 			continue;
 		}
 		if (sparseTicks && year % 5 !== 0) continue;
-		const prevX = xTicks[xTicks.length - 1]?.x ?? -Infinity;
-		if (rawX - prevX >= minTickGapPx && lastTickX - rawX >= minTickGapPx) {
-			xTicks.push({ year, x, anchor });
+		const prevRight = xTicks[xTicks.length - 1]?.right ?? -Infinity;
+		const lastLeft = lastTick ? lastTick.left : Infinity;
+		if (cand.left >= prevRight + tickPad && cand.right + tickPad <= lastLeft) {
+			xTicks.push(cand);
 		}
 	}
 	const midTickIdx = xTicks.length >= 3 ? Math.floor(xTicks.length / 2) : -1;
@@ -247,8 +256,7 @@ const narrowLayout = $derived.by(() => buildStepLayout(true));
 const capId = $derived(`${idPrefix}-cap`);
 const titleId = $derived(`${idPrefix}-title`);
 const descId = $derived(`${idPrefix}-desc`);
-const narrowTitleId = $derived(`${idPrefix}-narrow-title`);
-const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
+const narrowTitleId = $derived(`${idPrefix}-n-title`);
 </script>
 
 <figure class="step-chart arbo-surface" data-step-series-chart>
@@ -408,10 +416,10 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 			class="step-svg-narrow"
 			viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
 			role="img"
-			aria-labelledby={`${narrowTitleId} ${narrowDescId}`}
+			aria-labelledby={`${narrowTitleId} ${descId}`}
+			data-aligned-year-svg
 		>
 			<title id={narrowTitleId}>{captionTitle}</title>
-			<desc id={narrowDescId}>{altSentence}</desc>
 
 			{#each narrowLayout.gridTicks as gt (gt.value)}
 				<line
@@ -433,24 +441,22 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 			/>
 
 			{#each narrowLayout.breakLines as brk (brk.year)}
-				<g class="step-break-marker">
-					<line
-						x1={brk.x}
-						x2={brk.x}
-						y1={narrowLayout.padTop - 8}
-						y2={narrowLayout.height - narrowLayout.padBottom + 4}
-						class="step-break-line"
-					/>
-					{#if brk.num !== null}
-						<text class="step-break-label tnum" x={brk.labelX} y={20} text-anchor={brk.anchor}>
-							{brk.num}
-						</text>
-					{:else}
-						<text class="step-break-label" x={brk.labelX} y={20} text-anchor={brk.anchor}>
-							{brk.label}
-						</text>
-					{/if}
-				</g>
+				<line
+					x1={brk.x}
+					x2={brk.x}
+					y1={narrowLayout.padTop - 8}
+					y2={narrowLayout.height - narrowLayout.padBottom + 4}
+					class="step-break-line"
+				/>
+				{#if brk.num !== null}
+					<text class="step-break-label tnum" x={brk.labelX} y={20} text-anchor={brk.anchor}>
+						{brk.num}
+					</text>
+				{:else}
+					<text class="step-break-label" x={brk.labelX} y={20} text-anchor={brk.anchor}>
+						{brk.label}
+					</text>
+				{/if}
 			{/each}
 
 			{#if narrowLayout.sourceLine}
@@ -479,30 +485,27 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 						<path class={`step-path is-${s.lineStyle}`} d={pathD} fill="none" />
 					{/each}
 					{#each s.plottedPoints as pt (pt.year)}
-						<g>
-							<title>{pt.markAlt}</title>
-							{#if s.markerShape === "square"}
-								<rect
-									class={`step-marker ${pt.sourceKind === "bylaw" ? "is-bylaw" : "is-actual"}`}
-									x={pt.x - 2.6}
-									y={pt.y - 2.6}
-									width="5.2"
-									height="5.2"
-								/>
-							{:else if s.markerShape === "diamond"}
-								<polygon
-									class={`step-marker ${pt.sourceKind === "bylaw" ? "is-bylaw" : "is-actual"}`}
-									points={`${pt.x},${pt.y - 3.6} ${pt.x + 3.6},${pt.y} ${pt.x},${pt.y + 3.6} ${pt.x - 3.6},${pt.y}`}
-								/>
-							{:else}
-								<circle
-									class={`step-marker ${pt.sourceKind === "bylaw" ? "is-bylaw" : "is-actual"}`}
-									cx={pt.x}
-									cy={pt.y}
-									r="2.8"
-								/>
-							{/if}
-						</g>
+						{#if s.markerShape === "square"}
+							<rect
+								class={`step-marker ${pt.sourceKind === "bylaw" ? "is-bylaw" : "is-actual"}`}
+								x={pt.x - 2.6}
+								y={pt.y - 2.6}
+								width="5.2"
+								height="5.2"
+							/>
+						{:else if s.markerShape === "diamond"}
+							<polygon
+								class={`step-marker ${pt.sourceKind === "bylaw" ? "is-bylaw" : "is-actual"}`}
+								points={`${pt.x},${pt.y - 3.6} ${pt.x + 3.6},${pt.y} ${pt.x},${pt.y + 3.6} ${pt.x - 3.6},${pt.y}`}
+							/>
+						{:else}
+							<circle
+								class={`step-marker ${pt.sourceKind === "bylaw" ? "is-bylaw" : "is-actual"}`}
+								cx={pt.x}
+								cy={pt.y}
+								r="2.8"
+							/>
+						{/if}
 					{/each}
 				</g>
 			{/each}

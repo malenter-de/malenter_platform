@@ -366,6 +366,7 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 		<svg
 			class="inv-svg-narrow"
 			viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
+			data-years-svg={hasLinks ? "interactive-narrow" : undefined}
 			role={hasLinks ? undefined : "img"}
 			aria-labelledby={`${narrowTitleId} ${narrowDescId}`}
 		>

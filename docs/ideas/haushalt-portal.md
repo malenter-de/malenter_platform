@@ -586,7 +586,7 @@ first screen is simple, and nothing is hidden behind it.
     while leaving interactive glossary links and notes accessible. In
     print (`@media print`), tables inside closed `<details>` folds and
     folded notes on corrections, supplements, and what a figure leaves out
-    (`[data-print-open]`) appear automatically via CSS `::details-content`
+    (`[data-print-expand]`) appear automatically via CSS `::details-content`
     where supported, with a small `beforeprint`/`afterprint` fallback that
     opens and restores those folds on browsers without `::details-content`
     (leaving glossary `.term-notes` folds closed).
