@@ -26,7 +26,13 @@ import { computeComposition, explainNode } from "../src/lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../src/lib/explain-props.ts";
 import { isOtherIncomeKind } from "../src/lib/flow.ts";
 import { validateQuestionsConfig } from "../src/lib/questions.ts";
-import { validateTopicsPayload } from "../src/lib/row-blocks.ts";
+import {
+	validateComparisonsPayload,
+	validateFlowPayload,
+	validateInvestmentsPayload,
+	validateSeriesPayload,
+	validateTopicsPayload,
+} from "../src/lib/row-blocks.ts";
 import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
 import { prepareUnitKindExplorer } from "../src/lib/view-helpers.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
@@ -1025,5 +1031,74 @@ test("review_series L3: compact-brief tasks table reads getSeries and never pair
 		tasksFile.text,
 		/Allgemeine Finanzwirtschaft[^|]*\|3\.000\.000 €\|17\.100\.000 €\|−14\.100\.000 €\|–\|–\|–\|/,
 		"L3: unassigned row across different plans must show dashes for actual columns",
+	);
+});
+
+test("review_series L5: portal validators refuse frozen answers missing required check, diff, correction or root fields", async () => {
+	process.env.HAUSHALT_API_DIR = fixtureApiRoot;
+	const ars = "999990000000";
+	const [series, comparisons, flow, investments] = await Promise.all([
+		getSeries(ars),
+		getComparisons(ars, 2026),
+		getFlow(ars, 2026),
+		getInvestments(ars, 2026),
+	]);
+
+	// 1. series.json missing root node
+	const seriesNoRoot = structuredClone(series);
+	seriesNoRoot.nodes = seriesNoRoot.nodes.filter((n) => n.kind !== "root");
+	assert.throws(() => validateSeriesPayload(seriesNoRoot, "test series"), /root.*haushalt release.*haushalt freeze/i);
+
+	// 2. series.json missing expenses_corrections on a basis point
+	const seriesNoExpCorr = structuredClone(series);
+	const bp = seriesNoExpCorr.nodes[0].years.find((y) => y.planned)?.planned;
+	assert.ok(bp);
+	delete bp.expenses_corrections;
+	assert.throws(
+		() => validateSeriesPayload(seriesNoExpCorr, "test series"),
+		/expenses_corrections.*haushalt release.*haushalt freeze/i,
+	);
+
+	// 3. comparisons missing whole_budget_result_diffs
+	const cmpNoDiffs = structuredClone(comparisons);
+	delete cmpNoDiffs.default.whole_budget_result_diffs;
+	assert.throws(
+		() => validateComparisonsPayload(cmpNoDiffs, "test comparisons"),
+		/whole_budget_result_diffs.*haushalt release.*haushalt freeze/i,
+	);
+
+	// 4. comparisons missing each of the 7 correction fields on a node
+	for (const field of [
+		"current_plan_all_result_corrections",
+		"current_plan_descendant_corrected_unit_slugs",
+		"current_accounts_all_result_corrections",
+		"current_accounts_descendant_corrected_unit_slugs",
+		"current_income_corrected",
+		"current_expenses_corrected",
+		"current_result_corrected",
+	]) {
+		const cmpNoField = structuredClone(comparisons);
+		delete cmpNoField.default.lenses.task.nodes[0][field];
+		assert.throws(
+			() => validateComparisonsPayload(cmpNoField, "test comparisons"),
+			/correction fields.*haushalt release.*haushalt freeze/i,
+			`L5: comparisons missing ${field} must be refused`,
+		);
+	}
+
+	// 5. flow missing held_back_count
+	const flowNoHb = structuredClone(flow);
+	delete flowNoHb.default.held_back_count;
+	assert.throws(
+		() => validateFlowPayload(flowNoHb, "test flow"),
+		/held_back_count.*haushalt release.*haushalt freeze/i,
+	);
+
+	// 6. investments missing whole_budget_financial_diffs
+	const invNoDiffs = structuredClone(investments);
+	delete invNoDiffs.default.whole_budget_financial_diffs;
+	assert.throws(
+		() => validateInvestmentsPayload(invNoDiffs, "test investments"),
+		/whole_budget_financial_diffs.*haushalt release.*haushalt freeze/i,
 	);
 });

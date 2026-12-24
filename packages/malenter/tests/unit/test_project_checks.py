@@ -749,7 +749,9 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
     stage_names = [name for name, _fn in mod.STAGES]
     assert "Unit Heuristics" in stage_names
     assert "Unit Heuristics" in mod.STAGE_INPUTS
-    assert set(mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS) == set()
+    assert set(mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS) == {
+        ("web/haushalt/src/views/TrendNode.astro", "series-client-aggregation"),
+    }
 
 
 @pytest.mark.parametrize(
@@ -1465,6 +1467,32 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "review_1_l2_generic_abs_sum_minus_root",
             "web/haushalt/src/lib/flow.ts",
             "export const ok = (sum: number, root: number) => Math.abs(sum - root) <= 4;\n",
+        ),
+        # review_series L5: three forms that previously slipped past the gate.
+        (
+            "review_series_l5_loop_t_equals_t_plus_amount",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (view: { units: { amount_eur: number }[] }) => {\n\tlet t = 0;\n\tfor (const u of view.units) { t = t + u.amount_eur; }\n\treturn t;\n};\n",
+        ),
+        (
+            "review_series_l5_two_step_lookup_over_120_chars",
+            "web/haushalt/src/lib/compare.ts",
+            "export const find = (plansByYear: Map<number, any>, y: number, id: string) => {\n"
+            "\tconst snap = plansByYear.get(y);\n"
+            "\tconst padding = 'x'.repeat(200);\n"
+            "\tconst morePadding = padding.length + 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9;\n"
+            "\tif (morePadding < 0) return null;\n"
+            "\treturn snap?.taskIndex?.byId.get(id);\n"
+            "};\n",
+        ),
+        (
+            "review_series_l5_two_step_lookup_with_supplements_word",
+            "web/haushalt/src/lib/compare.ts",
+            "export const find = (snapshots: Map<number, any>, y: number, id: string) => {\n"
+            "\tconst snap = snapshots.get(y);\n"
+            "\tif (!snap?.supplements?.length) return null;\n"
+            "\treturn snap.taskIndex?.byId.get(id);\n"
+            "};\n",
         ),
     ],
 )

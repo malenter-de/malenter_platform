@@ -1394,14 +1394,32 @@ _SERIES_CLIENT_AGGREGATION_RE = re.compile(
     r"|\b(?:incomeKindsSum|areasExpensesSum|expenseKindsSum)\b"
     r"|Math\.abs\s*\(\s*(?:[A-Za-z_$][\w$]*)?(?:Sum|sum)[\w$]*\s*-\s*(?:[A-Za-z_$][\w$]*)?(?:Root|root|Printed|printed)[\w$]*\s*\)"
     r"|Math\.abs\s*\(\s*(?:[A-Za-z_$][\w$]*)?(?:Root|root|Printed|printed)[\w$]*\s*-\s*(?:[A-Za-z_$][\w$]*)?(?:Sum|sum)[\w$]*\s*\)"
-    r"|\b(?:plansByYear|snapshots)\s*\.\s*get\s*\([^)\n]+\)\s*(?:\?\.|\.)\s*taskIndex\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\("
-    r"|\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:plansByYear|snapshots)\s*\.\s*get\s*\([^)\n]+\)(?:(?!supplements)[\s\S]){0,120}\b\1\s*(?:\?\.|\.)\s*taskIndex\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\()",
+    r"|\b(?:plansByYear|snapshots)\s*\.\s*get\s*\([^)\n]+\)\s*(?:\?\.|\.)\s*taskIndex\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\()",
+)
+
+# Catch `t = t + x` / `t = x + t` accumulation inside for-of / forEach loops over
+# units, flow lists, topic parts/years/entries, or income accounts (review_series L5).
+_LOOP_REASSIGN_SUM_RE = re.compile(
+    r"(?:\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\b(?:units|left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds|parts|years|entries|accounts|netted_accounts|other_units)\b"
+    r"|\b(?:units|left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds|parts|years|entries|accounts|netted_accounts|other_units)\s*(?:\?\.)?\s*\.forEach\s*\()"
+    r"[\s\S]{0,180}?\b(?P<acc>[A-Za-z_$][\w$]*)\s*=\s*(?:(?P=acc)\s*\+|[^;\n]+\+\s*(?P=acc)\b)"
+)
+
+# File-local binding tracker for two-step cross-plan node lookups (`const snap = plansByYear.get(...); ... snap.taskIndex.byId.get(...)`)
+# with no distance cap and no keyword escape hatch (review_series L5).
+_SNAP_LOOKUP_BINDING_RE = re.compile(
+    r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:plansByYear|snapshots)\s*\.\s*get\s*\("
 )
 
 # Intentional exceptions under web/*/src/**, keyed by
 # (repo-relative path, rule name) -> reason. Stale entries fail the gate so
 # this list may only shrink.
-ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {}
+ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "web/haushalt/src/views/TrendNode.astro",
+        "series-client-aggregation",
+    ): "Looks up snap.taskIndex.byId strictly for trend supplement notices; removed in hh-arch-supplements points 1-3",
+}
 
 
 def _strip_js_comments_preserving_lines(text: str) -> str:
@@ -1516,6 +1534,35 @@ def find_unit_heuristics_violations(
                         "matching, investment sums/checks, and money-flow reconciliation in "
                         "packages/haushalt/src/haushalt/series.py"
                     )
+            for loop_match in _LOOP_REASSIGN_SUM_RE.finditer(code_text):
+                rule_name = "series-client-aggregation"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, loop_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; do not sum API "
+                        "arrays in client loops (`t = t + ...`)"
+                    )
+            for snap_var in sorted(
+                {m.group(1) for m in _SNAP_LOOKUP_BINDING_RE.finditer(code_text)}
+            ):
+                use_re = re.compile(
+                    rf"\b{re.escape(snap_var)}\s*(?:\?\.|\.)\s*taskIndex\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\("
+                )
+                for use_match in use_re.finditer(code_text):
+                    rule_name = "series-client-aggregation"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, use_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute cross-year "
+                            "matching, investment sums/checks, and money-flow reconciliation in "
+                            "packages/haushalt/src/haushalt/series.py"
+                        )
 
         for lineno, line in enumerate(code_text.splitlines(), start=1):
             for rule_name, pattern, skip_in_copy, skip_in_terms in _UNIT_HEURISTIC_CODE_PATTERNS:

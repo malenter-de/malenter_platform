@@ -235,7 +235,7 @@ export function validateTopicsPayload(payload: TopicList | null | undefined, con
 	}
 }
 
-/** Validate a frozen `getSeries` answer, failing loudly if it predates `getSeries`. */
+/** Validate a frozen `getSeries` answer, failing loudly if it predates `getSeries` or lacks required fields. */
 export function validateSeriesPayload(payload: SeriesList | null | undefined, context: string): void {
 	if (
 		!payload ||
@@ -246,9 +246,22 @@ export function validateSeriesPayload(payload: SeriesList | null | undefined, co
 	) {
 		throw new Error(`Missing or invalid series answer on ${context}. ${SERIES_REFREEZE_HINT}`);
 	}
+	if (!payload.nodes.some((n) => n && n.kind === "root")) {
+		throw new Error(`Missing \`root\` node on ${context}. ${SERIES_REFREEZE_HINT}`);
+	}
 	for (const node of payload.nodes) {
 		if (!node || typeof node.id !== "string" || !Array.isArray(node.years) || !Array.isArray(node.parts)) {
 			throw new Error(`Malformed node series entry on ${context}. ${SERIES_REFREEZE_HINT}`);
+		}
+		for (const yr of node.years) {
+			for (const basis of ["actual", "planned"] as const) {
+				const bp = yr?.[basis];
+				if (bp !== null && bp !== undefined && !Array.isArray(bp.expenses_corrections)) {
+					throw new Error(
+						`Missing \`expenses_corrections\` on ${context} node "${node.id}" ${yr.fiscal_year}/${basis}. ${SERIES_REFREEZE_HINT}`,
+					);
+				}
+			}
 		}
 	}
 }
@@ -256,6 +269,32 @@ export function validateSeriesPayload(payload: SeriesList | null | undefined, co
 function validateComparisonView(view: YearComparisonView | null | undefined, context: string): void {
 	if (!view || typeof view !== "object" || !view.lenses || typeof view.lenses !== "object") {
 		throw new Error(`Invalid comparisons view on ${context}. ${COMPARISONS_REFREEZE_HINT}`);
+	}
+	if (!Array.isArray(view.whole_budget_result_diffs)) {
+		throw new Error(`Missing \`whole_budget_result_diffs\` on ${context}. ${COMPARISONS_REFREEZE_HINT}`);
+	}
+	for (const [lensName, lens] of Object.entries(view.lenses)) {
+		if (!lens) continue;
+		if (!Array.isArray(lens.nodes)) {
+			throw new Error(`Malformed ${lensName} lens nodes on ${context}. ${COMPARISONS_REFREEZE_HINT}`);
+		}
+		for (const node of lens.nodes) {
+			if (
+				!node ||
+				typeof node !== "object" ||
+				!Array.isArray(node.current_plan_all_result_corrections) ||
+				!Array.isArray(node.current_plan_descendant_corrected_unit_slugs) ||
+				!Array.isArray(node.current_accounts_all_result_corrections) ||
+				!Array.isArray(node.current_accounts_descendant_corrected_unit_slugs) ||
+				typeof node.current_income_corrected !== "boolean" ||
+				typeof node.current_expenses_corrected !== "boolean" ||
+				typeof node.current_result_corrected !== "boolean"
+			) {
+				throw new Error(
+					`Missing correction fields on ${context} ${lensName} node "${node?.id ?? "unknown"}". ${COMPARISONS_REFREEZE_HINT}`,
+				);
+			}
+		}
 	}
 }
 
@@ -275,11 +314,12 @@ function validateFlowView(view: MoneyFlowView | null | undefined, context: strin
 		!view ||
 		typeof view !== "object" ||
 		typeof view.available !== "boolean" ||
+		typeof view.held_back_count !== "number" ||
 		!view.check ||
 		typeof view.check.status !== "string" ||
 		!VALID_FLOW_CHECK_STATUSES.has(view.check.status as FlowCheckStatus)
 	) {
-		throw new Error(`Missing or invalid money-flow check on ${context}. ${FLOW_REFREEZE_HINT}`);
+		throw new Error(`Missing or invalid money-flow check or held_back_count on ${context}. ${FLOW_REFREEZE_HINT}`);
 	}
 	for (const list of [
 		view.left_items,
@@ -314,11 +354,14 @@ function validateInvestmentsView(view: InvestmentsView | null | undefined, conte
 		!view ||
 		typeof view !== "object" ||
 		!Array.isArray(view.units) ||
+		!Array.isArray(view.whole_budget_financial_diffs) ||
 		!view.check ||
 		typeof view.check.status !== "string" ||
 		!VALID_INVESTMENT_CHECK_STATUSES.has(view.check.status as InvestmentUnitsCheckStatus)
 	) {
-		throw new Error(`Missing or invalid investment units check on ${context}. ${INVESTMENTS_REFREEZE_HINT}`);
+		throw new Error(
+			`Missing or invalid investment units check or whole_budget_financial_diffs on ${context}. ${INVESTMENTS_REFREEZE_HINT}`,
+		);
 	}
 }
 
