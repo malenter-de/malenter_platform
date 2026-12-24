@@ -1023,7 +1023,7 @@ ${malenteHintsRaw}
 			["/2024/aufgabe/area-2/", 752, 707],
 			["/2024/aufgabe/group-1-2/", 773, 729],
 			["/en/2026/department/", 896, 862],
-			["/en/2024/plan/department/unit-produktbudget-11201/", 671, 626],
+			["/en/2024/plan/unit/produktbudget-11201/", 671, 650],
 		]) {
 			await browser.goto(`${server.origin}${route}`);
 			const pos = await browser.eval(`(() => {

@@ -33,6 +33,7 @@ import {
 	hasChildren,
 	type LensIndex,
 	PICTURE_ANCHOR,
+	resolveDepartmentUnitRedirectSlug,
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort } from "./format.ts";
@@ -467,12 +468,16 @@ export function prepareDirectory(params: {
 		for (const node of deptIndex.byId.values()) {
 			if (node.kind === "unit" && node.unit) {
 				if (node.unit.key && !unitByKey.has(node.unit.key)) {
+					const redirectSlug = hasChildren(deptIndex, node.id)
+						? resolveDepartmentUnitRedirectSlug(node, deptIndex, taskIndex, col)
+						: null;
 					unitByKey.set(node.unit.key, {
 						slug: node.unit.slug,
 						label: normalizePrintedLabel(node.label),
-						href: hasChildren(deptIndex, node.id)
-							? lensRoute(locale, fiscalYear, "department", node.id, "default")
-							: unitRoute(locale, fiscalYear, node.unit.slug, "default"),
+						href:
+							hasChildren(deptIndex, node.id) && !redirectSlug
+								? lensRoute(locale, fiscalYear, "department", node.id, "default")
+								: unitRoute(locale, fiscalYear, redirectSlug ?? node.unit.slug, "default"),
 					});
 				}
 			}
@@ -637,9 +642,13 @@ export function prepareDirectory(params: {
 				const colorSlot = nodeColour(deptIndex, node.id).slot;
 				hasDepartmentOnlyEntry = true;
 				const kindInfo = resolveUnitPlainKind(node.unit.level, locale, levelNames);
-				const ownHref = hasChildren(deptIndex, node.id)
-					? lensRoute(locale, fiscalYear, "department", node.id, "default")
-					: unitRoute(locale, fiscalYear, node.unit.slug, "default");
+				const redirectSlug = hasChildren(deptIndex, node.id)
+					? resolveDepartmentUnitRedirectSlug(node, deptIndex, taskIndex, col)
+					: null;
+				const ownHref =
+					hasChildren(deptIndex, node.id) && !redirectSlug
+						? lensRoute(locale, fiscalYear, "department", node.id, "default")
+						: unitRoute(locale, fiscalYear, redirectSlug ?? node.unit.slug, "default");
 				const amt = makeAmount(node);
 				const { href, moved } = buildMovedInfo(node, amt.amount, ownHref);
 				rawEntries.push({

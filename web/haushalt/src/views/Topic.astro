@@ -91,6 +91,7 @@ import {
 	prepareTopicDroppedOriginalTable,
 	prepareTopicExplorer,
 	prepareTopicItemsCourse,
+	prepareTopicPlanActual,
 	prepareTopicYears,
 	topicDisplayDescription,
 	topicDisplayName,
@@ -418,6 +419,18 @@ const topicYearsSuppEntries = buildTopicYearsSupplementEntries({
 });
 const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
 
+const actualIsProvisional = !(isInterestTopic && ctx.hasAccounts);
+const planActualTable = !isNoItemFigure
+	? prepareTopicPlanActual({
+			topic,
+			yearData,
+			fiscalYear,
+			locale,
+			actualIsProvisional,
+		})
+	: null;
+const noVillageNote = isInterestTopic || isItemsTopic ? tp.noVillageNoteWhole : tp.noVillageNoteTask;
+
 const explorer =
 	isNoItemFigure || accountParts?.cut_to_zero_by_supplement
 		? null
@@ -669,6 +682,63 @@ const showBestBasisCol =
 					showSourceJump={false}
 				/>
 			)}
+
+			{planActualTable && (
+				<section
+					class="topic-plan-actual arbo-surface"
+					aria-labelledby="topic-plan-actual-heading"
+					data-topic-plan-actual
+				>
+					<h2 id="topic-plan-actual-heading" class="topic-plan-actual-heading">
+						{planActualTable.heading}
+					</h2>
+					{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+					<section class="table-scroll" aria-label={planActualTable.regionLabel} tabindex="0">
+						<table class="topic-plan-actual-table tnum">
+							<caption class="sr-only">{planActualTable.caption}</caption>
+							<thead>
+								<tr>
+									<th scope="col">{planActualTable.colItem}</th>
+									<th scope="col" class="num">
+										{planActualTable.colPlanned}
+									</th>
+									<th scope="col" class="num">
+										{planActualTable.colActual}
+									</th>
+								</tr>
+							</thead>
+							<tbody>
+								{planActualTable.rows.map((row) => (
+									<tr>
+										<th scope="row">{row.label}</th>
+										<td class="num" title={row.plannedExact ?? undefined}>
+											{row.plannedShort !== null ? (
+												<>
+													<span aria-hidden="true">{row.plannedShort}</span>
+													<span class="sr-only">{row.plannedExact}</span>
+												</>
+											) : (
+												"—"
+											)}
+										</td>
+										<td class="num" title={row.actualExact ?? undefined}>
+											{row.actualShort !== null ? (
+												<>
+													<span aria-hidden="true">{row.actualShort}</span>
+													<span class="sr-only">{row.actualExact}</span>
+												</>
+											) : (
+												"—"
+											)}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</section>
+					{planActualTable.note && <p class="topic-plan-actual-note">{planActualTable.note}</p>}
+				</section>
+			)}
 		</div>
 	</section>
 
@@ -735,6 +805,10 @@ const showBestBasisCol =
 			)}
 
 			{perCapitaNote && <PerCapitaNote {...perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />}
+
+			<p class="topic-village-note" data-topic-no-village-note>
+				{noVillageNote}
+			</p>
 
 			<DirectoryLink
 				prompt={t.directory.prompt}
@@ -1004,7 +1078,12 @@ const showBestBasisCol =
 <style>
 .hero-stack {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.9rem;
+}
+
+.hero-stack > * {
+	min-width: 0;
 }
 
 .eyebrow {
@@ -1023,12 +1102,94 @@ const showBestBasisCol =
 }
 
 .topic-hero-note,
-.topic-unreported-note {
+.topic-unreported-note,
+.topic-village-note {
 	margin: 0;
 	font-size: 0.94rem;
 	line-height: 1.5;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.topic-plan-actual {
+	padding: 0.85rem 1rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.5rem;
+	width: 100%;
+	max-width: 42rem;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
+.topic-plan-actual-heading {
+	margin: 0;
+	font-size: 0.96rem;
+	font-weight: 650;
+	color: var(--ink);
+	overflow-wrap: break-word;
+}
+
+.topic-plan-actual-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+}
+
+.topic-plan-actual-table th,
+.topic-plan-actual-table td {
+	padding: 0.42rem 0.6rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	text-align: left;
+}
+
+.topic-plan-actual-table thead th {
+	border-bottom: 2px solid var(--arbo-hairline-strong);
+	color: var(--muted);
+	font-weight: 620;
+}
+
+.topic-plan-actual-table tbody th {
+	font-weight: 560;
+	color: var(--ink);
+}
+
+.topic-plan-actual-table th.num,
+.topic-plan-actual-table td.num {
+	position: relative;
+	text-align: right;
+	white-space: nowrap;
+}
+
+.topic-plan-actual-table thead th.num {
+	white-space: normal;
+}
+
+@media (max-width: 30rem) {
+	.topic-plan-actual {
+		padding: 0.65rem 0.75rem;
+	}
+
+	.topic-plan-actual-table {
+		font-size: 0.84rem;
+	}
+
+	.topic-plan-actual-table th,
+	.topic-plan-actual-table td {
+		padding: 0.35rem 0.4rem;
+	}
+}
+
+.topic-plan-actual-table tbody tr:last-child th,
+.topic-plan-actual-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.topic-plan-actual-note {
+	margin: 0;
+	font-size: 0.82rem;
+	line-height: 1.45;
+	color: var(--muted);
 }
 
 .topic-cross-link-row {
@@ -1182,6 +1343,9 @@ const showBestBasisCol =
 }
 
 .table-scroll {
+	position: relative;
+	min-width: 0;
+	max-width: 100%;
 	overflow-x: auto;
 	-webkit-overflow-scrolling: touch;
 }

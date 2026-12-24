@@ -33,6 +33,7 @@ import {
 	hasDistinctPlanSubpages,
 	hasPlanView,
 	indexLensTree,
+	resolveDepartmentUnitRedirectSlug,
 	resolvePageBasisForHref,
 	targetPageIsActualForHref,
 } from "../src/lib/budget.ts";
@@ -245,6 +246,13 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 					for (const node of getBranchNodes(idx)) {
 						const isTaskRoot = lens === "task" && node.kind === "root";
 						if (isTaskRoot ? !v.distinctRoot : !v.distinctSubpages) continue;
+						if (
+							lens === "department" &&
+							node.kind !== "root" &&
+							resolveDepartmentUnitRedirectSlug(node, idx, indices.task, col) !== null
+						) {
+							continue;
+						}
 						const fig = getColumnFigure(node.figures, col);
 						pageSpecs.push({
 							locale,

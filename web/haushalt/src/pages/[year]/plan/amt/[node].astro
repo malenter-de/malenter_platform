@@ -1,7 +1,8 @@
 ---
 // "/{year}/plan/amt/{node}/": non-root branch node under the department lens in German (planned view),
-// or a redirect to "/{year}/amt/{node}/" when the standard address already shows the same plan.
-import { lensRoute } from "../../../../i18n/routes.ts";
+// redirecting directly to "/{year}/[plan/]einheit/{slug}/" when it shows the same unit and main amounts,
+// or to "/{year}/amt/{node}/" when the standard address already shows the same plan.
+import { lensRoute, unitRoute } from "../../../../i18n/routes.ts";
 import { renderRedirectResponse } from "../../../../lib/redirect.ts";
 import { getLensNodePaths } from "../../../../lib/static-paths.ts";
 import LensNode from "../../../../views/LensNode.astro";
@@ -14,9 +15,19 @@ interface Props {
 	nodeLabel: string;
 	nodeLabelLang?: string;
 	isDistinct: boolean;
+	redirectUnitSlug: string | null;
 }
 
-const { fiscalYear, nodeId, nodeLabel, nodeLabelLang, isDistinct } = Astro.props;
+const { fiscalYear, nodeId, nodeLabel, nodeLabelLang, isDistinct, redirectUnitSlug } = Astro.props;
+if (redirectUnitSlug) {
+	return renderRedirectResponse({
+		locale: "de",
+		fiscalYear,
+		target: unitRoute("de", fiscalYear, redirectUnitSlug, isDistinct ? "plan" : "default"),
+		linkLabel: `${nodeLabel} (${fiscalYear})`,
+		linkLabelLang: nodeLabelLang,
+	});
+}
 if (!isDistinct) {
 	return renderRedirectResponse({
 		locale: "de",

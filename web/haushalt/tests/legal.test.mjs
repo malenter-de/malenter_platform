@@ -674,36 +674,36 @@ test("Req 5: every indexable page in each language has a unique title and descri
 		);
 	}
 
-	// Same unit across /aufgabe/, /amt/, and /einheit/ has name first, distinguishing view + kind/key, municipality last.
-	for (const [taskRoute, deptRoute, unitRoutePath, taskPhrase, deptPhrase] of [
+	// Same unit across /aufgabe/ and /einheit/ has name first, distinguishing view + kind/key, municipality last;
+	// /amt/unit-produktbudget-11201/ redirects directly to the unit page (noindex).
+	for (const [taskRoute, deptRoute, unitRoutePath, taskPhrase] of [
 		[
 			"/2026/aufgabe/unit-produktbudget-11201/",
 			"/2026/amt/unit-produktbudget-11201/",
 			"/2026/einheit/produktbudget-11201/",
 			"nach Aufgaben",
-			"nach Ämtern",
 		],
 		[
 			"/en/2026/task/unit-produktbudget-11201/",
 			"/en/2026/department/unit-produktbudget-11201/",
 			"/en/2026/unit/produktbudget-11201/",
 			"by task",
-			"by department",
 		],
 	]) {
 		const readTitle = async (route) =>
 			(await readFile(routeToDistFile(distDir, route), "utf8")).match(/<title>([^<]*)<\/title>/i)?.[1] ?? "";
 		const tTask = await readTitle(taskRoute);
-		const tDept = await readTitle(deptRoute);
 		const tUnit = await readTitle(unitRoutePath);
-		assert.equal(new Set([tTask, tDept, tUnit]).size, 3, "Task, department and unit titles must all differ");
-		for (const t of [tTask, tDept, tUnit]) {
+		const deptHtml = await readFile(routeToDistFile(distDir, deptRoute), "utf8");
+		assert.match(deptHtml, /http-equiv="refresh"/i, `${deptRoute} must redirect to ${unitRoutePath}`);
+		assert.ok(deptHtml.includes(`url=${unitRoutePath}`), `${deptRoute} must target ${unitRoutePath}`);
+		assert.equal(new Set([tTask, tUnit]).size, 2, "Task and unit titles must differ");
+		for (const t of [tTask, tUnit]) {
 			assert.ok(t.startsWith("Bürgerbüro und Wahlen"), `Title must start with name: ${t}`);
 			assert.ok(t.includes("11201"), `Title must include unit number: ${t}`);
 			assert.ok(t.endsWith("Musterstadt"), `Title must end with municipality: ${t}`);
 		}
 		assert.ok(tTask.includes(taskPhrase), `Task title must name view "${taskPhrase}": ${tTask}`);
-		assert.ok(tDept.includes(deptPhrase), `Department title must name view "${deptPhrase}": ${tDept}`);
 	}
 
 	// Equal-name unit pair (21107 vs 21108) keeps visible H1 unchanged while titles/descriptions tell them apart.

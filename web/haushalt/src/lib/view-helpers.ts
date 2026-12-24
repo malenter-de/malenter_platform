@@ -103,6 +103,7 @@ import {
 	type CsvHeaders,
 	computeOuterRingContext,
 	countIndividualByAmounts,
+	type DeptRedirectContext,
 	getChildTargetHref,
 	getColumnExpenses,
 	getNavigableYears,
@@ -113,6 +114,7 @@ import {
 	type LensIndex,
 	type OverviewYearCsvRow,
 	PICTURE_ANCHOR,
+	resolveDepartmentUnitRedirectSlug,
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
 import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
@@ -584,6 +586,7 @@ export function buildLensTrail(
 	view: YearViewMode = "default",
 	index?: LensIndex | null,
 	areasEn?: AreaEnglishNames | null,
+	deptRedirect?: DeptRedirectContext,
 ): TrailStep[] {
 	const t = copy[locale];
 	const steps: TrailStep[] = [
@@ -605,12 +608,18 @@ export function buildLensTrail(
 	for (const node of trailNodes) {
 		if (node.kind === "root") continue;
 		const disp = displayNodeLabel(node, locale, index, areasEn);
+		const redirectSlug =
+			lens === "department" && index
+				? resolveDepartmentUnitRedirectSlug(node, index, deptRedirect?.taskIndex, deptRedirect?.col)
+				: null;
 		steps.push({
 			label: disp.baseLabel ?? disp.label,
 			labelLang: disp.baseLabel ? disp.baseLabelLang : disp.labelLang,
 			printedLabel: disp.note,
 			printedLabelLang: disp.noteLang,
-			href: lensRoute(locale, fiscalYear, lens, node.id, view),
+			href: redirectSlug
+				? unitRoute(locale, fiscalYear, redirectSlug, view)
+				: lensRoute(locale, fiscalYear, lens, node.id, view),
 		});
 	}
 	return steps;
@@ -626,6 +635,7 @@ export function buildUnitTrail(
 	unitSlug: string,
 	view: YearViewMode = "default",
 	areasEn?: AreaEnglishNames | null,
+	deptRedirect?: DeptRedirectContext,
 ): TrailStep[] {
 	const t = copy[locale];
 	const steps: TrailStep[] = [
@@ -664,9 +674,16 @@ export function buildUnitTrail(
 				href: unitRoute(locale, fiscalYear, unitSlug, view),
 			});
 		} else {
-			const href = hasChildren(index, step.id)
-				? lensRoute(locale, fiscalYear, lens, step.id, view)
-				: lensRoute(locale, fiscalYear, lens, undefined, view);
+			const stepNode = index.byId.get(step.id);
+			const redirectSlug =
+				lens === "department" && stepNode
+					? resolveDepartmentUnitRedirectSlug(stepNode, index, deptRedirect?.taskIndex, deptRedirect?.col)
+					: null;
+			const href = redirectSlug
+				? unitRoute(locale, fiscalYear, redirectSlug, view)
+				: hasChildren(index, step.id)
+					? lensRoute(locale, fiscalYear, lens, step.id, view)
+					: lensRoute(locale, fiscalYear, lens, undefined, view);
 			steps.push({
 				label: disp.baseLabel ?? disp.label,
 				labelLang: disp.baseLabel ? disp.baseLabelLang : disp.labelLang,
@@ -1015,6 +1032,7 @@ function buildOuterRingAndParent(
 	subpageView: YearViewMode,
 	rootView: YearViewMode,
 	areasEn?: AreaEnglishNames | null,
+	deptRedirect?: DeptRedirectContext,
 ): {
 	outerRing: OuterRingProps | null;
 	parentHref: string | undefined;
@@ -1026,6 +1044,7 @@ function buildOuterRingAndParent(
 	const outerCtx = computeOuterRingContext(index, node.id, col);
 	const rootTargetView = lens === "task" ? rootView : subpageView;
 	const rootPictureHref = `${lensRoute(locale, fiscalYear, lens, undefined, rootTargetView)}#${PICTURE_ANCHOR}`;
+	const redirectCtx: DeptRedirectContext = { taskIndex: deptRedirect?.taskIndex, col };
 
 	const formatOuterArc = (arc: NonNullable<typeof outerCtx>["highlight"], includeHref: boolean) => {
 		const disp = arc.node ? displayNodeLabel(arc.node, locale, index, areasEn) : null;
@@ -1039,7 +1058,7 @@ function buildOuterRingAndParent(
 				href =
 					arc.node.id === node.id
 						? undefined
-						: getChildTargetHref(arc.node, index, locale, fiscalYear, lens, subpageView);
+						: getChildTargetHref(arc.node, index, locale, fiscalYear, lens, subpageView, redirectCtx);
 			} else if (arc.isOther) {
 				href = rootPictureHref;
 			}
@@ -1082,7 +1101,11 @@ function buildOuterRingAndParent(
 			const parentDisp = displayNodeLabel(parentNode, locale, index, areasEn);
 			parentLabel = parentDisp.baseLabel ?? parentDisp.label;
 			parentLabelLang = parentDisp.baseLabel ? parentDisp.baseLabelLang : parentDisp.labelLang;
-			parentHref = `${lensRoute(locale, fiscalYear, lens, parentNode.id, subpageView)}#${PICTURE_ANCHOR}`;
+			const parentRedirectSlug =
+				lens === "department" ? resolveDepartmentUnitRedirectSlug(parentNode, index, redirectCtx.taskIndex, col) : null;
+			parentHref = parentRedirectSlug
+				? `${unitRoute(locale, fiscalYear, parentRedirectSlug, subpageView)}#${PICTURE_ANCHOR}`
+				: `${lensRoute(locale, fiscalYear, lens, parentNode.id, subpageView)}#${PICTURE_ANCHOR}`;
 		}
 	}
 
@@ -1103,6 +1126,7 @@ export function prepareLevelExplorer(
 	rootView: YearViewMode = view,
 	splitActualTotal?: number | null,
 	areasEn?: AreaEnglishNames | null,
+	taskIndex?: LensIndex | null,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -1112,10 +1136,22 @@ export function prepareLevelExplorer(
 	const nodeExpenses = getColumnExpenses(node, col);
 	const isRoot = node.kind === "root";
 	const compareById = compareRows ? new Map(compareRows.map((row) => [row.id, row])) : null;
+	const deptRedirect: DeptRedirectContext = { taskIndex, col };
 
 	// Normalize row and segment shares to the sum of listed children so the
 	// printed percentages always add up to 100% and match the ring arcs.
-	const grouped = groupLevelChildren(children, index, locale, fiscalYear, lens, t.explorer.otherSegment, col, view);
+	const grouped = groupLevelChildren(
+		children,
+		index,
+		locale,
+		fiscalYear,
+		lens,
+		t.explorer.otherSegment,
+		col,
+		view,
+		undefined,
+		taskIndex,
+	);
 	const reportedRowCount = grouped.rows.filter((r) => r.reported).length;
 	const otherCount = grouped.otherCount;
 	const maxShare = grouped.rows.reduce((max, item) => (item.reported ? Math.max(max, item.share) : max), 0);
@@ -1235,6 +1271,7 @@ export function prepareLevelExplorer(
 		view,
 		rootView,
 		areasEn,
+		deptRedirect,
 	);
 
 	const allUnreported = grouped.rows.length > 0 && reportedRowCount === 0;
@@ -1317,6 +1354,8 @@ export function prepareUnitKindExplorer(
 	rootView: YearViewMode = subpageView,
 	areasEn?: AreaEnglishNames | null,
 	isActual = false,
+	taskIndex?: LensIndex | null,
+	restHref = "#rest",
 ): PreparedLevelExplorer | null {
 	if (!unitNode) return null;
 	const explained = explainNode(unitNode, [], col);
@@ -1459,7 +1498,7 @@ export function prepareUnitKindExplorer(
 			share: tailShare,
 			value: tailExpenses,
 			colorSlot: "other",
-			href: "#rest",
+			href: restHref,
 		});
 	}
 
@@ -1474,7 +1513,10 @@ export function prepareUnitKindExplorer(
 			: undefined;
 
 	const { outerRing, parentHref, parentLabel, parentLabelLang } = primaryIndex
-		? buildOuterRingAndParent(primaryIndex, unitNode, locale, fiscalYear, lens, col, subpageView, rootView, areasEn)
+		? buildOuterRingAndParent(primaryIndex, unitNode, locale, fiscalYear, lens, col, subpageView, rootView, areasEn, {
+				taskIndex,
+				col,
+			})
 		: { outerRing: null, parentHref: undefined, parentLabel: undefined, parentLabelLang: undefined };
 
 	const exactAmount = formatAmtExact(totalExpenses);

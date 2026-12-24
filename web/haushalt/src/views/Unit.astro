@@ -3,6 +3,7 @@
 // explicit `/plan/` views: /{year}/einheit/{slug}/, /{year}/plan/einheit/{slug}/
 // and their English counterparts under /en/.
 import BudgetTable from "../components/BudgetTable.svelte";
+import CompareTable from "../components/CompareTable.svelte";
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
@@ -46,7 +47,9 @@ import {
 	getLens,
 	getPlan,
 	getSupplements,
+	getTopics,
 	getUnit,
+	type LensId,
 	loadAreaEnglishNames,
 	loadLevelConfig,
 	loadOutsideCoreBudgetNotes,
@@ -59,6 +62,7 @@ import {
 	getColumnFigure,
 	getColumnFigureIndex,
 	getSingleUnassignedChild,
+	hasChildren,
 	indexLensTree,
 	PICTURE_ANCHOR,
 	resolveYearContext,
@@ -70,13 +74,18 @@ import {
 	loadAccountsDocuments,
 	loadPlanSnapshots,
 	prepareLeadCompare,
+	preparePartsCompare,
+	resolveUnitNodesBySlugs,
 	selectComparisonView,
 } from "../lib/compare.ts";
 import {
+	buildAncestorSummaryLinks,
 	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
+	formatCompactCorrectionNotice,
 	formatCorrectionLine,
 	formatMovedRefileLine,
+	isOverallBudgetCorrection,
 	unitMovedAwayRefiles,
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
@@ -97,6 +106,7 @@ import {
 	findTableSupplementChanges,
 	findUnitSupplementDetail,
 	formatChangeGroupSupplementNotice,
+	formatChildrenSupplementNotice,
 	formatPagesOrDerived,
 	formatTotalsSupplementNotice,
 	formatUnitChartSupplementNotice,
@@ -105,6 +115,7 @@ import {
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
+import { collectDescendantLeafUnitSlugs, findTopicBacklinks } from "../lib/topics.ts";
 import {
 	buildCsvHeaders,
 	buildResultBridgeLine,
@@ -116,6 +127,7 @@ import {
 	displayNodeLabel,
 	formatPages,
 	formatSourceHeldBackNote,
+	prepareLevelExplorer,
 	prepareUnitKindExplorer,
 	resolveUnitShareSentenceKind,
 } from "../lib/view-helpers.ts";
@@ -132,12 +144,13 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, supplementsPayload, areasEn, levelConfig, outsideCoreNotes] = await Promise.all([
+const [budget, supplementsPayload, areasEn, levelConfig, outsideCoreNotes, topicsList] = await Promise.all([
 	getBudget(selected.area.ars),
 	getSupplements(selected.area.ars),
 	loadAreaEnglishNames(selected.area.ars),
 	loadLevelConfig(selected.area.ars),
 	loadOutsideCoreBudgetNotes(selected.area.ars),
+	getTopics(selected.area.ars),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
@@ -168,23 +181,65 @@ const [taskTree, deptTree] = await Promise.all([
 const taskIndex = taskTree ? indexLensTree(taskTree) : null;
 const deptIndex = deptTree ? indexLensTree(deptTree) : null;
 
+// The lens by task holds leaves only; a unit with units below it (a
+// department, a budget group) is a node of the lens by department alone.
+// Take the unit from the lens that has it, and its parent from the same.
+const primaryIndex = taskIndex?.unitNodeBySlug.has(slug) ? taskIndex : (deptIndex ?? taskIndex);
+const primaryLens: LensId = taskIndex !== null && primaryIndex === taskIndex ? "task" : "department";
+const unitNode = primaryIndex?.unitNodeBySlug.get(slug) ?? null;
+const taskUnitNode = taskIndex?.unitNodeBySlug.get(slug) ?? null;
+const deptUnitNode = deptIndex?.unitNodeBySlug.get(slug) ?? null;
+const deptRedirect = { taskIndex, col: ctx.column };
+
 const taskTrailSteps =
-	taskIndex && detail.trails.task.length > 0
+	taskIndex && taskUnitNode && detail.trails.task.length > 0
 		? buildUnitTrail(detail.trails.task, taskIndex, locale, fiscalYear, "task", slug, ctx.view, areasEn)
 		: [];
 const deptTrailSteps =
 	deptIndex && detail.trails.department.length > 0
-		? buildUnitTrail(detail.trails.department, deptIndex, locale, fiscalYear, "department", slug, ctx.view, areasEn)
+		? buildUnitTrail(
+				detail.trails.department,
+				deptIndex,
+				locale,
+				fiscalYear,
+				"department",
+				slug,
+				ctx.view,
+				areasEn,
+				deptRedirect,
+			)
 		: [];
 
-const allUnitTrails = [
-	...(taskTrailSteps.length > 0
-		? [{ ariaLabel: t.ui.breadcrumbTask, prefixLabel: t.unitView.trailTaskPrefix, items: taskTrailSteps }]
-		: []),
-	...(deptTrailSteps.length > 0
-		? [{ ariaLabel: t.ui.breadcrumbDepartment, prefixLabel: t.unitView.trailDepartmentPrefix, items: deptTrailSteps }]
-		: []),
-];
+const allUnitTrails =
+	primaryLens === "department"
+		? [
+				...(deptTrailSteps.length > 0
+					? [
+							{
+								ariaLabel: t.ui.breadcrumbDepartment,
+								prefixLabel: t.unitView.trailDepartmentPrefix,
+								items: deptTrailSteps,
+							},
+						]
+					: []),
+				...(taskTrailSteps.length > 0
+					? [{ ariaLabel: t.ui.breadcrumbTask, prefixLabel: t.unitView.trailTaskPrefix, items: taskTrailSteps }]
+					: []),
+			]
+		: [
+				...(taskTrailSteps.length > 0
+					? [{ ariaLabel: t.ui.breadcrumbTask, prefixLabel: t.unitView.trailTaskPrefix, items: taskTrailSteps }]
+					: []),
+				...(deptTrailSteps.length > 0
+					? [
+							{
+								ariaLabel: t.ui.breadcrumbDepartment,
+								prefixLabel: t.unitView.trailDepartmentPrefix,
+								items: deptTrailSteps,
+							},
+						]
+					: []),
+			];
 const primaryTrail = allUnitTrails[0] ?? null;
 const unitTrails = primaryTrail ? [{ ariaLabel: primaryTrail.ariaLabel, items: primaryTrail.items }] : [];
 const secondaryRawItems = allUnitTrails.length > 1 ? allUnitTrails[1].items.slice(2, -1) : [];
@@ -195,14 +250,8 @@ const secondaryTrail =
 const primaryTrailSteps = primaryTrail?.items ?? [];
 const unitParentStep = primaryTrailSteps[primaryTrailSteps.length - 2];
 
-// The lens by task holds leaves only; a unit with units below it (a
-// department, a budget group) is a node of the lens by department alone.
-// Take the unit from the lens that has it, and its parent from the same.
-const primaryIndex = taskIndex?.unitNodeBySlug.has(slug) ? taskIndex : (deptIndex ?? taskIndex);
-const primaryLens = taskIndex !== null && primaryIndex === taskIndex ? "task" : "department";
-const unitNode = primaryIndex?.unitNodeBySlug.get(slug) ?? null;
-const taskUnitNode = taskIndex?.unitNodeBySlug.get(slug) ?? null;
 const unitExpensesColorSlot = taskIndex && taskUnitNode ? nodeColour(taskIndex, taskUnitNode.id).slot : "neutral";
+const hasDeptChildren = Boolean(deptIndex && deptUnitNode && hasChildren(deptIndex, deptUnitNode.id));
 const [snapshots, accountsDocsByYear, comparisonsPayload] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
@@ -210,10 +259,46 @@ const [snapshots, accountsDocsByYear, comparisonsPayload] = await Promise.all([
 ]);
 const compView = selectComparisonView(comparisonsPayload, ctx.view);
 const unitComparison = unitNode ? findNodeComparison(compView, primaryLens, unitNode.id) : null;
+const deptNodeComparison =
+	hasDeptChildren && deptUnitNode ? findNodeComparison(compView, "department", deptUnitNode.id) : null;
 const leadCompareEntries = prepareLeadCompare(unitComparison, fiscalYear, sourcePlanYear, snapshots, locale, {
 	pageIndex: primaryIndex,
 	accountsDocsByYear,
 });
+const deptPartsCompare =
+	hasDeptChildren && deptIndex && deptUnitNode
+		? preparePartsCompare(
+				compView,
+				deptIndex,
+				deptUnitNode,
+				ctx,
+				"department",
+				snapshots,
+				locale,
+				accountsDocsByYear,
+				areasEn,
+				taskIndex,
+			)
+		: null;
+const deptPartsExplorer =
+	hasDeptChildren && deptIndex && deptUnitNode
+		? prepareLevelExplorer(
+				deptIndex,
+				deptUnitNode,
+				locale,
+				fiscalYear,
+				"department",
+				ctx.column,
+				ctx.subpageView,
+				unitIsActual,
+				deptPartsCompare?.hasComparable ? deptPartsCompare.rows : null,
+				ctx.view,
+				null,
+				areasEn,
+				taskIndex,
+			)
+		: null;
+const hasUnitPartsSection = deptPartsExplorer !== null;
 const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
 const sameYearTaskHref = yearRoute(locale, fiscalYear, sameYearTaskView);
 const sameYearTaskLabel = fill(
@@ -233,6 +318,8 @@ const explainProps = prepareExplainProps(
 	ctx.subpageView,
 	unitIsActual,
 	investmentsHref,
+	areasEn,
+	taskIndex,
 );
 const lowerInvestmentsLine = unitNode
 	? prepareLowerLevelInvestmentsLine({
@@ -257,8 +344,11 @@ const unitKindExplorer = prepareUnitKindExplorer(
 	ctx.view,
 	areasEn,
 	unitIsActual,
+	taskIndex,
+	hasUnitPartsSection ? "#bild-arten-rest" : "#rest",
 );
 const hasUnitPictureSection = explainProps !== null && explainProps.composition !== null;
+const hasPrimaryPictureSection = hasUnitPartsSection || hasUnitPictureSection;
 const nodeFigures = unitNode?.figures ?? [];
 const activeFig = getColumnFigure(nodeFigures, ctx.column);
 const activeIncome = activeFig?.income ?? null;
@@ -277,6 +367,10 @@ const latestUnitSupplement = getLatestSupplement(unitSupplements);
 const unitSuppPlan = findSupplementPlan(supplementsPayload, sourcePlanYear);
 const unitSuppDetail = findUnitSupplementDetail(unitSuppPlan, slug);
 const unitNodeSupp = unitNode ? findNodeSupplementChanges(unitSuppPlan, primaryLens, unitNode.id, ctx.column) : null;
+const deptNodeSupp =
+	hasDeptChildren && deptUnitNode
+		? findNodeSupplementChanges(unitSuppPlan, "department", deptUnitNode.id, ctx.column)
+		: null;
 const unitHeroSupplementNotice = !unitIsActual
 	? formatTotalsSupplementNotice({
 			planSummary: unitSuppPlan,
@@ -284,6 +378,16 @@ const unitHeroSupplementNotice = !unitIsActual
 			locale,
 		})
 	: null;
+const deptChildrenSupplementNotice =
+	!unitIsActual && hasDeptChildren && deptIndex
+		? formatChildrenSupplementNotice({
+				planSummary: unitSuppPlan,
+				group: deptNodeSupp?.children_expenses,
+				locale,
+				index: deptIndex,
+			})
+		: null;
+const deptPartsEntrySupplementNotice = deptChildrenSupplementNotice ?? unitHeroSupplementNotice;
 const unitActiveColIdx = getColumnFigureIndex(nodeFigures, ctx.column);
 const unitPictureSupplementNotice = !unitIsActual
 	? formatChangeGroupSupplementNotice({
@@ -397,6 +501,41 @@ const chartAltSentence = fill(unitCopy.chartAltSentence, {
 });
 
 const planUnitNodes = [...(deptIndex?.unitNodeBySlug.values() ?? []), ...(taskIndex?.unitNodeBySlug.values() ?? [])];
+const deptDescendantUnits =
+	hasDeptChildren && deptIndex
+		? resolveUnitNodesBySlugs(deptIndex, deptNodeComparison?.current_plan_descendant_corrected_unit_slugs)
+		: [];
+const deptDescendantCorrections = hasDeptChildren
+	? (deptNodeComparison?.current_plan_all_result_corrections ?? []).filter((entry) => !isOverallBudgetCorrection(entry))
+	: [];
+const deptAncestorSummaryLinks =
+	hasDeptChildren && deptIndex
+		? buildAncestorSummaryLinks(deptDescendantUnits, deptIndex, locale, fiscalYear, "department", ctx.view, {
+				deptRedirect,
+			})
+		: [];
+const deptAncestorNotice =
+	deptAncestorSummaryLinks.length > 0
+		? formatCompactCorrectionNotice(detail.document, deptDescendantCorrections, locale, {
+				prefixOverride: t.corrections.ancestorPrefix,
+				unitLinks: deptAncestorSummaryLinks,
+				unitNodes: planUnitNodes,
+			})
+		: null;
+const descendantLeafUnitSlugs =
+	hasDeptChildren && deptIndex && deptUnitNode ? collectDescendantLeafUnitSlugs(deptIndex, deptUnitNode.id) : null;
+const topicBacklinks = findTopicBacklinks({
+	topics: topicsList.topics,
+	fiscalYear,
+	locale,
+	pageExpenses: activeExpenses,
+	pageIncome: activeIncome,
+	pageLabel: unitDisplayName,
+	unitSlug: slug,
+	unitTaskNodeId: taskUnitNode?.id ?? null,
+	taskIndex,
+	descendantLeafUnitSlugs,
+});
 
 // Build table view models, marking the view's column.
 const preparedTables = detail.tables.map((table) => {
@@ -533,7 +672,11 @@ const unitColumnTermIds = collectRoleGlossaryIds([
 	...detail.tables.flatMap((tbl) => tbl.columns.map((col) => col.role)),
 ]);
 const allUnitTermNotes = buildTermNotes(
-	[...unitHeroTermIds, ...collectCorrectionGlossaryIds(unitShownCorrections), ...unitColumnTermIds],
+	[
+		...unitHeroTermIds,
+		...collectCorrectionGlossaryIds([...unitShownCorrections, ...deptDescendantCorrections]),
+		...unitColumnTermIds,
+	],
 	locale,
 );
 
@@ -658,10 +801,19 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 			</div>
 
 			{unitMovedRefiles.length > 0 && <CorrectionSummaryLine movedRefiles={unitMovedRefiles} />}
+			{deptAncestorSummaryLinks.length > 0 && (
+				<CorrectionSummaryLine
+					prefix={t.corrections.ancestorPrefix}
+					links={deptAncestorSummaryLinks}
+					changes={deptAncestorNotice?.changes}
+					moreText={deptAncestorNotice?.moreText}
+					dataLink={unitCorrectionDataLink}
+				/>
+			)}
 			{orphanHeroCorrections.length > 0 && (
 				<CorrectionNotice items={orphanHeroCorrections} dataLink={unitCorrectionDataLink} scope="unit-hero" />
 			)}
-			{!hasUnitPictureSection && unitHeroSupplementNotice && (
+			{!hasPrimaryPictureSection && unitHeroSupplementNotice && (
 				<SupplementNotice notice={unitHeroSupplementNotice} scope="unit-totals" fold={true} />
 			)}
 
@@ -690,7 +842,26 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 				showSourceJump={false}
 			/>
 
-			{!hasUnitPictureSection && shareSentenceKind !== "none" && (
+			{!hasPrimaryPictureSection && topicBacklinks.length > 0 && (
+				<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
+					{topicBacklinks.map((item) => (
+						<li class="topic-backlink-item" data-topic-backlink={item.topicId}>
+							<span>{item.prefix}</span>{" "}
+							<a class="topic-backlink-link" href={item.href}>
+								{item.topicName}
+							</a>
+							{item.reason && (
+								<>
+									{" "}
+									<span class="topic-backlink-reason tnum">{item.reason}</span>
+								</>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+
+			{!hasPrimaryPictureSection && shareSentenceKind !== "none" && (
 				<p class="share-sentence tnum">
 					{shareSentenceKind === "nested" && shareParentDisp
 						? tokenize(unitCopy.shareNestedSentence).map((part) =>
@@ -722,81 +893,77 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 				</p>
 			)}
 
-			{!hasUnitPictureSection && assignedCode && assignedCodeNoteText && (
+			{!hasPrimaryPictureSection && assignedCode && assignedCodeNoteText && (
 				<p class="assigned-code-note" data-assigned-code-note>
 					{assignedCodeNoteSegments ? <TermText segments={assignedCodeNoteSegments} /> : assignedCodeNoteText}
 				</p>
 			)}
 
-			{!hasUnitPictureSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
+			{!hasPrimaryPictureSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 		</div>
 	</section>
 
-	{explainProps?.composition && (
-		<section
-			id={unitKindExplorer ? undefined : PICTURE_ANCHOR}
-			class="section rule-top picture-section"
-			aria-labelledby="unit-picture-heading"
-			data-unit-picture-section
-		>
+	{deptPartsExplorer && deptPartsCompare && (
+		<section class="section rule-top picture-section" aria-labelledby="unit-parts-heading" data-unit-parts-section>
 			<div class="wrap section-stack">
-				<h2 id="unit-picture-heading" class="display-md">
-					{explainProps.composition.heading}
-				</h2>
-				{explainProps.composition.introSegments && (
-					<p class="unit-picture-intro" data-unit-picture-intro>
-						{explainProps.composition.introSegments.map((seg) =>
-							seg.kind === "text" ? (
-								seg.value
-							) : seg.kind === "term" ? (
-								<Term data={seg.term} />
+				<h2 id="unit-parts-heading" class="display-md">
+					{tokenize(t.lensView.childrenHeadingNode).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "nodeName" ? (
+							dataLang ? (
+								<span lang={dataLang}>{unitDisplayName}</span>
 							) : (
-								<span class="tnum" title={seg.exact}>
-									<span aria-hidden="true">{seg.short}</span>
-									<span class="sr-only">{seg.exact}</span>
-								</span>
-							),
-						)}
-					</p>
+								unitDisplayName
+							)
+						) : null,
+					)}
+				</h2>
+				{deptPartsEntrySupplementNotice && (
+					<SupplementNotice notice={deptPartsEntrySupplementNotice} scope="unit-parts" fold={true} />
 				)}
-				{unitEntrySupplementNotice && (
-					<SupplementNotice notice={unitEntrySupplementNotice} scope="unit-picture" fold={true} />
-				)}
-				{unitKindExplorer ? (
-					<LevelExplorer
-						showPictureSwitch={true}
-						radioName={`picture-unit-${locale}-${fiscalYear}-${slug}`}
-						pictureSwitchLegend={unitKindExplorer.pictureSwitchLegend}
-						pictureRingLabel={unitKindExplorer.pictureRingLabel}
-						pictureBarsLabel={unitKindExplorer.pictureBarsLabel}
-						answerSentence={unitKindExplorer.answerSentence}
-						centreAmountShort={unitKindExplorer.centreAmountShort}
-						centreAmountExact={unitKindExplorer.centreAmountExact}
-						centreLabel={unitKindExplorer.centreLabel}
-						centreLabelLang={unitKindExplorer.centreLabelLang}
-						parentHref={unitKindExplorer.parentHref}
-						parentLabel={unitKindExplorer.parentLabel}
-						parentLabelLang={unitKindExplorer.parentLabelLang}
-						sumSummaryPrefix={unitKindExplorer.sumSummaryPrefix}
-						sumSummaryAmount={unitKindExplorer.sumSummaryAmount}
-						sumSummaryDetail={unitKindExplorer.sumSummaryDetail}
-						rows={unitKindExplorer.rows}
-						segments={unitKindExplorer.segments}
-						outerRing={unitKindExplorer.outerRing}
-						otherNote={unitKindExplorer.otherNote}
-						ringNote={unitKindExplorer.ringNote}
-					/>
-				) : (
-					explainProps.composition.emptyNote && (
-						<p class="unit-picture-empty" data-unit-picture-empty>
-							{explainProps.composition.emptyNote}
-						</p>
-					)
-				)}
-				{explainProps.composition.zeroOmittedNote && (
-					<p class="unit-zero-note" data-explain-zero-note>
-						{explainProps.composition.zeroOmittedNote}
-					</p>
+				<LevelExplorer
+					blockId={PICTURE_ANCHOR}
+					showPictureSwitch={true}
+					radioName={`picture-unit-parts-${locale}-${fiscalYear}-${slug}`}
+					pictureSwitchLegend={deptPartsExplorer.pictureSwitchLegend}
+					pictureRingLabel={deptPartsExplorer.pictureRingLabel}
+					pictureBarsLabel={deptPartsExplorer.pictureBarsLabel}
+					answerSentence={deptPartsExplorer.answerSentence}
+					centreAmountShort={deptPartsExplorer.centreAmountShort}
+					centreAmountExact={deptPartsExplorer.centreAmountExact}
+					centreLabel={deptPartsExplorer.centreLabel}
+					centreLabelLang={deptPartsExplorer.centreLabelLang}
+					parentHref={deptPartsExplorer.parentHref}
+					parentLabel={deptPartsExplorer.parentLabel}
+					parentLabelLang={deptPartsExplorer.parentLabelLang}
+					sumSummaryPrefix={deptPartsExplorer.sumSummaryPrefix}
+					sumSummaryAmount={deptPartsExplorer.sumSummaryAmount}
+					sumSummaryDetail={deptPartsExplorer.sumSummaryDetail}
+					rows={deptPartsExplorer.rows}
+					segments={deptPartsExplorer.segments}
+					outerRing={deptPartsExplorer.outerRing}
+					otherNote={deptPartsExplorer.otherNote}
+					expensesBasisSummary={deptPartsExplorer.expensesBasisSummary}
+					expensesBasisNote={rawInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
+				/>
+				{topicBacklinks.length > 0 && (
+					<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
+						{topicBacklinks.map((item) => (
+							<li class="topic-backlink-item" data-topic-backlink={item.topicId}>
+								<span>{item.prefix}</span>{" "}
+								<a class="topic-backlink-link" href={item.href}>
+									{item.topicName}
+								</a>
+								{item.reason && (
+									<>
+										{" "}
+										<span class="topic-backlink-reason tnum">{item.reason}</span>
+									</>
+								)}
+							</li>
+						))}
+					</ul>
 				)}
 				{shareSentenceKind !== "none" && (
 					<p class="share-sentence tnum">
@@ -834,6 +1001,34 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 						{assignedCodeNoteSegments ? <TermText segments={assignedCodeNoteSegments} /> : assignedCodeNoteText}
 					</p>
 				)}
+				{deptPartsCompare.hasComparable ? (
+					<CompareTable
+						sectionId={deptPartsCompare.sectionId}
+						heading={deptPartsCompare.heading}
+						caption={deptPartsCompare.caption}
+						regionLabel={deptPartsCompare.regionLabel}
+						colPart={deptPartsCompare.colPart}
+						colCurrent={deptPartsCompare.colCurrent}
+						colOtherBasis={deptPartsCompare.colOtherBasis}
+						colPrevYear={deptPartsCompare.colPrevYear}
+						heldBackShortAlt={deptPartsCompare.heldBackShortAlt}
+						heldBackDiffAlt={deptPartsCompare.heldBackDiffAlt}
+						heldBackNotes={deptPartsCompare.heldBackNotes}
+						correctedAlt={deptPartsCompare.correctedAlt}
+						correctedNotes={deptPartsCompare.correctedNotes}
+						correctedNotices={deptPartsCompare.correctedNotices}
+						supplementNotice={deptChildrenSupplementNotice}
+						rows={deptPartsCompare.rows}
+						csvHref={deptPartsCompare.csvHref}
+						csvFileName={deptPartsCompare.csvFileName}
+						csvLabel={deptPartsCompare.csvLabel}
+						csvMeta={deptPartsCompare.csvMeta}
+					/>
+				) : (
+					<p class="compare-unavailable" data-compare-unavailable>
+						{deptPartsCompare.unavailableSentence}
+					</p>
+				)}
 				{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 				<DirectoryLink
 					prompt={t.directory.prompt}
@@ -844,9 +1039,146 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 		</section>
 	)}
 
+	{explainProps?.composition && (
+		<section
+			id={!hasUnitPartsSection && !unitKindExplorer ? PICTURE_ANCHOR : undefined}
+			class="section rule-top picture-section"
+			aria-labelledby="unit-picture-heading"
+			data-unit-picture-section
+		>
+			<div class="wrap section-stack">
+				<h2 id="unit-picture-heading" class="display-md">
+					{explainProps.composition.heading}
+				</h2>
+				{explainProps.composition.introSegments && (
+					<p class="unit-picture-intro" data-unit-picture-intro>
+						{explainProps.composition.introSegments.map((seg) =>
+							seg.kind === "text" ? (
+								seg.value
+							) : seg.kind === "term" ? (
+								<Term data={seg.term} />
+							) : (
+								<span class="tnum" title={seg.exact}>
+									<span aria-hidden="true">{seg.short}</span>
+									<span class="sr-only">{seg.exact}</span>
+								</span>
+							),
+						)}
+					</p>
+				)}
+				{(hasUnitPartsSection ? unitPictureSupplementNotice : unitEntrySupplementNotice) && (
+					<SupplementNotice
+						notice={(hasUnitPartsSection ? unitPictureSupplementNotice : unitEntrySupplementNotice)!}
+						scope="unit-picture"
+						fold={true}
+					/>
+				)}
+				{unitKindExplorer ? (
+					<LevelExplorer
+						blockId={hasUnitPartsSection ? "bild-arten" : PICTURE_ANCHOR}
+						showPictureSwitch={true}
+						radioName={`picture-unit-${locale}-${fiscalYear}-${slug}`}
+						pictureSwitchLegend={unitKindExplorer.pictureSwitchLegend}
+						pictureRingLabel={unitKindExplorer.pictureRingLabel}
+						pictureBarsLabel={unitKindExplorer.pictureBarsLabel}
+						answerSentence={unitKindExplorer.answerSentence}
+						centreAmountShort={unitKindExplorer.centreAmountShort}
+						centreAmountExact={unitKindExplorer.centreAmountExact}
+						centreLabel={unitKindExplorer.centreLabel}
+						centreLabelLang={unitKindExplorer.centreLabelLang}
+						parentHref={unitKindExplorer.parentHref}
+						parentLabel={unitKindExplorer.parentLabel}
+						parentLabelLang={unitKindExplorer.parentLabelLang}
+						sumSummaryPrefix={unitKindExplorer.sumSummaryPrefix}
+						sumSummaryAmount={unitKindExplorer.sumSummaryAmount}
+						sumSummaryDetail={unitKindExplorer.sumSummaryDetail}
+						rows={unitKindExplorer.rows}
+						segments={unitKindExplorer.segments}
+						outerRing={unitKindExplorer.outerRing}
+						otherNote={unitKindExplorer.otherNote}
+						ringNote={unitKindExplorer.ringNote}
+					/>
+				) : (
+					explainProps.composition.emptyNote && (
+						<p class="unit-picture-empty" data-unit-picture-empty>
+							{explainProps.composition.emptyNote}
+						</p>
+					)
+				)}
+				{explainProps.composition.zeroOmittedNote && (
+					<p class="unit-zero-note" data-explain-zero-note>
+						{explainProps.composition.zeroOmittedNote}
+					</p>
+				)}
+				{!hasUnitPartsSection && topicBacklinks.length > 0 && (
+					<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
+						{topicBacklinks.map((item) => (
+							<li class="topic-backlink-item" data-topic-backlink={item.topicId}>
+								<span>{item.prefix}</span>{" "}
+								<a class="topic-backlink-link" href={item.href}>
+									{item.topicName}
+								</a>
+								{item.reason && (
+									<>
+										{" "}
+										<span class="topic-backlink-reason tnum">{item.reason}</span>
+									</>
+								)}
+							</li>
+						))}
+					</ul>
+				)}
+				{!hasUnitPartsSection && shareSentenceKind !== "none" && (
+					<p class="share-sentence tnum">
+						{shareSentenceKind === "nested" && shareParentDisp
+							? tokenize(unitCopy.shareNestedSentence).map((part) =>
+									part.kind === "text" ? (
+										part.value
+									) : part.key === "unitName" ? (
+										<strong lang={dataLang}>{unitDisplayName}</strong>
+									) : part.key === "parentName" ? (
+										<span lang={shareParentDisp.labelLang}>{shareParentDisp.label}</span>
+									) : part.key === "shareOfParent" ? (
+										<strong>{formatShare(shareOfParent, locale)}</strong>
+									) : part.key === "shareOfWhole" ? (
+										<strong>{formatShare(shareOfWhole, locale)}</strong>
+									) : part.key === "year" ? (
+										fiscalYear
+									) : null,
+								)
+							: tokenize(unitCopy.shareTopSentence).map((part) =>
+									part.kind === "text" ? (
+										part.value
+									) : part.key === "unitName" ? (
+										<strong lang={dataLang}>{unitDisplayName}</strong>
+									) : part.key === "shareOfWhole" ? (
+										<strong>{formatShare(shareOfWhole, locale)}</strong>
+									) : part.key === "year" ? (
+										fiscalYear
+									) : null,
+								)}
+					</p>
+				)}
+				{!hasUnitPartsSection && assignedCode && assignedCodeNoteText && (
+					<p class="assigned-code-note" data-assigned-code-note>
+						{assignedCodeNoteSegments ? <TermText segments={assignedCodeNoteSegments} /> : assignedCodeNoteText}
+					</p>
+				)}
+				{!hasUnitPartsSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
+				{!hasUnitPartsSection && (
+					<DirectoryLink
+						prompt={t.directory.prompt}
+						label={t.directory.linkLabel}
+						href={directoryRoute(locale, fiscalYear)}
+					/>
+				)}
+			</div>
+		</section>
+	)}
+
 	{chartColumns.length > 0 ? (
 		<section
-			id={!hasUnitPictureSection ? PICTURE_ANCHOR : undefined}
+			id={!hasPrimaryPictureSection ? PICTURE_ANCHOR : undefined}
 			class="section rule-top"
 			aria-labelledby="unit-chart-heading"
 		>
@@ -877,7 +1209,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 						{sameYearTaskLabel}
 					</a>
 				</p>
-				{!hasUnitPictureSection && (
+				{!hasPrimaryPictureSection && (
 					<DirectoryLink
 						prompt={t.directory.prompt}
 						label={t.directory.linkLabel}
@@ -921,7 +1253,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 		</div>
 	)}
 
-	{detail.children.length > 0 && (
+	{!hasUnitPartsSection && detail.children.length > 0 && (
 		<section class="section rule-top" aria-labelledby="unit-children-heading">
 			<div class="wrap section-stack">
 				<div class="section-head">
@@ -969,7 +1301,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 	)}
 
 	<section
-		id={!hasUnitPictureSection && chartColumns.length === 0 ? PICTURE_ANCHOR : undefined}
+		id={!hasPrimaryPictureSection && chartColumns.length === 0 ? PICTURE_ANCHOR : undefined}
 		class="section rule-top"
 		aria-labelledby="unit-tables-heading"
 	>
@@ -1090,23 +1422,42 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 
 @media (max-width: 47.99rem) {
 	.hero {
-		padding-block: 0.3rem 0.2rem;
+		padding-block: 0.15rem 0.12rem;
 	}
 
 	.hero-stack {
-		gap: 0.32rem;
+		gap: 0.16rem;
+	}
+
+	.eyebrow {
+		font-size: 0.76rem;
+		line-height: 1.15;
+	}
+
+	.hero-title-row {
+		gap: 0 0.5rem;
+	}
+
+	.hero-title-row > .source-jump {
+		min-height: 1.75rem;
+		padding-block: 0;
 	}
 
 	.hero-stack h1 {
-		line-height: 1.12;
+		line-height: 1.1;
 	}
 
 	.picture-section {
-		padding-top: 0.25rem;
+		padding-top: 0.1rem;
 	}
 
 	.picture-section .section-stack {
-		gap: 0.32rem;
+		gap: 0.16rem;
+	}
+
+	.picture-section .display-md {
+		font-size: 1.08rem;
+		line-height: 1.15;
 	}
 }
 
@@ -1136,10 +1487,48 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 .unit-picture-intro,
 .unit-picture-empty,
 .unit-zero-note,
-.years-unlinked-note {
+.years-unlinked-note,
+.compare-unavailable {
 	margin: 0;
 	color: var(--muted);
 	max-width: 68ch;
+}
+
+.topic-backlinks {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.2rem 1rem;
+	font-size: 0.9rem;
+	line-height: 1.45;
+	color: var(--muted);
+}
+
+.topic-backlink-item {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 0.3rem;
+}
+
+.topic-backlink-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.topic-backlink-link:hover {
+	color: var(--blue-hover);
+}
+
+.topic-backlink-reason {
+	color: var(--muted);
 }
 
 .assigned-code-note,

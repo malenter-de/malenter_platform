@@ -43,6 +43,7 @@ import {
 	indexLensTree,
 	MAX_INDIVIDUAL_SEGMENTS,
 	MAX_SHADED_SEGMENTS,
+	resolveDepartmentUnitRedirectSlug,
 	selectStartYear,
 	sortChildrenByExpenses,
 } from "../src/lib/budget.ts";
@@ -298,6 +299,18 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					for (const node of getBranchNodes(idx)) {
 						const isTaskRoot = lens === "task" && node.kind === "root";
 						const route = lensRoute(locale, v.fiscalYear, lens, node.kind === "root" ? undefined : node.id, v.view);
+						const redirectUnitSlug =
+							lens === "department" && node.kind !== "root"
+								? resolveDepartmentUnitRedirectSlug(node, idx, indices.task, v.column)
+								: null;
+						if (redirectUnitSlug !== null) {
+							redirectRoutes.push({
+								route,
+								target: unitRoute(locale, v.fiscalYear, redirectUnitSlug, v.distinctSubpages ? v.view : "default"),
+								locale,
+							});
+							continue;
+						}
 						if (isTaskRoot ? !v.distinctRoot : !v.distinctSubpages) {
 							redirectRoutes.push({
 								route,

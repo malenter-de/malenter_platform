@@ -31,7 +31,7 @@ import type {
 	TopicPartRef,
 	TopicYear,
 } from "./api/index.ts";
-import { escapeCsvCell, getChildTargetHref, type LensIndex, MIN_SEGMENT_SHARE } from "./budget.ts";
+import { escapeCsvCell, getChildTargetHref, getTrail, type LensIndex, MIN_SEGMENT_SHARE } from "./budget.ts";
 import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, nodeColour, shadeForRank } from "./colours.ts";
 import type { PlanSnapshot } from "./compare.ts";
 import {
@@ -40,6 +40,7 @@ import {
 	formatOrdinal,
 	formatPartShare,
 	formatShare,
+	formatSignedChange,
 	formatSignedChangeExact,
 } from "./format.ts";
 import {
@@ -1458,5 +1459,289 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 		chartAltSentence: `${fill(altPrefix, { topicName })} ${altPoints.join("; ")}.`,
 		csvHref: tableCsvDataHref(csv),
 		csvFileName: topicYearsCsvFileName(locale, topic.id),
+	};
+}
+
+/** Collect slugs of all descendant leaf units under `nodeId` in `index`. */
+export function collectDescendantLeafUnitSlugs(index: LensIndex, nodeId: string): string[] {
+	const out: string[] = [];
+	const seen = new Set<string>();
+	const stack = [...(index.childrenByParent.get(nodeId) ?? [])];
+	while (stack.length > 0) {
+		const current = stack.pop();
+		if (!current) continue;
+		const children = index.childrenByParent.get(current.id) ?? [];
+		if (children.length > 0) {
+			for (const child of children) stack.push(child);
+		} else if (current.kind === "unit" && current.unit && !seen.has(current.unit.slug)) {
+			seen.add(current.unit.slug);
+			out.push(current.unit.slug);
+		}
+	}
+	return out;
+}
+
+export interface TopicBacklink {
+	topicId: string;
+	topicName: string;
+	href: string;
+	prefix: string;
+	reason: string;
+}
+
+/**
+ * Find every curated topic for `fiscalYear` that covers a task node or budget
+ * unit, reading memberships and headline totals solely from `getTopics` (never
+ * summing or inventing numbers on the client). Each entry explains why the
+ * topic's amount differs from this page's figure.
+ */
+export function findTopicBacklinks(params: {
+	topics: readonly Topic[];
+	fiscalYear: number;
+	locale: Locale;
+	pageExpenses: number | null;
+	pageIncome: number | null;
+	pageLabel: string;
+	taskNodeId?: string | null;
+	unitSlug?: string | null;
+	unitTaskNodeId?: string | null;
+	taskIndex?: LensIndex | null;
+	descendantLeafUnitSlugs?: readonly string[] | null;
+}): TopicBacklink[] {
+	const {
+		topics,
+		fiscalYear,
+		locale,
+		pageExpenses,
+		pageIncome,
+		pageLabel,
+		taskNodeId,
+		unitSlug,
+		unitTaskNodeId,
+		taskIndex,
+		descendantLeafUnitSlugs,
+	} = params;
+	const tp = copy[locale].topics;
+	const buildingTag = copy[locale].directory.buildingTag;
+	const normPageLabel = normalizePrintedLabel(pageLabel).toLowerCase();
+
+	const selfNodeIds = new Set<string>();
+	if (taskNodeId) selfNodeIds.add(taskNodeId);
+	if (unitTaskNodeId) selfNodeIds.add(unitTaskNodeId);
+
+	const selfSlugs = new Set<string>();
+	if (unitSlug) selfSlugs.add(unitSlug);
+	if (descendantLeafUnitSlugs) {
+		for (const slug of descendantLeafUnitSlugs) selfSlugs.add(slug);
+	}
+
+	const isPartInsideCurrentNode = (part: TopicPart): boolean => {
+		if (selfNodeIds.has(part.id)) return true;
+		if (part.unit_slug && selfSlugs.has(part.unit_slug)) return true;
+		if (taskNodeId && taskIndex?.byId.has(part.id)) {
+			return getTrail(taskIndex, part.id).some((step) => step.id === taskNodeId);
+		}
+		return false;
+	};
+
+	const results: TopicBacklink[] = [];
+	for (const topic of topics) {
+		const yearData = findTopicYear(topic, fiscalYear);
+		if (!yearData || !yearData.has_page || yearData.parts.length === 0) continue;
+
+		const allDescendantLeavesInTopic = Boolean(
+			descendantLeafUnitSlugs &&
+				descendantLeafUnitSlugs.length > 0 &&
+				descendantLeafUnitSlugs.every((s) => yearData.leaf_unit_slugs.includes(s)),
+		);
+		const matchesTaskNode = Boolean(
+			taskNodeId && (yearData.covered_node_ids.includes(taskNodeId) || allDescendantLeavesInTopic),
+		);
+		const matchesUnit = Boolean(
+			unitSlug &&
+				(yearData.leaf_unit_slugs.includes(unitSlug) ||
+					yearData.parts.some((p) => p.unit_slug === unitSlug) ||
+					(unitTaskNodeId && yearData.covered_node_ids.includes(unitTaskNodeId)) ||
+					allDescendantLeavesInTopic),
+		);
+		if (!matchesTaskNode && !matchesUnit) continue;
+
+		const topicAmount = yearData.amount_eur;
+		const amountShort = topicAmount !== null ? formatEuroShort(topicAmount, locale) : null;
+		let reason = "";
+
+		if (topic.measure === "interest") {
+			reason = amountShort
+				? fill(tp.backlinkInterestWholeBudget, { amount: amountShort })
+				: tp.backlinkInterestWholeBudgetNoAmount;
+		} else if (isTopicItemsMode(topic)) {
+			reason = amountShort ? fill(tp.backlinkItemsOnly, { amount: amountShort }) : tp.backlinkItemsOnlyNoAmount;
+		} else if (amountShort !== null) {
+			const pageAmount = topic.measure === "income" ? pageIncome : pageExpenses;
+			if (pageAmount !== null && topicAmount === pageAmount) {
+				reason = fill(tp.backlinkSameAmount, { amount: amountShort });
+			} else {
+				const otherParts = yearData.parts.filter((part) => !isPartInsideCurrentNode(part));
+				if (otherParts.length === 0) {
+					reason = fill(tp.backlinkSameAmount, { amount: amountShort });
+				} else if (otherParts.length <= 2) {
+					const formatted = otherParts.map((part) => {
+						const label = normalizePrintedLabel(part.label);
+						if (part.building_for && label.toLowerCase() === normPageLabel) {
+							return `${label} (${buildingTag})`;
+						}
+						return label;
+					});
+					reason = fill(tp.backlinkWithParts, {
+						parts: formatted.join(tp.backlinkJoinAnd),
+						amount: amountShort,
+					});
+				} else if (otherParts.every((part) => Boolean(part.building_for))) {
+					reason = fill(tp.backlinkWithBuildings, { amount: amountShort });
+				} else {
+					reason = fill(tp.backlinkWithPartCount, {
+						count: yearData.parts.length,
+						amount: amountShort,
+					});
+				}
+			}
+		}
+
+		results.push({
+			topicId: topic.id,
+			topicName: topicDisplayName(topic, locale),
+			href: topicRoute(locale, fiscalYear, topic.id),
+			prefix: tp.backlinkPrefix,
+			reason,
+		});
+	}
+
+	return results;
+}
+
+export interface TopicPlanActualRow {
+	label: string;
+	plannedShort: string | null;
+	plannedExact: string | null;
+	actualShort: string | null;
+	actualExact: string | null;
+}
+
+export interface PreparedTopicPlanActual {
+	heading: string;
+	caption: string;
+	regionLabel: string;
+	colItem: string;
+	colPlanned: string;
+	colActual: string;
+	note: string | null;
+	rows: TopicPlanActualRow[];
+}
+
+/**
+ * Prepare the side-by-side plan and result comparison table for a topic year
+ * whenever `getTopics` carries both `planned_eur` and `actual_eur` for that
+ * year. Never computes a difference on the client.
+ */
+export function prepareTopicPlanActual(params: {
+	topic: Topic;
+	yearData: TopicYear;
+	fiscalYear: number;
+	locale: Locale;
+	actualIsProvisional: boolean;
+}): PreparedTopicPlanActual | null {
+	const { topic, yearData, fiscalYear, locale, actualIsProvisional } = params;
+	if (yearData.planned_eur === null || yearData.actual_eur === null) return null;
+
+	const tp = copy[locale].topics;
+	const topicName = topicDisplayName(topic, locale);
+	const isInterest = topic.measure === "interest";
+	const isIncome = topic.measure === "income";
+	const showOwnIncomeAndSubsidy = topic.measure === "expenses" && !isTopicItemsMode(topic);
+
+	const fmtCell = (val: number | null, signed: boolean): { short: string | null; exact: string | null } => {
+		if (val === null) return { short: null, exact: null };
+		if (signed) {
+			return {
+				short: formatSignedChange(val, locale),
+				exact: formatSignedChangeExact(val, locale),
+			};
+		}
+		return {
+			short: formatEuroShort(val, locale),
+			exact: formatEuroExact(val, locale),
+		};
+	};
+
+	const makeRow = (
+		label: string,
+		planned: number | null,
+		actual: number | null,
+		signed = false,
+	): TopicPlanActualRow => {
+		const p = fmtCell(planned, signed);
+		const a = fmtCell(actual, signed);
+		return {
+			label,
+			plannedShort: p.short,
+			plannedExact: p.exact,
+			actualShort: a.short,
+			actualExact: a.exact,
+		};
+	};
+
+	const rows: TopicPlanActualRow[] = [];
+	if (isInterest) {
+		rows.push(makeRow(tp.planActualRowInterestPaid, yearData.planned_eur, yearData.actual_eur, false));
+		if (yearData.planned_interest_income_eur !== null || yearData.actual_interest_income_eur !== null) {
+			rows.push(
+				makeRow(
+					tp.planActualRowInterestIncome,
+					yearData.planned_interest_income_eur,
+					yearData.actual_interest_income_eur,
+					false,
+				),
+			);
+		}
+		if (yearData.planned_net_interest_eur !== null || yearData.actual_net_interest_eur !== null) {
+			rows.push(
+				makeRow(tp.planActualRowInterestNet, yearData.planned_net_interest_eur, yearData.actual_net_interest_eur, true),
+			);
+		}
+	} else if (showOwnIncomeAndSubsidy) {
+		rows.push(makeRow(tp.planActualRowExpenses, yearData.planned_eur, yearData.actual_eur, false));
+		if (yearData.planned_own_income_eur !== null || yearData.actual_own_income_eur !== null) {
+			rows.push(
+				makeRow(tp.planActualRowOwnIncome, yearData.planned_own_income_eur, yearData.actual_own_income_eur, false),
+			);
+		}
+		if (yearData.planned_subsidy_eur !== null || yearData.actual_subsidy_eur !== null) {
+			const hasNegative = (yearData.planned_subsidy_eur ?? 0) < 0 || (yearData.actual_subsidy_eur ?? 0) < 0;
+			rows.push(
+				makeRow(tp.planActualRowSubsidy, yearData.planned_subsidy_eur, yearData.actual_subsidy_eur, hasNegative),
+			);
+		}
+	} else {
+		rows.push(
+			makeRow(
+				isIncome ? tp.planActualRowIncome : tp.planActualRowExpenses,
+				yearData.planned_eur,
+				yearData.actual_eur,
+				false,
+			),
+		);
+	}
+
+	return {
+		heading: fill(tp.planActualHeading, { year: fiscalYear }),
+		caption: fill(tp.planActualCaption, { year: fiscalYear, topicName }),
+		regionLabel: fill(tp.planActualRegionLabel, { year: fiscalYear, topicName }),
+		colItem: tp.planActualColItem,
+		colPlanned: fill(tp.planActualColPlanned, { year: fiscalYear }),
+		colActual: fill(actualIsProvisional ? tp.planActualColActualProvisional : tp.planActualColActual, {
+			year: fiscalYear,
+		}),
+		note: actualIsProvisional ? tp.planActualNoteProvisional : null,
+		rows,
 	};
 }

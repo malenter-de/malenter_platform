@@ -25,6 +25,7 @@ import {
 	resolveMunicipality,
 } from "./api/index.ts";
 import {
+	type ColumnRef,
 	getBranchNodes,
 	getNavigableYears,
 	hasAccountsResult,
@@ -34,6 +35,7 @@ import {
 	hasPlanView,
 	indexLensTree,
 	isAccountsOnlyActual,
+	resolveDepartmentUnitRedirectSlug,
 } from "./budget.ts";
 import { hasReportedIncomeKinds, resolveIncomeKindLabel, selectIncomeView } from "./income.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -109,6 +111,7 @@ export async function getLensNodePaths(lens: LensId, view: YearViewMode = "defau
 			nodeLabelLang?: string;
 			view: YearViewMode;
 			isDistinct: boolean;
+			redirectUnitSlug: string | null;
 		};
 	}[] = [];
 
@@ -118,9 +121,19 @@ export async function getLensNodePaths(lens: LensId, view: YearViewMode = "defau
 		const isDistinct = view === "plan" ? hasDistinctPlanSubpages(entry.fy) : true;
 		const tree = await getLens(budget.area.ars, entry.sourcePlanYear, lens);
 		const index = indexLensTree(tree);
+		const taskIndex =
+			lens === "department" && plan.lenses.includes("task")
+				? indexLensTree(await getLens(budget.area.ars, entry.sourcePlanYear, "task"))
+				: null;
+		const col: ColumnRef =
+			view === "plan" && entry.fy.planned
+				? { fiscalYear: entry.fiscalYear, role: entry.fy.planned.role }
+				: { fiscalYear: entry.fiscalYear, role: entry.fy.best.role };
 		for (const node of getBranchNodes(index)) {
 			if (node.kind === "root") continue;
 			const disp = displayNodeLabel(node, locale, index, areasEn);
+			const redirectUnitSlug =
+				lens === "department" ? resolveDepartmentUnitRedirectSlug(node, index, taskIndex, col) : null;
 			paths.push({
 				params: { year: String(entry.fiscalYear), node: node.id },
 				props: {
@@ -130,6 +143,7 @@ export async function getLensNodePaths(lens: LensId, view: YearViewMode = "defau
 					nodeLabelLang: disp.labelLang,
 					view: entry.view,
 					isDistinct,
+					redirectUnitSlug,
 				},
 			});
 		}

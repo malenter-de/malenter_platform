@@ -57,6 +57,7 @@ import {
 	getPopulation,
 	getSeries,
 	getSupplements,
+	getTopics,
 	type LensId,
 	loadAreaEnglishNames,
 	loadLevelConfig,
@@ -128,6 +129,7 @@ import {
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
+import { collectDescendantLeafUnitSlugs, findTopicBacklinks } from "../lib/topics.ts";
 import {
 	buildLensTrail,
 	buildResultBridgeLine,
@@ -217,8 +219,10 @@ const { planHeader, basisControl } = await buildLensContext(
 	locale,
 );
 
+const taskIndexForDept = lens === "department" ? otherIndex : index;
+const deptRedirect = lens === "department" ? { taskIndex: otherIndex, col: ctx.column } : undefined;
 const trailNodes = getTrail(index, currentNode.id);
-const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view, index, areasEn);
+const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view, index, areasEn, deptRedirect);
 const parentStep = trailSteps[trailSteps.length - 2];
 
 const currentDisp = displayNodeLabel(currentNode, locale, index, areasEn);
@@ -317,12 +321,27 @@ const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;
 
-const [snapshots, accountsDocsByYear, comparisonsPayload, seriesPayload] = await Promise.all([
+const [snapshots, accountsDocsByYear, comparisonsPayload, seriesPayload, topicsList] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
 	getComparisons(selected.area.ars, fiscalYear),
 	lens === "task" && isTaskTrackableKind(currentNode.kind) ? getSeries(selected.area.ars) : Promise.resolve(null),
+	lens === "task" && !isRoot ? getTopics(selected.area.ars) : Promise.resolve(null),
 ]);
+const topicBacklinks =
+	lens === "task" && !isRoot && topicsList
+		? findTopicBacklinks({
+				topics: topicsList.topics,
+				fiscalYear,
+				locale,
+				pageExpenses: nodeExpenses,
+				pageIncome: nodeIncome,
+				pageLabel: currentDisp.baseLabel ?? currentDisp.label,
+				taskNodeId: currentNode.id,
+				taskIndex: index,
+				descendantLeafUnitSlugs: collectDescendantLeafUnitSlugs(index, currentNode.id),
+			})
+		: [];
 const compView = selectComparisonView(comparisonsPayload, ctx.view);
 const currentNodeComparison = findNodeComparison(compView, lens, currentNode.id);
 const leadCompareEntries = prepareLeadCompare(currentNodeComparison, fiscalYear, sourcePlanYear, snapshots, locale, {
@@ -339,6 +358,7 @@ const partsCompare = preparePartsCompare(
 	locale,
 	accountsDocsByYear,
 	areasEn,
+	taskIndexForDept,
 );
 const explorer = prepareLevelExplorer(
 	index,
@@ -353,6 +373,7 @@ const explorer = prepareLevelExplorer(
 	ctx.view,
 	useAccountsAtHero && ctx.isAccountsOnlyActual ? nodeExpenses : null,
 	areasEn,
+	taskIndexForDept,
 );
 const rootIncomePayload = isRoot && lens === "task" ? await getIncome(selected.area.ars, fiscalYear) : null;
 const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");
@@ -451,6 +472,7 @@ const explainProps =
 				heroIsActual,
 				investmentsHref,
 				areasEn,
+				taskIndexForDept,
 			);
 const rootInvView = rootInvestmentsPayload ? selectInvestmentsView(rootInvestmentsPayload, ctx.view) : null;
 const rootInvestmentsSupplementNotice =
@@ -552,7 +574,10 @@ const lensSwitchItems = plan.lenses.map((candidate) => {
 	const href = isCurrent
 		? alternates[locale]
 		: otherIndex
-			? resolveLensSwitchHref(currentNode, candidate, otherIndex, locale, fiscalYear, targetView)
+			? resolveLensSwitchHref(currentNode, candidate, otherIndex, locale, fiscalYear, targetView, {
+					taskIndex: taskIndexForDept,
+					col: ctx.column,
+				})
 			: lensAlternates(fiscalYear, candidate, undefined, targetView)[locale];
 	return {
 		id: candidate,
@@ -678,7 +703,9 @@ const planDescendantUnits = resolveUnitNodesBySlugs(
 const planDescendantCorrections = (currentNodeComparison?.current_plan_all_result_corrections ?? []).filter(
 	(entry) => !isOverallBudgetCorrection(entry),
 );
-const ancestorSummaryLinks = buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view);
+const ancestorSummaryLinks = buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view, {
+	deptRedirect,
+});
 const planAncestorNotice =
 	ancestorSummaryLinks.length > 0
 		? formatCompactCorrectionNotice(plan.document, planDescendantCorrections, locale, {
@@ -704,6 +731,7 @@ const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 	fiscalYear,
 	lens,
 	ctx.view,
+	{ deptRedirect },
 );
 const accountsAncestorNotice =
 	useAccountsAtHero && accounts && accountsAncestorSummaryLinks.length > 0
@@ -1095,6 +1123,25 @@ const primaryApiPath =
 				lensGlossaryLabel={isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined}
 			/>
 
+			{topicBacklinks.length > 0 && (
+				<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
+					{topicBacklinks.map((item) => (
+						<li class="topic-backlink-item" data-topic-backlink={item.topicId}>
+							<span>{item.prefix}</span>{" "}
+							<a class="topic-backlink-link" href={item.href}>
+								{item.topicName}
+							</a>
+							{item.reason && (
+								<>
+									{" "}
+									<span class="topic-backlink-reason tnum">{item.reason}</span>
+								</>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+
 			<DirectoryLink
 				prompt={t.directory.prompt}
 				label={t.directory.linkLabel}
@@ -1472,6 +1519,43 @@ const primaryApiPath =
 
 .investments-line-link:hover {
 	color: var(--blue-hover);
+}
+
+.topic-backlinks {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.2rem 1rem;
+	font-size: 0.9rem;
+	line-height: 1.45;
+	color: var(--muted);
+}
+
+.topic-backlink-item {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 0.3rem;
+}
+
+.topic-backlink-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.topic-backlink-link:hover {
+	color: var(--blue-hover);
+}
+
+.topic-backlink-reason {
+	color: var(--muted);
 }
 
 /* Phone spacing: at least 0.5 rem breathing room while the picture starts within the first 1.5 screens. */

@@ -1,16 +1,31 @@
 ---
-// "/{year}/amt/{node}/": non-root branch node under the department lens in German (default/best view).
+// "/{year}/amt/{node}/": non-root branch node under the department lens in German (default/best view),
+// or a redirect to "/{year}/einheit/{slug}/" when it shows the same unit and main amounts.
+import { unitRoute } from "../../../i18n/routes.ts";
+import { renderRedirectResponse } from "../../../lib/redirect.ts";
 import { getLensNodePaths } from "../../../lib/static-paths.ts";
 import LensNode from "../../../views/LensNode.astro";
 
-export const getStaticPaths = () => getLensNodePaths("department", "default");
+export const getStaticPaths = () => getLensNodePaths("department", "default", "de");
 
 interface Props {
 	fiscalYear: number;
 	nodeId: string;
+	nodeLabel: string;
+	nodeLabelLang?: string;
+	redirectUnitSlug: string | null;
 }
 
-const { fiscalYear, nodeId } = Astro.props;
+const { fiscalYear, nodeId, nodeLabel, nodeLabelLang, redirectUnitSlug } = Astro.props;
+if (redirectUnitSlug) {
+	return renderRedirectResponse({
+		locale: "de",
+		fiscalYear,
+		target: unitRoute("de", fiscalYear, redirectUnitSlug, "default"),
+		linkLabel: `${nodeLabel} (${fiscalYear})`,
+		linkLabelLang: nodeLabelLang,
+	});
+}
 ---
 
 <LensNode locale="de" fiscalYear={fiscalYear} lens="department" nodeId={nodeId} view="default" />

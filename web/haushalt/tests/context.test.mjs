@@ -855,26 +855,26 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 			);
 		}
 
-		// 2b) Hard-coded expected hrefs on department-lens pages (L2: actual, /plan/, root, EN).
+		// 2b) Hard-coded expected hrefs on department root and canonical unit pages (L2: actual, /plan/, root, EN).
 		for (const [route, expectedPrev, expectedNext, expectedOtherBasis] of [
 			["/2024/amt/", "/2023/amt/", "/2025/amt/", "/2024/plan/amt/"],
 			[
-				"/2024/amt/unit-produktbudget-11201/",
-				"/2023/amt/unit-produktbudget-11201/",
-				"/2025/amt/unit-produktbudget-11201/",
-				"/2024/plan/amt/unit-produktbudget-11201/",
+				"/2024/einheit/produktbudget-11201/",
+				"/2023/einheit/produktbudget-11201/",
+				"/2025/einheit/produktbudget-11201/",
+				"/2024/plan/einheit/produktbudget-11201/",
 			],
 			[
-				"/2024/plan/amt/unit-produktbudget-11201/",
-				"/2023/amt/unit-produktbudget-11201/",
-				"/2025/amt/unit-produktbudget-11201/",
-				"/2024/amt/unit-produktbudget-11201/",
+				"/2024/plan/einheit/produktbudget-11201/",
+				"/2023/einheit/produktbudget-11201/",
+				"/2025/einheit/produktbudget-11201/",
+				"/2024/einheit/produktbudget-11201/",
 			],
 			[
-				"/en/2024/department/unit-produktbudget-11201/",
-				"/en/2023/department/unit-produktbudget-11201/",
-				"/en/2025/department/unit-produktbudget-11201/",
-				"/en/2024/plan/department/unit-produktbudget-11201/",
+				"/en/2024/unit/produktbudget-11201/",
+				"/en/2023/unit/produktbudget-11201/",
+				"/en/2025/unit/produktbudget-11201/",
+				"/en/2024/plan/unit/produktbudget-11201/",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
@@ -1124,12 +1124,12 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				"/2024/plan/einheit/produktbudget-11101/",
 			],
 			[
-				"/2024/amt/unit-produktbudget-11101/",
+				"/2024/einheit/produktbudget-11101/",
 				"/2023/einheit/produktbudget-11101/",
 				"/2024/plan/einheit/produktbudget-11101/",
 			],
 			[
-				"/en/2024/department/unit-produktbudget-11101/",
+				"/en/2024/unit/produktbudget-11101/",
 				"/en/2023/unit/produktbudget-11101/",
 				"/en/2024/plan/unit/produktbudget-11101/",
 			],

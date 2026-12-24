@@ -458,6 +458,8 @@ const pieLayout = d3Pie<ExplorerSegment>()
 	.sort(null)
 	.value((d) => Math.max(0, d.value));
 
+const restId = $derived(blockId === "bild" ? "rest" : `${blockId}-rest`);
+
 const foldedOther = $derived.by(() => {
 	if (!otherSliceGroup || otherSliceGroup.values.length === 0 || segments.some((s) => s.isOther)) {
 		return { segment: null as ExplorerSegment | null, note: undefined as string | undefined };
@@ -479,7 +481,7 @@ const foldedOther = $derived.by(() => {
 		share: tailShare,
 		value: tailAmt,
 		colorSlot: "other",
-		href: otherSliceGroup.href ?? "#rest",
+		href: otherSliceGroup.href ?? `#${restId}`,
 	};
 	return {
 		segment,
@@ -955,7 +957,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 							{/if}
 
 							{#each ringData.arcs as item (item.segment.key)}
-								{@const segHref = item.segment.href ?? (item.segment.isOther ? "#rest" : undefined)}
+								{@const segHref = item.segment.href ?? (item.segment.isOther ? `#${restId}` : undefined)}
 								{@const isUnassignedPattern = item.segment.colorSlot === "unassigned" && !item.segment.colorShade}
 								{@const isOtherPattern = item.segment.colorSlot === "other" && !item.segment.colorShade}
 								{@const segFill = isUnassignedPattern
@@ -1114,7 +1116,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 							{/if}
 
 							{#each ringData.arcs as item (item.segment.key)}
-								{@const segHref = item.segment.href ?? (item.segment.isOther ? "#rest" : undefined)}
+								{@const segHref = item.segment.href ?? (item.segment.isOther ? `#${restId}` : undefined)}
 								{@const isUnassignedPattern = item.segment.colorSlot === "unassigned" && !item.segment.colorShade}
 								{@const isOtherPattern = item.segment.colorSlot === "other" && !item.segment.colorShade}
 								{@const segFill = isUnassignedPattern
@@ -1260,7 +1262,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 			<ol class="ranked-list">
 				{#each rows as row (row.id)}
 					{@const isRestRow = row.id === firstOtherRowId}
-					<li id={isRestRow ? "rest" : row.anchorId} data-seg={row.segmentKey}>
+					<li id={isRestRow ? restId : row.anchorId} data-seg={row.segmentKey}>
 						{#if isRestRow && row.anchorId}
 							<div id={row.anchorId} class="row-anchor-target">
 								<BarRow

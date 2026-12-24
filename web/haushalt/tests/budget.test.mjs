@@ -135,11 +135,11 @@ test("resolveLensSwitchHref keeps units on the same unit and falls back to the o
 	assert.equal(resolveLensSwitchHref(area1, "department", deptIndex, "de", 2026), "/2026/amt/");
 	assert.equal(resolveLensSwitchHref(area1, "department", deptIndex, "en", 2026), "/en/2026/department/");
 
-	// Branch unit in task switches to the same branch unit in department.
+	// Branch unit in task switches straight to its canonical unit detail page (no redirect via /amt/).
 	const branchUnit = taskIndex.byId.get("unit-produktbudget-11201");
 	assert.equal(
 		resolveLensSwitchHref(branchUnit, "department", deptIndex, "de", 2026),
-		"/2026/amt/unit-produktbudget-11201/",
+		"/2026/einheit/produktbudget-11201/",
 	);
 
 	// Leaf unit switches to its unit detail page.

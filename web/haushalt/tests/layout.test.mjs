@@ -801,7 +801,9 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 			}
 
 			// M8 structural order & focusable count before #bild (on unit pages that have a picture section)
-			const picIdx = mainHtml.indexOf("data-unit-picture-section");
+			const partsPicIdx = mainHtml.indexOf("data-unit-parts-section");
+			const kindsPicIdx = mainHtml.indexOf("data-unit-picture-section");
+			const picIdx = partsPicIdx >= 0 ? partsPicIdx : kindsPicIdx;
 			if (picIdx >= 0) {
 				const heroIdx = mainHtml.indexOf('class="section hero');
 				assert.ok(heroIdx >= 0 && heroIdx < picIdx, `M8 structural ${rel}: hero must precede picture section`);

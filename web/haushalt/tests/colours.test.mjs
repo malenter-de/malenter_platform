@@ -981,12 +981,18 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 		assert.equal(en.chartTextures.planning, "financial planning (dashed)");
 
 		// Req 8: "Nach Amt" lens uses neutral ramp (slot-neutral + shade-1..5 / slot-other), NEVER slots 1..8.
-		for (const route of ["/2026/amt/", "/en/2026/department/", "/2026/amt/unit-produktbudget-11201/"]) {
+		for (const route of ["/2026/amt/", "/en/2026/department/", "/2024/amt/"]) {
 			const html = await readFile(routeToDistFile(tmpOut, route), "utf8");
 			assert.doesNotMatch(html, /\bslot-[1-8]\b/, `${route}: department lens must never use slots 1..8`);
 			assert.match(html, /\bslot-neutral\b/, `${route}: department lens must use slot-neutral`);
 			assert.match(html, /\bshade-1\b/, `${route}: department lens must use neutral shade steps`);
 		}
+		// Parts section on a department-parent unit page uses the same neutral ramp.
+		const branchUnitHtml = await readFile(routeToDistFile(tmpOut, "/2026/einheit/produktbudget-11201/"), "utf8");
+		const partsBlock = branchUnitHtml.match(/<section\b[^>]*data-unit-parts-section[\s\S]*?<\/section>/i)?.[0] ?? "";
+		assert.doesNotMatch(partsBlock, /\bslot-[1-8]\b/, "unit parts section must never use task slots 1..8");
+		assert.match(partsBlock, /\bslot-neutral\b/, "unit parts section must use slot-neutral");
+		assert.match(partsBlock, /\bshade-1\b/, "unit parts section must use neutral shade steps");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
