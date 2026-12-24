@@ -1384,3 +1384,24 @@ def test_freeze_uses_stored_tax_overview_verdicts_without_reapplying_rounding_ru
     assert tbl["changes"] == []
     assert payload["plans"][0]["check"]["tax_overview_unchanged_count"] == 1
     assert payload["plans"][0]["check"]["tax_overview_changed_count"] == 0
+
+
+def test_load_unit_propagates_unexpected_error_in_supplement_checks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review 1 L3: unexpected errors while loading a unit must propagate, not be swallowed."""
+    import haushalt.answers as answers_mod
+
+    rel = _sample_supplemented_release()
+
+    real_get_unit = answers_mod.get_unit
+
+    def _boom(data: Any, ars: str, py: int, slug: str, **kw: Any) -> Any:
+        if slug == "produktbudget-11101":
+            msg = "corrupted unit table"
+            raise ValueError(msg)
+        return real_get_unit(data, ars, py, slug, **kw)
+
+    monkeypatch.setattr(answers_mod, "get_unit", _boom)
+    with pytest.raises(ValueError, match="corrupted unit table"):
+        compute_supplement_checks(rel)
