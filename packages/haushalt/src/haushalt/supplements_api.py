@@ -1189,18 +1189,20 @@ def _compute_plan_supplement_summary(
     orig_dept_root, _od_by_id, _od_ch, orig_dept_units = _index_tree(original_dept_tree)
 
     overall_unit_slug: str | None = None
+    overall_unit_uses_muster_1 = False
     for slug, u_node in (*dept_units.items(), *task_units.items()):
         u_obj = u_node.get("unit")
         if isinstance(u_obj, Mapping) and (
             bool(u_obj.get("is_whole_budget")) or u_obj.get("level") == OVERALL_PLAN_UNIT.level
         ):
             overall_unit_slug = slug
+            overall_unit_uses_muster_1 = u_obj.get("level") == OVERALL_PLAN_UNIT.level
             break
     overall_detail = load_unit(plan_year, overall_unit_slug) if overall_unit_slug else None
     overall_unit_pages = _extract_unit_metric_pages(
         overall_detail,
         plan_year=plan_year,
-        is_whole_budget=True,
+        is_whole_budget=overall_unit_uses_muster_1,
     )
 
     def _overall_row_pages(
@@ -1532,15 +1534,14 @@ def _compute_plan_supplement_summary(
         comm_rep_map = comm_rep if isinstance(comm_rep, Mapping) else None
 
         u_obj_meta = u_node.get("unit")
-        is_wb_unit = isinstance(u_obj_meta, Mapping) and (
-            bool(u_obj_meta.get("is_whole_budget"))
-            or u_obj_meta.get("level") == OVERALL_PLAN_UNIT.level
+        is_overall_form_unit = (
+            isinstance(u_obj_meta, Mapping) and u_obj_meta.get("level") == OVERALL_PLAN_UNIT.level
         )
         u_detail_for_pages = _get_unit_detail(slug)
         u_metric_pages = _extract_unit_metric_pages(
             u_detail_for_pages,
             plan_year=plan_year,
-            is_whole_budget=is_wb_unit,
+            is_whole_budget=is_overall_form_unit,
         )
 
         u_changes: list[dict[str, Any]] = []
