@@ -65,6 +65,7 @@ import {
 	hasChildren,
 	indexLensTree,
 	PICTURE_ANCHOR,
+	resolveDepartmentUnitRedirectSlug,
 	resolveYearContext,
 	serializeTableCsv,
 } from "../lib/budget.ts";
@@ -115,7 +116,7 @@ import {
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
-import { collectDescendantLeafUnitSlugs, findTopicBacklinks } from "../lib/topics.ts";
+import { findTopicBacklinks } from "../lib/topics.ts";
 import {
 	buildCsvHeaders,
 	buildResultBridgeLine,
@@ -251,7 +252,12 @@ const primaryTrailSteps = primaryTrail?.items ?? [];
 const unitParentStep = primaryTrailSteps[primaryTrailSteps.length - 2];
 
 const unitExpensesColorSlot = taskIndex && taskUnitNode ? nodeColour(taskIndex, taskUnitNode.id).slot : "neutral";
-const hasDeptChildren = Boolean(deptIndex && deptUnitNode && hasChildren(deptIndex, deptUnitNode.id));
+const deptRedirectsHere = Boolean(
+	deptIndex &&
+		deptUnitNode &&
+		hasChildren(deptIndex, deptUnitNode.id) &&
+		resolveDepartmentUnitRedirectSlug(deptUnitNode, deptIndex, taskIndex, ctx.column) === slug,
+);
 const [snapshots, accountsDocsByYear, comparisonsPayload] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
@@ -260,13 +266,13 @@ const [snapshots, accountsDocsByYear, comparisonsPayload] = await Promise.all([
 const compView = selectComparisonView(comparisonsPayload, ctx.view);
 const unitComparison = unitNode ? findNodeComparison(compView, primaryLens, unitNode.id) : null;
 const deptNodeComparison =
-	hasDeptChildren && deptUnitNode ? findNodeComparison(compView, "department", deptUnitNode.id) : null;
+	deptRedirectsHere && deptUnitNode ? findNodeComparison(compView, "department", deptUnitNode.id) : null;
 const leadCompareEntries = prepareLeadCompare(unitComparison, fiscalYear, sourcePlanYear, snapshots, locale, {
 	pageIndex: primaryIndex,
 	accountsDocsByYear,
 });
 const deptPartsCompare =
-	hasDeptChildren && deptIndex && deptUnitNode
+	deptRedirectsHere && deptIndex && deptUnitNode
 		? preparePartsCompare(
 				compView,
 				deptIndex,
@@ -281,22 +287,46 @@ const deptPartsCompare =
 			)
 		: null;
 const deptPartsExplorer =
-	hasDeptChildren && deptIndex && deptUnitNode
-		? prepareLevelExplorer(
-				deptIndex,
-				deptUnitNode,
-				locale,
-				fiscalYear,
-				"department",
-				ctx.column,
-				ctx.subpageView,
-				unitIsActual,
-				deptPartsCompare?.hasComparable ? deptPartsCompare.rows : null,
-				ctx.view,
-				null,
-				areasEn,
-				taskIndex,
-			)
+	deptRedirectsHere && deptIndex && deptUnitNode
+		? (() => {
+				const base = prepareLevelExplorer(
+					deptIndex,
+					deptUnitNode,
+					locale,
+					fiscalYear,
+					"department",
+					ctx.column,
+					ctx.subpageView,
+					unitIsActual,
+					deptPartsCompare?.hasComparable ? deptPartsCompare.rows : null,
+					ctx.view,
+					null,
+					areasEn,
+					taskIndex,
+				);
+				const childMetaById = new Map<string, string>();
+				for (const childNode of deptIndex.childrenByParent.get(deptUnitNode.id) ?? []) {
+					const metaParts: string[] = [];
+					if (childNode.unit?.level) metaParts.push(childNode.unit.level);
+					if (childNode.unit?.key) metaParts.push(childNode.unit.key);
+					const code = childNode.code ?? childNode.unit?.code;
+					if (code) metaParts.push(code);
+					if (metaParts.length > 0) {
+						childMetaById.set(childNode.id, metaParts.join(" · "));
+					}
+				}
+				return {
+					...base,
+					rows: base.rows.map((row) => {
+						const meta = childMetaById.get(row.id);
+						if (!meta) return row;
+						return {
+							...row,
+							subLabel: row.subLabel ? `${meta} · ${row.subLabel}` : meta,
+						};
+					}),
+				};
+			})()
 		: null;
 const hasUnitPartsSection = deptPartsExplorer !== null;
 const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
@@ -368,7 +398,7 @@ const unitSuppPlan = findSupplementPlan(supplementsPayload, sourcePlanYear);
 const unitSuppDetail = findUnitSupplementDetail(unitSuppPlan, slug);
 const unitNodeSupp = unitNode ? findNodeSupplementChanges(unitSuppPlan, primaryLens, unitNode.id, ctx.column) : null;
 const deptNodeSupp =
-	hasDeptChildren && deptUnitNode
+	deptRedirectsHere && deptUnitNode
 		? findNodeSupplementChanges(unitSuppPlan, "department", deptUnitNode.id, ctx.column)
 		: null;
 const unitHeroSupplementNotice = !unitIsActual
@@ -379,7 +409,7 @@ const unitHeroSupplementNotice = !unitIsActual
 		})
 	: null;
 const deptChildrenSupplementNotice =
-	!unitIsActual && hasDeptChildren && deptIndex
+	!unitIsActual && deptRedirectsHere && deptIndex
 		? formatChildrenSupplementNotice({
 				planSummary: unitSuppPlan,
 				group: deptNodeSupp?.children_expenses,
@@ -502,14 +532,14 @@ const chartAltSentence = fill(unitCopy.chartAltSentence, {
 
 const planUnitNodes = [...(deptIndex?.unitNodeBySlug.values() ?? []), ...(taskIndex?.unitNodeBySlug.values() ?? [])];
 const deptDescendantUnits =
-	hasDeptChildren && deptIndex
+	deptRedirectsHere && deptIndex
 		? resolveUnitNodesBySlugs(deptIndex, deptNodeComparison?.current_plan_descendant_corrected_unit_slugs)
 		: [];
-const deptDescendantCorrections = hasDeptChildren
+const deptDescendantCorrections = deptRedirectsHere
 	? (deptNodeComparison?.current_plan_all_result_corrections ?? []).filter((entry) => !isOverallBudgetCorrection(entry))
 	: [];
 const deptAncestorSummaryLinks =
-	hasDeptChildren && deptIndex
+	deptRedirectsHere && deptIndex
 		? buildAncestorSummaryLinks(deptDescendantUnits, deptIndex, locale, fiscalYear, "department", ctx.view, {
 				deptRedirect,
 			})
@@ -522,19 +552,16 @@ const deptAncestorNotice =
 				unitNodes: planUnitNodes,
 			})
 		: null;
-const descendantLeafUnitSlugs =
-	hasDeptChildren && deptIndex && deptUnitNode ? collectDescendantLeafUnitSlugs(deptIndex, deptUnitNode.id) : null;
 const topicBacklinks = findTopicBacklinks({
 	topics: topicsList.topics,
 	fiscalYear,
 	locale,
+	isActual: unitIsActual,
 	pageExpenses: activeExpenses,
 	pageIncome: activeIncome,
-	pageLabel: unitDisplayName,
 	unitSlug: slug,
 	unitTaskNodeId: taskUnitNode?.id ?? null,
 	taskIndex,
-	descendantLeafUnitSlugs,
 });
 
 // Build table view models, marking the view's column.
@@ -704,8 +731,11 @@ const controlBarGroups: ControlBarGroup[] =
 			]
 		: [];
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
-const unitHeldBackCount =
-	unitResultHeldBackCount(detail.document, slug) + unitFinancialHeldBackCount(detail.document, slug);
+const deptHeldBackCount = deptRedirectsHere ? (deptNodeComparison?.current_held_back_count ?? 0) : 0;
+const unitHeldBackCount = Math.max(
+	unitResultHeldBackCount(detail.document, slug) + unitFinancialHeldBackCount(detail.document, slug),
+	deptHeldBackCount,
+);
 const description = fill(t.meta.unitDescription, {
 	unitName: unitDisplayName,
 	unitId,
@@ -725,6 +755,7 @@ const sourceActualCaveatSegments = sourceActualCaveat
 const sourceExtraNote = !unitIsActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined;
 const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceExtraNote, tablesTermTracker) : undefined;
 const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
+const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSupplementNotice : unitEntrySupplementNotice;
 ---
 
 <Layout
@@ -947,6 +978,11 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 					expensesBasisSummary={deptPartsExplorer.expensesBasisSummary}
 					expensesBasisNote={rawInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				/>
+				{detail.children.length > 0 && (
+					<p class="section-explainer">
+						{childrenIntroSegments ? <TermText segments={childrenIntroSegments} /> : t.unitView.childrenIntro}
+					</p>
+				)}
 				{topicBacklinks.length > 0 && (
 					<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
 						{topicBacklinks.map((item) => (
@@ -1066,12 +1102,8 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 						)}
 					</p>
 				)}
-				{(hasUnitPartsSection ? unitPictureSupplementNotice : unitEntrySupplementNotice) && (
-					<SupplementNotice
-						notice={(hasUnitPartsSection ? unitPictureSupplementNotice : unitEntrySupplementNotice)!}
-						scope="unit-picture"
-						fold={true}
-					/>
+				{activeUnitPictureSupplementNotice && (
+					<SupplementNotice notice={activeUnitPictureSupplementNotice} scope="unit-picture" fold={true} />
 				)}
 				{unitKindExplorer ? (
 					<LevelExplorer

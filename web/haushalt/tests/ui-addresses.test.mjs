@@ -322,7 +322,7 @@ name_en = "Administration total"
 description_de = "Verwaltungssteuerung und zentrale Dienste."
 description_en = "Administration steering and central services."
 measure = "expenses"
-codes = ["1.1.1", "1.1.2"]
+codes = ["1.1", "1.2.1"]
 
 [[topics]]
 id = "ordnung-einzeln"
@@ -340,8 +340,8 @@ codes = ["1.2.1"]
 			BEVOELKERUNG_API_DIR: fixturePopApi,
 		});
 
-		// Req 3: task page (group-1-1: 4.5 Mio. € = 1.1.1 + 1.1.2) and leaf unit (produktbudget-11101: 3.0 Mio. €,
-		// while topic verwaltung-gesamt is 4.5 Mio. € including Meldewesen / Zentrale Dienste) link the topic.
+		// Req 3: task page (group-1-1: 4.5 Mio. € = 1.1) and leaf unit (produktbudget-11101: 3.0 Mio. €,
+		// while topic verwaltung-gesamt is 7.0 Mio. € including 1.1 and 1.2.1) link the topic.
 		const unit11101De = await readFile(path.join(distDir, "2026/einheit/produktbudget-11101/index.html"), "utf8");
 		const unit11101En = await readFile(path.join(distDir, "en/2026/unit/produktbudget-11101/index.html"), "utf8");
 		const group11De = await readFile(path.join(distDir, "2026/aufgabe/group-1-1/index.html"), "utf8");
@@ -352,13 +352,13 @@ codes = ["1.2.1"]
 				"DE unit 11101",
 				unit11101De,
 				"/2026/themen/verwaltung-gesamt/",
-				["Gehört zum Thema", "Verwaltung gesamt", "4,5"],
+				["Gehört zum Thema", "Verwaltung gesamt", "7,0"],
 			],
 			[
 				"EN unit 11101",
 				unit11101En,
 				"/en/2026/topics/verwaltung-gesamt/",
-				["Part of topic", "Administration total", "4.5"],
+				["Part of topic", "Administration total", "7.0"],
 			],
 			["DE task group-1-1", group11De, "/2026/themen/verwaltung-gesamt/", ["Gehört zum Thema", "Verwaltung gesamt"]],
 			["DE single-part unit 12101", unit12101De, "/2026/themen/ordnung-einzeln/", ["Gehört zum Thema", "Ordnung"]],
@@ -402,16 +402,16 @@ codes = ["1.2.1"]
 			"/2026/themen/verwaltung-gesamt/ must omit plan-vs-actual block when only plan exists",
 		);
 
-		// Verify 2024 side-by-side block carries both planned (2024 plan: 2.8 + 0.9 = 3.7 Mio. €) and actual (2024 actual: 2.8 + 1.4 = 4.2 Mio. €).
+		// Verify 2024 side-by-side block carries both planned (2024 plan: 2.8 + 0.9 + 2.3 = 6.0 Mio. €) and actual (2024 actual: 2.8 + 1.4 + 2.2 = 6.4 Mio. €).
 		const compare2024De = stripTags(
 			topic2024De.match(/<section\b[^>]*data-topic-plan-actual[^>]*>[\s\S]*?<\/section>/i)?.[0] ?? "",
 		);
 		assert.ok(
-			compare2024De.includes("3.700.000") || compare2024De.includes("3,7"),
+			compare2024De.includes("6.000.000") || compare2024De.includes("6,0"),
 			`DE 2024 side-by-side missing planned amount: ${compare2024De}`,
 		);
 		assert.ok(
-			compare2024De.includes("4.200.000") || compare2024De.includes("4,2"),
+			compare2024De.includes("6.400.000") || compare2024De.includes("6,4"),
 			`DE 2024 side-by-side missing actual amount: ${compare2024De}`,
 		);
 		assert.match(compare2024De, /Plan 2024/, `DE 2024 side-by-side must label Plan 2024: ${compare2024De}`);
@@ -596,7 +596,7 @@ name_en = "Administration total"
 description_de = "Verwaltungssteuerung und zentrale Dienste."
 description_en = "Administration steering and central services."
 measure = "expenses"
-codes = ["1.1.1", "1.1.2"]
+codes = ["1.1", "1.2.1"]
 `,
 			"utf8",
 		);

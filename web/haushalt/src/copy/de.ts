@@ -1329,6 +1329,9 @@ export const de = {
 		backlinkListLabel: "Zugehörige Themen",
 		backlinkPrefix: "Gehört zum Thema",
 		backlinkSameAmount: "({amount})",
+		backlinkTopicTotal: "(Themensumme: {amount})",
+		backlinkOtherBasisActual: "(tatsächlich: {amount})",
+		backlinkOtherBasisPlanned: "(geplant: {amount})",
 		backlinkWithParts: "(mit {parts}: {amount})",
 		backlinkWithBuildings: "(mit dazugehörigen Gebäuden: {amount})",
 		backlinkWithPartCount: "(insgesamt {count} Teile: {amount})",
@@ -1344,7 +1347,6 @@ export const de = {
 		planActualColItem: "Posten",
 		planActualColPlanned: "Plan {year}",
 		planActualColActual: "Ergebnis {year}",
-		planActualColActualProvisional: "Vorläufiges Ergebnis {year}",
 		planActualRowExpenses: "Laufende Ausgaben",
 		planActualRowIncome: "Laufende Einnahmen",
 		planActualRowOwnIncome: "Eigene Einnahmen",
@@ -1352,7 +1354,6 @@ export const de = {
 		planActualRowInterestPaid: "Gezahlte Zinsen (brutto)",
 		planActualRowInterestIncome: "Zinserträge",
 		planActualRowInterestNet: "Zinsen netto",
-		planActualNoteProvisional: "Das Ergebnis stammt aus der vorläufigen Ergebnisspalte eines späteren Haushaltsplans.",
 		noVillageNoteTask:
 			"Der Haushaltsplan weist diese Beträge für die jeweilige Aufgabe oder Einrichtung aus – nicht getrennt für einzelne Dörfer oder Ortsteile.",
 		noVillageNoteWhole:

@@ -419,14 +419,12 @@ const topicYearsSuppEntries = buildTopicYearsSupplementEntries({
 });
 const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
 
-const actualIsProvisional = !(isInterestTopic && ctx.hasAccounts);
 const planActualTable = !isNoItemFigure
 	? prepareTopicPlanActual({
 			topic,
 			yearData,
 			fiscalYear,
 			locale,
-			actualIsProvisional,
 		})
 	: null;
 const noVillageNote = isInterestTopic || isItemsTopic ? tp.noVillageNoteWhole : tp.noVillageNoteTask;
@@ -736,7 +734,6 @@ const showBestBasisCol =
 							</tbody>
 						</table>
 					</section>
-					{planActualTable.note && <p class="topic-plan-actual-note">{planActualTable.note}</p>}
 				</section>
 			)}
 		</div>
@@ -1183,13 +1180,6 @@ const showBestBasisCol =
 .topic-plan-actual-table tbody tr:last-child th,
 .topic-plan-actual-table tbody tr:last-child td {
 	border-bottom: 0;
-}
-
-.topic-plan-actual-note {
-	margin: 0;
-	font-size: 0.82rem;
-	line-height: 1.45;
-	color: var(--muted);
 }
 
 .topic-cross-link-row {

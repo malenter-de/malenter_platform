@@ -129,7 +129,7 @@ import {
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { collectDescendantLeafUnitSlugs, findTopicBacklinks } from "../lib/topics.ts";
+import { findTopicBacklinks } from "../lib/topics.ts";
 import {
 	buildLensTrail,
 	buildResultBridgeLine,
@@ -334,12 +334,11 @@ const topicBacklinks =
 				topics: topicsList.topics,
 				fiscalYear,
 				locale,
+				isActual: heroIsActual,
 				pageExpenses: nodeExpenses,
 				pageIncome: nodeIncome,
-				pageLabel: currentDisp.baseLabel ?? currentDisp.label,
 				taskNodeId: currentNode.id,
 				taskIndex: index,
-				descendantLeafUnitSlugs: collectDescendantLeafUnitSlugs(index, currentNode.id),
 			})
 		: [];
 const compView = selectComparisonView(comparisonsPayload, ctx.view);

@@ -1232,6 +1232,9 @@ export const en: Copy = {
 		backlinkListLabel: "Related topics",
 		backlinkPrefix: "Part of topic",
 		backlinkSameAmount: "({amount})",
+		backlinkTopicTotal: "(topic total: {amount})",
+		backlinkOtherBasisActual: "(actual: {amount})",
+		backlinkOtherBasisPlanned: "(planned: {amount})",
 		backlinkWithParts: "(including {parts}: {amount})",
 		backlinkWithBuildings: "(including associated buildings: {amount})",
 		backlinkWithPartCount: "({count} parts in total: {amount})",
@@ -1247,7 +1250,6 @@ export const en: Copy = {
 		planActualColItem: "Item",
 		planActualColPlanned: "Plan {year}",
 		planActualColActual: "Result {year}",
-		planActualColActualProvisional: "Provisional result {year}",
 		planActualRowExpenses: "Operating expenses",
 		planActualRowIncome: "Operating income",
 		planActualRowOwnIncome: "Own income",
@@ -1255,7 +1257,6 @@ export const en: Copy = {
 		planActualRowInterestPaid: "Interest paid (gross)",
 		planActualRowInterestIncome: "Interest income",
 		planActualRowInterestNet: "Net interest",
-		planActualNoteProvisional: "The result comes from the provisional result column of a later budget plan.",
 		noVillageNoteTask:
 			"The budget plan reports these amounts by task or facility – not separately for individual villages or districts.",
 		noVillageNoteWhole:
