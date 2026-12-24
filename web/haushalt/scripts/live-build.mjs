@@ -290,6 +290,98 @@ export function resolveLatestRewrite(pathname, rules) {
 }
 
 /**
+ * Evaluate a single Apache `<If "...">` expression composed of `&&`-joined
+ * `%{REQUEST_URI}` / `%{THE_REQUEST}` regex clauses (`=~` or `!~`, `m#...#`).
+ * Throws on unsupported syntax so broken rules never silently match or pass.
+ * @param {string} expr
+ * @param {{ requestUri: string; theRequest: string }} vars
+ * @returns {boolean}
+ */
+export function evaluateApacheIfExpression(expr, { requestUri, theRequest }) {
+	const parts = expr.split(/\s*&&\s*/);
+	return parts.every((part) => {
+		const m = part.trim().match(/^%\{(REQUEST_URI|THE_REQUEST)\}\s*(=~|!~)\s*m#(.+)#$/);
+		if (!m) {
+			throw new Error(`live-build: unsupported Apache <If> clause: ${part}`);
+		}
+		const [, varName, op, pattern] = m;
+		const value = varName === "REQUEST_URI" ? requestUri : theRequest;
+		const matched = new RegExp(pattern).test(value);
+		return op === "=~" ? matched : !matched;
+	});
+}
+
+/**
+ * Evaluate `<IfModule mod_headers.c>` blocks in a generated `.htaccess` file in
+ * exact top-to-bottom Apache file order and return the resulting lowercased HTTP
+ * response headers for a given request.
+ *
+ * Models Apache's per-directory rewrite and `mod_headers` behaviour:
+ * - `%{REQUEST_URI}` is the post-rewrite internal URI (`requestUri`).
+ * - `%{THE_REQUEST}` is the original HTTP request line (`"${method} ${requestTarget} HTTP/1.1"`).
+ * - `<FilesMatch>` tests the filename component of `requestUri` (`index.html` for directory URIs).
+ * - `Header set` (without `always`) applies only on 2xx responses; `Header always set` applies on all statuses.
+ * - Later matching rules overwrite earlier ones for the same header name.
+ *
+ * @param {string} htaccess
+ * @param {{ method?: string; requestTarget: string; requestUri: string; status?: number }} req
+ * @returns {Record<string, string>}
+ */
+export function evaluateHtaccessHeaders(htaccess, { method = "GET", requestTarget, requestUri, status = 200 }) {
+	/** @type {Record<string, string>} */
+	const headers = {};
+	const theRequest = `${method} ${requestTarget} HTTP/1.1`;
+	const filename = requestUri.endsWith("/") ? "index.html" : path.posix.basename(requestUri);
+	const isSuccess = status >= 200 && status < 300;
+
+	for (const blockMatch of htaccess.matchAll(/<IfModule\s+mod_headers\.c>([\s\S]*?)<\/IfModule>/gi)) {
+		const body = blockMatch[1];
+		/** @type {boolean | null} */
+		let blockActive = null;
+		for (const rawLine of body.split(/\r?\n/)) {
+			const line = rawLine.trim();
+			if (!line || line.startsWith("#")) continue;
+
+			const fmOpen = line.match(/^<FilesMatch\s+"([^"]+)">$/i);
+			if (fmOpen) {
+				if (blockActive !== null) {
+					throw new Error(`live-build: nested <FilesMatch> is not supported: ${line}`);
+				}
+				blockActive = new RegExp(fmOpen[1]).test(filename);
+				continue;
+			}
+			if (/^<\/FilesMatch>$/i.test(line)) {
+				blockActive = null;
+				continue;
+			}
+
+			const ifOpen = line.match(/^<If\s+"([^"]+)">$/i);
+			if (ifOpen) {
+				if (blockActive !== null) {
+					throw new Error(`live-build: nested <If> is not supported: ${line}`);
+				}
+				blockActive = evaluateApacheIfExpression(ifOpen[1], { requestUri, theRequest });
+				continue;
+			}
+			if (/^<\/If>$/i.test(line)) {
+				blockActive = null;
+				continue;
+			}
+
+			const headerMatch = line.match(/^Header\s+(?:(always)\s+)?set\s+([A-Za-z0-9-]+)\s+"([^"]*)"$/i);
+			if (headerMatch) {
+				if (blockActive === false) continue;
+				const [, alwaysFlag, name, value] = headerMatch;
+				if (!alwaysFlag && !isSuccess) continue;
+				headers[name.toLowerCase()] = value;
+			}
+		}
+	}
+
+	return headers;
+}
+
+/**
  * Validate a release label before interpolating it into Apache rewrite rules.
  * @param {string} label
  * @param {string} dataset

@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-	LATEST_CACHE_CONTROL,
+	evaluateHtaccessHeaders,
 	parseLatestRewritesFromHtaccess,
 	resolveLatestRewrite,
 } from "../../scripts/live-build.mjs";
@@ -214,13 +214,14 @@ export function findHeadlessChrome() {
 export async function startDistServer(distDir, transformHtml) {
 	const resolvedRoot = path.resolve(distDir);
 	const htaccessPath = path.join(resolvedRoot, ".htaccess");
-	const latestRewrites = existsSync(htaccessPath)
-		? parseLatestRewritesFromHtaccess(readFileSync(htaccessPath, "utf8"))
-		: [];
+	const htaccessText = existsSync(htaccessPath) ? readFileSync(htaccessPath, "utf8") : "";
+	const latestRewrites = htaccessText ? parseLatestRewritesFromHtaccess(htaccessText) : [];
 	const server = http.createServer(async (req, res) => {
+		const method = req.method ?? "GET";
+		let rawPathname = "/";
 		try {
 			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-			const rawPathname = decodeURIComponent(urlObj.pathname);
+			rawPathname = decodeURIComponent(urlObj.pathname);
 			const rewritten = resolveLatestRewrite(rawPathname, latestRewrites);
 			const effectivePathname = rewritten ?? rawPathname;
 			let rel = effectivePathname.replace(/^\/+/, "");
@@ -236,19 +237,40 @@ export async function startDistServer(distDir, transformHtml) {
 				content = Buffer.from(transformHtml(content.toString("utf8"), urlObj), "utf8");
 			}
 			const headers = { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" };
-			if (effectivePathname.startsWith("/daten/") && ext !== ".html") {
-				headers["access-control-allow-origin"] = "*";
-				headers["cache-control"] = rewritten !== null ? LATEST_CACHE_CONTROL : "public, max-age=31536000, immutable";
+			if (htaccessText) {
+				const evaluated = evaluateHtaccessHeaders(htaccessText, {
+					method,
+					requestTarget: rawPathname,
+					requestUri: effectivePathname,
+					status: 200,
+				});
+				if (evaluated["cache-control"]) headers["cache-control"] = evaluated["cache-control"];
+				if (evaluated["access-control-allow-origin"]) {
+					headers["access-control-allow-origin"] = evaluated["access-control-allow-origin"];
+				}
 			}
 			res.writeHead(200, headers);
 			res.end(content);
 		} catch {
+			const errHeaders = { "content-type": "text/html; charset=utf-8" };
+			if (htaccessText) {
+				const evaluated = evaluateHtaccessHeaders(htaccessText, {
+					method,
+					requestTarget: rawPathname,
+					requestUri: "/404.html",
+					status: 404,
+				});
+				if (evaluated["cache-control"]) errHeaders["cache-control"] = evaluated["cache-control"];
+				if (evaluated["access-control-allow-origin"]) {
+					errHeaders["access-control-allow-origin"] = evaluated["access-control-allow-origin"];
+				}
+			}
 			try {
 				const fallback404 = await readFile(path.join(resolvedRoot, "404.html"));
-				res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
+				res.writeHead(404, errHeaders);
 				res.end(fallback404);
 			} catch {
-				res.writeHead(404).end();
+				res.writeHead(404, errHeaders).end();
 			}
 		}
 	});

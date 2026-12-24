@@ -21,7 +21,7 @@ import YAML from "yaml";
 import astroConfig from "../astro.config.mjs";
 import {
 	collectInlineScriptHashes,
-	LATEST_CACHE_CONTROL,
+	evaluateHtaccessHeaders,
 	parseHtmlHeadInfo,
 	parseLatestRewritesFromHtaccess,
 	renderRobotsTxt,
@@ -83,32 +83,6 @@ async function expectedScriptHashes(distDir) {
 function extractCspFromHtaccess(htaccess) {
 	const m = htaccess.match(/^\s*Header\s+always\s+set\s+Content-Security-Policy\s+"([^"]+)"/m);
 	return m ? m[1] : null;
-}
-
-/** Extract every `<If "...">...</If>` block setting a given header name and value. */
-function extractIfExprsForHeader(htaccess, headerName, valuePattern) {
-	const exprs = [];
-	for (const m of htaccess.matchAll(/<If\s+"([^"]+)">([\s\S]*?)<\/If>/gi)) {
-		const [, expr, body] = m;
-		const re = new RegExp(`Header\\s+(?:always\\s+)?set\\s+${headerName}\\s+"([^"]+)"`, "i");
-		const hm = body.match(re);
-		if (hm && valuePattern.test(hm[1])) {
-			exprs.push(expr);
-		}
-	}
-	return exprs;
-}
-
-/** Evaluate a simple Apache `<If>` expression using `%{REQUEST_URI} =~ m#...#` and `!~ m#...#` joined by `&&`. */
-function evalApacheUriExpr(expr, requestUri) {
-	const parts = expr.split(/\s*&&\s*/);
-	return parts.every((part) => {
-		const m = part.trim().match(/^%\{REQUEST_URI\}\s*(=~|!~)\s*m#(.+)#$/);
-		assert.ok(m, `Unsupported Apache <If> clause in test evaluator: ${part}`);
-		const [, op, pattern] = m;
-		const matched = new RegExp(pattern).test(requestUri);
-		return op === "=~" ? matched : !matched;
-	});
 }
 
 /** Start a static HTTP server for `distDir` that attaches `extraHeaders` to every response. */
@@ -262,40 +236,113 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		assert.ok(csp.includes("form-action 'self'"));
 		assert.ok(csp.includes("frame-ancestors 'none'"));
 
-		// Cache rules: /_astro/* and release folders immutable; html/xml/txt and root json no-cache.
-		const immutableExprs = extractIfExprsForHeader(htaccess, "Cache-Control", /max-age=31536000.*immutable/);
-		assert.ok(immutableExprs.length >= 2, "expected immutable Cache-Control rules for /_astro/ and release folders");
-		const isImmutable = (uri) => immutableExprs.some((expr) => evalApacheUriExpr(expr, uri));
-		assert.equal(isImmutable("/_astro/Layout.abc123.css"), true);
-		assert.equal(isImmutable(`/daten/${releaseLabel}/manifest.json`), true);
-		assert.equal(isImmutable(`/daten/${releaseLabel}/api/v1/budget.json`), true);
-		assert.equal(isImmutable(`/daten/bevoelkerung/${releaseLabel}/manifest.json`), true);
-		assert.equal(isImmutable(`/daten/finanzstatistik/${releaseLabel}/api/v1/finance-stats.json`), true);
-		assert.equal(isImmutable("/daten/"), false, "/daten/ HTML page must not be immutable");
-		assert.equal(isImmutable("/daten/index.html"), false, "/daten/index.html must not be immutable");
-		assert.equal(isImmutable("/glossar.json"), false, "root JSON file must not be immutable");
+		// Cache & CORS rules evaluated in exact Apache file order (both REQUEST_URI and THE_REQUEST).
+		const popMeta = JSON.parse(await readFile(path.join(popFixtureApiDir, "v1", "population.json"), "utf8"));
+		const fsMeta = JSON.parse(await readFile(path.join(fsFixtureApiDir, "v1", "finance-stats.json"), "utf8"));
+		const popLabel = popMeta.release.label;
+		const fsLabel = fsMeta.release.label;
+		const evalHdrs = (requestTarget, requestUri = requestTarget, status = 200) =>
+			evaluateHtaccessHeaders(htaccess, { method: "GET", requestTarget, requestUri, status });
 
-		assert.match(
-			htaccess,
-			/<FilesMatch\s+"\\\.\(html\|xml\|txt\)\$">[\s\S]*?Header\s+set\s+Cache-Control\s+"no-cache"/,
+		// /_astro/* and dated release folders are immutable; /daten/.../aktuell/ overrides to max-age=300;
+		// HTML/XML/TXT and root JSON/YAML are no-cache.
+		assert.equal(evalHdrs("/_astro/Layout.abc123.css")["cache-control"], "public, max-age=31536000, immutable");
+		assert.equal(
+			evalHdrs(`/daten/${releaseLabel}/manifest.json`)["cache-control"],
+			"public, max-age=31536000, immutable",
 		);
-		const noCacheExprs = extractIfExprsForHeader(htaccess, "Cache-Control", /^no-cache$/);
-		assert.ok(noCacheExprs.length >= 1, "expected no-cache rule for root JSON files");
-		const isRootNoCache = (uri) => noCacheExprs.some((expr) => evalApacheUriExpr(expr, uri));
-		assert.equal(isRootNoCache("/glossar.json"), true);
-		assert.equal(isRootNoCache("/themen.json"), true);
-		assert.equal(isRootNoCache(`/daten/${releaseLabel}/manifest.json`), false);
+		assert.equal(
+			evalHdrs(`/daten/${releaseLabel}/api/v1/budget.json`)["cache-control"],
+			"public, max-age=31536000, immutable",
+		);
+		assert.equal(
+			evalHdrs(`/daten/bevoelkerung/${popLabel}/manifest.json`)["cache-control"],
+			"public, max-age=31536000, immutable",
+		);
+		assert.equal(
+			evalHdrs(`/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`)["cache-control"],
+			"public, max-age=31536000, immutable",
+		);
+		assert.equal(evalHdrs("/daten/")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/daten/index.html")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/glossar.json")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/themen.json")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/openapi.yaml")["cache-control"], "no-cache");
+		assert.equal(evalHdrs("/sitemap.xml")["cache-control"], "no-cache");
+
+		// /daten/.../aktuell/ internal rewrites for all 3 datasets: short cache time (max-age=300) + CORS *.
+		for (const [latestTarget, rewrittenUri] of [
+			["/daten/aktuell/manifest.json", `/daten/${releaseLabel}/manifest.json`],
+			["/daten/aktuell/LICENSE.txt", `/daten/${releaseLabel}/LICENSE.txt`],
+			["/daten/bevoelkerung/aktuell/api/v1/population.json", `/daten/bevoelkerung/${popLabel}/api/v1/population.json`],
+			[
+				"/daten/finanzstatistik/aktuell/api/v1/finance-stats.json",
+				`/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`,
+			],
+		]) {
+			const h = evalHdrs(latestTarget, rewrittenUri, 200);
+			assert.equal(h["cache-control"], "public, max-age=300", `${latestTarget} must evaluate to short cache`);
+			assert.equal(h["access-control-allow-origin"], "*", `${latestTarget} must carry CORS *`);
+		}
+
+		// Missing target under /daten/.../aktuell/ falls through to /404.html: no CORS, no immutable, no max-age=300.
+		for (const missingTarget of [
+			"/daten/aktuell/missing.json",
+			"/daten/bevoelkerung/aktuell/missing.json",
+			"/daten/finanzstatistik/aktuell/missing.json",
+		]) {
+			const h404 = evalHdrs(missingTarget, "/404.html", 404);
+			assert.equal(h404["access-control-allow-origin"], undefined, `${missingTarget} 404 must not leak CORS`);
+			assert.equal(h404["cache-control"], undefined, `${missingTarget} 404 must not set onsuccess Cache-Control`);
+			// Even evaluated on 200 (testing the REQUEST_URI =~ ^/daten/ guard itself), /404.html stays no-cache & no CORS.
+			const hGuard = evalHdrs(missingTarget, "/404.html", 200);
+			assert.equal(hGuard["cache-control"], "no-cache", `${missingTarget} -> /404.html must stay no-cache`);
+			assert.equal(hGuard["access-control-allow-origin"], undefined, `${missingTarget} -> /404.html must have no CORS`);
+		}
+
+		// F2 mutation guard: all 3 broken-rule mutations must fail to produce max-age=300 (evaluating to immutable instead).
+		const immBlockRe =
+			/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/\(\?:[^"]+#">\r?\nHeader set Cache-Control "public, max-age=31536000, immutable"\r?\n<\/If>/;
+		const shortBlockRe =
+			/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/# && %\{THE_REQUEST\} =~ m#[^"]+#">\r?\nHeader set Cache-Control "public, max-age=300"\r?\n<\/If>/;
+		const immMatch = htaccess.match(immBlockRe);
+		const shortMatch = htaccess.match(shortBlockRe);
+		assert.ok(immMatch && shortMatch, "expected both dated-release and /aktuell/ Cache-Control <If> blocks");
+		const brokenVariants = [
+			[
+				"short moved before immutable",
+				htaccess
+					.replace(shortMatch[0], "__SHORT__")
+					.replace(immMatch[0], `${shortMatch[0]}\n${immMatch[0]}`)
+					.replace(/\r?\n?__SHORT__/, ""),
+			],
+			[
+				"THE_REQUEST replaced with REQUEST_URI",
+				htaccess.replace(shortMatch[0], shortMatch[0].replace("%{THE_REQUEST}", "%{REQUEST_URI}")),
+			],
+			["impossible condition", htaccess.replace(shortMatch[0], shortMatch[0].replace("aktuell/", "never-matches/"))],
+		];
+		for (const [desc, brokenHtaccess] of brokenVariants) {
+			const h = evaluateHtaccessHeaders(brokenHtaccess, {
+				method: "GET",
+				requestTarget: "/daten/aktuell/manifest.json",
+				requestUri: `/daten/${releaseLabel}/manifest.json`,
+				status: 200,
+			});
+			assert.equal(
+				h["cache-control"],
+				"public, max-age=31536000, immutable",
+				`mutation (${desc}) must evaluate to immutable instead of max-age=300`,
+			);
+		}
 
 		// CORS: * for /daten/ non-HTML files and root machine files, never for HTML.
-		const corsExprs = extractIfExprsForHeader(htaccess, "Access-Control-Allow-Origin", /^\*$/);
-		assert.ok(corsExprs.length >= 2, "expected CORS rules for /daten/ files and root machine files");
-		const hasCors = (uri) => corsExprs.some((expr) => evalApacheUriExpr(expr, uri));
 		for (const uri of [
 			`/daten/${releaseLabel}/manifest.json`,
 			`/daten/${releaseLabel}/amounts.csv`,
 			`/daten/${releaseLabel}/api/v1/budget.json`,
-			`/daten/bevoelkerung/${releaseLabel}/api/v1/population.json`,
-			`/daten/finanzstatistik/${releaseLabel}/api/v1/finance-stats.json`,
+			`/daten/bevoelkerung/${popLabel}/api/v1/population.json`,
+			`/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`,
 			"/openapi.yaml",
 			"/bevoelkerung.openapi.yaml",
 			"/finanzstatistik.openapi.yaml",
@@ -319,10 +366,18 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			"/en/budget-supplements.txt",
 			"/en/budget-terms.txt",
 		]) {
-			assert.equal(hasCors(uri), true, `expected Access-Control-Allow-Origin: * for ${uri}`);
+			assert.equal(
+				evalHdrs(uri)["access-control-allow-origin"],
+				"*",
+				`expected Access-Control-Allow-Origin: * for ${uri}`,
+			);
 		}
 		for (const htmlUri of ["/", "/index.html", "/daten/", "/daten/index.html", `/${newestYear}/`, "/404.html"]) {
-			assert.equal(hasCors(htmlUri), false, `HTML address must not get CORS: ${htmlUri}`);
+			assert.equal(
+				evalHdrs(htmlUri)["access-control-allow-origin"],
+				undefined,
+				`HTML address must not get CORS: ${htmlUri}`,
+			);
 		}
 
 		// Compression: landing page types plus text/csv.
@@ -846,7 +901,17 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				const rewrittenPathname = resolveLatestRewrite(pathname, latestRewrites);
 				const effectivePathname = rewrittenPathname ?? pathname;
 				const isLatestAlias = rewrittenPathname !== null;
-				const dataCacheControl = isLatestAlias ? LATEST_CACHE_CONTROL : "public, max-age=31536000, immutable";
+				const evaluated200 = evaluateHtaccessHeaders(htaccess, {
+					method: req.method ?? "GET",
+					requestTarget: pathname,
+					requestUri: effectivePathname,
+					status: 200,
+				});
+				const htaccessDataHeaders = {};
+				if (evaluated200["cache-control"]) htaccessDataHeaders["cache-control"] = evaluated200["cache-control"];
+				if (evaluated200["access-control-allow-origin"]) {
+					htaccessDataHeaders["access-control-allow-origin"] = evaluated200["access-control-allow-origin"];
+				}
 
 				// Serve frozen release datasets under /daten/<label>/... (and internally rewritten /daten/.../aktuell/...)
 				if (effectivePathname === `/daten/${releaseLabel}/manifest.json`) {
@@ -854,27 +919,22 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 						200,
 						Buffer.from(JSON.stringify({ release: { label: releaseLabel } })),
 						"application/json; charset=utf-8",
-						{
-							"cache-control": dataCacheControl,
-							"access-control-allow-origin": "*",
-						},
+						htaccessDataHeaders,
 					);
 					return;
 				}
 				if (effectivePathname === `/daten/${releaseLabel}/api/v1/budget.json`) {
 					const data = await readFile(path.join(fixtureApiDir, "v1", "budget.json"));
-					sendResponse(200, data, "application/json; charset=utf-8", {
-						"cache-control": dataCacheControl,
-						"access-control-allow-origin": "*",
-					});
+					sendResponse(200, data, "application/json; charset=utf-8", htaccessDataHeaders);
 					return;
 				}
 				if (effectivePathname === `/daten/bevoelkerung/${popLabel}/api/v1/population.json`) {
 					const data = await readFile(path.join(popFixtureApiDir, "v1", "population.json"));
 					sendResponse(200, data, "application/json; charset=utf-8", {
-						"cache-control":
-							isLatestAlias && faults.immutableLatestPop ? "public, max-age=31536000, immutable" : dataCacheControl,
-						"access-control-allow-origin": "*",
+						...htaccessDataHeaders,
+						...(isLatestAlias && faults.immutableLatestPop
+							? { "cache-control": "public, max-age=31536000, immutable" }
+							: {}),
 					});
 					return;
 				}
@@ -883,10 +943,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 						isLatestAlias && faults.staleLatestFsBody
 							? Buffer.from('{"stale":true}')
 							: await readFile(path.join(fsFixtureApiDir, "v1", "finance-stats.json"));
-					sendResponse(200, data, "application/json; charset=utf-8", {
-						"cache-control": dataCacheControl,
-						"access-control-allow-origin": "*",
-					});
+					sendResponse(200, data, "application/json; charset=utf-8", htaccessDataHeaders);
 					return;
 				}
 
@@ -916,17 +973,9 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 					".csv": "text/csv; charset=utf-8",
 				};
 				const extraHeaders = {};
-				if (pathname.startsWith("/_astro/")) {
-					extraHeaders["cache-control"] = "public, max-age=31536000, immutable";
-				} else if (ext === ".html" || ext === ".xml" || ext === ".txt" || /^\/[^/]+\.(?:json|ya?ml)$/.test(pathname)) {
-					extraHeaders["cache-control"] = "no-cache";
-				}
-				if (
-					/^\/(?:(?:[a-z0-9-]+\.)?openapi\.yaml|glossar\.json|themen\.json|llms\.txt|haushalt-[a-z0-9-]+\.txt|en\/budget-[a-z0-9-]+\.txt)$/.test(
-						pathname,
-					)
-				) {
-					extraHeaders["access-control-allow-origin"] = "*";
+				if (evaluated200["cache-control"]) extraHeaders["cache-control"] = evaluated200["cache-control"];
+				if (evaluated200["access-control-allow-origin"]) {
+					extraHeaders["access-control-allow-origin"] = evaluated200["access-control-allow-origin"];
 				}
 
 				let text = null;

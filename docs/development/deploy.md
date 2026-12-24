@@ -146,6 +146,21 @@ whose figures did not change uploads only**:
 All other portal HTML pages and `/_astro/` assets stay byte-identical and are
 skipped by the SHA-256 diff.
 
+**Transition windows when `.htaccess` changes:**
+
+- **First deploy introducing `/aktuell/`:** because pages go up before
+  `.htaccess`, on the one-time upgrade from a live `.htaccess` that does not
+  yet carry the `/aktuell/` rewrite rules, newly uploaded pages link
+  `/daten/aktuell/…` until step 5 uploads `.htaccess` (up to 40–50 minutes on a
+  full page upload). Trigger that first deploy promptly after merging to `main`
+  so the scheduled daily `live.yml` check does not run against the pre-upgrade
+  site in between. Every later release keeps the live `/aktuell/` rules working
+  throughout the upload.
+- **Inline-script CSP hash changes:** `.htaccess` also carries the `script-src`
+  SHA-256 hashes of inline scripts. Whenever a code change alters an inline
+  script, updated pages briefly run under the previous `.htaccess` CSP until
+  step 5 uploads the new `.htaccess`.
+
 ## 3. Roll back to an earlier release
 
 Earlier release folders remain on the webspace under `/daten/<label>/`, and

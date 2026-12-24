@@ -13,7 +13,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { loadPortalConfigSync } from "../src/lib/api/instance.ts";
-import { LATEST_CACHE_CONTROL, parseLatestRewritesFromHtaccess, resolveLatestRewrite } from "./live-build.mjs";
+import { evaluateHtaccessHeaders, parseLatestRewritesFromHtaccess, resolveLatestRewrite } from "./live-build.mjs";
 
 function defaultSiteOrigin() {
 	return new URL(loadPortalConfigSync().site).origin;
@@ -42,11 +42,11 @@ export function extractUrlsFromLlmsTxt(llmsTxt) {
 export async function startStaticServer(distDir) {
 	const resolvedRoot = path.resolve(distDir);
 	const htaccessPath = path.join(resolvedRoot, ".htaccess");
-	const latestRewrites = existsSync(htaccessPath)
-		? parseLatestRewritesFromHtaccess(readFileSync(htaccessPath, "utf8"))
-		: [];
+	const htaccessText = existsSync(htaccessPath) ? readFileSync(htaccessPath, "utf8") : "";
+	const latestRewrites = htaccessText ? parseLatestRewritesFromHtaccess(htaccessText) : [];
 	const server = http.createServer(async (req, res) => {
 		try {
+			const method = req.method ?? "GET";
 			const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
 			const rawPathname = decodeURIComponent(reqUrl.pathname);
 			const rewritten = resolveLatestRewrite(rawPathname, latestRewrites);
@@ -64,16 +64,37 @@ export async function startStaticServer(distDir) {
 				info = await stat(target).catch(() => null);
 			}
 			if (!info?.isFile()) {
-				res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+				const errHeaders = { "Content-Type": "text/plain; charset=utf-8" };
+				if (htaccessText) {
+					const evaluated = evaluateHtaccessHeaders(htaccessText, {
+						method,
+						requestTarget: rawPathname,
+						requestUri: "/404.html",
+						status: 404,
+					});
+					if (evaluated["cache-control"]) errHeaders["Cache-Control"] = evaluated["cache-control"];
+					if (evaluated["access-control-allow-origin"]) {
+						errHeaders["Access-Control-Allow-Origin"] = evaluated["access-control-allow-origin"];
+					}
+				}
+				res.writeHead(404, errHeaders);
 				res.end(`Not found: ${reqUrl.pathname}`);
 				return;
 			}
 			const data = await readFile(target);
 			const ext = path.extname(target).toLowerCase();
 			const headers = { "Content-Type": MIME_BY_EXT[ext] ?? "application/octet-stream" };
-			if (effectivePathname.startsWith("/daten/") && ext !== ".html") {
-				headers["Access-Control-Allow-Origin"] = "*";
-				headers["Cache-Control"] = rewritten !== null ? LATEST_CACHE_CONTROL : "public, max-age=31536000, immutable";
+			if (htaccessText) {
+				const evaluated = evaluateHtaccessHeaders(htaccessText, {
+					method,
+					requestTarget: rawPathname,
+					requestUri: effectivePathname,
+					status: 200,
+				});
+				if (evaluated["cache-control"]) headers["Cache-Control"] = evaluated["cache-control"];
+				if (evaluated["access-control-allow-origin"]) {
+					headers["Access-Control-Allow-Origin"] = evaluated["access-control-allow-origin"];
+				}
 			}
 			res.writeHead(200, headers);
 			res.end(data);
