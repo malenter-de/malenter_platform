@@ -188,7 +188,7 @@ test("Req 2 (Topic basis note): missing-figures sentence appears only when the o
 	const prevEnv = process.env.HAUSHALT_API_DIR;
 	process.env.HAUSHALT_API_DIR = path.join(fixtureRoot, "api");
 
-	const makeTopic = (id, year2024Overrides) => ({
+	const makeTopic = (id, year2024Overrides, measure = "expenses") => ({
 		id,
 		name_de: "Feuerwehr",
 		name_en: "Fire service",
@@ -196,7 +196,7 @@ test("Req 2 (Topic basis note): missing-figures sentence appears only when the o
 		description_en: "",
 		synonyms_de: [],
 		synonyms_en: [],
-		measure: "expenses",
+		measure,
 		featured: true,
 		link_development: false,
 		codes: ["1.2"],
@@ -301,6 +301,39 @@ test("Req 2 (Topic basis note): missing-figures sentence appears only when the o
 				planNoRes.basisControl.textBefore.includes(missingPhrase),
 				`${locale} (plan -> result absent): must keep missing-figures sentence, got "${planNoRes.basisControl.textBefore}"`,
 			);
+
+			// 5. L1: every measure (expenses, income, interest) names its measure in both directions
+			//    and avoids calling the topic figure "tatsächliche Ergebnis" / "actual result".
+			const measureLabels =
+				locale === "de"
+					? { expenses: "Ausgaben", income: "Einnahmen", interest: "Zinsen" }
+					: { expenses: "expenses", income: "income", interest: "interest" };
+			for (const [measure, label] of Object.entries(measureLabels)) {
+				const rPlan = buildTopicContext(
+					budget,
+					ctxResult,
+					makeTopic(`m-p-${measure}`, { planned_eur: 910_400 }, measure),
+					locale,
+				);
+				assert.ok(
+					rPlan.basisControl.textBefore.includes(label),
+					`${locale} (${measure}, result -> plan): note must name "${label}", got "${rPlan.basisControl.textBefore}"`,
+				);
+				const pRes = buildTopicContext(
+					budget,
+					ctxPlan,
+					makeTopic(`m-a-${measure}`, { actual_eur: 944_000 }, measure),
+					locale,
+				);
+				assert.ok(
+					pRes.basisControl.textBefore.includes(label),
+					`${locale} (${measure}, plan -> result): note must name "${label}", got "${pRes.basisControl.textBefore}"`,
+				);
+				assert.ok(
+					!pRes.basisControl.textBefore.includes(locale === "de" ? "tatsächliche Ergebnis" : "actual result"),
+					`${locale} (${measure}, plan -> result): note must not call ${label} "result/Ergebnis", got "${pRes.basisControl.textBefore}"`,
+				);
+			}
 		}
 	} finally {
 		if (prevEnv === undefined) delete process.env.HAUSHALT_API_DIR;
@@ -324,9 +357,9 @@ codes = ["1.2"]
 			"utf8",
 		);
 		const buildRes = buildSiteCached(path.join(fixtureRoot, "api"), { HAUSHALT_TOPICS_FILE: topicsToml });
-		for (const [route, missingPhrase] of [
-			["/2024/themen/sicherheit/", "keine eigenen Zahlen"],
-			["/en/2024/topics/sicherheit/", "holds no figures of its own"],
+		for (const [route, missingPhrase, measureWord] of [
+			["/2024/themen/sicherheit/", "keine eigenen Zahlen", "Ausgaben"],
+			["/en/2024/topics/sicherheit/", "holds no figures of its own", "expenses"],
 		]) {
 			const html = await readFile(path.join(buildRes.distDir, route.replace(/^\/+/, ""), "index.html"), "utf8");
 			const noteMatch = html.match(/<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i);
@@ -334,6 +367,10 @@ codes = ["1.2"]
 			assert.ok(
 				!noteMatch[1].includes(missingPhrase),
 				`${route}: rendered topic page must not carry false sentence "${missingPhrase}" when 2024 plan has figures: ${noteMatch[1]}`,
+			);
+			assert.ok(
+				noteMatch[1].includes(measureWord),
+				`${route}: rendered topic basis note must name measure "${measureWord}", got: ${noteMatch[1]}`,
 			);
 		}
 	} finally {
