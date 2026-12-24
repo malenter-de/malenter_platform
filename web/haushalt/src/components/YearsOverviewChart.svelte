@@ -866,7 +866,7 @@ const descId = $derived(`${idPrefix}-desc`);
 			viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
 			role={hasLinks ? undefined : "img"}
 			data-years-svg={hasLinks ? `${idPrefix}-narrow` : undefined}
-			aria-describedby={descId}
+			aria-labelledby={`${titleId} ${descId}`}
 		>
 			<title>{captionTitle}</title>
 			{#if showIncomeAndResult}

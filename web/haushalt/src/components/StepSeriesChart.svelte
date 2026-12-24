@@ -455,7 +455,7 @@ const descId = $derived(`${idPrefix}-desc`);
 				class="step-svg-narrow"
 				viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
 				role="img"
-				aria-describedby={descId}
+				aria-labelledby={`${titleId} ${descId}`}
 				data-aligned-year-svg
 			>
 				<title>{captionTitle}</title>
