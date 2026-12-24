@@ -144,6 +144,86 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/v1/budget/{ars}/series": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Multi-year series for every trackable task-lens node across plans and accounts.
+		 * @description Cross-plan and cross-accounts time series for every trackable node (`root`, `area`, `group`) under the `task` lens, resolving planned, actual (with annual accounts taking precedence at `root`), and financial-planning figures, naming gaps, breaks, held-back tables, corrections, child part trends, whole-budget multi-year investments, and explicit unit continuity links (`moved_to`, `building_for`, `refile`).
+		 */
+		get: operations["getSeries"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/v1/budget/{ars}/comparisons/{fiscal_year}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Same-year other-basis and previous-year comparisons for every node of one fiscal year.
+		 * @description Resolves the same-year other-basis comparison and the previous-year (`fiscal_year - 1`) comparison for every node (`root`, `area`, `group`, `unit`, `unassigned`) under each lens of `fiscal_year`, in both the primary (`default`) view and, where an adopted plan stands beside annual accounts or a later plan's actual column, the explicit `planned` view. Reads same-plan columns first, then matches `root`, `area`, and `group` nodes across released plans and annual accounts by stable node id, naming every incomparable reason, held-back count, correction and supplement change.
+		 */
+		get: operations["getComparisons"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/v1/budget/{ars}/flow/{fiscal_year}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One fiscal year's whole-budget money flow and release-time euro reconciliation check.
+		 * @description Ordinary income kinds (left stream) and task-lens root areas or annual-accounts ordinary expense kinds (right stream) for one fiscal year, together with the release-time euro reconciliation check stored in `published.haushalt_flow_check` (exact euro check for plans, rounding-tolerance check for annual accounts). Carries the primary (`default`) view and, where distinct, the explicit `planned` view.
+		 */
+		get: operations["getFlow"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/v1/budget/{ars}/investments/{fiscal_year}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One fiscal year's investments, loans, per-unit breakdown and root sum check.
+		 * @description Whole-budget financial figures (investments and loans) resolved from annual accounts or plan root, the leaf-unit investment breakdown (including any explicit undistributed residual), and the release-time units-sum-against-root check stored in `published.haushalt_investment_check`. Carries the primary (`default`) view and, where distinct, the explicit `planned` view.
+		 */
+		get: operations["getInvestments"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/v1/budget/{ars}/plans/{plan_year}": {
 		parameters: {
 			query?: never;
@@ -1708,6 +1788,379 @@ export interface components {
 			/** @description Pre-aggregated answers for code-targeted `[questions]` slots from `instance.toml`, computed by the backend using the same topic rules. */
 			question_targets?: components["schemas"]["QuestionCodeTarget"][];
 		};
+		/** @description One ancestor step along a trackable node's path from `root` in the newest plan holding it. */
+		SeriesTrailNode: {
+			id: string;
+			/** @enum {string} */
+			kind: "root" | "area" | "group";
+			label: string;
+			code: string | null;
+		};
+		/** @description Resolved figures, provenance, held-back and correction metadata for one basis of a node's year row. */
+		SeriesYearMeasure: {
+			expenses_eur: number | null;
+			income_eur: number | null;
+			result_eur: number | null;
+			/** @enum {string} */
+			source_kind: "accounts" | "plan";
+			source_plan_year: number;
+			column_role: components["schemas"]["Role"];
+			source_sha256: string | null;
+			held_back_count: number;
+			corrected_count: number;
+			doc_total_corrections: number;
+			corrections: components["schemas"]["Correction"][];
+			descendant_corrected_unit_slugs: string[];
+			supplement_changed: boolean;
+			supplement_number: number | null;
+		};
+		/** @description Canonical year-level page target for a navigable row in a node's series. */
+		SeriesLevelTarget: {
+			fiscal_year: number;
+			/** @enum {string} */
+			view: "default" | "plan";
+			is_root_fallback: boolean;
+		};
+		/** @description One fiscal year in a trackable node's multi-year series (navigable or planning). */
+		NodeSeriesYear: {
+			fiscal_year: number;
+			/** @enum {string} */
+			status: "actual" | "plan" | "planning";
+			is_planning: boolean;
+			actual: components["schemas"]["SeriesYearMeasure"] | null;
+			planned: components["schemas"]["SeriesYearMeasure"] | null;
+			planning: components["schemas"]["SeriesYearMeasure"] | null;
+			/** @enum {string} */
+			best_basis: "actual" | "plan" | "planning";
+			best_income_eur: number | null;
+			best_expenses_eur: number | null;
+			best_result_eur: number | null;
+			/** @description Signed `actual.expenses_eur - planned.expenses_eur` when both are reported, else null. */
+			diff_eur: number | null;
+			has_held_back: boolean;
+			has_corrected: boolean;
+			level_target: components["schemas"]["SeriesLevelTarget"] | null;
+		};
+		/** @description A named break or boundary in a node's multi-year series. */
+		NodeSeriesBreak: {
+			fiscal_year: number;
+			/** @enum {string} */
+			kind: "basis_change" | "planning_start" | "supplement" | "held_back" | "refile" | "gap";
+			detail: string;
+		};
+		/** @description Most recent reported actual or planned expense headline for a node's series. */
+		SeriesLeadPoint: {
+			fiscal_year: number;
+			amount_eur: number;
+			held_back: boolean;
+			corrected: boolean;
+		};
+		/** @description Diagnosis explaining why a node's newest navigable fiscal year is 0 EUR or absent, grounded in held-back tables, refiles and released plans. */
+		NodeNewestYearStatus: {
+			/** @enum {string} */
+			kind:
+				| "zero_held_back"
+				| "zero_refile"
+				| "zero_printed"
+				| "missing_held_back"
+				| "missing_unreported"
+				| "missing_from"
+				| "missing_in_plan";
+			fiscal_year: number;
+			source_plan_year: number;
+			held_back_count?: number | null;
+			target_unit_name?: string | null;
+			from_year?: number | null;
+			last_year?: number | null;
+		};
+		/** @description One fiscal year result along the adopted plan plus financial-planning trajectory. */
+		PlanningTrajectoryPoint: {
+			fiscal_year: number;
+			result_eur: number;
+		};
+		/** @description Most recent reported actual or planned figure of a child part in a node's series. */
+		SeriesPartLead: {
+			fiscal_year: number;
+			amount_eur: number;
+			held_back: boolean;
+		};
+		/** @description One year point in a child part's recent sparkline series (null amount marks a gap). */
+		SeriesSparkPoint: {
+			fiscal_year: number;
+			amount_eur: number | null;
+			is_actual: boolean;
+		};
+		/** @description One direct trackable child (`area` or `group`) of a node across all released plans. */
+		NodeSeriesPart: {
+			id: string;
+			/** @enum {string} */
+			kind: "area" | "group";
+			label: string;
+			code: string | null;
+			sort_amount_eur: number;
+			newest_plan_year: number;
+			newest_actual: components["schemas"]["SeriesPartLead"] | null;
+			newest_plan: components["schemas"]["SeriesPartLead"] | null;
+			sparkline_points: components["schemas"]["SeriesSparkPoint"][];
+		};
+		/** @description Complete multi-year time series for one trackable task-lens node (`root`, `area`, `group`). */
+		NodeSeries: {
+			id: string;
+			/** @enum {string} */
+			kind: "root" | "area" | "group";
+			label: string;
+			code: string | null;
+			newest_plan_year: number;
+			trail: components["schemas"]["SeriesTrailNode"][];
+			navigable_years_present: number[];
+			years: components["schemas"]["NodeSeriesYear"][];
+			gap_years: number[];
+			breaks: components["schemas"]["NodeSeriesBreak"][];
+			newest_actual: components["schemas"]["SeriesLeadPoint"] | null;
+			newest_plan: components["schemas"]["SeriesLeadPoint"] | null;
+			newest_year_status: components["schemas"]["NodeNewestYearStatus"] | null;
+			planning_trajectory: components["schemas"]["PlanningTrajectoryPoint"][];
+			has_any_planning: boolean;
+			supplemented_result_plan_years: number[];
+			parts: components["schemas"]["NodeSeriesPart"][];
+			has_unit_children: boolean;
+		};
+		/** @description One fiscal year in the whole-budget multi-year investments and loans series. */
+		InvestmentsTrendYear: {
+			fiscal_year: number;
+			/** @enum {string} */
+			status: "actual" | "plan" | "planning";
+			/** @enum {string} */
+			source_kind: "accounts" | "plan" | "accounts_held_back";
+			source_plan_year: number;
+			column_role: components["schemas"]["Role"];
+			is_actual: boolean;
+			source_sha256: string | null;
+			supplement_number: number | null;
+			figures: components["schemas"]["FinancialFigures"] | null;
+		};
+		/** @description Explicit continuity or structural link between units across or within released plans. */
+		UnitLink: {
+			/** @enum {string} */
+			kind: "moved_to" | "building_for" | "refile";
+			plan_year: number;
+			from_unit_slug: string;
+			from_unit_name: string;
+			to_year: number | null;
+			to_unit_slug: string | null;
+			to_key: string | null;
+			to_unit_name: string | null;
+		};
+		/** @description Read-API answer for `GET /v1/budget/{ars}/series`: multi-year series for every trackable task-lens node, whole-budget investments trend, and explicit unit links. */
+		SeriesList: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			nodes: components["schemas"]["NodeSeries"][];
+			investments_years: components["schemas"]["InvestmentsTrendYear"][];
+			unit_links: components["schemas"]["UnitLink"][];
+		};
+		/**
+		 * @description Why a node cannot be compared against another year or basis.
+		 * @enum {string}
+		 */
+		IncomparableReason:
+			| "no_year_in_release"
+			| "no_basis_in_release"
+			| "not_linked"
+			| "unassigned"
+			| "missing_in_plan"
+			| "not_reported";
+		/** @description Resolved comparison figure (or incomparable reason) for one node against another basis or the year before. */
+		ComparisonMatch: {
+			comparable: boolean;
+			same_basis: boolean;
+			reason: components["schemas"]["IncomparableReason"] | null;
+			amount_eur: number | null;
+			diff_eur: number | null;
+			/** @enum {string|null} */
+			basis: "actual" | "plan" | null;
+			from_own_plan: boolean;
+			/** @enum {string|null} */
+			source_kind: "accounts" | "plan" | null;
+			source_plan_year: number | null;
+			column_role: components["schemas"]["Role"] | null;
+			source_sha256: string | null;
+			held_back_count: number;
+			corrected_count: number;
+			corrected_doc_sha256: string | null;
+			corrections: components["schemas"]["Correction"][];
+			supplement_changed: boolean;
+			supplement_number: number | null;
+		};
+		/** @description Current figure and resolved same-year other-basis and previous-year comparisons for one node in one view and lens. */
+		NodeComparison: {
+			id: string;
+			kind: components["schemas"]["NodeKind"];
+			/** @enum {string} */
+			current_basis: "actual" | "plan";
+			current_expenses_eur: number | null;
+			current_held_back_count: number;
+			current_corrected_count: number;
+			current_corrected_doc_sha256: string | null;
+			current_corrections: components["schemas"]["Correction"][];
+			same_year_other_basis: components["schemas"]["ComparisonMatch"];
+			prev_year: components["schemas"]["ComparisonMatch"];
+		};
+		/** @description Per-node comparison results for every node in one lens tree of a fiscal year view. */
+		LensComparisons: {
+			nodes: components["schemas"]["NodeComparison"][];
+		};
+		/** @description Comparison table headers and per-lens node comparisons for one view (`default` or `planned`) of a fiscal year. */
+		YearComparisonView: {
+			source_plan_year: number;
+			column_role: components["schemas"]["Role"];
+			/** @enum {string} */
+			parts_basis: "actual" | "plan";
+			show_other_basis_col: boolean;
+			/** @enum {string} */
+			prev_header_basis: "actual" | "plan";
+			has_comparison_target_in_release: boolean;
+			lenses: {
+				task?: components["schemas"]["LensComparisons"];
+				department?: components["schemas"]["LensComparisons"];
+			};
+		};
+		/** @description Read-API answer for `GET /v1/budget/{ars}/comparisons/{fiscal_year}`. */
+		YearComparisons: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			fiscal_year: number;
+			default: components["schemas"]["YearComparisonView"];
+			planned: components["schemas"]["YearComparisonView"] | null;
+		};
+		/**
+		 * @description Outcome of the release-time money-flow euro reconciliation check.
+		 * @enum {string}
+		 */
+		FlowCheckStatus: "ok" | "no_figures" | "no_kinds" | "non_positive" | "mismatch";
+		/** @description Release-time money-flow check result stored in `published.haushalt_flow_check`. */
+		FlowCheck: {
+			status: components["schemas"]["FlowCheckStatus"];
+			root_income_eur: number | null;
+			income_sum_eur: number | null;
+			income_gap_eur: number | null;
+			income_tolerance_eur: number;
+			root_expenses_eur: number | null;
+			expenses_sum_eur: number | null;
+			expenses_gap_eur: number | null;
+			expenses_tolerance_eur: number;
+		};
+		/** @description One reported income or expense kind band in the whole-budget money flow. */
+		FlowKindItem: {
+			row: number;
+			label: string;
+			amount_eur: number;
+			block: components["schemas"]["RowBlock"];
+			plain_de: string | null;
+			plain_en: string | null;
+			slug_de: string | null;
+			slug_en: string | null;
+		};
+		/** @description One unreported (blank) income or expense kind listed beside the money flow. */
+		FlowUnreportedKindItem: {
+			row: number;
+			label: string;
+			block: components["schemas"]["RowBlock"];
+			plain_de: string | null;
+			plain_en: string | null;
+			slug_de: string | null;
+			slug_en: string | null;
+		};
+		/** @description One task-lens root child area band in a plan's money flow. */
+		FlowAreaItem: {
+			id: string;
+			amount_eur: number;
+			own_income_eur: number | null;
+			general_funds_eur: number | null;
+		};
+		/** @description Reconciled money flow and release-time check for one view (`default` or `planned`) of a fiscal year. */
+		MoneyFlowView: {
+			/** @enum {string} */
+			source_kind: "plan" | "accounts";
+			source_plan_year: number;
+			column_role: components["schemas"]["Role"];
+			available: boolean;
+			check: components["schemas"]["FlowCheck"];
+			root_income_eur: number | null;
+			root_expenses_eur: number | null;
+			root_result_eur: number | null;
+			income_sum_eur: number | null;
+			expenses_sum_eur: number | null;
+			side_total_eur: number | null;
+			shortfall_eur: number | null;
+			surplus_eur: number | null;
+			left_items: components["schemas"]["FlowKindItem"][];
+			zero_income_items: components["schemas"]["FlowKindItem"][];
+			unreported_income_items: components["schemas"]["FlowUnreportedKindItem"][];
+			right_areas: components["schemas"]["FlowAreaItem"][];
+			zero_areas: components["schemas"]["FlowAreaItem"][];
+			unreported_areas: string[];
+			right_expense_kinds: components["schemas"]["FlowKindItem"][];
+			zero_expense_kinds: components["schemas"]["FlowKindItem"][];
+			unreported_expense_kinds: components["schemas"]["FlowUnreportedKindItem"][];
+		};
+		/** @description Read-API answer for `GET /v1/budget/{ars}/flow/{fiscal_year}`. */
+		MoneyFlow: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			fiscal_year: number;
+			default: components["schemas"]["MoneyFlowView"];
+			planned: components["schemas"]["MoneyFlowView"] | null;
+		};
+		/**
+		 * @description Outcome of the release-time investment units-sum-against-root check.
+		 * @enum {string}
+		 */
+		InvestmentUnitsCheckStatus: "exact" | "undistributed" | "exceeds_root" | "accounts_diff" | "unverified";
+		/** @description Release-time check comparing leaf investment units' sum with the whole-budget investment payments total, stored in `published.haushalt_investment_check`. */
+		InvestmentUnitsCheck: {
+			status: components["schemas"]["InvestmentUnitsCheckStatus"];
+			units_sum_eur: number | null;
+			root_total_eur: number | null;
+			undistributed_eur: number | null;
+			gap_eur: number | null;
+			unit_count: number;
+		};
+		/** @description One leaf unit (or explicit undistributed residual) in a fiscal year's investment payments breakdown. */
+		InvestmentUnitEntry: {
+			id: string;
+			slug: string | null;
+			label: string | null;
+			area_id: string | null;
+			area_code: string | null;
+			area_label: string | null;
+			amount_eur: number;
+			share: number;
+			is_undistributed: boolean;
+		};
+		/** @description Resolved whole-budget financial figures, leaf investment unit breakdown, and release-time units-vs-root check for one view (`default` or `planned`). */
+		InvestmentsView: {
+			/** @enum {string} */
+			source_kind: "plan" | "accounts" | "accounts_held_back";
+			source_plan_year: number | null;
+			column_role: components["schemas"]["Role"] | null;
+			is_actual: boolean;
+			is_accounts_fallback: boolean;
+			is_provisional_plan: boolean;
+			figures: components["schemas"]["FinancialFigures"] | null;
+			has_units_breakdown: boolean;
+			units: components["schemas"]["InvestmentUnitEntry"][];
+			display_sum_eur: number;
+			check: components["schemas"]["InvestmentUnitsCheck"];
+		};
+		/** @description Read-API answer for `GET /v1/budget/{ars}/investments/{fiscal_year}`. */
+		Investments: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			fiscal_year: number;
+			default: components["schemas"]["InvestmentsView"];
+			planned: components["schemas"]["InvestmentsView"] | null;
+		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {
 			/** Format: uri-reference */
@@ -1999,6 +2452,133 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["TopicList"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getSeries: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The municipality's multi-year node series, investments trend and unit links. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SeriesList"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getComparisons: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+				/**
+				 * @description The fiscal year the annual accounts close.
+				 * @example 2024
+				 */
+				fiscal_year: components["parameters"]["fiscal_year"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The fiscal year's per-node comparisons. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["YearComparisons"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getFlow: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+				/**
+				 * @description The fiscal year the annual accounts close.
+				 * @example 2024
+				 */
+				fiscal_year: components["parameters"]["fiscal_year"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The fiscal year's money flow and check result. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["MoneyFlow"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getInvestments: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+				/**
+				 * @description The fiscal year the annual accounts close.
+				 * @example 2024
+				 */
+				fiscal_year: components["parameters"]["fiscal_year"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The fiscal year's investments summary, unit breakdown and check result. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Investments"];
 				};
 			};
 			404: components["responses"]["NotFound"];
