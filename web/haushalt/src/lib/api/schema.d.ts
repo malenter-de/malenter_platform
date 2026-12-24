@@ -2763,7 +2763,7 @@ export interface components {
 		};
 		/** @description Per-measure correction impacts, scoped notices, and withheld tables for one lens node in one column. */
 		CaveatNodeColumn: {
-			fiscal_year: number;
+			fiscal_year: number | null;
 			role: components["schemas"]["Role"];
 			figure_kind: components["schemas"]["FigureKind"];
 			measures: components["schemas"]["MeasureCorrectionImpact"][];

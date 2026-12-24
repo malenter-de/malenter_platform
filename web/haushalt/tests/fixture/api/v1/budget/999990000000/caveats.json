@@ -1115,6 +1115,32 @@
 									"financial_tables": [],
 									"result_confirmed_complete": false
 								}
+							},
+							{
+								"fiscal_year": null,
+								"role": "commitment",
+								"figure_kind": "planned",
+								"measures": [
+									{
+										"measure": "investing_in",
+										"printed_eur": 500000,
+										"sum_of_printed_parts_eur": null,
+										"shown_eur": 50000,
+										"diff_eur": -450000,
+										"changes_short_form": true,
+										"group_ids": ["single-00000000-3"]
+									}
+								],
+								"any_short_form_changed": true,
+								"group_ids": ["single-00000000-3"],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
 							}
 						],
 						"moved_away_refiles": []
@@ -1969,6 +1995,32 @@
 								],
 								"any_short_form_changed": true,
 								"group_ids": ["single-00000000-1"],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": null,
+								"role": "commitment",
+								"figure_kind": "planned",
+								"measures": [
+									{
+										"measure": "investing_in",
+										"printed_eur": 500000,
+										"sum_of_printed_parts_eur": null,
+										"shown_eur": 50000,
+										"diff_eur": -450000,
+										"changes_short_form": true,
+										"group_ids": ["single-00000000-3"]
+									}
+								],
+								"any_short_form_changed": true,
+								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],

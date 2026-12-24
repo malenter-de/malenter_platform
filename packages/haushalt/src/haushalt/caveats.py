@@ -1573,11 +1573,14 @@ def _build_plan_caveats(
                 node_res_by_col[k_col] = {
                     m: (None if fig.get(m) is None else int(fig[m])) for m in RESULT_MEASURES
                 }
-            node_fin_by_col: dict[tuple[int, str], dict[str, int | None]] = {}
+            node_fin_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
             for fin in node.get("financial") or ():
-                if not isinstance(fin, Mapping) or fin.get("fiscal_year") is None:
+                if not isinstance(fin, Mapping):
                     continue
-                k_col = (int(fin["fiscal_year"]), str(fin["role"]))
+                k_col = (
+                    None if fin.get("fiscal_year") is None else int(fin["fiscal_year"]),
+                    str(fin["role"]),
+                )
                 node_fin_by_col[k_col] = {
                     m: (None if fin.get(m) is None else int(fin[m])) for m in FINANCIAL_MEASURES
                 }
@@ -1601,11 +1604,10 @@ def _build_plan_caveats(
 
             node_cols_out: list[dict[str, Any]] = []
             for fy, role in plan_columns_raw:
-                if fy is None or role == "commitment":
-                    continue
-                col_key = (fy, role)
+                col_key: tuple[int | None, str] = (fy, role)
+                is_commitment_col = fy is None or role == "commitment"
                 shown_map: dict[str, int | None] = {}
-                r_src = node_res_by_col.get(col_key, {})
+                r_src = {} if is_commitment_col else node_res_by_col.get((fy, role), {})
                 f_src = node_fin_by_col.get(col_key, {})
                 for m in RESULT_MEASURES:
                     shown_map[m] = r_src.get(m)
@@ -1624,7 +1626,9 @@ def _build_plan_caveats(
                 )
 
                 # Direct corrections (overall-budget at root; unit's own result corrections on unit node).
-                if n_kind == "unit" and u_slug is not None:
+                if is_commitment_col:
+                    direct_corrs: list[dict[str, Any]] = []
+                elif n_kind == "unit" and u_slug is not None:
                     direct_corrs = [
                         c
                         for c in enriched_corrs
@@ -1646,7 +1650,7 @@ def _build_plan_caveats(
                     direct_corrs = []
 
                 # Descendant corrections for non-leaf nodes (root, groups, areas, and H1 parent units).
-                if n_kind == "unit" and not has_children:
+                if is_commitment_col or (n_kind == "unit" and not has_children):
                     desc_corrs: list[dict[str, Any]] = []
                     desc_slugs: list[str] = []
                 else:
@@ -1698,21 +1702,30 @@ def _build_plan_caveats(
                             seen_ds.add(c_slug)
                             desc_slugs.append(c_slug)
 
-                hb_node = _node_held_back_tables(
-                    doc,
-                    graph,
-                    nid,
-                    budget=budget,
-                    plan_year=plan_year,
-                    fiscal_year=fy,
-                    role=role,
+                hb_node = (
+                    {
+                        "result_tables": [],
+                        "financial_tables": [],
+                        "result_confirmed_complete": False,
+                    }
+                    if is_commitment_col or fy is None
+                    else _node_held_back_tables(
+                        doc,
+                        graph,
+                        nid,
+                        budget=budget,
+                        plan_year=plan_year,
+                        fiscal_year=fy,
+                        role=role,
+                    )
                 )
                 if (
                     is_root
+                    and fy is not None
                     and hb_node["result_confirmed_complete"]
-                    and col_key not in seen_confirmed
+                    and (fy, role) not in seen_confirmed
                 ):
-                    seen_confirmed.add(col_key)
+                    seen_confirmed.add((fy, role))
                     confirmed_complete_cols.append({"fiscal_year": fy, "role": role})
 
                 if is_root and not counted_root:
@@ -2036,6 +2049,8 @@ def _build_series_caveats(
         for node in (cp.get("lenses") or {}).get("task") or ():
             nid = str(node["id"])
             for col in node.get("columns") or ():
+                if col.get("fiscal_year") is None:
+                    continue
                 plan_node_col[(py, nid, int(col["fiscal_year"]), str(col["role"]))] = col
 
     def _group_corrs_for_ids(sha: str | None, group_ids: Sequence[str]) -> list[dict[str, Any]]:

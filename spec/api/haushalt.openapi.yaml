@@ -5983,7 +5983,7 @@ components:
         - descendant_unit_slugs
         - held_back
       properties:
-        fiscal_year: {type: integer}
+        fiscal_year: {type: [integer, "null"]}
         role: {$ref: "#/components/schemas/Role"}
         figure_kind: {$ref: "#/components/schemas/FigureKind"}
         measures:

@@ -1879,6 +1879,117 @@ def test_review2_h1_parent_unit_without_own_table_aggregates_children_like_group
     assert pb54_2020_inc["diff_eur"] == 40_000
 
 
+def test_review2_h1_parent_unit_includes_commitment_column_financial_measures(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 2 H1 (commitment column): parent unit without own financial table reports child commitment measures."""
+    sha = "a1" * 32
+    release = ReleaseRow(
+        release_id=1,
+        dataset_id="haushalt",
+        label="2026-12-24.2",
+        released_at=NOW,
+        licence="CC-BY-4.0",
+        ars=ARS,
+        area_name="Musterstadt",
+        note=None,
+    )
+    cols = [(1, "plan", 2023)]
+    fin_cols = [(1, "plan", 2023), (2, "commitment", None)]
+    corrs = (
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pg-126",
+            unit_level="Produktgruppe",
+            unit_key="126",
+            unit_name="Brandschutz",
+            statement="financial",
+            part=1,
+            page=120,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_FINANCIAL_FORM.investing_out,
+            item_no=None,
+            label="Auszahlungen aus Investitionstaetigkeit",
+            column_no=2,
+            fiscal_year=None,
+            column_kind="commitment",
+            printed_eur=400_000,
+            corrected_eur=0,
+            note="Verpflichtungsermaechtigung auf 0 korrigiert.",
+            note_en="Commitment authorisation corrected to 0.",
+        ),
+    )
+    doc = DocumentRow(
+        plan_year=2023,
+        kind="budget_plan",
+        title="Haushaltsplan 2023",
+        official_url="https://example.invalid/plan-2023.pdf",
+        sha256=sha,
+        pages=200,
+        fetched_at=NOW,
+        tables=3,
+        held_back=0,
+        corrections=corrs,
+    )
+    units = (
+        UnitRow(
+            2023,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            None,
+            is_whole_budget=True,
+        ),
+        UnitRow(2023, "bg-3103", "Budgetgruppe", "3103", None, "Sicherheit", "gesamthaushalt"),
+        UnitRow(2023, "pg-126", "Produktgruppe", "126", "1.2.6", "Brandschutz", "bg-3103"),
+    )
+    amounts = tuple(
+        _overall_result_rows(
+            plan_year=2023, sha=sha, cols=cols, income=100_000, expenses=100_000, result=0
+        )
+        + _partial_result_rows(
+            plan_year=2023,
+            unit_slug="pg-126",
+            sha=sha,
+            cols=cols,
+            income=100_000,
+            expenses=100_000,
+            result=0,
+        )
+        + _partial_financial_rows(
+            plan_year=2023,
+            unit_slug="pg-126",
+            sha=sha,
+            cols=fin_cols,
+            investing_out=0,
+        )
+    )
+    rel = _with_all_checks(
+        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+    )
+    validator = load_contract_validator(haushalt_openapi_spec)
+    caveats = get_caveats(rel, ARS, require_stored_checks=True)
+    validator.validate("getCaveats", f"/v1/budget/{ARS}/caveats", caveats)
+
+    dept_nodes = {n["id"]: n for n in caveats["plans"][0]["lenses"]["department"]}
+    assert "bg-3103" in dept_nodes
+    comm_col = next(
+        (c for c in dept_nodes["bg-3103"]["columns"] if c["role"] == "commitment"),
+        None,
+    )
+    assert comm_col is not None, "parent unit bg-3103 must include commitment column measures"
+    assert comm_col["fiscal_year"] is None
+    inv_out = next(m for m in comm_col["measures"] if m["measure"] == "investing_out")
+    assert inv_out["printed_eur"] is None
+    assert inv_out["sum_of_printed_parts_eur"] == 400_000
+    assert inv_out["shown_eur"] == 0
+    assert inv_out["diff_eur"] == -400_000
+
+
 def test_review2_m1_and_l1_document_order_and_english_auto_group_titles(
     haushalt_openapi_spec: Path,
 ) -> None:
