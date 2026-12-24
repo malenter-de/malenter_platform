@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 
@@ -32,6 +32,12 @@ async function compileSvelteToDataUrl(filePath, cache = new Map()) {
 			.replaceAll(`'${relSpec}'`, JSON.stringify(targetUrl))
 			.replaceAll(`"${relSpec}"`, JSON.stringify(targetUrl));
 	}
+
+	// A data URL has no directory, so relative modules are named by their file URL.
+	code = code.replace(/(from\s+)["'](\.[^"']+\.ts)["']/g, (_, from, relSpec) => {
+		const target = path.resolve(path.dirname(filePath), relSpec);
+		return `${from}${JSON.stringify(pathToFileURL(target).href)}`;
+	});
 
 	for (const specifier of ["svelte/internal/server", "d3-scale", "d3-shape"]) {
 		const resolved = import.meta.resolve(specifier);
