@@ -589,6 +589,8 @@ export interface components {
 			page: number;
 			/** @description For a `refile`, the heading the page prints; null for an `amend`. */
 			printed_unit: {
+				/** @description Slug of the unit in the release from which the table was moved (`RefiledTable.from_unit_slug`), when published in the plan; null when absent or in older releases. */
+				slug?: string | null;
 				/** @description The level word the page prints. */
 				level: string;
 				/** @description The unit key the page prints. */
@@ -1941,7 +1943,7 @@ export interface components {
 			supplement_number: number | null;
 			figures: components["schemas"]["FinancialFigures"] | null;
 		};
-		/** @description Explicit continuity or structural link between units across or within released plans (`moved_to`, `building_for`, `refile`). Individual units (`kind: "unit"`) are never silently matched across plans by code, key, slug, or name; explicit unit relations live strictly here. A `refile` starts at a heading the document misprinted: `from_unit_slug` is null when no single unit of that plan carries it. */
+		/** @description Explicit continuity or structural link between units across or within released plans (`moved_to`, `building_for`, `refile`). Individual units (`kind: "unit"`) are never silently matched across plans by code, key, slug, or name; explicit unit relations live strictly here. A `refile` carries the slug of the unit the release moved the table from (`RefiledTable.from_unit_slug`), or null when no single published unit of that plan matches. */
 		UnitLink: {
 			/** @enum {string} */
 			kind: "moved_to" | "building_for" | "refile";

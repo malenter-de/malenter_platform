@@ -1049,6 +1049,12 @@ components:
               additionalProperties: false
               required: [level, key, name]
               properties:
+                slug:
+                  type: [string, "null"]
+                  description: >-
+                    Slug of the unit in the release from which the table was
+                    moved (`RefiledTable.from_unit_slug`), when published in the
+                    plan; null when absent or in older releases.
                 level: {type: string, description: The level word the page prints.}
                 key: {type: [string, "null"], description: The unit key the page prints.}
                 code:
@@ -4227,8 +4233,9 @@ components:
         released plans (`moved_to`, `building_for`, `refile`). Individual units
         (`kind: "unit"`) are never silently matched across plans by code, key,
         slug, or name; explicit unit relations live strictly here. A `refile`
-        starts at a heading the document misprinted: `from_unit_slug` is null
-        when no single unit of that plan carries it.
+        carries the slug of the unit the release moved the table from
+        (`RefiledTable.from_unit_slug`), or null when no single published unit
+        of that plan matches.
       additionalProperties: false
       required:
         - kind
