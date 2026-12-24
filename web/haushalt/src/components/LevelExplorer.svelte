@@ -1194,11 +1194,12 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	.level-explorer
 	:global(.bar-row:not(.is-unreported)),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported)) {
-	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, 1fr) 13.5rem;
 	grid-template-areas:
 		"label label"
 		"track values"
-		"sub sub";
+		"sub sub"
+		"note note";
 	gap: 0.35rem 0.75rem;
 }
 
@@ -1208,6 +1209,31 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	:global(.bar-row:not(.is-unreported) .bar-values),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported) .bar-values) {
 	justify-self: end;
+}
+
+@media (max-width: 34rem) {
+	.level-explorer:has(input[value="bars"]:checked) :global(.bar-row:not(.is-unreported)),
+	:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+		.level-explorer
+		:global(.bar-row:not(.is-unreported)),
+	:global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported)) {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas:
+			"label"
+			"values"
+			"track"
+			"sub"
+			"note";
+		gap: 0.25rem 0.5rem;
+	}
+
+	.level-explorer:has(input[value="bars"]:checked) :global(.bar-row:not(.is-unreported) .bar-values),
+	:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+		.level-explorer
+		:global(.bar-row:not(.is-unreported) .bar-values),
+	:global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported) .bar-values) {
+		justify-self: start;
+	}
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-track-wrap),
