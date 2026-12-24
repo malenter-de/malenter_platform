@@ -304,5 +304,6 @@
 			"received_eur": null,
 			"net_eur": null
 		}
-	]
+	],
+	"question_targets": []
 }

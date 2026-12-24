@@ -40,5 +40,6 @@
 			"received_eur": 120000,
 			"net_eur": -80000
 		}
-	]
+	],
+	"question_targets": []
 }

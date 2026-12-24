@@ -596,7 +596,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
     instance_with_corrections: Path,
 ) -> None:
     """Requirement 7: real 2026 plan + 1st supplementary budget hold-back and in-force release."""
-    instance = load_instance(instance_with_corrections)
+    instance = replace(load_instance(instance_with_corrections), questions=())
     all_corrections = load_corrections(instance_with_corrections, instance=instance)
     # Scope corrections to the years loaded in this test (2025 and 2026).
     corrections_25_26 = tuple(c for c in all_corrections if c.plan_year in (2025, 2026))

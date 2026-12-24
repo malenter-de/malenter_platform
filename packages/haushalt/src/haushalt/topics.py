@@ -31,6 +31,8 @@ from haushalt.income import (
     _find_col_index,
     _resolve_unit_account_label,
     build_account_lines_supplement_notice,
+    chart_format_for_account_line,
+    normalize_printed_label,
     resolve_tax_overview_row_fallback,
 )
 from haushalt.instance import QuestionSlotConfig, TopicConfig
@@ -51,9 +53,6 @@ __all__ = [
     "validate_topics_against_release",
 ]
 
-_HYPHEN_CONJ_RE = re.compile(r"([^\W\d_])-(und|oder)\b")
-_PAREN_SPACE_RE = re.compile(r"([^\W\d_])\((?![ens]\)|er\)|innen\))")
-_MULTI_SPACE_RE = re.compile(r"\s{2,}")
 _ALL_DIGITS_RE = re.compile(r"^\d+$")
 _NON_ID_CHARS_RE = re.compile(r"[^a-z0-9_-]+", re.IGNORECASE)
 _CODE_SUFFIX_WILDCARD_RE = re.compile(r"\.(?:x|\*)$", re.IGNORECASE)
@@ -72,14 +71,6 @@ def normalize_search_text(text: str | None) -> str:
     decomposed = unicodedata.normalize("NFD", folded)
     stripped = "".join(ch for ch in decomposed if not ("\u0300" <= ch <= "\u036f"))
     return re.sub(r"\s+", " ", stripped).strip()
-
-
-def normalize_printed_label(text: str) -> str:
-    """Normalize missing spaces carried over from printed product-framework names."""
-    s = text.strip()
-    s = _HYPHEN_CONJ_RE.sub(r"\1- \2", s)
-    s = _PAREN_SPACE_RE.sub(r"\1 (", s)
-    return _MULTI_SPACE_RE.sub(" ", s)
 
 
 def _de_sort_key(text: str) -> tuple[str, str, str]:
@@ -802,18 +793,6 @@ def _find_row_header_for_col(
     return fallback
 
 
-def _chart_format_for_line(
-    item_code: str,
-    label: str,
-    display_label: str | None = None,
-    label_truncated: bool | None = None,
-) -> tuple[str | None, bool]:
-    if display_label is not None and label_truncated is not None:
-        return (display_label, bool(label_truncated))
-    fmt = format_account_label(item_code or None, label)
-    return (fmt.display_label, fmt.label_truncated)
-
-
 def _sum_topic_row_headers(
     leaf_units: Sequence[Mapping[str, Any]],
     details_by_slug: Mapping[str, Mapping[str, Any]],
@@ -969,7 +948,7 @@ def _extract_topic_account_parts(
         matched = any(item_matches_pattern(item_code or None, label, pat) for pat in patterns)
         if matched:
             _record_covered_row(row_no, row_meta_line)
-            disp_lbl, is_trunc = _chart_format_for_line(
+            disp_lbl, is_trunc = chart_format_for_account_line(
                 item_code, label, display_label, label_truncated
             )
             norm_lbl = normalize_printed_label(label)
@@ -1314,7 +1293,7 @@ def _extract_topic_account_parts(
                         if in_topic:
                             topic_orig_sum += int(orig_amt)
                             topic_non_zero_orig_count += 1
-                            disp_lbl, is_trunc = _chart_format_for_line(
+                            disp_lbl, is_trunc = chart_format_for_account_line(
                                 ln_item,
                                 ln_label,
                                 ln.get("display_label"),
@@ -1469,7 +1448,7 @@ def _extract_topic_account_parts(
                         ln_page = ln.get("page")
                         _touch_source(detail, unit_node, None if ln_page is None else int(ln_page))
                         if matched:
-                            disp_lbl, is_trunc = _chart_format_for_line(
+                            disp_lbl, is_trunc = chart_format_for_account_line(
                                 ln_item,
                                 ln_label,
                                 ln.get("display_label"),
@@ -1585,14 +1564,17 @@ def _extract_topic_account_parts(
             return out
         return []
 
+    dropped_original_total = _sum_amounts(
+        [int(i["original_amount_eur"]) for i in dropped_original_items]
+    )
+
     if has_partial_dropped_row:
         return {
             "mode": "partial-dropped",
             "entries": [],
             "total_eur": None,
-            "original_total_eur": _sum_amounts(
-                [int(i["original_amount_eur"]) for i in dropped_original_items]
-            ),
+            "original_total_eur": dropped_original_total,
+            "dropped_original_total_eur": dropped_original_total,
             "listed_entries_sum_eur": None,
             "total_is_exact_printed": False,
             "has_calculated_remainder": False,
@@ -1667,6 +1649,7 @@ def _extract_topic_account_parts(
                 "entries": [],
                 "total_eur": 0,
                 "original_total_eur": items_original_sum,
+                "dropped_original_total_eur": dropped_original_total,
                 "listed_entries_sum_eur": None,
                 "total_is_exact_printed": False,
                 "has_calculated_remainder": False,
@@ -1687,6 +1670,7 @@ def _extract_topic_account_parts(
             "entries": [],
             "total_eur": None,
             "original_total_eur": None,
+            "dropped_original_total_eur": dropped_original_total,
             "listed_entries_sum_eur": None,
             "total_is_exact_printed": False,
             "has_calculated_remainder": False,
@@ -1725,6 +1709,7 @@ def _extract_topic_account_parts(
         "entries": entries,
         "total_eur": total_amount,
         "original_total_eur": original_total_amount,
+        "dropped_original_total_eur": dropped_original_total,
         "listed_entries_sum_eur": listed_entries_sum if tax_overview_source is not None else None,
         "total_is_exact_printed": total_is_exact_printed
         if tax_overview_source is not None
@@ -3245,9 +3230,6 @@ def validate_topics_against_loaders(
                             for r in ln.get("replaced") or ()
                         )
                         lines.append((str(ln["item"]), str(ln.get("label") or ""), has_non_zero))
-        # Simplified fixtures without detailed breakdown tables have no lines to check.
-        if not lines:
-            continue
         for pat in topic.items:
             if not any(
                 has_nz and item_matches_pattern(item_c, lbl, pat) for item_c, lbl, has_nz in lines
@@ -3258,7 +3240,7 @@ def validate_topics_against_loaders(
 
     topic_ids = {t.id for t in topics}
     for qs in question_slots:
-        if qs.topic_id is not None and topic_ids and qs.topic_id not in topic_ids:
+        if qs.topic_id is not None and qs.topic_id not in topic_ids:
             dead.append(
                 f'[questions].{qs.slot}: topic "{qs.topic_id}" does not exist in topics.toml'
             )
@@ -3532,9 +3514,8 @@ def build_topics_answer_from_loaders(
         },
         "topics": topics_out,
         "whole_budget_interest": whole_budget_interest,
+        "question_targets": question_targets,
     }
-    if question_targets:
-        payload["question_targets"] = question_targets
     return payload
 
 

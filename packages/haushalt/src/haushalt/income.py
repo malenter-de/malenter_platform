@@ -933,7 +933,8 @@ _PAREN_SPACE_RE = re.compile(r"([^\W\d_])\((?![ens]\)|er\)|innen\))")
 _MULTI_SPACE_RE = re.compile(r"\s{2,}")
 
 
-def _normalize_notice_label(raw: str) -> str:
+def normalize_printed_label(raw: str) -> str:
+    """Normalize missing spaces carried over from printed product-framework and account names."""
     text = raw.strip()
     if not text:
         return ""
@@ -942,17 +943,19 @@ def _normalize_notice_label(raw: str) -> str:
     return _MULTI_SPACE_RE.sub(" ", text).strip()
 
 
-def _chart_format_for_notice_line(
+def chart_format_for_account_line(
     item_code: str,
     label: str,
-    display_label: Any,
-    label_truncated: Any,
-) -> tuple[str | None, bool | None]:
-    if isinstance(display_label, str) and display_label.strip():
-        return (
-            display_label,
-            bool(label_truncated) if isinstance(label_truncated, bool) else None,
-        )
+    display_label: Any = None,
+    label_truncated: Any = None,
+) -> tuple[str | None, bool]:
+    """Return ``(display_label, label_truncated)``, reusing pre-formatted values or falling back to the chart."""
+    if (
+        isinstance(display_label, str)
+        and display_label.strip()
+        and isinstance(label_truncated, bool)
+    ):
+        return (display_label, label_truncated)
     fmt = format_account_label(item_code or None, label)
     return (fmt.display_label, fmt.label_truncated)
 
@@ -1122,7 +1125,7 @@ def build_account_lines_supplement_notice(
                 )
                 dropped_rows_map[ur_key] = {
                     "row": rno,
-                    "label": _normalize_notice_label(str(hdr_line.get("label") or ""))
+                    "label": normalize_printed_label(str(hdr_line.get("label") or ""))
                     if hdr_line
                     else "",
                     "plain_de": hdr_line.get("plain_de") if hdr_line else None,
@@ -1205,13 +1208,13 @@ def build_account_lines_supplement_notice(
                 _rec_rep(rep)
                 ln_item = None if ln.get("item") is None else str(ln["item"]).strip()
                 ln_lbl = str(ln.get("label") or "")
-                disp_lbl, is_trunc = _chart_format_for_notice_line(
+                disp_lbl, is_trunc = chart_format_for_account_line(
                     ln_item or "", ln_lbl, ln.get("display_label"), ln.get("label_truncated")
                 )
                 changes_acc.append(
                     {
                         "item": ln_item,
-                        "label": _normalize_notice_label(ln_lbl),
+                        "label": normalize_printed_label(ln_lbl),
                         "display_label": disp_lbl,
                         "label_truncated": is_trunc,
                         "is_interest_fallback_label": False,
