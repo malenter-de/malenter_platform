@@ -567,7 +567,8 @@ first screen is simple, and nothing is hidden behind it.
     statistics when configured, glossary, method), using the data
     (sources and data, data licence linking to its licence text, release
     `LICENSE.txt`, source code), and project and legal
-    (project site, legal notice, privacy, accessibility). On every
+    (project site, legal notice, privacy, accessibility, report an error or
+    barrier). On every
     page, the last entry of a breadcrumb trail is plain text
     (`aria-current="page"`), never a self-link; no two links on a page
     share an accessible name for different targets or purposes (evidence

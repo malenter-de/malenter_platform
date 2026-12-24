@@ -215,6 +215,7 @@ export const en: Copy = {
 			imprint: "Legal notice ({host})",
 			privacy: "Privacy ({host})",
 			accessibility: "Accessibility ({host})",
+			feedback: "Report an error or barrier ({host})",
 		},
 	},
 	roles: {

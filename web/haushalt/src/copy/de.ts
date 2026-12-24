@@ -264,6 +264,7 @@ export const de = {
 			imprint: "Impressum ({host})",
 			privacy: "Datenschutz ({host})",
 			accessibility: "Barrierefreiheit ({host})",
+			feedback: "Fehler oder Hürde melden ({host})",
 		},
 	},
 	roles: {
