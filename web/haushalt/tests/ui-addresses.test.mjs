@@ -1183,3 +1183,32 @@ test("Review 2 F2 & F6 (built pages): no lead-in sentence without a list, and no
 		assert.doesNotMatch(copy[locale].topics.noVillageNote, /gesamte Gemeinde|as a whole/);
 	}
 });
+
+test("Real data finding: a unit whose task node lacks the financial plan states the figures its department node carries", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-addr-fin-"));
+	try {
+		const apiDir = path.join(tmpBase, "api");
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		const rel = (await collectFiles(apiDir)).filter((f) => f.endsWith("plans/2026/lenses/task.json"));
+		assert.equal(rel.length, 1);
+		const file = path.join(apiDir, rel[0]);
+		const lens = JSON.parse(await readFile(file, "utf8"));
+		const node = lens.nodes.find((n) => n.unit?.slug === "produktbudget-11101");
+		assert.ok(node.financial.length > 0, "the fixture's node carries figures before they are taken away");
+		node.financial = [];
+		await writeFile(file, JSON.stringify(lens), "utf8");
+
+		const line = async (dir) => {
+			const html = await readFile(path.join(dir, "2026/einheit/produktbudget-11101/index.html"), "utf8");
+			return stripTags(html.slice(html.indexOf("Investitionen und Kredite (2026"))).slice(0, 400);
+		};
+		const env = { BEVOELKERUNG_API_DIR: fixturePopApi };
+		const complete = await line(buildSiteCached(fixtureApiRoot, env).distDir);
+		assert.match(complete, /Einzahlungen/);
+		assert.equal(await line(buildSiteCached(apiDir, env).distDir), complete);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
