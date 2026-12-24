@@ -2395,3 +2395,80 @@ def test_review_2_l2_multi_year_non_root_uses_planned_only_on_accounts_only_actu
     # 2026 normal plan year uses best (2026 plan -> 320_000), not planned (2025 plan -> 999_000).
     assert by_fy[2026]["plan_year"] == 2026
     assert by_fy[2026]["in_force_eur"] == 320_000
+
+
+def test_whole_budget_unit_names_the_page_the_overall_plan_prints() -> None:
+    """The whole-budget unit and the overall plan's rows show one figure, so they name one page."""
+    orig_sha, supp_sha = "1" * 64, "2" * 64
+    doc = {"plan_year": 2026, "sha256": orig_sha, "title": "P", "official_url": "x", "pages": 9}
+    supp = {"number": 1, "sha256": supp_sha, "title": "N", "official_url": "y", "pages": 9}
+    replaced = {
+        "supplement": 1,
+        "supplement_document_sha256": supp_sha,
+        "supplement_page": 29,
+        "document_sha256": orig_sha,
+        "page": None,
+        "investing_out": 140,
+        "borrowing": 140,
+    }
+    financial = [
+        {
+            "fiscal_year": 2026,
+            "role": "plan",
+            "investing_out": 40,
+            "borrowing": 40,
+            "replaced": replaced,
+        }
+    ]
+    unit = {
+        "slug": "gesamthaushalt",
+        "name": "Gesamthaushalt",
+        "level": "Gesamthaushalt",
+        "is_whole_budget": True,
+    }
+    tree = {
+        "nodes": [
+            {"id": "root", "kind": "root", "parent": None, "figures": [], "financial": financial},
+            {
+                "id": "u",
+                "kind": "unit",
+                "parent": "root",
+                "label": "Gesamthaushalt",
+                "unit": unit,
+                "figures": [],
+                "financial": financial,
+            },
+        ]
+    }
+    plan = {"plan_year": 2026, "document": doc, "supplements": [supp]}
+
+    def page_key(row: int) -> tuple[str, int, str, tuple[int | None, str], int]:
+        return ("financial", 1, supp_sha, (2026, "plan"), row)
+
+    answer = build_supplements_answer_from_loaders(
+        release={"label": "r"},
+        area={},
+        series_payload={"nodes": [], "investments_years": []},
+        budget={"plans": [plan], "years": []},
+        plans_by_year={2026: {**plan, "totals": []}},
+        task_trees_by_plan_year={},
+        dept_trees_by_plan_year={2026: tree},
+        orig_plans_by_year={},
+        orig_task_trees_by_plan_year={},
+        orig_dept_trees_by_plan_year={},
+        income_by_year={},
+        load_unit=lambda *_: {"tables": []},
+        overall_supp_pages_by_year={2026: {page_key(34): 29, page_key(37): 30}},
+    )
+    [plan_answer] = answer["plans"]
+    overall = {
+        row["key"]: row["supplement_page"]
+        for row in plan_answer["financial_totals"]["rows"]
+        if row["changed"]
+    }
+    whole = {
+        change["measure_key"]: change["supplement_page"]
+        for change in plan_answer["changed_units"][0]["changes"]
+    }
+    assert overall == {"investing_out": 29, "borrowing": 30}
+    assert whole == overall

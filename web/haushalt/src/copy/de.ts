@@ -2424,9 +2424,9 @@ export const de = {
 			unitsCaption:
 				"Geänderte Einheiten im Haushaltsjahr {year} mit ursprünglichem Betrag, neuem gültigem Betrag und Änderung, geordnet nach Größe der Änderung.",
 			checkDerivedNote:
-				"Der Nachtrag druckt für {parts} keine eigenen Werte aus – die Veröffentlichung berechnet sie aus den Angaben des Nachtrags und kennzeichnet sie entsprechend.",
+				"Für {parts} hat diese Veröffentlichung die Werte aus den Angaben des Nachtrags berechnet und entsprechend gekennzeichnet.",
 			checkDerivedFallbackNote:
-				"Der Nachtrag druckt nicht alle geänderten Werte gesondert aus – die Veröffentlichung berechnet sie aus den Angaben des Nachtrags und kennzeichnet sie entsprechend.",
+				"Einen Teil der geänderten Werte hat diese Veröffentlichung aus den Angaben des Nachtrags berechnet und entsprechend gekennzeichnet.",
 			checkDerivedPartResult: "den Gesamtergebnisplan",
 			checkDerivedPartFinancial: "den Gesamtfinanzplan",
 			checkDerivedPartCommitments: "die Verpflichtungsermächtigungen",

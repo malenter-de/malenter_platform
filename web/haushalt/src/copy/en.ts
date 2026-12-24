@@ -2324,9 +2324,9 @@ export const en: Copy = {
 			unitsCaption:
 				"Changed budget units in {year} with original amount, amended amount in force and difference, sorted by size of change.",
 			checkDerivedNote:
-				"The supplementary budget does not print separate figures for {parts} – the release calculates them from the supplement and marks them accordingly.",
+				"For {parts}, this release calculated the figures from the supplement and marked them accordingly.",
 			checkDerivedFallbackNote:
-				"The supplementary budget does not print every changed figure separately – the release calculates them from the supplement and marks them accordingly.",
+				"This release calculated some of the changed figures from the supplement and marked them accordingly.",
 			checkDerivedPartResult: "the overall result plan",
 			checkDerivedPartFinancial: "the overall financial plan",
 			checkDerivedPartCommitments: "the commitment authorisations",

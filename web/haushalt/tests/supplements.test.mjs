@@ -2351,3 +2351,36 @@ test("Review 2 L1: derived checkNotice states exact derived sections and credits
 	assert.ok(oEn.includes("overall result plan"), `EN overall-only: ${oEn}`);
 	assert.ok(!/units/i.test(oEn), `EN overall-only must not name units: ${oEn}`);
 });
+
+test("derived checkNotice says what the release calculated, never what the supplement does not print", async () => {
+	const fixtureSupps = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/supplements.json"), "utf8"),
+	);
+	const basePlan = fixtureSupps.plans[0];
+	const statuses = ["derived", "verified"];
+	for (const result of statuses) {
+		for (const financial of statuses) {
+			for (const commitment of statuses) {
+				for (const units of [0, 1]) {
+					const check = {
+						...basePlan.check,
+						status: "derived",
+						result_overall_status: result,
+						financial_overall_status: financial,
+						commitment_status: commitment,
+						derived_units_count: units,
+					};
+					// "derived" only means that no table read held the figure: the statute may still print it.
+					for (const [locale, claim] of [
+						["de", /druckt|gedruckt/i],
+						["en", /print/i],
+					]) {
+						const notice = formatSupplementPageModel({ ...basePlan, check }, locale).checkNotice ?? "";
+						assert.ok(notice.length > 0, `${locale}: a derived check has a notice`);
+						assert.ok(!claim.test(notice), `${locale}: ${notice}`);
+					}
+				}
+			}
+		}
+	}
+});

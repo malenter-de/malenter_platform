@@ -1555,6 +1555,7 @@ def _compute_plan_supplement_summary(
             rep_map: Mapping[str, Any] | None,
             _u_changes: list[dict[str, Any]] = u_changes,
             _u_metric_pages: Mapping[str, tuple[int | None, int | None]] = u_metric_pages,
+            _is_whole_budget: bool = slug == overall_unit_slug,
         ) -> None:
             if orig_val == cur_val:
                 return
@@ -1570,6 +1571,25 @@ def _compute_plan_supplement_summary(
             )
             orig_p = tbl_orig_p if tbl_orig_p is not None else rep_orig_p
             supp_p = None if derived else (tbl_supp_p if tbl_supp_p is not None else rep_supp_p)
+            if _is_whole_budget:
+                # The unit repeats the overall plan's rows, so it names their pages too.
+                is_commitment = measure_key == "commitment"
+                orig_p, supp_p = _overall_row_pages(
+                    statement=(
+                        "result" if measure_key in _OVERALL_RESULT_ROW_BY_KEY else "financial"
+                    ),
+                    key=measure_key,
+                    col_key=(None, "commitment") if is_commitment else (plan_year, "plan"),
+                    derived=derived,
+                    supp_ref=_find_supp_ref(
+                        raw_supps,
+                        None if rep_map is None else rep_map.get("supplement"),
+                        None if rep_map is None else rep_map.get("supplement_document_sha256"),
+                    )
+                    or latest_supp,
+                    section_orig_page=rep_orig_p,
+                    section_supp_page=rep_supp_p,
+                )
             _u_changes.append(
                 {
                     "measure_key": measure_key,
