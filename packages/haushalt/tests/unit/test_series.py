@@ -1051,10 +1051,12 @@ def test_review_1_m3_investments_computes_undistributed_exceeds_root_and_account
 
 def test_review_1_l4_moved_rules_pinned() -> None:
     """Review 1 L4: pin every moved cross-year rule directly so single-line mutations cannot survive."""
+    from haushalt.caveats import (
+        is_plan_column_confirmed_complete as _is_plan_column_confirmed_complete,
+    )
     from haushalt.series import (
         _compute_node_series_breaks,
         _find_plan_basis_column,
-        _is_plan_column_confirmed_complete,
         _resolve_trend_level_target,
         build_comparisons_answer_from_loaders,
         build_series_answer_from_loaders,
@@ -2246,7 +2248,9 @@ def test_review_series_l4_r5_investment_shares_measured_against_root() -> None:
 
 def test_review_series_l4_r6_r7_r8_held_back_confirmation_rules() -> None:
     """L4 R6 (:313), R7 (:305), R8 (:271): confirming plan must match result, be clean, and match basis (not planning)."""
-    from haushalt.series import _is_plan_column_confirmed_complete
+    from haushalt.caveats import (
+        is_plan_column_confirmed_complete as _is_plan_column_confirmed_complete,
+    )
 
     base_plan = {
         "plan_year": 2025,

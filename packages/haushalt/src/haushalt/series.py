@@ -27,10 +27,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from haushalt.caveats import (
+    _LensGraph,
+    build_lens_graph,
+    correction_affects_total,
+    correction_touches_column,
     figure_kind_for_column,
     is_unused_row_correction,
-    refile_cancels_in_node_tree,
-    resolve_refile_from_slug,
+    node_held_back_tables,
+    scope_node_result_corrections,
 )
 from haushalt.income import normalize_printed_label
 from malenter.freeze import ProblemError
@@ -98,39 +102,29 @@ class _LensIndex:
     by_id: Mapping[str, Mapping[str, Any]]
     children_by_parent: Mapping[str, tuple[Mapping[str, Any], ...]]
     unit_node_by_slug: Mapping[str, Mapping[str, Any]]
+    graph: _LensGraph
+    units_by_slug: Mapping[str, Any] | None = None
 
 
-def _index_lens_tree(tree: Mapping[str, Any] | None) -> _LensIndex | None:
-    if not isinstance(tree, Mapping):
+def _index_lens_tree(
+    tree: Mapping[str, Any] | None,
+    *,
+    units_by_slug: Mapping[str, Any] | None = None,
+) -> _LensIndex | None:
+    graph = build_lens_graph(tree)
+    if graph is None:
         return None
-    nodes = tree.get("nodes")
-    if not isinstance(nodes, Sequence) or not nodes:
-        return None
-    by_id: dict[str, Mapping[str, Any]] = {}
-    children_tmp: dict[str, list[Mapping[str, Any]]] = {}
-    unit_by_slug: dict[str, Mapping[str, Any]] = {}
-    root: Mapping[str, Any] | None = None
-    for node in nodes:
-        if not isinstance(node, Mapping):
-            continue
-        nid = str(node["id"])
-        by_id[nid] = node
-        if node.get("kind") == "root":
-            root = node
-        parent = node.get("parent")
-        if parent is not None:
-            children_tmp.setdefault(str(parent), []).append(node)
-        unit = node.get("unit")
-        if isinstance(unit, Mapping) and unit.get("slug"):
-            unit_by_slug[str(unit["slug"])] = node
+    root = graph.by_id.get("root")
     if root is None:
         return None
     return _LensIndex(
-        lens=str(tree.get("lens") or "task"),
+        lens=graph.lens,
         root=root,
-        by_id=by_id,
-        children_by_parent={k: tuple(v) for k, v in children_tmp.items()},
-        unit_node_by_slug=unit_by_slug,
+        by_id=graph.by_id,
+        children_by_parent={k: tuple(v) for k, v in graph.children_by_parent.items()},
+        unit_node_by_slug=graph.unit_node_by_slug,
+        graph=graph,
+        units_by_slug=units_by_slug,
     )
 
 
@@ -278,98 +272,6 @@ def _latest_supplement_number(supplements: Sequence[Mapping[str, Any]] | None) -
     return best
 
 
-def _roles_match_basis(a: str, b: str) -> bool:
-    if a == "actual" or b == "actual":
-        return a == "actual" and b == "actual"
-    a_plan = a in ("plan", "previous_plan")
-    b_plan = b in ("plan", "previous_plan")
-    if a_plan or b_plan:
-        return a_plan and b_plan
-    return a == b
-
-
-def _whole_result_held_back_count(doc: Mapping[str, Any] | None) -> int:
-    if not isinstance(doc, Mapping):
-        return 0
-    hb = int(doc.get("held_back") or 0)
-    if hb <= 0:
-        return 0
-    tables = doc.get("held_back_tables")
-    if tables is None:
-        return hb
-    return sum(1 for t in tables if isinstance(t, Mapping) and t.get("statement") == "result")
-
-
-def _is_plan_column_confirmed_complete(
-    budget: Mapping[str, Any], plan_year: int, fiscal_year: int, role: str
-) -> bool:
-    plans = [p for p in (budget.get("plans") or ()) if isinstance(p, Mapping)]
-    plan = next((p for p in plans if int(p["plan_year"]) == plan_year), None)
-    if plan is None:
-        return False
-    if _whole_result_held_back_count(plan.get("document")) == 0:
-        return True
-    col_totals = _get_col_figure(plan.get("totals"), fiscal_year, role)
-    if col_totals is None or col_totals.get("expenses") is None:
-        return False
-    for other in plans:
-        if int(other["plan_year"]) == plan_year:
-            continue
-        if _whole_result_held_back_count(other.get("document")) > 0:
-            continue
-        for t in other.get("totals") or ():
-            if (
-                t.get("fiscal_year") == fiscal_year
-                and _roles_match_basis(str(t.get("role") or ""), role)
-                and t.get("income") == col_totals.get("income")
-                and t.get("expenses") == col_totals.get("expenses")
-                and t.get("result") == col_totals.get("result")
-            ):
-                return True
-    if role == "actual":
-        fy = next(
-            (y for y in (budget.get("years") or ()) if int(y["fiscal_year"]) == fiscal_year), None
-        )
-        acc = (fy.get("accounts") or {}).get("totals") if isinstance(fy, Mapping) else None
-        if (
-            isinstance(acc, Mapping)
-            and acc.get("income") == col_totals.get("income")
-            and acc.get("expenses") == col_totals.get("expenses")
-            and acc.get("result") == col_totals.get("result")
-        ):
-            return True
-    return False
-
-
-def _node_result_held_back_tables(
-    doc: Mapping[str, Any] | None, index: _LensIndex | None, node_id: str
-) -> list[dict[str, Any]]:
-    if not isinstance(doc, Mapping):
-        return []
-    hb = int(doc.get("held_back") or 0)
-    if hb <= 0:
-        return []
-    tables = doc.get("held_back_tables")
-    if not isinstance(tables, Sequence):
-        return []
-    result_tables = [
-        dict(t) for t in tables if isinstance(t, Mapping) and t.get("statement") == "result"
-    ]
-    if not result_tables:
-        return []
-    if node_id == "root" or index is None:
-        return result_tables
-    matched: list[dict[str, Any]] = []
-    for tbl in result_tables:
-        slug = str((tbl.get("unit") or {}).get("slug") or "")
-        unit_node = index.unit_node_by_slug.get(slug)
-        if unit_node is None:
-            continue
-        if any(str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))):
-            matched.append(tbl)
-    return matched
-
-
 def _node_column_result_held_back_tables(
     doc: Mapping[str, Any] | None,
     index: _LensIndex | None,
@@ -379,40 +281,17 @@ def _node_column_result_held_back_tables(
     fiscal_year: int,
     role: str,
 ) -> list[dict[str, Any]]:
-    if node_id == "root":
-        if _whole_result_held_back_count(doc) == 0:
-            return []
-        if _is_plan_column_confirmed_complete(budget, plan_year, fiscal_year, role):
-            return []
-        return _node_result_held_back_tables(doc, index, node_id)
-    return _node_result_held_back_tables(doc, index, node_id)
-
-
-def _node_result_held_back_count(
-    doc: Mapping[str, Any] | None, index: _LensIndex | None, node_id: str
-) -> int:
-    if not isinstance(doc, Mapping):
-        return 0
-    hb = int(doc.get("held_back") or 0)
-    if hb <= 0:
-        return 0
-    tables = doc.get("held_back_tables")
-    if tables is None:
-        return hb
-    result_tables = [t for t in tables if isinstance(t, Mapping) and t.get("statement") == "result"]
-    if not result_tables:
-        return 0
-    if node_id == "root" or index is None:
-        return len(result_tables)
-    count = 0
-    for tbl in result_tables:
-        slug = str((tbl.get("unit") or {}).get("slug") or "")
-        unit_node = index.unit_node_by_slug.get(slug)
-        if unit_node is None:
-            continue
-        if any(str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))):
-            count += 1
-    return count
+    hb = node_held_back_tables(
+        doc,
+        None if index is None else index.graph,
+        node_id,
+        budget=budget,
+        plan_year=plan_year,
+        fiscal_year=fiscal_year,
+        role=role,
+        units_by_slug=None if index is None else index.units_by_slug,
+    )
+    return list(hb["result_tables"])
 
 
 def _node_column_result_held_back_count(
@@ -424,56 +303,17 @@ def _node_column_result_held_back_count(
     fiscal_year: int,
     role: str,
 ) -> int:
-    if node_id == "root":
-        raw = _whole_result_held_back_count(doc)
-        if raw == 0:
-            return 0
-        if _is_plan_column_confirmed_complete(budget, plan_year, fiscal_year, role):
-            return 0
-        return raw
-    return _node_result_held_back_count(doc, index, node_id)
-
-
-def _column_kind_matches_role(column_kind: str | None, role: str) -> bool:
-    if column_kind == "result":
-        return role == "actual"
-    if column_kind == "plan":
-        return role in ("previous_plan", "plan", "planning", "updated_plan")
-    if column_kind == "commitment":
-        return role == "commitment"
-    return False
-
-
-def _correction_touches_column(corr: Mapping[str, Any], fiscal_year: int, role: str) -> bool:
-    if corr.get("kind") == "refile":
-        return True
-    return corr.get("fiscal_year") == fiscal_year and _column_kind_matches_role(
-        corr.get("column_kind"), role
+    hb = node_held_back_tables(
+        doc,
+        None if index is None else index.graph,
+        node_id,
+        budget=budget,
+        plan_year=plan_year,
+        fiscal_year=fiscal_year,
+        role=role,
+        units_by_slug=None if index is None else index.units_by_slug,
     )
-
-
-def _correction_affects_total(corr: Mapping[str, Any], total: str) -> bool:
-    if corr.get("statement") != "result":
-        return False
-    if corr.get("kind") == "refile" or corr.get("row") is None:
-        return True
-    block = corr.get("block")
-    if block == "ordinary_income":
-        return total in ("income", "result")
-    if block == "ordinary_expenses":
-        return total in ("expenses", "result")
-    return total == "result"
-
-
-def _is_overall_budget_correction(corr: Mapping[str, Any]) -> bool:
-    unit = corr.get("unit")
-    return isinstance(unit, Mapping) and unit.get("is_whole_budget") is True
-
-
-def _feeds_ancestor_sum(index: _LensIndex, unit_node: Mapping[str, Any]) -> bool:
-    if index.lens == "department":
-        return not _has_children(index, str(unit_node["id"]))
-    return True
+    return int(hb["result_count"])
 
 
 def _doc_corrections(doc: Mapping[str, Any] | None) -> list[dict[str, Any]]:
@@ -493,86 +333,16 @@ def _node_result_corrections(
     role: str,
     total: str | None = None,
 ) -> list[dict[str, Any]]:
-    matching = [
-        c
-        for c in _doc_corrections(doc)
-        if c.get("statement") == "result"
-        and not is_unused_row_correction(c)
-        and _correction_touches_column(c, fiscal_year, role)
-        and (total is None or _correction_affects_total(c, total))
-    ]
-    if not matching:
-        return []
-    if index is None:
-        if node_id != "root":
-            return []
-        # Refiles move a table between two units under root and cancel out in the whole budget.
-        return [c for c in matching if c.get("kind") != "refile"]
-    cur = index.by_id.get(node_id)
-    if cur is not None and cur.get("kind") == "unit":
-        out_unit: list[dict[str, Any]] = []
-        for c in matching:
-            to_slug = str((c.get("unit") or {}).get("slug") or "")
-            if (index.unit_node_by_slug.get(to_slug) or {}).get("id") == node_id:
-                out_unit.append(c)
-                continue
-            if c.get("kind") == "refile":
-                units_meta = {
-                    slug: un["unit"]
-                    for slug, un in index.unit_node_by_slug.items()
-                    if isinstance(un.get("unit"), Mapping)
-                }
-                from_slug = resolve_refile_from_slug(c, units_meta)
-                if (
-                    from_slug
-                    and (index.unit_node_by_slug.get(from_slug) or {}).get("id") == node_id
-                ):
-                    out_unit.append(c)
-        return out_unit
-    out: list[dict[str, Any]] = []
-    units_meta = {
-        slug: un["unit"]
-        for slug, un in index.unit_node_by_slug.items()
-        if isinstance(un.get("unit"), Mapping)
-    }
-    for c in matching:
-        if c.get("kind") == "refile":
-            if refile_cancels_in_node_tree(
-                c,
-                by_id=index.by_id,
-                unit_node_by_slug=index.unit_node_by_slug,
-                node_id=node_id,
-            ):
-                continue
-            to_slug = str((c.get("unit") or {}).get("slug") or "")
-            from_slug = resolve_refile_from_slug(c, units_meta)
-            matched_ref = False
-            for ref_slug in (to_slug, from_slug):
-                if not ref_slug:
-                    continue
-                ref_node = index.unit_node_by_slug.get(ref_slug)
-                if ref_node is None or not _feeds_ancestor_sum(index, ref_node):
-                    continue
-                if node_id == "root" or any(
-                    str(a["id"]) == node_id for a in _get_trail(index, str(ref_node["id"]))
-                ):
-                    matched_ref = True
-                    break
-            if matched_ref:
-                out.append(c)
-            continue
-        if node_id == "root" and _is_overall_budget_correction(c):
-            out.append(c)
-            continue
-        slug = str((c.get("unit") or {}).get("slug") or "")
-        unit_node = index.unit_node_by_slug.get(slug)
-        if unit_node is None or not _feeds_ancestor_sum(index, unit_node):
-            continue
-        if node_id == "root" or any(
-            str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))
-        ):
-            out.append(c)
-    return out
+    direct, desc, _ = scope_node_result_corrections(
+        _doc_corrections(doc),
+        None if index is None else index.graph,
+        node_id,
+        fiscal_year=fiscal_year,
+        role=role,
+        total=total,
+        include_moved_away_refile_on_unit=True,
+    )
+    return [*direct, *desc]
 
 
 def _accounts_result_corrections(
@@ -584,8 +354,8 @@ def _accounts_result_corrections(
         if c.get("statement") == "result"
         and not is_unused_row_correction(c)
         and c.get("kind") != "refile"
-        and _correction_touches_column(c, fiscal_year, "actual")
-        and (total is None or _correction_affects_total(c, total))
+        and correction_touches_column(c, fiscal_year, "actual")
+        and (total is None or correction_affects_total(c, total))
     ]
 
 
@@ -598,65 +368,17 @@ def _descendant_corrected_unit_slugs(
 ) -> list[str]:
     if index is None:
         return []
-    cur = index.by_id.get(node_id)
-    if cur is None or cur.get("kind") == "unit":
-        return []
-    matching = [
-        c
-        for c in _doc_corrections(doc)
-        if c.get("statement") == "result"
-        and not is_unused_row_correction(c)
-        and _correction_touches_column(c, fiscal_year, role)
-    ]
-    units_meta = {
-        slug: un["unit"]
-        for slug, un in index.unit_node_by_slug.items()
-        if isinstance(un.get("unit"), Mapping)
-    }
-    seen: set[str] = set()
-    slugs: list[str] = []
-    for c in matching:
-        if c.get("kind") == "refile":
-            if refile_cancels_in_node_tree(
-                c,
-                by_id=index.by_id,
-                unit_node_by_slug=index.unit_node_by_slug,
-                node_id=node_id,
-            ):
-                continue
-            to_slug = str((c.get("unit") or {}).get("slug") or "")
-            from_slug = resolve_refile_from_slug(c, units_meta)
-            for ref_slug in (to_slug, from_slug):
-                if not ref_slug:
-                    continue
-                unit_node = index.unit_node_by_slug.get(ref_slug)
-                if (
-                    unit_node is None
-                    or str(unit_node["id"]) == node_id
-                    or str(unit_node["id"]) in seen
-                ):
-                    continue
-                if node_id == "root" or any(
-                    str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))
-                ):
-                    seen.add(str(unit_node["id"]))
-                    slugs.append(ref_slug)
-            continue
-        slug = str((c.get("unit") or {}).get("slug") or "")
-        unit_node = index.unit_node_by_slug.get(slug)
-        if (
-            unit_node is None
-            or str(unit_node["id"]) == node_id
-            or str(unit_node["id"]) in seen
-            or not _feeds_ancestor_sum(index, unit_node)
-        ):
-            continue
-        if node_id == "root" or any(
-            str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))
-        ):
-            seen.add(str(unit_node["id"]))
-            slugs.append(slug)
+    _, _, slugs = scope_node_result_corrections(
+        _doc_corrections(doc),
+        index.graph,
+        node_id,
+        fiscal_year=fiscal_year,
+        role=role,
+    )
     return slugs
+
+
+_correction_affects_total = correction_affects_total
 
 
 def _find_plan_basis_column(
@@ -2336,6 +2058,7 @@ def build_comparisons_answer_from_loaders(
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
     stored_checks: Mapping[tuple[int, str], ResultCheckRow] | None = None,
     require_stored_checks: bool = False,
+    units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build ``YearComparisons`` payload for ``GET /v1/budget/{ars}/comparisons/{fiscal_year}``."""
     fy_entry = next(
@@ -2354,12 +2077,24 @@ def build_comparisons_answer_from_loaders(
     task_indexes = {
         py: idx
         for py, tree in task_trees_by_plan_year.items()
-        if (idx := _index_lens_tree(tree)) is not None
+        if (
+            idx := _index_lens_tree(
+                tree,
+                units_by_slug=None if units_by_plan_year is None else units_by_plan_year.get(py),
+            )
+        )
+        is not None
     }
     dept_indexes = {
         py: idx
         for py, tree in dept_trees_by_plan_year.items()
-        if (idx := _index_lens_tree(tree)) is not None
+        if (
+            idx := _index_lens_tree(
+                tree,
+                units_by_slug=None if units_by_plan_year is None else units_by_plan_year.get(py),
+            )
+        )
+        is not None
     }
 
     checks_map = stored_checks or {}
@@ -2978,12 +2713,19 @@ def build_series_answer_from_loaders(
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
     refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
+    units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build ``SeriesList`` payload for ``GET /v1/budget/{ars}/series``."""
     task_indexes = {
         py: idx
         for py, tree in task_trees_by_plan_year.items()
-        if (idx := _index_lens_tree(tree)) is not None
+        if (
+            idx := _index_lens_tree(
+                tree,
+                units_by_slug=None if units_by_plan_year is None else units_by_plan_year.get(py),
+            )
+        )
+        is not None
     }
     plan_years_desc = sorted(
         {int(p["plan_year"]) for p in (budget.get("plans") or ())}, reverse=True
@@ -3537,8 +3279,8 @@ def build_series_answer_from_loaders(
                             "fiscal_year": fy_year,
                             "amount_eur": int(fig["expenses"]),
                             "figure_kind": figure_kind_for_column("budget_plan", b_role),
-                            "held_back": _node_result_held_back_count(
-                                b_doc, task_indexes.get(b_py), pid
+                            "held_back": _node_column_result_held_back_count(
+                                b_doc, task_indexes.get(b_py), pid, budget, b_py, fy_year, b_role
                             )
                             > 0,
                         }
@@ -3554,8 +3296,8 @@ def build_series_answer_from_loaders(
                             "fiscal_year": fy_year,
                             "amount_eur": int(fig["expenses"]),
                             "figure_kind": figure_kind_for_column("budget_plan", p_role),
-                            "held_back": _node_result_held_back_count(
-                                p_doc, task_indexes.get(p_py), pid
+                            "held_back": _node_column_result_held_back_count(
+                                p_doc, task_indexes.get(p_py), pid, budget, p_py, fy_year, p_role
                             )
                             > 0,
                         }
@@ -3877,6 +3619,13 @@ def compute_result_checks(
     return tuple(rows)
 
 
+def _units_by_plan_year(data: PublishedRelease) -> dict[int, dict[str, Any]]:
+    by_py: dict[int, dict[str, Any]] = {}
+    for u in data.units:
+        by_py.setdefault(int(u.plan_year), {})[u.slug] = u
+    return by_py
+
+
 def build_series_answer(
     data: PublishedRelease,
     ars: str,
@@ -3909,6 +3658,7 @@ def build_series_answer(
         task_trees_by_plan_year=ctx.task_trees,
         accounts_docs_by_year=ctx.accounts_docs_by_year,
         refile_source_slugs=refile_source_slugs,
+        units_by_plan_year=_units_by_plan_year(data),
     )
 
 
@@ -3944,6 +3694,7 @@ def build_comparisons_answer(
         accounts_docs_by_year=ctx.accounts_docs_by_year,
         stored_checks=stored,
         require_stored_checks=require_stored_checks and use_stored_checks,
+        units_by_plan_year=_units_by_plan_year(data),
     )
 
 

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from haushalt.answers import PublishedRelease, get_plan
+from haushalt.caveats import compute_caveat_checks
 from haushalt.freeze import (
     ContractValidationError,
     build_frozen_answers,
@@ -609,6 +610,7 @@ def test_freeze_validates_document_corrections_for_amend_and_refile(
         *sample_release.documents[1:],
     )
     with_corrs = replace(sample_release, documents=docs)
+    with_corrs = replace(with_corrs, caveat_checks=compute_caveat_checks(with_corrs))
 
     out_dir = tmp_path / "api"
     freeze_release(with_corrs, out_dir, spec_path=haushalt_openapi_spec)
@@ -758,6 +760,7 @@ def test_freeze_carries_optional_note_en_on_corrections_and_held_back_tables(
         *sample_release.documents[1:],
     )
     with_en = replace(sample_release, documents=docs)
+    with_en = replace(with_en, caveat_checks=compute_caveat_checks(with_en))
 
     out_dir = tmp_path / "api"
     freeze_release(with_en, out_dir, spec_path=haushalt_openapi_spec)

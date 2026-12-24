@@ -718,12 +718,29 @@ def test_plan_2022_over_root_has_no_correction_changing_total(
         corrections=(*refiles, *sb3_amends),
     )
     units = (
-        UnitRow(2022, "sachbereich-1", "Sachbereich", "1", None, "Zentrale Verwaltung", None),
+        UnitRow(2022, "gesamthaushalt", "Gesamthaushalt", "0", None, "Gesamthaushalt", None),
+        UnitRow(
+            2022,
+            "sachbereich-1",
+            "Sachbereich",
+            "1",
+            None,
+            "Zentrale Verwaltung",
+            "gesamthaushalt",
+        ),
         UnitRow(2022, "pb-11101", "Produktbudget", "11101", "1.1.1", "Steuerung", "sachbereich-1"),
         UnitRow(
             2022, "pb-12201", "Produktbudget", "12201", "1.2.2", "Ordnungsamt", "sachbereich-1"
         ),
-        UnitRow(2022, "sachbereich-3", "Sachbereich", "3", None, "Bauen und Umwelt", None),
+        UnitRow(
+            2022,
+            "sachbereich-3",
+            "Sachbereich",
+            "3",
+            None,
+            "Bauen und Umwelt",
+            "gesamthaushalt",
+        ),
         UnitRow(
             2022,
             "pb-53701",
@@ -747,7 +764,15 @@ def test_plan_2022_over_root_has_no_correction_changing_total(
         ),
     )
     amounts = tuple(
-        _partial_result_rows(
+        _overall_result_rows(
+            plan_year=2022,
+            sha=sha_2022,
+            cols=cols,
+            income=1_000_000,
+            expenses=2_500_000,
+            page=10,
+        )
+        + _partial_result_rows(
             plan_year=2022,
             unit_slug="pb-11101",
             sha=sha_2022,

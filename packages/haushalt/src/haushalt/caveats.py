@@ -137,7 +137,8 @@ def is_unused_row_correction(corr: Mapping[str, Any]) -> bool:
     return False
 
 
-def _column_kind_matches_role(column_kind: str | None, role: str) -> bool:
+def column_kind_matches_role(column_kind: str | None, role: str) -> bool:
+    """Return True when a correction's ``column_kind`` matches a budget column ``role``."""
     if column_kind == "result":
         return role == "actual"
     if column_kind == "plan":
@@ -147,14 +148,35 @@ def _column_kind_matches_role(column_kind: str | None, role: str) -> bool:
     return False
 
 
-def _correction_touches_column(corr: Mapping[str, Any], fiscal_year: int | None, role: str) -> bool:
+_column_kind_matches_role = column_kind_matches_role
+
+
+def correction_touches_column(corr: Mapping[str, Any], fiscal_year: int | None, role: str) -> bool:
+    """Return True when a correction applies to ``(fiscal_year, role)``."""
     if corr.get("kind") == "refile":
         return True
     if role == "commitment":
         return corr.get("column_kind") == "commitment"
-    return corr.get("fiscal_year") == fiscal_year and _column_kind_matches_role(
+    return corr.get("fiscal_year") == fiscal_year and column_kind_matches_role(
         corr.get("column_kind"), role
     )
+
+
+_correction_touches_column = correction_touches_column
+
+
+def correction_affects_total(corr: Mapping[str, Any], total: str) -> bool:
+    """Return True when a result-statement correction can affect ``income``, ``expenses``, or ``result``."""
+    if corr.get("statement") != "result":
+        return False
+    if corr.get("kind") == "refile" or corr.get("row") is None:
+        return True
+    block = corr.get("block")
+    if block == "ordinary_income":
+        return total in ("income", "result")
+    if block == "ordinary_expenses":
+        return total in ("expenses", "result")
+    return total == "result"
 
 
 def _summary_row_to_measure(
@@ -331,36 +353,138 @@ def _node_is_descendant_of(graph: _LensGraph, node_id: str, ancestor_id: str) ->
     return False
 
 
-def refile_cancels_in_node(
-    corr: Mapping[str, Any],
+build_lens_graph = _build_lens_graph
+
+
+def scope_node_result_corrections(
+    corrs: Sequence[Mapping[str, Any]],
     graph: _LensGraph | None,
     node_id: str,
-    units_meta: Mapping[str, Mapping[str, Any]],
-) -> bool:
-    """Return True when a ``refile`` moves a table between two units both strictly inside ``node_id``."""
-    if corr.get("kind") != "refile" or graph is None:
-        return False
+    *,
+    fiscal_year: int | None,
+    role: str,
+    units_meta: Mapping[str, Mapping[str, Any]] | None = None,
+    refile_from_by_pos: Mapping[int, str | None] | None = None,
+    total: str | None = None,
+    include_moved_away_refile_on_unit: bool = False,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Single source of truth for scoping result corrections to a lens node and column.
+
+    Returns ``(direct_corrections, descendant_corrections, descendant_unit_slugs)``.
+    """
+    if role == "commitment" or fiscal_year is None:
+        return [], [], []
+
+    resolved_units: Mapping[str, Mapping[str, Any]]
+    if units_meta is not None:
+        resolved_units = units_meta
+    elif graph is not None:
+        resolved_units = {
+            slug: un["unit"]
+            for slug, un in graph.unit_node_by_slug.items()
+            if isinstance(un.get("unit"), Mapping)
+        }
+    else:
+        resolved_units = {}
+
+    def _from_slug(idx: int, c: Mapping[str, Any]) -> str | None:
+        if refile_from_by_pos is not None and idx in refile_from_by_pos:
+            return refile_from_by_pos[idx]
+        return resolve_refile_from_slug(c, resolved_units)
+
+    matching: list[tuple[int, dict[str, Any]]] = [
+        (idx, dict(c))
+        for idx, c in enumerate(corrs)
+        if c.get("statement") == "result"
+        and not is_unused_row_correction(c)
+        and correction_touches_column(c, fiscal_year, role)
+        and (total is None or correction_affects_total(c, total))
+    ]
+    if not matching:
+        return [], [], []
+
+    if graph is None:
+        if node_id != "root":
+            return [], [], []
+        return [c for _, c in matching if c.get("kind") != "refile"], [], []
+
     node = graph.by_id.get(node_id)
     if node is None:
-        return False
-    to_slug = str((corr.get("unit") or {}).get("slug") or "")
-    from_slug = resolve_refile_from_slug(corr, units_meta)
-    if not to_slug or not from_slug or to_slug == from_slug:
-        return False
-    to_node = graph.unit_node_by_slug.get(to_slug)
-    from_node = graph.unit_node_by_slug.get(from_slug)
-    if to_node is None or from_node is None:
-        return False
-    if str(to_node["id"]) == node_id or str(from_node["id"]) == node_id:
-        return False
-    leaves = graph.contributing_leaves.get(node_id, frozenset())
-    if to_slug in leaves and from_slug in leaves:
-        return True
-    if node_id == "root":
-        return True
-    return _node_is_descendant_of(graph, str(to_node["id"]), node_id) and _node_is_descendant_of(
-        graph, str(from_node["id"]), node_id
+        return [], [], []
+
+    n_kind = str(node["kind"])
+    u_obj = node.get("unit")
+    u_slug = str(u_obj["slug"]) if isinstance(u_obj, Mapping) and u_obj.get("slug") else None
+    is_root = node_id == "root"
+    has_children = bool(graph.children_by_parent.get(node_id))
+    contributing = (
+        frozenset({u_slug})
+        if n_kind == "unit" and u_slug is not None and not has_children
+        else graph.contributing_leaves.get(node_id, frozenset())
     )
+
+    direct_corrs: list[dict[str, Any]] = []
+    if n_kind == "unit" and u_slug is not None:
+        for idx, c in matching:
+            to_slug = str((c.get("unit") or {}).get("slug") or "")
+            if to_slug == u_slug or (
+                include_moved_away_refile_on_unit
+                and c.get("kind") == "refile"
+                and _from_slug(idx, c) == u_slug
+            ):
+                direct_corrs.append(c)
+    elif is_root:
+        direct_corrs = [
+            c for _, c in matching if (c.get("unit") or {}).get("is_whole_budget") is True
+        ]
+
+    if n_kind == "unit" and not has_children:
+        return direct_corrs, [], []
+
+    desc_corrs: list[dict[str, Any]] = []
+    desc_slugs: list[str] = []
+    seen_ds: set[str] = set()
+    for idx, c in matching:
+        c_unit = c.get("unit") or {}
+        if c_unit.get("is_whole_budget") is True:
+            continue
+        c_slug = str(c_unit.get("slug") or "")
+        if u_slug is not None and c_slug == u_slug:
+            continue
+        if c.get("kind") == "refile":
+            if refile_cancels_in_node_tree(
+                c,
+                by_id=graph.by_id,
+                unit_node_by_slug=graph.unit_node_by_slug,
+                node_id=node_id,
+            ):
+                continue
+            from_slug = _from_slug(idx, c)
+            matched_slugs: list[str] = []
+            for ref_slug in (c_slug, from_slug):
+                if not ref_slug or ref_slug == u_slug:
+                    continue
+                ref_node = graph.unit_node_by_slug.get(ref_slug)
+                if ref_node is not None and _node_is_descendant_of(
+                    graph, str(ref_node["id"]), node_id
+                ):
+                    matched_slugs.append(ref_slug)
+            if not matched_slugs:
+                continue
+            desc_corrs.append(c)
+            for ms in matched_slugs:
+                if ms not in seen_ds:
+                    seen_ds.add(ms)
+                    desc_slugs.append(ms)
+            continue
+        if c_slug not in contributing:
+            continue
+        desc_corrs.append(c)
+        if c_slug not in seen_ds:
+            seen_ds.add(c_slug)
+            desc_slugs.append(c_slug)
+
+    return direct_corrs, desc_corrs, desc_slugs
 
 
 def refile_cancels_in_node_tree(
@@ -574,14 +698,19 @@ def _extract_unit_shown_figures(
     dict[tuple[int | None, str], dict[str, int | None]],
     bool,
     set[str],
+    set[tuple[tuple[int | None, str], str]],
+    set[tuple[tuple[int | None, str], str]],
 ]:
     """Extract per-column shown result and financial summary measures for one unit.
 
-    Returns ``(result_by_col, financial_by_col, is_extended_partial_result, existing_statements)``.
+    Returns ``(result_by_col, financial_by_col, is_extended_partial_result,
+    existing_statements, explicit_fin_measures, supplement_replaced_measures)``.
     """
     res_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
     fin_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
     existing_statements: set[str] = set()
+    explicit_fin_measures: set[tuple[tuple[int | None, str], str]] = set()
+    supp_replaced_measures: set[tuple[tuple[int | None, str], str]] = set()
     is_extended_partial = False
 
     if isinstance(node, Mapping):
@@ -596,6 +725,13 @@ def _extract_unit_shown_figures(
                 m: (None if fig.get(m) is None else int(fig[m])) for m in RESULT_MEASURES
             }
             existing_statements.add("result")
+            rep = fig.get("replaced")
+            if isinstance(rep, Mapping):
+                for m in RESULT_MEASURES:
+                    cur_v = res_by_col[key][m]
+                    orig_v = None if rep.get(m) is None else int(rep[m])
+                    if orig_v != cur_v:
+                        supp_replaced_measures.add((key, m))
         for fin in node.get("financial") or ():
             if not isinstance(fin, Mapping):
                 continue
@@ -607,6 +743,13 @@ def _extract_unit_shown_figures(
                 m: (None if fin.get(m) is None else int(fin[m])) for m in FINANCIAL_MEASURES
             }
             existing_statements.add("financial")
+            rep = fin.get("replaced")
+            if isinstance(rep, Mapping):
+                for m in FINANCIAL_MEASURES:
+                    cur_v = fin_by_col[key][m]
+                    orig_v = None if rep.get(m) is None else int(rep[m])
+                    if orig_v != cur_v:
+                        supp_replaced_measures.add((key, m))
 
     if isinstance(unit_detail, Mapping):
         unit_obj = unit_detail.get("unit") or {}
@@ -663,11 +806,31 @@ def _extract_unit_shown_figures(
                     if m_name is None:
                         continue
                     amts = ln.get("amounts") or ()
-                    if col_idx < len(amts) and amts[col_idx] is not None:
-                        vals[m_name] = int(amts[col_idx])
+                    val_int = (
+                        int(amts[col_idx])
+                        if col_idx < len(amts) and amts[col_idx] is not None
+                        else None
+                    )
+                    if val_int is not None:
+                        vals[m_name] = val_int
+                        if stmt == "financial":
+                            explicit_fin_measures.add((key, m_name))
+                    rep_list = ln.get("replaced") or ()
+                    rep = rep_list[col_idx] if col_idx < len(rep_list) else None
+                    if isinstance(rep, Mapping):
+                        orig_v = None if rep.get("amount_eur") is None else int(rep["amount_eur"])
+                        if orig_v != val_int:
+                            supp_replaced_measures.add((key, m_name))
                 target_map[key] = vals
 
-    return res_by_col, fin_by_col, is_extended_partial, existing_statements
+    return (
+        res_by_col,
+        fin_by_col,
+        is_extended_partial,
+        existing_statements,
+        explicit_fin_measures,
+        supp_replaced_measures,
+    )
 
 
 def _held_back_summary_for_doc(doc: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -709,9 +872,15 @@ def _roles_match_basis(a: str, b: str) -> bool:
     return a == b
 
 
-def _is_plan_column_confirmed_complete(
+def whole_result_held_back_count(doc: Mapping[str, Any] | None) -> int:
+    """Return the count of held-back result tables on ``doc`` (falling back to ``held_back``)."""
+    return _held_back_summary_for_doc(doc)["result_count"]
+
+
+def is_plan_column_confirmed_complete(
     budget: Mapping[str, Any], plan_year: int, fiscal_year: int, role: str
 ) -> bool:
+    """Return True when ``plan_year``'s root totals for ``(fiscal_year, role)`` are confirmed complete."""
     plans = [p for p in (budget.get("plans") or ()) if isinstance(p, Mapping)]
     plan = next((p for p in plans if int(p["plan_year"]) == plan_year), None)
     if plan is None:
@@ -762,7 +931,93 @@ def _is_plan_column_confirmed_complete(
     return False
 
 
-def _node_held_back_tables(
+_is_plan_column_confirmed_complete = is_plan_column_confirmed_complete
+
+
+def _held_back_unit_belongs_under_node(
+    slug: str,
+    graph: _LensGraph,
+    node_id: str,
+    *,
+    unit_details_by_slug: Mapping[str, Mapping[str, Any] | None] | None = None,
+    units_by_slug: Mapping[str, Any] | None = None,
+) -> bool:
+    """Return True when held-back unit ``slug`` sits under ``node_id`` in ``graph``.
+
+    Handles both units present in ``graph.unit_node_by_slug`` and withheld-only units
+    omitted from the lens tree because they carry no released figures (Review 1 M3).
+    """
+    unit_node = graph.unit_node_by_slug.get(slug)
+    if unit_node is not None:
+        return _node_is_descendant_of(graph, str(unit_node["id"]), node_id)
+
+    u_detail = unit_details_by_slug.get(slug) if unit_details_by_slug else None
+    u_meta = units_by_slug.get(slug) if units_by_slug else None
+
+    if graph.lens == "department":
+        if isinstance(u_detail, Mapping):
+            trails = u_detail.get("trails")
+            dept_trail = trails.get("department") if isinstance(trails, Mapping) else None
+            if isinstance(dept_trail, Sequence):
+                return any(
+                    isinstance(step, Mapping) and str(step.get("id")) == node_id
+                    for step in dept_trail
+                )
+        if units_by_slug and u_meta is not None:
+            cur: str | None = slug
+            seen: set[str] = set()
+            while cur is not None and cur not in seen:
+                if cur == node_id:
+                    return True
+                seen.add(cur)
+                obj = units_by_slug.get(cur)
+                if obj is None:
+                    break
+                cur = (
+                    obj.get("parent_slug")
+                    if isinstance(obj, Mapping)
+                    else getattr(obj, "parent_slug", None)
+                )
+        return False
+
+    # Task lens: match withheld-only units against area/group framework code prefixes (or unassigned).
+    u_code: str | None = None
+    has_children = False
+    if isinstance(u_detail, Mapping):
+        u_obj = u_detail.get("unit")
+        if isinstance(u_obj, Mapping) and u_obj.get("code"):
+            u_code = str(u_obj["code"])
+        has_children = bool(u_detail.get("children"))
+    elif u_meta is not None:
+        raw_code = (
+            u_meta.get("code") if isinstance(u_meta, Mapping) else getattr(u_meta, "code", None)
+        )
+        if raw_code:
+            u_code = str(raw_code)
+        if units_by_slug:
+            has_children = any(
+                (
+                    v.get("parent_slug")
+                    if isinstance(v, Mapping)
+                    else getattr(v, "parent_slug", None)
+                )
+                == slug
+                for v in units_by_slug.values()
+            )
+
+    target = graph.by_id.get(node_id)
+    if target is None:
+        return False
+    t_kind = str(target.get("kind") or "")
+    t_code = target.get("code")
+    if t_kind in ("area", "group") and t_code and u_code:
+        tc = str(t_code).strip().rstrip(".")
+        uc = u_code.strip().rstrip(".")
+        return uc == tc or uc.startswith(f"{tc}.")
+    return node_id == "unassigned" and not u_code and not has_children
+
+
+def node_held_back_tables(
     doc: Mapping[str, Any] | None,
     graph: _LensGraph | None,
     node_id: str,
@@ -771,38 +1026,66 @@ def _node_held_back_tables(
     plan_year: int,
     fiscal_year: int,
     role: str,
+    unit_details_by_slug: Mapping[str, Mapping[str, Any] | None] | None = None,
+    units_by_slug: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """Single source of truth for withheld tables affecting ``node_id`` in ``(fiscal_year, role)``."""
     hb = _held_back_summary_for_doc(doc)
     all_res = [t for t in hb["tables"] if t.get("statement") == "result"]
     all_fin = [t for t in hb["tables"] if t.get("statement") == "financial"]
     if node_id == "root":
-        confirmed = bool(all_res) and _is_plan_column_confirmed_complete(
+        has_res_hb = hb["result_count"] > 0
+        confirmed = has_res_hb and is_plan_column_confirmed_complete(
             budget, plan_year, fiscal_year, role
         )
         return {
+            "result_count": 0 if confirmed else hb["result_count"],
             "result_tables": [] if confirmed else all_res,
             "financial_tables": all_fin,
             "result_confirmed_complete": confirmed,
         }
     if graph is None:
-        return {"result_tables": [], "financial_tables": [], "result_confirmed_complete": False}
-    matched_res: list[dict[str, Any]] = []
-    matched_fin: list[dict[str, Any]] = []
-    for tbl in all_res:
-        slug = str((tbl.get("unit") or {}).get("slug") or "")
-        unit_node = graph.unit_node_by_slug.get(slug)
-        if unit_node is not None and _node_is_descendant_of(graph, str(unit_node["id"]), node_id):
-            matched_res.append(tbl)
-    for tbl in all_fin:
-        slug = str((tbl.get("unit") or {}).get("slug") or "")
-        unit_node = graph.unit_node_by_slug.get(slug)
-        if unit_node is not None and _node_is_descendant_of(graph, str(unit_node["id"]), node_id):
-            matched_fin.append(tbl)
+        return {
+            "result_count": 0,
+            "result_tables": [],
+            "financial_tables": [],
+            "result_confirmed_complete": False,
+        }
+    matched_res = [
+        tbl
+        for tbl in all_res
+        if _held_back_unit_belongs_under_node(
+            str((tbl.get("unit") or {}).get("slug") or ""),
+            graph,
+            node_id,
+            unit_details_by_slug=unit_details_by_slug,
+            units_by_slug=units_by_slug,
+        )
+    ]
+    matched_fin = [
+        tbl
+        for tbl in all_fin
+        if _held_back_unit_belongs_under_node(
+            str((tbl.get("unit") or {}).get("slug") or ""),
+            graph,
+            node_id,
+            unit_details_by_slug=unit_details_by_slug,
+            units_by_slug=units_by_slug,
+        )
+    ]
+    # Legacy fixture fallback when doc has held_back > 0 but omits held_back_tables altogether.
+    legacy_res_count = (
+        hb["result_count"] if not hb["tables"] and hb["result_count"] > 0 else len(matched_res)
+    )
     return {
+        "result_count": legacy_res_count,
         "result_tables": matched_res,
         "financial_tables": matched_fin,
         "result_confirmed_complete": False,
     }
+
+
+_node_held_back_tables = node_held_back_tables
 
 
 def _compute_measure_impact(
@@ -928,14 +1211,56 @@ def _build_plan_caveats(
     unit_fin_shown: dict[str, dict[tuple[int | None, str], dict[str, int | None]]] = {}
     unit_ext_partial: dict[str, bool] = {}
     unit_existing_stmts: dict[str, set[str]] = {}
+    unit_explicit_fin_measures: dict[str, set[tuple[tuple[int | None, str], str]]] = {}
+    unit_supp_replaced: dict[str, set[tuple[tuple[int | None, str], str]]] = {}
     for slug in sorted(loaded_unit_slugs):
-        r_map, f_map, ext_p, stmts = _extract_unit_shown_figures(
+        r_map, f_map, ext_p, stmts, exp_fin, supp_rep = _extract_unit_shown_figures(
             unit_details.get(slug), unit_nodes.get(slug)
         )
         unit_res_shown[slug] = r_map
         unit_fin_shown[slug] = f_map
         unit_ext_partial[slug] = ext_p
         unit_existing_stmts[slug] = stmts
+        unit_explicit_fin_measures[slug] = exp_fin
+        unit_supp_replaced[slug] = supp_rep
+
+    # Track whole-budget measures replaced by a supplementary budget (Review 1 H2).
+    root_supp_replaced: set[tuple[tuple[int | None, str], str]] = set()
+    for tot in plan_payload.get("totals") or ():
+        if not isinstance(tot, Mapping):
+            continue
+        rep = tot.get("replaced")
+        if not isinstance(rep, Mapping):
+            continue
+        col_k = (
+            None if tot.get("fiscal_year") is None else int(tot["fiscal_year"]),
+            str(tot["role"]),
+        )
+        for m in RESULT_MEASURES:
+            cur_v = None if tot.get(m) is None else int(tot[m])
+            orig_v = None if rep.get(m) is None else int(rep[m])
+            if orig_v != cur_v:
+                root_supp_replaced.add((col_k, m))
+    for g in graphs.values():
+        root_node = g.by_id.get("root")
+        if not isinstance(root_node, Mapping):
+            continue
+        for fig_key, m_list in (("figures", RESULT_MEASURES), ("financial", FINANCIAL_MEASURES)):
+            for entry in root_node.get(fig_key) or ():
+                if not isinstance(entry, Mapping):
+                    continue
+                rep = entry.get("replaced")
+                if not isinstance(rep, Mapping):
+                    continue
+                col_k = (
+                    None if entry.get("fiscal_year") is None else int(entry["fiscal_year"]),
+                    str(entry["role"]),
+                )
+                for m in m_list:
+                    cur_v = None if entry.get(m) is None else int(entry[m])
+                    orig_v = None if rep.get(m) is None else int(rep[m])
+                    if orig_v != cur_v:
+                        root_supp_replaced.add((col_k, m))
 
     # Columns of the plan (result columns + any financial-only commitment column).
     plan_columns_raw: list[tuple[int | None, str]] = []
@@ -1026,7 +1351,9 @@ def _build_plan_caveats(
                 is_overall=is_overall,
                 is_extended_partial=unit_ext_partial.get(u_slug, False),
             )
-        elif stmt == "financial":
+        elif stmt == "financial" and row_no == PARTIAL_FINANCIAL_FORM.balance:
+            # Review 1 M1: account-line amends only feed borrowing/repayment when part 1 omits
+            # the explicit financing row (mirroring haushalt.kinds.supplemental_financing_rows).
             measure = _financing_item_measure(item_no)
         else:
             measure = None
@@ -1039,6 +1366,16 @@ def _build_plan_caveats(
         delta = (0 if c_eur is None else int(c_eur)) - (0 if p_eur is None else int(p_eur))
         for col in plan_columns_raw:
             if not _correction_touches_column(c, col[0], col[1]):
+                continue
+            # Review 1 M1: if part 1 prints an explicit financing row for this column, never add item delta.
+            if item_no is not None and (col, measure) in unit_explicit_fin_measures.get(
+                u_slug, set()
+            ):
+                continue
+            # Review 1 H2: if a supplement replaced this figure in force, the base misprint is superseded.
+            if (col, measure) in unit_supp_replaced.get(u_slug, set()):
+                continue
+            if is_overall and (col, measure) in root_supp_replaced:
                 continue
             k = (u_slug, col, measure)
             amend_delta[k] = amend_delta.get(k, 0) + delta
@@ -1068,6 +1405,8 @@ def _build_plan_caveats(
         return unit_fin_shown.get(u_slug, {}).get(col, {}).get(measure)
 
     def _refile_printed_val(to_slug: str, col: tuple[int | None, str], measure: str) -> int | None:
+        if (col, measure) in unit_supp_replaced.get(to_slug, set()):
+            return None
         k = (to_slug, col, measure)
         if amend_exact_count.get(k, 0) == 1:
             return amend_exact_printed[k]
@@ -1267,7 +1606,9 @@ def _build_plan_caveats(
         """Compute C1-compliant impact for the whole budget (``root`` or overall-plan unit node)."""
         stmt = "result" if measure in RESULT_MEASURES else "financial"
 
-        # 1. Own correction on an overall-budget unit (e.g. Gesamtergebnisplan or Gesamtfianzplan row amend).
+        # 1. Own correction on an overall-budget unit (e.g. Gesamtergebnisplan or Gesamtfinanzplan row amend).
+        if (col, measure) in root_supp_replaced:
+            return None, []
         for ov_slug in sorted(overall_slugs):
             k = (ov_slug, col, measure)
             if k not in amend_delta:
@@ -1625,91 +1966,24 @@ def _build_plan_caveats(
                     node_id=nid,
                 )
 
-                # Direct corrections (overall-budget at root; unit's own result corrections on unit node).
-                if is_commitment_col:
-                    direct_corrs: list[dict[str, Any]] = []
-                elif n_kind == "unit" and u_slug is not None:
-                    direct_corrs = [
-                        c
-                        for c in enriched_corrs
-                        if c.get("statement") == "result"
-                        and str((c.get("unit") or {}).get("slug") or "") == u_slug
-                        and _correction_touches_column(c, fy, role)
-                        and not is_unused_row_correction(c)
-                    ]
-                elif is_root:
-                    direct_corrs = [
-                        c
-                        for c in enriched_corrs
-                        if c.get("statement") == "result"
-                        and (c.get("unit") or {}).get("is_whole_budget") is True
-                        and _correction_touches_column(c, fy, role)
-                        and not is_unused_row_correction(c)
-                    ]
-                else:
-                    direct_corrs = []
+                direct_corrs, desc_corrs, desc_slugs = scope_node_result_corrections(
+                    enriched_corrs,
+                    graph,
+                    nid,
+                    fiscal_year=fy,
+                    role=role,
+                    units_meta=units_meta,
+                    refile_from_by_pos=refile_from_by_pos,
+                )
 
-                # Descendant corrections for non-leaf nodes (root, groups, areas, and H1 parent units).
-                if is_commitment_col or (n_kind == "unit" and not has_children):
-                    desc_corrs: list[dict[str, Any]] = []
-                    desc_slugs: list[str] = []
-                else:
-                    desc_corrs = []
-                    desc_slugs = []
-                    seen_ds: set[str] = set()
-                    for idx, c in enumerate(enriched_corrs):
-                        if c.get("statement") != "result" or is_unused_row_correction(c):
-                            continue
-                        if not _correction_touches_column(c, fy, role):
-                            continue
-                        c_unit = c.get("unit") or {}
-                        if c_unit.get("is_whole_budget") is True:
-                            continue
-                        c_slug = str(c_unit.get("slug") or "")
-                        if u_slug is not None and c_slug == u_slug:
-                            continue
-                        if c.get("kind") == "refile":
-                            if refile_cancels_in_node_tree(
-                                c,
-                                by_id=graph.by_id,
-                                unit_node_by_slug=graph.unit_node_by_slug,
-                                node_id=nid,
-                            ):
-                                continue
-                            to_slug = c_slug
-                            from_slug = refile_from_by_pos.get(idx)
-                            matched_slugs: list[str] = []
-                            for ref_slug in (to_slug, from_slug):
-                                if not ref_slug or ref_slug == u_slug:
-                                    continue
-                                ref_node = graph.unit_node_by_slug.get(ref_slug)
-                                if ref_node is not None and _node_is_descendant_of(
-                                    graph, str(ref_node["id"]), nid
-                                ):
-                                    matched_slugs.append(ref_slug)
-                            if not matched_slugs:
-                                continue
-                            desc_corrs.append(c)
-                            for ms in matched_slugs:
-                                if ms not in seen_ds:
-                                    seen_ds.add(ms)
-                                    desc_slugs.append(ms)
-                            continue
-                        if c_slug not in contributing:
-                            continue
-                        desc_corrs.append(c)
-                        if c_slug not in seen_ds:
-                            seen_ds.add(c_slug)
-                            desc_slugs.append(c_slug)
-
-                hb_node = (
+                hb_raw = (
                     {
                         "result_tables": [],
                         "financial_tables": [],
                         "result_confirmed_complete": False,
                     }
                     if is_commitment_col or fy is None
-                    else _node_held_back_tables(
+                    else node_held_back_tables(
                         doc,
                         graph,
                         nid,
@@ -1717,8 +1991,14 @@ def _build_plan_caveats(
                         plan_year=plan_year,
                         fiscal_year=fy,
                         role=role,
+                        unit_details_by_slug=unit_details,
                     )
                 )
+                hb_node = {
+                    "result_tables": hb_raw["result_tables"],
+                    "financial_tables": hb_raw["financial_tables"],
+                    "result_confirmed_complete": hb_raw["result_confirmed_complete"],
+                }
                 if (
                     is_root
                     and fy is not None
@@ -2220,6 +2500,61 @@ def _check_row_to_dict(row: Any) -> dict[str, Any]:
     }
 
 
+def _normalize_check_for_compare(chk: Mapping[str, Any]) -> dict[str, Any]:
+    """Normalize a caveat check dict for equality comparison against stored release rows."""
+    out = dict(chk)
+    out["confirmed_complete_columns"] = sorted(
+        (
+            {"fiscal_year": int(c["fiscal_year"]), "role": str(c["role"])}
+            for c in (chk.get("confirmed_complete_columns") or ())
+        ),
+        key=lambda c: (c["fiscal_year"], c["role"]),
+    )
+    return out
+
+
+def _resolve_stored_check(
+    *,
+    release: Mapping[str, Any],
+    doc_kind: str,
+    plan_year: int,
+    sha: str,
+    computed_chk: dict[str, Any],
+    stored_checks: Mapping[str, Any] | None,
+    require_stored_checks: bool,
+) -> dict[str, Any]:
+    """Verify and return the stored caveat check row, or raise on missing/stale checks (L1)."""
+    from haushalt.answers import ProblemError
+
+    if stored_checks is not None and sha in stored_checks:
+        chk_dict = _check_row_to_dict(stored_checks[sha])
+        if require_stored_checks and _normalize_check_for_compare(
+            chk_dict
+        ) != _normalize_check_for_compare(computed_chk):
+            raise ProblemError(
+                status=500,
+                code="stale_caveat_checks",
+                title="Stale release caveat checks",
+                detail=(
+                    f"Release {release.get('label')!r} stored published.haushalt_caveat_check "
+                    f"row for {doc_kind} {plan_year} ({sha[:12]}) disagrees with the released data. "
+                    f"{CAVEATS_REFREEZE_HINT}"
+                ),
+            )
+        return chk_dict
+    if require_stored_checks:
+        raise ProblemError(
+            status=500,
+            code="missing_caveat_checks",
+            title="Missing release caveat checks",
+            detail=(
+                f"Release {release.get('label')!r} has no published.haushalt_caveat_check "
+                f"row for {doc_kind} {plan_year} ({sha[:12]}). {CAVEATS_REFREEZE_HINT}"
+            ),
+        )
+    return computed_chk
+
+
 def build_caveats_answer_from_loaders(
     *,
     release: Mapping[str, Any],
@@ -2236,8 +2571,6 @@ def build_caveats_answer_from_loaders(
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Assemble ``GET /v1/budget/{ars}/caveats`` from prebuilt answers and loaders."""
-    from haushalt.answers import ProblemError
-
     caveat_plans: list[dict[str, Any]] = []
     caveat_plans_by_year: dict[int, dict[str, Any]] = {}
     caveat_docs: list[dict[str, Any]] = []
@@ -2254,20 +2587,15 @@ def build_caveats_answer_from_loaders(
             load_unit=load_unit,
         )
         sha = c_doc["sha256"]
-        if stored_checks is not None and sha in stored_checks:
-            chk_dict = _check_row_to_dict(stored_checks[sha])
-        elif require_stored_checks:
-            raise ProblemError(
-                status=500,
-                code="missing_caveat_checks",
-                title="Missing release caveat checks",
-                detail=(
-                    f"Release {release.get('label')!r} has no published.haushalt_caveat_check "
-                    f"row for budget_plan {py} ({sha[:12]}). {CAVEATS_REFREEZE_HINT}"
-                ),
-            )
-        else:
-            chk_dict = computed_chk
+        chk_dict = _resolve_stored_check(
+            release=release,
+            doc_kind="budget_plan",
+            plan_year=py,
+            sha=sha,
+            computed_chk=computed_chk,
+            stored_checks=stored_checks,
+            require_stored_checks=require_stored_checks,
+        )
         c_doc["check"] = chk_dict
         caveat_plans.append(c_plan)
         caveat_plans_by_year[py] = c_plan
@@ -2293,20 +2621,15 @@ def build_caveats_answer_from_loaders(
             task_tree=task_trees_by_plan_year.get(best_py) if best_py is not None else None,
         )
         sha = c_doc["sha256"]
-        if stored_checks is not None and sha in stored_checks:
-            chk_dict = _check_row_to_dict(stored_checks[sha])
-        elif require_stored_checks:
-            raise ProblemError(
-                status=500,
-                code="missing_caveat_checks",
-                title="Missing release caveat checks",
-                detail=(
-                    f"Release {release.get('label')!r} has no published.haushalt_caveat_check "
-                    f"row for annual_accounts {fy} ({sha[:12]}). {CAVEATS_REFREEZE_HINT}"
-                ),
-            )
-        else:
-            chk_dict = computed_chk
+        chk_dict = _resolve_stored_check(
+            release=release,
+            doc_kind="annual_accounts",
+            plan_year=fy,
+            sha=sha,
+            computed_chk=computed_chk,
+            stored_checks=stored_checks,
+            require_stored_checks=require_stored_checks,
+        )
         c_doc["check"] = chk_dict
         caveat_accounts.append(c_acc)
         caveat_accounts_by_year[fy] = c_acc
@@ -2345,20 +2668,15 @@ def build_caveats_answer_from_loaders(
             "held_back_financial_count": hb_summary["financial_count"],
             "confirmed_complete_columns": [],
         }
-        if stored_checks is not None and sha in stored_checks:
-            chk_dict = _check_row_to_dict(stored_checks[sha])
-        elif require_stored_checks:
-            raise ProblemError(
-                status=500,
-                code="missing_caveat_checks",
-                title="Missing release caveat checks",
-                detail=(
-                    f"Release {release.get('label')!r} has no published.haushalt_caveat_check "
-                    f"row for {doc_kind} {py} ({sha[:12]}). {CAVEATS_REFREEZE_HINT}"
-                ),
-            )
-        else:
-            chk_dict = computed_chk
+        chk_dict = _resolve_stored_check(
+            release=release,
+            doc_kind=doc_kind,
+            plan_year=py,
+            sha=sha,
+            computed_chk=computed_chk,
+            stored_checks=stored_checks,
+            require_stored_checks=require_stored_checks,
+        )
         c_doc = {
             "sha256": sha,
             "plan_year": py,
