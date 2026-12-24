@@ -570,7 +570,71 @@ codes = ["1.2"]
 			}
 		}
 
-		// 1a. L3: shared year axis on /entwicklung/ stays aligned across all charts at 320 px and 375 px.
+		// 1a. M1 (topic phone tick gap >= 3 px on DE & EN at 320, 375, 415 px) and L1 (closed narrow bar paths).
+		for (const topicRoute of [
+			"/2026/themen/sicherheit/",
+			"/2024/themen/sicherheit/",
+			"/en/2026/topics/sicherheit/",
+			"/en/2024/topics/sicherheit/",
+		]) {
+			for (const width of [320, 375, 415]) {
+				await browser.setViewport(width, 900);
+				await browser.goto(`${srv.origin}${topicRoute}`);
+				const tickAudit = await browser.eval(`(() => {
+					const svgs = [...document.querySelectorAll("figure.years-chart svg")].filter(
+						(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
+					);
+					return svgs.map((svg, idx) => {
+						const sr = svg.getBoundingClientRect();
+						const ticks = [...svg.querySelectorAll(".year-tick")]
+							.filter((el) => getComputedStyle(el).display !== "none")
+							.map((el) => {
+								const r = el.getBoundingClientRect();
+								return { text: el.textContent?.trim() ?? "", l: r.left, r: r.right, top: r.top, bot: r.bottom };
+							})
+							.sort((a, b) => a.l - b.l);
+						const gaps = [];
+						for (let i = 1; i < ticks.length; i += 1) {
+							gaps.push({
+								pair: ticks[i - 1].text + "-" + ticks[i].text,
+								gap: Math.round((ticks[i].l - ticks[i - 1].r) * 10) / 10,
+							});
+						}
+						const clipped = ticks.filter((t) => t.l < sr.left - 1 || t.r > sr.right + 1);
+						return { idx, tickCount: ticks.length, gaps, clipped };
+					});
+				})()`);
+				assert.ok(tickAudit.length >= 1, `${topicRoute} @${width}px: expected visible year chart`);
+				for (const c of tickAudit) {
+					assert.ok(c.tickCount >= 2, `${topicRoute} @${width}px chart#${c.idx}: expected >= 2 year ticks`);
+					assert.deepEqual(c.clipped, [], `${topicRoute} @${width}px chart#${c.idx}: year ticks must stay inside SVG`);
+					const tight = c.gaps.filter((g) => g.gap < 3);
+					assert.deepEqual(
+						tight,
+						[],
+						`${topicRoute} @${width}px chart#${c.idx}: neighbouring .year-tick boxes must keep >= 3 px gap`,
+					);
+				}
+			}
+		}
+
+		// L1: batched narrow bar paths must close every subpath with Z so outlined bars keep their left edge.
+		await browser.setViewport(375, 900);
+		await browser.goto(`${srv.origin}/statistik/`);
+		const unclosedPaths = await browser.eval(`(() => {
+			const bad = [];
+			for (const p of document.querySelectorAll("svg.years-svg-narrow path.year-bar")) {
+				const d = p.getAttribute("d") ?? "";
+				const subpaths = d.split("M").slice(1);
+				if (subpaths.some((sp) => !/[zZ]\\s*$/.test(sp))) {
+					bad.push(d.slice(0, 80));
+				}
+			}
+			return bad;
+		})()`);
+		assert.deepEqual(unclosedPaths, [], "/statistik/: narrow batched bar subpaths must close with Z");
+
+		// 1b. L3: shared year axis on /entwicklung/ stays aligned across all charts at 320 px and 375 px.
 		for (const width of [320, 375]) {
 			await browser.setViewport(width, 900);
 			await browser.goto(`${srv.origin}/entwicklung/`);
