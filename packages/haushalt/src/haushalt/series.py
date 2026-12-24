@@ -50,6 +50,15 @@ __all__ = [
 TREND_PART_SPARKLINE_MAX_YEARS = 10
 _TRACKABLE_KINDS = frozenset({"root", "area", "group"})
 _KIND_SLUG_OTHER_INCOME = "other-income"
+_ACTUAL_ROUNDING_TOLERANCE_EUR = 5
+_FINANCIAL_DIFF_FIELDS: tuple[str, ...] = (
+    "investing_in",
+    "investing_out",
+    "investing",
+    "borrowing",
+    "repayment",
+)
+_RESULT_DIFF_MEASURES: tuple[str, ...] = ("income", "expenses", "result")
 
 _DE_FOLD = str.maketrans(
     {
@@ -583,12 +592,127 @@ def _kind_meta(kind: Mapping[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _find_printed_whole_nodes(dept_index: _LensIndex | None) -> list[Mapping[str, Any]]:
+    """Walk the single-child whole-budget unit chain directly below ``dept_index.root``."""
+    if dept_index is None or dept_index.lens != "department":
+        return []
+    nodes: list[Mapping[str, Any]] = []
+    current = dept_index.root
+    while True:
+        children = dept_index.children_by_parent.get(str(current["id"]), ())
+        if len(children) != 1 or children[0].get("kind") != "unit":
+            break
+        nodes.append(children[0])
+        current = children[0]
+    return nodes
+
+
+def _compute_whole_budget_result_diffs(
+    dept_index: _LensIndex | None,
+    fiscal_year: int,
+    role: str,
+) -> list[dict[str, Any]]:
+    """Compare unit-sum root result totals against printed overall plan totals."""
+    if dept_index is None:
+        return []
+    root_fig = _get_col_figure(dept_index.root.get("figures"), fiscal_year, role)
+    if root_fig is None:
+        return []
+    printed_nodes = _find_printed_whole_nodes(dept_index)
+    if not printed_nodes:
+        return []
+    tolerance = _ACTUAL_ROUNDING_TOLERANCE_EUR if role == "actual" else 0
+    diffs: list[dict[str, Any]] = []
+    for measure in _RESULT_DIFF_MEASURES:
+        units_raw = root_fig.get(measure)
+        if units_raw is None:
+            continue
+        units_val = int(units_raw)
+        for node in printed_nodes:
+            cand_fig = _get_col_figure(node.get("figures"), fiscal_year, role)
+            cand_raw = cand_fig.get(measure) if cand_fig is not None else None
+            if cand_raw is None:
+                continue
+            cand_val = int(cand_raw)
+            delta = abs(cand_val - units_val)
+            if delta > tolerance:
+                diffs.append(
+                    {
+                        "measure": measure,
+                        "units_eur": units_val,
+                        "printed_eur": cand_val,
+                        "diff_eur": delta,
+                    }
+                )
+                break
+    return diffs
+
+
+def _compute_whole_budget_financial_diffs(
+    dept_index: _LensIndex | None,
+    fiscal_year: int,
+    role: str,
+) -> list[dict[str, Any]]:
+    """Compare unit-sum root financial figures against printed overall financial plan."""
+    if dept_index is None:
+        return []
+    root_fin = _get_col_financial(dept_index.root.get("financial"), fiscal_year, role)
+    overall_fins = [
+        fin
+        for node in _find_printed_whole_nodes(dept_index)
+        if (fin := _get_col_financial(node.get("financial"), fiscal_year, role)) is not None
+    ]
+    if not overall_fins:
+        return []
+    tolerance = _ACTUAL_ROUNDING_TOLERANCE_EUR if role == "actual" else 0
+    diffs: list[dict[str, Any]] = []
+    for overall_fin in overall_fins:
+        candidate_diffs: list[dict[str, Any]] = []
+        for field_name in _FINANCIAL_DIFF_FIELDS:
+            printed_raw = overall_fin.get(field_name)
+            if printed_raw is None:
+                continue
+            printed_val = int(printed_raw)
+            units_raw = root_fin.get(field_name) if root_fin is not None else None
+            if units_raw is None:
+                if printed_val != 0:
+                    candidate_diffs.append(
+                        {
+                            "field": field_name,
+                            "units_eur": None,
+                            "printed_eur": printed_val,
+                            "diff_eur": abs(printed_val),
+                        }
+                    )
+                continue
+            units_val = int(units_raw)
+            delta = abs(printed_val - units_val)
+            if delta > tolerance:
+                candidate_diffs.append(
+                    {
+                        "field": field_name,
+                        "units_eur": units_val,
+                        "printed_eur": printed_val,
+                        "diff_eur": delta,
+                    }
+                )
+        if candidate_diffs:
+            diffs = candidate_diffs
+            break
+    # Drop the derived investing balance when an investing inflow/outflow diff already explains it.
+    has_investing_flow_diff = any(d["field"] in ("investing_in", "investing_out") for d in diffs)
+    if has_investing_flow_diff:
+        diffs = [d for d in diffs if d["field"] != "investing"]
+    return diffs
+
+
 def _evaluate_plan_flow(
     index: _LensIndex | None,
     *,
     fiscal_year: int,
     source_plan_year: int,
     role: str,
+    held_back_count: int = 0,
 ) -> dict[str, Any]:
     """Extract and strictly reconcile a plan's money flow to the euro."""
 
@@ -604,6 +728,7 @@ def _evaluate_plan_flow(
             "source_kind": "plan",
             "source_plan_year": source_plan_year,
             "column_role": role,
+            "held_back_count": held_back_count,
             "available": False,
             "check": {
                 "status": status,
@@ -759,6 +884,7 @@ def _evaluate_plan_flow(
         "source_kind": "plan",
         "source_plan_year": source_plan_year,
         "column_role": role,
+        "held_back_count": held_back_count,
         "available": True,
         "check": {
             "status": "ok",
@@ -813,6 +939,7 @@ def _evaluate_accounts_flow(
             "source_kind": "accounts",
             "source_plan_year": fiscal_year,
             "column_role": "actual",
+            "held_back_count": 0,
             "available": False,
             "check": {
                 "status": status,
@@ -998,6 +1125,7 @@ def _evaluate_accounts_flow(
         "source_kind": "accounts",
         "source_plan_year": fiscal_year,
         "column_role": "actual",
+        "held_back_count": 0,
         "available": True,
         "check": {
             "status": "ok",
@@ -1065,6 +1193,22 @@ def _apply_stored_flow_check(
     return out
 
 
+def _plan_flow_held_back_count(
+    budget: Mapping[str, Any] | None,
+    plans_by_year: Mapping[int, Mapping[str, Any]] | None,
+    plan_year: int,
+    fiscal_year: int,
+    role: str,
+) -> int:
+    if budget is None or plans_by_year is None:
+        return 0
+    plan = plans_by_year.get(plan_year)
+    doc = plan.get("document") if isinstance(plan, Mapping) else None
+    return _node_column_result_held_back_count(
+        doc, None, "root", budget, plan_year, fiscal_year, role
+    )
+
+
 def build_flow_answer_from_loaders(
     *,
     release: Mapping[str, Any],
@@ -1073,6 +1217,8 @@ def build_flow_answer_from_loaders(
     fy_entry: Mapping[str, Any],
     accounts_payload: Mapping[str, Any] | None,
     load_task_lens: Callable[[int], Mapping[str, Any] | None],
+    budget: Mapping[str, Any] | None = None,
+    plans_by_year: Mapping[int, Mapping[str, Any]] | None = None,
     stored_checks: Mapping[tuple[int, str], FlowCheckRow] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -1093,6 +1239,9 @@ def build_flow_answer_from_loaders(
             fiscal_year=fiscal_year,
             source_plan_year=best_py,
             role=best_role,
+            held_back_count=_plan_flow_held_back_count(
+                budget, plans_by_year, best_py, fiscal_year, best_role
+            ),
         )
     default_view = _apply_stored_flow_check(
         default_view,
@@ -1113,6 +1262,9 @@ def build_flow_answer_from_loaders(
             fiscal_year=fiscal_year,
             source_plan_year=p_py,
             role=p_role,
+            held_back_count=_plan_flow_held_back_count(
+                budget, plans_by_year, p_py, fiscal_year, p_role
+            ),
         )
         planned_view = _apply_stored_flow_check(
             planned_view,
@@ -1204,6 +1356,7 @@ def _evaluate_investments_view(
     view: str,
     fiscal_year: int,
     load_task_lens: Callable[[int], Mapping[str, Any] | None],
+    load_dept_lens: Callable[[int], Mapping[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     src = fy_entry["planned"] if view == "planned" else fy_entry["best"]
     src_py = int(src["plan_year"])
@@ -1213,6 +1366,13 @@ def _evaluate_investments_view(
 
     figures, source_kind, is_actual = _resolve_root_financial(
         fy_entry, view, root_node, fiscal_year, src_role
+    )
+    whole_budget_financial_diffs = (
+        _compute_whole_budget_financial_diffs(
+            _index_lens_tree(load_dept_lens(src_py)), fiscal_year, src_role
+        )
+        if source_kind == "plan" and load_dept_lens is not None
+        else []
     )
     root_total: int | None = (
         int(figures["investing_out"])
@@ -1259,6 +1419,7 @@ def _evaluate_investments_view(
                 "gap_eur": None,
                 "unit_count": 0,
             },
+            "whole_budget_financial_diffs": whole_budget_financial_diffs,
         }
 
     raw_units: list[dict[str, Any]] = []
@@ -1377,6 +1538,7 @@ def _evaluate_investments_view(
             "gap_eur": gap_eur,
             "unit_count": unit_count,
         },
+        "whole_budget_financial_diffs": whole_budget_financial_diffs,
     }
 
 
@@ -1408,6 +1570,7 @@ def _apply_stored_investment_check(
         "gap_eur": stored.gap_eur,
         "unit_count": stored.unit_count,
     }
+    out["whole_budget_financial_diffs"] = [dict(d) for d in stored.whole_budget_diffs]
     return out
 
 
@@ -1418,6 +1581,7 @@ def build_investments_answer_from_loaders(
     fiscal_year: int,
     fy_entry: Mapping[str, Any],
     load_task_lens: Callable[[int], Mapping[str, Any] | None],
+    load_dept_lens: Callable[[int], Mapping[str, Any] | None] | None = None,
     stored_checks: Mapping[tuple[int, str], InvestmentCheckRow] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -1426,7 +1590,11 @@ def build_investments_answer_from_loaders(
     rel_label = str(release.get("label") or "")
 
     default_view = _evaluate_investments_view(
-        fy_entry, view="default", fiscal_year=fiscal_year, load_task_lens=load_task_lens
+        fy_entry,
+        view="default",
+        fiscal_year=fiscal_year,
+        load_task_lens=load_task_lens,
+        load_dept_lens=load_dept_lens,
     )
     default_view = _apply_stored_investment_check(
         default_view,
@@ -1440,7 +1608,11 @@ def build_investments_answer_from_loaders(
     planned_view: dict[str, Any] | None = None
     if _has_distinct_investments_plan(fy_entry):
         planned_view = _evaluate_investments_view(
-            fy_entry, view="planned", fiscal_year=fiscal_year, load_task_lens=load_task_lens
+            fy_entry,
+            view="planned",
+            fiscal_year=fiscal_year,
+            load_task_lens=load_task_lens,
+            load_dept_lens=load_dept_lens,
         )
         planned_view = _apply_stored_investment_check(
             planned_view,
@@ -1848,6 +2020,28 @@ def _build_comparison_view(
                 accounts_docs_by_year=accounts_docs_by_year,
                 current_expenses=cur_exp,
             )
+            acc_doc = accounts_docs_by_year.get(fiscal_year) if has_accounts else None
+            cur_plan_all_corr = _node_result_corrections(
+                page_doc, page_index, nid, fiscal_year, src_role
+            )
+            cur_plan_desc_slugs = _descendant_corrected_unit_slugs(
+                page_doc, page_index, nid, fiscal_year, src_role
+            )
+            cur_acc_all_corr = (
+                (
+                    _accounts_result_corrections(acc_doc, fiscal_year)
+                    if is_root
+                    else _node_result_corrections(acc_doc, page_index, nid, fiscal_year, "actual")
+                )
+                if acc_doc is not None
+                else []
+            )
+            cur_acc_desc_slugs = (
+                _descendant_corrected_unit_slugs(acc_doc, page_index, nid, fiscal_year, "actual")
+                if acc_doc is not None
+                else []
+            )
+            active_all_corr = cur_acc_all_corr if use_acc_hero else cur_plan_all_corr
             nodes_out.append(
                 {
                     "id": nid,
@@ -1858,12 +2052,28 @@ def _build_comparison_view(
                     "current_corrected_count": len(cur_corr),
                     "current_corrected_doc_sha256": cur_corr_sha,
                     "current_corrections": cur_corr,
+                    "current_plan_all_result_corrections": cur_plan_all_corr,
+                    "current_plan_descendant_corrected_unit_slugs": cur_plan_desc_slugs,
+                    "current_accounts_all_result_corrections": cur_acc_all_corr,
+                    "current_accounts_descendant_corrected_unit_slugs": cur_acc_desc_slugs,
+                    "current_income_corrected": any(
+                        _correction_affects_total(c, "income") for c in active_all_corr
+                    ),
+                    "current_expenses_corrected": any(
+                        _correction_affects_total(c, "expenses") for c in active_all_corr
+                    ),
+                    "current_result_corrected": any(
+                        _correction_affects_total(c, "result") for c in active_all_corr
+                    ),
                     "same_year_other_basis": same_year_other,
                     "prev_year": prev_match,
                 }
             )
         lenses_out[lens_name] = {"nodes": nodes_out}
 
+    whole_budget_result_diffs = _compute_whole_budget_result_diffs(
+        dept_indexes.get(src_py), fiscal_year, src_role
+    )
     return {
         "source_plan_year": src_py,
         "column_role": src_role,
@@ -1871,6 +2081,7 @@ def _build_comparison_view(
         "show_other_basis_col": show_other_basis_col,
         "prev_header_basis": prev_header_basis,
         "has_comparison_target_in_release": has_target_in_release,
+        "whole_budget_result_diffs": whole_budget_result_diffs,
         "lenses": lenses_out,
     }
 
@@ -3131,7 +3342,7 @@ def compute_flow_checks(
     from haushalt.answers import FlowCheckRow, _area_dict, _release_dict
 
     ars = data.release.ars
-    budget, _, task_trees, _, accounts_by_year, _ = _load_release_context(
+    budget, plans_by_year, task_trees, _, accounts_by_year, _ = _load_release_context(
         data, ars, product_areas=product_areas
     )
     rel = _release_dict(data.release)
@@ -3147,6 +3358,8 @@ def compute_flow_checks(
             fy_entry=fy,
             accounts_payload=accounts_by_year.get(fy_year),
             load_task_lens=task_trees.get,
+            budget=budget,
+            plans_by_year=plans_by_year,
             stored_checks={},
             require_stored_checks=False,
         )
@@ -3186,7 +3399,9 @@ def compute_investment_checks(
     from haushalt.answers import InvestmentCheckRow, _area_dict, _release_dict
 
     ars = data.release.ars
-    budget, _, task_trees, _, _, _ = _load_release_context(data, ars, product_areas=product_areas)
+    budget, _, task_trees, dept_trees, _, _ = _load_release_context(
+        data, ars, product_areas=product_areas, include_department=True
+    )
     rel = _release_dict(data.release)
     area = _area_dict(data.release)
     rows: list[InvestmentCheckRow] = []
@@ -3199,6 +3414,7 @@ def compute_investment_checks(
             fiscal_year=fy_year,
             fy_entry=fy,
             load_task_lens=task_trees.get,
+            load_dept_lens=dept_trees.get,
             stored_checks={},
             require_stored_checks=False,
         )
@@ -3222,6 +3438,9 @@ def compute_investment_checks(
                     undistributed_eur=chk["undistributed_eur"],
                     gap_eur=chk["gap_eur"],
                     unit_count=int(chk["unit_count"]),
+                    whole_budget_diffs=tuple(
+                        dict(d) for d in v.get("whole_budget_financial_diffs") or ()
+                    ),
                 )
             )
     return tuple(rows)
@@ -3286,7 +3505,7 @@ def build_flow_answer(
     """Build ``MoneyFlow`` payload from ``PublishedRelease``."""
     from haushalt.answers import _area_dict, _release_dict
 
-    budget, _, task_trees, _, accounts_by_year, _ = _load_release_context(
+    budget, plans_by_year, task_trees, _, accounts_by_year, _ = _load_release_context(
         data, ars, product_areas=product_areas
     )
     fy_entry = next(
@@ -3313,6 +3532,8 @@ def build_flow_answer(
         fy_entry=fy_entry,
         accounts_payload=accounts_by_year.get(fiscal_year),
         load_task_lens=task_trees.get,
+        budget=budget,
+        plans_by_year=plans_by_year,
         stored_checks=stored,
         require_stored_checks=require_stored_checks and use_stored_checks,
     )
@@ -3330,7 +3551,9 @@ def build_investments_answer(
     """Build ``Investments`` payload from ``PublishedRelease``."""
     from haushalt.answers import _area_dict, _release_dict
 
-    budget, _, task_trees, _, _, _ = _load_release_context(data, ars, product_areas=product_areas)
+    budget, _, task_trees, dept_trees, _, _ = _load_release_context(
+        data, ars, product_areas=product_areas, include_department=True
+    )
     fy_entry = next(
         (y for y in _navigable_years(budget) if int(y["fiscal_year"]) == fiscal_year), None
     )
@@ -3354,6 +3577,7 @@ def build_investments_answer(
         fiscal_year=fiscal_year,
         fy_entry=fy_entry,
         load_task_lens=task_trees.get,
+        load_dept_lens=dept_trees.get,
         stored_checks=stored,
         require_stored_checks=require_stored_checks and use_stored_checks,
     )

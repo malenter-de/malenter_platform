@@ -393,6 +393,8 @@ def enrich_api_dir(
                 fy_entry=fy_entry,
                 accounts_payload=acc_by_year.get(fy),
                 load_task_lens=_load_task_lens,
+                budget=budget,
+                plans_by_year=plans_by_year,
                 stored_checks={},
                 require_stored_checks=False,
             )
@@ -406,6 +408,7 @@ def enrich_api_dir(
                 fiscal_year=fy,
                 fy_entry=fy_entry,
                 load_task_lens=_load_task_lens,
+                load_dept_lens=dept_trees.get,
                 stored_checks={},
                 require_stored_checks=False,
             )

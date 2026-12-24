@@ -13,6 +13,7 @@
 		"source_kind": "accounts",
 		"source_plan_year": 2025,
 		"column_role": "actual",
+		"held_back_count": 0,
 		"available": true,
 		"check": {
 			"status": "ok",
@@ -169,6 +170,7 @@
 		"source_kind": "plan",
 		"source_plan_year": 2025,
 		"column_role": "plan",
+		"held_back_count": 1,
 		"available": true,
 		"check": {
 			"status": "ok",

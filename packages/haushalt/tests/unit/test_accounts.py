@@ -707,6 +707,7 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                         c.undistributed_eur,
                         c.gap_eur,
                         c.unit_count,
+                        list(c.whole_budget_diffs),
                     )
                     for c in combined.investment_checks
                 ]

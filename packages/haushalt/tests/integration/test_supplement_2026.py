@@ -573,6 +573,12 @@ class _InMemoryReleaseDB:
                 undistributed_eur=None if r[11] is None else int(r[11]),
                 gap_eur=None if r[12] is None else int(r[12]),
                 unit_count=int(r[13]),
+                whole_budget_diffs=tuple(
+                    dict(d)
+                    for d in (json.loads(r[14]) if isinstance(r[14], str) else (r[14] or ()))
+                )
+                if len(r) > 14
+                else (),
             )
             for r in self.published_investment_checks
         )

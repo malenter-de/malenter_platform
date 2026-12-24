@@ -145,6 +145,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         unit_count integer NOT NULL CONSTRAINT ck_pub_inv_check_unit_count CHECK (
             unit_count >= 0
         ),
+        whole_budget_diffs jsonb NOT NULL DEFAULT '[]'::jsonb,
         PRIMARY KEY (release_id, ars, fiscal_year, view_basis)
     )
     """,
@@ -210,6 +211,10 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     (
         "COMMENT ON COLUMN published.haushalt_investment_check.unit_count IS "
         "'Number of positive leaf units contributing to `units_sum_eur` (excluding any undistributed residual).'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_investment_check.whole_budget_diffs IS "
+        "'JSON array of printed-overall vs unit-sum financial figure differences (for example loans printed only in the overall plan) exceeding rounding tolerance.'"
     ),
     "RESET ROLE",
 )

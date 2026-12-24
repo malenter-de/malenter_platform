@@ -3519,9 +3519,9 @@ def _insert_investment_checks(
         INSERT INTO published.haushalt_investment_check (
             release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
             column_role, is_accounts_fallback, status, units_sum_eur, root_total_eur,
-            undistributed_eur, gap_eur, unit_count
+            undistributed_eur, gap_eur, unit_count, whole_budget_diffs
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
         """,
         [
             (
@@ -3539,6 +3539,7 @@ def _insert_investment_checks(
                 c.undistributed_eur,
                 c.gap_eur,
                 c.unit_count,
+                json.dumps(list(c.whole_budget_diffs), ensure_ascii=False),
             )
             for c in checks
         ],

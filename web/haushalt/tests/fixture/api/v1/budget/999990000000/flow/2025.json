@@ -13,6 +13,7 @@
 		"source_kind": "plan",
 		"source_plan_year": 2025,
 		"column_role": "plan",
+		"held_back_count": 0,
 		"available": false,
 		"check": {
 			"status": "no_kinds",

@@ -376,6 +376,7 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
                 c.undistributed_eur,
                 c.gap_eur,
                 c.unit_count,
+                list(c.whole_budget_diffs),
             )
             for c in sample_release.investment_checks
         ],

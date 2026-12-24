@@ -723,6 +723,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                     c.undistributed_eur,
                     c.gap_eur,
                     c.unit_count,
+                    list(c.whole_budget_diffs),
                 )
                 for c in sample_release.investment_checks
             ],

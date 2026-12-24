@@ -50,6 +50,9 @@ accounts_docs = {int(k): v for k, v in (inp.get("accounts_docs") or {}).items()}
 def load_task(py):
     return task_trees.get(int(py))
 
+def load_dept(py):
+    return dept_trees.get(int(py))
+
 if op == "series":
     budget = inp["budget"]
     ans = build_series_answer_from_loaders(
@@ -80,6 +83,8 @@ elif op == "flow":
         fy_entry=inp["fy_entry"],
         accounts_payload=inp.get("accounts_payload"),
         load_task_lens=load_task,
+        budget=inp.get("budget"),
+        plans_by_year=plans_by_year or None,
         stored_checks={},
         require_stored_checks=False,
     )
@@ -90,6 +95,7 @@ elif op == "investments":
         fiscal_year=int(inp["fiscal_year"]),
         fy_entry=inp["fy_entry"],
         load_task_lens=load_task,
+        load_dept_lens=load_dept if dept_trees else None,
         stored_checks={},
         require_stored_checks=False,
     )
@@ -217,6 +223,8 @@ export function buildSyntheticFlow({
 	area = DEFAULT_AREA,
 	accountsPayload = null,
 	taskTreesByPlanYear = null,
+	budget = null,
+	plansByYear = null,
 }) {
 	return runPython({
 		op: "flow",
@@ -226,6 +234,8 @@ export function buildSyntheticFlow({
 		fy_entry: fyEntry,
 		accounts_payload: accountsPayload,
 		task_trees: normalizeTreeMap(taskTreesByPlanYear),
+		budget,
+		plans_by_year: plansByYear ? toObj(plansByYear) : null,
 	});
 }
 
@@ -236,6 +246,7 @@ export function buildSyntheticInvestments({
 	release = DEFAULT_RELEASE,
 	area = DEFAULT_AREA,
 	taskTreesByPlanYear = null,
+	deptTreesByPlanYear = null,
 }) {
 	return runPython({
 		op: "investments",
@@ -244,5 +255,6 @@ export function buildSyntheticInvestments({
 		fiscal_year: fiscalYear,
 		fy_entry: fyEntry,
 		task_trees: normalizeTreeMap(taskTreesByPlanYear),
+		dept_trees: normalizeTreeMap(deptTreesByPlanYear),
 	});
 }

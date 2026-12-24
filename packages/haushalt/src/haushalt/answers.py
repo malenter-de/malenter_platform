@@ -11,6 +11,7 @@ matching the OpenAPI contract.
 
 from __future__ import annotations
 
+import json
 import logging
 import tomllib
 import weakref
@@ -386,6 +387,7 @@ class InvestmentCheckRow:
     undistributed_eur: int | None
     gap_eur: int | None
     unit_count: int
+    whole_budget_diffs: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1135,31 +1137,39 @@ def _load_release_scoped(
                 """
                 SELECT ars, fiscal_year, view_basis, source_kind, source_plan_year,
                        column_role, is_accounts_fallback, status, units_sum_eur,
-                       root_total_eur, undistributed_eur, gap_eur, unit_count
+                       root_total_eur, undistributed_eur, gap_eur, unit_count,
+                       whole_budget_diffs
                 FROM published.haushalt_investment_check
                 WHERE release_id = %s
                 ORDER BY fiscal_year ASC, view_basis ASC
                 """,
                 (release_obj.release_id,),
             ).fetchall()
-            investment_checks = tuple(
-                InvestmentCheckRow(
-                    ars=str(r[0]).strip(),
-                    fiscal_year=int(r[1]),
-                    view_basis=str(r[2]),
-                    source_kind=str(r[3]),
-                    source_plan_year=None if r[4] is None else int(r[4]),
-                    column_role=None if r[5] is None else str(r[5]),
-                    is_accounts_fallback=bool(r[6]),
-                    status=str(r[7]),
-                    units_sum_eur=None if r[8] is None else int(r[8]),
-                    root_total_eur=None if r[9] is None else int(r[9]),
-                    undistributed_eur=None if r[10] is None else int(r[10]),
-                    gap_eur=None if r[11] is None else int(r[11]),
-                    unit_count=int(r[12]),
+            parsed_inv: list[InvestmentCheckRow] = []
+            for r in inv_rows:
+                raw_diffs = r[13] if len(r) > 13 and r[13] is not None else ()
+                if isinstance(raw_diffs, str):
+                    raw_diffs = json.loads(raw_diffs)
+                parsed_diffs = tuple(dict(d) for d in raw_diffs)
+                parsed_inv.append(
+                    InvestmentCheckRow(
+                        ars=str(r[0]).strip(),
+                        fiscal_year=int(r[1]),
+                        view_basis=str(r[2]),
+                        source_kind=str(r[3]),
+                        source_plan_year=None if r[4] is None else int(r[4]),
+                        column_role=None if r[5] is None else str(r[5]),
+                        is_accounts_fallback=bool(r[6]),
+                        status=str(r[7]),
+                        units_sum_eur=None if r[8] is None else int(r[8]),
+                        root_total_eur=None if r[9] is None else int(r[9]),
+                        undistributed_eur=None if r[10] is None else int(r[10]),
+                        gap_eur=None if r[11] is None else int(r[11]),
+                        unit_count=int(r[12]),
+                        whole_budget_diffs=parsed_diffs,
+                    )
                 )
-                for r in inv_rows
-            )
+            investment_checks = tuple(parsed_inv)
 
         topics: tuple[PublishedTopicRow, ...] = ()
         question_slots: tuple[PublishedQuestionSlotRow, ...] = ()

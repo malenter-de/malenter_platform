@@ -203,22 +203,27 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   `getComparisons`, `getFlow`, `getInvestments`):**
   during `haushalt release`, the euro reconciliation check of the whole-budget
   money flow and the sum check of investment units against the whole-budget
-  root are computed and persisted in `published.haushalt_flow_check` and
-  `published.haushalt_investment_check` (migration `0021`). In `api/`,
-  `getSeries` (`/v1/budget/{ars}/series.json`) delivers the multi-year series
-  for every trackable task-lens node (`root`, `area`, `group`) with gaps,
-  breaks, newest-year status, child part sparklines, multi-year investments,
-  and explicit unit links; `getComparisons`
-  (`/v1/budget/{ars}/comparisons/{fiscal_year}.json`) delivers same-year
-  other-basis and previous-year comparisons for every node and lens; `getFlow`
+  root — together with any printed-overall vs unit-sum financial differences
+  (`whole_budget_diffs`) — are computed and persisted in
+  `published.haushalt_flow_check` and `published.haushalt_investment_check`
+  (migration `0021`). In `api/`, `getSeries` (`/v1/budget/{ars}/series.json`)
+  delivers the multi-year series for every trackable task-lens node (`root`,
+  `area`, `group`) with gaps, breaks, newest-year status, child part
+  sparklines, multi-year investments, and explicit unit links — individual
+  units are never silently matched across plans by code, key, slug, or name;
+  `getComparisons` (`/v1/budget/{ars}/comparisons/{fiscal_year}.json`) delivers
+  same-year other-basis and previous-year comparisons, scoped held-back counts,
+  scoped result corrections, descendant corrected unit slugs, and
+  printed-overall vs unit-sum result differences (`whole_budget_result_diffs`)
+  for every node and lens; `getFlow`
   (`/v1/budget/{ars}/flow/{fiscal_year}.json`) delivers the whole-budget money
-  flow streams together with the stored `FlowCheck`; and `getInvestments`
-  (`/v1/budget/{ars}/investments/{fiscal_year}.json`) delivers whole-budget
-  financial figures, leaf investment units, and the stored
-  `InvestmentUnitsCheck`. `haushalt.freeze` refuses to freeze a release missing
-  rows in `published.haushalt_flow_check` or
-  `published.haushalt_investment_check`, and the portal refuses to build from a
-  frozen folder missing any of these answers or their check fields.
+  flow streams, effective `held_back_count`, and the stored `FlowCheck`; and
+  `getInvestments` (`/v1/budget/{ars}/investments/{fiscal_year}.json`) delivers
+  whole-budget financial figures, leaf investment units, the stored
+  `InvestmentUnitsCheck`, and `whole_budget_financial_diffs`. `haushalt.freeze`
+  refuses to freeze a release missing rows in `published.haushalt_flow_check`
+  or `published.haushalt_investment_check`, and the portal refuses to build from
+  a frozen folder missing any of these answers or their check fields.
 
 ## Versioning and address stability
 

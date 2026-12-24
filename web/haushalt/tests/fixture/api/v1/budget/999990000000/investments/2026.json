@@ -67,7 +67,8 @@
 			"undistributed_eur": null,
 			"gap_eur": 0,
 			"unit_count": 1
-		}
+		},
+		"whole_budget_financial_diffs": []
 	},
 	"planned": null
 }
