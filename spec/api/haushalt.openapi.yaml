@@ -5739,7 +5739,7 @@ components:
         sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         doc_kind:
           type: string
-          enum: [budget_plan, annual_accounts]
+          enum: [budget_plan, supplementary_budget, annual_accounts]
         plan_year: {type: integer}
         status: {$ref: "#/components/schemas/CaveatCheckStatus"}
         total_corrections_count: {type: integer, minimum: 0}
@@ -5860,7 +5860,7 @@ components:
         plan_year: {type: integer}
         kind:
           type: string
-          enum: [budget_plan, annual_accounts]
+          enum: [budget_plan, supplementary_budget, annual_accounts]
         supplement: {type: [integer, "null"]}
         correction_count: {type: integer, minimum: 0}
         groups:

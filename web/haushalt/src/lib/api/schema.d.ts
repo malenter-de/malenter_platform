@@ -2650,7 +2650,7 @@ export interface components {
 		CaveatCheckSummary: {
 			sha256: string;
 			/** @enum {string} */
-			doc_kind: "budget_plan" | "annual_accounts";
+			doc_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
 			plan_year: number;
 			status: components["schemas"]["CaveatCheckStatus"];
 			total_corrections_count: number;
@@ -2705,7 +2705,7 @@ export interface components {
 			sha256: string;
 			plan_year: number;
 			/** @enum {string} */
-			kind: "budget_plan" | "annual_accounts";
+			kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
 			supplement: number | null;
 			correction_count: number;
 			groups: components["schemas"]["CorrectionGroupSummary"][];

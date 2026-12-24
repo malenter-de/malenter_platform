@@ -18,8 +18,8 @@ columns:
     description: SHA-256 of the released base document (budget plan or annual accounts) checked during release.
   - name: doc_kind
     type: text
-    description: "Document kind checked: `budget_plan` or `annual_accounts`."
-    codes: [budget_plan, annual_accounts]
+    description: "Document kind checked: `budget_plan`, `supplementary_budget`, or `annual_accounts`."
+    codes: [budget_plan, supplementary_budget, annual_accounts]
   - name: plan_year
     type: integer
     description: The plan year (for `budget_plan`) or closing fiscal year (for `annual_accounts`).

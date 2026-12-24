@@ -54,7 +54,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         ars char(12) NOT NULL,
         sha256 char(64) NOT NULL,
         doc_kind text NOT NULL CONSTRAINT ck_pub_caveat_check_doc_kind CHECK (
-            doc_kind IN ('budget_plan', 'annual_accounts')
+            doc_kind IN ('budget_plan', 'supplementary_budget', 'annual_accounts')
         ),
         plan_year integer NOT NULL,
         status text NOT NULL CONSTRAINT ck_pub_caveat_check_status CHECK (
@@ -114,7 +114,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN published.haushalt_caveat_check.doc_kind IS "
-        "'Document kind checked: `budget_plan` or `annual_accounts`.'"
+        "'Document kind checked: `budget_plan`, `supplementary_budget`, or `annual_accounts`.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_caveat_check.plan_year IS "
