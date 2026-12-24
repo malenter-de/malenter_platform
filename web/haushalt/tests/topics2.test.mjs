@@ -2177,3 +2177,106 @@ unit_names = []
 	const csv = decodeURIComponent(de.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
 	assert.ok(csv.includes("-60188"), "CSV must keep exact numeric -60188");
 });
+
+test("hh-arch-topics Req 6: equal-name topic parts in chart keep distinguishing qualifier readable (never both cut to identical prefix)", () => {
+	const topic = parseTopicsToml(`
+[[topics]]
+id = "baden-und-schwimmen"
+name_de = "Baden und Schwimmen"
+name_en = "Swimming and bathing"
+measure = "expenses"
+codes = []
+unit_names = ["Strandbad"]
+`)[0];
+
+	const tree = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 1_000_000, 100_000),
+			},
+			{
+				id: "area-4",
+				parent: "root",
+				kind: "area",
+				label: "Gesundheit und Sport",
+				code: "4",
+				unit: null,
+				figures: makeFigures(2026, "plan", 200_000, 10_000),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Innere Verwaltung",
+				code: "1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 300_000, 0),
+			},
+			{
+				id: "u-op",
+				parent: "area-4",
+				kind: "unit",
+				label: "Strandbad am Dieksee",
+				code: "4.2.4.01",
+				unit: {
+					slug: "produktbudget-440104",
+					level: "Produktbudget",
+					key: "440104",
+					name: "Strandbad am Dieksee",
+					code: "4.2.4.01",
+					is_whole_budget: false,
+				},
+				figures: makeFigures(2026, "plan", 120_000, 10_000),
+			},
+			{
+				id: "u-bldg",
+				parent: "area-1",
+				kind: "unit",
+				label: "Strandbad am Dieksee",
+				code: "1.1.1.04",
+				unit: {
+					slug: "produktbudget-430120",
+					level: "Produktbudget",
+					key: "430120",
+					name: "Strandbad am Dieksee",
+					code: "1.1.1.04",
+					is_whole_budget: false,
+					building_for: "produktbudget-440104",
+				},
+				figures: makeFigures(2026, "plan", 80_000, 0),
+			},
+		],
+	});
+
+	const resolved = resolveTopicParts(topic, tree, { fiscalYear: 2026, role: "plan" });
+	const explorerDe = prepareTopicExplorer(resolved, tree, 2026, "de", false);
+	assert.equal(explorerDe.segments.length, 2);
+	const [s1, s2] = explorerDe.segments;
+	assert.notEqual(
+		s1.shortLabel,
+		s2.shortLabel,
+		`Req 6: two equal-name topic parts must not truncate to the same shortLabel (both "${s1.shortLabel}")`,
+	);
+	assert.ok(
+		explorerDe.segments.some((s) => s.shortLabel.includes("Gebäude")),
+		`Req 6: building part shortLabel must keep "Gebäude" readable (got ${JSON.stringify(explorerDe.segments.map((s) => s.shortLabel))})`,
+	);
+	assert.ok(
+		explorerDe.segments.some((s) => s.shortLabel.includes("Gesundheit")),
+		`Req 6: operating part shortLabel must keep "Gesundheit" readable (got ${JSON.stringify(explorerDe.segments.map((s) => s.shortLabel))})`,
+	);
+
+	const explorerEn = prepareTopicExplorer(resolved, tree, 2026, "en", false);
+	assert.equal(explorerEn.segments.length, 2);
+	assert.notEqual(explorerEn.segments[0].shortLabel, explorerEn.segments[1].shortLabel);
+	assert.ok(explorerEn.segments.some((s) => s.shortLabel.includes("Building")));
+	assert.ok(explorerEn.segments.some((s) => s.shortLabel.includes("Gesundheit")));
+});

@@ -133,3 +133,89 @@ def test_account_the_unit_does_not_print_is_not_added() -> None:
     )
     assert [a["item"] for a in r.accounts] == ["4111000", ""]
     assert r.accounts[1]["amount_eur"] == 514_600
+
+
+def test_overview_of_another_plan_year_without_fallback_is_refused() -> None:
+    """L1: overview from another plan year (earlier or later) with no matching year is refused."""
+    for wrong_py in (2025, 2027):
+        r = _run(
+            1,
+            1_650_000,
+            1_500_000,
+            [("4013000", 1_500_000)],
+            [("4013000", _obs(1_650_000, py=wrong_py))],
+            row_supp=1,
+        )
+        assert r.breakdown_source == "row_fallback"
+        assert r.tax_overview_source is None
+
+
+def test_full_row_sum_outside_rounding_is_refused() -> None:
+    """L1: full-row overview whose sum differs from printed row beyond N * precision is refused."""
+    r = _run(
+        1,
+        3_125_000,
+        3_120_000,
+        [("4012000", 1_470_000), ("4013000", 1_650_000)],
+        [("4012000", _obs(1_470_000)), ("4013000", _obs(1_650_000))],
+        row_supp=1,
+    )
+    assert r.breakdown_source == "row_fallback"
+    assert r.tax_overview_source is None
+
+
+def test_partial_row_requires_non_zero_catch_all_line() -> None:
+    """L1: partial-row acceptance requires an unmapped non-zero catch-all line (account=None)."""
+    # Missing catch-all line completely: refused.
+    r_missing = _run(
+        2,
+        3_573_600,
+        3_573_600,
+        [("4111000", 3_059_000), ("4140000", 514_600)],
+        [("4111000", _obs(3_059_000))],
+        row_supp=1,
+    )
+    assert r_missing.breakdown_source == "row_fallback"
+    assert r_missing.tax_overview_source is None
+
+    # Catch-all line present but 0 EUR: refused.
+    r_zero = _run(
+        2,
+        3_573_600,
+        3_573_600,
+        [("4111000", 3_059_000), ("4140000", 514_600)],
+        [("4111000", _obs(3_059_000)), (None, _obs(0))],
+        row_supp=1,
+    )
+    assert r_zero.breakdown_source == "row_fallback"
+    assert r_zero.tax_overview_source is None
+
+
+def test_partial_row_accounts_above_row_total_is_refused() -> None:
+    """L1: partial-row overview whose matched accounts exceed printed row beyond rounding is refused."""
+    r = _run(
+        2,
+        3_000_000,
+        3_000_000,
+        [("4111000", 2_500_000), ("4140000", 500_000)],
+        [("4111000", _obs(3_005_000)), (None, _obs(744_000))],
+        row_supp=1,
+    )
+    assert r.breakdown_source == "row_fallback"
+    assert r.tax_overview_source is None
+
+
+def test_full_row_known_accounts_includes_zero_amount_cut_accounts() -> None:
+    """L1: accepted overview carries known_accounts (including 0 EUR cuts) so portal needs no copy."""
+    r = _run(
+        1,
+        1_650_000,
+        1_700_000,
+        [("4013000", 1_650_000), ("4034000", 50_000)],
+        [("4013000", _obs(1_650_000)), ("4034000", _obs(0))],
+        row_supp=1,
+    )
+    assert r.breakdown_source == "tax_overview"
+    assert r.tax_overview_source is not None
+    known = {a["item"]: a["amount_eur"] for a in r.tax_overview_source["known_accounts"]}
+    assert known == {"4013000": 1_650_000, "4034000": 0}

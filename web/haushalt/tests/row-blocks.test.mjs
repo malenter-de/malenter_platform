@@ -10,9 +10,10 @@ import { preparePlanKindsModel } from "../src/lib/accounts-kinds.ts";
 import { getAccounts, getLens, getUnit, listDocuments } from "../src/lib/api/index.ts";
 import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
-import { prepareAccountsExplainProps } from "../src/lib/explain-props.ts";
+import { prepareAccountsExplainProps, prepareExplainProps } from "../src/lib/explain-props.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
 import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
+import { prepareUnitKindExplorer } from "../src/lib/view-helpers.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
 import {
 	enrichAccountsPayload,
@@ -647,4 +648,77 @@ test("Review 3 L7: row-meta helper throws on unknown rows and uses partial form 
 		],
 	});
 	assert.equal(detail.tables[0].lines[0].block, "internal");
+});
+
+test("Review income_final L4: unit page picture names a global expense cut instead of leaving it out", () => {
+	// 27-row partial unit: staff 400,000 (sign=-1) minus global expense cut 50,000 (sign=+1) = 350,000 printed expenses.
+	const kinds = [
+		{
+			row: 1,
+			label: "Steuern und ähnliche Abgaben",
+			sign: 1,
+			feeds: 10,
+			...PARTIAL_RESULT_27_META[1],
+			amounts: [500_000],
+		},
+		{
+			row: 11,
+			label: "Personalaufwendungen",
+			sign: -1,
+			feeds: 19,
+			...PARTIAL_RESULT_27_META[11],
+			amounts: [400_000],
+		},
+		{
+			row: 18,
+			label: "Globale Minderaufwendungen",
+			sign: 1,
+			feeds: 19,
+			...PARTIAL_RESULT_27_META[18],
+			amounts: [50_000],
+		},
+	];
+	const unitNode = {
+		id: "unit-27",
+		parent: "root",
+		kind: "unit",
+		label: "Unit 27",
+		code: "1.1.1",
+		unit: {
+			slug: "produktbudget-11100",
+			level: "Produktbudget",
+			key: "11100",
+			name: "Unit 27",
+			code: "1.1.1",
+			is_whole_budget: false,
+		},
+		figures: [{ fiscal_year: 2026, role: "plan", income: 500_000, expenses: 350_000, result: 150_000 }],
+		kinds,
+	};
+	const col = { fiscalYear: 2026, role: "plan" };
+
+	const explorerDe = prepareUnitKindExplorer(unitNode, null, "Unit 27", "de", 2026, "task", col);
+	assert.ok(explorerDe, "unit kind explorer must render");
+	const cutRowDe = explorerDe.rows.find((r) => r.id === "kind-18");
+	assert.ok(cutRowDe, "L4: unit page picture must include a row naming the global expense cut (row 18)");
+	assert.match(cutRowDe.amountExact, /50\.000/, "L4: global expense cut row must show 50.000 €");
+	assert.match(cutRowDe.amountExact, /−|-/, "L4: global expense cut row must show a minus sign");
+	assert.ok(explorerDe.ringNote, "L4: ring note must explain negative/subtracted expense rows");
+	assert.equal(
+		explorerDe.segments.some((s) => s.label === cutRowDe.label),
+		false,
+		"L4: global expense cut must not become a positive spending wedge in the ring",
+	);
+
+	const explorerEn = prepareUnitKindExplorer(unitNode, null, "Unit 27", "en", 2026, "task", col);
+	assert.ok(explorerEn);
+	const cutRowEn = explorerEn.rows.find((r) => r.id === "kind-18");
+	assert.ok(cutRowEn, "L4 (EN): unit page picture must include the global expense cut row");
+	assert.match(cutRowEn.amountExact, /50,000/);
+
+	// Also verify Explain composition props keep the cut signed (not positive).
+	const explainDe = prepareExplainProps(unitNode, null, "de", 2026, "task", "explain-heading", col);
+	const cutExplainDe = explainDe?.composition?.items.find((i) => /Minderaufwendung|Global/i.test(i.everydayName));
+	assert.ok(cutExplainDe, "L4: Explain composition must also name the global expense cut");
+	assert.match(cutExplainDe.amount.exact, /−|-/);
 });

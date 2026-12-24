@@ -1090,6 +1090,73 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "web/haushalt/src/copy/de.ts",
             'export const de = { lenses: { department: { title: "Welcher Sachbereich verantwortet {year} wie viel?" } } };\n',
         ),
+        # Review income_final L2: client-side sum forms and switch case "Kreisumlage" outside income.ts.
+        (
+            "l2_accounts_map_arrow_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (kind: { accounts: { amount_eur: number }[] }) => kind.accounts.map((a) => a.amount_eur).reduce((s, v) => s + v, 0);\n",
+        ),
+        (
+            "l2_accounts_filter_arrow_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (kind: { accounts: { amount_eur: number }[] }) => kind.accounts.filter((a) => a.amount_eur > 0).reduce((s, a) => s + a.amount_eur, 0);\n",
+        ),
+        (
+            "l2_sum_amounts_helper_on_accounts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (kind: { accounts: unknown[] }) => sumAmounts(kind.accounts);\n",
+        ),
+        (
+            "l2_accounts_foreach_accumulate",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (kind: { accounts: { amount_eur: number }[] }) => { let t = 0; kind.accounts.forEach((a) => { t += a.amount_eur; }); return t; };\n",
+        ),
+        (
+            "l2_income_view_kinds_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (incomeView: { kinds: { amount_eur: number }[] }) => incomeView.kinds.reduce((s, k) => s + k.amount_eur, 0);\n",
+        ),
+        (
+            "l2_switch_case_kreisumlage",
+            "web/haushalt/src/lib/x.ts",
+            'export const isLevy = (label: string) => { switch (label) { case "Kreisumlage": return true; default: return false; } };\n',
+        ),
+        # hh-arch-topics: portal must never read topics.toml, resolve/sum topics, or duplicate tax-overview fallback rules.
+        (
+            "topics_read_toml_file",
+            "web/haushalt/src/lib/x.ts",
+            'export const p = path.join(dir, "topics.toml");\n',
+        ),
+        (
+            "topics_parse_toml_symbol",
+            "web/haushalt/src/lib/x.ts",
+            "export const cfg = parseTopicsToml(raw);\n",
+        ),
+        (
+            "topics_env_override",
+            "web/haushalt/src/lib/x.ts",
+            "export const p = process.env.HAUSHALT_TOPICS_FILE;\n",
+        ),
+        (
+            "topics_client_resolver_symbol",
+            "web/haushalt/src/lib/x.ts",
+            "export const r = resolveTopicParts(topic, idx, col);\n",
+        ),
+        (
+            "topics_client_accounts_extractor",
+            "web/haushalt/src/lib/x.ts",
+            "export const r = extractTopicAccountParts({ topic });\n",
+        ),
+        (
+            "topics_client_build_validator",
+            "web/haushalt/src/lib/x.ts",
+            "export const check = () => validateTopicsAgainstTrees(topics, trees);\n",
+        ),
+        (
+            "tax_overview_client_fallback_rules",
+            "web/haushalt/src/lib/x.ts",
+            "export const r = resolveAcceptedTaxOverviewRow(ov, 1, col, details);\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
