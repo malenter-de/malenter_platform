@@ -15,6 +15,7 @@ import {
 	getInvestments,
 	getLens,
 	getSeries,
+	getSupplements,
 	getUnit,
 	listDocuments,
 } from "../src/lib/api/index.ts";
@@ -31,9 +32,9 @@ import {
 	validateFlowPayload,
 	validateInvestmentsPayload,
 	validateSeriesPayload,
+	validateSupplementsPayload,
 	validateTopicsPayload,
 } from "../src/lib/row-blocks.ts";
-import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
 import { prepareUnitKindExplorer } from "../src/lib/view-helpers.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
 import {
@@ -44,6 +45,7 @@ import {
 	enrichUnitDetail,
 	PARTIAL_RESULT_27_META,
 } from "./helpers/row-meta.mjs";
+import { formatSyntheticUnitTableSupplementNotice } from "./helpers/topics.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -286,7 +288,7 @@ test("hh-arch-series: old frozen release missing series, comparisons, flow, or i
 	}
 });
 
-test("Review 1 M3: buildUnitTableSupplementNotice signs balance blocks (result 19 & 26, financial 17) and leaves sums unsigned (result 10 & 18, financial 26 & 34)", () => {
+test("Review 1 M3: formatUnitTableSupplementNotice signs balance blocks (result 19 & 26, financial 17) and leaves sums unsigned (result 10 & 18, financial 26 & 34)", () => {
 	const origSha = "a".repeat(64);
 	const suppSha = "b".repeat(64);
 	const originalDoc = {
@@ -351,7 +353,7 @@ test("Review 1 M3: buildUnitTableSupplementNotice signs balance blocks (result 1
 			makeLine("result", 26, "Jahresergebnis", 480_000, 80_000),
 		],
 	};
-	const resNotice = buildUnitTableSupplementNotice({
+	const resNotice = formatSyntheticUnitTableSupplementNotice({
 		table: resultTable,
 		planYear: 2026,
 		originalDoc,
@@ -382,7 +384,7 @@ test("Review 1 M3: buildUnitTableSupplementNotice signs balance blocks (result 1
 			makeLine("financial", 34, "Summe der investiven Auszahlungen", 165_900, 233_500),
 		],
 	};
-	const finNotice = buildUnitTableSupplementNotice({
+	const finNotice = formatSyntheticUnitTableSupplementNotice({
 		table: financialTable,
 		planYear: 2026,
 		originalDoc,
@@ -1006,7 +1008,7 @@ test("review_series L3: compact-brief tasks table reads getSeries and never pair
 		incomeByYear: new Map(),
 		series: origSeries,
 		planTargetInvestments: inv2026,
-		supplementBundles: [],
+		supplements: null,
 		population: null,
 		financeStats: null,
 		topics: [],
@@ -1101,4 +1103,52 @@ test("review_series L5: portal validators refuse frozen answers missing required
 		() => validateInvestmentsPayload(invNoDiffs, "test investments"),
 		/whole_budget_financial_diffs.*haushalt release.*haushalt freeze/i,
 	);
+});
+
+test("hh-arch-supplements: getSupplements and validateSupplementsPayload refuse missing supplements.json or missing check fields", async () => {
+	process.env.HAUSHALT_API_DIR = fixtureApiRoot;
+	const ars = "999990000000";
+	const supplements = await getSupplements(ars);
+	assert.ok(Array.isArray(supplements.checks) && supplements.checks.length > 0);
+	assert.ok(Array.isArray(supplements.plans) && supplements.plans.length === 1);
+
+	// 1. Missing checks array
+	const noChecks = structuredClone(supplements);
+	delete noChecks.checks;
+	assert.throws(() => validateSupplementsPayload(noChecks, "test supplements"), /haushalt release.*haushalt freeze/i);
+
+	// 2. Invalid check status on plan entry
+	const badCheck = structuredClone(supplements);
+	badCheck.plans[0].check.status = "unknown_status";
+	assert.throws(() => validateSupplementsPayload(badCheck, "test supplements"), /haushalt release.*haushalt freeze/i);
+
+	// 3. Missing supplements.json in a frozen folder aborts getSupplements and Astro build
+	const tmpRoot = await mkdtemp(path.join(pkgRoot, ".tmp-supp-missing-"));
+	const apiDir = path.join(tmpRoot, "api");
+	const outDir = path.join(tmpRoot, "dist");
+	const prevApiDir = process.env.HAUSHALT_API_DIR;
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		await rm(path.join(apiDir, `v1/budget/${ars}/supplements.json`));
+		process.env.HAUSHALT_API_DIR = apiDir;
+		await assert.rejects(() => getSupplements(ars), /haushalt release.*haushalt freeze/i);
+
+		const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
+			cwd: pkgRoot,
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: apiDir,
+				HAUSHALT_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+				BEVOELKERUNG_API_DIR: path.join(pkgRoot, "tests/fixture/population/api"),
+				FINANZSTATISTIK_API_DIR: path.join(pkgRoot, "tests/fixture/finanzstatistik/api"),
+			},
+			encoding: "utf8",
+		});
+		assert.notEqual(res.status, 0, "Astro build must fail when supplements.json is missing");
+		assert.match(res.stderr + res.stdout, /haushalt release.*haushalt freeze/i);
+	} finally {
+		process.env.HAUSHALT_API_DIR = prevApiDir;
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
 });

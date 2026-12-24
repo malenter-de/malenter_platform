@@ -45,6 +45,7 @@ import {
 	getLens,
 	getPopulation,
 	getSeries,
+	getSupplements,
 	getTopics,
 	loadAccountingSwitch,
 	loadAreaEnglishNames,
@@ -88,13 +89,14 @@ import {
 import { computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
-	buildChildrenSupplementNotice,
-	buildMultiYearSupplementNotice,
-	buildResultTotalsSupplementNotice,
+	findNodeSupplementChanges,
+	findSupplementPlan,
+	formatChildrenSupplementNotice,
+	formatMultiYearSupplementEntries,
 	formatOriginalEuro,
 	formatSupplementShortTag,
+	formatTotalsSupplementNotice,
 	getLatestSupplement,
-	type MultiYearSupplementEntry,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -117,15 +119,17 @@ const ts = t.totalsStrip;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, topicsList, seriesPayload, areasEn, accountingSwitch] = await Promise.all([
-	getBudget(selected.area.ars),
-	getPopulation(selected.area.ars, selected.area.name),
-	getFinanceStats(selected.area.ars, selected.area.name),
-	getTopics(selected.area.ars),
-	getSeries(selected.area.ars),
-	loadAreaEnglishNames(selected.area.ars),
-	loadAccountingSwitch(selected.area.ars),
-]);
+const [budget, supplementsPayload, population, financeStats, topicsList, seriesPayload, areasEn, accountingSwitch] =
+	await Promise.all([
+		getBudget(selected.area.ars),
+		getSupplements(selected.area.ars),
+		getPopulation(selected.area.ars, selected.area.name),
+		getFinanceStats(selected.area.ars, selected.area.name),
+		getTopics(selected.area.ars),
+		getSeries(selected.area.ars),
+		loadAreaEnglishNames(selected.area.ars),
+		loadAccountingSwitch(selected.area.ars),
+	]);
 const configuredTopics = topicsList.topics;
 const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
 const financeStatsYears = financeStats
@@ -505,49 +509,27 @@ const featuredTaskLens = await getLens(budget.area.ars, featuredSource.plan_year
 const featuredTaskIndex = indexLensTree(featuredTaskLens);
 const featuredPlanSummary = planSummaryByYear.get(featuredSource.plan_year);
 const featuredDoc = featuredPlanSummary?.document;
-const featuredSupplementNotice =
-	!featuredIsActual && featuredDoc && featuredPlanSummary?.supplements?.length
-		? (buildChildrenSupplementNotice({
-				children: featuredTaskIndex.childrenByParent.get(featuredTaskIndex.root.id) ?? [],
-				col: featuredCol,
-				planYear: featuredSource.plan_year,
-				originalDoc: featuredDoc,
-				supplements: featuredPlanSummary.supplements,
-				locale,
-				index: featuredTaskIndex,
-				measure: "expenses",
-			}) ??
-			buildResultTotalsSupplementNotice({
-				figures: featuredTaskIndex.root.figures.find(
-					(f) => f.fiscal_year === featuredCol.fiscalYear && f.role === featuredCol.role,
-				),
-				planYear: featuredSource.plan_year,
-				originalDoc: featuredDoc,
-				supplements: featuredPlanSummary.supplements,
-				locale,
-			}))
-		: null;
+const featuredSuppPlan = findSupplementPlan(supplementsPayload, featuredSource.plan_year);
+const featuredNodeSupp = findNodeSupplementChanges(featuredSuppPlan, "task", featuredTaskIndex.root.id, featuredCol);
+const featuredSupplementNotice = !featuredIsActual
+	? (formatChildrenSupplementNotice({
+			planSummary: featuredSuppPlan,
+			group: featuredNodeSupp?.children_expenses,
+			locale,
+			index: featuredTaskIndex,
+		}) ??
+		formatTotalsSupplementNotice({
+			planSummary: featuredSuppPlan,
+			group: featuredNodeSupp?.result_totals,
+			locale,
+		}))
+	: null;
 
-const overviewYearsSuppEntries: MultiYearSupplementEntry[] = [];
-for (const fy of budget.years ?? []) {
-	if (hasAccountsResult(fy) || hasPlanActualColumn(fy)) continue;
-	const pSum = planSummaryByYear.get(fy.best.plan_year);
-	const rep = fy.best.totals.replaced;
-	if (!pSum?.supplements?.length || !rep) continue;
-	overviewYearsSuppEntries.push({
-		fiscalYear: fy.fiscal_year,
-		planYear: fy.best.plan_year,
-		originalDoc: pSum.document,
-		supplements: pSum.supplements,
-		supplementNumber: rep.supplement,
-		inForce: fy.best.totals.expenses,
-		original: rep.expenses,
-		derived: rep.derived,
-		supplementPage: rep.supplement_page,
-		originalPage: rep.page,
-	});
-}
-const overviewYearsSupplementNotice = buildMultiYearSupplementNotice(overviewYearsSuppEntries, locale);
+const overviewYearsSupplementNotice = formatMultiYearSupplementEntries(
+	supplementsPayload.overview_years,
+	supplementsPayload,
+	locale,
+);
 const featuredOverallCorrections = featuredDoc ? overallResultCorrectionsForColumn(featuredDoc, featuredCol) : [];
 const featuredOverallNotices =
 	featuredDoc && featuredOverallCorrections.length > 0

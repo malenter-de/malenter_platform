@@ -40,24 +40,20 @@ import {
 	getBudget,
 	getFinanceStats,
 	getInvestments,
-	getLens,
-	getOriginalLens,
-	getOriginalPlan,
-	getPlan,
 	getPopulation,
 	getSeries,
+	getSupplements,
 	getTaxOverview,
 	getTopics,
 	type Income,
 	type IncomeView,
 	type Investments,
-	type LensTree,
 	listDocuments,
 	type Node,
-	type Plan,
 	type Population,
 	resolveMunicipality,
 	type SeriesList,
+	type Supplements,
 	type TaxOverview,
 	type Topic,
 	type WholeBudgetInterestYear,
@@ -90,7 +86,7 @@ import { prepareInvestmentUnits } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
 import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS } from "./row-blocks.ts";
-import { formatSupplementAwareDocLabel, getLatestSupplement, prepareSupplementPageModel } from "./supplements.ts";
+import { formatSupplementAwareDocLabel, formatSupplementPageModel, getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { findTopicYear, isTopicItemsMode, prepareTopicYears, topicDisplayName } from "./topics.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -107,15 +103,6 @@ export const MAX_SUPPLEMENT_CHANGED_UNITS = 10;
 const SENTINEL_YEAR = 9999;
 const SENTINEL_SLUG = "__UNIT_SLUG__";
 
-export interface SupplementBundle {
-	plan: Plan;
-	originalPlan: Plan | null;
-	taskTree: LensTree | null;
-	originalTaskTree: LensTree | null;
-	deptTree: LensTree | null;
-	originalDeptTree: LensTree | null;
-}
-
 export interface CompactBriefInputs {
 	locale: Locale;
 	site: URL | undefined;
@@ -126,7 +113,7 @@ export interface CompactBriefInputs {
 	incomeByYear?: ReadonlyMap<number, Income>;
 	series?: SeriesList | null;
 	planTargetInvestments?: Investments | null;
-	supplementBundles: readonly SupplementBundle[];
+	supplements?: Supplements | null;
 	population: Population | null;
 	financeStats: FinanceStats | null;
 	topics: readonly Topic[];
@@ -1760,9 +1747,9 @@ function renderInvestmentsFiles(ctx: BriefCtx): CompactBriefFile[] {
 function renderSupplementsFile(ctx: BriefCtx): CompactBriefFile {
 	const { locale, cb, dash } = ctx;
 	const lines: string[] = [`## ${cb.sec11Heading}`, ""];
-	const models = ctx.inp.supplementBundles
-		.filter((b) => b.plan.supplements?.length)
-		.map((b) => prepareSupplementPageModel({ ...b, locale }));
+	const models = (ctx.inp.supplements?.plans ?? [])
+		.filter((p) => p.supplements.length > 0)
+		.map((p) => formatSupplementPageModel(p, locale));
 
 	if (!models.length) {
 		lines.push(cb.sec11NoSupplementsNote);
@@ -1943,7 +1930,12 @@ export async function loadAndRenderCompactBriefs(
 	if (cached) return cached;
 
 	const promise = (async () => {
-		const [budget, docList, series] = await Promise.all([getBudget(ars), listDocuments(ars), getSeries(ars)]);
+		const [budget, docList, series, supplements] = await Promise.all([
+			getBudget(ars),
+			listDocuments(ars),
+			getSeries(ars),
+			getSupplements(ars),
+		]);
 		const snapshots = await loadPlanSnapshots(ars, budget);
 		const highlights = selectOverviewHighlights(budget);
 		const planTargetYear = (highlights.newestPlan ?? highlights.featuredYear).fiscal_year;
@@ -1963,22 +1955,6 @@ export async function loadAndRenderCompactBriefs(
 			),
 			getInvestments(ars, planTargetYear),
 		]);
-		const supplementBundles: SupplementBundle[] = [];
-		for (const p of [...budget.plans].filter((x) => x.supplements?.length).sort((a, b) => b.plan_year - a.plan_year)) {
-			const plan = await getPlan(ars, p.plan_year);
-			const [originalPlan, taskTree, originalTaskTree, deptTree, originalDeptTree] = await Promise.all([
-				getOriginalPlan(ars, p.plan_year).catch(() => null),
-				plan.lenses.includes("task") ? getLens(ars, p.plan_year, "task") : Promise.resolve(null),
-				plan.lenses.includes("task")
-					? getOriginalLens(ars, p.plan_year, "task").catch(() => null)
-					: Promise.resolve(null),
-				plan.lenses.includes("department") ? getLens(ars, p.plan_year, "department") : Promise.resolve(null),
-				plan.lenses.includes("department")
-					? getOriginalLens(ars, p.plan_year, "department").catch(() => null)
-					: Promise.resolve(null),
-			]);
-			supplementBundles.push({ plan, originalPlan, taskTree, originalTaskTree, deptTree, originalDeptTree });
-		}
 		return renderCompactBriefs({
 			locale,
 			site,
@@ -1989,7 +1965,7 @@ export async function loadAndRenderCompactBriefs(
 			incomeByYear,
 			series,
 			planTargetInvestments,
-			supplementBundles,
+			supplements,
 			population,
 			financeStats,
 			topics,

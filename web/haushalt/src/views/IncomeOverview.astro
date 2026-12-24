@@ -43,6 +43,7 @@ import {
 	getLens,
 	getPlan,
 	getPopulation,
+	getSupplements,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
@@ -50,7 +51,6 @@ import {
 	canonicalInvestmentsView,
 	canonicalYearView,
 	getColumnFigure,
-	getColumnFigureIndex,
 	indexLensTree,
 	resolveYearContext,
 } from "../lib/budget.ts";
@@ -72,10 +72,12 @@ import {
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
-	buildKindsSupplementNotice,
-	buildResultTotalsSupplementNotice,
 	buildSourceSupplementItems,
+	findNodeSupplementChanges,
+	findSupplementPlan,
+	formatChangeGroupSupplementNotice,
 	formatTopicPartsSupplementNotice,
+	formatTotalsSupplementNotice,
 	getLatestSupplement,
 	type SupplementNoticeData,
 } from "../lib/supplements.ts";
@@ -95,8 +97,9 @@ const inc = t.income;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, income] = await Promise.all([
+const [budget, supplementsPayload, population, financeStats, income] = await Promise.all([
 	getBudget(selected.area.ars),
+	getSupplements(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	getIncome(selected.area.ars, fiscalYear),
@@ -208,27 +211,22 @@ const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale,
 const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
 const heroTermTracker = createSectionTermTracker(locale, `income-hero-${fiscalYear}`);
 const latestIncomeSupp = getLatestSupplement(plan.supplements);
+const incomeSuppPlan = findSupplementPlan(supplementsPayload, sourcePlanYear);
+const incomeRootSupp = findNodeSupplementChanges(incomeSuppPlan, "task", index.root.id, ctx.column);
 const incomeHeroSuppNotice =
-	!useAccountsAtHero && !heroIsActual && plan.supplements?.length
-		? buildResultTotalsSupplementNotice({
-				figures: rootFigures,
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
+	!useAccountsAtHero && !heroIsActual
+		? formatTotalsSupplementNotice({
+				planSummary: incomeSuppPlan,
+				group: incomeRootSupp?.result_totals,
 				locale,
 			})
 		: null;
-const rootColIdx = getColumnFigureIndex(index.root.figures, ctx.column);
 const incomeKindsSuppNotice =
-	!useAccountsAtHero && !heroIsActual && plan.supplements?.length
-		? buildKindsSupplementNotice({
-				kinds: index.root.kinds,
-				colIdx: rootColIdx,
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
+	!useAccountsAtHero && !heroIsActual
+		? formatChangeGroupSupplementNotice({
+				planSummary: incomeSuppPlan,
+				group: incomeRootSupp?.ordinary_income_kinds,
 				locale,
-				blocksFilter: new Set(["ordinary_income"]),
 			})
 		: null;
 const incomeEntrySuppNotice = incomeKindsSuppNotice ?? incomeHeroSuppNotice;

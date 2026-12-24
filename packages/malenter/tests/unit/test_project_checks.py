@@ -749,9 +749,7 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
     stage_names = [name for name, _fn in mod.STAGES]
     assert "Unit Heuristics" in stage_names
     assert "Unit Heuristics" in mod.STAGE_INPUTS
-    assert set(mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS) == {
-        ("web/haushalt/src/views/TrendNode.astro", "series-client-aggregation"),
-    }
+    assert set(mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS) == set()
 
 
 @pytest.mark.parametrize(
@@ -1053,6 +1051,57 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
             "web/haushalt/src/lib/corrections.ts",
             "series-client-logic",
             "export function findPrintedWholeNodes(d: unknown) { return []; }\n",
+        ),
+        # hh-arch-supplements: deleted client-side supplement diffing, precision checks, and original-plan reads.
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function isWithinTaxOverviewPrecision(a: number, b: number, p: number) { return a === b && p > 1; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function indexKnownTaxOverviewAccountsByRow(v: unknown) { return v; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function prepareSupplementPageModel(p: unknown) { return p; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function buildUnitTableSupplementNotice(p: unknown) { return p; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function hasResultSupplementChanges(idx: unknown) { return Boolean(idx); }\n",
+        ),
+        (
+            "web/haushalt/src/views/Supplement.astro",
+            "supplements-client-aggregation",
+            "---\nconst orig = await getOriginalPlan(ars, 2026);\n---\n",
+        ),
+        (
+            "web/haushalt/src/lib/compact-brief.ts",
+            "supplements-client-aggregation",
+            "const tree = await getOriginalLens(ars, 2026, 'task');\n",
+        ),
+        (
+            "web/haushalt/src/views/IncomeKind.astro",
+            "supplements-client-aggregation",
+            "---\nif (Math.abs(inForce - orig) <= taxPrecision) continue;\n---\n",
+        ),
+        (
+            "web/haushalt/src/views/Unit.astro",
+            "supplements-client-aggregation",
+            "---\nconst has = line.replaced?.some((r) => Boolean(r));\n---\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-aggregation",
+            "export function compare(originalPlan: unknown) { return originalPlan; }\n",
         ),
     ],
 )

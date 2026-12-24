@@ -30,17 +30,17 @@ import {
 	getFinanceStats,
 	getPopulation,
 	getSeries,
+	getSupplements,
 	loadAccountingSwitch,
 	loadAreaEnglishNames,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
-import { hasAccountsResult, isAccountsOnlyActual } from "../lib/budget.ts";
 import { findNodeSeries, loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { formatDate } from "../lib/format.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
-import { buildMultiYearSupplementNotice, type MultiYearSupplementEntry } from "../lib/supplements.ts";
+import { formatMultiYearSupplementEntries } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -58,14 +58,16 @@ const cmp = t.compare;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, seriesPayload, population, financeStats, areasEn, accountingSwitch] = await Promise.all([
-	getBudget(selected.area.ars),
-	getSeries(selected.area.ars),
-	getPopulation(selected.area.ars, selected.area.name),
-	getFinanceStats(selected.area.ars, selected.area.name),
-	loadAreaEnglishNames(selected.area.ars),
-	loadAccountingSwitch(selected.area.ars),
-]);
+const [budget, seriesPayload, supplementsPayload, population, financeStats, areasEn, accountingSwitch] =
+	await Promise.all([
+		getBudget(selected.area.ars),
+		getSeries(selected.area.ars),
+		getSupplements(selected.area.ars),
+		getPopulation(selected.area.ars, selected.area.name),
+		getFinanceStats(selected.area.ars, selected.area.name),
+		loadAreaEnglishNames(selected.area.ars),
+		loadAccountingSwitch(selected.area.ars),
+	]);
 const [snapshots, accountsDocsByYear] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
@@ -84,141 +86,17 @@ const financeStatsYears = financeStats
 	: [];
 const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
 const trendInvestments = isRoot ? prepareTrendInvestments(seriesPayload.investments_years, locale) : null;
-const invTrendByYear = new Map(seriesPayload.investments_years.map((entry) => [entry.fiscal_year, entry]));
-
-const trendSuppEntries: MultiYearSupplementEntry[] = [];
-const trendInvSuppEntries: MultiYearSupplementEntry[] = [];
-const seenTrendSuppKeys = new Set<string>();
-for (const fy of budget.years ?? []) {
-	const resultSources = isRoot
-		? [
-				...(!hasAccountsResult(fy) ? [fy.best] : []),
-				...(fy.planned &&
-				(hasAccountsResult(fy) || fy.planned.plan_year !== fy.best.plan_year || fy.planned.role !== fy.best.role)
-					? [fy.planned]
-					: []),
-			]
-		: [!isAccountsOnlyActual(fy) ? fy.best : (fy.planned ?? fy.best)];
-
-	for (const src of resultSources) {
-		const snap = snapshots.get(src.plan_year);
-		if (!snap?.supplements?.length || !snap.document || !snap.taskIndex) continue;
-		const targetNode = isRoot ? snap.taskIndex.root : snap.taskIndex.byId.get(meta.id);
-		if (!targetNode) continue;
-		const fig = targetNode.figures.find((f) => f.fiscal_year === fy.fiscal_year && f.role === src.role);
-		const rep = fig?.replaced;
-		if (!fig || !rep) continue;
-		const dedupKey = `${fy.fiscal_year}:${src.plan_year}:${src.role}`;
-		if (seenTrendSuppKeys.has(dedupKey)) continue;
-		seenTrendSuppKeys.add(dedupKey);
-		if (trend.showIncomeAndResult) {
-			if (fig.income !== rep.income) {
-				trendSuppEntries.push({
-					fiscalYear: fig.fiscal_year,
-					planYear: snap.planYear,
-					originalDoc: snap.document,
-					supplements: snap.supplements,
-					supplementNumber: rep.supplement,
-					inForce: fig.income,
-					original: rep.income,
-					label: t.supplements.page.measureIncome,
-					derived: rep.derived,
-					supplementPage: rep.supplement_page,
-					originalPage: rep.page,
-				});
-			}
-			if (fig.expenses !== rep.expenses) {
-				trendSuppEntries.push({
-					fiscalYear: fig.fiscal_year,
-					planYear: snap.planYear,
-					originalDoc: snap.document,
-					supplements: snap.supplements,
-					supplementNumber: rep.supplement,
-					inForce: fig.expenses,
-					original: rep.expenses,
-					label: t.supplements.page.measureExpenses,
-					derived: rep.derived,
-					supplementPage: rep.supplement_page,
-					originalPage: rep.page,
-				});
-			}
-			if (fig.result !== rep.result) {
-				trendSuppEntries.push({
-					fiscalYear: fig.fiscal_year,
-					planYear: snap.planYear,
-					originalDoc: snap.document,
-					supplements: snap.supplements,
-					supplementNumber: rep.supplement,
-					inForce: fig.result,
-					original: rep.result,
-					label: t.supplements.page.measureResult,
-					signed: true,
-					derived: rep.derived,
-					supplementPage: rep.supplement_page,
-					originalPage: rep.page,
-				});
-			}
-		} else if (fig.expenses !== rep.expenses) {
-			trendSuppEntries.push({
-				fiscalYear: fig.fiscal_year,
-				planYear: snap.planYear,
-				originalDoc: snap.document,
-				supplements: snap.supplements,
-				supplementNumber: rep.supplement,
-				inForce: fig.expenses,
-				original: rep.expenses,
-				derived: rep.derived,
-				supplementPage: rep.supplement_page,
-				originalPage: rep.page,
-			});
-		}
-	}
-
-	if (isRoot) {
-		const snap = snapshots.get(fy.best.plan_year);
-		if (!snap?.supplements?.length || !snap.document || !snap.taskIndex) continue;
-		const invEntry = invTrendByYear.get(fy.fiscal_year);
-		const fin =
-			invEntry && (invEntry.status === "planning" || (invEntry.source_kind === "plan" && !invEntry.is_actual))
-				? invEntry.figures
-				: null;
-		const fRep = fin?.replaced;
-		if (fin && fRep) {
-			if (fin.investing_out !== fRep.investing_out) {
-				trendInvSuppEntries.push({
-					fiscalYear: fy.fiscal_year,
-					planYear: snap.planYear,
-					originalDoc: snap.document,
-					supplements: snap.supplements,
-					supplementNumber: fRep.supplement,
-					inForce: fin.investing_out,
-					original: fRep.investing_out,
-					label: t.supplements.page.measureInvestingOut,
-					derived: fRep.derived,
-					supplementPage: fRep.supplement_page,
-					originalPage: fRep.page,
-				});
-			}
-			if (fin.borrowing !== fRep.borrowing) {
-				trendInvSuppEntries.push({
-					fiscalYear: fy.fiscal_year,
-					planYear: snap.planYear,
-					originalDoc: snap.document,
-					supplements: snap.supplements,
-					supplementNumber: fRep.supplement,
-					inForce: fin.borrowing,
-					original: fRep.borrowing,
-					label: t.supplements.page.measureBorrowing,
-					derived: fRep.derived,
-					supplementPage: fRep.supplement_page,
-					originalPage: fRep.page,
-				});
-			}
-		}
-	}
-}
-const trendSupplementNotice = buildMultiYearSupplementNotice(trendSuppEntries, locale);
-const trendInvSupplementNotice = buildMultiYearSupplementNotice(trendInvSuppEntries, locale);
+const trendNodeSupp = supplementsPayload.trend_nodes.find((n) => n.node_id === meta.id) ?? null;
+const trendSupplementNotice = formatMultiYearSupplementEntries(
+	trendNodeSupp?.result_entries,
+	supplementsPayload,
+	locale,
+);
+const trendInvSupplementNotice = formatMultiYearSupplementEntries(
+	trendNodeSupp?.investment_entries,
+	supplementsPayload,
+	locale,
+);
 const hasAnyTrendSupplement = Boolean(trendSupplementNotice || trendInvSupplementNotice);
 const alternates = trendAlternates(isRoot ? undefined : meta.id);
 const parentStep = trend.trailSteps[trend.trailSteps.length - 2];

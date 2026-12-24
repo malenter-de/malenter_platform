@@ -883,7 +883,7 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		]),
 		accountsByYear: new Map(),
 		incomeByYear: new Map(),
-		supplementBundles: [],
+		supplements: null,
 		population: null,
 		financeStats: null,
 		topics: [builtDroppedTopic],

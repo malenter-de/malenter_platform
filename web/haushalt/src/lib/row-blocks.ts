@@ -20,6 +20,8 @@ import type {
 	MoneyFlowView,
 	RowBlock,
 	SeriesList,
+	SupplementCheckStatus,
+	Supplements,
 	Table,
 	TopicList,
 	YearComparisons,
@@ -91,6 +93,15 @@ export const FLOW_REFREEZE_HINT =
 
 export const INVESTMENTS_REFREEZE_HINT =
 	"This data release predates `getInvestments` answers or `published.haushalt_investment_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const SUPPLEMENTS_REFREEZE_HINT =
+	"This data release predates `getSupplements` answers or `published.haushalt_supplement_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+const VALID_SUPPLEMENT_CHECK_STATUSES: ReadonlySet<SupplementCheckStatus> = new Set<SupplementCheckStatus>([
+	"none",
+	"verified",
+	"derived",
+]);
 
 const VALID_FLOW_CHECK_STATUSES: ReadonlySet<FlowCheckStatus> = new Set<FlowCheckStatus>([
 	"ok",
@@ -373,6 +384,55 @@ export function validateInvestmentsPayload(payload: Investments | null | undefin
 	validateInvestmentsView(payload.default, `${context} default`);
 	if (payload.planned !== null && payload.planned !== undefined) {
 		validateInvestmentsView(payload.planned, `${context} planned`);
+	}
+}
+
+/** Validate a frozen `getSupplements` answer, failing loudly if it predates `getSupplements` or lacks stored checks. */
+export function validateSupplementsPayload(payload: Supplements | null | undefined, context: string): void {
+	if (
+		!payload ||
+		typeof payload !== "object" ||
+		!Array.isArray(payload.checks) ||
+		!Array.isArray(payload.plans) ||
+		!Array.isArray(payload.overview_years) ||
+		!Array.isArray(payload.trend_nodes) ||
+		!Array.isArray(payload.income_kind_years)
+	) {
+		throw new Error(`Missing or invalid supplements answer on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
+	}
+	for (const chk of payload.checks) {
+		if (
+			!chk ||
+			typeof chk.plan_year !== "number" ||
+			typeof chk.status !== "string" ||
+			!VALID_SUPPLEMENT_CHECK_STATUSES.has(chk.status as SupplementCheckStatus)
+		) {
+			throw new Error(`Missing or invalid supplement check entry on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
+		}
+	}
+	for (const plan of payload.plans) {
+		if (
+			!plan ||
+			typeof plan.plan_year !== "number" ||
+			!plan.check ||
+			typeof plan.check.status !== "string" ||
+			!VALID_SUPPLEMENT_CHECK_STATUSES.has(plan.check.status as SupplementCheckStatus) ||
+			!Array.isArray(plan.units) ||
+			!Array.isArray(plan.changed_units) ||
+			!Array.isArray(plan.node_changes)
+		) {
+			throw new Error(`Missing or invalid supplement plan entry on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
+		}
+		for (const u of plan.units) {
+			for (const tbl of u.tables) {
+				for (const chg of tbl.changes) {
+					assertValidRowBlock(chg.block, `${context} plan ${plan.plan_year} unit ${u.slug} change row ${chg.row}`);
+				}
+				for (const drp of tbl.dropped_accounts) {
+					assertValidRowBlock(drp.block, `${context} plan ${plan.plan_year} unit ${u.slug} dropped row ${drp.row}`);
+				}
+			}
+		}
 	}
 }
 

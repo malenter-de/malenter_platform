@@ -33,17 +33,18 @@ import { fileURLToPath } from "node:url";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import {
 	buildMultiYearSupplementNotice,
-	buildResultTotalsSupplementNotice,
-	buildUnitTableSupplementNotice,
+	findSupplementPlan,
 	formatPagesOrDerived,
 	formatPlanWithSupplementLabel,
+	formatSupplementPageModel,
 	formatSupplementShortTag,
-	prepareSupplementPageModel,
+	formatTotalsSupplementNotice,
 } from "../src/lib/supplements.ts";
 import { formatPages } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
-import { enrichApiDir } from "./helpers/row-meta.mjs";
+import { enrichApiDir, enrichLine } from "./helpers/row-meta.mjs";
+import { formatSyntheticUnitTableSupplementNotice } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -160,29 +161,80 @@ test("Unit (Reqs 1, 2, 6, 8): derived figures omit printed supplement pages, nul
 	assert.equal(formatPagesOrDerived([], "de", formatPages, true), "berechnet aus den Produkten");
 	assert.equal(formatPagesOrDerived([14], "de", formatPages), "PDF-Seite 14");
 
-	// derived: true on ResultFigures -> notice says "berechnet" / "calculated" and NEVER links a printed supplement page.
-	const derivedNoticeDe = buildResultTotalsSupplementNotice({
-		figures: {
-			fiscal_year: 2026,
-			role: "plan",
-			income: 1_400_000,
-			expenses: 7_000_000,
-			result: -5_600_000,
-			replaced: {
-				income: 1_300_000,
-				expenses: 6_800_000,
-				result: -5_500_000,
-				document_sha256: SAMPLE_ORIG_DOC.sha256,
-				page: null,
-				supplement: 1,
-				supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
-				supplement_page: 99, // even if passed, derived: true must NEVER invent/link a printed page
-				derived: true,
-			},
-		},
-		planYear: 2026,
-		originalDoc: SAMPLE_ORIG_DOC,
+	// derived: true on result totals -> notice says "berechnet" / "calculated" and NEVER links a printed supplement page.
+	const samplePlanSummary = {
+		plan_year: 2026,
+		original_document: SAMPLE_ORIG_DOC,
 		supplements: [SAMPLE_SUPP_REF],
+		latest_supplement: SAMPLE_SUPP_REF,
+	};
+	const derivedGroup = {
+		supplement_number: 1,
+		supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+		any_derived: true,
+		all_derived: true,
+		supplement_page: 99, // even if passed, all_derived: true must NEVER invent/link a printed page
+		original_page: null,
+		changes: [
+			{
+				key: "income",
+				label: "income",
+				measure_key: "income",
+				node_id: null,
+				row: null,
+				block: null,
+				original_eur: 1_300_000,
+				in_force_eur: 1_400_000,
+				diff_eur: 100_000,
+				abs_delta_eur: 100_000,
+				signed: false,
+				derived: true,
+				supplement_number: 1,
+				supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+				supplement_page: null,
+				original_page: null,
+			},
+			{
+				key: "expenses",
+				label: "expenses",
+				measure_key: "expenses",
+				node_id: null,
+				row: null,
+				block: null,
+				original_eur: 6_800_000,
+				in_force_eur: 7_000_000,
+				diff_eur: 200_000,
+				abs_delta_eur: 200_000,
+				signed: false,
+				derived: true,
+				supplement_number: 1,
+				supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+				supplement_page: null,
+				original_page: null,
+			},
+			{
+				key: "result",
+				label: "result",
+				measure_key: "result",
+				node_id: null,
+				row: null,
+				block: null,
+				original_eur: -5_500_000,
+				in_force_eur: -5_600_000,
+				diff_eur: -100_000,
+				abs_delta_eur: 100_000,
+				signed: true,
+				derived: true,
+				supplement_number: 1,
+				supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+				supplement_page: null,
+				original_page: null,
+			},
+		],
+	};
+	const derivedNoticeDe = formatTotalsSupplementNotice({
+		planSummary: samplePlanSummary,
+		group: derivedGroup,
 		locale: "de",
 	});
 	assert.ok(derivedNoticeDe);
@@ -196,28 +248,9 @@ test("Unit (Reqs 1, 2, 6, 8): derived figures omit printed supplement pages, nul
 	assert.equal(suppLinkDe.href, "https://example.invalid/nachtrag-1-2026.pdf", "derived figure must omit #page=N");
 	assert.doesNotMatch(suppLinkDe.label, /S\.\s*99/);
 
-	const derivedNoticeEn = buildResultTotalsSupplementNotice({
-		figures: {
-			fiscal_year: 2026,
-			role: "plan",
-			income: 1_400_000,
-			expenses: 7_000_000,
-			result: -5_600_000,
-			replaced: {
-				income: 1_300_000,
-				expenses: 6_800_000,
-				result: -5_500_000,
-				document_sha256: SAMPLE_ORIG_DOC.sha256,
-				page: null,
-				supplement: 1,
-				supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
-				supplement_page: null,
-				derived: true,
-			},
-		},
-		planYear: 2026,
-		originalDoc: SAMPLE_ORIG_DOC,
-		supplements: [SAMPLE_SUPP_REF],
+	const derivedNoticeEn = formatTotalsSupplementNotice({
+		planSummary: samplePlanSummary,
+		group: { ...derivedGroup, supplement_page: null },
 		locale: "en",
 	});
 	assert.ok(derivedNoticeEn);
@@ -232,89 +265,101 @@ test("Unit (Reqs 1, 2, 6, 8): derived figures omit printed supplement pages, nul
 		check: "exact",
 		columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
 		lines: [
-			{
-				row: 4,
-				item: null,
-				breakdown: null,
-				total: false,
-				groups: [],
-				label: "Entgelte",
-				page: 12,
-				amounts: [600_000],
-				replaced: [
-					{
-						amount_eur: 500_000,
-						document_sha256: SAMPLE_ORIG_DOC.sha256,
-						page: 12,
-						supplement: 1,
-						supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
-						supplement_page: 14,
-					},
-				],
-			},
-			{
-				row: 11,
-				item: null,
-				breakdown: null,
-				total: false,
-				groups: [],
-				label: "Personal",
-				page: 12,
-				amounts: [2_200_000],
-				replaced: [
-					{
-						amount_eur: 2_000_000,
-						document_sha256: SAMPLE_ORIG_DOC.sha256,
-						page: 12,
-						supplement: 1,
-						supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
-						supplement_page: 14,
-					},
-				],
-			},
-			{
-				row: 13,
-				item: null,
-				breakdown: null,
-				total: false,
-				groups: [],
-				label: "Sachleistungen",
-				page: 12,
-				amounts: [900_000],
-				replaced: [
-					{
-						amount_eur: 500_000,
-						document_sha256: SAMPLE_ORIG_DOC.sha256,
-						page: 12,
-						supplement: 1,
-						supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
-						supplement_page: 14,
-					},
-				],
-			},
-			{
-				row: 16,
-				item: "5411000",
-				breakdown: null,
-				total: false,
-				groups: [],
-				label: "Weggefallener Einzelposten",
-				page: 12,
-				amounts: [null],
-				replaced: [
-					{
-						amount_eur: 75_000,
-						document_sha256: SAMPLE_ORIG_DOC.sha256,
-						page: 12,
-						supplement: 1,
-						supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
-						supplement_page: 14,
-					},
-				],
-			},
+			enrichLine(
+				{
+					row: 4,
+					item: null,
+					breakdown: null,
+					total: false,
+					groups: [],
+					label: "Entgelte",
+					page: 12,
+					amounts: [600_000],
+					replaced: [
+						{
+							amount_eur: 500_000,
+							document_sha256: SAMPLE_ORIG_DOC.sha256,
+							page: 12,
+							supplement: 1,
+							supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+							supplement_page: 14,
+						},
+					],
+				},
+				"result",
+			),
+			enrichLine(
+				{
+					row: 11,
+					item: null,
+					breakdown: null,
+					total: false,
+					groups: [],
+					label: "Personal",
+					page: 12,
+					amounts: [2_200_000],
+					replaced: [
+						{
+							amount_eur: 2_000_000,
+							document_sha256: SAMPLE_ORIG_DOC.sha256,
+							page: 12,
+							supplement: 1,
+							supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+							supplement_page: 14,
+						},
+					],
+				},
+				"result",
+			),
+			enrichLine(
+				{
+					row: 13,
+					item: null,
+					breakdown: null,
+					total: false,
+					groups: [],
+					label: "Sachleistungen",
+					page: 12,
+					amounts: [900_000],
+					replaced: [
+						{
+							amount_eur: 500_000,
+							document_sha256: SAMPLE_ORIG_DOC.sha256,
+							page: 12,
+							supplement: 1,
+							supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+							supplement_page: 14,
+						},
+					],
+				},
+				"result",
+			),
+			enrichLine(
+				{
+					row: 16,
+					item: "5411000",
+					breakdown: null,
+					total: false,
+					groups: [],
+					label: "Weggefallener Einzelposten",
+					page: 12,
+					amounts: [null],
+					replaced: [
+						{
+							amount_eur: 75_000,
+							document_sha256: SAMPLE_ORIG_DOC.sha256,
+							page: 12,
+							supplement: 1,
+							supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+							supplement_page: 14,
+						},
+					],
+				},
+				"result",
+			),
 		],
 	};
-	const tableNotice = buildUnitTableSupplementNotice({
+	const tableNotice = formatSyntheticUnitTableSupplementNotice({
 		table: unitTable,
 		planYear: 2026,
 		originalDoc: SAMPLE_ORIG_DOC,
@@ -339,27 +384,14 @@ test("Unit (Reqs 1, 2, 6, 8): derived figures omit printed supplement pages, nul
 	);
 });
 
-test("Unit (Req 4): prepareSupplementPageModel sorts changed units by size of change and compares original vs in-force", async () => {
-	const plan = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"));
-	const originalPlan = JSON.parse(
-		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original.json"), "utf8"),
+test("Unit (Req 4): formatSupplementPageModel sorts changed units by size of change and compares original vs in-force", async () => {
+	const supplementsPayload = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/supplements.json"), "utf8"),
 	);
-	const taskTree = JSON.parse(
-		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
-	);
-	const originalTaskTree = JSON.parse(
-		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original/lenses/task.json"), "utf8"),
-	);
+	const plan2026 = findSupplementPlan(supplementsPayload, 2026);
+	assert.ok(plan2026);
 
-	const modelDe = prepareSupplementPageModel({
-		plan,
-		originalPlan,
-		taskTree,
-		originalTaskTree,
-		deptTree: null,
-		originalDeptTree: null,
-		locale: "de",
-	});
+	const modelDe = formatSupplementPageModel(plan2026, "de");
 	assert.equal(modelDe.planYear, 2026);
 	assert.equal(modelDe.supplements.length, 1);
 	assert.equal(modelDe.resultRows.length, 3);
@@ -378,38 +410,27 @@ test("Unit (Req 4): prepareSupplementPageModel sorts changed units by size of ch
 });
 
 test("Unit (review_3 F7): null or missing original renders 'nicht ausgewiesen' / 'not reported', never the figure in force", async () => {
-	const plan = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"));
-	const originalPlan = JSON.parse(
-		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original.json"), "utf8"),
+	const supplementsPayload = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/supplements.json"), "utf8"),
 	);
-	const taskTree = JSON.parse(
-		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
-	);
-	const originalTaskTree = JSON.parse(
-		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original/lenses/task.json"), "utf8"),
-	);
+	const plan2026 = findSupplementPlan(supplementsPayload, 2026);
+	assert.ok(plan2026);
 
-	// Case 1: Original answer exists, but specific original figures are null (not reported).
-	const origPlanNull = structuredClone(originalPlan);
-	const origCol = origPlanNull.totals.find((f) => f.fiscal_year === 2026 && f.role === "plan");
-	origCol.income = null;
-	const origTreeNull = structuredClone(originalTaskTree);
-	const origRootNode = origTreeNull.nodes.find((n) => n.kind === "root");
-	const origFinCol = origRootNode.financial.find((f) => f.fiscal_year === 2026 && f.role === "plan");
-	origFinCol.borrowing = null;
+	// Case 1: Specific original figures are null (not reported).
+	const planNull = structuredClone(plan2026);
+	const incRowApi = planNull.result_totals.rows.find((r) => r.key === "income");
+	incRowApi.original_eur = null;
+	incRowApi.diff_eur = null;
+	incRowApi.diff_share = null;
+	const borrowRowApi = planNull.financial_totals.rows.find((r) => r.key === "borrowing");
+	borrowRowApi.original_eur = null;
+	borrowRowApi.diff_eur = null;
+	borrowRowApi.diff_share = null;
 	for (const [locale, expectedMissing] of [
 		["de", "nicht ausgewiesen"],
 		["en", "not reported"],
 	]) {
-		const model = prepareSupplementPageModel({
-			plan,
-			originalPlan: origPlanNull,
-			taskTree,
-			originalTaskTree: origTreeNull,
-			deptTree: null,
-			originalDeptTree: null,
-			locale,
-		});
+		const model = formatSupplementPageModel(planNull, locale);
 		const incRow = model.resultRows.find((r) => r.key === "income");
 		assert.equal(incRow?.original, null, `${locale}: null original income must stay null, not fall back to in-force`);
 		assert.equal(incRow?.originalExact, expectedMissing);
@@ -418,25 +439,18 @@ test("Unit (review_3 F7): null or missing original renders 'nicht ausgewiesen' /
 		assert.equal(borrowRow?.originalExact, expectedMissing);
 	}
 
-	// Case 2: Original answer is missing (originalPlan: null, originalTaskTree: null) and replaced is absent.
-	const planNoReplaced = structuredClone(plan);
-	for (const f of planNoReplaced.totals) f.replaced = null;
-	const treeNoReplaced = structuredClone(taskTree);
-	const rootNoReplaced = treeNoReplaced.nodes.find((n) => n.kind === "root");
-	for (const f of rootNoReplaced.financial ?? []) f.replaced = null;
+	// Case 2: All original figures missing -> every row renders 'nicht ausgewiesen' / 'not reported'.
+	const planAllNull = structuredClone(plan2026);
+	for (const r of [...planAllNull.result_totals.rows, ...(planAllNull.financial_totals?.rows ?? [])]) {
+		r.original_eur = null;
+		r.diff_eur = null;
+		r.diff_share = null;
+	}
 	for (const [locale, expectedMissing] of [
 		["de", "nicht ausgewiesen"],
 		["en", "not reported"],
 	]) {
-		const model = prepareSupplementPageModel({
-			plan: planNoReplaced,
-			originalPlan: null,
-			taskTree: treeNoReplaced,
-			originalTaskTree: null,
-			deptTree: null,
-			originalDeptTree: null,
-			locale,
-		});
+		const model = formatSupplementPageModel(planAllNull, locale);
 		for (const row of [...model.resultRows, ...model.financialRows]) {
 			assert.equal(
 				row.original,

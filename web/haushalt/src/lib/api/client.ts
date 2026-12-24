@@ -11,6 +11,7 @@ import {
 	INCOME_REFREEZE_HINT,
 	INVESTMENTS_REFREEZE_HINT,
 	SERIES_REFREEZE_HINT,
+	SUPPLEMENTS_REFREEZE_HINT,
 	TOPICS_REFREEZE_HINT,
 	validateComparisonsPayload,
 	validateDocumentCorrections,
@@ -19,6 +20,7 @@ import {
 	validateInvestmentsPayload,
 	validateKindEntries,
 	validateSeriesPayload,
+	validateSupplementsPayload,
 	validateTableLines,
 	validateTopicsPayload,
 } from "../row-blocks.ts";
@@ -121,7 +123,30 @@ export type SeriesSparkPoint = components["schemas"]["SeriesSparkPoint"];
 export type SeriesTrailNode = components["schemas"]["SeriesTrailNode"];
 export type SeriesYearMeasure = components["schemas"]["SeriesYearMeasure"];
 export type Statement = components["schemas"]["Statement"];
+export type SupplementChangedUnit = components["schemas"]["SupplementChangedUnit"];
+export type SupplementChangeGroup = components["schemas"]["SupplementChangeGroup"];
+export type SupplementCheckStatus = components["schemas"]["SupplementCheckStatus"];
+export type SupplementCheckSummary = components["schemas"]["SupplementCheckSummary"];
+export type SupplementColumnRef = components["schemas"]["SupplementColumnRef"];
+export type SupplementCommitmentComparison = components["schemas"]["SupplementCommitmentComparison"];
+export type SupplementComparisonRowApi = components["schemas"]["SupplementComparisonRow"];
+export type SupplementDroppedAccount = components["schemas"]["SupplementDroppedAccount"];
+export type SupplementIncomeKindYears = components["schemas"]["SupplementIncomeKindYears"];
+export type SupplementMetricChange = components["schemas"]["SupplementMetricChange"];
+export type SupplementMultiYearEntry = components["schemas"]["SupplementMultiYearEntry"];
+export type SupplementNamedChange = components["schemas"]["SupplementNamedChange"];
+export type SupplementNodeColumnChanges = components["schemas"]["SupplementNodeColumnChanges"];
+export type SupplementPlanSummary = components["schemas"]["SupplementPlanSummary"];
 export type SupplementRef = components["schemas"]["SupplementRef"];
+export type Supplements = operations["getSupplements"]["responses"]["200"]["content"]["application/json"];
+export type SupplementSectionCheckStatus = components["schemas"]["SupplementSectionCheckStatus"];
+export type SupplementSectionComparison = components["schemas"]["SupplementSectionComparison"];
+export type SupplementTableChanges = components["schemas"]["SupplementTableChanges"];
+export type SupplementTableLineChange = components["schemas"]["SupplementTableLineChange"];
+export type SupplementTrendNode = components["schemas"]["SupplementTrendNode"];
+export type SupplementUnitChartChange = components["schemas"]["SupplementUnitChartChange"];
+export type SupplementUnitChartChanges = components["schemas"]["SupplementUnitChartChanges"];
+export type SupplementUnitDetail = components["schemas"]["SupplementUnitDetail"];
 export type Table = components["schemas"]["Table"];
 export type TaxOverview = operations["getTaxOverview"]["responses"]["200"]["content"]["application/json"];
 export type TaxOverviewCorrection = components["schemas"]["TaxOverviewCorrection"];
@@ -472,6 +497,40 @@ export async function getInvestments(ars: string, fiscalYear: number): Promise<I
 		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
 	}
 	validateInvestmentsPayload(parsed, opPath);
+	return parsed;
+}
+
+/**
+ * Read all supplementary-budget before/after answers and release-time checks
+ * for one municipality (`getSupplements`). Aborts with a release-and-freeze-again
+ * instruction when the frozen release predates `supplements.json` or lacks check data.
+ */
+export async function getSupplements(ars: string): Promise<Supplements> {
+	assertArs(ars);
+	const apiDir = resolveApiDir();
+	const opPath = `/v1/budget/${ars}/supplements`;
+	const filePath = path.join(apiDir, "v1", "budget", ars, "supplements.json");
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen supplements answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${SUPPLEMENTS_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	let parsed: Supplements;
+	try {
+		parsed = JSON.parse(content) as Supplements;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+	validateSupplementsPayload(parsed, opPath);
 	return parsed;
 }
 

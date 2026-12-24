@@ -22,11 +22,7 @@ import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
 import { getTaxOverview } from "../src/lib/api/index.ts";
 import { prepareItemsCourseModel } from "../src/lib/items-course.ts";
-import {
-	buildMultiYearSupplementNotice,
-	buildUnitTableSupplementNotice,
-	indexKnownTaxOverviewAccountsByRow,
-} from "../src/lib/supplements.ts";
+import { buildMultiYearSupplementNotice } from "../src/lib/supplements.ts";
 import { findTopicYear } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir, enrichUnitDetail } from "./helpers/row-meta.mjs";
@@ -34,6 +30,7 @@ import {
 	buildSyntheticKnownTaxOverviewByRow,
 	buildSyntheticTopicsList,
 	formatSyntheticAccountLinesSupplementNotice,
+	formatSyntheticUnitTableSupplementNotice,
 } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -1800,7 +1797,7 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 	});
 
 	// 1. Unit table supplement notice must omit 4051000 (623,000 vs 623,100 = 100 EUR <= 1,000 EUR) and keep 4013000.
-	const unitNotice = buildUnitTableSupplementNotice({
+	const unitNotice = formatSyntheticUnitTableSupplementNotice({
 		table: unitDetail.tables[0],
 		planYear: 2026,
 		originalDoc: origDoc,
@@ -2055,7 +2052,7 @@ test("tax printed as 0 in preliminary report is treated as printed 0 EUR, not dr
 		"printed 0 EUR tax must be present in knownTaxOverviewByRow",
 	);
 
-	const unitNotice = buildUnitTableSupplementNotice({
+	const unitNotice = formatSyntheticUnitTableSupplementNotice({
 		table: unitDetail.tables[0],
 		planYear: 2026,
 		originalDoc: origDoc,
@@ -2269,7 +2266,7 @@ test("dropped item with original 0 EUR and no figure in force is not reported as
 		"original 0 EUR item with no figure in force must not appear in allChanges",
 	);
 
-	const unitNotice = buildUnitTableSupplementNotice({
+	const unitNotice = formatSyntheticUnitTableSupplementNotice({
 		table: unitDetail.tables[0],
 		planYear: 2026,
 		originalDoc: origDoc,
@@ -2973,14 +2970,14 @@ test("review_1 M3: unit page never applies another unit's preliminary-report tax
 		levies: null,
 	};
 
-	const knownForSchool = indexKnownTaxOverviewAccountsByRow(incomeView, "produktbudget-21101");
-	const schoolNotice = buildUnitTableSupplementNotice({
+	const schoolNotice = formatSyntheticUnitTableSupplementNotice({
 		table: schoolDetail.tables[0],
+		unitSlug: "produktbudget-21101",
 		planYear: 2026,
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		knownTaxOverviewByRow: knownForSchool,
+		incomeView,
 	});
 	assert.ok(schoolNotice);
 	const schoolLines = [...schoolNotice.topChanges, ...schoolNotice.allChanges].map((c) => c.formattedLine);
@@ -2993,7 +2990,17 @@ test("review_1 M3: unit page never applies another unit's preliminary-report tax
 	);
 	assert.doesNotMatch(grantLine, /3\.059\.000/);
 
-	// Unit 61100 itself still resolves its own accepted account.
-	const knownFor611 = indexKnownTaxOverviewAccountsByRow(incomeView, "produktbudget-61100");
-	assert.equal(knownFor611.get(2)?.get("4111000")?.amountEur, 3_059_000);
+	// Unit 61100 itself still resolves its own accepted account (3,059,000 EUR vs 100,000 EUR).
+	const unit611Notice = formatSyntheticUnitTableSupplementNotice({
+		table: schoolDetail.tables[0],
+		unitSlug: "produktbudget-61100",
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		incomeView,
+	});
+	assert.ok(unit611Notice);
+	const lines611 = [...unit611Notice.topChanges, ...unit611Notice.allChanges].map((c) => c.formattedLine);
+	assert.ok(lines611.some((l) => /3\.059\.000/.test(l)));
 });

@@ -1327,6 +1327,14 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
         True,
         True,
     ),
+    (
+        "supplements-client-logic",
+        re.compile(
+            r"""\b(?:isWithinTaxOverviewPrecision|indexKnownTaxOverviewAccountsByRow|prepareSupplementPageModel|buildResultTotalsSupplementNotice|buildFinancialTotalsSupplementNotice|buildChildrenSupplementNotice|buildKindsSupplementNotice|buildUnitTableSupplementNotice|buildUnitChartSupplementNotice|buildInvestmentUnitsSupplementNotice|hasResultSupplementChanges|SupplementBundle)\b""",
+        ),
+        True,
+        True,
+    ),
 )
 
 _COPY_DEPT_ROOT_HEADING_RE = re.compile(
@@ -1411,15 +1419,22 @@ _SNAP_LOOKUP_BINDING_RE = re.compile(
     r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:plansByYear|snapshots)\s*\.\s*get\s*\("
 )
 
+# Behavioural/structural patterns forbidden across web/*/src/** so supplement
+# before/after diffing, dropped-account detection, preliminary-report rounding
+# checks, and original-plan comparisons stay in packages/haushalt/src/haushalt/supplements_api.py.
+_SUPPLEMENTS_CLIENT_AGGREGATION_RE = re.compile(
+    r"(?:Math\.abs\s*\([^)\n]+\)\s*<=\s*[A-Za-z_$][\w$]*(?:precision|Precision)[\w$]*"
+    r"|\b(?:precisionEur|precision_eur)\s*>\s*1\s*&&\s*Math\.abs\s*\("
+    r"|\b(?:line|kind)\s*(?:\?\.|\.)\s*replaced\s*(?:\[|\?\.\s*(?:some|map|forEach|filter)|\.\s*(?:length|some|map|forEach|filter))"
+    r"|(?:^|[^.])\b(?:originalPlan|originalTaskTree|originalDeptTree|origTaskIndex|origDeptIndex|origRootNode)\b)",
+)
+
+_SUPPLEMENTS_DEPRECATED_API_CALL_RE = re.compile(r"\b(?:getOriginalPlan|getOriginalLens)\s*\(")
+
 # Intentional exceptions under web/*/src/**, keyed by
 # (repo-relative path, rule name) -> reason. Stale entries fail the gate so
 # this list may only shrink.
-ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {
-    (
-        "web/haushalt/src/views/TrendNode.astro",
-        "series-client-aggregation",
-    ): "Looks up snap.taskIndex.byId strictly for trend supplement notices; removed in hh-arch-supplements points 1-3",
-}
+ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {}
 
 
 def _strip_js_comments_preserving_lines(text: str) -> str:
@@ -1491,6 +1506,7 @@ def find_unit_heuristics_violations(
         rel_path = file_path.relative_to(root).as_posix()
         code_text = _strip_js_comments_preserving_lines(raw_text)
         is_copy_file = "/src/copy/" in rel_path
+        is_api_client_file = "/src/lib/api/" in rel_path
         is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
         is_income_lib_file = rel_path.endswith("/src/lib/income.ts")
 
@@ -1545,6 +1561,30 @@ def find_unit_heuristics_violations(
                         f"{rel_path}:{lineno}: forbidden {rule_name!r}; do not sum API "
                         "arrays in client loops (`t = t + ...`)"
                     )
+            for supp_match in _SUPPLEMENTS_CLIENT_AGGREGATION_RE.finditer(code_text):
+                rule_name = "supplements-client-aggregation"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, supp_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute supplement "
+                        "before/after diffs, dropped accounts, and rounding checks in "
+                        "packages/haushalt/src/haushalt/supplements_api.py"
+                    )
+            if not is_api_client_file:
+                for orig_match in _SUPPLEMENTS_DEPRECATED_API_CALL_RE.finditer(code_text):
+                    rule_name = "supplements-client-aggregation"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, orig_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; read "
+                            "getSupplements instead of deprecated getOriginalPlan/getOriginalLens"
+                        )
             for snap_var in sorted(
                 {m.group(1) for m in _SNAP_LOOKUP_BINDING_RE.finditer(code_text)}
             ):

@@ -500,7 +500,7 @@ def _build_unit_detail_supplements(
     if isinstance(detail, Mapping):
         for table in detail.get("tables") or ():
             stmt = str(table["statement"])
-            part = int(table["part"])
+            part = int(table.get("part") or 1)
             cols = list(table.get("columns") or ())
             line_changes: list[dict[str, Any]] = []
             dropped_accounts: list[dict[str, Any]] = []
