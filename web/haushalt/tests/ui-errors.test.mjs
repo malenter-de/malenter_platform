@@ -853,3 +853,142 @@ codes = ["1.2"]
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("Req 7 (Forced colours): one shared forced-colors block puts chart lettering in system colours and keeps swatches and areas coloured with an edge", async (t) => {
+	// 1. Static check: exactly one @media (forced-colors: active) block across src/, inside chart-colours.css.
+	const { readdir } = await import("node:fs/promises");
+	const walk = async (dir) => {
+		const out = [];
+		for (const entry of await readdir(dir, { withFileTypes: true })) {
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) out.push(...(await walk(full)));
+			else if (/\.(?:css|astro|svelte)$/i.test(entry.name)) out.push(full);
+		}
+		return out;
+	};
+	const srcFiles = await walk(path.join(pkgRoot, "src"));
+	const matches = [];
+	for (const file of srcFiles) {
+		const content = await readFile(file, "utf8");
+		const count = (content.match(/@media[^{]*forced-colors\s*:\s*active/gi) ?? []).length;
+		if (count > 0) matches.push({ file: path.relative(pkgRoot, file), count });
+	}
+	assert.deepEqual(
+		matches,
+		[{ file: "src/styles/chart-colours.css", count: 1 }],
+		`expected exactly one shared @media (forced-colors: active) block in src/styles/chart-colours.css, got ${JSON.stringify(matches)}`,
+	);
+
+	// 2. Runtime Chromium check under forced-colors: active (dark high-contrast palette).
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary found");
+		return;
+	}
+
+	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"));
+	const srv = await startDistServer(buildRes.distDir);
+	const browser = await launchCdpBrowser(chromeBin);
+
+	try {
+		await browser.setViewport(1280, 900);
+		await browser.send("Emulation.setEmulatedMedia", {
+			features: [
+				{ name: "forced-colors", value: "active" },
+				{ name: "prefers-color-scheme", value: "dark" },
+			],
+		});
+
+		for (const route of ["/2026/", "/verlauf/aufgabe/"]) {
+			await browser.goto(`${srv.origin}${route}`);
+			const res = await browser.eval(`(() => {
+				const probeP = document.createElement("p");
+				probeP.style.color = "CanvasText";
+				const probeA = document.createElement("a");
+				probeA.href = "#";
+				probeA.style.color = "LinkText";
+				document.body.append(probeP, probeA);
+				const canvasText = getComputedStyle(probeP).color;
+				const linkText = getComputedStyle(probeA).color;
+				probeP.remove();
+				probeA.remove();
+
+				const badTexts = [];
+				for (const svg of document.querySelectorAll("main svg")) {
+					const sr = svg.getBoundingClientRect();
+					if (sr.width <= 0 || sr.height <= 0 || getComputedStyle(svg).display === "none") continue;
+					for (const tx of svg.querySelectorAll("text")) {
+						if (!(tx.textContent ?? "").trim()) continue;
+						const fill = getComputedStyle(tx).fill;
+						if (fill !== canvasText && fill !== linkText) {
+							badTexts.push({ cls: tx.getAttribute("class"), fill, text: tx.textContent.trim().slice(0, 24) });
+						}
+					}
+				}
+
+				const badSwatches = [];
+				let swatchCount = 0;
+				for (const sw of document.querySelectorAll("main .leg-swatch, main .bar-mark, main .other-swatch")) {
+					const r = sw.getBoundingClientRect();
+					if (r.width <= 0 || r.height <= 0) continue;
+					swatchCount += 1;
+					const cs = getComputedStyle(sw);
+					const hasEdge =
+						(cs.borderTopStyle !== "none" && Number.parseFloat(cs.borderTopWidth) >= 1) ||
+						(cs.outlineStyle !== "none" && Number.parseFloat(cs.outlineWidth) >= 1);
+					if (cs.forcedColorAdjust !== "none" || !hasEdge) {
+						badSwatches.push({
+							cls: sw.className,
+							fca: cs.forcedColorAdjust,
+							border: cs.borderTopWidth + " " + cs.borderTopStyle,
+							outline: cs.outlineWidth + " " + cs.outlineStyle,
+						});
+					}
+				}
+
+				const badAreas = [];
+				let areaCount = 0;
+				for (const area of document.querySelectorAll(
+					"main svg .flow-ribbon, main svg .flow-bar, main svg .year-bar, main svg .ring-seg, main svg .bar-fill"
+				)) {
+					const r = area.getBoundingClientRect();
+					if (r.width <= 0 || r.height <= 0) continue;
+					areaCount += 1;
+					const cs = getComputedStyle(area);
+					const hasStroke = cs.stroke && cs.stroke !== "none" && Number.parseFloat(cs.strokeWidth) >= 1;
+					if (cs.forcedColorAdjust !== "none" || !hasStroke) {
+						badAreas.push({
+							cls: area.getAttribute("class"),
+							fca: cs.forcedColorAdjust,
+							stroke: cs.stroke,
+							strokeW: cs.strokeWidth,
+						});
+					}
+				}
+
+				return { canvasText, linkText, badTexts, swatchCount, badSwatches, areaCount, badAreas };
+			})()`);
+
+			assert.deepEqual(
+				res.badTexts,
+				[],
+				`${route}: chart SVG text must use system CanvasText (${res.canvasText}) or LinkText (${res.linkText})`,
+			);
+			assert.ok(res.swatchCount > 0, `${route}: expected visible chart swatches`);
+			assert.deepEqual(
+				res.badSwatches,
+				[],
+				`${route}: swatches must keep forced-color-adjust: none and a visible edge`,
+			);
+			assert.ok(res.areaCount > 0, `${route}: expected visible chart areas`);
+			assert.deepEqual(
+				res.badAreas,
+				[],
+				`${route}: chart areas must keep forced-color-adjust: none and a visible stroke edge`,
+			);
+		}
+	} finally {
+		await browser.close();
+		await srv.close();
+	}
+});
