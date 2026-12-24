@@ -1306,7 +1306,7 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "topics-client-aggregation",
         re.compile(
-            r"""\b(?:resolveTopicParts|collectTopicMatchedNodes|extractTopicAccountParts|validateTopicsAgainstTrees|validateTopicItemsAgainstDetails)\b""",
+            r"""\b(?:resolveTopicParts|collectTopicMatchedNodes|extractTopicAccountParts|validateTopicsAgainstTrees|validateTopicItemsAgainstDetails|buildAccountLinesSupplementNotice|resolveQuestionCodeNodes|findTopNodeByCodes)\b""",
         ),
         True,
         True,
@@ -1356,10 +1356,10 @@ _INCOME_ACCOUNTS_SUM_ANYWHERE_RE = re.compile(
 # subsidies, code-matched sums, and financial-block interest sums stay in
 # packages/haushalt/src/haushalt/topics.py instead of reappearing under new names.
 _TOPICS_CLIENT_AGGREGATION_RE = re.compile(
-    r"(?:\.parts\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
-    r"|\.years\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
-    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:parts|years)\b[\s\S]{0,160}?\+="
-    r"|\.(?:amount_eur|expenses_eur)\s*-\s*[A-Za-z_$][\w$]*(?:\?\.)?\.(?:own_income_eur|income_eur)\b"
+    r"(?:\.(?:parts|years|entries)\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:parts|years|entries)\b[\s\S]{0,160}?\+="
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[A-Za-z_$][\w$]*\s*\)[\s\S]{0,160}?\+=\s*[A-Za-z_$][\w$]*(?:\?\.)?\.(?:expenses_eur|income_eur|amount_eur|own_income_eur|subsidy_eur)\b"
+    r"|\.(?:amount_eur|expenses_eur)(?:\s*\?\?\s*0)?\s*\)?\s*-\s*\(?[A-Za-z_$][\w$]*(?:\?\.)?\.(?:own_income_eur|income_eur)\b"
     r"|\.codes\s*(?:\?\.)?\s*\.(?:some|includes|every)\s*\([\s\S]{0,200}?(?:\.reduce\s*\(|\+=)"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:kinds|result)\b[\s\S]{0,240}?[\"']financial[\"'][\s\S]{0,240}?\.sign\s*===?\s*-?1[\s\S]{0,160}?\+=)",
 )
