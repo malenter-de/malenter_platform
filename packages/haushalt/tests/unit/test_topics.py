@@ -680,3 +680,761 @@ def test_sample_release_with_published_topic_freezes_and_validates(
     written = freeze_release(rel, tmp_path / "api", spec_path=haushalt_openapi_spec)
     topics_path = tmp_path / "api" / f"v1/budget/{rel.release.ars}/topics.json"
     assert topics_path in written
+
+
+def test_review_1_m4_topics_answer_deterministic_across_hash_seeds() -> None:
+    """Review 1 M4: frozen topics.json must be byte-identical across different PYTHONHASHSEED values."""
+    import json
+    import subprocess
+    import sys
+
+    runner = """
+import json, sys
+from haushalt.instance import TopicConfig
+from haushalt.topics import build_topics_answer_from_loaders
+
+tree = {
+    "lens": "task",
+    "plan_year": 2026,
+    "nodes": [
+        {
+            "id": "root",
+            "parent": None,
+            "kind": "root",
+            "label": "Gesamthaushalt",
+            "code": None,
+            "unit": None,
+            "figures": [{"fiscal_year": 2026, "role": "plan", "income": 0, "expenses": 900000, "result": -900000}],
+        },
+        {
+            "id": "area-2",
+            "parent": "root",
+            "kind": "area",
+            "label": "Schule und Kultur",
+            "code": "2",
+            "unit": None,
+            "figures": [{"fiscal_year": 2026, "role": "plan", "income": 0, "expenses": 900000, "result": -900000}],
+        },
+        {
+            "id": "group-2-1-1",
+            "parent": "area-2",
+            "kind": "group",
+            "label": "Grundschulen",
+            "code": "2.1.1",
+            "unit": None,
+            "figures": [{
+                "fiscal_year": 2026, "role": "plan", "income": 0, "expenses": 300000, "result": -300000,
+                "replaced": {"income": 0, "expenses": 280000, "result": -280000, "supplement": 1, "page": 371, "supplement_page": 39, "supplement_document_sha256": "b" * 64},
+            }],
+        },
+        {
+            "id": "group-2-1-7",
+            "parent": "area-2",
+            "kind": "group",
+            "label": "Gymnasien",
+            "code": "2.1.7",
+            "unit": None,
+            "figures": [{
+                "fiscal_year": 2026, "role": "plan", "income": 0, "expenses": 250000, "result": -250000,
+                "replaced": {"income": 0, "expenses": 240000, "result": -240000, "supplement": 1, "page": 372, "supplement_page": 40, "supplement_document_sha256": "b" * 64},
+            }],
+        },
+        {
+            "id": "group-2-1-8",
+            "parent": "area-2",
+            "kind": "group",
+            "label": "Gemeinschaftsschulen",
+            "code": "2.1.8",
+            "unit": None,
+            "figures": [{
+                "fiscal_year": 2026, "role": "plan", "income": 0, "expenses": 350000, "result": -350000,
+                "replaced": {"income": 0, "expenses": 607200, "result": -607200, "supplement": 1, "page": None, "supplement_page": None, "derived": True, "supplement_document_sha256": "b" * 64},
+            }],
+        },
+    ],
+}
+budget = {
+    "release": {"label": "r1", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+    "area": {"ars": "999990000001", "name": "Musterdorf"},
+    "plans": [{"plan_year": 2026, "supplements": [{"number": 1, "sha256": "b" * 64}], "document": {"title": "P"}}],
+    "years": [{"fiscal_year": 2026, "status": "plan", "best": {"plan_year": 2026, "role": "plan"}, "planned": {"plan_year": 2026, "role": "plan"}}],
+}
+topic = TopicConfig(
+    id="schulen", name_de="Schulen", name_en="Schools",
+    codes=("2.1.1", "2.1.7", "2.1.8"),
+)
+ans = build_topics_answer_from_loaders(
+    release=budget["release"], area=budget["area"], topics=(topic,),
+    budget=budget, task_trees_by_plan_year={2026: tree},
+    accounts_by_year={}, tax_overview=None, load_unit=lambda py, slug: None,
+)
+sys.stdout.write(json.dumps(ans, ensure_ascii=False))
+"""
+    outputs: list[str] = []
+    for seed in ("0", "1", "2", "3", "4"):
+        proc = subprocess.run(
+            [sys.executable, "-c", runner],
+            capture_output=True,
+            text=True,
+            check=True,
+            env={"PYTHONHASHSEED": seed},
+        )
+        outputs.append(proc.stdout)
+    assert len(set(outputs)) == 1, (
+        "M4: topics.json output must not vary with PYTHONHASHSEED; "
+        f"got {len(set(outputs))} distinct outputs across seeds 0..4"
+    )
+    parsed = json.loads(outputs[0])
+    supp = parsed["topics"][0]["years"][0]["parts_supplement"]
+    assert supp["supplement_pages"] == [39, 40]
+
+
+def test_review_1_l4_unit_loader_errors_propagate(
+    sample_release: PublishedRelease,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review 1 L4: non-NotFound errors while loading a unit must propagate, not be swallowed."""
+    import haushalt.answers as answers_mod
+    from haushalt.topics import build_topics_answer, validate_topics_against_release
+
+    topic_row = PublishedTopicRow(
+        ars=sample_release.release.ars,
+        topic_id="steuern",
+        position=0,
+        name_de="Steuern",
+        name_en="Taxes",
+        description_de="",
+        description_en="",
+        measure="income",
+        featured=True,
+        link_development=False,
+        synonyms_de=(),
+        synonyms_en=(),
+        codes=("1", "2", "3", "4", "5", "6"),
+        unit_names=(),
+        items=("Steuer",),
+        items_group_rest=False,
+    )
+    rel = dc_replace(sample_release, topics=(topic_row,), topics_released=True)
+
+    def _boom(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        raise ValueError("corrupt unit detail")
+
+    monkeypatch.setattr(answers_mod, "get_unit", _boom)
+
+    with pytest.raises(ValueError, match="corrupt unit detail"):
+        build_topics_answer(rel, rel.release.ars, require_released=True)
+
+    topic_cfg = TopicConfig(
+        id="steuern",
+        name_de="Steuern",
+        name_en="Taxes",
+        measure="income",
+        codes=("1", "2", "3", "4", "5", "6"),
+        items=("Steuer",),
+    )
+    with pytest.raises(ValueError, match="corrupt unit detail"):
+        validate_topics_against_release((topic_cfg,), rel)
+
+
+def test_review_1_l8_five_moved_rules_covered_directly() -> None:
+    """Review 1 L8: pin moved-zero exclusion, non-zero core, held_back reason, restated_from, and calculated remainder."""
+    # 1. Moved 0 EUR unit excluded while non-zero moved unit stays.
+    tree_moved = {
+        "lens": "task",
+        "plan_year": 2026,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "Gesamt",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 0,
+                        "expenses": 50_000,
+                        "result": -50_000,
+                    }
+                ],
+            },
+            {
+                "id": "u-moved-zero",
+                "parent": "root",
+                "kind": "unit",
+                "label": "Strandbad alt",
+                "code": "4.2.4",
+                "unit": {
+                    "slug": "u-moved-zero",
+                    "code": "4.2.4",
+                    "name": "Strandbad alt",
+                    "moved_to": {"year": 2026, "key": "440104"},
+                },
+                "figures": [
+                    {"fiscal_year": 2026, "role": "plan", "income": 0, "expenses": 0, "result": 0}
+                ],
+            },
+            {
+                "id": "u-moved-nonzero",
+                "parent": "root",
+                "kind": "unit",
+                "label": "Strandbad Rest",
+                "code": "4.2.4",
+                "unit": {
+                    "slug": "u-moved-nonzero",
+                    "code": "4.2.4",
+                    "name": "Strandbad Rest",
+                    "moved_to": {"year": 2026, "key": "440104"},
+                },
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 0,
+                        "expenses": 50_000,
+                        "result": -50_000,
+                    }
+                ],
+            },
+        ],
+    }
+    b_moved = {
+        "release": {"label": "r", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+        "area": {"ars": "999990000001", "name": "Musterdorf"},
+        "plans": [{"plan_year": 2026, "document": {"title": "P"}}],
+        "years": [
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan"},
+                "planned": {"plan_year": 2026, "role": "plan"},
+            }
+        ],
+    }
+    t_moved = TopicConfig(id="bad", name_de="Bad", name_en="Bath", unit_names=("Strandbad",))
+    ans_moved = build_topics_answer_from_loaders(
+        release=b_moved["release"],
+        area=b_moved["area"],
+        topics=(t_moved,),
+        budget=b_moved,
+        task_trees_by_plan_year={2026: tree_moved},
+        accounts_by_year={},
+        tax_overview=None,
+        load_unit=lambda py, slug: None,
+    )
+    parts_moved = ans_moved["topics"][0]["years"][0]["parts"]
+    assert [p["id"] for p in parts_moved] == ["u-moved-nonzero"]
+
+    # 2. Core series excludes 0 EUR placeholder unit that becomes active later (prevents fake jump).
+    def _mk_core_tree(py: int, old_amt: int, new_amt: int, keep_amt: int) -> dict[str, Any]:
+        return {
+            "lens": "task",
+            "plan_year": py,
+            "nodes": [
+                {
+                    "id": "root",
+                    "parent": None,
+                    "kind": "root",
+                    "label": "Gesamt",
+                    "code": None,
+                    "unit": None,
+                    "figures": [
+                        {
+                            "fiscal_year": py,
+                            "role": "plan",
+                            "income": 0,
+                            "expenses": old_amt + new_amt + keep_amt,
+                            "result": -(old_amt + new_amt + keep_amt),
+                        }
+                    ],
+                },
+                {
+                    "id": "u-old",
+                    "parent": "root",
+                    "kind": "unit",
+                    "label": "Bad Alt",
+                    "code": "4.2.4",
+                    "unit": {"slug": "u-old", "code": "4.2.4", "name": "Bad Alt"},
+                    "figures": [
+                        {
+                            "fiscal_year": py,
+                            "role": "plan",
+                            "income": 0,
+                            "expenses": old_amt,
+                            "result": -old_amt,
+                        }
+                    ],
+                },
+                {
+                    "id": "u-new",
+                    "parent": "root",
+                    "kind": "unit",
+                    "label": "Bad Neu",
+                    "code": "4.2.4",
+                    "unit": {"slug": "u-new", "code": "4.2.4", "name": "Bad Neu"},
+                    "figures": [
+                        {
+                            "fiscal_year": py,
+                            "role": "plan",
+                            "income": 0,
+                            "expenses": new_amt,
+                            "result": -new_amt,
+                        }
+                    ],
+                },
+                {
+                    "id": "u-keep",
+                    "parent": "root",
+                    "kind": "unit",
+                    "label": "Bad Dauer",
+                    "code": "4.2.4",
+                    "unit": {"slug": "u-keep", "code": "4.2.4", "name": "Bad Dauer"},
+                    "figures": [
+                        {
+                            "fiscal_year": py,
+                            "role": "plan",
+                            "income": 0,
+                            "expenses": keep_amt,
+                            "result": -keep_amt,
+                        }
+                    ],
+                },
+            ],
+        }
+
+    b_core = {
+        "release": {"label": "r", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+        "area": {"ars": "999990000001", "name": "Musterdorf"},
+        "plans": [{"plan_year": py, "document": {"title": f"P{py}"}} for py in (2025, 2026)],
+        "years": [
+            {
+                "fiscal_year": 2025,
+                "status": "plan",
+                "best": {"plan_year": 2025, "role": "plan"},
+                "planned": {"plan_year": 2025, "role": "plan"},
+            },
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan"},
+                "planned": {"plan_year": 2026, "role": "plan"},
+            },
+        ],
+    }
+    t_core = TopicConfig(id="bad", name_de="Bad", name_en="Bath", unit_names=("Bad",))
+    ans_core = build_topics_answer_from_loaders(
+        release=b_core["release"],
+        area=b_core["area"],
+        topics=(t_core,),
+        budget=b_core,
+        task_trees_by_plan_year={
+            2025: _mk_core_tree(2025, 100_000, 0, 50_000),
+            2026: _mk_core_tree(2026, 0, 110_000, 55_000),
+        },
+        accounts_by_year={},
+        tax_overview=None,
+        load_unit=lambda py, slug: None,
+    )
+    core_tp = ans_core["topics"][0]
+    assert core_tp["core_series"] is not None
+    assert [p["label"] for p in core_tp["core_series"]["parts"]] == ["Bad Dauer"]
+    y2026_core = next(y for y in core_tp["years"] if y["fiscal_year"] == 2026)
+    assert y2026_core["core_planned_eur"] == 55_000
+
+    # 3 & 4. Missing interior year with held_back reason AND restated_from_plan_year fallback.
+    t_hr = TopicConfig(
+        id="fw", name_de="Feuerwehr", name_en="Fire", codes=("1.2.6",), unit_names=("Feuerwehr",)
+    )
+    tree_2023 = {
+        "lens": "task",
+        "plan_year": 2023,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2023,
+                        "role": "plan",
+                        "income": 0,
+                        "expenses": 100_000,
+                        "result": -100_000,
+                    }
+                ],
+            },
+            {
+                "id": "g-126",
+                "parent": "root",
+                "kind": "group",
+                "label": "Brandschutz",
+                "code": "1.2.6",
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2023,
+                        "role": "plan",
+                        "income": 0,
+                        "expenses": 100_000,
+                        "result": -100_000,
+                    }
+                ],
+            },
+        ],
+    }
+    tree_2024_empty = {
+        "lens": "task",
+        "plan_year": 2024,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {"fiscal_year": 2024, "role": "plan", "income": 0, "expenses": 0, "result": 0}
+                ],
+            }
+        ],
+    }
+    tree_2025_empty = {
+        "lens": "task",
+        "plan_year": 2025,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {"fiscal_year": 2025, "role": "plan", "income": 0, "expenses": 0, "result": 0}
+                ],
+            }
+        ],
+    }
+    tree_2026_with_prev = {
+        "lens": "task",
+        "plan_year": 2026,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2025,
+                        "role": "previous_plan",
+                        "income": 0,
+                        "expenses": 115_000,
+                        "result": -115_000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 0,
+                        "expenses": 120_000,
+                        "result": -120_000,
+                    },
+                ],
+            },
+            {
+                "id": "g-126",
+                "parent": "root",
+                "kind": "group",
+                "label": "Brandschutz",
+                "code": "1.2.6",
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2025,
+                        "role": "previous_plan",
+                        "income": 0,
+                        "expenses": 115_000,
+                        "result": -115_000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 0,
+                        "expenses": 120_000,
+                        "result": -120_000,
+                    },
+                ],
+            },
+        ],
+    }
+    b_hr = {
+        "release": {"label": "r", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+        "area": {"ars": "999990000001", "name": "Musterdorf"},
+        "plans": [
+            {"plan_year": 2023, "document": {"title": "P23", "held_back_tables": []}},
+            {
+                "plan_year": 2024,
+                "document": {
+                    "title": "P24",
+                    "held_back_tables": [
+                        {"statement": "result", "unit": {"name": "Feuerwehr Malente"}}
+                    ],
+                },
+            },
+            {"plan_year": 2025, "document": {"title": "P25", "held_back_tables": []}},
+            {"plan_year": 2026, "document": {"title": "P26", "held_back_tables": []}},
+        ],
+        "years": [
+            {
+                "fiscal_year": 2023,
+                "status": "plan",
+                "best": {"plan_year": 2023, "role": "plan"},
+                "planned": {"plan_year": 2023, "role": "plan"},
+            },
+            {
+                "fiscal_year": 2024,
+                "status": "plan",
+                "best": {"plan_year": 2024, "role": "plan"},
+                "planned": {"plan_year": 2024, "role": "plan"},
+            },
+            {
+                "fiscal_year": 2025,
+                "status": "plan",
+                "best": {"plan_year": 2025, "role": "plan"},
+                "planned": {"plan_year": 2025, "role": "plan"},
+            },
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan"},
+                "planned": {"plan_year": 2026, "role": "plan"},
+            },
+        ],
+    }
+    ans_hr = build_topics_answer_from_loaders(
+        release=b_hr["release"],
+        area=b_hr["area"],
+        topics=(t_hr,),
+        budget=b_hr,
+        task_trees_by_plan_year={
+            2023: tree_2023,
+            2024: tree_2024_empty,
+            2025: tree_2025_empty,
+            2026: tree_2026_with_prev,
+        },
+        accounts_by_year={},
+        tax_overview=None,
+        load_unit=lambda py, slug: None,
+    )
+    yrs_hr = {y["fiscal_year"]: y for y in ans_hr["topics"][0]["years"]}
+    assert yrs_hr[2024]["is_missing"] is True
+    assert yrs_hr[2024]["missing_reason_kind"] == "held_back"
+    assert yrs_hr[2025]["is_missing"] is False
+    assert yrs_hr[2025]["planned_eur"] == 115_000
+    assert yrs_hr[2025]["restated_from_plan_year"] == 2026
+
+    # 5. Partial tax-overview row marks calculated remainder on both breakdown and entry.
+    t_rem = TopicConfig(
+        id="steuern",
+        name_de="Steuern",
+        name_en="Taxes",
+        measure="income",
+        codes=("6.1.1",),
+        items=("411",),
+        items_group_rest=True,
+    )
+    tree_rem = {
+        "lens": "task",
+        "plan_year": 2026,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 6_573_700,
+                        "expenses": 0,
+                        "result": 6_573_700,
+                    }
+                ],
+            },
+            {
+                "id": "u-611",
+                "parent": "root",
+                "kind": "unit",
+                "label": "Steuern",
+                "code": "6.1.1",
+                "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 6_573_700,
+                        "expenses": 0,
+                        "result": 6_573_700,
+                    }
+                ],
+            },
+        ],
+    }
+    detail_rem = {
+        "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+        "tables": [
+            {
+                "statement": "result",
+                "detailed": True,
+                "columns": [{"fiscal_year": 2026, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 2,
+                        "item": None,
+                        "label": "Zuwendungen",
+                        "block": "ordinary_income",
+                        "slug_en": "transfers",
+                        "total": False,
+                        "amounts": [6_573_700],
+                        "replaced": [
+                            {
+                                "amount_eur": 6_285_200,
+                                "supplement": 1,
+                                "document_sha256": "a" * 64,
+                                "page": 10,
+                                "supplement_document_sha256": "b" * 64,
+                                "supplement_page": 20,
+                            }
+                        ],
+                    },
+                    {
+                        "row": 2,
+                        "item": "4111000",
+                        "label": "Schlüsselzuweisung",
+                        "block": "ordinary_income",
+                        "slug_en": "transfers",
+                        "breakdown": True,
+                        "total": False,
+                        "amounts": [None],
+                        "replaced": [
+                            {
+                                "amount_eur": 5_905_500,
+                                "supplement": 1,
+                                "document_sha256": "a" * 64,
+                                "page": 10,
+                                "supplement_document_sha256": "b" * 64,
+                                "supplement_page": 20,
+                            }
+                        ],
+                    },
+                    {
+                        "row": 2,
+                        "item": "4121000",
+                        "label": "Sonstige Zuweisungen",
+                        "block": "ordinary_income",
+                        "slug_en": "transfers",
+                        "breakdown": True,
+                        "total": False,
+                        "amounts": [None],
+                        "replaced": [
+                            {
+                                "amount_eur": 379_700,
+                                "supplement": 1,
+                                "document_sha256": "a" * 64,
+                                "page": 10,
+                                "supplement_document_sha256": "b" * 64,
+                                "supplement_page": 20,
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+
+    def obs(amt: int) -> dict[str, Any]:
+        return {
+            "fiscal_year": 2026,
+            "amount_eur": amt,
+            "kind": "plan",
+            "precision_eur": 1000,
+            "source_kind": "supplementary_budget",
+            "source_plan_year": 2026,
+            "supplement": 1,
+            "document_sha256": "b" * 64,
+            "page": 12,
+            "footnote": None,
+            "others": [],
+        }
+
+    tov_rem = {
+        "years": [2026],
+        "lines": [
+            {
+                "code": "sz",
+                "section": "revenue",
+                "total": False,
+                "label_de": "Schlüsselzuweisung",
+                "label_en": "Key grants",
+                "budget_row": 2,
+                "account": "4111000",
+                "values": [obs(6_059_000)],
+            },
+            {
+                "code": "sonst",
+                "section": "revenue",
+                "total": False,
+                "label_de": "Sonstige",
+                "label_en": "Other",
+                "budget_row": 2,
+                "account": None,
+                "values": [obs(800_000)],
+            },
+        ],
+    }
+    b_rem = {
+        "release": {"label": "r", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+        "area": {"ars": "999990000001", "name": "Musterdorf"},
+        "plans": [
+            {
+                "plan_year": 2026,
+                "supplements": [{"number": 1, "sha256": "b" * 64}],
+                "document": {"title": "P26"},
+            }
+        ],
+        "years": [
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan"},
+                "planned": {"plan_year": 2026, "role": "plan"},
+            }
+        ],
+    }
+    ans_rem = build_topics_answer_from_loaders(
+        release=b_rem["release"],
+        area=b_rem["area"],
+        topics=(t_rem,),
+        budget=b_rem,
+        task_trees_by_plan_year={2026: tree_rem},
+        accounts_by_year={},
+        tax_overview=tov_rem,
+        load_unit=lambda py, slug: detail_rem if slug == "u-611" else None,
+    )
+    acc_rem = ans_rem["topics"][0]["years"][0]["accounts"]
+    assert acc_rem["has_calculated_remainder"] is True
+    rem_entry = next((e for e in acc_rem["entries"] if e["is_other_group"]), None)
+    assert rem_entry is not None
+    assert rem_entry["amount_eur"] == 514_700

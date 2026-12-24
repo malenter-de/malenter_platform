@@ -2469,3 +2469,189 @@ culture = { codes = ["2.1.7", "2.1.8", "2.1.9"] }
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
+
+test("review_1 L7: [questions] code target drops 0 EUR placeholder parts and links directly to the single active unit", () => {
+	const budget = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [
+			{
+				plan_year: 2026,
+				document: {
+					plan_year: 2026,
+					kind: "budget_plan",
+					title: "Haushaltsplan 2026",
+					official_url: "https://example.invalid/plan-2026.pdf",
+					sha256: "a".repeat(64),
+					pages: 100,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 10,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				units: 2,
+				totals: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: 100_000,
+						expenses: 500_000,
+						result: -400_000,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: {
+					plan_year: 2026,
+					role: "plan",
+					totals: {
+						fiscal_year: 2026,
+						role: "plan",
+						income: 100_000,
+						expenses: 500_000,
+						result: -400_000,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				},
+				planned: {
+					plan_year: 2026,
+					role: "plan",
+					totals: {
+						fiscal_year: 2026,
+						role: "plan",
+						income: 100_000,
+						expenses: 500_000,
+						result: -400_000,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				},
+				accounts: null,
+				other: [],
+			},
+		],
+	};
+	const taskIndex = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: budget.plans[0].totals,
+			},
+			{
+				id: "area-3",
+				parent: "root",
+				kind: "area",
+				label: "Soziales und Jugend",
+				code: "3",
+				unit: null,
+				figures: budget.plans[0].totals,
+			},
+			{
+				id: "u-kita-active",
+				parent: "area-3",
+				kind: "unit",
+				label: "Tageseinrichtungen für Kinder",
+				code: "3.6.5.01",
+				unit: {
+					slug: "produktbudget-36501",
+					level: "Produktbudget",
+					key: "36501",
+					code: "3.6.5.01",
+					name: "Tageseinrichtungen für Kinder",
+				},
+				figures: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: 100_000,
+						expenses: 500_000,
+						result: -400_000,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				],
+			},
+			{
+				// 0 EUR placeholder unit under 3.6.5 (no moved_to) must not turn a single active unit into a directory link.
+				id: "u-kita-zero",
+				parent: "area-3",
+				kind: "unit",
+				label: "Kita Leerposten",
+				code: "3.6.5.02",
+				unit: {
+					slug: "produktbudget-36502",
+					level: "Produktbudget",
+					key: "36502",
+					code: "3.6.5.02",
+					name: "Kita Leerposten",
+				},
+				figures: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: 0,
+						expenses: 0,
+						result: 0,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				],
+			},
+		],
+	});
+	const model = prepareQuestionsPageModel({
+		locale: "de",
+		budget,
+		documents: [budget.plans[0].document],
+		featuredPlan: budget.plans[0],
+		featuredTaskIndex: taskIndex,
+		featuredAccounts: null,
+		generalFinanceDetails: new Map(),
+		financeStats: null,
+		topics: [],
+		questionsConfig: { childcare: { codes: ["3.6.5"] } },
+		taxOverview: null,
+		areasEn: null,
+		supplementedYear: null,
+	});
+	const q6 = model.items.find((it) => it.id === "kitas-schulen");
+	assert.ok(q6, "expected Q6 for childcare code target");
+	assert.equal(
+		q6.links[0]?.href,
+		"/2026/einheit/produktbudget-36501/",
+		`L7: 0 EUR placeholder must be dropped so Q6 links directly to the active unit (got ${JSON.stringify(q6.links)})`,
+	);
+	assert.ok(
+		q6.links[0]?.label.includes("Tageseinrichtungen für Kinder"),
+		`L7: link must carry the active unit's name (got "${q6.links[0]?.label}")`,
+	);
+});

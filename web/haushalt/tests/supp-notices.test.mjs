@@ -36,6 +36,7 @@ import {
 	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
 	extractNodeInterestPaidSupplement,
+	formatTopicPartsSupplementNotice,
 } from "../src/lib/supplements.ts";
 import { prepareTopicAccountExplorer, prepareTopicExplorer, prepareTopicItemsCourse } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
@@ -1808,4 +1809,69 @@ test("a row the unit prints in its overview and again in its account table is on
 	});
 	const years = buildMultiYearSupplementNotice([entry(582), entry(584)], "de");
 	assert.equal(years.topChanges.length, 1, "nor twice in the line above a chart over the years");
+});
+
+test("review_1 M1: topic parts supplement notice names no page when any changed part lacks a page", () => {
+	const notice = formatTopicPartsSupplementNotice({
+		partsSupplement: {
+			kind: "children",
+			supplement_number: 1,
+			supplement_document_sha256: SUPP_DOC_SHA,
+			any_derived: true,
+			all_derived: false,
+			supplement_pages: [40, 39, null],
+			original_pages: [371, 372, null],
+			has_tax_overview_filled_rows: false,
+			dropped_rows: [],
+			changes: [
+				{
+					item: null,
+					label: "Grundschulen",
+					display_label: null,
+					label_truncated: false,
+					is_interest_fallback_label: false,
+					in_force_eur: 300_000,
+					original_eur: 280_000,
+					derived: false,
+					is_tax_overview_rounded: false,
+				},
+				{
+					item: null,
+					label: "Gymnasien",
+					display_label: null,
+					label_truncated: false,
+					is_interest_fallback_label: false,
+					in_force_eur: 250_000,
+					original_eur: 240_000,
+					derived: false,
+					is_tax_overview_rounded: false,
+				},
+				{
+					item: null,
+					label: "Gesamtschulen/ Gemeinschaftsschulen",
+					display_label: null,
+					label_truncated: false,
+					is_interest_fallback_label: false,
+					in_force_eur: 350_000,
+					original_eur: 607_200,
+					derived: true,
+					is_tax_overview_rounded: false,
+				},
+			],
+		},
+		topicName: "Schulen",
+		planYear: 2026,
+		originalDoc: SAMPLE_ORIGINAL_DOC,
+		supplements: [SAMPLE_SUPPLEMENT],
+		locale: "de",
+	});
+	assert.ok(notice);
+	for (const link of notice.links) {
+		assert.doesNotMatch(
+			link.label,
+			/Seite|page/i,
+			`M1: notice link must not cite pages when a changed part has no page (got "${link.label}")`,
+		);
+		assert.doesNotMatch(link.href, /#page=/, `M1: notice link href must not target a PDF page (got "${link.href}")`);
+	}
 });

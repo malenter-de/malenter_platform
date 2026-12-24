@@ -1157,6 +1157,37 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "web/haushalt/src/lib/x.ts",
             "export const r = resolveAcceptedTaxOverviewRow(ov, 1, col, details);\n",
         ),
+        # Review 1 M5: behavioural / structural patterns (not only deleted identifiers).
+        (
+            "m5_topic_parts_reduce_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (y: { parts: { expenses_eur: number }[] }) => y.parts.reduce((s, p) => s + p.expenses_eur, 0);\n",
+        ),
+        (
+            "m5_topic_years_reduce_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (topic: { years: { amount_eur: number }[] }) => topic.years.reduce((s, y) => s + y.amount_eur, 0);\n",
+        ),
+        (
+            "m5_topic_subsidy_subtraction",
+            "web/haushalt/src/lib/x.ts",
+            "export const subsidy = (y: { amount_eur: number; own_income_eur: number }) => y.amount_eur - y.own_income_eur;\n",
+        ),
+        (
+            "m5_topic_codes_filter_and_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (nodes: { code: string; amount: number }[], topic: { codes: string[] }) => nodes.filter((n) => topic.codes.some((c) => n.code === c)).reduce((s, n) => s + n.amount, 0);\n",
+        ),
+        (
+            "m5_any_var_kinds_map_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (v: { kinds: { amount_eur: number }[] }) => v.kinds.map((k) => k.amount_eur).reduce((a, b) => a + b, 0);\n",
+        ),
+        (
+            "m5_reimplemented_financial_interest_sum_in_compact_brief",
+            "web/haushalt/src/lib/compact-brief.ts",
+            'function readNodeInterest(node: any) { let paid = 0; for (const kind of node.kinds) { if (requireRowBlock(kind, "x") !== "financial") continue; if (kind.sign === -1) paid += kind.amounts[0]; } return paid; }\n',
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(

@@ -385,6 +385,21 @@ test("Requirement 4 (M1 default inputs): cache key invalidates when spec/api/*.o
 		await rm(siblingTopics);
 		const k5 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
 		assert.notEqual(k5, k4, "removing sibling topics.toml must change the cache key");
+
+		// 3. Review 1 L6: editing Python topics.py or gen-fixture-income.py must invalidate the default cache key.
+		const pyTopics = path.join(fakeRepo, "packages/haushalt/src/haushalt/topics.py");
+		const genScript = path.join(fakePkg, "scripts/gen-fixture-income.py");
+		await mkdir(path.dirname(pyTopics), { recursive: true });
+		await mkdir(path.dirname(genScript), { recursive: true });
+		await writeFile(pyTopics, "# v1\n", "utf8");
+		await writeFile(genScript, "# gen v1\n", "utf8");
+		const kPy1 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+		await writeFile(pyTopics, "# v2\n", "utf8");
+		const kPy2 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+		assert.notEqual(kPy2, kPy1, "L6: editing packages/haushalt/src/haushalt/topics.py must change the cache key");
+		await writeFile(genScript, "# gen v2\n", "utf8");
+		const kGen2 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+		assert.notEqual(kGen2, kPy2, "L6: editing web/haushalt/scripts/gen-fixture-income.py must change the cache key");
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}

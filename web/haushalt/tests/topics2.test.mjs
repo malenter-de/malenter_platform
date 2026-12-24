@@ -24,6 +24,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { indexLensTree } from "../src/lib/budget.ts";
+import { prepareDirectory } from "../src/lib/directory.ts";
 import { prepareIncomeKindItemsCourse } from "../src/lib/income.ts";
 import {
 	findTopicYear,
@@ -32,6 +33,7 @@ import {
 	prepareTopicExplorer,
 	prepareTopicItemsCourse,
 	prepareTopicYears,
+	topicYearColorSlot,
 } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -2317,4 +2319,23 @@ unit_names = ["Strandbad"]
 	assert.notEqual(explorerEn.segments[0].shortLabel, explorerEn.segments[1].shortLabel);
 	assert.ok(explorerEn.segments.some((s) => s.shortLabel.includes("Building")));
 	assert.ok(explorerEn.segments.some((s) => s.shortLabel.includes("Gesundheit")));
+
+	// Review 1 M2: topic spanning area 1 (Innere Verwaltung) and area 4 (Gesundheit und Sport)
+	// must carry slot "neutral" in both the directory and the topic year chart.
+	assert.equal(
+		topicYearColorSlot(topic, y2026, tree),
+		"neutral",
+		"M2: multi-area topic must use neutral colour slot, never the largest part's area slot",
+	);
+	const dir = prepareDirectory({
+		taskIndex: tree,
+		deptIndex: null,
+		col: { fiscalYear: 2026, role: "plan" },
+		fiscalYear: 2026,
+		locale: "de",
+		topics: [topic],
+	});
+	const dirTopic = dir.topics.find((tp) => tp.id === "baden-und-schwimmen");
+	assert.ok(dirTopic);
+	assert.equal(dirTopic.colorSlot, "neutral", "M2: directory swatch for a multi-area topic must be neutral");
 });

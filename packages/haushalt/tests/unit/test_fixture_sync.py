@@ -75,3 +75,17 @@ def test_committed_fixture_answers_match_generator(tmp_path: Path, fixture_api_d
     assert not diffs, (
         f"{fixture_root.name}: committed fixture answers drift from generator: {diffs}"
     )
+
+
+def test_review_1_l6_committed_fixtures_cover_nonempty_topics() -> None:
+    """Review 1 L6: at least one committed fixture ``topics.json`` must hold real topics so L5 guards topic figures."""
+    non_empty = 0
+    for api_dir in FIXTURE_API_DIRS:
+        for tp_file in sorted(api_dir.rglob("topics.json")):
+            data = json.loads(tp_file.read_text(encoding="utf-8"))
+            if data.get("topics"):
+                non_empty += 1
+    assert non_empty >= 1, (
+        "L6: every committed fixture topics.json holds an empty topics list; "
+        "add at least one fixture with real topics so test_fixture_sync guards topic figures"
+    )

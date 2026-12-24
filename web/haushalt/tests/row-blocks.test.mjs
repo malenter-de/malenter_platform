@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -715,9 +715,67 @@ test("Review income_final L4: unit page picture names a global expense cut inste
 	assert.ok(cutRowEn, "L4 (EN): unit page picture must include the global expense cut row");
 	assert.match(cutRowEn.amountExact, /50,000/);
 
-	// Also verify Explain composition props keep the cut signed (not positive).
+	// Also verify Explain composition props keep the cut signed (not positive) and pin shares explicitly (L2).
+	const comp = computeComposition(kinds, 0, 2026, 350_000);
+	const staffComp = comp.items.find((i) => i.row === 11);
+	const cutComp = comp.items.find((i) => i.row === 18);
+	assert.ok(staffComp && cutComp);
+	assert.ok(
+		Math.abs((staffComp.share ?? 0) - 400_000 / 350_000) < 1e-12,
+		"L2: positive kind share uses net expenses denominator (matching explain.test.mjs negative-kind invariant)",
+	);
+	assert.ok(Math.abs((cutComp.share ?? 0) - -50_000 / 350_000) < 1e-12);
+	assert.ok(Math.abs((staffComp.share ?? 0) + (cutComp.share ?? 0) - 1) < 1e-12);
+
 	const explainDe = prepareExplainProps(unitNode, null, "de", 2026, "task", "explain-heading", col);
 	const cutExplainDe = explainDe?.composition?.items.find((i) => /Minderaufwendung|Global/i.test(i.everydayName));
 	assert.ok(cutExplainDe, "L4: Explain composition must also name the global expense cut");
 	assert.match(cutExplainDe.amount.exact, /−|-/);
+});
+
+test("review_1 L1: every exported function in supplements.ts and topics.ts is reachable from non-test src/", async () => {
+	const srcRoot = path.join(pkgRoot, "src");
+	async function walk(dir) {
+		const out = [];
+		for (const ent of await readdir(dir, { withFileTypes: true })) {
+			const full = path.join(dir, ent.name);
+			if (ent.isDirectory()) out.push(...(await walk(full)));
+			else if (/\.(ts|js|astro|svelte)$/.test(ent.name)) out.push(full);
+		}
+		return out;
+	}
+	const srcFiles = await walk(srcRoot);
+	const contents = new Map();
+	for (const f of srcFiles) contents.set(f, await readFile(f, "utf8"));
+
+	for (const rel of ["lib/supplements.ts", "lib/topics.ts"]) {
+		const target = path.join(srcRoot, rel);
+		const targetText = contents.get(target) ?? "";
+		const exportedNames = [...targetText.matchAll(/^export function (\w+)\s*\(/gm)].map((m) => m[1]);
+		// Compute reachability from all non-target src/ files through internal calls inside target.
+		const externallyReferenced = new Set();
+		for (const name of exportedNames) {
+			const rx = new RegExp(`\\b${name}\\b`);
+			for (const [f, text] of contents) {
+				if (f !== target && rx.test(text)) {
+					externallyReferenced.add(name);
+					break;
+				}
+			}
+		}
+		// Any exported function with 0 external callers AND not called by any reachable function inside target is dead.
+		const dead = [];
+		for (const name of exportedNames) {
+			if (externallyReferenced.has(name)) continue;
+			// Check whether any externally-referenced function body calls `name` (approximate: count occurrences outside its own def).
+			const stripped = targetText
+				.replace(new RegExp(`export function ${name}\\b`), "")
+				.replace(/buildInterestTopicSupplementNotice[\s\S]*?\n\}/, "");
+			// Strictly: every exported function in these modules must have at least one non-self caller in src/
+			// (either another file in src/ or a live function in the same file).
+			const selfCallMatches = [...stripped.matchAll(new RegExp(`\\b${name}\\s*\\(`, "g"))].length;
+			if (selfCallMatches === 0) dead.push(`${rel}:${name}`);
+		}
+		assert.deepEqual(dead, [], `L1: dead exported function(s) without callers in src/: ${dead.join(", ")}`);
+	}
 });

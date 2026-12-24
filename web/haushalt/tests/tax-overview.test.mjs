@@ -26,6 +26,7 @@ import {
 	buildAccountLinesSupplementNotice,
 	buildMultiYearSupplementNotice,
 	buildUnitTableSupplementNotice,
+	indexKnownTaxOverviewAccountsByRow,
 } from "../src/lib/supplements.ts";
 import { findTopicYear } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
@@ -2875,4 +2876,121 @@ test("review_1 L3: course summary line keeps the latest exact pre-supplement pla
 test("review_1 L4: tax-overview AI copy names no unit number", () => {
 	assert.doesNotMatch(copy.de.llms.workedTaxOverviewAddendum, /\b\d+\.\d+\.\d+\b/);
 	assert.doesNotMatch(copy.en.llms.workedTaxOverviewAddendum, /\b\d+\.\d+\.\d+\b/);
+});
+
+test("review_1 M3: unit page never applies another unit's preliminary-report tax-overview amount", () => {
+	const origSha = "a".repeat(64);
+	const suppSha = "b".repeat(64);
+	const origDoc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: origSha,
+		pages: 600,
+	};
+	const suppRef = {
+		number: 1,
+		title: "1. Nachtragshaushalt 2026",
+		official_url: "https://example.invalid/nachtrag-2026.pdf",
+		sha256: suppSha,
+		pages: 200,
+		source_date: "2026-12-01",
+	};
+	// A school unit (produktbudget-21101) drops row-2 account 4111000 (originally 100,000 EUR).
+	const schoolDetail = enrichUnitDetail({
+		unit: { key: "21101", slug: "produktbudget-21101", name: "Grundschule", code: "2.1.1.01" },
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [120],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 2,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["41"],
+						label: "Zuwendungen und allgemeine Umlagen",
+						page: 120,
+						amounts: [120_000],
+						replaced: [
+							{
+								amount_eur: 100_000,
+								document_sha256: origSha,
+								page: 120,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 40,
+							},
+						],
+					},
+					{
+						row: 2,
+						item: "4111000",
+						breakdown: true,
+						total: false,
+						groups: ["41"],
+						label: "Zuweisungen vom Land",
+						page: 120,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 100_000,
+								document_sha256: origSha,
+								page: 120,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 40,
+							},
+						],
+					},
+				],
+			},
+		],
+	});
+	// Meanwhile getIncome accepted 4111000 = 3,059,000 EUR from the preliminary report ONLY for unit produktbudget-61100.
+	const incomeView = {
+		kinds: [
+			{
+				row: 2,
+				tax_overview_source: {
+					supplement: 1,
+					page: 12,
+					precision_eur: 1000,
+					unit_slugs: ["produktbudget-61100"],
+					known_accounts: [{ item: "4111000", amount_eur: 3_059_000 }],
+				},
+			},
+		],
+		levies: null,
+	};
+
+	const knownForSchool = indexKnownTaxOverviewAccountsByRow(incomeView, "produktbudget-21101");
+	const schoolNotice = buildUnitTableSupplementNotice({
+		table: schoolDetail.tables[0],
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		knownTaxOverviewByRow: knownForSchool,
+	});
+	assert.ok(schoolNotice);
+	const schoolLines = [...schoolNotice.topChanges, ...schoolNotice.allChanges].map((c) => c.formattedLine);
+	const grantLine = schoolLines.find((l) => /Zuweisungen vom Land/.test(l));
+	assert.ok(grantLine, `M3: expected dropped grant line in school notice, got: ${JSON.stringify(schoolLines)}`);
+	assert.match(
+		grantLine,
+		/im Nachtrag nicht mehr einzeln ausgewiesen \(ursprünglich 100\.000\s*€\)/,
+		`M3: school unit must NOT adopt 61100's 3,059,000 EUR grant (got "${grantLine}")`,
+	);
+	assert.doesNotMatch(grantLine, /3\.059\.000/);
+
+	// Unit 61100 itself still resolves its own accepted account.
+	const knownFor611 = indexKnownTaxOverviewAccountsByRow(incomeView, "produktbudget-61100");
+	assert.equal(knownFor611.get(2)?.get("4111000")?.amountEur, 3_059_000);
 });
