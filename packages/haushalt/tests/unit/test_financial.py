@@ -65,6 +65,8 @@ def _without_held_back_tables(value: Any) -> Any:
                 "cash_effect",
                 "cash_effect_code",
                 "chart_source",
+                "figure_kind",
+                "parts_figure_kind",
             )
             and not (is_kind and k == "total")
         }
@@ -952,6 +954,7 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
     # Every frozen answer for this release validates against the OpenAPI contract.
     from dataclasses import replace
 
+    from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
         compute_flow_checks,
@@ -967,6 +970,7 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
         investment_checks=compute_investment_checks(rel),
         result_checks=compute_result_checks(rel),
         supplement_checks=compute_supplement_checks(rel),
+        caveat_checks=compute_caveat_checks(rel),
     )
     for op_id, address, payload in build_frozen_answers(rel_checked):
         validator.validate(op_id, address, payload)
@@ -1139,6 +1143,7 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
     supplements_rel = f"v1/budget/{ars}/supplements.json"
+    caveats_rel = f"v1/budget/{ars}/caveats.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     series_year_rels = {
         f"v1/budget/{ars}/{kind}/{y}.json"
@@ -1146,7 +1151,9 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
         for y in (2023, 2024, 2025, 2026)
     }
     additive_rels = (
-        {tax_overview_rel, topics_rel, series_rel, supplements_rel} | income_rels | series_year_rels
+        {tax_overview_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
+        | income_rels
+        | series_year_rels
     )
     assert actual_paths == set(_BASELINE_FROZEN_SHA256) | additive_rels
 
@@ -1257,6 +1264,7 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
     out_dir = tmp_path / "should_not_exist"
     from dataclasses import replace
 
+    from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
         compute_flow_checks,
@@ -1272,6 +1280,7 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
         investment_checks=compute_investment_checks(rel),
         result_checks=compute_result_checks(rel),
         supplement_checks=compute_supplement_checks(rel),
+        caveat_checks=compute_caveat_checks(rel),
     )
     with pytest.raises(ContractValidationError) as exc_freeze:
         freeze_release(rel_checked, out_dir, spec_path=haushalt_openapi_spec)

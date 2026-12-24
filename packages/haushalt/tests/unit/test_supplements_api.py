@@ -17,6 +17,7 @@ from haushalt.answers import (
     UnitRow,
     get_supplements,
 )
+from haushalt.caveats import compute_caveat_checks
 from haushalt.freeze import build_frozen_answers, freeze_release, load_contract_validator
 from haushalt.income import compute_income_checks
 from haushalt.release import ReleaseResult, format_release_summary
@@ -42,6 +43,7 @@ def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
         investment_checks=compute_investment_checks(rel),
         result_checks=compute_result_checks(rel),
         supplement_checks=compute_supplement_checks(rel),
+        caveat_checks=compute_caveat_checks(rel),
     )
 
 

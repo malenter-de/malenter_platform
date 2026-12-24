@@ -1,0 +1,2152 @@
+"""Precomputed caveat answers, figure kinds, correction groups and release checks.
+
+Single backend source of truth for:
+
+- canonical ``figure_kind`` classification (``planned``, ``preliminary_result``,
+  ``annual_accounts``, ``financial_planning``) derived strictly from source
+  document kind and column role (never from the fiscal year);
+- canonical short-form euro rounding rule (``short_form_bucket`` and
+  ``changes_short_form``) matching ``spec/api/haushalt.openapi.yaml``;
+- per-measure printed vs shown correction impacts across all result and
+  financial summary measures for every lens node, unit, annual accounts
+  document, and multi-year series year;
+- refile cancellation (a table moved between two units changes those two units
+  and their distinct ancestors, never a total holding both);
+- unused-row isolation (amends on cash/closing/memo rows not used by any
+  figure are answered with document and unit only, never with totals);
+- explicit ``[[correction_group]]`` grouping and automatic same-delta grouping;
+- named withheld tables (``HeldBackTable``) per document, unit, lens node, and
+  series year, plus release-time checks persisted in
+  ``published.haushalt_caveat_check``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from budget_pdf.state_forms import (
+    FINANCING_ACCOUNT_GROUPS,
+    OVERALL_FINANCIAL_FORM,
+    OVERALL_RESULT_FORM,
+    PARTIAL_FINANCIAL_FORM,
+    PARTIAL_RESULT_27_FORM,
+    PARTIAL_RESULT_FORM,
+)
+
+# Blocks and memo rows that no summary or kind figure uses (answered with document & unit only).
+_UNUSED_ROW_BLOCKS: frozenset[str] = frozenset({"cash", "closing"})
+
+RESULT_MEASURES: tuple[str, ...] = tuple(name for name, _ in PARTIAL_RESULT_FORM.summary_fields)
+FINANCIAL_MEASURES: tuple[str, ...] = tuple(
+    name for name, _ in PARTIAL_FINANCIAL_FORM.summary_fields
+)
+ALL_MEASURES: tuple[str, ...] = RESULT_MEASURES + FINANCIAL_MEASURES
+
+CAVEATS_REFREEZE_HINT = (
+    "This release predates published.haushalt_caveat_check. "
+    "Re-run `just budget-release` and `just budget-freeze` before freezing or building."
+)
+
+
+def figure_kind_for_column(doc_kind: str, role: str) -> str:
+    """Return canonical ``FigureKind`` strictly from source document kind and column role.
+
+    Never inspects the fiscal year.
+
+    Args:
+        doc_kind: Source document kind (``annual_accounts``, ``accounts``,
+            ``budget_plan``, ``supplementary_budget``, or ``plan``).
+        role: Column role (``actual``, ``plan``, ``previous_plan``,
+            ``updated_plan``, ``planning``, or ``commitment``).
+
+    Returns:
+        One of ``planned``, ``preliminary_result``, ``annual_accounts``,
+        or ``financial_planning``.
+
+    Raises:
+        ValueError: If ``doc_kind`` or ``role`` is unsupported.
+    """
+    if role == "planning":
+        return "financial_planning"
+    if role in ("plan", "previous_plan", "updated_plan", "commitment", "carryover"):
+        return "planned"
+    if role == "actual":
+        if doc_kind in ("annual_accounts", "accounts"):
+            return "annual_accounts"
+        if doc_kind in ("budget_plan", "supplementary_budget", "plan"):
+            return "preliminary_result"
+        msg = f"Unsupported document kind {doc_kind!r} for role 'actual'"
+        raise ValueError(msg)
+    msg = f"Unsupported column role {role!r} for document kind {doc_kind!r}"
+    raise ValueError(msg)
+
+
+def short_form_bucket(amount_eur: int | None) -> tuple[str, int] | None:
+    """Map an integer euro amount to its canonical short-form display bucket.
+
+    Matches the short-form rounding rule defined once in
+    ``spec/api/haushalt.openapi.yaml`` and implemented by ``formatEuroShort``:
+
+    - ``None`` -> ``None``
+    - ``|x| < 10_000`` -> ``("exact", x)``
+    - ``10_000 <= |x| < 999_500`` -> ``("thousand", sign * half_away(|x| / 1_000))``
+    - ``999_500 <= |x| < 999_950_000`` -> ``("million", sign * half_away(|x| / 100_000))``
+    - ``|x| >= 999_950_000`` -> ``("billion", sign * half_away(|x| / 100_000_000))``
+    """
+    if amount_eur is None:
+        return None
+    value = int(amount_eur)
+    if value == 0:
+        return ("exact", 0)
+    sign = -1 if value < 0 else 1
+    abs_val = abs(value)
+    if abs_val < 10_000:
+        return ("exact", value)
+    if abs_val >= 1_000_000_000 or (abs_val + 50_000) // 100_000 >= 10_000:
+        return ("billion", sign * ((abs_val + 50_000_000) // 100_000_000))
+    if abs_val >= 1_000_000 or (abs_val + 500) // 1_000 >= 1_000:
+        return ("million", sign * ((abs_val + 50_000) // 100_000))
+    return ("thousand", sign * ((abs_val + 500) // 1_000))
+
+
+def changes_short_form(printed_eur: int | None, shown_eur: int | None) -> bool:
+    """Return True iff ``printed_eur`` and ``shown_eur`` format differently in short form."""
+    return short_form_bucket(printed_eur) != short_form_bucket(shown_eur)
+
+
+def is_unused_row_correction(corr: Mapping[str, Any]) -> bool:
+    """Return True when an ``amend`` targets a row that no summary or kind figure uses."""
+    if corr.get("kind") != "amend":
+        return False
+    block = corr.get("block")
+    if isinstance(block, str) and block in _UNUSED_ROW_BLOCKS:
+        return True
+    if corr.get("statement") == "result":
+        unit = corr.get("unit")
+        is_whole = isinstance(unit, Mapping) and unit.get("is_whole_budget") is True
+        row_no = corr.get("row")
+        if not is_whole and row_no == PARTIAL_RESULT_FORM.of_which_discretionary:
+            return True
+    return False
+
+
+def _column_kind_matches_role(column_kind: str | None, role: str) -> bool:
+    if column_kind == "result":
+        return role == "actual"
+    if column_kind == "plan":
+        return role in ("previous_plan", "plan", "planning", "updated_plan")
+    if column_kind == "commitment":
+        return role == "commitment"
+    return False
+
+
+def _correction_touches_column(corr: Mapping[str, Any], fiscal_year: int | None, role: str) -> bool:
+    if corr.get("kind") == "refile":
+        return True
+    if role == "commitment":
+        return corr.get("column_kind") == "commitment"
+    return corr.get("fiscal_year") == fiscal_year and _column_kind_matches_role(
+        corr.get("column_kind"), role
+    )
+
+
+def _summary_row_to_measure(
+    statement: str,
+    row_no: int | None,
+    *,
+    is_overall: bool,
+    is_extended_partial: bool,
+) -> str | None:
+    """Map a summary row number to its ``CaveatMeasure`` name using ``budget_pdf.state_forms``."""
+    if row_no is None:
+        return None
+    if statement == "result":
+        if is_overall:
+            form = OVERALL_RESULT_FORM
+        elif is_extended_partial:
+            form = PARTIAL_RESULT_27_FORM
+        else:
+            form = PARTIAL_RESULT_FORM
+        for field_name, form_row in form.summary_fields:
+            if row_no == form_row:
+                return field_name
+        return None
+    if statement == "financial":
+        fin_form = OVERALL_FINANCIAL_FORM if is_overall else PARTIAL_FINANCIAL_FORM
+        for field_name, form_row in fin_form.summary_fields:
+            if row_no == form_row:
+                return field_name
+        return None
+    return None
+
+
+def _financing_item_measure(item_no: str | None) -> str | None:
+    """Return ``borrowing`` or ``repayment`` when ``item_no`` belongs to a financing account group."""
+    if not item_no:
+        return None
+    cleaned = item_no.strip()
+    for group_prefix, target_row in FINANCING_ACCOUNT_GROUPS.items():
+        if cleaned.startswith(group_prefix):
+            if target_row == PARTIAL_FINANCIAL_FORM.borrowing:
+                return "borrowing"
+            if target_row == PARTIAL_FINANCIAL_FORM.repayment:
+                return "repayment"
+    return None
+
+
+def _is_overall_form_level(level: str | None) -> bool:
+    return level in ("Gesamthaushalt", "Jahresabschluss")
+
+
+def resolve_refile_from_slug(
+    corr: Mapping[str, Any],
+    units_meta: Mapping[str, Mapping[str, Any]],
+) -> str | None:
+    """Resolve the source unit slug of a ``refile`` correction.
+
+    Uses ``printed_unit.slug`` when present (populated from ``RefiledTable.from_unit_slug``
+    since migration 0023); falls back to matching ``(level, key, name)`` across the
+    plan's units for older or synthetic fixtures.
+    """
+    if corr.get("kind") != "refile":
+        return None
+    printed = corr.get("printed_unit")
+    if not isinstance(printed, Mapping):
+        return None
+    explicit = printed.get("slug")
+    if isinstance(explicit, str) and explicit:
+        return explicit
+    p_level = printed.get("level")
+    p_key = printed.get("key")
+    p_name = printed.get("name")
+    matches: list[str] = []
+    for slug, u in units_meta.items():
+        if u.get("level") != p_level:
+            continue
+        u_key = u.get("key")
+        if p_key is not None and u_key is not None:
+            if u_key == p_key:
+                matches.append(slug)
+        elif u.get("name") == p_name:
+            matches.append(slug)
+    return matches[0] if len(matches) == 1 else None
+
+
+@dataclass(frozen=True)
+class _LensGraph:
+    lens: str
+    nodes: tuple[Mapping[str, Any], ...]
+    by_id: Mapping[str, Mapping[str, Any]]
+    children_by_parent: Mapping[str, tuple[Mapping[str, Any], ...]]
+    unit_node_by_slug: Mapping[str, Mapping[str, Any]]
+    contributing_leaves: Mapping[str, frozenset[str]]
+
+
+def _build_lens_graph(tree: Mapping[str, Any] | None) -> _LensGraph | None:
+    if not isinstance(tree, Mapping):
+        return None
+    nodes_raw = tree.get("nodes") or ()
+    nodes = tuple(n for n in nodes_raw if isinstance(n, Mapping))
+    if not nodes:
+        return None
+    by_id = {str(n["id"]): n for n in nodes}
+    children_map: dict[str, list[Mapping[str, Any]]] = {}
+    unit_by_slug: dict[str, Mapping[str, Any]] = {}
+    for n in nodes:
+        parent = n.get("parent")
+        if parent is not None:
+            children_map.setdefault(str(parent), []).append(n)
+        unit = n.get("unit")
+        if n.get("kind") == "unit" and isinstance(unit, Mapping) and unit.get("slug"):
+            unit_by_slug[str(unit["slug"])] = n
+    children_by_parent = {k: tuple(v) for k, v in children_map.items()}
+    lens = str(tree.get("lens") or "task")
+
+    def _feeds_parent(node: Mapping[str, Any]) -> bool:
+        if node.get("kind") != "unit":
+            return False
+        unit = node.get("unit")
+        if isinstance(unit, Mapping) and unit.get("is_whole_budget") is True:
+            return False
+        if lens == "department":
+            return len(children_by_parent.get(str(node["id"]), ())) == 0
+        return True
+
+    leaves_cache: dict[str, frozenset[str]] = {}
+
+    def _leaves(node_id: str) -> frozenset[str]:
+        if node_id in leaves_cache:
+            return leaves_cache[node_id]
+        node = by_id[node_id]
+        if node.get("kind") == "unit":
+            unit = node.get("unit")
+            slug = str(unit["slug"]) if isinstance(unit, Mapping) and unit.get("slug") else None
+            kids = children_by_parent.get(node_id, ())
+            if kids:
+                collected: set[str] = set()
+                for child in kids:
+                    collected.update(_leaves(str(child["id"])))
+                res = frozenset(collected)
+            else:
+                res = frozenset({slug}) if slug and _feeds_parent(node) else frozenset()
+            leaves_cache[node_id] = res
+            return res
+        collected = set()
+        for child in children_by_parent.get(node_id, ()):
+            collected.update(_leaves(str(child["id"])))
+        res = frozenset(collected)
+        leaves_cache[node_id] = res
+        return res
+
+    for nid in by_id:
+        _leaves(nid)
+
+    return _LensGraph(
+        lens=lens,
+        nodes=nodes,
+        by_id=by_id,
+        children_by_parent=children_by_parent,
+        unit_node_by_slug=unit_by_slug,
+        contributing_leaves=leaves_cache,
+    )
+
+
+def _node_is_descendant_of(graph: _LensGraph, node_id: str, ancestor_id: str) -> bool:
+    cur: str | None = node_id
+    while cur is not None:
+        if cur == ancestor_id:
+            return True
+        node = graph.by_id.get(cur)
+        if node is None:
+            return False
+        parent = node.get("parent")
+        cur = None if parent is None else str(parent)
+    return False
+
+
+def refile_cancels_in_node(
+    corr: Mapping[str, Any],
+    graph: _LensGraph | None,
+    node_id: str,
+    units_meta: Mapping[str, Mapping[str, Any]],
+) -> bool:
+    """Return True when a ``refile`` moves a table between two units both inside ``node_id``."""
+    if corr.get("kind") != "refile" or graph is None:
+        return False
+    node = graph.by_id.get(node_id)
+    if node is None or node.get("kind") == "unit":
+        return False
+    to_slug = str((corr.get("unit") or {}).get("slug") or "")
+    from_slug = resolve_refile_from_slug(corr, units_meta)
+    if not to_slug or not from_slug or to_slug == from_slug:
+        return False
+    leaves = graph.contributing_leaves.get(node_id, frozenset())
+    if to_slug in leaves and from_slug in leaves:
+        return True
+    if node_id == "root":
+        # Both units exist in the plan (not held back); moving between them leaves whole budget unchanged.
+        to_node = graph.unit_node_by_slug.get(to_slug)
+        from_node = graph.unit_node_by_slug.get(from_slug)
+        if to_node is not None and from_node is not None:
+            return True
+    return False
+
+
+def refile_cancels_in_node_tree(
+    corr: Mapping[str, Any],
+    *,
+    by_id: Mapping[str, Mapping[str, Any]],
+    unit_node_by_slug: Mapping[str, Mapping[str, Any]],
+    node_id: str,
+) -> bool:
+    """Return True when a ``refile`` moves a table between two units both inside ``node_id``."""
+    if corr.get("kind") != "refile":
+        return False
+    node = by_id.get(node_id)
+    if node is None or node.get("kind") == "unit":
+        return False
+    units_meta = {
+        slug: un["unit"]
+        for slug, un in unit_node_by_slug.items()
+        if isinstance(un.get("unit"), Mapping)
+    }
+    to_slug = str((corr.get("unit") or {}).get("slug") or "")
+    from_slug = resolve_refile_from_slug(corr, units_meta)
+    if not to_slug or not from_slug or to_slug == from_slug:
+        return False
+    to_node = unit_node_by_slug.get(to_slug)
+    from_node = unit_node_by_slug.get(from_slug)
+    if to_node is None or from_node is None:
+        return False
+    if node_id == "root":
+        return True
+
+    def _is_under(start_id: str) -> bool:
+        cur: str | None = start_id
+        seen: set[str] = set()
+        while cur is not None and cur not in seen:
+            if cur == node_id:
+                return True
+            seen.add(cur)
+            n = by_id.get(cur)
+            if n is None:
+                return False
+            parent = n.get("parent")
+            cur = None if parent is None else str(parent)
+        return False
+
+    return _is_under(str(to_node["id"])) and _is_under(str(from_node["id"]))
+
+
+def _assign_document_groups(
+    corrections: Sequence[Mapping[str, Any]],
+    *,
+    doc_sha256: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Group one document's corrections into ``CorrectionGroupSummary`` objects.
+
+    Returns ``(enriched_corrections, raw_group_entries)`` where every correction
+    carries a non-empty ``group_id`` and each group entry preserves deterministic
+    document order.
+    """
+    # 1. Count auto-group candidates among ungrouped amends sharing
+    #    (unit_slug, statement, part, fiscal_year, column_kind, abs_diff).
+    auto_buckets: dict[tuple[str, str, int, int | None, str | None, int], list[int]] = {}
+    for idx, corr in enumerate(corrections):
+        if corr.get("group_id"):
+            continue
+        if corr.get("kind") != "amend":
+            continue
+        p_eur = corr.get("printed_eur")
+        c_eur = corr.get("corrected_eur")
+        if p_eur is None or c_eur is None:
+            continue
+        abs_diff = abs(int(c_eur) - int(p_eur))
+        if abs_diff <= 0:
+            continue
+        u_slug = str((corr.get("unit") or {}).get("slug") or "")
+        key = (
+            u_slug,
+            str(corr.get("statement") or ""),
+            int(corr.get("part") or 1),
+            None if corr.get("fiscal_year") is None else int(corr["fiscal_year"]),
+            None if corr.get("column_kind") is None else str(corr["column_kind"]),
+            abs_diff,
+        )
+        auto_buckets.setdefault(key, []).append(idx)
+
+    auto_gid_by_idx: dict[int, str] = {}
+    for key, indices in auto_buckets.items():
+        if len(indices) >= 2:
+            u_slug, stmt, part, fy, col_kind, abs_diff = key
+            col_tag = f"{fy or 'none'}-{col_kind or 'none'}"
+            gid = f"auto-{u_slug}-{stmt}-{part}-{col_tag}-{abs_diff}"
+            for i in indices:
+                auto_gid_by_idx[i] = gid
+
+    enriched: list[dict[str, Any]] = []
+    group_order: list[str] = []
+    group_members: dict[str, list[dict[str, Any]]] = {}
+    group_explicit: dict[str, bool] = {}
+
+    for pos, corr in enumerate(corrections, start=1):
+        entry = dict(corr)
+        explicit_gid = entry.get("group_id")
+        if isinstance(explicit_gid, str) and explicit_gid.strip():
+            gid = explicit_gid.strip()
+            is_explicit = True
+        elif (pos - 1) in auto_gid_by_idx:
+            gid = auto_gid_by_idx[pos - 1]
+            is_explicit = False
+        else:
+            gid = f"single-{doc_sha256[:8]}-{pos}"
+            is_explicit = False
+        entry["group_id"] = gid
+        enriched.append(entry)
+        if gid not in group_members:
+            group_order.append(gid)
+            group_members[gid] = []
+            group_explicit[gid] = is_explicit
+        group_members[gid].append(entry)
+
+    groups: list[dict[str, Any]] = []
+    for gid in group_order:
+        members = group_members[gid]
+        is_explicit = group_explicit[gid]
+        first = members[0]
+        if is_explicit and first.get("group_title") and first.get("group_reason"):
+            title_de = str(first["group_title"])
+            title_en = None if first.get("group_title_en") is None else str(first["group_title_en"])
+            reason_de = str(first["group_reason"])
+            reason_en = (
+                None if first.get("group_reason_en") is None else str(first["group_reason_en"])
+            )
+        else:
+            # Prefer a total row as the representative entry for auto/singleton groups.
+            rep = next((m for m in members if m.get("total") is True), first)
+            unit_name = str((rep.get("unit") or {}).get("name") or "").strip()
+            if rep.get("kind") == "refile":
+                title_de = f"Zugeordnete Tabelle: {unit_name}"
+                title_en = f"Refiled table: {unit_name}"
+            else:
+                lbl = str(rep.get("label") or "").strip()
+                title_de = f"{unit_name}: {lbl}" if lbl else unit_name
+                title_en = title_de
+            reason_de = str(rep.get("note") or "").strip()
+            reason_en = None if rep.get("note_en") is None else str(rep["note_en"]).strip()
+        groups.append(
+            {
+                "id": gid,
+                "title_de": title_de,
+                "title_en": title_en,
+                "reason_de": reason_de,
+                "reason_en": reason_en,
+                "explicit": is_explicit,
+                "changes_any_total": False,
+                "unused_rows_only": all(is_unused_row_correction(m) for m in members),
+                "corrections": members,
+            }
+        )
+    return enriched, groups
+
+
+def _extract_unit_shown_figures(
+    unit_detail: Mapping[str, Any] | None,
+    node: Mapping[str, Any] | None,
+) -> tuple[
+    dict[tuple[int | None, str], dict[str, int | None]],
+    dict[tuple[int | None, str], dict[str, int | None]],
+    bool,
+    set[str],
+]:
+    """Extract per-column shown result and financial summary measures for one unit.
+
+    Returns ``(result_by_col, financial_by_col, is_extended_partial_result, existing_statements)``.
+    """
+    res_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
+    fin_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
+    existing_statements: set[str] = set()
+    is_extended_partial = False
+
+    if isinstance(node, Mapping):
+        for fig in node.get("figures") or ():
+            if not isinstance(fig, Mapping):
+                continue
+            key = (
+                None if fig.get("fiscal_year") is None else int(fig["fiscal_year"]),
+                str(fig["role"]),
+            )
+            res_by_col[key] = {
+                m: (None if fig.get(m) is None else int(fig[m])) for m in RESULT_MEASURES
+            }
+            existing_statements.add("result")
+        for fin in node.get("financial") or ():
+            if not isinstance(fin, Mapping):
+                continue
+            key = (
+                None if fin.get("fiscal_year") is None else int(fin["fiscal_year"]),
+                str(fin["role"]),
+            )
+            fin_by_col[key] = {
+                m: (None if fin.get(m) is None else int(fin[m])) for m in FINANCIAL_MEASURES
+            }
+            existing_statements.add("financial")
+
+    if isinstance(unit_detail, Mapping):
+        unit_obj = unit_detail.get("unit") or {}
+        is_overall = _is_overall_form_level(unit_obj.get("level"))
+        tables = [t for t in (unit_detail.get("tables") or ()) if isinstance(t, Mapping)]
+        for tbl in tables:
+            stmt = str(tbl.get("statement") or "")
+            existing_statements.add(stmt)
+            part = int(tbl.get("part") or 1)
+            lines = [ln for ln in (tbl.get("lines") or ()) if isinstance(ln, Mapping)]
+            if (
+                stmt == "result"
+                and part == 1
+                and not is_overall
+                and any(
+                    ln.get("item") is None and ln.get("row") == PARTIAL_RESULT_27_FORM.last_row
+                    for ln in lines
+                )
+            ):
+                is_extended_partial = True
+        # Fall back to reading part-1 table rows if the unit is not in a lens node (e.g. overall unit).
+        for tbl in tables:
+            stmt = str(tbl.get("statement") or "")
+            part = int(tbl.get("part") or 1)
+            if part != 1:
+                continue
+            target_map = res_by_col if stmt == "result" else fin_by_col
+            if target_map:
+                continue
+            cols = [c for c in (tbl.get("columns") or ()) if isinstance(c, Mapping)]
+            lines = [ln for ln in (tbl.get("lines") or ()) if isinstance(ln, Mapping)]
+            measures = RESULT_MEASURES if stmt == "result" else FINANCIAL_MEASURES
+            for col_idx, col in enumerate(cols):
+                role = str(col["role"])
+                if stmt == "result" and role == "commitment":
+                    continue
+                fy = None if col.get("fiscal_year") is None else int(col["fiscal_year"])
+                key = (fy, role)
+                vals: dict[str, int | None] = dict.fromkeys(measures)
+                for ln in lines:
+                    if ln.get("item") is not None:
+                        continue
+                    row_no = None if ln.get("row") is None else int(ln["row"])
+                    m_name = _summary_row_to_measure(
+                        stmt,
+                        row_no,
+                        is_overall=is_overall,
+                        is_extended_partial=is_extended_partial,
+                    )
+                    if m_name is None:
+                        continue
+                    amts = ln.get("amounts") or ()
+                    if col_idx < len(amts) and amts[col_idx] is not None:
+                        vals[m_name] = int(amts[col_idx])
+                target_map[key] = vals
+
+    return res_by_col, fin_by_col, is_extended_partial, existing_statements
+
+
+def _held_back_summary_for_doc(doc: Mapping[str, Any] | None) -> dict[str, Any]:
+    if not isinstance(doc, Mapping):
+        return {"total_count": 0, "result_count": 0, "financial_count": 0, "tables": []}
+    hb_count = int(doc.get("held_back") or 0)
+    raw_tables = doc.get("held_back_tables")
+    tables = (
+        [dict(t) for t in raw_tables if isinstance(t, Mapping)]
+        if isinstance(raw_tables, Sequence)
+        else []
+    )
+    if hb_count <= 0 and not tables:
+        return {"total_count": 0, "result_count": 0, "financial_count": 0, "tables": []}
+    if not tables:
+        return {
+            "total_count": hb_count,
+            "result_count": hb_count,
+            "financial_count": 0,
+            "tables": [],
+        }
+    res_count = sum(1 for t in tables if t.get("statement") == "result")
+    fin_count = sum(1 for t in tables if t.get("statement") == "financial")
+    return {
+        "total_count": len(tables),
+        "result_count": res_count,
+        "financial_count": fin_count,
+        "tables": tables,
+    }
+
+
+def _roles_match_basis(a: str, b: str) -> bool:
+    if a == "actual" or b == "actual":
+        return a == "actual" and b == "actual"
+    a_plan = a in ("plan", "previous_plan")
+    b_plan = b in ("plan", "previous_plan")
+    if a_plan or b_plan:
+        return a_plan and b_plan
+    return a == b
+
+
+def _is_plan_column_confirmed_complete(
+    budget: Mapping[str, Any], plan_year: int, fiscal_year: int, role: str
+) -> bool:
+    plans = [p for p in (budget.get("plans") or ()) if isinstance(p, Mapping)]
+    plan = next((p for p in plans if int(p["plan_year"]) == plan_year), None)
+    if plan is None:
+        return False
+    hb = _held_back_summary_for_doc(plan.get("document"))
+    if hb["result_count"] == 0:
+        return True
+    col_totals = next(
+        (
+            t
+            for t in (plan.get("totals") or ())
+            if isinstance(t, Mapping)
+            and t.get("fiscal_year") == fiscal_year
+            and t.get("role") == role
+        ),
+        None,
+    )
+    if col_totals is None or col_totals.get("expenses") is None:
+        return False
+    for other in plans:
+        if int(other["plan_year"]) == plan_year:
+            continue
+        if _held_back_summary_for_doc(other.get("document"))["result_count"] > 0:
+            continue
+        for t in other.get("totals") or ():
+            if (
+                isinstance(t, Mapping)
+                and t.get("fiscal_year") == fiscal_year
+                and _roles_match_basis(str(t.get("role") or ""), role)
+                and t.get("income") == col_totals.get("income")
+                and t.get("expenses") == col_totals.get("expenses")
+                and t.get("result") == col_totals.get("result")
+            ):
+                return True
+    if role == "actual":
+        fy = next(
+            (y for y in (budget.get("years") or ()) if int(y["fiscal_year"]) == fiscal_year),
+            None,
+        )
+        acc = (fy.get("accounts") or {}).get("totals") if isinstance(fy, Mapping) else None
+        if (
+            isinstance(acc, Mapping)
+            and acc.get("income") == col_totals.get("income")
+            and acc.get("expenses") == col_totals.get("expenses")
+            and acc.get("result") == col_totals.get("result")
+        ):
+            return True
+    return False
+
+
+def _node_held_back_tables(
+    doc: Mapping[str, Any] | None,
+    graph: _LensGraph | None,
+    node_id: str,
+    *,
+    budget: Mapping[str, Any],
+    plan_year: int,
+    fiscal_year: int,
+    role: str,
+) -> dict[str, Any]:
+    hb = _held_back_summary_for_doc(doc)
+    all_res = [t for t in hb["tables"] if t.get("statement") == "result"]
+    all_fin = [t for t in hb["tables"] if t.get("statement") == "financial"]
+    if node_id == "root":
+        confirmed = bool(all_res) and _is_plan_column_confirmed_complete(
+            budget, plan_year, fiscal_year, role
+        )
+        return {
+            "result_tables": [] if confirmed else all_res,
+            "financial_tables": all_fin,
+            "result_confirmed_complete": confirmed,
+        }
+    if graph is None:
+        return {"result_tables": [], "financial_tables": [], "result_confirmed_complete": False}
+    matched_res: list[dict[str, Any]] = []
+    matched_fin: list[dict[str, Any]] = []
+    for tbl in all_res:
+        slug = str((tbl.get("unit") or {}).get("slug") or "")
+        unit_node = graph.unit_node_by_slug.get(slug)
+        if unit_node is not None and _node_is_descendant_of(graph, str(unit_node["id"]), node_id):
+            matched_res.append(tbl)
+    for tbl in all_fin:
+        slug = str((tbl.get("unit") or {}).get("slug") or "")
+        unit_node = graph.unit_node_by_slug.get(slug)
+        if unit_node is not None and _node_is_descendant_of(graph, str(unit_node["id"]), node_id):
+            matched_fin.append(tbl)
+    return {
+        "result_tables": matched_res,
+        "financial_tables": matched_fin,
+        "result_confirmed_complete": False,
+    }
+
+
+def _compute_measure_impact(
+    measure: str,
+    *,
+    printed_eur: int | None,
+    shown_eur: int | None,
+    group_ids: Sequence[str],
+) -> dict[str, Any] | None:
+    if printed_eur == shown_eur:
+        return None
+    diff_eur = (shown_eur or 0) - (printed_eur or 0)
+    if diff_eur == 0 and (printed_eur is not None and shown_eur is not None):
+        return None
+    unique_gids: list[str] = []
+    seen: set[str] = set()
+    for gid in group_ids:
+        if gid not in seen:
+            seen.add(gid)
+            unique_gids.append(gid)
+    return {
+        "measure": measure,
+        "printed_eur": printed_eur,
+        "shown_eur": shown_eur,
+        "diff_eur": diff_eur,
+        "changes_short_form": changes_short_form(printed_eur, shown_eur),
+        "group_ids": unique_gids,
+    }
+
+
+def _build_plan_caveats(
+    *,
+    plan_year: int,
+    plan_payload: Mapping[str, Any],
+    budget: Mapping[str, Any],
+    task_tree: Mapping[str, Any] | None,
+    dept_tree: Mapping[str, Any] | None,
+    load_unit: Callable[[int, str], Mapping[str, Any] | None],
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Build ``(caveat_plan, caveat_doc, caveat_check_dict)`` for one released budget plan."""
+    doc = plan_payload.get("document") or {}
+    doc_sha = str(doc.get("sha256") or "")
+    raw_corrs = [c for c in (doc.get("corrections") or ()) if isinstance(c, Mapping)]
+    enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=doc_sha)
+    group_by_id = {g["id"]: g for g in groups}
+
+    task_graph = _build_lens_graph(task_tree)
+    dept_graph = _build_lens_graph(dept_tree)
+    graphs: dict[str, _LensGraph] = {}
+    if task_graph is not None:
+        graphs["task"] = task_graph
+    if dept_graph is not None:
+        graphs["department"] = dept_graph
+
+    # Collect every known unit slug & metadata across both lenses, corrections, and held-back tables.
+    units_meta: dict[str, dict[str, Any]] = {}
+    unit_nodes: dict[str, Mapping[str, Any]] = {}
+    for g in graphs.values():
+        for slug, node in g.unit_node_by_slug.items():
+            u = node.get("unit")
+            if isinstance(u, Mapping):
+                units_meta[slug] = dict(u)
+            unit_nodes.setdefault(slug, node)
+    for c in enriched_corrs:
+        u = c.get("unit")
+        if isinstance(u, Mapping) and u.get("slug"):
+            slug = str(u["slug"])
+            units_meta.setdefault(slug, dict(u))
+    hb_summary = _held_back_summary_for_doc(doc)
+    for ht in hb_summary["tables"]:
+        u = ht.get("unit")
+        if isinstance(u, Mapping) and u.get("slug"):
+            slug = str(u["slug"])
+            units_meta.setdefault(slug, dict(u))
+
+    # Resolve refile source slugs once.
+    refile_from_by_pos: dict[int, str | None] = {}
+    for idx, c in enumerate(enriched_corrs):
+        if c.get("kind") == "refile":
+            refile_from_by_pos[idx] = resolve_refile_from_slug(c, units_meta)
+
+    # Load unit details only for units touched by corrections/refiles/held-back (or overall units).
+    touched_unit_slugs: set[str] = set()
+    for idx, c in enumerate(enriched_corrs):
+        to_slug = str((c.get("unit") or {}).get("slug") or "")
+        if to_slug:
+            touched_unit_slugs.add(to_slug)
+        from_slug = refile_from_by_pos.get(idx)
+        if from_slug:
+            touched_unit_slugs.add(from_slug)
+    for ht in hb_summary["tables"]:
+        u_slug = str((ht.get("unit") or {}).get("slug") or "")
+        if u_slug:
+            touched_unit_slugs.add(u_slug)
+
+    unit_details: dict[str, Mapping[str, Any] | None] = {}
+    for slug in sorted(touched_unit_slugs):
+        unit_details[slug] = load_unit(plan_year, slug)
+
+    # Extract shown figures and table layout per touched unit.
+    unit_res_shown: dict[str, dict[tuple[int | None, str], dict[str, int | None]]] = {}
+    unit_fin_shown: dict[str, dict[tuple[int | None, str], dict[str, int | None]]] = {}
+    unit_ext_partial: dict[str, bool] = {}
+    unit_existing_stmts: dict[str, set[str]] = {}
+    for slug in sorted(touched_unit_slugs):
+        r_map, f_map, ext_p, stmts = _extract_unit_shown_figures(
+            unit_details.get(slug), unit_nodes.get(slug)
+        )
+        unit_res_shown[slug] = r_map
+        unit_fin_shown[slug] = f_map
+        unit_ext_partial[slug] = ext_p
+        unit_existing_stmts[slug] = stmts
+
+    # Columns of the plan (result columns + any financial-only commitment column).
+    plan_columns_raw: list[tuple[int | None, str]] = []
+    seen_cols: set[tuple[int | None, str]] = set()
+    for col in plan_payload.get("columns") or ():
+        if not isinstance(col, Mapping):
+            continue
+        key = (
+            None if col.get("fiscal_year") is None else int(col["fiscal_year"]),
+            str(col["role"]),
+        )
+        if key not in seen_cols:
+            seen_cols.add(key)
+            plan_columns_raw.append(key)
+    for c in enriched_corrs:
+        if c.get("column_kind") == "commitment":
+            key = (None, "commitment")
+            if key not in seen_cols:
+                seen_cols.add(key)
+                plan_columns_raw.append(key)
+
+    caveat_columns = [
+        {
+            "fiscal_year": fy,
+            "role": role,
+            "figure_kind": figure_kind_for_column("budget_plan", role),
+        }
+        for fy, role in plan_columns_raw
+    ]
+
+    # Per-unit, per-column, per-measure delta computation:
+    # For each unit u, measure m, column col:
+    #   shown_contribution[u][col][m]  = unit's released figure (if present)
+    #   printed_contribution[u][col][m] = figure before amends and refiles
+    #   delta[u][col][m] = shown - printed (tracks exact non-zero change and contributing group_ids)
+    # Track both unit-own delta (shown_eur, printed_eur, group_ids) and contribution delta for ancestors.
+    # For a table T = (to_slug, stmt, part=1) refiled from from_slug -> to_slug:
+    #   - to_slug gains +v_shown(T, m), printed had no T (printed_contrib -= v_shown? No: printed_contrib = 0 for T)
+    #   - from_slug had v_printed(T, m) in print, shown has 0 for T
+    # Using a table-level model:
+    #   Every unit u has:
+    #     amend_delta[(u, col, m)] = sum of (corrected - printed) for summary-row amends on u's part-1 table
+    #     amend_groups[(u, col, m)] = list of group_ids
+    #     amend_printed_override[(u, col, m)] = printed_eur (when printed_eur was None -> explicit None)
+    #   And each part-1 refile (from_slug -> to_slug, stmt) has table values:
+    #     v_shown(m) = to_slug's shown value for m in col
+    #     v_printed(m) = v_shown(m) - amend_delta[(to_slug, col, m)]
+    #   So for any set of units S:
+    #     delta_S(col, m) = sum_{u in S} amend_delta(u, col, m)
+    #                     + sum_{refile: to in S, from not in S} v_printed(refile, col, m)  [plus amend already in to!]
+    #                     - sum_{refile: from in S, to not in S} v_printed(refile, col, m)
+    #   CHECK THIS ALGEBRA!
+    #     - If to in S and from in S: +v_printed - v_printed = 0; ONLY amend_delta(to) remains!
+    #     - If to in S and from not in S: amend_delta(to) + v_printed(refile) = v_shown(refile)!
+    #       (Because to had 0 in print and v_shown in shown!)
+    #     - If from in S and to not in S: -v_printed(refile)!
+    #       (Because from had v_printed in print and 0 in shown!)
+    #   THAT ALGEBRA IS EXACT IN EVERY SINGLE CASE!!
+
+    amend_delta: dict[tuple[str, tuple[int | None, str], str], int] = {}
+    amend_printed_was_none: set[tuple[str, tuple[int | None, str], str]] = set()
+    amend_groups: dict[tuple[str, tuple[int | None, str], str], list[str]] = {}
+    # Also track which amend corrections directly hit a summary measure row (for total_changing_corrections).
+    summary_amend_corrs: dict[tuple[str, tuple[int | None, str], str], list[dict[str, Any]]] = {}
+
+    for c in enriched_corrs:
+        if c.get("kind") != "amend" or is_unused_row_correction(c):
+            continue
+        u_obj = c.get("unit") or {}
+        u_slug = str(u_obj.get("slug") or "")
+        if not u_slug:
+            continue
+        stmt = str(c.get("statement") or "")
+        part = int(c.get("part") or 1)
+        if part != 1:
+            continue
+        is_overall = _is_overall_form_level(u_obj.get("level"))
+        row_no = None if c.get("row") is None else int(c["row"])
+        item_no = None if c.get("item") is None else str(c["item"])
+        if item_no is None:
+            measure = _summary_row_to_measure(
+                stmt,
+                row_no,
+                is_overall=is_overall,
+                is_extended_partial=unit_ext_partial.get(u_slug, False),
+            )
+        elif stmt == "financial":
+            measure = _financing_item_measure(item_no)
+        else:
+            measure = None
+        if measure is None:
+            continue
+        p_eur = c.get("printed_eur")
+        c_eur = c.get("corrected_eur")
+        if p_eur == c_eur:
+            continue
+        delta = (0 if c_eur is None else int(c_eur)) - (0 if p_eur is None else int(p_eur))
+        for col in plan_columns_raw:
+            if not _correction_touches_column(c, col[0], col[1]):
+                continue
+            k = (u_slug, col, measure)
+            amend_delta[k] = amend_delta.get(k, 0) + delta
+            if p_eur is None and item_no is None:
+                amend_printed_was_none.add(k)
+            amend_groups.setdefault(k, []).append(str(c["group_id"]))
+            summary_amend_corrs.setdefault(k, []).append(c)
+
+    # Collect part-1 refiles.
+    part1_refiles: list[tuple[dict[str, Any], str, str | None, str]] = []
+    for idx, c in enumerate(enriched_corrs):
+        if c.get("kind") != "refile":
+            continue
+        if int(c.get("part") or 1) != 1:
+            continue
+        to_slug = str((c.get("unit") or {}).get("slug") or "")
+        from_slug = refile_from_by_pos.get(idx)
+        stmt = str(c.get("statement") or "")
+        if to_slug:
+            part1_refiles.append((c, to_slug, from_slug, stmt))
+
+    def _unit_shown_val(u_slug: str, col: tuple[int | None, str], measure: str) -> int | None:
+        if measure in RESULT_MEASURES:
+            return unit_res_shown.get(u_slug, {}).get(col, {}).get(measure)
+        return unit_fin_shown.get(u_slug, {}).get(col, {}).get(measure)
+
+    def _refile_printed_val(to_slug: str, col: tuple[int | None, str], measure: str) -> int | None:
+        v_shown = _unit_shown_val(to_slug, col, measure)
+        if v_shown is None:
+            return None
+        return v_shown - amend_delta.get((to_slug, col, measure), 0)
+
+    def _compute_set_impacts(
+        unit_slugs: frozenset[str],
+        col: tuple[int | None, str],
+        shown_by_measure: Mapping[str, int | None],
+        *,
+        is_root: bool = False,
+        is_single_unit: bool = False,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Compute ``(measures_list, total_changing_corrs)`` for a unit set in one column."""
+        impacts: list[dict[str, Any]] = []
+        changing_corrs: list[dict[str, Any]] = []
+        seen_corr_ids: set[int] = set()
+
+        def _add_corr(c_obj: dict[str, Any]) -> None:
+            oid = id(c_obj)
+            if oid not in seen_corr_ids:
+                seen_corr_ids.add(oid)
+                changing_corrs.append(c_obj)
+
+        overall_slugs = {
+            slug for slug, meta in units_meta.items() if meta.get("is_whole_budget") is True
+        }
+
+        for measure in ALL_MEASURES:
+            if col[1] == "commitment" and measure in RESULT_MEASURES:
+                continue
+            stmt = "result" if measure in RESULT_MEASURES else "financial"
+            delta = 0
+            gids: list[str] = []
+            local_corrs: list[dict[str, Any]] = []
+            printed_was_none = False
+            shown_was_none_by_refile = False
+
+            for u_slug in unit_slugs:
+                k = (u_slug, col, measure)
+                if k in amend_delta:
+                    delta += amend_delta[k]
+                    gids.extend(amend_groups.get(k, ()))
+                    local_corrs.extend(summary_amend_corrs.get(k, ()))
+                    if is_single_unit and k in amend_printed_was_none:
+                        printed_was_none = True
+
+            for ref_c, to_slug, from_slug, ref_stmt in part1_refiles:
+                if ref_stmt != stmt:
+                    continue
+                to_in = to_slug in unit_slugs
+                from_in = from_slug is not None and from_slug in unit_slugs
+                if to_in and from_in:
+                    # Requirement 2: a refile between two units both held here never changes the total.
+                    continue
+                if is_root and to_in and from_slug is not None and from_slug in units_meta:
+                    # Whole budget holds both units of the plan.
+                    continue
+                v_pr = _refile_printed_val(to_slug, col, measure)
+                if v_pr is None:
+                    continue
+                if to_in and not from_in:
+                    delta += v_pr
+                    gids.append(str(ref_c["group_id"]))
+                    local_corrs.append(ref_c)
+                    if is_single_unit:
+                        # Single unit gained its sole table for this statement from the refile.
+                        printed_was_none = True
+                elif from_in and not to_in:
+                    delta -= v_pr
+                    gids.append(str(ref_c["group_id"]))
+                    local_corrs.append(ref_c)
+                    if is_single_unit and shown_by_measure.get(measure) is None:
+                        shown_was_none_by_refile = True
+
+            # At root, if leaf units are unchanged on `measure`, check overall-budget (`Gesamthaushalt`) amends.
+            if is_root and delta == 0 and not printed_was_none:
+                for ov_slug in sorted(overall_slugs):
+                    k = (ov_slug, col, measure)
+                    if k in amend_delta and amend_delta[k] != 0:
+                        delta += amend_delta[k]
+                        gids.extend(amend_groups.get(k, ()))
+                        local_corrs.extend(summary_amend_corrs.get(k, ()))
+
+            shown_val = shown_by_measure.get(measure)
+            if delta == 0 and not printed_was_none and not shown_was_none_by_refile:
+                continue
+            if printed_was_none:
+                printed_val: int | None = None
+            elif shown_was_none_by_refile:
+                printed_val = -delta
+            elif shown_val is not None:
+                printed_val = shown_val - delta
+            else:
+                printed_val = None
+
+            impact = _compute_measure_impact(
+                measure,
+                printed_eur=printed_val,
+                shown_eur=shown_val,
+                group_ids=gids,
+            )
+            if impact is not None:
+                impacts.append(impact)
+                for gid in impact["group_ids"]:
+                    if gid in group_by_id:
+                        group_by_id[gid]["changes_any_total"] = True
+                for lc in local_corrs:
+                    _add_corr(lc)
+
+        return impacts, changing_corrs
+
+    # 1. Build per-unit caveats for all touched units (and any unit with corrections or held-back).
+    caveat_units: list[dict[str, Any]] = []
+    for slug in sorted(touched_unit_slugs):
+        u_meta = units_meta.get(slug, {})
+        is_whole = bool(u_meta.get("is_whole_budget")) or _is_overall_form_level(
+            u_meta.get("level")
+        )
+        # Per-table corrections on this unit.
+        by_table: dict[tuple[str, int], list[dict[str, Any]]] = {}
+        for c in enriched_corrs:
+            if str((c.get("unit") or {}).get("slug") or "") == slug:
+                t_key = (str(c["statement"]), int(c["part"]))
+                by_table.setdefault(t_key, []).append(c)
+        tables_out = [
+            {
+                "statement": stmt,
+                "part": part,
+                "corrections": corrs_list,
+                "unused_row_corrections": [c for c in corrs_list if is_unused_row_correction(c)],
+            }
+            for (stmt, part), corrs_list in sorted(by_table.items())
+        ]
+
+        # Moved-away refiles: refiles whose printed_unit matches this unit when this unit lacks that statement.
+        existing_stmts = unit_existing_stmts.get(slug, set())
+        moved_away: list[dict[str, Any]] = []
+        for idx, c in enumerate(enriched_corrs):
+            if c.get("kind") != "refile":
+                continue
+            to_slug = str((c.get("unit") or {}).get("slug") or "")
+            if to_slug == slug:
+                continue
+            if str(c.get("statement") or "") in existing_stmts:
+                continue
+            if refile_from_by_pos.get(idx) == slug:
+                moved_away.append(c)
+
+        # Per-column measures & result_corrections.
+        unit_cols_out: list[dict[str, Any]] = []
+        for fy, role in plan_columns_raw:
+            col = (fy, role)
+            shown_map: dict[str, int | None] = {}
+            for m in RESULT_MEASURES:
+                shown_map[m] = _unit_shown_val(slug, col, m)
+            for m in FINANCIAL_MEASURES:
+                shown_map[m] = _unit_shown_val(slug, col, m)
+            impacts, _ = _compute_set_impacts(
+                frozenset({slug}),
+                col,
+                shown_map,
+                is_root=False,
+                is_single_unit=True,
+            )
+            res_corrs = [
+                c
+                for c in enriched_corrs
+                if str((c.get("unit") or {}).get("slug") or "") == slug
+                and c.get("statement") == "result"
+                and _correction_touches_column(c, fy, role)
+                and not is_unused_row_correction(c)
+            ]
+            col_gids: list[str] = []
+            seen_g: set[str] = set()
+            for imp in impacts:
+                for gid in imp["group_ids"]:
+                    if gid not in seen_g:
+                        seen_g.add(gid)
+                        col_gids.append(gid)
+            for rc in res_corrs:
+                gid = str(rc["group_id"])
+                if gid not in seen_g:
+                    seen_g.add(gid)
+                    col_gids.append(gid)
+            if impacts or res_corrs:
+                unit_cols_out.append(
+                    {
+                        "fiscal_year": fy,
+                        "role": role,
+                        "figure_kind": figure_kind_for_column("budget_plan", role),
+                        "measures": impacts,
+                        "any_short_form_changed": any(imp["changes_short_form"] for imp in impacts),
+                        "group_ids": col_gids,
+                        "result_corrections": res_corrs,
+                    }
+                )
+
+        hb_res = [
+            t
+            for t in hb_summary["tables"]
+            if t.get("statement") == "result"
+            and str((t.get("unit") or {}).get("slug") or "") == slug
+        ]
+        hb_fin = [
+            t
+            for t in hb_summary["tables"]
+            if t.get("statement") == "financial"
+            and str((t.get("unit") or {}).get("slug") or "") == slug
+        ]
+        if tables_out or unit_cols_out or moved_away or hb_res or hb_fin:
+            caveat_units.append(
+                {
+                    "slug": slug,
+                    "is_whole_budget": is_whole,
+                    "tables": tables_out,
+                    "columns": unit_cols_out,
+                    "moved_away_refiles": moved_away,
+                    "held_back_result_tables": hb_res,
+                    "held_back_financial_tables": hb_fin,
+                }
+            )
+
+    # 2. Build per-lens, per-node, per-column caveats.
+    lenses_out: dict[str, list[dict[str, Any]]] = {}
+    root_res_affected = 0
+    root_res_short = 0
+    root_fin_affected = 0
+    root_fin_short = 0
+    confirmed_complete_cols: list[dict[str, Any]] = []
+    seen_confirmed: set[tuple[int, str]] = set()
+    counted_root = False
+
+    for lens_name in ("task", "department"):
+        graph = graphs.get(lens_name)
+        if graph is None:
+            continue
+        lens_nodes_out: list[dict[str, Any]] = []
+        for node in graph.nodes:
+            nid = str(node["id"])
+            n_kind = str(node["kind"])
+            u_obj = node.get("unit")
+            u_slug = (
+                str(u_obj["slug"]) if isinstance(u_obj, Mapping) and u_obj.get("slug") else None
+            )
+            is_root = nid == "root"
+
+            # Extract node's own shown result & financial figures by column.
+            node_res_by_col: dict[tuple[int, str], dict[str, int | None]] = {}
+            for fig in node.get("figures") or ():
+                if not isinstance(fig, Mapping) or fig.get("fiscal_year") is None:
+                    continue
+                k_col = (int(fig["fiscal_year"]), str(fig["role"]))
+                node_res_by_col[k_col] = {
+                    m: (None if fig.get(m) is None else int(fig[m])) for m in RESULT_MEASURES
+                }
+            node_fin_by_col: dict[tuple[int, str], dict[str, int | None]] = {}
+            for fin in node.get("financial") or ():
+                if not isinstance(fin, Mapping) or fin.get("fiscal_year") is None:
+                    continue
+                k_col = (int(fin["fiscal_year"]), str(fin["role"]))
+                node_fin_by_col[k_col] = {
+                    m: (None if fin.get(m) is None else int(fin[m])) for m in FINANCIAL_MEASURES
+                }
+
+            contributing = (
+                frozenset({u_slug})
+                if n_kind == "unit" and u_slug is not None
+                else graph.contributing_leaves.get(nid, frozenset())
+            )
+
+            # Moved-away refiles for a unit node without result figures.
+            node_moved_away: list[dict[str, Any]] = []
+            if n_kind == "unit" and u_slug is not None and not node_res_by_col:
+                for idx, c in enumerate(enriched_corrs):
+                    if c.get("kind") != "refile" or c.get("statement") != "result":
+                        continue
+                    if str((c.get("unit") or {}).get("slug") or "") == u_slug:
+                        continue
+                    if refile_from_by_pos.get(idx) == u_slug:
+                        node_moved_away.append(c)
+
+            node_cols_out: list[dict[str, Any]] = []
+            for fy, role in plan_columns_raw:
+                if fy is None or role == "commitment":
+                    continue
+                col_key = (fy, role)
+                shown_map: dict[str, int | None] = {}
+                r_src = node_res_by_col.get(col_key, {})
+                f_src = node_fin_by_col.get(col_key, {})
+                for m in RESULT_MEASURES:
+                    shown_map[m] = r_src.get(m)
+                for m in FINANCIAL_MEASURES:
+                    shown_map[m] = f_src.get(m)
+
+                impacts, _ = _compute_set_impacts(
+                    contributing,
+                    col_key,
+                    shown_map,
+                    is_root=is_root,
+                    is_single_unit=(n_kind == "unit"),
+                )
+
+                # Direct corrections (overall-budget at root; unit's own result corrections on unit node).
+                if n_kind == "unit" and u_slug is not None:
+                    direct_corrs = [
+                        c
+                        for c in enriched_corrs
+                        if c.get("statement") == "result"
+                        and str((c.get("unit") or {}).get("slug") or "") == u_slug
+                        and _correction_touches_column(c, fy, role)
+                        and not is_unused_row_correction(c)
+                    ]
+                    desc_corrs: list[dict[str, Any]] = []
+                    desc_slugs: list[str] = []
+                else:
+                    direct_corrs = (
+                        [
+                            c
+                            for c in enriched_corrs
+                            if c.get("statement") == "result"
+                            and (c.get("unit") or {}).get("is_whole_budget") is True
+                            and _correction_touches_column(c, fy, role)
+                            and not is_unused_row_correction(c)
+                        ]
+                        if is_root
+                        else []
+                    )
+                    desc_corrs = []
+                    desc_slugs = []
+                    seen_ds: set[str] = set()
+                    for c in enriched_corrs:
+                        if c.get("statement") != "result" or is_unused_row_correction(c):
+                            continue
+                        if not _correction_touches_column(c, fy, role):
+                            continue
+                        c_unit = c.get("unit") or {}
+                        if c_unit.get("is_whole_budget") is True:
+                            continue
+                        c_slug = str(c_unit.get("slug") or "")
+                        if c_slug not in contributing:
+                            continue
+                        desc_corrs.append(c)
+                        if c_slug not in seen_ds:
+                            seen_ds.add(c_slug)
+                            desc_slugs.append(c_slug)
+
+                hb_node = _node_held_back_tables(
+                    doc,
+                    graph,
+                    nid,
+                    budget=budget,
+                    plan_year=plan_year,
+                    fiscal_year=fy,
+                    role=role,
+                )
+                if (
+                    is_root
+                    and hb_node["result_confirmed_complete"]
+                    and col_key not in seen_confirmed
+                ):
+                    seen_confirmed.add(col_key)
+                    confirmed_complete_cols.append({"fiscal_year": fy, "role": role})
+
+                if is_root and not counted_root:
+                    for imp in impacts:
+                        if imp["measure"] in RESULT_MEASURES:
+                            root_res_affected += 1
+                            if imp["changes_short_form"]:
+                                root_res_short += 1
+                        else:
+                            root_fin_affected += 1
+                            if imp["changes_short_form"]:
+                                root_fin_short += 1
+
+                col_gids: list[str] = []
+                seen_g: set[str] = set()
+                for imp in impacts:
+                    for gid in imp["group_ids"]:
+                        if gid not in seen_g:
+                            seen_g.add(gid)
+                            col_gids.append(gid)
+                for dc in direct_corrs:
+                    gid = str(dc["group_id"])
+                    if gid not in seen_g:
+                        seen_g.add(gid)
+                        col_gids.append(gid)
+
+                has_any_caveat = bool(
+                    impacts
+                    or direct_corrs
+                    or desc_corrs
+                    or hb_node["result_tables"]
+                    or hb_node["financial_tables"]
+                    or hb_node["result_confirmed_complete"]
+                )
+                if has_any_caveat:
+                    node_cols_out.append(
+                        {
+                            "fiscal_year": fy,
+                            "role": role,
+                            "figure_kind": figure_kind_for_column("budget_plan", role),
+                            "measures": impacts,
+                            "any_short_form_changed": any(
+                                imp["changes_short_form"] for imp in impacts
+                            ),
+                            "group_ids": col_gids,
+                            "direct_corrections": direct_corrs,
+                            "descendant_corrections": desc_corrs,
+                            "descendant_unit_slugs": desc_slugs,
+                            "held_back": hb_node,
+                        }
+                    )
+
+            if is_root:
+                counted_root = True
+            if node_cols_out or node_moved_away:
+                lens_nodes_out.append(
+                    {
+                        "id": nid,
+                        "kind": n_kind,
+                        "unit_slug": u_slug,
+                        "columns": node_cols_out,
+                        "moved_away_refiles": node_moved_away,
+                    }
+                )
+        lenses_out[lens_name] = lens_nodes_out
+
+    unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c)]
+    status = "checked" if (enriched_corrs or hb_summary["total_count"] > 0) else "none"
+    check_dict = {
+        "sha256": doc_sha,
+        "doc_kind": "budget_plan",
+        "plan_year": plan_year,
+        "status": status,
+        "total_corrections_count": len(enriched_corrs),
+        "group_count": len(groups),
+        "root_result_affected_count": root_res_affected,
+        "root_result_short_changed_count": root_res_short,
+        "root_financial_affected_count": root_fin_affected,
+        "root_financial_short_changed_count": root_fin_short,
+        "unused_row_corrections_count": len(unused_corrs),
+        "held_back_result_count": hb_summary["result_count"],
+        "held_back_financial_count": hb_summary["financial_count"],
+        "confirmed_complete_columns": confirmed_complete_cols,
+    }
+    caveat_doc = {
+        "sha256": doc_sha,
+        "plan_year": plan_year,
+        "kind": "budget_plan",
+        "supplement": None,
+        "correction_count": len(enriched_corrs),
+        "groups": groups,
+        "unused_row_corrections": unused_corrs,
+        "held_back": hb_summary,
+        "check": check_dict,
+    }
+    caveat_plan = {
+        "plan_year": plan_year,
+        "document_sha256": doc_sha,
+        "columns": caveat_columns,
+        "lenses": lenses_out,
+        "units": caveat_units,
+    }
+    return caveat_plan, caveat_doc, check_dict
+
+
+def _build_accounts_caveats(
+    *,
+    fiscal_year: int,
+    accounts_payload: Mapping[str, Any],
+    task_tree: Mapping[str, Any] | None,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Build ``(caveat_accounts, caveat_doc, caveat_check_dict)`` for one annual accounts doc."""
+    doc = accounts_payload.get("document") or {}
+    doc_sha = str(doc.get("sha256") or "")
+    raw_corrs = [c for c in (doc.get("corrections") or ()) if isinstance(c, Mapping)]
+    enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=doc_sha)
+    group_by_id = {g["id"]: g for g in groups}
+    hb_summary = _held_back_summary_for_doc(doc)
+
+    cols_raw = [c for c in (accounts_payload.get("columns") or ()) if isinstance(c, Mapping)]
+    caveat_columns = [
+        {
+            "fiscal_year": None if c.get("fiscal_year") is None else int(c["fiscal_year"]),
+            "role": str(c["role"]),
+            "figure_kind": figure_kind_for_column("annual_accounts", str(c["role"])),
+        }
+        for c in cols_raw
+    ]
+
+    # Shown closing-year actual figures from accounts totals / financial.
+    shown_by_measure: dict[str, int | None] = dict.fromkeys(ALL_MEASURES)
+    actual_idx = next(
+        (
+            i
+            for i, c in enumerate(cols_raw)
+            if c.get("fiscal_year") == fiscal_year and c.get("role") == "actual"
+        ),
+        None,
+    )
+    if actual_idx is not None:
+        for stmt, form in (
+            ("result", OVERALL_RESULT_FORM),
+            ("financial", OVERALL_FINANCIAL_FORM),
+        ):
+            for entry in accounts_payload.get(stmt) or ():
+                if not isinstance(entry, Mapping):
+                    continue
+                row_no = None if entry.get("row") is None else int(entry["row"])
+                amts = entry.get("amounts") or ()
+                if actual_idx >= len(amts) or amts[actual_idx] is None:
+                    continue
+                for m_name, form_row in form.summary_fields:
+                    if row_no == form_row:
+                        shown_by_measure[m_name] = int(amts[actual_idx])
+
+    # Compute per-measure impacts for the closing year actual column.
+    amend_delta: dict[str, int] = {}
+    amend_gids: dict[str, list[str]] = {}
+    for c in enriched_corrs:
+        if c.get("kind") != "amend" or is_unused_row_correction(c):
+            continue
+        if not _correction_touches_column(c, fiscal_year, "actual"):
+            continue
+        if c.get("item") is not None:
+            continue
+        stmt = str(c.get("statement") or "")
+        row_no = None if c.get("row") is None else int(c["row"])
+        measure = _summary_row_to_measure(stmt, row_no, is_overall=True, is_extended_partial=False)
+        if measure is None:
+            continue
+        p_eur = c.get("printed_eur")
+        c_eur = c.get("corrected_eur")
+        if p_eur == c_eur:
+            continue
+        delta = (0 if c_eur is None else int(c_eur)) - (0 if p_eur is None else int(p_eur))
+        amend_delta[measure] = amend_delta.get(measure, 0) + delta
+        amend_gids.setdefault(measure, []).append(str(c["group_id"]))
+
+    impacts: list[dict[str, Any]] = []
+    for measure in ALL_MEASURES:
+        delta = amend_delta.get(measure, 0)
+        if delta == 0:
+            continue
+        shown_val = shown_by_measure.get(measure)
+        printed_val = None if shown_val is None else shown_val - delta
+        impact = _compute_measure_impact(
+            measure,
+            printed_eur=printed_val,
+            shown_eur=shown_val,
+            group_ids=amend_gids.get(measure, ()),
+        )
+        if impact is not None:
+            impacts.append(impact)
+            for gid in impact["group_ids"]:
+                if gid in group_by_id:
+                    group_by_id[gid]["changes_any_total"] = True
+
+    task_unit_slugs: set[str] = set()
+    if isinstance(task_tree, Mapping):
+        for n in task_tree.get("nodes") or ():
+            u = n.get("unit") if isinstance(n, Mapping) else None
+            if isinstance(u, Mapping) and u.get("slug"):
+                task_unit_slugs.add(str(u["slug"]))
+
+    direct_corrs: list[dict[str, Any]] = []
+    by_unit: dict[str, list[dict[str, Any]]] = {}
+    for c in enriched_corrs:
+        if c.get("statement") != "result" or is_unused_row_correction(c):
+            continue
+        if not _correction_touches_column(c, fiscal_year, "actual"):
+            continue
+        c_slug = str((c.get("unit") or {}).get("slug") or "")
+        if (
+            c_slug
+            and c_slug in task_unit_slugs
+            and not (c.get("unit") or {}).get("is_whole_budget")
+        ):
+            by_unit.setdefault(c_slug, []).append(c)
+        else:
+            direct_corrs.append(c)
+
+    unit_corrs_out = [
+        {"unit_slug": slug, "corrections": clist} for slug, clist in sorted(by_unit.items())
+    ]
+
+    hb_res = [t for t in hb_summary["tables"] if t.get("statement") == "result"]
+    hb_fin = [t for t in hb_summary["tables"] if t.get("statement") == "financial"]
+    unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c)]
+
+    res_aff = sum(1 for i in impacts if i["measure"] in RESULT_MEASURES)
+    res_short = sum(
+        1 for i in impacts if i["measure"] in RESULT_MEASURES and i["changes_short_form"]
+    )
+    fin_aff = sum(1 for i in impacts if i["measure"] in FINANCIAL_MEASURES)
+    fin_short = sum(
+        1 for i in impacts if i["measure"] in FINANCIAL_MEASURES and i["changes_short_form"]
+    )
+    status = "checked" if (enriched_corrs or hb_summary["total_count"] > 0) else "none"
+    check_dict = {
+        "sha256": doc_sha,
+        "doc_kind": "annual_accounts",
+        "plan_year": fiscal_year,
+        "status": status,
+        "total_corrections_count": len(enriched_corrs),
+        "group_count": len(groups),
+        "root_result_affected_count": res_aff,
+        "root_result_short_changed_count": res_short,
+        "root_financial_affected_count": fin_aff,
+        "root_financial_short_changed_count": fin_short,
+        "unused_row_corrections_count": len(unused_corrs),
+        "held_back_result_count": hb_summary["result_count"],
+        "held_back_financial_count": hb_summary["financial_count"],
+        "confirmed_complete_columns": [],
+    }
+    caveat_doc = {
+        "sha256": doc_sha,
+        "plan_year": fiscal_year,
+        "kind": "annual_accounts",
+        "supplement": None,
+        "correction_count": len(enriched_corrs),
+        "groups": groups,
+        "unused_row_corrections": unused_corrs,
+        "held_back": hb_summary,
+        "check": check_dict,
+    }
+    acc_gids: list[str] = []
+    seen_g: set[str] = set()
+    for imp in impacts:
+        for gid in imp["group_ids"]:
+            if gid not in seen_g:
+                seen_g.add(gid)
+                acc_gids.append(gid)
+    for dc in direct_corrs:
+        gid = str(dc["group_id"])
+        if gid not in seen_g:
+            seen_g.add(gid)
+            acc_gids.append(gid)
+    caveat_acc = {
+        "fiscal_year": fiscal_year,
+        "document_sha256": doc_sha,
+        "figure_kind": "annual_accounts",
+        "columns": caveat_columns,
+        "measures": impacts,
+        "any_short_form_changed": any(i["changes_short_form"] for i in impacts),
+        "group_ids": acc_gids,
+        "direct_corrections": direct_corrs,
+        "unit_corrections": unit_corrs_out,
+        "held_back_result_tables": hb_res,
+        "held_back_financial_tables": hb_fin,
+    }
+    return caveat_acc, caveat_doc, check_dict
+
+
+def _build_series_caveats(
+    *,
+    series_payload: Mapping[str, Any],
+    caveat_plans_by_year: Mapping[int, Mapping[str, Any]],
+    caveat_accounts_by_year: Mapping[int, Mapping[str, Any]],
+    caveat_docs_by_sha: Mapping[str, Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build per-node, per-year ``CaveatSeriesNode`` entries aligned with ``getSeries``."""
+    # Index plan task-lens node columns by (plan_year, node_id, fiscal_year, role).
+    plan_node_col: dict[tuple[int, str, int, str], Mapping[str, Any]] = {}
+    for py, cp in caveat_plans_by_year.items():
+        for node in (cp.get("lenses") or {}).get("task") or ():
+            nid = str(node["id"])
+            for col in node.get("columns") or ():
+                plan_node_col[(py, nid, int(col["fiscal_year"]), str(col["role"]))] = col
+
+    def _group_corrs_for_ids(sha: str | None, group_ids: Sequence[str]) -> list[dict[str, Any]]:
+        if not sha or not group_ids:
+            return []
+        cdoc = caveat_docs_by_sha.get(sha)
+        if cdoc is None:
+            return []
+        wanted = set(group_ids)
+        out: list[dict[str, Any]] = []
+        for g in cdoc.get("groups") or ():
+            if g.get("id") in wanted:
+                out.extend(g.get("corrections") or ())
+        return out
+
+    def _point_for_measure(
+        node_id: str,
+        fy: int,
+        measure_entry: Mapping[str, Any] | None,
+    ) -> dict[str, Any] | None:
+        if not isinstance(measure_entry, Mapping):
+            return None
+        src_kind = str(measure_entry["source_kind"])
+        src_py = int(measure_entry["source_plan_year"])
+        role = str(measure_entry["column_role"])
+        src_sha = (
+            None
+            if measure_entry.get("source_sha256") is None
+            else str(measure_entry["source_sha256"])
+        )
+        fk = figure_kind_for_column(src_kind, role)
+
+        if src_kind == "accounts":
+            acc = caveat_accounts_by_year.get(fy)
+            if acc is None:
+                return {
+                    "figure_kind": fk,
+                    "source_kind": "accounts",
+                    "source_plan_year": src_py,
+                    "column_role": role,
+                    "source_sha256": src_sha,
+                    "measures": [],
+                    "any_short_form_changed": False,
+                    "group_ids": [],
+                    "total_changing_corrections": [],
+                    "held_back_tables": [],
+                    "held_back_confirmed_complete": False,
+                }
+            res_measures = [
+                m for m in (acc.get("measures") or ()) if m.get("measure") in RESULT_MEASURES
+            ]
+            m_gids: list[str] = []
+            seen_g: set[str] = set()
+            for m in res_measures:
+                for gid in m.get("group_ids") or ():
+                    if gid not in seen_g:
+                        seen_g.add(gid)
+                        m_gids.append(gid)
+            changing_corrs = [
+                c
+                for c in _group_corrs_for_ids(acc.get("document_sha256"), m_gids)
+                if c.get("statement") == "result" and _correction_touches_column(c, fy, "actual")
+            ]
+            return {
+                "figure_kind": fk,
+                "source_kind": "accounts",
+                "source_plan_year": src_py,
+                "column_role": role,
+                "source_sha256": src_sha or acc.get("document_sha256"),
+                "measures": res_measures,
+                "any_short_form_changed": any(m["changes_short_form"] for m in res_measures),
+                "group_ids": m_gids,
+                "total_changing_corrections": changing_corrs,
+                "held_back_tables": list(acc.get("held_back_result_tables") or ()),
+                "held_back_confirmed_complete": False,
+            }
+
+        col_obj = plan_node_col.get((src_py, node_id, fy, role))
+        if col_obj is None:
+            return {
+                "figure_kind": fk,
+                "source_kind": "plan",
+                "source_plan_year": src_py,
+                "column_role": role,
+                "source_sha256": src_sha,
+                "measures": [],
+                "any_short_form_changed": False,
+                "group_ids": [],
+                "total_changing_corrections": [],
+                "held_back_tables": [],
+                "held_back_confirmed_complete": False,
+            }
+        res_measures = [
+            m for m in (col_obj.get("measures") or ()) if m.get("measure") in RESULT_MEASURES
+        ]
+        m_gids = []
+        seen_g = set()
+        for m in res_measures:
+            for gid in m.get("group_ids") or ():
+                if gid not in seen_g:
+                    seen_g.add(gid)
+                    m_gids.append(gid)
+        plan_sha = src_sha or str(
+            (caveat_plans_by_year.get(src_py) or {}).get("document_sha256") or ""
+        )
+        changing_corrs = [
+            c
+            for c in _group_corrs_for_ids(plan_sha, m_gids)
+            if c.get("statement") == "result"
+            and _correction_touches_column(c, fy, role)
+            and not is_unused_row_correction(c)
+        ]
+        hb_obj = col_obj.get("held_back") or {}
+        return {
+            "figure_kind": fk,
+            "source_kind": "plan",
+            "source_plan_year": src_py,
+            "column_role": role,
+            "source_sha256": plan_sha or None,
+            "measures": res_measures,
+            "any_short_form_changed": any(m["changes_short_form"] for m in res_measures),
+            "group_ids": m_gids,
+            "total_changing_corrections": changing_corrs,
+            "held_back_tables": list(hb_obj.get("result_tables") or ()),
+            "held_back_confirmed_complete": bool(hb_obj.get("result_confirmed_complete")),
+        }
+
+    out_nodes: list[dict[str, Any]] = []
+    for node in series_payload.get("nodes") or ():
+        if not isinstance(node, Mapping):
+            continue
+        nid = str(node["id"])
+        n_kind = str(node["kind"])
+        years_out: list[dict[str, Any]] = []
+        for yr in node.get("years") or ():
+            if not isinstance(yr, Mapping):
+                continue
+            fy = int(yr["fiscal_year"])
+            years_out.append(
+                {
+                    "fiscal_year": fy,
+                    "actual": _point_for_measure(nid, fy, yr.get("actual")),
+                    "planned": _point_for_measure(nid, fy, yr.get("planned")),
+                    "planning": _point_for_measure(nid, fy, yr.get("planning")),
+                }
+            )
+        out_nodes.append({"id": nid, "kind": n_kind, "years": years_out})
+    return out_nodes
+
+
+def _check_row_to_dict(row: Any) -> dict[str, Any]:
+    return {
+        "sha256": row.sha256,
+        "doc_kind": row.doc_kind,
+        "plan_year": row.plan_year,
+        "status": row.status,
+        "total_corrections_count": row.total_corrections_count,
+        "group_count": row.group_count,
+        "root_result_affected_count": row.root_result_affected_count,
+        "root_result_short_changed_count": row.root_result_short_changed_count,
+        "root_financial_affected_count": row.root_financial_affected_count,
+        "root_financial_short_changed_count": row.root_financial_short_changed_count,
+        "unused_row_corrections_count": row.unused_row_corrections_count,
+        "held_back_result_count": row.held_back_result_count,
+        "held_back_financial_count": row.held_back_financial_count,
+        "confirmed_complete_columns": [dict(c) for c in row.confirmed_complete_columns],
+    }
+
+
+def build_caveats_answer_from_loaders(
+    *,
+    release: Mapping[str, Any],
+    area: Mapping[str, Any],
+    budget: Mapping[str, Any],
+    plans_by_year: Mapping[int, Mapping[str, Any]],
+    task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
+    dept_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
+    accounts_by_year: Mapping[int, Mapping[str, Any]],
+    load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    series_payload: Mapping[str, Any],
+    stored_checks: Mapping[str, Any] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Assemble ``GET /v1/budget/{ars}/caveats`` from prebuilt answers and loaders."""
+    from haushalt.answers import ProblemError
+
+    caveat_plans: list[dict[str, Any]] = []
+    caveat_plans_by_year: dict[int, dict[str, Any]] = {}
+    caveat_docs: list[dict[str, Any]] = []
+    caveat_docs_by_sha: dict[str, dict[str, Any]] = {}
+    checks_out: list[dict[str, Any]] = []
+
+    for py in sorted(plans_by_year, reverse=True):
+        c_plan, c_doc, computed_chk = _build_plan_caveats(
+            plan_year=py,
+            plan_payload=plans_by_year[py],
+            budget=budget,
+            task_tree=task_trees_by_plan_year.get(py),
+            dept_tree=dept_trees_by_plan_year.get(py),
+            load_unit=load_unit,
+        )
+        sha = c_doc["sha256"]
+        if stored_checks is not None and sha in stored_checks:
+            chk_dict = _check_row_to_dict(stored_checks[sha])
+        elif require_stored_checks:
+            raise ProblemError(
+                status=500,
+                code="missing_caveat_checks",
+                title="Missing release caveat checks",
+                detail=(
+                    f"Release {release.get('label')!r} has no published.haushalt_caveat_check "
+                    f"row for budget_plan {py} ({sha[:12]}). {CAVEATS_REFREEZE_HINT}"
+                ),
+            )
+        else:
+            chk_dict = computed_chk
+        c_doc["check"] = chk_dict
+        caveat_plans.append(c_plan)
+        caveat_plans_by_year[py] = c_plan
+        caveat_docs.append(c_doc)
+        caveat_docs_by_sha[sha] = c_doc
+        checks_out.append(chk_dict)
+
+    caveat_accounts: list[dict[str, Any]] = []
+    caveat_accounts_by_year: dict[int, dict[str, Any]] = {}
+    for fy in sorted(accounts_by_year, reverse=True):
+        # Task tree for matching unit-level accounts corrections (prefer the year's best plan).
+        fy_entry = next(
+            (y for y in (budget.get("years") or ()) if int(y["fiscal_year"]) == fy), None
+        )
+        best_py = (
+            int(fy_entry["best"]["plan_year"])
+            if isinstance(fy_entry, Mapping) and isinstance(fy_entry.get("best"), Mapping)
+            else None
+        )
+        c_acc, c_doc, computed_chk = _build_accounts_caveats(
+            fiscal_year=fy,
+            accounts_payload=accounts_by_year[fy],
+            task_tree=task_trees_by_plan_year.get(best_py) if best_py is not None else None,
+        )
+        sha = c_doc["sha256"]
+        if stored_checks is not None and sha in stored_checks:
+            chk_dict = _check_row_to_dict(stored_checks[sha])
+        elif require_stored_checks:
+            raise ProblemError(
+                status=500,
+                code="missing_caveat_checks",
+                title="Missing release caveat checks",
+                detail=(
+                    f"Release {release.get('label')!r} has no published.haushalt_caveat_check "
+                    f"row for annual_accounts {fy} ({sha[:12]}). {CAVEATS_REFREEZE_HINT}"
+                ),
+            )
+        else:
+            chk_dict = computed_chk
+        c_doc["check"] = chk_dict
+        caveat_accounts.append(c_acc)
+        caveat_accounts_by_year[fy] = c_acc
+        caveat_docs.append(c_doc)
+        caveat_docs_by_sha[sha] = c_doc
+        checks_out.append(chk_dict)
+
+    series_nodes = _build_series_caveats(
+        series_payload=series_payload,
+        caveat_plans_by_year=caveat_plans_by_year,
+        caveat_accounts_by_year=caveat_accounts_by_year,
+        caveat_docs_by_sha=caveat_docs_by_sha,
+    )
+
+    return {
+        "release": dict(release),
+        "area": dict(area),
+        "checks": checks_out,
+        "documents": caveat_docs,
+        "plans": caveat_plans,
+        "accounts": caveat_accounts,
+        "series": series_nodes,
+    }
+
+
+def compute_caveat_checks(
+    data: Any,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+    context: Any | None = None,
+) -> tuple[Any, ...]:
+    """Compute ``CaveatCheckRow`` records for every released base document during release."""
+    from haushalt.answers import (
+        CaveatCheckRow,
+        get_accounts,
+        get_budget,
+        get_lens,
+        get_plan,
+        get_unit,
+        load_product_areas,
+    )
+    from haushalt.series import ReleaseSeriesContext, build_series_answer
+
+    ars = data.release.ars
+    areas_table = load_product_areas() if product_areas is None else product_areas
+    if context is not None:
+        budget = context.budget
+        plans_by_year = context.plans_by_year
+        task_trees = context.task_trees
+        dept_trees = context.dept_trees
+        accounts_by_year = context.accounts_by_year
+        ctx = context
+    else:
+        budget = get_budget(data, ars)
+        plans_by_year = {}
+        task_trees = {}
+        dept_trees = {}
+        for p_entry in budget.get("plans") or ():
+            py = int(p_entry["plan_year"])
+            plan_payload = get_plan(data, ars, py)
+            plans_by_year[py] = plan_payload
+            for lens in plan_payload.get("lenses") or ():
+                if lens == "task":
+                    task_trees[py] = get_lens(data, ars, py, "task", product_areas=areas_table)
+                elif lens == "department":
+                    dept_trees[py] = get_lens(
+                        data, ars, py, "department", product_areas=areas_table
+                    )
+
+        accounts_years = sorted(
+            {doc.plan_year for doc in data.documents if doc.kind == "annual_accounts"},
+            reverse=True,
+        )
+        accounts_by_year = {}
+        accounts_docs_by_year: dict[int, dict[str, Any]] = {}
+        for fy in accounts_years:
+            acc_payload = get_accounts(data, ars, fy)
+            accounts_by_year[fy] = acc_payload
+            if isinstance(acc_payload.get("document"), Mapping):
+                accounts_docs_by_year[fy] = dict(acc_payload["document"])
+
+        ctx = ReleaseSeriesContext(
+            budget=budget,
+            plans_by_year=plans_by_year,
+            task_trees=task_trees,
+            dept_trees=dept_trees,
+            accounts_by_year=accounts_by_year,
+            accounts_docs_by_year=accounts_docs_by_year,
+        )
+    series_payload = build_series_answer(data, ars, product_areas=areas_table, context=ctx)
+
+    unit_cache: dict[tuple[int, str], Mapping[str, Any] | None] = {}
+
+    def _load_unit(py: int, slug: str) -> Mapping[str, Any] | None:
+        key = (py, slug)
+        if key not in unit_cache:
+            try:
+                unit_cache[key] = get_unit(data, ars, py, slug, product_areas=areas_table)
+            except Exception:
+                unit_cache[key] = None
+        return unit_cache[key]
+
+    payload = build_caveats_answer_from_loaders(
+        release=budget["release"],
+        area=budget["area"],
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year=task_trees,
+        dept_trees_by_plan_year=dept_trees,
+        accounts_by_year=accounts_by_year,
+        load_unit=_load_unit,
+        series_payload=series_payload,
+        stored_checks=None,
+        require_stored_checks=False,
+    )
+
+    rows: list[Any] = []
+    for chk in payload["checks"]:
+        rows.append(
+            CaveatCheckRow(
+                ars=ars,
+                sha256=str(chk["sha256"]),
+                doc_kind=str(chk["doc_kind"]),
+                plan_year=int(chk["plan_year"]),
+                status=str(chk["status"]),
+                total_corrections_count=int(chk["total_corrections_count"]),
+                group_count=int(chk["group_count"]),
+                root_result_affected_count=int(chk["root_result_affected_count"]),
+                root_result_short_changed_count=int(chk["root_result_short_changed_count"]),
+                root_financial_affected_count=int(chk["root_financial_affected_count"]),
+                root_financial_short_changed_count=int(chk["root_financial_short_changed_count"]),
+                unused_row_corrections_count=int(chk["unused_row_corrections_count"]),
+                held_back_result_count=int(chk["held_back_result_count"]),
+                held_back_financial_count=int(chk["held_back_financial_count"]),
+                confirmed_complete_columns=tuple(
+                    dict(c) for c in (chk.get("confirmed_complete_columns") or ())
+                ),
+            )
+        )
+    return tuple(rows)
+
+
+def build_caveats_answer(
+    data: Any,
+    ars: str,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
+    context: Any | None = None,
+    prebuilt_units: Mapping[tuple[int, str], Mapping[str, Any]] | None = None,
+    prebuilt_series: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build ``GET /v1/budget/{ars}/caveats`` from a loaded :class:`PublishedRelease`."""
+    from haushalt.answers import (
+        _require_area,
+        get_accounts,
+        get_budget,
+        get_lens,
+        get_plan,
+        get_unit,
+        load_product_areas,
+    )
+    from haushalt.series import ReleaseSeriesContext, build_series_answer
+
+    _require_area(data, ars)
+    areas_table = load_product_areas() if product_areas is None else product_areas
+    if context is not None:
+        budget = context.budget
+        plans_by_year = context.plans_by_year
+        task_trees = context.task_trees
+        dept_trees = context.dept_trees
+        accounts_by_year = context.accounts_by_year
+    else:
+        budget = get_budget(data, ars)
+        plans_by_year = {}
+        task_trees = {}
+        dept_trees = {}
+        for p_entry in budget.get("plans") or ():
+            py = int(p_entry["plan_year"])
+            plan_payload = get_plan(data, ars, py)
+            plans_by_year[py] = plan_payload
+            for lens in plan_payload.get("lenses") or ():
+                if lens == "task":
+                    task_trees[py] = get_lens(data, ars, py, "task", product_areas=areas_table)
+                elif lens == "department":
+                    dept_trees[py] = get_lens(
+                        data, ars, py, "department", product_areas=areas_table
+                    )
+        accounts_years = sorted(
+            {doc.plan_year for doc in data.documents if doc.kind == "annual_accounts"},
+            reverse=True,
+        )
+        accounts_by_year = {fy: get_accounts(data, ars, fy) for fy in accounts_years}
+        context = ReleaseSeriesContext(
+            budget=budget,
+            plans_by_year=plans_by_year,
+            task_trees=task_trees,
+            dept_trees=dept_trees,
+            accounts_by_year=accounts_by_year,
+            accounts_docs_by_year={
+                fy: dict(acc["document"])
+                for fy, acc in accounts_by_year.items()
+                if isinstance(acc.get("document"), Mapping)
+            },
+        )
+
+    series_payload = (
+        prebuilt_series
+        if prebuilt_series is not None
+        else build_series_answer(data, ars, product_areas=areas_table, context=context)
+    )
+
+    unit_cache: dict[tuple[int, str], Mapping[str, Any] | None] = {}
+
+    def _load_unit(py: int, slug: str) -> Mapping[str, Any] | None:
+        key = (py, slug)
+        if prebuilt_units is not None and key in prebuilt_units:
+            return prebuilt_units[key]
+        if key not in unit_cache:
+            try:
+                unit_cache[key] = get_unit(data, ars, py, slug, product_areas=areas_table)
+            except Exception:
+                unit_cache[key] = None
+        return unit_cache[key]
+
+    stored_map = (
+        {row.sha256: row for row in data.caveat_checks if row.ars == ars}
+        if data.caveat_checks
+        else None
+    )
+    return build_caveats_answer_from_loaders(
+        release=budget["release"],
+        area=budget["area"],
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year=task_trees,
+        dept_trees_by_plan_year=dept_trees,
+        accounts_by_year=accounts_by_year,
+        load_unit=_load_unit,
+        series_payload=series_payload,
+        stored_checks=stored_map,
+        require_stored_checks=require_stored_checks,
+    )

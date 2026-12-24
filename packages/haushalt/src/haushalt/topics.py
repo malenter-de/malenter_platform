@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from budget_pdf.account_chart import format_account_label
+from haushalt.caveats import figure_kind_for_column
 from haushalt.income import (
     _find_col_index,
     _resolve_unit_account_label,
@@ -3069,6 +3070,17 @@ def _compute_topic_payload(
             parts_supp_payload = None
             year_supp_payload = pd["year_supplement"] if pd is not None else None
 
+        if src_role is not None:
+            fig_kind: str | None = figure_kind_for_column("budget_plan", str(src_role))
+        elif best_basis == "actual":
+            fig_kind = "preliminary_result"
+        elif best_basis == "plan":
+            fig_kind = "planned"
+        elif best_basis == "planning":
+            fig_kind = "financial_planning"
+        else:
+            fig_kind = None
+
         years_payload.append(
             {
                 "fiscal_year": y,
@@ -3078,6 +3090,7 @@ def _compute_topic_payload(
                 "has_page": has_page,
                 "source_plan_year": src_py,
                 "source_role": src_role,
+                "figure_kind": fig_kind,
                 "supplement": supp_num,
                 "best_basis": best_basis,
                 "missing_reason_kind": miss_kind,

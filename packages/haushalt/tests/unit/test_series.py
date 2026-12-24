@@ -39,6 +39,8 @@ pytestmark = pytest.mark.unit
 
 
 def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
+    from haushalt.caveats import compute_caveat_checks
+
     return replace(
         rel,
         income_checks=compute_income_checks(rel),
@@ -46,6 +48,7 @@ def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
         investment_checks=compute_investment_checks(rel),
         result_checks=compute_result_checks(rel),
         supplement_checks=compute_supplement_checks(rel),
+        caveat_checks=compute_caveat_checks(rel),
     )
 
 

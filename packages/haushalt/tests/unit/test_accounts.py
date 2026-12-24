@@ -278,6 +278,7 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
             unit="eur",
         ),
     )
+    from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
         compute_flow_checks,
@@ -300,6 +301,7 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
         investment_checks=compute_investment_checks(merged),
         result_checks=compute_result_checks(merged),
         supplement_checks=compute_supplement_checks(merged),
+        caveat_checks=compute_caveat_checks(merged),
     )
 
 
@@ -350,6 +352,7 @@ def test_budget_documents_and_plan_isolation_with_annual_accounts(
     assert y2024["accounts"]["totals"] == {
         "fiscal_year": 2024,
         "role": "actual",
+        "figure_kind": "annual_accounts",
         "income": 1050,
         "expenses": 850,
         "result": 180,
@@ -357,6 +360,7 @@ def test_budget_documents_and_plan_isolation_with_annual_accounts(
     assert y2024["accounts"]["updated_plan"] == {
         "fiscal_year": 2024,
         "role": "plan",
+        "figure_kind": "planned",
         "income": 1100,
         "expenses": 900,
         "result": 170,
@@ -365,6 +369,7 @@ def test_budget_documents_and_plan_isolation_with_annual_accounts(
     assert y2024["accounts"]["financial"] == {
         "fiscal_year": 2024,
         "role": "actual",
+        "figure_kind": "annual_accounts",
         "operating_in": 1040,
         "operating_out": 840,
         "operating": 200,
@@ -458,9 +463,9 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
     assert f"v1/budget/{ars}/accounts/2025.json" in rel_paths
     # jahresabschluss must never be frozen as a plan unit.
     assert not any("jahresabschluss" in rel for rel in rel_paths)
-    # Total files = 20 plan/municipality + 1 topics + 1 series + 1 supplements + 2 accounts + 5 income
-    # + 4 comparisons + 4 flow + 4 investments.
-    assert len(written) == 42
+    # Total files = 20 plan/municipality + 1 topics + 1 series + 1 supplements + 1 caveats
+    # + 2 accounts + 5 income + 4 comparisons + 4 flow + 4 investments.
+    assert len(written) == 43
 
 
 def _without_corrections(value: Any) -> Any:
@@ -486,6 +491,8 @@ def _without_corrections(value: Any) -> Any:
                 "cash_effect",
                 "cash_effect_code",
                 "chart_source",
+                "figure_kind",
+                "parts_figure_kind",
             )
             and not (is_kind and k == "total")
         }
@@ -509,6 +516,7 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
     supplements_rel = f"v1/budget/{ars}/supplements.json"
+    caveats_rel = f"v1/budget/{ars}/caveats.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     series_year_rels = {
         f"v1/budget/{ars}/{kind}/{y}.json"
@@ -516,7 +524,9 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
         for y in (2023, 2024, 2025, 2026)
     }
     additive_rels = (
-        {tax_overview_rel, topics_rel, series_rel, supplements_rel} | income_rels | series_year_rels
+        {tax_overview_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
+        | income_rels
+        | series_year_rels
     )
     assert rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | additive_rels
 
@@ -753,6 +763,27 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                     )
                     for c in combined.supplement_checks
                 ]
+            elif "FROM published.haushalt_caveat_check" in q:
+                self._rows = [
+                    (
+                        f"{c.ars} ",
+                        f"{c.sha256} ",
+                        c.doc_kind,
+                        c.plan_year,
+                        c.status,
+                        c.total_corrections_count,
+                        c.group_count,
+                        c.root_result_affected_count,
+                        c.root_result_short_changed_count,
+                        c.root_financial_affected_count,
+                        c.root_financial_short_changed_count,
+                        c.unused_row_corrections_count,
+                        c.held_back_result_count,
+                        c.held_back_financial_count,
+                        list(c.confirmed_complete_columns),
+                    )
+                    for c in combined.caveat_checks
+                ]
             elif "FROM published.haushalt_topic_release" in q:
                 self._one = (len(combined.topics),) if combined.topics_released else None
             elif "FROM published.haushalt_topic" in q:
@@ -915,6 +946,7 @@ def test_fiscal_year_stays_plan_status_when_accounts_result_is_held_back(
     assert by_year[2025]["accounts"]["totals"] == {
         "fiscal_year": 2025,
         "role": "actual",
+        "figure_kind": "annual_accounts",
         "income": None,
         "expenses": None,
         "result": None,

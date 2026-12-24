@@ -34,6 +34,7 @@ def test_every_frozen_answer_validates_against_contract(
         "getTopics",
         "getSeries",
         "getSupplements",
+        "getCaveats",
         "getComparisons",
         "getFlow",
         "getInvestments",
@@ -48,12 +49,12 @@ def test_every_frozen_answer_validates_against_contract(
 
     answers = build_frozen_answers(sample_release)
     # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview + 1 getTopics + 1 getSeries
-    # + 1 getSupplements
+    # + 1 getSupplements + 1 getCaveats
     # + 2026: 1 getPlan + 2 getLens + 9 getUnit = 12
     # + 2025: 1 getPlan + 2 getLens + 1 getUnit = 4
     # + 5 getIncome (2023..2027)
     # + 4*3 comparisons/flow/investments (2023..2026) = 12
-    assert len(answers) == 40
+    assert len(answers) == 41
 
     for operation_id, address, payload in answers:
         validator.validate(operation_id, address, payload)
@@ -93,7 +94,7 @@ def test_freeze_release_writes_sorted_utf8_json_at_contract_paths(
     validator = load_contract_validator(haushalt_openapi_spec)
 
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
-    assert len(written) == 40
+    assert len(written) == 41
 
     rel_paths = {path.relative_to(out_dir).as_posix() for path in written}
     assert "v1/budget.json" in rel_paths
@@ -102,6 +103,7 @@ def test_freeze_release_writes_sorted_utf8_json_at_contract_paths(
     assert f"v1/budget/{ars}/tax-overview.json" in rel_paths
     assert f"v1/budget/{ars}/topics.json" in rel_paths
     assert f"v1/budget/{ars}/series.json" in rel_paths
+    assert f"v1/budget/{ars}/caveats.json" in rel_paths
     assert f"v1/budget/{ars}/comparisons/2026.json" in rel_paths
     assert f"v1/budget/{ars}/flow/2026.json" in rel_paths
     assert f"v1/budget/{ars}/investments/2026.json" in rel_paths
@@ -410,6 +412,26 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
                 c.tax_overview_unchanged_count,
             )
             for c in sample_release.supplement_checks
+        ],
+        [
+            (
+                f"{c.ars} ",
+                f"{c.sha256} ",
+                c.doc_kind,
+                c.plan_year,
+                c.status,
+                c.total_corrections_count,
+                c.group_count,
+                c.root_result_affected_count,
+                c.root_result_short_changed_count,
+                c.root_financial_affected_count,
+                c.root_financial_short_changed_count,
+                c.unused_row_corrections_count,
+                c.held_back_result_count,
+                c.held_back_financial_count,
+                list(c.confirmed_complete_columns),
+            )
+            for c in sample_release.caveat_checks
         ],
         (0,),
         [],
@@ -825,6 +847,8 @@ def _strip_unit_relation_keys(value: object) -> object:
                 "cash_effect",
                 "cash_effect_code",
                 "chart_source",
+                "figure_kind",
+                "parts_figure_kind",
             )
             and not ((is_kind or is_corr) and k == "total")
         }
@@ -856,6 +880,7 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
     supplements_rel = f"v1/budget/{ars}/supplements.json"
+    caveats_rel = f"v1/budget/{ars}/caveats.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     series_year_rels = {
         f"v1/budget/{ars}/{kind}/{y}.json"
@@ -863,7 +888,9 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
         for y in (2023, 2024, 2025, 2026)
     }
     additive_rels = (
-        {tax_overview_rel, topics_rel, series_rel, supplements_rel} | income_rels | series_year_rels
+        {tax_overview_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
+        | income_rels
+        | series_year_rels
     )
     assert additive_rels.issubset(actual)
     assert {k: v for k, v in actual.items() if k not in additive_rels} == (

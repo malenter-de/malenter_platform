@@ -232,6 +232,11 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                 corr.unit_is_whole_budget,
                 corr.printed_code,
                 corr.printed_unit_slug,
+                corr.group_id,
+                corr.group_title,
+                corr.group_title_en,
+                corr.group_reason,
+                corr.group_reason_en,
             )
             for doc in sample.documents
             for pos, corr in enumerate(doc.corrections, start=1)
@@ -246,7 +251,8 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     printed_level, printed_key, printed_name,
                     row_no, item_no, label, column_no, fiscal_year, column_kind,
                     printed_eur, corrected_eur, note, note_en,
-                    unit_is_whole_budget, printed_code, printed_unit_slug
+                    unit_is_whole_budget, printed_code, printed_unit_slug,
+                    group_id, group_title, group_title_en, group_reason, group_reason_en
                 )
                 VALUES (
                     %s, %s, %s, %s,
@@ -255,7 +261,8 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     %s, %s, %s,
                     %s, %s, %s, %s, %s, %s,
                     %s, %s, %s, %s,
-                    %s, %s, %s
+                    %s, %s, %s,
+                    %s, %s, %s, %s, %s
                 )
                 """,
                 correction_rows,
@@ -322,11 +329,14 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         _insert_investment_checks(cur, release_id=rel.release_id, checks=inv_checks)
         res_checks = sample.result_checks or compute_result_checks(sample)
         _insert_result_checks(cur, release_id=rel.release_id, checks=res_checks)
-        from haushalt.release import _insert_supplement_checks
+        from haushalt.caveats import compute_caveat_checks
+        from haushalt.release import _insert_caveat_checks, _insert_supplement_checks
         from haushalt.supplements_api import compute_supplement_checks
 
         supp_checks = sample.supplement_checks or compute_supplement_checks(sample)
         _insert_supplement_checks(cur, release_id=rel.release_id, checks=supp_checks)
+        cav_checks = sample.caveat_checks or compute_caveat_checks(sample)
+        _insert_caveat_checks(cur, release_id=rel.release_id, checks=cav_checks)
         _insert_published_topics(
             cur,
             release_id=rel.release_id,
@@ -834,6 +844,7 @@ def build_sample_release() -> PublishedRelease:
 
     from dataclasses import replace
 
+    from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
         compute_flow_checks,
@@ -855,6 +866,7 @@ def build_sample_release() -> PublishedRelease:
         investment_checks=compute_investment_checks(base),
         result_checks=compute_result_checks(base),
         supplement_checks=compute_supplement_checks(base),
+        caveat_checks=compute_caveat_checks(base),
     )
 
 
