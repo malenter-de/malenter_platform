@@ -1813,7 +1813,7 @@ export interface components {
 			doc_total_corrections: number;
 			corrections: components["schemas"]["Correction"][];
 			/** @description Result-statement corrections in this source document affecting this node's ordinary expenses total for this year/column. */
-			expenses_corrections?: components["schemas"]["Correction"][];
+			expenses_corrections: components["schemas"]["Correction"][];
 			descendant_corrected_unit_slugs: string[];
 			supplement_changed: boolean;
 			supplement_number: number | null;
@@ -2024,19 +2024,19 @@ export interface components {
 			current_corrected_doc_sha256: string | null;
 			current_corrections: components["schemas"]["Correction"][];
 			/** @description All result-statement corrections in the active plan affecting this node across income, expenses, or result. */
-			current_plan_all_result_corrections?: components["schemas"]["Correction"][];
+			current_plan_all_result_corrections: components["schemas"]["Correction"][];
 			/** @description Slugs of descendant units below this node carrying result corrections in the active plan. */
-			current_plan_descendant_corrected_unit_slugs?: string[];
+			current_plan_descendant_corrected_unit_slugs: string[];
 			/** @description All result-statement corrections in the year's annual accounts affecting this node (empty when no accounts exist). */
-			current_accounts_all_result_corrections?: components["schemas"]["Correction"][];
+			current_accounts_all_result_corrections: components["schemas"]["Correction"][];
 			/** @description Slugs of descendant units below this node carrying result corrections in the year's annual accounts. */
-			current_accounts_descendant_corrected_unit_slugs?: string[];
+			current_accounts_descendant_corrected_unit_slugs: string[];
 			/** @description Whether the active figure's ordinary income total is affected by a result correction. */
-			current_income_corrected?: boolean;
+			current_income_corrected: boolean;
 			/** @description Whether the active figure's ordinary expenses total is affected by a result correction. */
-			current_expenses_corrected?: boolean;
+			current_expenses_corrected: boolean;
 			/** @description Whether the active figure's net result total is affected by a result correction. */
-			current_result_corrected?: boolean;
+			current_result_corrected: boolean;
 			same_year_other_basis: components["schemas"]["ComparisonMatch"];
 			prev_year: components["schemas"]["ComparisonMatch"];
 		};
@@ -2055,7 +2055,7 @@ export interface components {
 			prev_header_basis: "actual" | "plan";
 			has_comparison_target_in_release: boolean;
 			/** @description Measures where the sum of leaf units in the source plan differs from the printed overall result plan beyond actual-result rounding. */
-			whole_budget_result_diffs?: components["schemas"]["WholeBudgetResultDiff"][];
+			whole_budget_result_diffs: components["schemas"]["WholeBudgetResultDiff"][];
 			lenses: {
 				task?: components["schemas"]["LensComparisons"];
 				department?: components["schemas"]["LensComparisons"];
@@ -2121,7 +2121,7 @@ export interface components {
 			source_plan_year: number;
 			column_role: components["schemas"]["Role"];
 			/** @description Effective whole-budget result held-back table count for this flow view (0 for annual accounts or confirmed-complete plan columns). */
-			held_back_count?: number;
+			held_back_count: number;
 			available: boolean;
 			check: components["schemas"]["FlowCheck"];
 			root_income_eur: number | null;
@@ -2191,7 +2191,7 @@ export interface components {
 			display_sum_eur: number;
 			check: components["schemas"]["InvestmentUnitsCheck"];
 			/** @description Release-time check comparing the sum of units' financial plan against the printed overall financial plan (e.g. loans printed only in the overall plan), stored in `published.haushalt_investment_check`. */
-			whole_budget_financial_diffs?: components["schemas"]["WholeBudgetFinancialDiff"][];
+			whole_budget_financial_diffs: components["schemas"]["WholeBudgetFinancialDiff"][];
 		};
 		/** @description Read-API answer for `GET /v1/budget/{ars}/investments/{fiscal_year}`. */
 		Investments: {
