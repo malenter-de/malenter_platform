@@ -383,7 +383,10 @@ test("Requirements 1–3, 5 (structure), 6, 7: start page cards, order, no table
 				idxProto > idxFirstAmount,
 				`${route}: Req 3 — prototype line must NOT stand between H1 and the first figure`,
 			);
-			assert.doesNotMatch(mainHtml, /<table\b/i, `${route}: Req 2 — no table on start page`);
+			const mainWithoutClosedDetails = mainHtml.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, (m) =>
+				/\bopen\b/i.test(m.slice(0, m.indexOf(">"))) ? m : "",
+			);
+			assert.doesNotMatch(mainWithoutClosedDetails, /<table\b/i, `${route}: Req 2 — no open table on start page`);
 			assert.doesNotMatch(mainHtml, /<aside\b[^>]*class="term-notes/i, `${route}: Req 3 — no open glossary`);
 			const termFold = mainHtml.match(/<details\b([^>]*class="term-notes[^"]*"[^>]*)>/i);
 			assert.ok(termFold, `${route}: Req 3 — closed glossary <details> expected`);
@@ -549,21 +552,25 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 						probe.remove();
 
 						const visibleChart = document.querySelector('[data-overview-unit-view="total"] [data-years-chart]') ?? document.querySelector("[data-years-chart]");
-						const actualBar = visibleChart?.querySelector("rect.year-bar.is-actual");
-						const planBar = visibleChart?.querySelector("rect.year-bar.is-plan");
+						const visibleSvg = visibleChart
+							? [...visibleChart.querySelectorAll("svg")].find((s) => s.getBoundingClientRect().width > 0)
+							: null;
+						const actualBar = visibleSvg?.querySelector("rect.year-bar.is-actual");
+						const planBar = visibleSvg?.querySelector("rect.year-bar.is-plan");
 						const actualFill = actualBar ? getComputedStyle(actualBar).fill : null;
 						const planStroke = planBar ? getComputedStyle(planBar).stroke : null;
 
-						// Scroll year chart into view to hit-test every linked tick label.
+						// Scroll year chart into view to hit-test every visible linked tick label.
 						const tickChecks = [];
-						if (visibleChart) {
+						if (visibleChart && visibleSvg) {
 							visibleChart.scrollIntoView({ block: "center" });
-							for (const link of visibleChart.querySelectorAll("a.year-col-link")) {
+							for (const link of visibleSvg.querySelectorAll("a.year-col-link, a.narrow-year-link")) {
 								const tick = link.querySelector("text.year-tick");
 								if (!tick) continue;
 								const r = tick.getBoundingClientRect();
+								if (r.width === 0 || r.height === 0) continue;
 								const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-								const hitLink = hit?.closest("a.year-col-link");
+								const hitLink = hit?.closest("a.year-col-link, a.narrow-year-link");
 								tickChecks.push({
 									year: link.dataset.yearLink,
 									href: link.getAttribute("href"),

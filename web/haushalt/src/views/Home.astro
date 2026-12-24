@@ -1290,6 +1290,53 @@ const hasHomePerCapita = Boolean(
 							colorSlot="neutral"
 							slots={overviewYears.slots}
 						/>
+						<details class="overview-years-details arbo-surface" data-overview-years-details="total">
+							<summary class="overview-years-summary">{ov.yearsTableSummary}</summary>
+							<div class="overview-years-panel">
+								<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+								<section class="years-table-wrap" tabindex="0" aria-label={ov.tableRegionLabel}>
+									<table class="overview-years-table tnum">
+										<caption class="sr-only">{ov.chartCaptionTitle}</caption>
+										<thead>
+											<tr>
+												<th scope="col">{ov.tableColYear}</th>
+												<th scope="col" class="num">
+													{ov.tableColActual}
+												</th>
+												<th scope="col" class="num">
+													{ov.tableColPlanned}
+												</th>
+												{overviewYears.hasAnyPlanning && (
+													<th scope="col" class="num">
+														{t.trend.tableColPlanning}
+													</th>
+												)}
+											</tr>
+										</thead>
+										<tbody>
+											{overviewYears.slots.map((slot) => (
+												<tr>
+													<th scope="row">
+														{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
+													</th>
+													<td class="num">
+														{slot.actualExpenses !== null ? formatEuroExact(slot.actualExpenses, locale) : "—"}
+													</td>
+													<td class="num">
+														{slot.plannedExpenses !== null ? formatEuroExact(slot.plannedExpenses, locale) : "—"}
+													</td>
+													{overviewYears.hasAnyPlanning && (
+														<td class="num">
+															{slot.planningExpenses != null ? formatEuroExact(slot.planningExpenses, locale) : "—"}
+														</td>
+													)}
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</section>
+							</div>
+						</details>
 					</div>
 
 					<div class="years-unit-view" data-overview-unit-view="per-capita">
@@ -1306,6 +1353,45 @@ const hasHomePerCapita = Boolean(
 							colorSlot="neutral"
 							slots={overviewYears.perCapita.slots}
 						/>
+						<details class="overview-years-details arbo-surface" data-overview-years-details="per-capita">
+							<summary class="overview-years-summary">{ov.yearsTableSummary}</summary>
+							<div class="overview-years-panel">
+								<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+								<section class="years-table-wrap" tabindex="0" aria-label={t.perCapita.overviewTableRegionLabel}>
+									<table class="overview-years-table tnum">
+										<caption class="sr-only">{t.perCapita.overviewChartCaptionTitle}</caption>
+										<thead>
+											<tr>
+												<th scope="col">{ov.tableColYear}</th>
+												<th scope="col" class="num">
+													{ov.tableColActual}
+												</th>
+												<th scope="col" class="num">
+													{ov.tableColPlanned}
+												</th>
+												{overviewYears.hasAnyPlanning && (
+													<th scope="col" class="num">
+														{t.trend.tableColPlanning}
+													</th>
+												)}
+											</tr>
+										</thead>
+										<tbody>
+											{overviewYears.perCapita.slots.map((slot) => (
+												<tr>
+													<th scope="row">
+														{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
+													</th>
+													<td class="num">{slot.actualShort ?? "—"}</td>
+													<td class="num">{slot.plannedShort ?? "—"}</td>
+													{overviewYears.hasAnyPlanning && <td class="num">{slot.planningShort ?? "—"}</td>}
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</section>
+							</div>
+						</details>
 					</div>
 
 					{overviewYears.hasAnyPlanning && (
@@ -1359,19 +1445,68 @@ const hasHomePerCapita = Boolean(
 				)}
 
 				{overviewYears.showChart && (
-					<YearsOverviewChart
-						idPrefix={`overview-years-${locale}`}
-						captionTitle={ov.chartCaptionTitle}
-						altSentence={overviewYears.chartAltSentence}
-						legendActual={t.chartTextures.actual}
-						legendPlanned={t.chartTextures.plan}
-						legendPlanning={t.chartTextures.planning}
-						hasAnyPlanning={overviewYears.hasAnyPlanning}
-						legendHeldBack={ov.chartLegendHeldBack}
-						hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-						colorSlot="neutral"
-						slots={overviewYears.slots}
-					/>
+					<>
+						<YearsOverviewChart
+							idPrefix={`overview-years-${locale}`}
+							captionTitle={ov.chartCaptionTitle}
+							altSentence={overviewYears.chartAltSentence}
+							legendActual={t.chartTextures.actual}
+							legendPlanned={t.chartTextures.plan}
+							legendPlanning={t.chartTextures.planning}
+							hasAnyPlanning={overviewYears.hasAnyPlanning}
+							legendHeldBack={ov.chartLegendHeldBack}
+							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+							colorSlot="neutral"
+							slots={overviewYears.slots}
+						/>
+						<details class="overview-years-details arbo-surface" data-overview-years-details="total">
+							<summary class="overview-years-summary">{ov.yearsTableSummary}</summary>
+							<div class="overview-years-panel">
+								<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+								<section class="years-table-wrap" tabindex="0" aria-label={ov.tableRegionLabel}>
+									<table class="overview-years-table tnum">
+										<caption class="sr-only">{ov.chartCaptionTitle}</caption>
+										<thead>
+											<tr>
+												<th scope="col">{ov.tableColYear}</th>
+												<th scope="col" class="num">
+													{ov.tableColActual}
+												</th>
+												<th scope="col" class="num">
+													{ov.tableColPlanned}
+												</th>
+												{overviewYears.hasAnyPlanning && (
+													<th scope="col" class="num">
+														{t.trend.tableColPlanning}
+													</th>
+												)}
+											</tr>
+										</thead>
+										<tbody>
+											{overviewYears.slots.map((slot) => (
+												<tr>
+													<th scope="row">
+														{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
+													</th>
+													<td class="num">
+														{slot.actualExpenses !== null ? formatEuroExact(slot.actualExpenses, locale) : "—"}
+													</td>
+													<td class="num">
+														{slot.plannedExpenses !== null ? formatEuroExact(slot.plannedExpenses, locale) : "—"}
+													</td>
+													{overviewYears.hasAnyPlanning && (
+														<td class="num">
+															{slot.planningExpenses != null ? formatEuroExact(slot.planningExpenses, locale) : "—"}
+														</td>
+													)}
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</section>
+							</div>
+						</details>
+					</>
 				)}
 
 				{overviewYears.hasAnyPlanning && (
@@ -1868,7 +2003,66 @@ const hasHomePerCapita = Boolean(
 
 .years-unit-view {
 	display: grid;
-	gap: 1rem;
+	gap: 0.75rem;
+}
+
+.overview-years-details {
+	max-width: 58rem;
+	padding: 0.2rem 1rem;
+	min-width: 0;
+}
+
+.overview-years-summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 0.92rem;
+	font-weight: 600;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.overview-years-summary:hover {
+	color: var(--blue-hover);
+}
+
+.overview-years-panel {
+	padding-bottom: 0.85rem;
+}
+
+.years-table-wrap {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.overview-years-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.88rem;
+}
+
+.overview-years-table th,
+.overview-years-table td {
+	padding: 0.45rem 0.65rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	text-align: left;
+	white-space: nowrap;
+}
+
+.overview-years-table thead th {
+	border-bottom: 2px solid var(--arbo-hairline-strong);
+	color: var(--muted);
+	font-weight: 620;
+}
+
+.overview-years-table th.num,
+.overview-years-table td.num {
+	text-align: right;
+}
+
+.overview-years-table a {
+	color: var(--blue);
+	font-weight: 600;
 }
 
 [data-overview-unit-view="per-capita"] {

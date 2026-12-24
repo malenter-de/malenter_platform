@@ -1523,6 +1523,7 @@ export const en: Copy = {
 		actualCardSourceAccounts: "according to the annual accounts {year}",
 		cardYearLink: "Open {year}",
 		yearsHeading: "The years at a glance",
+		yearsTableSummary: "Show all years as a table",
 		chartCaptionTitle: "Expenses by fiscal year (not adjusted for inflation)",
 		chartLegendHeldBack: "incomplete (tables held back)",
 		chartAltPrefix: "Column chart of expenses by fiscal year, not adjusted for inflation:",

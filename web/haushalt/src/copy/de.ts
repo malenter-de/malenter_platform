@@ -1602,6 +1602,7 @@ export const de = {
 		actualCardSourceAccounts: "laut Jahresabschluss {year}",
 		cardYearLink: "Zum Jahr {year}",
 		yearsHeading: "Die Jahre im Überblick",
+		yearsTableSummary: "Alle Jahre als Tabelle",
 		chartCaptionTitle: "Ausgaben nach Haushaltsjahr (nicht preisbereinigt)",
 		chartLegendHeldBack: "unvollständig (Tabellen zurückgehalten)",
 		chartAltPrefix: "Säulendiagramm der Ausgaben nach Haushaltsjahr, nicht preisbereinigt:",

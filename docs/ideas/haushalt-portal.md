@@ -247,7 +247,11 @@ first screen is simple, and nothing is hidden behind it.
    that shows every year with a plan or a result followed by the planning
    years as dashed outlines (`.is-planning`, without links, with one
    sentence explaining financial planning and linking to the glossary;
-   without its table, linking *"Als Tabelle und nach Aufgaben: Über die
+   below ~700 px year charts draw a narrow version whose text renders at
+   12 px or more with zero overlap or clipping, income and expenditure bars
+   differ by hatching in addition to colour, and the start page holds the
+   amounts of every year shown in a closed `<details>` table beside the
+   link *"Als Tabelle und nach Aufgaben: Über die
    Jahre"* to `/verlauf/aufgabe/`) → further pages, source line with CSV
    download,
    per-resident attribution note and a closed glossary fold; from any page of the portal, every
