@@ -224,19 +224,21 @@ def test_get_series_tracks_nodes_gaps_breaks_and_unit_links(
     ]
     assert any(b["kind"] == "gap" and b["fiscal_year"] == 2023 for b in root["breaks"])
 
-    # Area 2 exists in 2022 only -> newest_year_status reports missing_from / missing_in_plan.
+    # Area 2 exists in 2022 only -> newest_year_status reports missing_from (last shown 2022, absent from 2024).
     area2 = by_id["area-2"]
     assert area2["newest_year_status"] is not None
-    assert area2["newest_year_status"]["kind"] in ("missing_from", "missing_in_plan")
+    assert area2["newest_year_status"]["kind"] == "missing_from"
+    assert area2["newest_year_status"]["last_year"] == 2022
+    assert area2["newest_year_status"]["from_year"] == 2024
     assert area2["newest_year_status"]["fiscal_year"] == 2026
 
-    # Explicit unit links capture both moved_to and building_for.
-    link_kinds = {
-        (lk["kind"], lk["from_unit_slug"], lk["to_unit_slug"], lk["to_key"])
+    # Explicit unit links capture both moved_to (with resolved target name) and building_for.
+    link_tuples = {
+        (lk["kind"], lk["from_unit_slug"], lk["to_unit_slug"], lk["to_key"], lk["to_unit_name"])
         for lk in series["unit_links"]
     }
-    assert ("moved_to", "pb-11101", "pb-11102", "11102") in link_kinds
-    assert ("building_for", "pb-11190", "pb-11102", None) in link_kinds
+    assert ("moved_to", "pb-11101", "pb-11102", "11102", "Verwaltung neu") in link_tuples
+    assert ("building_for", "pb-11190", "pb-11102", None, "Verwaltung neu") in link_tuples
 
 
 def test_get_series_root_uses_annual_accounts_for_actuals(
@@ -399,12 +401,12 @@ def test_get_investments_and_stored_checks_cover_all_statuses_and_missing_abort(
     assert inv_2025["default"]["figures"] is None
     assert inv_2025["planned"] is not None
 
-    # 2026 plan validates and exposes check row.
+    # 2026 plan validates and exposes check row (sample_release has no investing_out rows -> unverified).
     inv_2026 = get_investments(combined, ars, 2026, require_stored_checks=True)
     validator.validate("getInvestments", f"/v1/budget/{ars}/investments/2026", inv_2026)
-    assert inv_2026["default"]["check"]["status"] in ("exact", "undistributed", "unverified")
+    assert inv_2026["default"]["check"]["status"] == "unverified"
 
-    # Simulate an exceeds_root stored check row.
+    # Simulate an exceeds_root stored check row (signed gap_eur = root_total_eur - units_sum_eur = -200).
     exceeds_row = InvestmentCheckRow(
         ars=ars,
         fiscal_year=2026,
@@ -416,8 +418,8 @@ def test_get_investments_and_stored_checks_cover_all_statuses_and_missing_abort(
         status="exceeds_root",
         units_sum_eur=1200,
         root_total_eur=1000,
-        undistributed_eur=0,
-        gap_eur=200,
+        undistributed_eur=None,
+        gap_eur=-200,
         unit_count=1,
     )
     rel_exceeds = replace(
@@ -430,7 +432,8 @@ def test_get_investments_and_stored_checks_cover_all_statuses_and_missing_abort(
     inv_exceeds = get_investments(rel_exceeds, ars, 2026, require_stored_checks=True)
     validator.validate("getInvestments", f"/v1/budget/{ars}/investments/2026", inv_exceeds)
     assert inv_exceeds["default"]["check"]["status"] == "exceeds_root"
-    assert inv_exceeds["default"]["check"]["gap_eur"] == 200
+    assert inv_exceeds["default"]["check"]["undistributed_eur"] is None
+    assert inv_exceeds["default"]["check"]["gap_eur"] == -200
 
     # Missing stored investment check aborts freeze_release before writing anything.
     rel_missing_inv = replace(combined, investment_checks=())
@@ -753,3 +756,721 @@ def test_review_1_m1_flow_and_comparisons_expose_held_back_and_full_result_corre
         "current_result_corrected",
     ):
         assert field in root_node, f"Missing M1 field {field} on NodeComparison"
+
+
+def test_review_1_m3_accounts_flow_income_mismatch_and_tolerance() -> None:
+    """Review 1 M3: annual accounts flow check catches income mismatches beyond rounding tolerance."""
+    from haushalt.series import build_flow_answer_from_loaders
+
+    release = {
+        "label": "2026-12-24.1",
+        "released_at": "2026-12-24T00:00:00Z",
+        "licence": "CC-BY-4.0",
+    }
+    area = {"ars": "999990000000", "name": "Musterstadt"}
+
+    def _run(printed_income: int) -> dict[str, Any]:
+        fy_entry = {
+            "fiscal_year": 2024,
+            "status": "actual",
+            "best": {"plan_year": 2025, "role": "previous_plan", "totals": {}},
+            "planned": None,
+            "accounts": {
+                "sha256": "a" * 64,
+                "totals": {
+                    "fiscal_year": 2024,
+                    "role": "actual",
+                    "income": printed_income,
+                    "expenses": 9_000,
+                    "result": printed_income - 9_000,
+                },
+                "updated_plan": None,
+                "financial": None,
+            },
+        }
+        accounts_payload = {
+            "fiscal_year": 2024,
+            "columns": [{"column": 1, "kind": "result", "role": "actual", "fiscal_year": 2024}],
+            "result": [
+                {
+                    "row": 1,
+                    "label": "Steuern",
+                    "block": "ordinary_income",
+                    "sign": 1,
+                    "amounts": [6_000],
+                },
+                {
+                    "row": 2,
+                    "label": "Zuwendungen",
+                    "block": "ordinary_income",
+                    "sign": 1,
+                    "amounts": [4_000],
+                },
+                {
+                    "row": 11,
+                    "label": "Personalaufwendungen",
+                    "block": "ordinary_expenses",
+                    "sign": -1,
+                    "amounts": [9_000],
+                },
+            ],
+        }
+        return build_flow_answer_from_loaders(
+            release=release,
+            area=area,
+            fiscal_year=2024,
+            fy_entry=fy_entry,
+            accounts_payload=accounts_payload,
+            load_task_lens=lambda _py: None,
+            stored_checks={},
+            require_stored_checks=False,
+        )
+
+    # 500 EUR off on income -> mismatch & available=False.
+    bad = _run(10_500)
+    assert bad["default"]["available"] is False
+    assert bad["default"]["check"]["status"] == "mismatch"
+    assert bad["default"]["check"]["income_gap_eur"] == 500
+    assert bad["default"]["check"]["income_tolerance_eur"] == 1
+
+    # 1 EUR rounding drift across 2 kinds (tol = (2+1)//2 = 1) -> ok & available=True.
+    ok = _run(10_001)
+    assert ok["default"]["available"] is True
+    assert ok["default"]["check"]["status"] == "ok"
+    assert ok["default"]["check"]["income_gap_eur"] == 1
+
+
+def test_review_1_m3_investments_computes_undistributed_exceeds_root_and_accounts_diff() -> None:
+    """Review 1 M3 + L4: investments check computes undistributed, exceeds_root, and accounts_diff directly."""
+    from haushalt.series import build_investments_answer_from_loaders
+
+    release = {
+        "label": "2026-12-24.1",
+        "released_at": "2026-12-24T00:00:00Z",
+        "licence": "CC-BY-4.0",
+    }
+    area = {"ars": "999990000000", "name": "Musterstadt"}
+
+    def _fin(fy: int, role: str, inv_out: int) -> dict[str, Any]:
+        return {
+            "fiscal_year": fy,
+            "role": role,
+            "operating_in": 100_000,
+            "operating_out": 90_000,
+            "operating": 10_000,
+            "investing_in": 0,
+            "investing_out": inv_out,
+            "investing": -inv_out,
+            "balance": 10_000 - inv_out,
+            "borrowing": None,
+            "repayment": None,
+        }
+
+    def _task_tree(fy: int, role: str, root_inv: int, unit_inv: int) -> dict[str, Any]:
+        return {
+            "lens": "task",
+            "nodes": [
+                {
+                    "id": "root",
+                    "parent": None,
+                    "kind": "root",
+                    "label": "Gesamthaushalt",
+                    "code": None,
+                    "unit": None,
+                    "figures": [],
+                    "financial": [_fin(fy, role, root_inv)],
+                },
+                {
+                    "id": "area-1",
+                    "parent": "root",
+                    "kind": "area",
+                    "label": "Bau",
+                    "code": "1",
+                    "unit": None,
+                    "figures": [],
+                    "financial": [_fin(fy, role, unit_inv)],
+                },
+                {
+                    "id": "unit-1",
+                    "parent": "area-1",
+                    "kind": "unit",
+                    "label": "Straßen",
+                    "code": "1.1",
+                    "unit": {"slug": "pb-1", "level": "Produkt", "key": "1", "name": "Straßen"},
+                    "figures": [],
+                    "financial": [_fin(fy, role, unit_inv)],
+                },
+            ],
+        }
+
+    # Case A: plan undistributed (root 100k > units 70k -> residual 30k appended).
+    fy_undist = {
+        "fiscal_year": 2026,
+        "status": "plan",
+        "best": {"plan_year": 2026, "role": "plan"},
+        "planned": {"plan_year": 2026, "role": "plan"},
+        "accounts": None,
+    }
+    inv_undist = build_investments_answer_from_loaders(
+        release=release,
+        area=area,
+        fiscal_year=2026,
+        fy_entry=fy_undist,
+        load_task_lens=lambda _py: _task_tree(2026, "plan", 100_000, 70_000),
+    )
+    chk_u = inv_undist["default"]["check"]
+    assert chk_u["status"] == "undistributed"
+    assert chk_u["units_sum_eur"] == 70_000
+    assert chk_u["root_total_eur"] == 100_000
+    assert chk_u["undistributed_eur"] == 30_000
+    assert chk_u["gap_eur"] == 30_000
+    assert chk_u["unit_count"] == 1
+    assert any(
+        u["is_undistributed"] and u["amount_eur"] == 30_000 for u in inv_undist["default"]["units"]
+    )
+
+    # Case B: plan exceeds_root (root 100k < units 120k -> negative gap -20k, no undistributed row).
+    inv_exceeds = build_investments_answer_from_loaders(
+        release=release,
+        area=area,
+        fiscal_year=2026,
+        fy_entry=fy_undist,
+        load_task_lens=lambda _py: _task_tree(2026, "plan", 100_000, 120_000),
+    )
+    chk_e = inv_exceeds["default"]["check"]
+    assert chk_e["status"] == "exceeds_root"
+    assert chk_e["units_sum_eur"] == 120_000
+    assert chk_e["root_total_eur"] == 100_000
+    assert chk_e["undistributed_eur"] is None
+    assert chk_e["gap_eur"] == -20_000
+    assert chk_e["unit_count"] == 1
+    assert not any(u["is_undistributed"] for u in inv_exceeds["default"]["units"])
+
+    # Case C: annual accounts fallback with accounts total 130k > plan units 90k -> accounts_diff, NO undistributed row!
+    fy_acc_diff = {
+        "fiscal_year": 2024,
+        "status": "actual",
+        "best": {"plan_year": 2026, "role": "actual"},
+        "planned": None,
+        "accounts": {
+            "sha256": "b" * 64,
+            "totals": {
+                "fiscal_year": 2024,
+                "role": "actual",
+                "income": 100_000,
+                "expenses": 90_000,
+                "result": 10_000,
+            },
+            "updated_plan": None,
+            "financial": _fin(2024, "actual", 130_000),
+        },
+    }
+    inv_acc = build_investments_answer_from_loaders(
+        release=release,
+        area=area,
+        fiscal_year=2024,
+        fy_entry=fy_acc_diff,
+        load_task_lens=lambda _py: _task_tree(2024, "actual", 90_000, 90_000),
+    )
+    assert inv_acc["default"]["is_accounts_fallback"] is True
+    chk_a = inv_acc["default"]["check"]
+    assert chk_a["status"] == "accounts_diff"
+    assert chk_a["units_sum_eur"] == 90_000
+    assert chk_a["root_total_eur"] == 130_000
+    assert chk_a["undistributed_eur"] is None
+    assert chk_a["gap_eur"] == 40_000
+    assert chk_a["unit_count"] == 1
+    assert not any(u["is_undistributed"] for u in inv_acc["default"]["units"])
+
+
+def test_review_1_l4_moved_rules_pinned() -> None:
+    """Review 1 L4: pin every moved cross-year rule directly so single-line mutations cannot survive."""
+    from haushalt.series import (
+        _compute_node_series_breaks,
+        _find_plan_basis_column,
+        _is_plan_column_confirmed_complete,
+        _resolve_trend_level_target,
+        build_comparisons_answer_from_loaders,
+        build_series_answer_from_loaders,
+    )
+
+    # 1. _find_plan_basis_column must NEVER accept a planning column as a plan.
+    cols_with_planning = [
+        {"column": 1, "kind": "plan", "role": "plan", "fiscal_year": 2026},
+        {"column": 2, "kind": "plan", "role": "planning", "fiscal_year": 2027},
+    ]
+    assert _find_plan_basis_column(cols_with_planning, 2027, "plan") is None
+    assert _find_plan_basis_column(cols_with_planning, 2026, "plan") is not None
+
+    # 2. _is_plan_column_confirmed_complete via annual accounts totals.
+    doc_hb = {
+        "plan_year": 2025,
+        "kind": "budget_plan",
+        "held_back": 1,
+        "held_back_tables": [{"statement": "result", "unit": {"slug": "u1"}}],
+    }
+    totals_2023 = {
+        "fiscal_year": 2023,
+        "role": "actual",
+        "income": 1000,
+        "expenses": 900,
+        "result": 100,
+    }
+    budget_acc_confirm = {
+        "plans": [{"plan_year": 2025, "document": doc_hb, "totals": [totals_2023]}],
+        "years": [
+            {
+                "fiscal_year": 2023,
+                "status": "actual",
+                "accounts": {"totals": dict(totals_2023)},
+            }
+        ],
+    }
+    assert _is_plan_column_confirmed_complete(budget_acc_confirm, 2025, 2023, "actual") is True
+    budget_acc_diff = {
+        "plans": [{"plan_year": 2025, "document": doc_hb, "totals": [totals_2023]}],
+        "years": [
+            {
+                "fiscal_year": 2023,
+                "status": "actual",
+                "accounts": {"totals": {**totals_2023, "expenses": 950}},
+            }
+        ],
+    }
+    assert _is_plan_column_confirmed_complete(budget_acc_diff, 2025, 2023, "actual") is False
+
+    # 3. _resolve_trend_level_target emits view="plan" when node is absent from best but present in distinct planned.
+    from haushalt.series import _index_lens_tree
+
+    idx_best = _index_lens_tree(
+        {
+            "lens": "task",
+            "nodes": [
+                {"id": "root", "parent": None, "kind": "root", "label": "Root"},
+            ],
+        }
+    )
+    idx_planned = _index_lens_tree(
+        {
+            "lens": "task",
+            "nodes": [
+                {"id": "root", "parent": None, "kind": "root", "label": "Root"},
+                {"id": "area-2", "parent": "root", "kind": "area", "label": "Area 2"},
+                {"id": "unit-2", "parent": "area-2", "kind": "unit", "label": "U2"},
+            ],
+        }
+    )
+    assert idx_best is not None and idx_planned is not None
+    fy_distinct = {
+        "fiscal_year": 2024,
+        "status": "actual",
+        "best": {"plan_year": 2026, "role": "actual"},
+        "planned": {"plan_year": 2024, "role": "plan"},
+        "accounts": None,
+    }
+    lt = _resolve_trend_level_target({2026: idx_best, 2024: idx_planned}, fy_distinct, "area-2")
+    assert lt == {"fiscal_year": 2024, "view": "plan", "is_root_fallback": False}
+
+    # 4. refile break emitted in _compute_node_series_breaks.
+    breaks = _compute_node_series_breaks(
+        [],
+        [],
+        {
+            "kind": "zero_refile",
+            "fiscal_year": 2026,
+            "source_plan_year": 2026,
+            "target_unit_name": "Bauhof",
+        },
+    )
+    assert breaks == [{"fiscal_year": 2026, "kind": "refile", "detail": "Bauhof"}]
+
+    # 5. Comparisons: other-basis prev_year fallback, kind mismatch across plans, and supplement_changed/supplement_number.
+    release = {
+        "label": "2026-12-24.1",
+        "released_at": "2026-12-24T00:00:00Z",
+        "licence": "CC-BY-4.0",
+    }
+    area = {"ars": "999990000000", "name": "Musterstadt"}
+    doc25 = {
+        "plan_year": 2025,
+        "kind": "budget_plan",
+        "title": "Plan 2025",
+        "official_url": "https://example.invalid/2025.pdf",
+        "sha256": "5" * 64,
+        "pages": 10,
+        "fetched_at": "2026-01-01T00:00:00Z",
+        "tables": 2,
+        "held_back": 0,
+        "held_back_tables": [],
+        "corrections": [],
+    }
+    doc26 = {**doc25, "plan_year": 2026, "title": "Plan 2026", "sha256": "6" * 64}
+    fig25_plan = {
+        "fiscal_year": 2025,
+        "role": "plan",
+        "income": 1000,
+        "expenses": 950,
+        "result": 50,
+        "replaced": {"income": 1000, "expenses": 900, "result": 100, "supplement": 1},
+    }
+    fig26_actual_of_24 = {
+        "fiscal_year": 2024,
+        "role": "actual",
+        "income": 800,
+        "expenses": 800,
+        "result": 0,
+    }
+    fig26_plan = {
+        "fiscal_year": 2026,
+        "role": "plan",
+        "income": 1100,
+        "expenses": 1000,
+        "result": 100,
+    }
+
+    tree25 = {
+        "lens": "task",
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "Root",
+                "code": None,
+                "unit": None,
+                "figures": [fig25_plan],
+            },
+            {
+                "id": "area-1",
+                "parent": "root",
+                "kind": "area",
+                "label": "Area 1",
+                "code": "1",
+                "unit": None,
+                "figures": [fig25_plan],
+            },
+            # Intentionally same id "area-mismatch" with DIFFERENT kind ("group" vs "area").
+            {
+                "id": "area-mismatch",
+                "parent": "root",
+                "kind": "group",
+                "label": "Mismatch",
+                "code": "2.1",
+                "unit": None,
+                "figures": [fig25_plan],
+            },
+        ],
+    }
+    tree26 = {
+        "lens": "task",
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "Root",
+                "code": None,
+                "unit": None,
+                "figures": [fig26_actual_of_24, fig26_plan],
+            },
+            {
+                "id": "area-1",
+                "parent": "root",
+                "kind": "area",
+                "label": "Area 1",
+                "code": "1",
+                "unit": None,
+                "figures": [fig26_actual_of_24, fig26_plan],
+            },
+            {
+                "id": "area-mismatch",
+                "parent": "root",
+                "kind": "area",
+                "label": "Mismatch",
+                "code": "2",
+                "unit": None,
+                "figures": [fig26_actual_of_24, fig26_plan],
+            },
+        ],
+    }
+    budget = {
+        "release": release,
+        "area": area,
+        "plans": [
+            {"plan_year": 2026, "document": doc26, "totals": [fig26_actual_of_24, fig26_plan]},
+            {
+                "plan_year": 2025,
+                "document": doc25,
+                "totals": [fig25_plan],
+                "supplements": [{"number": 1}],
+            },
+        ],
+        "years": [
+            {
+                "fiscal_year": 2024,
+                "status": "actual",
+                "best": {"plan_year": 2026, "role": "actual", "totals": fig26_actual_of_24},
+                "planned": None,
+                "accounts": None,
+            },
+            {
+                "fiscal_year": 2025,
+                "status": "plan",
+                "best": {"plan_year": 2025, "role": "plan", "totals": fig25_plan},
+                "planned": {"plan_year": 2025, "role": "plan", "totals": fig25_plan},
+                "accounts": None,
+            },
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan", "totals": fig26_plan},
+                "planned": {"plan_year": 2026, "role": "plan", "totals": fig26_plan},
+                "accounts": None,
+            },
+        ],
+    }
+    plans_by_year = {
+        2025: {
+            "plan_year": 2025,
+            "document": doc25,
+            "columns": [{"column": 1, "kind": "plan", "role": "plan", "fiscal_year": 2025}],
+            "supplements": [{"number": 1}],
+            "lenses": ["task"],
+        },
+        2026: {
+            "plan_year": 2026,
+            "document": doc26,
+            "columns": [
+                {"column": 1, "kind": "result", "role": "actual", "fiscal_year": 2024},
+                {"column": 2, "kind": "plan", "role": "plan", "fiscal_year": 2026},
+            ],
+            "supplements": [],
+            "lenses": ["task"],
+        },
+    }
+    # On 2025 plan: prev_year 2024 has ONLY actual -> other-basis fallback (same_basis=False, diff_eur=None).
+    comp25 = build_comparisons_answer_from_loaders(
+        release=release,
+        area=area,
+        fiscal_year=2025,
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year={2025: tree25, 2026: tree26},
+        dept_trees_by_plan_year={},
+        accounts_docs_by_year={},
+    )
+    area1_25 = next(n for n in comp25["default"]["lenses"]["task"]["nodes"] if n["id"] == "area-1")
+    assert area1_25["prev_year"]["comparable"] is True
+    assert area1_25["prev_year"]["same_basis"] is False
+    assert area1_25["prev_year"]["basis"] == "actual"
+    assert area1_25["prev_year"]["diff_eur"] is None
+
+    # On 2026 plan: prev_year 2025 on area-1 picks up supplement_changed=True, supplement_number=1;
+    # on area-mismatch (kind "area" vs "group") it MUST refuse with missing_in_plan!
+    comp26 = build_comparisons_answer_from_loaders(
+        release=release,
+        area=area,
+        fiscal_year=2026,
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year={2025: tree25, 2026: tree26},
+        dept_trees_by_plan_year={},
+        accounts_docs_by_year={},
+    )
+    area1_26 = next(n for n in comp26["default"]["lenses"]["task"]["nodes"] if n["id"] == "area-1")
+    assert area1_26["prev_year"]["comparable"] is True
+    assert area1_26["prev_year"]["supplement_changed"] is True
+    assert area1_26["prev_year"]["supplement_number"] == 1
+
+    mismatch_26 = next(
+        n for n in comp26["default"]["lenses"]["task"]["nodes"] if n["id"] == "area-mismatch"
+    )
+    assert mismatch_26["prev_year"]["comparable"] is False
+    assert mismatch_26["prev_year"]["reason"] == "missing_in_plan"
+
+    # Also confirm series emits supplement break on 2025.
+    series = build_series_answer_from_loaders(
+        release=release,
+        area=area,
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year={2025: tree25, 2026: tree26},
+        accounts_docs_by_year={},
+    )
+    area1_series = next(n for n in series["nodes"] if n["id"] == "area-1")
+    assert any(
+        b["kind"] == "supplement" and b["fiscal_year"] == 2025 for b in area1_series["breaks"]
+    )
+
+
+def test_review_1_l6_units_never_match_across_plans_by_code_slug_or_name() -> None:
+    """Review 1 L6: individual units sharing identical code, slug, key and name across plans stay not_linked."""
+    from haushalt.series import (
+        build_comparisons_answer_from_loaders,
+        build_series_answer_from_loaders,
+    )
+
+    release = {
+        "label": "2026-12-24.1",
+        "released_at": "2026-12-24T00:00:00Z",
+        "licence": "CC-BY-4.0",
+    }
+    area = {"ars": "999990000000", "name": "Musterstadt"}
+    doc25 = {
+        "plan_year": 2025,
+        "kind": "budget_plan",
+        "title": "Plan 2025",
+        "official_url": "https://example.invalid/2025.pdf",
+        "sha256": "5" * 64,
+        "pages": 10,
+        "fetched_at": "2026-01-01T00:00:00Z",
+        "tables": 2,
+        "held_back": 0,
+        "held_back_tables": [],
+        "corrections": [],
+    }
+    doc26 = {**doc25, "plan_year": 2026, "title": "Plan 2026", "sha256": "6" * 64}
+    fig25 = {"fiscal_year": 2025, "role": "plan", "income": 500, "expenses": 500, "result": 0}
+    fig26 = {"fiscal_year": 2026, "role": "plan", "income": 600, "expenses": 600, "result": 0}
+    shared_unit_ref = {
+        "slug": "produktbudget-11101",
+        "level": "Produktbudget",
+        "key": "11101",
+        "code": "1.1.1.01",
+        "name": "Gremien",
+    }
+    tree25 = {
+        "lens": "task",
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "Root",
+                "code": None,
+                "unit": None,
+                "figures": [fig25],
+            },
+            {
+                "id": "area-1",
+                "parent": "root",
+                "kind": "area",
+                "label": "Verwaltung",
+                "code": "1",
+                "unit": None,
+                "figures": [fig25],
+            },
+            {
+                "id": "unit-produktbudget-11101",
+                "parent": "area-1",
+                "kind": "unit",
+                "label": "Gremien",
+                "code": "1.1.1.01",
+                "unit": shared_unit_ref,
+                "figures": [fig25],
+            },
+        ],
+    }
+    tree26 = {
+        "lens": "task",
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "Root",
+                "code": None,
+                "unit": None,
+                "figures": [fig26],
+            },
+            {
+                "id": "area-1",
+                "parent": "root",
+                "kind": "area",
+                "label": "Verwaltung",
+                "code": "1",
+                "unit": None,
+                "figures": [fig26],
+            },
+            {
+                "id": "unit-produktbudget-11101",
+                "parent": "area-1",
+                "kind": "unit",
+                "label": "Gremien",
+                "code": "1.1.1.01",
+                "unit": shared_unit_ref,
+                "figures": [fig26],
+            },
+        ],
+    }
+    budget = {
+        "release": release,
+        "area": area,
+        "plans": [
+            {"plan_year": 2026, "document": doc26, "totals": [fig26]},
+            {"plan_year": 2025, "document": doc25, "totals": [fig25]},
+        ],
+        "years": [
+            {
+                "fiscal_year": 2025,
+                "status": "plan",
+                "best": {"plan_year": 2025, "role": "plan", "totals": fig25},
+                "planned": {"plan_year": 2025, "role": "plan", "totals": fig25},
+                "accounts": None,
+            },
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan", "totals": fig26},
+                "planned": {"plan_year": 2026, "role": "plan", "totals": fig26},
+                "accounts": None,
+            },
+        ],
+    }
+    plans_by_year = {
+        2025: {
+            "plan_year": 2025,
+            "document": doc25,
+            "columns": [{"column": 1, "kind": "plan", "role": "plan", "fiscal_year": 2025}],
+            "lenses": ["task"],
+        },
+        2026: {
+            "plan_year": 2026,
+            "document": doc26,
+            "columns": [{"column": 1, "kind": "plan", "role": "plan", "fiscal_year": 2026}],
+            "lenses": ["task"],
+        },
+    }
+
+    comp26 = build_comparisons_answer_from_loaders(
+        release=release,
+        area=area,
+        fiscal_year=2026,
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year={2025: tree25, 2026: tree26},
+        dept_trees_by_plan_year={},
+        accounts_docs_by_year={},
+    )
+    # Area matches across plans, while the unit with identical code/slug/key/name stays not_linked.
+    area1 = next(n for n in comp26["default"]["lenses"]["task"]["nodes"] if n["id"] == "area-1")
+    unit1 = next(
+        n
+        for n in comp26["default"]["lenses"]["task"]["nodes"]
+        if n["id"] == "unit-produktbudget-11101"
+    )
+    assert area1["prev_year"]["comparable"] is True
+    assert unit1["prev_year"]["comparable"] is False
+    assert unit1["prev_year"]["reason"] == "not_linked"
+
+    # Series tracks only root/area/group, never individual units.
+    series = build_series_answer_from_loaders(
+        release=release,
+        area=area,
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year={2025: tree25, 2026: tree26},
+        accounts_docs_by_year={},
+    )
+    assert all(n["kind"] in ("root", "area", "group") for n in series["nodes"])
+    assert not any(n["id"] == "unit-produktbudget-11101" for n in series["nodes"])

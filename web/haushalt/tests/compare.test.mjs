@@ -444,8 +444,68 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 	assert.equal(unit2026Comp.prev_year.comparable, true);
 	assert.equal(unit2026Comp.prev_year.amount_eur, 2_900_000);
 
-	// 3. Planning column (2027) NEVER counts as a plan (2026 has no same_year_other_basis from planning).
+	// 3. Planning column (2027) NEVER counts as a plan (neither for 2026 nor as prev_year of a 2028 plan).
 	assert.equal(root2026Comp.same_year_other_basis.comparable, false);
+	const tree2028 = indexLensTree({
+		release,
+		area,
+		plan_year: 2028,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: mkFigs([
+					[2027, "planning", 20_500_000],
+					[2028, "plan", 21_000_000],
+				]),
+			},
+		],
+	});
+	const comp2028 = buildSyntheticComparisons({
+		fiscalYear: 2028,
+		budget: {
+			...budget,
+			years: [
+				...budget.years,
+				{
+					fiscal_year: 2028,
+					status: "plan",
+					best: {
+						plan_year: 2028,
+						role: "plan",
+						totals: { fiscal_year: 2028, role: "plan", income: 21_000_000, expenses: 21_000_000, result: 0 },
+					},
+					planned: {
+						plan_year: 2028,
+						role: "plan",
+						totals: { fiscal_year: 2028, role: "plan", income: 21_000_000, expenses: 21_000_000, result: 0 },
+					},
+				},
+			],
+		},
+		snapshots: new Map([
+			...plansByYear,
+			[
+				2028,
+				{
+					planYear: 2028,
+					columns: [
+						{ column: 1, kind: "plan", role: "planning", fiscal_year: 2027 },
+						{ column: 2, kind: "plan", role: "plan", fiscal_year: 2028 },
+					],
+					heldBack: 0,
+					taskIndex: tree2028,
+				},
+			],
+		]),
+	});
+	const root2028Comp = findNodeComparison(comp2028.default, "task", "root");
+	assert.equal(root2028Comp.prev_year.comparable, false, "L4: 2027 planning column must never count as a plan");
 
 	// 4. Cross-plan via Budget.years matches root/area/group by exact node id under task lens
 	//    (2024 default = actual in plan 2026; same_year_other_basis = 2024 plan from plan 2025).
