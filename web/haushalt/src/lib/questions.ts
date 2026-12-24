@@ -37,6 +37,7 @@ import type {
 	Plan,
 	TaxOverview,
 	Topic,
+	WholeBudgetInterestYear,
 } from "./api/index.ts";
 import {
 	type ColumnRef,
@@ -74,7 +75,7 @@ import {
 	type UnitSynonymConfig,
 } from "./instance-config.ts";
 import { prepareInvestmentsSummaryModel, prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
-import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES, requireRowBlock } from "./row-blocks.ts";
+import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES } from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -143,6 +144,7 @@ export interface PrepareQuestionsInput {
 	featuredIncome?: Income | null;
 	financeStats: FinanceStats | null;
 	topics: readonly Topic[];
+	wholeBudgetInterest?: readonly WholeBudgetInterestYear[];
 	questionsConfig?: QuestionsConfig;
 	unitSynonyms?: readonly UnitSynonymConfig[];
 	taxOverview: TaxOverview | null;
@@ -157,9 +159,10 @@ export interface PrepareQuestionsInput {
 
 /**
  * Validate every configured `[questions]` entry in `instance.toml` against
- * `topics.toml` and all released plan task trees. Any entry whose topic id is
- * unknown or matches no node, or whose code matches no non-root node in any
- * released plan, throws an Error naming `[questions].<slot>` and the dead entry.
+ * the released topics (`getTopics`) and all released plan task trees. Any
+ * entry whose topic id is unknown or matches no node, or whose code matches no
+ * non-root node in any released plan, throws an Error naming `[questions].<slot>`
+ * and the dead entry.
  */
 export function validateQuestionsConfig(
 	config: QuestionsConfig,
@@ -327,9 +330,12 @@ function resolveQuestionCodeNodes(
 	const visit = (node: Node): void => {
 		const code = node.code ?? node.unit?.code ?? null;
 		if (node.kind !== "root" && code && codes.some((p) => codeMatchesPattern(code, p))) {
+			const fig = getColumnFigure(node.figures, col);
 			const exp = getColumnExpensesOrNull(node, col);
+			const inc = fig?.income ?? null;
 			const isMovedZero = node.kind === "unit" && Boolean(node.unit?.moved_to) && (exp === null || exp === 0);
-			if (!isMovedZero) matched.push(node);
+			const isZeroPlaceholder = (exp === null || exp === 0) && (inc === null || inc === 0);
+			if (!isMovedZero && !isZeroPlaceholder) matched.push(node);
 			return;
 		}
 		for (const child of index.childrenByParent.get(node.id) ?? []) {
@@ -355,23 +361,6 @@ function resolveQuestionCodeNodes(
 	const expenses = hasExp ? expSum : null;
 	const subsidy = expenses !== null && hasInc ? expenses - incSum : null;
 	return { nodes: matched, expenses, subsidy };
-}
-
-function readRootInterestPaid(node: Node | null | undefined, col: ColumnRef): number | null {
-	if (!node?.kinds?.length) return null;
-	const colIdx = getColumnFigureIndex(node.figures, col);
-	if (colIdx === -1) return null;
-	let sum = 0;
-	let found = false;
-	for (const kind of node.kinds) {
-		if (requireRowBlock(kind, `root kind row ${kind.row}`) !== "financial" || kind.sign !== -1) continue;
-		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
-		if (amt !== null) {
-			sum += amt;
-			found = true;
-		}
-	}
-	return found ? sum : null;
 }
 
 /** Extract whole-budget staff costs (Personalaufwendungen) from accounts or plan root kinds. */
@@ -1189,7 +1178,11 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		const levyAmount =
 			districtLevy?.amount_eur ?? levies?.transfers.total_eur ?? levies?.transfers.check.printed_row_eur ?? null;
 		const levyLabel = districtLevy ? q.q9.levyLabelDistrict : q.q9.levyLabelAll;
-		const interestPaid = levies?.interest.total_eur ?? readRootInterestPaid(featuredTaskIndex?.root, featuredCol);
+		const interestPaid =
+			levies?.interest.total_eur ??
+			levies?.interest.check.printed_row_eur ??
+			input.wholeBudgetInterest?.find((w) => w.fiscal_year === featured.fiscal_year)?.paid_eur ??
+			null;
 		const hasLevy = levyAmount !== null && levyAmount > 0;
 		const hasInterest = interestPaid !== null && interestPaid > 0;
 		const rootIncomeView = canonicalYearView(featured, "default", "root");

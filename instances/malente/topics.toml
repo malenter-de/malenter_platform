@@ -8,8 +8,8 @@
 #   2.1, 2.2, 2.4, 5.4.1, 5.4.6, 5.7.5, 6.1.1, 6.1.2
 # - `instances/malente/corrections.toml`: 1.2.6, 1.2.8, 1.1.1.82, 5.4.6
 # - Malente 2026 budget plan / VV-Produktrahmen: 3.6.5, 4.1.8
-# `validateTopicsAgainstTrees()` checks every code and unit_names entry
-# against all released plan years at deploy build time.
+# `haushalt release` checks every `codes`, `unit_names` and `items` entry
+# against all released plan years before committing a release.
 
 [[topics]]
 id = "kinderbetreuung"

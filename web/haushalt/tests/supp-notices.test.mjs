@@ -35,12 +35,11 @@ import {
 	buildAccountLinesSupplementNotice,
 	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
-	extractNodeInterestPaidSupplement,
 	formatTopicPartsSupplementNotice,
 } from "../src/lib/supplements.ts";
 import { prepareTopicAccountExplorer, prepareTopicExplorer, prepareTopicItemsCourse } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
-import { enrichApiDir, enrichNode, enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { enrichApiDir, enrichUnitDetail } from "./helpers/row-meta.mjs";
 import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -1671,88 +1670,42 @@ items = ["5372000", "5373000"]
 	}
 });
 
-test("review_1 L7 (unit): extractNodeInterestPaidSupplement extracts paid interest across all financial-block shapes", async () => {
-	const col = { fiscalYear: 2026, role: "plan" };
-	const shapes = [
-		// Single row-21 kind with supplement
-		{
-			node: {
-				id: "u1",
-				kind: "unit",
-				label: "U1",
-				code: "6.1.2",
-				parent: "root",
-				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
-				kinds: [
-					{ row: 20, label: "Finanzerträge", sign: 1, feeds: 22, amounts: [120_000] },
-					{
-						row: 21,
-						label: "Zinsen",
-						sign: -1,
-						feeds: 22,
-						amounts: [589_100],
-						replaced: [
-							{
-								amount_eur: 908_200,
-								document_sha256: ORIG_DOC_SHA,
-								page: 14,
-								supplement: 1,
-								supplement_document_sha256: SUPP_DOC_SHA,
-								supplement_page: 4,
-							},
-						],
-					},
-				],
-			},
-			expected: 589_100,
+test("review_1 L1 (unit): formatTopicPartsSupplementNotice formats backend interest supplement notice", () => {
+	const notice = formatTopicPartsSupplementNotice({
+		partsSupplement: {
+			kind: "interest",
+			supplement_number: 1,
+			supplement_document_sha256: SUPP_DOC_SHA,
+			any_derived: false,
+			all_derived: false,
+			supplement_pages: [4],
+			original_pages: [14],
+			has_tax_overview_filled_rows: false,
+			dropped_rows: [],
+			changes: [
+				{
+					label: "Zinsen",
+					item: null,
+					display_label: null,
+					label_truncated: null,
+					in_force_eur: 589_100,
+					original_eur: 908_200,
+					derived: false,
+					is_tax_overview_rounded: false,
+					is_interest_fallback_label: false,
+				},
+			],
 		},
-		// Multiple feeds=22 sign=-1 rows summed together
-		{
-			node: {
-				id: "u2",
-				kind: "unit",
-				label: "U2",
-				code: "6.1.2",
-				parent: "root",
-				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
-				kinds: [
-					{ row: 21, label: "Zinsen A", sign: -1, feeds: 22, amounts: [40_000] },
-					{ row: 21, label: "Zinsen B", sign: -1, feeds: 22, amounts: [15_000] },
-				],
-			},
-			expected: 55_000,
-		},
-		// Null interest amount
-		{
-			node: {
-				id: "u3",
-				kind: "unit",
-				label: "U3",
-				code: "6.1.2",
-				parent: "root",
-				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
-				kinds: [{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [null] }],
-			},
-			expected: null,
-		},
-		// No kinds
-		{
-			node: {
-				id: "u4",
-				kind: "unit",
-				label: "U4",
-				code: "1.1.1",
-				parent: "root",
-				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
-			},
-			expected: null,
-		},
-	];
-	for (const { node: rawNode, expected } of shapes) {
-		const node = enrichNode(rawNode);
-		const noticePaid = extractNodeInterestPaidSupplement(node, col)?.inForce ?? null;
-		assert.equal(noticePaid, expected, `node ${node.id}: expected ${expected}, got ${noticePaid}`);
-	}
+		topicName: "Zinsen",
+		planYear: 2026,
+		originalDoc: SAMPLE_ORIGINAL_DOC,
+		supplements: [SAMPLE_SUPPLEMENT],
+		locale: "de",
+	});
+	assert.ok(notice);
+	assert.equal(notice.topChanges.length, 1);
+	assert.match(notice.topChanges[0].formattedLine, /589\.100/);
+	assert.match(notice.topChanges[0].formattedLine, /908\.200/);
 });
 
 test("a row the unit prints in its overview and again in its account table is one change (unit)", () => {

@@ -72,14 +72,19 @@ export function isWithinTaxOverviewPrecision(inForceEur: number, originalEur: nu
  * Index backend-accepted preliminary-report tax-overview accounts from an
  * `IncomeView` by result row number (`row -> itemCode -> { amountEur, precisionEur }`).
  * Zero client-side fallback rules: every entry was accepted by Python `haushalt.income`.
+ *
+ * When `unitSlug` is provided (on unit pages), only sources whose `unit_slugs` list
+ * includes `unitSlug` are indexed so one unit can never inherit another unit's amount (M3).
  */
 export function indexKnownTaxOverviewAccountsByRow(
 	view: IncomeView | null | undefined,
+	unitSlug?: string,
 ): Map<number, Map<string, KnownTaxOverviewAccount>> {
 	const byRow = new Map<number, Map<string, KnownTaxOverviewAccount>>();
 	if (!view) return byRow;
 	const ingest = (rowNo: number, src: IncomeTaxOverviewSource | null | undefined) => {
 		if (!src?.known_accounts || src.known_accounts.length === 0) return;
+		if (unitSlug !== undefined && !src.unit_slugs?.includes(unitSlug)) return;
 		const map = byRow.get(rowNo) ?? new Map<string, KnownTaxOverviewAccount>();
 		for (const acc of src.known_accounts) {
 			map.set(acc.item.trim(), { amountEur: acc.amount_eur, precisionEur: src.precision_eur });
@@ -774,183 +779,6 @@ export function buildChildrenSupplementNotice(params: {
 
 	if (changes.length === 0 || !topRep) return null;
 	const supp = findSupplementRef(supplements, topRep.supplement, topRep.supplement_document_sha256);
-	if (!supp) return null;
-
-	const s = copy[locale].supplements;
-	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
-	const firstCompact = topChanges[0].compactLine ?? topChanges[0].formattedLine;
-	const moreCompact = changes.length > 1 ? ` ${fill(s.noticeCompactMore, { count: changes.length - 1 })}` : "";
-	const compactText = anyDerived
-		? `${firstCompact}${moreCompact} (${s.noticeItemDerivedSuffix}).`
-		: `${firstCompact}${moreCompact}.`;
-	return {
-		planYear,
-		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planYear, locale),
-		entryLead: buildEntryLead(supp, planYear, locale),
-		entryFoldSummary: s.noticeEntryFoldSummary,
-		compactLead: buildCompactLead(supp, planYear, locale),
-		compactText,
-		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
-		topChanges,
-		allChanges,
-		allChangesSummary,
-		links: buildNoticeLinks({
-			planYear,
-			supplement: supp,
-			originalDoc,
-			supplementPage: singlePageOrNull(suppPages),
-			originalPage: singlePageOrNull(origPages),
-			derived: allDerived,
-			locale,
-		}),
-	};
-}
-
-export interface NodeInterestPaidSupplement {
-	inForce: number | null;
-	original: number | null;
-	changed: boolean;
-	supplementNumber: number | null;
-	supplementSha256: string | null;
-	supplementPage: number | null;
-	originalPage: number | null;
-	derived: boolean;
-}
-
-/**
- * Extract gross interest paid (`block === "financial"`, `sign === -1`) in force and before
- * any applied supplement for one node (root or unit) in `col`.
- */
-export function extractNodeInterestPaidSupplement(
-	node: Node | null | undefined,
-	col: ColumnRef,
-): NodeInterestPaidSupplement | null {
-	if (!node?.kinds || node.kinds.length === 0) return null;
-	const colIdx = getColumnFigureIndex(node.figures, col);
-	if (colIdx === -1) return null;
-
-	let inForceSum = 0;
-	let hasInForce = false;
-	let origSum = 0;
-	let hasOrig = false;
-	let anyReplacedDiff = false;
-	let topRep: ReplacedAmount | null = null;
-	let anyDerived = false;
-	let allDerived = true;
-	const suppPages: (number | null)[] = [];
-	const origPages: (number | null)[] = [];
-
-	for (const kind of node.kinds) {
-		if (requireRowBlock(kind, `node kind row ${kind.row}`) !== "financial" || kind.sign !== -1) continue;
-		const inForce = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
-		const rep = kind.replaced && colIdx < kind.replaced.length ? (kind.replaced[colIdx] ?? null) : null;
-		const original = rep ? rep.amount_eur : inForce;
-		if (inForce !== null) {
-			inForceSum += inForce;
-			hasInForce = true;
-		}
-		if (original !== null) {
-			origSum += original;
-			hasOrig = true;
-		}
-		if (rep && inForce !== rep.amount_eur) {
-			anyReplacedDiff = true;
-			if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
-			const isDerived = Boolean(rep.derived);
-			if (isDerived) anyDerived = true;
-			else allDerived = false;
-			if (!isDerived) suppPages.push(rep.supplement_page);
-			origPages.push(rep.page);
-		}
-	}
-
-	if (!hasInForce && !hasOrig) return null;
-	const inForce = hasInForce ? inForceSum : null;
-	const original = hasOrig ? origSum : null;
-	return {
-		inForce,
-		original,
-		changed: anyReplacedDiff && inForce !== original,
-		supplementNumber: topRep?.supplement ?? null,
-		supplementSha256: topRep?.supplement_document_sha256 ?? null,
-		supplementPage: singlePageOrNull(suppPages),
-		originalPage: singlePageOrNull(origPages),
-		derived: anyDerived && allDerived,
-	};
-}
-
-/**
- * Build a SupplementNotice directly above the paying-units ring of an interest
- * topic (`measure === "interest"`): reads gross interest paid (`block === "financial"`,
- * `sign === -1`) per leaf unit and lists ONLY units whose interest paid changed.
- * Falls back to `taskIndex.root` interest paid only when no individual unit
- * carries `replaced` while root interest changed.
- */
-export function buildInterestTopicSupplementNotice(params: {
-	taskIndex: LensIndex;
-	col: ColumnRef;
-	planYear: number;
-	originalDoc: Document;
-	supplements: readonly SupplementRef[] | undefined | null;
-	locale: Locale;
-}): SupplementNoticeData | null {
-	const { taskIndex, col, planYear, originalDoc, supplements, locale } = params;
-	const changes: SupplementChangeItem[] = [];
-	const suppPages: (number | null)[] = [];
-	const origPages: (number | null)[] = [];
-	let anyDerived = false;
-	let allDerived = true;
-	let topSuppNum: number | null = null;
-	let topSuppSha: string | null = null;
-
-	const record = (label: string, labelLang: string | undefined, info: NodeInterestPaidSupplement) => {
-		if (info.supplementNumber !== null && (topSuppNum === null || info.supplementNumber > topSuppNum)) {
-			topSuppNum = info.supplementNumber;
-			topSuppSha = info.supplementSha256;
-		}
-		if (info.derived) anyDerived = true;
-		else allDerived = false;
-		if (!info.derived) suppPages.push(info.supplementPage);
-		origPages.push(info.originalPage);
-		changes.push(
-			makeChangeItem({
-				label,
-				labelLang,
-				inForce: info.inForce,
-				original: info.original,
-				isDerived: info.derived,
-				locale,
-			}),
-		);
-	};
-
-	for (const node of taskIndex.byId.values()) {
-		if (node.kind !== "unit") continue;
-		if ((taskIndex.childrenByParent.get(node.id)?.length ?? 0) > 0) continue;
-		const info = extractNodeInterestPaidSupplement(node, col);
-		if (!info?.changed) continue;
-		const disp = displayNodeLabel(node, locale, taskIndex);
-		record(disp.label, disp.labelLang, info);
-	}
-
-	if (changes.length === 0) {
-		const rootInfo = extractNodeInterestPaidSupplement(taskIndex.root, col);
-		if (rootInfo?.changed) {
-			const rootInterestKind = taskIndex.root.kinds?.find(
-				(k) => requireRowBlock(k, `root kind row ${k.row}`) === "financial" && k.sign === -1,
-			);
-			const dataLang = locale === "de" ? undefined : "de";
-			record(
-				rootInterestKind ? normalizePrintedLabel(rootInterestKind.label) : copy[locale].topics.interestPaidLabel,
-				rootInterestKind ? dataLang : undefined,
-				rootInfo,
-			);
-		}
-	}
-
-	if (changes.length === 0 || topSuppNum === null) return null;
-	const supp = findSupplementRef(supplements, topSuppNum, topSuppSha);
 	if (!supp) return null;
 
 	const s = copy[locale].supplements;
@@ -1797,6 +1625,20 @@ export function formatTopicPartsSupplementNotice(params: {
 
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
 	const droppedItemsNote = droppedRowsSentence(droppedRowLabels, partsSupplement.has_tax_overview_filled_rows, locale);
+	const hasMissingSuppPage = partsSupplement.supplement_pages.some((p) => p === null || p <= 0);
+	const hasMissingOrigPage = partsSupplement.original_pages.some((p) => p === null || p <= 0);
+	const useSinglePage = partsSupplement.kind === "children" || partsSupplement.kind === "interest";
+	const supplementPage = hasMissingSuppPage
+		? null
+		: useSinglePage
+			? singlePageOrNull(partsSupplement.supplement_pages)
+			: boundedPagesOrNull(partsSupplement.supplement_pages);
+	const originalPage = hasMissingOrigPage
+		? null
+		: useSinglePage
+			? singlePageOrNull(partsSupplement.original_pages)
+			: boundedPagesOrNull(partsSupplement.original_pages);
+
 	return {
 		planYear,
 		supplementNumber: supp.number,
@@ -1816,8 +1658,8 @@ export function formatTopicPartsSupplementNotice(params: {
 			planYear,
 			supplement: supp,
 			originalDoc,
-			supplementPage: boundedPagesOrNull(partsSupplement.supplement_pages),
-			originalPage: boundedPagesOrNull(partsSupplement.original_pages),
+			supplementPage,
+			originalPage,
 			derived: partsSupplement.all_derived,
 			locale,
 		}),
@@ -2479,11 +2321,6 @@ export function formatPagesOrDerived(
 	return formatPagesFn(valid, locale);
 }
 
-/** Check whether a ResultFigures or FinancialFigures record carries a `replaced` entry. */
-export function hasReplacedFigures(fig: { replaced?: unknown } | null | undefined): boolean {
-	return fig?.replaced != null;
-}
-
 /** Short label for a supplemented plan's year in comparison/source copy. */
 export function formatPlanWithSupplementLabel(
 	planYear: number,
@@ -2529,19 +2366,4 @@ export function buildSourceSupplementItems(
 				pageLinkLabel: fill(s.noticeSupplementPageLink, { ordinal, year: planYear }),
 			};
 		});
-}
-
-/** Convenience formatter for short euro amount with exact tooltip text on supplement headlines. */
-export function formatSupplementOriginalPair(
-	original: number | null,
-	locale: Locale,
-	signed = false,
-): { label: string; exact: string } | null {
-	if (original === null) return null;
-	const exactAmt = signed ? formatSignedChangeExact(original, locale) : formatEuroExact(original, locale);
-	const shortAmt = signed ? formatEuroShort(original, locale) : formatEuroShort(original, locale);
-	return {
-		label: fill(copy[locale].supplements.originally, { amount: exactAmt }),
-		exact: fill(copy[locale].supplements.originally, { amount: exactAmt || shortAmt }),
-	};
 }

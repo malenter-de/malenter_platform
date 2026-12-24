@@ -145,7 +145,7 @@ const planYearIncome =
 		? await getIncome(selected.area.ars, sourcePlanYear)
 		: null;
 const knownTaxOverviewByRow = planYearIncome
-	? indexKnownTaxOverviewAccountsByRow(planYearIncome.planned ?? planYearIncome.default)
+	? indexKnownTaxOverviewAccountsByRow(planYearIncome.planned ?? planYearIncome.default, slug)
 	: null;
 const { planHeader, basisControl } = await buildUnitContext(
 	selected.area.ars,

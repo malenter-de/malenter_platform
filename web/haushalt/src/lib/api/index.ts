@@ -93,6 +93,7 @@ export type {
 	UnitDetail,
 	UnitMove,
 	UnitRef,
+	WholeBudgetInterestYear,
 	YearSource,
 } from "./client.ts";
 export {

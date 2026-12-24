@@ -63,9 +63,13 @@ function getDefaultSourcePaths(targetPkgRoot, targetRepoRoot) {
 		path.join(targetPkgRoot, "astro.config.mjs"),
 		path.join(targetPkgRoot, "package.json"),
 		path.join(targetPkgRoot, "tsconfig.json"),
+		path.join(targetPkgRoot, "scripts/gen-fixture-income.py"),
 		path.join(targetPkgRoot, "../pnpm-lock.yaml"),
 		path.join(targetRepoRoot, "instances"),
 		path.join(targetRepoRoot, "spec/api"),
+		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/topics.py"),
+		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/income.py"),
+		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/instance.py"),
 	];
 }
 

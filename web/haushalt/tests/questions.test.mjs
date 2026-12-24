@@ -2647,7 +2647,7 @@ test("review_1 L7: [questions] code target drops 0 EUR placeholder parts and lin
 	assert.ok(q6, "expected Q6 for childcare code target");
 	assert.equal(
 		q6.links[0]?.href,
-		"/2026/einheit/produktbudget-36501/",
+		"/2026/einheit/produktbudget-36501/#bild",
 		`L7: 0 EUR placeholder must be dropped so Q6 links directly to the active unit (got ${JSON.stringify(q6.links)})`,
 	);
 	assert.ok(

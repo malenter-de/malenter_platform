@@ -55,12 +55,12 @@ import {
 	resolveMunicipality,
 	type TaxOverview,
 	type Topic,
+	type WholeBudgetInterestYear,
 } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getChildTargetHref,
 	getColumnFigure,
-	getColumnFigureIndex,
 	getNavigableYears,
 	getPlanningYears,
 	hasAccountsResult,
@@ -84,7 +84,7 @@ import { findIncomeKindBySlug, loadIncomeByYear, positiveIncomeKinds } from "./i
 import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
-import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS, requireRowBlock } from "./row-blocks.ts";
+import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS } from "./row-blocks.ts";
 import { formatSupplementAwareDocLabel, getLatestSupplement, prepareSupplementPageModel } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { findTopicYear, isTopicItemsMode, prepareTopicYears, topicDisplayName } from "./topics.ts";
@@ -123,6 +123,7 @@ export interface CompactBriefInputs {
 	population: Population | null;
 	financeStats: FinanceStats | null;
 	topics: readonly Topic[];
+	wholeBudgetInterest?: readonly WholeBudgetInterestYear[];
 	taxOverview?: TaxOverview | null;
 	maxChars?: number;
 }
@@ -279,73 +280,13 @@ function resultWithWord(val: number | null | undefined, locale: Locale, fb: stri
 	return fill(val > 0 ? cb.sec4ResultSurplus : val < 0 ? cb.sec4ResultDeficit : cb.sec4ResultBalanced, { amount });
 }
 
-function readAccountsInterest(accounts: AnnualAccounts | undefined): {
-	paid: number | null;
-	received: number | null;
-} | null {
-	if (!accounts) return null;
-	const colIdx = accounts.columns.findIndex((c) => c.fiscal_year === accounts.fiscal_year && c.role === "actual");
-	if (colIdx === -1) return null;
-	let paid = 0;
-	let hasPaid = false;
-	let received = 0;
-	let hasReceived = false;
-	for (const kind of accounts.result) {
-		if (requireRowBlock(kind, `accounts result row ${kind.row}`) !== "financial") continue;
-		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
-		if (amt === null) continue;
-		if (kind.sign === -1) {
-			paid += amt;
-			hasPaid = true;
-		} else if (kind.sign === 1) {
-			received += amt;
-			hasReceived = true;
-		}
-	}
-	return { paid: hasPaid ? paid : null, received: hasReceived ? received : null };
-}
-
-function readNodeInterest(
-	node: Node | null | undefined,
-	col: ColumnRef,
-): { paid: number | null; received: number | null } {
-	if (!node?.kinds?.length) return { paid: null, received: null };
-	const colIdx = getColumnFigureIndex(node.figures, col);
-	if (colIdx === -1) return { paid: null, received: null };
-	let paid = 0;
-	let hasPaid = false;
-	let received = 0;
-	let hasReceived = false;
-	for (const kind of node.kinds) {
-		if (requireRowBlock(kind, `node kind row ${kind.row}`) !== "financial") continue;
-		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
-		if (amt === null) continue;
-		if (kind.sign === -1) {
-			paid += amt;
-			hasPaid = true;
-		} else if (kind.sign === 1) {
-			received += amt;
-			hasReceived = true;
-		}
-	}
-	return { paid: hasPaid ? paid : null, received: hasReceived ? received : null };
-}
-
 function yearInterest(
 	fy: FiscalYear,
-	accountsByYear: ReadonlyMap<number, AnnualAccounts>,
-	snapshots: ReadonlyMap<number, PlanSnapshot>,
+	wholeBudgetInterest: readonly WholeBudgetInterestYear[] | undefined,
 ): { paid: number | null; received: number | null; net: number | null } {
-	const res = hasAccountsResult(fy) ? readAccountsInterest(accountsByYear.get(fy.fiscal_year)) : null;
-	const picked =
-		res && (res.paid !== null || res.received !== null)
-			? res
-			: readNodeInterest(snapshots.get(fy.best.plan_year)?.taskIndex?.root, {
-					fiscalYear: fy.fiscal_year,
-					role: fy.best.role,
-				});
-	const net = picked.paid === null && picked.received === null ? null : (picked.received ?? 0) - (picked.paid ?? 0);
-	return { paid: picked.paid, received: picked.received, net };
+	const row = wholeBudgetInterest?.find((w) => w.fiscal_year === fy.fiscal_year);
+	if (!row) return { paid: null, received: null, net: null };
+	return { paid: row.paid_eur, received: row.received_eur, net: row.net_eur };
 }
 
 function formatHeldBack(doc: Document, locale: Locale): string {
@@ -529,7 +470,7 @@ function buildAreaSplittableFiles<T extends AreaTag>(
 
 function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile[]): CompactBriefFile {
 	const { locale, cb, t, dash, allYearsAsc, planByYear, fsModel } = ctx;
-	const { accountsByYear, snapshots, population, financeStats, documents, budget, site } = ctx.inp;
+	const { snapshots, population, financeStats, documents, budget, site, wholeBudgetInterest } = ctx.inp;
 	const missing = cb.notReported;
 	const hasPop = Boolean(population?.figures.length);
 	const lines: string[] = [];
@@ -553,7 +494,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 			fmtEuro(tot?.income, locale, missing),
 			fmtEuro(tot?.expenses, locale, missing),
 			resultWithWord(tot?.result, locale, missing),
-			fmtEuro(yearInterest(fy, accountsByYear, snapshots).net, locale, dash, true),
+			fmtEuro(yearInterest(fy, wholeBudgetInterest).net, locale, dash, true),
 		];
 		if (!hasPop || !population) return [...base, page];
 		const denom = resolvePopulationDenominator(population, fy.fiscal_year, fy.status);
@@ -587,7 +528,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 			fiscalYear: fy.fiscal_year,
 			role: fy.best.role,
 		}).figures;
-		const intr = yearInterest(fy, accountsByYear, snapshots);
+		const intr = yearInterest(fy, wholeBudgetInterest);
 		const page =
 			fy.status === "planning"
 				? `${trendRoute(locale)}#${t.investments.sectionId}`
@@ -1963,6 +1904,7 @@ export async function loadAndRenderCompactBriefs(
 			population,
 			financeStats,
 			topics,
+			wholeBudgetInterest: topicsList.whole_budget_interest,
 			taxOverview,
 			maxChars,
 		});

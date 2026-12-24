@@ -114,6 +114,7 @@ export type TopicYearSupplement = components["schemas"]["TopicYearSupplement"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
 export type UnitMove = components["schemas"]["UnitMove"];
 export type UnitRef = components["schemas"]["UnitRef"];
+export type WholeBudgetInterestYear = components["schemas"]["WholeBudgetInterestYear"];
 export type YearSource = components["schemas"]["YearSource"];
 
 export interface SelectedMunicipality {

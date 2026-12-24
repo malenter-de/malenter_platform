@@ -110,7 +110,7 @@ export function topicPartColorSlot(part: Pick<TopicPart, "id">, taskIndex: LensI
 	return nodeColour(taskIndex, part.id).slot;
 }
 
-/** Resolve the primary display colour slot of a topic year (income palette or leading part's area colour). */
+/** Resolve the primary display colour slot of a topic year (income palette, single shared area colour, or neutral). */
 export function topicYearColorSlot(
 	topic: Pick<Topic, "measure">,
 	yearData: Pick<TopicYear, "parts"> | null | undefined,
@@ -118,9 +118,13 @@ export function topicYearColorSlot(
 ): ChartSlot {
 	if (topic.measure === "income") return incomeColour(0).slot;
 	if (topic.measure === "interest") return "neutral";
-	const first = yearData?.parts[0];
-	if (first && taskIndex) return nodeColour(taskIndex, first.id).slot;
-	return "neutral";
+	const parts = yearData?.parts ?? [];
+	if (!taskIndex || parts.length === 0) return "neutral";
+	const slots = new Set<ChartSlot>();
+	for (const part of parts) {
+		slots.add(nodeColour(taskIndex, part.id).slot);
+	}
+	return slots.size === 1 ? ([...slots][0] ?? "neutral") : "neutral";
 }
 
 function topicPartMeasureValue(part: TopicPart, measure: Topic["measure"]): number | null {
