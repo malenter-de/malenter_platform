@@ -78,7 +78,7 @@ if (Object.keys(questionsConfig).length > 0) {
 			treesByYear.set(p.plan_year, indexLensTree(await getLens(ars, p.plan_year, "task")));
 		}
 	}
-	validateQuestionsConfig(questionsConfig, topics, treesByYear);
+	validateQuestionsConfig(questionsConfig, topics, treesByYear, topicsList.question_targets);
 }
 
 // Locate newest supplemented navigable plan year if different from featuredYear.

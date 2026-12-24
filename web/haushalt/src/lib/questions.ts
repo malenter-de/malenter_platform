@@ -76,7 +76,7 @@ import {
 	type UnitSynonymConfig,
 } from "./instance-config.ts";
 import { prepareInvestmentsSummaryModel, prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
-import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES } from "./row-blocks.ts";
+import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES, TOPICS_REFREEZE_HINT } from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -159,18 +159,66 @@ export interface PrepareQuestionsInput {
 	} | null;
 }
 
+function normalizeCodeSet(codes: readonly string[]): string[] {
+	return [...new Set(codes.map((c) => c.trim()))].sort();
+}
+
+function validateQuestionTargetsForConfig(
+	config: QuestionsConfig,
+	questionTargets: readonly QuestionCodeTarget[] | null | undefined,
+	requireArrayWhenNoCodes: boolean,
+): void {
+	const entries = Object.entries(config) as [QuestionTargetKey, QuestionTarget | undefined][];
+	const codeEntries = entries.filter((entry): entry is [QuestionTargetKey, { codes: string[] }] =>
+		Boolean(entry[1] && "codes" in entry[1]),
+	);
+	if (!Array.isArray(questionTargets)) {
+		if (requireArrayWhenNoCodes || codeEntries.length > 0) {
+			throw new Error(`Missing \`question_targets\` in released topics answer. ${TOPICS_REFREEZE_HINT}`);
+		}
+		return;
+	}
+	const targetsBySlot = new Map(questionTargets.map((qt) => [qt.slot, qt]));
+	const stale: string[] = [];
+	for (const [slot, target] of codeEntries) {
+		const qt = targetsBySlot.get(slot);
+		if (!qt) {
+			stale.push(
+				`[questions].${slot}: codes [${target.codes.join(", ")}] have no entry in released \`question_targets\``,
+			);
+			continue;
+		}
+		const want = normalizeCodeSet(target.codes);
+		const have = normalizeCodeSet(qt.codes);
+		if (want.length !== have.length || want.some((c, i) => c !== have[i])) {
+			stale.push(
+				`[questions].${slot}: instance.toml codes [${target.codes.join(", ")}] differ from released \`question_targets\` [${qt.codes.join(", ")}]`,
+			);
+		}
+	}
+	if (stale.length > 0) {
+		throw new Error(
+			`Stale or missing \`question_targets\` for instance.toml [questions]:\n- ${stale.join("\n- ")}\n${TOPICS_REFREEZE_HINT}`,
+		);
+	}
+}
+
 /**
  * Validate every configured `[questions]` entry in `instance.toml` against
- * the released topics (`getTopics`) and all released plan task trees. Any
- * entry whose topic id is unknown or matches no node, or whose code matches no
- * non-root node in any released plan, throws an Error naming `[questions].<slot>`
- * and the dead entry.
+ * the released topics (`getTopics`), all released plan task trees, and the
+ * released `question_targets`. Any dead topic/code throws naming `[questions].<slot>`,
+ * and any missing or stale `question_targets` ends the build with the
+ * release-and-freeze-again instruction.
  */
 export function validateQuestionsConfig(
 	config: QuestionsConfig,
 	topics: readonly Topic[],
 	treesByYear: ReadonlyMap<number, LensIndex>,
+	questionTargets?: readonly QuestionCodeTarget[] | null,
 ): void {
+	if (!Array.isArray(questionTargets)) {
+		throw new Error(`Missing \`question_targets\` in released topics answer. ${TOPICS_REFREEZE_HINT}`);
+	}
 	const entries = Object.entries(config) as [QuestionTargetKey, QuestionTarget | undefined][];
 	if (entries.length === 0) return;
 
@@ -208,6 +256,7 @@ export function validateQuestionsConfig(
 	if (dead.length > 0) {
 		throw new Error(`Dead entries in instance.toml [questions]:\n- ${dead.join("\n- ")}`);
 	}
+	validateQuestionTargetsForConfig(config, questionTargets, true);
 }
 
 /** Split a template filled with values into plain and `lang="de"` text runs. */
@@ -396,6 +445,8 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		areasEn,
 		supplementedYear,
 	} = input;
+
+	validateQuestionTargetsForConfig(questionsConfig, input.questionTargets, false);
 
 	const topicsById = new Map(topics.map((tp) => [tp.id, tp]));
 	const questionTargetBySlot = new Map((input.questionTargets ?? []).map((qt) => [qt.slot, qt]));

@@ -32,7 +32,7 @@ municipality:
 | `[[units.buildings]]` | no | Pairs a building unit with the task unit whose building it holds (`from_plan_year`, optional `to_plan_year`, `building_slug`, `task_slug`), written to `published.haushalt_unit.building_for_slug` and surfaced as `UnitRef.building_for`. Holds from `from_plan_year` onward until `to_plan_year` (inclusive) or a later entry for the same `building_slug`. An entry that fails to match released units in `from_plan_year` (or matches no loaded plan year) aborts the release naming the entry; in a later plan year it emits a warning without aborting. |
 | `[portal]` `languages` | no | Portal languages published for this instance (e.g. `["de", "en"]`). When English (`"en"` or `"en-*"`) is listed, every entry in `corrections.toml` must provide `note_en`. |
 | `[portal]` `site`, `project_name`, `source_code`, `[portal.{project,imprint,privacy,accessibility,feedback}]` (`de`, `en`) | for portal build | The portal's own origin (`site`), the project's display name (`project_name`), the source repository (`source_code`) and the localized project, legal and feedback URLs. Read by `web/haushalt` (Astro config, routes, footer, `check-llms-urls.mjs`) and by `scripts/check-live.sh --instance`; a missing entry ends the portal build with its name. |
-| `[questions]` (`childcare`, `schools`, `administration`, `council`, `fire`, `roads`, `sport`, `culture`) | no | Optional mapping telling `/fragen/` (`/en/questions/`) which topic id (`{ topic = "..." }`) or product-framework codes (`{ codes = ["..."] }`) answer each resident-question slot, keeping framework codes and search words out of package code. Validated at build time against the released topics (`getTopics`) and all released plan trees; any unknown slot or unmatched topic/code ends the build naming the entry. |
+| `[questions]` (`childcare`, `schools`, `administration`, `council`, `fire`, `roads`, `sport`, `culture`) | no | Optional mapping telling `/fragen/` (`/en/questions/`) which topic id (`{ topic = "..." }`) or product-framework codes (`{ codes = ["..."] }`) answer each resident-question slot, keeping framework codes and search words out of package code. Read and validated during `haushalt release` (stored in `published.haushalt_question_slot`, migration `0020`, and served as `question_targets` in `getTopics`): any unknown slot or dead topic/code aborts the release. Because code-targeted slot totals are computed from `published.haushalt_question_slot`, changing any `[questions]` code requires running `haushalt release` and `haushalt freeze` again before rebuilding the portal; the portal build refuses missing or mismatched `question_targets`. |
 
 ### `topics.toml` (optional)
 
@@ -42,8 +42,9 @@ English names/descriptions/synonyms, `measure` `"expenses"`, `"income"` or
 `featured`, and `link_development`). Read and validated during `haushalt release`
 against the released plans: any dead `codes`, `unit_names`, or `items` selector
 that matches nothing across the released plans aborts the release before commit.
-Validated topic definitions are stored in `published.haushalt_topic_release`
-and `published.haushalt_topic` (migration `0020`) and served through
+Validated topic definitions and `[questions]` slot targets are stored in
+`published.haushalt_topic_release`, `published.haushalt_topic`, and
+`published.haushalt_question_slot` (migration `0020`) and served through
 `getTopics` (`/v1/budget/{ars}/topics.json`). The portal never reads
 `topics.toml` directly.
 

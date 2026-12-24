@@ -174,6 +174,9 @@ export function validateTopicsPayload(payload: TopicList | null | undefined, con
 	if (!Array.isArray(payload.whole_budget_interest)) {
 		throw new Error(`Missing \`whole_budget_interest\` on ${context}. ${TOPICS_REFREEZE_HINT}`);
 	}
+	if (!Array.isArray(payload.question_targets)) {
+		throw new Error(`Missing \`question_targets\` on ${context}. ${TOPICS_REFREEZE_HINT}`);
+	}
 	for (const topic of payload.topics) {
 		if (!topic || typeof topic.id !== "string" || !Array.isArray(topic.years)) {
 			throw new Error(`Malformed topic entry on ${context}. ${TOPICS_REFREEZE_HINT}`);

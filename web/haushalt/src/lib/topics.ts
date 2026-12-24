@@ -373,7 +373,7 @@ export function prepareTopicDroppedOriginalTable(params: {
 		};
 	});
 
-	const origSum = accounts.original_total_eur;
+	const origSum = accounts.dropped_original_total_eur ?? null;
 	const csvHeader = [
 		tp.droppedOriginalColItem,
 		...(showNumberCol ? [tp.droppedOriginalColNumber] : []),

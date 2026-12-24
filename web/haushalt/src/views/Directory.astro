@@ -107,7 +107,7 @@ if (unitSynonyms.length > 0 || Object.keys(questionsConfig).length > 0) {
 		validateUnitSynonymsAgainstTrees(unitSynonyms, treesByYear);
 	}
 	if (Object.keys(questionsConfig).length > 0) {
-		validateQuestionsConfig(questionsConfig, topics, treesByYear);
+		validateQuestionsConfig(questionsConfig, topics, treesByYear, topicsList.question_targets);
 	}
 }
 

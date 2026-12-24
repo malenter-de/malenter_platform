@@ -657,11 +657,15 @@ culture = { codes = ["2.1.7", "2.1.9"] }
 			{ childcare: { topic: "kinder" }, administration: { codes: ["1.1"] }, culture: { codes: ["2.1.7"] } },
 			topics,
 			trees,
+			[
+				{ slot: "administration", codes: ["1.1"], years: [] },
+				{ slot: "culture", codes: ["2.1.7"], years: [] },
+			],
 		),
 	);
 	// Unmatched topic id ends build with its name.
 	assert.throws(
-		() => questionsMod.validateQuestionsConfig({ schools: { topic: "missing-topic" } }, topics, trees),
+		() => questionsMod.validateQuestionsConfig({ schools: { topic: "missing-topic" } }, topics, trees, []),
 		/schools.*missing-topic|missing-topic.*schools/,
 	);
 	// Unmatched code ends build with its name.
