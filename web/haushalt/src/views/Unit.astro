@@ -259,6 +259,7 @@ const unitKindExplorer = prepareUnitKindExplorer(
 	ctx.subpageView,
 	ctx.view,
 	areasEn,
+	unitIsActual,
 );
 const hasUnitPictureSection = explainProps !== null && explainProps.composition !== null;
 const nodeFigures = unitNode?.figures ?? [];
@@ -788,6 +789,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 						pictureSwitchLegend={unitKindExplorer.pictureSwitchLegend}
 						pictureRingLabel={unitKindExplorer.pictureRingLabel}
 						pictureBarsLabel={unitKindExplorer.pictureBarsLabel}
+						answerSentence={unitKindExplorer.answerSentence}
 						centreAmountShort={unitKindExplorer.centreAmountShort}
 						centreAmountExact={unitKindExplorer.centreAmountExact}
 						centreLabel={unitKindExplorer.centreLabel}
@@ -1090,41 +1092,41 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 
 <style>
 .hero {
-	padding-block: clamp(0.85rem, 2vw, 1.35rem) clamp(0.5rem, 1.5vw, 0.85rem);
+	padding-block: 0.45rem 0.25rem;
 }
 
 .picture-section {
-	padding-top: clamp(0.4rem, 1.2vw, 0.75rem);
+	padding-top: 0.25rem;
 }
 
 .hero-stack {
 	display: grid;
-	gap: 0.65rem;
+	gap: 0.42rem;
 }
 
 .picture-section .section-stack {
-	gap: 0.85rem;
+	gap: 0.55rem;
 }
 
 @media (max-width: 47.99rem) {
 	.hero {
-		padding-block: 0.55rem 0.5rem;
+		padding-block: 0.3rem 0.2rem;
 	}
 
 	.hero-stack {
-		gap: 0.5rem;
+		gap: 0.32rem;
 	}
 
 	.hero-stack h1 {
-		line-height: 1.15;
+		line-height: 1.12;
 	}
 
 	.picture-section {
-		padding-top: 0.5rem;
+		padding-top: 0.25rem;
 	}
 
 	.picture-section .section-stack {
-		gap: 0.55rem;
+		gap: 0.32rem;
 	}
 }
 

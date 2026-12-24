@@ -537,7 +537,9 @@ describe("hh-web-access live Chromium CDP suite", () => {
 					const parentMetrics = [];
 					for (const p of document.querySelectorAll("a.rc-parent[data-ring-parent]")) {
 						const r = p.getBoundingClientRect();
-						const svg = p.closest(".ring-box")?.querySelector(".ring-svg");
+						const svg = [...(p.closest(".ring-box")?.querySelectorAll(".ring-svg") || [])].find(
+							(s) => s.getBoundingClientRect().width > 0,
+						);
 						const sr = svg ? svg.getBoundingClientRect() : null;
 						const lbl = p.closest(".ring-centre")?.querySelector(".rc-lbl");
 						const lr = lbl ? lbl.getBoundingClientRect() : null;

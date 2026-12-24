@@ -207,6 +207,24 @@ export function formatShareRounded(share: number, locale: Locale): string {
 	return typographicMinus(formatters[locale].percentRounded.format(normalizeZero(share)));
 }
 
+/**
+ * Unified share rounding shared by the ring, the list, and the answer sentence
+ * above the ring: whole percent from 1 % upward (and for exact 0), one decimal
+ * below 1 % so small non-zero shares never round down to a misleading "0 %",
+ * and "< 0,1 %" / "< 0.1%" for tiny non-zero shares below 0.05 %.
+ */
+export function formatPartShare(share: number, locale: Locale): string {
+	const value = normalizeZero(share);
+	const abs = Math.abs(value);
+	if (abs === 0 || abs >= 0.0095) {
+		return formatShareRounded(value, locale);
+	}
+	if (abs < 0.0005) {
+		return locale === "de" ? `<${NBSP}0,1${NBSP}%` : "<0.1%";
+	}
+	return formatShare(value, locale);
+}
+
 /** Signed whole-percent change for compact chart labels, e.g. 0.06 -> "+6 %" / "+6%". */
 export function formatSignedShareRounded(delta: number, locale: Locale): string {
 	return typographicMinus(formatters[locale].signedPercentRounded.format(normalizeZero(delta)));

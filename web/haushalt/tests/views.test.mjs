@@ -1051,7 +1051,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const maxIndividual = page.lens === "task" && page.isRoot ? MAX_INDIVIDUAL_SEGMENTS : MAX_SHADED_SEGMENTS;
 			const headCount = countIndividualSegments(reportedChildren, page.column, reportedTotal, maxIndividual);
 			const hasOther = reportedChildren.length > headCount;
-			const ringSegments = [...html.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
+			const desktopRingSvg =
+				html.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const ringSegments = [...desktopRingSvg.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
 			const expectedSegments = hasOther ? headCount + 1 : headCount;
 			assert.equal(ringSegments.length, expectedSegments, `${label}: ring segment count`);
 			if (hasOther) {
@@ -1100,9 +1102,10 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const shareMatches = [...html.matchAll(/<span class="bar-share[^"]*">([^<]+)<\/span>/gi)];
 			assert.equal(shareMatches.length, expectedReported, `${label}: share per reported row`);
 			const shareSum = shareMatches.reduce((sum, m) => sum + parseSharePercent(m[1].trim()), 0);
+			const shareRoundingBound = Math.max(0.5, expectedReported * 0.5);
 			assert.ok(
-				Math.abs(shareSum - 100) <= 0.5,
-				`${label}: row shares must sum to 100% within rounding (got ${shareSum.toFixed(2)}%)`,
+				Math.abs(shareSum - 100) <= shareRoundingBound,
+				`${label}: row shares must sum to 100% within whole-percent rounding ±${shareRoundingBound.toFixed(1)}% (got ${shareSum.toFixed(2)}%)`,
 			);
 
 			// Trail on lens pages: Start (/) -> Year (/{year}/) -> [By department ->] non-root nodes (hh-web-overview req 11).

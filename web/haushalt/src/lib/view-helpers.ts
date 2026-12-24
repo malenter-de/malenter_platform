@@ -128,8 +128,8 @@ import {
 	formatEuroExact,
 	formatEuroShort,
 	formatOrdinal,
+	formatPartShare,
 	formatShare,
-	formatShareRounded,
 	formatSignedChange,
 	formatSignedChangeExact,
 	formatSignedShareRounded,
@@ -144,6 +144,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
+import { buildRingAnswerSentence, type RingAnswerSentence } from "./ring-answer.ts";
 import { everydayKindName, requireRowBlock } from "./row-blocks.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -954,6 +955,7 @@ export interface PreparedLevelExplorer {
 	pictureSwitchLegend: string;
 	pictureRingLabel: string;
 	pictureBarsLabel: string;
+	answerSentence: RingAnswerSentence;
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
@@ -1147,7 +1149,7 @@ export function prepareLevelExplorer(
 			printedLabelLang: disp.noteLang,
 			amountShort: reported ? formatEuroShort(item.expenses, locale) : t.lensView.notReported,
 			amountExact: reported ? formatEuroExact(item.expenses, locale) : t.lensView.notReported,
-			shareLabel: reported ? formatShare(item.share, locale) : "–",
+			shareLabel: reported ? formatPartShare(item.share, locale) : "–",
 			share: item.share,
 			maxShare,
 			colorSlot: item.colorSlot,
@@ -1194,6 +1196,7 @@ export function prepareLevelExplorer(
 			!seg.isOther && disp?.noteLang === "de" && disp.baseLabel && disp.note
 				? `${segmentShortLabels[segIdx]}\n(${disp.note})`
 				: segmentShortLabels[segIdx];
+		const segShareLabel = formatPartShare(seg.share, locale);
 		return {
 			key: seg.key,
 			label,
@@ -1202,8 +1205,8 @@ export function prepareLevelExplorer(
 			isOther: seg.isOther,
 			amountShort: formatEuroShort(seg.expenses, locale),
 			amountExact: formatEuroExact(seg.expenses, locale),
-			shareLabel: formatShare(seg.share, locale),
-			shareDirectLabel: formatShareRounded(seg.share, locale),
+			shareLabel: segShareLabel,
+			shareDirectLabel: segShareLabel,
 			share: seg.share,
 			value: seg.expenses,
 			colorSlot: seg.colorSlot,
@@ -1218,7 +1221,7 @@ export function prepareLevelExplorer(
 			? fill(t.explorer.otherRingNote, {
 					label: t.explorer.otherSegment,
 					count: otherCount,
-					share: formatShare(otherSeg.share, locale),
+					share: formatPartShare(otherSeg.share, locale),
 				})
 			: undefined;
 
@@ -1252,6 +1255,22 @@ export function prepareLevelExplorer(
 			}
 		: null;
 
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual,
+		measure: "expenses",
+		total: allUnreported ? null : levelTotal,
+		parts: grouped.rows.map((item, idx) => ({
+			label: rows[idx].label,
+			labelLang: rows[idx].labelLang,
+			amount: item.reported ? item.expenses : null,
+			shareLabel: rows[idx].shareLabel,
+			share: item.share,
+			reported: item.reported,
+		})),
+	});
+
 	return {
 		rows,
 		segments,
@@ -1269,9 +1288,10 @@ export function prepareLevelExplorer(
 		parentHref,
 		parentLabel,
 		parentLabelLang,
-		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureSwitchLegend: t.explorer.pictureSwitchAria,
 		pictureRingLabel: t.explorer.pictureRing,
 		pictureBarsLabel: t.explorer.pictureBars,
+		answerSentence,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,
@@ -1297,6 +1317,7 @@ export function prepareUnitKindExplorer(
 	subpageView: YearViewMode = "default",
 	rootView: YearViewMode = subpageView,
 	areasEn?: AreaEnglishNames | null,
+	isActual = false,
 ): PreparedLevelExplorer | null {
 	if (!unitNode) return null;
 	const explained = explainNode(unitNode, [], col);
@@ -1318,7 +1339,7 @@ export function prepareUnitKindExplorer(
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
-	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
+	const formatPct = (fraction: number) => formatPartShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 
 	let positiveIdx = 0;
 	const rawRows = items.map((item) => {
@@ -1401,6 +1422,7 @@ export function prepareUnitKindExplorer(
 	for (let i = 0; i < headCount; i++) {
 		const r = positiveRows[i];
 		const displayShare = r.item.shareRounded ?? r.share;
+		const segShare = formatPct(displayShare);
 		segments.push({
 			key: String(i),
 			label: r.label,
@@ -1410,7 +1432,7 @@ export function prepareUnitKindExplorer(
 			amountShort: r.amountShort,
 			amountExact: r.amountExact,
 			shareLabel: r.shareLabel,
-			shareDirectLabel: formatShareRounded(displayShare, locale),
+			shareDirectLabel: segShare,
 			share: r.share,
 			value: r.item.amount,
 			colorSlot: r.colorSlot ?? "other",
@@ -1424,6 +1446,7 @@ export function prepareUnitKindExplorer(
 		const tailExpenses = tailRows.reduce((sum, r) => sum + r.item.amount, 0);
 		const tailShare = positiveTotal > 0 ? tailExpenses / positiveTotal : 0;
 		const tailDisplayShare = totalExpenses > 0 ? tailExpenses / totalExpenses : tailShare;
+		const tailShareText = formatPct(tailDisplayShare);
 		segments.push({
 			key: "other",
 			label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
@@ -1432,8 +1455,8 @@ export function prepareUnitKindExplorer(
 			isOther: true,
 			amountShort: formatAmtShort(tailExpenses),
 			amountExact: formatAmtExact(tailExpenses),
-			shareLabel: formatShare(tailDisplayShare, locale),
-			shareDirectLabel: formatShareRounded(tailDisplayShare, locale),
+			shareLabel: tailShareText,
+			shareDirectLabel: tailShareText,
 			share: tailShare,
 			value: tailExpenses,
 			colorSlot: "other",
@@ -1458,6 +1481,22 @@ export function prepareUnitKindExplorer(
 	const exactAmount = formatAmtExact(totalExpenses);
 	const shortAmount = formatAmtShort(totalExpenses);
 
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual,
+		measure: "expenses",
+		total: totalExpenses,
+		parts: rawRows.map((r) => ({
+			label: r.label,
+			labelLang: r.labelLang,
+			amount: r.item.amount,
+			shareLabel: r.shareLabel,
+			share: r.share,
+			reported: true,
+		})),
+	});
+
 	return {
 		rows,
 		segments,
@@ -1471,9 +1510,10 @@ export function prepareUnitKindExplorer(
 		parentHref,
 		parentLabel,
 		parentLabelLang,
-		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureSwitchLegend: t.explorer.pictureSwitchAria,
 		pictureRingLabel: t.explorer.pictureRing,
 		pictureBarsLabel: t.explorer.pictureBars,
+		answerSentence,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail: sumSentence(

@@ -489,20 +489,7 @@ const accountProvenanceLinks = (accountParts?.sources ?? []).map((src) => ({
 	pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.has_null_page)),
 }));
 
-const controlBarGroups: ControlBarGroup[] = explorer
-	? [
-			{
-				id: "form",
-				label: t.ui.controlGroupForm,
-				kind: "radios",
-				radioName: `picture-${locale}-${fiscalYear}-topic-${topic.id}`,
-				options: [
-					{ value: "ring", label: explorer.pictureRingLabel, isCurrent: true },
-					{ value: "bars", label: explorer.pictureBarsLabel, isCurrent: false },
-				],
-			},
-		]
-	: [];
+const controlBarGroups: ControlBarGroup[] = [];
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 
 const alternates = topicAlternates(fiscalYear, topic.id);
@@ -710,10 +697,12 @@ const showBestBasisCol =
 
 			{explorer && (
 				<LevelExplorer
-					showPictureSwitch={false}
+					showPictureSwitch={true}
+					radioName={`picture-${locale}-${fiscalYear}-topic-${topic.id}`}
 					pictureSwitchLegend={explorer.pictureSwitchLegend}
 					pictureRingLabel={explorer.pictureRingLabel}
 					pictureBarsLabel={explorer.pictureBarsLabel}
+					answerSentence={explorer.answerSentence}
 					centreAmountShort={explorer.centreAmountShort}
 					centreAmountExact={explorer.centreAmountExact}
 					centreLabel={explorer.centreLabel}

@@ -189,6 +189,43 @@ codes = ["5.5.3"]
 terms_de = ["Friedhof", "Friedhöfe", "Grab", "Gräber", "Beerdigung"]
 terms_en = ["cemetery", "cemeteries", "burial", "funeral"]
 
+[[unit_synonyms]]
+codes = ["5.3.7"]
+terms_de = ["Müll", "Müllabfuhr", "Müllentsorgung", "Mülltonnen", "Abfall", "Abfallentsorgung"]
+terms_en = ["waste", "rubbish", "garbage", "refuse", "trash"]
+
+# Municipality-specific search hints for places and topics residents ask for
+# that the budget plan does not itemise separately (or that belong to another
+# public body). Validated against released plan trees when target_code is set.
+[[search_hints]]
+id = "kurpark"
+terms_de = ["Kurpark", "Diekseepromenade"]
+terms_en = ["spa park", "kurpark"]
+title_de = "Kurpark – im Haushaltsplan nicht einzeln ausgewiesen"
+title_en = "Spa park (Kurpark) – not itemised in the budget plan"
+note_de = "Der Haushaltsplan weist den Kurpark nicht als eigenen Posten aus. Kosten für Grünanlagen stehen gesammelt unter „Öffentliches Grün/Landschaftsbau“ (5.5.1)."
+note_en = "The budget plan does not list the spa park separately. Costs for parks and green spaces are grouped under “Öffentliches Grün/Landschaftsbau” (5.5.1)."
+target_code = "5.5.1"
+
+[[search_hints]]
+id = "ortsteile"
+terms_de = ["Krummsee", "Ortsteil", "Ortsteile", "Dorf", "Dörfer", "Timmdorf", "Benz", "Kreuzfeld", "Malkwitz", "Neukirchen", "Nüchel", "Rachut", "Söhren"]
+terms_en = ["krummsee", "village", "villages", "district", "districts"]
+title_de = "Einzelne Ortsteile (z. B. Krummsee) – im Haushaltsplan nicht ausgewiesen"
+title_en = "Individual villages (e.g. Krummsee) – not shown in the budget plan"
+note_de = "Der Haushaltsplan gliedert nach Aufgaben und Einrichtungen, nicht nach Dörfern oder Ortsteilen. Nur einzelne Einrichtungen mit Ortsnamen stehen als eigenes Produkt im Plan."
+note_en = "The budget plan is organised by task and facility, not by village or district. Only individual facilities named after a place appear as separate products."
+
+[[search_hints]]
+id = "muellabfuhr"
+terms_de = ["Müll", "Müllabfuhr", "Müllgebühren", "Abfallgebühren", "Restmüll", "Biotonne", "Gelber Sack"]
+terms_en = ["waste collection", "rubbish collection", "bin collection", "waste fees"]
+title_de = "Müllabfuhr – liegt nicht im Kernhaushalt der Gemeinde"
+title_en = "Household waste collection – outside the municipality's core budget"
+note_de = "Die reguläre Müllabfuhr und ihre Gebühren gehören in Ostholstein zum Zweckverband Ostholstein (ZVO) und erscheinen nicht im Kernhaushalt. Im Gemeindeplan steht nur die kleine Produktgruppe „Abfallwirtschaft“ (5.3.7)."
+note_en = "Regular household waste collection and fees are handled by Zweckverband Ostholstein (ZVO) and do not appear in the core budget. The municipal plan only lists the small product group “Abfallwirtschaft” (5.3.7)."
+target_code = "5.3.7"
+
 # Units whose running expenses in the core budget are 0 € because the task
 # is carried out outside the core budget. Each entry cites the archived
 # official document and PDF page that proves the delegation or holding.

@@ -961,7 +961,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 						await browser.goto(`${srv.origin}${route}`);
 						const m = await browser.eval(`(() => {
 							const bild = document.querySelector("#bild");
-							const ring = document.querySelector(".ring-svg");
+							const ring = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 							const bildTop = bild ? Math.round(bild.getBoundingClientRect().top + window.scrollY) : -1;
 							const ringTop = ring ? Math.round(ring.getBoundingClientRect().top + window.scrollY) : -1;
 							const notices = [...document.querySelectorAll("[data-supplement-notice]")];

@@ -28,6 +28,11 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { indexLensTree } from "../src/lib/budget.ts";
+import { validateSearchHintsAgainstTrees } from "../src/lib/directory.ts";
+import { formatPartShare } from "../src/lib/format.ts";
+import { parseInstanceSearchHints } from "../src/lib/instance-config.ts";
+import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
 import { buildSiteCached } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -65,6 +70,146 @@ test("Req 6 (instance isolation): municipality-specific search words live in ins
 	assert.match(malenteToml, /Kurpark/, "instances/malente/instance.toml must cover Kurpark");
 	assert.match(malenteToml, /Krummsee/, "instances/malente/instance.toml must cover Krummsee");
 	assert.match(malenteToml, /Müll/, "instances/malente/instance.toml must cover Müll");
+});
+
+test("Req 2 (unit): formatPartShare rounds identically to the ring (whole % from 1 %, 1 decimal below, < 0,1 % floor)", () => {
+	assert.equal(formatPartShare(0.265, "de"), "27\u00a0%");
+	assert.equal(formatPartShare(0.265, "en"), "27%");
+	assert.equal(formatPartShare(0.024, "de"), "2\u00a0%");
+	assert.equal(formatPartShare(0.0095, "de"), "1\u00a0%");
+	assert.equal(formatPartShare(0.004, "de"), "0,4\u00a0%");
+	assert.equal(formatPartShare(0.004, "en"), "0.4%");
+	assert.equal(formatPartShare(0.0002, "de"), "<\u00a00,1\u00a0%");
+	assert.equal(formatPartShare(0.0002, "en"), "<0.1%");
+	assert.equal(formatPartShare(0, "de"), "0\u00a0%");
+	assert.equal(formatPartShare(0, "en"), "0%");
+});
+
+test("Req 4 (unit): buildRingAnswerSentence handles multiple parts, ties, 1 part, negative total, zero total, and no figure", () => {
+	const deMany = buildRingAnswerSentence({
+		locale: "de",
+		fiscalYear: 2026,
+		isActual: false,
+		measure: "expenses",
+		total: 20_000_000,
+		parts: [
+			{ label: "Schule und Kultur", amount: 9_000_000, share: 0.45, shareLabel: "45\u00a0%", reported: true },
+			{ label: "Innere Verwaltung", amount: 6_000_000, share: 0.3, shareLabel: "30\u00a0%", reported: true },
+		],
+	});
+	assert.match(deMany.text, /2026/);
+	assert.match(deMany.text, /geplant/i);
+	assert.match(deMany.text, /Am meisten kostet/);
+	assert.match(deMany.text, /Schule und Kultur/);
+	assert.match(deMany.text, /45\u00a0%/);
+
+	const enActual = buildRingAnswerSentence({
+		locale: "en",
+		fiscalYear: 2024,
+		isActual: true,
+		measure: "income",
+		total: 15_000_000,
+		parts: [
+			{ label: "Taxes", amount: 9_000_000, share: 0.6, shareLabel: "60%", reported: true },
+			{ label: "Grants", amount: 6_000_000, share: 0.4, shareLabel: "40%", reported: true },
+		],
+	});
+	assert.match(enActual.text, /2024/);
+	assert.match(enActual.text, /actual/i);
+	assert.match(enActual.text, /Most came from/i);
+	assert.match(enActual.text, /Taxes/);
+	assert.match(enActual.text, /60%/);
+
+	const deTie = buildRingAnswerSentence({
+		locale: "de",
+		fiscalYear: 2026,
+		isActual: false,
+		measure: "expenses",
+		total: 1_000_000,
+		parts: [
+			{ label: "Teil A", amount: 500_000, share: 0.5, shareLabel: "50\u00a0%", reported: true },
+			{ label: "Teil B", amount: 500_000, share: 0.5, shareLabel: "50\u00a0%", reported: true },
+		],
+	});
+	assert.ok(deTie.text.includes("Teil A") && deTie.text.includes("Teil B"), `tied sentence: ${deTie.text}`);
+
+	const deSingle = buildRingAnswerSentence({
+		locale: "de",
+		fiscalYear: 2026,
+		isActual: false,
+		measure: "expenses",
+		total: 250_000,
+		parts: [{ label: "Personal", amount: 250_000, share: 1, shareLabel: "100\u00a0%", reported: true }],
+	});
+	assert.doesNotMatch(deSingle.text, /Am meisten kostet/i);
+	assert.match(deSingle.text, /Personal/);
+
+	const deNeg = buildRingAnswerSentence({
+		locale: "de",
+		fiscalYear: 2024,
+		isActual: true,
+		measure: "expenses",
+		total: -120_000,
+		parts: [
+			{ label: "Erstattung", amount: -200_000, share: 0, shareLabel: "0\u00a0%", reported: true },
+			{ label: "Betrieb", amount: 80_000, share: 1, shareLabel: "100\u00a0%", reported: true },
+		],
+	});
+	assert.match(deNeg.text, /\u2212120/);
+	assert.doesNotMatch(deNeg.text, /Am meisten kostet/i);
+
+	const deZero = buildRingAnswerSentence({
+		locale: "de",
+		fiscalYear: 2026,
+		isActual: false,
+		measure: "expenses",
+		total: 0,
+		parts: [],
+	});
+	assert.match(deZero.text, /0\s*€/);
+
+	const deNone = buildRingAnswerSentence({
+		locale: "de",
+		fiscalYear: 2026,
+		isActual: false,
+		measure: "expenses",
+		total: null,
+		parts: [],
+	});
+	assert.match(deNone.text, /keine geplanten Beträge ausgewiesen/i);
+});
+
+test("Req 6 (unit): parseInstanceSearchHints and validateSearchHintsAgainstTrees parse valid config and reject dead target_code", () => {
+	const parsed = parseInstanceSearchHints(`
+[[search_hints]]
+id = "park"
+terms_de = ["Park"]
+terms_en = ["park"]
+title_de = "Park"
+title_en = "Park"
+note_de = "Nicht einzeln ausgewiesen."
+note_en = "Not itemised separately."
+target_code = "5.5.1"
+`);
+	assert.equal(parsed.length, 1);
+	assert.equal(parsed[0].targetCode, "5.5.1");
+
+	const goodTree = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [] },
+			{ id: "u1", parent: "root", kind: "unit", label: "Grün", code: "5.5.1", unit: null, figures: [] },
+		],
+	});
+	assert.doesNotThrow(() => validateSearchHintsAgainstTrees(parsed, new Map([[2026, goodTree]])));
+
+	const deadTree = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [] }],
+	});
+	assert.throws(() => validateSearchHintsAgainstTrees(parsed, new Map([[2026, deadTree]])), /target_code "5\.5\.1"/);
 });
 
 test("Req 1–9 (Chromium CDP across 6 kinds of page at 1280, 375 and 320 px): large centered ring, list below without bars, switch <= 80 px without 'Form', answer sentence, start page order/search/show-bar, and directory search for all 8 words", async (t) => {
@@ -493,6 +638,70 @@ note_en = "The budget plan is organised by task, not by village."
 				`Req 6: searching "${word}" on /2026/verzeichnis/?q= must produce at least one answer/note, got ${JSON.stringify(res)}`,
 			);
 		}
+
+		// 4. Req 3 (no-JS bars switch + localStorage persistence): bars replace the ring without JS and remember across pages.
+		await browser.setViewport(1280, 900);
+		for (const route of ["/", "/2026/"]) {
+			await browser.goto(`${server.origin}${route}?probe=nojs`);
+			const noJs = await browser.eval(`(() => {
+				const barsRadio = document.querySelector('[data-level-explorer] input[type="radio"][value="bars"]');
+				barsRadio.click();
+				const picsDisplay = getComputedStyle(document.querySelector(".pics")).display;
+				const track = document.querySelector(".bar-track-wrap");
+				const tr = track ? track.getBoundingClientRect() : null;
+				return { picsDisplay, barH: tr ? Math.round(tr.height) : 0 };
+			})()`);
+			assert.equal(noJs.picsDisplay, "none", `${route} no-JS: selecting Balken must hide .pics via :has()`);
+			assert.ok(noJs.barH >= 16, `${route} no-JS: bar track height ${noJs.barH}px must be >= 16px`);
+		}
+
+		await browser.goto(`${server.origin}/`);
+		await browser.eval(`(() => {
+			localStorage.removeItem("picture");
+			const r = document.querySelector('[data-level-explorer] input[type="radio"][value="bars"]');
+			r.click();
+			r.dispatchEvent(new Event("change", { bubbles: true }));
+		})()`);
+		await browser.goto(`${server.origin}/2026/aufgabe/area-2/`);
+		const persisted = await browser.eval(`(() => {
+			const picsDisplay = getComputedStyle(document.querySelector(".pics")).display;
+			const barsChecked = Boolean(document.querySelector('[data-level-explorer] input[type="radio"][value="bars"]')?.checked);
+			localStorage.removeItem("picture");
+			return { picsDisplay, barsChecked };
+		})()`);
+		assert.equal(persisted.picsDisplay, "none", "Req 3: bars mode must persist across navigation");
+		assert.equal(persisted.barsChecked, true, "Req 3: Balken radio must stay checked after navigation");
+
+		// 5. WCAG 1.4.12 text spacing at 320 px: zero horizontal overflow.
+		await browser.setViewport(320, 640);
+		for (const route of ["/", "/2026/", "/2026/einheit/produktbudget-11101/"]) {
+			await browser.goto(`${server.origin}${route}`);
+			const sp = await browser.eval(`(() => {
+				const st = document.createElement("style");
+				st.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+				document.head.appendChild(st);
+				void document.body.offsetWidth;
+				return { sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth };
+			})()`);
+			assert.ok(sp.sw <= sp.vw, `320px WCAG 1.4.12 text spacing ${route}: horizontal overflow ${sp.sw} > ${sp.vw}`);
+		}
+
+		// 6. Forced-colours mode keeps the ring picture visible.
+		await browser.setViewport(1280, 900);
+		await browser.goto(`${server.origin}/`);
+		await browser.send("Emulation.setEmulatedMedia", {
+			features: [{ name: "forced-colors", value: "active" }],
+		});
+		const fc = await browser.eval(`(() => {
+			const segs = [...document.querySelectorAll(".ring-svg-desktop .ring-seg")];
+			const visibleSegs = segs.filter((s) => s.getBoundingClientRect().width > 0 && s.getBoundingClientRect().height > 0);
+			return { total: segs.length, visible: visibleSegs.length };
+		})()`);
+		await browser.send("Emulation.setEmulatedMedia", { features: [] });
+		assert.ok(
+			fc.total >= 2 && fc.visible === fc.total,
+			`forced-colors: expected all ${fc.total} ring segments visible`,
+		);
 	} finally {
 		await browser.close();
 		await server.close();

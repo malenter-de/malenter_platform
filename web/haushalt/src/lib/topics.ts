@@ -38,8 +38,8 @@ import {
 	formatEuroExact,
 	formatEuroShort,
 	formatOrdinal,
+	formatPartShare,
 	formatShare,
-	formatShareRounded,
 	formatSignedChangeExact,
 } from "./format.ts";
 import {
@@ -49,6 +49,7 @@ import {
 	type RawItemCourseSeries,
 	type RawItemCourseYear,
 } from "./items-course.ts";
+import { buildRingAnswerSentence, type RingAnswerSentence } from "./ring-answer.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import {
@@ -410,6 +411,7 @@ export interface TopicExplorerModel {
 	pictureSwitchLegend: string;
 	pictureRingLabel: string;
 	pictureBarsLabel: string;
+	answerSentence: RingAnswerSentence;
 	centreAmountShort: string;
 	centreAmountExact: string;
 	centreLabel: string;
@@ -538,7 +540,7 @@ export function prepareTopicExplorer(
 			labelLang: disp.labelLang,
 			amountShort: reported ? formatEuroShort(val, locale) : t.lensView.notReported,
 			amountExact: reported ? formatEuroExact(val, locale) : t.lensView.notReported,
-			shareLabel: reported && shareDenom !== null && shareDenom > 0 ? formatShare(share, locale) : "—",
+			shareLabel: reported && shareDenom !== null && shareDenom > 0 ? formatPartShare(share, locale) : "—",
 			share: reported && val > 0 ? share : 0,
 			colorSlot: areaSlot,
 			colorShade: shade,
@@ -573,26 +575,30 @@ export function prepareTopicExplorer(
 		rawSegments.map((s) => s.label),
 		26,
 	);
-	const segments: ExplorerSegment[] = rawSegments.map((seg, idx) => ({
-		key: seg.key,
-		label: seg.label,
-		shortLabel: shortLabels[idx],
-		labelLang: seg.labelLang,
-		isOther: false,
-		amountShort: formatEuroShort(seg.val, locale),
-		amountExact: formatEuroExact(seg.val, locale),
-		shareLabel: formatShare(seg.share, locale),
-		shareDirectLabel: formatShareRounded(seg.share, locale),
-		share: seg.share,
-		value: seg.val,
-		colorSlot: seg.colorSlot,
-		colorShade: seg.colorShade,
-		href: seg.href,
-	}));
+	const segments: ExplorerSegment[] = rawSegments.map((seg, idx) => {
+		const shareText = formatPartShare(seg.share, locale);
+		return {
+			key: seg.key,
+			label: seg.label,
+			shortLabel: shortLabels[idx],
+			labelLang: seg.labelLang,
+			isOther: false,
+			amountShort: formatEuroShort(seg.val, locale),
+			amountExact: formatEuroExact(seg.val, locale),
+			shareLabel: shareText,
+			shareDirectLabel: shareText,
+			share: seg.share,
+			value: seg.val,
+			colorSlot: seg.colorSlot,
+			colorShade: seg.colorShade,
+			href: seg.href,
+		};
+	});
 
 	let otherNote: string | undefined;
 	if (otherCount >= 2 && otherValue > 0 && shareDenom !== null && shareDenom > 0) {
 		const otherShare = otherValue / shareDenom;
+		const otherShareText = formatPartShare(otherShare, locale);
 		const otherLabel = fill(exp.otherSegmentWithCount, { label: exp.otherSegment, count: otherCount });
 		segments.push({
 			key: "other",
@@ -601,8 +607,8 @@ export function prepareTopicExplorer(
 			isOther: true,
 			amountShort: formatEuroShort(otherValue, locale),
 			amountExact: formatEuroExact(otherValue, locale),
-			shareLabel: formatShare(otherShare, locale),
-			shareDirectLabel: formatShareRounded(otherShare, locale),
+			shareLabel: otherShareText,
+			shareDirectLabel: otherShareText,
 			share: otherShare,
 			value: otherValue,
 			colorSlot: "other",
@@ -611,7 +617,7 @@ export function prepareTopicExplorer(
 		otherNote = fill(exp.otherRingNote, {
 			label: exp.otherSegment,
 			count: otherCount,
-			share: formatShare(otherShare, locale),
+			share: otherShareText,
 		});
 	}
 
@@ -628,10 +634,27 @@ export function prepareTopicExplorer(
 			? t.topics.explainerIncome
 			: t.topics.explainer;
 
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual,
+		measure,
+		total: primaryTotal,
+		parts: explorerParts.map((part, idx) => ({
+			label: rows[idx].label,
+			labelLang: rows[idx].labelLang,
+			amount: topicPartMeasureValue(part, measure),
+			shareLabel: rows[idx].shareLabel,
+			share: rows[idx].share,
+			reported: rows[idx].reported,
+		})),
+	});
+
 	return {
-		pictureSwitchLegend: exp.pictureSwitchLegend,
+		pictureSwitchLegend: exp.pictureSwitchAria,
 		pictureRingLabel: exp.pictureRing,
 		pictureBarsLabel: exp.pictureBars,
+		answerSentence,
 		centreAmountShort: shortTotal,
 		centreAmountExact: exactTotal,
 		centreLabel: fill(centreTpl, { year: fiscalYear }),
@@ -747,7 +770,7 @@ export function prepareTopicAccountExplorer(params: {
 			labelLang: formatted.labelLang,
 			amountShort: formatEuroShort(entry.amount_eur, locale),
 			amountExact: formatEuroExact(entry.amount_eur, locale),
-			shareLabel: shareDenom !== null && shareDenom > 0 ? formatShare(share, locale) : "—",
+			shareLabel: shareDenom !== null && shareDenom > 0 ? formatPartShare(share, locale) : "—",
 			share: isPositive ? share : 0,
 			colorSlot,
 			colorShade,
@@ -778,26 +801,30 @@ export function prepareTopicAccountExplorer(params: {
 		rawSegments.map((s) => s.label),
 		26,
 	);
-	const segments: ExplorerSegment[] = rawSegments.map((seg, idx) => ({
-		key: seg.key,
-		label: seg.label,
-		shortLabel: shortLabels[idx],
-		labelLang: seg.labelLang,
-		isOther: false,
-		amountShort: formatEuroShort(seg.val, locale),
-		amountExact: formatEuroExact(seg.val, locale),
-		shareLabel: formatShare(seg.share, locale),
-		shareDirectLabel: formatShareRounded(seg.share, locale),
-		share: seg.share,
-		value: seg.val,
-		colorSlot: seg.colorSlot,
-		colorShade: seg.colorShade,
-		href: undefined,
-	}));
+	const segments: ExplorerSegment[] = rawSegments.map((seg, idx) => {
+		const shareText = formatPartShare(seg.share, locale);
+		return {
+			key: seg.key,
+			label: seg.label,
+			shortLabel: shortLabels[idx],
+			labelLang: seg.labelLang,
+			isOther: false,
+			amountShort: formatEuroShort(seg.val, locale),
+			amountExact: formatEuroExact(seg.val, locale),
+			shareLabel: shareText,
+			shareDirectLabel: shareText,
+			share: seg.share,
+			value: seg.val,
+			colorSlot: seg.colorSlot,
+			colorShade: seg.colorShade,
+			href: undefined,
+		};
+	});
 
 	let otherNote: string | undefined;
 	if (otherCount >= 2 && otherValue > 0 && shareDenom !== null && shareDenom > 0) {
 		const otherShare = otherValue / shareDenom;
+		const otherShareText = formatPartShare(otherShare, locale);
 		const otherLabel = fill(exp.otherSegmentWithCount, { label: exp.otherSegment, count: otherCount });
 		segments.push({
 			key: "other",
@@ -806,8 +833,8 @@ export function prepareTopicAccountExplorer(params: {
 			isOther: true,
 			amountShort: formatEuroShort(otherValue, locale),
 			amountExact: formatEuroExact(otherValue, locale),
-			shareLabel: formatShare(otherShare, locale),
-			shareDirectLabel: formatShareRounded(otherShare, locale),
+			shareLabel: otherShareText,
+			shareDirectLabel: otherShareText,
 			share: otherShare,
 			value: otherValue,
 			colorSlot: "other",
@@ -816,7 +843,7 @@ export function prepareTopicAccountExplorer(params: {
 		otherNote = fill(exp.otherRingNote, {
 			label: exp.otherSegment,
 			count: otherCount,
-			share: formatShare(otherShare, locale),
+			share: otherShareText,
 		});
 	}
 
@@ -831,10 +858,27 @@ export function prepareTopicAccountExplorer(params: {
 				? t.topics.explainerItemsIncome
 				: t.topics.explainerItemsExpenses;
 
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual,
+		measure: topic.measure,
+		total: accounts.total_eur,
+		parts: accounts.entries.map((entry, idx) => ({
+			label: rows[idx].label,
+			labelLang: rows[idx].labelLang,
+			amount: entry.amount_eur,
+			shareLabel: rows[idx].shareLabel,
+			share: rows[idx].share,
+			reported: true,
+		})),
+	});
+
 	return {
-		pictureSwitchLegend: exp.pictureSwitchLegend,
+		pictureSwitchLegend: exp.pictureSwitchAria,
 		pictureRingLabel: exp.pictureRing,
 		pictureBarsLabel: exp.pictureBars,
+		answerSentence,
 		centreAmountShort: shortTotal,
 		centreAmountExact: exactTotal,
 		centreLabel: fill(isIncome ? t.topics.ringCentreIncomeLabel[mode] : t.topics.ringCentreLabel[mode], {

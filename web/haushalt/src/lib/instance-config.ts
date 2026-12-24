@@ -178,6 +178,17 @@ export interface UnitSynonymConfig {
 	readonly termsEn: readonly string[];
 }
 
+export interface SearchHintConfig {
+	readonly id: string;
+	readonly termsDe: readonly string[];
+	readonly termsEn: readonly string[];
+	readonly titleDe: string;
+	readonly titleEn: string;
+	readonly noteDe: string;
+	readonly noteEn: string;
+	readonly targetCode?: string;
+}
+
 export interface OutsideCoreBudgetNoteConfig {
 	readonly codes: readonly string[];
 	readonly unitKeys: readonly string[];
@@ -300,6 +311,65 @@ export function parseInstanceUnitSynonyms(raw: string, sourceLabel = "instance.t
 			throw new Error(`${ctx}: must specify at least one term in terms_de or terms_en.`);
 		}
 		out.push({ codes, unitNames, termsDe, termsEn });
+	});
+	return out;
+}
+
+/**
+ * Parse optional `[[search_hints]]` entries from an `instance.toml` file.
+ * Each entry carries municipality-specific search terms whose subject is not
+ * itemised separately in the budget (or needs a plain-language pointer to a
+ * grouped framework code), keeping municipality words strictly out of code.
+ */
+export function parseInstanceSearchHints(raw: string, sourceLabel = "instance.toml"): SearchHintConfig[] {
+	const doc = parseToml(raw);
+	const rawList = doc.search_hints;
+	if (rawList === undefined) return [];
+	if (!Array.isArray(rawList)) {
+		throw new Error(`${sourceLabel}: expected "search_hints" to be an array of tables ([[search_hints]]).`);
+	}
+	const out: SearchHintConfig[] = [];
+	const seenIds = new Set<string>();
+	rawList.forEach((entry, idx) => {
+		const ctx = `${sourceLabel}: search_hints[${idx}]`;
+		if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+			throw new Error(`${ctx} must be a TOML table.`);
+		}
+		const rec = entry as Record<string, unknown>;
+		const id = typeof rec.id === "string" ? rec.id.trim() : "";
+		if (!id) {
+			throw new Error(`${ctx}: requires a non-empty "id".`);
+		}
+		if (seenIds.has(id)) {
+			throw new Error(`${ctx}: duplicate search_hints id "${id}".`);
+		}
+		seenIds.add(id);
+		const termsDe = parseOptionalStringArray(rec, "terms_de", ctx);
+		const termsEn = parseOptionalStringArray(rec, "terms_en", ctx);
+		if (termsDe.length === 0 && termsEn.length === 0) {
+			throw new Error(`${ctx}: must specify at least one term in terms_de or terms_en.`);
+		}
+		const titleDe = typeof rec.title_de === "string" ? rec.title_de.trim() : "";
+		const titleEn = typeof rec.title_en === "string" ? rec.title_en.trim() : "";
+		const noteDe = typeof rec.note_de === "string" ? rec.note_de.trim() : "";
+		const noteEn = typeof rec.note_en === "string" ? rec.note_en.trim() : "";
+		if (!titleDe || !titleEn || !noteDe || !noteEn) {
+			throw new Error(`${ctx}: requires non-empty title_de, title_en, note_de and note_en.`);
+		}
+		const rawTargetCode = rec.target_code;
+		if (rawTargetCode !== undefined && (typeof rawTargetCode !== "string" || !rawTargetCode.trim())) {
+			throw new Error(`${ctx}: "target_code" must be a non-empty string when given.`);
+		}
+		out.push({
+			id,
+			termsDe,
+			termsEn,
+			titleDe,
+			titleEn,
+			noteDe,
+			noteEn,
+			...(typeof rawTargetCode === "string" ? { targetCode: rawTargetCode.trim() } : {}),
+		});
 	});
 	return out;
 }

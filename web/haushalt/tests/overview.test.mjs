@@ -362,10 +362,13 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			// the header holds the neutral year menu ("Jahr wählen" / "Choose a year") and LevelExplorer holds its 2 Form radios.
 			assert.doesNotMatch(html, /<select\b/i, `${route}: Req 2 — must hold no <select>`);
 			const inputs = [...html.matchAll(/<input\b([^>]*)>/gi)];
-			assert.equal(inputs.length, 2, `${route}: unified LevelExplorer must hold exactly 2 picture-mode radios`);
-			for (const inp of inputs) {
-				assert.match(inp[1], /type="radio"/i, `${route}: input must be a picture-mode radio`);
-				assert.match(inp[1], /data-picture-choice/i, `${route}: input must carry data-picture-choice`);
+			const radios = inputs.filter((inp) => /type="radio"/i.test(inp[1]));
+			const searches = inputs.filter((inp) => /type="search"/i.test(inp[1]));
+			assert.equal(radios.length, 2, `${route}: unified LevelExplorer must hold exactly 2 picture-mode radios`);
+			assert.equal(searches.length, 1, `${route}: start page must hold 1 search field (hh-ui-ring Req 6)`);
+			assert.equal(inputs.length, 3, `${route}: start page must hold only the search field and 2 picture radios`);
+			for (const inp of radios) {
+				assert.match(inp[1], /data-picture-choice/i, `${route}: radio must carry data-picture-choice`);
 			}
 			assert.match(
 				html,
@@ -395,16 +398,16 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const idxTerms = mainHtml.indexOf('class="term-notes');
 			assert.ok(
 				idxH1 >= 0 &&
-					idxPlanCard > idxH1 &&
+					idxPicture > idxH1 &&
+					idxRanked > idxPicture &&
+					idxPlanCard > idxRanked &&
 					idxActualCard > idxPlanCard &&
 					idxProto > idxActualCard &&
-					idxPicture > idxProto &&
-					idxRanked > idxPicture &&
-					idxFigure > idxRanked &&
+					idxFigure > idxProto &&
 					idxTrend > idxFigure &&
 					idxSource > idxTrend &&
 					idxTerms > idxSource,
-				`${route}: hh-web-home Req 2 & 6 — elements out of required order (${[idxH1, idxPlanCard, idxActualCard, idxProto, idxPicture, idxRanked, idxFigure, idxTrend, idxSource, idxTerms].join(", ")})`,
+				`${route}: hh-ui-ring Req 5 — elements out of required order (${[idxH1, idxPicture, idxRanked, idxPlanCard, idxActualCard, idxProto, idxFigure, idxTrend, idxSource, idxTerms].join(", ")})`,
 			);
 			const mainWithoutClosedDetails = mainHtml.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, (m) =>
 				/\bopen\b/i.test(m.slice(0, m.indexOf(">"))) ? m : "",
@@ -1014,8 +1017,8 @@ test("Requirement 13: docs/ideas/haushalt-portal.md updates rules 3, 4, 6 and vi
 	const rule3 = norm(doc.split("\n3. ")[1]?.split("\n4. ")[0] ?? "");
 	assert.match(
 		rule3,
-		/on the overview[\s\S]*picture block[\s\S]*before the year chart/i,
-		"Req 13 / hh-web-home: rule 3 must state picture block stands before the year chart on overview",
+		/on the overview[\s\S]*picture block[\s\S]*comes first/i,
+		"Req 13 / hh-ui-ring Req 5: rule 3 must state picture block comes first on overview",
 	);
 
 	const rule4 = norm(doc.split("\n4. ")[1]?.split("\n5. ")[0] ?? "");
@@ -1029,8 +1032,8 @@ test("Requirement 13: docs/ideas/haushalt-portal.md updates rules 3, 4, 6 and vi
 	assert.match(rule6, /stands above the years/i, "Req 13: rule 6 must state start stands above the years");
 	assert.match(
 		rule6,
-		/newest budget year first and the newest result beside it/i,
-		"Req 13: rule 6 must name newest budget year first and newest result beside it",
+		/newest budget year planned first and newest actual result beside it/i,
+		"Req 13: rule 6 must name newest budget year planned first and newest actual result beside it",
 	);
 	assert.match(rule6, /shows every year/i, "Req 13: rule 6 must state start shows every year");
 

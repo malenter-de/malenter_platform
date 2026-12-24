@@ -303,16 +303,6 @@ if (basisControl.kind === "switch") {
 		})),
 	});
 }
-controlBarGroups.push({
-	id: "form",
-	label: t.ui.controlGroupForm,
-	kind: "radios",
-	radioName: `picture-${locale}-${fiscalYear}-income-${ctx.view}`,
-	options: [
-		{ value: "ring", label: explorer.pictureRingLabel, isCurrent: true },
-		{ value: "bars", label: explorer.pictureBarsLabel, isCurrent: false },
-	],
-});
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 
 const alternates = incomeAlternates(fiscalYear, ctx.view);
@@ -419,11 +409,12 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			{incomeEntrySuppNotice && <SupplementNotice notice={incomeEntrySuppNotice} scope="income-kinds" fold={true} />}
 
 			<LevelExplorer
-				showPictureSwitch={false}
+				showPictureSwitch={true}
 				radioName={`picture-${locale}-${fiscalYear}-income-${ctx.view}`}
 				pictureSwitchLegend={explorer.pictureSwitchLegend}
 				pictureRingLabel={explorer.pictureRingLabel}
 				pictureBarsLabel={explorer.pictureBarsLabel}
+				answerSentence={explorer.answerSentence}
 				centreAmountShort={explorer.centreAmountShort}
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}

@@ -2651,8 +2651,8 @@ test("Review 3 M1: prepareAccountsIncomeKindView and prepareIncomeOverviewExplor
 	assert.ok(posRowSum <= 1.0001, `positive list shares must sum to <= 100 %, got ${(posRowSum * 100).toFixed(2)} %`);
 	assert.equal(prepared.explorer.segments[0].shareLabel, prepared.explorer.rows[0].shareLabel);
 	assert.equal(prepared.explorer.segments[1].shareLabel, prepared.explorer.rows[1].shareLabel);
-	assert.equal(prepared.explorer.segments[0].shareLabel, "61,5\u00a0%");
-	assert.equal(prepared.explorer.segments[1].shareLabel, "38,5\u00a0%");
+	assert.equal(prepared.explorer.segments[0].shareLabel, "62\u00a0%");
+	assert.equal(prepared.explorer.segments[1].shareLabel, "38\u00a0%");
 
 	const ov = prepareIncomeOverviewExplorer({
 		incomeView,
@@ -2663,8 +2663,8 @@ test("Review 3 M1: prepareAccountsIncomeKindView and prepareIncomeOverviewExplor
 	});
 	const ovPosSum = ov.segments.reduce((s, seg) => s + seg.share, 0);
 	assert.ok(ovPosSum <= 1.0001, `overview ring shares must sum to <= 100 %, got ${(ovPosSum * 100).toFixed(2)} %`);
-	assert.equal(ov.segments[0].shareLabel, "69,2\u00a0%");
-	assert.equal(ov.segments[1].shareLabel, "30,8\u00a0%");
+	assert.equal(ov.segments[0].shareLabel, "69\u00a0%");
+	assert.equal(ov.segments[1].shareLabel, "31\u00a0%");
 });
 
 test("M1: prepareIncomeKindExplorer uses positive_parts_sum_eur including other_units so parts under 2 % stay in Übrige", () => {

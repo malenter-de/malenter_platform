@@ -555,7 +555,7 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 						return { top: r.top, left: r.left, isYear: el.matches("summary.year-picker-summary"), inTools: Boolean(el.closest(".nav-tools")) };
 					});
 				const ringOverhangs = (() => {
-					const svg = document.querySelector(".ring-svg");
+					const svg = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 					if (!svg) return [];
 					const sr = svg.getBoundingClientRect();
 					const bad = [];
@@ -666,7 +666,7 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 					})
 					.map((el) => ({ cls: el.className, px: parseFloat(getComputedStyle(el).fontSize) }));
 				const ringOverhangs = (() => {
-					const svg = document.querySelector(".ring-svg");
+					const svg = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 					if (!svg) return [];
 					const sr = svg.getBoundingClientRect();
 					const bad = [];
@@ -860,7 +860,7 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 					.map((el) => ({ cls: el.className, px: parseFloat(getComputedStyle(el).fontSize) }));
 				const rcLbl = document.querySelector(".rc-lbl");
 				const rcParent = document.querySelector(".rc-parent");
-				const svg = document.querySelector(".ring-svg");
+				const svg = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 				const overhangs = [];
 				if (svg) {
 					const sr = svg.getBoundingClientRect();
@@ -912,19 +912,19 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			assert.deepEqual(m320.overhangs, [], `320px ${route}: ring labels must not overhang SVG box`);
 		}
 
-		// --- Req 10 (live integrated page): Form radio group lives inside ControlBar on level & unit pages,
-		// switches ring <-> bars via CSS :has(), and persists across pages via localStorage. ---
+		// --- hh-ui-ring Req 3 (live integrated page): Kreis | Balken switch sits directly at the picture
+		// inside LevelExplorer (not in ControlBar), without a visible "Form" word, switches via CSS :has(),
+		// and persists across pages via localStorage. ---
 		await browser.setViewport(1280, 800);
 		await browser.goto(`${server.origin}/2024/`);
 		const formLive = await browser.eval(`(() => {
 			localStorage.removeItem("picture");
 			const bar = document.querySelector("[data-control-bar]");
-			const formFs = bar.querySelector('fieldset[data-control-group="form"][data-control-kind="radios"][data-picture-switch]');
-			const explorerSwitch = document.querySelector("[data-level-explorer] [data-picture-switch]");
+			const formInBar = bar ? bar.querySelector('fieldset[data-control-group="form"]') : null;
+			const formFs = document.querySelector('[data-level-explorer] fieldset[data-picture-switch]');
 			const legend = formFs.querySelector("legend");
-			const legendText = legend.textContent.trim();
-			const opt0 = formFs.querySelector(".control-radio-option");
-			const radiusPx = Number.parseFloat(getComputedStyle(opt0).borderTopLeftRadius) || 0;
+			const legendHidden = legend ? legend.classList.contains("sr-only") : false;
+			const visibleSwitchText = formFs.innerText.trim();
 			const picsBefore = getComputedStyle(document.querySelector(".pics")).display;
 			const barsInput = formFs.querySelector('input[value="bars"]');
 			barsInput.click();
@@ -933,24 +933,32 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			const storedAfterBars = localStorage.getItem("picture");
 			const rootAttrAfterBars = document.documentElement.dataset.picture || null;
 			return {
-				hasFormInBar: Boolean(formFs),
-				hasDuplicateInExplorer: Boolean(explorerSwitch),
-				legendText,
-				radiusPx,
+				hasFormInBar: Boolean(formInBar),
+				hasSwitchInExplorer: Boolean(formFs),
+				legendHidden,
+				visibleSwitchText,
 				picsBefore,
 				picsAfterBars,
 				storedAfterBars,
 				rootAttrAfterBars,
 			};
 		})()`);
-		assert.equal(formLive.hasFormInBar, true, "Req 10: /2024/ must host Form radio group inside ControlBar");
-		assert.equal(formLive.hasDuplicateInExplorer, false, "Req 10: LevelExplorer must not duplicate Form switch");
-		assert.equal(formLive.legendText, "Form", 'Req 10: Form group legend must read "Form"');
-		assert.ok(formLive.radiusPx < 20, `Req 10: Form option radius ${formLive.radiusPx}px must not be pill-shaped`);
-		assert.notEqual(formLive.picsBefore, "none", "Req 10: ring starts visible");
-		assert.equal(formLive.picsAfterBars, "none", "Req 10: selecting Balken in ControlBar hides ring via :has()");
-		assert.equal(formLive.storedAfterBars, "bars", "Req 10: selecting Balken persists in localStorage");
-		assert.equal(formLive.rootAttrAfterBars, "bars", "Req 10: root dataset.picture set to bars");
+		assert.equal(formLive.hasFormInBar, false, "hh-ui-ring Req 3: Form switch must NOT live inside distant ControlBar");
+		assert.equal(
+			formLive.hasSwitchInExplorer,
+			true,
+			"hh-ui-ring Req 3: Kreis | Balken switch must live directly at the picture",
+		);
+		assert.equal(formLive.legendHidden, true, "hh-ui-ring Req 3: picture switch legend must be sr-only");
+		assert.doesNotMatch(
+			formLive.visibleSwitchText,
+			/\bForm\b/i,
+			'hh-ui-ring Req 3: visible switch must not contain "Form"',
+		);
+		assert.notEqual(formLive.picsBefore, "none", "hh-ui-ring Req 3: ring starts visible");
+		assert.equal(formLive.picsAfterBars, "none", "hh-ui-ring Req 3: selecting Balken hides ring via :has()");
+		assert.equal(formLive.storedAfterBars, "bars", "hh-ui-ring Req 3: selecting Balken persists in localStorage");
+		assert.equal(formLive.rootAttrAfterBars, "bars", "hh-ui-ring Req 3: root dataset.picture set to bars");
 
 		// Navigate to unit page: Form switch sits directly at the picture (M8), persisted bars mode is active immediately,
 		// and switching back to Kreis restores the ring.

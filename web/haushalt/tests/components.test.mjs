@@ -175,7 +175,9 @@ test("LevelExplorer SSR renders the ring with outer context and 7+Other, radio s
 		body.indexOf("data-ring-basis-details") > body.indexOf('class="rank-sum'),
 		"ring basis fold stands below the ranked list total",
 	);
-	assert.equal([...body.matchAll(/data-ring-segment="/g)].length, 8, "7 individual segments + 1 Other segment");
+	const desktopSvg = body.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+	assert.ok(desktopSvg.length > 0, "LevelExplorer must render desktop ring SVG");
+	assert.equal([...desktopSvg.matchAll(/data-ring-segment="/g)].length, 8, "7 individual segments + 1 Other segment");
 	assert.equal([...body.matchAll(/data-bar-row\b/g)].length, 9, "ranked list keeps all 9 rows");
 	assert.match(body, /class="ring-rest[^"]*"/, "outer context ring muted slices rendered");
 	assert.match(body, /class="ring-hl[^"]*"/, "outer context ring highlight rendered");
@@ -238,25 +240,26 @@ test("LevelExplorer labels segments >= 5.6% with short name + %, smaller ones wi
 		},
 	});
 
+	const desktopSvg = body.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
 	// Segments >= 5.6% carry short name + percentage in <text data-ring-label="full">.
-	const fullLabels = [...body.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map((m) =>
+	const fullLabels = [...desktopSvg.matchAll(/<text\b[^>]*data-ring-label="full"[^>]*>([\s\S]*?)<\/text>/gi)].map((m) =>
 		m[1]
 			.replace(/<[^>]+>/g, " ")
 			.replace(/\s+/g, " ")
 			.trim(),
 	);
 	assert.deepEqual(fullLabels, [
-		"Bereich 1 32 %",
-		"Bereich 2 24 %",
-		"Bereich 3 18 %",
-		"Bereich 4 12 %",
-		"Bereich 5 8 %",
+		"32 % Bereich 1",
+		"24 % Bereich 2",
+		"18 % Bereich 3",
+		"12 % Bereich 4",
+		"8 % Bereich 5",
 	]);
 
 	// Segments < 5.6% carry their 1-based list positions (6, 7, 8) on the ring and before their corresponding list rows.
-	const numberLabels = [...body.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*([^<]+?)\s*<\/text>/gi)].map(
-		(m) => m[1],
-	);
+	const numberLabels = [
+		...desktopSvg.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*([^<]+?)\s*<\/text>/gi),
+	].map((m) => m[1]);
 	assert.deepEqual(numberLabels, ["6", "7", "8"]);
 
 	const rowNumbers = [...body.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*([^<]+?)\s*<\/span>/gi)].map((m) => m[1]);
@@ -890,48 +893,26 @@ test("Requirement 4: every ring segment (clickable and non-clickable) in LevelEx
 });
 
 test("Review 1 L1: ring centre box corners stay geometrically inscribed inside the inner hole", async () => {
-	function parseInsetHalfAxes(cssText, selectorPattern) {
-		const m = cssText.match(selectorPattern);
-		assert.ok(m, `Missing CSS rule matching ${selectorPattern}`);
-		const parts = m[1]
-			.trim()
-			.split(/\s+/)
-			.map((tok) => {
-				const pct = tok.match(/^(\d+(?:\.\d+)?)%$/);
-				assert.ok(pct, `Expected percentage inset value, got "${tok}"`);
-				return Number(pct[1]);
-			});
-		const vPct = parts[0];
-		const hPct = parts.length === 1 ? parts[0] : parts[1];
-		return {
-			halfH: (100 - 2 * vPct) / 200,
-			halfW: (100 - 2 * hPct) / 200,
-		};
-	}
-
 	const expSrc = await readFile(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), "utf8");
-	const expWidth = Number(expSrc.match(/const RING_WIDTH\s*=\s*(\d+)/)?.[1]);
-	const expHeight = Number(expSrc.match(/const RING_HEIGHT\s*=\s*(\d+)/)?.[1]);
-	const expRMatch = expSrc.match(/innerRadius\s*=\s*\$derived\(\s*outerRing\s*\?\s*(\d+)\s*:\s*(\d+)\s*\)/);
+	const desktopInnerR = Number(expSrc.match(/const DESKTOP_INNER_R\s*=\s*(\d+)/)?.[1]);
+	const desktopOuterR = Number(expSrc.match(/const DESKTOP_OUTER_R\s*=\s*(\d+)/)?.[1]);
+	const narrowInnerR = Number(expSrc.match(/const NARROW_INNER_R\s*=\s*(\d+)/)?.[1]);
+	const narrowOuterR = Number(expSrc.match(/const NARROW_OUTER_R\s*=\s*(\d+)/)?.[1]);
 	assert.ok(
-		expWidth > 0 && expHeight > 0 && expRMatch,
-		"LevelExplorer must declare RING_WIDTH, RING_HEIGHT, and single/outer innerRadius",
+		desktopOuterR >= 195 && desktopInnerR > 0 && narrowOuterR >= 140 && narrowInnerR > 0,
+		"LevelExplorer must declare desktop and narrow outer/inner radii",
 	);
-	const outerModeR = Number(expRMatch[1]);
-	const singleModeR = Number(expRMatch[2]);
-
-	const singleBox = parseInsetHalfAxes(expSrc, /(?:^|\n)\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
-	const singleCornerR = Math.hypot(singleBox.halfW * expWidth, singleBox.halfH * expHeight);
+	// Band thickness: hole must be clearly thicker than the old 88% thin band (<= 72%).
+	assert.ok(desktopInnerR / desktopOuterR <= 0.72, "desktop ring band must be visibly thick");
+	assert.ok(narrowInnerR / narrowOuterR <= 0.72, "narrow ring band must be visibly thick");
+	const centreRule = expSrc.match(/(?:^|\n)\.ring-centre\s*\{([^}]+)\}/s)?.[1] ?? "";
+	const desktopW = Number(centreRule.match(/width\s*:\s*(\d+)px/)?.[1]);
+	const desktopH = Number(centreRule.match(/max-height\s*:\s*(\d+)px/)?.[1]);
+	assert.ok(desktopW > 0 && desktopH > 0, "LevelExplorer .ring-centre must declare bounded desktop dimensions");
+	const desktopCornerR = Math.hypot(desktopW / 2, desktopH / 2);
 	assert.ok(
-		singleCornerR <= singleModeR,
-		`LevelExplorer single-ring .ring-centre corner radius (${singleCornerR.toFixed(2)}) exceeds inner hole radius (${singleModeR})`,
-	);
-
-	const outerBox = parseInsetHalfAxes(expSrc, /\.ring-box-outer\s+\.ring-centre\s*\{[^}]*inset\s*:\s*([^;]+);/s);
-	const outerCornerR = Math.hypot(outerBox.halfW * expWidth, outerBox.halfH * expHeight);
-	assert.ok(
-		outerCornerR <= outerModeR,
-		`LevelExplorer outer-ring .ring-centre corner radius (${outerCornerR.toFixed(2)}) exceeds inner hole radius (${outerModeR})`,
+		desktopCornerR <= desktopInnerR,
+		`Desktop .ring-centre corner radius (${desktopCornerR.toFixed(2)}) exceeds inner hole radius (${desktopInnerR})`,
 	);
 });
 
@@ -1003,13 +984,15 @@ test("Review 2 L2: every outer-ring slice (.ring-rest and .ring-hl) in LevelExpl
 		},
 	});
 
-	const outerRestPaths = [...rendered.body.matchAll(/<path\b[^>]*class="ring-rest\b/gi)];
-	const outerHlPaths = [...rendered.body.matchAll(/<path\b[^>]*class="ring-hl\b/gi)];
+	const desktopSvg =
+		rendered.body.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+	const outerRestPaths = [...desktopSvg.matchAll(/<path\b[^>]*class="ring-rest\b/gi)];
+	const outerHlPaths = [...desktopSvg.matchAll(/<path\b[^>]*class="ring-hl\b/gi)];
 	assert.equal(outerRestPaths.length, 2, "expected 2 .ring-rest paths");
 	assert.equal(outerHlPaths.length, 1, "expected 1 .ring-hl path");
 
 	const outerTitles = [
-		...rendered.body.matchAll(
+		...desktopSvg.matchAll(
 			/<g\b[^>]*class="ring-(?:rest|hl)-slice\b[^>]*>[\s\S]*?<title\b[^>]*>([^<]+)<\/title>[\s\S]*?<\/g>/gi,
 		),
 	].map((m) => m[1].trim());

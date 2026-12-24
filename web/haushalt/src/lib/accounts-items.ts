@@ -23,19 +23,14 @@ import {
 import type { AccountsKindFigures, AnnualAccounts } from "./api/index.ts";
 import { countIndividualByAmounts, escapeCsvCell, PICTURE_ANCHOR, sumAmounts } from "./budget.ts";
 import { type ChartSlot, MAX_SHADED_SEGMENTS, type ShadeStep, shadeForRank } from "./colours.ts";
-import {
-	formatEuroExact,
-	formatEuroShort,
-	formatShare,
-	formatShareRounded,
-	formatSignedChangeExact,
-} from "./format.ts";
+import { formatEuroExact, formatEuroShort, formatPartShare, formatSignedChangeExact } from "./format.ts";
 import {
 	type PreparedItemsCourse,
 	prepareItemsCourseModel,
 	type RawItemCourseSeries,
 	type RawItemCourseYear,
 } from "./items-course.ts";
+import { buildRingAnswerSentence } from "./ring-answer.ts";
 import { type RowMetaLike, requireRowBlock, rowPlainName } from "./row-blocks.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -506,7 +501,7 @@ export function prepareAccountsKindExplorer(params: {
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
-	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
+	const formatPct = (fraction: number) => formatPartShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 
 	const totalDisplay = breakdown.rowActual ?? breakdown.itemsActualSum;
 	// When an unpaired negative account remains, divide shares by positiveTotal (at least totalDisplay)
@@ -596,7 +591,7 @@ export function prepareAccountsKindExplorer(params: {
 			amountShort: formatAmtShort(amt),
 			amountExact: formatAmtExact(amt),
 			shareLabel: formatPct(share),
-			shareDirectLabel: formatShareRounded(share, locale),
+			shareDirectLabel: formatPct(share),
 			share,
 			value: amt,
 			colorSlot: c.slot,
@@ -619,7 +614,7 @@ export function prepareAccountsKindExplorer(params: {
 				amountShort: formatAmtShort(tailAmt),
 				amountExact: formatAmtExact(tailAmt),
 				shareLabel: formatPct(tailShare),
-				shareDirectLabel: formatShareRounded(tailShare, locale),
+				shareDirectLabel: formatPct(tailShare),
 				share: tailShare,
 				value: tailAmt,
 				colorSlot: "other",
@@ -717,6 +712,22 @@ export function prepareAccountsKindExplorer(params: {
 		},
 	);
 
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual: true,
+		measure: "expenses",
+		total: totalDisplay,
+		parts: activeItems.map((it, idx) => ({
+			label: it.label,
+			labelLang: it.labelLang,
+			amount: it.actual,
+			shareLabel: rows[idx]?.shareLabel,
+			share: rows[idx]?.share,
+			reported: true,
+		})),
+	});
+
 	return {
 		rows,
 		segments,
@@ -731,9 +742,10 @@ export function prepareAccountsKindExplorer(params: {
 		parentHref,
 		parentLabel: t.expenseKind.ringParentShortLabel,
 		parentLabelLang: undefined,
-		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureSwitchLegend: t.explorer.pictureSwitchAria,
 		pictureRingLabel: t.explorer.pictureRing,
 		pictureBarsLabel: t.explorer.pictureBars,
+		answerSentence,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,

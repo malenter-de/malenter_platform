@@ -58,7 +58,7 @@ import {
 } from "./budget.ts";
 import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, type ShadeStep } from "./colours.ts";
 import { isOtherIncomeKind } from "./flow.ts";
-import { formatEuroExact, formatEuroShort, formatOrdinal, formatShare, formatShareRounded } from "./format.ts";
+import { formatEuroExact, formatEuroShort, formatOrdinal, formatPartShare, formatShare } from "./format.ts";
 import {
 	type ItemCourseBasis,
 	type PreparedItemsCourse,
@@ -66,6 +66,7 @@ import {
 	type RawItemCourseSeries,
 	type RawItemCourseYear,
 } from "./items-course.ts";
+import { buildRingAnswerSentence } from "./ring-answer.ts";
 import { rowPlainName } from "./row-blocks.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import {
@@ -255,8 +256,8 @@ export function prepareIncomeOverviewExplorer(params: {
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
-	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
-	const formatRounded = (fraction: number) => formatShareRounded(fraction, locale);
+	const formatPct = (fraction: number) => formatPartShare(fraction, locale).replaceAll("-", TYPO_MINUS);
+	const formatRounded = (fraction: number) => formatPartShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 
 	const totalDisplay = incomeView.printed_total_eur ?? incomeView.total_reported_eur;
 	const positiveTotal = incomeView.positive_kinds_sum_eur ?? null;
@@ -377,7 +378,7 @@ export function prepareIncomeOverviewExplorer(params: {
 			amountShort: formatAmtShort(amount),
 			amountExact: formatAmtExact(amount),
 			shareLabel: formatPct(share),
-			shareDirectLabel: formatShareRounded(share, locale),
+			shareDirectLabel: formatRounded(share),
 			share,
 			value: amount,
 			colorSlot: c.slot,
@@ -414,6 +415,22 @@ export function prepareIncomeOverviewExplorer(params: {
 	const exactAmount = totalDisplay !== null ? formatAmtExact(totalDisplay) : t.lensView.notReported;
 	const hasNegative = visibleKinds.some((i) => i.amount_eur !== null && i.amount_eur < 0);
 
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual,
+		measure: "income",
+		total: totalDisplay,
+		parts: visibleKinds.map((item, idx) => ({
+			label: rows[idx].label,
+			labelLang: rows[idx].labelLang,
+			amount: item.amount_eur,
+			shareLabel: rows[idx].shareLabel,
+			share: rows[idx].share,
+			reported: item.amount_eur !== null,
+		})),
+	});
+
 	return {
 		rows,
 		segments,
@@ -429,9 +446,10 @@ export function prepareIncomeOverviewExplorer(params: {
 		parentHref: undefined,
 		parentLabel: undefined,
 		parentLabelLang: undefined,
-		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureSwitchLegend: t.explorer.pictureSwitchAria,
 		pictureRingLabel: t.explorer.pictureRing,
 		pictureBarsLabel: t.explorer.pictureBars,
+		answerSentence,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail: sumSentence(
@@ -455,10 +473,21 @@ export function prepareIncomeKindExplorer(params: {
 	incomeView: IncomeView;
 	locale: Locale;
 	fiscalYear: number;
+	isActual?: boolean;
 	rootView: YearViewMode;
 	subpageView: YearViewMode;
 }): PreparedLevelExplorer {
-	const { kind, kindLabel, kindLabelLang, incomeView, locale, fiscalYear, rootView, subpageView } = params;
+	const {
+		kind,
+		kindLabel,
+		kindLabelLang,
+		incomeView,
+		locale,
+		fiscalYear,
+		isActual = false,
+		rootView,
+		subpageView,
+	} = params;
 	const t = copy[locale];
 	const inc = t.income;
 	const dataLang = locale === "de" ? undefined : "de";
@@ -563,8 +592,8 @@ export function prepareIncomeKindExplorer(params: {
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
-	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
-	const formatRounded = (fraction: number) => formatShareRounded(fraction, locale);
+	const formatPct = (fraction: number) => formatPartShare(fraction, locale).replaceAll("-", TYPO_MINUS);
+	const formatRounded = (fraction: number) => formatPartShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 
 	const positiveTotal = kind.positive_parts_sum_eur ?? null;
 	const shareDenom = displayTotal !== null && displayTotal > 0 ? displayTotal : positiveTotal;
@@ -649,7 +678,7 @@ export function prepareIncomeKindExplorer(params: {
 			amountShort: formatAmtShort(part.amount),
 			amountExact: formatAmtExact(part.amount),
 			shareLabel: formatPct(share),
-			shareDirectLabel: formatShareRounded(share, locale),
+			shareDirectLabel: formatRounded(share),
 			share,
 			value: part.amount,
 			colorSlot: c.slot,
@@ -742,6 +771,22 @@ export function prepareIncomeKindExplorer(params: {
 			: undefined,
 	);
 
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual,
+		measure: "income",
+		total: displayTotal,
+		parts: parts.map((part, idx) => ({
+			label: part.label,
+			labelLang: part.labelLang,
+			amount: part.amount,
+			shareLabel: rows[idx]?.shareLabel,
+			share: rows[idx]?.share,
+			reported: true,
+		})),
+	});
+
 	return {
 		rows,
 		segments,
@@ -757,9 +802,10 @@ export function prepareIncomeKindExplorer(params: {
 		parentHref: incomeRootHref,
 		parentLabel: inc.ringParentShortLabel,
 		parentLabelLang: undefined,
-		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureSwitchLegend: t.explorer.pictureSwitchAria,
 		pictureRingLabel: t.explorer.pictureRing,
 		pictureBarsLabel: t.explorer.pictureBars,
+		answerSentence,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,
@@ -893,8 +939,8 @@ export function prepareAccountsIncomeKindView(params: {
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
-	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
-	const formatRounded = (fraction: number) => formatShareRounded(fraction, locale);
+	const formatPct = (fraction: number) => formatPartShare(fraction, locale).replaceAll("-", TYPO_MINUS);
+	const formatRounded = (fraction: number) => formatPartShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 
 	const totalDisplay = rowActual ?? itemsActualSum;
 	const positiveTotal = kind.positive_netted_sum_eur ?? 0;
@@ -1079,6 +1125,22 @@ export function prepareAccountsIncomeKindView(params: {
 		},
 	);
 
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual: true,
+		measure: "income",
+		total: totalDisplay,
+		parts: activeItems.map((it, idx) => ({
+			label: it.label,
+			labelLang: it.labelLang,
+			amount: it.actual,
+			shareLabel: rows[idx]?.shareLabel,
+			share: rows[idx]?.share,
+			reported: true,
+		})),
+	});
+
 	const explorer: PreparedLevelExplorer = {
 		rows,
 		segments,
@@ -1094,9 +1156,10 @@ export function prepareAccountsIncomeKindView(params: {
 		parentHref,
 		parentLabel: inc.ringParentShortLabel,
 		parentLabelLang: undefined,
-		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureSwitchLegend: t.explorer.pictureSwitchAria,
 		pictureRingLabel: t.explorer.pictureRing,
 		pictureBarsLabel: t.explorer.pictureBars,
+		answerSentence,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,
