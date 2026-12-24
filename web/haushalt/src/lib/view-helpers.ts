@@ -750,10 +750,36 @@ export function shortenRingLabel(label: string, maxChars = RING_SHORT_LABEL_MAX_
 	return head.length < base.length ? `${head} …` : base;
 }
 
+function splitTrailingParen(label: string): { base: string; paren: string } {
+	const trimmed = label.trim();
+	const match = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(trimmed);
+	if (!match) return { base: trimmed, paren: "" };
+	return { base: match[1].trim(), paren: match[2].trim() };
+}
+
+function shortenWords(text: string, maxChars: number): string {
+	const clean = text.trim();
+	if (clean.length <= maxChars) return clean;
+	const words = clean.split(/\s+/).filter(Boolean);
+	const budget = Math.max(1, maxChars - 2);
+	const kept: string[] = [];
+	for (const word of words) {
+		const candidate = kept.length === 0 ? word : `${kept.join(" ")} ${word}`;
+		if (candidate.length <= budget || kept.length === 0) {
+			kept.push(word);
+		} else {
+			break;
+		}
+	}
+	const head = trimTrailingStopTokens(kept).join(" ");
+	return head.length < clean.length ? `${head} …` : clean;
+}
+
 /**
  * Derive pairwise-distinct whole-word short labels for all segments of one ring.
  * When two distinct source labels shorten to the same text, disambiguate them
- * using their differing trailing words without cutting inside any word.
+ * using their differing trailing words — or their distinguishing parenthetical
+ * qualifiers when the base name is identical — without cutting inside any word.
  */
 export function assignRingShortLabels(labels: readonly string[], maxChars = RING_SHORT_LABEL_MAX_CHARS): string[] {
 	const result = labels.map((label) => shortenRingLabel(label, maxChars));
@@ -766,7 +792,60 @@ export function assignRingShortLabels(labels: readonly string[], maxChars = RING
 
 	for (const indices of groups.values()) {
 		if (indices.length < 2) continue;
-		const bases = indices.map((idx) => stripTrailingParen(labels[idx]));
+		const split = indices.map((idx) => splitTrailingParen(labels[idx]));
+		const bases = split.map((s) => s.base);
+		const parens = split.map((s) => s.paren);
+
+		// Equal base names distinguished only by parenthetical qualifiers
+		// (e.g. "Strandbad am Dieksee (Gebäude)" vs "Strandbad am Dieksee (Gesundheit und Sport)").
+		if (new Set(bases).size < 2 && new Set(parens).size >= 2) {
+			const parenWordLists = parens.map((p) => p.split(/\s+/).filter(Boolean));
+			let sharedParenPrefix = 0;
+			const minParenLen = Math.min(...parenWordLists.map((w) => w.length));
+			while (
+				sharedParenPrefix < minParenLen &&
+				parenWordLists.every(
+					(w) => w[sharedParenPrefix].toLowerCase() === parenWordLists[0][sharedParenPrefix].toLowerCase(),
+				)
+			) {
+				sharedParenPrefix += 1;
+			}
+			for (let k = 0; k < indices.length; k++) {
+				const idx = indices[k];
+				const full = labels[idx].trim();
+				if (full.length <= maxChars) {
+					result[idx] = full;
+					continue;
+				}
+				const paren = parens[k];
+				if (!paren) {
+					result[idx] = shortenWords(bases[k], maxChars);
+					continue;
+				}
+				const tailWords = parenWordLists[k].slice(sharedParenPrefix);
+				const distinguishing = tailWords.length > 0 ? tailWords.join(" ") : paren;
+				const shortQualifier = shortenWords(distinguishing, Math.max(10, Math.floor(maxChars / 2)));
+				const baseBudget = Math.max(8, maxChars - shortQualifier.length - 3);
+				const shortBase = shortenWords(bases[k], baseBudget);
+				result[idx] = `${shortBase} (${shortQualifier})`;
+			}
+			const seenParen = new Set<string>();
+			let parenStillCollides = false;
+			for (const idx of indices) {
+				if (seenParen.has(result[idx])) {
+					parenStillCollides = true;
+					break;
+				}
+				seenParen.add(result[idx]);
+			}
+			if (parenStillCollides) {
+				for (const idx of indices) {
+					result[idx] = labels[idx].trim();
+				}
+			}
+			continue;
+		}
+
 		// If every item in the collision group genuinely has the exact same source text, leave as-is.
 		if (new Set(bases).size < 2) continue;
 

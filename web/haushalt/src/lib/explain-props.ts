@@ -173,7 +173,7 @@ export function prepareExplainProps(
 				const names = resolveKindDisplay(item, locale, true);
 				return {
 					...names,
-					amount: unsignedAmount(item.amount, locale),
+					amount: item.amount < 0 ? signedAmount(item.amount, locale) : unsignedAmount(item.amount, locale),
 					shareLabel: item.shareRounded !== null ? formatPercent(item.shareRounded, locale) : undefined,
 				};
 			});

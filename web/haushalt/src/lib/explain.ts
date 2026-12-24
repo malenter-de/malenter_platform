@@ -323,7 +323,6 @@ export function computeComposition(
 	}[] = [];
 	let omittedZeroCount = 0;
 	let omittedUnprintedCount = 0;
-	let expenseReductions = 0;
 
 	for (const kind of kinds) {
 		if (requireRowBlock(kind, `kind row ${kind.row}`) !== "ordinary_expenses") continue;
@@ -337,38 +336,45 @@ export function computeComposition(
 			continue;
 		}
 		// A kind in `ordinary_expenses` with sign === 1 (e.g. a global expense
-		// reduction) lowers expenses; subtract it from the expense total instead of
-		// listing it as a spending category.
-		if (kind.sign === 1) {
-			expenseReductions += raw;
-			continue;
-		}
+		// reduction) lowers expenses: keep it visible as a negative composition item
+		// so the unit picture and breakdown name the cut instead of omitting it.
+		const signed = kind.sign === 1 ? -raw : raw;
 		nonZero.push({
 			row: kind.row,
 			printedLabel: kind.label,
 			plainDe: kind.plain_de ?? null,
 			slugEn: kind.slug_en ?? null,
 			plainEn: kind.plain_en ?? null,
-			amount: raw,
+			amount: signed,
 		});
 	}
 
-	const grossExpenses = nonZero.reduce((sum, item) => sum + item.amount, 0);
-	const totalExpenses = grossExpenses - expenseReductions;
+	const positiveItems = nonZero.filter((item) => item.amount > 0);
+	const grossExpenses = positiveItems.reduce((sum, item) => sum + item.amount, 0);
+	const totalExpenses = nonZero.reduce((sum, item) => sum + item.amount, 0);
 	const nodeExpenses = nodeExpensesOverride ?? totalExpenses;
 	const roundingDiff = nodeExpenses - totalExpenses;
-	const printedExpenseRows = nonZero.length + omittedZeroCount + (expenseReductions !== 0 ? 1 : 0);
+	const printedExpenseRows = nonZero.length + omittedZeroCount;
 	const isRoundingDiff =
 		omittedUnprintedCount === 0 && roundingDiff !== 0 && Math.abs(roundingDiff) <= Math.max(1, printedExpenseRows);
 	nonZero.sort((a, b) => b.amount - a.amount || a.row - b.row);
 
 	const shareBase = grossExpenses > 0 ? grossExpenses : totalExpenses;
-	const roundedShares = shareBase > 0 ? roundCompositionShares(nonZero, shareBase) : [];
-	const items: CompositionItem[] = nonZero.map((item, idx) => ({
-		...item,
-		share: shareBase > 0 ? item.amount / shareBase : null,
-		shareRounded: shareBase > 0 ? (roundedShares[idx] ?? null) : null,
-	}));
+	const positiveSorted = nonZero.filter((item) => item.amount > 0);
+	const roundedPositiveShares = shareBase > 0 ? roundCompositionShares(positiveSorted, shareBase) : [];
+	let posIdx = 0;
+	const items: CompositionItem[] = nonZero.map((item) => {
+		if (item.amount <= 0) {
+			return { ...item, share: null, shareRounded: null };
+		}
+		const idx = posIdx;
+		posIdx += 1;
+		return {
+			...item,
+			share: shareBase > 0 ? item.amount / shareBase : null,
+			shareRounded: shareBase > 0 ? (roundedPositiveShares[idx] ?? null) : null,
+		};
+	});
 
 	return {
 		planYear,

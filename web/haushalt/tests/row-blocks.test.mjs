@@ -495,11 +495,11 @@ test("Review 2 L1: computeComposition and computeResultBridge subtract a positiv
 		},
 	];
 	const comp = computeComposition(kinds, 0, 2026, 350_000);
-	assert.equal(
-		comp.items.some((item) => item.row === 18),
-		false,
-		"global expense cut (sign=+1) must not appear as a spending item in composition",
-	);
+	const cutItem = comp.items.find((item) => item.row === 18);
+	assert.ok(cutItem, "global expense cut (sign=+1) must be named in composition as a negative reduction");
+	assert.equal(cutItem.amount, -50_000, "global expense cut must carry a negative amount, not positive spending");
+	assert.equal(cutItem.share, null, "negative global expense cut has no positive ring share");
+	assert.equal(cutItem.shareRounded, null);
 	assert.equal(comp.totalExpenses, 350_000, "net composition total must equal printed expenses (400k - 50k = 350k)");
 	assert.equal(comp.roundingDiff, 0);
 
