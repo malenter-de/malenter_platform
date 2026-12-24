@@ -1315,9 +1315,16 @@ const hasHomePerCapita = Boolean(
 										</thead>
 										<tbody>
 											{overviewYears.slots.map((slot) => (
-												<tr>
+												<tr data-held-back={slot.hasHeldBack ? "true" : undefined}>
 													<th scope="row">
 														{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
+														{slot.hasHeldBack && slot.heldBackText && (
+															<span class="held-back-mark" data-held-back-mark title={slot.heldBackText}>
+																{" "}
+																<span aria-hidden="true">⚠</span>
+																<span class="sr-only"> {slot.heldBackText}</span>
+															</span>
+														)}
 													</th>
 													<td class="num">
 														{slot.actualExpenses !== null ? formatEuroExact(slot.actualExpenses, locale) : "—"}
@@ -1378,9 +1385,16 @@ const hasHomePerCapita = Boolean(
 										</thead>
 										<tbody>
 											{overviewYears.perCapita.slots.map((slot) => (
-												<tr>
+												<tr data-held-back={slot.hasHeldBack ? "true" : undefined}>
 													<th scope="row">
 														{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
+														{slot.hasHeldBack && slot.heldBackText && (
+															<span class="held-back-mark" data-held-back-mark title={slot.heldBackText}>
+																{" "}
+																<span aria-hidden="true">⚠</span>
+																<span class="sr-only"> {slot.heldBackText}</span>
+															</span>
+														)}
 													</th>
 													<td class="num">{slot.actualShort ?? "—"}</td>
 													<td class="num">{slot.plannedShort ?? "—"}</td>
@@ -1484,9 +1498,16 @@ const hasHomePerCapita = Boolean(
 										</thead>
 										<tbody>
 											{overviewYears.slots.map((slot) => (
-												<tr>
+												<tr data-held-back={slot.hasHeldBack ? "true" : undefined}>
 													<th scope="row">
 														{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
+														{slot.hasHeldBack && slot.heldBackText && (
+															<span class="held-back-mark" data-held-back-mark title={slot.heldBackText}>
+																{" "}
+																<span aria-hidden="true">⚠</span>
+																<span class="sr-only"> {slot.heldBackText}</span>
+															</span>
+														)}
 													</th>
 													<td class="num">
 														{slot.actualExpenses !== null ? formatEuroExact(slot.actualExpenses, locale) : "—"}
