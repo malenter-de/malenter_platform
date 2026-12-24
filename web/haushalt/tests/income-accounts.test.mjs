@@ -2653,6 +2653,19 @@ test("Review 3 M1: prepareAccountsIncomeKindView and prepareIncomeOverviewExplor
 	assert.equal(prepared.explorer.segments[1].shareLabel, prepared.explorer.rows[1].shareLabel);
 	assert.equal(prepared.explorer.segments[0].shareLabel, "62\u00a0%");
 	assert.equal(prepared.explorer.segments[1].shareLabel, "38\u00a0%");
+	// hh-ui-ring Review 1 F1: answer sentence must never state positive-base share "von" net total when negative rows exist.
+	assert.ok(prepared.explorer.answerSentence, "expected answerSentence on negative-row income kind");
+	assert.doesNotMatch(
+		prepared.explorer.answerSentence.text,
+		/\d+\s*(?:\u00a0)?%\s+von\b/i,
+		`F1: kind sentence must not print positive-base share "von" net total: ${prepared.explorer.answerSentence.text}`,
+	);
+	assert.ok(
+		prepared.explorer.answerSentence.text.includes("Konzessionsabgaben") &&
+			prepared.explorer.answerSentence.text.includes("800") &&
+			prepared.explorer.answerSentence.text.includes("400"),
+		`F1: kind sentence must state top amount and net total: ${prepared.explorer.answerSentence.text}`,
+	);
 
 	const ov = prepareIncomeOverviewExplorer({
 		incomeView,
@@ -2665,6 +2678,16 @@ test("Review 3 M1: prepareAccountsIncomeKindView and prepareIncomeOverviewExplor
 	assert.ok(ovPosSum <= 1.0001, `overview ring shares must sum to <= 100 %, got ${(ovPosSum * 100).toFixed(2)} %`);
 	assert.equal(ov.segments[0].shareLabel, "69\u00a0%");
 	assert.equal(ov.segments[1].shareLabel, "31\u00a0%");
+	assert.ok(ov.answerSentence, "expected answerSentence on negative-row income overview");
+	assert.doesNotMatch(
+		ov.answerSentence.text,
+		/\d+\s*(?:\u00a0)?%\s+von\b/i,
+		`F1: overview sentence must not print positive-base share "von" net total: ${ov.answerSentence.text}`,
+	);
+	assert.ok(
+		ov.answerSentence.text.includes("Steuern") && ov.answerSentence.text.includes("900"),
+		`F1: overview sentence must state Steuern and 900 €: ${ov.answerSentence.text}`,
+	);
 });
 
 test("M1: prepareIncomeKindExplorer uses positive_parts_sum_eur including other_units so parts under 2 % stay in Übrige", () => {
