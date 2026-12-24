@@ -2727,6 +2727,15 @@ def test_review_1_l4_load_release_reads_non_empty_result_diffs_and_printed_unit_
         "printed_eur": 105_000,
         "diff_eur": 5_000,
     }
+    tov_verdict = {
+        "unit_slug": "produktbudget-61100",
+        "statement": "result",
+        "part": 1,
+        "row": 1,
+        "item": "4013000",
+        "fiscal_year": 2026,
+        "within_precision": True,
+    }
 
     class _FakeCur:
         def __init__(self) -> None:
@@ -2806,7 +2815,22 @@ def test_review_1_l4_load_release_reads_non_empty_result_diffs_and_printed_unit_
                 self._rows = [(f"{ars} ", 2024, "default", 2026, "actual", [result_diff])]
             elif "FROM published.haushalt_supplement_check" in q:
                 self._rows = [
-                    (f"{ars} ", 2026, 0, "none", "none", "none", "none", 0, 0, 0, 0, 0, 0, [])
+                    (
+                        f"{ars} ",
+                        2026,
+                        1,
+                        "verified",
+                        "verified",
+                        "verified",
+                        "unchanged",
+                        1,
+                        0,
+                        1,
+                        1,
+                        0,
+                        1,
+                        [tov_verdict],
+                    )
                 ]
             elif "FROM published.haushalt_topic_release" in q:
                 self._one = (0,)
@@ -2828,3 +2852,5 @@ def test_review_1_l4_load_release_reads_non_empty_result_diffs_and_printed_unit_
     assert len(loaded.documents) == 1
     assert len(loaded.documents[0].corrections) == 1
     assert loaded.documents[0].corrections[0].printed_unit_slug == "1-11-produktgruppe-111"
+    assert len(loaded.supplement_checks) == 1
+    assert loaded.supplement_checks[0].tax_overview_verdicts == (tov_verdict,)

@@ -1795,6 +1795,11 @@ def test_migration_0024_creates_supplement_check_table_and_privileges(
     """Revision 0024 adds published.haushalt_supplement_check."""
     specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
     assert "published.haushalt_supplement_check" in specs_by_table
+    supp_cols = {
+        col["name"]: col for col in specs_by_table["published.haushalt_supplement_check"]["columns"]
+    }
+    assert supp_cols["tax_overview_verdicts"]["type"] == "jsonb"
+    assert supp_cols["tax_overview_verdicts"].get("nullable", False) is False
 
     upgrade_buf = io.StringIO()
     with contextlib.redirect_stdout(upgrade_buf):
@@ -1816,6 +1821,7 @@ def test_migration_0024_creates_supplement_check_table_and_privileges(
     step_sql = step_buf.getvalue()
     assert "SET LOCAL ROLE malenter_owner" in step_sql
     assert "CREATE TABLE published.haushalt_supplement_check" in step_sql
+    assert "tax_overview_verdicts jsonb NOT NULL DEFAULT '[]'::jsonb" in step_sql
     assert "RESET ROLE" in step_sql
 
     downgrade_buf = io.StringIO()

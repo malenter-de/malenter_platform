@@ -298,7 +298,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
                        financial_overall_status, commitment_status,
                        changed_units_count, derived_units_count, changed_tables_count,
                        dropped_items_count, tax_overview_changed_count,
-                       tax_overview_unchanged_count
+                       tax_overview_unchanged_count, tax_overview_verdicts
                 FROM published.haushalt_supplement_check
                 WHERE ars = %s
                 """,
@@ -339,7 +339,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
             (2024, "default", 2026, "actual", res_diffs_2024),
             (2026, "default", 2026, "plan", []),
         ]
-        assert supp_rows == [(2026, 0, "none", "none", "none", "none", 0, 0, 0, 0, 0, 0)]
+        assert supp_rows == [(2026, 0, "none", "none", "none", "none", 0, 0, 0, 0, 0, 0, [])]
 
         assert rel_res.out_dir is not None
         api_dir = rel_res.out_dir / "api"

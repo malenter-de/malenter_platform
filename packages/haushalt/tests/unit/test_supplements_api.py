@@ -1978,3 +1978,420 @@ def test_review_2_m1_unit_pages_follow_27_row_partial_result_form() -> None:
     assert pages["income"] == (38, 12)
     assert pages["expenses"] == (39, 13)
     assert pages["result"] == (40, 14)
+
+
+@pytest.mark.parametrize("within", [True, False])
+def test_review_2_m2_income_kind_years_follow_stored_verdict(
+    within: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review 2 M2: income_kind_years reads stored tax-overview verdicts without re-running rounding."""
+    from haushalt import supplements_api as supp_mod
+    from haushalt.supplements_api import _compute_multi_year_sections
+
+    def _forbid_recompute(*_a: Any, **_kw: Any) -> bool:
+        msg = "_is_within_tax_overview_precision must not run when stored verdicts are supplied"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(supp_mod, "_is_within_tax_overview_precision", _forbid_recompute)
+
+    fig = {"plan_year": 2026, "role": "plan", "totals": {}}
+    fy = {"fiscal_year": 2026, "status": "plan", "best": fig, "planned": None}
+    line = {
+        "row": 1,
+        "item": "4013000",
+        "label": "Gewerbesteuer",
+        "amounts": [None],
+        "breakdown": None,
+        "replaced": [{"amount_eur": 100_400, "supplement": 1, "page": 40, "supplement_page": 3}],
+    }
+    unit = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": [{"role": "plan", "fiscal_year": 2026}],
+                "lines": [line],
+            }
+        ]
+    }
+    src = {
+        "known_accounts": [{"item": "4013000", "amount_eur": 100_000}],
+        "precision_eur": 1000,
+        "unit_slugs": ["gf"],
+    }
+    view = {
+        "kinds": [{"row": 1, "slug_en": "taxes", "tax_overview_source": src}],
+        "general_finance_unit_slugs": ["gf"],
+    }
+    vkey = ("gf", "result", 1, 1, "4013000", 2026)
+    _, _, kinds = _compute_multi_year_sections(
+        budget={"plans": [{"plan_year": 2026, "supplements": [{"number": 1}]}], "years": [fy]},
+        plans_by_year={},
+        task_trees_by_plan_year={},
+        series_payload={},
+        income_by_year={2026: {"default": view}},
+        load_unit=lambda *_: unit,
+        stored_tov_verdicts_by_plan_year={2026: {vkey: within}},
+    )
+    assert len(kinds) == (0 if within else 1)
+
+
+def test_review_2_m2_stored_verdicts_reach_insert_supplement_checks() -> None:
+    """Review 2 M2: _insert_supplement_checks writes tax_overview_verdicts JSONB."""
+    import json
+
+    from haushalt.release import _insert_supplement_checks
+
+    verdict = {
+        "unit_slug": "gf",
+        "statement": "result",
+        "part": 1,
+        "row": 1,
+        "item": "4013000",
+        "fiscal_year": 2026,
+        "within_precision": True,
+    }
+    seen_sql: list[str] = []
+    seen_rows: list[tuple[Any, ...]] = []
+
+    class _Cur:
+        def executemany(self, sql: str, rows: Any) -> None:
+            seen_sql.append(sql)
+            seen_rows.extend(rows)
+
+    rel = _sample_supplemented_release()
+    row = replace(rel.supplement_checks[0], tax_overview_verdicts=(verdict,))
+    _insert_supplement_checks(_Cur(), release_id=1, checks=(row,))  # type: ignore[arg-type]
+    assert len(seen_sql) == 1
+    assert "tax_overview_verdicts" in seen_sql[0]
+    assert json.loads(seen_rows[0][-1]) == [verdict]
+
+
+def test_review_2_l2_non_total_line_in_signed_block_is_not_signed() -> None:
+    """Review 2 L2: only total lines in signed blocks are marked signed=True."""
+    from haushalt.supplements_api import _build_unit_detail_supplements
+
+    detail = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": [{"role": "plan", "fiscal_year": 2026}],
+                "lines": [
+                    {
+                        "row": 20,
+                        "block": "financial",
+                        "item": "4611000",
+                        "label": "Zinserträge",
+                        "total": False,
+                        "amounts": [15_000],
+                        "replaced": [
+                            {
+                                "amount_eur": 10_000,
+                                "supplement": 1,
+                                "page": 40,
+                                "supplement_page": 14,
+                            }
+                        ],
+                    },
+                    {
+                        "row": 22,
+                        "block": "financial",
+                        "item": None,
+                        "label": "Finanzergebnis",
+                        "total": True,
+                        "amounts": [-5_000],
+                        "replaced": [
+                            {
+                                "amount_eur": -10_000,
+                                "supplement": 1,
+                                "page": 40,
+                                "supplement_page": 14,
+                            }
+                        ],
+                    },
+                ],
+            }
+        ]
+    }
+    unit_node = {"unit": {"name": "Testeinheit"}}
+    u_detail, _, _, _, _ = _build_unit_detail_supplements(
+        slug="produktbudget-11101",
+        unit_node=unit_node,
+        detail=detail,
+        plan_year=2026,
+        known_tov_by_row={},
+    )
+    assert u_detail is not None
+    changes_by_row = {c["row"]: c for c in u_detail["tables"][0]["changes"]}
+    assert changes_by_row[20]["signed"] is False
+    assert changes_by_row[22]["signed"] is True
+
+
+def test_review_2_l2_unit_with_printed_and_derived_change_is_not_derived() -> None:
+    """Review 2 L2: a unit with one printed change and one derived change stays derived=False."""
+    rel = _sample_supplemented_release()
+    # Keep produktbudget-11101's result change printed (page 14) and mark its financial rows derived.
+    mixed_amounts = tuple(
+        replace(a, supplement_derived=True, page=None)
+        if a.plan_year == 2026
+        and a.unit_slug == "produktbudget-11101"
+        and a.statement == "financial"
+        and a.supplement is not None
+        else a
+        for a in rel.amounts
+    )
+    rel_mixed = _with_all_checks(replace(rel, amounts=mixed_amounts))
+    ans = build_supplements_answer(rel_mixed, rel_mixed.release.ars, require_stored_checks=True)
+    u = next(u for u in ans["plans"][0]["changed_units"] if u["slug"] == "produktbudget-11101")
+    by_key = {c["measure_key"]: c for c in u["changes"]}
+    assert by_key["expenses"]["derived"] is False
+    assert by_key["investing_out"]["derived"] is True
+    assert u["derived"] is False
+    assert u["supplement_page"] == 14
+
+
+def test_review_2_l2_income_kind_years_suppresses_dropped_items_when_all_dropped() -> None:
+    """Review 2 L2: when every item under a row is dropped without fill, only the row is emitted."""
+    from haushalt.supplements_api import _compute_multi_year_sections
+
+    fig = {"plan_year": 2026, "role": "plan", "totals": {}}
+    fy = {"fiscal_year": 2026, "status": "plan", "best": fig, "planned": None}
+    lines = [
+        {
+            "row": 1,
+            "item": None,
+            "label": "Steuern und ähnliche Abgaben",
+            "amounts": [250_000],
+            "breakdown": None,
+            "replaced": [
+                {"amount_eur": 200_000, "supplement": 1, "page": 40, "supplement_page": 3}
+            ],
+        },
+        {
+            "row": 1,
+            "item": "4011000",
+            "label": "Grundsteuer A",
+            "amounts": [None],
+            "breakdown": True,
+            "replaced": [{"amount_eur": 80_000, "supplement": 1, "page": 40, "supplement_page": 3}],
+        },
+        {
+            "row": 1,
+            "item": "4012000",
+            "label": "Grundsteuer B",
+            "amounts": [None],
+            "breakdown": True,
+            "replaced": [
+                {"amount_eur": 120_000, "supplement": 1, "page": 40, "supplement_page": 3}
+            ],
+        },
+    ]
+    unit = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": [{"role": "plan", "fiscal_year": 2026}],
+                "lines": lines,
+            }
+        ]
+    }
+    view = {
+        "kinds": [{"row": 1, "slug_en": "taxes", "tax_overview_source": None}],
+        "general_finance_unit_slugs": ["gf"],
+    }
+    _, _, kinds = _compute_multi_year_sections(
+        budget={"plans": [{"plan_year": 2026, "supplements": [{"number": 1}]}], "years": [fy]},
+        plans_by_year={},
+        task_trees_by_plan_year={},
+        series_payload={},
+        income_by_year={2026: {"default": view}},
+        load_unit=lambda *_: unit,
+    )
+    assert len(kinds) == 1
+    assert [e["item"] for e in kinds[0]["entries"]] == [None]
+
+
+def test_review_2_l2_result_overall_status_is_unchanged_when_only_financial_changed() -> None:
+    """Review 2 L2: result_overall_status is 'unchanged' when a supplement leaves result unchanged."""
+    rel = _sample_supplemented_release()
+    # Keep result amounts unchanged (remove supplement markers on result) and change only financial.
+    orig_sha = "1" * 64
+    supp_sha = "2" * 64
+    unchanged_result = tuple(
+        replace(
+            a,
+            amount_eur=a.replaced_amount_eur if a.replaced_amount_eur is not None else a.amount_eur,
+            supplement=None,
+            replaced_amount_eur=None,
+            replaced_document_sha256=None,
+            replaced_page=None,
+            document_sha256=orig_sha,
+            page=a.replaced_page if a.replaced_page is not None else a.page,
+        )
+        if a.statement == "result" and a.plan_year == 2026
+        else a
+        for a in rel.amounts
+    )
+    fin_change = AmountRow(
+        ars=rel.release.ars,
+        plan_year=2026,
+        statement="financial",
+        unit_slug="produktbudget-11101",
+        part=1,
+        position=1,
+        row_no=34,
+        item_no=None,
+        breakdown=None,
+        is_total=True,
+        account_groups=(),
+        label="Auszahlungen für Investitionstätigkeit",
+        column_no=1,
+        kind="plan",
+        fiscal_year=2026,
+        amount_eur=90_000,
+        check_status="exact",
+        document_sha256=supp_sha,
+        page=15,
+        supplement=1,
+        replaced_amount_eur=50_000,
+        replaced_document_sha256=orig_sha,
+        replaced_page=41,
+    )
+    rel_fin_only = _with_all_checks(
+        replace(rel, amounts=(*unchanged_result, fin_change), supplement_overall=())
+    )
+    ans = build_supplements_answer(
+        rel_fin_only, rel_fin_only.release.ars, require_stored_checks=True
+    )
+    chk = ans["plans"][0]["check"]
+    assert ans["plans"][0]["result_changed"] is False
+    assert chk["result_overall_status"] == "unchanged"
+
+
+def test_review_2_l2_tax_overview_precision_boundary_and_unit_one() -> None:
+    """Review 2 L2: rounding precision check uses <= and requires precision_eur > 1."""
+    from haushalt.supplements_api import _is_within_tax_overview_precision
+
+    assert _is_within_tax_overview_precision(101_000, 100_000, 1000) is True
+    assert _is_within_tax_overview_precision(101_001, 100_000, 1000) is False
+    assert _is_within_tax_overview_precision(100_001, 100_000, 1) is False
+    assert _is_within_tax_overview_precision(100_000, 100_000, 1) is False
+
+
+def test_review_2_l2_multi_year_non_root_uses_planned_only_on_accounts_only_actual() -> None:
+    """Review 2 L2: non-root trend node reads planned on accounts-only actual and best otherwise."""
+    from haushalt.supplements_api import _compute_multi_year_sections
+
+    # 2025 is an accounts-only actual: annual accounts exist, best has no plan-actual column,
+    # so non-root nodes fall back to planned (2025 plan) instead of best (2026 plan).
+    fy_2025 = {
+        "fiscal_year": 2025,
+        "status": "actual",
+        "accounts": {"totals": {"income": 100_000, "expenses": 200_000, "result": -100_000}},
+        "best": {"plan_year": 2026, "role": "plan", "totals": {}},
+        "planned": {"plan_year": 2025, "role": "plan", "totals": {}},
+    }
+    # 2026 is a normal plan year where best (2026 plan) differs from planned (2025 plan).
+    fy_2026 = {
+        "fiscal_year": 2026,
+        "status": "plan",
+        "best": {"plan_year": 2026, "role": "plan", "totals": {}},
+        "planned": {"plan_year": 2025, "role": "plan", "totals": {}},
+    }
+    tree_2025 = {
+        "nodes": [
+            {"id": "root", "kind": "root", "parent": None, "figures": [], "financial": []},
+            {
+                "id": "area-1",
+                "kind": "area",
+                "parent": "root",
+                "figures": [
+                    {
+                        "fiscal_year": 2025,
+                        "role": "plan",
+                        "expenses": 210_000,
+                        "income": 100_000,
+                        "result": -110_000,
+                        "replaced": {
+                            "expenses": 200_000,
+                            "income": 100_000,
+                            "result": -100_000,
+                            "supplement": 1,
+                            "page": 40,
+                            "supplement_page": 10,
+                        },
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "expenses": 999_000,
+                        "income": 100_000,
+                        "result": -899_000,
+                        "replaced": {
+                            "expenses": 111_000,
+                            "income": 100_000,
+                            "result": -11_000,
+                            "supplement": 1,
+                            "page": 40,
+                            "supplement_page": 10,
+                        },
+                    },
+                ],
+                "financial": [],
+            },
+        ]
+    }
+    tree_2026 = {
+        "nodes": [
+            {"id": "root", "kind": "root", "parent": None, "figures": [], "financial": []},
+            {
+                "id": "area-1",
+                "kind": "area",
+                "parent": "root",
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "expenses": 320_000,
+                        "income": 100_000,
+                        "result": -220_000,
+                        "replaced": {
+                            "expenses": 300_000,
+                            "income": 100_000,
+                            "result": -200_000,
+                            "supplement": 1,
+                            "page": 50,
+                            "supplement_page": 12,
+                        },
+                    }
+                ],
+                "financial": [],
+            },
+        ]
+    }
+    _, trend_nodes, _ = _compute_multi_year_sections(
+        budget={
+            "plans": [
+                {"plan_year": 2025, "supplements": [{"number": 1}]},
+                {"plan_year": 2026, "supplements": [{"number": 1}]},
+            ],
+            "years": [fy_2025, fy_2026],
+        },
+        plans_by_year={},
+        task_trees_by_plan_year={2025: tree_2025, 2026: tree_2026},
+        series_payload={"nodes": [{"id": "area-1", "kind": "area"}], "investments_years": []},
+        income_by_year={},
+        load_unit=lambda *_: None,
+    )
+    assert len(trend_nodes) == 1
+    entries = trend_nodes[0]["result_entries"]
+    by_fy = {e["fiscal_year"]: e for e in entries}
+    # 2025 accounts-only actual uses planned (2025 plan -> 210_000).
+    assert by_fy[2025]["plan_year"] == 2025
+    assert by_fy[2025]["in_force_eur"] == 210_000
+    # 2026 normal plan year uses best (2026 plan -> 320_000), not planned (2025 plan -> 999_000).
+    assert by_fy[2026]["plan_year"] == 2026
+    assert by_fy[2026]["in_force_eur"] == 320_000
