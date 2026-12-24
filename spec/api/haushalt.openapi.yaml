@@ -2756,6 +2756,14 @@ components:
             null when no part is positive. Used as the ring segment threshold
             denominator so every positive part is measured against the whole
             kind rather than general-finance accounts alone.
+        parts_supplement:
+          description: >-
+            Account-level supplement notice data computed by the backend for this
+            income kind on supplemented plan views, sharing the single Python
+            account-lines supplement builder with topic notices.
+          oneOf:
+            - {$ref: "#/components/schemas/TopicPartsSupplement"}
+            - {type: "null"}
     LevyAccount:
       type: object
       description: >-
@@ -2887,6 +2895,13 @@ components:
           description: >-
             Set when the surrounding income view shows annual accounts while
             levies come from a provisional plan actual column of that plan year.
+        parts_supplement:
+          description: >-
+            Account-level supplement notice data computed by the backend across
+            transfer levies and interest paid on supplemented plan views.
+          oneOf:
+            - {$ref: "#/components/schemas/TopicPartsSupplement"}
+            - {type: "null"}
     IncomeView:
       type: object
       description: >-
@@ -3413,29 +3428,104 @@ components:
         missing_reason_plan_year: {type: [integer, "null"]}
         missing_reason_supplement: {type: [integer, "null"], minimum: 1}
         restated_from_plan_year: {type: [integer, "null"]}
-        amount_eur: {type: [integer, "null"]}
-        original_amount_eur: {type: [integer, "null"]}
-        unit_total_eur: {type: [integer, "null"]}
-        actual_eur: {type: [integer, "null"]}
-        planned_eur: {type: [integer, "null"]}
-        planning_eur: {type: [integer, "null"]}
-        own_income_eur: {type: [integer, "null"]}
-        subsidy_eur: {type: [integer, "null"]}
-        actual_own_income_eur: {type: [integer, "null"]}
-        actual_subsidy_eur: {type: [integer, "null"]}
-        planned_own_income_eur: {type: [integer, "null"]}
-        planned_subsidy_eur: {type: [integer, "null"]}
-        planning_own_income_eur: {type: [integer, "null"]}
-        planning_subsidy_eur: {type: [integer, "null"]}
-        interest_paid_eur: {type: [integer, "null"]}
-        interest_income_eur: {type: [integer, "null"]}
-        net_interest_eur: {type: [integer, "null"]}
-        actual_interest_income_eur: {type: [integer, "null"]}
-        actual_net_interest_eur: {type: [integer, "null"]}
-        planned_interest_income_eur: {type: [integer, "null"]}
-        planned_net_interest_eur: {type: [integer, "null"]}
-        planning_interest_income_eur: {type: [integer, "null"]}
-        planning_net_interest_eur: {type: [integer, "null"]}
+        amount_eur:
+          type: [integer, "null"]
+          description: >-
+            Primary topic headline amount in whole euros for this year's detail
+            view (`source_plan_year` / `source_role`, matching `parts` and
+            `accounts`). May differ from `actual_eur` or `whole_budget_interest`
+            when the detail view comes from a budget plan (for instance paying
+            units of an interest topic) while annual accounts exist for the
+            year's course series.
+        original_amount_eur:
+          type: [integer, "null"]
+          description: >-
+            Pre-supplement original plan amount in whole euros corresponding to
+            `amount_eur`, or null when unchanged or not supplemented.
+        unit_total_eur:
+          type: [integer, "null"]
+          description: >-
+            Whole-unit total in whole euros across matched units when the topic
+            is filtered by `items`, used to state what share of the units the
+            matched accounts cover; null for non-items topics.
+        actual_eur:
+          type: [integer, "null"]
+          description: >-
+            Actual-basis course amount in whole euros (from annual accounts
+            where available, else plan actual column).
+        planned_eur:
+          type: [integer, "null"]
+          description: >-
+            Plan-basis course amount in whole euros (from the year's budget plan
+            column, including applied supplements).
+        planning_eur:
+          type: [integer, "null"]
+          description: >-
+            Medium-term planning-basis course amount in whole euros (from a
+            future planning column).
+        own_income_eur:
+          type: [integer, "null"]
+          description: >-
+            Own income in whole euros for `source_role` across matched expense
+            topic parts; null for income/interest/items topics.
+        subsidy_eur:
+          type: [integer, "null"]
+          description: >-
+            Net subsidy (`amount_eur` minus `own_income_eur`) in whole euros for
+            `source_role` on expense topics; negative when own income exceeds
+            expenses.
+        actual_own_income_eur:
+          type: [integer, "null"]
+          description: Actual-basis own income in whole euros for the multi-year course.
+        actual_subsidy_eur:
+          type: [integer, "null"]
+          description: Actual-basis net subsidy in whole euros for the multi-year course.
+        planned_own_income_eur:
+          type: [integer, "null"]
+          description: Plan-basis own income in whole euros for the multi-year course.
+        planned_subsidy_eur:
+          type: [integer, "null"]
+          description: Plan-basis net subsidy in whole euros for the multi-year course.
+        planning_own_income_eur:
+          type: [integer, "null"]
+          description: Planning-basis own income in whole euros for the multi-year course.
+        planning_subsidy_eur:
+          type: [integer, "null"]
+          description: Planning-basis net subsidy in whole euros for the multi-year course.
+        interest_paid_eur:
+          type: [integer, "null"]
+          description: >-
+            Whole-budget gross interest paid in whole euros for `source_role` on
+            interest topics (matches `amount_eur` on interest topics).
+        interest_income_eur:
+          type: [integer, "null"]
+          description: >-
+            Whole-budget interest income in whole euros for `source_role` on
+            interest topics.
+        net_interest_eur:
+          type: [integer, "null"]
+          description: >-
+            Whole-budget net interest (`interest_income_eur` minus
+            `interest_paid_eur`) in whole euros for `source_role` on interest
+            topics.
+        actual_interest_income_eur:
+          type: [integer, "null"]
+          description: Actual-basis whole-budget interest income in whole euros for the course.
+        actual_net_interest_eur:
+          type: [integer, "null"]
+          description: Actual-basis whole-budget net interest in whole euros for the course.
+        planned_interest_income_eur:
+          type: [integer, "null"]
+          description: Plan-basis whole-budget interest income in whole euros for the course.
+        planned_net_interest_eur:
+          type: [integer, "null"]
+          description: Plan-basis whole-budget net interest in whole euros for the course.
+        planning_interest_income_eur:
+          type: [integer, "null"]
+          description: Planning-basis whole-budget interest income in whole euros for the course.
+        planning_net_interest_eur:
+          type: [integer, "null"]
+          description: Planning-basis whole-budget net interest in whole euros for the course.
         parts:
           type: array
           items: {$ref: "#/components/schemas/TopicPart"}
@@ -3602,6 +3692,71 @@ components:
         paid_eur: {type: [integer, "null"]}
         received_eur: {type: [integer, "null"]}
         net_eur: {type: [integer, "null"]}
+    QuestionCodeTargetYear:
+      type: object
+      description: >-
+        Per-year aggregation for a code-targeted `[questions]` slot from
+        `instance.toml`, computed by the backend using the same selector,
+        ancestor-deduplication, and 0 EUR placeholder rules as curated topics.
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - source_plan_year
+        - source_role
+        - expenses_eur
+        - own_income_eur
+        - subsidy_eur
+        - parts
+        - top_unit_id
+        - top_node_id
+        - covered_node_ids
+      properties:
+        fiscal_year: {type: integer}
+        source_plan_year: {type: [integer, "null"]}
+        source_role:
+          oneOf:
+            - {$ref: "#/components/schemas/Role"}
+            - {type: "null"}
+        expenses_eur:
+          type: [integer, "null"]
+          description: Sum of expenses in whole euros across deduplicated matched parts for `source_role`.
+        own_income_eur:
+          type: [integer, "null"]
+          description: Sum of own income in whole euros across deduplicated matched parts for `source_role`.
+        subsidy_eur:
+          type: [integer, "null"]
+          description: Expenses minus own income in whole euros when both are reported, else null.
+        parts:
+          type: array
+          description: Non-overlapping matched parts (keeping unreported null parts, dropping moved-zero and 0 EUR placeholder units).
+          items: {$ref: "#/components/schemas/TopicPart"}
+        top_unit_id:
+          type: [string, "null"]
+          description: Node id of the highest-expense matching unit node (used for unit-preferred Q10 slots).
+        top_node_id:
+          type: [string, "null"]
+          description: Node id of the highest-expense matching non-root node (used for Q10 administration).
+        covered_node_ids:
+          type: array
+          items: {type: string}
+    QuestionCodeTarget:
+      type: object
+      description: >-
+        Pre-aggregated answers for one code-targeted `[questions]` slot declared
+        in `instance.toml`, so the questions page never resolves or sums codes
+        client-side.
+      additionalProperties: false
+      required: [slot, codes, years]
+      properties:
+        slot:
+          type: string
+          enum: [childcare, schools, administration, council, fire, roads, sport, culture]
+        codes:
+          type: array
+          items: {type: string}
+        years:
+          type: array
+          items: {$ref: "#/components/schemas/QuestionCodeTargetYear"}
     TopicList:
       type: object
       description: >-
@@ -3624,6 +3779,12 @@ components:
             block fallback for planned years) so clients never re-sum interest
             across budget trees or accounts.
           items: {$ref: "#/components/schemas/WholeBudgetInterestYear"}
+        question_targets:
+          type: array
+          description: >-
+            Pre-aggregated answers for code-targeted `[questions]` slots from
+            `instance.toml`, computed by the backend using the same topic rules.
+          items: {$ref: "#/components/schemas/QuestionCodeTarget"}
     Problem:
       type: object
       description: RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right.

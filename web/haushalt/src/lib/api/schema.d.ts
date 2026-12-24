@@ -1275,6 +1275,8 @@ export interface components {
 			positive_netted_sum_eur?: number | null;
 			/** @description Sum of all positive parts shown for this kind in whole euros (positive `accounts` including row-fallback entries, positive `other_units`, and positive `unallocated_amount_eur` on plan views; equal to `positive_netted_sum_eur` on annual-accounts views), or null when no part is positive. Used as the ring segment threshold denominator so every positive part is measured against the whole kind rather than general-finance accounts alone. */
 			positive_parts_sum_eur?: number | null;
+			/** @description Account-level supplement notice data computed by the backend for this income kind on supplemented plan views, sharing the single Python account-lines supplement builder with topic notices. */
+			parts_supplement?: components["schemas"]["TopicPartsSupplement"] | null;
 		};
 		/** @description One transfer-levy or interest-paid account (or synthetic other-units interest residual) under "paid on to district and state". */
 		LevyAccount: {
@@ -1326,6 +1328,8 @@ export interface components {
 			district_levy: components["schemas"]["LevyAccount"] | null;
 			/** @description Set when the surrounding income view shows annual accounts while levies come from a provisional plan actual column of that plan year. */
 			provisional_source_plan_year: number | null;
+			/** @description Account-level supplement notice data computed by the backend across transfer levies and interest paid on supplemented plan views. */
+			parts_supplement?: components["schemas"]["TopicPartsSupplement"] | null;
 		};
 		/** @description One complete income view for a fiscal year (`default` or `planned`), including ordinary income kinds, single accounts, release checks and payments to district and state. */
 		IncomeView: {
@@ -1541,28 +1545,51 @@ export interface components {
 			missing_reason_plan_year: number | null;
 			missing_reason_supplement: number | null;
 			restated_from_plan_year: number | null;
+			/** @description Primary topic headline amount in whole euros for this year's detail view (`source_plan_year` / `source_role`, matching `parts` and `accounts`). May differ from `actual_eur` or `whole_budget_interest` when the detail view comes from a budget plan (for instance paying units of an interest topic) while annual accounts exist for the year's course series. */
 			amount_eur: number | null;
+			/** @description Pre-supplement original plan amount in whole euros corresponding to `amount_eur`, or null when unchanged or not supplemented. */
 			original_amount_eur: number | null;
+			/** @description Whole-unit total in whole euros across matched units when the topic is filtered by `items`, used to state what share of the units the matched accounts cover; null for non-items topics. */
 			unit_total_eur: number | null;
+			/** @description Actual-basis course amount in whole euros (from annual accounts where available, else plan actual column). */
 			actual_eur: number | null;
+			/** @description Plan-basis course amount in whole euros (from the year's budget plan column, including applied supplements). */
 			planned_eur: number | null;
+			/** @description Medium-term planning-basis course amount in whole euros (from a future planning column). */
 			planning_eur: number | null;
+			/** @description Own income in whole euros for `source_role` across matched expense topic parts; null for income/interest/items topics. */
 			own_income_eur: number | null;
+			/** @description Net subsidy (`amount_eur` minus `own_income_eur`) in whole euros for `source_role` on expense topics; negative when own income exceeds expenses. */
 			subsidy_eur: number | null;
+			/** @description Actual-basis own income in whole euros for the multi-year course. */
 			actual_own_income_eur: number | null;
+			/** @description Actual-basis net subsidy in whole euros for the multi-year course. */
 			actual_subsidy_eur: number | null;
+			/** @description Plan-basis own income in whole euros for the multi-year course. */
 			planned_own_income_eur: number | null;
+			/** @description Plan-basis net subsidy in whole euros for the multi-year course. */
 			planned_subsidy_eur: number | null;
+			/** @description Planning-basis own income in whole euros for the multi-year course. */
 			planning_own_income_eur: number | null;
+			/** @description Planning-basis net subsidy in whole euros for the multi-year course. */
 			planning_subsidy_eur: number | null;
+			/** @description Whole-budget gross interest paid in whole euros for `source_role` on interest topics (matches `amount_eur` on interest topics). */
 			interest_paid_eur: number | null;
+			/** @description Whole-budget interest income in whole euros for `source_role` on interest topics. */
 			interest_income_eur: number | null;
+			/** @description Whole-budget net interest (`interest_income_eur` minus `interest_paid_eur`) in whole euros for `source_role` on interest topics. */
 			net_interest_eur: number | null;
+			/** @description Actual-basis whole-budget interest income in whole euros for the course. */
 			actual_interest_income_eur: number | null;
+			/** @description Actual-basis whole-budget net interest in whole euros for the course. */
 			actual_net_interest_eur: number | null;
+			/** @description Plan-basis whole-budget interest income in whole euros for the course. */
 			planned_interest_income_eur: number | null;
+			/** @description Plan-basis whole-budget net interest in whole euros for the course. */
 			planned_net_interest_eur: number | null;
+			/** @description Planning-basis whole-budget interest income in whole euros for the course. */
 			planning_interest_income_eur: number | null;
+			/** @description Planning-basis whole-budget net interest in whole euros for the course. */
 			planning_net_interest_eur: number | null;
 			parts: components["schemas"]["TopicPart"][];
 			covered_node_ids: string[];
@@ -1643,6 +1670,32 @@ export interface components {
 			received_eur: number | null;
 			net_eur: number | null;
 		};
+		/** @description Per-year aggregation for a code-targeted `[questions]` slot from `instance.toml`, computed by the backend using the same selector, ancestor-deduplication, and 0 EUR placeholder rules as curated topics. */
+		QuestionCodeTargetYear: {
+			fiscal_year: number;
+			source_plan_year: number | null;
+			source_role: components["schemas"]["Role"] | null;
+			/** @description Sum of expenses in whole euros across deduplicated matched parts for `source_role`. */
+			expenses_eur: number | null;
+			/** @description Sum of own income in whole euros across deduplicated matched parts for `source_role`. */
+			own_income_eur: number | null;
+			/** @description Expenses minus own income in whole euros when both are reported, else null. */
+			subsidy_eur: number | null;
+			/** @description Non-overlapping matched parts (keeping unreported null parts, dropping moved-zero and 0 EUR placeholder units). */
+			parts: components["schemas"]["TopicPart"][];
+			/** @description Node id of the highest-expense matching unit node (used for unit-preferred Q10 slots). */
+			top_unit_id: string | null;
+			/** @description Node id of the highest-expense matching non-root node (used for Q10 administration). */
+			top_node_id: string | null;
+			covered_node_ids: string[];
+		};
+		/** @description Pre-aggregated answers for one code-targeted `[questions]` slot declared in `instance.toml`, so the questions page never resolves or sums codes client-side. */
+		QuestionCodeTarget: {
+			/** @enum {string} */
+			slot: "childcare" | "schools" | "administration" | "council" | "fire" | "roads" | "sport" | "culture";
+			codes: string[];
+			years: components["schemas"]["QuestionCodeTargetYear"][];
+		};
 		/** @description Read-API answer for `GET /v1/budget/{ars}/topics`: every curated everyday topic declared for the municipality, resolved and aggregated across all released years. */
 		TopicList: {
 			release: components["schemas"]["Release"];
@@ -1650,6 +1703,8 @@ export interface components {
 			topics: components["schemas"]["Topic"][];
 			/** @description Whole-budget interest totals (paid, received, net) per fiscal year, computed once by the backend from annual accounts (with financial block fallback for planned years) so clients never re-sum interest across budget trees or accounts. */
 			whole_budget_interest?: components["schemas"]["WholeBudgetInterestYear"][];
+			/** @description Pre-aggregated answers for code-targeted `[questions]` slots from `instance.toml`, computed by the backend using the same topic rules. */
+			question_targets?: components["schemas"]["QuestionCodeTarget"][];
 		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {
