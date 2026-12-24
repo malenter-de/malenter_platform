@@ -1471,6 +1471,8 @@ export interface components {
 			entries: components["schemas"]["TopicAccountEntry"][];
 			total_eur: number | null;
 			original_total_eur: number | null;
+			/** @description Sum of `original_amount_eur` across `dropped_original_items` in whole euros, or null when `dropped_original_items` is empty. Used as the total of the dropped single-accounts table so it always equals the listed rows even when other rows of the topic keep their accounts or take them from a preliminary report. */
+			dropped_original_total_eur?: number | null;
 			listed_entries_sum_eur: number | null;
 			total_is_exact_printed: boolean;
 			has_calculated_remainder: boolean;

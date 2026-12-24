@@ -3226,6 +3226,14 @@ components:
           items: {$ref: "#/components/schemas/TopicAccountEntry"}
         total_eur: {type: [integer, "null"]}
         original_total_eur: {type: [integer, "null"]}
+        dropped_original_total_eur:
+          type: [integer, "null"]
+          description: >-
+            Sum of `original_amount_eur` across `dropped_original_items` in
+            whole euros, or null when `dropped_original_items` is empty. Used
+            as the total of the dropped single-accounts table so it always
+            equals the listed rows even when other rows of the topic keep
+            their accounts or take them from a preliminary report.
         listed_entries_sum_eur: {type: [integer, "null"]}
         total_is_exact_printed: {type: boolean}
         has_calculated_remainder: {type: boolean}
