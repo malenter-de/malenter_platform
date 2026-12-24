@@ -967,6 +967,10 @@ def test_income_tax_overview_fallback_and_dropped_items(
         "page": 8,
         "precision_eur": 1000,
         "document_sha256": SUPP_SHA,
+        "known_accounts": [
+            {"item": "4012000", "amount_eur": 60_000},
+            {"item": "4013000", "amount_eur": 40_000},
+        ],
     }
     assert taxes["check"]["accounts_sum_eur"] == 100_000
     assert taxes["check"]["printed_row_eur"] == 100_400

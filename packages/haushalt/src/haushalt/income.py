@@ -736,18 +736,37 @@ class _ExtractedUnitBlock:
     tax_overview_source: dict[str, Any] | None
 
 
-def _try_tax_overview_fallback(
+@dataclass(frozen=True)
+class AcceptedTaxOverviewFallback:
+    """Single canonical result of preliminary-report tax-overview row acceptance (L1)."""
+
+    kind: str  # "full" | "partial"
+    row_no: int
+    row_label: str | None
+    printed_row_sum: int
+    unit_pages: list[int]
+    lines: tuple[tuple[Mapping[str, Any], Mapping[str, Any]], ...]
+    all_lines_count: int
+    matched_sum: int
+    remainder_amount: int
+    meta: dict[str, Any]
+
+
+def resolve_tax_overview_row_fallback(
     *,
     tax_overview: Mapping[str, Any] | None,
-    unit_nodes: Sequence[Mapping[str, Any]],
     matched_unit_rows: Sequence[tuple[Mapping[str, Any], Mapping[str, Any], int]],
     fiscal_year: int,
     role: str,
     plan_year: int,
-    dropped_original_accounts: Sequence[dict[str, Any]],
-    dropped_supplement_number: int | None,
-    existing_row_label: str | None,
-) -> _ExtractedUnitBlock | None:
+    section: str | None = None,
+) -> AcceptedTaxOverviewFallback | None:
+    """Single canonical acceptance check for preliminary-report tax-overview fallback (L1).
+
+    Shared by :mod:`haushalt.income` and :mod:`haushalt.topics` so the rules
+    deciding when a supplementary budget's preliminary report may stand in for
+    dropped single accounts exist once across the entire repository.
+    """
     if tax_overview is None or role != "plan" or not matched_unit_rows:
         return None
     budget_rows = {row_no for _, _, row_no in matched_unit_rows}
@@ -755,24 +774,28 @@ def _try_tax_overview_fallback(
         return None
     row_no = next(iter(budget_rows))
     max_supp = _max_row_replaced_supplement(matched_unit_rows, fiscal_year, role)
-
-    first_unit = unit_nodes[0] if unit_nodes else None
-    first_detail = matched_unit_rows[0][0]
-    first_unit_meta = first_detail.get("unit") or {}
-    first_slug = str(first_unit_meta.get("slug") or "")
-    first_code_raw = first_unit_meta.get("code") or (first_unit.get("code") if first_unit else None)
-    first_code = None if first_code_raw is None else str(first_code_raw)
-    first_name = str(first_unit_meta.get("name") or (first_unit.get("label") if first_unit else ""))
-    details_with_rows = [(d, r) for d, _, r in matched_unit_rows]
-
     printed_row_sum, printed_label, unit_pages = _sum_printed_unit_row_total(
         matched_unit_rows, fiscal_year, role
     )
+
+    def _build_known_accounts(
+        pairs: Sequence[tuple[Mapping[str, Any], Mapping[str, Any]]],
+    ) -> list[dict[str, Any]]:
+        seen: dict[str, int] = {}
+        for ln, obs in pairs:
+            acct = ln.get("account")
+            if acct:
+                code = str(acct).strip()
+                if code:
+                    seen[code] = int(obs["amount_eur"])
+        return [{"item": code, "amount_eur": amt} for code, amt in sorted(seen.items())]
 
     # 1. Try full-row acceptance (e.g. taxes, levies).
     matching_full: list[tuple[Mapping[str, Any], Mapping[str, Any]]] = []
     for line in tax_overview.get("lines") or ():
         if line.get("total") or line.get("budget_row") != row_no:
+            continue
+        if section is not None and line.get("section") != section:
             continue
         val = next(
             (v for v in line.get("values") or () if v.get("fiscal_year") == fiscal_year),
@@ -798,56 +821,22 @@ def _try_tax_overview_fallback(
                 "page": int(first_obs["page"]),
                 "precision_eur": precision_eur,
                 "document_sha256": str(first_obs["document_sha256"]),
+                "known_accounts": _build_known_accounts(matching_full),
             }
-            non_zero_accounts = [
-                _make_account_dict(
-                    unit_slug=first_slug,
-                    unit_code=first_code,
-                    unit_name=first_name,
-                    row=row_no,
-                    item=str(line.get("account") or ""),
-                    label=_resolve_unit_account_label(
-                        details_with_rows, line.get("account"), str(line.get("label_de") or "")
-                    ),
-                    amount_eur=int(obs["amount_eur"]),
-                    page=int(obs["page"]),
-                )
-                for line, obs in matching_full
-                if int(obs["amount_eur"]) != 0
-            ]
-            non_zero_accounts.sort(
-                key=lambda a: (-int(a["amount_eur"]), str(a["label"]).casefold())
+            non_zero_lines = tuple(
+                (ln, obs) for ln, obs in matching_full if int(obs["amount_eur"]) != 0
             )
-            sources = (
-                (
-                    {
-                        "slug": first_slug,
-                        "code": first_code,
-                        "name": first_name,
-                        "pages": unit_pages,
-                    },
-                )
-                if first_slug
-                else ()
-            )
-            check = _compute_row_check(
-                accounts_sum_eur=full_sum,
-                printed_row_eur=printed_row_sum,
-                unreported_count=0,
-                non_fallback_count=len(matching_full),
-                tax_overview_source=tov_meta,
-            )
-            return _ExtractedUnitBlock(
-                row=row_no,
-                row_label=printed_label or existing_row_label,
-                accounts=tuple(non_zero_accounts),
-                dropped_original_accounts=(),
-                all_dropped_original_accounts=(),
-                dropped_supplement_number=None,
-                breakdown_source="tax_overview",
-                check=check,
-                sources=sources,
-                tax_overview_source=tov_meta,
+            return AcceptedTaxOverviewFallback(
+                kind="full",
+                row_no=row_no,
+                row_label=printed_label,
+                printed_row_sum=printed_row_sum,
+                unit_pages=unit_pages,
+                lines=non_zero_lines,
+                all_lines_count=len(matching_full),
+                matched_sum=full_sum,
+                remainder_amount=0,
+                meta=tov_meta,
             )
 
     # 2. Try partial-row acceptance (e.g. key grants + unmapped catch-all remainder).
@@ -874,6 +863,8 @@ def _try_tax_overview_fallback(
     matching_partial: list[tuple[Mapping[str, Any], Mapping[str, Any]]] = []
     for line in tax_overview.get("lines") or ():
         if line.get("total") or line.get("budget_row") != row_no:
+            continue
+        if section is not None and line.get("section") != section:
             continue
         val = next(
             (v for v in line.get("values") or () if v.get("fiscal_year") == fiscal_year),
@@ -904,16 +895,112 @@ def _try_tax_overview_fallback(
 
     raw_remainder = printed_row_sum - matched_sum
     remainder_amount = raw_remainder if raw_remainder > len(matching_partial) * precision_eur else 0
-    matched_codes = {
-        str(line["account"]).strip() for line, _ in matching_partial if line.get("account")
-    }
     tov_meta = {
         "supplement": int(first_obs["supplement"]),
         "source_plan_year": int(first_obs["source_plan_year"]),
         "page": int(first_obs["page"]),
         "precision_eur": precision_eur,
         "document_sha256": str(first_obs["document_sha256"]),
+        "known_accounts": _build_known_accounts(matching_partial),
     }
+    non_zero_lines = tuple((ln, obs) for ln, obs in matching_partial if int(obs["amount_eur"]) != 0)
+    return AcceptedTaxOverviewFallback(
+        kind="partial",
+        row_no=row_no,
+        row_label=printed_label,
+        printed_row_sum=printed_row_sum,
+        unit_pages=unit_pages,
+        lines=non_zero_lines,
+        all_lines_count=len(matching_partial),
+        matched_sum=matched_sum,
+        remainder_amount=remainder_amount,
+        meta=tov_meta,
+    )
+
+
+def _try_tax_overview_fallback(
+    *,
+    tax_overview: Mapping[str, Any] | None,
+    unit_nodes: Sequence[Mapping[str, Any]],
+    matched_unit_rows: Sequence[tuple[Mapping[str, Any], Mapping[str, Any], int]],
+    fiscal_year: int,
+    role: str,
+    plan_year: int,
+    dropped_original_accounts: Sequence[dict[str, Any]],
+    dropped_supplement_number: int | None,
+    existing_row_label: str | None,
+) -> _ExtractedUnitBlock | None:
+    accepted = resolve_tax_overview_row_fallback(
+        tax_overview=tax_overview,
+        matched_unit_rows=matched_unit_rows,
+        fiscal_year=fiscal_year,
+        role=role,
+        plan_year=plan_year,
+    )
+    if accepted is None:
+        return None
+
+    row_no = accepted.row_no
+    first_unit = unit_nodes[0] if unit_nodes else None
+    first_detail = matched_unit_rows[0][0]
+    first_unit_meta = first_detail.get("unit") or {}
+    first_slug = str(first_unit_meta.get("slug") or "")
+    first_code_raw = first_unit_meta.get("code") or (first_unit.get("code") if first_unit else None)
+    first_code = None if first_code_raw is None else str(first_code_raw)
+    first_name = str(first_unit_meta.get("name") or (first_unit.get("label") if first_unit else ""))
+    details_with_rows = [(d, r) for d, _, r in matched_unit_rows]
+    tov_meta = accepted.meta
+    sources = (
+        (
+            {
+                "slug": first_slug,
+                "code": first_code,
+                "name": first_name,
+                "pages": accepted.unit_pages,
+            },
+        )
+        if first_slug
+        else ()
+    )
+
+    if accepted.kind == "full":
+        non_zero_accounts = [
+            _make_account_dict(
+                unit_slug=first_slug,
+                unit_code=first_code,
+                unit_name=first_name,
+                row=row_no,
+                item=str(line.get("account") or ""),
+                label=_resolve_unit_account_label(
+                    details_with_rows, line.get("account"), str(line.get("label_de") or "")
+                ),
+                amount_eur=int(obs["amount_eur"]),
+                page=int(obs["page"]),
+            )
+            for line, obs in accepted.lines
+        ]
+        non_zero_accounts.sort(key=lambda a: (-int(a["amount_eur"]), str(a["label"]).casefold()))
+        check = _compute_row_check(
+            accounts_sum_eur=accepted.matched_sum,
+            printed_row_eur=accepted.printed_row_sum,
+            unreported_count=0,
+            non_fallback_count=accepted.all_lines_count,
+            tax_overview_source=tov_meta,
+        )
+        return _ExtractedUnitBlock(
+            row=row_no,
+            row_label=accepted.row_label or existing_row_label,
+            accounts=tuple(non_zero_accounts),
+            dropped_original_accounts=(),
+            all_dropped_original_accounts=(),
+            dropped_supplement_number=None,
+            breakdown_source="tax_overview",
+            check=check,
+            sources=sources,
+            tax_overview_source=tov_meta,
+        )
+
+    matched_codes = {str(a["item"]).strip() for a in tov_meta.get("known_accounts") or ()}
     partial_accounts = [
         _make_account_dict(
             unit_slug=first_slug,
@@ -927,11 +1014,10 @@ def _try_tax_overview_fallback(
             amount_eur=int(obs["amount_eur"]),
             page=int(obs["page"]),
         )
-        for line, obs in matching_partial
-        if int(obs["amount_eur"]) != 0
+        for line, obs in accepted.lines
     ]
     partial_accounts.sort(key=lambda a: (-int(a["amount_eur"]), str(a["label"]).casefold()))
-    if remainder_amount > 0:
+    if accepted.remainder_amount > 0:
         partial_accounts.append(
             _make_account_dict(
                 unit_slug=first_slug,
@@ -939,9 +1025,9 @@ def _try_tax_overview_fallback(
                 unit_name=first_name,
                 row=row_no,
                 item="",
-                label=printed_label or "",
-                amount_eur=remainder_amount,
-                page=unit_pages[0] if unit_pages else 0,
+                label=accepted.row_label or "",
+                amount_eur=accepted.remainder_amount,
+                page=accepted.unit_pages[0] if accepted.unit_pages else 0,
                 is_row_fallback=True,
             )
         )
@@ -953,28 +1039,16 @@ def _try_tax_overview_fallback(
         a for a in all_dropped_sorted if str(a["item"]).strip() not in matched_codes
     ]
     partial_sum = sum(int(a["amount_eur"]) for a in partial_accounts) if partial_accounts else None
-    sources = (
-        (
-            {
-                "slug": first_slug,
-                "code": first_code,
-                "name": first_name,
-                "pages": unit_pages,
-            },
-        )
-        if first_slug
-        else ()
-    )
     check = _compute_row_check(
         accounts_sum_eur=partial_sum,
-        printed_row_eur=printed_row_sum,
+        printed_row_eur=accepted.printed_row_sum,
         unreported_count=0,
         non_fallback_count=sum(1 for a in partial_accounts if not a["is_row_fallback"]),
         tax_overview_source=tov_meta,
     )
     return _ExtractedUnitBlock(
         row=row_no,
-        row_label=printed_label or existing_row_label,
+        row_label=accepted.row_label or existing_row_label,
         accounts=tuple(partial_accounts),
         dropped_original_accounts=tuple(remaining_dropped),
         all_dropped_original_accounts=tuple(all_dropped_sorted),
