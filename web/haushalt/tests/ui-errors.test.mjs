@@ -495,7 +495,14 @@ codes = ["1.2"]
 		//    rendered text >= 12 px at 320, 375, 560, 600, 660, 699, 700, 768, 800, 1280 px; zero overlap/clipping;
 		//    from 768 px up no chart is smaller than main (/entwicklung/ included).
 		const widths = [320, 375, 560, 600, 660, 699, 700, 768, 800, 1280];
-		const routes = ["/", "/2024/themen/sicherheit/", "/verlauf/aufgabe/", "/statistik/", "/entwicklung/"];
+		const routes = [
+			"/",
+			"/2024/themen/sicherheit/",
+			"/verlauf/aufgabe/",
+			"/statistik/",
+			"/entwicklung/",
+			"/en/development/",
+		];
 		for (const route of routes) {
 			for (const width of widths) {
 				const report = await measureVisibleCharts(route, width);
@@ -513,14 +520,12 @@ codes = ["1.2"]
 							[],
 							`${route} @${width}px chart#${chart.idx}: narrow chart text rendered above 19 px (max=${chart.maxPx}px)`,
 						);
-						if (route !== "/entwicklung/") {
-							assert.equal(
-								chart.isNarrow,
-								true,
-								`${route} @${width}px chart#${chart.idx}: below 700 px must render narrow SVG (got class="${chart.cls}")`,
-							);
-						}
-					} else if (route !== "/entwicklung/") {
+						assert.equal(
+							chart.isNarrow,
+							true,
+							`${route} @${width}px chart#${chart.idx}: below 700 px must render narrow SVG (got class="${chart.cls}")`,
+						);
+					} else {
 						assert.equal(
 							chart.isDesktop,
 							true,
@@ -634,7 +639,40 @@ codes = ["1.2"]
 		})()`);
 		assert.deepEqual(unclosedPaths, [], "/statistik/: narrow batched bar subpaths must close with Z");
 
-		// 1b. L3: shared year axis on /entwicklung/ stays aligned across all charts at 320 px and 375 px.
+		// 1b. L2 & L3: /entwicklung/ keeps main desktop SVG heights & all y-ticks at 375 px, and aligns shared year axis at 320 & 375 px.
+		await browser.setViewport(1280, 900);
+		await browser.goto(`${srv.origin}/entwicklung/`);
+		const devDesktop = await browser.eval(`(() => {
+			const svgs = [...document.querySelectorAll("[data-aligned-year-svg]")].filter(
+				(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
+			);
+			return svgs.map((svg) => ({
+				viewBox: svg.getAttribute("viewBox"),
+				yTicks: [...svg.querySelectorAll(".y-tick")].filter((t) => getComputedStyle(t).display !== "none").length,
+			}));
+		})()`);
+		await browser.setViewport(375, 900);
+		const devPhone = await browser.eval(`(() => {
+			const svgs = [...document.querySelectorAll("[data-aligned-year-svg]")].filter(
+				(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
+			);
+			return svgs.map((svg) => ({
+				viewBox: svg.getAttribute("viewBox"),
+				yTicks: [...svg.querySelectorAll(".y-tick")].filter((t) => getComputedStyle(t).display !== "none").length,
+			}));
+		})()`);
+		assert.equal(devPhone.length, devDesktop.length, "/entwicklung/: phone and desktop aligned SVG count must match");
+		assert.deepEqual(
+			devPhone.map((c) => c.yTicks),
+			devDesktop.map((c) => c.yTicks),
+			"/entwicklung/ @375px: must keep all y-axis ticks visible (same count as desktop)",
+		);
+		assert.equal(
+			devDesktop[0]?.viewBox,
+			"0 0 620 452",
+			`/entwicklung/ @1280px chart#0: must preserve main desktop 2-panel viewBox 0 0 620 452 (got ${devDesktop[0]?.viewBox})`,
+		);
+
 		for (const width of [320, 375]) {
 			await browser.setViewport(width, 900);
 			await browser.goto(`${srv.origin}/entwicklung/`);
