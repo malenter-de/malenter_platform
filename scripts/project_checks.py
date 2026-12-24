@@ -1480,6 +1480,31 @@ _DESTRUCT_NUMERIC_FIELD_ITEM_RE = re.compile(
 
 _SUPPLEMENTS_DEPRECATED_API_CALL_RE = re.compile(r"\b(?:getOriginalPlan|getOriginalLens)\s*\(")
 
+# Removed client-side caveats/held-back scoping and counting helpers (hh-arch-caveats).
+# Must stay deleted across every file under web/*/src/** (no re-export, no allowlist).
+_CAVEATS_REMOVED_HELPERS_RE = re.compile(
+    r"\b(?:"
+    r"getDocumentCorrections|isOverallBudgetCorrection|overallResultCorrectionsForColumn"
+    r"|columnKindMatchesRole|correctionTouchesColumn|unitTableCorrections"
+    r"|unitResultCorrectionsForColumn|unitMovedAwayRefiles"
+    r"|getResultHeldBackTables|getFinancialHeldBackTables|countHeldBackBreakdown"
+    r"|wholeResultHeldBackCount|unitResultHeldBackCount|unitFinancialHeldBackCount"
+    r")\b"
+)
+
+# Behavioural/structural patterns forbidden across web/*/src/** so correction
+# scoping, refile cancellation, unused-row filtering, held-back table counting,
+# and source-based figure_kind classification stay in packages/haushalt/src/haushalt/caveats.py.
+_CAVEATS_CLIENT_SCOPING_RE = re.compile(
+    r"(?:\.held_back_tables\b"
+    r"|\b[A-Za-z_$][\w$]*(?:Doc|doc|document)\s*(?:\?\.|\.)\s*corrections\s*(?:\?\.)?\s*\.(?:filter|some|every|find|reduce|forEach|map|length)\b"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*(?:Doc|doc|document)\s*(?:\?\.|\.)\s*corrections\b"
+    r"|\.(?:filter|some|every|find)\s*\([\s\S]{0,160}?\bis_whole_budget\b"
+    r"|\.column_kind\s*(?:===?|!==?)\s*[\"'](?:result|plan)[\"']"
+    r"|\bfiscal_year\s*(?:<|<=|>|>=)\s*(?:new\s+Date|20\d\d)\b"
+    r"|\b(?:isPreliminary|preliminaryResult)\b[\s\S]{0,80}?(?:fiscal_year|fiscalYear|currentYear)\b)"
+)
+
 # Intentional exceptions under web/*/src/**, keyed by
 # (repo-relative path, rule name) -> reason. Stale entries fail the gate so
 # this list may only shrink.
@@ -1648,6 +1673,30 @@ def find_unit_heuristics_violations(
                     violations.append(
                         f"{rel_path}:{lineno}: forbidden {rule_name!r}; read "
                         "getSupplements instead of removed getOriginalPlan/getOriginalLens"
+                    )
+            for cav_sym_match in _CAVEATS_REMOVED_HELPERS_RE.finditer(code_text):
+                rule_name = "caveats-removed-helpers"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, cav_sym_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r} "
+                        f"({cav_sym_match.group(0)}); read precomputed getCaveats answers "
+                        "instead of removed client-side caveat scoping/counting helpers"
+                    )
+            for cav_scope_match in _CAVEATS_CLIENT_SCOPING_RE.finditer(code_text):
+                rule_name = "caveats-client-scoping"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, cav_scope_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute correction "
+                        "scoping, refile cancellation, held-back counts, and figure_kind in "
+                        "packages/haushalt/src/haushalt/caveats.py"
                     )
             rep_vars = {m.group(1) for m in _REPLACED_OBJ_BINDING_RE.finditer(code_text)} | {
                 m.group(1) or "replaced" for m in _REPLACED_OBJ_DESTRUCT_RE.finditer(code_text)

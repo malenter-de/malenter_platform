@@ -1727,6 +1727,62 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "\treturn s;\n"
             "};\n",
         ),
+        # hh-arch-caveats: removed client-side scoping/counting helpers and structural patterns.
+        (
+            "hh_arch_caveats_removed_getDocumentCorrections",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const c = (doc: any) => getDocumentCorrections(doc);\n",
+        ),
+        (
+            "hh_arch_caveats_removed_unitResultCorrectionsForColumn",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const c = (doc: any, s: string, col: any) => unitResultCorrectionsForColumn(doc, s, col);\n",
+        ),
+        (
+            "hh_arch_caveats_removed_unitMovedAwayRefiles",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const c = (doc: any, u: any, st: any) => unitMovedAwayRefiles(doc, u, st);\n",
+        ),
+        (
+            "hh_arch_caveats_removed_countHeldBackBreakdown",
+            "web/haushalt/src/lib/held-back.ts",
+            "export const b = (doc: any) => countHeldBackBreakdown(doc);\n",
+        ),
+        (
+            "hh_arch_caveats_removed_wholeResultHeldBackCount",
+            "web/haushalt/src/lib/held-back.ts",
+            "export const n = (doc: any) => wholeResultHeldBackCount(doc);\n",
+        ),
+        (
+            "hh_arch_caveats_client_held_back_tables_filter",
+            "web/haushalt/src/lib/held-back.ts",
+            'export const r = (doc: any) => (doc.held_back_tables ?? []).filter((t: any) => t.statement === "result");\n',
+        ),
+        (
+            "hh_arch_caveats_client_doc_corrections_filter",
+            "web/haushalt/src/lib/corrections.ts",
+            'export const r = (planDoc: any) => planDoc.corrections.filter((c: any) => c.statement === "result");\n',
+        ),
+        (
+            "hh_arch_caveats_client_doc_corrections_loop",
+            "web/haushalt/src/views/LensNode.astro",
+            "---\nfor (const c of plan.document.corrections) { console.log(c); }\n---\n",
+        ),
+        (
+            "hh_arch_caveats_client_is_whole_budget_filter",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const w = (items: any[]) => items.filter((c) => c.unit.is_whole_budget === true);\n",
+        ),
+        (
+            "hh_arch_caveats_client_column_kind_match",
+            "web/haushalt/src/lib/corrections.ts",
+            'export const m = (c: any) => c.column_kind === "result";\n',
+        ),
+        (
+            "hh_arch_caveats_client_year_guess_preliminary",
+            "web/haushalt/src/lib/view-helpers.ts",
+            "export const isPreliminary = (fiscalYear: number) => fiscalYear < 2026;\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
