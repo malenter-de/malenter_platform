@@ -6,6 +6,7 @@
 // year's column to the year's page or the level in that year when `href` is
 // given, with a visible focus indicator. Imports no catalogue or formatter.
 import { scaleBand, scaleLinear } from "d3-scale";
+import { type LabelSpan, placeInRow } from "../lib/label-rows.ts";
 
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 
@@ -489,23 +490,17 @@ function buildChartLayout(isNarrow: boolean) {
 	});
 
 	// Place census break labels with horizontal clamping and automatic row staggering so labels never collide or clip.
-	const breakCharW = isNarrow ? 10.6 : 7.6;
-	const breakRows: { left: number; right: number }[][] = [[], []];
+	const breakCharW = isNarrow ? 10 : 7.6;
+	const breakRows: LabelSpan[][] = [[], []];
 	const breakLines = censusBreaks
 		.map((brk) => {
 			const currX = xScale(brk.year);
 			const prevX = xScale(brk.year - 1);
 			if (currX === undefined || prevX === undefined) return null;
 			const x = Math.round(((prevX + bandW + currX) / 2) * 10) / 10;
-			const halfW = Math.ceil((brk.label.length * breakCharW) / 2) + 6;
+			const halfW = Math.ceil((brk.label.length * breakCharW) / 2) + 4;
 			const labelX = Math.round(Math.max(halfW + 4, Math.min(width - halfW - 4, x)) * 10) / 10;
-			const left = labelX - halfW;
-			const right = labelX + halfW;
-			let rowIdx = 0;
-			if (breakRows[0].some((b) => left < b.right + 6 && b.left < right + 6)) {
-				rowIdx = 1;
-			}
-			breakRows[rowIdx].push({ left, right });
+			const rowIdx = placeInRow(breakRows, { left: labelX - halfW, right: labelX + halfW });
 			const labelY = isNarrow ? (rowIdx === 0 ? 22 : 44) : rowIdx === 0 ? 16 : 33;
 			return { year: brk.year, label: brk.label, x, labelX, labelY };
 		})
