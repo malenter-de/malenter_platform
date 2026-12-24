@@ -1194,6 +1194,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	.level-explorer
 	:global(.bar-row:not(.is-unreported)),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported)) {
+	display: grid;
 	grid-template-columns: minmax(0, 1fr) 13.5rem;
 	grid-template-areas:
 		"label label"
