@@ -9,6 +9,7 @@ import { expenseKindSlug, incomeKindSlug } from "../src/i18n/routes.ts";
 import { preparePlanKindsModel } from "../src/lib/accounts-kinds.ts";
 import {
 	getAccounts,
+	getBudget,
 	getComparisons,
 	getFlow,
 	getInvestments,
@@ -17,6 +18,9 @@ import {
 	getUnit,
 	listDocuments,
 } from "../src/lib/api/index.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
+import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
+import { loadPlanSnapshots } from "../src/lib/compare.ts";
 import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../src/lib/explain-props.ts";
@@ -938,5 +942,88 @@ test("review_topics_final L4: changed [questions] code gets its own message, not
 			);
 			return true;
 		},
+	);
+});
+
+test("review_series L3: compact-brief tasks table reads getSeries and never pairs unassigned across plans", async () => {
+	process.env.HAUSHALT_API_DIR = fixtureApiRoot;
+	const ars = "999990000000";
+	const [origBudget, docList, origSeries, inv2026, task2026, task2025] = await Promise.all([
+		getBudget(ars),
+		listDocuments(ars),
+		getSeries(ars),
+		getInvestments(ars, 2026),
+		getLens(ars, 2026, "task"),
+		getLens(ars, 2025, "task"),
+	]);
+	const snapshots = await loadPlanSnapshots(ars, origBudget);
+
+	// Scenario from review_series L3:
+	// - Newest plan 2026 has NO actual column (2024 comes from plan 2025 instead).
+	// - Both plans 2026 and 2025 have an `unassigned` node with distinct figures.
+	// - `getSeries` gives area-1's 2024 actual figure (e.g. 6_400_000 / 1_200_000) and omits `unassigned`.
+	const budget = structuredClone(origBudget);
+	const fy2024 = budget.years.find((y) => y.fiscal_year === 2024);
+	assert.ok(fy2024);
+	fy2024.best = { ...fy2024.best, plan_year: 2025, role: "actual" };
+
+	const strippedTask2026 = structuredClone(task2026);
+	for (const node of strippedTask2026.nodes) {
+		node.figures = node.figures.filter((f) => f.fiscal_year !== 2024);
+	}
+	const task2025WithUnassigned = structuredClone(task2025);
+	task2025WithUnassigned.nodes.push({
+		id: "unassigned",
+		kind: "unassigned",
+		parent: "root",
+		code: null,
+		label: "Allgemeine Finanzwirtschaft (im Plan ohne Zuordnung)",
+		unit: null,
+		figures: [{ fiscal_year: 2024, role: "actual", income: 99_999_999, expenses: 88_888_888, result: 11_111_111 }],
+		kinds: [],
+	});
+
+	const modSnapshots = new Map(snapshots);
+	const snap2026 = modSnapshots.get(2026);
+	const snap2025 = modSnapshots.get(2025);
+	assert.ok(snap2026 && snap2025);
+	modSnapshots.set(2026, { ...snap2026, taskIndex: indexLensTree(strippedTask2026) });
+	modSnapshots.set(2025, { ...snap2025, taskIndex: indexLensTree(task2025WithUnassigned) });
+
+	const files = renderCompactBriefs({
+		locale: "de",
+		site: new URL("https://example.invalid"),
+		budget,
+		documents: docList.documents,
+		snapshots: modSnapshots,
+		accountsByYear: new Map(),
+		incomeByYear: new Map(),
+		series: origSeries,
+		planTargetInvestments: inv2026,
+		supplementBundles: [],
+		population: null,
+		financeStats: null,
+		topics: [],
+		wholeBudgetInterest: [],
+		taxOverview: null,
+	});
+	const tasksFile = files.find((f) => f.topic === "tasks");
+	assert.ok(tasksFile, "expected tasks brief file");
+
+	// Trackable area-1 still gets its 2024 actual figures from getSeries (not stripped 2026 tree).
+	assert.match(
+		tasksFile.text,
+		/\*\*Innere Verwaltung\*\*\|7\.000\.000 €\|1\.400\.000 €\|\+5\.600\.000 €\|6\.400\.000 €\|1\.200\.000 €\|\+5\.200\.000 €/,
+	);
+	// Unassigned from plan 2025 (88.888.888 € / 99.999.999 €) must NEVER be paired onto plan 2026's unassigned row.
+	assert.doesNotMatch(
+		tasksFile.text,
+		/88\.888\.888|99\.999\.999/,
+		"L3: unassigned from plan 2025 must never be paired with plan 2026's unassigned row",
+	);
+	assert.match(
+		tasksFile.text,
+		/Allgemeine Finanzwirtschaft[^|]*\|3\.000\.000 €\|17\.100\.000 €\|−14\.100\.000 €\|–\|–\|–\|/,
+		"L3: unassigned row across different plans must show dashes for actual columns",
 	);
 });

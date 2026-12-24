@@ -20,6 +20,7 @@ import {
 	incomeRoute,
 	investmentsRoute,
 	type KindRouteRef,
+	lensRoute,
 	routes,
 	statisticsRoute,
 	supplementRoute,
@@ -1258,14 +1259,24 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 
 // ── File 3: Tasks (areas and product groups, splittable by main area) ──
 
-function collectAreasAndGroups(idx: LensIndex, col: ColumnRef, year: number, locale: Locale, unassigned: string) {
+function collectAreasAndGroups(
+	idx: LensIndex,
+	col: ColumnRef,
+	year: number,
+	locale: Locale,
+	unassigned: string,
+	samePlanActCol?: ColumnRef | null,
+) {
 	const out: (AreaTag & {
-		key: string;
+		id: string;
+		kind: Node["kind"];
 		isArea: boolean;
 		code: string;
 		label: string;
 		exp: number | null;
 		inc: number | null;
+		samePlanActExp: number | null;
+		samePlanActInc: number | null;
 		path: string;
 	})[] = [];
 	for (const area of sortChildrenByExpenses(idx.childrenByParent.get(idx.root.id) ?? [], col)) {
@@ -1280,15 +1291,19 @@ function collectAreasAndGroups(idx: LensIndex, col: ColumnRef, year: number, loc
 			fig: ReturnType<typeof getColumnFigure>,
 		) => {
 			const href = getChildTargetHref(node, idx, locale, year, "task", "default");
+			const samePlanActFig = samePlanActCol ? getColumnFigure(node.figures, samePlanActCol) : undefined;
 			out.push({
 				areaCode: aCode,
 				areaLabel: aLabel,
-				key: `${isArea ? "a" : "g"}:${code || node.id}`,
+				id: node.id,
+				kind: node.kind,
 				isArea,
 				code,
 				label,
 				exp: fig?.expenses ?? null,
 				inc: fig?.income ?? null,
+				samePlanActExp: samePlanActFig?.expenses ?? null,
+				samePlanActInc: samePlanActFig?.income ?? null,
 				path: href ? href.split("#")[0] : yearRoute(locale, year, "default"),
 			});
 		};
@@ -1312,9 +1327,6 @@ function collectAreasAndGroups(idx: LensIndex, col: ColumnRef, year: number, loc
 
 function renderTasksFiles(ctx: BriefCtx): CompactBriefFile[] {
 	const { locale, cb, dash, highlights, navYears, planByYear, planTarget, planIdx, planCol } = ctx;
-	const planRows = planIdx
-		? collectAreasAndGroups(planIdx, planCol, planTarget.fiscal_year, locale, cb.unassignedAreaLabel)
-		: [];
 
 	const accNote: string[] = [];
 	let actTarget: FiscalYear | null = null;
@@ -1331,21 +1343,58 @@ function renderTasksFiles(ctx: BriefCtx): CompactBriefFile[] {
 			actTarget = navYears.find((fy) => fy.fiscal_year !== planTarget.fiscal_year && hasPlanActualColumn(fy)) ?? null;
 		}
 	}
-	const actIdx = actTarget ? (ctx.inp.snapshots.get(actTarget.best.plan_year)?.taskIndex ?? null) : null;
-	const actRows =
-		actTarget && actIdx
-			? collectAreasAndGroups(
-					actIdx,
-					{ fiscalYear: actTarget.fiscal_year, role: actTarget.best.role },
-					actTarget.fiscal_year,
-					locale,
-					cb.unassignedAreaLabel,
-				)
-			: [];
 
-	const combined = Boolean(planRows.length && actTarget && actRows.length);
-	const actByKey = new Map(actRows.map((r) => [r.key, r]));
-	const seen = new Set<string>();
+	const samePlanActual = Boolean(actTarget && actTarget.best.plan_year === planTarget.best.plan_year);
+	const samePlanActCol: ColumnRef | null =
+		samePlanActual && actTarget ? { fiscalYear: actTarget.fiscal_year, role: actTarget.best.role } : null;
+	const planRows = planIdx
+		? collectAreasAndGroups(planIdx, planCol, planTarget.fiscal_year, locale, cb.unassignedAreaLabel, samePlanActCol)
+		: [];
+
+	// Read cross-year actual figures strictly from the API's `getSeries` (matched by node ID in Python);
+	// never join two plans by kind:code in TypeScript and never pair `unassigned` across different plans.
+	const actSeriesRows: {
+		areaCode: string;
+		areaLabel: string;
+		id: string;
+		kind: "area" | "group";
+		isArea: boolean;
+		code: string;
+		label: string;
+		exp: number | null;
+		inc: number | null;
+		path: string;
+	}[] = [];
+	const actById = new Map<string, { exp: number | null; inc: number | null; path: string | undefined }>();
+	if (actTarget && ctx.inp.series) {
+		for (const sn of ctx.inp.series.nodes) {
+			if (sn.kind !== "area" && sn.kind !== "group") continue;
+			const yr = sn.years.find((y) => y.fiscal_year === actTarget.fiscal_year);
+			const bp = yr?.actual ?? null;
+			if (!bp) continue;
+			const actPath =
+				yr?.level_target && !yr.level_target.is_root_fallback
+					? lensRoute(locale, actTarget.fiscal_year, "task", sn.id, "default")
+					: yearRoute(locale, actTarget.fiscal_year, "default");
+			actById.set(sn.id, { exp: bp.expenses_eur, inc: bp.income_eur, path: actPath });
+			const areaTrail = sn.trail.find((tr) => tr.kind === "area");
+			actSeriesRows.push({
+				areaCode: (areaTrail?.code ?? sn.code ?? "").trim(),
+				areaLabel: areaTrail?.label ?? sn.label,
+				id: sn.id,
+				kind: sn.kind,
+				isArea: sn.kind === "area",
+				code: (sn.code ?? "").trim(),
+				label: sn.label,
+				exp: bp.expenses_eur,
+				inc: bp.income_eur,
+				path: actPath,
+			});
+		}
+	}
+
+	const combined = Boolean(planRows.length && actTarget && (actById.size > 0 || samePlanActual));
+	const seenIds = new Set<string>();
 	const mergePath = (p?: string, a?: string) => {
 		if (!p || !a || !actTarget) return p ?? a ?? "";
 		const np = p.replace(`/${planTarget.fiscal_year}/`, `/${cb.yearPlaceholder}/`);
@@ -1354,19 +1403,52 @@ function renderTasksFiles(ctx: BriefCtx): CompactBriefFile[] {
 	};
 	const entries = [
 		...planRows.map((p) => {
-			seen.add(p.key);
-			const a = combined ? actByKey.get(p.key) : undefined;
-			return {
-				...p,
-				pExp: p.exp,
-				pInc: p.inc,
-				aExp: a?.exp ?? null,
-				aInc: a?.inc ?? null,
-				path: combined ? mergePath(p.path, a?.path) : p.path,
-			};
+			seenIds.add(p.id);
+			if (!combined || !actTarget) {
+				return { ...p, pExp: p.exp, pInc: p.inc, aExp: null, aInc: null };
+			}
+			if (p.kind === "area" || p.kind === "group") {
+				const a = actById.get(p.id);
+				const actPath = a
+					? samePlanActual
+						? p.path.replace(`/${planTarget.fiscal_year}/`, `/${actTarget.fiscal_year}/`)
+						: a.path
+					: undefined;
+				return {
+					...p,
+					pExp: p.exp,
+					pInc: p.inc,
+					aExp: a?.exp ?? null,
+					aInc: a?.inc ?? null,
+					path: mergePath(p.path, actPath),
+				};
+			}
+			// `unassigned` is never paired across two different plans; same-plan actual column lives on the node itself.
+			if (samePlanActual && (p.samePlanActExp !== null || p.samePlanActInc !== null)) {
+				const actPath = p.path.replace(`/${planTarget.fiscal_year}/`, `/${actTarget.fiscal_year}/`);
+				return {
+					...p,
+					pExp: p.exp,
+					pInc: p.inc,
+					aExp: p.samePlanActExp,
+					aInc: p.samePlanActInc,
+					path: mergePath(p.path, actPath),
+				};
+			}
+			return { ...p, pExp: p.exp, pInc: p.inc, aExp: null, aInc: null };
 		}),
 		...(combined
-			? actRows.filter((a) => !seen.has(a.key)).map((a) => ({ ...a, pExp: null, pInc: null, aExp: a.exp, aInc: a.inc }))
+			? actSeriesRows
+					.filter((a) => !seenIds.has(a.id))
+					.map((a) => ({
+						...a,
+						samePlanActExp: null,
+						samePlanActInc: null,
+						pExp: null,
+						pInc: null,
+						aExp: a.exp,
+						aInc: a.inc,
+					}))
 			: []),
 	];
 
