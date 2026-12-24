@@ -623,3 +623,105 @@ test("Req 4 (Money flow when selected): only bands fade, never lettering; toolti
 		await srv.close();
 	}
 });
+
+test("Req 5 (Printing): printing opens folded notes on supplements, corrections and scope (not only tables) and restores state afterwards", async (t) => {
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary found");
+		return;
+	}
+
+	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"));
+	const srv = await startDistServer(buildRes.distDir);
+	const browser = await launchCdpBrowser(chromeBin);
+
+	try {
+		await browser.setViewport(1280, 900);
+
+		// 1. /2026/ has folded supplement entry notice ([data-supplement-entry-fold]) and scope note ([data-ring-basis-details]).
+		await browser.goto(`${srv.origin}/2026/`);
+		await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+		const yearPrint = await browser.eval(`(() => {
+			const checkFold = (sel, childSel) => {
+				const d = document.querySelector(sel);
+				if (!d) return null;
+				const child = d.querySelector(childSel);
+				return {
+					open: d.open,
+					visible: child ? child.checkVisibility({ contentVisibilityAuto: true }) : false,
+					hasPrintOpen: d.hasAttribute("data-print-open"),
+				};
+			};
+			return {
+				suppFold: checkFold("[data-supplement-entry-fold]", ".supplement-fold-body"),
+				ringBasis: checkFold("[data-ring-basis-details]", ".ring-basis-note"),
+				termNotes: checkFold("details.term-notes", "dl"),
+			};
+		})()`);
+		await browser.send("Emulation.setEmulatedMedia", { media: "screen" });
+
+		assert.ok(yearPrint.suppFold, "/2026/: expected [data-supplement-entry-fold]");
+		assert.equal(
+			yearPrint.suppFold.visible,
+			true,
+			"/2026/: folded supplement note must be visible in print without script",
+		);
+		assert.ok(yearPrint.ringBasis, "/2026/: expected [data-ring-basis-details]");
+		assert.equal(
+			yearPrint.ringBasis.visible,
+			true,
+			"/2026/: folded 'what counts here' note must be visible in print without script",
+		);
+		if (yearPrint.termNotes) {
+			assert.equal(yearPrint.termNotes.visible, false, "/2026/: glossary .term-notes stays closed in print");
+		}
+
+		// Fallback JS beforeprint/afterprint must open both table folds AND note folds, then restore exact prior state.
+		const fallback = await browser.eval(`(() => {
+			const origSupports = CSS.supports.bind(CSS);
+			CSS.supports = () => false;
+			const supp = document.querySelector("[data-supplement-entry-fold]");
+			const ringBasis = document.querySelector("[data-ring-basis-details]");
+			const terms = document.querySelector("details.term-notes");
+			const wasOpen = ringBasis.open;
+			window.dispatchEvent(new Event("beforeprint"));
+			window.dispatchEvent(new Event("beforeprint"));
+			const during = {
+				suppOpen: supp.open,
+				ringBasisOpen: ringBasis.open,
+				termsClosed: terms ? !terms.open : true,
+			};
+			window.dispatchEvent(new Event("afterprint"));
+			const after = {
+				suppRestored: !supp.open,
+				ringBasisRestored: ringBasis.open === wasOpen,
+			};
+			CSS.supports = origSupports;
+			return { during, after };
+		})()`);
+		assert.equal(fallback.during.suppOpen, true, "/2026/: beforeprint must open folded supplement note");
+		assert.equal(fallback.during.ringBasisOpen, true, "/2026/: beforeprint must open folded scope note");
+		assert.equal(fallback.during.termsClosed, true, "/2026/: beforeprint must leave glossary closed");
+		assert.equal(fallback.after.suppRestored, true, "/2026/: afterprint must close supplement note again");
+		assert.equal(fallback.after.ringBasisRestored, true, "/2026/: afterprint must restore scope note state");
+
+		// 2. /daten/ has folded document correction/held-back notes ([data-doc-detail-fold]).
+		await browser.goto(`${srv.origin}/daten/`);
+		await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+		const dataPrint = await browser.eval(`(() => {
+			const folds = [...document.querySelectorAll("[data-doc-detail-fold]")];
+			return folds.map((d) => ({
+				visible: Boolean(d.querySelector(".doc-detail-body")?.checkVisibility({ contentVisibilityAuto: true })),
+			}));
+		})()`);
+		await browser.send("Emulation.setEmulatedMedia", { media: "screen" });
+		assert.ok(dataPrint.length >= 1, "/daten/: expected at least one [data-doc-detail-fold]");
+		assert.ok(
+			dataPrint.every((f) => f.visible),
+			`/daten/: every folded document correction/held-back note must print, got ${JSON.stringify(dataPrint)}`,
+		);
+	} finally {
+		await browser.close();
+		await srv.close();
+	}
+});
