@@ -32,7 +32,20 @@ municipality:
 | `[[units.buildings]]` | no | Pairs a building unit with the task unit whose building it holds (`from_plan_year`, optional `to_plan_year`, `building_slug`, `task_slug`), written to `published.haushalt_unit.building_for_slug` and surfaced as `UnitRef.building_for`. Holds from `from_plan_year` onward until `to_plan_year` (inclusive) or a later entry for the same `building_slug`. An entry that fails to match released units in `from_plan_year` (or matches no loaded plan year) aborts the release naming the entry; in a later plan year it emits a warning without aborting. |
 | `[portal]` `languages` | no | Portal languages published for this instance (e.g. `["de", "en"]`). When English (`"en"` or `"en-*"`) is listed, every entry in `corrections.toml` must provide `note_en`. |
 | `[portal]` `site`, `project_name`, `source_code`, `[portal.{project,imprint,privacy,accessibility,feedback}]` (`de`, `en`) | for portal build | The portal's own origin (`site`), the project's display name (`project_name`), the source repository (`source_code`) and the localized project, legal and feedback URLs. Read by `web/haushalt` (Astro config, routes, footer, `check-llms-urls.mjs`) and by `scripts/check-live.sh --instance`; a missing entry ends the portal build with its name. |
-| `[questions]` (`childcare`, `schools`, `administration`, `council`, `fire`, `roads`, `sport`, `culture`) | no | Optional mapping telling `/fragen/` (`/en/questions/`) which `topics.toml` id (`{ topic = "..." }`) or product-framework codes (`{ codes = ["..."] }`) answer each resident-question slot, keeping framework codes and search words out of package code. Validated at build time against `topics.toml` and all released plan trees; any unknown slot or unmatched topic/code ends the build naming the entry. |
+| `[questions]` (`childcare`, `schools`, `administration`, `council`, `fire`, `roads`, `sport`, `culture`) | no | Optional mapping telling `/fragen/` (`/en/questions/`) which topic id (`{ topic = "..." }`) or product-framework codes (`{ codes = ["..."] }`) answer each resident-question slot, keeping framework codes and search words out of package code. Validated at build time against the released topics (`getTopics`) and all released plan trees; any unknown slot or unmatched topic/code ends the build naming the entry. |
+
+### `topics.toml` (optional)
+
+Defines curated everyday topics (`[[topics]]` entries with `id`, German and
+English names/descriptions/synonyms, `measure` `"expenses"`, `"income"` or
+`"interest"`, `codes`, `unit_names`, optional `items` / `items_group_rest`,
+`featured`, and `link_development`). Read and validated during `haushalt release`
+against the released plans: any dead `codes`, `unit_names`, or `items` selector
+that matches nothing across the released plans aborts the release before commit.
+Validated topic definitions are stored in `published.haushalt_topic_release`
+and `published.haushalt_topic` (migration `0020`) and served through
+`getTopics` (`/v1/budget/{ars}/topics.json`). The portal never reads
+`topics.toml` directly.
 
 ### `sources/<id>.toml` and `<stem>.state.json`
 
@@ -467,7 +480,15 @@ uv run --locked python -m haushalt.release \
     single accounts as `unverified` with `accounts_sum_eur` null), persists the
     check outcomes in `published.haushalt_income_check` (read back by
     `getIncome`), and reports the counts and any `mismatch` rows (year, view,
-    section, slug, accounts sum, printed row, and gap) in the release summary.
+    section, slug, accounts sum, printed row, and gap) in the release summary;
+  - for curated everyday topics (migration `0020`): reads
+    `instances/<name>/topics.toml` (empty list when absent), validates every
+    `codes`, `unit_names`, and `items` selector against the released plan trees
+    and detailed unit tables before committing (aborting the release naming
+    every dead selector rather than leaving a broken topic for the portal
+    build), and persists the release marker in `published.haushalt_topic_release`
+    and the validated definitions in `published.haushalt_topic` (read back by
+    `getTopics`).
   Writes `amounts.csv`, `amounts.parquet`, `units.csv`, `documents.csv`,
   `tax_overview.csv` (when tax overview tables are present),
   `datapackage.json`, `LICENSE.txt` and `manifest.json` (including `held_back`
@@ -577,13 +598,23 @@ uv run --locked python -m haushalt.freeze \
   (`display_label`, `label_truncated`, `cash_effect`, `cash_effect_code`,
   `chart_source` from `budget_pdf.account_chart`, also attached to `Line` and
   `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
-  stored rows in `published.haushalt_income_check`: run `haushalt release`
+  stored rows in `published.haushalt_income_check` or
+  `published.haushalt_topic_release`: run `haushalt release`
   again before `haushalt freeze`.
+  Curated everyday topics are frozen under `getTopics`
+  (`/v1/budget/{ars}/topics.json`) from the validated definitions in
+  `published.haushalt_topic`, answering per topic and fiscal year with exact
+  totals, original plan totals, own income and municipal subsidy, matched parts
+  with structured qualifiers, composition changes, comparable core series,
+  account-item breakdowns (sharing the single preliminary-report tax-overview
+  fallback with `getIncome` and surfacing `known_accounts` on
+  `TaxOverviewSource`), per-item multi-year courses, and whole-budget interest
+  totals.
   Any row lacking a valid `block` aborts `haushalt.freeze` before writing
   `--out`, and aborts the portal build. An older data release frozen before
-  these fields or `income/{fiscal_year}.json` were added aborts the portal
-  build: run `haushalt release` and `haushalt freeze` again before building the
-  portal.
+  these fields, `income/{fiscal_year}.json`, or `topics.json` were added aborts
+  the portal build: run `haushalt release` and `haushalt freeze` again before
+  building the portal.
 - **Person decides:** choose the release label to publish and hand the release
   folder (`_workspace/release/haushalt/<label>/`, containing the CSVs,
   `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.

@@ -141,7 +141,7 @@ ALLOWED_WEB_API_EXCEPTIONS: dict[tuple[str, str], str] = {
     (
         "web/haushalt/src/lib/api/instance.ts",
         "readFile",
-    ): "Single instance-files module reading instance.toml and sibling topics.toml",
+    ): "Single instance-file module reading instance.toml",
 }
 
 
@@ -1281,7 +1281,7 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "district-levy-label-match",
         re.compile(
-            r"""(?:/[^/\n]*kreisumlage[^/\n]*/|\bnew\s+RegExp\s*\([^\n]*kreisumlage|\.(?:includes|indexOf|startsWith|endsWith)\s*\(\s*["'`][^"'`\n]*kreisumlage|(?:===?|!==?)\s*["'`][^"'`\n]*kreisumlage|["'`][^"'`\n]*kreisumlage[^"'`\n]*["'`]\s*(?:===?|!==?))""",
+            r"""(?:/[^/\n]*kreisumlage[^/\n]*/|\bnew\s+RegExp\s*\([^\n]*kreisumlage|\.(?:includes|indexOf|startsWith|endsWith)\s*\(\s*["'`][^"'`\n]*kreisumlage|(?:===?|!==?)\s*["'`][^"'`\n]*kreisumlage|["'`][^"'`\n]*kreisumlage[^"'`\n]*["'`]\s*(?:===?|!==?)|\bcase\s+["'`][^"'`\n]*kreisumlage)""",
             re.IGNORECASE,
         ),
         True,
@@ -1294,6 +1294,30 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
         ),
         False,
         False,
+    ),
+    (
+        "topics-toml-read",
+        re.compile(
+            r"""(?:["'`][^"'`\n]*topics\.toml["'`]|\b(?:parseTopicsToml|readInstanceTopicsFile|loadTopics|HAUSHALT_TOPICS_FILE)\b)""",
+        ),
+        True,
+        True,
+    ),
+    (
+        "topics-client-aggregation",
+        re.compile(
+            r"""\b(?:resolveTopicParts|collectTopicMatchedNodes|extractTopicAccountParts|validateTopicsAgainstTrees|validateTopicItemsAgainstDetails)\b""",
+        ),
+        True,
+        True,
+    ),
+    (
+        "tax-overview-client-fallback",
+        re.compile(
+            r"""\b(?:resolveAcceptedTaxOverviewRow|resolveTaxOverviewPartialRow|resolveTaxOverviewKnownAccountsForRow|resolveAcceptedTaxOverviewRowAccounts|findSupplementTaxOverviewObservation)\b""",
+        ),
+        True,
+        True,
     ),
 )
 
@@ -1317,11 +1341,14 @@ _INCOME_CLIENT_AGGREGATION_RE = re.compile(
 )
 
 # Patterns forbidden across every file under web/*/src/** (not only income.ts)
-# so summing over getIncome account/unit arrays cannot move beside income.ts.
+# so summing over getIncome account/unit/kind arrays cannot move beside income.ts.
 _INCOME_ACCOUNTS_SUM_ANYWHERE_RE = re.compile(
     r"(?:\b(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)"
-    r"\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\([^)]*\)\s*)*\.reduce\s*\("
-    r"|\bd3\.sum\s*\([^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)\b"
+    r"\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*\.reduce\s*\("
+    r"|\b(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)"
+    r"\s*(?:\?\.)?\s*\.forEach\s*\([\s\S]{0,160}?\+="
+    r"|\bincomeView\s*(?:\?\.)?\s*\.kinds\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
+    r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts|kinds)\b"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)\b[\s\S]{0,160}?\+=)",
 )
 
