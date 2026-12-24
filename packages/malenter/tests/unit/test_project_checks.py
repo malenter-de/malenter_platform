@@ -1241,6 +1241,32 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "web/haushalt/src/lib/x.ts",
             "export const total = (nodes: { code?: string; amount: number }[], codes: string[]) => nodes.filter((n) => n.code && codes.includes(n.code)).reduce((s, n) => s + n.amount, 0);\n",
         ),
+        # Review topics_final L2: sumAmounts / d3.sum over topic arrays (parts, years, entries, dropped_original_items).
+        (
+            "topics_final_l2_sum_amounts_parts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (yearData: { parts: { expenses_eur: number }[] }) => sumAmounts(yearData.parts.map((p) => p.expenses_eur));\n",
+        ),
+        (
+            "topics_final_l2_sum_amounts_years",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (topic: { years: { amount_eur: number }[] }) => sumAmounts(topic.years.map((y) => y.amount_eur));\n",
+        ),
+        (
+            "topics_final_l2_sum_amounts_entries",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (acc: { entries: { amount_eur: number }[] }) => sumAmounts(acc.entries.map((e) => e.amount_eur));\n",
+        ),
+        (
+            "topics_final_l2_sum_amounts_dropped_original_items",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (acc: { dropped_original_items: { original_amount_eur: number }[] }) => sumAmounts(acc.dropped_original_items.map((d) => d.original_amount_eur));\n",
+        ),
+        (
+            "topics_final_l2_d3_sum_parts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (yearData: { parts: { expenses_eur: number }[] }) => d3.sum(yearData.parts, (p) => p.expenses_eur);\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(

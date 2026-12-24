@@ -12,6 +12,7 @@ import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../src/lib/explain-props.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
+import { validateQuestionsConfig } from "../src/lib/questions.ts";
 import { validateTopicsPayload } from "../src/lib/row-blocks.ts";
 import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
 import { prepareUnitKindExplorer } from "../src/lib/view-helpers.ts";
@@ -842,5 +843,32 @@ test("review_3 M2: validateTopicsPayload rejects topics.json missing question_ta
 			),
 		/question_targets.*haushalt release.*haushalt freeze/i,
 		"M2: validateTopicsPayload must refuse topics.json lacking question_targets",
+	);
+});
+
+test("review_topics_final L4: changed [questions] code gets its own message, not 'predates getTopics'", () => {
+	const fakeTree = {
+		byId: new Map([
+			["root", { id: "root", kind: "root", code: null, unit: null }],
+			["u1", { id: "u1", kind: "unit", code: "5.7.5", unit: { code: "5.7.5" } }],
+		]),
+	};
+	assert.throws(
+		() =>
+			validateQuestionsConfig({ sport: { codes: ["5.7.5"] } }, [], new Map([[2026, fakeTree]]), [
+				{ slot: "sport", codes: ["4.2.1", "4.2.4"], years: [] },
+			]),
+		(err) => {
+			assert.ok(err instanceof Error);
+			assert.match(err.message, /\[questions\]\.sport/i);
+			assert.match(err.message, /instance\.toml/i);
+			assert.match(err.message, /haushalt release.*haushalt freeze/i);
+			assert.doesNotMatch(
+				err.message,
+				/predates `getTopics` answers/i,
+				"L4: a changed [questions] code must NOT say the release predates getTopics answers",
+			);
+			return true;
+		},
 	);
 });

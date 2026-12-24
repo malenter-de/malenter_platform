@@ -2767,3 +2767,323 @@ def test_review_3_l5_items_course_dropped_supplement_number_and_sum_core_zero() 
     yr_24 = next(y for y in topic_b["years"] if y["fiscal_year"] == 2024)
     assert yr_24["core_actual_eur"] == 100_000
     assert yr_24["core_planned_eur"] is None
+
+
+def test_review_topics_final_l1_sum_core_reaches_none_and_zero_guards() -> None:
+    """Review topics_final L1: exercise both halves of `_sum_core`'s `val is None or val == 0` guard."""
+
+    # Half 1 (core2.py case): two core parts (a, b) in 2024 actual and 2025 previous_plan, plus c in 2025
+    # to trigger has_composition_change. In 2024 plan, part a has 0 expenses (dropped -> val is None) while
+    # part b has 70,000 EUR (so planned_part_amounts is non-empty and _sum_core reaches `val is None`).
+    def _unit(uid: str, code: str, figs: list[tuple[int, str, int, int]]) -> dict[str, Any]:
+        return {
+            "id": uid,
+            "parent": "root",
+            "kind": "unit",
+            "label": uid,
+            "code": code,
+            "unit": {"slug": uid, "code": code, "name": uid},
+            "figures": [
+                {
+                    "fiscal_year": y,
+                    "role": r,
+                    "income": inc,
+                    "expenses": exp,
+                    "result": inc - exp,
+                }
+                for y, r, inc, exp in figs
+            ],
+        }
+
+    def _tree(py: int, units: list[dict[str, Any]]) -> dict[str, Any]:
+        cols = sorted({(f["fiscal_year"], f["role"]) for u in units for f in u["figures"]})
+        return {
+            "lens": "task",
+            "plan_year": py,
+            "nodes": [
+                {
+                    "id": "root",
+                    "parent": None,
+                    "kind": "root",
+                    "label": "G",
+                    "code": None,
+                    "unit": None,
+                    "figures": [
+                        {"fiscal_year": y, "role": r, "income": 0, "expenses": 1, "result": -1}
+                        for y, r in cols
+                    ],
+                },
+                *units,
+            ],
+        }
+
+    t24 = _tree(
+        2024,
+        [
+            _unit("a", "2.1.1", [(2024, "plan", 5_000, 0)]),
+            _unit("b", "2.1.2", [(2024, "plan", 0, 70_000)]),
+        ],
+    )
+    t26 = _tree(
+        2026,
+        [
+            _unit(
+                "a", "2.1.1", [(2024, "actual", 0, 100_000), (2025, "previous_plan", 0, 100_000)]
+            ),
+            _unit("b", "2.1.2", [(2024, "actual", 0, 80_000), (2025, "previous_plan", 0, 80_000)]),
+            _unit("c", "2.1.3", [(2025, "previous_plan", 0, 50_000)]),
+        ],
+    )
+    budget = {
+        "release": {"label": "r1", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+        "area": {"ars": "999990000001", "name": "Musterdorf"},
+        "plans": [
+            {"plan_year": 2024, "supplements": [], "document": {"title": "P24"}},
+            {"plan_year": 2026, "supplements": [], "document": {"title": "P26"}},
+        ],
+        "years": [
+            {
+                "fiscal_year": 2024,
+                "status": "actual",
+                "best": {"plan_year": 2026, "role": "actual"},
+                "planned": {"plan_year": 2024, "role": "plan"},
+            },
+            {
+                "fiscal_year": 2025,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "previous_plan"},
+                "planned": {"plan_year": 2026, "role": "previous_plan"},
+            },
+        ],
+    }
+    ans_none = build_topics_answer_from_loaders(
+        release=budget["release"],
+        area=budget["area"],
+        topics=(TopicConfig(id="s", name_de="S", name_en="S", measure="expenses", codes=("2.1",)),),
+        budget=budget,
+        task_trees_by_plan_year={2024: t24, 2026: t26},
+        accounts_by_year={},
+        tax_overview=None,
+        load_unit=lambda py, slug: None,
+    )["topics"][0]
+    assert ans_none["core_series"] is not None
+    assert ans_none["core_series"]["part_count"] == 2
+    y24_none = next(y for y in ans_none["years"] if y["fiscal_year"] == 2024)
+    assert y24_none["planned_eur"] == 70_000
+    assert y24_none["core_actual_eur"] == 180_000
+    assert y24_none["core_planned_eur"] is None
+
+    # Half 2 (val == 0): items topic with two core accounts (4012000, 4013000) non-zero in 2024 actual
+    # and 2025 plan (plus 4014000 in 2025 for composition change); in 2024 plan a supplement cut 4012000
+    # from 50,000 to 0 while 4013000 stays 70,000 -> planned_part_amounts has {"item:4012000": 0, "item:4013000": 70000}.
+    def _tax_unit_tree(py: int, cols: list[tuple[int, str, int]]) -> dict[str, Any]:
+        return {
+            "lens": "task",
+            "plan_year": py,
+            "nodes": [
+                {
+                    "id": "root",
+                    "parent": None,
+                    "kind": "root",
+                    "label": "G",
+                    "code": None,
+                    "unit": None,
+                    "figures": [
+                        {"fiscal_year": y, "role": r, "income": inc, "expenses": 0, "result": inc}
+                        for y, r, inc in cols
+                    ],
+                },
+                {
+                    "id": "u-tax",
+                    "parent": "root",
+                    "kind": "unit",
+                    "label": "Steuern",
+                    "code": "6.1.1",
+                    "unit": {"slug": "u-tax", "code": "6.1.1", "name": "Steuern"},
+                    "figures": [
+                        {"fiscal_year": y, "role": r, "income": inc, "expenses": 0, "result": inc}
+                        for y, r, inc in cols
+                    ],
+                },
+            ],
+        }
+
+    detail_24 = {
+        "unit": {"slug": "u-tax", "code": "6.1.1", "name": "Steuern"},
+        "tables": [
+            {
+                "statement": "result",
+                "part": 2,
+                "columns": [{"fiscal_year": 2024, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "item": None,
+                        "breakdown": None,
+                        "label": "Steuern",
+                        "block": "ordinary_income",
+                        "amounts": [70_000],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4012000",
+                        "breakdown": True,
+                        "label": "Grundsteuer B",
+                        "block": "ordinary_income",
+                        "amounts": [0],
+                        "replaced": [{"amount_eur": 50_000, "supplement": 1}],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4013000",
+                        "breakdown": True,
+                        "label": "Gewerbesteuer",
+                        "block": "ordinary_income",
+                        "amounts": [70_000],
+                    },
+                ],
+            }
+        ],
+    }
+    detail_26 = {
+        "unit": {"slug": "u-tax", "code": "6.1.1", "name": "Steuern"},
+        "tables": [
+            {
+                "statement": "result",
+                "part": 2,
+                "columns": [
+                    {"fiscal_year": 2024, "role": "actual"},
+                    {"fiscal_year": 2025, "role": "previous_plan"},
+                ],
+                "lines": [
+                    {
+                        "row": 1,
+                        "item": None,
+                        "breakdown": None,
+                        "label": "Steuern",
+                        "block": "ordinary_income",
+                        "amounts": [180_000, 230_000],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4012000",
+                        "breakdown": True,
+                        "label": "Grundsteuer B",
+                        "block": "ordinary_income",
+                        "amounts": [100_000, 100_000],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4013000",
+                        "breakdown": True,
+                        "label": "Gewerbesteuer",
+                        "block": "ordinary_income",
+                        "amounts": [80_000, 80_000],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4014000",
+                        "breakdown": True,
+                        "label": "Hundesteuer",
+                        "block": "ordinary_income",
+                        "amounts": [0, 50_000],
+                    },
+                ],
+            }
+        ],
+    }
+    ans_zero = build_topics_answer_from_loaders(
+        release=budget["release"],
+        area=budget["area"],
+        topics=(
+            TopicConfig(
+                id="steuern",
+                name_de="Steuern",
+                name_en="Taxes",
+                measure="income",
+                codes=("6.1.1",),
+                items=("4012000", "4013000", "4014000"),
+            ),
+        ),
+        budget=budget,
+        task_trees_by_plan_year={
+            2024: _tax_unit_tree(2024, [(2024, "plan", 70_000)]),
+            2026: _tax_unit_tree(
+                2026, [(2024, "actual", 180_000), (2025, "previous_plan", 230_000)]
+            ),
+        },
+        accounts_by_year={},
+        tax_overview=None,
+        load_unit=lambda py, slug: detail_24 if py == 2024 else detail_26,
+    )["topics"][0]
+    assert ans_zero["core_series"] is not None
+    assert ans_zero["core_series"]["part_count"] == 2
+    y24_zero = next(y for y in ans_zero["years"] if y["fiscal_year"] == 2024)
+    assert y24_zero["planned_eur"] == 70_000
+    assert y24_zero["core_actual_eur"] == 180_000
+    assert y24_zero["core_planned_eur"] is None
+
+
+def test_review_topics_final_l3_without_plan_tree_summary_says_not_checked() -> None:
+    """Review topics_final L3: without a readable plan tree, summary says 'not checked', never 'validated'."""
+    from haushalt.release import ReleaseResult, format_release_summary
+
+    checked = validate_topics_against_loaders(
+        (TopicConfig(id="ghost", name_de="G", name_en="G", codes=("9.9.9",)),),
+        task_trees_by_plan_year={},
+        load_unit=lambda py, slug: None,
+    )
+    assert checked is False
+
+    res = ReleaseResult(
+        label="2026-12-24.1",
+        released=True,
+        out_dir=None,
+        plans=(),
+        topics_count=3,
+        topics_validated=False,
+    )
+    summary = format_release_summary(res)
+    assert "not checked" in summary
+    assert "validated" not in summary
+
+
+def test_review_topics_final_l4_dead_question_code_names_instance_toml() -> None:
+    """Review topics_final L4: a dead `[questions]` code names `instance.toml`, not `topics.toml`."""
+    from haushalt.instance import QuestionSlotConfig
+
+    tree = {
+        "lens": "task",
+        "plan_year": 2026,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [],
+            },
+            {
+                "id": "u1",
+                "parent": "root",
+                "kind": "unit",
+                "label": "Verwaltung",
+                "code": "1.1.1",
+                "unit": {"slug": "u1", "code": "1.1.1", "name": "Verwaltung"},
+                "figures": [],
+            },
+        ],
+    }
+    with pytest.raises(TopicsValidationError) as exc_info:
+        validate_topics_against_loaders(
+            (),
+            task_trees_by_plan_year={2026: tree},
+            load_unit=lambda py, slug: None,
+            question_slots=(QuestionSlotConfig(slot="council", codes=("9.9.9",)),),
+        )
+    msg = str(exc_info.value)
+    assert "instance.toml" in msg
+    assert "[questions].council" in msg
+    assert "Dead entries in topics.toml" not in msg
