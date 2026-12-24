@@ -1035,7 +1035,6 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 
 .years-chart :global(.y-tick) {
 	fill: var(--muted);
-	font-size: 13px;
 	font-family: var(--body);
 }
 
@@ -1047,7 +1046,6 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 
 .years-chart :global(.census-break-label) {
 	fill: var(--muted);
-	font-size: 13px;
 	font-weight: 560;
 	font-family: var(--body);
 }
@@ -1207,14 +1205,12 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 
 .years-chart :global(.year-warn) {
 	fill: var(--hh-held-back);
-	font-size: 13.5px;
 	font-weight: 700;
 	font-family: var(--body);
 }
 
 .years-chart :global(.year-composition) {
 	fill: var(--ink);
-	font-size: 13.5px;
 	font-weight: 700;
 	font-family: var(--body);
 }
@@ -1227,21 +1223,18 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 
 .years-chart :global(.year-missing-mark) {
 	fill: var(--muted);
-	font-size: 13.5px;
 	font-weight: 600;
 	font-family: var(--body);
 }
 
 .years-chart :global(.year-tick) {
 	fill: var(--muted);
-	font-size: 13px;
 	font-weight: 540;
 	font-family: var(--body);
 }
 
 .years-chart :global(.panel-heading) {
 	fill: var(--muted);
-	font-size: 13px;
 	font-weight: 600;
 	font-family: var(--body);
 }
@@ -1250,58 +1243,40 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	--hh-color: var(--hh-income);
 }
 
-.years-chart :global(.y-tick),
-.years-chart :global(.census-break-label),
-.years-chart :global(.year-tick),
-.years-chart :global(.panel-heading) {
-	font-size: 11px;
+.years-chart {
+	--yc-fs: 11px;
 }
 
-.years-chart :global(.year-warn),
-.years-chart :global(.year-composition),
-.years-chart :global(.year-missing-mark) {
-	font-size: 11px;
+.years-chart :global(svg text) {
+	font-size: var(--yc-fs);
 }
 
-.years-chart.is-single-svg :global(.y-tick),
-.years-chart.is-single-svg :global(.census-break-label),
-.years-chart.is-single-svg :global(.year-tick) {
-	font-size: 16px;
+.years-chart.is-single-svg {
+	--yc-fs: 16px;
 }
 
-.years-chart.is-compact :global(.y-tick),
-.years-chart.is-compact :global(.census-break-label),
-.years-chart.is-compact :global(.year-tick) {
-	font-size: 15px;
+.years-chart.is-compact {
+	--yc-fs: 15px;
 }
 
 @media (min-width: 35rem) and (max-width: 47.99rem) {
-	.years-chart:not(.is-single-svg) :global(.y-tick),
-	.years-chart:not(.is-single-svg) :global(.census-break-label),
-	.years-chart:not(.is-single-svg) :global(.year-tick),
-	.years-chart:not(.is-single-svg) :global(.panel-heading),
-	.years-chart:not(.is-single-svg) :global(.year-warn),
-	.years-chart:not(.is-single-svg) :global(.year-composition),
-	.years-chart:not(.is-single-svg) :global(.year-missing-mark) {
-		font-size: 13.5px;
+	.years-chart:not(.is-single-svg) {
+		--yc-fs: 13.5px;
 	}
 
-	.years-chart.is-single-svg :global(.y-tick),
-	.years-chart.is-single-svg :global(.census-break-label),
-	.years-chart.is-single-svg :global(.year-tick) {
-		font-size: 18px;
+	.years-chart.is-single-svg {
+		--yc-fs: 18px;
 	}
 
-	.years-chart.is-compact :global(.y-tick),
-	.years-chart.is-compact :global(.census-break-label),
-	.years-chart.is-compact :global(.year-tick) {
-		font-size: 15px;
+	.years-chart.is-compact {
+		--yc-fs: 15px;
 	}
 }
 
 @media (max-width: 34.99rem) {
 	.years-chart {
 		padding: 0.65rem 0.6rem;
+		--yc-fs: 13px;
 	}
 
 	.years-chart:not(.is-single-svg) :global(.years-svg-desktop) {
@@ -1312,44 +1287,26 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 		display: block;
 	}
 
-	.years-chart :global(.years-svg-narrow .y-tick),
-	.years-chart :global(.years-svg-narrow .year-tick),
-	.years-chart :global(.years-svg-narrow .panel-heading),
-	.years-chart :global(.years-svg-narrow .census-break-label),
-	.years-chart :global(.years-svg-narrow .year-warn),
-	.years-chart :global(.years-svg-narrow .year-composition),
-	.years-chart :global(.years-svg-narrow .year-missing-mark) {
-		font-size: 13px;
-	}
-
 	.years-chart.is-single-svg :global(.year-tick-desktop-only) {
 		display: none;
 	}
 
-	.years-chart.is-single-svg :global(.y-tick),
-	.years-chart.is-single-svg :global(.census-break-label),
-	.years-chart.is-single-svg :global(.year-tick) {
-		font-size: 28px;
+	.years-chart.is-single-svg {
+		--yc-fs: 28px;
 	}
 
-	.years-chart.is-compact :global(.y-tick),
-	.years-chart.is-compact :global(.census-break-label),
-	.years-chart.is-compact :global(.year-tick) {
-		font-size: 20px;
+	.years-chart.is-compact {
+		--yc-fs: 20px;
 	}
 }
 
 @media (max-width: 25.99rem) {
-	.years-chart.is-single-svg :global(.y-tick),
-	.years-chart.is-single-svg :global(.census-break-label),
-	.years-chart.is-single-svg :global(.year-tick) {
-		font-size: 36px;
+	.years-chart.is-single-svg {
+		--yc-fs: 36px;
 	}
 
-	.years-chart.is-compact :global(.y-tick),
-	.years-chart.is-compact :global(.census-break-label),
-	.years-chart.is-compact :global(.year-tick) {
-		font-size: 27.5px;
+	.years-chart.is-compact {
+		--yc-fs: 27.5px;
 	}
 }
 </style>
