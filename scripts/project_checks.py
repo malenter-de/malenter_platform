@@ -1319,6 +1319,14 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
         True,
         True,
     ),
+    (
+        "series-client-logic",
+        re.compile(
+            r"""\b(?:extractFlowData|extractAccountsFlowData|sortIncomeKinds|resolveRootFinancial|readUnitInvestingOut|resolveNodeFigure|resolveYearBefore|collectTrendNodes|hasTrendRowForYear|readTaskNodeFigure|readTaskNodeExpenses|computeTrendNewestYearNote|yearHasBasis|findPlanBasisColumn)\b""",
+        ),
+        True,
+        True,
+    ),
 )
 
 _COPY_DEPT_ROOT_HEADING_RE = re.compile(
@@ -1365,6 +1373,27 @@ _TOPICS_CLIENT_AGGREGATION_RE = re.compile(
     r"|\bcodes\s*(?:\?\.)?\s*\.(?:some|includes|every)\s*\([\s\S]{0,200}?(?:\.reduce\s*\(|\+=)"
     r"|\bnodes\s*(?:\?\.)?\s*\.filter\s*\([\s\S]{0,200}?\bcode\b[\s\S]{0,120}?\)\s*\.reduce\s*\("
     r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:kinds|result)\b[\s\S]{0,240}?[\"']financial[\"'][\s\S]{0,240}?\.sign\s*===?\s*-?1[\s\S]{0,160}?\+=)",
+)
+
+# Behavioural/structural patterns forbidden across web/*/src/** so cross-year
+# node matching, investment unit summing/root checks, and money-flow euro
+# reconciliation stay in packages/haushalt/src/haushalt/series.py instead of
+# reappearing under new names.
+_SERIES_CLIENT_AGGREGATION_RE = re.compile(
+    r"(?:\.reduce\s*\([\s\S]{0,160}?\.investing_out\b"
+    r"|\+=\s*[A-Za-z_$][\w$]*(?:\?\.)?\.investing_out\b"
+    r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n;]{0,160}\.investing_out\b"
+    r"|\b(?:view\s*(?:\?\.)?\s*)?units\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
+    r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n)]*\bunits\b"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\.units\b[\s\S]{0,160}?\+="
+    r"|\b(?:rootTotal|pageTotal|rootInvestingOut)\b\s*-\s*\b(?:unitsSum|unitSum)\b"
+    r"|\b(?:unitsSum|unitSum)\b\s*(?:-|<=|>=|<|>|===?|!==?)\s*\b(?:rootTotal|pageTotal|rootInvestingOut)\b"
+    r"|\b(?:left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds)\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
+    r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n)]*\b(?:left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds)\b"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\b(?:left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds)\b[\s\S]{0,160}?\+="
+    r"|\b(?:incomeKindsSum|areasExpensesSum|expenseKindsSum)\b"
+    r"|Math\.abs\s*\(\s*(?:incomeSum|expensesSum|areasSum|leftSum|rightSum)\s*-\s*(?:printedIncome|printedExpenses|rootIncome|rootExpenses)\s*\)"
+    r"|\bplansByYear\s*\.\s*get\s*\([^)\n]+\)\s*(?:\?\.|\.)\s*taskIndex\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\()",
 )
 
 # Intentional exceptions under web/*/src/**, keyed by
@@ -1472,6 +1501,18 @@ def find_unit_heuristics_violations(
                     violations.append(
                         f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute topic "
                         "parts, totals, subsidies, and interest sums in packages/haushalt/src/haushalt/topics.py"
+                    )
+            for series_match in _SERIES_CLIENT_AGGREGATION_RE.finditer(code_text):
+                rule_name = "series-client-aggregation"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, series_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute cross-year "
+                        "matching, investment sums/checks, and money-flow reconciliation in "
+                        "packages/haushalt/src/haushalt/series.py"
                     )
 
         for lineno, line in enumerate(code_text.splitlines(), start=1):
