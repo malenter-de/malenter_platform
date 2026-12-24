@@ -992,3 +992,55 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 		await srv.close();
 	}
 });
+
+test("Req 8 (Feedback link): footer of every DE and EN page carries 'Fehler oder Hürde melden' / 'Report an error or barrier' pointing to externalLinks.feedback", async () => {
+	const { externalLinks, urlHost } = await import("../src/i18n/routes.ts");
+	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"));
+	const { readdir } = await import("node:fs/promises");
+
+	const walkHtml = async (dir, prefix = "") => {
+		const out = [];
+		for (const entry of await readdir(dir, { withFileTypes: true })) {
+			const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) out.push(...(await walkHtml(full, rel)));
+			else if (entry.name.endsWith(".html")) out.push(rel);
+		}
+		return out;
+	};
+
+	const htmlFiles = await walkHtml(buildRes.distDir);
+	const expectedByLocale = {
+		de: {
+			href: externalLinks.feedback.de,
+			text: `Fehler oder Hürde melden (${urlHost(externalLinks.feedback.de)})`,
+		},
+		en: {
+			href: externalLinks.feedback.en,
+			text: `Report an error or barrier (${urlHost(externalLinks.feedback.en)})`,
+		},
+	};
+
+	let checkedPages = 0;
+	for (const rel of htmlFiles) {
+		const html = await readFile(path.join(buildRes.distDir, rel), "utf8");
+		if (!html.includes('id="footer-nav"')) continue;
+		checkedPages += 1;
+		const locale = rel.startsWith("en/") ? "en" : "de";
+		const projectList = html.match(/<ul\b[^>]*aria-labelledby="foot-project"[^>]*>([\s\S]*?)<\/ul>/i);
+		assert.ok(projectList, `${rel}: missing foot-project list`);
+		const anchors = [...projectList[1].matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({
+			href: m[1],
+			text: m[2]
+				.replace(/<[^>]+>/g, "")
+				.replace(/\s+/g, " ")
+				.trim(),
+		}));
+		const exp = expectedByLocale[locale];
+		assert.ok(
+			anchors.some((a) => a.href === exp.href && a.text === exp.text),
+			`${rel}: foot-project must contain "${exp.text}" -> ${exp.href} (got ${JSON.stringify(anchors)})`,
+		);
+	}
+	assert.ok(checkedPages > 50, `expected > 50 layout pages checked, got ${checkedPages}`);
+});
