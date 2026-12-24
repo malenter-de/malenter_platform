@@ -1543,6 +1543,91 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "\treturn snap.taskIndex?.byId.get(id);\n"
             "};\n",
         ),
+        # Review 1 M4: renamed supplement comparisons, replaced array indexing/iteration,
+        # tax-overview account indexing, getOriginalPlan even in src/lib/api/, and L5 bypasses.
+        (
+            "review_1_m4_renamed_fig_replaced_comparison",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function anyChange(fig: any) {\n"
+            "\tconst rep = fig?.replaced;\n"
+            "\tif (!rep) return null;\n"
+            "\treturn fig.expenses !== rep.expenses ? fig.expenses - rep.expenses : null;\n"
+            "}\n",
+        ),
+        (
+            "review_1_m4_renamed_financial_replaced_comparison",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function finNotice(fin: any) {\n"
+            "\tconst r = fin.replaced;\n"
+            "\tif (!r) return null;\n"
+            "\treturn fin.investing_out !== r.investing_out;\n"
+            "}\n",
+        ),
+        (
+            "review_1_m4_short_var_replaced_index",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function lineRep(l: any, i: number) {\n\treturn l.replaced?.[i] ?? null;\n}\n",
+        ),
+        (
+            "review_1_m4_for_of_line_replaced",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function anyRep(line: any) {\n\tfor (const r of line.replaced) { if (r) return true; }\n\treturn false;\n}\n",
+        ),
+        (
+            "review_1_m4_renamed_tax_overview_account_index",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function mapKnown(kinds: any[]) {\n"
+            "\tconst out = new Map<number, Map<string, number>>();\n"
+            "\tfor (const k of kinds) {\n"
+            "\t\tconst src = k.tax_overview_source;\n"
+            "\t\tfor (const a of src?.known_accounts ?? []) { out.set(k.row, new Map([[a.item, a.amount_eur]])); }\n"
+            "\t}\n"
+            "\treturn out;\n"
+            "}\n",
+        ),
+        (
+            "review_1_m4_get_original_plan_inside_api_client",
+            "web/haushalt/src/lib/api/client.ts",
+            "export async function getOriginalPlan(ars: string, y: number) { return { ars, y }; }\n",
+        ),
+        (
+            "review_1_m4_l5_loop_over_generic_list",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (list: { amount_eur: number }[]) => {\n"
+            "\tlet t = 0;\n"
+            "\tfor (const item of list) { t = t + item.amount_eur; }\n"
+            "\treturn t;\n"
+            "};\n",
+        ),
+        (
+            "review_1_m4_l5_property_accumulator_sum",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (view: { units: { amount_eur: number }[] }) => {\n"
+            "\tconst s = { t: 0 };\n"
+            "\tfor (const u of view.units) { s.t = s.t + u.amount_eur; }\n"
+            "\treturn s.t;\n"
+            "};\n",
+        ),
+        (
+            "review_1_m4_l5_loop_sum_over_180_chars",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (view: { units: { amount_eur: number; slug: string }[] }) => {\n"
+            "\tlet t = 0;\n"
+            "\tfor (const u of view.units) {\n"
+            "\t\tconst note = 'padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding';\n"
+            "\t\tif (note.length > 0 && u.slug.length > 0) { t = t + u.amount_eur; }\n"
+            "\t}\n"
+            "\treturn t;\n"
+            "};\n",
+        ),
+        (
+            "review_1_m4_l5_task_index_binding",
+            "web/haushalt/src/lib/compare.ts",
+            "export const find = (snapshots: Map<number, any>, y: number, id: string) => {\n"
+            "\tconst idx = snapshots.get(y)?.taskIndex;\n"
+            "\treturn idx?.byId.get(id);\n"
+            "};\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
