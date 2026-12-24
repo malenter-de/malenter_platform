@@ -19,6 +19,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { findTopicBacklinks } from "../src/lib/topics.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteCached } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -26,6 +27,8 @@ import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture");
 const fixtureApiRoot = path.join(fixtureRoot, "api");
+const fixtureAccountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const fixtureTaxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const fixturePopApi = path.join(fixtureRoot, "population/api");
 const fixtureStatsApi = path.join(fixtureRoot, "finanzstatistik/api");
 
@@ -286,6 +289,18 @@ test("Req 2 (mutated fixture): a department branch node with different main amou
 		assert.ok(
 			deptRoot2026.includes('href="/2026/amt/unit-produktbudget-11201/#bild"'),
 			"/2026/amt/ must link to non-redirected /2026/amt/unit-produktbudget-11201/#bild",
+		);
+		// Review 1 F3: when /2026/amt/unit-produktbudget-11201/ does NOT redirect, the unit page must NOT absorb its differing department parts or print the 1.550.000 € department total.
+		const unit2026De = await readFile(path.join(distDir, "2026/einheit/produktbudget-11201/index.html"), "utf8");
+		assert.equal(
+			unit2026De.includes("data-unit-parts-section"),
+			false,
+			"F3: unit page must not take over differing department parts when /amt/ did not redirect",
+		);
+		assert.equal(
+			unit2026De.includes("1.550.000"),
+			false,
+			"F3: unit page must not print the differing 1.550.000 € department total alongside its own 1.500.000 €",
 		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
@@ -714,4 +729,317 @@ codes = ["1.1.1", "1.1.2"]
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
+});
+
+test("Review 1 F1 (/plan/ backlink basis & differing same-part reason): backlink uses page basis and never prints bare amount on mismatch", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-addr-f1-"));
+	try {
+		const topicsToml = path.join(tmpBase, "topics.toml");
+		await writeFile(
+			topicsToml,
+			`[[topics]]
+id = "verwaltung-gesamt"
+name_de = "Verwaltung gesamt"
+name_en = "Administration total"
+description_de = "Verwaltungssteuerung und zentrale Dienste."
+description_en = "Administration steering and central services."
+measure = "expenses"
+codes = ["1.1", "1.2.1"]
+`,
+			"utf8",
+		);
+		const { distDir } = buildSiteCached(fixtureApiRoot, {
+			HAUSHALT_TOPICS_FILE: topicsToml,
+			BEVOELKERUNG_API_DIR: fixturePopApi,
+		});
+
+		// On /2024/plan/einheit/produktbudget-11101/ (planned view: 2.8 Mio. €), the topic's planned total is 6.0 Mio. € (2.8 + 0.9 + 2.3),
+		// whereas its actual result is 6.4 Mio. € (2.8 + 1.4 + 2.2). The /plan/ backlink must show 6,0 (planned), NEVER 6,4 (actual).
+		const planUnit2024 = await readFile(path.join(distDir, "2024/plan/einheit/produktbudget-11101/index.html"), "utf8");
+		const planUnitBacklink = stripTags(
+			planUnit2024.match(/<[^>]*data-topic-backlinks[^>]*>[\s\S]*?<\/ul>/i)?.[0] ?? "",
+		);
+		assert.ok(
+			planUnitBacklink.includes("6,0"),
+			`F1: /2024/plan/ unit backlink must show planned 6,0 Mio. €, got: ${planUnitBacklink}`,
+		);
+		assert.equal(
+			planUnitBacklink.includes("6,4"),
+			false,
+			`F1: /2024/plan/ unit backlink must NOT show actual 6,4 Mio. €, got: ${planUnitBacklink}`,
+		);
+
+		// On /2024/plan/aufgabe/group-1-1/ (planned: 3.7 Mio. €), the topic's planned total is 6.0 Mio. € including Brandschutz und Rettung.
+		const planGroup2024 = await readFile(path.join(distDir, "2024/plan/aufgabe/group-1-1/index.html"), "utf8");
+		const planGroupBacklink = stripTags(
+			planGroup2024.match(/<[^>]*data-topic-backlinks[^>]*>[\s\S]*?<\/ul>/i)?.[0] ?? "",
+		);
+		assert.ok(
+			planGroupBacklink.includes("6,0"),
+			`F1: /2024/plan/ group backlink must show planned 6,0 Mio. €, got: ${planGroupBacklink}`,
+		);
+		assert.equal(
+			planGroupBacklink.includes("6,4"),
+			false,
+			`F1: /2024/plan/ group backlink must NOT show actual 6,4 Mio. €, got: ${planGroupBacklink}`,
+		);
+
+		// On /2024/einheit/produktbudget-11101/ (actual view), the backlink shows actual 6,4 Mio. €.
+		const actualUnit2024 = await readFile(path.join(distDir, "2024/einheit/produktbudget-11101/index.html"), "utf8");
+		const actualUnitBacklink = stripTags(
+			actualUnit2024.match(/<[^>]*data-topic-backlinks[^>]*>[\s\S]*?<\/ul>/i)?.[0] ?? "",
+		);
+		assert.ok(
+			actualUnitBacklink.includes("6,4"),
+			`F1: /2024/ actual unit backlink must show actual 6,4 Mio. €, got: ${actualUnitBacklink}`,
+		);
+
+		// Unit check: when planned_eur is null on a planned page, backlink must explicitly name "tatsächlich"/"actual";
+		// and when otherParts is empty yet amounts differ on equal basis, never emit bare "(amount)".
+		const syntheticTopic = {
+			id: "t1",
+			name_de: "Thema Eins",
+			name_en: "Topic One",
+			description_de: "",
+			description_en: "",
+			measure: "expenses",
+			featured: false,
+			link_development: false,
+			codes: ["1.1"],
+			unit_names: [],
+			items: [],
+			items_group_rest: false,
+			synonyms_de: [],
+			synonyms_en: [],
+			years: [
+				{
+					fiscal_year: 2024,
+					has_page: true,
+					amount_eur: 4_200_000,
+					actual_eur: 4_200_000,
+					planned_eur: null,
+					parts: [
+						{
+							id: "group-1-1",
+							kind: "group",
+							code: "1.1",
+							label: "Steuerung",
+							unit_slug: null,
+							building_for: null,
+							expenses_eur: 4_200_000,
+							income_eur: 0,
+						},
+					],
+					covered_node_ids: ["group-1-1"],
+					leaf_unit_slugs: [],
+				},
+			],
+		};
+		const mismatchBasis = findTopicBacklinks({
+			topics: [syntheticTopic],
+			fiscalYear: 2024,
+			locale: "de",
+			isActual: false,
+			pageExpenses: 3_700_000,
+			pageIncome: null,
+			taskNodeId: "group-1-1",
+		});
+		assert.equal(mismatchBasis.length, 1);
+		assert.match(
+			mismatchBasis[0].reason,
+			/tatsächlich/i,
+			`F1: actual-only topic on planned page must name basis: ${mismatchBasis[0].reason}`,
+		);
+
+		const sameBasisDiffNoOther = findTopicBacklinks({
+			topics: [syntheticTopic],
+			fiscalYear: 2024,
+			locale: "de",
+			isActual: true,
+			pageExpenses: 3_700_000,
+			pageIncome: null,
+			taskNodeId: "group-1-1",
+		});
+		assert.equal(sameBasisDiffNoOther.length, 1);
+		assert.notEqual(
+			sameBasisDiffNoOther[0].reason.trim(),
+			"(4,2\u00a0Mio.\u00a0€)",
+			`F1: differing amount with no otherParts must not print bare amount: ${sameBasisDiffNoOther[0].reason}`,
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 1 F2 (held-back notice preserved on redirected branch unit): fixture-accounts and fixture-taxes keep source-held-back on /2023/einheit/produktbudget-11201/", async () => {
+	for (const [label, apiDir] of [
+		["fixture-accounts", fixtureAccountsApiRoot],
+		["fixture-taxes", fixtureTaxesApiRoot],
+	]) {
+		const { distDir } = buildSiteCached(apiDir);
+		const unit2023De = await readFile(path.join(distDir, "2023/einheit/produktbudget-11201/index.html"), "utf8");
+		const unit2023En = await readFile(path.join(distDir, "en/2023/unit/produktbudget-11201/index.html"), "utf8");
+		assert.match(
+			unit2023De,
+			/zurückgehalten/i,
+			`F2 (${label}): /2023/einheit/produktbudget-11201/ must keep the held-back warning from redirected /amt/`,
+		);
+		assert.match(
+			unit2023En,
+			/held back/i,
+			`F2 (${label}): /en/2023/unit/produktbudget-11201/ must keep the held-back warning from redirected /department/`,
+		);
+	}
+});
+
+test("Review 1 F5 (child unit metadata preserved on enriched parent unit): parent unit keeps each child's key, level, code, and intro sentence", async () => {
+	const { distDir } = buildSiteCached(fixtureApiRoot, {
+		BEVOELKERUNG_API_DIR: fixturePopApi,
+		FINANZSTATISTIK_API_DIR: fixtureStatsApi,
+	});
+	for (const [label, relPath] of [
+		["DE 2026 branch unit", "2026/einheit/produktbudget-11201/index.html"],
+		["EN 2026 branch unit", "en/2026/unit/produktbudget-11201/index.html"],
+	]) {
+		const html = await readFile(path.join(distDir, relPath), "utf8");
+		const partsBlock = stripTags(html.match(/<section\b[^>]*data-unit-parts-section[\s\S]*?<\/section>/i)?.[0] ?? "");
+		for (const token of ["Produktbudget", "11202", "1.1.2.1", "11203", "1.1.2.2"]) {
+			assert.ok(partsBlock.includes(token), `F5 (${label}): parts section must preserve child metadata "${token}"`);
+		}
+	}
+});
+
+test("Review 1 F6 (Topic.astro does not invent provisional vs final): topic side-by-side table uses neutral Ergebnis/Result heading without guessing actual_source_kind", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-addr-f6-"));
+	try {
+		const topicsToml = path.join(tmpBase, "topics.toml");
+		await writeFile(
+			topicsToml,
+			`[[topics]]
+id = "verwaltung-gesamt"
+name_de = "Verwaltung gesamt"
+name_en = "Administration total"
+measure = "expenses"
+codes = ["1.1"]
+`,
+			"utf8",
+		);
+		const { distDir } = buildSiteCached(fixtureApiRoot, {
+			HAUSHALT_TOPICS_FILE: topicsToml,
+			BEVOELKERUNG_API_DIR: fixturePopApi,
+		});
+		const topic2024De = await readFile(path.join(distDir, "2024/themen/verwaltung-gesamt/index.html"), "utf8");
+		const topic2024En = await readFile(path.join(distDir, "en/2024/topics/verwaltung-gesamt/index.html"), "utf8");
+		const deBlock = stripTags(
+			topic2024De.match(/<section\b[^>]*data-topic-plan-actual[^>]*>[\s\S]*?<\/section>/i)?.[0] ?? "",
+		);
+		const enBlock = stripTags(
+			topic2024En.match(/<section\b[^>]*data-topic-plan-actual[^>]*>[\s\S]*?<\/section>/i)?.[0] ?? "",
+		);
+		assert.equal(
+			deBlock.includes("Vorläufiges Ergebnis"),
+			false,
+			`F6: Topic.astro must not guess provisional heading when TopicYear lacks basis metadata, got: ${deBlock}`,
+		);
+		assert.equal(
+			enBlock.includes("Provisional result"),
+			false,
+			`F6: Topic.astro must not guess provisional heading when TopicYear lacks basis metadata, got: ${enBlock}`,
+		);
+		assert.ok(deBlock.includes("Ergebnis 2024"), `F6: DE column heading must say Ergebnis 2024: ${deBlock}`);
+		assert.ok(enBlock.includes("Result 2024"), `F6: EN column heading must say Result 2024: ${enBlock}`);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 1 F8 (strict getTopics membership & structured building_for): no descendant-leaf derivation and no label-equality heuristic", () => {
+	const topic = {
+		id: "bad",
+		name_de: "Baden und Schwimmen",
+		name_en: "Swimming",
+		description_de: "",
+		description_en: "",
+		measure: "expenses",
+		featured: false,
+		link_development: false,
+		codes: ["4.2.4"],
+		unit_names: [],
+		items: [],
+		items_group_rest: false,
+		synonyms_de: [],
+		synonyms_en: [],
+		years: [
+			{
+				fiscal_year: 2026,
+				has_page: true,
+				amount_eur: 200_000,
+				actual_eur: null,
+				planned_eur: 200_000,
+				parts: [
+					{
+						id: "unit-strandbad",
+						kind: "unit",
+						code: "4.2.4",
+						label: "Strandbad",
+						unit_slug: "strandbad",
+						building_for: null,
+						expenses_eur: 120_000,
+						income_eur: 0,
+					},
+					{
+						id: "unit-strandbad-geb",
+						kind: "unit",
+						code: "1.1.1.06",
+						label: "Strandbad",
+						unit_slug: "strandbad-geb",
+						building_for: "strandbad",
+						expenses_eur: 80_000,
+						income_eur: 0,
+					},
+				],
+				covered_node_ids: ["unit-strandbad", "unit-strandbad-geb"],
+				leaf_unit_slugs: ["strandbad", "strandbad-geb"],
+			},
+		],
+	};
+
+	// 1. A node NOT in covered_node_ids must NOT be matched by deriving from descendant leaves.
+	const unmentionedParent = findTopicBacklinks({
+		topics: [topic],
+		fiscalYear: 2026,
+		locale: "de",
+		isActual: false,
+		pageExpenses: 200_000,
+		pageIncome: null,
+		pageLabel: "Sport und Bäder",
+		taskNodeId: "group-4-2",
+		descendantLeafUnitSlugs: ["strandbad", "strandbad-geb"],
+	});
+	assert.deepEqual(
+		unmentionedParent,
+		[],
+		"F8: membership must come solely from getTopics covered_node_ids/leaf_unit_slugs",
+	);
+
+	// 2. Building qualifier uses structured part.building_for === unitSlug (works even when pageLabel differs from part.label).
+	const linked = findTopicBacklinks({
+		topics: [topic],
+		fiscalYear: 2026,
+		locale: "de",
+		isActual: false,
+		pageExpenses: 120_000,
+		pageIncome: null,
+		pageLabel: "Freibad",
+		unitSlug: "strandbad",
+	});
+	assert.equal(linked.length, 1);
+	assert.ok(
+		linked[0].reason.includes("Strandbad (Gebäude)"),
+		`F8: structured building_for === unitSlug must qualify building part without label comparison, got: ${linked[0].reason}`,
+	);
 });
