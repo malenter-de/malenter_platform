@@ -1673,9 +1673,35 @@ def _table_uses_overall_form(unit_level: str) -> bool:
     return unit_level in _DEFAULT_WHOLE_BUDGET_LEVELS
 
 
+def correction_figure_kind(
+    doc_kind: str,
+    column_kind: str | None,
+    fiscal_year: int | None,
+    plan_year: int | None,
+) -> str | None:
+    """Return canonical ``FigureKind`` for a ``Correction`` from doc kind and column kind."""
+    if column_kind is None:
+        return None
+    if column_kind == "result":
+        role = "actual"
+    elif column_kind == "commitment":
+        role = "commitment"
+    elif column_kind == "plan":
+        if doc_kind == "annual_accounts":
+            role = "updated_plan"
+        elif plan_year is not None and fiscal_year is not None and fiscal_year > plan_year:
+            role = "planning"
+        else:
+            role = "plan"
+    else:
+        return None
+    return figure_kind_for_column(doc_kind, role)
+
+
 def _correction_dict(
     corr: CorrectionRow,
     *,
+    doc_kind: str = "budget_plan",
     plan_year: int | None = None,
     layout: _TableLayoutInfo | None = None,
 ) -> dict[str, Any]:
@@ -1763,6 +1789,11 @@ def _correction_dict(
         "column": corr.column_no,
         "fiscal_year": corr.fiscal_year,
         "column_kind": corr.column_kind,
+        "figure_kind": (
+            correction_figure_kind(doc_kind, corr.column_kind, corr.fiscal_year, plan_year)
+            if corr.kind == "amend"
+            else None
+        ),
         "printed_eur": corr.printed_eur,
         "corrected_eur": corr.corrected_eur,
         "note": corr.note,
@@ -1827,7 +1858,7 @@ def _document_dict(
         "held_back": doc.held_back,
         "held_back_tables": [_held_back_dict(held) for held in doc.held_back_tables],
         "corrections": [
-            _correction_dict(corr, plan_year=doc.plan_year, layout=layout)
+            _correction_dict(corr, doc_kind=doc.kind, plan_year=doc.plan_year, layout=layout)
             for corr in doc.corrections
         ],
     }

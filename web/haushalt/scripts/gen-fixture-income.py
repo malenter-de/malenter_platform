@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from budget_pdf.account_chart import format_account_label
-from haushalt.answers import enrich_accounts_kind_figures
+from haushalt.answers import correction_figure_kind, enrich_accounts_kind_figures
 from haushalt.caveats import build_caveats_answer_from_loaders, figure_kind_for_column
 from haushalt.freeze import load_contract_validator
 from haushalt.income import build_income_answer_from_loaders
@@ -55,6 +55,39 @@ def _annotate_figure_kind_entries(entries: Any, doc_kind: str) -> bool:
         fk = figure_kind_for_column(doc_kind, role)
         if entry.get("figure_kind") != fk:
             entry["figure_kind"] = fk
+            changed = True
+    return changed
+
+
+def _annotate_document_corrections(doc: Any) -> bool:
+    """Attach canonical ``figure_kind`` on every ``Correction`` in a ``Document`` dict."""
+    if not isinstance(doc, dict):
+        return False
+    corrs = doc.get("corrections")
+    if not isinstance(corrs, list):
+        return False
+    doc_kind = str(doc.get("kind") or "budget_plan")
+    raw_py = doc.get("plan_year")
+    plan_year = int(raw_py) if isinstance(raw_py, int) else None
+    changed = False
+    for corr in corrs:
+        if not isinstance(corr, dict):
+            continue
+        col_kind = corr.get("column_kind")
+        raw_fy = corr.get("fiscal_year")
+        fy = int(raw_fy) if isinstance(raw_fy, int) else None
+        fk = (
+            correction_figure_kind(
+                doc_kind,
+                str(col_kind) if isinstance(col_kind, str) else None,
+                fy,
+                plan_year,
+            )
+            if corr.get("kind") == "amend"
+            else None
+        )
+        if "figure_kind" not in corr or corr.get("figure_kind") != fk:
+            corr["figure_kind"] = fk
             changed = True
     return changed
 
@@ -100,10 +133,19 @@ def enrich_api_dir(
     if not budget_root.is_dir():
         return
 
-    # 1. Annotate every unit table line, plan/lens/budget figure_kind, and annual-accounts item.
+    # 1. Annotate every document, unit table line, plan/lens/budget figure_kind, and annual-accounts item.
+    for docs_file in sorted(budget_root.glob("*/documents.json")):
+        payload = _read_json(docs_file)
+        changed = False
+        for doc_entry in payload.get("documents") or ():
+            if _annotate_document_corrections(doc_entry):
+                changed = True
+        if changed:
+            _write_json(docs_file, payload)
+
     for unit_file in sorted(budget_root.glob("*/plans/*/units/*.json")):
         payload = _read_json(unit_file)
-        changed = False
+        changed = _annotate_document_corrections(payload.get("document"))
         for table in payload.get("tables") or ():
             if _annotate_figure_kind_entries(table.get("columns"), "budget_plan"):
                 changed = True
@@ -115,7 +157,9 @@ def enrich_api_dir(
 
     for plan_file in sorted(budget_root.glob("*/plans/*.json")):
         payload = _read_json(plan_file)
-        changed = _annotate_figure_kind_entries(payload.get("columns"), "budget_plan")
+        changed = _annotate_document_corrections(payload.get("document"))
+        if _annotate_figure_kind_entries(payload.get("columns"), "budget_plan"):
+            changed = True
         if _annotate_figure_kind_entries(payload.get("totals"), "budget_plan"):
             changed = True
         if changed:
@@ -123,7 +167,9 @@ def enrich_api_dir(
 
     for orig_plan_file in sorted(budget_root.glob("*/plans/*/original.json")):
         payload = _read_json(orig_plan_file)
-        changed = _annotate_figure_kind_entries(payload.get("columns"), "budget_plan")
+        changed = _annotate_document_corrections(payload.get("document"))
+        if _annotate_figure_kind_entries(payload.get("columns"), "budget_plan"):
+            changed = True
         if _annotate_figure_kind_entries(payload.get("totals"), "budget_plan"):
             changed = True
         if changed:
@@ -145,7 +191,9 @@ def enrich_api_dir(
 
     for acc_file in sorted(budget_root.glob("*/accounts/*.json")):
         payload = _read_json(acc_file)
-        changed = _annotate_figure_kind_entries(payload.get("columns"), "annual_accounts")
+        changed = _annotate_document_corrections(payload.get("document"))
+        if _annotate_figure_kind_entries(payload.get("columns"), "annual_accounts"):
+            changed = True
         cols = payload.get("columns") or ()
         closing_year = payload.get("fiscal_year")
         actual_idx = next(
@@ -210,6 +258,8 @@ def enrich_api_dir(
             continue
         budget_changed = False
         for p_summary in budget.get("plans") or ():
+            if _annotate_document_corrections(p_summary.get("document")):
+                budget_changed = True
             if _annotate_figure_kind_entries(p_summary.get("totals"), "budget_plan"):
                 budget_changed = True
         for fy_item in budget.get("years") or ():

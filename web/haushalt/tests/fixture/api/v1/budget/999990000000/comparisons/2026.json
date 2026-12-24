@@ -57,7 +57,8 @@
 								"corrected_eur": 0,
 								"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 								"block": "internal",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
 						"current_plan_descendant_corrected_unit_slugs": ["produktbudget-11101"],
@@ -144,7 +145,8 @@
 								"corrected_eur": 0,
 								"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 								"block": "internal",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
 						"current_plan_descendant_corrected_unit_slugs": ["produktbudget-11101"],
@@ -231,7 +233,8 @@
 								"corrected_eur": 0,
 								"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 								"block": "internal",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
 						"current_plan_descendant_corrected_unit_slugs": ["produktbudget-11101"],
@@ -321,7 +324,8 @@
 								"corrected_eur": null,
 								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 								"block": null,
-								"total": null
+								"total": null,
+								"figure_kind": null
 							}
 						],
 						"current_plan_all_result_corrections": [
@@ -352,7 +356,8 @@
 								"corrected_eur": null,
 								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 								"block": null,
-								"total": null
+								"total": null,
+								"figure_kind": null
 							},
 							{
 								"kind": "amend",
@@ -377,7 +382,8 @@
 								"corrected_eur": 0,
 								"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 								"block": "internal",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
 						"current_plan_descendant_corrected_unit_slugs": [],
@@ -452,7 +458,8 @@
 									"corrected_eur": null,
 									"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 									"block": null,
-									"total": null
+									"total": null,
+									"figure_kind": null
 								}
 							],
 							"supplement_changed": false,
@@ -497,7 +504,8 @@
 								"corrected_eur": null,
 								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 								"block": null,
-								"total": null
+								"total": null,
+								"figure_kind": null
 							}
 						],
 						"current_plan_all_result_corrections": [
@@ -528,7 +536,8 @@
 								"corrected_eur": null,
 								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 								"block": null,
-								"total": null
+								"total": null,
+								"figure_kind": null
 							},
 							{
 								"kind": "amend",
@@ -553,7 +562,8 @@
 								"corrected_eur": 300000,
 								"note": "Im Druck fehlt der Betrag für Position 4311000; Zeile 4 (400.000 EUR) abzüglich Position 4312000 (100.000 EUR) ergibt 300.000 EUR.",
 								"block": "ordinary_income",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
 						"current_plan_descendant_corrected_unit_slugs": [],
@@ -628,7 +638,8 @@
 									"corrected_eur": null,
 									"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 									"block": null,
-									"total": null
+									"total": null,
+									"figure_kind": null
 								}
 							],
 							"supplement_changed": false,
@@ -1711,7 +1722,8 @@
 								"corrected_eur": 0,
 								"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 								"block": "internal",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
 						"current_plan_descendant_corrected_unit_slugs": ["produktbudget-11101"],
@@ -1801,7 +1813,8 @@
 								"corrected_eur": null,
 								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 								"block": null,
-								"total": null
+								"total": null,
+								"figure_kind": null
 							}
 						],
 						"current_plan_all_result_corrections": [
@@ -1832,7 +1845,8 @@
 								"corrected_eur": null,
 								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 								"block": null,
-								"total": null
+								"total": null,
+								"figure_kind": null
 							},
 							{
 								"kind": "amend",
@@ -1857,7 +1871,8 @@
 								"corrected_eur": 0,
 								"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 								"block": "internal",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
 						"current_plan_descendant_corrected_unit_slugs": [],
@@ -1932,7 +1947,8 @@
 									"corrected_eur": null,
 									"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 									"block": null,
-									"total": null
+									"total": null,
+									"figure_kind": null
 								}
 							],
 							"supplement_changed": false,
@@ -1977,7 +1993,8 @@
 								"corrected_eur": null,
 								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 								"block": null,
-								"total": null
+								"total": null,
+								"figure_kind": null
 							}
 						],
 						"current_plan_all_result_corrections": [
@@ -2008,7 +2025,8 @@
 								"corrected_eur": null,
 								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 								"block": null,
-								"total": null
+								"total": null,
+								"figure_kind": null
 							},
 							{
 								"kind": "amend",
@@ -2033,7 +2051,8 @@
 								"corrected_eur": 300000,
 								"note": "Im Druck fehlt der Betrag für Position 4311000; Zeile 4 (400.000 EUR) abzüglich Position 4312000 (100.000 EUR) ergibt 300.000 EUR.",
 								"block": "ordinary_income",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
 						"current_plan_descendant_corrected_unit_slugs": [],
@@ -2108,7 +2127,8 @@
 									"corrected_eur": null,
 									"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 									"block": null,
-									"total": null
+									"total": null,
+									"figure_kind": null
 								}
 							],
 							"supplement_changed": false,

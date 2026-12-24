@@ -202,7 +202,8 @@
 								"corrected_eur": 0,
 								"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 								"block": "internal",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
 						"expenses_corrections": [],

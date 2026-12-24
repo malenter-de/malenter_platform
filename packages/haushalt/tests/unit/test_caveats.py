@@ -3255,7 +3255,7 @@ def test_review1_l3_correction_carries_figure_kind(
     assert [c.get("figure_kind") for c in acc_doc_corrs] == ["annual_accounts"]
 
     # Same figure_kind values inside getCaveats documents.
-    cav_plan_corrs = next(d for d in caveats["documents"] if d["doc_kind"] == "budget_plan")[
+    cav_plan_corrs = next(d for d in caveats["documents"] if d["kind"] == "budget_plan")[
         "corrections"
     ]
     assert [c.get("figure_kind") for c in cav_plan_corrs] == [
