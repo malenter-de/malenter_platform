@@ -1,0 +1,45 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"checks": [
+		{
+			"plan_year": 2026,
+			"supplement_count": 0,
+			"status": "none",
+			"result_overall_status": "none",
+			"financial_overall_status": "none",
+			"commitment_status": "none",
+			"changed_units_count": 0,
+			"derived_units_count": 0,
+			"changed_tables_count": 0,
+			"dropped_items_count": 0,
+			"tax_overview_changed_count": 0,
+			"tax_overview_unchanged_count": 0
+		},
+		{
+			"plan_year": 2025,
+			"supplement_count": 0,
+			"status": "none",
+			"result_overall_status": "none",
+			"financial_overall_status": "none",
+			"commitment_status": "none",
+			"changed_units_count": 0,
+			"derived_units_count": 0,
+			"changed_tables_count": 0,
+			"dropped_items_count": 0,
+			"tax_overview_changed_count": 0,
+			"tax_overview_unchanged_count": 0
+		}
+	],
+	"plans": [],
+	"overview_years": [],
+	"trend_nodes": [],
+	"income_kind_years": []
+}

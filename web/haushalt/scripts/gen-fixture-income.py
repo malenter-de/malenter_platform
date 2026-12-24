@@ -33,6 +33,7 @@ from haushalt.series import (
     build_investments_answer_from_loaders,
     build_series_answer_from_loaders,
 )
+from haushalt.supplements_api import build_supplements_answer_from_loaders
 from haushalt.topics import build_topics_answer_from_loaders
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -258,6 +259,7 @@ def enrich_api_dir(
         }
 
         all_years = sorted(set(fy_by_year) | set(acc_by_year))
+        income_by_year: dict[int, dict[str, Any]] = {}
         for fy in all_years:
             fy_entry = fy_by_year.get(fy)
             acc_payload = acc_by_year.get(fy)
@@ -293,6 +295,7 @@ def enrich_api_dir(
             )
             if validator is not None:
                 validator.validate("getIncome", f"/v1/budget/{ars}/income/{fy}", answer)
+            income_by_year[fy] = answer
             _write_json(ars_dir / "income" / f"{fy}.json", answer)
 
         # 3. Generate v1/budget/{ars}/topics.json from topics_file or sibling topics.toml (or empty []).
@@ -321,6 +324,9 @@ def enrich_api_dir(
         task_trees: dict[int, dict[str, Any]] = {}
         dept_trees: dict[int, dict[str, Any]] = {}
         plans_by_year: dict[int, dict[str, Any]] = {}
+        orig_plans_by_year: dict[int, dict[str, Any]] = {}
+        orig_task_trees: dict[int, dict[str, Any]] = {}
+        orig_dept_trees: dict[int, dict[str, Any]] = {}
         for plan_entry in budget.get("plans") or ():
             py = int(plan_entry["plan_year"])
             plan_file = ars_dir / "plans" / f"{py}.json"
@@ -332,6 +338,15 @@ def enrich_api_dir(
             dept_path = ars_dir / "plans" / str(py) / "lenses/department.json"
             if dept_path.is_file():
                 dept_trees[py] = _read_json(dept_path)
+            orig_plan_file = ars_dir / "plans" / str(py) / "original.json"
+            if orig_plan_file.is_file():
+                orig_plans_by_year[py] = _read_json(orig_plan_file)
+            orig_task = _load_original_task_lens(py)
+            if orig_task is not None:
+                orig_task_trees[py] = orig_task
+            orig_dept_path = ars_dir / "plans" / str(py) / "original/lenses/department.json"
+            if orig_dept_path.is_file():
+                orig_dept_trees[py] = _read_json(orig_dept_path)
         topics_answer = build_topics_answer_from_loaders(
             release=release,
             area=area,
@@ -364,6 +379,29 @@ def enrich_api_dir(
         if validator is not None:
             validator.validate("getSeries", f"/v1/budget/{ars}/series", series_answer)
         _write_json(ars_dir / "series.json", series_answer)
+
+        supplements_answer = build_supplements_answer_from_loaders(
+            release=release,
+            area=area,
+            budget=budget,
+            plans_by_year=plans_by_year,
+            task_trees_by_plan_year=task_trees,
+            dept_trees_by_plan_year=dept_trees,
+            orig_plans_by_year=orig_plans_by_year,
+            orig_task_trees_by_plan_year=orig_task_trees,
+            orig_dept_trees_by_plan_year=orig_dept_trees,
+            income_by_year=income_by_year,
+            load_unit=_load_unit,
+            series_payload=series_answer,
+            accounts_docs_by_year=accounts_docs_by_year,
+            stored_checks=None,
+            require_stored_checks=False,
+        )
+        if validator is not None:
+            validator.validate(
+                "getSupplements", f"/v1/budget/{ars}/supplements", supplements_answer
+            )
+        _write_json(ars_dir / "supplements.json", supplements_answer)
 
         navigable_years = sorted(
             fy for fy, entry in fy_by_year.items() if entry.get("status") in ("actual", "plan")
