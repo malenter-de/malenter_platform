@@ -133,7 +133,7 @@ const RESULT_PANEL_HEIGHT_NARROW = 82;
 
 function selectYearTickIndices(
 	slotYears: readonly number[],
-	tickCenters: readonly number[],
+	tickBoxes: readonly { left: number; right: number }[],
 	minGap: number,
 	preferFiveYearOnDesktop: boolean,
 ): Set<number> {
@@ -143,14 +143,14 @@ function selectYearTickIndices(
 
 	if (preferFiveYearOnDesktop) {
 		const picked = new Set<number>([0, n - 1]);
-		const lastX = tickCenters[n - 1] ?? 0;
-		let prevX = tickCenters[0] ?? 0;
+		const lastLeft = tickBoxes[n - 1]?.left ?? 0;
+		let prevRight = tickBoxes[0]?.right ?? 0;
 		for (let i = 1; i < n - 1; i += 1) {
 			if (slotYears[i] % 5 !== 0) continue;
-			const cx = tickCenters[i];
-			if (cx - prevX >= minGap && lastX - cx >= minGap) {
+			const box = tickBoxes[i];
+			if (box.left - prevRight >= minGap && lastLeft - box.right >= minGap) {
 				picked.add(i);
-				prevX = cx;
+				prevRight = box.right;
 			}
 		}
 		return picked;
@@ -159,7 +159,7 @@ function selectYearTickIndices(
 	// Step 1: label every year when there is room.
 	let allFit = true;
 	for (let i = 1; i < n; i += 1) {
-		if (tickCenters[i] - tickCenters[i - 1] < minGap) {
+		if (tickBoxes[i].left - tickBoxes[i - 1].right < minGap) {
 			allFit = false;
 			break;
 		}
@@ -169,18 +169,18 @@ function selectYearTickIndices(
 	// Step 2+: try every second year, then wider steps if needed, always keeping first and last.
 	for (let step = 2; step < n; step += 1) {
 		const idxs = [0];
-		const lastX = tickCenters[n - 1] ?? 0;
+		const lastLeft = tickBoxes[n - 1]?.left ?? 0;
 		for (let i = step; i < n - 1; i += step) {
-			const prevX = tickCenters[idxs[idxs.length - 1]] ?? 0;
-			const cx = tickCenters[i];
-			if (cx - prevX >= minGap && lastX - cx >= minGap) {
+			const prevRight = tickBoxes[idxs[idxs.length - 1]]?.right ?? 0;
+			const box = tickBoxes[i];
+			if (box.left - prevRight >= minGap && lastLeft - box.right >= minGap) {
 				idxs.push(i);
 			}
 		}
 		idxs.push(n - 1);
 		let ok = true;
 		for (let k = 1; k < idxs.length; k += 1) {
-			if (tickCenters[idxs[k]] - tickCenters[idxs[k - 1]] < minGap) {
+			if (tickBoxes[idxs[k]].left - tickBoxes[idxs[k - 1]].right < minGap) {
 				ok = false;
 				break;
 			}
@@ -311,12 +311,30 @@ function buildChartLayout(isNarrow: boolean) {
 	const pairGap = isNarrow ? 2 : 3;
 	const sparseTicks = slots.length > 12;
 
-	// Select non-overlapping x-axis ticks: every year where there is room, else every second one (or wider step) + first & last.
-	const minTickGap = isNarrow ? (slots.length > 12 ? 60 : 43) : 40;
+	// Compute each tick's final anchor and bounding box BEFORE selecting non-overlapping ticks so edge
+	// clamping never pushes the first or last label into its neighbour.
+	const tickLabelW = isNarrow ? 42 : 34;
+	const minTickGap = isNarrow ? (slots.length > 12 ? 16 : 6) : 6;
 	const tickCenters = slots.map((s) => Math.round(((xScale(s.year) ?? padLeft) + bandW / 2) * 10) / 10);
+	const leftTickBound = yTicks.length > 0 ? padLeft : 4;
+	const tickPlacements = tickCenters.map((cx, idx) => {
+		let tickX = cx;
+		let tickAnchor: "start" | "middle" | "end" = "middle";
+		if (isNarrow) {
+			if (idx === 0 && cx - tickLabelW / 2 < leftTickBound) {
+				tickAnchor = "start";
+				tickX = leftTickBound;
+			} else if (idx === slots.length - 1 && cx + tickLabelW / 2 > width - 4) {
+				tickAnchor = "end";
+				tickX = width - 4;
+			}
+		}
+		const left = tickAnchor === "start" ? tickX : tickAnchor === "end" ? tickX - tickLabelW : tickX - tickLabelW / 2;
+		return { tickX, tickAnchor, left, right: left + tickLabelW };
+	});
 	const shownTickIndices = selectYearTickIndices(
 		slots.map((s) => s.year),
-		tickCenters,
+		tickPlacements,
 		minTickGap,
 		!isNarrow && sparseTicks,
 	);
@@ -448,17 +466,7 @@ function buildChartLayout(isNarrow: boolean) {
 		}
 		const showTick = shownTickIndices.has(idx);
 		const phoneHideTick = false;
-		let tickX = centerX;
-		let tickAnchor: "start" | "middle" | "end" = "middle";
-		if (isNarrow && showTick) {
-			if (idx === 0 && (yTicks.length > 0 || centerX < 28)) {
-				tickAnchor = "start";
-				tickX = Math.max(yTicks.length > 0 ? padLeft : 4, Math.round((centerX - 18) * 10) / 10);
-			} else if (idx === slots.length - 1 && centerX > width - 28) {
-				tickAnchor = "end";
-				tickX = Math.min(width - 4, Math.round((centerX + 18) * 10) / 10);
-			}
-		}
+		const { tickX, tickAnchor } = tickPlacements[idx];
 		const hitX = Math.round(Math.max(2, gx - 2) * 10) / 10;
 		const hitWidth = Math.round(Math.min(width - hitX - 2, bandW + 4) * 10) / 10;
 
@@ -549,7 +557,7 @@ function buildChartLayout(isNarrow: boolean) {
 			.filter((b): b is { x: number; y: number; width: number; height: number } => b !== null)
 			.map(
 				(b) =>
-					`M${Math.round(b.x)},${Math.round(b.y)}h${Math.round(b.width)}v${Math.round(b.height)}h${-Math.round(b.width)}`,
+					`M${Math.round(b.x)},${Math.round(b.y)}h${Math.round(b.width)}v${Math.round(b.height)}h${-Math.round(b.width)}Z`,
 			)
 			.join("");
 	const actualBarsPath = rectPath(items.map((it) => it.actualBar));
@@ -1328,6 +1336,12 @@ const descId = $derived(`${idPrefix}-desc`);
 }
 
 @media (max-width: 25.99rem) {
+	.years-chart :global(.years-svg-narrow text) {
+		font-size: 15px;
+	}
+}
+
+@media (max-width: 22.49rem) {
 	.years-chart :global(.years-svg-narrow text) {
 		font-size: 17.5px;
 	}
