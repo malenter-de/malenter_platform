@@ -1,10 +1,10 @@
 # Malenter — Roadmap
 
-> **Status:** 2026-12-22. `malenter.de` and the open budget at
+> **Status:** 2026-12-24. `malenter.de` and the open budget at
 > `haushalt.malenter.de` are public and may be indexed; the budget is
 > marked a prototype. It covers the plans 2020 to 2026, the annual
-> accounts 2019 to 2025 and the 1st supplementary budget 2026, in German
-> and English. Which data releases are live stands on its data page
+> accounts 2019 to 2025 and the 1st supplementary budgets 2025 and 2026,
+> in German and English. Which data releases are live stands on its data page
 > (`/daten/`), not here. What comes next is "What comes next" below.
 
 ## The parts
@@ -103,42 +103,67 @@ assumes, and by shortcuts that are now debts:
 
 ### What comes next
 
-*(2026-12-22, in the order that serves a resident most.)*
+*(Decided by Kyell on 2026-12-24, on six analyses of architecture,
+interface layer, navigation, notices, accessibility and charts: sixteen
+questions, each answered do, later or no. The rule a package changes in
+[haushalt-portal.md](docs/ideas/haushalt-portal.md) changes in that package's
+own commits, not before.)*
 
-1. **A proof-reading of what agents wrote.** Decided (Kyell, 2026-12-22):
-   Sonnet 5.6 does it as work packages, a model of the other family reviews.
-   Done: every entry of `corrections.toml`, and every total against the
-   printed documents ([report](docs/reviews/2026-12-22-proof-totals.md)).
-   What the totals showed is corrected (`hh-proof-fixes`: E1, E2, D1, D2).
-   Next: the glossary, the method page, the English texts and the
-   accessibility statement (`hh-proof-texts`).
-2. **Income in detail.** The annual accounts' single accounts, about 60 of
-   income in 2025, are in the API's answer (`hh-accounts-items`) and not yet
-   on a page (`hh-income-web`). The municipality's own overview of taxes,
-   grants and levies 2016 to 2026 follows (`hh-tax-overview`).
-3. **Long official series with their breaks marked** (Kyell, 2026-12-22):
-   debt from 2009, taxes and tax rates from 2004 (`hh-stats-history`),
-   residents from 2000 (`hh-population-history`), then one page over all of
-   them (`hh-history-web`). Series of two sources are never joined to one
-   line. Tasks stay at 2019: the municipality changed its bookkeeping on
-   1 January 2019 and never published an older plan online.
-4. **The 1st supplementary budget 2025**: reader, matching, reconciliation
-   with the overall financing and the pages are ready (`hh-supp-2025`); the
-   load and the release come next.
-5. **The plan 2027**, once the municipality publishes it. On 2026-12-22
+**Do**, in two lanes that run side by side. The portal's lane:
+
+| Step | Package | What a resident gets |
+|---|---|---|
+| 1 | `hh-ui-errors` | No redesign: bar lengths, a false sentence on 49 topic pages, year charts a phone can show, printing, text spacing, forced colours |
+| 2 | `hh-ui-ring` | One large ring in the middle, a plain list below it; bars replace the ring at the press of a button and never stand beside it. On the start page a search field and the way to income and investments |
+| 3 | `hh-ui-notices` | Corrections and supplements as one line that opens, below the picture; above it only what changes the figure shown. "Preliminary" stands at the figure itself |
+| 4 | `hh-ui-wording` | General remarks once, on the method page; the source in one line; everyday words on the main paths |
+| 5 | `hh-ui-years` | One page "Über die Jahre" for result, debt, taxes and tasks; `/statistik/` stays as its data appendix |
+| 6 | `hh-ui-addresses` | One thing, one address: the pages by department that repeat a unit redirect to it, and task and unit name their topic and why its amount differs |
+| 7 | `hh-ui-per-resident` | The amount per resident below every large amount, no switch |
+| 8 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
+
+The platform's lane:
+
+| Step | Package | What changes |
+|---|---|---|
+| 1 | `hh-arch-supplements` | A supplement as before and after comes from the API |
+| 2 | `hh-arch-caveats` | So do corrections and "preliminary": per figure, with their effect on it. `hh-ui-notices` needs it |
+| 3 | `hh-arch-history` | So does the choice among the long official series. `hh-ui-years` needs it |
+| 4 | `hh-core-law` | The state's rules leave `budget_pdf` for a package of their own, one profile per state; a gate stage keeps the imports apart |
+| 5 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
+| 6 | `hh-api-complete` | A fixed address for the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
+| 7 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. No page and no real municipality: a second one is still not built |
+
+**Later**, none before the packages above:
+
+- a small comparison with municipalities of similar size: tax rates and debt
+  per resident only, in alphabetical order, no ranking;
+- one page "Der Haushalt einfach erklärt" in plain language, outside the main
+  navigation;
+- a test by a person who uses a screen reader every day, once the first view
+  is rebuilt;
+- plan and result on one page per task and year, in place of about 1,100
+  pages for the plan alone.
+
+**No:** replacing the ring by a sentence where one part makes up nearly all
+of it. **Why** (Kyell): pages of one kind look alike.
+
+Beside these, in the order they become possible:
+
+1. **The plan 2027**, once the municipality publishes it. On 2026-12-22
    its finance page ended with 2026; the weekly source check
    (`.github/workflows/sources.yml`) reports a new document.
-6. **Balance sheets and debt from the annual accounts** (step 6): what
+2. **Balance sheets and debt from the annual accounts** (step 6): what
    the municipality owns and owes beside what it spends.
-7. **A faster upload.** Upload by SHA-256 content hash (`hh-platform-deploy`)
+3. **A faster upload.** Upload by SHA-256 content hash (`hh-platform-deploy`)
    replaced `hh-deploy-harden`, so deploys with an unchanged release and small
    portal edits send only changed files. Every page still carries the release
    label, so a new data release still changes most pages over FTPS; decoupling
    that or moving to rsync over SSH remains a later step.
-8. **The check of the sources** (licence, terms of use, database right;
+4. **The check of the sources** (licence, terms of use, database right;
    [ARCHITECTURE.md](ARCHITECTURE.md), "Release"), put off on purpose
    (Kyell, 2026-12-22).
-9. **The next part of the platform**, after the budget stands: council
+5. **The next part of the platform**, after the budget stands: council
    meetings or elections. A running API and the MCP server come with
    the first part that needs a server.
 
@@ -286,9 +311,8 @@ as a question about what the plans print:
    Plan 2026 beats the 2025 supplement's 2026–2028 planning columns; and the
    portal handles financial-only supplements, commitment authorisations
    (*Verpflichtungsermächtigungen*) and multiple supplemented years without
-   disturbing unchanged figures or annual-accounts views. **Still open:**
-   loading and cutting the next database release with the 2025 supplement
-   in force.
+   disturbing unchanged figures or annual-accounts views. Both are loaded
+   and released.
 
 A council member's reading of the live portal on 2026-12-17 adds to
 these steps, each still to be checked against the documents:
