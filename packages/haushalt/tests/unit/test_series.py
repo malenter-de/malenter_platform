@@ -1662,3 +1662,63 @@ def test_refile_link_starts_at_a_unit_of_the_plan_or_at_none(
     assert [(link["from_unit_slug"], link["from_unit_name"]) for link in links] == [
         (from_slug, printed_name)
     ]
+
+
+def test_refile_link_uses_stored_from_unit_slug_when_several_units_share_heading(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """When several units share a printed heading, ``from_unit_slug`` answers the release's stored slug."""
+    # Add a second unit in 2026 sharing the exact (level, key, name) of produktbudget-11120.
+    orig_unit = next(
+        u for u in sample_release.units if u.plan_year == 2026 and u.slug == "produktbudget-11120"
+    )
+    dup_unit = replace(orig_unit, slug="produktbudget-11120-dup")
+    dup_amounts = tuple(
+        replace(a, unit_slug=dup_unit.slug)
+        for a in sample_release.amounts
+        if a.plan_year == 2026 and a.unit_slug == "produktbudget-11120"
+    )
+    refile = CorrectionRow(
+        kind="refile",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        printed_level="Produktbudget",
+        printed_key="11120",
+        printed_name="Personal",
+        row_no=None,
+        item_no=None,
+        label=None,
+        column_no=None,
+        fiscal_year=None,
+        column_kind=None,
+        printed_eur=None,
+        corrected_eur=None,
+        note="Falscher Kopf.",
+        unit_is_whole_budget=False,
+        printed_code="1.1.1",
+        printed_unit_slug="produktbudget-11120",
+    )
+    rel = replace(
+        sample_release,
+        units=(*sample_release.units, dup_unit),
+        amounts=(*sample_release.amounts, *dup_amounts),
+        documents=tuple(
+            replace(d, corrections=(refile,)) if d.plan_year == 2026 else d
+            for d in sample_release.documents
+        ),
+    )
+    ars = rel.release.ars
+    series = get_series(rel, ars)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSeries", f"/v1/budget/{ars}/series", series
+    )
+    links = [link for link in series["unit_links"] if link["kind"] == "refile"]
+    assert [
+        (link["from_unit_slug"], link["from_unit_name"], link["to_unit_slug"]) for link in links
+    ] == [("produktbudget-11120", "Personal", "produktbudget-11110")]

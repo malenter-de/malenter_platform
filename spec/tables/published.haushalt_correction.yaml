@@ -103,3 +103,7 @@ columns:
     type: text
     nullable: true
     description: "For a refile, the dotted product-framework code of the heading the page prints (for example 1.1.1); null when none or for an amend."
+  - name: printed_unit_slug
+    type: text
+    nullable: true
+    description: "For a refile, the slug of the published unit in the same plan from which the table was moved (RefiledTable.from_unit_slug); null when that unit is not published or for an amend."

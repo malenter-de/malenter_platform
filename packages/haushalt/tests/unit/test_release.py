@@ -5993,6 +5993,28 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
     corr_map = dict(zip(corr_cols, rec.correction_rows[0], strict=True))
     assert corr_map["unit_is_whole_budget"] is False
     assert corr_map["printed_code"] == "1.1.1"
+    # produktgruppe-111 had only the refiled table and is not published -> printed_unit_slug stays None.
+    assert corr_map["printed_unit_slug"] is None
+
+    # When the refile's source unit stays published in the release, printed_unit_slug carries its slug.
+    from dataclasses import replace as dc_replace
+
+    ev_with_source_published = dc_replace(
+        ev,
+        published_unit_slugs=ev.published_unit_slugs | frozenset({"produktgruppe-111"}),
+    )
+    rec_pub = _InsertRecorder()
+    _insert_published_plan(
+        rec_pub,  # type: ignore[arg-type]
+        release_id=3,
+        ars=instance.area.ars,
+        instance=instance,
+        evaluated=ev_with_source_published,
+    )
+    corr_map_pub = dict(
+        zip(_parse_insert_cols(rec_pub.correction_sql), rec_pub.correction_rows[0], strict=True)
+    )
+    assert corr_map_pub["printed_unit_slug"] == "produktgruppe-111"
 
     # Unmatched moved unit slug aborts release naming the entry (Req 4).
     bad_move_instance = InstanceConfig(

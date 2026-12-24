@@ -229,6 +229,9 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                 corr.corrected_eur,
                 corr.note,
                 corr.note_en,
+                corr.unit_is_whole_budget,
+                corr.printed_code,
+                corr.printed_unit_slug,
             )
             for doc in sample.documents
             for pos, corr in enumerate(doc.corrections, start=1)
@@ -242,7 +245,8 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     statement, part, page,
                     printed_level, printed_key, printed_name,
                     row_no, item_no, label, column_no, fiscal_year, column_kind,
-                    printed_eur, corrected_eur, note, note_en
+                    printed_eur, corrected_eur, note, note_en,
+                    unit_is_whole_budget, printed_code, printed_unit_slug
                 )
                 VALUES (
                     %s, %s, %s, %s,
@@ -250,7 +254,8 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     %s, %s, %s,
                     %s, %s, %s,
                     %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s
+                    %s, %s, %s, %s,
+                    %s, %s, %s
                 )
                 """,
                 correction_rows,

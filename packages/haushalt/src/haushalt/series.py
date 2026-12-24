@@ -2505,10 +2505,16 @@ def _compute_node_series_breaks(
 
 
 def _printed_unit_slug(index: _LensIndex | None, printed_unit: Mapping[str, Any]) -> str | None:
-    """Slug of the plan's one unit with a refile's printed heading, or None.
+    """Slug of the unit a refile moved the table from, or None.
 
-    Units of a plan may share a printed key, so level and name count as well.
+    Uses ``printed_unit["slug"]`` (stored from ``RefiledTable.from_unit_slug``)
+    when present so shared printed headings still identify the exact source
+    unit; falls back to matching ``(level, key, name)`` uniquely for older
+    releases lacking ``printed_unit_slug``.
     """
+    explicit = printed_unit.get("slug")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
     if index is None:
         return None
 
@@ -2612,7 +2618,13 @@ def _collect_unit_links(
             to_slug = str(cu.get("slug") or "")
             to_name = normalize_printed_label(str(cu.get("name") or ""))
             from_slug = _printed_unit_slug(idx, pu)
-            key_tuple = ("refile", py, str(pu.get("key") or ""), from_name, to_slug)
+            key_tuple = (
+                "refile",
+                py,
+                from_slug or str(pu.get("key") or ""),
+                from_name,
+                to_slug,
+            )
             if key_tuple not in seen:
                 seen.add(key_tuple)
                 links.append(

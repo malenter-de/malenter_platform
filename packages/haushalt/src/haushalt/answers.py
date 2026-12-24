@@ -162,6 +162,7 @@ class CorrectionRow:
     note_en: str | None = None
     unit_is_whole_budget: bool = False
     printed_code: str | None = None
+    printed_unit_slug: str | None = None
 
 
 @dataclass(frozen=True)
@@ -681,7 +682,7 @@ def _load_release_scoped(
                    printed_level, printed_key, printed_name,
                    row_no, item_no, label, column_no, fiscal_year, column_kind,
                    printed_eur, corrected_eur, note, note_en,
-                   unit_is_whole_budget, printed_code
+                   unit_is_whole_budget, printed_code, printed_unit_slug
             FROM published.haushalt_correction
             WHERE release_id = %s
             ORDER BY sha256 ASC, position ASC
@@ -715,6 +716,7 @@ def _load_release_scoped(
                     note_en=None if c[21] is None else str(c[21]),
                     unit_is_whole_budget=bool(c[22]),
                     printed_code=None if c[23] is None else str(c[23]),
+                    printed_unit_slug=(None if len(c) <= 24 or c[24] is None else str(c[24])),
                 )
             )
         documents = tuple(
@@ -1559,6 +1561,7 @@ def _correction_dict(
         "page": corr.page,
         "printed_unit": (
             {
+                "slug": corr.printed_unit_slug,
                 "level": corr.printed_level,
                 "key": corr.printed_key,
                 "code": corr.printed_code,

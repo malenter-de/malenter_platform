@@ -1584,7 +1584,7 @@ def test_unit_relations_and_correction_metadata_migration_0018(
         "building_for_slug",
     ]
     corr_cols = [c["name"] for c in specs_by_table["published.haushalt_correction"]["columns"]]
-    assert corr_cols[-2:] == ["unit_is_whole_budget", "printed_code"]
+    assert {"unit_is_whole_budget", "printed_code"}.issubset(corr_cols)
 
     upgrade_buf = io.StringIO()
     with contextlib.redirect_stdout(upgrade_buf):
@@ -1760,4 +1760,29 @@ def test_migration_0022_creates_result_check_table_and_privileges(
     downgrade_sql = downgrade_buf.getvalue()
     assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
     assert "DROP TABLE IF EXISTS published.haushalt_result_check" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql
+
+
+def test_migration_0023_adds_refile_printed_unit_slug(
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0023 adds printed_unit_slug on published.haushalt_correction."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    corr_cols = {c["name"] for c in specs_by_table["published.haushalt_correction"]["columns"]}
+    assert "printed_unit_slug" in corr_cols
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0022:0023", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "ADD COLUMN printed_unit_slug text" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0023:0022", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "DROP COLUMN IF EXISTS printed_unit_slug" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql

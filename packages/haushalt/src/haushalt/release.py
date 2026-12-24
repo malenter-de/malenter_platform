@@ -2609,6 +2609,9 @@ def _insert_published_plan(
                 ref.note_en,
                 ref.to_level in whole_budget_levels,
                 ref.from_code,
+                ref.from_unit_slug
+                if ref.from_unit_slug in evaluated.published_unit_slugs
+                else None,
             )
         )
     for am in ordered_amends:
@@ -2641,6 +2644,7 @@ def _insert_published_plan(
                 am.note_en,
                 am.unit_level in whole_budget_levels,
                 None,
+                None,
             )
         )
     if correction_rows:
@@ -2653,7 +2657,7 @@ def _insert_published_plan(
                 printed_level, printed_key, printed_name,
                 row_no, item_no, label, column_no, fiscal_year, column_kind,
                 printed_eur, corrected_eur, note, note_en,
-                unit_is_whole_budget, printed_code
+                unit_is_whole_budget, printed_code, printed_unit_slug
             )
             VALUES (
                 %s, %s, %s, %s,
@@ -2662,7 +2666,7 @@ def _insert_published_plan(
                 %s, %s, %s,
                 %s, %s, %s, %s, %s, %s,
                 %s, %s, %s, %s,
-                %s, %s
+                %s, %s, %s
             )
             """,
             correction_rows,
