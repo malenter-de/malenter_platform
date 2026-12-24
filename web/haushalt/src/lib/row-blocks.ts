@@ -286,8 +286,8 @@ function validateComparisonView(view: YearComparisonView | null | undefined, con
 	}
 	for (const [lensName, lens] of Object.entries(view.lenses)) {
 		if (!lens) continue;
-		if (!Array.isArray(lens.nodes)) {
-			throw new Error(`Malformed ${lensName} lens nodes on ${context}. ${COMPARISONS_REFREEZE_HINT}`);
+		if (!Array.isArray(lens.nodes) || !lens.nodes.some((node) => node && node.id === "root")) {
+			throw new Error(`Missing root node on ${context} ${lensName} lens. ${COMPARISONS_REFREEZE_HINT}`);
 		}
 		for (const node of lens.nodes) {
 			if (
@@ -387,12 +387,45 @@ export function validateInvestmentsPayload(payload: Investments | null | undefin
 	}
 }
 
+const VALID_SUPPLEMENT_SECTION_CHECK_STATUSES = new Set(["none", "unchanged", "verified", "derived"]);
+
+function isNonNegativeInt(value: unknown): value is number {
+	return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function validateSupplementCheckSummary(chk: Supplements["checks"][number] | null | undefined, context: string): void {
+	if (
+		!chk ||
+		typeof chk !== "object" ||
+		typeof chk.plan_year !== "number" ||
+		!Number.isInteger(chk.plan_year) ||
+		!isNonNegativeInt(chk.supplement_count) ||
+		typeof chk.status !== "string" ||
+		!VALID_SUPPLEMENT_CHECK_STATUSES.has(chk.status as SupplementCheckStatus) ||
+		typeof chk.result_overall_status !== "string" ||
+		!VALID_SUPPLEMENT_SECTION_CHECK_STATUSES.has(chk.result_overall_status) ||
+		typeof chk.financial_overall_status !== "string" ||
+		!VALID_SUPPLEMENT_SECTION_CHECK_STATUSES.has(chk.financial_overall_status) ||
+		typeof chk.commitment_status !== "string" ||
+		!VALID_SUPPLEMENT_SECTION_CHECK_STATUSES.has(chk.commitment_status) ||
+		!isNonNegativeInt(chk.changed_units_count) ||
+		!isNonNegativeInt(chk.derived_units_count) ||
+		!isNonNegativeInt(chk.changed_tables_count) ||
+		!isNonNegativeInt(chk.dropped_items_count) ||
+		!isNonNegativeInt(chk.tax_overview_changed_count) ||
+		!isNonNegativeInt(chk.tax_overview_unchanged_count)
+	) {
+		throw new Error(`Missing or invalid supplement check entry on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
+	}
+}
+
 /** Validate a frozen `getSupplements` answer, failing loudly if it predates `getSupplements` or lacks stored checks. */
 export function validateSupplementsPayload(payload: Supplements | null | undefined, context: string): void {
 	if (
 		!payload ||
 		typeof payload !== "object" ||
 		!Array.isArray(payload.checks) ||
+		payload.checks.length === 0 ||
 		!Array.isArray(payload.plans) ||
 		!Array.isArray(payload.overview_years) ||
 		!Array.isArray(payload.trend_nodes) ||
@@ -401,28 +434,34 @@ export function validateSupplementsPayload(payload: Supplements | null | undefin
 		throw new Error(`Missing or invalid supplements answer on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
 	}
 	for (const chk of payload.checks) {
-		if (
-			!chk ||
-			typeof chk.plan_year !== "number" ||
-			typeof chk.status !== "string" ||
-			!VALID_SUPPLEMENT_CHECK_STATUSES.has(chk.status as SupplementCheckStatus)
-		) {
-			throw new Error(`Missing or invalid supplement check entry on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
-		}
+		validateSupplementCheckSummary(chk, `${context} checks`);
 	}
 	for (const plan of payload.plans) {
 		if (
 			!plan ||
+			typeof plan !== "object" ||
 			typeof plan.plan_year !== "number" ||
-			!plan.check ||
-			typeof plan.check.status !== "string" ||
-			!VALID_SUPPLEMENT_CHECK_STATUSES.has(plan.check.status as SupplementCheckStatus) ||
+			!Array.isArray(plan.supplements) ||
+			plan.supplements.length === 0 ||
+			!plan.latest_supplement ||
+			typeof plan.latest_supplement !== "object" ||
+			!plan.original_document ||
+			typeof plan.original_document !== "object" ||
+			typeof plan.result_changed !== "boolean" ||
+			typeof plan.financial_changed !== "boolean" ||
+			typeof plan.investments_changed !== "boolean" ||
+			typeof plan.loans_changed !== "boolean" ||
+			typeof plan.commitments_changed !== "boolean" ||
+			!plan.result_totals ||
+			typeof plan.result_totals !== "object" ||
+			!Array.isArray(plan.result_totals.rows) ||
 			!Array.isArray(plan.units) ||
 			!Array.isArray(plan.changed_units) ||
 			!Array.isArray(plan.node_changes)
 		) {
 			throw new Error(`Missing or invalid supplement plan entry on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
 		}
+		validateSupplementCheckSummary(plan.check, `${context} plan ${plan.plan_year} check`);
 		for (const u of plan.units) {
 			for (const tbl of u.tables) {
 				for (const chg of tbl.changes) {

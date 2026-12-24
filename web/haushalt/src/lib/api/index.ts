@@ -166,8 +166,6 @@ export {
 	getIncome,
 	getInvestments,
 	getLens,
-	getOriginalLens,
-	getOriginalPlan,
 	getPlan,
 	getReleaseFileList,
 	getSeries,

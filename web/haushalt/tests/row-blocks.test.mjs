@@ -1218,12 +1218,12 @@ test("Review 1 L1: validateSupplementsPayload refuses missing check/plan fields 
 		);
 	}
 
-	// Deleting comparisons.default.root must be refused
+	// Deleting comparisons.default.lenses.task root node must be refused
 	const cmpNoRoot = structuredClone(comparisons);
-	delete cmpNoRoot.default.root;
+	cmpNoRoot.default.lenses.task.nodes = cmpNoRoot.default.lenses.task.nodes.filter((n) => n.id !== "root");
 	assert.throws(
 		() => validateComparisonsPayload(cmpNoRoot, "comparisons missing root"),
 		/haushalt release.*haushalt freeze/i,
-		"L1: comparisons missing default.root must be refused",
+		"L1: comparisons missing root node must be refused",
 	);
 });

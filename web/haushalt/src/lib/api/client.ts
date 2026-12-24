@@ -500,20 +500,52 @@ export async function getInvestments(ars: string, fiscalYear: number): Promise<I
 	return parsed;
 }
 
+interface CachedSupplementsEntry {
+	mtimeMs: number;
+	size: number;
+	value: Supplements;
+}
+
+const supplementsCache = new Map<string, CachedSupplementsEntry>();
+
 /**
  * Read all supplementary-budget before/after answers and release-time checks
  * for one municipality (`getSupplements`). Aborts with a release-and-freeze-again
  * instruction when the frozen release predates `supplements.json` or lacks check data.
+ * Cached per resolved `(HAUSHALT_API_DIR, ars)` and `(mtimeMs, size)` so multi-page
+ * static builds read and validate the payload once.
  */
 export async function getSupplements(ars: string): Promise<Supplements> {
 	assertArs(ars);
 	const apiDir = resolveApiDir();
 	const opPath = `/v1/budget/${ars}/supplements`;
 	const filePath = path.join(apiDir, "v1", "budget", ars, "supplements.json");
+	const cacheKey = `${path.resolve(apiDir)}\0${ars}`;
+	let info: { mtimeMs: number; size: number };
+	try {
+		const st = await stat(filePath);
+		info = { mtimeMs: st.mtimeMs, size: st.size };
+	} catch (error) {
+		supplementsCache.delete(cacheKey);
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen supplements answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${SUPPLEMENTS_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	const cached = supplementsCache.get(cacheKey);
+	if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+		return cached.value;
+	}
 	let content: string;
 	try {
 		content = await readFile(filePath, "utf8");
 	} catch (error) {
+		supplementsCache.delete(cacheKey);
 		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
 			throw new Error(
 				`Missing frozen supplements answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${SUPPLEMENTS_REFREEZE_HINT}`,
@@ -528,9 +560,11 @@ export async function getSupplements(ars: string): Promise<Supplements> {
 	try {
 		parsed = JSON.parse(content) as Supplements;
 	} catch (error) {
+		supplementsCache.delete(cacheKey);
 		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
 	}
 	validateSupplementsPayload(parsed, opPath);
+	supplementsCache.set(cacheKey, { mtimeMs: info.mtimeMs, size: info.size, value: parsed });
 	return parsed;
 }
 
@@ -598,16 +632,6 @@ export async function getPlan(ars: string, planYear: number): Promise<Plan> {
 	return raw;
 }
 
-/** Read one budget plan as first decided, before any supplementary budget (`x-frozen: when-supplemented`). */
-export async function getOriginalPlan(ars: string, planYear: number): Promise<Plan> {
-	assertArs(ars);
-	assertPlanYear(planYear);
-	const opPath = `/v1/budget/${ars}/plans/${planYear}/original`;
-	const raw = await readFrozenJson<Plan>(opPath);
-	validateDocumentCorrections(raw.document.corrections, opPath);
-	return raw;
-}
-
 function validateLensTree(tree: LensTree, opPath: string): LensTree {
 	for (const node of tree.nodes) {
 		validateKindEntries(node.kinds, `${opPath} node ${node.id} kinds`);
@@ -622,15 +646,6 @@ export async function getLens(ars: string, planYear: number, lens: LensId): Prom
 	assertPlanYear(planYear);
 	assertLens(lens);
 	const opPath = `/v1/budget/${ars}/plans/${planYear}/lenses/${lens}`;
-	return validateLensTree(await readFrozenJson<LensTree>(opPath), opPath);
-}
-
-/** Read a plan's node tree as first decided, before any supplementary budget (`x-frozen: when-supplemented`). */
-export async function getOriginalLens(ars: string, planYear: number, lens: LensId): Promise<LensTree> {
-	assertArs(ars);
-	assertPlanYear(planYear);
-	assertLens(lens);
-	const opPath = `/v1/budget/${ars}/plans/${planYear}/original/lenses/${lens}`;
 	return validateLensTree(await readFrozenJson<LensTree>(opPath), opPath);
 }
 

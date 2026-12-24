@@ -13,8 +13,6 @@ import {
 	getFinanceStats,
 	getFinanceStatsReleaseFileList,
 	getLens,
-	getOriginalLens,
-	getOriginalPlan,
 	getPlan,
 	getPopulation,
 	getPopulationReleaseFileList,
@@ -86,20 +84,13 @@ test("every frozen operation reads its answer from HAUSHALT_API_DIR", async () =
 		assert.deepEqual(plan.lenses, ["task", "department"]);
 		assert.equal(plan.supplements?.length, 1);
 
-		const origPlan = await getOriginalPlan("999990000000", 2026);
-		assert.equal(origPlan.plan_year, 2026);
-		assert.equal(origPlan.totals.find((t) => t.fiscal_year === 2026 && t.role === "plan")?.result, -100000);
+		const supplements = await getSupplements("999990000000");
+		assert.equal(supplements.plans.length, 1);
+		assert.equal(supplements.plans[0].plan_year, 2026);
 
 		const taskLens = await getLens("999990000000", 2026, "task");
 		assert.equal(taskLens.lens, "task");
 		assert.equal(taskLens.nodes[0].kind, "root");
-
-		const origTaskLens = await getOriginalLens("999990000000", 2026, "task");
-		assert.equal(origTaskLens.lens, "task");
-		assert.equal(
-			origTaskLens.nodes[0].figures.find((f) => f.fiscal_year === 2026 && f.role === "plan")?.result,
-			-100000,
-		);
 
 		const deptLens = await getLens("999990000000", 2026, "department");
 		assert.equal(deptLens.lens, "department");
