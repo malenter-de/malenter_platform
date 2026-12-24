@@ -273,12 +273,27 @@ def _enrich_income_kind_aggregates(entry: dict[str, Any]) -> dict[str, Any]:
     )
 
     positive_netted = [int(a["amount_eur"]) for a in netted if int(a["amount_eur"]) > 0]
+    positive_netted_sum = sum(positive_netted) if positive_netted else None
+    if entry.get("breakdown_source") == "accounts":
+        positive_parts_sum = positive_netted_sum
+    else:
+        positive_parts = [int(a["amount_eur"]) for a in accounts if int(a["amount_eur"]) > 0]
+        positive_parts.extend(
+            int(u["amount_eur"])
+            for u in (entry.get("other_units") or ())
+            if int(u["amount_eur"]) > 0
+        )
+        unallocated = entry.get("unallocated_amount_eur")
+        if isinstance(unallocated, int) and unallocated > 0:
+            positive_parts.append(unallocated)
+        positive_parts_sum = sum(positive_parts) if positive_parts else None
     entry["netted_accounts"] = netted
     entry["course_accounts"] = course_accounts
     entry["dropped_course_accounts"] = dropped_course_accounts
     entry["cash_effect_dominance"] = dominance
     entry["dropped_original_total_eur"] = dropped_total
-    entry["positive_netted_sum_eur"] = sum(positive_netted) if positive_netted else None
+    entry["positive_netted_sum_eur"] = positive_netted_sum
+    entry["positive_parts_sum_eur"] = positive_parts_sum
     return entry
 
 

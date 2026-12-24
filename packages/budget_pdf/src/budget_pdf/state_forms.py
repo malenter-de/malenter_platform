@@ -2083,7 +2083,8 @@ def classify_financial_closing_label(row_no: int, label: str) -> str | None:
 # Third-party funds sub-rows printed below row 35 on overall financial plans
 # (Muster 2) and annual accounts (§ 46 Finanzrechnung): 35a receipts, 35b
 # payments, 35c balance ("fremde Finanzmittel" / "durchlaufende Gelder"), and
-# the optional second pair 35d/35f/35e.
+# the optional second group 35d/35f/35e ("Ein-/Auszahlungen für amtsangehörige
+# Gemeinden" — pass-through flows for member municipalities of an Amt).
 FINANCIAL_SUBROW_SPECS: Mapping[str, FormRowSpec] = {
     "35a": FormRowSpec(
         block="third_party_funds",
@@ -2112,26 +2113,26 @@ FINANCIAL_SUBROW_SPECS: Mapping[str, FormRowSpec] = {
     "35d": FormRowSpec(
         block="third_party_funds",
         is_total=False,
-        plain_de="Sonstige durchlaufende Einzahlungen",
-        plain_en="Other pass-through inflows",
-        slug_de="sonstige-durchlaufende-einzahlungen",
-        slug_en="other-pass-through-inflows",
+        plain_de="Einzahlungen für amtsangehörige Gemeinden",
+        plain_en="Inflows for member municipalities of an Amt",
+        slug_de="einzahlungen-amtsangehoerige-gemeinden",
+        slug_en="amt-member-municipality-inflows",
     ),
     "35f": FormRowSpec(
         block="third_party_funds",
         is_total=False,
-        plain_de="Sonstige durchlaufende Auszahlungen",
-        plain_en="Other pass-through outflows",
-        slug_de="sonstige-durchlaufende-auszahlungen",
-        slug_en="other-pass-through-outflows",
+        plain_de="Auszahlungen für amtsangehörige Gemeinden",
+        plain_en="Outflows for member municipalities of an Amt",
+        slug_de="auszahlungen-amtsangehoerige-gemeinden",
+        slug_en="amt-member-municipality-outflows",
     ),
     "35e": FormRowSpec(
         block="third_party_funds",
         is_total=True,
-        plain_de="Saldo sonstige durchlaufende Gelder",
-        plain_en="Other pass-through funds balance",
-        slug_de="saldo-sonstige-durchlaufende-gelder",
-        slug_en="other-pass-through-balance",
+        plain_de="Saldo für amtsangehörige Gemeinden",
+        plain_en="Balance for member municipalities of an Amt",
+        slug_de="saldo-amtsangehoerige-gemeinden",
+        slug_en="amt-member-municipality-balance",
     ),
 }
 

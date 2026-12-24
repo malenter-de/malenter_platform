@@ -1281,7 +1281,7 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "district-levy-label-match",
         re.compile(
-            r"""(?:/[^/\n]*kreisumlage[^/\n]*/|\bnew\s+RegExp\s*\([^\n]*kreisumlage|\.(?:includes|indexOf|startsWith|endsWith)\s*\(\s*["'`][^"'`\n]*kreisumlage)""",
+            r"""(?:/[^/\n]*kreisumlage[^/\n]*/|\bnew\s+RegExp\s*\([^\n]*kreisumlage|\.(?:includes|indexOf|startsWith|endsWith)\s*\(\s*["'`][^"'`\n]*kreisumlage|(?:===?|!==?)\s*["'`][^"'`\n]*kreisumlage|["'`][^"'`\n]*kreisumlage[^"'`\n]*["'`]\s*(?:===?|!==?))""",
             re.IGNORECASE,
         ),
         True,
@@ -1314,6 +1314,15 @@ _INCOME_CLIENT_AGGREGATION_RE = re.compile(
     r"|\.reduce\s*\([\s\S]{0,160}?\.(?:amount|amount_eur|original_amount_eur)\b"
     r"|\.map\s*\([\s\S]{0,120}?\)\s*\.reduce\s*\("
     r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+(?:of|=)[\s\S]{0,160}?\+=\s*[A-Za-z_$][\w$]*)",
+)
+
+# Patterns forbidden across every file under web/*/src/** (not only income.ts)
+# so summing over getIncome account/unit arrays cannot move beside income.ts.
+_INCOME_ACCOUNTS_SUM_ANYWHERE_RE = re.compile(
+    r"(?:\b(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)"
+    r"\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\([^)]*\)\s*)*\.reduce\s*\("
+    r"|\bd3\.sum\s*\([^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)\b"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)\b[\s\S]{0,160}?\+=)",
 )
 
 # Intentional exceptions under web/*/src/**, keyed by
@@ -1394,8 +1403,13 @@ def find_unit_heuristics_violations(
         is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
         is_income_lib_file = rel_path.endswith("/src/lib/income.ts")
 
-        if is_income_lib_file:
-            for agg_match in _INCOME_CLIENT_AGGREGATION_RE.finditer(code_text):
+        agg_regex = (
+            _INCOME_CLIENT_AGGREGATION_RE
+            if is_income_lib_file
+            else _INCOME_ACCOUNTS_SUM_ANYWHERE_RE
+        )
+        if not is_copy_file:
+            for agg_match in agg_regex.finditer(code_text):
                 rule_name = "income-client-aggregation"
                 allow_key = (rel_path, rule_name)
                 if allow_key in allowed_exceptions:

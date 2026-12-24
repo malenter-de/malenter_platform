@@ -49,8 +49,6 @@ export const KIND_SLUG_TAXES = "taxes";
 export const KIND_SLUG_STAFF = "staff";
 export const KIND_SLUG_TRANSFERS = "transfers";
 export const KIND_SLUG_OTHER_INCOME = "other-income";
-export const KIND_SLUG_TRANSFER_EXPENSES = "grants-and-levies";
-export const KIND_SLUG_INTEREST_PAID = "interest-paid";
 
 const REFREEZE_HINT =
 	"This data release was frozen without row block metadata. Run `haushalt release` and `haushalt freeze` again before building the portal.";
@@ -118,19 +116,6 @@ export function findKindBySlugEn<T extends { block?: RowBlock | null; slug_en?: 
 ): T | null {
 	if (!kinds || kinds.length === 0) return null;
 	return kinds.find((k) => k.slug_en === slugEn && (block === undefined || k.block === block)) ?? null;
-}
-
-/** Find the model-form row number printed in a unit's result tables for a semantic `slug_en`. */
-export function findResultRowNumberBySlugEn(tables: readonly Table[], slugEn: string, block?: RowBlock): number | null {
-	for (const tbl of tables) {
-		if (tbl.statement !== "result") continue;
-		for (const line of tbl.lines) {
-			if (line.slug_en === slugEn && (block === undefined || line.block === block)) {
-				return line.row;
-			}
-		}
-	}
-	return null;
 }
 
 function validateIncomeView(view: IncomeView | null | undefined, context: string): void {

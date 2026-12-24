@@ -3137,7 +3137,7 @@ def test_plan_income_kind_positive_parts_sum_eur_includes_other_units_and_unallo
             position=1,
             row_no=2,
             label="Zuwendungen und allgemeine Umlagen",
-            amount_eur=100_000,
+            amount_eur=150_000,
         ),
         _amt(
             fiscal_year=2026,
@@ -3159,7 +3159,7 @@ def test_plan_income_kind_positive_parts_sum_eur_includes_other_units_and_unallo
             position=3,
             row_no=10,
             label="Summe der Ertraege",
-            amount_eur=100_000,
+            amount_eur=150_000,
             is_total=True,
         ),
         _amt(
@@ -3170,7 +3170,7 @@ def test_plan_income_kind_positive_parts_sum_eur_includes_other_units_and_unallo
             position=4,
             row_no=26,
             label="Ergebnis",
-            amount_eur=100_000,
+            amount_eur=150_000,
             is_total=True,
         ),
         _amt(

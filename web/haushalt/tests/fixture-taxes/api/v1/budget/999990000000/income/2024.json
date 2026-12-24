@@ -169,7 +169,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": 11501200
+				"positive_netted_sum_eur": 11501200,
+				"positive_parts_sum_eur": 11501200
 			},
 			{
 				"row": 2,
@@ -352,7 +353,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": 4400000
+				"positive_netted_sum_eur": 4400000,
+				"positive_parts_sum_eur": 5590000
 			},
 			{
 				"row": 4,
@@ -414,7 +416,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 1080000
 			},
 			{
 				"row": 5,
@@ -470,7 +473,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 430000
 			},
 			{
 				"row": 6,
@@ -526,7 +530,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 300000
 			},
 			{
 				"row": 7,
@@ -563,7 +568,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 100000
 			},
 			{
 				"row": 8,
@@ -599,7 +605,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": null
 			}
 		],
 		"drilldown_slugs_en": ["taxes", "transfers"],
@@ -966,7 +973,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": 9500000
+				"positive_netted_sum_eur": 9500000,
+				"positive_parts_sum_eur": 9500000
 			},
 			{
 				"row": 2,
@@ -1082,7 +1090,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": 4000000
+				"positive_netted_sum_eur": 4000000,
+				"positive_parts_sum_eur": 4400000
 			},
 			{
 				"row": 4,
@@ -1118,7 +1127,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 1000000
 			},
 			{
 				"row": 5,
@@ -1154,7 +1164,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 400000
 			},
 			{
 				"row": 6,
@@ -1190,7 +1201,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 300000
 			},
 			{
 				"row": 7,
@@ -1226,7 +1238,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 100000
 			}
 		],
 		"drilldown_slugs_en": ["taxes", "transfers"],
@@ -1732,7 +1745,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": 11500000
+				"positive_netted_sum_eur": 11500000,
+				"positive_parts_sum_eur": 11500000
 			},
 			{
 				"row": 2,
@@ -1914,7 +1928,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": 4400000
+				"positive_netted_sum_eur": 4400000,
+				"positive_parts_sum_eur": 5590000
 			},
 			{
 				"row": 4,
@@ -1975,7 +1990,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 1080000
 			},
 			{
 				"row": 5,
@@ -2030,7 +2046,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 430000
 			},
 			{
 				"row": 6,
@@ -2085,7 +2102,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 300000
 			},
 			{
 				"row": 7,
@@ -2121,7 +2139,8 @@
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
 				"dropped_original_total_eur": null,
-				"positive_netted_sum_eur": null
+				"positive_netted_sum_eur": null,
+				"positive_parts_sum_eur": 100000
 			}
 		],
 		"drilldown_slugs_en": ["taxes", "transfers"],

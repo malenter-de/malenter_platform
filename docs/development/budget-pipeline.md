@@ -551,7 +551,8 @@ uv run --locked python -m haushalt.freeze \
   `Document.corrections` carries its named statutory `block` (such as
   `ordinary_income`, `ordinary_expenses`, `financial`, `internal`,
   `investing_in`, `investing_out`, `financing`, `third_party_funds` for
-  financial sub-rows `35a`–`35c`) and `total` flag derived from
+  financial sub-rows `35a`–`35c` (third-party funds) and `35d`–`35f` (member
+  municipalities of an Amt)) and `total` flag derived from
   `budget_pdf.state_forms`, and every kind and table line carries its plain
   names (`plain_de`, `plain_en`) and address parts (`slug_de`, `slug_en`).
   Every fiscal year in `Budget.years` is also frozen under `getIncome`
@@ -563,7 +564,7 @@ uv run --locked python -m haushalt.freeze \
   view whenever an applied supplementary budget amends that year's plan (kinds,
   exact original single accounts, and levies before the supplement),
   backend-computed positive-slice denominators (`positive_kinds_sum_eur`,
-  `positive_netted_sum_eur`), correction-pair netting (`netted_accounts`),
+  `positive_netted_sum_eur`, `positive_parts_sum_eur`), correction-pair netting (`netted_accounts`),
   per-year course aggregation (`course_accounts`, `dropped_course_accounts`),
   non-cash/internal dominance verdicts (`cash_effect_dominance`),
   dropped-original totals (`dropped_original_total_eur`), annual-accounts

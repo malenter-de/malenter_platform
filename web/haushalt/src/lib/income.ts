@@ -566,7 +566,7 @@ export function prepareIncomeKindExplorer(params: {
 	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 	const formatRounded = (fraction: number) => formatShareRounded(fraction, locale);
 
-	const positiveTotal = kind.positive_netted_sum_eur ?? null;
+	const positiveTotal = kind.positive_parts_sum_eur ?? kind.positive_netted_sum_eur ?? null;
 	const shareDenom = displayTotal !== null && displayTotal > 0 ? displayTotal : positiveTotal;
 	const headCount =
 		positiveTotal !== null && positiveTotal > 0

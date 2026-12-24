@@ -1045,26 +1045,26 @@
 		"35d": {
 			"block": "third_party_funds",
 			"total": false,
-			"plain_de": "Sonstige durchlaufende Einzahlungen",
-			"plain_en": "Other pass-through inflows",
-			"slug_de": "sonstige-durchlaufende-einzahlungen",
-			"slug_en": "other-pass-through-inflows"
+			"plain_de": "Einzahlungen für amtsangehörige Gemeinden",
+			"plain_en": "Inflows for member municipalities of an Amt",
+			"slug_de": "einzahlungen-amtsangehoerige-gemeinden",
+			"slug_en": "amt-member-municipality-inflows"
 		},
 		"35e": {
 			"block": "third_party_funds",
 			"total": true,
-			"plain_de": "Saldo sonstige durchlaufende Gelder",
-			"plain_en": "Other pass-through funds balance",
-			"slug_de": "saldo-sonstige-durchlaufende-gelder",
-			"slug_en": "other-pass-through-balance"
+			"plain_de": "Saldo für amtsangehörige Gemeinden",
+			"plain_en": "Balance for member municipalities of an Amt",
+			"slug_de": "saldo-amtsangehoerige-gemeinden",
+			"slug_en": "amt-member-municipality-balance"
 		},
 		"35f": {
 			"block": "third_party_funds",
 			"total": false,
-			"plain_de": "Sonstige durchlaufende Auszahlungen",
-			"plain_en": "Other pass-through outflows",
-			"slug_de": "sonstige-durchlaufende-auszahlungen",
-			"slug_en": "other-pass-through-outflows"
+			"plain_de": "Auszahlungen für amtsangehörige Gemeinden",
+			"plain_en": "Outflows for member municipalities of an Amt",
+			"slug_de": "auszahlungen-amtsangehoerige-gemeinden",
+			"slug_en": "amt-member-municipality-outflows"
 		}
 	}
 }

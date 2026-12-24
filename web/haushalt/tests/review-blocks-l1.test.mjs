@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,7 @@ import { prepareDistrictStateLeviesView } from "../src/lib/income.ts";
 import { validateIncomePayload } from "../src/lib/row-blocks.ts";
 import { buildAccountLinesSupplementNotice } from "../src/lib/supplements.ts";
 import { buildTopicPartsSupplementNotice, extractTopicAccountParts, resolveTopicParts } from "../src/lib/topics.ts";
-import { astroBin } from "./helpers/build.mjs";
+import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichUnitDetail } from "./helpers/row-meta.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -904,4 +904,105 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		topicsFile.text.includes("4.000 €"),
 		`L6: compact-brief must sum grants-and-levies across unit A (row 15: 1.000) + unit B (row 16: 3.000) = 4.000 €, got:\n${topicsFile.text}`,
 	);
+});
+
+test("Review 4 L5: topic taxes cross-link appears iff the target income-taxes detail page exists", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-topic-crosslink-"));
+	const distDir = path.join(tmpBase, "dist");
+	const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+
+	const fileExists = async (p) => {
+		try {
+			await access(p);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	try {
+		const apiCopy = path.join(tmpBase, "api");
+		await cp(taxesApiRoot, apiCopy, { recursive: true });
+		// Clear taxes drilldown on 2023 so the build exercises both target-exists (2024/2025/2026)
+		// and target-absent (2023) in one site build.
+		const inc2023Path = path.join(apiCopy, "v1/budget/999990000000/income/2023.json");
+		const inc2023 = JSON.parse(await readFile(inc2023Path, "utf8"));
+		for (const viewKey of ["default", "planned", "plan_actual"]) {
+			const view = inc2023[viewKey];
+			if (!view) continue;
+			view.drilldown_slugs_en = (view.drilldown_slugs_en ?? []).filter((s) => s !== "taxes");
+			for (const k of view.kinds ?? []) {
+				if (k.slug_en === "taxes") {
+					k.has_drilldown = false;
+					k.accounts = [];
+					k.netted_accounts = [];
+				}
+			}
+		}
+		await writeFile(inc2023Path, JSON.stringify(inc2023), "utf8");
+
+		const topicsFile = path.join(tmpBase, "topics.toml");
+		await writeFile(
+			topicsFile,
+			[
+				"[[topics]]",
+				'id = "steuern"',
+				'name_de = "Steuern und Zuweisungen"',
+				'name_en = "Taxes and grants"',
+				'description_de = "Grundsteuer, Gewerbesteuer und Zuweisungen."',
+				'description_en = "Property tax, trade tax, and grants."',
+				'measure = "income"',
+				'synonyms_de = ["Steuern", "Grundsteuer", "Gewerbesteuer"]',
+				'synonyms_en = ["taxes", "property tax", "trade tax"]',
+				'codes = ["6.1.1"]',
+				"unit_names = []",
+				'items = ["4011000", "4012000", "4013000", "4021000", "411"]',
+				"items_group_rest = true",
+				"",
+			].join("\n"),
+			"utf8",
+		);
+
+		buildSiteToOutDir(apiCopy, distDir, { HAUSHALT_TOPICS_FILE: topicsFile });
+		let withLink = 0;
+		let withoutLink = 0;
+		for (const yr of [2023, 2024, 2025, 2026]) {
+			for (const [topicRel, defaultTarget, planTarget] of [
+				[`${yr}/themen/steuern/index.html`, `/${yr}/einnahmen/steuern/`, `/${yr}/plan/einnahmen/steuern/`],
+				[`en/${yr}/topics/steuern/index.html`, `/en/${yr}/income/taxes/`, `/en/${yr}/plan/income/taxes/`],
+			]) {
+				const topicPath = path.join(distDir, topicRel);
+				if (!(await fileExists(topicPath))) continue;
+				const html = await readFile(topicPath, "utf8");
+				const linkMatch = html.match(/data-topic-cross-link="taxes"[^>]*>[\s\S]*?<a[^>]*href="([^"]+)"/);
+				const defaultExists = await fileExists(path.join(distDir, defaultTarget.slice(1), "index.html"));
+				const planExists = await fileExists(path.join(distDir, planTarget.slice(1), "index.html"));
+				const anyTargetExists = defaultExists || planExists;
+				assert.equal(
+					Boolean(linkMatch),
+					anyTargetExists,
+					`${topicRel}: taxes cross-link presence (${Boolean(linkMatch)}) must match target page existence (${anyTargetExists})`,
+				);
+				if (linkMatch) {
+					withLink += 1;
+					const href = linkMatch[1];
+					assert.ok(
+						await fileExists(path.join(distDir, href.slice(1), "index.html")),
+						`${topicRel}: cross-link href ${href} must point to an existing built page`,
+					);
+				} else {
+					withoutLink += 1;
+				}
+			}
+		}
+		assert.ok(withLink >= 4, `expected at least 4 taxes topic pages with cross-link, got ${withLink}`);
+		assert.ok(
+			withoutLink >= 2,
+			`expected at least 2 taxes topic pages without cross-link (2023 DE/EN), got ${withoutLink}`,
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });
