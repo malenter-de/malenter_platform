@@ -40,7 +40,7 @@ const {
 	slots,
 }: Props = $props();
 
-const NARROW_WIDTH = 280;
+const NARROW_WIDTH = 360;
 
 function wrapSvgHeading(text: string, maxChars: number): string[] {
 	const words = text.trim().split(/\s+/).filter(Boolean);
@@ -108,19 +108,38 @@ function buildInvLayout(isNarrow: boolean) {
 	const pairGap = isNarrow ? 2 : 3;
 	const bw = Math.min(isNarrow ? 14 : 18, Math.max(isNarrow ? 4 : 7, (bandW - pairGap) / 2));
 
-	const minTickGap = isNarrow ? 46 : 40;
+	const minTickGap = isNarrow ? 43 : 40;
 	const tickCenters = slots.map((s) => Math.round(((xScale(s.year) ?? padX) + bandW / 2) * 10) / 10);
 	const shownTickIndices = new Set<number>();
 	if (slots.length > 0) {
-		shownTickIndices.add(0);
-		if (slots.length > 1) shownTickIndices.add(slots.length - 1);
-		const lastX = tickCenters[slots.length - 1] ?? 0;
-		let prevX = tickCenters[0] ?? 0;
-		for (let i = 1; i < slots.length - 1; i += 1) {
-			const cx = tickCenters[i];
-			if (cx - prevX >= minTickGap && lastX - cx >= minTickGap) {
-				shownTickIndices.add(i);
-				prevX = cx;
+		let allFit = true;
+		for (let i = 1; i < slots.length; i += 1) {
+			if (tickCenters[i] - tickCenters[i - 1] < minTickGap) {
+				allFit = false;
+				break;
+			}
+		}
+		if (allFit) {
+			for (let i = 0; i < slots.length; i += 1) shownTickIndices.add(i);
+		} else {
+			const lastX = tickCenters[slots.length - 1] ?? 0;
+			for (let step = 2; step < slots.length; step += 1) {
+				const idxs = [0];
+				for (let i = step; i < slots.length - 1; i += step) {
+					const prevX = tickCenters[idxs[idxs.length - 1]] ?? 0;
+					if (tickCenters[i] - prevX >= minTickGap && lastX - tickCenters[i] >= minTickGap) {
+						idxs.push(i);
+					}
+				}
+				idxs.push(slots.length - 1);
+				if (idxs.every((v, k) => k === 0 || tickCenters[v] - tickCenters[idxs[k - 1]] >= minTickGap)) {
+					for (const i of idxs) shownTickIndices.add(i);
+					break;
+				}
+			}
+			if (shownTickIndices.size === 0) {
+				shownTickIndices.add(0);
+				if (slots.length > 1) shownTickIndices.add(slots.length - 1);
 			}
 		}
 	}
@@ -519,8 +538,6 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 .inv-svg-narrow {
 	display: none;
 	width: 100%;
-	max-width: 23rem;
-	margin-inline: auto;
 	height: auto;
 }
 
@@ -536,7 +553,7 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 
 .panel-heading {
 	fill: var(--ink);
-	font-size: 11px;
+	font-size: 12.5px;
 	font-weight: 640;
 	font-family: var(--body);
 }
@@ -600,19 +617,19 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 
 .year-tick {
 	fill: var(--muted);
-	font-size: 11px;
+	font-size: 12.5px;
 	font-weight: 540;
 	font-family: var(--body);
 }
 
-@media (min-width: 35rem) and (max-width: 47.99rem) {
+@media (min-width: 43.75rem) and (max-width: 47.99rem) {
 	.panel-heading,
 	.year-tick {
-		font-size: 13.5px;
+		font-size: 14px;
 	}
 }
 
-@media (max-width: 34.99rem) {
+@media (max-width: 43.74rem) {
 	.inv-years-chart {
 		padding: 0.65rem 0.6rem;
 	}
@@ -627,7 +644,21 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 
 	.inv-svg-narrow .panel-heading,
 	.inv-svg-narrow .year-tick {
+		font-size: 10px;
+	}
+}
+
+@media (max-width: 34.99rem) {
+	.inv-svg-narrow .panel-heading,
+	.inv-svg-narrow .year-tick {
 		font-size: 13px;
+	}
+}
+
+@media (max-width: 25.99rem) {
+	.inv-svg-narrow .panel-heading,
+	.inv-svg-narrow .year-tick {
+		font-size: 17.5px;
 	}
 }
 </style>

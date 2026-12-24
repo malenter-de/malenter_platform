@@ -247,8 +247,10 @@ first screen is simple, and nothing is hidden behind it.
    that shows every year with a plan or a result followed by the planning
    years as dashed outlines (`.is-planning`, without links, with one
    sentence explaining financial planning and linking to the glossary;
-   below ~700 px year charts draw a narrow version whose text renders at
-   12 px or more with zero overlap or clipping, income and expenditure bars
+   below 700 px year charts draw a narrow version whose text renders at
+   12 px or more with zero overlap or clipping (labelling every year where
+   there is room, else every second one and always the first and the last),
+   income and expenditure bars
    differ by hatching in addition to colour, and the start page holds the
    amounts of every year shown in a closed `<details>` table beside the
    link *"Als Tabelle und nach Aufgaben: Über die

@@ -44,10 +44,10 @@ const {
 	missingGapWord,
 }: Props = $props();
 
-const PANEL_HEIGHT_SINGLE = 248;
-const PANEL_HEIGHT_STACKED = 212;
+const PANEL_HEIGHT_SINGLE = 258;
+const PANEL_HEIGHT_STACKED = 224;
 const PANEL_GAP = 28;
-const PAD_BOTTOM = 44;
+const PAD_BOTTOM = 52;
 
 /** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
 function splitLineSegments(points: readonly HistoryPoint[], breakYears: ReadonlySet<number>): HistoryPoint[][] {
@@ -129,8 +129,8 @@ const layout = $derived.by(() => {
 	let cursorY = 0;
 	const panels = model.panels.map((panel, pIdx) => {
 		const isLast = pIdx === model.panels.length - 1;
-		const titleOffset = panel.title ? 26 : 6;
-		const breakOffset = panel.breaks.length > 0 ? 32 : 14;
+		const titleOffset = panel.title ? 34 : 6;
+		const breakOffset = panel.breaks.length > 0 ? 46 : 14;
 		const padTop = cursorY + titleOffset + breakOffset;
 		const panelBottom = cursorY + basePanelHeight - (isLast ? PAD_BOTTOM : 14);
 
@@ -144,10 +144,11 @@ const layout = $derived.by(() => {
 			.x((d) => Math.round(xScale(d.year) * 10) / 10)
 			.y((d) => Math.round(yScale(d.value ?? 0) * 10) / 10);
 
-		const gridTicks = panel.yTicks.map((yt) => ({
+		const gridTicks = panel.yTicks.map((yt, idx) => ({
 			value: yt.value,
 			label: yt.label,
 			y: Math.round(yScale(yt.value) * 10) / 10,
+			phoneKeep: idx === 0 || idx === panel.yTicks.length - 1,
 		}));
 
 		const breakLines = panel.breaks.map((b) => {
@@ -235,7 +236,7 @@ const layout = $derived.by(() => {
 			flushCluster();
 		}
 
-		const titleY = cursorY + 20;
+		const titleY = cursorY + 28;
 		cursorY += basePanelHeight + (isLast ? 0 : PANEL_GAP);
 		return {
 			id: panel.id,
@@ -380,7 +381,14 @@ const descId = $derived(`${idPrefix}-desc`);
 
 					{#each panel.gridTicks as gt (gt.value)}
 						<line x1={fixedPadLeft} x2={layout.width - fixedPadRight} y1={gt.y} y2={gt.y} class="chart-grid" />
-						<text class="y-tick tnum" x={fixedPadLeft - 8} y={gt.y + 4} text-anchor="end">{gt.label}</text>
+						<text
+							class={gt.phoneKeep ? "y-tick tnum" : "y-tick y-tick-desktop-only tnum"}
+							x={fixedPadLeft - 8}
+							y={gt.y + 4}
+							text-anchor="end"
+						>
+							{gt.label}
+						</text>
 					{/each}
 
 					<line
@@ -768,8 +776,29 @@ const descId = $derived(`${idPrefix}-desc`);
 	}
 }
 
-@media (max-width: 32rem) {
-	.history-chart :global(.year-tick-desktop-only) {
+@media (min-width: 43.75rem) and (max-width: 47.99rem) {
+	.history-chart :global(.y-tick),
+	.history-chart :global(.year-tick),
+	.history-chart :global(.panel-title),
+	.history-chart :global(.history-break-label),
+	.history-chart :global(.history-gap-label) {
+		font-size: 12.5px;
+	}
+}
+
+@media (max-width: 43.74rem) {
+	.history-chart :global(.y-tick),
+	.history-chart :global(.year-tick),
+	.history-chart :global(.panel-title),
+	.history-chart :global(.history-break-label),
+	.history-chart :global(.history-gap-label) {
+		font-size: 15.5px;
+	}
+}
+
+@media (max-width: 34.99rem) {
+	.history-chart :global(.year-tick-desktop-only),
+	.history-chart :global(.y-tick-desktop-only) {
 		display: none;
 	}
 
@@ -778,7 +807,17 @@ const descId = $derived(`${idPrefix}-desc`);
 	.history-chart :global(.panel-title),
 	.history-chart :global(.history-break-label),
 	.history-chart :global(.history-gap-label) {
-		font-size: 24px;
+		font-size: 21px;
+	}
+}
+
+@media (max-width: 25.99rem) {
+	.history-chart :global(.y-tick),
+	.history-chart :global(.year-tick),
+	.history-chart :global(.panel-title),
+	.history-chart :global(.history-break-label),
+	.history-chart :global(.history-gap-label) {
+		font-size: 28px;
 	}
 }
 </style>

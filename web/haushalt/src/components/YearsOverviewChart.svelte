@@ -126,10 +126,69 @@ const {
 const TOP_PANEL_HEIGHT_DESK = 148;
 const PANEL_GAP_DESK = 42;
 const RESULT_PANEL_HEIGHT_DESK = 104;
-const NARROW_WIDTH = 280;
+const NARROW_WIDTH = 360;
 const TOP_PANEL_HEIGHT_NARROW = 116;
 const PANEL_GAP_NARROW = 40;
 const RESULT_PANEL_HEIGHT_NARROW = 82;
+
+function selectYearTickIndices(
+	slotYears: readonly number[],
+	tickCenters: readonly number[],
+	minGap: number,
+	preferFiveYearOnDesktop: boolean,
+): Set<number> {
+	const n = slotYears.length;
+	if (n === 0) return new Set();
+	if (n === 1) return new Set([0]);
+
+	if (preferFiveYearOnDesktop) {
+		const picked = new Set<number>([0, n - 1]);
+		const lastX = tickCenters[n - 1] ?? 0;
+		let prevX = tickCenters[0] ?? 0;
+		for (let i = 1; i < n - 1; i += 1) {
+			if (slotYears[i] % 5 !== 0) continue;
+			const cx = tickCenters[i];
+			if (cx - prevX >= minGap && lastX - cx >= minGap) {
+				picked.add(i);
+				prevX = cx;
+			}
+		}
+		return picked;
+	}
+
+	// Step 1: label every year when there is room.
+	let allFit = true;
+	for (let i = 1; i < n; i += 1) {
+		if (tickCenters[i] - tickCenters[i - 1] < minGap) {
+			allFit = false;
+			break;
+		}
+	}
+	if (allFit) return new Set(Array.from({ length: n }, (_, i) => i));
+
+	// Step 2+: try every second year, then wider steps if needed, always keeping first and last.
+	for (let step = 2; step < n; step += 1) {
+		const idxs = [0];
+		const lastX = tickCenters[n - 1] ?? 0;
+		for (let i = step; i < n - 1; i += step) {
+			const prevX = tickCenters[idxs[idxs.length - 1]] ?? 0;
+			const cx = tickCenters[i];
+			if (cx - prevX >= minGap && lastX - cx >= minGap) {
+				idxs.push(i);
+			}
+		}
+		idxs.push(n - 1);
+		let ok = true;
+		for (let k = 1; k < idxs.length; k += 1) {
+			if (tickCenters[idxs[k]] - tickCenters[idxs[k - 1]] < minGap) {
+				ok = false;
+				break;
+			}
+		}
+		if (ok) return new Set(idxs);
+	}
+	return new Set([0, n - 1]);
+}
 
 function wrapPanelHeading(text: string | undefined, maxChars: number): string[] {
 	if (!text) return [];
@@ -152,7 +211,7 @@ function wrapPanelHeading(text: string | undefined, maxChars: number): string[] 
 }
 
 const hasLinks = $derived(slots.some((s) => s.present && Boolean(s.href)));
-const useSingleSvg = $derived(compact || (!showIncomeAndResult && !hasLinks));
+const useBatchedNarrow = $derived(!showIncomeAndResult && !hasLinks);
 
 function buildChartLayout(isNarrow: boolean) {
 	const values: number[] = [0];
@@ -177,44 +236,38 @@ function buildChartLayout(isNarrow: boolean) {
 	const padLeft =
 		yTicks.length === 0
 			? isNarrow
-				? 14
+				? 18
 				: 22
 			: isNarrow
-				? Math.max(54, Math.ceil(maxTickLen * 8.6) + 12)
-				: useSingleSvg
-					? Math.max(compact ? 114 : 138, Math.ceil(maxTickLen * (compact ? 16 : 20)) + 14)
-					: Math.max(66, Math.ceil(maxTickLen * 8.4) + 14);
-	const padRight = isNarrow ? 14 : compact ? 28 : 22;
+				? Math.max(64, Math.ceil(maxTickLen * 9.4) + 12)
+				: Math.max(66, Math.ceil(maxTickLen * 8.4) + 14);
+	const padRight = isNarrow ? 16 : 22;
 	const topHeadingLines = isNarrow
-		? wrapPanelHeading(panelIncomeExpensesLabel, 28)
+		? wrapPanelHeading(panelIncomeExpensesLabel, 24)
 		: panelIncomeExpensesLabel
 			? [panelIncomeExpensesLabel]
 			: [];
 	const resultHeadingLines = isNarrow
-		? wrapPanelHeading(panelResultLabel, 28)
+		? wrapPanelHeading(panelResultLabel, 24)
 		: panelResultLabel
 			? [panelResultLabel]
 			: [];
-	const topHeadExtra = Math.max(0, topHeadingLines.length - 1) * 16;
-	const resultHeadExtra = Math.max(0, resultHeadingLines.length - 1) * 16;
+	const topHeadExtra = Math.max(0, topHeadingLines.length - 1) * 20;
+	const resultHeadExtra = Math.max(0, resultHeadingLines.length - 1) * 20;
 	const padTop = isNarrow
 		? showIncomeAndResult
-			? 44 + topHeadExtra
+			? 46 + topHeadExtra
 			: censusBreaks.length > 0
-				? 48
-				: 30
+				? 56
+				: 32
 		: showIncomeAndResult
 			? 44
 			: censusBreaks.length > 0
-				? useSingleSvg
-					? compact
-						? 78
-						: 96
-					: 46
-				: useSingleSvg
+				? 46
+				: compact
 					? 28
 					: 34;
-	const padBottom = isNarrow ? 34 : useSingleSvg ? (compact ? 52 : 62) : 42;
+	const padBottom = isNarrow ? 38 : 42;
 
 	const minSlotWidth = compact ? (slotCount > 12 ? 22 : 42) : slotCount > 12 ? 32 : 58;
 	const minWidth = compact ? 420 : 560;
@@ -227,13 +280,11 @@ function buildChartLayout(isNarrow: boolean) {
 		? padTop + topPanelH + panelGap + resPanelH + padBottom
 		: isNarrow
 			? compact
-				? 168
-				: 196
+				? 196
+				: 204
 			: compact
-				? 228
-				: useSingleSvg
-					? 258
-					: 234;
+				? 210
+				: 234;
 
 	const topBottomY = showIncomeAndResult ? padTop + topPanelH : height - padBottom;
 	const yScale = scaleLinear().domain([minVal, maxVal]).range([topBottomY, padTop]).nice();
@@ -255,41 +306,19 @@ function buildChartLayout(isNarrow: boolean) {
 		.paddingOuter(isNarrow ? 0.06 : 0.1);
 
 	const bandW = xScale.bandwidth();
-	const maxSingleW = isNarrow ? 22 : compact ? 22 : 28;
-	const maxPairBarW = isNarrow ? 14 : 18;
+	const maxSingleW = isNarrow ? 26 : compact ? 22 : 28;
+	const maxPairBarW = isNarrow ? 16 : 18;
 	const pairGap = isNarrow ? 2 : 3;
 	const sparseTicks = slots.length > 12;
 
-	// Select non-overlapping x-axis ticks cleanly for both desktop and narrow widths.
-	const minTickGap = isNarrow ? 46 : 40;
+	// Select non-overlapping x-axis ticks: every year where there is room, else every second one (or wider step) + first & last.
+	const minTickGap = isNarrow ? (slots.length > 12 ? 60 : 43) : 40;
 	const tickCenters = slots.map((s) => Math.round(((xScale(s.year) ?? padLeft) + bandW / 2) * 10) / 10);
-	const shownTickIndices = new Set<number>();
-	if (slots.length > 0) {
-		shownTickIndices.add(0);
-		if (slots.length > 1) shownTickIndices.add(slots.length - 1);
-		const lastX = tickCenters[slots.length - 1] ?? 0;
-		let prevX = tickCenters[0] ?? 0;
-		for (let i = 1; i < slots.length - 1; i += 1) {
-			if (sparseTicks && slots[i].year % 5 !== 0) continue;
-			const cx = tickCenters[i];
-			if (cx - prevX >= minTickGap && lastX - cx >= minTickGap) {
-				shownTickIndices.add(i);
-				prevX = cx;
-			}
-		}
-	}
-
-	const shownTickList = [...shownTickIndices].sort((a, b) => a - b);
-	const compactMidTickIdx =
-		useSingleSvg && shownTickList.length >= 3 ? shownTickList[Math.floor(shownTickList.length / 2)] : -1;
-	const compactPhoneTicks = new Set<number>(
-		useSingleSvg && shownTickList.length > 0
-			? [
-					shownTickList[0],
-					shownTickList[shownTickList.length - 1],
-					...(compactMidTickIdx >= 0 ? [compactMidTickIdx] : []),
-				]
-			: [],
+	const shownTickIndices = selectYearTickIndices(
+		slots.map((s) => s.year),
+		tickCenters,
+		minTickGap,
+		!isNarrow && sparseTicks,
 	);
 
 	const placedWarns: { x: number; y: number }[] = [];
@@ -418,22 +447,14 @@ function buildChartLayout(isNarrow: boolean) {
 			placedWarns.push({ x: centerX, y: warnY });
 		}
 		const showTick = shownTickIndices.has(idx);
-		const phoneHideTick = useSingleSvg && showTick && !compactPhoneTicks.has(idx);
+		const phoneHideTick = false;
 		let tickX = centerX;
 		let tickAnchor: "start" | "middle" | "end" = "middle";
-		if (isNarrow) {
-			if (centerX < 22) {
+		if (isNarrow && showTick) {
+			if (idx === 0 && (yTicks.length > 0 || centerX < 28)) {
 				tickAnchor = "start";
-				tickX = Math.max(2, Math.round((centerX - 16) * 10) / 10);
-			} else if (centerX > width - 22) {
-				tickAnchor = "end";
-				tickX = Math.min(width - 2, Math.round((centerX + 16) * 10) / 10);
-			}
-		} else if (useSingleSvg && showTick) {
-			if (idx === 0) {
-				tickAnchor = "start";
-				tickX = padLeft;
-			} else if (idx === slots.length - 1 && centerX > width - 48) {
+				tickX = Math.max(yTicks.length > 0 ? padLeft : 4, Math.round((centerX - 18) * 10) / 10);
+			} else if (idx === slots.length - 1 && centerX > width - 28) {
 				tickAnchor = "end";
 				tickX = Math.min(width - 4, Math.round((centerX + 18) * 10) / 10);
 			}
@@ -460,7 +481,7 @@ function buildChartLayout(isNarrow: boolean) {
 	});
 
 	// Place census break labels with horizontal clamping and automatic row staggering so labels never collide or clip.
-	const breakCharW = isNarrow ? 8.2 : useSingleSvg ? (compact ? 15.5 : 20) : 7.6;
+	const breakCharW = isNarrow ? 10.6 : 7.6;
 	const breakRows: { left: number; right: number }[][] = [[], []];
 	const breakLines = censusBreaks
 		.map((brk) => {
@@ -477,17 +498,7 @@ function buildChartLayout(isNarrow: boolean) {
 				rowIdx = 1;
 			}
 			breakRows[rowIdx].push({ left, right });
-			const labelY = useSingleSvg
-				? compact
-					? rowIdx === 0
-						? 30
-						: 62
-					: rowIdx === 0
-						? 38
-						: 78
-				: rowIdx === 0
-					? 16
-					: 33;
+			const labelY = isNarrow ? (rowIdx === 0 ? 22 : 44) : rowIdx === 0 ? 16 : 33;
 			return { year: brk.year, label: brk.label, x, labelX, labelY };
 		})
 		.filter(
@@ -526,6 +537,25 @@ function buildChartLayout(isNarrow: boolean) {
 		gridTicks = kept;
 	}
 
+	const gridPath = gridTicks
+		.filter((gt) => gt.value !== 0)
+		.map((gt) => `M${Math.round(padLeft - 4)},${Math.round(gt.y)}H${Math.round(width - padRight + 4)}`)
+		.join("");
+	const breakLinesPath = breakLines
+		.map((b) => `M${Math.round(b.x)},${Math.round(padTop - 6)}V${Math.round(height - padBottom + 4)}`)
+		.join("");
+	const rectPath = (bars: ({ x: number; y: number; width: number; height: number } | null)[]) =>
+		bars
+			.filter((b): b is { x: number; y: number; width: number; height: number } => b !== null)
+			.map(
+				(b) =>
+					`M${Math.round(b.x)},${Math.round(b.y)}h${Math.round(b.width)}v${Math.round(b.height)}h${-Math.round(b.width)}`,
+			)
+			.join("");
+	const actualBarsPath = rectPath(items.map((it) => it.actualBar));
+	const plannedBarsPath = rectPath(items.map((it) => it.plannedBar));
+	const planningBarsPath = rectPath(items.map((it) => it.planningBar));
+
 	return {
 		width,
 		height,
@@ -541,13 +571,18 @@ function buildChartLayout(isNarrow: boolean) {
 		resultHeadExtra,
 		items,
 		breakLines,
+		breakLinesPath,
 		compositionBreakLines,
 		gridTicks,
+		gridPath,
+		actualBarsPath,
+		plannedBarsPath,
+		planningBarsPath,
 	};
 }
 
 const layout = $derived.by(() => buildChartLayout(false));
-const narrowLayout = $derived.by(() => (useSingleSvg ? null : buildChartLayout(true)));
+const narrowLayout = $derived.by(() => buildChartLayout(true));
 
 const showPlanningLegend = $derived(
 	Boolean(legendPlanning) && (hasAnyPlanning || slots.some((s) => s.present && s.planningExpenses != null)),
@@ -555,7 +590,6 @@ const showPlanningLegend = $derived(
 const capId = $derived(`${idPrefix}-cap`);
 const titleId = $derived(`${idPrefix}-title`);
 const descId = $derived(`${idPrefix}-desc`);
-const narrowTitleId = $derived(`${idPrefix}-n-title`);
 </script>
 
 {#snippet slotMarks(item: (typeof layout.items)[number], chartLayout: typeof layout, patPrefix: string)}
@@ -584,7 +618,7 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	{#if item.actualBar}
 		<rect
 			class="year-bar is-actual"
-			data-bar-kind="actual"
+			data-bar-kind={showIncomeAndResult ? "actual" : undefined}
 			x={item.actualBar.x}
 			y={item.actualBar.y}
 			width={item.actualBar.width}
@@ -658,22 +692,13 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 		</g>
 	{/if}
 	{#if item.showTick}
-		<text
-			class={`year-tick tnum${item.phoneHideTick ? " year-tick-desktop-only" : ""}`}
-			x={item.tickX}
-			y={chartLayout.height - 12}
-			text-anchor={item.tickAnchor}
-		>
+		<text class="year-tick tnum" x={item.tickX} y={chartLayout.height - 12} text-anchor={item.tickAnchor}>
 			{item.slot.year}
 		</text>
 	{/if}
 {/snippet}
 
-<figure
-	class={`years-chart slot-${colorSlot}${compact ? " is-compact" : ""}${useSingleSvg ? " is-single-svg" : ""}`}
-	data-years-chart
-	data-slot={colorSlot}
->
+<figure class={`years-chart slot-${colorSlot}${compact ? " is-compact" : ""}`} data-years-chart data-slot={colorSlot}>
 	<figcaption id={capId}>
 		<strong class="cap-title">{captionTitle}</strong>
 		<span class="chart-legend" data-years-legend>
@@ -750,17 +775,11 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 				</defs>
 			{/if}
 
+			{#if layout.gridPath}
+				<path d={layout.gridPath} class="chart-grid" />
+			{/if}
 			{#each layout.gridTicks as gt (gt.value)}
-				{#if gt.value !== 0}
-					<line
-						x1={layout.padLeft - 4}
-						x2={layout.width - layout.padRight + 4}
-						y1={gt.y}
-						y2={gt.y}
-						class="chart-grid"
-					/>
-				{/if}
-				<text class="y-tick tnum" x={layout.padLeft - 8} y={gt.y + 4} text-anchor="end">{gt.label}</text>
+				<text class="y-tick tnum" x={layout.padLeft - 8} y={gt.y + 4}>{gt.label}</text>
 			{/each}
 
 			{#if showIncomeAndResult && panelIncomeExpensesLabel}
@@ -798,7 +817,7 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 						y2={layout.height - layout.padBottom + 4}
 						class="census-break-line"
 					/>
-					<text class="census-break-label" x={brk.labelX} y={brk.labelY} text-anchor="middle">{brk.label}</text>
+					<text class="census-break-label" x={brk.labelX} y={brk.labelY}>{brk.label}</text>
 				</g>
 			{/each}
 
@@ -842,109 +861,132 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 			{/each}
 		</svg>
 
-		{#if narrowLayout}
-			<svg
-				class="years-svg-narrow"
-				viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
-				role={hasLinks ? undefined : "img"}
-				data-years-svg={hasLinks ? `${idPrefix}-narrow` : undefined}
-				aria-labelledby={`${narrowTitleId} ${descId}`}
-			>
-				<title id={narrowTitleId}>{captionTitle}</title>
-				{#if showIncomeAndResult}
-					<defs>
-						<pattern
-							id={`${idPrefix}-n-inc-actual`}
-							width="5"
-							height="5"
-							patternUnits="userSpaceOnUse"
-							patternTransform="rotate(45)"
-						>
-							<line x1="0" y1="0" x2="0" y2="5" class="inc-hatch-actual" />
-						</pattern>
-						<pattern
-							id={`${idPrefix}-n-inc-outline`}
-							width="5"
-							height="5"
-							patternUnits="userSpaceOnUse"
-							patternTransform="rotate(45)"
-						>
-							<line x1="0" y1="0" x2="0" y2="5" class="inc-hatch-outline" />
-						</pattern>
-					</defs>
-				{/if}
+		<svg
+			class="years-svg-narrow"
+			viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
+			role={hasLinks ? undefined : "img"}
+			data-years-svg={hasLinks ? `${idPrefix}-narrow` : undefined}
+			aria-describedby={descId}
+		>
+			<title>{captionTitle}</title>
+			{#if showIncomeAndResult}
+				<defs>
+					<pattern
+						id={`${idPrefix}-n-inc-actual`}
+						width="5"
+						height="5"
+						patternUnits="userSpaceOnUse"
+						patternTransform="rotate(45)"
+					>
+						<line x1="0" y1="0" x2="0" y2="5" class="inc-hatch-actual" />
+					</pattern>
+					<pattern
+						id={`${idPrefix}-n-inc-outline`}
+						width="5"
+						height="5"
+						patternUnits="userSpaceOnUse"
+						patternTransform="rotate(45)"
+					>
+						<line x1="0" y1="0" x2="0" y2="5" class="inc-hatch-outline" />
+					</pattern>
+				</defs>
+			{/if}
 
-				{#each narrowLayout.gridTicks as gt (gt.value)}
-					{#if gt.value !== 0}
-						<line
-							x1={narrowLayout.padLeft - 4}
-							x2={narrowLayout.width - narrowLayout.padRight + 4}
-							y1={gt.y}
-							y2={gt.y}
-							class="chart-grid"
-						/>
-					{/if}
-					<text class="y-tick tnum" x={narrowLayout.padLeft - 6} y={gt.y + 4.5} text-anchor="end">{gt.label}</text>
-				{/each}
+			{#if narrowLayout.gridPath}
+				<path d={narrowLayout.gridPath} class="chart-grid" />
+			{/if}
+			{#each narrowLayout.gridTicks as gt (gt.value)}
+				<text class="y-tick tnum" x={narrowLayout.padLeft - 6} y={Math.round(gt.y + 5)}>{gt.label}</text>
+			{/each}
 
-				{#if showIncomeAndResult && narrowLayout.topHeadingLines.length > 0}
-					<text class="panel-heading" x={narrowLayout.padLeft} y={16}>
-						{#each narrowLayout.topHeadingLines as line, idx (idx)}
-							<tspan x={narrowLayout.padLeft} dy={idx === 0 ? "0" : "16"}>{line}</tspan>
+			{#if showIncomeAndResult && narrowLayout.topHeadingLines.length > 0}
+				<text class="panel-heading" x={narrowLayout.padLeft} y={18}>
+					{#each narrowLayout.topHeadingLines as line, idx (idx)}
+						<tspan x={narrowLayout.padLeft} dy={idx === 0 ? "0" : "18"}>{line}</tspan>
+					{/each}
+				</text>
+			{/if}
+
+			<line
+				x1={narrowLayout.padLeft - 6}
+				x2={narrowLayout.width - narrowLayout.padRight + 6}
+				y1={narrowLayout.zeroY}
+				y2={narrowLayout.zeroY}
+				class="chart-axis"
+			/>
+
+			{#if showIncomeAndResult}
+				{#if narrowLayout.resultHeadingLines.length > 0}
+					<text
+						class="panel-heading"
+						x={narrowLayout.padLeft}
+						y={narrowLayout.resultPanelTop - 12 - narrowLayout.resultHeadExtra}
+					>
+						{#each narrowLayout.resultHeadingLines as line, idx (idx)}
+							<tspan x={narrowLayout.padLeft} dy={idx === 0 ? "0" : "18"}>{line}</tspan>
 						{/each}
 					</text>
 				{/if}
-
 				<line
 					x1={narrowLayout.padLeft - 6}
 					x2={narrowLayout.width - narrowLayout.padRight + 6}
-					y1={narrowLayout.zeroY}
-					y2={narrowLayout.zeroY}
+					y1={narrowLayout.resultZeroY}
+					y2={narrowLayout.resultZeroY}
 					class="chart-axis"
 				/>
+			{/if}
 
-				{#if showIncomeAndResult}
-					{#if narrowLayout.resultHeadingLines.length > 0}
+			{#if narrowLayout.breakLinesPath}
+				<path d={narrowLayout.breakLinesPath} class="census-break-line" />
+			{/if}
+			{#each narrowLayout.breakLines as brk (brk.year)}
+				<text class="census-break-label" x={Math.round(brk.labelX)} y={brk.labelY}>
+					{brk.label}
+				</text>
+			{/each}
+
+			{#each narrowLayout.compositionBreakLines as cbrk (cbrk.year)}
+				<line
+					x1={cbrk.x}
+					x2={cbrk.x}
+					y1={narrowLayout.padTop - 6}
+					y2={narrowLayout.zeroY}
+					class="composition-break-line"
+				/>
+			{/each}
+
+			{#if useBatchedNarrow}
+				{#if narrowLayout.actualBarsPath}
+					<path class="year-bar is-actual" d={narrowLayout.actualBarsPath} />
+				{/if}
+				{#if narrowLayout.plannedBarsPath}
+					<path class="year-bar is-plan" d={narrowLayout.plannedBarsPath} />
+				{/if}
+				{#if narrowLayout.planningBarsPath}
+					<path class="year-bar is-planning" d={narrowLayout.planningBarsPath} />
+				{/if}
+				{#each narrowLayout.items as item (item.slot.year)}
+					{#if item.slot.hasHeldBack && item.slot.heldBackText}
+						<text class="year-warn" x={item.centerX} y={item.warnY} text-anchor="middle">⚠</text>
+					{/if}
+					{#if item.slot.compositionChanged && item.slot.compositionText}
+						<text class="year-composition" x={item.centerX} y={item.warnY} text-anchor="middle">≠</text>
+					{/if}
+					{#if !item.slot.present && item.slot.missingNote}
+						<text class="year-missing-mark" x={item.centerX} y={narrowLayout.zeroY - 6} text-anchor="middle">–</text>
+					{/if}
+					{#if item.showTick}
 						<text
-							class="panel-heading"
-							x={narrowLayout.padLeft}
-							y={narrowLayout.resultPanelTop - 12 - narrowLayout.resultHeadExtra}
+							class="year-tick tnum"
+							x={Math.round(item.tickX)}
+							y={narrowLayout.height - 12}
+							text-anchor={item.tickAnchor}
 						>
-							{#each narrowLayout.resultHeadingLines as line, idx (idx)}
-								<tspan x={narrowLayout.padLeft} dy={idx === 0 ? "0" : "16"}>{line}</tspan>
-							{/each}
+							{item.slot.year}
 						</text>
 					{/if}
-					<line
-						x1={narrowLayout.padLeft - 6}
-						x2={narrowLayout.width - narrowLayout.padRight + 6}
-						y1={narrowLayout.resultZeroY}
-						y2={narrowLayout.resultZeroY}
-						class="chart-axis"
-					/>
-				{/if}
-
-				{#each narrowLayout.breakLines as brk (brk.year)}
-					<line
-						x1={brk.x}
-						x2={brk.x}
-						y1={narrowLayout.padTop - 6}
-						y2={narrowLayout.height - narrowLayout.padBottom + 4}
-						class="census-break-line"
-					/>
-					<text class="census-break-label" x={brk.labelX} y={brk.labelY} text-anchor="middle">{brk.label}</text>
 				{/each}
-
-				{#each narrowLayout.compositionBreakLines as cbrk (cbrk.year)}
-					<line
-						x1={cbrk.x}
-						x2={cbrk.x}
-						y1={narrowLayout.padTop - 6}
-						y2={narrowLayout.zeroY}
-						class="composition-break-line"
-					/>
-				{/each}
-
+			{:else}
 				{#each narrowLayout.items as item (item.slot.year)}
 					<g data-narrow-year-slot={item.slot.year}>
 						{#if item.slot.present && item.slot.href}
@@ -973,8 +1015,8 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 						{/if}
 					</g>
 				{/each}
-			</svg>
-		{/if}
+			{/if}
+		</svg>
 	</section>
 	{#if compositionNote}
 		<p class="chart-footnote" data-composition-note>
@@ -1036,6 +1078,7 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 .years-chart :global(.y-tick) {
 	fill: var(--muted);
 	font-family: var(--body);
+	text-anchor: end;
 }
 
 .years-chart :global(.census-break-line) {
@@ -1048,6 +1091,7 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	fill: var(--muted);
 	font-weight: 560;
 	font-family: var(--body);
+	text-anchor: middle;
 }
 
 .years-chart figcaption {
@@ -1134,8 +1178,6 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 .years-chart :global(.years-svg-narrow) {
 	display: none;
 	width: 100%;
-	max-width: 23rem;
-	margin-inline: auto;
 	height: auto;
 }
 
@@ -1243,69 +1285,51 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	--hh-color: var(--hh-income);
 }
 
-.years-chart :global(svg text) {
-	font-size: 11px;
+.years-chart :global(.years-svg-desktop text) {
+	font-size: 13px;
 }
 
-.years-chart.is-single-svg :global(svg text) {
-	font-size: 16px;
+.years-chart.is-compact :global(.years-svg-desktop text) {
+	font-size: 12.5px;
 }
 
-.years-chart.is-compact :global(svg text) {
-	font-size: 15px;
-}
-
-@media (min-width: 35rem) and (max-width: 47.99rem) {
-	.years-chart:not(.is-single-svg) :global(svg text) {
-		font-size: 13.5px;
+@media (min-width: 43.75rem) and (max-width: 47.99rem) {
+	.years-chart :global(.years-svg-desktop text) {
+		font-size: 14.5px;
 	}
 
-	.years-chart.is-single-svg :global(svg text) {
-		font-size: 18px;
-	}
-
-	.years-chart.is-compact :global(svg text) {
-		font-size: 15px;
+	.years-chart.is-compact :global(.years-svg-desktop text) {
+		font-size: 12.5px;
 	}
 }
 
-@media (max-width: 34.99rem) {
+@media (max-width: 43.74rem) {
 	.years-chart {
 		padding: 0.65rem 0.6rem;
 	}
 
-	.years-chart :global(svg text) {
-		font-size: 13px;
-	}
-
-	.years-chart:not(.is-single-svg) :global(.years-svg-desktop) {
+	.years-chart :global(.years-svg-desktop) {
 		display: none;
 	}
 
-	.years-chart:not(.is-single-svg) :global(.years-svg-narrow) {
+	.years-chart :global(.years-svg-narrow) {
 		display: block;
 	}
 
-	.years-chart.is-single-svg :global(.year-tick-desktop-only) {
-		display: none;
+	.years-chart :global(.years-svg-narrow text) {
+		font-size: 10px;
 	}
+}
 
-	.years-chart.is-single-svg :global(svg text) {
-		font-size: 28px;
-	}
-
-	.years-chart.is-compact :global(svg text) {
-		font-size: 20px;
+@media (max-width: 34.99rem) {
+	.years-chart :global(.years-svg-narrow text) {
+		font-size: 13px;
 	}
 }
 
 @media (max-width: 25.99rem) {
-	.years-chart.is-single-svg :global(svg text) {
-		font-size: 36px;
-	}
-
-	.years-chart.is-compact :global(svg text) {
-		font-size: 27.5px;
+	.years-chart :global(.years-svg-narrow text) {
+		font-size: 17.5px;
 	}
 }
 </style>

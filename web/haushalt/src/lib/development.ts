@@ -52,8 +52,8 @@ import { fill } from "./text.ts";
 
 /** Shared SVG geometry constants so every chart on `/entwicklung/` aligns every year directly below itself. */
 export const SHARED_CHART_WIDTH = 620;
-export const SHARED_PAD_LEFT = 118;
-export const SHARED_PAD_RIGHT = 32;
+export const SHARED_PAD_LEFT = 144;
+export const SHARED_PAD_RIGHT = 40;
 
 export type HistorySeriesKind = "stat" | "stat-alt" | "accounts" | "overview-result" | "plan";
 
