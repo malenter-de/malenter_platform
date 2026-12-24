@@ -3989,6 +3989,9 @@ components:
       required: [fiscal_year, paid_eur, received_eur, net_eur]
       properties:
         fiscal_year: {type: integer}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind (`annual_accounts`, `preliminary_result`, `planned`, or `financial_planning`).
         paid_eur: {type: [integer, "null"]}
         received_eur: {type: [integer, "null"]}
         net_eur: {type: [integer, "null"]}
@@ -4270,6 +4273,9 @@ components:
       required: [fiscal_year, result_eur]
       properties:
         fiscal_year: {type: integer}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind (`planned` or `financial_planning`).
         result_eur: {type: integer}
     SeriesPartLead:
       type: object
@@ -4278,6 +4284,9 @@ components:
       required: [fiscal_year, amount_eur, held_back]
       properties:
         fiscal_year: {type: integer}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind (`annual_accounts`, `preliminary_result`, or `planned`).
         amount_eur: {type: integer}
         held_back: {type: boolean}
     SeriesSparkPoint:
@@ -4287,6 +4296,11 @@ components:
       required: [fiscal_year, amount_eur, is_actual]
       properties:
         fiscal_year: {type: integer}
+        figure_kind:
+          oneOf:
+            - {$ref: "#/components/schemas/FigureKind"}
+            - {type: "null"}
+          description: Canonical source-based figure kind (`annual_accounts`, `preliminary_result`, or `planned`), or null for a gap point.
         amount_eur: {type: [integer, "null"]}
         is_actual: {type: boolean}
     NodeSeriesPart:
@@ -5102,6 +5116,9 @@ components:
         - rows
       properties:
         derived: {type: boolean}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind for the compared plan column (`planned`).
         supplement_number: {type: integer, minimum: 1}
         supplement_document_sha256: {type: [string, "null"]}
         supplement_page: {type: [integer, "null"], minimum: 1}
@@ -5122,6 +5139,9 @@ components:
         - row
       properties:
         derived: {type: boolean}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind (`planned`).
         supplement_number: {type: integer, minimum: 1}
         supplement_document_sha256: {type: [string, "null"]}
         supplement_page: {type: [integer, "null"], minimum: 1}
@@ -5226,6 +5246,9 @@ components:
         signed: {type: boolean}
         fiscal_year: {type: [integer, "null"]}
         role: {$ref: "#/components/schemas/Role"}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind derived from the column role.
         original_eur: {type: [integer, "null"]}
         in_force_eur: {type: [integer, "null"]}
         diff_eur: {type: [integer, "null"]}
@@ -5271,6 +5294,9 @@ components:
         label_truncated: {type: boolean}
         fiscal_year: {type: [integer, "null"]}
         role: {$ref: "#/components/schemas/Role"}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind derived from the column role.
         original_eur: {type: [integer, "null"]}
         original_page: {type: [integer, "null"], minimum: 1}
         supplement_number: {type: integer, minimum: 1}
@@ -5333,6 +5359,9 @@ components:
           type: string
           enum: [income, expenses]
         fiscal_year: {type: integer}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind derived from the column role.
         original_eur: {type: [integer, "null"]}
         in_force_eur: {type: [integer, "null"]}
         diff_eur: {type: [integer, "null"]}
@@ -5481,6 +5510,9 @@ components:
         node_id: {type: string}
         fiscal_year: {type: integer}
         role: {$ref: "#/components/schemas/Role"}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind derived from the column role.
         result_totals:
           oneOf:
             - {$ref: "#/components/schemas/SupplementChangeGroup"}
@@ -5521,6 +5553,9 @@ components:
       properties:
         fiscal_year: {type: integer}
         role: {$ref: "#/components/schemas/Role"}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind derived from the column role.
     SupplementPlanSummary:
       type: object
       description: Complete before-and-after supplementary-budget answer for one supplemented plan year.
@@ -5545,6 +5580,9 @@ components:
         - node_changes
       properties:
         plan_year: {type: integer}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind for the supplemented budget year (`planned`).
         original_document: {$ref: "#/components/schemas/Document"}
         supplements:
           type: array
@@ -5602,6 +5640,9 @@ components:
       properties:
         fiscal_year: {type: integer}
         plan_year: {type: integer}
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Canonical source-based figure kind derived from the source column role.
         supplement_number: {type: integer, minimum: 1}
         supplement_document_sha256: {type: [string, "null"]}
         measure_key:
@@ -5759,9 +5800,16 @@ components:
       description: >-
         Effect of corrections on one summary measure (`CaveatMeasure`) of a
         node, unit, annual accounts document, or series year. Only emitted
-        when the printed and shown totals actually differ (`diff_eur != 0`).
-        `changes_short_form` follows the canonical short-form rounding rule
-        defined in the API description.
+        when the printed cell (for nodes/units with an own table) or the sum of
+        printed parts (for sum-of-children nodes without an own table) differs
+        from the shown total (`diff_eur != 0`). `printed_eur` is ONLY an actual
+        cell printed by the document for that exact node/unit, column, and
+        measure — never inferred from child corrections. For nodes without an
+        own table (groups, areas, parent units summing their children),
+        `printed_eur` is `null` and `sum_of_printed_parts_eur` gives what the
+        contributing parts would add up to as printed; the portal must not call
+        `sum_of_printed_parts_eur` "printed". `changes_short_form` follows the
+        canonical short-form rounding rule defined in the API description.
       additionalProperties: false
       required:
         - measure
@@ -5774,21 +5822,35 @@ components:
         measure: {$ref: "#/components/schemas/CaveatMeasure"}
         printed_eur:
           type: [integer, "null"]
-          description: Amount before applying corrections, in whole euros; null when the unit or node had no printed figure for this measure.
+          description: >-
+            Exact cell amount printed by the document for this node/unit,
+            column, and measure in whole euros; null when the document prints
+            no table for this node/unit (groups, areas, parent units summing
+            children) or when a refile moved a table into a unit that had no
+            printed table for this statement.
+        sum_of_printed_parts_eur:
+          type: [integer, "null"]
+          description: >-
+            For sum-of-children nodes that have no table of their own for this
+            statement (groups, areas, parent units summing children), what the
+            contributing parts would add up to as printed, in whole euros.
+            Always null for nodes/units that have a table of their own. Must
+            never be presented to readers as a printed total of the node.
         shown_eur:
           type: [integer, "null"]
           description: Amount shown in the release after applying corrections, in whole euros; null when a refile moved the sole table away.
         diff_eur:
           type: integer
-          description: Signed change (`shown_eur - printed_eur`, treating a null side as 0); always non-zero.
+          description: Signed change (`shown_eur - baseline`, where baseline is `printed_eur` when the node has an own table or `sum_of_printed_parts_eur` otherwise, treating a null side as 0); always non-zero.
         changes_short_form:
           type: boolean
           description: >-
-            True when `printed_eur` and `shown_eur` fall into different
-            canonical short-form buckets (see the short-form rounding rule in
-            the API description), false when both format identically in short
-            form (for example 27,211,900 EUR and 27,161,900 EUR both format as
-            "27,2 Mio. €").
+            True when the baseline (`printed_eur` for own-table nodes/units, or
+            `sum_of_printed_parts_eur` for sum-of-children nodes) and
+            `shown_eur` fall into different canonical short-form buckets (see
+            the short-form rounding rule in the API description), false when
+            both format identically in short form (for example 27,211,900 EUR
+            and 27,161,900 EUR both format as "27,2 Mio. €").
         group_ids:
           type: array
           description: Identifiers of the correction groups contributing to this measure change.
@@ -5863,6 +5925,10 @@ components:
           enum: [budget_plan, supplementary_budget, annual_accounts]
         supplement: {type: [integer, "null"]}
         correction_count: {type: integer, minimum: 0}
+        corrections:
+          type: array
+          description: All corrections of this document in exact document order (`published.haushalt_correction` order), each carrying its assigned `group_id`.
+          items: {$ref: "#/components/schemas/Correction"}
         groups:
           type: array
           items: {$ref: "#/components/schemas/CorrectionGroupSummary"}

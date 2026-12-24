@@ -1823,6 +1823,8 @@ export interface components {
 		/** @description Whole-budget interest totals for one fiscal year (paid, received, net), with each field null when the source table does not print that side. */
 		WholeBudgetInterestYear: {
 			fiscal_year: number;
+			/** @description Canonical source-based figure kind (`annual_accounts`, `preliminary_result`, `planned`, or `financial_planning`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			paid_eur: number | null;
 			received_eur: number | null;
 			net_eur: number | null;
@@ -1959,17 +1961,23 @@ export interface components {
 		/** @description One fiscal year result along the adopted plan plus financial-planning trajectory. */
 		PlanningTrajectoryPoint: {
 			fiscal_year: number;
+			/** @description Canonical source-based figure kind (`planned` or `financial_planning`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			result_eur: number;
 		};
 		/** @description Most recent reported actual or planned figure of a child part in a node's series. */
 		SeriesPartLead: {
 			fiscal_year: number;
+			/** @description Canonical source-based figure kind (`annual_accounts`, `preliminary_result`, or `planned`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			amount_eur: number;
 			held_back: boolean;
 		};
 		/** @description One year point in a child part's recent sparkline series (null amount marks a gap). */
 		SeriesSparkPoint: {
 			fiscal_year: number;
+			/** @description Canonical source-based figure kind (`annual_accounts`, `preliminary_result`, or `planned`), or null for a gap point. */
+			figure_kind?: components["schemas"]["FigureKind"] | null;
 			amount_eur: number | null;
 			is_actual: boolean;
 		};
@@ -2357,6 +2365,8 @@ export interface components {
 		/** @description Overall result or financial before-and-after table with provenance pages. */
 		SupplementSectionComparison: {
 			derived: boolean;
+			/** @description Canonical source-based figure kind for the compared plan column (`planned`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			supplement_number: number;
 			supplement_document_sha256: string | null;
 			supplement_page: number | null;
@@ -2366,6 +2376,8 @@ export interface components {
 		/** @description Changed whole-budget commitment authorisations before and after with provenance pages. */
 		SupplementCommitmentComparison: {
 			derived: boolean;
+			/** @description Canonical source-based figure kind (`planned`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			supplement_number: number;
 			supplement_document_sha256: string | null;
 			supplement_page: number | null;
@@ -2418,6 +2430,8 @@ export interface components {
 			signed: boolean;
 			fiscal_year: number | null;
 			role: components["schemas"]["Role"];
+			/** @description Canonical source-based figure kind derived from the column role. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			original_eur: number | null;
 			in_force_eur: number | null;
 			diff_eur: number | null;
@@ -2440,6 +2454,8 @@ export interface components {
 			label_truncated: boolean;
 			fiscal_year: number | null;
 			role: components["schemas"]["Role"];
+			/** @description Canonical source-based figure kind derived from the column role. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			original_eur: number | null;
 			original_page: number | null;
 			supplement_number: number;
@@ -2469,6 +2485,8 @@ export interface components {
 			/** @enum {string} */
 			measure_key: "income" | "expenses";
 			fiscal_year: number;
+			/** @description Canonical source-based figure kind derived from the column role. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			original_eur: number | null;
 			in_force_eur: number | null;
 			diff_eur: number | null;
@@ -2542,6 +2560,8 @@ export interface components {
 			node_id: string;
 			fiscal_year: number;
 			role: components["schemas"]["Role"];
+			/** @description Canonical source-based figure kind derived from the column role. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			result_totals: components["schemas"]["SupplementChangeGroup"] | null;
 			financial_totals: components["schemas"]["SupplementChangeGroup"] | null;
 			children_expenses: components["schemas"]["SupplementChangeGroup"] | null;
@@ -2555,10 +2575,14 @@ export interface components {
 		SupplementColumnRef: {
 			fiscal_year: number;
 			role: components["schemas"]["Role"];
+			/** @description Canonical source-based figure kind derived from the column role. */
+			figure_kind?: components["schemas"]["FigureKind"];
 		};
 		/** @description Complete before-and-after supplementary-budget answer for one supplemented plan year. */
 		SupplementPlanSummary: {
 			plan_year: number;
+			/** @description Canonical source-based figure kind for the supplemented budget year (`planned`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			original_document: components["schemas"]["Document"];
 			supplements: components["schemas"]["SupplementRef"][];
 			latest_supplement: components["schemas"]["SupplementRef"];
@@ -2580,6 +2604,8 @@ export interface components {
 		SupplementMultiYearEntry: {
 			fiscal_year: number;
 			plan_year: number;
+			/** @description Canonical source-based figure kind derived from the source column role. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			supplement_number: number;
 			supplement_document_sha256: string | null;
 			/** @enum {string|null} */
@@ -2664,16 +2690,18 @@ export interface components {
 			held_back_financial_count: number;
 			confirmed_complete_columns: components["schemas"]["ConfirmedCompleteColumn"][];
 		};
-		/** @description Effect of corrections on one summary measure (`CaveatMeasure`) of a node, unit, annual accounts document, or series year. Only emitted when the printed and shown totals actually differ (`diff_eur != 0`). `changes_short_form` follows the canonical short-form rounding rule defined in the API description. */
+		/** @description Effect of corrections on one summary measure (`CaveatMeasure`) of a node, unit, annual accounts document, or series year. Only emitted when the printed cell (for nodes/units with an own table) or the sum of printed parts (for sum-of-children nodes without an own table) differs from the shown total (`diff_eur != 0`). `printed_eur` is ONLY an actual cell printed by the document for that exact node/unit, column, and measure — never inferred from child corrections. For nodes without an own table (groups, areas, parent units summing their children), `printed_eur` is `null` and `sum_of_printed_parts_eur` gives what the contributing parts would add up to as printed; the portal must not call `sum_of_printed_parts_eur` "printed". `changes_short_form` follows the canonical short-form rounding rule defined in the API description. */
 		MeasureCorrectionImpact: {
 			measure: components["schemas"]["CaveatMeasure"];
-			/** @description Amount before applying corrections, in whole euros; null when the unit or node had no printed figure for this measure. */
+			/** @description Exact cell amount printed by the document for this node/unit, column, and measure in whole euros; null when the document prints no table for this node/unit (groups, areas, parent units summing children) or when a refile moved a table into a unit that had no printed table for this statement. */
 			printed_eur: number | null;
+			/** @description For sum-of-children nodes that have no table of their own for this statement (groups, areas, parent units summing children), what the contributing parts would add up to as printed, in whole euros. Always null for nodes/units that have a table of their own. Must never be presented to readers as a printed total of the node. */
+			sum_of_printed_parts_eur?: number | null;
 			/** @description Amount shown in the release after applying corrections, in whole euros; null when a refile moved the sole table away. */
 			shown_eur: number | null;
-			/** @description Signed change (`shown_eur - printed_eur`, treating a null side as 0); always non-zero. */
+			/** @description Signed change (`shown_eur - baseline`, where baseline is `printed_eur` when the node has an own table or `sum_of_printed_parts_eur` otherwise, treating a null side as 0); always non-zero. */
 			diff_eur: number;
-			/** @description True when `printed_eur` and `shown_eur` fall into different canonical short-form buckets (see the short-form rounding rule in the API description), false when both format identically in short form (for example 27,211,900 EUR and 27,161,900 EUR both format as "27,2 Mio. €"). */
+			/** @description True when the baseline (`printed_eur` for own-table nodes/units, or `sum_of_printed_parts_eur` for sum-of-children nodes) and `shown_eur` fall into different canonical short-form buckets (see the short-form rounding rule in the API description), false when both format identically in short form (for example 27,211,900 EUR and 27,161,900 EUR both format as "27,2 Mio. €"). */
 			changes_short_form: boolean;
 			/** @description Identifiers of the correction groups contributing to this measure change. */
 			group_ids: string[];
@@ -2708,6 +2736,8 @@ export interface components {
 			kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
 			supplement: number | null;
 			correction_count: number;
+			/** @description All corrections of this document in exact document order (`published.haushalt_correction` order), each carrying its assigned `group_id`. */
+			corrections?: components["schemas"]["Correction"][];
 			groups: components["schemas"]["CorrectionGroupSummary"][];
 			/** @description Corrections on model-form rows that no summary or kind figure uses (answered with document and unit only, never with totals). */
 			unused_row_corrections: components["schemas"]["Correction"][];
