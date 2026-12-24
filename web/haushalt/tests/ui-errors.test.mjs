@@ -897,6 +897,47 @@ codes = ["1.2"]
 			assert.deepEqual(audit.overlaps, [], `${route} @320px WCAG 1.4.12: overlapping elements`);
 			assert.deepEqual(audit.clipped, [], `${route} @320px WCAG 1.4.12: clipped or overflowing elements`);
 		}
+
+		// M2: normal 375 px layout on / must not wrap .card-year-link onto 2 lines or drop .bar-values below .bar-label.
+		await browser.setViewport(375, 900);
+		await browser.goto(`${srv.origin}/`);
+		const normal375 = await browser.eval(`(() => {
+			const yearLinks = [...document.querySelectorAll(".overview-card .card-year-link")].map((a) => {
+				const range = document.createRange();
+				range.selectNodeContents(a);
+				const lineBoxes = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+				const tops = [];
+				for (const box of lineBoxes) {
+					if (!tops.some((t) => Math.abs(t - box.top) < 4)) tops.push(box.top);
+				}
+				return { text: a.textContent?.trim() ?? "", lines: tops.length, height: Math.round(a.getBoundingClientRect().height) };
+			});
+			const areaRows = [...document.querySelectorAll(".areas-section .bar-row")].map((row) => {
+				const label = row.querySelector(".bar-label");
+				const vals = row.querySelector(".bar-values");
+				const lr = label.getBoundingClientRect();
+				const vr = vals.getBoundingClientRect();
+				return {
+					label: label.textContent?.trim() ?? "",
+					valsBesideLabel: vr.left >= lr.right - 2 && vr.top < lr.bottom - 1 && vr.bottom > lr.top + 1,
+					lr: { l: Math.round(lr.left), r: Math.round(lr.right), t: Math.round(lr.top), b: Math.round(lr.bottom) },
+					vr: { l: Math.round(vr.left), r: Math.round(vr.right), t: Math.round(vr.top), b: Math.round(vr.bottom) },
+				};
+			});
+			return { yearLinks, areaRows };
+		})()`);
+		assert.ok(normal375.yearLinks.length >= 2, "/ @375px: expected at least 2 .card-year-link elements");
+		assert.deepEqual(
+			normal375.yearLinks.filter((l) => l.lines !== 1),
+			[],
+			"/ @375px normal spacing: every .card-year-link must render on a single line",
+		);
+		assert.ok(normal375.areaRows.length >= 2, "/ @375px: expected at least 2 area rows");
+		assert.deepEqual(
+			normal375.areaRows.filter((r) => !r.valsBesideLabel),
+			[],
+			"/ @375px normal spacing: every area row's amount must stay beside its label",
+		);
 	} finally {
 		await browser.close();
 		await srv.close();
