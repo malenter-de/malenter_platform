@@ -39,6 +39,7 @@ import {
 	OVERALL_RESULT_META,
 	PARTIAL_RESULT_META,
 } from "./helpers/row-meta.mjs";
+import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -1179,60 +1180,55 @@ test("L3: multi-year account course keeps the newest non-empty label when a late
 	const p23 = makeTopicPlan(2023, 2023, "actual", "", 1_900_000);
 	const topicBudget = {
 		area: { ars: "999990000000", name: "Musterstadt" },
-		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z" },
-		plans: [],
+		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z", licence: "CC-BY-4.0" },
+		plans: [2021, 2022, 2023].map((py) => ({
+			plan_year: py,
+			document: {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py}`,
+				official_url: "https://example.invalid/p.pdf",
+				sha256: String(py).repeat(16),
+				pages: 10,
+				fetched_at: "2026-01-01T00:00:00Z",
+				tables: 1,
+				held_back: 0,
+				held_back_tables: [],
+			},
+			supplements: [],
+			totals: [],
+		})),
 		years: [2021, 2022, 2023].map((yr) => ({
 			fiscal_year: yr,
 			status: "actual",
 			best: { plan_year: yr, role: "actual", totals: { income: 1_500_000, expenses: 0, result: 1_500_000 } },
+			planned: null,
 		})),
 	};
+	const topicFromBackend = buildSyntheticTopicsList({
+		topicsToml: `
+[[topics]]
+id = "steuern"
+name_de = "Steuern"
+name_en = "Taxes"
+measure = "income"
+codes = ["6.1.1"]
+items = ["4013000"]
+`,
+		budget: topicBudget,
+		taskTreesByPlanYear: new Map([
+			[2021, p21.snapshot.taskIndex],
+			[2022, p22.snapshot.taskIndex],
+			[2023, p23.snapshot.taskIndex],
+		]),
+		detailsByPlanYear: new Map([
+			[2021, p21.details],
+			[2022, p22.details],
+			[2023, p23.details],
+		]),
+	}).topics[0];
 	const topicCourse = prepareTopicItemsCourse({
-		topic: {
-			id: "steuern",
-			name_de: "Steuern",
-			name_en: "Taxes",
-			description_de: "",
-			description_en: "",
-			measure: "income",
-			featured: true,
-			link_development: false,
-			synonyms_de: [],
-			synonyms_en: [],
-			codes: ["6.1.1"],
-			unit_names: [],
-			items: ["4013000"],
-			items_group_rest: false,
-			years: [],
-			has_any_planning: false,
-			has_part_count_variation: false,
-			has_composition_change: false,
-			core_series: null,
-			items_course: {
-				years: [
-					{ fiscal_year: 2021, basis: "actual", dropped_supplement_number: null, precision_eur: null },
-					{ fiscal_year: 2022, basis: "actual", dropped_supplement_number: null, precision_eur: null },
-					{ fiscal_year: 2023, basis: "actual", dropped_supplement_number: null, precision_eur: null },
-				],
-				series: [
-					{
-						id: "item-4013000",
-						key: "item:4013000",
-						item: "4013000",
-						label: "Gewerbesteuer (neu)",
-						display_label: null,
-						label_truncated: false,
-						is_other_group: false,
-						latest_amount_eur: 1_900_000,
-						amounts: [
-							{ fiscal_year: 2021, amount_eur: 1_500_000 },
-							{ fiscal_year: 2022, amount_eur: 1_800_000 },
-							{ fiscal_year: 2023, amount_eur: 1_900_000 },
-						],
-					},
-				],
-			},
-		},
+		topic: topicFromBackend,
 		fiscalYear: 2023,
 		baseColorSlot: "income",
 		locale: "de",

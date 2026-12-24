@@ -2655,3 +2655,123 @@ test("review_1 L7: [questions] code target drops 0 EUR placeholder parts and lin
 		`L7: link must carry the active unit's name (got "${q6.links[0]?.label}")`,
 	);
 });
+
+test("review_2 M2: [questions] code target keeps unreported (null) unit instead of linking to one partial unit", () => {
+	// Exact review_2 M2 scenario: slot "childcare" targets two codes where one unit has
+	// 300,000 EUR and the second unit is unreported (expenses: null). Unreported units
+	// stay in the matched parts list (matching backend topics.py), so Q6 must show the
+	// slot fallback name ("Kitas") and link to the directory rather than pretending the
+	// one reported unit is the whole answer.
+	const tree = {
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+			{
+				id: "area-4",
+				parent: "root",
+				kind: "area",
+				label: "Gesundheit und Sport",
+				code: "4",
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+			{
+				id: "unit-sport",
+				parent: "area-4",
+				kind: "unit",
+				label: "Sportförderung",
+				code: "4.2.1",
+				unit: {
+					slug: "produktbudget-42101",
+					level: "Produktbudget",
+					key: "42101",
+					code: "4.2.1",
+					name: "Sportförderung",
+				},
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+			{
+				id: "unit-baeder",
+				parent: "area-4",
+				kind: "unit",
+				label: "Bäder",
+				code: "4.2.4",
+				unit: { slug: "produktbudget-42401", level: "Produktbudget", key: "42401", code: "4.2.4", name: "Bäder" },
+				figures: [{ fiscal_year: 2026, role: "plan", income: null, expenses: null, result: null }],
+			},
+		],
+	};
+	const taskIndex = indexLensTree(tree);
+	const budget = {
+		area: { ars: "999990000001", name: "Musterdorf" },
+		release: { label: "r1", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		plans: [
+			{
+				plan_year: 2026,
+				lenses: ["task"],
+				document: {
+					plan_year: 2026,
+					kind: "budget_plan",
+					title: "Haushaltsplan 2026",
+					official_url: "https://example.invalid/p26.pdf",
+					sha256: "a".repeat(64),
+					pages: 10,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 2,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				supplements: [],
+				totals: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: {
+					plan_year: 2026,
+					role: "plan",
+					totals: { fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 },
+				},
+				planned: {
+					plan_year: 2026,
+					role: "plan",
+					totals: { fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 },
+				},
+			},
+		],
+	};
+	const model = prepareQuestionsPageModel({
+		locale: "de",
+		budget,
+		documents: [budget.plans[0].document],
+		featuredPlan: budget.plans[0],
+		featuredTaskIndex: taskIndex,
+		featuredAccounts: null,
+		generalFinanceDetails: new Map(),
+		financeStats: null,
+		topics: [],
+		questionsConfig: { childcare: { codes: ["4.2.1", "4.2.4"] } },
+		taxOverview: null,
+		areasEn: null,
+		supplementedYear: null,
+	});
+	const q6 = model.items.find((it) => it.id === "kitas-schulen");
+	assert.ok(q6, "expected Q6 for childcare code target");
+	assert.equal(
+		q6.links[0]?.href,
+		"/2026/verzeichnis/",
+		`M2: unreported (null) unit must remain in matched parts so Q6 links to directory, not single partial unit (got ${JSON.stringify(q6.links)})`,
+	);
+	assert.match(q6.figure, /Kitas/, `M2: Q6 must use slot fallback name "Kitas", got "${q6.figure}"`);
+});

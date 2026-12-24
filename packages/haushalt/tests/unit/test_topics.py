@@ -873,8 +873,16 @@ def test_review_1_l8_five_moved_rules_covered_directly() -> None:
                     "name": "Strandbad alt",
                     "moved_to": {"year": 2026, "key": "440104"},
                 },
+                # Non-zero income with 0 expenses: the general 0 EUR placeholder filter keeps
+                # units carrying own income, so ONLY _is_moved_zero_unit excludes this node (L5).
                 "figures": [
-                    {"fiscal_year": 2026, "role": "plan", "income": 0, "expenses": 0, "result": 0}
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 2_000,
+                        "expenses": 0,
+                        "result": 2_000,
+                    }
                 ],
             },
             {
@@ -1520,3 +1528,617 @@ def test_extract_node_interest_paid_supplement_and_whole_budget_interest() -> No
             "net_eur": -83_000,
         }
     ]
+
+
+def test_review_2_l5_nonzero_core_cut_item_and_four_extra_rules() -> None:
+    """Review 2 L5: pin non-zero core filter on a cut-to-0 item plus four extra backend rules."""
+    # 1. Core series non-zero rule: an item present in part_map with 0 EUR in one year is excluded.
+    tree_25 = {
+        "lens": "task",
+        "plan_year": 2025,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2025,
+                        "role": "plan",
+                        "income": 200_000,
+                        "expenses": 0,
+                        "result": 200_000,
+                    }
+                ],
+            },
+            {
+                "id": "u-611",
+                "parent": "root",
+                "kind": "unit",
+                "label": "Steuern",
+                "code": "6.1.1",
+                "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+                "figures": [
+                    {
+                        "fiscal_year": 2025,
+                        "role": "plan",
+                        "income": 200_000,
+                        "expenses": 0,
+                        "result": 200_000,
+                    }
+                ],
+            },
+        ],
+    }
+    tree_26 = {
+        "lens": "task",
+        "plan_year": 2026,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 250_000,
+                        "expenses": 0,
+                        "result": 250_000,
+                    }
+                ],
+            },
+            {
+                "id": "u-611",
+                "parent": "root",
+                "kind": "unit",
+                "label": "Steuern",
+                "code": "6.1.1",
+                "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 250_000,
+                        "expenses": 0,
+                        "result": 250_000,
+                    }
+                ],
+            },
+        ],
+    }
+    det_25 = {
+        "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+        "tables": [
+            {
+                "statement": "result",
+                "part": 2,
+                "detailed": True,
+                "columns": [{"fiscal_year": 2025, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "item": None,
+                        "label": "Steuern",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [200_000],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4012000",
+                        "label": "Grundsteuer B",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [100_000],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4013000",
+                        "label": "Gewerbesteuer",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [100_000],
+                    },
+                ],
+            }
+        ],
+    }
+    det_26 = {
+        "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+        "tables": [
+            {
+                "statement": "result",
+                "part": 2,
+                "detailed": True,
+                "columns": [{"fiscal_year": 2026, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "item": None,
+                        "label": "Steuern",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [250_000],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4012000",
+                        "label": "Grundsteuer B",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [0],
+                        "replaced": [
+                            {
+                                "amount_eur": 100_000,
+                                "supplement": 1,
+                                "page": 10,
+                                "supplement_page": 12,
+                            }
+                        ],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4013000",
+                        "label": "Gewerbesteuer",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [150_000],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4014000",
+                        "label": "Zweitwohnungssteuer",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [100_000],
+                    },
+                ],
+            }
+        ],
+    }
+    budget_2y = {
+        "release": {"label": "r", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+        "area": {"ars": "999990000001", "name": "Musterdorf"},
+        "plans": [{"plan_year": py, "document": {"title": f"P{py}"}} for py in (2025, 2026)],
+        "years": [
+            {
+                "fiscal_year": py,
+                "status": "plan",
+                "best": {"plan_year": py, "role": "plan"},
+                "planned": {"plan_year": py, "role": "plan"},
+            }
+            for py in (2025, 2026)
+        ],
+    }
+    tp_cut = TopicConfig(
+        id="steuern",
+        name_de="Steuern",
+        name_en="Taxes",
+        measure="income",
+        codes=("6.1.1",),
+        items=("4012000", "4013000", "4014000"),
+    )
+    ans_cut = build_topics_answer_from_loaders(
+        release=budget_2y["release"],
+        area=budget_2y["area"],
+        topics=(tp_cut,),
+        budget=budget_2y,
+        task_trees_by_plan_year={2025: tree_25, 2026: tree_26},
+        accounts_by_year={},
+        tax_overview=None,
+        load_unit=lambda py, slug: det_25 if py == 2025 else det_26,
+    )
+    cs = ans_cut["topics"][0]["core_series"]
+    assert cs is not None
+    # 4012000 was cut to 0 in 2026 -> must be excluded from core_series (only 4013000 survives).
+    assert [p["label"] for p in cs["parts"]] == ["Gewerbesteuer"]
+
+    # 2. Extra L5 rules: non-zero condition for items validation rejects all-zero item.
+    det_zero = {
+        "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+        "tables": [
+            {
+                "statement": "result",
+                "part": 2,
+                "detailed": True,
+                "columns": [{"fiscal_year": 2026, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "item": "4019999",
+                        "label": "Nullsteuer",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [0],
+                    }
+                ],
+            }
+        ],
+    }
+    tp_zero = TopicConfig(
+        id="z", name_de="Z", name_en="Z", measure="income", codes=("6.1.1",), items=("4019999",)
+    )
+    with pytest.raises(TopicsValidationError, match=r"4019999"):
+        validate_topics_against_loaders(
+            (tp_zero,),
+            task_trees_by_plan_year={2026: tree_26},
+            load_unit=lambda py, slug: det_zero,
+        )
+
+    # 3. Extra L5 rule: items_unreported missing reason on an interior year when all matched items have None amount.
+    tree_27 = {
+        "lens": "task",
+        "plan_year": 2027,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2027,
+                        "role": "plan",
+                        "income": 200_000,
+                        "expenses": 0,
+                        "result": 200_000,
+                    }
+                ],
+            },
+            {
+                "id": "u-611",
+                "parent": "root",
+                "kind": "unit",
+                "label": "Steuern",
+                "code": "6.1.1",
+                "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+                "figures": [
+                    {
+                        "fiscal_year": 2027,
+                        "role": "plan",
+                        "income": 200_000,
+                        "expenses": 0,
+                        "result": 200_000,
+                    }
+                ],
+            },
+        ],
+    }
+    det_27 = {
+        "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+        "tables": [
+            {
+                "statement": "result",
+                "part": 2,
+                "detailed": True,
+                "columns": [{"fiscal_year": 2027, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "item": None,
+                        "label": "Steuern",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [200_000],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4012000",
+                        "label": "Grundsteuer B",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [100_000],
+                    },
+                ],
+            }
+        ],
+    }
+    det_unrep = {
+        "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+        "tables": [
+            {
+                "statement": "result",
+                "part": 2,
+                "detailed": True,
+                "columns": [{"fiscal_year": 2026, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "item": None,
+                        "label": "Steuern",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [None],
+                    },
+                    {
+                        "row": 1,
+                        "item": "4012000",
+                        "label": "Grundsteuer B",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "amounts": [None],
+                    },
+                ],
+            }
+        ],
+    }
+    budget_3y = {
+        "release": {"label": "r", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+        "area": {"ars": "999990000001", "name": "Musterdorf"},
+        "plans": [{"plan_year": py, "document": {"title": f"P{py}"}} for py in (2025, 2026, 2027)],
+        "years": [
+            {
+                "fiscal_year": py,
+                "status": "plan",
+                "best": {"plan_year": py, "role": "plan"},
+                "planned": {"plan_year": py, "role": "plan"},
+            }
+            for py in (2025, 2026, 2027)
+        ],
+    }
+    ans_unrep = build_topics_answer_from_loaders(
+        release=budget_3y["release"],
+        area=budget_3y["area"],
+        topics=(
+            TopicConfig(
+                id="s",
+                name_de="S",
+                name_en="S",
+                measure="income",
+                codes=("6.1.1",),
+                items=("4012000",),
+            ),
+        ),
+        budget=budget_3y,
+        task_trees_by_plan_year={2025: tree_25, 2026: tree_26, 2027: tree_27},
+        accounts_by_year={},
+        tax_overview=None,
+        load_unit=lambda py, slug: det_25 if py == 2025 else (det_unrep if py == 2026 else det_27),
+    )
+    y26_u = next(y for y in ans_unrep["topics"][0]["years"] if y["fiscal_year"] == 2026)
+    assert y26_u["missing_reason_kind"] == "items_unreported"
+
+
+def test_review_2_m1_account_lines_supplement_shared_and_all_four_rules() -> None:
+    """Review 2 M1: single Python account-lines supplement helper covers all 4 rules for topics and income."""
+    from haushalt.income import build_account_lines_supplement_notice
+
+    def _obs(amt: int) -> dict[str, Any]:
+        return {
+            "fiscal_year": 2026,
+            "amount_eur": amt,
+            "kind": "plan",
+            "precision_eur": 1000,
+            "source_kind": "supplementary_budget",
+            "source_plan_year": 2026,
+            "supplement": 1,
+            "document_sha256": "b" * 64,
+            "page": 12,
+            "footnote": None,
+            "others": [],
+        }
+
+    detail = {
+        "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+        "tables": [
+            {
+                "statement": "result",
+                "part": 2,
+                "detailed": True,
+                "columns": [{"fiscal_year": 2026, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "item": None,
+                        "label": "Steuern und ähnliche Abgaben",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "page": 580,
+                        "amounts": [1_123_000],
+                        "replaced": [
+                            {
+                                "amount_eur": 1_023_100,
+                                "supplement": 1,
+                                "page": 580,
+                                "supplement_page": 20,
+                                "supplement_document_sha256": "b" * 64,
+                            }
+                        ],
+                    },
+                    # Rule 1: difference within rounding (623,100 -> 623,000, precision 1,000) is NO change.
+                    {
+                        "row": 1,
+                        "item": "4051000",
+                        "label": "Einkommensteueranteil",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "page": 580,
+                        "amounts": [None],
+                        "replaced": [
+                            {
+                                "amount_eur": 623_100,
+                                "supplement": 1,
+                                "page": 580,
+                                "supplement_page": 20,
+                                "supplement_document_sha256": "b" * 64,
+                            }
+                        ],
+                    },
+                    # Real change above rounding (400,000 -> 500,000).
+                    {
+                        "row": 1,
+                        "item": "4013000",
+                        "label": "Gewerbesteuer",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "page": 580,
+                        "amounts": [None],
+                        "replaced": [
+                            {
+                                "amount_eur": 400_000,
+                                "supplement": 1,
+                                "page": 580,
+                                "supplement_page": 20,
+                                "supplement_document_sha256": "b" * 64,
+                            }
+                        ],
+                    },
+                    # Rule 2: dropped 0 EUR account (orig=0, in_force=None) is NO change.
+                    {
+                        "row": 1,
+                        "item": "4142000",
+                        "label": "Nullposten",
+                        "block": "ordinary_income",
+                        "slug_en": "taxes",
+                        "page": 580,
+                        "amounts": [None],
+                        "replaced": [
+                            {
+                                "amount_eur": 0,
+                                "supplement": 1,
+                                "page": 580,
+                                "supplement_page": 20,
+                                "supplement_document_sha256": "b" * 64,
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+    tov = {
+        "years": [2026],
+        "lines": [
+            {
+                "code": "ekst",
+                "section": "revenue",
+                "total": False,
+                "label_de": "Einkommensteueranteil",
+                "label_en": "Income tax share",
+                "budget_row": 1,
+                "account": "4051000",
+                "values": [_obs(623_000)],
+            },
+            {
+                "code": "gewst",
+                "section": "revenue",
+                "total": False,
+                "label_de": "Gewerbesteuer",
+                "label_en": "Trade tax",
+                "budget_row": 1,
+                "account": "4013000",
+                "values": [_obs(500_000)],
+            },
+        ],
+    }
+    tree = {
+        "lens": "task",
+        "plan_year": 2026,
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "G",
+                "code": None,
+                "unit": None,
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 1_123_000,
+                        "expenses": 0,
+                        "result": 1_123_000,
+                    }
+                ],
+            },
+            {
+                "id": "u-611",
+                "parent": "root",
+                "kind": "unit",
+                "label": "Steuern",
+                "code": "6.1.1",
+                "unit": {"slug": "u-611", "code": "6.1.1", "name": "Steuern"},
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 1_123_000,
+                        "expenses": 0,
+                        "result": 1_123_000,
+                    }
+                ],
+            },
+        ],
+    }
+    budget = {
+        "release": {"label": "r", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+        "area": {"ars": "999990000001", "name": "Musterdorf"},
+        "plans": [
+            {
+                "plan_year": 2026,
+                "supplements": [{"number": 1, "sha256": "b" * 64}],
+                "document": {"title": "P26"},
+            }
+        ],
+        "years": [
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan"},
+                "planned": {"plan_year": 2026, "role": "plan"},
+            }
+        ],
+    }
+    tp = TopicConfig(
+        id="steuern",
+        name_de="Steuern",
+        name_en="Taxes",
+        measure="income",
+        codes=("6.1.1",),
+        items=("4051000", "4013000", "4142000"),
+    )
+    ans = build_topics_answer_from_loaders(
+        release=budget["release"],
+        area=budget["area"],
+        topics=(tp,),
+        budget=budget,
+        task_trees_by_plan_year={2026: tree},
+        accounts_by_year={},
+        tax_overview=tov,
+        load_unit=lambda py, slug: detail if slug == "u-611" else None,
+    )
+    supp = ans["topics"][0]["years"][0]["parts_supplement"]
+    assert supp is not None
+    # Rule 4: overview-filled row counts as filled, not dropped.
+    assert supp["has_tax_overview_filled_rows"] is True
+    assert supp["dropped_rows"] == []
+    items_changed = [c["item"] for c in supp["changes"]]
+    # Rule 1: 4051000 within rounding must NOT appear.
+    assert "4051000" not in items_changed
+    # Rule 2: dropped 0 EUR 4142000 must NOT appear.
+    assert "4142000" not in items_changed
+    # Rule 3: exact printed row total (item=None) AND real change 4013000 MUST stay.
+    assert None in items_changed
+    assert "4013000" in items_changed
+    # Shared helper called directly produces the exact same changes for income views.
+    direct = build_account_lines_supplement_notice(
+        details_by_slug={"u-611": detail},
+        unit_slugs=("u-611",),
+        fiscal_year=2026,
+        role="plan",
+        plan_year=2026,
+        tax_overview=tov,
+        block_slug_filter=(("ordinary_income", "taxes"),),
+    )
+    assert direct is not None
+    assert direct["changes"] == supp["changes"]

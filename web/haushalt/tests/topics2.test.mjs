@@ -2339,3 +2339,149 @@ unit_names = ["Strandbad"]
 	assert.ok(dirTopic);
 	assert.equal(dirTopic.colorSlot, "neutral", "M2: directory swatch for a multi-area topic must be neutral");
 });
+
+test("review_2 L1 & L2: income topic without accounts keeps income slot, and non-colliding ring labels keep base truncation", () => {
+	const tree = indexLensTree({
+		lens: "task",
+		plan_year: 2020,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2020, "actual", 1_000_000, 1_500_000),
+			},
+			{
+				id: "area-6",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Finanzleistungen",
+				code: "6",
+				unit: null,
+				figures: makeFigures(2020, "actual", 100_000, 1_500_000),
+			},
+			{
+				id: "unit-611",
+				parent: "area-6",
+				kind: "unit",
+				label: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+				code: "6.1.1",
+				unit: {
+					slug: "produktbudget-61100",
+					level: "Produktbudget",
+					key: "61100",
+					name: "Steuern, allgemeine Zuweisungen, allgemeine Umlagen",
+					code: "6.1.1",
+					is_whole_budget: false,
+				},
+				figures: makeFigures(2020, "actual", 100_000, 1_500_000),
+			},
+			{
+				id: "area-3",
+				parent: "root",
+				kind: "area",
+				label: "Soziales und Jugend",
+				code: "3",
+				unit: null,
+				figures: makeFigures(2020, "actual", 900_000, 0),
+			},
+			{
+				id: "unit-365",
+				parent: "area-3",
+				kind: "unit",
+				label: "Tageseinrichtungen für Kinder",
+				code: "3.6.5",
+				unit: {
+					slug: "produktbudget-36501",
+					level: "Produktbudget",
+					key: "36501",
+					name: "Tageseinrichtungen für Kinder",
+					code: "3.6.5",
+					is_whole_budget: false,
+				},
+				figures: makeFigures(2020, "actual", 900_000, 0),
+			},
+		],
+	});
+	const budget2020 = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [
+			{
+				plan_year: 2020,
+				document: {
+					plan_year: 2020,
+					kind: "budget_plan",
+					title: "P2020",
+					official_url: "https://example.invalid/p2020.pdf",
+					sha256: "0020",
+					pages: 1,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 1,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				units: 2,
+				totals: [],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2020,
+				status: "actual",
+				best: { plan_year: 2020, role: "actual", totals: makeFigures(2020, "actual", 1_000_000, 1_500_000)[0] },
+				planned: null,
+			},
+		],
+	};
+	const toml = `
+[[topics]]
+id = "steuern"
+name_de = "Steuern"
+name_en = "Taxes"
+measure = "income"
+codes = ["6.1.1"]
+
+[[topics]]
+id = "kitas"
+name_de = "Kitas"
+name_en = "Childcare"
+measure = "expenses"
+codes = ["3.6.5"]
+`;
+	const built = buildSyntheticTopicsList({
+		topicsToml: toml,
+		budget: budget2020,
+		taskTreesByPlanYear: new Map([[2020, tree]]),
+	});
+
+	// L1: income topic with no accounts breakdown (2019/2020) must use income colour slot ("income"), not area slot.
+	const taxTopic = built.topics.find((tp) => tp.id === "steuern");
+	assert.ok(taxTopic);
+	const taxY = findTopicYear(taxTopic, 2020);
+	assert.ok(taxY);
+	const taxExp = prepareTopicExplorer(taxTopic, taxY, tree, 2020, "de", true);
+	assert.equal(taxExp.rows.length, 1);
+	assert.equal(taxExp.rows[0].colorSlot, "income", "L1: income topic rows without accounts must use income slot");
+	assert.equal(taxExp.segments[0].colorSlot, "income", "L1: income topic ring segments must use income slot");
+
+	// L2: non-colliding ring labels keep base 24-char truncation instead of losing words globally.
+	const kitaTopic = built.topics.find((tp) => tp.id === "kitas");
+	assert.ok(kitaTopic);
+	const kitaY = findTopicYear(kitaTopic, 2020);
+	assert.ok(kitaY);
+	const kitaExp = prepareTopicExplorer(kitaTopic, kitaY, tree, 2020, "de", true);
+	assert.equal(
+		kitaExp.segments[0].shortLabel,
+		"Tageseinrichtungen für K…",
+		`L2: non-colliding ring label must keep base truncation, got "${kitaExp.segments[0].shortLabel}"`,
+	);
+	assert.equal(
+		taxExp.segments[0].shortLabel,
+		"Steuern, allgemeine Zuwe…",
+		`L2: non-colliding ring label must keep base truncation, got "${taxExp.segments[0].shortLabel}"`,
+	);
+});

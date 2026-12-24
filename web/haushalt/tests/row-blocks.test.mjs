@@ -12,6 +12,7 @@ import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../src/lib/explain-props.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
+import { validateTopicsPayload } from "../src/lib/row-blocks.ts";
 import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
 import { prepareUnitKindExplorer } from "../src/lib/view-helpers.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
@@ -778,4 +779,52 @@ test("review_1 L1: every exported function in supplements.ts and topics.ts is re
 		}
 		assert.deepEqual(dead, [], `L1: dead exported function(s) without callers in src/: ${dead.join(", ")}`);
 	}
+});
+
+test("review_2 M1 & M2: no duplicate account-lines supplement builder or question code-node aggregator in portal src/", async () => {
+	const suppText = await readFile(path.join(pkgRoot, "src/lib/supplements.ts"), "utf8");
+	assert.doesNotMatch(
+		suppText,
+		/\bbuildAccountLinesSupplementNotice\b/,
+		"M1: buildAccountLinesSupplementNotice must live once in Python haushalt.income, not duplicated in supplements.ts",
+	);
+	const qText = await readFile(path.join(pkgRoot, "src/lib/questions.ts"), "utf8");
+	assert.doesNotMatch(
+		qText,
+		/\bresolveQuestionCodeNodes\b/,
+		"M2: resolveQuestionCodeNodes must not aggregate code-targeted topics in questions.ts",
+	);
+	assert.doesNotMatch(
+		qText,
+		/\bfindTopNodeByCodes\b/,
+		"M2: findTopNodeByCodes must not walk task trees by code in questions.ts",
+	);
+});
+
+test("review_2 L6: validateTopicsPayload rejects topics.json missing whole_budget_interest or year amount_eur", () => {
+	const baseTopic = {
+		id: "steuern",
+		name_de: "Steuern",
+		name_en: "Taxes",
+		years: [{ fiscal_year: 2026, amount_eur: 100_000 }],
+	};
+	// Missing whole_budget_interest must fail loudly with the refreeze hint.
+	assert.throws(
+		() => validateTopicsPayload({ topics: [baseTopic] }, "test topics"),
+		/whole_budget_interest.*haushalt release.*haushalt freeze/i,
+		"L6: validateTopicsPayload must refuse topics.json lacking whole_budget_interest",
+	);
+	// Missing amount_eur on a topic year must also fail loudly.
+	assert.throws(
+		() =>
+			validateTopicsPayload(
+				{
+					topics: [{ ...baseTopic, years: [{ fiscal_year: 2026 }] }],
+					whole_budget_interest: [],
+				},
+				"test topics",
+			),
+		/amount_eur.*haushalt release.*haushalt freeze/i,
+		"L6: validateTopicsPayload must refuse topic years lacking amount_eur",
+	);
 });

@@ -1188,6 +1188,38 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "web/haushalt/src/lib/compact-brief.ts",
             'function readNodeInterest(node: any) { let paid = 0; for (const kind of node.kinds) { if (requireRowBlock(kind, "x") !== "financial") continue; if (kind.sign === -1) paid += kind.amounts[0]; } return paid; }\n',
         ),
+        # Review 2 M1, M2 & L3: plain local-variable loops, accounts.entries sums, parenthesized subtraction,
+        # and deleted duplicate helpers (buildAccountLinesSupplementNotice, resolveQuestionCodeNodes).
+        (
+            "r2_l3_local_var_parts_for_of_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (y: { parts: { expenses_eur?: number }[] }) => { const parts = y.parts; let t = 0; for (const p of parts) { t += p.expenses_eur ?? 0; } return t; };\n",
+        ),
+        (
+            "r2_l3_accounts_entries_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (y: { accounts: { entries: { amount_eur: number }[] } }) => y.accounts.entries.reduce((s, e) => s + e.amount_eur, 0);\n",
+        ),
+        (
+            "r2_l3_accounts_entries_for_of",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (y: { accounts: { entries: { amount_eur: number }[] } }) => { let t = 0; for (const e of y.accounts.entries) { t += e.amount_eur; } return t; };\n",
+        ),
+        (
+            "r2_l3_parenthesized_subsidy_subtraction",
+            "web/haushalt/src/lib/x.ts",
+            "export const sub = (y: { amount_eur?: number; own_income_eur?: number }) => (y.amount_eur ?? 0) - (y.own_income_eur ?? 0);\n",
+        ),
+        (
+            "r2_m1_build_account_lines_supplement_notice",
+            "web/haushalt/src/lib/x.ts",
+            "export function buildAccountLinesSupplementNotice() { return null; }\n",
+        ),
+        (
+            "r2_m2_resolve_question_code_nodes",
+            "web/haushalt/src/lib/x.ts",
+            "function resolveQuestionCodeNodes(index: unknown, codes: string[]) { return { index, codes }; }\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
