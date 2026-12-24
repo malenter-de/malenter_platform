@@ -1939,7 +1939,7 @@ export interface components {
 			supplement_number: number | null;
 			figures: components["schemas"]["FinancialFigures"] | null;
 		};
-		/** @description Explicit continuity or structural link between units across or within released plans. */
+		/** @description Explicit continuity or structural link between units across or within released plans (`moved_to`, `building_for`, `refile`). Individual units (`kind: "unit"`) are never silently matched across plans by code, key, slug, or name; explicit unit relations live strictly here. */
 		UnitLink: {
 			/** @enum {string} */
 			kind: "moved_to" | "building_for" | "refile";
@@ -1992,7 +1992,23 @@ export interface components {
 			supplement_changed: boolean;
 			supplement_number: number | null;
 		};
-		/** @description Current figure and resolved same-year other-basis and previous-year comparisons for one node in one view and lens. */
+		/** @description One measure (`income`, `expenses`, or `result`) where the sum of leaf units at the department-lens root differs from the printed overall result plan beyond actual-result rounding tolerance (5 EUR for actual columns, 0 EUR for plan columns). */
+		WholeBudgetResultDiff: {
+			/** @enum {string} */
+			measure: "income" | "expenses" | "result";
+			units_eur: number;
+			printed_eur: number;
+			diff_eur: number;
+		};
+		/** @description One financial-plan line (`investing_in`, `investing_out`, `investing`, `borrowing`, or `repayment`) where the sum of units at the department-lens root differs from the printed overall financial plan beyond actual-result rounding tolerance (5 EUR for actual columns, 0 EUR for plan columns), including lines printed only in the overall plan (`units_eur: null`). */
+		WholeBudgetFinancialDiff: {
+			/** @enum {string} */
+			field: "investing_in" | "investing_out" | "investing" | "borrowing" | "repayment";
+			units_eur: number | null;
+			printed_eur: number;
+			diff_eur: number;
+		};
+		/** @description Current figure, held-back/correction scoping metadata, and resolved same-year other-basis and previous-year comparisons for one node in one view and lens. Trackable task-lens nodes (`root`, `area`, `group`) are matched across plans by their stable node ID; individual units (`kind: "unit"`) are never silently matched across plans by code, key, slug, or name (`prev_year.reason = "not_linked"`), with explicit unit continuity reported strictly in `SeriesList.unit_links`. */
 		NodeComparison: {
 			id: string;
 			kind: components["schemas"]["NodeKind"];
@@ -2003,6 +2019,20 @@ export interface components {
 			current_corrected_count: number;
 			current_corrected_doc_sha256: string | null;
 			current_corrections: components["schemas"]["Correction"][];
+			/** @description All result-statement corrections in the active plan affecting this node across income, expenses, or result. */
+			current_plan_all_result_corrections?: components["schemas"]["Correction"][];
+			/** @description Slugs of descendant units below this node carrying result corrections in the active plan. */
+			current_plan_descendant_corrected_unit_slugs?: string[];
+			/** @description All result-statement corrections in the year's annual accounts affecting this node (empty when no accounts exist). */
+			current_accounts_all_result_corrections?: components["schemas"]["Correction"][];
+			/** @description Slugs of descendant units below this node carrying result corrections in the year's annual accounts. */
+			current_accounts_descendant_corrected_unit_slugs?: string[];
+			/** @description Whether the active figure's ordinary income total is affected by a result correction. */
+			current_income_corrected?: boolean;
+			/** @description Whether the active figure's ordinary expenses total is affected by a result correction. */
+			current_expenses_corrected?: boolean;
+			/** @description Whether the active figure's net result total is affected by a result correction. */
+			current_result_corrected?: boolean;
 			same_year_other_basis: components["schemas"]["ComparisonMatch"];
 			prev_year: components["schemas"]["ComparisonMatch"];
 		};
@@ -2020,6 +2050,8 @@ export interface components {
 			/** @enum {string} */
 			prev_header_basis: "actual" | "plan";
 			has_comparison_target_in_release: boolean;
+			/** @description Measures where the sum of leaf units in the source plan differs from the printed overall result plan beyond actual-result rounding. */
+			whole_budget_result_diffs?: components["schemas"]["WholeBudgetResultDiff"][];
 			lenses: {
 				task?: components["schemas"]["LensComparisons"];
 				department?: components["schemas"]["LensComparisons"];
@@ -2084,6 +2116,8 @@ export interface components {
 			source_kind: "plan" | "accounts";
 			source_plan_year: number;
 			column_role: components["schemas"]["Role"];
+			/** @description Effective whole-budget result held-back table count for this flow view (0 for annual accounts or confirmed-complete plan columns). */
+			held_back_count?: number;
 			available: boolean;
 			check: components["schemas"]["FlowCheck"];
 			root_income_eur: number | null;
@@ -2152,6 +2186,8 @@ export interface components {
 			units: components["schemas"]["InvestmentUnitEntry"][];
 			display_sum_eur: number;
 			check: components["schemas"]["InvestmentUnitsCheck"];
+			/** @description Release-time check comparing the sum of units' financial plan against the printed overall financial plan (e.g. loans printed only in the overall plan), stored in `published.haushalt_investment_check`. */
+			whole_budget_financial_diffs?: components["schemas"]["WholeBudgetFinancialDiff"][];
 		};
 		/** @description Read-API answer for `GET /v1/budget/{ars}/investments/{fiscal_year}`. */
 		Investments: {
