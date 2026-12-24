@@ -1217,13 +1217,12 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 		.level-explorer
 		:global(.bar-row:not(.is-unreported)),
 	:global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported)) {
-		grid-template-columns: minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) clamp(9.5rem, 48vw, 11.5rem);
 		grid-template-areas:
-			"label"
-			"values"
-			"track"
-			"sub"
-			"note";
+			"label label"
+			"track values"
+			"sub sub"
+			"note note";
 		gap: 0.25rem 0.5rem;
 	}
 
@@ -1232,7 +1231,11 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 		.level-explorer
 		:global(.bar-row:not(.is-unreported) .bar-values),
 	:global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported) .bar-values) {
-		justify-self: start;
+		justify-self: end;
+		justify-content: flex-end;
+		flex-wrap: wrap;
+		white-space: normal;
+		gap: 0.1rem 0.45rem;
 	}
 }
 
