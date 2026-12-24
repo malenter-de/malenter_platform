@@ -494,7 +494,9 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
-    assert rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | {tax_overview_rel, topics_rel} | income_rels
+    assert (
+        rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | {tax_overview_rel, topics_rel} | income_rels
+    )
 
     budget_rel = f"v1/budget/{ars}.json"
     for path in written:

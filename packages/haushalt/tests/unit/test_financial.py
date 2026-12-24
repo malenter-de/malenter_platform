@@ -1125,7 +1125,9 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
-    assert actual_paths == set(_BASELINE_FROZEN_SHA256) | {tax_overview_rel, topics_rel} | income_rels
+    assert (
+        actual_paths == set(_BASELINE_FROZEN_SHA256) | {tax_overview_rel, topics_rel} | income_rels
+    )
 
     for path in written:
         rel = path.relative_to(out_dir).as_posix()

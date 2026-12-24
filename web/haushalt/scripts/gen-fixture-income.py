@@ -229,6 +229,14 @@ def enrich_api_dir(
                 _cache[key] = _revert_unit_to_original(base) if base is not None else None
             return _cache[key]
 
+        for p_entry in budget.get("plans") or ():
+            py = int(p_entry["plan_year"])
+            plan_file = ars_dir / "plans" / f"{py}.json"
+            if plan_file.is_file() and not p_entry.get("supplements"):
+                plan_doc = _read_json(plan_file)
+                if plan_doc.get("supplements"):
+                    p_entry["supplements"] = plan_doc["supplements"]
+
         supp_plan_years = {
             int(p["plan_year"])
             for p in budget.get("plans") or ()

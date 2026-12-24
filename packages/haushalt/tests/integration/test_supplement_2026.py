@@ -432,6 +432,10 @@ class _InMemoryReleaseDB:
                 code=r[5],
                 name=str(r[6]),
                 parent_slug=r[7],
+                is_whole_budget=bool(r[8]) if len(r) > 8 else False,
+                moved_to_year=r[9] if len(r) > 9 else None,
+                moved_to_key=r[10] if len(r) > 10 else None,
+                building_for_slug=r[11] if len(r) > 11 else None,
             )
             for r in self.published_units
         )

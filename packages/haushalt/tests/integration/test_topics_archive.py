@@ -167,8 +167,4 @@ def test_malente_archive_topics_release_and_freeze(
         codes=("9.9.9",),
     )
     with pytest.raises(TopicsValidationError, match=r"9\.9\.9"):
-        validate_topics_against_release(
-            (bad_topic,),
-            pub,
-            product_areas=instance.product_areas,
-        )
+        validate_topics_against_release((bad_topic,), pub)
