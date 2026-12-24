@@ -340,3 +340,155 @@ codes = ["1.2"]
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("Req 3 (Year charts): narrow version >= 12 px at 320, 375 and 1280 px without overlap or clipping; start-page year amounts in folded table; income vs expenditure differs beyond colour", async (t) => {
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary found");
+		return;
+	}
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-err-req3-"));
+	const topicsToml = path.join(tmpBase, "topics.toml");
+	await writeFile(
+		topicsToml,
+		`[[topics]]
+id = "sicherheit"
+name_de = "Sicherheit und Ordnung"
+name_en = "Public safety"
+measure = "expenses"
+codes = ["1.2"]
+`,
+		"utf8",
+	);
+
+	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"), {
+		BEVOELKERUNG_API_DIR: path.join(fixtureRoot, "population/api"),
+		FINANZSTATISTIK_API_DIR: path.join(fixtureRoot, "finanzstatistik/api"),
+		HAUSHALT_TOPICS_FILE: topicsToml,
+	});
+	const srv = await startDistServer(buildRes.distDir);
+	const browser = await launchCdpBrowser(chromeBin);
+
+	try {
+		// 1. Computed rendered size >= 12 px, zero text overlap, zero text leaving SVG box across 320, 375, 1280 px.
+		const routes = ["/", "/2024/themen/sicherheit/", "/verlauf/aufgabe/", "/statistik/"];
+		for (const route of routes) {
+			for (const width of [320, 375, 1280]) {
+				await browser.setViewport(width, 900);
+				await browser.goto(`${srv.origin}${route}`);
+
+				const report = await browser.eval(`(() => {
+					const svgs = [...document.querySelectorAll("[data-years-chart] svg, [data-investments-years-chart] svg, [data-step-series-chart] svg")]
+						.filter((svg) => {
+							const r = svg.getBoundingClientRect();
+							return r.width > 0 && r.height > 0 && getComputedStyle(svg).display !== "none";
+						});
+					return svgs.map((svg, idx) => {
+						const sr = svg.getBoundingClientRect();
+						const vbW = svg.viewBox?.baseVal?.width || sr.width;
+						const scale = vbW > 0 ? sr.width / vbW : 1;
+						const texts = [...svg.querySelectorAll("text")]
+							.filter((el) => {
+								const cs = getComputedStyle(el);
+								if (cs.display === "none" || cs.visibility === "hidden") return false;
+								const r = el.getBoundingClientRect();
+								return r.width > 0 && r.height > 0 && (el.textContent ?? "").trim().length > 0;
+							})
+							.map((el) => {
+								const r = el.getBoundingClientRect();
+								const fs = Number.parseFloat(getComputedStyle(el).fontSize);
+								return {
+									text: (el.textContent ?? "").trim(),
+									renderedPx: Number((fs * scale).toFixed(2)),
+									l: Number(r.left.toFixed(1)),
+									r: Number(r.right.toFixed(1)),
+									t: Number(r.top.toFixed(1)),
+									b: Number(r.bottom.toFixed(1)),
+								};
+							});
+						const outOfBounds = texts.filter(
+							(tx) => tx.l < sr.left - 2 || tx.r > sr.right + 2 || tx.t < sr.top - 2 || tx.b > sr.bottom + 2,
+						);
+						const overlaps = [];
+						for (let i = 0; i < texts.length; i += 1) {
+							for (let j = i + 1; j < texts.length; j += 1) {
+								const a = texts[i];
+								const b = texts[j];
+								if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) {
+									overlaps.push(a.text + " / " + b.text);
+								}
+							}
+						}
+						return {
+							idx,
+							minPx: texts.length ? Math.min(...texts.map((x) => x.renderedPx)) : null,
+							smallTexts: texts.filter((x) => x.renderedPx < 12),
+							outOfBounds,
+							overlaps,
+							textCount: texts.length,
+						};
+					});
+				})()`);
+
+				assert.ok(report.length >= 1, `${route} @${width}px: expected at least one visible year chart SVG`);
+				for (const chart of report) {
+					assert.ok(chart.textCount > 0, `${route} @${width}px chart#${chart.idx}: expected visible text labels`);
+					assert.deepEqual(
+						chart.smallTexts,
+						[],
+						`${route} @${width}px chart#${chart.idx}: chart text rendered below 12 px (min=${chart.minPx}px)`,
+					);
+					assert.deepEqual(
+						chart.outOfBounds,
+						[],
+						`${route} @${width}px chart#${chart.idx}: chart text leaves SVG bounds`,
+					);
+					assert.deepEqual(chart.overlaps, [], `${route} @${width}px chart#${chart.idx}: chart text overlaps`);
+				}
+			}
+		}
+
+		// 2. Start page carries the amounts of every year shown in a folded table (both DE and EN).
+		for (const route of ["/", "/en/"]) {
+			const html = await readFile(path.join(buildRes.distDir, route.replace(/^\/+/, ""), "index.html"), "utf8");
+			const fold = html.match(/<details\b([^>]*data-overview-years-details="total"[^>]*)>([\s\S]*?)<\/details>/i);
+			assert.ok(fold, `${route}: expected closed <details data-overview-years-details="total"> on start page`);
+			assert.doesNotMatch(fold[1], /\bopen\b/i, `${route}: start-page years table fold must start closed`);
+			assert.match(fold[2], /<table\b/i, `${route}: start-page years fold must contain a <table>`);
+			for (const yr of ["2023", "2024", "2025", "2026"]) {
+				assert.ok(fold[2].includes(yr), `${route}: start-page years table must list year ${yr}`);
+			}
+			assert.match(fold[2], /€/, `${route}: start-page years table must show euro amounts`);
+		}
+
+		// 3. Income and expenditure differ by more than colour on /verlauf/aufgabe/ (bars and legend swatch).
+		await browser.setViewport(1280, 900);
+		await browser.goto(`${srv.origin}/verlauf/aufgabe/`);
+		const incomeDistinction = await browser.eval(`(() => {
+			const chart = document.querySelector("[data-years-chart]");
+			const incPatternMarks = chart ? chart.querySelectorAll("[data-income-pattern]").length : 0;
+			const incSwatch = chart?.querySelector(".leg-swatch.is-income-series");
+			const expSwatch = chart?.querySelector(".leg-swatch:not(.is-income-series).is-actual");
+			return {
+				incPatternMarks,
+				incSwatchBgImg: incSwatch ? getComputedStyle(incSwatch).backgroundImage : "none",
+				expSwatchBgImg: expSwatch ? getComputedStyle(expSwatch).backgroundImage : "none",
+			};
+		})()`);
+		assert.ok(
+			incomeDistinction.incPatternMarks > 0,
+			`/verlauf/aufgabe/: income bars must carry a non-colour pattern mark, got ${incomeDistinction.incPatternMarks}`,
+		);
+		assert.notEqual(
+			incomeDistinction.incSwatchBgImg,
+			incomeDistinction.expSwatchBgImg,
+			`/verlauf/aufgabe/: income and expenditure legend swatches must differ beyond colour (inc=${incomeDistinction.incSwatchBgImg}, exp=${incomeDistinction.expSwatchBgImg})`,
+		);
+	} finally {
+		await browser.close();
+		await srv.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
