@@ -6,6 +6,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as apiExports from "../src/lib/api/index.ts";
 import {
 	getAccounts,
 	getBudget,
@@ -17,6 +18,7 @@ import {
 	getPlan,
 	getPopulation,
 	getPopulationReleaseFileList,
+	getSupplements,
 	getUnit,
 	listBudgets,
 	listDocuments,
@@ -402,4 +404,37 @@ test("shared frozen API helpers format empty area lists and reject invalid JSON"
 	} finally {
 		await rm(tmpDir, { recursive: true, force: true });
 	}
+});
+
+test("Review 1 L5: getSupplements caches per (HAUSHALT_API_DIR, ars) and refreshes when apiDir changes", async () => {
+	let first;
+	let second;
+	await withApiDir(fixtureRoot, async () => {
+		first = await getSupplements("999990000000");
+		second = await getSupplements("999990000000");
+	});
+	assert.strictEqual(
+		first,
+		second,
+		"Repeated getSupplements calls for the same HAUSHALT_API_DIR must return cached object",
+	);
+
+	let third;
+	await withApiDir(accountsFixtureRoot, async () => {
+		third = await getSupplements("999990000000");
+	});
+	assert.notStrictEqual(first, third, "Switching HAUSHALT_API_DIR must read the new folder's supplements.json");
+});
+
+test("Review 1 L6: portal API client does not export removed getOriginalPlan or getOriginalLens", () => {
+	assert.equal(
+		Object.hasOwn(apiExports, "getOriginalPlan"),
+		false,
+		"getOriginalPlan must be deleted from portal client",
+	);
+	assert.equal(
+		Object.hasOwn(apiExports, "getOriginalLens"),
+		false,
+		"getOriginalLens must be deleted from portal client",
+	);
 });

@@ -1152,3 +1152,78 @@ test("hh-arch-supplements: getSupplements and validateSupplementsPayload refuse 
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
+
+test("Review 1 L1: validateSupplementsPayload refuses missing check/plan fields and validateComparisonsPayload refuses missing root", async () => {
+	process.env.HAUSHALT_API_DIR = fixtureApiRoot;
+	const ars = "999990000000";
+	const supplements = await getSupplements(ars);
+	const comparisons = await getComparisons(ars, 2026);
+
+	// Empty checks list must be refused
+	assert.throws(
+		() => validateSupplementsPayload({ ...structuredClone(supplements), checks: [] }, "test empty checks"),
+		/haushalt release.*haushalt freeze/i,
+	);
+
+	// Deleting any of the 12 check fields on checks[0] or plans[0].check must be refused
+	const checkFields = [
+		"plan_year",
+		"supplement_count",
+		"status",
+		"result_overall_status",
+		"financial_overall_status",
+		"commitment_status",
+		"changed_units_count",
+		"derived_units_count",
+		"changed_tables_count",
+		"dropped_items_count",
+		"tax_overview_changed_count",
+		"tax_overview_unchanged_count",
+	];
+	for (const field of checkFields) {
+		const brokenTop = structuredClone(supplements);
+		delete brokenTop.checks[0][field];
+		assert.throws(
+			() => validateSupplementsPayload(brokenTop, `checks[0] missing ${field}`),
+			/haushalt release.*haushalt freeze/i,
+			`L1: checks[0] missing ${field} must be refused`,
+		);
+		const brokenPlan = structuredClone(supplements);
+		delete brokenPlan.plans[0].check[field];
+		assert.throws(
+			() => validateSupplementsPayload(brokenPlan, `plans[0].check missing ${field}`),
+			/haushalt release.*haushalt freeze/i,
+			`L1: plans[0].check missing ${field} must be refused`,
+		);
+	}
+
+	// Deleting required plan fields must be refused
+	for (const field of [
+		"supplements",
+		"latest_supplement",
+		"original_document",
+		"result_changed",
+		"financial_changed",
+		"investments_changed",
+		"loans_changed",
+		"commitments_changed",
+		"result_totals",
+	]) {
+		const broken = structuredClone(supplements);
+		delete broken.plans[0][field];
+		assert.throws(
+			() => validateSupplementsPayload(broken, `plans[0] missing ${field}`),
+			/haushalt release.*haushalt freeze/i,
+			`L1: plans[0] missing ${field} must be refused`,
+		);
+	}
+
+	// Deleting comparisons.default.root must be refused
+	const cmpNoRoot = structuredClone(comparisons);
+	delete cmpNoRoot.default.root;
+	assert.throws(
+		() => validateComparisonsPayload(cmpNoRoot, "comparisons missing root"),
+		/haushalt release.*haushalt freeze/i,
+		"L1: comparisons missing default.root must be refused",
+	);
+});
