@@ -33,6 +33,7 @@
 			"kind": "budget_plan",
 			"supplement": null,
 			"correction_count": 0,
+			"corrections": [],
 			"groups": [],
 			"unused_row_corrections": [],
 			"held_back": {

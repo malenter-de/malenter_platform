@@ -63,6 +63,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 15160000,
 					"best_expenses_eur": 14700000,
 					"best_result_eur": 460000,
@@ -131,6 +132,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "annual_accounts",
 					"best_income_eur": 19001200,
 					"best_expenses_eur": 18400045,
 					"best_result_eur": 602355,
@@ -199,6 +201,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "annual_accounts",
 					"best_income_eur": 17100000,
 					"best_expenses_eur": 17450000,
 					"best_result_eur": -360000,
@@ -237,6 +240,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 20500000,
 					"best_expenses_eur": 20000000,
 					"best_result_eur": 500000,
@@ -275,6 +279,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 20900000,
 					"best_expenses_eur": 20800000,
 					"best_result_eur": 100000,
@@ -335,11 +340,13 @@
 			"planning_trajectory": [
 				{
 					"fiscal_year": 2026,
-					"result_eur": 500000
+					"result_eur": 500000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
-					"result_eur": 100000
+					"result_eur": 100000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"has_any_planning": true,
@@ -355,33 +362,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 9200000,
+						"figure_kind": "preliminary_result",
 						"held_back": false
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 10000000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 6950000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 9200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 7500000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 10000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				},
@@ -395,33 +408,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 6400000,
+						"figure_kind": "preliminary_result",
 						"held_back": false
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 7000000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 5750000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 6400000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 6300000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 7000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				},
@@ -435,33 +454,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 2800000,
+						"figure_kind": "preliminary_result",
 						"held_back": false
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 3000000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 2000000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 2800000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 2200000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 3000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -528,6 +553,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1060000,
 					"best_expenses_eur": 5750000,
 					"best_result_eur": -4690000,
@@ -596,6 +622,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1200000,
 					"best_expenses_eur": 6400000,
 					"best_result_eur": -5200000,
@@ -646,6 +673,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 1100000,
 					"best_expenses_eur": 6300000,
 					"best_result_eur": -5200000,
@@ -684,6 +712,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 1400000,
 					"best_expenses_eur": 7000000,
 					"best_result_eur": -5600000,
@@ -722,6 +751,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 1400000,
 					"best_expenses_eur": 7300000,
 					"best_result_eur": -5900000,
@@ -788,33 +818,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 4200000,
+						"figure_kind": "preliminary_result",
 						"held_back": false
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 4500000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 3550000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 4200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 3900000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 4500000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				},
@@ -828,33 +864,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 2200000,
+						"figure_kind": "preliminary_result",
 						"held_back": false
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 2500000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 2200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 2200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 2400000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 2500000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -927,6 +969,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 760000,
 					"best_expenses_eur": 3550000,
 					"best_result_eur": -2790000,
@@ -995,6 +1038,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 900000,
 					"best_expenses_eur": 4200000,
 					"best_result_eur": -3300000,
@@ -1045,6 +1089,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 800000,
 					"best_expenses_eur": 3900000,
 					"best_result_eur": -3100000,
@@ -1083,6 +1128,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 1000000,
 					"best_expenses_eur": 4500000,
 					"best_result_eur": -3500000,
@@ -1121,6 +1167,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 1000000,
 					"best_expenses_eur": 4700000,
 					"best_result_eur": -3700000,
@@ -1233,6 +1280,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 300000,
 					"best_expenses_eur": 2200000,
 					"best_result_eur": -1900000,
@@ -1289,6 +1337,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 300000,
 					"best_expenses_eur": 2200000,
 					"best_result_eur": -1900000,
@@ -1327,6 +1376,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 300000,
 					"best_expenses_eur": 2400000,
 					"best_result_eur": -2100000,
@@ -1365,6 +1415,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 400000,
 					"best_expenses_eur": 2500000,
 					"best_result_eur": -2100000,
@@ -1403,6 +1454,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 400000,
 					"best_expenses_eur": 2600000,
 					"best_result_eur": -2200000,
@@ -1494,6 +1546,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1000000,
 					"best_expenses_eur": 6950000,
 					"best_result_eur": -5950000,
@@ -1550,6 +1603,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1800000,
 					"best_expenses_eur": 9200000,
 					"best_result_eur": -7400000,
@@ -1588,6 +1642,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 1000000,
 					"best_expenses_eur": 7500000,
 					"best_result_eur": -6500000,
@@ -1626,6 +1681,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 10000000,
 					"best_result_eur": -8000000,
@@ -1664,6 +1720,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 10400000,
 					"best_result_eur": -8400000,
@@ -1715,33 +1772,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 9200000,
+						"figure_kind": "preliminary_result",
 						"held_back": false
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 10000000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 6950000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 9200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 7500000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 10000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -1802,6 +1865,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1000000,
 					"best_expenses_eur": 6950000,
 					"best_result_eur": -5950000,
@@ -1858,6 +1922,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1800000,
 					"best_expenses_eur": 9200000,
 					"best_result_eur": -7400000,
@@ -1896,6 +1961,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 1000000,
 					"best_expenses_eur": 7500000,
 					"best_result_eur": -6500000,
@@ -1934,6 +2000,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 10000000,
 					"best_result_eur": -8000000,
@@ -1972,6 +2039,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 10400000,
 					"best_result_eur": -8400000,
@@ -2063,6 +2131,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 13100000,
 					"best_expenses_eur": 2000000,
 					"best_result_eur": 11100000,
@@ -2119,6 +2188,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 16000000,
 					"best_expenses_eur": 2800000,
 					"best_result_eur": 13200000,
@@ -2157,6 +2227,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 14100000,
 					"best_expenses_eur": 2200000,
 					"best_result_eur": 11900000,
@@ -2195,6 +2266,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 17100000,
 					"best_expenses_eur": 3000000,
 					"best_result_eur": 14100000,
@@ -2233,6 +2305,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 17500000,
 					"best_expenses_eur": 3100000,
 					"best_result_eur": 14400000,
@@ -2284,33 +2357,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 2800000,
+						"figure_kind": "preliminary_result",
 						"held_back": false
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 3000000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 2000000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 2800000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 2200000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 3000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -2371,6 +2450,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 13100000,
 					"best_expenses_eur": 2000000,
 					"best_result_eur": 11100000,
@@ -2427,6 +2507,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 16000000,
 					"best_expenses_eur": 2800000,
 					"best_result_eur": 13200000,
@@ -2465,6 +2546,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 14100000,
 					"best_expenses_eur": 2200000,
 					"best_result_eur": 11900000,
@@ -2503,6 +2585,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 17100000,
 					"best_expenses_eur": 3000000,
 					"best_result_eur": 14100000,
@@ -2541,6 +2624,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 17500000,
 					"best_expenses_eur": 3100000,
 					"best_result_eur": 14400000,

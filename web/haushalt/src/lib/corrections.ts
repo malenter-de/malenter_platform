@@ -127,14 +127,14 @@ export function findCaveatDocument(caveats: Caveats | null | undefined, sha256: 
 	return caveats.documents.find((entry) => entry.sha256 === sha256) ?? null;
 }
 
-/** Return all pre-grouped corrections of one document from `getCaveats` in document order. */
+/** Return all corrections of one document from `getCaveats` in exact document order. */
 export function documentCorrectionsFromCaveats(
 	caveats: Caveats | null | undefined,
 	sha256: string,
 ): readonly Correction[] {
 	const docCaveat = findCaveatDocument(caveats, sha256);
 	if (!docCaveat) return [];
-	return docCaveat.groups.flatMap((group) => group.corrections);
+	return docCaveat.corrections ?? docCaveat.groups.flatMap((group) => group.corrections);
 }
 
 /** Look up one budget plan's precomputed caveat entry in `getCaveats`. */

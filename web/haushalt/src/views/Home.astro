@@ -72,6 +72,7 @@ import {
 	buildCompactCorrectionNotices,
 	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
+	findCaveatDocument,
 	findCaveatNode,
 	findCaveatNodeColumn,
 	formatCompactCorrectionNotice,
@@ -483,6 +484,7 @@ const overviewCardsNotices = buildCompactCorrectionNotices(
 						doc: planDoc,
 						corrections: planCorrections,
 						year: newestPlan.fiscal_year,
+						docTotalCount: findCaveatDocument(caveatsPayload, planDoc.sha256)?.correction_count,
 						unitNodes: taskIndicesByPlanYear.get(newestPlan.best.plan_year)?.unitNodeBySlug.values(),
 					},
 				]
@@ -493,6 +495,7 @@ const overviewCardsNotices = buildCompactCorrectionNotices(
 						doc: actualBestDoc,
 						corrections: actualBestCorrections,
 						year: newestActual.fiscal_year,
+						docTotalCount: findCaveatDocument(caveatsPayload, actualBestDoc.sha256)?.correction_count,
 						unitNodes: !actualFromAccounts
 							? taskIndicesByPlanYear.get(newestActual.best.plan_year)?.unitNodeBySlug.values()
 							: undefined,
@@ -505,6 +508,7 @@ const overviewCardsNotices = buildCompactCorrectionNotices(
 						doc: actualPlannedDoc,
 						corrections: actualPlannedExpensesCorrections,
 						year: newestActual.fiscal_year,
+						docTotalCount: findCaveatDocument(caveatsPayload, actualPlannedDoc.sha256)?.correction_count,
 						unitNodes: taskIndicesByPlanYear.get(newestActual.planned.plan_year)?.unitNodeBySlug.values(),
 					},
 				]

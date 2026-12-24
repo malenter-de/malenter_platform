@@ -121,6 +121,7 @@
 	"whole_budget_interest": [
 		{
 			"fiscal_year": 2026,
+			"figure_kind": "planned",
 			"paid_eur": null,
 			"received_eur": null,
 			"net_eur": null

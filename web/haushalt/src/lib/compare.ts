@@ -66,6 +66,7 @@ import {
 	buildCompactCorrectionNotices,
 	type CompactCorrectionNotice,
 	collectCorrectionGlossaryIds,
+	findCaveatDocument,
 	formatCompactCorrectionNotice,
 	formatCorrectionDetail,
 	type SummaryUnitLink,
@@ -1190,6 +1191,9 @@ export function prepareTrendPage(
 	const usedDenominators: ResolvedDenominator[] = [];
 	let newestPlanningPopDenom: ResolvedDenominator | null = null;
 
+	const docCorrCount = (doc: Document | undefined, fallback: number): number =>
+		(doc ? findCaveatDocument(caveats, doc.sha256)?.correction_count : undefined) ?? fallback;
+
 	for (const yr of nodeSeries.years) {
 		if (!yr.is_planning) {
 			const act = yr.actual;
@@ -1229,7 +1233,9 @@ export function prepareTrendPage(
 			if (act && actualExpenses !== null) {
 				if (act.source_kind === "accounts" && act.source_sha256) {
 					const corrCount =
-						meta.kind === "root" ? Math.max(act.corrected_count, act.doc_total_corrections) : act.corrected_count;
+						meta.kind === "root"
+							? Math.max(act.corrected_count, docCorrCount(actDoc, act.doc_total_corrections))
+							: act.corrected_count;
 					sources.push({
 						planYear: yr.fiscal_year,
 						label: fill(ov.sourceAccounts, { year: yr.fiscal_year }),
@@ -1242,7 +1248,9 @@ export function prepareTrendPage(
 				} else {
 					seenPlans.add(act.source_plan_year);
 					const corrCount =
-						meta.kind === "root" ? Math.max(act.corrected_count, act.doc_total_corrections) : act.corrected_count;
+						meta.kind === "root"
+							? Math.max(act.corrected_count, docCorrCount(actDoc, act.doc_total_corrections))
+							: act.corrected_count;
 					sources.push({
 						planYear: act.source_plan_year,
 						label: fill(ov.sourcePlanActual, { planYear: act.source_plan_year }),
@@ -1265,7 +1273,9 @@ export function prepareTrendPage(
 			if (pln && plannedExpenses !== null && !seenPlans.has(pln.source_plan_year)) {
 				seenPlans.add(pln.source_plan_year);
 				const corrCount =
-					meta.kind === "root" ? Math.max(pln.corrected_count, pln.doc_total_corrections) : pln.corrected_count;
+					meta.kind === "root"
+						? Math.max(pln.corrected_count, docCorrCount(plnDoc, pln.doc_total_corrections))
+						: pln.corrected_count;
 				const suppNum = pln.supplement_changed ? pln.supplement_number : null;
 				sources.push({
 					planYear: pln.source_plan_year,
@@ -1344,7 +1354,7 @@ export function prepareTrendPage(
 						act.corrections,
 						links,
 						bestIndex?.unitNodeBySlug.values(),
-						act.doc_total_corrections,
+						docCorrCount(actDoc, act.doc_total_corrections),
 					);
 				}
 				if (plannedCorrected && pln && plnDoc) {
@@ -1378,7 +1388,10 @@ export function prepareTrendPage(
 							const mergedNotice = formatCompactCorrectionNotice(plnDoc, combinedCorr, locale, {
 								prefixOverride: mergedLinks.length > 0 ? t.corrections.ancestorPrefix : undefined,
 								includeDocTotalCount: meta.kind === "root",
-								docTotalCount: Math.max(act?.doc_total_corrections ?? 0, pln.doc_total_corrections),
+								docTotalCount: Math.max(
+									act ? docCorrCount(actDoc, act.doc_total_corrections) : 0,
+									docCorrCount(plnDoc, pln.doc_total_corrections),
+								),
 								unitLinks: mergedLinks,
 								unitNodes: plnSnap?.taskIndex?.unitNodeBySlug.values(),
 							});
@@ -1402,7 +1415,7 @@ export function prepareTrendPage(
 							pln.corrections,
 							links,
 							plnSnap?.taskIndex?.unitNodeBySlug.values(),
-							pln.doc_total_corrections,
+							docCorrCount(plnDoc, pln.doc_total_corrections),
 						);
 					}
 				}
@@ -1566,11 +1579,12 @@ export function prepareTrendPage(
 			const planDoc = resolveDocBySha(planning.source_sha256, planYear, "plan", plansByYear, accountsDocsByYear);
 			const planningCorrected = planning.corrected_count > 0;
 
+			const planningDocCount = docCorrCount(planDoc, planning.doc_total_corrections);
 			if (planningCorrected && planDoc) {
 				planningShownCorrections.push(...planning.corrections);
 				const notice = formatCompactCorrectionNotice(planDoc, planning.corrections, locale, {
 					includeDocTotalCount: meta.kind === "root",
-					docTotalCount: planning.doc_total_corrections,
+					docTotalCount: planningDocCount,
 					unitNodes: snap?.taskIndex?.unitNodeBySlug.values(),
 				});
 				if (notice) {
@@ -1598,9 +1612,7 @@ export function prepareTrendPage(
 						)
 					: null;
 			const planningDisplayCorrCount =
-				meta.kind === "root"
-					? Math.max(planning.corrected_count, planning.doc_total_corrections)
-					: planning.corrected_count;
+				meta.kind === "root" ? Math.max(planning.corrected_count, planningDocCount) : planning.corrected_count;
 			const correctedDetail =
 				planningCorrected && planDoc ? formatCorrectionDetail(planDoc, planningDisplayCorrCount, locale) : null;
 			const sources: OverviewSourceEntry[] = [

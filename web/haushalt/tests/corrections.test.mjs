@@ -2774,3 +2774,150 @@ test("hh-arch-caveats (built failure): missing caveats.json aborts build loudly 
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("review_2 H2 (unit + built): overview card and trend notices report documents[].correction_count from getCaveats", async () => {
+	// 1. Built Home page on the default fixture: plan 2026 has 4 corrections in documents[].correction_count.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-review2-h2-"));
+	const distDir = path.join(tmpBase, "dist");
+	try {
+		runAstroBuild(fixtureApiRoot, distDir);
+		const deHome = stripTags(await readFile(routeToDistFile(distDir, "/"), "utf8"));
+		const enHome = stripTags(await readFile(routeToDistFile(distDir, "/en/"), "utf8"));
+		assert.match(
+			deHome,
+			/2026\s*\(Haushaltsplan 2026:\s*4\s+Korrekturen\)/,
+			"DE home overview card must report documents[].correction_count (4 Korrekturen), not partial column count (2)",
+		);
+		assert.match(
+			enHome,
+			/2026\s*\(Budget plan 2026:\s*4\s+corrections\)/,
+			"EN home overview card must report documents[].correction_count (4 corrections), not partial column count (2)",
+		);
+		assert.doesNotMatch(
+			deHome,
+			/Haushaltsplan 2026:\s*2\s+Korrekturen/,
+			"DE home overview card must not under-count plan 2026 corrections as 2",
+		);
+		assert.doesNotMatch(
+			enHome,
+			/Budget plan 2026:\s*2\s+corrections/,
+			"EN home overview card must not under-count plan 2026 corrections as 2",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+
+	// 2. Unit check on prepareTrendPage: documents[].correction_count from caveats overrides series doc_total_corrections.
+	const { prepareTrendPage } = await import("../src/lib/compare.ts");
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const plan2026 = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const task2026 = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const series = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/series.json"), "utf8"));
+	const caveats = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/caveats.json"), "utf8"));
+	const rootSeries = structuredClone(series.nodes.find((n) => n.id === "root"));
+	for (const yr of rootSeries.years) {
+		if (yr.planned) yr.planned.doc_total_corrections = 1;
+		if (yr.actual) yr.actual.doc_total_corrections = 1;
+		if (yr.planning) yr.planning.doc_total_corrections = 1;
+	}
+	const caveatsCustom = structuredClone(caveats);
+	for (const doc of caveatsCustom.documents) {
+		if (doc.sha256 === plan2026.document.sha256) doc.correction_count = 9;
+	}
+	const plansMap = new Map([
+		[2026, { planYear: 2026, document: plan2026.document, taskIndex: indexLensTree(task2026) }],
+	]);
+	const trendDe = prepareTrendPage(rootSeries, budget, plansMap, "de", null, undefined, null, caveatsCustom);
+	const row2026 = trendDe.rows.find((r) => r.year === 2026);
+	assert.ok(row2026, "trend table must contain 2026");
+	const src2026 = row2026.sources.find((s) => s.planYear === 2026);
+	assert.match(
+		src2026?.correctedDetail ?? "",
+		/9\s+Korrekturen/,
+		"prepareTrendPage must read document correction count from caveats.documents[].correction_count",
+	);
+	const notice2026 = trendDe.correctionRows.find((r) => r.year === 2026);
+	assert.match(
+		notice2026?.prefix ?? "",
+		/9\s+Korrekturen/,
+		"prepareTrendPage compact notice must read document correction count from caveats.documents[].correction_count",
+	);
+});
+
+test("review_2 M1 (unit): documentCorrectionsFromCaveats preserves exact document order across interleaved groups", () => {
+	const sha = "c".repeat(64);
+	const makeCorr = (page, row, note) => ({
+		kind: "amend",
+		unit: { slug: "pb-11101", level: "Produktbudget", key: "11101", name: "Steuerung", is_whole_budget: false },
+		statement: "result",
+		part: 1,
+		page,
+		printed_unit: null,
+		row,
+		item: null,
+		label: `Zeile ${row}`,
+		column: 1,
+		fiscal_year: 2026,
+		column_kind: "plan",
+		printed_eur: 100,
+		corrected_eur: 200,
+		note,
+		block: "ordinary_expenses",
+		total: false,
+	});
+	// Document order is [p10/r11, p20/r13, p30/r16], while groups place p10 and p30 together in g1 and p20 in g2.
+	const c0 = { ...makeCorr(10, 11, "Erste"), group_id: "g1" };
+	const c1 = { ...makeCorr(20, 13, "Zweite"), group_id: "g2" };
+	const c2 = { ...makeCorr(30, 16, "Dritte"), group_id: "g1" };
+	const fakeCaveats = {
+		documents: [
+			{
+				sha256: sha,
+				plan_year: 2026,
+				kind: "budget_plan",
+				supplement: null,
+				correction_count: 3,
+				corrections: [c0, c1, c2],
+				groups: [
+					{
+						id: "g1",
+						explicit: true,
+						title_de: "G1",
+						title_en: "G1",
+						reason_de: null,
+						reason_en: null,
+						changes_any_total: true,
+						unused_rows_only: false,
+						corrections: [c0, c2],
+					},
+					{
+						id: "g2",
+						explicit: true,
+						title_de: "G2",
+						title_en: "G2",
+						reason_de: null,
+						reason_en: null,
+						changes_any_total: false,
+						unused_rows_only: false,
+						corrections: [c1],
+					},
+				],
+				unused_row_corrections: [],
+				held_back: { total_count: 0, result_count: 0, financial_count: 0, tables: [] },
+				check: {},
+			},
+		],
+	};
+	const ordered = documentCorrectionsFromCaveats(fakeCaveats, sha);
+	assert.deepEqual(
+		ordered.map((c) => c.page),
+		[10, 20, 30],
+		"documentCorrectionsFromCaveats must return corrections in exact document order, not grouped flatten order [10, 30, 20]",
+	);
+});

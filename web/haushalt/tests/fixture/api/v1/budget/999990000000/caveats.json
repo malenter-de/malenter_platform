@@ -65,6 +65,116 @@
 			"kind": "budget_plan",
 			"supplement": null,
 			"correction_count": 4,
+			"corrections": [
+				{
+					"kind": "refile",
+					"unit": {
+						"slug": "produktbudget-11201",
+						"level": "Produktbudget",
+						"key": "11201",
+						"name": "Bürgerbüro und Wahlen",
+						"is_whole_budget": false
+					},
+					"statement": "result",
+					"part": 1,
+					"page": 42,
+					"printed_unit": {
+						"level": "Produktbudget",
+						"key": "11101",
+						"name": "Gremien und Verwaltung"
+					},
+					"row": null,
+					"item": null,
+					"label": null,
+					"column": null,
+					"fiscal_year": null,
+					"column_kind": null,
+					"printed_eur": null,
+					"corrected_eur": null,
+					"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+					"block": null,
+					"total": null,
+					"group_id": "single-00000000-1"
+				},
+				{
+					"kind": "amend",
+					"unit": {
+						"slug": "produktbudget-11101",
+						"level": "Produktbudget",
+						"key": "11101",
+						"name": "Gremien und Verwaltung",
+						"is_whole_budget": false
+					},
+					"statement": "result",
+					"part": 1,
+					"page": 38,
+					"printed_unit": null,
+					"row": 24,
+					"item": null,
+					"label": "Erträge aus internen Leistungsbeziehungen",
+					"column": 3,
+					"fiscal_year": 2026,
+					"column_kind": "plan",
+					"printed_eur": -300,
+					"corrected_eur": 0,
+					"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
+					"block": "internal",
+					"total": false,
+					"group_id": "single-00000000-2"
+				},
+				{
+					"kind": "amend",
+					"unit": {
+						"slug": "produktbudget-11101",
+						"level": "Produktbudget",
+						"key": "11101",
+						"name": "Gremien und Verwaltung",
+						"is_whole_budget": false
+					},
+					"statement": "financial",
+					"part": 1,
+					"page": 13,
+					"printed_unit": null,
+					"row": 26,
+					"item": null,
+					"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+					"column": 5,
+					"fiscal_year": null,
+					"column_kind": "commitment",
+					"printed_eur": 500000,
+					"corrected_eur": 50000,
+					"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
+					"block": "investing_in",
+					"total": true,
+					"group_id": "single-00000000-3"
+				},
+				{
+					"kind": "amend",
+					"unit": {
+						"slug": "produktbudget-11201",
+						"level": "Produktbudget",
+						"key": "11201",
+						"name": "Bürgerbüro und Wahlen",
+						"is_whole_budget": false
+					},
+					"statement": "result",
+					"part": 2,
+					"page": 25,
+					"printed_unit": null,
+					"row": 4,
+					"item": "4311000",
+					"label": "Verwaltungsgebühren Meldewesen",
+					"column": 3,
+					"fiscal_year": 2026,
+					"column_kind": "plan",
+					"printed_eur": null,
+					"corrected_eur": 300000,
+					"note": "Im Druck fehlt der Betrag für Position 4311000; Zeile 4 (400.000 EUR) abzüglich Position 4312000 (100.000 EUR) ergibt 300.000 EUR.",
+					"block": "ordinary_income",
+					"total": false,
+					"group_id": "single-00000000-4"
+				}
+			],
 			"groups": [
 				{
 					"id": "single-00000000-1",
@@ -111,7 +221,7 @@
 				{
 					"id": "single-00000000-2",
 					"title_de": "Gremien und Verwaltung: Erträge aus internen Leistungsbeziehungen",
-					"title_en": "Gremien und Verwaltung: Erträge aus internen Leistungsbeziehungen",
+					"title_en": "Gremien und Verwaltung: Internal charges between units (received)",
 					"reason_de": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 					"reason_en": null,
 					"explicit": false,
@@ -149,11 +259,11 @@
 				{
 					"id": "single-00000000-3",
 					"title_de": "Gremien und Verwaltung: Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
-					"title_en": "Gremien und Verwaltung: Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+					"title_en": "Gremien und Verwaltung: Investment inflows",
 					"reason_de": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
 					"reason_en": null,
 					"explicit": false,
-					"changes_any_total": false,
+					"changes_any_total": true,
 					"unused_rows_only": false,
 					"corrections": [
 						{
@@ -187,7 +297,7 @@
 				{
 					"id": "single-00000000-4",
 					"title_de": "Bürgerbüro und Wahlen: Verwaltungsgebühren Meldewesen",
-					"title_en": "Bürgerbüro und Wahlen: Verwaltungsgebühren Meldewesen",
+					"title_en": "Bürgerbüro und Wahlen: Fees and contributions",
 					"reason_de": "Im Druck fehlt der Betrag für Position 4311000; Zeile 4 (400.000 EUR) abzüglich Position 4312000 (100.000 EUR) ergibt 300.000 EUR.",
 					"reason_en": null,
 					"explicit": false,
@@ -265,6 +375,7 @@
 			"kind": "budget_plan",
 			"supplement": null,
 			"correction_count": 0,
+			"corrections": [],
 			"groups": [],
 			"unused_row_corrections": [],
 			"held_back": {
@@ -296,6 +407,7 @@
 			"kind": "supplementary_budget",
 			"supplement": 1,
 			"correction_count": 0,
+			"corrections": [],
 			"groups": [],
 			"unused_row_corrections": [],
 			"held_back": {
@@ -808,7 +920,8 @@
 								"measures": [
 									{
 										"measure": "income",
-										"printed_eur": 900000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 900000,
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
@@ -816,7 +929,8 @@
 									},
 									{
 										"measure": "expenses",
-										"printed_eur": 4200000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 4200000,
 										"shown_eur": 2800000,
 										"diff_eur": -1400000,
 										"changes_short_form": true,
@@ -824,7 +938,8 @@
 									},
 									{
 										"measure": "result",
-										"printed_eur": -3300000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": -3300000,
 										"shown_eur": -2300000,
 										"diff_eur": 1000000,
 										"changes_short_form": true,
@@ -849,7 +964,8 @@
 								"measures": [
 									{
 										"measure": "income",
-										"printed_eur": 900000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 900000,
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
@@ -857,7 +973,8 @@
 									},
 									{
 										"measure": "expenses",
-										"printed_eur": 4400000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 4400000,
 										"shown_eur": 2900000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
@@ -865,7 +982,8 @@
 									},
 									{
 										"measure": "result",
-										"printed_eur": -3500000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": -3500000,
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
@@ -890,7 +1008,8 @@
 								"measures": [
 									{
 										"measure": "income",
-										"printed_eur": 1000000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 1000000,
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
@@ -898,7 +1017,8 @@
 									},
 									{
 										"measure": "expenses",
-										"printed_eur": 4500000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 4500000,
 										"shown_eur": 3000000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
@@ -906,7 +1026,8 @@
 									},
 									{
 										"measure": "result",
-										"printed_eur": -3500000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": -3500000,
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
@@ -958,7 +1079,8 @@
 								"measures": [
 									{
 										"measure": "income",
-										"printed_eur": 1000000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 1000000,
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
@@ -966,7 +1088,8 @@
 									},
 									{
 										"measure": "expenses",
-										"printed_eur": 4700000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 4700000,
 										"shown_eur": 3100000,
 										"diff_eur": -1600000,
 										"changes_short_form": true,
@@ -974,7 +1097,8 @@
 									},
 									{
 										"measure": "result",
-										"printed_eur": -3700000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": -3700000,
 										"shown_eur": -2500000,
 										"diff_eur": 1200000,
 										"changes_short_form": true,
@@ -1008,6 +1132,7 @@
 									{
 										"measure": "income",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
@@ -1016,6 +1141,7 @@
 									{
 										"measure": "expenses",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 1400000,
 										"diff_eur": 1400000,
 										"changes_short_form": true,
@@ -1024,6 +1150,7 @@
 									{
 										"measure": "result",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": -1000000,
 										"diff_eur": -1000000,
 										"changes_short_form": true,
@@ -1092,6 +1219,7 @@
 									{
 										"measure": "income",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
@@ -1100,6 +1228,7 @@
 									{
 										"measure": "expenses",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
@@ -1108,6 +1237,7 @@
 									{
 										"measure": "result",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
@@ -1176,6 +1306,7 @@
 									{
 										"measure": "income",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
@@ -1184,6 +1315,7 @@
 									{
 										"measure": "expenses",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
@@ -1192,6 +1324,7 @@
 									{
 										"measure": "result",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
@@ -1286,6 +1419,7 @@
 									{
 										"measure": "income",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
@@ -1294,6 +1428,7 @@
 									{
 										"measure": "expenses",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 1600000,
 										"diff_eur": 1600000,
 										"changes_short_form": true,
@@ -1302,6 +1437,7 @@
 									{
 										"measure": "result",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": -1200000,
 										"diff_eur": -1200000,
 										"changes_short_form": true,
@@ -1646,7 +1782,8 @@
 								"measures": [
 									{
 										"measure": "income",
-										"printed_eur": 900000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 900000,
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
@@ -1654,7 +1791,8 @@
 									},
 									{
 										"measure": "expenses",
-										"printed_eur": 4200000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 4200000,
 										"shown_eur": 2800000,
 										"diff_eur": -1400000,
 										"changes_short_form": true,
@@ -1662,7 +1800,8 @@
 									},
 									{
 										"measure": "result",
-										"printed_eur": -3300000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": -3300000,
 										"shown_eur": -2300000,
 										"diff_eur": 1000000,
 										"changes_short_form": true,
@@ -1687,7 +1826,8 @@
 								"measures": [
 									{
 										"measure": "income",
-										"printed_eur": 900000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 900000,
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
@@ -1695,7 +1835,8 @@
 									},
 									{
 										"measure": "expenses",
-										"printed_eur": 4400000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 4400000,
 										"shown_eur": 2900000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
@@ -1703,7 +1844,8 @@
 									},
 									{
 										"measure": "result",
-										"printed_eur": -3500000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": -3500000,
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
@@ -1728,7 +1870,8 @@
 								"measures": [
 									{
 										"measure": "income",
-										"printed_eur": 1000000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 1000000,
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
@@ -1736,7 +1879,8 @@
 									},
 									{
 										"measure": "expenses",
-										"printed_eur": 4500000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 4500000,
 										"shown_eur": 3000000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
@@ -1744,7 +1888,8 @@
 									},
 									{
 										"measure": "result",
-										"printed_eur": -3500000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": -3500000,
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
@@ -1796,7 +1941,8 @@
 								"measures": [
 									{
 										"measure": "income",
-										"printed_eur": 1000000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 1000000,
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
@@ -1804,7 +1950,8 @@
 									},
 									{
 										"measure": "expenses",
-										"printed_eur": 4700000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": 4700000,
 										"shown_eur": 3100000,
 										"diff_eur": -1600000,
 										"changes_short_form": true,
@@ -1812,7 +1959,8 @@
 									},
 									{
 										"measure": "result",
-										"printed_eur": -3700000,
+										"printed_eur": null,
+										"sum_of_printed_parts_eur": -3700000,
 										"shown_eur": -2500000,
 										"diff_eur": 1200000,
 										"changes_short_form": true,
@@ -1846,6 +1994,7 @@
 									{
 										"measure": "income",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
@@ -1854,6 +2003,7 @@
 									{
 										"measure": "expenses",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 1400000,
 										"diff_eur": 1400000,
 										"changes_short_form": true,
@@ -1862,6 +2012,7 @@
 									{
 										"measure": "result",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": -1000000,
 										"diff_eur": -1000000,
 										"changes_short_form": true,
@@ -1930,6 +2081,7 @@
 									{
 										"measure": "income",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
@@ -1938,6 +2090,7 @@
 									{
 										"measure": "expenses",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
@@ -1946,6 +2099,7 @@
 									{
 										"measure": "result",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
@@ -2014,6 +2168,7 @@
 									{
 										"measure": "income",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
@@ -2022,6 +2177,7 @@
 									{
 										"measure": "expenses",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
@@ -2030,6 +2186,7 @@
 									{
 										"measure": "result",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
@@ -2124,6 +2281,7 @@
 									{
 										"measure": "income",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
@@ -2132,6 +2290,7 @@
 									{
 										"measure": "expenses",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": 1600000,
 										"diff_eur": 1600000,
 										"changes_short_form": true,
@@ -2140,6 +2299,7 @@
 									{
 										"measure": "result",
 										"printed_eur": null,
+										"sum_of_printed_parts_eur": null,
 										"shown_eur": -1200000,
 										"diff_eur": -1200000,
 										"changes_short_form": true,
@@ -2405,7 +2565,8 @@
 							"measures": [
 								{
 									"measure": "income",
-									"printed_eur": 900000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": 900000,
 									"shown_eur": 500000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
@@ -2413,7 +2574,8 @@
 								},
 								{
 									"measure": "expenses",
-									"printed_eur": 4200000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": 4200000,
 									"shown_eur": 2800000,
 									"diff_eur": -1400000,
 									"changes_short_form": true,
@@ -2421,7 +2583,8 @@
 								},
 								{
 									"measure": "result",
-									"printed_eur": -3300000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": -3300000,
 									"shown_eur": -2300000,
 									"diff_eur": 1000000,
 									"changes_short_form": true,
@@ -2439,7 +2602,8 @@
 							"measures": [
 								{
 									"measure": "income",
-									"printed_eur": 900000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": 900000,
 									"shown_eur": 500000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
@@ -2447,7 +2611,8 @@
 								},
 								{
 									"measure": "expenses",
-									"printed_eur": 4400000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": 4400000,
 									"shown_eur": 2900000,
 									"diff_eur": -1500000,
 									"changes_short_form": true,
@@ -2455,7 +2620,8 @@
 								},
 								{
 									"measure": "result",
-									"printed_eur": -3500000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": -3500000,
 									"shown_eur": -2400000,
 									"diff_eur": 1100000,
 									"changes_short_form": true,
@@ -2473,7 +2639,8 @@
 							"measures": [
 								{
 									"measure": "income",
-									"printed_eur": 1000000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": 1000000,
 									"shown_eur": 600000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
@@ -2481,7 +2648,8 @@
 								},
 								{
 									"measure": "expenses",
-									"printed_eur": 4500000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": 4500000,
 									"shown_eur": 3000000,
 									"diff_eur": -1500000,
 									"changes_short_form": true,
@@ -2489,7 +2657,8 @@
 								},
 								{
 									"measure": "result",
-									"printed_eur": -3500000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": -3500000,
 									"shown_eur": -2400000,
 									"diff_eur": 1100000,
 									"changes_short_form": true,
@@ -2534,7 +2703,8 @@
 							"measures": [
 								{
 									"measure": "income",
-									"printed_eur": 1000000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": 1000000,
 									"shown_eur": 600000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
@@ -2542,7 +2712,8 @@
 								},
 								{
 									"measure": "expenses",
-									"printed_eur": 4700000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": 4700000,
 									"shown_eur": 3100000,
 									"diff_eur": -1600000,
 									"changes_short_form": true,
@@ -2550,7 +2721,8 @@
 								},
 								{
 									"measure": "result",
-									"printed_eur": -3700000,
+									"printed_eur": null,
+									"sum_of_printed_parts_eur": -3700000,
 									"shown_eur": -2500000,
 									"diff_eur": 1200000,
 									"changes_short_form": true,
@@ -2559,6 +2731,25 @@
 							],
 							"any_short_form_changed": true,
 							"group_ids": ["single-00000000-1"],
+							"result_corrections": []
+						},
+						{
+							"fiscal_year": null,
+							"role": "commitment",
+							"figure_kind": "planned",
+							"measures": [
+								{
+									"measure": "investing_in",
+									"printed_eur": 500000,
+									"sum_of_printed_parts_eur": null,
+									"shown_eur": 50000,
+									"diff_eur": -450000,
+									"changes_short_form": true,
+									"group_ids": ["single-00000000-3"]
+								}
+							],
+							"any_short_form_changed": true,
+							"group_ids": ["single-00000000-3"],
 							"result_corrections": []
 						}
 					],
@@ -2650,6 +2841,7 @@
 								{
 									"measure": "income",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
@@ -2658,6 +2850,7 @@
 								{
 									"measure": "expenses",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": 1400000,
 									"diff_eur": 1400000,
 									"changes_short_form": true,
@@ -2666,6 +2859,7 @@
 								{
 									"measure": "result",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": -1000000,
 									"diff_eur": -1000000,
 									"changes_short_form": true,
@@ -2715,6 +2909,7 @@
 								{
 									"measure": "income",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
@@ -2723,6 +2918,7 @@
 								{
 									"measure": "expenses",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": 1500000,
 									"diff_eur": 1500000,
 									"changes_short_form": true,
@@ -2731,6 +2927,7 @@
 								{
 									"measure": "result",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": -1100000,
 									"diff_eur": -1100000,
 									"changes_short_form": true,
@@ -2780,6 +2977,7 @@
 								{
 									"measure": "income",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
@@ -2788,6 +2986,7 @@
 								{
 									"measure": "expenses",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": 1500000,
 									"diff_eur": 1500000,
 									"changes_short_form": true,
@@ -2796,6 +2995,7 @@
 								{
 									"measure": "result",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": -1100000,
 									"diff_eur": -1100000,
 									"changes_short_form": true,
@@ -2871,6 +3071,7 @@
 								{
 									"measure": "income",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
@@ -2879,6 +3080,7 @@
 								{
 									"measure": "expenses",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": 1600000,
 									"diff_eur": 1600000,
 									"changes_short_form": true,
@@ -2887,6 +3089,7 @@
 								{
 									"measure": "result",
 									"printed_eur": null,
+									"sum_of_printed_parts_eur": null,
 									"shown_eur": -1200000,
 									"diff_eur": -1200000,
 									"changes_short_form": true,

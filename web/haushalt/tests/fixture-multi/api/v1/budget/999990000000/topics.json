@@ -291,18 +291,21 @@
 	"whole_budget_interest": [
 		{
 			"fiscal_year": 2024,
+			"figure_kind": "preliminary_result",
 			"paid_eur": null,
 			"received_eur": null,
 			"net_eur": null
 		},
 		{
 			"fiscal_year": 2025,
+			"figure_kind": "planned",
 			"paid_eur": null,
 			"received_eur": null,
 			"net_eur": null
 		},
 		{
 			"fiscal_year": 2026,
+			"figure_kind": "planned",
 			"paid_eur": null,
 			"received_eur": null,
 			"net_eur": null
