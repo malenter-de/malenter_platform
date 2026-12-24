@@ -996,6 +996,8 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 							.replaceAll(externalLinks.imprint.de, `${origin}/mock-ext/imprint#imprint`)
 							.replaceAll(externalLinks.accessibility.en, `${origin}/mock-ext/accessibility`)
 							.replaceAll(externalLinks.accessibility.de, `${origin}/mock-ext/accessibility`)
+							.replaceAll(externalLinks.feedback.en, `${origin}/mock-ext/feedback`)
+							.replaceAll(externalLinks.feedback.de, `${origin}/mock-ext/feedback`)
 							.replaceAll(externalLinks.project.en, `${origin}/mock-ext/project`)
 							.replaceAll(externalLinks.project.de, `${origin}/mock-ext/project`);
 						if (faults.dropPrivacyLink) {

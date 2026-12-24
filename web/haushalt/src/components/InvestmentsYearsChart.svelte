@@ -40,19 +40,42 @@ const {
 	slots,
 }: Props = $props();
 
-const PAD_X = 20;
-const PANEL1_TOP = 26;
-const PANEL1_H = 110;
-const PANEL_GAP = 34;
-const PANEL2_TOP = PANEL1_TOP + PANEL1_H + PANEL_GAP;
-const PANEL2_H = 100;
-const PAD_BOTTOM = 34;
-const HEIGHT = PANEL2_TOP + PANEL2_H + PAD_BOTTOM;
+const NARROW_WIDTH = 360;
 
-const layout = $derived.by(() => {
+function wrapSvgHeading(text: string, maxChars: number): string[] {
+	const words = text.trim().split(/\s+/).filter(Boolean);
+	if (words.length <= 1 || text.length <= maxChars) return [text.trim()];
+	const lines: string[] = [];
+	let cur = "";
+	for (const w of words) {
+		if (!cur) cur = w;
+		else if (cur.length + 1 + w.length <= maxChars) cur = `${cur} ${w}`;
+		else {
+			lines.push(cur);
+			cur = w;
+		}
+	}
+	if (cur) lines.push(cur);
+	return lines;
+}
+
+function buildInvLayout(isNarrow: boolean) {
+	const padX = isNarrow ? 14 : 20;
+	const invHeadingLines = isNarrow ? wrapSvgHeading(investmentsPanelLabel, 28) : [investmentsPanelLabel];
+	const loansHeadingLines = isNarrow ? wrapSvgHeading(loansPanelLabel, 28) : [loansPanelLabel];
+	const invHeadExtra = (invHeadingLines.length - 1) * 16;
+	const loansHeadExtra = (loansHeadingLines.length - 1) * 16;
+	const panel1Top = (isNarrow ? 28 : 26) + invHeadExtra;
+	const panel1H = isNarrow ? 96 : 110;
+	const panelGap = (isNarrow ? 38 : 34) + loansHeadExtra;
+	const panel2Top = panel1Top + panel1H + panelGap;
+	const panel2H = isNarrow ? 88 : 100;
+	const padBottom = isNarrow ? 34 : 36;
+	const height = panel2Top + panel2H + padBottom;
+
 	const slotCount = Math.max(1, slots.length);
 	const minSlotWidth = slotCount > 12 ? 36 : 56;
-	const width = Math.max(560, PAD_X * 2 + slotCount * minSlotWidth);
+	const width = isNarrow ? NARROW_WIDTH : Math.max(560, padX * 2 + slotCount * minSlotWidth);
 
 	const invValues = [0];
 	const loanValues = [0];
@@ -63,27 +86,63 @@ const layout = $derived.by(() => {
 		if (s.repayment !== null) loanValues.push(Math.abs(s.repayment));
 	}
 
-	const invZeroY = PANEL1_TOP + PANEL1_H;
-	const loanZeroY = PANEL2_TOP + PANEL2_H;
+	const invZeroY = panel1Top + panel1H;
+	const loanZeroY = panel2Top + panel2H;
 
 	const yInv = scaleLinear()
 		.domain([0, Math.max(1, ...invValues)])
-		.range([invZeroY, PANEL1_TOP + 12])
+		.range([invZeroY, panel1Top + 12])
 		.nice();
 	const yLoan = scaleLinear()
 		.domain([0, Math.max(1, ...loanValues)])
-		.range([loanZeroY, PANEL2_TOP + 12])
+		.range([loanZeroY, panel2Top + 12])
 		.nice();
 
 	const xScale = scaleBand<number>()
 		.domain(slots.map((s) => s.year))
-		.range([PAD_X, width - PAD_X])
-		.paddingInner(0.24)
-		.paddingOuter(0.08);
+		.range([padX, width - padX])
+		.paddingInner(isNarrow ? 0.2 : 0.24)
+		.paddingOuter(isNarrow ? 0.06 : 0.08);
 
 	const bandW = xScale.bandwidth();
-	const pairGap = 3;
-	const bw = Math.min(18, Math.max(7, (bandW - pairGap) / 2));
+	const pairGap = isNarrow ? 2 : 3;
+	const bw = Math.min(isNarrow ? 14 : 18, Math.max(isNarrow ? 4 : 7, (bandW - pairGap) / 2));
+
+	const minTickGap = isNarrow ? 43 : 40;
+	const tickCenters = slots.map((s) => Math.round(((xScale(s.year) ?? padX) + bandW / 2) * 10) / 10);
+	const shownTickIndices = new Set<number>();
+	if (slots.length > 0) {
+		let allFit = true;
+		for (let i = 1; i < slots.length; i += 1) {
+			if (tickCenters[i] - tickCenters[i - 1] < minTickGap) {
+				allFit = false;
+				break;
+			}
+		}
+		if (allFit) {
+			for (let i = 0; i < slots.length; i += 1) shownTickIndices.add(i);
+		} else {
+			const lastX = tickCenters[slots.length - 1] ?? 0;
+			for (let step = 2; step < slots.length; step += 1) {
+				const idxs = [0];
+				for (let i = step; i < slots.length - 1; i += step) {
+					const prevX = tickCenters[idxs[idxs.length - 1]] ?? 0;
+					if (tickCenters[i] - prevX >= minTickGap && lastX - tickCenters[i] >= minTickGap) {
+						idxs.push(i);
+					}
+				}
+				idxs.push(slots.length - 1);
+				if (idxs.every((v, k) => k === 0 || tickCenters[v] - tickCenters[idxs[k - 1]] >= minTickGap)) {
+					for (const i of idxs) shownTickIndices.add(i);
+					break;
+				}
+			}
+			if (shownTickIndices.size === 0) {
+				shownTickIndices.add(0);
+				if (slots.length > 1) shownTickIndices.add(slots.length - 1);
+			}
+		}
+	}
 
 	const makeBar = (val: number | null, x: number, scale: typeof yInv, zeroY: number) => {
 		if (val === null) return null;
@@ -98,16 +157,30 @@ const layout = $derived.by(() => {
 		};
 	};
 
-	const items = slots.map((slot) => {
-		const gx = xScale(slot.year) ?? PAD_X;
-		const centerX = Math.round((gx + bandW / 2) * 10) / 10;
+	const items = slots.map((slot, idx) => {
+		const gx = xScale(slot.year) ?? padX;
+		const centerX = tickCenters[idx];
 		const startX = gx + (bandW - (bw * 2 + pairGap)) / 2;
 		const textureClass: "is-actual" | "is-plan" | "is-planning" =
 			slot.status === "actual" ? "is-actual" : slot.status === "plan" ? "is-plan" : "is-planning";
+		let tickX = centerX;
+		let tickAnchor: "start" | "middle" | "end" = "middle";
+		if (isNarrow) {
+			if (centerX < 22) {
+				tickAnchor = "start";
+				tickX = Math.max(2, Math.round((centerX - 16) * 10) / 10);
+			} else if (centerX > width - 22) {
+				tickAnchor = "end";
+				tickX = Math.min(width - 2, Math.round((centerX + 16) * 10) / 10);
+			}
+		}
 
 		return {
 			slot,
 			centerX,
+			tickX,
+			tickAnchor,
+			showTick: shownTickIndices.has(idx),
 			hitX: Math.round(Math.max(2, gx - 2) * 10) / 10,
 			hitWidth: Math.round(Math.min(width - Math.max(2, gx - 2) - 2, bandW + 4) * 10) / 10,
 			textureClass,
@@ -118,16 +191,32 @@ const layout = $derived.by(() => {
 		};
 	});
 
-	return { width, height: HEIGHT, invZeroY, loanZeroY, items };
-});
+	return {
+		width,
+		height,
+		padX,
+		panel2Top,
+		invZeroY,
+		loanZeroY,
+		invHeadingLines,
+		loansHeadingLines,
+		loansHeadExtra,
+		items,
+	};
+}
+
+const layout = $derived.by(() => buildInvLayout(false));
+const narrowLayout = $derived.by(() => buildInvLayout(true));
 
 const hasLinks = $derived(slots.some((s) => Boolean(s.href)));
 const capId = $derived(`${idPrefix}-cap`);
 const titleId = $derived(`${idPrefix}-title`);
 const descId = $derived(`${idPrefix}-desc`);
+const narrowTitleId = $derived(`${idPrefix}-narrow-title`);
+const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 </script>
 
-{#snippet yearMarks(item: (typeof layout.items)[number])}
+{#snippet yearMarks(item: (typeof layout.items)[number], chartLayout: typeof layout, patPrefix: string)}
 	{#if item.invInBar}
 		<rect
 			class={`iy-bar bar-in ${item.textureClass}`}
@@ -137,6 +226,17 @@ const descId = $derived(`${idPrefix}-desc`);
 			width={item.invInBar.width}
 			height={item.invInBar.height}
 			rx="2"
+		/>
+		<rect
+			class="iy-bar-hatch"
+			data-income-pattern
+			x={item.invInBar.x}
+			y={item.invInBar.y}
+			width={item.invInBar.width}
+			height={item.invInBar.height}
+			rx="2"
+			fill={`url(#${patPrefix}-in-${item.textureClass === "is-actual" ? "actual" : "outline"})`}
+			pointer-events="none"
 		/>
 	{/if}
 	{#if item.invOutBar}
@@ -160,6 +260,17 @@ const descId = $derived(`${idPrefix}-desc`);
 			height={item.borBar.height}
 			rx="2"
 		/>
+		<rect
+			class="iy-bar-hatch"
+			data-income-pattern
+			x={item.borBar.x}
+			y={item.borBar.y}
+			width={item.borBar.width}
+			height={item.borBar.height}
+			rx="2"
+			fill={`url(#${patPrefix}-in-${item.textureClass === "is-actual" ? "actual" : "outline"})`}
+			pointer-events="none"
+		/>
 	{/if}
 	{#if item.repBar}
 		<rect
@@ -172,9 +283,11 @@ const descId = $derived(`${idPrefix}-desc`);
 			rx="2"
 		/>
 	{/if}
-	<text class="year-tick tnum" x={item.centerX} y={layout.height - 12} text-anchor="middle">
-		{item.slot.year}
-	</text>
+	{#if item.showTick}
+		<text class="year-tick tnum" x={item.tickX} y={chartLayout.height - 12} text-anchor={item.tickAnchor}>
+			{item.slot.year}
+		</text>
+	{/if}
 {/snippet}
 
 <figure class="inv-years-chart arbo-surface" data-investments-years-chart>
@@ -201,6 +314,7 @@ const descId = $derived(`${idPrefix}-desc`);
 	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll container for wide year series (WCAG 2.1.1) -->
 	<section class="chart-scroll" tabindex="0" aria-labelledby={capId}>
 		<svg
+			class="inv-svg-desktop"
 			viewBox={`0 0 ${layout.width} ${layout.height}`}
 			data-years-svg={hasLinks ? "interactive" : undefined}
 			role={hasLinks ? undefined : "img"}
@@ -208,14 +322,40 @@ const descId = $derived(`${idPrefix}-desc`);
 		>
 			<title id={titleId}>{captionTitle}</title>
 			<desc id={descId}>{altSentence}</desc>
+			<defs>
+				<pattern
+					id={`${idPrefix}-in-actual`}
+					width="6"
+					height="6"
+					patternUnits="userSpaceOnUse"
+					patternTransform="rotate(45)"
+				>
+					<line x1="0" y1="0" x2="0" y2="6" class="in-hatch-actual" />
+				</pattern>
+				<pattern
+					id={`${idPrefix}-in-outline`}
+					width="6"
+					height="6"
+					patternUnits="userSpaceOnUse"
+					patternTransform="rotate(45)"
+				>
+					<line x1="0" y1="0" x2="0" y2="6" class="in-hatch-outline" />
+				</pattern>
+			</defs>
 
-			<text class="panel-heading" x={PAD_X} y={16}>{investmentsPanelLabel}</text>
-			<line x1={PAD_X - 8} x2={layout.width - PAD_X + 8} y1={layout.invZeroY} y2={layout.invZeroY} class="chart-axis" />
-
-			<text class="panel-heading" x={PAD_X} y={PANEL2_TOP - 8}>{loansPanelLabel}</text>
+			<text class="panel-heading" x={layout.padX} y={18}>{investmentsPanelLabel}</text>
 			<line
-				x1={PAD_X - 8}
-				x2={layout.width - PAD_X + 8}
+				x1={layout.padX - 8}
+				x2={layout.width - layout.padX + 8}
+				y1={layout.invZeroY}
+				y2={layout.invZeroY}
+				class="chart-axis"
+			/>
+
+			<text class="panel-heading" x={layout.padX} y={layout.panel2Top - 8}>{loansPanelLabel}</text>
+			<line
+				x1={layout.padX - 8}
+				x2={layout.width - layout.padX + 8}
 				y1={layout.loanZeroY}
 				y2={layout.loanZeroY}
 				class="chart-axis"
@@ -232,11 +372,95 @@ const descId = $derived(`${idPrefix}-desc`);
 						>
 							<title>{item.slot.markAlt}</title>
 							<rect class="year-hit" x={item.hitX} y="20" width={item.hitWidth} height={layout.height - 24} rx="4" />
-							{@render yearMarks(item)}
+							{@render yearMarks(item, layout, idPrefix)}
 						</a>
 					{:else}
 						<title>{item.slot.markAlt}</title>
-						{@render yearMarks(item)}
+						{@render yearMarks(item, layout, idPrefix)}
+					{/if}
+				</g>
+			{/each}
+		</svg>
+
+		<svg
+			class="inv-svg-narrow"
+			viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
+			data-years-svg={hasLinks ? "interactive-narrow" : undefined}
+			role={hasLinks ? undefined : "img"}
+			aria-labelledby={`${narrowTitleId} ${narrowDescId}`}
+		>
+			<title id={narrowTitleId}>{captionTitle}</title>
+			<desc id={narrowDescId}>{altSentence}</desc>
+			<defs>
+				<pattern
+					id={`${idPrefix}-n-in-actual`}
+					width="5"
+					height="5"
+					patternUnits="userSpaceOnUse"
+					patternTransform="rotate(45)"
+				>
+					<line x1="0" y1="0" x2="0" y2="5" class="in-hatch-actual" />
+				</pattern>
+				<pattern
+					id={`${idPrefix}-n-in-outline`}
+					width="5"
+					height="5"
+					patternUnits="userSpaceOnUse"
+					patternTransform="rotate(45)"
+				>
+					<line x1="0" y1="0" x2="0" y2="5" class="in-hatch-outline" />
+				</pattern>
+			</defs>
+
+			<text class="panel-heading" x={narrowLayout.padX} y={16}>
+				{#each narrowLayout.invHeadingLines as line, idx (idx)}
+					<tspan x={narrowLayout.padX} dy={idx === 0 ? "0" : "16"}>{line}</tspan>
+				{/each}
+			</text>
+			<line
+				x1={narrowLayout.padX - 6}
+				x2={narrowLayout.width - narrowLayout.padX + 6}
+				y1={narrowLayout.invZeroY}
+				y2={narrowLayout.invZeroY}
+				class="chart-axis"
+			/>
+
+			<text class="panel-heading" x={narrowLayout.padX} y={narrowLayout.panel2Top - 10 - narrowLayout.loansHeadExtra}>
+				{#each narrowLayout.loansHeadingLines as line, idx (idx)}
+					<tspan x={narrowLayout.padX} dy={idx === 0 ? "0" : "16"}>{line}</tspan>
+				{/each}
+			</text>
+			<line
+				x1={narrowLayout.padX - 6}
+				x2={narrowLayout.width - narrowLayout.padX + 6}
+				y1={narrowLayout.loanZeroY}
+				y2={narrowLayout.loanZeroY}
+				class="chart-axis"
+			/>
+
+			{#each narrowLayout.items as item (item.slot.year)}
+				<g class="year-slot" data-narrow-inv-year-slot={item.slot.year}>
+					{#if item.slot.href}
+						<a
+							class="narrow-year-link"
+							href={item.slot.href}
+							aria-label={item.slot.markAlt}
+							data-inv-year-link={item.slot.year}
+						>
+							<title>{item.slot.markAlt}</title>
+							<rect
+								class="year-hit"
+								x={item.hitX}
+								y="20"
+								width={item.hitWidth}
+								height={narrowLayout.height - 24}
+								rx="4"
+							/>
+							{@render yearMarks(item, narrowLayout, `${idPrefix}-n`)}
+						</a>
+					{:else}
+						<title>{item.slot.markAlt}</title>
+						{@render yearMarks(item, narrowLayout, `${idPrefix}-n`)}
 					{/if}
 				</g>
 			{/each}
@@ -289,6 +513,7 @@ const descId = $derived(`${idPrefix}-desc`);
 
 .leg-in {
 	--hh-color: var(--hh-income);
+	background-image: repeating-linear-gradient(-45deg, transparent 0 2.5px, var(--surface) 2.5px 4px);
 }
 
 .leg-out {
@@ -304,15 +529,31 @@ const descId = $derived(`${idPrefix}-desc`);
 	overflow-x: auto;
 }
 
-.inv-years-chart svg {
+.inv-svg-desktop {
 	display: block;
 	width: 100%;
 	height: auto;
 }
 
+.inv-svg-narrow {
+	display: none;
+	width: 100%;
+	height: auto;
+}
+
+.in-hatch-actual {
+	stroke: var(--surface);
+	stroke-width: 1.4;
+}
+
+.in-hatch-outline {
+	stroke: var(--hh-income);
+	stroke-width: 1.3;
+}
+
 .panel-heading {
 	fill: var(--ink);
-	font-size: 12px;
+	font-size: 12.5px;
 	font-weight: 640;
 	font-family: var(--body);
 }
@@ -330,7 +571,8 @@ const descId = $derived(`${idPrefix}-desc`);
 	--hh-color: var(--hh-whole);
 }
 
-.year-col-link {
+.year-col-link,
+.narrow-year-link {
 	cursor: pointer;
 }
 
@@ -340,43 +582,83 @@ const descId = $derived(`${idPrefix}-desc`);
 	stroke-width: 2;
 }
 
-.year-col-link:hover .year-hit {
+.year-col-link:hover .year-hit,
+.narrow-year-link:hover .year-hit {
 	fill: transparent;
 	stroke: var(--arbo-border-strong);
 }
 
-.year-col-link:focus-visible {
+.year-col-link:focus-visible,
+.narrow-year-link:focus-visible {
 	outline: var(--arbo-focus-width) solid var(--focus);
 	outline-offset: 2px;
 }
 
-.year-col-link:focus-visible .year-hit {
+.year-col-link:focus-visible .year-hit,
+.narrow-year-link:focus-visible .year-hit {
 	fill: transparent;
 	stroke: var(--focus);
 	stroke-width: 2.5;
 }
 
-.year-col-link .year-tick {
+.year-col-link .year-tick,
+.narrow-year-link .year-tick {
 	fill: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 2px;
 }
 
 .year-col-link:hover .year-tick,
-.year-col-link:focus-visible .year-tick {
+.year-col-link:focus-visible .year-tick,
+.narrow-year-link:hover .year-tick,
+.narrow-year-link:focus-visible .year-tick {
 	fill: var(--blue-hover);
 }
 
 .year-tick {
 	fill: var(--muted);
-	font-size: 12px;
+	font-size: 12.5px;
 	font-weight: 540;
 	font-family: var(--body);
 }
 
-@media (max-width: 47.99rem) {
+@media (min-width: 43.75rem) and (max-width: 47.99rem) {
+	.panel-heading,
+	.year-tick {
+		font-size: 14px;
+	}
+}
+
+@media (max-width: 43.74rem) {
 	.inv-years-chart {
-		padding: 0.8rem;
+		padding: 0.65rem 0.6rem;
+	}
+
+	.inv-svg-desktop {
+		display: none;
+	}
+
+	.inv-svg-narrow {
+		display: block;
+	}
+
+	.inv-svg-narrow .panel-heading,
+	.inv-svg-narrow .year-tick {
+		font-size: 10px;
+	}
+}
+
+@media (max-width: 34.99rem) {
+	.inv-svg-narrow .panel-heading,
+	.inv-svg-narrow .year-tick {
+		font-size: 13px;
+	}
+}
+
+@media (max-width: 25.99rem) {
+	.inv-svg-narrow .panel-heading,
+	.inv-svg-narrow .year-tick {
+		font-size: 17.5px;
 	}
 }
 </style>

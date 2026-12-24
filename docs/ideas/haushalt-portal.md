@@ -247,7 +247,13 @@ first screen is simple, and nothing is hidden behind it.
    that shows every year with a plan or a result followed by the planning
    years as dashed outlines (`.is-planning`, without links, with one
    sentence explaining financial planning and linking to the glossary;
-   without its table, linking *"Als Tabelle und nach Aufgaben: Über die
+   below 700 px year charts draw a narrow version whose text renders at
+   12 px or more with zero overlap or clipping (labelling every year where
+   there is room, else as many as fit, always with the first and the last),
+   income and expenditure bars
+   differ by hatching in addition to colour, and the start page holds the
+   amounts of every year shown in a closed `<details>` table beside the
+   link *"Als Tabelle und nach Aufgaben: Über die
    Jahre"* to `/verlauf/aufgabe/`) → further pages, source line with CSV
    download,
    per-resident attribution note and a closed glossary fold; from any page of the portal, every
@@ -575,7 +581,7 @@ first screen is simple, and nothing is hidden behind it.
     configured, glossary, method), using the data (sources and data,
     data licence linking to its licence text, `/daten/aktuell/LICENSE.txt`,
     source code), and project and legal (project site, legal notice,
-    privacy, accessibility). On every
+    privacy, accessibility, report an error or barrier). On every
     page, the last entry of a breadcrumb trail is plain text
     (`aria-current="page"`), never a self-link; no two links on a page
     share an accessible name for different targets or purposes (evidence
@@ -591,10 +597,12 @@ first screen is simple, and nothing is hidden behind it.
     triggers via `aria-labelledby` without a duplicate `<caption>`, so
     each table's accessible name appears once in the accessibility tree
     while leaving interactive glossary links and notes accessible. In
-    print (`@media print`), tables inside closed `<details>` folds appear
-    automatically via CSS `::details-content` where supported, with a
-    small `beforeprint`/`afterprint` fallback that opens and restores
-    closed table folds on browsers without `::details-content`.
+    print (`@media print`), tables inside closed `<details>` folds and
+    folded notes on corrections, supplements, and what a figure leaves out
+    (`[data-print-expand]`) appear automatically via CSS `::details-content`
+    where supported, with a small `beforeprint`/`afterprint` fallback that
+    opens and restores those folds on browsers without `::details-content`
+    (leaving glossary `.term-notes` folds closed).
 15. **One node in the middle for where the money comes from and where it
     goes** (2026-12-17; updated 2026-12-18): on a year's root page (`/{year}/`,
     `/{year}/plan/`), a flow picture places ordinary income by kind on
@@ -615,7 +623,10 @@ first screen is simple, and nothing is hidden behind it.
     "Was steckt dahinter?" omits expense composition and coverage, which
     the flow picture already shows, and each task area's own-income /
     general-funds split stays on its band's accessible name, `<title>`
-    and focus/tap tooltip rather than a second open table). Only linked
+    and focus/tap tooltip rather than a second open table). Selecting or
+    hovering a band fades only the sibling bands and bars, never the
+    diagram's lettering, and the detail tooltip stays open while the pointer
+    moves onto it and closes on Escape. Only linked
     `<a>` bands carry `tabindex="0"` and an `aria-label`; non-linked
     `<g>` bands and the middle node carry neither `tabindex` nor an
     unroled `aria-label` (keeping their `<title>` tooltip). On phones
@@ -703,6 +714,11 @@ first screen is simple, and nothing is hidden behind it.
        tokens* (`--hh-held-back` from warning, `--hh-corrected` from info
        in light theme and distinct in dark theme from every chart slot by
        at least 15 points of lightness or 60° of hue).
+    8. *Forced colours (`@media (forced-colors: active)`) live in one shared
+       block in `chart-colours.css`*: chart lettering adopts `CanvasText`
+       (`LinkText` for linked SVG labels), while legend swatches and chart
+       areas keep their colour (`forced-color-adjust: none`) and gain a
+       crisp `CanvasText` edge.
 
 ## Three ways through one budget
 

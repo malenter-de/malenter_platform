@@ -103,6 +103,15 @@ export const de = {
 			"Tatsächlich. Für diese Ebene enthält der Plan {year} keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: {link}.",
 		basisNoteLevelMissingInActual:
 			"Geplant. Für diese Ebene enthält das Ergebnis {year} keine eigenen Zahlen; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
+		basisNoteTopicHasPlan:
+			"Tatsächlich. Im Plan {year} waren {amount} {measure} vorgesehen; der gesamte Plan {year}: {link}.",
+		basisNoteTopicHasActual:
+			"Geplant. Tatsächlich lagen die {measure} {year} bei {amount}; das gesamte Ergebnis {year}: {link}.",
+		basisNoteTopicMeasure: {
+			expenses: "Ausgaben",
+			income: "Einnahmen",
+			interest: "Zinsen",
+		},
 		basisNoteAccountsRootOnly:
 			"Geplant. Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
 		basisNoteSupplementPlan:
@@ -260,6 +269,7 @@ export const de = {
 			imprint: "Impressum ({host})",
 			privacy: "Datenschutz ({host})",
 			accessibility: "Barrierefreiheit ({host})",
+			feedback: "Fehler oder Hürde melden ({host})",
 		},
 	},
 	roles: {
@@ -1598,6 +1608,7 @@ export const de = {
 		actualCardSourceAccounts: "laut Jahresabschluss {year}",
 		cardYearLink: "Zum Jahr {year}",
 		yearsHeading: "Die Jahre im Überblick",
+		yearsTableSummary: "Alle Jahre als Tabelle",
 		chartCaptionTitle: "Ausgaben nach Haushaltsjahr (nicht preisbereinigt)",
 		chartLegendHeldBack: "unvollständig (Tabellen zurückgehalten)",
 		chartAltPrefix: "Säulendiagramm der Ausgaben nach Haushaltsjahr, nicht preisbereinigt:",

@@ -749,8 +749,9 @@ svg circle.is-planning {
 }
 
 /* HTML legend swatches using the same three texture classes. */
+/* background-color, not the shorthand: a series may add its hatching as background-image. */
 .leg-swatch.is-actual {
-	background: var(--hh-color);
+	background-color: var(--hh-color);
 }
 
 .leg-swatch.is-plan {
@@ -782,4 +783,117 @@ span.other-swatch {
 	background-color: var(--hh-other);
 	background-image: repeating-linear-gradient(-45deg, var(--hh-other-stripe) 0 1.5px, transparent 1.5px 4.5px);
 	box-shadow: inset 0 0 0 1px var(--hh-other-stripe);
+}
+
+/* Shared Windows High Contrast / forced-colours block across all portal charts:
+   SVG lettering adopts system CanvasText / LinkText, while swatches and chart
+   areas preserve their meaningful colour and gain a crisp CanvasText edge. */
+@media (forced-colors: active) {
+	#main svg :is(text, tspan) {
+		fill: CanvasText;
+	}
+
+	#main svg .ring-label {
+		stroke: Canvas;
+	}
+
+	#main
+		svg
+		:is(
+			a text,
+			a tspan,
+			.flow-lbl-link,
+			.mob-lbl-link,
+			.mob-key-link,
+			.year-col-link .year-tick,
+			.narrow-year-link .year-tick
+		) {
+		fill: LinkText;
+	}
+
+	#main
+		svg
+		:is(
+			.chart-axis,
+			.census-break-line,
+			.composition-break-line,
+			.step-break-line,
+			.step-source-line,
+			.history-break-line,
+			.history-gap-tick,
+			.flow-leader,
+			.ring-leader,
+			.spark-line,
+			.bridge-zero-axis,
+			.bridge-divider,
+			.bridge-connector,
+			.bridge-zero-tick
+		) {
+		stroke: CanvasText;
+	}
+
+	#main svg :is(.chart-grid, .bridge-track) {
+		stroke: GrayText;
+	}
+
+	#main
+		:is(
+			.leg-swatch,
+			.bar-mark,
+			.other-swatch,
+			.dir-swatch,
+			.item-swatch,
+			.inv-unit-swatch,
+			.unit-swatch,
+			.leg-dot,
+			.leg-accounts-dot,
+			.leg-plan-dot,
+			.leg-hollow,
+			.bar-dots,
+			.bar-stripes,
+			.leg-expense-tasks
+		) {
+		forced-color-adjust: none;
+		outline: 1px solid CanvasText;
+		outline-offset: -1px;
+	}
+
+	#main
+		svg
+		:is(
+			.ring-seg,
+			.ring-hl,
+			.ring-rest,
+			.bar-fill,
+			.year-bar,
+			.iy-bar,
+			.inv-bar,
+			.bar-inc,
+			.bar-exp,
+			.flow-ribbon,
+			.flow-bar,
+			.flow-middle-bar,
+			.flow-middle-box,
+			.flow-middle-surplus,
+			.bridge-bar,
+			.step-marker,
+			.history-marker
+		) {
+		forced-color-adjust: none;
+		stroke: CanvasText;
+		stroke-width: 1px;
+	}
+
+	/* Hollow marks carry their series colour in the outline, so the outline keeps it. */
+	#main svg :is(.is-plan, .is-planning) {
+		stroke: var(--hh-color);
+	}
+
+	#main svg :is(.is-plan, .is-planning, .flow-band.is-active .flow-ribbon, .flow-band.is-active .flow-bar) {
+		stroke-width: 2px;
+	}
+
+	#main :is(.bar-track-wrap, .flow-tip) {
+		border-color: CanvasText;
+	}
 }

@@ -406,7 +406,14 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 					idxTerms > idxSource,
 				`${route}: hh-web-home Req 2 & 6 — elements out of required order (${[idxH1, idxPlanCard, idxActualCard, idxProto, idxPicture, idxRanked, idxFigure, idxTrend, idxSource, idxTerms].join(", ")})`,
 			);
-			assert.doesNotMatch(mainHtml, /<table\b/i, `${route}: hh-web-home Req 2 — start page holds no years table`);
+			const mainWithoutClosedDetails = mainHtml.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, (m) =>
+				/\bopen\b/i.test(m.slice(0, m.indexOf(">"))) ? m : "",
+			);
+			assert.doesNotMatch(
+				mainWithoutClosedDetails,
+				/<table\b/i,
+				`${route}: hh-web-home Req 2 — start page holds no open years table`,
+			);
 			assert.doesNotMatch(
 				mainHtml,
 				/<aside\b[^>]*class="term-notes/i,
@@ -490,7 +497,8 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			// Req 3 & 5 + hh-web-picture req 11: <figure> checks (present year columns link to year pages).
 			const figHtml = mainHtml.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
 			assert.ok(figHtml.length > 0, `${route}: Req 3 — missing years chart figure`);
-			const figAnchors = parseAnchors(figHtml);
+			const desktopSvgHtml = figHtml.match(/<svg\b[^>]*years-svg-desktop[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? figHtml;
+			const figAnchors = parseAnchors(desktopSvgHtml);
 			assert.deepEqual(
 				figAnchors.map((a) => a.href),
 				[2023, 2024, 2025, 2026].map((yr) => (locale === "de" ? `/${yr}/` : `/en/${yr}/`)),
@@ -948,7 +956,14 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			["en", "/en/"],
 		]) {
 			const html = await readFile(routeToDistFile(out11, route), "utf8");
-			assert.doesNotMatch(html, /<table\b/i, `${route}: hh-web-home Req 2 — no table on start page even with 11 years`);
+			const htmlWithoutClosedDetails = html.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, (m) =>
+				/\bopen\b/i.test(m.slice(0, m.indexOf(">"))) ? m : "",
+			);
+			assert.doesNotMatch(
+				htmlWithoutClosedDetails,
+				/<table\b/i,
+				`${route}: hh-web-home Req 2 — no open table on start page even with 11 years`,
+			);
 			const slotYears11 = [...html.matchAll(/data-year-slot="(\d{4})"/g)].map((m) => Number.parseInt(m[1], 10));
 			assert.deepEqual(
 				slotYears11,

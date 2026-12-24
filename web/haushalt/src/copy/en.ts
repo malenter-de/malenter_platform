@@ -56,6 +56,13 @@ export const en: Copy = {
 			"Actual. The {year} plan holds no figures of its own for this level; planned figures for the level above: {link}.",
 		basisNoteLevelMissingInActual:
 			"Planned. The {year} result holds no figures of its own for this level; actual figures for the level above: {link}.",
+		basisNoteTopicHasPlan: "Actual. The {year} plan budgeted {amount} in {measure}; the full {year} plan: {link}.",
+		basisNoteTopicHasActual: "Planned. Actual {year} {measure} came to {amount}; the full {year} result: {link}.",
+		basisNoteTopicMeasure: {
+			expenses: "expenses",
+			income: "income",
+			interest: "interest",
+		},
 		basisNoteAccountsRootOnly:
 			"Planned. The {year} annual accounts break the budget down by kind only, not by task or department; the actual result for the whole budget: {link}.",
 		basisNoteSupplementPlan: "Planned. This page compares two versions of the {year} plan; the actual result: {link}.",
@@ -212,6 +219,7 @@ export const en: Copy = {
 			imprint: "Legal notice ({host})",
 			privacy: "Privacy ({host})",
 			accessibility: "Accessibility ({host})",
+			feedback: "Report an error or barrier ({host})",
 		},
 	},
 	roles: {
@@ -1520,6 +1528,7 @@ export const en: Copy = {
 		actualCardSourceAccounts: "according to the annual accounts {year}",
 		cardYearLink: "Open {year}",
 		yearsHeading: "The years at a glance",
+		yearsTableSummary: "Show all years as a table",
 		chartCaptionTitle: "Expenses by fiscal year (not adjusted for inflation)",
 		chartLegendHeldBack: "incomplete (tables held back)",
 		chartAltPrefix: "Column chart of expenses by fiscal year, not adjusted for inflation:",

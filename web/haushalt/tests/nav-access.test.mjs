@@ -1237,7 +1237,10 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 				const origSupports = CSS.supports.bind(CSS);
 				CSS.supports = () => false;
 				const tableDetails = [...document.querySelectorAll("main details")].filter((d) => d.querySelector("table"));
-				const nonTableDetails = [...document.querySelectorAll("main details")].filter((d) => !d.querySelector("table"));
+				const printNoteDetails = [...document.querySelectorAll("main details[data-print-expand]")];
+				const otherDetails = [...document.querySelectorAll("main details")].filter(
+					(d) => !d.querySelector("table") && !d.hasAttribute("data-print-expand"),
+				);
 				// Manually open the first table <details> before print to verify it stays open after print.
 				tableDetails[0].open = true;
 				window.dispatchEvent(new Event("beforeprint"));
@@ -1245,12 +1248,13 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 				window.dispatchEvent(new Event("beforeprint"));
 				const duringPrint = {
 					allTableOpen: tableDetails.every((d) => d.open),
-					nonTableStayClosed: nonTableDetails.every((d) => !d.open),
+					allPrintNotesOpen: printNoteDetails.every((d) => d.open),
+					otherStayClosed: otherDetails.every((d) => !d.open),
 				};
 				window.dispatchEvent(new Event("afterprint"));
 				const afterPrint = {
 					firstRemainsOpen: tableDetails[0].open,
-					othersRestoredClosed: tableDetails.slice(1).every((d) => !d.open),
+					othersRestoredClosed: tableDetails.slice(1).every((d) => !d.open) && printNoteDetails.every((d) => !d.open),
 				};
 				CSS.supports = origSupports;
 				return { duringPrint, afterPrint };
@@ -1260,7 +1264,16 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					true,
 					"beforeprint fallback must open closed table <details>",
 				);
-				assert.equal(fallbackRes.duringPrint.nonTableStayClosed, true, "beforeprint must not open non-table <details>");
+				assert.equal(
+					fallbackRes.duringPrint.allPrintNotesOpen,
+					true,
+					"beforeprint fallback must open closed [data-print-expand] note <details>",
+				);
+				assert.equal(
+					fallbackRes.duringPrint.otherStayClosed,
+					true,
+					"beforeprint must leave glossary/other <details> closed",
+				);
 				assert.equal(fallbackRes.afterPrint.firstRemainsOpen, true, "afterprint must keep user-opened <details> open");
 				assert.equal(
 					fallbackRes.afterPrint.othersRestoredClosed,

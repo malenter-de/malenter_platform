@@ -70,7 +70,7 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 				</p>
 
 				{(notice.originallySummary || entryChanges.length > 0 || entryDocLinks.length > 0 || notice.derivedNote) && (
-					<details class="supplement-all-details" data-supplement-entry-fold>
+					<details class="supplement-all-details" data-supplement-entry-fold data-print-expand>
 						<summary class="supplement-all-summary">{notice.entryFoldSummary ?? notice.allChangesSummary}</summary>
 						<div class="supplement-fold-body">
 							{notice.originallySummary && (
@@ -102,23 +102,15 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 							)}
 							{entryDocLinks.length > 0 && (
 								<p class="supplement-links" data-supplement-links>
-									{entryDocLinks.map((link, idx) => (
-										<>
-											{idx > 0 && (
-												<span class="supplement-link-sep" aria-hidden="true">
-													{" "}
-													·{" "}
-												</span>
-											)}
-											<a
-												class="supplement-link"
-												href={link.href}
-												rel="noopener noreferrer external"
-												data-supplement-link={link.kind}
-											>
-												{link.label}
-											</a>
-										</>
+									{entryDocLinks.map((link) => (
+										<a
+											class="supplement-link"
+											href={link.href}
+											rel="noopener noreferrer external"
+											data-supplement-link={link.kind}
+										>
+											{link.label}
+										</a>
 									))}
 								</p>
 							)}
@@ -162,7 +154,7 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 				)}
 
 				{notice.allChanges.length > 0 && notice.allChangesSummary && (
-					<details class="supplement-all-details" data-supplement-all-changes>
+					<details class="supplement-all-details" data-supplement-all-changes data-print-expand>
 						<summary class="supplement-all-summary">{notice.allChangesSummary}</summary>
 						<ul class="supplement-changes supplement-all-list tnum">
 							{notice.allChanges.map((item) => (
@@ -188,30 +180,22 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 
 				{notice.links.length > 0 && (
 					<p class="supplement-links" data-supplement-links>
-						{notice.links.map((link, idx) => (
-							<>
-								{idx > 0 && (
-									<span class="supplement-link-sep" aria-hidden="true">
-										{" "}
-										·{" "}
-									</span>
-								)}
-								{link.external ? (
-									<a
-										class="supplement-link"
-										href={link.href}
-										rel="noopener noreferrer external"
-										data-supplement-link={link.kind}
-									>
-										{compact && link.compactLabel ? link.compactLabel : link.label}
-									</a>
-								) : (
-									<a class="supplement-link" href={link.href} data-supplement-link={link.kind}>
-										{compact && link.compactLabel ? link.compactLabel : link.label}
-									</a>
-								)}
-							</>
-						))}
+						{notice.links.map((link) =>
+							link.external ? (
+								<a
+									class="supplement-link"
+									href={link.href}
+									rel="noopener noreferrer external"
+									data-supplement-link={link.kind}
+								>
+									{compact && link.compactLabel ? link.compactLabel : link.label}
+								</a>
+							) : (
+								<a class="supplement-link" href={link.href} data-supplement-link={link.kind}>
+									{compact && link.compactLabel ? link.compactLabel : link.label}
+								</a>
+							),
+						)}
 					</p>
 				)}
 			</>
@@ -303,7 +287,7 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 
 .supplement-notice.is-compact .supplement-links {
 	max-width: none;
-	gap: 0 0.25rem;
+	gap: 0.1rem 0.75rem;
 }
 
 .supplement-notice.is-compact .supplement-link {
@@ -381,11 +365,7 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.15rem 0.45rem;
-}
-
-.supplement-link-sep {
-	color: var(--muted);
+	gap: 0.15rem 1rem;
 }
 
 .supplement-link {

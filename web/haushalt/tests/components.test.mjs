@@ -1194,8 +1194,9 @@ test("F4: non-compact YearsOverviewChart preserves original bar width formula on
 		.paddingOuter(0.1)
 		.bandwidth();
 	const expectedBaseWidth = Math.round(Math.min(28, Math.max(10, bandW * 0.65)) * 10) / 10;
-	const rectWidths = [...body.matchAll(/<rect\b[^>]*class="year-bar is-actual"[^>]*\bwidth="([0-9.]+)"/g)].map((m) =>
-		Number(m[1]),
+	const desktopSvg = body.match(/<svg\b[^>]*years-svg-desktop[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? body;
+	const rectWidths = [...desktopSvg.matchAll(/<rect\b[^>]*class="year-bar is-actual"[^>]*\bwidth="([0-9.]+)"/g)].map(
+		(m) => Number(m[1]),
 	);
 	assert.equal(rectWidths.length, 18, "expected 18 actual bars");
 	assert.equal(

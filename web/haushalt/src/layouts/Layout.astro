@@ -225,6 +225,11 @@ const footerGroups: FooterGroup[] = [
 				label: fill(t.footer.links.accessibility, { host: urlHost(externalLinks.accessibility[locale]) }),
 				external: true,
 			},
+			{
+				href: externalLinks.feedback[locale],
+				label: fill(t.footer.links.feedback, { host: urlHost(externalLinks.feedback[locale]) }),
+				external: true,
+			},
 		],
 	},
 ];
@@ -991,7 +996,8 @@ const footerGroups: FooterGroup[] = [
 	}
 
 	.brand {
-		flex: 1 1 auto;
+		flex: 1 1 0;
+		flex-wrap: wrap;
 		min-width: 0;
 		gap: 0.06rem clamp(0.2rem, 1vw, 0.32rem);
 	}
@@ -1004,11 +1010,13 @@ const footerGroups: FooterGroup[] = [
 	.brand-name {
 		font-size: clamp(0.8rem, 3.2vw, 0.92rem);
 		line-height: 1.15;
+		white-space: normal;
 	}
 
 	.brand-municipality {
 		font-size: clamp(0.68rem, 2.6vw, 0.76rem);
 		padding: 0.04rem clamp(0.26rem, 1.2vw, 0.38rem);
+		white-space: normal;
 	}
 
 	.phone-actions,
@@ -1068,8 +1076,7 @@ const footerGroups: FooterGroup[] = [
 		z-index: 40;
 		justify-content: flex-start;
 		gap: 0.35rem;
-		height: 3rem;
-		max-height: 3rem;
+		min-height: 3rem;
 		padding: 0.1rem 0.75rem;
 		background: var(--hh-sticky-bg);
 		backdrop-filter: blur(20px) saturate(160%);

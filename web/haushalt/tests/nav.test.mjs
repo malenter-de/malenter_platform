@@ -217,7 +217,7 @@ test("external footer link labels derive their visible host via {host} instead o
 		["de", de],
 		["en", en],
 	]) {
-		for (const key of ["sourceCode", "project", "imprint", "privacy"]) {
+		for (const key of ["sourceCode", "project", "imprint", "privacy", "accessibility", "feedback"]) {
 			const template = catalogue.footer.links[key];
 			assert.ok(
 				template.includes("{host}"),
@@ -541,6 +541,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 									{ text: "Impressum (malenter.de)", href: externalLinks.imprint.de },
 									{ text: "Datenschutz (malenter.de)", href: externalLinks.privacy.de },
 									{ text: "Barrierefreiheit (malenter.de)", href: externalLinks.accessibility.de },
+									{ text: "Fehler oder Hürde melden (malenter.de)", href: externalLinks.feedback.de },
 								],
 							},
 						]
@@ -579,6 +580,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 									{ text: "Legal notice (malenter.de)", href: externalLinks.imprint.en },
 									{ text: "Privacy (malenter.de)", href: externalLinks.privacy.en },
 									{ text: "Accessibility (malenter.de)", href: externalLinks.accessibility.en },
+									{ text: "Report an error or barrier (malenter.de)", href: externalLinks.feedback.en },
 								],
 							},
 						];

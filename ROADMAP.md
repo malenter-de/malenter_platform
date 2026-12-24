@@ -154,15 +154,10 @@ Beside these, in the order they become possible:
    (`.github/workflows/sources.yml`) reports a new document.
 2. **Balance sheets and debt from the annual accounts** (step 6): what
    the municipality owns and owes beside what it spends.
-3. **A faster upload** (`hh-web-latest`, beside the first two
-   packages). Uploads go by SHA-256 content hash, but every page carries the
-   release label, so each data release sends about 6,200 of 7,000 files. Pages
-   link a fixed address of the newest release instead; the label stays on the
-   data page and in the files for machines.
-4. **The check of the sources** (licence, terms of use, database right;
+3. **The check of the sources** (licence, terms of use, database right;
    [ARCHITECTURE.md](ARCHITECTURE.md), "Release"), put off on purpose
    (Kyell, 2026-12-22).
-5. **The next part of the platform**, after the budget stands: council
+4. **The next part of the platform**, after the budget stands: council
    meetings or elections. A running API and the MCP server come with
    the first part that needs a server.
 

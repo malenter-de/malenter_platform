@@ -1,84 +1,87 @@
 ---
 // Progressive enhancement for BudgetFlow (rules 2–4, 6): no deps, no requests, <= 80 lines.
+// On its way to the tooltip the pointer crosses other bands, which keep it open; resting on one selects it (`st.rest`).
+// After Escape an event without movement is the browser reporting what the closed tooltip uncovered: not a hover.
 ---
 
 <script is:inline>
 (() => {
+	const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 	for (const wrap of document.querySelectorAll("[data-flow-wrap]")) {
-		const tip = wrap.querySelector("[data-flow-tip]");
-		const stage = wrap.querySelector("[data-flow-stage]");
+		const [tip, stage] = [wrap.querySelector("[data-flow-tip]"), wrap.querySelector("[data-flow-stage]")];
 		if (!tip || !stage) continue;
-		let activeId = null;
-		let armedId = null;
-		let lastPtr = "";
-		const clear = () => {
-			activeId = armedId = null;
+		const st = { id: null, arm: null, dis: null, ptr: "", d: 1e9 };
+		const dist = (x, y) => {
+			const t = tip.getBoundingClientRect();
+			return Math.hypot(Math.max(t.left - x, x - t.right, 0), Math.max(t.top - y, y - t.bottom, 0));
+		};
+		const clear = (dismiss = false) => {
+			clearTimeout(st.rest);
+			[st.dis, st.id, st.arm, st.d] = [dismiss ? st.id : null, null, null, 1e9];
 			wrap.classList.remove("has-active");
 			for (const el of wrap.querySelectorAll(".is-active")) el.classList.remove("is-active");
 			tip.hidden = true;
 			tip.textContent = "";
 		};
-		const place = (x, y) => {
-			const box = stage.getBoundingClientRect();
-			tip.style.left = `${Math.round(Math.max(8, Math.min(x - box.left + 12, Math.max(8, box.width - 240))))}px`;
-			tip.style.top = `${Math.round(Math.max(8, Math.min(y - box.top + 12, Math.max(8, box.height - 64))))}px`;
+		const place = (source) => {
+			const [b, r] = [stage.getBoundingClientRect(), source.getBoundingClientRect()];
+			const [tw, th, vh] = [tip.offsetWidth || 240, tip.offsetHeight || 64, window.innerHeight || 800];
+			const hdr = document.querySelector?.(".site-header")?.getBoundingClientRect().bottom || 0;
+			const [vTop, vBot] = [Math.max(b.top + 4, hdr > 0 && hdr < vh / 2 ? hdr + 4 : 8), Math.min(b.bottom - 4, vh - 8)];
+			const topVp = clamp(r.top + r.height / 2 < (vTop + vBot) / 2 ? vBot - th : vTop, b.top + 4, b.bottom - th - 4);
+			tip.style.left = `${Math.round(clamp(r.left + r.width / 2 - b.left - tw / 2, 8, Math.max(8, b.width - tw - 8)))}px`;
+			tip.style.top = `${Math.round(topVp - b.top)}px`;
 		};
-		const activate = (id, source, pt) => {
-			if (activeId !== id) {
+		const activate = (id, source, ev) => {
+			const changed = st.id !== id;
+			if (changed) {
 				clear();
-				activeId = id;
+				st.id = id;
 				wrap.classList.add("has-active");
 				for (const el of wrap.querySelectorAll(`[data-flow-id="${id}"]`)) el.classList.add("is-active");
-				if (id === "middle") {
-					for (const b of wrap.querySelectorAll("[data-flow-band]")) b.classList.add("is-active");
-				}
+				if (id === "middle") for (const b of wrap.querySelectorAll("[data-flow-band]")) b.classList.add("is-active");
 			}
-			const detail = source.dataset.flowDetail || "";
-			if (!detail) return;
-			tip.textContent = detail;
+			if (!source.dataset.flowDetail) return;
+			tip.textContent = source.dataset.flowDetail;
 			tip.hidden = false;
-			const r = pt ? null : source.getBoundingClientRect();
-			place(pt ? pt.x : r.left + r.width / 2, pt ? pt.y : r.bottom);
+			if (changed) place(source);
+			if (ev?.clientX !== undefined) st.d = dist(ev.clientX, ev.clientY);
 		};
-		const hitOf = (ev) => {
-			const el = ev.target && ev.target.nodeType === 3 ? ev.target.parentElement : ev.target;
-			return el && typeof el.closest === "function" ? el.closest("[data-flow-id]") : null;
+		const hitOf = (ev) =>
+			(ev.target?.nodeType === 3 ? ev.target.parentElement : ev.target)?.closest?.("[data-flow-id]") ?? null;
+		const inTip = (ev) => ev.target === tip || Boolean(tip.contains?.(ev.target));
+		const onHover = (ev) => {
+			if (ev.pointerType === "touch") return;
+			clearTimeout(st.rest);
+			if (inTip(ev) || (st.dis && ev.movementX === 0 && ev.movementY === 0)) return;
+			const [hit, d] = [hitOf(ev), ev.clientX !== undefined ? dist(ev.clientX, ev.clientY) : 1e9];
+			if (hit?.dataset.flowId === st.id || (st.id && !tip.hidden && d <= st.d + 2)) {
+				st.d = hit?.dataset.flowId === st.id ? d : Math.min(st.d, d);
+				if (hit && hit.dataset.flowId !== st.id) st.rest = setTimeout(activate, 200, hit.dataset.flowId, hit, ev);
+				return;
+			}
+			if (!hit) return clear();
+			if (hit.dataset.flowId !== st.dis) activate(hit.dataset.flowId, hit, ev);
 		};
 		wrap.addEventListener("pointerdown", (ev) => {
-			lastPtr = ev.pointerType || "";
-			const hit = hitOf(ev);
-			armedId = lastPtr === "touch" && hit && activeId === hit.dataset.flowId ? activeId : null;
+			st.ptr = ev.pointerType || "";
+			st.arm = st.ptr === "touch" && hitOf(ev)?.dataset.flowId === st.id ? st.id : null;
 		});
-		wrap.addEventListener("pointerover", (ev) => {
-			if (ev.pointerType === "touch") return;
-			const hit = hitOf(ev);
-			if (hit) activate(hit.dataset.flowId, hit, { x: ev.clientX, y: ev.clientY });
-			else if (activeId) clear();
-		});
-		wrap.addEventListener("pointermove", (ev) => {
-			if (ev.pointerType !== "touch" && activeId && hitOf(ev)) place(ev.clientX, ev.clientY);
-		});
-		wrap.addEventListener("pointerleave", (ev) => {
-			if (ev.pointerType !== "touch") clear();
-		});
-		wrap.addEventListener("focusin", (ev) => {
-			const hit = hitOf(ev);
-			if (hit) activate(hit.dataset.flowId, hit, null);
-		});
-		wrap.addEventListener("focusout", (ev) => {
-			if (!wrap.contains(ev.relatedTarget)) clear();
-		});
+		for (const evName of ["pointerover", "pointermove"]) wrap.addEventListener(evName, onHover);
+		wrap.addEventListener("pointerleave", (ev) => ev.pointerType !== "touch" && clear());
+		wrap.addEventListener("focusin", (ev) => hitOf(ev) && activate(hitOf(ev).dataset.flowId, hitOf(ev)));
+		wrap.addEventListener("focusout", (ev) => !wrap.contains(ev.relatedTarget) && clear());
 		wrap.addEventListener("click", (ev) => {
+			if (inTip(ev)) return;
 			const hit = hitOf(ev);
 			if (!hit) return clear();
-			if (lastPtr !== "touch") return;
-			const id = hit.dataset.flowId;
-			if (hit.closest("a[data-flow-link]") && armedId !== id) ev.preventDefault();
-			activate(id, hit, null);
+			if (st.ptr !== "touch") return;
+			if (hit.closest("a[data-flow-link]") && st.arm !== hit.dataset.flowId) ev.preventDefault();
+			activate(hit.dataset.flowId, hit);
 		});
 		document.addEventListener("keydown", (ev) => {
-			lastPtr = "";
-			if (ev.key === "Escape" && activeId) clear();
+			st.ptr = "";
+			if (ev.key === "Escape" && st.id) clear(true);
 		});
 	}
 })();

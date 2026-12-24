@@ -1032,7 +1032,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 				<span class="rank-sum-detail">{sumSummaryDetail}</span>
 			</p>
 			{#if expensesBasisSummary && (expensesBasisNote || lensExplainer)}
-				<details class="ring-basis-details" data-ring-basis-details>
+				<details class="ring-basis-details" data-ring-basis-details data-print-expand>
 					<summary class="ring-basis-summary">{expensesBasisSummary}</summary>
 					{#if expensesBasisNote}
 						<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>
@@ -1194,11 +1194,13 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	.level-explorer
 	:global(.bar-row:not(.is-unreported)),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported)) {
-	grid-template-columns: minmax(0, 1fr) auto;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 13.5rem;
 	grid-template-areas:
 		"label label"
 		"track values"
-		"sub sub";
+		"sub sub"
+		"note note";
 	gap: 0.35rem 0.75rem;
 }
 
@@ -1208,6 +1210,34 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	:global(.bar-row:not(.is-unreported) .bar-values),
 :global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported) .bar-values) {
 	justify-self: end;
+}
+
+@media (max-width: 34rem) {
+	.level-explorer:has(input[value="bars"]:checked) :global(.bar-row:not(.is-unreported)),
+	:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+		.level-explorer
+		:global(.bar-row:not(.is-unreported)),
+	:global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported)) {
+		grid-template-columns: minmax(0, 1fr) clamp(9.5rem, 48vw, 11.5rem);
+		grid-template-areas:
+			"label label"
+			"track values"
+			"sub sub"
+			"note note";
+		gap: 0.25rem 0.5rem;
+	}
+
+	.level-explorer:has(input[value="bars"]:checked) :global(.bar-row:not(.is-unreported) .bar-values),
+	:global(main:has(input[type="radio"][data-picture-choice][value="bars"]:checked))
+		.level-explorer
+		:global(.bar-row:not(.is-unreported) .bar-values),
+	:global(html[data-picture="bars"]) .level-explorer :global(.bar-row:not(.is-unreported) .bar-values) {
+		justify-self: end;
+		justify-content: flex-end;
+		flex-wrap: wrap;
+		white-space: normal;
+		gap: 0.1rem 0.45rem;
+	}
 }
 
 .level-explorer:has(input[value="bars"]:checked) :global(.bar-track-wrap),
