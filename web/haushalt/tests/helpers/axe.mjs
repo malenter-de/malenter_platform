@@ -1,8 +1,8 @@
 // Shared axe-core bundle locator for live Chromium accessibility tests.
 // Resolves an explicit AXE_CORE_PATH override first (failing loudly if set to a
-// nonexistent path), then repo-local node_modules, then the machine's shared
-// review bundle. When REQUIRE_AXE=1 is set and no bundle is found, throws an
-// error instead of letting a test skip silently.
+// nonexistent path), then the package's dev dependency. When REQUIRE_AXE=1 is
+// set (scripts/ci-setup.sh sets it on the runner) and no bundle is found, throws
+// an error instead of letting a test skip silently.
 
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -15,7 +15,6 @@ const pkgRoot = path.resolve(here, "../..");
 export const DEFAULT_AXE_PATHS = [
 	path.join(pkgRoot, "node_modules/axe-core/axe.min.js"),
 	path.resolve(pkgRoot, "../node_modules/axe-core/axe.min.js"),
-	"/var/tmp/malenter-review-a11y/tool/node_modules/axe-core/axe.min.js",
 ];
 
 /**

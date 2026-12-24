@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # The project's runner setup, called by .github/workflows/ci.yml in both jobs.
 #
+# The accessibility tests skip without axe-core. It is a dev dependency of the
+# portal, so on the runner a missing one is an error in both jobs, not a skip.
+#
 # The full job runs the system tier, whose tests need a PostGIS server and skip
 # without one: a red database test would then pass GitHub unnoticed. So this
 # starts the throwaway container `just test-db` starts on the workstation and
 # hands its address to the steps after it. The fast job runs no database test.
 set -euo pipefail
+
+echo "REQUIRE_AXE=1" >>"$GITHUB_ENV"
 
 [ "${GITHUB_JOB:-}" = full ] || exit 0
 
