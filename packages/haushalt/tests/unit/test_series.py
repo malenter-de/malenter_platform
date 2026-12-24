@@ -513,3 +513,243 @@ def test_newest_year_missing_from_picks_last_shown_year_not_first() -> None:
     assert status["last_year"] == 2024
     assert status["from_year"] == 2025
     assert status["fiscal_year"] == 2026
+
+
+def test_review_1_m2_whole_budget_printed_vs_units_diffs_in_api_and_check() -> None:
+    """Review 1 M2: getInvestments and getComparisons must report printed-overall vs unit-sum diffs."""
+    from haushalt.series import (
+        build_comparisons_answer_from_loaders,
+        build_investments_answer_from_loaders,
+    )
+
+    release = {
+        "label": "2026-12-24.1",
+        "released_at": "2026-12-24T00:00:00Z",
+        "licence": "CC-BY-4.0",
+    }
+    area = {"ars": "999990000000", "name": "Musterstadt"}
+    plan_doc = {
+        "plan_year": 2022,
+        "kind": "budget_plan",
+        "title": "Haushaltsplan 2022",
+        "official_url": "https://example.invalid/plan-2022.pdf",
+        "sha256": "a" * 64,
+        "pages": 100,
+        "fetched_at": "2026-12-24T00:00:00Z",
+        "tables": 10,
+        "held_back": 0,
+        "held_back_tables": [],
+        "corrections": [],
+    }
+    fy_entry = {
+        "fiscal_year": 2022,
+        "status": "plan",
+        "best": {
+            "plan_year": 2022,
+            "role": "plan",
+            "totals": {
+                "fiscal_year": 2022,
+                "role": "plan",
+                "income": 10_000,
+                "expenses": 10_000,
+                "result": 0,
+            },
+            "financial": {
+                "fiscal_year": 2022,
+                "role": "plan",
+                "operating_in": 10_000,
+                "operating_out": 10_000,
+                "operating": 0,
+                "investing_in": 0,
+                "investing_out": 1_000,
+                "investing": -1_000,
+                "balance": -1_000,
+                "borrowing": None,
+                "repayment": None,
+            },
+        },
+        "planned": {
+            "plan_year": 2022,
+            "role": "plan",
+            "totals": {
+                "fiscal_year": 2022,
+                "role": "plan",
+                "income": 10_000,
+                "expenses": 10_000,
+                "result": 0,
+            },
+            "financial": {
+                "fiscal_year": 2022,
+                "role": "plan",
+                "operating_in": 10_000,
+                "operating_out": 10_000,
+                "operating": 0,
+                "investing_in": 0,
+                "investing_out": 1_000,
+                "investing": -1_000,
+                "balance": -1_000,
+                "borrowing": None,
+                "repayment": None,
+            },
+        },
+        "accounts": None,
+    }
+    task_tree = {
+        "lens": "task",
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "Gesamthaushalt",
+                "code": None,
+                "unit": None,
+                "figures": [fy_entry["best"]["totals"]],
+                "financial": [fy_entry["best"]["financial"]],
+            },
+            {
+                "id": "area-1",
+                "parent": "root",
+                "kind": "area",
+                "label": "Verwaltung",
+                "code": "1",
+                "unit": None,
+                "figures": [fy_entry["best"]["totals"]],
+                "financial": [fy_entry["best"]["financial"]],
+            },
+            {
+                "id": "unit-1",
+                "parent": "area-1",
+                "kind": "unit",
+                "label": "Bau",
+                "code": "1.1",
+                "unit": {"slug": "produkt-1", "level": "Produkt", "key": "1", "name": "Bau"},
+                "figures": [fy_entry["best"]["totals"]],
+                "financial": [fy_entry["best"]["financial"]],
+            },
+        ],
+    }
+    dept_tree = {
+        "lens": "department",
+        "nodes": [
+            {
+                "id": "root",
+                "parent": None,
+                "kind": "root",
+                "label": "Gesamthaushalt",
+                "code": None,
+                "unit": None,
+                "figures": [fy_entry["best"]["totals"]],
+                "financial": [fy_entry["best"]["financial"]],
+            },
+            {
+                "id": "unit-overall",
+                "parent": "root",
+                "kind": "unit",
+                "label": "Gesamthaushalt",
+                "code": None,
+                "unit": {
+                    "slug": "gesamthaushalt",
+                    "level": "Gesamthaushalt",
+                    "key": None,
+                    "name": "Gesamthaushalt",
+                },
+                "figures": [
+                    {
+                        "fiscal_year": 2022,
+                        "role": "plan",
+                        "income": 10_000,
+                        "expenses": 10_500,
+                        "result": -500,
+                    }
+                ],
+                "financial": [
+                    {
+                        "fiscal_year": 2022,
+                        "role": "plan",
+                        "operating_in": 10_000,
+                        "operating_out": 10_500,
+                        "operating": -500,
+                        "investing_in": 0,
+                        "investing_out": 1_000,
+                        "investing": -1_000,
+                        "balance": -1_500,
+                        "borrowing": 4_001_200,
+                        "repayment": 1_528_900,
+                    }
+                ],
+            },
+        ],
+    }
+    budget = {
+        "release": release,
+        "area": area,
+        "plans": [
+            {"plan_year": 2022, "document": plan_doc, "totals": [fy_entry["best"]["totals"]]}
+        ],
+        "years": [fy_entry],
+    }
+    plans_by_year = {
+        2022: {
+            "plan_year": 2022,
+            "document": plan_doc,
+            "columns": [{"column": 1, "kind": "plan", "role": "plan", "fiscal_year": 2022}],
+            "lenses": ["task", "department"],
+        }
+    }
+
+    inv = build_investments_answer_from_loaders(
+        release=release,
+        area=area,
+        fiscal_year=2022,
+        fy_entry=fy_entry,
+        load_task_lens=lambda _py: task_tree,
+        load_dept_lens=lambda _py: dept_tree,
+        stored_checks={},
+        require_stored_checks=False,
+    )
+    assert "whole_budget_financial_diffs" in inv["default"]
+    assert inv["default"]["whole_budget_financial_diffs"] == [
+        {"field": "borrowing", "units_eur": None, "printed_eur": 4_001_200, "diff_eur": 4_001_200},
+        {"field": "repayment", "units_eur": None, "printed_eur": 1_528_900, "diff_eur": 1_528_900},
+    ]
+
+    comp = build_comparisons_answer_from_loaders(
+        release=release,
+        area=area,
+        fiscal_year=2022,
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year={2022: task_tree},
+        dept_trees_by_plan_year={2022: dept_tree},
+        accounts_docs_by_year={},
+    )
+    assert "whole_budget_result_diffs" in comp["default"]
+    assert comp["default"]["whole_budget_result_diffs"] == [
+        {"measure": "expenses", "units_eur": 10_000, "printed_eur": 10_500, "diff_eur": 500},
+        {"measure": "result", "units_eur": 0, "printed_eur": -500, "diff_eur": 500},
+    ]
+
+
+def test_review_1_m1_flow_and_comparisons_expose_held_back_and_full_result_corrections(
+    sample_release: PublishedRelease,
+) -> None:
+    """Review 1 M1: getFlow exposes held_back_count and getComparisons exposes full node result corrections."""
+    rel = _with_all_checks(sample_release)
+    ars = rel.release.ars
+    flow = get_flow(rel, ars, 2026, require_stored_checks=True)
+    assert "held_back_count" in flow["default"]
+    assert isinstance(flow["default"]["held_back_count"], int)
+
+    comp = get_comparisons(rel, ars, 2026)
+    root_node = next(n for n in comp["default"]["lenses"]["task"]["nodes"] if n["id"] == "root")
+    for field in (
+        "current_plan_all_result_corrections",
+        "current_plan_descendant_corrected_unit_slugs",
+        "current_accounts_all_result_corrections",
+        "current_accounts_descendant_corrected_unit_slugs",
+        "current_income_corrected",
+        "current_expenses_corrected",
+        "current_result_corrected",
+    ):
+        assert field in root_node, f"Missing M1 field {field} on NodeComparison"

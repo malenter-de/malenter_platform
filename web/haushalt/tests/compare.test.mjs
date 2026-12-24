@@ -14,7 +14,7 @@
 // Req 12: docs/ideas/haushalt-portal.md rules 3, 6 and views table updated
 
 import assert from "node:assert/strict";
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -23,10 +23,16 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { routes, trendRoute } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { findNodeComparison, prepareLeadCompare, preparePartsCompare } from "../src/lib/compare.ts";
+import {
+	findNodeComparison,
+	findNodeSeries,
+	prepareLeadCompare,
+	preparePartsCompare,
+	prepareTrendPage,
+} from "../src/lib/compare.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";
-import { buildSyntheticComparisons } from "./helpers/series.mjs";
+import { buildSyntheticComparisons, buildSyntheticSeries } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -1532,4 +1538,225 @@ test("Requirement 12: docs/ideas/haushalt-portal.md updates rule 3, rule 6 and v
 		/\*\*Over the years\*\*[\s\S]*\/verlauf\/aufgabe\//,
 		"Req 12: views table has Over the years at /verlauf/aufgabe/…",
 	);
+});
+
+test("Review 1 L1: trend correction link for an accounts-only year without later plan points to canonical unit page, not redirect", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-review1-l1-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+
+	try {
+		// fixture-accounts has 2025 with annual accounts + own 2025 plan (no later plan printing 2025 actual).
+		// Add a result correction to plan 2025 for unit produktbudget-11201 so /verlauf/aufgabe/ links it.
+		await cp(path.join(pkgRoot, "tests/fixture-accounts/api"), apiDir, { recursive: true });
+		const budgetPath = path.join(apiDir, "v1/budget/999990000000.json");
+		const plan2025Path = path.join(apiDir, "v1/budget/999990000000/plans/2025.json");
+		const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+		const plan2025 = JSON.parse(await readFile(plan2025Path, "utf8"));
+
+		const corr = {
+			kind: "amend",
+			statement: "result",
+			part: 1,
+			unit: {
+				slug: "produktbudget-11101",
+				level: "Produktbudget",
+				key: "11101",
+				name: "Steuerung und Gemeinderat",
+				is_whole_budget: false,
+			},
+			printed_unit: null,
+			fiscal_year: 2025,
+			column: 3,
+			column_kind: "plan",
+			row: 11,
+			item: null,
+			label: "Personalaufwendungen",
+			block: "ordinary_expenses",
+			total: false,
+			printed_eur: 1_500_000,
+			corrected_eur: 1_600_000,
+			page: 12,
+			note: "Druckfehler im Haushaltsplan 2025 berichtigt.",
+			note_en: "Corrected printing error in 2025 budget plan.",
+		};
+		plan2025.document.corrections = [...(plan2025.document.corrections ?? []), corr];
+		const planSum2025 = budget.plans.find((p) => p.plan_year === 2025);
+		planSum2025.document.corrections = [...(planSum2025.document.corrections ?? []), corr];
+		await writeFile(budgetPath, JSON.stringify(budget, null, 2));
+		await writeFile(plan2025Path, JSON.stringify(plan2025, null, 2));
+		await enrichApiDir(apiDir);
+
+		runAstroBuild(apiDir, outDir);
+		const trendHtml = await readFile(routeToDistFile(outDir, "/verlauf/aufgabe/"), "utf8");
+		assert.equal(
+			trendHtml.includes("/2025/plan/einheit/produktbudget-11101/"),
+			false,
+			"L1: trend correction link must not point to redirect /2025/plan/einheit/produktbudget-11101/",
+		);
+		assert.equal(
+			trendHtml.includes("/2025/einheit/produktbudget-11101/#bild"),
+			true,
+			"L1: trend correction link must point directly to canonical /2025/einheit/produktbudget-11101/#bild",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 1 L3: prepareTrendPage collects correction glossary IDs newest-year-first", async () => {
+	const loadFixture = async (rel) => JSON.parse(await readFile(path.join(fixtureApiRoot, rel), "utf8"));
+	const budget = await loadFixture("v1/budget/999990000000.json");
+	const plan2025 = await loadFixture("v1/budget/999990000000/plans/2025.json");
+	const plan2026 = await loadFixture("v1/budget/999990000000/plans/2026.json");
+	const task2025 = await loadFixture("v1/budget/999990000000/plans/2025/lenses/task.json");
+	const task2026 = await loadFixture("v1/budget/999990000000/plans/2026/lenses/task.json");
+
+	// Give 2025 a refile correction (adds glossary term "ergebnisplan" or "produkt") and 2026 an amend on row 11
+	// whose note mentions "interne Leistungsbeziehungen" while 2025 note mentions "Haushaltsplan" -> distinct IDs.
+	const olderCorr = {
+		kind: "amend",
+		statement: "result",
+		part: 1,
+		unit: {
+			slug: "produktbudget-11101",
+			level: "Produktbudget",
+			key: "11101",
+			name: "Steuerung und Gemeinderat",
+			is_whole_budget: false,
+		},
+		printed_unit: null,
+		fiscal_year: 2025,
+		column: 3,
+		column_kind: "plan",
+		row: 11,
+		item: null,
+		label: "Personalaufwendungen",
+		block: "ordinary_expenses",
+		total: false,
+		printed_eur: 100,
+		corrected_eur: 200,
+		page: 10,
+		note: "Betrifft Verpflichtungsermächtigung im Plan 2025.",
+		note_en: null,
+	};
+	const newerCorr = {
+		kind: "amend",
+		statement: "result",
+		part: 1,
+		unit: {
+			slug: "produktbudget-11101",
+			level: "Produktbudget",
+			key: "11101",
+			name: "Steuerung und Gemeinderat",
+			is_whole_budget: false,
+		},
+		printed_unit: null,
+		fiscal_year: 2026,
+		column: 3,
+		column_kind: "plan",
+		row: 11,
+		item: null,
+		label: "Personalaufwendungen",
+		block: "ordinary_expenses",
+		total: false,
+		printed_eur: 100,
+		corrected_eur: 200,
+		page: 12,
+		note: "Betrifft interne Leistungsbeziehungen im Plan 2026.",
+		note_en: null,
+	};
+	plan2025.document.corrections = [olderCorr];
+	plan2026.document.corrections = [newerCorr];
+	const b = structuredClone(budget);
+	b.plans.find((p) => p.plan_year === 2025).document.corrections = [olderCorr];
+	b.plans.find((p) => p.plan_year === 2026).document.corrections = [newerCorr];
+
+	const snapshots = new Map([
+		[
+			2025,
+			{
+				planYear: 2025,
+				columns: plan2025.columns,
+				heldBack: plan2025.document.held_back,
+				document: plan2025.document,
+				taskIndex: indexLensTree(task2025),
+			},
+		],
+		[
+			2026,
+			{
+				planYear: 2026,
+				columns: plan2026.columns,
+				heldBack: plan2026.document.held_back,
+				document: plan2026.document,
+				taskIndex: indexLensTree(task2026),
+			},
+		],
+	]);
+	const series = buildSyntheticSeries({ budget: b, snapshots });
+	const trend = prepareTrendPage(findNodeSeries(series, "root"), b, snapshots, "de");
+	const idxInternal = trend.correctionGlossaryIds.indexOf("interne-leistungsbeziehungen");
+	const idxCommit = trend.correctionGlossaryIds.indexOf("verpflichtungsermaechtigung");
+	assert.ok(idxInternal >= 0 && idxCommit >= 0, `Expected both glossary IDs, got ${trend.correctionGlossaryIds}`);
+	assert.ok(
+		idxInternal < idxCommit,
+		`L3: newer-year glossary term must precede older-year term (got ${JSON.stringify(trend.correctionGlossaryIds)})`,
+	);
+});
+
+test("Review 1 M1: /2026/ headline and start page obey API held_back_count rather than recomputing from document", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-review1-m1-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		// Set API held_back_count = 0 in comparisons/2026.json, flow/2026.json, and series.json for 2026
+		// while leaving plan 2026 document.held_back = 1 unchanged. Headline and start page must follow the API!
+		const compPath = path.join(apiDir, "v1/budget/999990000000/comparisons/2026.json");
+		const comp = JSON.parse(await readFile(compPath, "utf8"));
+		for (const lens of Object.values(comp.default.lenses)) {
+			for (const node of lens.nodes) {
+				if (node.id === "root") node.current_held_back_count = 0;
+			}
+		}
+		await writeFile(compPath, JSON.stringify(comp, null, 2));
+
+		const flowPath = path.join(apiDir, "v1/budget/999990000000/flow/2026.json");
+		const flow = JSON.parse(await readFile(flowPath, "utf8"));
+		flow.default.held_back_count = 0;
+		await writeFile(flowPath, JSON.stringify(flow, null, 2));
+
+		const seriesPath = path.join(apiDir, "v1/budget/999990000000/series.json");
+		const series = JSON.parse(await readFile(seriesPath, "utf8"));
+		const rootSeries = series.nodes.find((n) => n.id === "root");
+		const yr2026 = rootSeries.years.find((y) => y.fiscal_year === 2026);
+		yr2026.planned.held_back_count = 0;
+		yr2026.has_held_back = false;
+		await writeFile(seriesPath, JSON.stringify(series, null, 2));
+
+		runAstroBuild(apiDir, outDir);
+		const html2026 = await readFile(routeToDistFile(outDir, "/2026/"), "utf8");
+		const stripHtml = html2026.match(/<dl\b[^>]*data-totals-strip[\s\S]*?<\/dl>/i)?.[0] ?? "";
+		assert.ok(stripHtml.length > 0, "M1: expected TotalsStrip <dl> on /2026/");
+		assert.doesNotMatch(
+			stripHtml,
+			/data-held-back-mark/,
+			"M1: /2026/ TotalsStrip headline must read held_back_count from getComparisons (0), not recompute from document",
+		);
+		const homeHtml = await readFile(routeToDistFile(outDir, "/"), "utf8");
+		const planCard = homeHtml.match(/<article\b[^>]*data-overview-card="plan"[\s\S]*?<\/article>/i)?.[0] ?? "";
+		assert.doesNotMatch(
+			planCard,
+			/data-held-back-mark/,
+			"M1: start page plan card must read held_back_count from API (0), not recompute from document",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });
