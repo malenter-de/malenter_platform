@@ -20,12 +20,15 @@
 			tip.hidden = true;
 			tip.textContent = "";
 		};
-		const place = (x, y) => {
+		const place = (source) => {
 			const b = stage.getBoundingClientRect();
-			tip.style.left = `${Math.round(Math.max(8, Math.min(x - b.left + 2, Math.max(8, b.width - 240))))}px`;
-			tip.style.top = `${Math.round(Math.max(8, Math.min(y - b.top + 2, Math.max(8, b.height - 64))))}px`;
+			const r = source.getBoundingClientRect();
+			const tw = tip.offsetWidth || 240;
+			const cx = r.left + r.width / 2 - b.left - tw / 2;
+			tip.style.left = `${Math.round(Math.max(8, Math.min(cx, Math.max(8, b.width - tw - 8))))}px`;
+			tip.style.top = `${Math.round(b.height)}px`;
 		};
-		const activate = (id, source, pt) => {
+		const activate = (id, source) => {
 			const changed = activeId !== id;
 			if (changed) {
 				clear();
@@ -38,10 +41,7 @@
 			if (!detail) return;
 			tip.textContent = detail;
 			tip.hidden = false;
-			if (changed || !pt) {
-				const r = pt ? null : source.getBoundingClientRect();
-				place(pt ? pt.x : r.left + r.width / 2, pt ? pt.y : r.bottom);
-			}
+			if (changed) place(source);
 		};
 		const hitOf = (ev) => {
 			const el = ev.target && ev.target.nodeType === 3 ? ev.target.parentElement : ev.target;
@@ -57,14 +57,14 @@
 			if (ev.pointerType === "touch" || inTip(ev)) return;
 			const hit = hitOf(ev);
 			if (!hit) return clear();
-			if (hit.dataset.flowId !== dismissedId) activate(hit.dataset.flowId, hit, { x: ev.clientX, y: ev.clientY });
+			if (hit.dataset.flowId !== dismissedId) activate(hit.dataset.flowId, hit);
 		});
 		wrap.addEventListener("pointerleave", (ev) => {
 			if (ev.pointerType !== "touch") clear();
 		});
 		wrap.addEventListener("focusin", (ev) => {
 			const hit = hitOf(ev);
-			if (hit) activate(hit.dataset.flowId, hit, null);
+			if (hit) activate(hit.dataset.flowId, hit);
 		});
 		wrap.addEventListener("focusout", (ev) => {
 			if (!wrap.contains(ev.relatedTarget)) clear();
@@ -75,7 +75,7 @@
 			if (!hit) return clear();
 			if (lastPtr !== "touch") return;
 			if (hit.closest("a[data-flow-link]") && armedId !== hit.dataset.flowId) ev.preventDefault();
-			activate(hit.dataset.flowId, hit, null);
+			activate(hit.dataset.flowId, hit);
 		});
 		document.addEventListener("keydown", (ev) => {
 			lastPtr = "";
