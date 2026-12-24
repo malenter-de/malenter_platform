@@ -4,12 +4,17 @@
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { getBudget } from "../src/lib/api/index.ts";
+import { resolveYearContext } from "../src/lib/budget.ts";
+import { buildTopicContext } from "../src/lib/plan-header.ts";
 import { buildSiteCached } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureRoot = path.join(pkgRoot, "tests/fixture");
 const accountsFixtureRoot = path.join(pkgRoot, "tests/fixture-accounts");
 const ARS = "999990000000";
 
@@ -175,6 +180,163 @@ test("Req 1 (Bar lengths): in bar mode every track has the same width at 375 px 
 	} finally {
 		await browser.close();
 		await srv.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Req 2 (Topic basis note): missing-figures sentence appears only when the other state has no figure; both cases and both directions (plan, result)", async () => {
+	const prevEnv = process.env.HAUSHALT_API_DIR;
+	process.env.HAUSHALT_API_DIR = path.join(fixtureRoot, "api");
+
+	const makeTopic = (id, year2024Overrides) => ({
+		id,
+		name_de: "Feuerwehr",
+		name_en: "Fire service",
+		description_de: "",
+		description_en: "",
+		synonyms_de: [],
+		synonyms_en: [],
+		measure: "expenses",
+		featured: true,
+		link_development: false,
+		codes: ["1.2"],
+		unit_names: [],
+		items: [],
+		years: [
+			{
+				fiscal_year: 2024,
+				is_planning: false,
+				is_missing: false,
+				in_course: true,
+				has_page: true,
+				source_plan_year: 2026,
+				source_role: "actual",
+				supplement: null,
+				best_basis: "actual",
+				missing_reason_kind: null,
+				missing_reason_plan_year: null,
+				missing_reason_supplement: null,
+				restated_from_plan_year: null,
+				amount_eur: 944_000,
+				original_amount_eur: null,
+				unit_total_eur: null,
+				actual_eur: 944_000,
+				planned_eur: 910_400,
+				planning_eur: null,
+				own_income_eur: 0,
+				subsidy_eur: 944_000,
+				actual_own_income_eur: 0,
+				actual_subsidy_eur: 944_000,
+				planned_own_income_eur: 0,
+				planned_subsidy_eur: 910_400,
+				planning_own_income_eur: null,
+				planning_subsidy_eur: null,
+				interest_paid_eur: null,
+				interest_income_eur: null,
+				net_interest_eur: null,
+				actual_interest_income_eur: null,
+				actual_net_interest_eur: null,
+				planned_interest_income_eur: null,
+				planned_net_interest_eur: null,
+				planning_interest_income_eur: null,
+				planning_net_interest_eur: null,
+				parts: [],
+				accounts: null,
+				composition_changed: false,
+				added_parts: [],
+				removed_parts: [],
+				...year2024Overrides,
+			},
+		],
+		core_series: null,
+		items_course: null,
+	});
+
+	try {
+		const budget = await getBudget(ARS);
+		const ctxResult = resolveYearContext(budget, 2024, "default");
+		const ctxPlan = resolveYearContext(budget, 2024, "plan");
+
+		for (const locale of ["de", "en"]) {
+			const missingPhrase = locale === "de" ? "keine eigenen Zahlen" : "holds no figures of its own";
+			const expectedPlanAmt = locale === "de" ? "910.400\u00A0€" : "€910,400";
+			const expectedResultAmt = locale === "de" ? "944.000\u00A0€" : "€944,000";
+
+			// 1. Showing result, plan HAS a figure -> must name the planned amount and NEVER say missing.
+			const resHasPlan = buildTopicContext(budget, ctxResult, makeTopic("t1", { planned_eur: 910_400 }), locale);
+			assert.equal(resHasPlan.basisControl.kind, "note");
+			assert.ok(
+				!resHasPlan.basisControl.textBefore.includes(missingPhrase),
+				`${locale} (result -> plan present): must not claim missing figures, got "${resHasPlan.basisControl.textBefore}"`,
+			);
+			assert.ok(
+				resHasPlan.basisControl.textBefore.includes(expectedPlanAmt),
+				`${locale} (result -> plan present): must name planned figure "${expectedPlanAmt}", got "${resHasPlan.basisControl.textBefore}"`,
+			);
+
+			// 2. Showing result, plan has NO figure -> must say plan has no figures of its own.
+			const resNoPlan = buildTopicContext(budget, ctxResult, makeTopic("t2", { planned_eur: null }), locale);
+			assert.equal(resNoPlan.basisControl.kind, "note");
+			assert.ok(
+				resNoPlan.basisControl.textBefore.includes(missingPhrase),
+				`${locale} (result -> plan absent): must keep missing-figures sentence, got "${resNoPlan.basisControl.textBefore}"`,
+			);
+
+			// 3. Showing plan, result HAS a figure -> must name the actual amount and NEVER say missing.
+			const planHasRes = buildTopicContext(budget, ctxPlan, makeTopic("t3", { actual_eur: 944_000 }), locale);
+			assert.equal(planHasRes.basisControl.kind, "note");
+			assert.ok(
+				!planHasRes.basisControl.textBefore.includes(missingPhrase),
+				`${locale} (plan -> result present): must not claim missing figures, got "${planHasRes.basisControl.textBefore}"`,
+			);
+			assert.ok(
+				planHasRes.basisControl.textBefore.includes(expectedResultAmt),
+				`${locale} (plan -> result present): must name actual figure "${expectedResultAmt}", got "${planHasRes.basisControl.textBefore}"`,
+			);
+
+			// 4. Showing plan, result has NO figure -> must say result has no figures of its own.
+			const planNoRes = buildTopicContext(budget, ctxPlan, makeTopic("t4", { actual_eur: null }), locale);
+			assert.equal(planNoRes.basisControl.kind, "note");
+			assert.ok(
+				planNoRes.basisControl.textBefore.includes(missingPhrase),
+				`${locale} (plan -> result absent): must keep missing-figures sentence, got "${planNoRes.basisControl.textBefore}"`,
+			);
+		}
+	} finally {
+		if (prevEnv === undefined) delete process.env.HAUSHALT_API_DIR;
+		else process.env.HAUSHALT_API_DIR = prevEnv;
+	}
+
+	// Built-site verification on the fixture with a topic whose 2024 plan has figures.
+	const astroCache = path.join(pkgRoot, ".astro");
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-err-req2-"));
+	try {
+		const topicsToml = path.join(tmpBase, "topics.toml");
+		await writeFile(
+			topicsToml,
+			`[[topics]]
+id = "sicherheit"
+name_de = "Sicherheit und Ordnung"
+name_en = "Public safety"
+measure = "expenses"
+codes = ["1.2"]
+`,
+			"utf8",
+		);
+		const buildRes = buildSiteCached(path.join(fixtureRoot, "api"), { HAUSHALT_TOPICS_FILE: topicsToml });
+		for (const [route, missingPhrase] of [
+			["/2024/themen/sicherheit/", "keine eigenen Zahlen"],
+			["/en/2024/topics/sicherheit/", "holds no figures of its own"],
+		]) {
+			const html = await readFile(path.join(buildRes.distDir, route.replace(/^\/+/, ""), "index.html"), "utf8");
+			const noteMatch = html.match(/<p\b[^>]*data-basis-note="fallback"[^>]*>([\s\S]*?)<\/p>/i);
+			assert.ok(noteMatch, `${route}: expected data-basis-note="fallback"`);
+			assert.ok(
+				!noteMatch[1].includes(missingPhrase),
+				`${route}: rendered topic page must not carry false sentence "${missingPhrase}" when 2024 plan has figures: ${noteMatch[1]}`,
+			);
+		}
+	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
