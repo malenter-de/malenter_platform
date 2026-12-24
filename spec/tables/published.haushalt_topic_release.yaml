@@ -1,0 +1,18 @@
+table: published.haushalt_topic_release
+description: >-
+  Per-release record that curated topics from the instance's topics.toml were
+  validated against the released plans and stored in published.haushalt_topic
+  (including topic_count = 0 when an instance defines no topics), so freeze can
+  distinguish an empty topic catalogue from an older release predating topics.
+primary_key: [release_id, ars]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: topic_count
+    type: integer
+    description: Number of validated curated topics stored in published.haushalt_topic for this release and area.
