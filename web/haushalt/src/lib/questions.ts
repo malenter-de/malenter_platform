@@ -33,6 +33,8 @@ import type {
 	FinanceStats,
 	FiscalYear,
 	Income,
+	Investments,
+	MoneyFlow,
 	Node,
 	Plan,
 	QuestionCodeTarget,
@@ -56,7 +58,6 @@ import {
 import { buildDataGaps, type DataGapItem, findDataGap } from "./data-gaps.ts";
 import { computeUnbrokenTail } from "./development.ts";
 import { buildCombinedTaxRates, selectNewestDebtPerResident } from "./finance-stats.ts";
-import { extractAccountsFlowData, extractFlowData } from "./flow.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -75,8 +76,14 @@ import {
 	resolveAreaEnglishName,
 	type UnitSynonymConfig,
 } from "./instance-config.ts";
-import { prepareInvestmentsSummaryModel, prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
-import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES, TOPICS_REFREEZE_HINT } from "./row-blocks.ts";
+import { prepareInvestmentsSummaryModel, prepareInvestmentUnits } from "./investments.ts";
+import {
+	findKindBySlugEn,
+	KIND_SLUG_STAFF,
+	KIND_SLUG_TAXES,
+	TOPICS_QUESTIONS_STALE_HINT,
+	TOPICS_REFREEZE_HINT,
+} from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -143,6 +150,8 @@ export interface PrepareQuestionsInput {
 	featuredDeptIndex?: LensIndex | null;
 	featuredAccounts: AnnualAccounts | null;
 	featuredIncome?: Income | null;
+	featuredFlow?: MoneyFlow | null;
+	featuredInvestments?: Investments | null;
 	financeStats: FinanceStats | null;
 	topics: readonly Topic[];
 	wholeBudgetInterest?: readonly WholeBudgetInterestYear[];
@@ -156,6 +165,7 @@ export interface PrepareQuestionsInput {
 		fiscalYear: FiscalYear;
 		plan: Plan;
 		taskIndex: LensIndex | null;
+		investments?: Investments | null;
 	} | null;
 }
 
@@ -198,7 +208,7 @@ function validateQuestionTargetsForConfig(
 	}
 	if (stale.length > 0) {
 		throw new Error(
-			`Stale or missing \`question_targets\` for instance.toml [questions]:\n- ${stale.join("\n- ")}\n${TOPICS_REFREEZE_HINT}`,
+			`Stale or missing \`question_targets\` for instance.toml [questions]:\n- ${stale.join("\n- ")}\n${TOPICS_QUESTIONS_STALE_HINT}`,
 		);
 	}
 }
@@ -439,6 +449,8 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		featuredTaskIndex,
 		featuredAccounts,
 		featuredIncome = null,
+		featuredFlow = null,
+		featuredInvestments = null,
 		financeStats,
 		topics,
 		questionsConfig = {},
@@ -476,12 +488,12 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	const featuredHeroStatus = resolveStatusText(featured, featuredPlanSummary, locale, false);
 	const featuredPartsStatus = resolveStatusText(featured, featuredPlanSummary, locale, !featuredPartsActual);
 
-	// Shared investments & loans model via the exact same helpers as `/{year}/investitionen/`.
-	const featuredFinancial = resolveRootFinancial(featured, "default", featuredTaskIndex?.root ?? null, featuredCol);
+	// Shared investments & loans model via `getInvestments` (same view as `/{year}/investitionen/`).
+	const featuredInvView = featuredInvestments?.default ?? null;
 	const featuredInvestmentsSummary = prepareInvestmentsSummaryModel({
-		figures: featuredFinancial.figures,
+		figures: featuredInvView?.figures ?? null,
 		fiscalYear: featured.fiscal_year,
-		isActual: featuredFinancial.isActual,
+		isActual: featuredInvView?.is_actual ?? false,
 		locale,
 	});
 	const borrowingRow = featuredInvestmentsSummary.rows.find((r) => r.key === "borrowing") ?? null;
@@ -557,7 +569,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 					})
 				: newestDebt.exactWithUnit;
 
-			const isActualLoans = featuredFinancial.isActual;
+			const isActualLoans = featuredInvView?.is_actual ?? false;
 			if (borrowing !== null && repayment !== null && borrowingShort && repaymentShort) {
 				const vars = {
 					planYear: featured.fiscal_year,
@@ -661,30 +673,33 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	}
 
 	// --- Q3: Where does my tax euro go? ---
-	const flowResult =
-		featuredUseAccounts && featuredAccounts && featured.accounts
-			? extractAccountsFlowData(featuredAccounts, featured.accounts)
-			: featuredTaskIndex
-				? extractFlowData(featuredTaskIndex, featuredCol)
-				: null;
-	const flowTaxesItem = flowResult?.ok
-		? findKindBySlugEn(flowResult.data.leftItems, KIND_SLUG_TAXES, "ordinary_income")
-		: null;
-	if (flowResult?.ok && flowTaxesItem && flowTaxesItem.amount > 0 && flowResult.data.sideTotal > 0) {
-		const share = formatShare(flowTaxesItem.amount / flowResult.data.sideTotal, locale);
+	const flowView = featuredFlow?.default ?? null;
+	const flowTaxesItem =
+		flowView?.available && flowView.check.status === "ok"
+			? findKindBySlugEn(flowView.left_items, KIND_SLUG_TAXES, "ordinary_income")
+			: null;
+	if (
+		flowView?.available &&
+		flowView.check.status === "ok" &&
+		flowTaxesItem &&
+		flowTaxesItem.amount_eur > 0 &&
+		flowView.side_total_eur !== null &&
+		flowView.side_total_eur > 0
+	) {
+		const share = formatShare(flowTaxesItem.amount_eur / flowView.side_total_eur, locale);
 		items.push({
 			id: "steuer-euro",
 			question: q.q3.question,
 			figure: fill(q.q3.figureFlow, {
 				year: featured.fiscal_year,
 				status: featuredHeroStatus,
-				amount: formatEuroShort(flowTaxesItem.amount, locale),
+				amount: formatEuroShort(flowTaxesItem.amount_eur, locale),
 				share,
 			}),
 			figureTitle: fill(q.q3.figureFlow, {
 				year: featured.fiscal_year,
 				status: featuredHeroStatus,
-				amount: formatEuroExact(flowTaxesItem.amount, locale),
+				amount: formatEuroExact(flowTaxesItem.amount_eur, locale),
 				share,
 			}),
 			body: q.q3.body,
@@ -738,22 +753,21 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	const suppTarget =
 		supplementedYear ??
 		((featuredPlan.supplements?.length ?? 0) > 0
-			? { fiscalYear: featured, plan: featuredPlan, taskIndex: featuredTaskIndex }
+			? {
+					fiscalYear: featured,
+					plan: featuredPlan,
+					taskIndex: featuredTaskIndex,
+					investments: featuredInvestments,
+				}
 			: null);
 	if (suppTarget && (suppTarget.plan.supplements?.length ?? 0) > 0) {
 		const latestSupp = getLatestSupplement(suppTarget.plan.supplements);
 		const ordinal = formatOrdinal(latestSupp?.number ?? 1, locale);
 		const suppTotals = suppTarget.fiscalYear.best.totals;
-		const suppCol: ColumnRef = {
-			fiscalYear: suppTarget.fiscalYear.fiscal_year,
-			role: suppTarget.fiscalYear.best.role,
-		};
-		const suppFin = resolveRootFinancial(
-			suppTarget.fiscalYear,
-			"default",
-			suppTarget.taskIndex?.root ?? null,
-			suppCol,
-		).figures;
+		const suppInvView =
+			suppTarget.investments?.default ??
+			(suppTarget.fiscalYear.fiscal_year === featured.fiscal_year ? featuredInvView : null);
+		const suppFin = suppInvView?.figures ?? null;
 		const resAfter = suppTotals.result;
 		const resBefore = suppTotals.replaced?.result ?? null;
 		const resChanged = resAfter !== null && resBefore !== null && resAfter !== resBefore;
@@ -997,20 +1011,17 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	// --- Q7: Planned building projects and investments ---
 	const investingOut = investingOutRow?.amount ?? null;
 	if (investingOut !== null && investingOutRow?.amountShort) {
-		const invUnits = featuredTaskIndex
-			? prepareInvestmentUnits({
-					index: featuredTaskIndex,
-					col: featuredCol,
-					fiscalYear: featured.fiscal_year,
-					sourcePlanYear: featured.best.plan_year,
-					unitView: "default",
-					pageTotal: investingOut,
-					isAccountsFallback: false,
-					isProvisionalPlan: featuredPartsActual,
-					locale,
-					areasEn: areasEn ?? undefined,
-				})
-			: null;
+		const invUnits =
+			featuredInvView && featuredInvView.has_units_breakdown
+				? prepareInvestmentUnits({
+						view: featuredInvView,
+						index: featuredTaskIndex,
+						fiscalYear: featured.fiscal_year,
+						unitView: "default",
+						locale,
+						areasEn: areasEn ?? undefined,
+					})
+				: null;
 		const projectCount = invUnits ? invUnits.major.length + invUnits.minor.length : 0;
 
 		items.push({

@@ -20,11 +20,13 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { extractAccountsFlowData, extractFlowData, isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
+import { isOtherIncomeKind } from "../src/lib/flow.ts";
 import { parseLevelConfig } from "../src/lib/instance-config.ts";
 import { buildUnitEyebrow } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
+import { buildSyntheticFlow } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -114,67 +116,11 @@ test("Requirement 5 & 6 (unit): plain unit eyebrow helper and flow income kind s
 	assert.equal(isOtherIncomeKind({ block: "ordinary_income", slug_en: "other-transfers" }), false);
 	assert.equal(isOtherIncomeKind({ block: "ordinary_expenses", slug_en: "other-income" }), false);
 
-	// Review 1 F6: alternate catch-all wording ("Übrige ordentliche Erträge") also sorts last when marked other-income.
-	const altOtherSorted = sortIncomeKinds([
-		{ row: 1, label: "Steuern und ähnliche Abgaben", block: "ordinary_income", slug_en: "taxes", amount: 5_000_000 },
-		{ row: 6, label: "Kostenerstattungen", block: "ordinary_income", slug_en: "reimbursements", amount: 100_000 },
-		{ row: 7, label: "Übrige ordentliche Erträge", block: "ordinary_income", slug_en: "other-income", amount: 500_000 },
-	]);
-	assert.deepEqual(
-		altOtherSorted.map((i) => i.row),
-		[1, 6, 7],
-		"F6: other-income kind must sort last even when larger than another row",
-	);
-
-	const unsorted = [
-		{ row: 1, label: "Steuern und ähnliche Abgaben", block: "ordinary_income", slug_en: "taxes", amount: 10_800_000 },
-		{
-			row: 2,
-			label: "Zuwendungen und allgemeine Umlagen",
-			block: "ordinary_income",
-			slug_en: "transfers",
-			amount: 11_800_000,
-		},
-		{
-			row: 4,
-			label: "Öffentlich-rechtliche Leistungsentgelte",
-			block: "ordinary_income",
-			slug_en: "fees-and-contributions",
-			amount: 2_100_000,
-		},
-		{
-			row: 5,
-			label: "Privatrechtliche Leistungsentgelte",
-			block: "ordinary_income",
-			slug_en: "rents-and-sales",
-			amount: 2_900_000,
-		},
-		{
-			row: 6,
-			label: "Kostenerstattungen und Kostenumlagen",
-			block: "ordinary_income",
-			slug_en: "reimbursements",
-			amount: 55_000,
-		},
-		{
-			row: 7,
-			label: "Sonstige ordentliche Erträge",
-			block: "ordinary_income",
-			slug_en: "other-income",
-			amount: 894_000,
-		},
-	];
-	const sorted = sortIncomeKinds(unsorted);
-	assert.deepEqual(
-		sorted.map((i) => i.row),
-		[2, 1, 5, 4, 6, 7],
-		"Income kinds must sort by amount descending with 'Sonstige ordentliche Erträge' (row 7) last even when larger than row 6",
-	);
-
-	// Verify both extractFlowData and extractAccountsFlowData apply this order.
+	// Verify backend getFlow applies descending-amount order with other-income last for both plans and accounts.
 	const task2026 = JSON.parse(
 		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
 	);
+	const budgetData = JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"));
 	const root = task2026.nodes.find((n) => n.kind === "root");
 	// Swap amounts so form order !== descending amount order and row 7 > row 6.
 	root.kinds.find((k) => k.row === 1).amounts[2] = 6_100_000;
@@ -183,31 +129,41 @@ test("Requirement 5 & 6 (unit): plain unit eyebrow helper and flow income kind s
 	root.kinds.find((k) => k.row === 5).amounts[2] = 1_200_000;
 	root.kinds.find((k) => k.row === 6).amounts[2] = 100_000;
 	root.kinds.find((k) => k.row === 7).amounts[2] = 370_000;
-	const extractedPlan = extractFlowData(indexLensTree(task2026), { fiscalYear: 2026, role: "plan" });
-	assert.equal(extractedPlan.ok, true);
+	const flowPlan = buildSyntheticFlow({
+		fiscalYear: 2026,
+		fyEntry: budgetData.years.find((y) => y.fiscal_year === 2026),
+		taskTreesByPlanYear: { 2026: task2026 },
+	});
+	assert.equal(flowPlan.default.available, true);
 	assert.deepEqual(
-		extractedPlan.data.leftItems.map((i) => i.row),
+		flowPlan.default.left_items.map((i) => i.row),
 		[2, 1, 5, 4, 6, 7],
-		"extractFlowData must order income bands by amount descending with 'sonstige Erträge' last",
+		"backend getFlow must order plan income bands by amount descending with 'sonstige Erträge' last",
 	);
 
 	const acc2025 = JSON.parse(
 		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2025.json"), "utf8"),
 	);
-	const budgetData = JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"));
-	const summary2025 = budgetData.years.find((y) => y.fiscal_year === 2025).accounts;
+	const task2025 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8"),
+	);
 	acc2025.result.find((k) => k.row === 1).amounts[2] = 4_950_000;
 	acc2025.result.find((k) => k.row === 2).amounts[2] = 10_200_000;
 	acc2025.result.find((k) => k.row === 4).amounts[2] = 420_000;
 	acc2025.result.find((k) => k.row === 5).amounts[2] = 1_120_000;
 	acc2025.result.find((k) => k.row === 6).amounts[2] = 100_000;
 	acc2025.result.find((k) => k.row === 7).amounts[2] = 310_000;
-	const extractedAcc = extractAccountsFlowData(acc2025, summary2025);
-	assert.equal(extractedAcc.ok, true);
+	const flowAcc = buildSyntheticFlow({
+		fiscalYear: 2025,
+		fyEntry: budgetData.years.find((y) => y.fiscal_year === 2025),
+		accountsPayload: acc2025,
+		taskTreesByPlanYear: { 2025: task2025 },
+	});
+	assert.equal(flowAcc.default.available, true);
 	assert.deepEqual(
-		extractedAcc.data.leftItems.map((i) => i.row),
+		flowAcc.default.left_items.map((i) => i.row),
 		[2, 1, 5, 4, 6, 7],
-		"extractAccountsFlowData must order income bands by amount descending with 'sonstige Erträge' last",
+		"backend getFlow must order accounts income bands by amount descending with 'sonstige Erträge' last",
 	);
 });
 
@@ -233,6 +189,7 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 		root2026.kinds.find((k) => k.row === 6).amounts[2] = 100_000;
 		root2026.kinds.find((k) => k.row === 7).amounts[2] = 370_000;
 		await writeFile(task2026Path, JSON.stringify(task2026, null, 2));
+		await enrichApiDir(apiMutated);
 
 		runAstroBuild(apiMutated, distAccounts, popFixtureApiRoot);
 

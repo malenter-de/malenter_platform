@@ -32,26 +32,21 @@ import {
 	getAccounts,
 	getBudget,
 	getIncome,
+	getInvestments,
 	getLens,
 	getPlan,
 	loadAreaEnglishNames,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
-import {
-	canonicalYearView,
-	hasDistinctInvestmentsPlan,
-	hasPlanActualColumn,
-	indexLensTree,
-	resolveYearContext,
-} from "../lib/budget.ts";
-import { wholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
+import { canonicalYearView, hasDistinctInvestmentsPlan, indexLensTree, resolveYearContext } from "../lib/budget.ts";
+import { formatWholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
 import { hasReportedIncomeKinds, selectIncomeView } from "../lib/income.ts";
 import {
 	extractAccountsInvestmentKinds,
 	extractNodeInvestmentKinds,
 	prepareInvestmentsSummaryModel,
 	prepareInvestmentUnits,
-	resolveRootFinancial,
+	selectInvestmentsView,
 } from "../lib/investments.ts";
 import { buildInvestmentsContext } from "../lib/plan-header.ts";
 import {
@@ -81,34 +76,33 @@ const budget = await getBudget(selected.area.ars);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
-const [plan, tree, areasEn] = await Promise.all([
+const [plan, tree, investmentsPayload, areasEn] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getLens(selected.area.ars, sourcePlanYear, "task"),
+	getInvestments(selected.area.ars, fiscalYear),
 	loadAreaEnglishNames(selected.area.ars),
 ]);
 const index = indexLensTree(tree);
 
-const rootFin = resolveRootFinancial(ctx.entry, ctx.view, index.root, ctx.column);
-const deptIndex =
-	rootFin.sourceKind === "plan" && plan.lenses.includes("department")
-		? indexLensTree(await getLens(selected.area.ars, sourcePlanYear, "department"))
-		: null;
+const invView = selectInvestmentsView(investmentsPayload, ctx.view);
 const invWholeDiffLine =
-	rootFin.sourceKind === "plan" ? wholeBudgetFinancialDiffNotice(deptIndex, plan.document, ctx.column, locale) : null;
-const useAccounts = rootFin.sourceKind === "accounts" || rootFin.sourceKind === "accounts-held-back";
+	invView.source_kind === "plan"
+		? formatWholeBudgetFinancialDiffNotice(invView.whole_budget_financial_diffs, plan.document, fiscalYear, locale)
+		: null;
+const useAccounts = invView.source_kind === "accounts" || invView.source_kind === "accounts_held_back";
 const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.area.ars, fiscalYear) : null;
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;
 
-const heroIsActual = rootFin.isActual;
+const heroIsActual = invView.is_actual;
 const heroMode: FigureMode = heroIsActual ? "actual" : "planned";
 
 const { planHeader, basisControl } = buildInvestmentsContext(budget, ctx, locale);
 
 const latestInvSupplement = getLatestSupplement(plan.supplements);
 const invSupplementNotice =
-	rootFin.sourceKind === "plan" && !heroIsActual && plan.supplements?.length
+	invView.source_kind === "plan" && !heroIsActual && plan.supplements?.length
 		? buildFinancialTotalsSupplementNotice({
-				figures: rootFin.figures,
+				figures: invView.figures,
 				planYear: sourcePlanYear,
 				originalDoc: plan.document,
 				supplements: plan.supplements,
@@ -116,7 +110,7 @@ const invSupplementNotice =
 			})
 		: null;
 const invUnitsSupplementNotice =
-	rootFin.sourceKind === "plan" && !heroIsActual && plan.supplements?.length
+	invView.source_kind === "plan" && !heroIsActual && plan.supplements?.length
 		? buildInvestmentUnitsSupplementNotice({
 				index,
 				col: ctx.column,
@@ -130,7 +124,7 @@ const finColIdx = (index.root.financial ?? []).findIndex(
 	(f) => f.fiscal_year === ctx.column.fiscalYear && f.role === ctx.column.role,
 );
 const invKindsSupplementNotice =
-	rootFin.sourceKind === "plan" && !heroIsActual && plan.supplements?.length
+	invView.source_kind === "plan" && !heroIsActual && plan.supplements?.length
 		? buildKindsSupplementNotice({
 				kinds: index.root.financial_kinds,
 				colIdx: finColIdx,
@@ -145,52 +139,34 @@ const invSourceSupplementItems = !useAccounts
 	: [];
 
 const invModel = prepareInvestmentsSummaryModel({
-	figures: rootFin.figures,
+	figures: invView.figures,
 	fiscalYear,
 	isActual: heroIsActual,
 	locale,
 	includePageLink: false,
-	accountsHeldBack: rootFin.sourceKind === "accounts-held-back",
+	accountsHeldBack: invView.source_kind === "accounts_held_back",
 	plannedPageHref: hasDistinctInvestmentsPlan(ctx.entry) ? investmentsRoute(locale, fiscalYear, "plan") : null,
 	supplementNumber: !heroIsActual ? (latestInvSupplement?.number ?? null) : null,
 });
 
 const kindGroups =
-	rootFin.sourceKind === "accounts"
+	invView.source_kind === "accounts"
 		? extractAccountsInvestmentKinds(accounts, locale)
-		: rootFin.sourceKind === "plan"
+		: invView.source_kind === "plan"
 			? extractNodeInvestmentKinds(index.root, ctx.column, locale)
 			: [];
 
 const unitViewForLinks = canonicalYearView(ctx.entry, ctx.view, "subpage");
-const investmentUnits =
-	rootFin.sourceKind === "plan"
-		? prepareInvestmentUnits({
-				index,
-				col: ctx.column,
-				fiscalYear,
-				sourcePlanYear,
-				unitView: unitViewForLinks,
-				pageTotal: rootFin.figures?.investing_out ?? null,
-				isAccountsFallback: false,
-				isProvisionalPlan: heroIsActual,
-				locale,
-				areasEn,
-			})
-		: rootFin.sourceKind === "accounts" && hasPlanActualColumn(ctx.entry)
-			? prepareInvestmentUnits({
-					index,
-					col: { fiscalYear, role: ctx.entry.best.role },
-					fiscalYear,
-					sourcePlanYear,
-					unitView: unitViewForLinks,
-					pageTotal: rootFin.figures?.investing_out ?? null,
-					isAccountsFallback: true,
-					isProvisionalPlan: true,
-					locale,
-					areasEn,
-				})
-			: null;
+const investmentUnits = invView.has_units_breakdown
+	? prepareInvestmentUnits({
+			view: invView,
+			index,
+			fiscalYear,
+			unitView: unitViewForLinks,
+			locale,
+			areasEn,
+		})
+	: null;
 
 const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
 const yearHref = yearRoute(locale, fiscalYear, rootView);

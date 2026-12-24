@@ -7,11 +7,19 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { dataDocumentRoute, type GlossaryTermId, unitRoute, urlHost, type YearViewMode } from "../i18n/routes.ts";
-import type { Correction, Document, HeldBackTable, LensId, Node, Role, Statement } from "./api/index.ts";
-import { type ColumnRef, getChildTargetHref, getColumnFigure, getTrail, type LensIndex } from "./budget.ts";
+import type {
+	Correction,
+	Document,
+	HeldBackTable,
+	LensId,
+	Node,
+	Role,
+	Statement,
+	WholeBudgetFinancialDiff,
+	WholeBudgetResultDiff,
+} from "./api/index.ts";
+import { type ColumnRef, getChildTargetHref, type LensIndex } from "./budget.ts";
 import { formatEuroExact } from "./format.ts";
-import { getColumnFinancial } from "./investments.ts";
-import { requireRowBlock } from "./row-blocks.ts";
 import { fill } from "./text.ts";
 
 function formatDocKindYear(kind: string, planYear: number, locale: Locale): string {
@@ -208,139 +216,7 @@ export function unitMovedAwayRefiles(
 	});
 }
 
-/**
- * Whether `unitNode`'s figures feed a summing ancestor node (`root`, `area`, `group`, `unassigned`).
- * In the department lens every unit (parents and leaves alike) keeps its own printed figures while
- * `root` carries the sum of the leaves only (`answers.py`), so non-leaf parent units do not feed
- * `root`. In the task lens every real-release unit is already a leaf.
- */
-function feedsAncestorSum(index: LensIndex, unitNode: Node): boolean {
-	if (index.lens === "department") {
-		return (index.childrenByParent.get(unitNode.id)?.length ?? 0) === 0;
-	}
-	return true;
-}
-
-/**
- * Return all `result` corrections in `doc` that touch `col` and feed `nodeId`'s
- * displayed figures in `index`:
- * - for a `unit` node: its own printed corrections only (units never sum children);
- * - for a summing node (`root`, `area`, `group`, `unassigned`): descendant units
- *   that feed its sum (excluding non-leaf parent units in the department lens).
- */
-export function nodeResultCorrections(
-	doc: Document | undefined | null,
-	index: LensIndex | null,
-	nodeId: string,
-	col: ColumnRef,
-): readonly Correction[] {
-	const matching = getDocumentCorrections(doc).filter(
-		(entry) => entry.statement === "result" && correctionTouchesColumn(entry, col),
-	);
-	if (matching.length === 0) return [];
-	if (!index) {
-		return nodeId === "root" ? matching : [];
-	}
-
-	const currentNode = index.byId.get(nodeId);
-	if (currentNode?.kind === "unit") {
-		return matching.filter((entry) => index.unitNodeBySlug.get(entry.unit.slug)?.id === nodeId);
-	}
-
-	return matching.filter((entry) => {
-		if (nodeId === "root" && isOverallBudgetCorrection(entry)) return true;
-		const unitNode = index.unitNodeBySlug.get(entry.unit.slug);
-		if (!unitNode || !feedsAncestorSum(index, unitNode)) return false;
-		if (nodeId === "root") return true;
-		return getTrail(index, unitNode.id).some((ancestor) => ancestor.id === nodeId);
-	});
-}
-
 export type ResultTotalKind = "income" | "expenses" | "result";
-
-/**
- * Whether a result-statement correction affects a specific total figure:
- * - `refile` moves the whole table, affecting income, expenses and result.
- * - `amend` with `row === null` conservatively affects all three.
- * - Otherwise the API's `block` on the correction determines whether it affects
- *   ordinary income, ordinary expenses, or result only.
- */
-export function correctionAffectsTotal(correction: Correction, total: ResultTotalKind): boolean {
-	if (correction.statement !== "result") return false;
-	if (correction.kind === "refile" || correction.row === null) return true;
-	const block = requireRowBlock(correction, `correction row ${correction.row}`);
-	if (block === "ordinary_income") return total === "income" || total === "result";
-	if (block === "ordinary_expenses") return total === "expenses" || total === "result";
-	return total === "result";
-}
-
-/**
- * Return all `result` corrections in `doc` that touch `col`, feed `nodeId`'s
- * displayed figures in `index`, and affect `total` (e.g. `"expenses"`).
- */
-export function nodeResultTotalCorrections(
-	doc: Document | undefined | null,
-	index: LensIndex | null,
-	nodeId: string,
-	col: ColumnRef,
-	total: ResultTotalKind,
-): readonly Correction[] {
-	return nodeResultCorrections(doc, index, nodeId, col).filter((entry) => correctionAffectsTotal(entry, total));
-}
-
-/**
- * Return all `result` corrections in an annual-accounts `doc` that touch
- * `fiscalYear` (actual column), optionally narrowed to those affecting `total`.
- */
-export function accountsResultCorrections(
-	doc: Document | undefined | null,
-	fiscalYear: number,
-	total?: ResultTotalKind,
-): readonly Correction[] {
-	const col: ColumnRef = { fiscalYear, role: "actual" };
-	return getDocumentCorrections(doc).filter(
-		(entry) =>
-			entry.statement === "result" &&
-			correctionTouchesColumn(entry, col) &&
-			(total === undefined || correctionAffectsTotal(entry, total)),
-	);
-}
-
-/**
- * Return the distinct unit nodes strictly below a summing ancestor node
- * (`root`, `area`, `group`, `unassigned`) in `index` whose `result` figures
- * for `col` carry a correction in `doc` and feed that ancestor's sum.
- * Returns `[]` for `unit` nodes (including department-lens parent units), which
- * display their own printed figures rather than summing descendants.
- */
-export function descendantCorrectedUnits(
-	doc: Document | undefined | null,
-	index: LensIndex | null,
-	nodeId: string,
-	col: ColumnRef,
-): readonly Node[] {
-	if (!index) return [];
-	const currentNode = index.byId.get(nodeId);
-	if (!currentNode || currentNode.kind === "unit") return [];
-	const matching = getDocumentCorrections(doc).filter(
-		(entry) => entry.statement === "result" && correctionTouchesColumn(entry, col),
-	);
-	if (matching.length === 0) return [];
-
-	const seenIds = new Set<string>();
-	const units: Node[] = [];
-	for (const entry of matching) {
-		const unitNode = index.unitNodeBySlug.get(entry.unit.slug);
-		if (!unitNode || unitNode.id === nodeId || seenIds.has(unitNode.id) || !feedsAncestorSum(index, unitNode)) {
-			continue;
-		}
-		if (nodeId === "root" || getTrail(index, unitNode.id).some((ancestor) => ancestor.id === nodeId)) {
-			seenIds.add(unitNode.id);
-			units.push(unitNode);
-		}
-	}
-	return units;
-}
 
 /** Format an integer euro amount in the portal's own convention with a true minus sign (`−`). */
 export function formatCorrectionEuro(amount: number, locale: Locale): string {
@@ -816,26 +692,6 @@ export function buildAncestorSummaryLinks(
 	});
 }
 
-const ACTUAL_ROUNDING_TOLERANCE_EUR = 5;
-
-/**
- * Walk the single-child whole-budget unit chain directly below `deptIndex.root`
- * (e.g. an overall plan unit, and any single whole-budget partial root nested
- * beneath it). Returns `[]` when no whole-budget unit wraps the departments.
- */
-export function findPrintedWholeNodes(deptIndex: LensIndex | null): readonly Node[] {
-	if (deptIndex?.lens !== "department") return [];
-	const nodes: Node[] = [];
-	let current: Node = deptIndex.root;
-	for (;;) {
-		const children = deptIndex.childrenByParent.get(current.id) ?? [];
-		if (children.length !== 1 || children[0].kind !== "unit") break;
-		nodes.push(children[0]);
-		current = children[0];
-	}
-	return nodes;
-}
-
 function makePlainNoticeLine(note: string): CorrectionNoticeLine {
 	return {
 		beforePage: "",
@@ -849,36 +705,18 @@ function makePlainNoticeLine(note: string): CorrectionNoticeLine {
 }
 
 /**
- * When the whole-budget result figure shown to the reader is the sum of units
- * (`deptIndex.root.figures`) and differs from the printed overall result plan
- * beyond actual-result rounding, return one plain sentence naming the amounts.
+ * Format a pre-computed `WholeBudgetResultDiff` entry from `getComparisons`
+ * into one plain sentence naming the unit-sum and printed-overall amounts.
  */
-export function wholeBudgetResultDiffNotice(
-	deptIndex: LensIndex | null,
+export function formatWholeBudgetResultDiffNotice(
+	diffs: readonly WholeBudgetResultDiff[] | undefined,
+	measure: ResultTotalKind,
 	doc: Document,
-	col: ColumnRef,
+	fiscalYear: number,
 	locale: Locale,
-	measure: ResultTotalKind = "expenses",
 ): CorrectionNoticeLine | null {
-	if (!deptIndex) return null;
-	const rootFig = getColumnFigure(deptIndex.root.figures, col);
-	if (!rootFig) return null;
-	const unitsVal = rootFig[measure];
-	if (unitsVal === null) return null;
-	const tolerance = col.role === "actual" ? ACTUAL_ROUNDING_TOLERANCE_EUR : 0;
-	let printedVal: number | null = null;
-	let diff = 0;
-	for (const node of findPrintedWholeNodes(deptIndex)) {
-		const candidate = getColumnFigure(node.figures, col)?.[measure] ?? null;
-		if (candidate === null) continue;
-		const delta = Math.abs(candidate - unitsVal);
-		if (delta > tolerance) {
-			printedVal = candidate;
-			diff = delta;
-			break;
-		}
-	}
-	if (printedVal === null) return null;
+	const entry = diffs?.find((d) => d.measure === measure);
+	if (!entry) return null;
 
 	const c = copy[locale].corrections;
 	const measureLabel =
@@ -890,114 +728,71 @@ export function wholeBudgetResultDiffNotice(
 	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
 	const sentence = fill(c.printedWholeResultDiff, {
 		docLabel,
-		year: col.fiscalYear,
+		year: fiscalYear,
 		measure: measureLabel,
-		unitsTotal: formatCorrectionEuro(unitsVal, locale),
-		printedTotal: formatCorrectionEuro(printedVal, locale),
-		diff: formatCorrectionEuro(diff, locale),
+		unitsTotal: formatCorrectionEuro(entry.units_eur, locale),
+		printedTotal: formatCorrectionEuro(entry.printed_eur, locale),
+		diff: formatCorrectionEuro(entry.diff_eur, locale),
 	});
 	return makePlainNoticeLine(sentence);
 }
 
 /**
- * When the whole-budget financial figures shown to the reader are the sum of
- * units (`deptIndex.root.financial`) and differ from the printed overall
- * financial plan (for instance when loans appear only in the overall plan),
- * return one plain sentence naming the amounts.
+ * Format pre-computed `WholeBudgetFinancialDiff` entries from `getInvestments`
+ * into one plain sentence naming the printed-overall and unit-sum amounts.
  */
-export function wholeBudgetFinancialDiffNotice(
-	deptIndex: LensIndex | null,
+export function formatWholeBudgetFinancialDiffNotice(
+	diffs: readonly WholeBudgetFinancialDiff[] | undefined,
 	doc: Document,
-	col: ColumnRef,
+	fiscalYear: number,
 	locale: Locale,
 ): CorrectionNoticeLine | null {
-	if (!deptIndex) return null;
-	const rootFin = getColumnFinancial(deptIndex.root.financial, col);
-	const overallFins = findPrintedWholeNodes(deptIndex)
-		.map((node) => getColumnFinancial(node.financial, col))
-		.filter((fin): fin is NonNullable<typeof fin> => fin !== null);
-	if (overallFins.length === 0) return null;
+	if (!diffs || diffs.length === 0) return null;
 
 	const t = copy[locale];
 	const c = t.corrections;
 	const inv = t.investments;
-	const tolerance = col.role === "actual" ? ACTUAL_ROUNDING_TOLERANCE_EUR : 0;
-
-	const fields: readonly {
-		key: "investing_in" | "investing_out" | "investing" | "borrowing" | "repayment";
-		label: string;
-	}[] = [
-		{ key: "investing_in", label: inv.labelInvestingIn },
-		{ key: "investing_out", label: inv.labelInvestingOut },
-		{ key: "investing", label: inv.labelInvestingBalance },
-		{ key: "borrowing", label: inv.labelBorrowing },
-		{ key: "repayment", label: inv.labelRepayment },
-	];
-
-	type FinancialDiff = {
-		key: "investing_in" | "investing_out" | "investing" | "borrowing" | "repayment";
-		label: string;
-		units: number | null;
-		printed: number;
-		diff: number;
+	const labelByField: Record<WholeBudgetFinancialDiff["field"], string> = {
+		investing_in: inv.labelInvestingIn,
+		investing_out: inv.labelInvestingOut,
+		investing: inv.labelInvestingBalance,
+		borrowing: inv.labelBorrowing,
+		repayment: inv.labelRepayment,
 	};
 
-	let diffs: FinancialDiff[] = [];
-	for (const overallFin of overallFins) {
-		const candidateDiffs: FinancialDiff[] = [];
-		for (const field of fields) {
-			const printed = overallFin[field.key];
-			const units = rootFin ? rootFin[field.key] : null;
-			if (printed === null) continue;
-			if (units === null) {
-				if (printed !== 0) {
-					candidateDiffs.push({ key: field.key, label: field.label, units: null, printed, diff: Math.abs(printed) });
-				}
-				continue;
-			}
-			const delta = Math.abs(printed - units);
-			if (delta > tolerance) {
-				candidateDiffs.push({ key: field.key, label: field.label, units, printed, diff: delta });
-			}
-		}
-		if (candidateDiffs.length > 0) {
-			diffs = candidateDiffs;
-			break;
-		}
-	}
-
-	// Keep the sentence concise: drop the derived investing balance when an investing flow already explains it.
-	const hasInvestingFlowDiff = diffs.some((d) => d.key === "investing_in" || d.key === "investing_out");
-	const visible = hasInvestingFlowDiff ? diffs.filter((d) => d.key !== "investing") : diffs;
-	if (visible.length === 0) return null;
-
 	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
-	const allMissing = visible.every((d) => d.units === null);
+	const allMissing = diffs.every((d) => d.units_eur === null);
 	if (allMissing) {
-		const items = visible
+		const items = diffs
 			.map((d) =>
-				fill(c.printedWholeFinancialItem, { label: d.label, printed: formatCorrectionEuro(d.printed, locale) }),
+				fill(c.printedWholeFinancialItem, {
+					label: labelByField[d.field],
+					printed: formatCorrectionEuro(d.printed_eur, locale),
+				}),
 			)
 			.join(", ");
 		return makePlainNoticeLine(fill(c.printedWholeFinancialMissing, { docLabel, items }));
 	}
 
-	const items = visible
+	const items = diffs
 		.map((d) =>
-			d.units === null
-				? fill(c.printedWholeFinancialItem, { label: d.label, printed: formatCorrectionEuro(d.printed, locale) })
+			d.units_eur === null
+				? fill(c.printedWholeFinancialItem, {
+						label: labelByField[d.field],
+						printed: formatCorrectionEuro(d.printed_eur, locale),
+					})
 				: fill(c.printedWholeFinancialDiffItem, {
-						label: d.label,
-						printed: formatCorrectionEuro(d.printed, locale),
-						units: formatCorrectionEuro(d.units, locale),
-						diff: formatCorrectionEuro(d.diff, locale),
+						label: labelByField[d.field],
+						printed: formatCorrectionEuro(d.printed_eur, locale),
+						units: formatCorrectionEuro(d.units_eur, locale),
+						diff: formatCorrectionEuro(d.diff_eur, locale),
 					}),
 		)
 		.join("; ");
 	return makePlainNoticeLine(
 		fill(c.printedWholeFinancialDiff, {
 			docLabel,
-			year: col.fiscalYear,
+			year: fiscalYear,
 			items,
 		}),
 	);

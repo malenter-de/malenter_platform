@@ -14,7 +14,7 @@
 // Req 12: docs/ideas/haushalt-portal.md rules 3, 6 and views table updated
 
 import assert from "node:assert/strict";
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -23,9 +23,16 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { routes, trendRoute } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { prepareLeadCompare, preparePartsCompare, resolveNodeFigure, resolveYearBefore } from "../src/lib/compare.ts";
+import {
+	findNodeComparison,
+	findNodeSeries,
+	prepareLeadCompare,
+	preparePartsCompare,
+	prepareTrendPage,
+} from "../src/lib/compare.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";
+import { buildSyntheticComparisons, buildSyntheticSeries } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -425,67 +432,121 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 	};
 
 	// 1. Own plan column beats Budget.years (2025 previous_plan in plan 2026 = 19.3M, NOT plan 2025's 16.0M).
-	const rOwn = resolveNodeFigure(tree2026.root, snap2026, 2025, "plan", budget, plansByYear);
-	assert.equal(rOwn.comparable, true);
-	assert.equal(rOwn.amount, 19_300_000);
-	assert.equal(rOwn.sourcePlanYear, 2026);
-	assert.equal(rOwn.fromOwnPlan, true);
+	const comp2026 = buildSyntheticComparisons({ fiscalYear: 2026, budget, snapshots: plansByYear });
+	const root2026Comp = findNodeComparison(comp2026.default, "task", "root");
+	assert.equal(root2026Comp.prev_year.comparable, true);
+	assert.equal(root2026Comp.prev_year.amount_eur, 19_300_000);
+	assert.equal(root2026Comp.prev_year.source_plan_year, 2026);
+	assert.equal(root2026Comp.prev_year.from_own_plan, true);
 
 	// 2. Own plan also works for kind="unit" (plan 2026 prints 2025 previous_plan for unit-11101).
-	const unit2026 = tree2026.byId.get("unit-produktbudget-11101");
-	const rUnitOwn = resolveNodeFigure(unit2026, snap2026, 2025, "plan", budget, plansByYear);
-	assert.equal(rUnitOwn.comparable, true);
-	assert.equal(rUnitOwn.amount, 2_900_000);
+	const unit2026Comp = findNodeComparison(comp2026.default, "task", "unit-produktbudget-11101");
+	assert.equal(unit2026Comp.prev_year.comparable, true);
+	assert.equal(unit2026Comp.prev_year.amount_eur, 2_900_000);
 
-	// 3. Planning column (2027) NEVER counts as a plan!
-	const rPlanning = resolveNodeFigure(tree2026.root, snap2026, 2027, "plan", budget, plansByYear);
-	assert.equal(rPlanning.comparable, false);
+	// 3. Planning column (2027) NEVER counts as a plan (neither for 2026 nor as prev_year of a 2028 plan).
+	assert.equal(root2026Comp.same_year_other_basis.comparable, false);
+	const tree2028 = indexLensTree({
+		release,
+		area,
+		plan_year: 2028,
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: mkFigs([
+					[2027, "planning", 20_500_000],
+					[2028, "plan", 21_000_000],
+				]),
+			},
+		],
+	});
+	const comp2028 = buildSyntheticComparisons({
+		fiscalYear: 2028,
+		budget: {
+			...budget,
+			years: [
+				...budget.years,
+				{
+					fiscal_year: 2028,
+					status: "plan",
+					best: {
+						plan_year: 2028,
+						role: "plan",
+						totals: { fiscal_year: 2028, role: "plan", income: 21_000_000, expenses: 21_000_000, result: 0 },
+					},
+					planned: {
+						plan_year: 2028,
+						role: "plan",
+						totals: { fiscal_year: 2028, role: "plan", income: 21_000_000, expenses: 21_000_000, result: 0 },
+					},
+				},
+			],
+		},
+		snapshots: new Map([
+			...plansByYear,
+			[
+				2028,
+				{
+					planYear: 2028,
+					columns: [
+						{ column: 1, kind: "plan", role: "planning", fiscal_year: 2027 },
+						{ column: 2, kind: "plan", role: "plan", fiscal_year: 2028 },
+					],
+					heldBack: 0,
+					taskIndex: tree2028,
+				},
+			],
+		]),
+	});
+	const root2028Comp = findNodeComparison(comp2028.default, "task", "root");
+	assert.equal(root2028Comp.prev_year.comparable, false, "L4: 2027 planning column must never count as a plan");
 
-	// 4. Cross-plan via Budget.years matches root/area/group by exact node id under task lens.
-	const area2026 = tree2026.byId.get("area-1");
-	const rCrossArea = resolveNodeFigure(area2026, snap2026, 2024, "plan", budget, plansByYear);
-	assert.equal(rCrossArea.comparable, true);
-	assert.equal(rCrossArea.amount, 6_000_000);
-	assert.equal(rCrossArea.sourcePlanYear, 2025);
-	assert.equal(rCrossArea.fromOwnPlan, false);
+	// 4. Cross-plan via Budget.years matches root/area/group by exact node id under task lens
+	//    (2024 default = actual in plan 2026; same_year_other_basis = 2024 plan from plan 2025).
+	const comp2024 = buildSyntheticComparisons({ fiscalYear: 2024, budget, snapshots: plansByYear });
+	const area2024Comp = findNodeComparison(comp2024.default, "task", "area-1");
+	assert.equal(area2024Comp.same_year_other_basis.comparable, true);
+	assert.equal(area2024Comp.same_year_other_basis.amount_eur, 6_000_000);
+	assert.equal(area2024Comp.same_year_other_basis.source_plan_year, 2025);
+	assert.equal(area2024Comp.same_year_other_basis.from_own_plan, false);
 
 	// 5. NEVER matches by label, code, key, or slug across plans!
 	const renamedArea = tree2026.byId.get("area-renamed-id");
-	const rNoLabelMatch = resolveNodeFigure(renamedArea, snap2026, 2024, "plan", budget, plansByYear);
-	assert.equal(rNoLabelMatch.comparable, false);
-	assert.equal(rNoLabelMatch.reason, "missing_in_plan");
+	const renamedComp = findNodeComparison(comp2024.default, "task", "area-renamed-id");
+	assert.equal(renamedComp.same_year_other_basis.comparable, false);
+	assert.equal(renamedComp.same_year_other_basis.reason, "missing_in_plan");
 
 	// 6. Units and unassigned NEVER match across plans, even with identical id/slug/code/key!
-	const rUnitCross = resolveNodeFigure(unit2026, snap2026, 2024, "plan", budget, plansByYear);
-	assert.equal(rUnitCross.comparable, false);
-	assert.equal(rUnitCross.reason, "not_linked");
+	const unit2024Comp = findNodeComparison(comp2024.default, "task", "unit-produktbudget-11101");
+	assert.equal(unit2024Comp.same_year_other_basis.comparable, false);
+	assert.equal(unit2024Comp.same_year_other_basis.reason, "not_linked");
 
 	const unassigned2026 = tree2026.byId.get("unassigned");
-	const rUnassignedCross = resolveNodeFigure(unassigned2026, snap2026, 2024, "plan", budget, plansByYear);
-	assert.equal(rUnassignedCross.comparable, false);
-	assert.equal(rUnassignedCross.reason, "unassigned");
+	const unassigned2024Comp = findNodeComparison(comp2024.default, "task", "unassigned");
+	assert.equal(unassigned2024Comp.same_year_other_basis.comparable, false);
+	assert.equal(unassigned2024Comp.same_year_other_basis.reason, "unassigned");
 
 	// 7. Rule 2 (year before has only the other basis):
-	//    a) 2024 plan (in plan 2025) -> 2023 has ONLY actual -> returns 2023 actual with sameBasis=false.
-	const prevOf2024Plan = resolveYearBefore(tree2025.byId.get("area-1"), snap2025, 2024, "plan", budget, plansByYear);
-	assert.equal(prevOf2024Plan.comparable, true);
-	assert.equal(prevOf2024Plan.basis, "actual");
-	assert.equal(prevOf2024Plan.sameBasis, false);
-	assert.equal(prevOf2024Plan.amount, 5_750_000);
+	//    a) 2024 plan (in plan 2025) -> 2023 has ONLY actual -> returns 2023 actual with same_basis=false.
+	const area2024PlannedComp = findNodeComparison(comp2024.planned, "task", "area-1");
+	assert.equal(area2024PlannedComp.prev_year.comparable, true);
+	assert.equal(area2024PlannedComp.prev_year.basis, "actual");
+	assert.equal(area2024PlannedComp.prev_year.same_basis, false);
+	assert.equal(area2024PlannedComp.prev_year.amount_eur, 5_750_000);
 
-	//    b) 2023 actual (in plan 2025) -> 2022 has ONLY plan (in plan 2022 via Budget.years) -> returns 2022 plan with sameBasis=false.
-	const prevOf2023Actual = resolveYearBefore(
-		tree2025.byId.get("area-1"),
-		snap2025,
-		2023,
-		"actual",
-		budget,
-		plansByYear,
-	);
-	assert.equal(prevOf2023Actual.comparable, true);
-	assert.equal(prevOf2023Actual.basis, "plan");
-	assert.equal(prevOf2023Actual.sameBasis, false);
-	assert.equal(prevOf2023Actual.amount, 5_200_000);
+	//    b) 2023 actual (in plan 2025) -> 2022 has ONLY plan (in plan 2022 via Budget.years) -> returns 2022 plan with same_basis=false.
+	const comp2023 = buildSyntheticComparisons({ fiscalYear: 2023, budget, snapshots: plansByYear });
+	const area2023Comp = findNodeComparison(comp2023.default, "task", "area-1");
+	assert.equal(area2023Comp.prev_year.comparable, true);
+	assert.equal(area2023Comp.prev_year.basis, "plan");
+	assert.equal(area2023Comp.prev_year.same_basis, false);
+	assert.equal(area2023Comp.prev_year.amount_eur, 5_200_000);
 
 	// 8. Compare L1: preparePartsCompare distinguishes unmatched areas/groups (unavailableNotMatched) from units (unavailableUnits).
 	const unmatchedIndex = indexLensTree({
@@ -495,6 +556,8 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		lens: "task",
 		nodes: [tree2026.root, { ...renamedArea, parent: "root" }, { ...unassigned2026, parent: "root" }],
 	});
+	const unmatchedPlans = new Map([...plansByYear, [2026, { ...snap2026, taskIndex: unmatchedIndex }]]);
+	const unmatchedComp2024 = buildSyntheticComparisons({ fiscalYear: 2024, budget, snapshots: unmatchedPlans });
 	const ctx2024Actual = {
 		fiscalYear: 2024,
 		viewMode: "default",
@@ -504,12 +567,12 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		column: { fiscalYear: 2024, role: "actual" },
 	};
 	const unmatchedParts = preparePartsCompare(
+		unmatchedComp2024.default,
 		unmatchedIndex,
 		unmatchedIndex.root,
 		ctx2024Actual,
 		"task",
-		budget,
-		plansByYear,
+		unmatchedPlans,
 		"de",
 	);
 	assert.equal(unmatchedParts.hasComparable, false);
@@ -545,6 +608,7 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		taskIndex: zeroIndex,
 	};
 	const zeroPlans = new Map([[2026, zeroSnap]]);
+	const zeroComp2026 = buildSyntheticComparisons({ fiscalYear: 2026, budget, snapshots: zeroPlans });
 	const ctx2026Plan = {
 		fiscalYear: 2026,
 		viewMode: "default",
@@ -553,12 +617,26 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		source: { plan_year: 2026, role: "plan", totals: tree2026.root.figures[2] },
 		column: { fiscalYear: 2026, role: "plan" },
 	};
-	const zeroLeadDe = prepareLeadCompare(zeroNode, ctx2026Plan, budget, zeroPlans, "de");
+	const zeroLeadDe = prepareLeadCompare(
+		findNodeComparison(zeroComp2026.default, "task", "group-same"),
+		2026,
+		2026,
+		zeroPlans,
+		"de",
+	);
 	assert.equal(zeroLeadDe.length, 1);
 	assert.equal(zeroLeadDe[0].diffText, de.compare.diffSame);
 	assert.equal(zeroLeadDe[0].diffExact, null);
 	assert.equal(zeroLeadDe[0].diffPct, null);
-	const zeroPartsEn = preparePartsCompare(zeroIndex, zeroIndex.root, ctx2026Plan, "task", budget, zeroPlans, "en");
+	const zeroPartsEn = preparePartsCompare(
+		zeroComp2026.default,
+		zeroIndex,
+		zeroIndex.root,
+		ctx2026Plan,
+		"task",
+		zeroPlans,
+		"en",
+	);
 	assert.equal(zeroPartsEn.rows[0].prevYear.comparable, true);
 	assert.equal(zeroPartsEn.rows[0].prevYear.diffShort, en.compare.diffSame);
 	assert.equal(zeroPartsEn.rows[0].prevYear.diffExact, null);
@@ -592,8 +670,17 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		nodes: [tree2026.root, unreportedGroup, unreportedChild],
 	});
 	const finOnlyPlans = new Map([[2026, { ...zeroSnap, taskIndex: finOnlyIndex }]]);
+	const finOnlyComp2026 = buildSyntheticComparisons({ fiscalYear: 2026, budget, snapshots: finOnlyPlans });
 	for (const locale of ["de", "en"]) {
-		const res = preparePartsCompare(finOnlyIndex, unreportedGroup, ctx2026Plan, "task", budget, finOnlyPlans, locale);
+		const res = preparePartsCompare(
+			finOnlyComp2026.default,
+			finOnlyIndex,
+			unreportedGroup,
+			ctx2026Plan,
+			"task",
+			finOnlyPlans,
+			locale,
+		);
 		assert.equal(res.hasComparable, false);
 		assert.notEqual(
 			res.unavailableSentence,
@@ -616,15 +703,17 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 	});
 	const unassignedPlans = new Map([
 		[2026, { ...zeroSnap, taskIndex: unassignedOnlyIndex }],
+		[2025, plansByYear.get(2025)],
 		[2024, plansByYear.get(2024)],
 	]);
+	const unassignedComp2024 = buildSyntheticComparisons({ fiscalYear: 2024, budget, snapshots: unassignedPlans });
 	for (const locale of ["de", "en"]) {
 		const res = preparePartsCompare(
+			unassignedComp2024.default,
 			unassignedOnlyIndex,
 			unassignedOnlyIndex.root,
 			ctx2024Actual,
 			"task",
-			budget,
 			unassignedPlans,
 			locale,
 		);
@@ -1509,4 +1598,225 @@ test("Requirement 12: docs/ideas/haushalt-portal.md updates rule 3, rule 6 and v
 		/\*\*Over the years\*\*[\s\S]*\/verlauf\/aufgabe\//,
 		"Req 12: views table has Over the years at /verlauf/aufgabe/…",
 	);
+});
+
+test("Review 1 L1: trend correction link for an accounts-only year without later plan points to canonical unit page, not redirect", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-review1-l1-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+
+	try {
+		// fixture-accounts has 2025 with annual accounts + own 2025 plan (no later plan printing 2025 actual).
+		// Add a result correction to plan 2025 for unit produktbudget-11201 so /verlauf/aufgabe/ links it.
+		await cp(path.join(pkgRoot, "tests/fixture-accounts/api"), apiDir, { recursive: true });
+		const budgetPath = path.join(apiDir, "v1/budget/999990000000.json");
+		const plan2025Path = path.join(apiDir, "v1/budget/999990000000/plans/2025.json");
+		const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+		const plan2025 = JSON.parse(await readFile(plan2025Path, "utf8"));
+
+		const corr = {
+			kind: "amend",
+			statement: "result",
+			part: 1,
+			unit: {
+				slug: "produktbudget-11101",
+				level: "Produktbudget",
+				key: "11101",
+				name: "Steuerung und Gemeinderat",
+				is_whole_budget: false,
+			},
+			printed_unit: null,
+			fiscal_year: 2025,
+			column: 3,
+			column_kind: "plan",
+			row: 11,
+			item: null,
+			label: "Personalaufwendungen",
+			block: "ordinary_expenses",
+			total: false,
+			printed_eur: 1_500_000,
+			corrected_eur: 1_600_000,
+			page: 12,
+			note: "Druckfehler im Haushaltsplan 2025 berichtigt.",
+			note_en: "Corrected printing error in 2025 budget plan.",
+		};
+		plan2025.document.corrections = [...(plan2025.document.corrections ?? []), corr];
+		const planSum2025 = budget.plans.find((p) => p.plan_year === 2025);
+		planSum2025.document.corrections = [...(planSum2025.document.corrections ?? []), corr];
+		await writeFile(budgetPath, JSON.stringify(budget, null, 2));
+		await writeFile(plan2025Path, JSON.stringify(plan2025, null, 2));
+		await enrichApiDir(apiDir);
+
+		runAstroBuild(apiDir, outDir);
+		const trendHtml = await readFile(routeToDistFile(outDir, "/verlauf/aufgabe/"), "utf8");
+		assert.equal(
+			trendHtml.includes("/2025/plan/einheit/produktbudget-11101/"),
+			false,
+			"L1: trend correction link must not point to redirect /2025/plan/einheit/produktbudget-11101/",
+		);
+		assert.equal(
+			trendHtml.includes("/2025/einheit/produktbudget-11101/#bild"),
+			true,
+			"L1: trend correction link must point directly to canonical /2025/einheit/produktbudget-11101/#bild",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 1 L3: prepareTrendPage collects correction glossary IDs newest-year-first", async () => {
+	const loadFixture = async (rel) => JSON.parse(await readFile(path.join(fixtureApiRoot, rel), "utf8"));
+	const budget = await loadFixture("v1/budget/999990000000.json");
+	const plan2025 = await loadFixture("v1/budget/999990000000/plans/2025.json");
+	const plan2026 = await loadFixture("v1/budget/999990000000/plans/2026.json");
+	const task2025 = await loadFixture("v1/budget/999990000000/plans/2025/lenses/task.json");
+	const task2026 = await loadFixture("v1/budget/999990000000/plans/2026/lenses/task.json");
+
+	// Give 2025 a refile correction (adds glossary term "ergebnisplan" or "produkt") and 2026 an amend on row 11
+	// whose note mentions "interne Leistungsbeziehungen" while 2025 note mentions "Haushaltsplan" -> distinct IDs.
+	const olderCorr = {
+		kind: "amend",
+		statement: "result",
+		part: 1,
+		unit: {
+			slug: "produktbudget-11101",
+			level: "Produktbudget",
+			key: "11101",
+			name: "Steuerung und Gemeinderat",
+			is_whole_budget: false,
+		},
+		printed_unit: null,
+		fiscal_year: 2025,
+		column: 3,
+		column_kind: "plan",
+		row: 11,
+		item: null,
+		label: "Personalaufwendungen",
+		block: "ordinary_expenses",
+		total: false,
+		printed_eur: 100,
+		corrected_eur: 200,
+		page: 10,
+		note: "Betrifft Verpflichtungsermächtigung im Plan 2025.",
+		note_en: null,
+	};
+	const newerCorr = {
+		kind: "amend",
+		statement: "result",
+		part: 1,
+		unit: {
+			slug: "produktbudget-11101",
+			level: "Produktbudget",
+			key: "11101",
+			name: "Steuerung und Gemeinderat",
+			is_whole_budget: false,
+		},
+		printed_unit: null,
+		fiscal_year: 2026,
+		column: 3,
+		column_kind: "plan",
+		row: 11,
+		item: null,
+		label: "Personalaufwendungen",
+		block: "ordinary_expenses",
+		total: false,
+		printed_eur: 100,
+		corrected_eur: 200,
+		page: 12,
+		note: "Betrifft interne Leistungsbeziehungen im Plan 2026.",
+		note_en: null,
+	};
+	plan2025.document.corrections = [olderCorr];
+	plan2026.document.corrections = [newerCorr];
+	const b = structuredClone(budget);
+	b.plans.find((p) => p.plan_year === 2025).document.corrections = [olderCorr];
+	b.plans.find((p) => p.plan_year === 2026).document.corrections = [newerCorr];
+
+	const snapshots = new Map([
+		[
+			2025,
+			{
+				planYear: 2025,
+				columns: plan2025.columns,
+				heldBack: plan2025.document.held_back,
+				document: plan2025.document,
+				taskIndex: indexLensTree(task2025),
+			},
+		],
+		[
+			2026,
+			{
+				planYear: 2026,
+				columns: plan2026.columns,
+				heldBack: plan2026.document.held_back,
+				document: plan2026.document,
+				taskIndex: indexLensTree(task2026),
+			},
+		],
+	]);
+	const series = buildSyntheticSeries({ budget: b, snapshots });
+	const trend = prepareTrendPage(findNodeSeries(series, "root"), b, snapshots, "de");
+	const idxInternal = trend.correctionGlossaryIds.indexOf("interne-leistungsbeziehungen");
+	const idxCommit = trend.correctionGlossaryIds.indexOf("verpflichtungsermaechtigung");
+	assert.ok(idxInternal >= 0 && idxCommit >= 0, `Expected both glossary IDs, got ${trend.correctionGlossaryIds}`);
+	assert.ok(
+		idxInternal < idxCommit,
+		`L3: newer-year glossary term must precede older-year term (got ${JSON.stringify(trend.correctionGlossaryIds)})`,
+	);
+});
+
+test("Review 1 M1: /2026/ headline and start page obey API held_back_count rather than recomputing from document", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-review1-m1-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		// Set API held_back_count = 0 in comparisons/2026.json, flow/2026.json, and series.json for 2026
+		// while leaving plan 2026 document.held_back = 1 unchanged. Headline and start page must follow the API!
+		const compPath = path.join(apiDir, "v1/budget/999990000000/comparisons/2026.json");
+		const comp = JSON.parse(await readFile(compPath, "utf8"));
+		for (const lens of Object.values(comp.default.lenses)) {
+			for (const node of lens.nodes) {
+				if (node.id === "root") node.current_held_back_count = 0;
+			}
+		}
+		await writeFile(compPath, JSON.stringify(comp, null, 2));
+
+		const flowPath = path.join(apiDir, "v1/budget/999990000000/flow/2026.json");
+		const flow = JSON.parse(await readFile(flowPath, "utf8"));
+		flow.default.held_back_count = 0;
+		await writeFile(flowPath, JSON.stringify(flow, null, 2));
+
+		const seriesPath = path.join(apiDir, "v1/budget/999990000000/series.json");
+		const series = JSON.parse(await readFile(seriesPath, "utf8"));
+		const rootSeries = series.nodes.find((n) => n.id === "root");
+		const yr2026 = rootSeries.years.find((y) => y.fiscal_year === 2026);
+		yr2026.planned.held_back_count = 0;
+		yr2026.has_held_back = false;
+		await writeFile(seriesPath, JSON.stringify(series, null, 2));
+
+		runAstroBuild(apiDir, outDir);
+		const html2026 = await readFile(routeToDistFile(outDir, "/2026/"), "utf8");
+		const stripHtml = html2026.match(/<dl\b[^>]*data-totals-strip[\s\S]*?<\/dl>/i)?.[0] ?? "";
+		assert.ok(stripHtml.length > 0, "M1: expected TotalsStrip <dl> on /2026/");
+		assert.doesNotMatch(
+			stripHtml,
+			/data-held-back-mark/,
+			"M1: /2026/ TotalsStrip headline must read held_back_count from getComparisons (0), not recompute from document",
+		);
+		const homeHtml = await readFile(routeToDistFile(outDir, "/"), "utf8");
+		const planCard = homeHtml.match(/<article\b[^>]*data-overview-card="plan"[\s\S]*?<\/article>/i)?.[0] ?? "";
+		assert.doesNotMatch(
+			planCard,
+			/data-held-back-mark/,
+			"M1: start page plan card must read held_back_count from API (0), not recompute from document",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });

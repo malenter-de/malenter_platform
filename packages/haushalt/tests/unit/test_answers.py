@@ -688,6 +688,45 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                 )
                 for c in sample_release.income_checks
             ],
+            [
+                (
+                    f"{c.ars} ",
+                    c.fiscal_year,
+                    c.view_basis,
+                    c.source_kind,
+                    c.source_plan_year,
+                    c.column_role,
+                    c.status,
+                    c.root_income_eur,
+                    c.income_sum_eur,
+                    c.income_gap_eur,
+                    c.income_tolerance_eur,
+                    c.root_expenses_eur,
+                    c.expenses_sum_eur,
+                    c.expenses_gap_eur,
+                    c.expenses_tolerance_eur,
+                )
+                for c in sample_release.flow_checks
+            ],
+            [
+                (
+                    f"{c.ars} ",
+                    c.fiscal_year,
+                    c.view_basis,
+                    c.source_kind,
+                    c.source_plan_year,
+                    c.column_role,
+                    c.is_accounts_fallback,
+                    c.status,
+                    c.units_sum_eur,
+                    c.root_total_eur,
+                    c.undistributed_eur,
+                    c.gap_eur,
+                    c.unit_count,
+                    list(c.whole_budget_diffs),
+                )
+                for c in sample_release.investment_checks
+            ],
             (0,),
             [],
             [],
@@ -695,7 +734,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
     )
     loaded = load_release(conn_ok, release="latest")
     assert loaded == sample_release
-    assert len(executed_sql) == 12
+    assert len(executed_sql) == 14
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query
@@ -883,7 +922,7 @@ def test_build_frozen_answers_reuses_plan_context_once_per_plan_year(
     monkeypatch.setattr(answers_mod, "_build_plan_context", counting_build)
     answers = build_frozen_answers(sample_release)
 
-    assert len(answers) == 26
+    assert len(answers) == 39
     assert sorted(calls) == [2025, 2026]
 
 
@@ -1238,6 +1277,7 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
                 )
 
     from haushalt.income import compute_income_checks
+    from haushalt.series import compute_flow_checks, compute_investment_checks
 
     large = replace(
         sample_release,
@@ -1245,11 +1285,17 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
         units=tuple(units),
         amounts=tuple(amounts),
     )
-    large = replace(large, income_checks=compute_income_checks(large))
+    large = replace(
+        large,
+        income_checks=compute_income_checks(large),
+        flow_checks=compute_flow_checks(large),
+        investment_checks=compute_investment_checks(large),
+    )
     answers = build_frozen_answers(large)
-    # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview + 1 getTopics
-    # + 1 getPlan + 2 getLens + 300 getUnit + 4 getIncome (2024..2027) = 312
-    assert len(answers) == 12 + unit_count
+    # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview + 1 getTopics + 1 getSeries
+    # + 1 getPlan + 2 getLens + 300 getUnit + 4 getIncome (2024..2027)
+    # + 3*3 comparisons/flow/investments (2024..2026) = 322
+    assert len(answers) == 22 + unit_count
     plan_payload = next(payload for op, _addr, payload in answers if op == "getPlan")
     plan_2026 = next(t for t in plan_payload["totals"] if t["fiscal_year"] == 2026)
     assert plan_2026 == {

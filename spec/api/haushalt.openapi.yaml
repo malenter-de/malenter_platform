@@ -217,6 +217,109 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         default: {$ref: "#/components/responses/Problem"}
 
+  /v1/budget/{ars}/series:
+    get:
+      operationId: getSeries
+      tags: [budget]
+      summary: Multi-year series for every trackable task-lens node across plans and accounts.
+      description: >-
+        Cross-plan and cross-accounts time series for every trackable node
+        (`root`, `area`, `group`) under the `task` lens, resolving planned,
+        actual (with annual accounts taking precedence at `root`), and
+        financial-planning figures, naming gaps, breaks, held-back tables,
+        corrections, child part trends, whole-budget multi-year investments,
+        and explicit unit continuity links (`moved_to`, `building_for`,
+        `refile`).
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+      responses:
+        "200":
+          description: The municipality's multi-year node series, investments trend and unit links.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SeriesList"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}/comparisons/{fiscal_year}:
+    get:
+      operationId: getComparisons
+      tags: [budget]
+      summary: Same-year other-basis and previous-year comparisons for every node of one fiscal year.
+      description: >-
+        Resolves the same-year other-basis comparison and the previous-year
+        (`fiscal_year - 1`) comparison for every node (`root`, `area`,
+        `group`, `unit`, `unassigned`) under each lens of `fiscal_year`, in
+        both the primary (`default`) view and, where an adopted plan stands
+        beside annual accounts or a later plan's actual column, the explicit
+        `planned` view. Reads same-plan columns first, then matches `root`,
+        `area`, and `group` nodes across released plans and annual accounts
+        by stable node id, naming every incomparable reason, held-back count,
+        correction and supplement change.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+        - {$ref: "#/components/parameters/fiscal_year"}
+      responses:
+        "200":
+          description: The fiscal year's per-node comparisons.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/YearComparisons"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}/flow/{fiscal_year}:
+    get:
+      operationId: getFlow
+      tags: [budget]
+      summary: One fiscal year's whole-budget money flow and release-time euro reconciliation check.
+      description: >-
+        Ordinary income kinds (left stream) and task-lens root areas or
+        annual-accounts ordinary expense kinds (right stream) for one fiscal
+        year, together with the release-time euro reconciliation check stored
+        in `published.haushalt_flow_check` (exact euro check for plans,
+        rounding-tolerance check for annual accounts). Carries the primary
+        (`default`) view and, where distinct, the explicit `planned` view.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+        - {$ref: "#/components/parameters/fiscal_year"}
+      responses:
+        "200":
+          description: The fiscal year's money flow and check result.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MoneyFlow"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
+  /v1/budget/{ars}/investments/{fiscal_year}:
+    get:
+      operationId: getInvestments
+      tags: [budget]
+      summary: One fiscal year's investments, loans, per-unit breakdown and root sum check.
+      description: >-
+        Whole-budget financial figures (investments and loans) resolved from
+        annual accounts or plan root, the leaf-unit investment breakdown
+        (including any explicit undistributed residual), and the release-time
+        units-sum-against-root check stored in
+        `published.haushalt_investment_check`. Carries the primary (`default`)
+        view and, where distinct, the explicit `planned` view.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+        - {$ref: "#/components/parameters/fiscal_year"}
+      responses:
+        "200":
+          description: The fiscal year's investments summary, unit breakdown and check result.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Investments"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
   /v1/budget/{ars}/plans/{plan_year}:
     get:
       operationId: getPlan
@@ -3793,6 +3896,852 @@ components:
             Pre-aggregated answers for code-targeted `[questions]` slots from
             `instance.toml`, computed by the backend using the same topic rules.
           items: {$ref: "#/components/schemas/QuestionCodeTarget"}
+    SeriesTrailNode:
+      type: object
+      description: One ancestor step along a trackable node's path from `root` in the newest plan holding it.
+      additionalProperties: false
+      required: [id, kind, label, code]
+      properties:
+        id: {type: string}
+        kind:
+          type: string
+          enum: [root, area, group]
+        label: {type: string}
+        code: {type: [string, "null"]}
+    SeriesYearMeasure:
+      type: object
+      description: Resolved figures, provenance, held-back and correction metadata for one basis of a node's year row.
+      additionalProperties: false
+      required:
+        - expenses_eur
+        - income_eur
+        - result_eur
+        - source_kind
+        - source_plan_year
+        - column_role
+        - source_sha256
+        - held_back_count
+        - corrected_count
+        - doc_total_corrections
+        - corrections
+        - descendant_corrected_unit_slugs
+        - supplement_changed
+        - supplement_number
+      properties:
+        expenses_eur: {type: [integer, "null"]}
+        income_eur: {type: [integer, "null"]}
+        result_eur: {type: [integer, "null"]}
+        source_kind:
+          type: string
+          enum: [accounts, plan]
+        source_plan_year: {type: integer}
+        column_role: {$ref: "#/components/schemas/Role"}
+        source_sha256: {type: [string, "null"]}
+        held_back_count: {type: integer, minimum: 0}
+        corrected_count: {type: integer, minimum: 0}
+        doc_total_corrections: {type: integer, minimum: 0}
+        corrections:
+          type: array
+          items: {$ref: "#/components/schemas/Correction"}
+        expenses_corrections:
+          type: array
+          description: Result-statement corrections in this source document affecting this node's ordinary expenses total for this year/column.
+          items: {$ref: "#/components/schemas/Correction"}
+        descendant_corrected_unit_slugs:
+          type: array
+          items: {type: string}
+        supplement_changed: {type: boolean}
+        supplement_number: {type: [integer, "null"]}
+    SeriesLevelTarget:
+      type: object
+      description: Canonical year-level page target for a navigable row in a node's series.
+      additionalProperties: false
+      required: [fiscal_year, view, is_root_fallback]
+      properties:
+        fiscal_year: {type: integer}
+        view:
+          type: string
+          enum: [default, plan]
+        is_root_fallback: {type: boolean}
+    NodeSeriesYear:
+      type: object
+      description: One fiscal year in a trackable node's multi-year series (navigable or planning).
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - status
+        - is_planning
+        - actual
+        - planned
+        - planning
+        - best_basis
+        - best_income_eur
+        - best_expenses_eur
+        - best_result_eur
+        - diff_eur
+        - has_held_back
+        - has_corrected
+        - level_target
+      properties:
+        fiscal_year: {type: integer}
+        status:
+          type: string
+          enum: [actual, plan, planning]
+        is_planning: {type: boolean}
+        actual:
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesYearMeasure"}
+            - {type: "null"}
+        planned:
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesYearMeasure"}
+            - {type: "null"}
+        planning:
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesYearMeasure"}
+            - {type: "null"}
+        best_basis:
+          type: string
+          enum: [actual, plan, planning]
+        best_income_eur: {type: [integer, "null"]}
+        best_expenses_eur: {type: [integer, "null"]}
+        best_result_eur: {type: [integer, "null"]}
+        diff_eur:
+          type: [integer, "null"]
+          description: Signed `actual.expenses_eur - planned.expenses_eur` when both are reported, else null.
+        has_held_back: {type: boolean}
+        has_corrected: {type: boolean}
+        level_target:
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesLevelTarget"}
+            - {type: "null"}
+    NodeSeriesBreak:
+      type: object
+      description: A named break or boundary in a node's multi-year series.
+      additionalProperties: false
+      required: [fiscal_year, kind, detail]
+      properties:
+        fiscal_year: {type: integer}
+        kind:
+          type: string
+          enum: [basis_change, planning_start, supplement, held_back, refile, gap]
+        detail: {type: string}
+    SeriesLeadPoint:
+      type: object
+      description: Most recent reported actual or planned expense headline for a node's series.
+      additionalProperties: false
+      required: [fiscal_year, amount_eur, held_back, corrected]
+      properties:
+        fiscal_year: {type: integer}
+        amount_eur: {type: integer}
+        held_back: {type: boolean}
+        corrected: {type: boolean}
+    NodeNewestYearStatus:
+      type: object
+      description: >-
+        Diagnosis explaining why a node's newest navigable fiscal year is
+        0 EUR or absent, grounded in held-back tables, refiles and released plans.
+      additionalProperties: false
+      required: [kind, fiscal_year, source_plan_year]
+      properties:
+        kind:
+          type: string
+          enum:
+            - zero_held_back
+            - zero_refile
+            - zero_printed
+            - missing_held_back
+            - missing_unreported
+            - missing_from
+            - missing_in_plan
+        fiscal_year: {type: integer}
+        source_plan_year: {type: integer}
+        held_back_count: {type: [integer, "null"]}
+        target_unit_name: {type: [string, "null"]}
+        from_year: {type: [integer, "null"]}
+        last_year: {type: [integer, "null"]}
+    PlanningTrajectoryPoint:
+      type: object
+      description: One fiscal year result along the adopted plan plus financial-planning trajectory.
+      additionalProperties: false
+      required: [fiscal_year, result_eur]
+      properties:
+        fiscal_year: {type: integer}
+        result_eur: {type: integer}
+    SeriesPartLead:
+      type: object
+      description: Most recent reported actual or planned figure of a child part in a node's series.
+      additionalProperties: false
+      required: [fiscal_year, amount_eur, held_back]
+      properties:
+        fiscal_year: {type: integer}
+        amount_eur: {type: integer}
+        held_back: {type: boolean}
+    SeriesSparkPoint:
+      type: object
+      description: One year point in a child part's recent sparkline series (null amount marks a gap).
+      additionalProperties: false
+      required: [fiscal_year, amount_eur, is_actual]
+      properties:
+        fiscal_year: {type: integer}
+        amount_eur: {type: [integer, "null"]}
+        is_actual: {type: boolean}
+    NodeSeriesPart:
+      type: object
+      description: One direct trackable child (`area` or `group`) of a node across all released plans.
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - label
+        - code
+        - sort_amount_eur
+        - newest_plan_year
+        - newest_actual
+        - newest_plan
+        - sparkline_points
+      properties:
+        id: {type: string}
+        kind:
+          type: string
+          enum: [area, group]
+        label: {type: string}
+        code: {type: [string, "null"]}
+        sort_amount_eur: {type: integer}
+        newest_plan_year: {type: integer}
+        newest_actual:
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesPartLead"}
+            - {type: "null"}
+        newest_plan:
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesPartLead"}
+            - {type: "null"}
+        sparkline_points:
+          type: array
+          items: {$ref: "#/components/schemas/SeriesSparkPoint"}
+    NodeSeries:
+      type: object
+      description: Complete multi-year time series for one trackable task-lens node (`root`, `area`, `group`).
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - label
+        - code
+        - newest_plan_year
+        - trail
+        - navigable_years_present
+        - years
+        - gap_years
+        - breaks
+        - newest_actual
+        - newest_plan
+        - newest_year_status
+        - planning_trajectory
+        - has_any_planning
+        - supplemented_result_plan_years
+        - parts
+        - has_unit_children
+      properties:
+        id: {type: string}
+        kind:
+          type: string
+          enum: [root, area, group]
+        label: {type: string}
+        code: {type: [string, "null"]}
+        newest_plan_year: {type: integer}
+        trail:
+          type: array
+          items: {$ref: "#/components/schemas/SeriesTrailNode"}
+        navigable_years_present:
+          type: array
+          items: {type: integer}
+        years:
+          type: array
+          items: {$ref: "#/components/schemas/NodeSeriesYear"}
+        gap_years:
+          type: array
+          items: {type: integer}
+        breaks:
+          type: array
+          items: {$ref: "#/components/schemas/NodeSeriesBreak"}
+        newest_actual:
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesLeadPoint"}
+            - {type: "null"}
+        newest_plan:
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesLeadPoint"}
+            - {type: "null"}
+        newest_year_status:
+          oneOf:
+            - {$ref: "#/components/schemas/NodeNewestYearStatus"}
+            - {type: "null"}
+        planning_trajectory:
+          type: array
+          items: {$ref: "#/components/schemas/PlanningTrajectoryPoint"}
+        has_any_planning: {type: boolean}
+        supplemented_result_plan_years:
+          type: array
+          items: {type: integer}
+        parts:
+          type: array
+          items: {$ref: "#/components/schemas/NodeSeriesPart"}
+        has_unit_children: {type: boolean}
+    InvestmentsTrendYear:
+      type: object
+      description: One fiscal year in the whole-budget multi-year investments and loans series.
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - status
+        - source_kind
+        - source_plan_year
+        - column_role
+        - is_actual
+        - source_sha256
+        - supplement_number
+        - figures
+      properties:
+        fiscal_year: {type: integer}
+        status:
+          type: string
+          enum: [actual, plan, planning]
+        source_kind:
+          type: string
+          enum: [accounts, plan, accounts_held_back]
+        source_plan_year: {type: integer}
+        column_role: {$ref: "#/components/schemas/Role"}
+        is_actual: {type: boolean}
+        source_sha256: {type: [string, "null"]}
+        supplement_number: {type: [integer, "null"]}
+        figures:
+          oneOf:
+            - {$ref: "#/components/schemas/FinancialFigures"}
+            - {type: "null"}
+    UnitLink:
+      type: object
+      description: >-
+        Explicit continuity or structural link between units across or within
+        released plans (`moved_to`, `building_for`, `refile`). Individual units
+        (`kind: "unit"`) are never silently matched across plans by code, key,
+        slug, or name; explicit unit relations live strictly here.
+      additionalProperties: false
+      required:
+        - kind
+        - plan_year
+        - from_unit_slug
+        - from_unit_name
+        - to_year
+        - to_unit_slug
+        - to_key
+        - to_unit_name
+      properties:
+        kind:
+          type: string
+          enum: [moved_to, building_for, refile]
+        plan_year: {type: integer}
+        from_unit_slug: {type: string}
+        from_unit_name: {type: string}
+        to_year: {type: [integer, "null"]}
+        to_unit_slug: {type: [string, "null"]}
+        to_key: {type: [string, "null"]}
+        to_unit_name: {type: [string, "null"]}
+    SeriesList:
+      type: object
+      description: >-
+        Read-API answer for `GET /v1/budget/{ars}/series`: multi-year series
+        for every trackable task-lens node, whole-budget investments trend,
+        and explicit unit links.
+      additionalProperties: false
+      required: [release, area, nodes, investments_years, unit_links]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        nodes:
+          type: array
+          items: {$ref: "#/components/schemas/NodeSeries"}
+        investments_years:
+          type: array
+          items: {$ref: "#/components/schemas/InvestmentsTrendYear"}
+        unit_links:
+          type: array
+          items: {$ref: "#/components/schemas/UnitLink"}
+    IncomparableReason:
+      type: string
+      description: Why a node cannot be compared against another year or basis.
+      enum:
+        - no_year_in_release
+        - no_basis_in_release
+        - not_linked
+        - unassigned
+        - missing_in_plan
+        - not_reported
+    ComparisonMatch:
+      type: object
+      description: Resolved comparison figure (or incomparable reason) for one node against another basis or the year before.
+      additionalProperties: false
+      required:
+        - comparable
+        - same_basis
+        - reason
+        - amount_eur
+        - diff_eur
+        - basis
+        - from_own_plan
+        - source_kind
+        - source_plan_year
+        - column_role
+        - source_sha256
+        - held_back_count
+        - corrected_count
+        - corrected_doc_sha256
+        - corrections
+        - supplement_changed
+        - supplement_number
+      properties:
+        comparable: {type: boolean}
+        same_basis: {type: boolean}
+        reason:
+          oneOf:
+            - {$ref: "#/components/schemas/IncomparableReason"}
+            - {type: "null"}
+        amount_eur: {type: [integer, "null"]}
+        diff_eur: {type: [integer, "null"]}
+        basis:
+          type: [string, "null"]
+          enum: [actual, plan, null]
+        from_own_plan: {type: boolean}
+        source_kind:
+          type: [string, "null"]
+          enum: [accounts, plan, null]
+        source_plan_year: {type: [integer, "null"]}
+        column_role:
+          oneOf:
+            - {$ref: "#/components/schemas/Role"}
+            - {type: "null"}
+        source_sha256: {type: [string, "null"]}
+        held_back_count: {type: integer, minimum: 0}
+        corrected_count: {type: integer, minimum: 0}
+        corrected_doc_sha256: {type: [string, "null"]}
+        corrections:
+          type: array
+          items: {$ref: "#/components/schemas/Correction"}
+        supplement_changed: {type: boolean}
+        supplement_number: {type: [integer, "null"]}
+    WholeBudgetResultDiff:
+      type: object
+      description: >-
+        One measure (`income`, `expenses`, or `result`) where the sum of leaf
+        units at the department-lens root differs from the printed overall
+        result plan beyond actual-result rounding tolerance (5 EUR for actual
+        columns, 0 EUR for plan columns).
+      additionalProperties: false
+      required: [measure, units_eur, printed_eur, diff_eur]
+      properties:
+        measure:
+          type: string
+          enum: [income, expenses, result]
+        units_eur: {type: integer}
+        printed_eur: {type: integer}
+        diff_eur: {type: integer, minimum: 1}
+    WholeBudgetFinancialDiff:
+      type: object
+      description: >-
+        One financial-plan line (`investing_in`, `investing_out`, `investing`,
+        `borrowing`, or `repayment`) where the sum of units at the
+        department-lens root differs from the printed overall financial plan
+        beyond actual-result rounding tolerance (5 EUR for actual columns,
+        0 EUR for plan columns), including lines printed only in the overall
+        plan (`units_eur: null`).
+      additionalProperties: false
+      required: [field, units_eur, printed_eur, diff_eur]
+      properties:
+        field:
+          type: string
+          enum: [investing_in, investing_out, investing, borrowing, repayment]
+        units_eur: {type: [integer, "null"]}
+        printed_eur: {type: integer}
+        diff_eur: {type: integer, minimum: 1}
+    NodeComparison:
+      type: object
+      description: >-
+        Current figure, held-back/correction scoping metadata, and resolved
+        same-year other-basis and previous-year comparisons for one node in one
+        view and lens. Trackable task-lens nodes (`root`, `area`, `group`) are
+        matched across plans by their stable node ID; individual units
+        (`kind: "unit"`) are never silently matched across plans by code, key,
+        slug, or name (`prev_year.reason = "not_linked"`), with explicit unit
+        continuity reported strictly in `SeriesList.unit_links`.
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - current_basis
+        - current_expenses_eur
+        - current_held_back_count
+        - current_corrected_count
+        - current_corrected_doc_sha256
+        - current_corrections
+        - same_year_other_basis
+        - prev_year
+      properties:
+        id: {type: string}
+        kind: {$ref: "#/components/schemas/NodeKind"}
+        current_basis:
+          type: string
+          enum: [actual, plan]
+        current_expenses_eur: {type: [integer, "null"]}
+        current_held_back_count: {type: integer, minimum: 0}
+        current_corrected_count: {type: integer, minimum: 0}
+        current_corrected_doc_sha256: {type: [string, "null"]}
+        current_corrections:
+          type: array
+          items: {$ref: "#/components/schemas/Correction"}
+        current_plan_all_result_corrections:
+          type: array
+          description: All result-statement corrections in the active plan affecting this node across income, expenses, or result.
+          items: {$ref: "#/components/schemas/Correction"}
+        current_plan_descendant_corrected_unit_slugs:
+          type: array
+          description: Slugs of descendant units below this node carrying result corrections in the active plan.
+          items: {type: string}
+        current_accounts_all_result_corrections:
+          type: array
+          description: All result-statement corrections in the year's annual accounts affecting this node (empty when no accounts exist).
+          items: {$ref: "#/components/schemas/Correction"}
+        current_accounts_descendant_corrected_unit_slugs:
+          type: array
+          description: Slugs of descendant units below this node carrying result corrections in the year's annual accounts.
+          items: {type: string}
+        current_income_corrected:
+          type: boolean
+          description: Whether the active figure's ordinary income total is affected by a result correction.
+        current_expenses_corrected:
+          type: boolean
+          description: Whether the active figure's ordinary expenses total is affected by a result correction.
+        current_result_corrected:
+          type: boolean
+          description: Whether the active figure's net result total is affected by a result correction.
+        same_year_other_basis: {$ref: "#/components/schemas/ComparisonMatch"}
+        prev_year: {$ref: "#/components/schemas/ComparisonMatch"}
+    LensComparisons:
+      type: object
+      description: Per-node comparison results for every node in one lens tree of a fiscal year view.
+      additionalProperties: false
+      required: [nodes]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: "#/components/schemas/NodeComparison"}
+    YearComparisonView:
+      type: object
+      description: Comparison table headers and per-lens node comparisons for one view (`default` or `planned`) of a fiscal year.
+      additionalProperties: false
+      required:
+        - source_plan_year
+        - column_role
+        - parts_basis
+        - show_other_basis_col
+        - prev_header_basis
+        - has_comparison_target_in_release
+        - lenses
+      properties:
+        source_plan_year: {type: integer}
+        column_role: {$ref: "#/components/schemas/Role"}
+        parts_basis:
+          type: string
+          enum: [actual, plan]
+        show_other_basis_col: {type: boolean}
+        prev_header_basis:
+          type: string
+          enum: [actual, plan]
+        has_comparison_target_in_release: {type: boolean}
+        whole_budget_result_diffs:
+          type: array
+          description: >-
+            Measures where the sum of leaf units in the source plan differs
+            from the printed overall result plan beyond actual-result rounding.
+          items: {$ref: "#/components/schemas/WholeBudgetResultDiff"}
+        lenses:
+          type: object
+          additionalProperties: false
+          properties:
+            task: {$ref: "#/components/schemas/LensComparisons"}
+            department: {$ref: "#/components/schemas/LensComparisons"}
+    YearComparisons:
+      type: object
+      description: Read-API answer for `GET /v1/budget/{ars}/comparisons/{fiscal_year}`.
+      additionalProperties: false
+      required: [release, area, fiscal_year, default, planned]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        fiscal_year: {type: integer}
+        default: {$ref: "#/components/schemas/YearComparisonView"}
+        planned:
+          oneOf:
+            - {$ref: "#/components/schemas/YearComparisonView"}
+            - {type: "null"}
+    FlowCheckStatus:
+      type: string
+      description: Outcome of the release-time money-flow euro reconciliation check.
+      enum: [ok, no_figures, no_kinds, non_positive, mismatch]
+    FlowCheck:
+      type: object
+      description: Release-time money-flow check result stored in `published.haushalt_flow_check`.
+      additionalProperties: false
+      required:
+        - status
+        - root_income_eur
+        - income_sum_eur
+        - income_gap_eur
+        - income_tolerance_eur
+        - root_expenses_eur
+        - expenses_sum_eur
+        - expenses_gap_eur
+        - expenses_tolerance_eur
+      properties:
+        status: {$ref: "#/components/schemas/FlowCheckStatus"}
+        root_income_eur: {type: [integer, "null"]}
+        income_sum_eur: {type: [integer, "null"]}
+        income_gap_eur: {type: [integer, "null"]}
+        income_tolerance_eur: {type: integer, minimum: 0}
+        root_expenses_eur: {type: [integer, "null"]}
+        expenses_sum_eur: {type: [integer, "null"]}
+        expenses_gap_eur: {type: [integer, "null"]}
+        expenses_tolerance_eur: {type: integer, minimum: 0}
+    FlowKindItem:
+      type: object
+      description: One reported income or expense kind band in the whole-budget money flow.
+      additionalProperties: false
+      required: [row, label, amount_eur, block, plain_de, plain_en, slug_de, slug_en]
+      properties:
+        row: {type: integer}
+        label: {type: string}
+        amount_eur: {type: integer}
+        block: {$ref: "#/components/schemas/RowBlock"}
+        plain_de: {type: [string, "null"]}
+        plain_en: {type: [string, "null"]}
+        slug_de: {type: [string, "null"]}
+        slug_en: {type: [string, "null"]}
+    FlowUnreportedKindItem:
+      type: object
+      description: One unreported (blank) income or expense kind listed beside the money flow.
+      additionalProperties: false
+      required: [row, label, block, plain_de, plain_en, slug_de, slug_en]
+      properties:
+        row: {type: integer}
+        label: {type: string}
+        block: {$ref: "#/components/schemas/RowBlock"}
+        plain_de: {type: [string, "null"]}
+        plain_en: {type: [string, "null"]}
+        slug_de: {type: [string, "null"]}
+        slug_en: {type: [string, "null"]}
+    FlowAreaItem:
+      type: object
+      description: One task-lens root child area band in a plan's money flow.
+      additionalProperties: false
+      required: [id, amount_eur, own_income_eur, general_funds_eur]
+      properties:
+        id: {type: string}
+        amount_eur: {type: integer}
+        own_income_eur: {type: [integer, "null"]}
+        general_funds_eur: {type: [integer, "null"]}
+    MoneyFlowView:
+      type: object
+      description: Reconciled money flow and release-time check for one view (`default` or `planned`) of a fiscal year.
+      additionalProperties: false
+      required:
+        - source_kind
+        - source_plan_year
+        - column_role
+        - available
+        - check
+        - root_income_eur
+        - root_expenses_eur
+        - root_result_eur
+        - income_sum_eur
+        - expenses_sum_eur
+        - side_total_eur
+        - shortfall_eur
+        - surplus_eur
+        - left_items
+        - zero_income_items
+        - unreported_income_items
+        - right_areas
+        - zero_areas
+        - unreported_areas
+        - right_expense_kinds
+        - zero_expense_kinds
+        - unreported_expense_kinds
+      properties:
+        source_kind:
+          type: string
+          enum: [plan, accounts]
+        source_plan_year: {type: integer}
+        column_role: {$ref: "#/components/schemas/Role"}
+        held_back_count:
+          type: integer
+          minimum: 0
+          description: Effective whole-budget result held-back table count for this flow view (0 for annual accounts or confirmed-complete plan columns).
+        available: {type: boolean}
+        check: {$ref: "#/components/schemas/FlowCheck"}
+        root_income_eur: {type: [integer, "null"]}
+        root_expenses_eur: {type: [integer, "null"]}
+        root_result_eur: {type: [integer, "null"]}
+        income_sum_eur: {type: [integer, "null"]}
+        expenses_sum_eur: {type: [integer, "null"]}
+        side_total_eur: {type: [integer, "null"]}
+        shortfall_eur: {type: [integer, "null"]}
+        surplus_eur: {type: [integer, "null"]}
+        left_items:
+          type: array
+          items: {$ref: "#/components/schemas/FlowKindItem"}
+        zero_income_items:
+          type: array
+          items: {$ref: "#/components/schemas/FlowKindItem"}
+        unreported_income_items:
+          type: array
+          items: {$ref: "#/components/schemas/FlowUnreportedKindItem"}
+        right_areas:
+          type: array
+          items: {$ref: "#/components/schemas/FlowAreaItem"}
+        zero_areas:
+          type: array
+          items: {$ref: "#/components/schemas/FlowAreaItem"}
+        unreported_areas:
+          type: array
+          items: {type: string}
+        right_expense_kinds:
+          type: array
+          items: {$ref: "#/components/schemas/FlowKindItem"}
+        zero_expense_kinds:
+          type: array
+          items: {$ref: "#/components/schemas/FlowKindItem"}
+        unreported_expense_kinds:
+          type: array
+          items: {$ref: "#/components/schemas/FlowUnreportedKindItem"}
+    MoneyFlow:
+      type: object
+      description: Read-API answer for `GET /v1/budget/{ars}/flow/{fiscal_year}`.
+      additionalProperties: false
+      required: [release, area, fiscal_year, default, planned]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        fiscal_year: {type: integer}
+        default: {$ref: "#/components/schemas/MoneyFlowView"}
+        planned:
+          oneOf:
+            - {$ref: "#/components/schemas/MoneyFlowView"}
+            - {type: "null"}
+    InvestmentUnitsCheckStatus:
+      type: string
+      description: Outcome of the release-time investment units-sum-against-root check.
+      enum: [exact, undistributed, exceeds_root, accounts_diff, unverified]
+    InvestmentUnitsCheck:
+      type: object
+      description: Release-time check comparing leaf investment units' sum with the whole-budget investment payments total, stored in `published.haushalt_investment_check`.
+      additionalProperties: false
+      required:
+        - status
+        - units_sum_eur
+        - root_total_eur
+        - undistributed_eur
+        - gap_eur
+        - unit_count
+      properties:
+        status: {$ref: "#/components/schemas/InvestmentUnitsCheckStatus"}
+        units_sum_eur: {type: [integer, "null"]}
+        root_total_eur: {type: [integer, "null"]}
+        undistributed_eur: {type: [integer, "null"]}
+        gap_eur: {type: [integer, "null"]}
+        unit_count: {type: integer, minimum: 0}
+    InvestmentUnitEntry:
+      type: object
+      description: One leaf unit (or explicit undistributed residual) in a fiscal year's investment payments breakdown.
+      additionalProperties: false
+      required:
+        - id
+        - slug
+        - label
+        - area_id
+        - area_code
+        - area_label
+        - amount_eur
+        - share
+        - is_undistributed
+      properties:
+        id: {type: string}
+        slug: {type: [string, "null"]}
+        label: {type: [string, "null"]}
+        area_id: {type: [string, "null"]}
+        area_code: {type: [string, "null"]}
+        area_label: {type: [string, "null"]}
+        amount_eur: {type: integer}
+        share: {type: number}
+        is_undistributed: {type: boolean}
+    InvestmentsView:
+      type: object
+      description: Resolved whole-budget financial figures, leaf investment unit breakdown, and release-time units-vs-root check for one view (`default` or `planned`).
+      additionalProperties: false
+      required:
+        - source_kind
+        - source_plan_year
+        - column_role
+        - is_actual
+        - is_accounts_fallback
+        - is_provisional_plan
+        - figures
+        - has_units_breakdown
+        - units
+        - display_sum_eur
+        - check
+      properties:
+        source_kind:
+          type: string
+          enum: [plan, accounts, accounts_held_back]
+        source_plan_year: {type: [integer, "null"]}
+        column_role:
+          oneOf:
+            - {$ref: "#/components/schemas/Role"}
+            - {type: "null"}
+        is_actual: {type: boolean}
+        is_accounts_fallback: {type: boolean}
+        is_provisional_plan: {type: boolean}
+        figures:
+          oneOf:
+            - {$ref: "#/components/schemas/FinancialFigures"}
+            - {type: "null"}
+        has_units_breakdown: {type: boolean}
+        units:
+          type: array
+          items: {$ref: "#/components/schemas/InvestmentUnitEntry"}
+        display_sum_eur: {type: integer}
+        check: {$ref: "#/components/schemas/InvestmentUnitsCheck"}
+        whole_budget_financial_diffs:
+          type: array
+          description: >-
+            Release-time check comparing the sum of units' financial plan
+            against the printed overall financial plan (e.g. loans printed only
+            in the overall plan), stored in `published.haushalt_investment_check`.
+          items: {$ref: "#/components/schemas/WholeBudgetFinancialDiff"}
+    Investments:
+      type: object
+      description: Read-API answer for `GET /v1/budget/{ars}/investments/{fiscal_year}`.
+      additionalProperties: false
+      required: [release, area, fiscal_year, default, planned]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        fiscal_year: {type: integer}
+        default: {$ref: "#/components/schemas/InvestmentsView"}
+        planned:
+          oneOf:
+            - {$ref: "#/components/schemas/InvestmentsView"}
+            - {type: "null"}
     Problem:
       type: object
       description: RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right.

@@ -6,11 +6,19 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import {
+	COMPARISONS_REFREEZE_HINT,
+	FLOW_REFREEZE_HINT,
 	INCOME_REFREEZE_HINT,
+	INVESTMENTS_REFREEZE_HINT,
+	SERIES_REFREEZE_HINT,
 	TOPICS_REFREEZE_HINT,
+	validateComparisonsPayload,
 	validateDocumentCorrections,
+	validateFlowPayload,
 	validateIncomePayload,
+	validateInvestmentsPayload,
 	validateKindEntries,
+	validateSeriesPayload,
 	validateTableLines,
 	validateTopicsPayload,
 } from "../row-blocks.ts";
@@ -38,12 +46,18 @@ export type Budget = operations["getBudget"]["responses"]["200"]["content"]["app
 export type BudgetList = operations["listBudgets"]["responses"]["200"]["content"]["application/json"];
 export type Check = components["schemas"]["Check"];
 export type Column = components["schemas"]["Column"];
+export type ComparisonMatch = components["schemas"]["ComparisonMatch"];
 export type Correction = components["schemas"]["Correction"];
 export type DistrictStateLevies = components["schemas"]["DistrictStateLevies"];
 export type Document = components["schemas"]["Document"];
 export type DocumentList = operations["listDocuments"]["responses"]["200"]["content"]["application/json"];
 export type FinancialFigures = components["schemas"]["FinancialFigures"];
 export type FiscalYear = components["schemas"]["FiscalYear"];
+export type FlowAreaItem = components["schemas"]["FlowAreaItem"];
+export type FlowCheck = components["schemas"]["FlowCheck"];
+export type FlowCheckStatus = components["schemas"]["FlowCheckStatus"];
+export type FlowKindItem = components["schemas"]["FlowKindItem"];
+export type FlowUnreportedKindItem = components["schemas"]["FlowUnreportedKindItem"];
 export type CashEffectDominance = components["schemas"]["CashEffectDominance"];
 export type HeldBackTable = components["schemas"]["HeldBackTable"];
 export type Income = operations["getIncome"]["responses"]["200"]["content"]["application/json"];
@@ -57,19 +71,36 @@ export type IncomeRowCheckStatus = components["schemas"]["IncomeRowCheckStatus"]
 export type IncomeTaxOverviewSource = components["schemas"]["IncomeTaxOverviewSource"];
 export type IncomeUnitSource = components["schemas"]["IncomeUnitSource"];
 export type IncomeView = components["schemas"]["IncomeView"];
+export type IncomparableReason = components["schemas"]["IncomparableReason"];
+export type Investments = operations["getInvestments"]["responses"]["200"]["content"]["application/json"];
+export type InvestmentsTrendYear = components["schemas"]["InvestmentsTrendYear"];
+export type InvestmentsView = components["schemas"]["InvestmentsView"];
+export type InvestmentUnitEntry = components["schemas"]["InvestmentUnitEntry"];
+export type InvestmentUnitsCheck = components["schemas"]["InvestmentUnitsCheck"];
+export type InvestmentUnitsCheckStatus = components["schemas"]["InvestmentUnitsCheckStatus"];
 export type Kind = components["schemas"]["Kind"];
 export type KindFigures = components["schemas"]["KindFigures"];
+export type LensComparisons = components["schemas"]["LensComparisons"];
 export type LensId = components["schemas"]["LensId"];
 export type LensTree = operations["getLens"]["responses"]["200"]["content"]["application/json"];
 export type LevyAccount = components["schemas"]["LevyAccount"];
 export type LevyBlock = components["schemas"]["LevyBlock"];
 export type Line = components["schemas"]["Line"];
+export type MoneyFlow = operations["getFlow"]["responses"]["200"]["content"]["application/json"];
+export type MoneyFlowView = components["schemas"]["MoneyFlowView"];
 export type NettedIncomeAccount = components["schemas"]["NettedIncomeAccount"];
 export type Node = components["schemas"]["Node"];
+export type NodeComparison = components["schemas"]["NodeComparison"];
 export type NodeKind = components["schemas"]["NodeKind"];
+export type NodeNewestYearStatus = components["schemas"]["NodeNewestYearStatus"];
 export type NodeRef = components["schemas"]["NodeRef"];
+export type NodeSeries = components["schemas"]["NodeSeries"];
+export type NodeSeriesBreak = components["schemas"]["NodeSeriesBreak"];
+export type NodeSeriesPart = components["schemas"]["NodeSeriesPart"];
+export type NodeSeriesYear = components["schemas"]["NodeSeriesYear"];
 export type Plan = operations["getPlan"]["responses"]["200"]["content"]["application/json"];
 export type PlanComparisonCheck = components["schemas"]["PlanComparisonCheck"];
+export type PlanningTrajectoryPoint = components["schemas"]["PlanningTrajectoryPoint"];
 export type PlanSummary = components["schemas"]["PlanSummary"];
 export type PreviousYearCheck = components["schemas"]["PreviousYearCheck"];
 export type QuestionCodeTarget = components["schemas"]["QuestionCodeTarget"];
@@ -82,6 +113,13 @@ export type ResultFigures = components["schemas"]["ResultFigures"];
 export type Role = components["schemas"]["Role"];
 export type RowBlock = components["schemas"]["RowBlock"];
 export type SeriesBreak = components["schemas"]["SeriesBreak"];
+export type SeriesLeadPoint = components["schemas"]["SeriesLeadPoint"];
+export type SeriesLevelTarget = components["schemas"]["SeriesLevelTarget"];
+export type SeriesList = operations["getSeries"]["responses"]["200"]["content"]["application/json"];
+export type SeriesPartLead = components["schemas"]["SeriesPartLead"];
+export type SeriesSparkPoint = components["schemas"]["SeriesSparkPoint"];
+export type SeriesTrailNode = components["schemas"]["SeriesTrailNode"];
+export type SeriesYearMeasure = components["schemas"]["SeriesYearMeasure"];
 export type Statement = components["schemas"]["Statement"];
 export type SupplementRef = components["schemas"]["SupplementRef"];
 export type Table = components["schemas"]["Table"];
@@ -114,9 +152,14 @@ export type TopicSupplementChange = components["schemas"]["TopicSupplementChange
 export type TopicYear = components["schemas"]["TopicYear"];
 export type TopicYearSupplement = components["schemas"]["TopicYearSupplement"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
+export type UnitLink = components["schemas"]["UnitLink"];
 export type UnitMove = components["schemas"]["UnitMove"];
 export type UnitRef = components["schemas"]["UnitRef"];
+export type WholeBudgetFinancialDiff = components["schemas"]["WholeBudgetFinancialDiff"];
 export type WholeBudgetInterestYear = components["schemas"]["WholeBudgetInterestYear"];
+export type WholeBudgetResultDiff = components["schemas"]["WholeBudgetResultDiff"];
+export type YearComparisons = operations["getComparisons"]["responses"]["200"]["content"]["application/json"];
+export type YearComparisonView = components["schemas"]["YearComparisonView"];
 export type YearSource = components["schemas"]["YearSource"];
 
 export interface SelectedMunicipality {
@@ -289,6 +332,146 @@ export async function getTopics(ars: string): Promise<TopicList> {
 		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
 	}
 	validateTopicsPayload(parsed, opPath);
+	return parsed;
+}
+
+/**
+ * Read the municipality's multi-year node series, whole-budget investments trend,
+ * and explicit unit links (`getSeries`). Aborts with a release-and-freeze-again
+ * instruction when the frozen release predates `series.json`.
+ */
+export async function getSeries(ars: string): Promise<SeriesList> {
+	assertArs(ars);
+	const apiDir = resolveApiDir();
+	const opPath = `/v1/budget/${ars}/series`;
+	const filePath = path.join(apiDir, "v1", "budget", ars, "series.json");
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen series answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${SERIES_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	let parsed: SeriesList;
+	try {
+		parsed = JSON.parse(content) as SeriesList;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+	validateSeriesPayload(parsed, opPath);
+	return parsed;
+}
+
+/**
+ * Read same-year other-basis and previous-year node comparisons for one fiscal
+ * year (`getComparisons`). Aborts with a release-and-freeze-again instruction
+ * when the frozen release predates `comparisons/{fiscal_year}.json`.
+ */
+export async function getComparisons(ars: string, fiscalYear: number): Promise<YearComparisons> {
+	assertArs(ars);
+	assertPlanYear(fiscalYear);
+	const apiDir = resolveApiDir();
+	const opPath = `/v1/budget/${ars}/comparisons/${fiscalYear}`;
+	const filePath = path.join(apiDir, "v1", "budget", ars, "comparisons", `${fiscalYear}.json`);
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen comparisons answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${COMPARISONS_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	let parsed: YearComparisons;
+	try {
+		parsed = JSON.parse(content) as YearComparisons;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+	validateComparisonsPayload(parsed, opPath);
+	return parsed;
+}
+
+/**
+ * Read whole-budget money-flow streams and the release-time euro check for one
+ * fiscal year (`getFlow`). Aborts with a release-and-freeze-again instruction
+ * when the frozen release predates `flow/{fiscal_year}.json` or lacks check data.
+ */
+export async function getFlow(ars: string, fiscalYear: number): Promise<MoneyFlow> {
+	assertArs(ars);
+	assertPlanYear(fiscalYear);
+	const apiDir = resolveApiDir();
+	const opPath = `/v1/budget/${ars}/flow/${fiscalYear}`;
+	const filePath = path.join(apiDir, "v1", "budget", ars, "flow", `${fiscalYear}.json`);
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen flow answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${FLOW_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	let parsed: MoneyFlow;
+	try {
+		parsed = JSON.parse(content) as MoneyFlow;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+	validateFlowPayload(parsed, opPath);
+	return parsed;
+}
+
+/**
+ * Read whole-budget financial figures, leaf investment unit breakdown, and the
+ * release-time units-vs-root check for one fiscal year (`getInvestments`).
+ * Aborts with a release-and-freeze-again instruction when the frozen release
+ * predates `investments/{fiscal_year}.json` or lacks check data.
+ */
+export async function getInvestments(ars: string, fiscalYear: number): Promise<Investments> {
+	assertArs(ars);
+	assertPlanYear(fiscalYear);
+	const apiDir = resolveApiDir();
+	const opPath = `/v1/budget/${ars}/investments/${fiscalYear}`;
+	const filePath = path.join(apiDir, "v1", "budget", ars, "investments", `${fiscalYear}.json`);
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen investments answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${INVESTMENTS_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	let parsed: Investments;
+	try {
+		parsed = JSON.parse(content) as Investments;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+	validateInvestmentsPayload(parsed, opPath);
 	return parsed;
 }
 

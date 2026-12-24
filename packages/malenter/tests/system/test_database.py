@@ -851,6 +851,138 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_flow_check", "view_basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_flow_check (
+                        release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                        column_role, status, root_income_eur, income_sum_eur, income_gap_eur,
+                        income_tolerance_eur, root_expenses_eur, expenses_sum_eur, expenses_gap_eur,
+                        expenses_tolerance_eur
+                    ) VALUES (
+                        %s, '999990000001', 2024, %s, 'plan', 2024,
+                        'plan', 'ok', 100, 100, 0, 0, 100, 100, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_flow_check", "source_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_flow_check (
+                        release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                        column_role, status, root_income_eur, income_sum_eur, income_gap_eur,
+                        income_tolerance_eur, root_expenses_eur, expenses_sum_eur, expenses_gap_eur,
+                        expenses_tolerance_eur
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', %s, 2024,
+                        'plan', 'ok', 100, 100, 0, 0, 100, 100, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_flow_check", "column_role"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_flow_check (
+                        release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                        column_role, status, root_income_eur, income_sum_eur, income_gap_eur,
+                        income_tolerance_eur, root_expenses_eur, expenses_sum_eur, expenses_gap_eur,
+                        expenses_tolerance_eur
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', 'plan', 2024,
+                        %s, 'ok', 100, 100, 0, 0, 100, 100, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_flow_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_flow_check (
+                        release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                        column_role, status, root_income_eur, income_sum_eur, income_gap_eur,
+                        income_tolerance_eur, root_expenses_eur, expenses_sum_eur, expenses_gap_eur,
+                        expenses_tolerance_eur
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', 'plan', 2024,
+                        'plan', %s, 100, 100, 0, 0, 100, 100, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_investment_check", "view_basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_investment_check (
+                        release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                        column_role, is_accounts_fallback, status, units_sum_eur, root_total_eur,
+                        undistributed_eur, gap_eur, unit_count
+                    ) VALUES (
+                        %s, '999990000001', 2024, %s, 'plan', 2024,
+                        'plan', false, 'exact', 100, 100, NULL, 0, 1
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_investment_check", "source_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_investment_check (
+                        release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                        column_role, is_accounts_fallback, status, units_sum_eur, root_total_eur,
+                        undistributed_eur, gap_eur, unit_count
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', %s, 2024,
+                        'plan', false, 'exact', 100, 100, NULL, 0, 1
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_investment_check", "column_role"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_investment_check (
+                        release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                        column_role, is_accounts_fallback, status, units_sum_eur, root_total_eur,
+                        undistributed_eur, gap_eur, unit_count
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', 'plan', 2024,
+                        %s, false, 'exact', 100, 100, NULL, 0, 1
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_investment_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_investment_check (
+                        release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                        column_role, is_accounts_fallback, status, units_sum_eur, root_total_eur,
+                        undistributed_eur, gap_eur, unit_count
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', 'plan', 2024,
+                        'plan', false, %s, 100, 100, NULL, 0, 1
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_correction", "kind"): lambda c, val: (
                 c.execute(
                     """

@@ -599,8 +599,9 @@ uv run --locked python -m haushalt.freeze \
   (`display_label`, `label_truncated`, `cash_effect`, `cash_effect_code`,
   `chart_source` from `budget_pdf.account_chart`, also attached to `Line` and
   `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
-  stored rows in `published.haushalt_income_check` or
-  `published.haushalt_topic_release`: run `haushalt release`
+  stored rows in `published.haushalt_income_check`,
+  `published.haushalt_topic_release`, `published.haushalt_flow_check`, or
+  `published.haushalt_investment_check`: run `haushalt release`
   again before `haushalt freeze`.
   Curated everyday topics are frozen under `getTopics`
   (`/v1/budget/{ars}/topics.json`) from the validated definitions in
@@ -611,9 +612,20 @@ uv run --locked python -m haushalt.freeze \
   fallback with `getIncome` and surfacing `known_accounts` on
   `TaxOverviewSource`), per-item multi-year courses, and whole-budget interest
   totals.
+  Cross-year node series, comparisons, whole-budget money flow, and investments
+  are frozen under `getSeries` (`/v1/budget/{ars}/series.json`),
+  `getComparisons` (`/v1/budget/{ars}/comparisons/{fiscal_year}.json`),
+  `getFlow` (`/v1/budget/{ars}/flow/{fiscal_year}.json`), and `getInvestments`
+  (`/v1/budget/{ars}/investments/{fiscal_year}.json`). Release-time euro
+  reconciliation of the money flow and investment-unit sum checks against the
+  root are stored in `published.haushalt_flow_check` and
+  `published.haushalt_investment_check` (migration `0021`) and returned inside
+  the frozen answers.
   Any row lacking a valid `block` aborts `haushalt.freeze` before writing
   `--out`, and aborts the portal build. An older data release frozen before
-  these fields, `income/{fiscal_year}.json`, or `topics.json` were added aborts
+  these fields, `income/{fiscal_year}.json`, `topics.json`, `series.json`,
+  `comparisons/{fiscal_year}.json`, `flow/{fiscal_year}.json`, or
+  `investments/{fiscal_year}.json` were added aborts
   the portal build: run `haushalt release` and `haushalt freeze` again before
   building the portal.
 - **Person decides:** choose the release label to publish and hand the release

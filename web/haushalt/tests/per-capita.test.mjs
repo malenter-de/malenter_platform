@@ -12,6 +12,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -896,6 +897,7 @@ test("hh-web-order Req 9: multi-year per-resident views state the census break w
 		inc2022.fiscal_year = 2022;
 		await writeFile(path.join(apiDir, "v1/budget/999990000000/income/2022.json"), JSON.stringify(inc2022, null, 2));
 
+		await enrichApiDir(apiDir);
 		const distDir = path.join(tmpBase, "dist");
 		const res = runAstroBuild(apiDir, distDir, popFixtureApiRoot);
 		assert.equal(res.status, 0, `census-break build failed:\n${res.stdout}\n${res.stderr}`);

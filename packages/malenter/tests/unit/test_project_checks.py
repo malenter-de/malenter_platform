@@ -945,6 +945,113 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
             "district-levy-label-match",
             'const isLevy = a.label === "Kreisumlage";\n',
         ),
+        # hh-arch-series: deleted client-side flow, investments, comparisons and series symbols.
+        (
+            "web/haushalt/src/lib/flow.ts",
+            "series-client-logic",
+            "export function extractFlowData(index: unknown) { return index; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/flow.ts",
+            "series-client-logic",
+            "export function extractAccountsFlowData(acc: unknown) { return acc; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/flow.ts",
+            "series-client-logic",
+            "export function sortIncomeKinds(items: unknown[]) { return items; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/investments.ts",
+            "series-client-logic",
+            "export function resolveRootFinancial(fy: unknown) { return fy; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/investments.ts",
+            "series-client-logic",
+            "export function readUnitInvestingOut(node: unknown) { return node; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/compare.ts",
+            "series-client-logic",
+            "export function resolveNodeFigure(node: unknown) { return node; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/compare.ts",
+            "series-client-logic",
+            "export function resolveYearBefore(node: unknown) { return node; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/compare.ts",
+            "series-client-logic",
+            "export function collectTrendNodes(plans: unknown) { return plans; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/compare.ts",
+            "series-client-logic",
+            "export function computeTrendNewestYearNote(rows: unknown) { return rows; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/compare.ts",
+            "series-client-logic",
+            "export function findPlanBasisColumn(snap: unknown) { return snap; }\n",
+        ),
+        # Review 1 M1 & M2: deleted held-back, correction scoping, and whole-budget printed-vs-units checks.
+        (
+            "web/haushalt/src/lib/held-back.ts",
+            "series-client-logic",
+            "export function isPlanColumnConfirmedComplete(b: unknown) { return Boolean(b); }\n",
+        ),
+        (
+            "web/haushalt/src/lib/held-back.ts",
+            "series-client-logic",
+            "export function planColumnResultHeldBackCount(d: unknown) { return 0; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/held-back.ts",
+            "series-client-logic",
+            "export function nodeColumnResultHeldBackCount(d: unknown) { return 0; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/held-back.ts",
+            "series-client-logic",
+            "export function nodeResultHeldBackCount(d: unknown) { return 0; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "series-client-logic",
+            "export function nodeResultCorrections(d: unknown) { return []; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "series-client-logic",
+            "export function accountsResultCorrections(d: unknown) { return []; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "series-client-logic",
+            "export function descendantCorrectedUnits(d: unknown) { return []; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "series-client-logic",
+            "function feedsAncestorSum(idx: unknown) { return Boolean(idx); }\n",
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "series-client-logic",
+            "export function wholeBudgetFinancialDiffNotice(d: unknown) { return null; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "series-client-logic",
+            "export function wholeBudgetResultDiffNotice(d: unknown) { return null; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "series-client-logic",
+            "export function findPrintedWholeNodes(d: unknown) { return []; }\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(
@@ -1240,6 +1347,124 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "r3_l3_nodes_filter_by_code_then_reduce",
             "web/haushalt/src/lib/x.ts",
             "export const total = (nodes: { code?: string; amount: number }[], codes: string[]) => nodes.filter((n) => n.code && codes.includes(n.code)).reduce((s, n) => s + n.amount, 0);\n",
+        ),
+        # Review topics_final L2: sumAmounts / d3.sum over topic arrays (parts, years, entries, dropped_original_items).
+        (
+            "topics_final_l2_sum_amounts_parts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (yearData: { parts: { expenses_eur: number }[] }) => sumAmounts(yearData.parts.map((p) => p.expenses_eur));\n",
+        ),
+        (
+            "topics_final_l2_sum_amounts_years",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (topic: { years: { amount_eur: number }[] }) => sumAmounts(topic.years.map((y) => y.amount_eur));\n",
+        ),
+        (
+            "topics_final_l2_sum_amounts_entries",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (acc: { entries: { amount_eur: number }[] }) => sumAmounts(acc.entries.map((e) => e.amount_eur));\n",
+        ),
+        (
+            "topics_final_l2_sum_amounts_dropped_original_items",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (acc: { dropped_original_items: { original_amount_eur: number }[] }) => sumAmounts(acc.dropped_original_items.map((d) => d.original_amount_eur));\n",
+        ),
+        (
+            "topics_final_l2_d3_sum_parts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (yearData: { parts: { expenses_eur: number }[] }) => d3.sum(yearData.parts, (p) => p.expenses_eur);\n",
+        ),
+        # hh-arch-series: behavioural / structural patterns for client-side investments/flow/comparisons.
+        (
+            "series_investing_out_reduce",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (rows: { investing_out: number }[]) => rows.reduce((s, r) => s + r.investing_out, 0);\n",
+        ),
+        (
+            "series_investing_out_for_of",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (rows: { investing_out: number }[]) => { let t = 0; for (const r of rows) { t += r.investing_out; } return t; };\n",
+        ),
+        (
+            "series_investing_out_sum_amounts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (rows: { investing_out: number }[]) => sumAmounts(rows.map((r) => r.investing_out));\n",
+        ),
+        (
+            "series_investments_units_reduce",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (view: { units: { amount_eur: number }[] }) => view.units.reduce((s, u) => s + u.amount_eur, 0);\n",
+        ),
+        (
+            "series_investments_units_sum_amounts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (view: { units: { amount_eur: number }[] }) => sumAmounts(view.units.map((u) => u.amount_eur));\n",
+        ),
+        (
+            "series_investments_units_vs_root_check",
+            "web/haushalt/src/lib/investments.ts",
+            "export const undistributed = (rootTotal: number, unitsSum: number) => rootTotal - unitsSum;\n",
+        ),
+        (
+            "series_flow_left_items_reduce",
+            "web/haushalt/src/lib/flow.ts",
+            "export const total = (v: { left_items: { amount_eur: number }[] }) => v.left_items.reduce((s, i) => s + i.amount_eur, 0);\n",
+        ),
+        (
+            "series_flow_right_areas_sum_amounts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (v: { right_areas: { amount_eur: number }[] }) => sumAmounts(v.right_areas.map((a) => a.amount_eur));\n",
+        ),
+        (
+            "series_flow_right_expense_kinds_for_of",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (v: { right_expense_kinds: { amount_eur: number }[] }) => { let s = 0; for (const k of v.right_expense_kinds) { s += k.amount_eur; } return s; };\n",
+        ),
+        (
+            "series_flow_euro_reconciliation",
+            "web/haushalt/src/lib/flow.ts",
+            "export const ok = (incomeSum: number, printedIncome: number) => Math.abs(incomeSum - printedIncome) <= 4;\n",
+        ),
+        (
+            "series_flow_income_kinds_sum_ident",
+            "web/haushalt/src/lib/x.ts",
+            "export const check = (incomeKindsSum: number, printed: number) => incomeKindsSum === printed;\n",
+        ),
+        (
+            "series_cross_plan_node_lookup",
+            "web/haushalt/src/lib/compare.ts",
+            "export const find = (plansByYear: Map<number, any>, y: number, id: string) => plansByYear.get(y)?.taskIndex?.byId.get(id);\n",
+        ),
+        # Review 1 L2: multi-line formatted sumAmounts calls, snapshots lookup, two-step lookup, generic Math.abs.
+        (
+            "review_1_l2_multiline_sum_amounts_parts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (yearData: { parts: { expenses_eur: number }[] }) =>\n\tsumAmounts(\n\t\tyearData.parts.map((p) => p.expenses_eur),\n\t);\n",
+        ),
+        (
+            "review_1_l2_multiline_sum_amounts_units",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (view: { units: { amount_eur: number }[] }) =>\n\tsumAmounts(\n\t\tview.units.map((u) => u.amount_eur),\n\t);\n",
+        ),
+        (
+            "review_1_l2_multiline_sum_amounts_left_items",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (flowView: { left_items: { amount_eur: number }[] }) =>\n\tsumAmounts(\n\t\tflowView.left_items.map((i) => i.amount_eur),\n\t);\n",
+        ),
+        (
+            "review_1_l2_snapshots_cross_plan_lookup",
+            "web/haushalt/src/lib/compare.ts",
+            "export const find = (snapshots: Map<number, any>, y: number, id: string) => snapshots.get(y)?.taskIndex?.byId.get(id);\n",
+        ),
+        (
+            "review_1_l2_two_step_plans_by_year_lookup",
+            "web/haushalt/src/lib/compare.ts",
+            "export const find = (plansByYear: Map<number, any>, y: number, id: string) => {\n\tconst snap = plansByYear.get(y);\n\treturn snap?.taskIndex?.byId.get(id);\n};\n",
+        ),
+        (
+            "review_1_l2_generic_abs_sum_minus_root",
+            "web/haushalt/src/lib/flow.ts",
+            "export const ok = (sum: number, root: number) => Math.abs(sum - root) <= 4;\n",
         ),
     ],
 )

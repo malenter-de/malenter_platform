@@ -1,0 +1,1187 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"nodes": [
+		{
+			"id": "root",
+			"kind": "root",
+			"label": "Gesamthaushalt",
+			"code": null,
+			"newest_plan_year": 2026,
+			"trail": [
+				{
+					"id": "root",
+					"kind": "root",
+					"label": "Gesamthaushalt",
+					"code": null
+				}
+			],
+			"navigable_years_present": [2024, 2025, 2026],
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"status": "actual",
+					"is_planning": false,
+					"actual": {
+						"expenses_eur": 18400000,
+						"income_eur": 19000000,
+						"result_eur": 600000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planned": null,
+					"planning": null,
+					"best_basis": "actual",
+					"best_income_eur": 19000000,
+					"best_expenses_eur": 18400000,
+					"best_result_eur": 600000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2024,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2025,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 19300000,
+						"income_eur": 19600000,
+						"result_eur": 300000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 19600000,
+					"best_expenses_eur": 19300000,
+					"best_result_eur": 300000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2025,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2026,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 20000000,
+						"income_eur": 20500000,
+						"result_eur": 500000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 20500000,
+					"best_expenses_eur": 20000000,
+					"best_result_eur": 500000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2026,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				}
+			],
+			"gap_years": [],
+			"breaks": [
+				{
+					"fiscal_year": 2025,
+					"kind": "basis_change",
+					"detail": "plan_actual_to_plan"
+				}
+			],
+			"newest_actual": {
+				"fiscal_year": 2024,
+				"amount_eur": 18400000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_plan": {
+				"fiscal_year": 2026,
+				"amount_eur": 20000000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_year_status": null,
+			"planning_trajectory": [],
+			"has_any_planning": false,
+			"supplemented_result_plan_years": [],
+			"parts": [
+				{
+					"id": "area-2",
+					"kind": "area",
+					"label": "Schule und Kultur",
+					"code": "2",
+					"sort_amount_eur": 10000000,
+					"newest_plan_year": 2026,
+					"newest_actual": {
+						"fiscal_year": 2024,
+						"amount_eur": 9200000,
+						"held_back": false
+					},
+					"newest_plan": {
+						"fiscal_year": 2026,
+						"amount_eur": 10000000,
+						"held_back": false
+					},
+					"sparkline_points": [
+						{
+							"fiscal_year": 2024,
+							"amount_eur": 9200000,
+							"is_actual": true
+						},
+						{
+							"fiscal_year": 2025,
+							"amount_eur": 9600000,
+							"is_actual": false
+						},
+						{
+							"fiscal_year": 2026,
+							"amount_eur": 10000000,
+							"is_actual": false
+						}
+					]
+				},
+				{
+					"id": "area-1",
+					"kind": "area",
+					"label": "Innere Verwaltung",
+					"code": "1",
+					"sort_amount_eur": 7000000,
+					"newest_plan_year": 2026,
+					"newest_actual": {
+						"fiscal_year": 2024,
+						"amount_eur": 6400000,
+						"held_back": false
+					},
+					"newest_plan": {
+						"fiscal_year": 2026,
+						"amount_eur": 7000000,
+						"held_back": false
+					},
+					"sparkline_points": [
+						{
+							"fiscal_year": 2024,
+							"amount_eur": 6400000,
+							"is_actual": true
+						},
+						{
+							"fiscal_year": 2025,
+							"amount_eur": 6800000,
+							"is_actual": false
+						},
+						{
+							"fiscal_year": 2026,
+							"amount_eur": 7000000,
+							"is_actual": false
+						}
+					]
+				}
+			],
+			"has_unit_children": false
+		},
+		{
+			"id": "area-1",
+			"kind": "area",
+			"label": "Innere Verwaltung",
+			"code": "1",
+			"newest_plan_year": 2026,
+			"trail": [
+				{
+					"id": "root",
+					"kind": "root",
+					"label": "Gesamthaushalt",
+					"code": null
+				},
+				{
+					"id": "area-1",
+					"kind": "area",
+					"label": "Innere Verwaltung",
+					"code": "1"
+				}
+			],
+			"navigable_years_present": [2024, 2025, 2026],
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"status": "actual",
+					"is_planning": false,
+					"actual": {
+						"expenses_eur": 6400000,
+						"income_eur": 1200000,
+						"result_eur": -5200000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planned": null,
+					"planning": null,
+					"best_basis": "actual",
+					"best_income_eur": 1200000,
+					"best_expenses_eur": 6400000,
+					"best_result_eur": -5200000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2024,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2025,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 6800000,
+						"income_eur": 1200000,
+						"result_eur": -5600000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 1200000,
+					"best_expenses_eur": 6800000,
+					"best_result_eur": -5600000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2025,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2026,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 7000000,
+						"income_eur": 1400000,
+						"result_eur": -5600000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 1400000,
+					"best_expenses_eur": 7000000,
+					"best_result_eur": -5600000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2026,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				}
+			],
+			"gap_years": [],
+			"breaks": [
+				{
+					"fiscal_year": 2025,
+					"kind": "basis_change",
+					"detail": "plan_actual_to_plan"
+				}
+			],
+			"newest_actual": {
+				"fiscal_year": 2024,
+				"amount_eur": 6400000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_plan": {
+				"fiscal_year": 2026,
+				"amount_eur": 7000000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_year_status": null,
+			"planning_trajectory": [],
+			"has_any_planning": false,
+			"supplemented_result_plan_years": [],
+			"parts": [
+				{
+					"id": "group-1-1",
+					"kind": "group",
+					"label": "Steuerung und Service",
+					"code": "1.1",
+					"sort_amount_eur": 4500000,
+					"newest_plan_year": 2026,
+					"newest_actual": {
+						"fiscal_year": 2024,
+						"amount_eur": 4200000,
+						"held_back": false
+					},
+					"newest_plan": {
+						"fiscal_year": 2026,
+						"amount_eur": 4500000,
+						"held_back": false
+					},
+					"sparkline_points": [
+						{
+							"fiscal_year": 2024,
+							"amount_eur": 4200000,
+							"is_actual": true
+						},
+						{
+							"fiscal_year": 2025,
+							"amount_eur": 4400000,
+							"is_actual": false
+						},
+						{
+							"fiscal_year": 2026,
+							"amount_eur": 4500000,
+							"is_actual": false
+						}
+					]
+				},
+				{
+					"id": "group-1-2",
+					"kind": "group",
+					"label": "Sicherheit und Ordnung",
+					"code": "1.2",
+					"sort_amount_eur": 2500000,
+					"newest_plan_year": 2026,
+					"newest_actual": {
+						"fiscal_year": 2024,
+						"amount_eur": 2200000,
+						"held_back": false
+					},
+					"newest_plan": {
+						"fiscal_year": 2026,
+						"amount_eur": 2500000,
+						"held_back": false
+					},
+					"sparkline_points": [
+						{
+							"fiscal_year": 2024,
+							"amount_eur": 2200000,
+							"is_actual": true
+						},
+						{
+							"fiscal_year": 2025,
+							"amount_eur": 2400000,
+							"is_actual": false
+						},
+						{
+							"fiscal_year": 2026,
+							"amount_eur": 2500000,
+							"is_actual": false
+						}
+					]
+				}
+			],
+			"has_unit_children": false
+		},
+		{
+			"id": "group-1-1",
+			"kind": "group",
+			"label": "Steuerung und Service",
+			"code": "1.1",
+			"newest_plan_year": 2026,
+			"trail": [
+				{
+					"id": "root",
+					"kind": "root",
+					"label": "Gesamthaushalt",
+					"code": null
+				},
+				{
+					"id": "area-1",
+					"kind": "area",
+					"label": "Innere Verwaltung",
+					"code": "1"
+				},
+				{
+					"id": "group-1-1",
+					"kind": "group",
+					"label": "Steuerung und Service",
+					"code": "1.1"
+				}
+			],
+			"navigable_years_present": [2024, 2025, 2026],
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"status": "actual",
+					"is_planning": false,
+					"actual": {
+						"expenses_eur": 4200000,
+						"income_eur": 900000,
+						"result_eur": -3300000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planned": null,
+					"planning": null,
+					"best_basis": "actual",
+					"best_income_eur": 900000,
+					"best_expenses_eur": 4200000,
+					"best_result_eur": -3300000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2024,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2025,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 4400000,
+						"income_eur": 900000,
+						"result_eur": -3500000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 900000,
+					"best_expenses_eur": 4400000,
+					"best_result_eur": -3500000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2025,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2026,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 4500000,
+						"income_eur": 1000000,
+						"result_eur": -3500000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 1000000,
+					"best_expenses_eur": 4500000,
+					"best_result_eur": -3500000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2026,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				}
+			],
+			"gap_years": [],
+			"breaks": [
+				{
+					"fiscal_year": 2025,
+					"kind": "basis_change",
+					"detail": "plan_actual_to_plan"
+				}
+			],
+			"newest_actual": {
+				"fiscal_year": 2024,
+				"amount_eur": 4200000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_plan": {
+				"fiscal_year": 2026,
+				"amount_eur": 4500000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_year_status": null,
+			"planning_trajectory": [],
+			"has_any_planning": false,
+			"supplemented_result_plan_years": [],
+			"parts": [],
+			"has_unit_children": true
+		},
+		{
+			"id": "group-1-2",
+			"kind": "group",
+			"label": "Sicherheit und Ordnung",
+			"code": "1.2",
+			"newest_plan_year": 2026,
+			"trail": [
+				{
+					"id": "root",
+					"kind": "root",
+					"label": "Gesamthaushalt",
+					"code": null
+				},
+				{
+					"id": "area-1",
+					"kind": "area",
+					"label": "Innere Verwaltung",
+					"code": "1"
+				},
+				{
+					"id": "group-1-2",
+					"kind": "group",
+					"label": "Sicherheit und Ordnung",
+					"code": "1.2"
+				}
+			],
+			"navigable_years_present": [2024, 2025, 2026],
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"status": "actual",
+					"is_planning": false,
+					"actual": {
+						"expenses_eur": 2200000,
+						"income_eur": 300000,
+						"result_eur": -1900000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planned": null,
+					"planning": null,
+					"best_basis": "actual",
+					"best_income_eur": 300000,
+					"best_expenses_eur": 2200000,
+					"best_result_eur": -1900000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2024,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2025,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 2400000,
+						"income_eur": 300000,
+						"result_eur": -2100000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 300000,
+					"best_expenses_eur": 2400000,
+					"best_result_eur": -2100000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2025,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2026,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 2500000,
+						"income_eur": 400000,
+						"result_eur": -2100000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 400000,
+					"best_expenses_eur": 2500000,
+					"best_result_eur": -2100000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2026,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				}
+			],
+			"gap_years": [],
+			"breaks": [
+				{
+					"fiscal_year": 2025,
+					"kind": "basis_change",
+					"detail": "plan_actual_to_plan"
+				}
+			],
+			"newest_actual": {
+				"fiscal_year": 2024,
+				"amount_eur": 2200000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_plan": {
+				"fiscal_year": 2026,
+				"amount_eur": 2500000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_year_status": null,
+			"planning_trajectory": [],
+			"has_any_planning": false,
+			"supplemented_result_plan_years": [],
+			"parts": [],
+			"has_unit_children": true
+		},
+		{
+			"id": "area-2",
+			"kind": "area",
+			"label": "Schule und Kultur",
+			"code": "2",
+			"newest_plan_year": 2026,
+			"trail": [
+				{
+					"id": "root",
+					"kind": "root",
+					"label": "Gesamthaushalt",
+					"code": null
+				},
+				{
+					"id": "area-2",
+					"kind": "area",
+					"label": "Schule und Kultur",
+					"code": "2"
+				}
+			],
+			"navigable_years_present": [2024, 2025, 2026],
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"status": "actual",
+					"is_planning": false,
+					"actual": {
+						"expenses_eur": 9200000,
+						"income_eur": 1800000,
+						"result_eur": -7400000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planned": null,
+					"planning": null,
+					"best_basis": "actual",
+					"best_income_eur": 1800000,
+					"best_expenses_eur": 9200000,
+					"best_result_eur": -7400000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2024,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2025,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 9600000,
+						"income_eur": 1900000,
+						"result_eur": -7700000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 1900000,
+					"best_expenses_eur": 9600000,
+					"best_result_eur": -7700000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2025,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2026,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 10000000,
+						"income_eur": 2000000,
+						"result_eur": -8000000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 2000000,
+					"best_expenses_eur": 10000000,
+					"best_result_eur": -8000000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2026,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				}
+			],
+			"gap_years": [],
+			"breaks": [
+				{
+					"fiscal_year": 2025,
+					"kind": "basis_change",
+					"detail": "plan_actual_to_plan"
+				}
+			],
+			"newest_actual": {
+				"fiscal_year": 2024,
+				"amount_eur": 9200000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_plan": {
+				"fiscal_year": 2026,
+				"amount_eur": 10000000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_year_status": null,
+			"planning_trajectory": [],
+			"has_any_planning": false,
+			"supplemented_result_plan_years": [],
+			"parts": [
+				{
+					"id": "group-2-1",
+					"kind": "group",
+					"label": "Schulträgeraufgaben",
+					"code": "2.1",
+					"sort_amount_eur": 10000000,
+					"newest_plan_year": 2026,
+					"newest_actual": {
+						"fiscal_year": 2024,
+						"amount_eur": 9200000,
+						"held_back": false
+					},
+					"newest_plan": {
+						"fiscal_year": 2026,
+						"amount_eur": 10000000,
+						"held_back": false
+					},
+					"sparkline_points": [
+						{
+							"fiscal_year": 2024,
+							"amount_eur": 9200000,
+							"is_actual": true
+						},
+						{
+							"fiscal_year": 2025,
+							"amount_eur": 9600000,
+							"is_actual": false
+						},
+						{
+							"fiscal_year": 2026,
+							"amount_eur": 10000000,
+							"is_actual": false
+						}
+					]
+				}
+			],
+			"has_unit_children": false
+		},
+		{
+			"id": "group-2-1",
+			"kind": "group",
+			"label": "Schulträgeraufgaben",
+			"code": "2.1",
+			"newest_plan_year": 2026,
+			"trail": [
+				{
+					"id": "root",
+					"kind": "root",
+					"label": "Gesamthaushalt",
+					"code": null
+				},
+				{
+					"id": "area-2",
+					"kind": "area",
+					"label": "Schule und Kultur",
+					"code": "2"
+				},
+				{
+					"id": "group-2-1",
+					"kind": "group",
+					"label": "Schulträgeraufgaben",
+					"code": "2.1"
+				}
+			],
+			"navigable_years_present": [2024, 2025, 2026],
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"status": "actual",
+					"is_planning": false,
+					"actual": {
+						"expenses_eur": 9200000,
+						"income_eur": 1800000,
+						"result_eur": -7400000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planned": null,
+					"planning": null,
+					"best_basis": "actual",
+					"best_income_eur": 1800000,
+					"best_expenses_eur": 9200000,
+					"best_result_eur": -7400000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2024,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2025,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 9600000,
+						"income_eur": 1900000,
+						"result_eur": -7700000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 1900000,
+					"best_expenses_eur": 9600000,
+					"best_result_eur": -7700000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2025,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				},
+				{
+					"fiscal_year": 2026,
+					"status": "plan",
+					"is_planning": false,
+					"actual": null,
+					"planned": {
+						"expenses_eur": 10000000,
+						"income_eur": 2000000,
+						"result_eur": -8000000,
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"held_back_count": 0,
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
+						"supplement_changed": false,
+						"supplement_number": null
+					},
+					"planning": null,
+					"best_basis": "plan",
+					"best_income_eur": 2000000,
+					"best_expenses_eur": 10000000,
+					"best_result_eur": -8000000,
+					"diff_eur": null,
+					"has_held_back": false,
+					"has_corrected": false,
+					"level_target": {
+						"fiscal_year": 2026,
+						"view": "default",
+						"is_root_fallback": false
+					}
+				}
+			],
+			"gap_years": [],
+			"breaks": [
+				{
+					"fiscal_year": 2025,
+					"kind": "basis_change",
+					"detail": "plan_actual_to_plan"
+				}
+			],
+			"newest_actual": {
+				"fiscal_year": 2024,
+				"amount_eur": 9200000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_plan": {
+				"fiscal_year": 2026,
+				"amount_eur": 10000000,
+				"held_back": false,
+				"corrected": false
+			},
+			"newest_year_status": null,
+			"planning_trajectory": [],
+			"has_any_planning": false,
+			"supplemented_result_plan_years": [],
+			"parts": [],
+			"has_unit_children": true
+		}
+	],
+	"investments_years": [
+		{
+			"fiscal_year": 2024,
+			"status": "actual",
+			"source_kind": "plan",
+			"source_plan_year": 2026,
+			"column_role": "actual",
+			"is_actual": true,
+			"source_sha256": null,
+			"supplement_number": null,
+			"figures": null
+		},
+		{
+			"fiscal_year": 2025,
+			"status": "plan",
+			"source_kind": "plan",
+			"source_plan_year": 2026,
+			"column_role": "previous_plan",
+			"is_actual": false,
+			"source_sha256": null,
+			"supplement_number": null,
+			"figures": null
+		},
+		{
+			"fiscal_year": 2026,
+			"status": "plan",
+			"source_kind": "plan",
+			"source_plan_year": 2026,
+			"column_role": "plan",
+			"is_actual": false,
+			"source_sha256": null,
+			"supplement_number": null,
+			"figures": null
+		}
+	],
+	"unit_links": []
+}

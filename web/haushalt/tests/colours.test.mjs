@@ -37,6 +37,7 @@ import { countIndividualSegments, groupLevelChildren, indexLensTree, resolveYear
 import { areaSlot, nodeColour, SHADE_STEPS } from "../src/lib/colours.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -1081,6 +1082,7 @@ test("Review 3 F3 (built fixture with top-level areas < 2 %): ring folds them in
 			await writeFile(taskPath, `${JSON.stringify(taskTree, null, "\t")}\n`, "utf8");
 		}
 
+		await enrichApiDir(tmpApi);
 		runAstroBuild(tmpApi, tmpOut);
 
 		// 1. In 2026 (start page and year root, DE and EN): area-3 (1.5 %) and area-4 (1.0 %)

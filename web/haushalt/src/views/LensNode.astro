@@ -47,11 +47,15 @@ import { collectAccountsDrilldownRows } from "../lib/accounts-items.ts";
 import {
 	getAccounts,
 	getBudget,
+	getComparisons,
 	getFinanceStats,
+	getFlow,
 	getIncome,
+	getInvestments,
 	getLens,
 	getPlan,
 	getPopulation,
+	getSeries,
 	type LensId,
 	loadAreaEnglishNames,
 	loadLevelConfig,
@@ -72,43 +76,42 @@ import {
 	resolveYearContext,
 } from "../lib/budget.ts";
 import {
-	hasTrendRowForYear,
+	findNodeComparison,
+	findNodeSeries,
 	isTaskTrackableKind,
 	loadAccountsDocuments,
 	loadPlanSnapshots,
 	prepareLeadCompare,
 	preparePartsCompare,
+	resolveUnitNodesBySlugs,
+	selectComparisonView,
 } from "../lib/compare.ts";
 import {
-	accountsResultCorrections,
 	buildAncestorSummaryLinks,
 	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
 	correctionTouchesColumn,
-	descendantCorrectedUnits,
 	formatCompactCorrectionNotice,
 	formatCorrectionLine,
 	formatMovedRefileLine,
+	formatWholeBudgetFinancialDiffNotice,
+	formatWholeBudgetResultDiffNotice,
 	getDocumentCorrections,
 	isOverallBudgetCorrection,
-	nodeResultCorrections,
 	overallResultCorrectionsForColumn,
 	unitMovedAwayRefiles,
 	unitResultCorrectionsForColumn,
-	wholeBudgetFinancialDiffNotice,
-	wholeBudgetResultDiffNotice,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
 import { selectDebtPerResidentForYear } from "../lib/finance-stats.ts";
-import { prepareAccountsFlowModel, prepareFlowModel } from "../lib/flow.ts";
+import { prepareAccountsFlowModel, prepareFlowModel, selectFlowView } from "../lib/flow.ts";
 import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
-import { nodeColumnResultHeldBackCount, planColumnResultHeldBackCount } from "../lib/held-back.ts";
 import { buildIncomeBandHrefs, hasReportedIncomeKinds, selectIncomeView } from "../lib/income.ts";
 import {
 	prepareInvestmentsSummaryModel,
 	prepareLowerLevelInvestmentsLine,
-	resolveRootFinancial,
+	selectInvestmentsView,
 } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier, lensTitleViewPhrase, shortBasisWord } from "../lib/page-meta.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
@@ -322,43 +325,24 @@ const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;
 
-const [snapshots, accountsDocsByYear] = await Promise.all([
+const [snapshots, accountsDocsByYear, comparisonsPayload, seriesPayload] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
+	getComparisons(selected.area.ars, fiscalYear),
+	lens === "task" && isTaskTrackableKind(currentNode.kind) ? getSeries(selected.area.ars) : Promise.resolve(null),
 ]);
-const accountsHeroExpensesCorr =
-	useAccountsAtHero && accounts ? accountsResultCorrections(accounts.document, fiscalYear, "expenses") : [];
-const leadCompareEntries = prepareLeadCompare(
-	currentNode,
-	ctx,
-	budget,
-	snapshots,
-	locale,
-	useAccountsAtHero
-		? {
-				currentExpensesOverride: nodeExpenses,
-				currentHeldBackOverride: 0,
-				currentCorrectedOverride: {
-					count: accountsHeroExpensesCorr.length,
-					doc: accountsHeroExpensesCorr.length > 0 && accounts ? accounts.document : undefined,
-					corrections: accountsHeroExpensesCorr,
-				},
-				currentBasisOverride: "actual",
-				pageIndex: index,
-				accountsDocsByYear,
-			}
-		: {
-				currentBasisOverride: heroIsActual ? "actual" : "plan",
-				pageIndex: index,
-				accountsDocsByYear,
-			},
-);
+const compView = selectComparisonView(comparisonsPayload, ctx.view);
+const currentNodeComparison = findNodeComparison(compView, lens, currentNode.id);
+const leadCompareEntries = prepareLeadCompare(currentNodeComparison, fiscalYear, sourcePlanYear, snapshots, locale, {
+	pageIndex: index,
+	accountsDocsByYear,
+});
 const partsCompare = preparePartsCompare(
+	compView,
 	index,
 	currentNode,
 	ctx,
 	lens,
-	budget,
 	snapshots,
 	locale,
 	accountsDocsByYear,
@@ -429,12 +413,18 @@ if (isRoot && lens === "task" && useAccountsAtHero && accounts) {
 		}
 	}
 }
-const rootFlowHeldBackCount = planColumnResultHeldBackCount(plan.document, budget, sourcePlanYear, ctx.column);
-const rawFlowModel =
+const [rootFlowPayload, rootInvestmentsPayload] =
 	isRoot && lens === "task"
+		? await Promise.all([getFlow(selected.area.ars, fiscalYear), getInvestments(selected.area.ars, fiscalYear)])
+		: [null, null];
+const rootFlowView = rootFlowPayload ? selectFlowView(rootFlowPayload, ctx.view) : null;
+const rootFlowHeldBackCount = rootFlowView?.held_back_count ?? 0;
+const rawFlowModel =
+	isRoot && lens === "task" && rootFlowView
 		? useAccountsAtHero && accounts && accountsSummary
-			? prepareAccountsFlowModel(accounts, accountsSummary, locale, incomeBandHrefs, expenseBandHrefs)
+			? prepareAccountsFlowModel(rootFlowView, accounts, accountsSummary, locale, incomeBandHrefs, expenseBandHrefs)
 			: prepareFlowModel(
+					rootFlowView,
 					index,
 					ctx,
 					sourcePlanYear,
@@ -470,29 +460,28 @@ const explainProps =
 				investmentsHref,
 				areasEn,
 			);
-const rootFinResolved =
-	isRoot && lens === "task" ? resolveRootFinancial(ctx.entry, ctx.view, index.root, ctx.column) : null;
+const rootInvView = rootInvestmentsPayload ? selectInvestmentsView(rootInvestmentsPayload, ctx.view) : null;
 const rootInvestmentsSupplementNotice =
-	rootFinResolved && rootFinResolved.sourceKind === "plan" && !rootFinResolved.isActual && plan.supplements?.length
+	rootInvView && rootInvView.source_kind === "plan" && !rootInvView.is_actual && plan.supplements?.length
 		? buildFinancialTotalsSupplementNotice({
-				figures: rootFinResolved.figures,
+				figures: rootInvView.figures,
 				planYear: sourcePlanYear,
 				originalDoc: plan.document,
 				supplements: plan.supplements,
 				locale,
 			})
 		: null;
-const rootInvestmentsModel = rootFinResolved
+const rootInvestmentsModel = rootInvView
 	? prepareInvestmentsSummaryModel({
-			figures: rootFinResolved.figures,
+			figures: rootInvView.figures,
 			fiscalYear,
-			isActual: rootFinResolved.isActual,
+			isActual: rootInvView.is_actual,
 			locale,
 			includePageLink: true,
 			pageHref: investmentsHref,
-			accountsHeldBack: rootFinResolved.sourceKind === "accounts-held-back",
+			accountsHeldBack: rootInvView.source_kind === "accounts_held_back",
 			plannedPageHref: hasDistinctInvestmentsPlan(ctx.entry) ? investmentsRoute(locale, fiscalYear, "plan") : null,
-			supplementNumber: !rootFinResolved.isActual ? (latestPlanSupplement?.number ?? null) : null,
+			supplementNumber: !rootInvView.is_actual ? (latestPlanSupplement?.number ?? null) : null,
 		})
 	: null;
 const lowerInvestmentsLine = !rootInvestmentsModel
@@ -513,10 +502,9 @@ const flowModel =
 
 const alternates = lensAlternates(fiscalYear, lens, isRoot ? undefined : currentNode.id, ctx.view);
 const trendBase = trendRoute(locale, isRoot ? undefined : currentNode.id);
+const currentSeriesNode = seriesPayload ? findNodeSeries(seriesPayload, currentNode.id) : null;
 const trendHasYearRow =
-	hasTrendPage && isTaskTrackableKind(currentNode.kind)
-		? hasTrendRowForYear(budget, snapshots, currentNode.id, currentNode.kind, fiscalYear)
-		: false;
+	hasTrendPage && currentSeriesNode ? currentSeriesNode.navigable_years_present.includes(fiscalYear) : false;
 const pictureTrendLink = hasTrendPage
 	? {
 			href: trendHasYearRow ? `${trendBase}#jahr-${fiscalYear}` : trendBase,
@@ -658,9 +646,7 @@ const unitDetailHref =
 const rawInternalCharges = extractInternalCharges(currentNode, ctx.column);
 const partsInternalCharges =
 	getColumnFigure(currentNode.figures, ctx.column)?.expenses !== null ? rawInternalCharges : null;
-const nodeHeldBackCount = useAccountsAtHero
-	? 0
-	: nodeColumnResultHeldBackCount(plan.document, index, currentNode.id, budget, sourcePlanYear, ctx.column);
+const nodeHeldBackCount = useAccountsAtHero ? 0 : (currentNodeComparison?.current_held_back_count ?? 0);
 // Full notice directly above TotalsStrip for a unit's own lens node, overall-budget
 // (`Gesamthaushalt`) plan corrections at root, or whole-budget accounts corrections
 // with no unit node; quiet summary with printed/shown values + /daten/ link for
@@ -680,10 +666,15 @@ const directRawHeroCorrections =
 				? overallResultCorrectionsForColumn(plan.document, ctx.column)
 				: [];
 const directHeroDoc = useAccountsAtHero && accounts ? accounts.document : plan.document;
-const deptIndexForWhole = lens === "department" ? index : otherIndex;
 const heroWholeDiffLine =
 	isRoot && !useAccountsAtHero
-		? wholeBudgetResultDiffNotice(deptIndexForWhole, plan.document, ctx.column, locale, "expenses")
+		? formatWholeBudgetResultDiffNotice(
+				compView.whole_budget_result_diffs,
+				"expenses",
+				plan.document,
+				fiscalYear,
+				locale,
+			)
 		: null;
 const lensUnitNodes = [...index.unitNodeBySlug.values(), ...(otherIndex?.unitNodeBySlug.values() ?? [])];
 const directHeroCorrections = [
@@ -699,8 +690,11 @@ const movedRefilesHero =
 				formatMovedRefileLine(entry, plan.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
 			)
 		: [];
-const planDescendantUnits = descendantCorrectedUnits(plan.document, index, currentNode.id, ctx.column);
-const planDescendantCorrections = nodeResultCorrections(plan.document, index, currentNode.id, ctx.column).filter(
+const planDescendantUnits = resolveUnitNodesBySlugs(
+	index,
+	currentNodeComparison?.current_plan_descendant_corrected_unit_slugs,
+);
+const planDescendantCorrections = (currentNodeComparison?.current_plan_all_result_corrections ?? []).filter(
 	(entry) => !isOverallBudgetCorrection(entry),
 );
 const ancestorSummaryLinks = buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view);
@@ -714,11 +708,11 @@ const planAncestorNotice =
 		: null;
 const accountsDescendantUnits =
 	useAccountsAtHero && accounts
-		? descendantCorrectedUnits(accounts.document, index, currentNode.id, accountsHeroCol)
+		? resolveUnitNodesBySlugs(index, currentNodeComparison?.current_accounts_descendant_corrected_unit_slugs)
 		: [];
 const accountsDescendantCorrections =
 	useAccountsAtHero && accounts
-		? nodeResultCorrections(accounts.document, index, currentNode.id, accountsHeroCol).filter(
+		? (currentNodeComparison?.current_accounts_all_result_corrections ?? []).filter(
 				(entry) => !isOverallBudgetCorrection(entry),
 			)
 		: [];
@@ -752,7 +746,13 @@ const breakdownOverallRawCorrections =
 	useAccountsAtHero && isRoot ? overallResultCorrectionsForColumn(plan.document, ctx.column) : [];
 const breakdownWholeDiffLine =
 	useAccountsAtHero && isRoot && !ctx.isAccountsOnlyActual
-		? wholeBudgetResultDiffNotice(deptIndexForWhole, plan.document, ctx.column, locale, "expenses")
+		? formatWholeBudgetResultDiffNotice(
+				compView.whole_budget_result_diffs,
+				"expenses",
+				plan.document,
+				fiscalYear,
+				locale,
+			)
 		: null;
 const breakdownOverallCorrections = [
 	...breakdownOverallRawCorrections.map((entry) =>
@@ -763,8 +763,8 @@ const breakdownOverallCorrections = [
 const breakdownOverallDataLink =
 	breakdownOverallRawCorrections.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
 const rootInvestmentsWholeDiffLine =
-	rootFinResolved && rootFinResolved.sourceKind === "plan"
-		? wholeBudgetFinancialDiffNotice(deptIndexForWhole, plan.document, ctx.column, locale)
+	rootInvView?.source_kind === "plan"
+		? formatWholeBudgetFinancialDiffNotice(rootInvView.whole_budget_financial_diffs, plan.document, fiscalYear, locale)
 		: null;
 const accountsPlanDiffAbs =
 	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses

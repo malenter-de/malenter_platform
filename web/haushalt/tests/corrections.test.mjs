@@ -20,23 +20,20 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import {
-	accountsResultCorrections,
-	correctionAffectsTotal,
-	descendantCorrectedUnits,
 	formatCorrectionLine,
+	formatWholeBudgetFinancialDiffNotice,
+	formatWholeBudgetResultDiffNotice,
 	getDocumentCorrections,
 	isOverallBudgetCorrection,
-	nodeResultCorrections,
 	overallResultCorrectionsForColumn,
 	unitMovedAwayRefiles,
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
-	wholeBudgetFinancialDiffNotice,
-	wholeBudgetResultDiffNotice,
 } from "../src/lib/corrections.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichApiDir, enrichCorrection } from "./helpers/row-meta.mjs";
+import { buildSyntheticComparisons, buildSyntheticInvestments } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -328,9 +325,6 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 	const plan2026 = JSON.parse(
 		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
 	);
-	const task2026 = indexLensTree(
-		JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8")),
-	);
 	const col2026 = { fiscalYear: 2026, role: "plan" };
 	const col2024 = { fiscalYear: 2024, role: "actual" };
 
@@ -347,20 +341,40 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11201", col2026).length, 2);
 	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11201", col2024).length, 1);
 
-	// Ancestor scoping: root, area-1, group-1-1 see corrected descendants; area-2, group-1-2, unassigned see none.
-	assert.deepEqual(
-		descendantCorrectedUnits(plan2026.document, task2026, "group-1-1", col2026).map((n) => n.unit?.slug),
-		["produktbudget-11201", "produktbudget-11101"],
+	// Ancestor scoping via backend getComparisons: root, area-1, group-1-1 see corrected descendants; area-2, group-1-2, unassigned see none.
+	const fixtureBudget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const plan2025Raw = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2025.json"), "utf8"),
 	);
-	assert.deepEqual(
-		descendantCorrectedUnits(plan2026.document, task2026, "group-1-1", col2024).map((n) => n.unit?.slug),
-		["produktbudget-11201"],
+	const task2025Raw = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8"),
 	);
-	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "area-1", col2026).length, 2);
-	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "root", col2026).length, 2);
-	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "area-2", col2026).length, 0);
-	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "group-1-2", col2026).length, 0);
-	assert.equal(descendantCorrectedUnits(plan2026.document, task2026, "unit-produktbudget-11201", col2026).length, 0);
+	const task2026Raw = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const comp2026 = buildSyntheticComparisons({
+		fiscalYear: 2026,
+		budget: fixtureBudget,
+		plansByYear: { 2025: plan2025Raw, 2026: plan2026 },
+		taskTreesByPlanYear: { 2025: task2025Raw, 2026: task2026Raw },
+	});
+	const comp2024 = buildSyntheticComparisons({
+		fiscalYear: 2024,
+		budget: fixtureBudget,
+		plansByYear: { 2025: plan2025Raw, 2026: plan2026 },
+		taskTreesByPlanYear: { 2025: task2025Raw, 2026: task2026Raw },
+	});
+	const desc2026 = (nid) =>
+		comp2026.default.lenses.task.nodes.find((n) => n.id === nid)?.current_plan_descendant_corrected_unit_slugs ?? [];
+	const desc2024 = (nid) =>
+		comp2024.default.lenses.task.nodes.find((n) => n.id === nid)?.current_plan_descendant_corrected_unit_slugs ?? [];
+	assert.deepEqual(desc2026("group-1-1"), ["produktbudget-11201", "produktbudget-11101"]);
+	assert.deepEqual(desc2024("group-1-1"), ["produktbudget-11201"]);
+	assert.equal(desc2026("area-1").length, 2);
+	assert.equal(desc2026("root").length, 2);
+	assert.equal(desc2026("area-2").length, 0);
+	assert.equal(desc2026("group-1-2").length, 0);
+	assert.equal(desc2026("unit-produktbudget-11201").length, 0);
 
 	// Refile printed_unit rule: unit 11101 kept its own result table -> nothing; if it lost its result table -> 1 entry.
 	const unit11101 = {
@@ -400,7 +414,6 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 			},
 		],
 	};
-	const deptIndex = indexLensTree(deptTree);
 	const deptDoc = {
 		...plan2026.document,
 		corrections: [
@@ -440,18 +453,27 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 			},
 		],
 	};
+	const compDept = buildSyntheticComparisons({
+		fiscalYear: 2026,
+		budget: fixtureBudget,
+		plansByYear: { 2025: plan2025Raw, 2026: { ...plan2026, document: deptDoc } },
+		taskTreesByPlanYear: { 2025: task2025Raw, 2026: task2026Raw },
+		deptTreesByPlanYear: { 2026: deptTree },
+	});
+	const deptRootNode = compDept.default.lenses.department.nodes.find((n) => n.id === "root");
+	const deptParentNode = compDept.default.lenses.department.nodes.find((n) => n.id === "sachbereich-3");
 	assert.deepEqual(
-		descendantCorrectedUnits(deptDoc, deptIndex, "root", col2026).map((n) => n.unit?.slug),
+		deptRootNode?.current_plan_descendant_corrected_unit_slugs,
 		["produkt-311"],
 		"department root sums leaves only and must exclude non-leaf parent unit sachbereich-3",
 	);
 	assert.deepEqual(
-		nodeResultCorrections(deptDoc, deptIndex, "root", col2026).map((c) => c.unit.slug),
+		deptRootNode?.current_plan_all_result_corrections.map((c) => c.unit.slug),
 		["produkt-311"],
 		"department root correction rollup must include leaf units only",
 	);
 	assert.deepEqual(
-		descendantCorrectedUnits(deptDoc, deptIndex, "sachbereich-3", col2026),
+		deptParentNode?.current_plan_descendant_corrected_unit_slugs,
 		[],
 		"parent unit node shows its own printed figures, not the sum of its children",
 	);
@@ -460,8 +482,15 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 	const legacyDoc = { ...plan2026.document, corrections: undefined };
 	assert.deepEqual(getDocumentCorrections(legacyDoc), []);
 	assert.deepEqual(unitTableCorrections(legacyDoc, "produktbudget-11101", "result", 1), []);
-	assert.deepEqual(nodeResultCorrections(legacyDoc, task2026, "root", col2026), []);
-	assert.deepEqual(descendantCorrectedUnits(legacyDoc, task2026, "root", col2026), []);
+	const compLegacy = buildSyntheticComparisons({
+		fiscalYear: 2026,
+		budget: fixtureBudget,
+		plansByYear: { 2025: plan2025Raw, 2026: { ...plan2026, document: legacyDoc } },
+		taskTreesByPlanYear: { 2025: task2025Raw, 2026: task2026Raw },
+	});
+	const legacyRoot = compLegacy.default.lenses.task.nodes.find((n) => n.id === "root");
+	assert.deepEqual(legacyRoot?.current_plan_all_result_corrections, []);
+	assert.deepEqual(legacyRoot?.current_plan_descendant_corrected_unit_slugs, []);
 });
 
 test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, trend marks, data page, method page, and 375px CSS", async () => {
@@ -999,7 +1028,7 @@ test("Requirement 2 / L3 (built synthetic): accounts root scopes unit-level acco
 });
 
 test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts corrections, and per-figure start-page card marks", async () => {
-	// 1. Unit check: correctionAffectsTotal narrows marks to the figure(s) a row actually changes.
+	// 1. Unit check via backend getComparisons: per-total booleans narrow marks to the figure(s) a row actually changes.
 	const baseAmend = {
 		kind: "amend",
 		unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Test", is_whole_budget: false },
@@ -1017,34 +1046,72 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 		corrected_eur: 200,
 		note: "Test",
 	};
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "income"), true);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "expenses"), false);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "result"), true);
-
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "income"), false);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "expenses"), true);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "result"), true);
-
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "income"), false);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "expenses"), false);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "result"), true);
-
-	// Annual accounts: row 17 is ordinary_expenses (total), row 18 is ordinary_result (result only).
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 17 }, true), "expenses"), true);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 18 }, true), "expenses"), false);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 18 }, true), "result"), true);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "income"), true);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "expenses"), true);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "result"), true);
-
-	const accDoc = {
-		...sampleDoc2020,
-		kind: "annual_accounts",
-		plan_year: 2025,
-		corrections: [enrichCorrection({ ...baseAmend, fiscal_year: 2025, column_kind: "result", row: 11 }, true)],
+	const evalRootFlags = (corr) => {
+		const doc = { ...sampleDoc2020, plan_year: 2026, corrections: [corr] };
+		const totals = { fiscal_year: 2026, role: "plan", income: 1000, expenses: 1000, result: 0 };
+		const fy = {
+			fiscal_year: 2026,
+			status: "plan",
+			best: { plan_year: 2026, role: "plan", totals },
+			planned: { plan_year: 2026, role: "plan", totals },
+			accounts: null,
+		};
+		const comp = buildSyntheticComparisons({
+			fiscalYear: 2026,
+			budget: { plans: [{ plan_year: 2026, document: doc, totals: [totals] }], years: [fy] },
+			plansByYear: {
+				2026: {
+					plan_year: 2026,
+					document: doc,
+					columns: [{ column: 3, kind: "plan", role: "plan", fiscal_year: 2026 }],
+					lenses: ["task"],
+				},
+			},
+			taskTreesByPlanYear: {
+				2026: {
+					lens: "task",
+					nodes: [
+						{ id: "root", parent: null, kind: "root", label: "Root", code: null, unit: null, figures: [totals] },
+						{
+							id: "unit-produktbudget-11101",
+							parent: "root",
+							kind: "unit",
+							label: "Test",
+							code: "1.1.1",
+							unit: corr.unit,
+							figures: [totals],
+						},
+					],
+				},
+			},
+		});
+		return comp.default.lenses.task.nodes.find((n) => n.id === "root");
 	};
-	assert.equal(accountsResultCorrections(accDoc, 2025, "expenses").length, 1);
-	assert.equal(accountsResultCorrections(accDoc, 2025, "income").length, 0);
+	const r4 = evalRootFlags(enrichCorrection({ ...baseAmend, row: 4 }));
+	assert.equal(r4.current_income_corrected, true);
+	assert.equal(r4.current_expenses_corrected, false);
+	assert.equal(r4.current_result_corrected, true);
+
+	const r11 = evalRootFlags(enrichCorrection({ ...baseAmend, row: 11 }));
+	assert.equal(r11.current_income_corrected, false);
+	assert.equal(r11.current_expenses_corrected, true);
+	assert.equal(r11.current_result_corrected, true);
+
+	const r24 = evalRootFlags(enrichCorrection({ ...baseAmend, row: 24 }));
+	assert.equal(r24.current_income_corrected, false);
+	assert.equal(r24.current_expenses_corrected, false);
+	assert.equal(r24.current_result_corrected, true);
+
+	const r17 = evalRootFlags(enrichCorrection({ ...baseAmend, row: 17 }, true));
+	assert.equal(r17.current_expenses_corrected, true);
+	const r18 = evalRootFlags(enrichCorrection({ ...baseAmend, row: 18 }, true));
+	assert.equal(r18.current_expenses_corrected, false);
+	assert.equal(r18.current_result_corrected, true);
+
+	const refileRoot = evalRootFlags({ ...baseAmend, kind: "refile", row: null });
+	assert.equal(refileRoot.current_income_corrected, true);
+	assert.equal(refileRoot.current_expenses_corrected, true);
+	assert.equal(refileRoot.current_result_corrected, true);
 
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
@@ -1271,10 +1338,10 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 	}
 });
 
-test("review_1 L3: correctionAffectsTotal reads API block metadata instead of row numbers or feeds constants", async () => {
+test("review_1 L3: backend correction total scoping reads API block metadata instead of row numbers or feeds constants", async () => {
 	const baseCorr = {
 		kind: "amend",
-		unit: { slug: "produktbudget-11101", code: "11101", name: "Test", is_whole_budget: false },
+		unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Test", is_whole_budget: false },
 		statement: "result",
 		part: 1,
 		page: 10,
@@ -1289,32 +1356,71 @@ test("review_1 L3: correctionAffectsTotal reads API block metadata instead of ro
 		note: "Test",
 		total: false,
 	};
+	const evalRootFlags = (corr) => {
+		const doc = { ...sampleDoc2020, plan_year: 2026, corrections: [corr] };
+		const totals = { fiscal_year: 2026, role: "plan", income: 1000, expenses: 1000, result: 0 };
+		const fy = {
+			fiscal_year: 2026,
+			status: "plan",
+			best: { plan_year: 2026, role: "plan", totals },
+			planned: { plan_year: 2026, role: "plan", totals },
+			accounts: null,
+		};
+		const comp = buildSyntheticComparisons({
+			fiscalYear: 2026,
+			budget: { plans: [{ plan_year: 2026, document: doc, totals: [totals] }], years: [fy] },
+			plansByYear: {
+				2026: {
+					plan_year: 2026,
+					document: doc,
+					columns: [{ column: 2, kind: "plan", role: "plan", fiscal_year: 2026 }],
+					lenses: ["task"],
+				},
+			},
+			taskTreesByPlanYear: {
+				2026: {
+					lens: "task",
+					nodes: [
+						{ id: "root", parent: null, kind: "root", label: "Root", code: null, unit: null, figures: [totals] },
+						{
+							id: "unit-produktbudget-11101",
+							parent: "root",
+							kind: "unit",
+							label: "Test",
+							code: "1.1.1",
+							unit: corr.unit,
+							figures: [totals],
+						},
+					],
+				},
+			},
+		});
+		return comp.default.lenses.task.nodes.find((n) => n.id === "root");
+	};
 	// Form variant where row 12 has block ordinary_income and row 9 has block ordinary_expenses:
+	const row12Inc = evalRootFlags({ ...baseCorr, row: 12, block: "ordinary_income" });
+	assert.equal(row12Inc.current_income_corrected, true, "L3: row 12 with block=ordinary_income must affect income");
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 12, block: "ordinary_income" }, "income"),
-		true,
-		"L3: row 12 with block=ordinary_income must affect income",
-	);
-	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 12, block: "ordinary_income" }, "expenses"),
+		row12Inc.current_expenses_corrected,
 		false,
 		"L3: row 12 with block=ordinary_income must NOT affect expenses",
 	);
+	const row9Exp = evalRootFlags({ ...baseCorr, row: 9, block: "ordinary_expenses" });
+	assert.equal(row9Exp.current_expenses_corrected, true, "L3: row 9 with block=ordinary_expenses must affect expenses");
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 9, block: "ordinary_expenses" }, "expenses"),
-		true,
-		"L3: row 9 with block=ordinary_expenses must affect expenses",
-	);
-	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 9, block: "ordinary_expenses" }, "income"),
+		row9Exp.current_income_corrected,
 		false,
 		"L3: row 9 with block=ordinary_expenses must NOT affect income",
 	);
 
-	// Verify corrections.ts reads API blocks through requireRowBlock and holds no FEEDS_* constants.
+	// Verify corrections.ts holds no FEEDS_* constants or duplicated client-side correctionAffectsTotal.
 	const src = await readFile(path.join(pkgRoot, "src/lib/corrections.ts"), "utf8");
-	assert.match(src, /requireRowBlock/, "L3: corrections.ts must read block via requireRowBlock");
 	assert.doesNotMatch(src, /FEEDS_ORDINARY_|ACCOUNTS_FEEDS_/, "L3: corrections.ts must not reference FEEDS_*");
+	assert.doesNotMatch(
+		src,
+		/function\s+correctionAffectsTotal\b/,
+		"L3: corrections.ts must not duplicate correctionAffectsTotal",
+	);
 });
 
 test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall back to German note with lang=de when absent", async () => {
@@ -1574,8 +1680,8 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 		"isOverallBudgetCorrection must read unit.is_whole_budget, never the string 'Gesamthaushalt'",
 	);
 
-	const task2026 = indexLensTree(
-		JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8")),
+	const task2026Raw = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
 	);
 	const overallDoc = {
 		...sampleDoc2022,
@@ -1586,9 +1692,33 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 	};
 	const col2024Plan = { fiscalYear: 2024, role: "plan" };
 	assert.equal(overallResultCorrectionsForColumn(overallDoc, col2024Plan).length, 2);
-	assert.equal(nodeResultCorrections(overallDoc, task2026, "root", col2024Plan).length, 2);
+	const overallTotals = { fiscal_year: 2024, role: "plan", income: 1000, expenses: 1000, result: 0 };
+	const overallFy = {
+		fiscal_year: 2024,
+		status: "plan",
+		best: { plan_year: 2024, role: "plan", totals: overallTotals },
+		planned: { plan_year: 2024, role: "plan", totals: overallTotals },
+		accounts: null,
+	};
+	const overallComp = buildSyntheticComparisons({
+		fiscalYear: 2024,
+		budget: { plans: [{ plan_year: 2024, document: overallDoc, totals: [overallTotals] }], years: [overallFy] },
+		plansByYear: {
+			2024: {
+				plan_year: 2024,
+				document: overallDoc,
+				columns: [{ column: 2, kind: "plan", role: "plan", fiscal_year: 2024 }],
+				lenses: ["task"],
+			},
+		},
+		taskTreesByPlanYear: { 2024: task2026Raw },
+	});
 	assert.equal(
-		nodeResultCorrections(overallDoc, task2026, "area-1", col2024Plan).length,
+		overallComp.default.lenses.task.nodes.find((n) => n.id === "root")?.current_plan_all_result_corrections.length,
+		2,
+	);
+	assert.equal(
+		overallComp.default.lenses.task.nodes.find((n) => n.id === "area-1")?.current_plan_all_result_corrections.length,
 		0,
 		"overall Gesamthaushalt corrections must not leak onto individual areas",
 	);
@@ -1950,16 +2080,71 @@ test("whole-budget printed-vs-units notices: D6 missing loans, D7 result diff, r
 			},
 		],
 	});
+	const computeResultDiffs = (deptIndex, doc, col) => {
+		const fy = {
+			fiscal_year: col.fiscalYear,
+			status: col.role === "actual" ? "actual" : "plan",
+			best: {
+				plan_year: doc.plan_year,
+				role: col.role,
+				totals: deptIndex.root.figures.find((f) => f.fiscal_year === col.fiscalYear && f.role === col.role),
+			},
+			planned: {
+				plan_year: doc.plan_year,
+				role: col.role,
+				totals: deptIndex.root.figures.find((f) => f.fiscal_year === col.fiscalYear && f.role === col.role),
+			},
+			accounts: null,
+		};
+		const comp = buildSyntheticComparisons({
+			fiscalYear: col.fiscalYear,
+			budget: { plans: [{ plan_year: doc.plan_year, document: doc, totals: deptIndex.root.figures }], years: [fy] },
+			plansByYear: {
+				[doc.plan_year]: {
+					plan_year: doc.plan_year,
+					document: doc,
+					columns: [
+						{ column: 1, kind: col.role === "actual" ? "result" : "plan", role: col.role, fiscal_year: col.fiscalYear },
+					],
+					lenses: ["task", "department"],
+				},
+			},
+			taskTreesByPlanYear: {
+				[doc.plan_year]: { lens: "task", nodes: [deptIndex.root] },
+			},
+			deptTreesByPlanYear: { [doc.plan_year]: deptIndex },
+		});
+		return comp.default.whole_budget_result_diffs;
+	};
+	const computeFinancialDiffs = (deptIndex, doc, col) => {
+		const fy = {
+			fiscal_year: col.fiscalYear,
+			status: col.role === "actual" ? "actual" : "plan",
+			best: { plan_year: doc.plan_year, role: col.role },
+			planned: { plan_year: doc.plan_year, role: col.role },
+			accounts: null,
+		};
+		const inv = buildSyntheticInvestments({
+			fiscalYear: col.fiscalYear,
+			fyEntry: fy,
+			taskTreesByPlanYear: { [doc.plan_year]: { lens: "task", nodes: [deptIndex.root] } },
+			deptTreesByPlanYear: { [doc.plan_year]: deptIndex },
+		});
+		return inv.default.whole_budget_financial_diffs;
+	};
+
+	const d6ResDiffs = computeResultDiffs(dept2022, doc2022, { fiscalYear: 2022, role: "plan" });
 	assert.equal(
-		wholeBudgetResultDiffNotice(dept2022, doc2022, { fiscalYear: 2022, role: "plan" }, "de", "expenses"),
+		formatWholeBudgetResultDiffNotice(d6ResDiffs, "expenses", doc2022, 2022, "de"),
 		null,
 		"Equal result plans must emit no notice",
 	);
-	const d6De = wholeBudgetFinancialDiffNotice(dept2022, doc2022, { fiscalYear: 2022, role: "plan" }, "de");
+	const d6FinDiffs = computeFinancialDiffs(dept2022, doc2022, { fiscalYear: 2022, role: "plan" });
+	const d6De = formatWholeBudgetFinancialDiffNotice(d6FinDiffs, doc2022, 2022, "de");
 	assert.ok(d6De, "D6 missing loans must produce a German notice");
 	assert.match(d6De.note, /4\.001\.200/);
 	assert.match(d6De.note, /1\.528\.900/);
-	const d6En = wholeBudgetFinancialDiffNotice(dept2022, doc2022, { fiscalYear: 2022, role: "plan" }, "en");
+	const d6En = formatWholeBudgetFinancialDiffNotice(d6FinDiffs, doc2022, 2022, "en");
 	assert.ok(d6En, "D6 missing loans must produce an English notice");
 	assert.match(d6En.note, /€4,001,200/);
 	assert.match(d6En.note, /€1,528,900/);
@@ -2007,62 +2192,50 @@ test("whole-budget printed-vs-units notices: D6 missing loans, D7 result diff, r
 			},
 		],
 	});
-	const d7De = wholeBudgetResultDiffNotice(dept2021, doc2021, { fiscalYear: 2019, role: "actual" }, "de", "expenses");
+	const d7ResDiffs = computeResultDiffs(dept2021, doc2021, { fiscalYear: 2019, role: "actual" });
+	const d7De = formatWholeBudgetResultDiffNotice(d7ResDiffs, "expenses", doc2021, 2019, "de");
 	assert.ok(d7De, "D7 result diff must produce a German notice");
 	assert.match(d7De.note, /42\.234/);
 	assert.match(d7De.note, /17\.324\.201/);
 	assert.match(d7De.note, /17\.366\.435/);
-	const d7En = wholeBudgetResultDiffNotice(dept2021, doc2021, { fiscalYear: 2019, role: "actual" }, "en", "expenses");
+	const d7En = formatWholeBudgetResultDiffNotice(d7ResDiffs, "expenses", doc2021, 2019, "en");
 	assert.ok(d7En, "D7 result diff must produce an English notice");
 	assert.match(d7En.note, /€42,234/);
 	// L3: income and result measures produce dedicated notices in DE and EN.
-	const d7IncomeDe = wholeBudgetResultDiffNotice(
-		dept2021,
-		doc2021,
-		{ fiscalYear: 2019, role: "actual" },
-		"de",
-		"income",
-	);
+	const d7IncomeDe = formatWholeBudgetResultDiffNotice(d7ResDiffs, "income", doc2021, 2019, "de");
 	assert.ok(d7IncomeDe, "L3: income diff must produce a German notice");
 	assert.match(d7IncomeDe.note, /Einnahmen/);
 	assert.match(d7IncomeDe.note, /374/);
 	assert.match(d7IncomeDe.note, /16\.990\.428/);
-	const d7IncomeEn = wholeBudgetResultDiffNotice(
-		dept2021,
-		doc2021,
-		{ fiscalYear: 2019, role: "actual" },
-		"en",
-		"income",
-	);
+	const d7IncomeEn = formatWholeBudgetResultDiffNotice(d7ResDiffs, "income", doc2021, 2019, "en");
 	assert.ok(d7IncomeEn, "L3: income diff must produce an English notice");
 	assert.match(d7IncomeEn.note, /income/i);
 	assert.match(d7IncomeEn.note, /€374/);
-	const d7ResultDe = wholeBudgetResultDiffNotice(
-		dept2021,
-		doc2021,
-		{ fiscalYear: 2019, role: "actual" },
-		"de",
-		"result",
-	);
+	const d7ResultDe = formatWholeBudgetResultDiffNotice(d7ResDiffs, "result", doc2021, 2019, "de");
 	assert.ok(d7ResultDe, "L3: result diff must produce a German notice");
 	assert.match(d7ResultDe.note, /Ergebnis/);
 	assert.match(d7ResultDe.note, /41\.675/);
-	const d7ResultEn = wholeBudgetResultDiffNotice(
-		dept2021,
-		doc2021,
-		{ fiscalYear: 2019, role: "actual" },
-		"en",
-		"result",
-	);
+	const d7ResultEn = formatWholeBudgetResultDiffNotice(d7ResDiffs, "result", doc2021, 2019, "en");
 	assert.ok(d7ResultEn, "L3: result diff must produce an English notice");
 	assert.match(d7ResultEn.note, /net result/i);
 	assert.match(d7ResultEn.note, /€41,675/);
 	assert.equal(
-		wholeBudgetResultDiffNotice(dept2021, doc2021, { fiscalYear: 2020, role: "actual" }, "de", "expenses"),
+		formatWholeBudgetResultDiffNotice(
+			computeResultDiffs(dept2021, doc2021, { fiscalYear: 2020, role: "actual" }),
+			"expenses",
+			doc2021,
+			2020,
+			"de",
+		),
 		null,
 		"2 EUR actual-result rounding must not trigger a notice",
 	);
-	const d7FinDe = wholeBudgetFinancialDiffNotice(dept2021, doc2021, { fiscalYear: 2019, role: "actual" }, "de");
+	const d7FinDe = formatWholeBudgetFinancialDiffNotice(
+		computeFinancialDiffs(dept2021, doc2021, { fiscalYear: 2019, role: "actual" }),
+		doc2021,
+		2019,
+		"de",
+	);
 	assert.ok(d7FinDe, "D7 financial diff (1,801 EUR) must produce a notice");
 	assert.match(d7FinDe.note, /1\.801/);
 	assert.doesNotMatch(d7FinDe.note, /2\.233\.476/, "3 EUR rounding on investing_out must not be listed");
@@ -2218,16 +2391,21 @@ test("whole-budget printed-vs-units notices: D6 missing loans, D7 result diff, r
 			},
 		],
 	});
-	const twoLevelFinDe = wholeBudgetFinancialDiffNotice(
-		twoLevel2021,
+	const twoLevelFinDe = formatWholeBudgetFinancialDiffNotice(
+		computeFinancialDiffs(twoLevel2021, doc2021, { fiscalYear: 2019, role: "actual" }),
 		doc2021,
-		{ fiscalYear: 2019, role: "actual" },
+		2019,
 		"de",
 	);
 	assert.ok(twoLevelFinDe, "F3: two-level chain must find the 1,801 EUR financial diff on gesamtbudget-0");
 	assert.match(twoLevelFinDe.note, /1\.801/);
 	assert.equal(
-		wholeBudgetFinancialDiffNotice(twoLevel2021, doc2021, { fiscalYear: 2021, role: "plan" }, "de"),
+		formatWholeBudgetFinancialDiffNotice(
+			computeFinancialDiffs(twoLevel2021, doc2021, { fiscalYear: 2021, role: "plan" }),
+			doc2021,
+			2021,
+			"de",
+		),
 		null,
 		"F3: matching 2021 plan on two-level chain must emit no false positive",
 	);
@@ -2355,6 +2533,7 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			),
 		);
 
+		await enrichApiDir(apiDir);
 		await buildSiteToOutDir(apiDir, distDir, "whole-diff");
 
 		// D6: /2025/plan/ and /2025/plan/investitionen/ (plus EN) show the missing loans notice without a dead /daten/ link (M2).

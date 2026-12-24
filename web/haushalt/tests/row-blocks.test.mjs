@@ -7,11 +7,21 @@ import { fileURLToPath } from "node:url";
 
 import { expenseKindSlug, incomeKindSlug } from "../src/i18n/routes.ts";
 import { preparePlanKindsModel } from "../src/lib/accounts-kinds.ts";
-import { getAccounts, getLens, getUnit, listDocuments } from "../src/lib/api/index.ts";
+import {
+	getAccounts,
+	getComparisons,
+	getFlow,
+	getInvestments,
+	getLens,
+	getSeries,
+	getUnit,
+	listDocuments,
+} from "../src/lib/api/index.ts";
 import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../src/lib/explain-props.ts";
-import { isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
+import { isOtherIncomeKind } from "../src/lib/flow.ts";
+import { validateQuestionsConfig } from "../src/lib/questions.ts";
 import { validateTopicsPayload } from "../src/lib/row-blocks.ts";
 import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
 import { prepareUnitKindExplorer } from "../src/lib/view-helpers.ts";
@@ -192,19 +202,78 @@ test("hh-arch-blocks: prepareAccountsExplainProps reads financial rows 19/20 dir
 
 test("hh-arch-blocks: isOtherIncomeKind relies strictly on block and slug_en, ignoring printed label wording", () => {
 	assert.equal(isOtherIncomeKind({ block: "ordinary_income", slug_en: "other-income" }), true);
-	// Arbitrary printed label still matches when API says block=ordinary_income & slug_en=other-income:
-	const sorted = sortIncomeKinds([
-		{ row: 1, label: "Steuern", block: "ordinary_income", slug_en: "taxes", amount: 5_000_000 },
-		{ row: 6, label: "Kostenerstattungen", block: "ordinary_income", slug_en: "reimbursements", amount: 100_000 },
-		{ row: 99, label: "Unbekannte Überschrift", block: "ordinary_income", slug_en: "other-income", amount: 500_000 },
-	]);
-	assert.deepEqual(
-		sorted.map((i) => i.row),
-		[1, 6, 99],
-	);
 	// Printed wording alone without block+slug_en does NOT trigger regex matching:
 	assert.equal(isOtherIncomeKind({ block: "ordinary_income", slug_en: "other-transfers" }), false);
 	assert.equal(isOtherIncomeKind({ block: "ordinary_expenses", slug_en: "other-income" }), false);
+});
+
+test("hh-arch-series: old frozen release missing series, comparisons, flow, or investments (or their check fields) aborts client and Astro build loudly", async () => {
+	const tmpBase = await makeTempDir("test-missing-series-");
+	const apiCopy = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+	const prevDir = process.env.HAUSHALT_API_DIR;
+
+	try {
+		await cp(fixtureApiRoot, apiCopy, { recursive: true });
+		process.env.HAUSHALT_API_DIR = apiCopy;
+
+		// 1. Missing check field on flow/2026.json aborts getFlow and Astro build with release-and-freeze-again hint.
+		const flowPath = path.join(apiCopy, "v1/budget/999990000000/flow/2026.json");
+		const origFlow = await readFile(flowPath, "utf8");
+		const brokenFlow = JSON.parse(origFlow);
+		delete brokenFlow.default.check;
+		await writeFile(flowPath, JSON.stringify(brokenFlow, null, 2), "utf8");
+		await assert.rejects(
+			() => getFlow("999990000000", 2026),
+			/haushalt release[\s\S]*haushalt freeze/i,
+			"getFlow must fail loudly when check is missing",
+		);
+		const buildBadFlow = spawnSync(astroBin, ["build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: apiCopy,
+				HAUSHALT_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+				BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+				FINANZSTATISTIK_API_DIR: fsFixtureApiRoot,
+			},
+		});
+		assert.notEqual(buildBadFlow.status, 0, "Astro build must fail when flow check is missing");
+		assert.match(`${buildBadFlow.stdout}\n${buildBadFlow.stderr}`, /haushalt release.*haushalt freeze/i);
+		await writeFile(flowPath, origFlow, "utf8");
+
+		// 2. Missing check field on investments/2026.json aborts getInvestments loudly.
+		const invPath = path.join(apiCopy, "v1/budget/999990000000/investments/2026.json");
+		const origInv = await readFile(invPath, "utf8");
+		const brokenInv = JSON.parse(origInv);
+		delete brokenInv.default.check;
+		await writeFile(invPath, JSON.stringify(brokenInv, null, 2), "utf8");
+		await assert.rejects(
+			() => getInvestments("999990000000", 2026),
+			/haushalt release[\s\S]*haushalt freeze/i,
+			"getInvestments must fail loudly when check is missing",
+		);
+		await writeFile(invPath, origInv, "utf8");
+
+		// 3. Missing series.json / comparisons/2026.json / flow/2026.json / investments/2026.json abort client reads loudly.
+		await rm(path.join(apiCopy, "v1/budget/999990000000/series.json"));
+		await assert.rejects(() => getSeries("999990000000"), /haushalt release[\s\S]*haushalt freeze/i);
+
+		await rm(path.join(apiCopy, "v1/budget/999990000000/comparisons/2026.json"));
+		await assert.rejects(() => getComparisons("999990000000", 2026), /haushalt release[\s\S]*haushalt freeze/i);
+
+		await rm(flowPath);
+		await assert.rejects(() => getFlow("999990000000", 2026), /haushalt release[\s\S]*haushalt freeze/i);
+
+		await rm(invPath);
+		await assert.rejects(() => getInvestments("999990000000", 2026), /haushalt release[\s\S]*haushalt freeze/i);
+	} finally {
+		if (prevDir === undefined) delete process.env.HAUSHALT_API_DIR;
+		else process.env.HAUSHALT_API_DIR = prevDir;
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });
 
 test("Review 1 M3: buildUnitTableSupplementNotice signs balance blocks (result 19 & 26, financial 17) and leaves sums unsigned (result 10 & 18, financial 26 & 34)", () => {
@@ -842,5 +911,32 @@ test("review_3 M2: validateTopicsPayload rejects topics.json missing question_ta
 			),
 		/question_targets.*haushalt release.*haushalt freeze/i,
 		"M2: validateTopicsPayload must refuse topics.json lacking question_targets",
+	);
+});
+
+test("review_topics_final L4: changed [questions] code gets its own message, not 'predates getTopics'", () => {
+	const fakeTree = {
+		byId: new Map([
+			["root", { id: "root", kind: "root", code: null, unit: null }],
+			["u1", { id: "u1", kind: "unit", code: "5.7.5", unit: { code: "5.7.5" } }],
+		]),
+	};
+	assert.throws(
+		() =>
+			validateQuestionsConfig({ sport: { codes: ["5.7.5"] } }, [], new Map([[2026, fakeTree]]), [
+				{ slot: "sport", codes: ["4.2.1", "4.2.4"], years: [] },
+			]),
+		(err) => {
+			assert.ok(err instanceof Error);
+			assert.match(err.message, /\[questions\]\.sport/i);
+			assert.match(err.message, /instance\.toml/i);
+			assert.match(err.message, /haushalt release.*haushalt freeze/i);
+			assert.doesNotMatch(
+				err.message,
+				/predates `getTopics` answers/i,
+				"L4: a changed [questions] code must NOT say the release predates getTopics answers",
+			);
+			return true;
+		},
 	);
 });

@@ -25,11 +25,12 @@ import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { indexLensTree, resolveYearContext } from "../src/lib/budget.ts";
-import { extractFlowData, prepareFlowModel } from "../src/lib/flow.ts";
+import { prepareFlowModel, selectFlowView } from "../src/lib/flow.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "../src/lib/format.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
-import { enrichKind } from "./helpers/row-meta.mjs";
+import { enrichApiDir, enrichKind } from "./helpers/row-meta.mjs";
+import { buildSyntheticFlow } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -158,12 +159,13 @@ test("Fixture sums to the euro: left side adds up to root income (+ shortfall), 
 		const rootFig = root2026.figures.find((f) => f.fiscal_year === ctx.column.fiscalYear && f.role === ctx.column.role);
 		assert.ok(rootFig, `Missing root figure for ${fiscalYear}/${view}`);
 
-		const res = extractFlowData(index2026, ctx.column);
-		assert.equal(res.ok, true, `Expected flow extraction to succeed for ${fiscalYear}/${view}`);
-		const d = res.data;
+		const flowPayload = await loadJson(`v1/budget/999990000000/flow/${fiscalYear}.json`);
+		const d = selectFlowView(flowPayload, view);
+		assert.equal(d.available, true, `Expected flow extraction to succeed for ${fiscalYear}/${view}`);
+		assert.equal(d.check.status, "ok");
 
-		const leftIncomeSum = d.leftItems.reduce((s, item) => s + item.amount, 0);
-		const rightAreaSum = d.rightAreaItems.reduce((s, item) => s + item.amount, 0);
+		const leftIncomeSum = d.left_items.reduce((s, item) => s + item.amount_eur, 0);
+		const rightAreaSum = d.right_areas.reduce((s, item) => s + item.amount_eur, 0);
 		assert.equal(
 			leftIncomeSum,
 			rootFig.income,
@@ -174,46 +176,56 @@ test("Fixture sums to the euro: left side adds up to root income (+ shortfall), 
 			rootFig.expenses,
 			`${fiscalYear}/${view}: right areas must equal root.expenses to the euro`,
 		);
-		assert.equal(leftIncomeSum + d.shortfall, d.sideTotal, `${fiscalYear}/${view}: left + shortfall === sideTotal`);
-		assert.equal(rightAreaSum + d.surplus, d.sideTotal, `${fiscalYear}/${view}: right + surplus === sideTotal`);
-		assert.equal(d.leftItems.length > 0, true);
-		assert.equal(d.rightAreaItems.length > 0, true);
+		assert.equal(
+			leftIncomeSum + d.shortfall_eur,
+			d.side_total_eur,
+			`${fiscalYear}/${view}: left + shortfall === sideTotal`,
+		);
+		assert.equal(
+			rightAreaSum + d.surplus_eur,
+			d.side_total_eur,
+			`${fiscalYear}/${view}: right + surplus === sideTotal`,
+		);
+		assert.equal(d.left_items.length > 0, true);
+		assert.equal(d.right_areas.length > 0, true);
 
 		// Left side is ordered largest first with "sonstige Erträge" last (hh-web-totals Req 6).
-		const nonOtherLeft = d.leftItems.filter((item) => !/sonstige/i.test(item.label));
+		const nonOtherLeft = d.left_items.filter((item) => !/sonstige/i.test(item.label));
 		for (let i = 1; i < nonOtherLeft.length; i++) {
 			assert.ok(
-				nonOtherLeft[i].amount <= nonOtherLeft[i - 1].amount,
+				nonOtherLeft[i].amount_eur <= nonOtherLeft[i - 1].amount_eur,
 				`${fiscalYear}/${view}: non-other left bands must be ordered largest first`,
 			);
 		}
-		if (d.leftItems.some((item) => /sonstige/i.test(item.label))) {
+		if (d.left_items.some((item) => /sonstige/i.test(item.label))) {
 			assert.match(
-				d.leftItems[d.leftItems.length - 1].label,
+				d.left_items[d.left_items.length - 1].label,
 				/sonstige/i,
 				`${fiscalYear}/${view}: "sonstige Erträge" must stand last`,
 			);
 		}
 		// Right side is ordered strictly by expenses descending.
-		for (let i = 1; i < d.rightAreaItems.length; i++) {
+		for (let i = 1; i < d.right_areas.length; i++) {
 			assert.ok(
-				d.rightAreaItems[i].amount <= d.rightAreaItems[i - 1].amount,
+				d.right_areas[i].amount_eur <= d.right_areas[i - 1].amount_eur,
 				`${fiscalYear}/${view}: right areas must be ordered largest first`,
 			);
 		}
 		// General funds for every area is expenses minus own income, never below 0.
-		for (const area of d.rightAreaItems) {
-			if (area.ownIncome !== null) {
-				assert.equal(area.generalFunds, Math.max(0, area.amount - area.ownIncome));
-				assert.ok(area.generalFunds >= 0, "generalFunds must never be negative");
+		for (const area of d.right_areas) {
+			if (area.own_income_eur !== null) {
+				assert.equal(area.general_funds_eur, Math.max(0, area.amount_eur - area.own_income_eur));
+				assert.ok(area.general_funds_eur >= 0, "generalFunds must never be negative");
 			}
 		}
 	}
 });
 
-test("extractFlowData (derived from fixture, L3 & L6): handles shortfall, balanced, zero/null income rows, row ordering, and refuses 1-euro mismatches", async () => {
+test("backend getFlow (derived from fixture, L3 & L6): handles shortfall, balanced, zero/null income rows, row ordering, and refuses 1-euro mismatches", async () => {
+	const budget = await loadJson("v1/budget/999990000000.json");
 	const baseTree = await loadJson("v1/budget/999990000000/plans/2026/lenses/task.json");
-	const col = { fiscalYear: 2026, role: "plan" };
+	const fy2026 = budget.years.find((y) => y.fiscal_year === 2026);
+	const fy2024 = budget.years.find((y) => y.fiscal_year === 2024);
 	const planColIdx = baseTree.nodes[0].figures.findIndex((f) => f.fiscal_year === 2026 && f.role === "plan");
 	assert.ok(planColIdx >= 0, "Expected 2026 plan column in fixture");
 
@@ -237,29 +249,33 @@ test("extractFlowData (derived from fixture, L3 & L6): handles shortfall, balanc
 	);
 	sfRoot.kinds.reverse();
 
-	const sf = extractFlowData(indexLensTree(shortfallTree), col);
-	assert.equal(sf.ok, true);
+	const sf = buildSyntheticFlow({
+		fiscalYear: 2026,
+		fyEntry: fy2026,
+		taskTreesByPlanYear: { 2026: shortfallTree },
+	}).default;
+	assert.equal(sf.available, true);
 	assert.deepEqual(
-		sf.data.leftItems.map((i) => i.row),
+		sf.left_items.map((i) => i.row),
 		[1, 4, 5, 6, 7],
 		"zero and null rows omitted from bands, remaining sorted by amount descending with sonstige Erträge last",
 	);
 	assert.deepEqual(
-		sf.data.zeroIncomeItems.map((i) => i.label),
+		sf.zero_income_items.map((i) => i.label),
 		[baseTree.nodes[0].kinds[1].label],
 		"zero row kept for table",
 	);
 	assert.deepEqual(
-		sf.data.unreportedIncomeItems.map((i) => i.label),
+		sf.unreported_income_items.map((i) => i.label),
 		["Aktivierte Eigenleistungen"],
 		"L6: null kind amount recorded for table naming",
 	);
-	assert.equal(sf.data.shortfall, expectedShortfall);
-	assert.equal(sf.data.surplus, 0);
-	assert.equal(sf.data.sideTotal, sfRoot.figures[planColIdx].expenses);
+	assert.equal(sf.shortfall_eur, expectedShortfall);
+	assert.equal(sf.surplus_eur, 0);
+	assert.equal(sf.side_total_eur, sfRoot.figures[planColIdx].expenses);
 	// Unassigned in fixture has ownIncome > expenses -> generalFunds clamped to 0.
-	const unassigned = sf.data.rightAreaItems.find((a) => a.id === "unassigned");
-	assert.equal(unassigned.generalFunds, 0);
+	const unassigned = sf.right_areas.find((a) => a.id === "unassigned");
+	assert.equal(unassigned.general_funds_eur, 0);
 
 	// 2. Balanced case derived from fixture: subtract exact surplus from row 1 so income === expenses.
 	const balancedTree = structuredClone(baseTree);
@@ -267,46 +283,63 @@ test("extractFlowData (derived from fixture, L3 & L6): handles shortfall, balanc
 	const fixtureSurplus = balRoot.figures[planColIdx].income - balRoot.figures[planColIdx].expenses;
 	balRoot.kinds[0].amounts[planColIdx] -= fixtureSurplus;
 	balRoot.figures[planColIdx].income -= fixtureSurplus;
-	const bal = extractFlowData(indexLensTree(balancedTree), col);
-	assert.equal(bal.ok, true);
-	assert.equal(bal.data.shortfall, 0);
-	assert.equal(bal.data.surplus, 0);
-	assert.equal(bal.data.sideTotal, balRoot.figures[planColIdx].expenses);
+	const bal = buildSyntheticFlow({
+		fiscalYear: 2026,
+		fyEntry: fy2026,
+		taskTreesByPlanYear: { 2026: balancedTree },
+	}).default;
+	assert.equal(bal.available, true);
+	assert.equal(bal.shortfall_eur, 0);
+	assert.equal(bal.surplus_eur, 0);
+	assert.equal(bal.side_total_eur, balRoot.figures[planColIdx].expenses);
 
 	// 3. Mismatch on left by 1 euro -> refused.
 	const badLeftTree = structuredClone(baseTree);
 	badLeftTree.nodes.find((n) => n.kind === "root").kinds[0].amounts[planColIdx] += 1;
-	const resBadLeft = extractFlowData(indexLensTree(badLeftTree), col);
-	assert.equal(resBadLeft.ok, false);
-	assert.equal(resBadLeft.reason, "mismatch");
+	const resBadLeft = buildSyntheticFlow({
+		fiscalYear: 2026,
+		fyEntry: fy2026,
+		taskTreesByPlanYear: { 2026: badLeftTree },
+	}).default;
+	assert.equal(resBadLeft.available, false);
+	assert.equal(resBadLeft.check.status, "mismatch");
 
 	// 4. Mismatch on right by 1 euro -> refused.
 	const badRightTree = structuredClone(baseTree);
 	badRightTree.nodes.find((n) => n.id === "area-1").figures[planColIdx].expenses -= 1;
-	const resBadRight = extractFlowData(indexLensTree(badRightTree), col);
-	assert.equal(resBadRight.ok, false);
-	assert.equal(resBadRight.reason, "mismatch");
+	const resBadRight = buildSyntheticFlow({
+		fiscalYear: 2026,
+		fyEntry: fy2026,
+		taskTreesByPlanYear: { 2026: badRightTree },
+	}).default;
+	assert.equal(resBadRight.available, false);
+	assert.equal(resBadRight.check.status, "mismatch");
 
 	// 5. Review 3 L2: a column whose income kinds are all null (unprinted) returns "no_kinds", never "mismatch".
 	const allNullTree = structuredClone(baseTree);
 	const allNullRoot = allNullTree.nodes.find((n) => n.kind === "root");
 	for (const k of allNullRoot.kinds) k.amounts[0] = null;
-	const resAllNull = extractFlowData(indexLensTree(allNullTree), { fiscalYear: 2024, role: "actual" });
-	assert.equal(resAllNull.ok, false);
+	const resAllNull = buildSyntheticFlow({
+		fiscalYear: 2024,
+		fyEntry: fy2024,
+		taskTreesByPlanYear: { 2026: allNullTree },
+	}).default;
+	assert.equal(resAllNull.available, false);
 	assert.equal(
-		resAllNull.reason,
+		resAllNull.check.status,
 		"no_kinds",
-		`L2: all-null kinds column must yield no_kinds, got ${resAllNull.reason}`,
+		`L2: all-null kinds column must yield no_kinds, got ${resAllNull.check.status}`,
 	);
 });
 
 test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): titles, area detail sentences, tab order, table, mobile labels & font size, bound media query, hatched contrast", async () => {
 	const budget = await loadJson("v1/budget/999990000000.json");
 	const tree2026 = await loadJson("v1/budget/999990000000/plans/2026/lenses/task.json");
+	const flow2026 = await loadJson("v1/budget/999990000000/flow/2026.json");
 	const index2026 = indexLensTree(tree2026);
 	const ctx = resolveYearContext(budget, 2026, "default");
-	const modelDe = prepareFlowModel(index2026, ctx, 2026, 1, "de");
-	const modelEn = prepareFlowModel(index2026, ctx, 2026, 1, "en");
+	const modelDe = prepareFlowModel(flow2026.default, index2026, ctx, 2026, 1, "de");
+	const modelEn = prepareFlowModel(flow2026.default, index2026, ctx, 2026, 1, "en");
 
 	assert.equal(modelDe.available, true);
 	assert.equal(modelEn.available, true);
@@ -732,7 +765,12 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 				amounts: [null, null, null, null],
 			}),
 		);
-	const modelWithNullDe = prepareFlowModel(indexLensTree(nullKindTree), ctx, 2026, 1, "de");
+	const nullFlow = buildSyntheticFlow({
+		fiscalYear: 2026,
+		fyEntry: budget.years.find((y) => y.fiscal_year === 2026),
+		taskTreesByPlanYear: { 2026: nullKindTree },
+	});
+	const modelWithNullDe = prepareFlowModel(nullFlow.default, indexLensTree(nullKindTree), ctx, 2026, 1, "de");
 	const { body: nullBody } = render(BudgetFlow, { props: { model: modelWithNullDe } });
 	assert.match(
 		nullBody,
@@ -812,7 +850,12 @@ test("Review 3 M1: phone layout labels every >= 5% band beside its bar on a real
 		})),
 	];
 
-	const model = prepareFlowModel(indexLensTree(tree), ctx, 2026, 0, "de");
+	const synthFlow = buildSyntheticFlow({
+		fiscalYear: 2026,
+		fyEntry: budget.years.find((y) => y.fiscal_year === 2026),
+		taskTreesByPlanYear: { 2026: tree },
+	});
+	const model = prepareFlowModel(synthFlow.default, indexLensTree(tree), ctx, 2026, 0, "de");
 	assert.equal(model.available, true);
 	const BudgetFlow = await loadSvelteComponent("BudgetFlow.svelte");
 	const { body, head } = render(BudgetFlow, { props: { model } });
@@ -1273,6 +1316,7 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 		await writeFile(plan2026Path, JSON.stringify(pData, null, 2));
 		await writeFile(task2026Path, JSON.stringify(tData, null, 2));
 
+		await enrichApiDir(apiShortfall);
 		runAstroBuild(apiShortfall, distShortfall);
 		const deSf = await readFile(routeToDistFile(distShortfall, "/2026/"), "utf8");
 		const enSf = await readFile(routeToDistFile(distShortfall, "/en/2026/"), "utf8");
@@ -1300,6 +1344,7 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 		mmData.nodes.find((n) => n.kind === "root").kinds[0].amounts[2] += 1;
 		await writeFile(taskMmPath, JSON.stringify(mmData, null, 2));
 
+		await enrichApiDir(apiMismatch);
 		runAstroBuild(apiMismatch, distMismatch);
 		const deMm = await readFile(routeToDistFile(distMismatch, "/2026/"), "utf8");
 		assert.match(deMm, /data-flow-unavailable/);

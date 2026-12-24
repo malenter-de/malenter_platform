@@ -1,0 +1,68 @@
+table: published.haushalt_investment_check
+description: >-
+  Investment-unit sum against whole-budget root checks computed during a
+  release for each navigable fiscal year's default and planned views, so
+  read-API investments answers report the release's check result directly
+  without summing units in the client.
+primary_key: [release_id, ars, fiscal_year, view_basis]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: fiscal_year
+    type: integer
+    description: The fiscal year the investments check belongs to.
+  - name: view_basis
+    type: text
+    description: "Which view was checked: `default` or `planned`."
+    codes: [default, planned]
+  - name: source_kind
+    type: text
+    description: "Source of the whole-budget financial totals: `plan`, `accounts`, or `accounts_held_back`."
+    codes: [plan, accounts, accounts_held_back]
+  - name: source_plan_year
+    type: integer
+    nullable: true
+    description: Source plan year carrying the leaf-unit investment breakdown; null when no unit breakdown applies.
+  - name: column_role
+    type: text
+    nullable: true
+    description: "Column role checked in the source plan: `actual`, `previous_plan`, `plan`, or `planning`; null when absent."
+    codes: [actual, previous_plan, plan, planning]
+  - name: is_accounts_fallback
+    type: boolean
+    description: True when whole-budget totals come from annual accounts while leaf units fall back to a plan's provisional actual column.
+  - name: status
+    type: text
+    description: "Check outcome: `exact`, `undistributed` (root exceeds units sum), `exceeds_root` (units sum exceeds plan root), `accounts_diff` (accounts total differs from plan units sum), or `unverified`."
+    codes: [exact, undistributed, exceeds_root, accounts_diff, unverified]
+  - name: units_sum_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Sum of leaf units with positive investment payments in whole euros; null when no unit breakdown applies.
+  - name: root_total_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Whole-budget investment payments total (accounts or plan root) in whole euros; null when absent.
+  - name: undistributed_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Positive residual `root_total_eur - units_sum_eur` added on plan views when root exceeds leaf units; null otherwise.
+  - name: gap_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Signed difference `root_total_eur - units_sum_eur` in whole euros when both totals are reported and units_sum_eur > 0; null otherwise.
+  - name: unit_count
+    type: integer
+    description: Number of positive leaf units contributing to `units_sum_eur` (excluding any undistributed residual).
+  - name: whole_budget_diffs
+    type: jsonb
+    description: JSON array of printed-overall vs unit-sum financial figure differences (for example loans printed only in the overall plan) exceeding rounding tolerance.

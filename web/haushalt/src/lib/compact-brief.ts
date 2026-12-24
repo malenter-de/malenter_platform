@@ -38,21 +38,25 @@ import {
 	getAccounts,
 	getBudget,
 	getFinanceStats,
+	getInvestments,
 	getLens,
 	getOriginalLens,
 	getOriginalPlan,
 	getPlan,
 	getPopulation,
+	getSeries,
 	getTaxOverview,
 	getTopics,
 	type Income,
 	type IncomeView,
+	type Investments,
 	type LensTree,
 	listDocuments,
 	type Node,
 	type Plan,
 	type Population,
 	resolveMunicipality,
+	type SeriesList,
 	type TaxOverview,
 	type Topic,
 	type WholeBudgetInterestYear,
@@ -81,7 +85,7 @@ import {
 } from "./format.ts";
 import { countHeldBackBreakdown } from "./held-back.ts";
 import { findIncomeKindBySlug, loadIncomeByYear, positiveIncomeKinds } from "./income.ts";
-import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
+import { prepareInvestmentUnits } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
 import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS } from "./row-blocks.ts";
@@ -119,6 +123,8 @@ export interface CompactBriefInputs {
 	snapshots: ReadonlyMap<number, PlanSnapshot>;
 	accountsByYear: ReadonlyMap<number, AnnualAccounts>;
 	incomeByYear?: ReadonlyMap<number, Income>;
+	series?: SeriesList | null;
+	planTargetInvestments?: Investments | null;
 	supplementBundles: readonly SupplementBundle[];
 	population: Population | null;
 	financeStats: FinanceStats | null;
@@ -470,7 +476,7 @@ function buildAreaSplittableFiles<T extends AreaTag>(
 
 function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile[]): CompactBriefFile {
 	const { locale, cb, t, dash, allYearsAsc, planByYear, fsModel } = ctx;
-	const { snapshots, population, financeStats, documents, budget, site, wholeBudgetInterest } = ctx.inp;
+	const { population, financeStats, documents, budget, site, wholeBudgetInterest, series } = ctx.inp;
 	const missing = cb.notReported;
 	const hasPop = Boolean(population?.figures.length);
 	const lines: string[] = [];
@@ -523,11 +529,9 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 		"",
 	);
 
+	const invTrendByYear = new Map((series?.investments_years ?? []).map((entry) => [entry.fiscal_year, entry]));
 	const loanRows = allYearsAsc.map((fy) => {
-		const fin = resolveRootFinancial(fy, "default", snapshots.get(fy.best.plan_year)?.taskIndex?.root ?? null, {
-			fiscalYear: fy.fiscal_year,
-			role: fy.best.role,
-		}).figures;
+		const fin = invTrendByYear.get(fy.fiscal_year)?.figures ?? null;
 		const intr = yearInterest(fy, wholeBudgetInterest);
 		const page =
 			fy.status === "planning"
@@ -1610,22 +1614,20 @@ function renderUnitsFiles(ctx: BriefCtx): CompactBriefFile[] {
 // ── File 6: Investments (splittable by main area when > 9,000 characters) ──
 
 function renderInvestmentsFiles(ctx: BriefCtx): CompactBriefFile[] {
-	const { locale, cb, dash, planTarget, planIdx, planCol, planStatus } = ctx;
-	const fin = resolveRootFinancial(planTarget, "default", planIdx?.root ?? null, planCol).figures;
+	const { inp, locale, cb, dash, planTarget, planIdx, planStatus } = ctx;
+	const invView = inp.planTargetInvestments?.default ?? null;
+	const fin = invView?.figures ?? null;
 	const invPath = investmentsRoute(locale, planTarget.fiscal_year, "default");
-	const invUnits = planIdx
-		? prepareInvestmentUnits({
-				index: planIdx,
-				col: planCol,
-				fiscalYear: planTarget.fiscal_year,
-				sourcePlanYear: planTarget.best.plan_year,
-				unitView: "default",
-				pageTotal: fin?.investing_out ?? null,
-				isAccountsFallback: false,
-				isProvisionalPlan: hasPlanActualColumn(planTarget),
-				locale,
-			})
-		: null;
+	const invUnits =
+		invView && invView.has_units_breakdown
+			? prepareInvestmentUnits({
+					view: invView,
+					index: planIdx,
+					fiscalYear: planTarget.fiscal_year,
+					unitView: "default",
+					locale,
+				})
+			: null;
 	const codeByLabel = new Map(
 		(planIdx?.childrenByParent.get(planIdx.root.id) ?? []).map((a) => [
 			displayNodeLabel(a, locale, planIdx as LensIndex).label,
@@ -1859,9 +1861,11 @@ export async function loadAndRenderCompactBriefs(
 	if (cached) return cached;
 
 	const promise = (async () => {
-		const [budget, docList] = await Promise.all([getBudget(ars), listDocuments(ars)]);
+		const [budget, docList, series] = await Promise.all([getBudget(ars), listDocuments(ars), getSeries(ars)]);
 		const snapshots = await loadPlanSnapshots(ars, budget);
-		const [accountsByYear, incomeByYear] = await Promise.all([
+		const highlights = selectOverviewHighlights(budget);
+		const planTargetYear = (highlights.newestPlan ?? highlights.featuredYear).fiscal_year;
+		const [accountsByYear, incomeByYear, planTargetInvestments] = await Promise.all([
 			(async () => {
 				const map = new Map<number, AnnualAccounts>();
 				await Promise.all(
@@ -1875,6 +1879,7 @@ export async function loadAndRenderCompactBriefs(
 				ars,
 				(budget.years ?? []).map((fy) => fy.fiscal_year),
 			),
+			getInvestments(ars, planTargetYear),
 		]);
 		const supplementBundles: SupplementBundle[] = [];
 		for (const p of [...budget.plans].filter((x) => x.supplements?.length).sort((a, b) => b.plan_year - a.plan_year)) {
@@ -1900,6 +1905,8 @@ export async function loadAndRenderCompactBriefs(
 			snapshots,
 			accountsByYear,
 			incomeByYear,
+			series,
+			planTargetInvestments,
 			supplementBundles,
 			population,
 			financeStats,

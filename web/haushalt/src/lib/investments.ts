@@ -1,10 +1,10 @@
-// Pure domain and presentation helpers for investments and loans (FinancialFigures
-// and financial_kinds): reads exact amounts straight from frozen API answers
-// (annual accounts' `accounts.financial` or a node's `financial` / `financial_kinds`),
-// never sums across nodes, and formats view models for year root sections,
-// lower-level summary lines, the dedicated /{year}/investitionen/ (/en/{year}/investments/)
-// page, and the root trend page's multi-year investments chart & table.
-// Touches no filesystem or network.
+// Presentation renderer for investments and loans (`getInvestments` and
+// `SeriesList.investments_years`): reads pre-resolved financial figures, leaf
+// investment units, and the release-time units-vs-root check directly from the
+// read API and formats view models for year root sections, lower-level summary
+// lines, `/{year}/investitionen/` (`/en/{year}/investments/`), and the root
+// trend page's multi-year investments chart and table. Never sums units on the
+// client or resolves root financial precedence in JavaScript.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -19,22 +19,17 @@ import {
 	unitRoute,
 	type YearViewMode,
 } from "../i18n/routes.ts";
-import type { AnnualAccounts, Budget, FinancialFigures, FiscalYear, KindFigures, Node } from "./api/index.ts";
-import {
-	type ColumnRef,
-	escapeCsvCell,
-	getNavigableYears,
-	getPlanningYears,
-	getTrail,
-	hasAccountsResult,
-	hasPlanActualColumn,
-	type LensIndex,
-	type PageBasis,
-	PICTURE_ANCHOR,
-	resolveInvestmentsPageBasis,
-} from "./budget.ts";
+import type {
+	AnnualAccounts,
+	FinancialFigures,
+	Investments,
+	InvestmentsTrendYear,
+	InvestmentsView,
+	KindFigures,
+	Node,
+} from "./api/index.ts";
+import { type ColumnRef, escapeCsvCell, type LensIndex, PICTURE_ANCHOR } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
-import type { PlanSnapshot } from "./compare.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -45,7 +40,7 @@ import {
 } from "./format.ts";
 import { type AreaEnglishNames, resolveAreaEnglishName } from "./instance-config.ts";
 import { requireRowBlock } from "./row-blocks.ts";
-import { formatPlanWithSupplementLabel, getLatestSupplement } from "./supplements.ts";
+import { formatPlanWithSupplementLabel } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
 const MINUS = "\u2212";
@@ -85,61 +80,12 @@ export function hasAnyInvestmentFigure(fig: FinancialFigures | null | undefined)
 	);
 }
 
-export interface ResolvedRootFinancial {
-	figures: FinancialFigures | null;
-	sourceKind: "accounts" | "plan" | "accounts-held-back";
-	isActual: boolean;
-	basis: PageBasis;
-}
-
-/**
- * Resolve the whole budget's (root) FinancialFigures for a fiscal year and view:
- * - On default view of an actual year with released `accounts.financial`, reads annual accounts verbatim.
- * - On default view of an accounts-only actual year whose `accounts.financial` is null, NEVER passes off
- *   planned figures as actual (`figures: null`, `sourceKind: "accounts-held-back"`).
- * - Otherwise reads `rootNode.financial` at `col` verbatim (never sums across children).
- */
-export function resolveRootFinancial(
-	entry: FiscalYear,
-	view: YearViewMode,
-	rootNode: Node | null,
-	col: ColumnRef,
-): ResolvedRootFinancial {
-	const basis = resolveInvestmentsPageBasis(entry, view);
-	if (view === "default" && entry.status === "actual") {
-		if (entry.accounts?.financial != null) {
-			return {
-				figures: entry.accounts.financial,
-				sourceKind: "accounts",
-				isActual: true,
-				basis,
-			};
-		}
-		if (hasPlanActualColumn(entry)) {
-			return {
-				figures: getColumnFinancial(rootNode?.financial, col),
-				sourceKind: "plan",
-				isActual: true,
-				basis,
-			};
-		}
-		if (hasAccountsResult(entry)) {
-			// Annual accounts released result statement only (financial statement held back):
-			// never pass off planned figures as actual.
-			return {
-				figures: null,
-				sourceKind: "accounts-held-back",
-				isActual: true,
-				basis,
-			};
-		}
+/** Pick the active view (`default` or `planned`) from a `getInvestments` answer. */
+export function selectInvestmentsView(inv: Investments, view: YearViewMode): InvestmentsView {
+	if (view === "plan" && inv.planned) {
+		return inv.planned;
 	}
-	return {
-		figures: getColumnFinancial(rootNode?.financial, col),
-		sourceKind: "plan",
-		isActual: false,
-		basis,
-	};
+	return inv.default;
 }
 
 export interface InvestmentsTableRow {
@@ -603,14 +549,12 @@ export interface PreparedTrendInvestments {
 }
 
 /**
- * Prepare the multi-year whole-budget investments & loans chart, closed exact table
- * and CSV download for the root trend page (/verlauf/aufgabe/ and /en/trend/task/).
- * Includes both navigable years and planning years (after plan years), reading
- * accounts.financial or rootNode.financial verbatim with zero cross-node summing.
+ * Render the multi-year whole-budget investments & loans chart, closed exact
+ * table, and CSV download for the root trend page directly from
+ * `SeriesList.investments_years`.
  */
 export function prepareTrendInvestments(
-	budget: Budget,
-	plansByYear: ReadonlyMap<number, PlanSnapshot>,
+	investmentsYears: readonly InvestmentsTrendYear[],
 	locale: Locale,
 ): PreparedTrendInvestments {
 	const t = copy[locale];
@@ -619,81 +563,34 @@ export function prepareTrendInvestments(
 	const inv = t.investments;
 	const missing = t.lensView.notReported;
 
-	const navigable = getNavigableYears(budget); // newest first
-	const planning = getPlanningYears(budget); // oldest first
+	const ordered = [...investmentsYears].sort((a, b) => a.fiscal_year - b.fiscal_year);
 
-	interface YearRecord {
-		year: number;
-		status: "actual" | "plan" | "planning";
-		href?: string;
-		figures: FinancialFigures | null;
-		sourceLabel: string;
-		sourceHref?: string;
-	}
-
-	const buildRecord = (fy: FiscalYear): YearRecord => {
-		const isPlanning = fy.status === "planning";
-		const snap = plansByYear.get(fy.best.plan_year);
-		const rootNode = snap?.taskIndex?.root ?? null;
-		const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-
-		if (isPlanning) {
+	const formatSource = (rec: InvestmentsTrendYear): { label: string; href?: string } => {
+		if (rec.status === "planning") {
+			return { label: fill(ov.sourcePlanPlanning, { planYear: rec.source_plan_year }) };
+		}
+		if ((rec.source_kind === "accounts" || rec.source_kind === "accounts_held_back") && rec.source_sha256) {
 			return {
-				year: fy.fiscal_year,
-				status: "planning",
-				href: undefined,
-				figures: getColumnFinancial(rootNode?.financial, col),
-				sourceLabel: fill(ov.sourcePlanPlanning, { planYear: fy.best.plan_year }),
+				label: fill(ov.sourceAccounts, { year: rec.fiscal_year }),
+				href: dataDocumentRoute(locale, rec.source_sha256),
 			};
 		}
-
-		const resolved = resolveRootFinancial(fy, "default", rootNode, col);
-		const href = investmentsRoute(locale, fy.fiscal_year, "default");
-		if (resolved.sourceKind === "accounts" && fy.accounts) {
+		if (rec.is_actual) {
+			return { label: fill(ov.sourcePlanActual, { planYear: rec.source_plan_year }) };
+		}
+		if (rec.supplement_number !== null) {
 			return {
-				year: fy.fiscal_year,
-				status: "actual",
-				href,
-				figures: resolved.figures,
-				sourceLabel: fill(ov.sourceAccounts, { year: fy.fiscal_year }),
-				sourceHref: dataDocumentRoute(locale, fy.accounts.sha256),
+				label: formatPlanWithSupplementLabel(rec.source_plan_year, rec.supplement_number, locale),
+				href: supplementRoute(locale, rec.source_plan_year),
 			};
 		}
-		if (resolved.sourceKind === "accounts-held-back" && fy.accounts) {
-			return {
-				year: fy.fiscal_year,
-				status: "actual",
-				href,
-				figures: null,
-				sourceLabel: fill(ov.sourceAccounts, { year: fy.fiscal_year }),
-				sourceHref: dataDocumentRoute(locale, fy.accounts.sha256),
-			};
-		}
-		const latestSupp = !resolved.isActual ? getLatestSupplement(snap?.supplements) : null;
-		return {
-			year: fy.fiscal_year,
-			status: resolved.isActual ? "actual" : "plan",
-			href,
-			figures: resolved.figures,
-			sourceLabel: resolved.isActual
-				? fill(ov.sourcePlanActual, { planYear: fy.best.plan_year })
-				: latestSupp
-					? formatPlanWithSupplementLabel(fy.best.plan_year, latestSupp.number, locale)
-					: fill(ov.sourcePlanPlanned, { planYear: fy.best.plan_year }),
-			sourceHref: latestSupp ? supplementRoute(locale, fy.best.plan_year) : undefined,
-		};
+		return { label: fill(ov.sourcePlanPlanned, { planYear: rec.source_plan_year }) };
 	};
 
-	const navigableRecords = navigable.map(buildRecord);
-	const planningRecords = planning.map(buildRecord);
-	// Single chronological order everywhere (chart, table, and CSV: oldest -> newest).
-	const chartRecords = [...[...navigableRecords].reverse(), ...planningRecords].sort((a, b) => a.year - b.year);
-	const tableRecords = chartRecords;
+	const hasAnyData = ordered.some((r) => hasAnyInvestmentFigure(r.figures));
+	const hasAnyPlanning = ordered.some((r) => r.status === "planning");
 
-	const hasAnyData = tableRecords.some((r) => hasAnyInvestmentFigure(r.figures));
-	const hasAnyPlanning = planningRecords.length > 0;
-
-	const slots: TrendInvestmentsChartSlot[] = chartRecords.map((rec) => {
+	const slots: TrendInvestmentsChartSlot[] = ordered.map((rec) => {
 		const f = rec.figures;
 		const statusText =
 			rec.status === "planning"
@@ -712,9 +609,9 @@ export function prepareTrendInvestments(
 			`${inv.shortRepayment} ${repShort ?? missing}`,
 		];
 		return {
-			year: rec.year,
+			year: rec.fiscal_year,
 			status: rec.status,
-			href: rec.href,
+			href: rec.status === "planning" ? undefined : investmentsRoute(locale, rec.fiscal_year, "default"),
 			investingIn: f?.investing_in ?? null,
 			investingInShort: invInShort,
 			investingOut: f?.investing_out ?? null,
@@ -723,24 +620,25 @@ export function prepareTrendInvestments(
 			borrowingShort: borShort,
 			repayment: f?.repayment ?? null,
 			repaymentShort: repShort,
-			markAlt: `${rec.year} (${statusText}): ${altParts.join(", ")}`,
+			markAlt: `${rec.fiscal_year} (${statusText}): ${altParts.join(", ")}`,
 		};
 	});
 
-	const rows: TrendInvestmentsRow[] = tableRecords.map((rec) => {
+	const rows: TrendInvestmentsRow[] = ordered.map((rec) => {
 		const f = rec.figures;
+		const src = formatSource(rec);
 		return {
-			year: rec.year,
+			year: rec.fiscal_year,
 			isPlanning: rec.status === "planning",
-			href: rec.href,
+			href: rec.status === "planning" ? undefined : investmentsRoute(locale, rec.fiscal_year, "default"),
 			statusLabel: rec.status === "planning" ? tr.planningRowTag : null,
 			investingInExact: fmtExact(f?.investing_in ?? null, locale, false),
 			investingOutExact: fmtExact(f?.investing_out ?? null, locale, false),
 			investingBalanceExact: fmtExact(f?.investing ?? null, locale, true),
 			borrowingExact: fmtExact(f?.borrowing ?? null, locale, false),
 			repaymentExact: fmtExact(f?.repayment ?? null, locale, false),
-			sourceLabel: rec.sourceLabel,
-			sourceHref: rec.sourceHref,
+			sourceLabel: src.label,
+			sourceHref: src.href,
 		};
 	});
 
@@ -755,16 +653,17 @@ export function prepareTrendInvestments(
 	]
 		.map(escapeCsvCell)
 		.join(",");
-	const csvBody = tableRecords.map((rec) => {
+	const csvBody = ordered.map((rec) => {
 		const f = rec.figures;
+		const src = formatSource(rec);
 		return [
-			String(rec.year),
+			String(rec.fiscal_year),
 			f?.investing_in != null ? String(f.investing_in) : "",
 			f?.investing_out != null ? String(f.investing_out) : "",
 			f?.investing != null ? String(f.investing) : "",
 			f?.borrowing != null ? String(f.borrowing) : "",
 			f?.repayment != null ? String(f.repayment) : "",
-			rec.sourceLabel,
+			src.label,
 		]
 			.map(escapeCsvCell)
 			.join(",");
@@ -846,149 +745,104 @@ export interface PreparedInvestmentUnits {
 	emptyNote: string;
 }
 
-function readUnitInvestingOut(node: Node, col: ColumnRef): number | null {
-	const direct = getColumnFinancial(node.financial, col)?.investing_out;
-	if (direct !== undefined && direct !== null) return direct;
-	if (!node.financial || !node.financial_kinds) return null;
-	const idx = node.financial.findIndex((f) => f.fiscal_year === col.fiscalYear && f.role === col.role);
-	if (idx < 0) return null;
-	let sum = 0;
-	let found = false;
-	for (const kind of node.financial_kinds) {
-		if (requireRowBlock(kind, `financial kind row ${kind.row}`) !== "investing_out") continue;
-		const val = kind.amounts[idx] ?? null;
-		if (val === null) continue;
-		sum += val;
-		found = true;
-	}
-	return found ? sum : null;
-}
-
 /**
- * Prepare the per-unit investment breakdown below the totals on `/{year}/investitionen/`:
- * every leaf unit with investment payments > 0 sorted descending, carrying its area colour
- * swatch, amount, share and link to the unit page; units below 1 % fold into a closed <details>.
+ * Render the per-unit investment breakdown below the totals on
+ * `/{year}/investitionen/` directly from a backend `InvestmentsView` and its
+ * release-time `check` (`published.haushalt_investment_check`).
+ * Only applies presentation formatting (localized labels, colours, links, and
+ * the 1 % fold threshold); never sums units or recomputes the root check.
  */
 export function prepareInvestmentUnits(params: {
-	index: LensIndex;
-	col: ColumnRef;
+	view: InvestmentsView;
+	index: LensIndex | null;
 	fiscalYear: number;
-	sourcePlanYear: number;
 	unitView: YearViewMode;
-	pageTotal: number | null;
-	isAccountsFallback: boolean;
-	isProvisionalPlan: boolean;
 	locale: Locale;
 	areasEn?: AreaEnglishNames;
 }): PreparedInvestmentUnits {
-	const {
-		index,
-		col,
-		fiscalYear,
-		sourcePlanYear,
-		unitView,
-		pageTotal,
-		isAccountsFallback,
-		isProvisionalPlan,
-		locale,
-		areasEn,
-	} = params;
+	const { view, index, fiscalYear, unitView, locale, areasEn } = params;
 	const inv = copy[locale].investments;
 	const dataLang = locale === "de" ? undefined : "de";
 
-	const rawItems: {
-		id: string;
-		label: string;
-		labelLang?: string;
-		areaLabel: string | null;
-		areaLabelLang?: string;
-		areaPrintedLabel?: string;
-		areaPrintedLabelLang?: string;
-		colorSlot: ChartSlot;
-		amount: number;
-		href?: string;
-	}[] = [];
+	const items: InvestmentUnitItem[] = view.units.map((entry) => {
+		const shareLabel = entry.share < 0.001 ? inv.unitsShareBelowMin : formatShare(entry.share, locale);
+		if (entry.is_undistributed) {
+			return {
+				id: entry.id,
+				label: inv.unitsUndistributedLabel,
+				labelLang: undefined,
+				areaLabel: null,
+				colorSlot: "unassigned",
+				amount: entry.amount_eur,
+				amountShort: formatEuroShort(entry.amount_eur, locale),
+				amountExact: formatEuroExact(entry.amount_eur, locale),
+				share: entry.share,
+				shareLabel,
+			};
+		}
 
-	for (const node of index.byId.values()) {
-		if (node.kind !== "unit") continue;
-		if ((index.childrenByParent.get(node.id)?.length ?? 0) > 0) continue;
-		const amount = readUnitInvestingOut(node, col);
-		if (amount === null || amount <= 0) continue;
-		const trail = getTrail(index, node.id);
-		const area = trail.find((step) => step.kind === "area");
-		const printedArea = area ? normalizePrintedLabel(area.label) : null;
-		const englishArea = locale === "en" && area ? resolveAreaEnglishName(area, areasEn) : null;
-		rawItems.push({
-			id: node.id,
-			label: normalizePrintedLabel(node.label),
+		const areaNode = entry.area_id && index ? index.byId.get(entry.area_id) : undefined;
+		const printedArea = entry.area_label ? normalizePrintedLabel(entry.area_label) : null;
+		const areaLike =
+			areaNode ??
+			(entry.area_id
+				? { id: entry.area_id, kind: "area" as const, code: entry.area_code, label: entry.area_label ?? "" }
+				: null);
+		const englishArea = locale === "en" && areaLike ? resolveAreaEnglishName(areaLike, areasEn) : null;
+		const colorSlot: ChartSlot =
+			index && index.byId.has(entry.id)
+				? nodeColour(index, entry.id).slot
+				: areaNode && index
+					? nodeColour(index, areaNode.id).slot
+					: "unassigned";
+
+		return {
+			id: entry.id,
+			label: normalizePrintedLabel(entry.label ?? entry.id),
 			labelLang: dataLang,
 			areaLabel: englishArea ?? printedArea,
-			areaLabelLang: englishArea ? undefined : area ? dataLang : undefined,
+			areaLabelLang: englishArea ? undefined : entry.area_id ? dataLang : undefined,
 			areaPrintedLabel: englishArea && printedArea ? printedArea : undefined,
 			areaPrintedLabelLang: englishArea && printedArea ? "de" : undefined,
-			colorSlot: nodeColour(index, node.id).slot,
-			amount,
-			href: node.unit ? `${unitRoute(locale, fiscalYear, node.unit.slug, unitView)}#${PICTURE_ANCHOR}` : undefined,
-		});
-	}
-
-	const unitsSum = rawItems.reduce((sum, item) => sum + item.amount, 0);
-	let displaySum = unitsSum;
-
-	// If a plan's root reports undistributed investment payments beyond its leaf units,
-	// include an explicit residual line so the list sum matches the page total to the euro.
-	if (!isAccountsFallback && pageTotal !== null && pageTotal > unitsSum && unitsSum > 0) {
-		const diff = pageTotal - unitsSum;
-		rawItems.push({
-			id: "undistributed",
-			label: inv.unitsUndistributedLabel,
-			labelLang: undefined,
-			areaLabel: null,
-			colorSlot: "unassigned",
-			amount: diff,
-		});
-		displaySum = pageTotal;
-	}
-
-	rawItems.sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, "de-DE"));
-
-	const shareBase = pageTotal !== null && pageTotal > 0 ? pageTotal : displaySum;
-	const items: InvestmentUnitItem[] = rawItems.map((item) => {
-		const share = shareBase > 0 ? item.amount / shareBase : 0;
-		const shareLabel = share < 0.001 ? inv.unitsShareBelowMin : formatShare(share, locale);
-		return {
-			...item,
-			amountShort: formatEuroShort(item.amount, locale),
-			amountExact: formatEuroExact(item.amount, locale),
-			share,
+			colorSlot,
+			amount: entry.amount_eur,
+			amountShort: formatEuroShort(entry.amount_eur, locale),
+			amountExact: formatEuroExact(entry.amount_eur, locale),
+			share: entry.share,
 			shareLabel,
+			href: entry.slug ? `${unitRoute(locale, fiscalYear, entry.slug, unitView)}#${PICTURE_ANCHOR}` : undefined,
 		};
 	});
 
 	const major = items.filter((item) => item.share >= 0.01);
 	const minor = items.filter((item) => item.share < 0.01);
-	const minorSum = minor.reduce((sum, item) => sum + item.amount, 0);
-	const minorShare = shareBase > 0 ? minorSum / shareBase : 0;
+	const minorAmount = minor.reduce((acc, item) => acc + item.amount, 0);
+	const minorShare = minor.reduce((acc, item) => acc + item.share, 0);
 
-	const lead = isAccountsFallback
+	const sourcePlanYear = view.source_plan_year ?? fiscalYear;
+	const lead = view.is_accounts_fallback
 		? fill(inv.unitsLeadAccountsFallback, { year: fiscalYear, sourcePlanYear })
-		: isProvisionalPlan
+		: view.is_provisional_plan
 			? fill(inv.unitsLeadProvisional, { sourcePlanYear })
 			: fill(inv.unitsLead, { sourcePlanYear });
 
+	const chk = view.check;
 	const diffNote =
-		isAccountsFallback && pageTotal !== null && unitsSum > 0 && pageTotal !== unitsSum
+		chk.status === "accounts_diff" && chk.units_sum_eur !== null && chk.root_total_eur !== null && chk.gap_eur !== null
 			? fill(inv.unitsAccountsDiffNote, {
 					year: fiscalYear,
-					unitsExact: formatEuroExact(unitsSum, locale),
-					totalExact: formatEuroExact(pageTotal, locale),
-					diffExact: formatSignedChangeExact(pageTotal - unitsSum, locale),
+					unitsExact: formatEuroExact(chk.units_sum_eur, locale),
+					totalExact: formatEuroExact(chk.root_total_eur, locale),
+					diffExact: formatSignedChangeExact(chk.gap_eur, locale),
 				})
-			: !isAccountsFallback && pageTotal !== null && unitsSum > 0 && pageTotal < unitsSum
+			: chk.status === "exceeds_root" &&
+					chk.units_sum_eur !== null &&
+					chk.root_total_eur !== null &&
+					chk.gap_eur !== null
 				? fill(inv.unitsPlanDiffNote, {
-						unitsExact: formatEuroExact(unitsSum, locale),
-						totalExact: formatEuroExact(pageTotal, locale),
-						diffExact: formatSignedChangeExact(pageTotal - unitsSum, locale),
+						unitsExact: formatEuroExact(chk.units_sum_eur, locale),
+						totalExact: formatEuroExact(chk.root_total_eur, locale),
+						diffExact: formatSignedChangeExact(chk.gap_eur, locale),
 					})
 				: null;
 
@@ -1000,9 +854,9 @@ export function prepareInvestmentUnits(params: {
 		colAmount: inv.unitsColAmount,
 		colShare: inv.unitsColShare,
 		totalLabel: inv.unitsTotalLabel,
-		totalAmount: displaySum,
-		totalShort: formatEuroShort(displaySum, locale),
-		totalExact: formatEuroExact(displaySum, locale),
+		totalAmount: view.display_sum_eur,
+		totalShort: formatEuroShort(view.display_sum_eur, locale),
+		totalExact: formatEuroExact(view.display_sum_eur, locale),
 		major,
 		minor,
 		minorSummary:
@@ -1015,7 +869,7 @@ export function prepareInvestmentUnits(params: {
 			minor.length === 0
 				? null
 				: fill(inv.unitsFoldNote, {
-						amount: formatEuroShort(minorSum, locale),
+						amount: formatEuroShort(minorAmount, locale),
 						share: minorShare < 0.001 ? inv.unitsShareBelowMin : formatShare(minorShare, locale),
 					}),
 		emptyNote: fill(inv.unitsEmptyNote, { year: fiscalYear }),

@@ -42,6 +42,7 @@ import { formatApiAccountLabel } from "../lib/accounts-chart.ts";
 import {
 	getAssignedCodeForUnit,
 	getBudget,
+	getComparisons,
 	getIncome,
 	getLens,
 	getPlan,
@@ -64,7 +65,13 @@ import {
 	serializeTableCsv,
 } from "../lib/budget.ts";
 import { nodeColour } from "../lib/colours.ts";
-import { loadAccountsDocuments, loadPlanSnapshots, prepareLeadCompare } from "../lib/compare.ts";
+import {
+	findNodeComparison,
+	loadAccountsDocuments,
+	loadPlanSnapshots,
+	prepareLeadCompare,
+	selectComparisonView,
+} from "../lib/compare.ts";
 import {
 	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
@@ -199,12 +206,14 @@ const primaryLens = taskIndex !== null && primaryIndex === taskIndex ? "task" : 
 const unitNode = primaryIndex?.unitNodeBySlug.get(slug) ?? null;
 const taskUnitNode = taskIndex?.unitNodeBySlug.get(slug) ?? null;
 const unitExpensesColorSlot = taskIndex && taskUnitNode ? nodeColour(taskIndex, taskUnitNode.id).slot : "neutral";
-const [snapshots, accountsDocsByYear] = await Promise.all([
+const [snapshots, accountsDocsByYear, comparisonsPayload] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
+	getComparisons(selected.area.ars, fiscalYear),
 ]);
-const leadCompareEntries = prepareLeadCompare(unitNode, ctx, budget, snapshots, locale, {
-	currentBasisOverride: unitIsActual ? "actual" : "plan",
+const compView = selectComparisonView(comparisonsPayload, ctx.view);
+const unitComparison = unitNode ? findNodeComparison(compView, primaryLens, unitNode.id) : null;
+const leadCompareEntries = prepareLeadCompare(unitComparison, fiscalYear, sourcePlanYear, snapshots, locale, {
 	pageIndex: primaryIndex,
 	accountsDocsByYear,
 });

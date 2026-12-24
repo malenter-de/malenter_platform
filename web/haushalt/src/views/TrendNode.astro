@@ -29,14 +29,15 @@ import {
 	getBudget,
 	getFinanceStats,
 	getPopulation,
+	getSeries,
 	loadAccountingSwitch,
 	loadAreaEnglishNames,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult, isAccountsOnlyActual } from "../lib/budget.ts";
-import { loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
+import { findNodeSeries, loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { formatDate } from "../lib/format.ts";
-import { getColumnFinancial, prepareTrendInvestments, resolveRootFinancial } from "../lib/investments.ts";
+import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
 import { buildMultiYearSupplementNotice, type MultiYearSupplementEntry } from "../lib/supplements.ts";
@@ -57,8 +58,9 @@ const cmp = t.compare;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, areasEn, accountingSwitch] = await Promise.all([
+const [budget, seriesPayload, population, financeStats, areasEn, accountingSwitch] = await Promise.all([
 	getBudget(selected.area.ars),
+	getSeries(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadAreaEnglishNames(selected.area.ars),
@@ -69,7 +71,11 @@ const [snapshots, accountsDocsByYear] = await Promise.all([
 	loadAccountsDocuments(selected.area.ars, budget),
 ]);
 const newestPlanDoc = [...snapshots.values()].sort((a, b) => b.planYear - a.planYear)[0]?.document ?? null;
-const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population, accountsDocsByYear, areasEn);
+const nodeSeries = findNodeSeries(seriesPayload, nodeId);
+if (!nodeSeries) {
+	throw new Error(`Trend node "${nodeId}" not found in getSeries answer.`);
+}
+const trend = prepareTrendPage(nodeSeries, budget, snapshots, locale, population, accountsDocsByYear, areasEn);
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";
@@ -77,7 +83,8 @@ const financeStatsYears = financeStats
 	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
 	: [];
 const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
-const trendInvestments = isRoot ? prepareTrendInvestments(budget, snapshots, locale) : null;
+const trendInvestments = isRoot ? prepareTrendInvestments(seriesPayload.investments_years, locale) : null;
+const invTrendByYear = new Map(seriesPayload.investments_years.map((entry) => [entry.fiscal_year, entry]));
 
 const trendSuppEntries: MultiYearSupplementEntry[] = [];
 const trendInvSuppEntries: MultiYearSupplementEntry[] = [];
@@ -170,14 +177,11 @@ for (const fy of budget.years ?? []) {
 	if (isRoot) {
 		const snap = snapshots.get(fy.best.plan_year);
 		if (!snap?.supplements?.length || !snap.document || !snap.taskIndex) continue;
-		const col = { fiscalYear: fy.fiscal_year, role: fy.best.role };
+		const invEntry = invTrendByYear.get(fy.fiscal_year);
 		const fin =
-			fy.status === "planning"
-				? getColumnFinancial(snap.taskIndex.root.financial, col)
-				: (() => {
-						const resolved = resolveRootFinancial(fy, "default", snap.taskIndex.root, col);
-						return resolved.sourceKind === "plan" && !resolved.isActual ? resolved.figures : null;
-					})();
+			invEntry && (invEntry.status === "planning" || (invEntry.source_kind === "plan" && !invEntry.is_actual))
+				? invEntry.figures
+				: null;
 		const fRep = fin?.replaced;
 		if (fin && fRep) {
 			if (fin.investing_out !== fRep.investing_out) {

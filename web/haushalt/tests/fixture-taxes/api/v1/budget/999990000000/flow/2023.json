@@ -1,0 +1,128 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"fiscal_year": 2023,
+	"default": {
+		"source_kind": "plan",
+		"source_plan_year": 2025,
+		"column_role": "actual",
+		"held_back_count": 1,
+		"available": true,
+		"check": {
+			"status": "ok",
+			"root_income_eur": 15160000,
+			"income_sum_eur": 15160000,
+			"income_gap_eur": 0,
+			"income_tolerance_eur": 0,
+			"root_expenses_eur": 14700000,
+			"expenses_sum_eur": 14700000,
+			"expenses_gap_eur": 0,
+			"expenses_tolerance_eur": 0
+		},
+		"root_income_eur": 15160000,
+		"root_expenses_eur": 14700000,
+		"root_result_eur": 460000,
+		"income_sum_eur": 15160000,
+		"expenses_sum_eur": 14700000,
+		"side_total_eur": 15160000,
+		"shortfall_eur": 0,
+		"surplus_eur": 460000,
+		"left_items": [
+			{
+				"row": 1,
+				"label": "Steuern und ähnliche Abgaben",
+				"block": "ordinary_income",
+				"plain_de": "Steuern",
+				"plain_en": "Taxes",
+				"slug_de": "steuern",
+				"slug_en": "taxes",
+				"amount_eur": 9100000
+			},
+			{
+				"row": 2,
+				"label": "Zuwendungen und allgemeine Umlagen",
+				"block": "ordinary_income",
+				"plain_de": "Zuweisungen und Zuschüsse",
+				"plain_en": "Grants and allocations",
+				"slug_de": "zuwendungen",
+				"slug_en": "transfers",
+				"amount_eur": 4200000
+			},
+			{
+				"row": 4,
+				"label": "Öffentlich-rechtliche Leistungsentgelte",
+				"block": "ordinary_income",
+				"plain_de": "Gebühren und Beiträge",
+				"plain_en": "Fees and contributions",
+				"slug_de": "gebuehren-und-beitraege",
+				"slug_en": "fees-and-contributions",
+				"amount_eur": 1000000
+			},
+			{
+				"row": 5,
+				"label": "Privatrechtliche Leistungsentgelte",
+				"block": "ordinary_income",
+				"plain_de": "Mieten und Verkäufe",
+				"plain_en": "Rents and sales",
+				"slug_de": "mieten-und-verkaeufe",
+				"slug_en": "rents-and-sales",
+				"amount_eur": 460000
+			},
+			{
+				"row": 6,
+				"label": "Kostenerstattungen und Kostenumlagen",
+				"block": "ordinary_income",
+				"plain_de": "Erstattungen",
+				"plain_en": "Reimbursements",
+				"slug_de": "erstattungen",
+				"slug_en": "reimbursements",
+				"amount_eur": 300000
+			},
+			{
+				"row": 7,
+				"label": "Sonstige ordentliche Erträge",
+				"block": "ordinary_income",
+				"plain_de": "Sonstiges",
+				"plain_en": "Other income",
+				"slug_de": "sonstiges",
+				"slug_en": "other-income",
+				"amount_eur": 100000
+			}
+		],
+		"zero_income_items": [],
+		"unreported_income_items": [],
+		"right_areas": [
+			{
+				"id": "area-2",
+				"amount_eur": 6950000,
+				"own_income_eur": 1000000,
+				"general_funds_eur": 5950000
+			},
+			{
+				"id": "area-1",
+				"amount_eur": 5750000,
+				"own_income_eur": 1060000,
+				"general_funds_eur": 4690000
+			},
+			{
+				"id": "area-6",
+				"amount_eur": 2000000,
+				"own_income_eur": 13100000,
+				"general_funds_eur": 0
+			}
+		],
+		"zero_areas": [],
+		"unreported_areas": [],
+		"right_expense_kinds": [],
+		"zero_expense_kinds": [],
+		"unreported_expense_kinds": []
+	},
+	"planned": null
+}

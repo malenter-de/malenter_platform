@@ -1,0 +1,75 @@
+table: published.haushalt_flow_check
+description: >-
+  Money-flow euro reconciliation checks computed during a release for each
+  navigable fiscal year's default and planned views, so read-API money-flow
+  answers report the release's check result directly without re-checking in
+  the client.
+primary_key: [release_id, ars, fiscal_year, view_basis]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: fiscal_year
+    type: integer
+    description: The fiscal year the money-flow check belongs to.
+  - name: view_basis
+    type: text
+    description: "Which view was checked: `default` or `planned`."
+    codes: [default, planned]
+  - name: source_kind
+    type: text
+    description: "Whether the checked money flow came from a budget `plan` or `accounts` (annual accounts)."
+    codes: [plan, accounts]
+  - name: source_plan_year
+    type: integer
+    description: Plan year of the source budget plan, or fiscal year of the annual accounts.
+  - name: column_role
+    type: text
+    description: "Column role checked in the source document: `actual`, `previous_plan`, `plan`, or `planning`."
+    codes: [actual, previous_plan, plan, planning]
+  - name: status
+    type: text
+    description: "Reconciliation outcome: `ok` (within tolerance), `no_figures`, `no_kinds`, `non_positive`, or `mismatch`."
+    codes: [ok, no_figures, no_kinds, non_positive, mismatch]
+  - name: root_income_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Printed or root ordinary income total in whole euros; null when absent.
+  - name: income_sum_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Sum of reported positive ordinary income kinds in whole euros; null when unavailable.
+  - name: income_gap_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Signed difference `root_income_eur - income_sum_eur` in whole euros; null when either sum is missing.
+  - name: income_tolerance_eur
+    type: integer
+    unit: EUR
+    description: Allowed whole-euro rounding tolerance on the income side (0 for plans; floor((n+1)/2) for annual accounts).
+  - name: root_expenses_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Printed or root ordinary expenses total in whole euros; null when absent.
+  - name: expenses_sum_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Sum of task-lens root areas (for plans) or positive ordinary expense kinds (for accounts) in whole euros; null when unavailable.
+  - name: expenses_gap_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Signed difference `root_expenses_eur - expenses_sum_eur` in whole euros; null when either sum is missing.
+  - name: expenses_tolerance_eur
+    type: integer
+    unit: EUR
+    description: Allowed whole-euro rounding tolerance on the expenses side (0 for plans; floor((n+1)/2) for annual accounts).

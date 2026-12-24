@@ -1,0 +1,48 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"fiscal_year": 2023,
+	"default": {
+		"source_kind": "plan",
+		"source_plan_year": 2025,
+		"column_role": "actual",
+		"held_back_count": 0,
+		"available": false,
+		"check": {
+			"status": "no_kinds",
+			"root_income_eur": 15160000,
+			"income_sum_eur": null,
+			"income_gap_eur": null,
+			"income_tolerance_eur": 0,
+			"root_expenses_eur": 14700000,
+			"expenses_sum_eur": null,
+			"expenses_gap_eur": null,
+			"expenses_tolerance_eur": 0
+		},
+		"root_income_eur": 15160000,
+		"root_expenses_eur": 14700000,
+		"root_result_eur": null,
+		"income_sum_eur": null,
+		"expenses_sum_eur": null,
+		"side_total_eur": null,
+		"shortfall_eur": null,
+		"surplus_eur": null,
+		"left_items": [],
+		"zero_income_items": [],
+		"unreported_income_items": [],
+		"right_areas": [],
+		"zero_areas": [],
+		"unreported_areas": [],
+		"right_expense_kinds": [],
+		"zero_expense_kinds": [],
+		"unreported_expense_kinds": []
+	},
+	"planned": null
+}

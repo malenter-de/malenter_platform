@@ -33,10 +33,11 @@ import {
 	hasDistinctInvestmentsPlan,
 	resolvePageBasisForHref,
 } from "../src/lib/budget.ts";
-import { getColumnFinancial, resolveRootFinancial } from "../src/lib/investments.ts";
+import { getColumnFinancial } from "../src/lib/investments.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";
+import { buildSyntheticInvestments } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -543,16 +544,19 @@ test("Unit: planning years, investment route helpers, column resolution, and acc
 		],
 	};
 	assert.equal(getColumnFinancial(fakeRoot.financial, { fiscalYear: 2025, role: "plan" })?.investing_in, 999);
-	const resAccountsHeldBack = resolveRootFinancial(y2025, "default", fakeRoot, { fiscalYear: 2025, role: "plan" });
+	const inv2025 = buildSyntheticInvestments({
+		fiscalYear: 2025,
+		fyEntry: y2025,
+		taskTreesByPlanYear: { 2025: { lens: "task", nodes: [fakeRoot] } },
+	});
 	assert.equal(
-		resAccountsHeldBack.figures,
+		inv2025.default.figures,
 		null,
 		"accounts-only year with null accounts.financial must not pass planned as actual",
 	);
-	assert.equal(resAccountsHeldBack.sourceKind, "accounts-held-back");
-	const resPlanView = resolveRootFinancial(y2025, "plan", fakeRoot, { fiscalYear: 2025, role: "plan" });
-	assert.equal(resPlanView.figures?.investing_in, 999);
-	assert.equal(resPlanView.isActual, false);
+	assert.equal(inv2025.default.source_kind, "accounts_held_back");
+	assert.equal(inv2025.planned?.figures?.investing_in, 999);
+	assert.equal(inv2025.planned?.is_actual, false);
 });
 
 test("Requirements 1–4, Layout Fit, Review-B, Method & Concept Doc on enriched planning fixture", async (t) => {
