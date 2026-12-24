@@ -1267,7 +1267,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 				assert.equal(
 					fallbackRes.duringPrint.allPrintNotesOpen,
 					true,
-					"beforeprint fallback must open closed [data-print-open] note <details>",
+					"beforeprint fallback must open closed [data-print-expand] note <details>",
 				);
 				assert.equal(
 					fallbackRes.duringPrint.otherStayClosed,
