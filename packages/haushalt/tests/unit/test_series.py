@@ -1722,3 +1722,62 @@ def test_refile_link_uses_stored_from_unit_slug_when_several_units_share_heading
     assert [
         (link["from_unit_slug"], link["from_unit_name"], link["to_unit_slug"]) for link in links
     ] == [("produktbudget-11120", "Personal", "produktbudget-11110")]
+
+
+def test_l7_freeze_builds_plans_and_trees_once(
+    sample_release: PublishedRelease,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``build_frozen_answers`` builds each plan and lens tree once, not once per year (L7)."""
+    from haushalt import answers as answers_mod
+    from haushalt import freeze as freeze_mod
+    from haushalt import series as series_mod
+    from haushalt.freeze import build_frozen_answers
+
+    plan_calls: list[int] = []
+    lens_calls: list[tuple[int, str]] = []
+    ctx_calls: list[int] = []
+    load_ctx_calls: list[bool] = []
+
+    orig_get_plan = answers_mod.get_plan
+    orig_get_lens = answers_mod.get_lens
+    orig_build_ctx = answers_mod._build_plan_context
+    orig_load_ctx = series_mod._load_release_context
+
+    def _count_plan(source: Any, ars: str, plan_year: int, **kw: Any) -> dict[str, Any]:
+        plan_calls.append(plan_year)
+        return orig_get_plan(source, ars, plan_year, **kw)
+
+    def _count_lens(source: Any, ars: str, plan_year: int, lens: str, **kw: Any) -> dict[str, Any]:
+        lens_calls.append((plan_year, lens))
+        return orig_get_lens(source, ars, plan_year, lens, **kw)
+
+    def _count_ctx(data: PublishedRelease, plan_year: int) -> Any:
+        ctx_calls.append(plan_year)
+        return orig_build_ctx(data, plan_year)
+
+    def _count_load_ctx(*args: Any, **kwargs: Any) -> Any:
+        load_ctx_calls.append(True)
+        return orig_load_ctx(*args, **kwargs)
+
+    monkeypatch.setattr(answers_mod, "get_plan", _count_plan)
+    monkeypatch.setattr(freeze_mod, "get_plan", _count_plan)
+    monkeypatch.setattr(answers_mod, "get_lens", _count_lens)
+    monkeypatch.setattr(freeze_mod, "get_lens", _count_lens)
+    monkeypatch.setattr(answers_mod, "_build_plan_context", _count_ctx)
+    monkeypatch.setattr(series_mod, "_load_release_context", _count_load_ctx)
+
+    answers = build_frozen_answers(sample_release)
+    assert any(op == "getComparisons" for op, _, _ in answers)
+    assert any(op == "getFlow" for op, _, _ in answers)
+    assert any(op == "getInvestments" for op, _, _ in answers)
+    assert any(op == "getSeries" for op, _, _ in answers)
+    assert sorted(plan_calls) == [2025, 2026]
+    assert sorted(lens_calls) == [
+        (2025, "department"),
+        (2025, "task"),
+        (2026, "department"),
+        (2026, "task"),
+    ]
+    assert sorted(ctx_calls) == [2025, 2026]
+    assert load_ctx_calls == []

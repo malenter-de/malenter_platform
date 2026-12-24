@@ -581,6 +581,7 @@ def test_freeze_validates_document_corrections_for_amend_and_refile(
     first, second, third = docs_json["documents"][0]["corrections"]
     assert first["kind"] == "refile"
     assert first["printed_unit"] == {
+        "slug": None,
         "level": "Produktbudget",
         "key": "11100",
         "code": None,

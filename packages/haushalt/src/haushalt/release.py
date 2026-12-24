@@ -76,6 +76,7 @@ from haushalt.instance import (
 )
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
 from haushalt.series import (
+    _load_release_context,
     compute_flow_checks,
     compute_investment_checks,
     compute_result_checks,
@@ -4046,11 +4047,24 @@ def release(
             )
             income_checks = compute_income_checks(snapshot) if snapshot is not None else ()
             _insert_income_checks(cur, release_id=release_id, checks=income_checks)
-            flow_checks = compute_flow_checks(snapshot) if snapshot is not None else ()
+            series_ctx = (
+                _load_release_context(snapshot, instance.area.ars, include_department=True)
+                if snapshot is not None
+                else None
+            )
+            flow_checks = (
+                compute_flow_checks(snapshot, context=series_ctx) if snapshot is not None else ()
+            )
             _insert_flow_checks(cur, release_id=release_id, checks=flow_checks)
-            investment_checks = compute_investment_checks(snapshot) if snapshot is not None else ()
+            investment_checks = (
+                compute_investment_checks(snapshot, context=series_ctx)
+                if snapshot is not None
+                else ()
+            )
             _insert_investment_checks(cur, release_id=release_id, checks=investment_checks)
-            result_checks = compute_result_checks(snapshot) if snapshot is not None else ()
+            result_checks = (
+                compute_result_checks(snapshot, context=series_ctx) if snapshot is not None else ()
+            )
             _insert_result_checks(cur, release_id=release_id, checks=result_checks)
             topics_validated = True
             if all_topics or instance.questions:

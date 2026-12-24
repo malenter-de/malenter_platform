@@ -3536,6 +3536,11 @@ def build_topics_answer(
     *,
     product_areas: Mapping[str, str] | None = None,
     require_released: bool = False,
+    prebuilt_budget: Mapping[str, Any] | None = None,
+    prebuilt_task_trees: Mapping[int, Mapping[str, Any]] | None = None,
+    prebuilt_accounts: Mapping[int, Mapping[str, Any]] | None = None,
+    prebuilt_tax_overview: Mapping[str, Any] | None = None,
+    prebuilt_units: Mapping[tuple[int, str], Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build ``GET /v1/budget/{ars}/topics`` from an in-memory :class:`PublishedRelease`."""
     from haushalt.answers import (
@@ -3559,22 +3564,32 @@ def build_topics_answer(
 
     topics = tuple(topic_config_from_published_row(r) for r in data.topics)
     question_slots = tuple(question_slot_from_published_row(r) for r in data.question_slots)
-    budget = get_budget(data, ars)
-    task_trees: dict[int, Mapping[str, Any]] = {}
-    for p in budget.get("plans") or ():
-        py = int(p["plan_year"])
-        plan_detail = get_plan(data, ars, py)
-        if "task" in (plan_detail.get("lenses") or ()):
-            task_trees[py] = get_lens(data, ars, py, "task", product_areas=product_areas)
+    budget = prebuilt_budget if prebuilt_budget is not None else get_budget(data, ars)
+    if prebuilt_task_trees is not None:
+        task_trees: dict[int, Mapping[str, Any]] = dict(prebuilt_task_trees)
+    else:
+        task_trees = {}
+        for p in budget.get("plans") or ():
+            py = int(p["plan_year"])
+            plan_detail = get_plan(data, ars, py)
+            if "task" in (plan_detail.get("lenses") or ()):
+                task_trees[py] = get_lens(data, ars, py, "task", product_areas=product_areas)
 
-    accounts_by_year: dict[int, Mapping[str, Any]] = {}
-    for doc in data.documents:
-        if doc.kind == "annual_accounts" and doc.plan_year not in accounts_by_year:
-            accounts_by_year[doc.plan_year] = get_accounts(data, ars, doc.plan_year)
+    if prebuilt_accounts is not None:
+        accounts_by_year: dict[int, Mapping[str, Any]] = dict(prebuilt_accounts)
+    else:
+        accounts_by_year = {}
+        for doc in data.documents:
+            if doc.kind == "annual_accounts" and doc.plan_year not in accounts_by_year:
+                accounts_by_year[doc.plan_year] = get_accounts(data, ars, doc.plan_year)
 
-    tax_overview = get_tax_overview(data, ars)
+    tax_overview = (
+        prebuilt_tax_overview if prebuilt_tax_overview is not None else get_tax_overview(data, ars)
+    )
 
     def _load_unit(py: int, slug: str) -> Mapping[str, Any] | None:
+        if prebuilt_units is not None and (py, slug) in prebuilt_units:
+            return prebuilt_units[(py, slug)]
         try:
             return get_unit(data, ars, py, slug, product_areas=product_areas)
         except ProblemError as exc:
