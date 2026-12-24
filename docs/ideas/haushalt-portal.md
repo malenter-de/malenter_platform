@@ -583,10 +583,12 @@ first screen is simple, and nothing is hidden behind it.
     triggers via `aria-labelledby` without a duplicate `<caption>`, so
     each table's accessible name appears once in the accessibility tree
     while leaving interactive glossary links and notes accessible. In
-    print (`@media print`), tables inside closed `<details>` folds appear
-    automatically via CSS `::details-content` where supported, with a
-    small `beforeprint`/`afterprint` fallback that opens and restores
-    closed table folds on browsers without `::details-content`.
+    print (`@media print`), tables inside closed `<details>` folds and
+    folded notes on corrections, supplements, and what a figure leaves out
+    (`[data-print-open]`) appear automatically via CSS `::details-content`
+    where supported, with a small `beforeprint`/`afterprint` fallback that
+    opens and restores those folds on browsers without `::details-content`
+    (leaving glossary `.term-notes` folds closed).
 15. **One node in the middle for where the money comes from and where it
     goes** (2026-12-17; updated 2026-12-18): on a year's root page (`/{year}/`,
     `/{year}/plan/`), a flow picture places ordinary income by kind on

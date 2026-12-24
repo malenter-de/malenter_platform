@@ -641,6 +641,7 @@ test("Req 5 (Printing): printing opens folded notes on supplements, corrections 
 		// 1. /2026/ has folded supplement entry notice ([data-supplement-entry-fold]) and scope note ([data-ring-basis-details]).
 		await browser.goto(`${srv.origin}/2026/`);
 		await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+		await browser.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
 		const yearPrint = await browser.eval(`(() => {
 			const checkFold = (sel, childSel) => {
 				const d = document.querySelector(sel);
@@ -648,6 +649,7 @@ test("Req 5 (Printing): printing opens folded notes on supplements, corrections 
 				const child = d.querySelector(childSel);
 				return {
 					open: d.open,
+					height: Math.round(d.getBoundingClientRect().height),
 					visible: child ? child.checkVisibility({ contentVisibilityAuto: true }) : false,
 					hasPrintOpen: d.hasAttribute("data-print-open"),
 				};
@@ -708,9 +710,11 @@ test("Req 5 (Printing): printing opens folded notes on supplements, corrections 
 		// 2. /daten/ has folded document correction/held-back notes ([data-doc-detail-fold]).
 		await browser.goto(`${srv.origin}/daten/`);
 		await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+		await browser.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
 		const dataPrint = await browser.eval(`(() => {
 			const folds = [...document.querySelectorAll("[data-doc-detail-fold]")];
 			return folds.map((d) => ({
+				height: Math.round(d.getBoundingClientRect().height),
 				visible: Boolean(d.querySelector(".doc-detail-body")?.checkVisibility({ contentVisibilityAuto: true })),
 			}));
 		})()`);

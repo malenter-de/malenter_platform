@@ -1032,7 +1032,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 				<span class="rank-sum-detail">{sumSummaryDetail}</span>
 			</p>
 			{#if expensesBasisSummary && (expensesBasisNote || lensExplainer)}
-				<details class="ring-basis-details" data-ring-basis-details>
+				<details class="ring-basis-details" data-ring-basis-details data-print-open>
 					<summary class="ring-basis-summary">{expensesBasisSummary}</summary>
 					{#if expensesBasisNote}
 						<p class="ring-basis-note" data-ring-basis-note>{expensesBasisNote}</p>

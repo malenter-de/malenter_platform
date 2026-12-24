@@ -943,7 +943,7 @@ if (supplementedPlanYears.length > 0) {
 				<div class="doc-details-list" data-doc-details>
 					<h3 class="sub-heading">{t.pages.data.docsDetailsHeading}</h3>
 					{docsWithDetails.map(({ summaryLabel, heldBackUnits, correctionLines }) => (
-						<details class="doc-detail-fold arbo-surface" data-doc-detail-fold>
+						<details class="doc-detail-fold arbo-surface" data-doc-detail-fold data-print-open>
 							<summary class="doc-detail-summary">{summaryLabel}</summary>
 							<div class="doc-detail-body">
 								{heldBackUnits.length > 0 && (

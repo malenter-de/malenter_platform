@@ -360,7 +360,8 @@ h4 {
 	}
 
 	@supports selector(::details-content) {
-		main details:has(table):not([open])::details-content {
+		main details:has(table):not([open])::details-content,
+		main details[data-print-open]:not([open])::details-content {
 			content-visibility: visible;
 			display: block;
 		}
