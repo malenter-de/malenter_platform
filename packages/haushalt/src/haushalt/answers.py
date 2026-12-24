@@ -371,6 +371,16 @@ class PublishedTopicRow:
 
 
 @dataclass(frozen=True)
+class PublishedQuestionSlotRow:
+    """One row of ``published.haushalt_question_slot``."""
+
+    ars: str
+    slot: str
+    topic_id: str | None
+    codes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class PublishedRelease:
     """In-memory snapshot of one release read from ``published.*``."""
 
@@ -385,6 +395,7 @@ class PublishedRelease:
     tax_overview_corrections: tuple[TaxOverviewCorrectionRow, ...] = ()
     income_checks: tuple[IncomeCheckRow, ...] = ()
     topics: tuple[PublishedTopicRow, ...] = ()
+    question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
     topics_released: bool = True
     extended_result_tables: frozenset[tuple[int, str, int]] = frozenset()
     extended_overall_result_tables: frozenset[tuple[int, str, int]] = frozenset()
@@ -1040,6 +1051,7 @@ def _load_release_scoped(
             )
 
         topics: tuple[PublishedTopicRow, ...] = ()
+        question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
         topics_released = True
         if include_topics:
             tr_row = cur.execute(
@@ -1086,6 +1098,24 @@ def _load_release_scoped(
                     )
                     for r in topic_rows
                 )
+                slot_rows = cur.execute(
+                    """
+                    SELECT ars, slot, topic_id, codes
+                    FROM published.haushalt_question_slot
+                    WHERE release_id = %s AND ars = %s
+                    ORDER BY slot ASC
+                    """,
+                    (release_obj.release_id, release_obj.ars),
+                ).fetchall()
+                question_slots = tuple(
+                    PublishedQuestionSlotRow(
+                        ars=str(r[0]).strip(),
+                        slot=str(r[1]),
+                        topic_id=None if r[2] is None else str(r[2]),
+                        codes=tuple(str(c) for c in (r[3] or ())),
+                    )
+                    for r in slot_rows
+                )
 
     return PublishedRelease(
         release=release_obj,
@@ -1099,6 +1129,7 @@ def _load_release_scoped(
         tax_overview_corrections=tax_overview_corrections,
         income_checks=income_checks,
         topics=topics,
+        question_slots=question_slots,
         topics_released=topics_released,
         extended_result_tables=extended_result_tables,
         extended_overall_result_tables=extended_overall_result_tables,

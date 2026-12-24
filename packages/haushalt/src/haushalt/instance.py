@@ -397,6 +397,27 @@ class PortalConfig:
     feedback: tuple[tuple[str, str], ...] = ()
 
 
+QUESTION_SLOTS: tuple[str, ...] = (
+    "childcare",
+    "schools",
+    "administration",
+    "council",
+    "fire",
+    "roads",
+    "sport",
+    "culture",
+)
+
+
+@dataclass(frozen=True)
+class QuestionSlotConfig:
+    """One validated entry of ``[questions]`` in ``instance.toml``."""
+
+    slot: str
+    topic_id: str | None = None
+    codes: tuple[str, ...] = ()
+
+
 @dataclass(frozen=True)
 class InstanceConfig:
     """Validated configuration of one platform instance."""
@@ -409,6 +430,7 @@ class InstanceConfig:
     datasets: tuple[DatasetConfig, ...] = ()
     portal: PortalConfig = PortalConfig()
     units: UnitsConfig = UnitsConfig()
+    questions: tuple[QuestionSlotConfig, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -810,6 +832,61 @@ def _optional_str_list(
             raise _field_error(path, f"{field}[{index}]", "must be a non-empty string")
         items.append(entry.strip())
     return tuple(items)
+
+
+def parse_questions_table(raw: Mapping[str, Any], path: Path) -> tuple[QuestionSlotConfig, ...]:
+    """Parse and validate the optional ``[questions]`` table of ``instance.toml``."""
+    if "questions" not in raw:
+        return ()
+    q_raw = raw["questions"]
+    if not isinstance(q_raw, Mapping):
+        raise _field_error(path, "questions", "must be a table")
+    allowed_set = set(QUESTION_SLOTS)
+    out: list[QuestionSlotConfig] = []
+    for slot_key, entry in q_raw.items():
+        if not isinstance(slot_key, str) or slot_key not in allowed_set:
+            raise _field_error(
+                path,
+                f"questions.{slot_key}",
+                f"is unknown (allowed: {', '.join(QUESTION_SLOTS)})",
+            )
+        if not isinstance(entry, Mapping):
+            raise _field_error(path, f"questions.{slot_key}", "must be a table")
+        has_topic = "topic" in entry
+        has_codes = "codes" in entry
+        if has_topic == has_codes:
+            raise _field_error(
+                path,
+                f"questions.{slot_key}",
+                "must set exactly one of 'topic' or 'codes'",
+            )
+        unknown_k = sorted(set(entry) - {"topic", "codes"})
+        if unknown_k:
+            raise _field_error(
+                path,
+                f"questions.{slot_key}.{unknown_k[0]}",
+                "is unknown (allowed: topic, codes)",
+            )
+        if has_topic:
+            topic_id = _require_non_empty_str(entry, "topic", path, f"questions.{slot_key}.topic")
+            out.append(QuestionSlotConfig(slot=slot_key, topic_id=topic_id))
+        else:
+            codes_raw = entry["codes"]
+            if not isinstance(codes_raw, list) or not codes_raw:
+                raise _field_error(
+                    path, f"questions.{slot_key}.codes", "must be a non-empty array of strings"
+                )
+            codes: list[str] = []
+            for idx, c in enumerate(codes_raw):
+                if not isinstance(c, str) or not c.strip():
+                    raise _field_error(
+                        path, f"questions.{slot_key}.codes[{idx}]", "must be a non-empty string"
+                    )
+                codes.append(c.strip())
+            out.append(QuestionSlotConfig(slot=slot_key, codes=tuple(codes)))
+    order = {slot: idx for idx, slot in enumerate(QUESTION_SLOTS)}
+    out.sort(key=lambda q: order[q.slot])
+    return tuple(out)
 
 
 def load_instance(instance_dir: Path) -> InstanceConfig:
@@ -1227,6 +1304,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
                         )
 
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
+    questions = parse_questions_table(raw, path)
 
     return InstanceConfig(
         root=instance_dir,
@@ -1253,6 +1331,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
             feedback=portal_localized["feedback"],
         ),
         units=UnitsConfig(moved=tuple(moved_units), buildings=tuple(building_units)),
+        questions=questions,
     )
 
 

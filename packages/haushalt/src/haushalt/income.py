@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -926,6 +926,320 @@ def resolve_tax_overview_row_fallback(
         remainder_amount=remainder_amount,
         meta=tov_meta,
     )
+
+
+_HYPHEN_CONJ_RE = re.compile(r"([^\W\d_])-(und|oder)\b")
+_PAREN_SPACE_RE = re.compile(r"([^\W\d_])\((?![ens]\)|er\)|innen\))")
+_MULTI_SPACE_RE = re.compile(r"\s{2,}")
+
+
+def _normalize_notice_label(raw: str) -> str:
+    text = raw.strip()
+    if not text:
+        return ""
+    text = _HYPHEN_CONJ_RE.sub(r"\1- \2", text)
+    text = _PAREN_SPACE_RE.sub(r"\1 (", text)
+    return _MULTI_SPACE_RE.sub(" ", text).strip()
+
+
+def _chart_format_for_notice_line(
+    item_code: str,
+    label: str,
+    display_label: Any,
+    label_truncated: Any,
+) -> tuple[str | None, bool | None]:
+    if isinstance(display_label, str) and display_label.strip():
+        return (
+            display_label,
+            bool(label_truncated) if isinstance(label_truncated, bool) else None,
+        )
+    fmt = format_account_label(item_code or None, label)
+    return (fmt.display_label, fmt.label_truncated)
+
+
+def build_account_lines_supplement_notice(
+    *,
+    details_by_slug: Mapping[str, Mapping[str, Any]],
+    unit_slugs: Sequence[str],
+    fiscal_year: int,
+    role: str,
+    plan_year: int,
+    tax_overview: Mapping[str, Any] | None = None,
+    block_slug_filter: Sequence[tuple[str, str]] | None = None,
+    row_filter: Collection[int] | None = None,
+    item_filter: Callable[[Mapping[str, Any]], bool] | None = None,
+    known_tov_by_row: Mapping[int, Mapping[str, tuple[int, int]]] | None = None,
+) -> dict[str, Any] | None:
+    """Single canonical account-lines supplement notice builder shared by income and topic answers (Review 2 M1).
+
+    Applies one set of rules across both ``getIncome`` and ``getTopics``:
+    - filters lines by ``(block, slug_en)`` (or fallback ``row`` numbers);
+    - detects dropped-item rows and distinguishes preliminary-report-filled rows
+      via :func:`resolve_tax_overview_row_fallback`;
+    - keeps exact printed row-total changes when a dropped row is filled by
+      rounded preliminary-report items (when the caller covers the whole row);
+    - omits unchanged lines, dropped 0 EUR accounts, and differences within the
+      preliminary report's rounding precision;
+    - deduplicates identical ``(slug, row, item, label, original, in_force)``
+      entries printed in both a unit's overview and detailed table while keeping
+      distinct changes across table parts.
+    """
+    allowed_bs = set(block_slug_filter or ())
+    allowed_rows = {int(r) for r in (row_filter or ())}
+    scope_details = [details_by_slug[s] for s in unit_slugs if s in details_by_slug]
+
+    def _line_matches_filter(line: Mapping[str, Any]) -> bool:
+        if allowed_bs:
+            return (line.get("block"), line.get("slug_en")) in allowed_bs
+        if allowed_rows:
+            return int(line["row"]) in allowed_rows
+        return True
+
+    tov_cache: dict[int, dict[str, tuple[int, int]]] = {}
+
+    def _known_tov_accounts(row_no: int) -> dict[str, tuple[int, int]]:
+        if known_tov_by_row is not None:
+            return dict(known_tov_by_row.get(row_no) or {})
+        if row_no in tov_cache:
+            return tov_cache[row_no]
+        if tax_overview is None or role != "plan":
+            tov_cache[row_no] = {}
+            return {}
+        matched_rows: list[tuple[Mapping[str, Any], Mapping[str, Any], int]] = []
+        for det in scope_details:
+            for tbl in det.get("tables") or ():
+                if tbl.get("statement") != "result":
+                    continue
+                if any(
+                    ln.get("row") == row_no
+                    and ln.get("item") is not None
+                    and ln.get("breakdown") is not False
+                    for ln in tbl.get("lines") or ()
+                ):
+                    matched_rows.append((det, tbl, row_no))
+                    break
+        acc = resolve_tax_overview_row_fallback(
+            tax_overview=tax_overview,
+            matched_unit_rows=matched_rows,
+            fiscal_year=fiscal_year,
+            role=role,
+            plan_year=plan_year,
+        )
+        if acc is None:
+            tov_cache[row_no] = {}
+            return {}
+        prec = int(acc.meta["precision_eur"])
+        mapping = {
+            str(ka["item"]).strip(): (int(ka["amount_eur"]), prec)
+            for ka in acc.meta.get("known_accounts") or ()
+        }
+        tov_cache[row_no] = mapping
+        return mapping
+
+    changes_acc: list[dict[str, Any]] = []
+    supp_pages_acc: list[int | None] = []
+    orig_pages_acc: list[int | None] = []
+    any_derived_acc = False
+    all_derived_acc = True
+    top_rep_acc: Mapping[str, Any] | None = None
+    seen_keys: set[tuple[Any, ...]] = set()
+    dropped_rows_map: dict[str, dict[str, Any]] = {}
+
+    def _rec_rep(rep: Mapping[str, Any]) -> None:
+        nonlocal top_rep_acc, any_derived_acc, all_derived_acc
+        if top_rep_acc is None or int(rep["supplement"]) > int(top_rep_acc["supplement"]):
+            top_rep_acc = rep
+        is_der = bool(rep.get("derived"))
+        if is_der:
+            any_derived_acc = True
+        else:
+            all_derived_acc = False
+            supp_pages_acc.append(
+                None if rep.get("supplement_page") is None else int(rep["supplement_page"])
+            )
+        orig_pages_acc.append(None if rep.get("page") is None else int(rep["page"]))
+
+    dropped_unit_rows: set[str] = set()
+    tov_filled_unit_rows: set[str] = set()
+    row_all_items_match: dict[str, bool] = {}
+
+    for slug in unit_slugs:
+        det = details_by_slug.get(slug)
+        if det is None:
+            continue
+        items_by_row: dict[int, dict[str, Any]] = {}
+        for tbl in det.get("tables") or ():
+            if tbl.get("statement") != "result":
+                continue
+            c_idx = _find_col_index(tbl.get("columns") or (), fiscal_year, role)
+            if c_idx == -1:
+                continue
+            for ln in tbl.get("lines") or ():
+                if ln.get("item") is None or ln.get("breakdown") is False:
+                    continue
+                if not _line_matches_filter(ln):
+                    continue
+                rno = int(ln["row"])
+                info = items_by_row.setdefault(
+                    rno,
+                    {
+                        "has_reported": False,
+                        "dropped_reps": [],
+                        "all_match": True,
+                        "has_any": False,
+                    },
+                )
+                info["has_any"] = True
+                if item_filter is not None and not item_filter(ln):
+                    info["all_match"] = False
+                amts = ln.get("amounts") or ()
+                in_f = amts[c_idx] if c_idx < len(amts) else None
+                if in_f is not None:
+                    info["has_reported"] = True
+                else:
+                    reps = ln.get("replaced") or ()
+                    rp = reps[c_idx] if c_idx < len(reps) else None
+                    if isinstance(rp, Mapping):
+                        info["dropped_reps"].append(rp)
+
+        for rno, info in items_by_row.items():
+            ur_key = f"{slug}:{rno}"
+            row_all_items_match[ur_key] = bool(info["has_any"] and info["all_match"])
+            if not info["has_reported"] and info["dropped_reps"]:
+                if role == "plan" and _known_tov_accounts(rno):
+                    tov_filled_unit_rows.add(ur_key)
+                    continue
+                dropped_unit_rows.add(ur_key)
+                hdr_line = next(
+                    (
+                        ln
+                        for tbl in det.get("tables") or ()
+                        if tbl.get("statement") == "result"
+                        for ln in tbl.get("lines") or ()
+                        if ln.get("row") == rno and ln.get("item") is None
+                    ),
+                    None,
+                )
+                dropped_rows_map[ur_key] = {
+                    "row": rno,
+                    "label": _normalize_notice_label(str(hdr_line.get("label") or ""))
+                    if hdr_line
+                    else "",
+                    "plain_de": hdr_line.get("plain_de") if hdr_line else None,
+                    "plain_en": hdr_line.get("plain_en") if hdr_line else None,
+                }
+                for rp in info["dropped_reps"]:
+                    _rec_rep(rp)
+
+    for slug in unit_slugs:
+        det = details_by_slug.get(slug)
+        if det is None:
+            continue
+        for tbl in det.get("tables") or ():
+            if tbl.get("statement") != "result":
+                continue
+            c_idx = _find_col_index(tbl.get("columns") or (), fiscal_year, role)
+            if c_idx == -1:
+                continue
+            for ln in tbl.get("lines") or ():
+                if not _line_matches_filter(ln):
+                    continue
+                rno = int(ln["row"])
+                ur_key = f"{slug}:{rno}"
+                row_dropped = ur_key in dropped_unit_rows
+                include_ov_hdr = (
+                    ln.get("item") is None
+                    and ur_key in tov_filled_unit_rows
+                    and row_all_items_match.get(ur_key, False)
+                )
+                if ln.get("item") is not None and row_dropped:
+                    continue
+                if (
+                    not row_dropped
+                    and item_filter is not None
+                    and not include_ov_hdr
+                    and (
+                        ln.get("item") is None
+                        or ln.get("breakdown") is False
+                        or not item_filter(ln)
+                    )
+                ):
+                    continue
+                reps = ln.get("replaced") or ()
+                rep = reps[c_idx] if c_idx < len(reps) else None
+                if not isinstance(rep, Mapping):
+                    continue
+                amts = ln.get("amounts") or ()
+                in_f = amts[c_idx] if c_idx < len(amts) else None
+                in_f_val = None if in_f is None else int(in_f)
+                is_tov_rounded = False
+                tov_prec = 1
+                if in_f_val is None and ln.get("item") is not None and role == "plan":
+                    hit = _known_tov_accounts(rno).get(str(ln["item"]).strip())
+                    if hit is not None:
+                        in_f_val, tov_prec = hit
+                        is_tov_rounded = True
+                orig_val = None if rep.get("amount_eur") is None else int(rep["amount_eur"])
+                if in_f_val == orig_val:
+                    continue
+                if in_f_val is None and orig_val == 0:
+                    continue
+                if (
+                    is_tov_rounded
+                    and in_f_val is not None
+                    and orig_val is not None
+                    and abs(in_f_val - orig_val) <= tov_prec
+                ):
+                    continue
+                dedup_key = (
+                    slug,
+                    rno,
+                    ln.get("item") or "",
+                    ln.get("label") or "",
+                    orig_val,
+                    in_f_val,
+                )
+                if dedup_key in seen_keys:
+                    continue
+                seen_keys.add(dedup_key)
+                _rec_rep(rep)
+                ln_item = None if ln.get("item") is None else str(ln["item"]).strip()
+                ln_lbl = str(ln.get("label") or "")
+                disp_lbl, is_trunc = _chart_format_for_notice_line(
+                    ln_item or "", ln_lbl, ln.get("display_label"), ln.get("label_truncated")
+                )
+                changes_acc.append(
+                    {
+                        "item": ln_item,
+                        "label": _normalize_notice_label(ln_lbl),
+                        "display_label": disp_lbl,
+                        "label_truncated": is_trunc,
+                        "is_interest_fallback_label": False,
+                        "in_force_eur": in_f_val,
+                        "original_eur": orig_val,
+                        "derived": bool(rep.get("derived")),
+                        "is_tax_overview_rounded": is_tov_rounded,
+                    }
+                )
+
+    if (not changes_acc and not dropped_rows_map) or top_rep_acc is None:
+        return None
+    return {
+        "kind": "account_lines",
+        "supplement_number": int(top_rep_acc["supplement"]),
+        "supplement_document_sha256": (
+            str(top_rep_acc["supplement_document_sha256"])
+            if top_rep_acc.get("supplement_document_sha256")
+            else None
+        ),
+        "any_derived": any_derived_acc,
+        "all_derived": all_derived_acc,
+        "supplement_pages": supp_pages_acc,
+        "original_pages": orig_pages_acc,
+        "has_tax_overview_filled_rows": len(tov_filled_unit_rows) > 0,
+        "dropped_rows": list(dropped_rows_map.values()),
+        "changes": changes_acc,
+    }
 
 
 def _try_tax_overview_fallback(
@@ -1907,34 +2221,48 @@ def _build_plan_income_view(
         )
         has_drilldown = amt is not None and amt > 0 and len(extracted.accounts) > 0
 
-        built_kinds.append(
-            _enrich_income_kind_aggregates(
-                {
-                    "row": int(k["row"]),
-                    "label": str(k["label"]),
-                    "sign": int(k["sign"]),
-                    "block": str(k["block"]),
-                    "total": bool(k["total"]),
-                    "plain_de": str(k["plain_de"]),
-                    "plain_en": str(k["plain_en"]),
-                    "slug_de": str(k["slug_de"]),
-                    "slug_en": slug_en,
-                    "amount_eur": amt,
-                    "has_drilldown": has_drilldown,
-                    "breakdown_source": extracted.breakdown_source,
-                    "accounts": list(extracted.accounts),
-                    "other_units": other_units,
-                    "other_units_sum_eur": other_units_sum,
-                    "unallocated_amount_eur": unallocated,
-                    "dropped_original_accounts": list(extracted.dropped_original_accounts),
-                    "all_dropped_original_accounts": list(extracted.all_dropped_original_accounts),
-                    "dropped_supplement_number": extracted.dropped_supplement_number,
-                    "check": check,
-                    "sources": list(extracted.sources),
-                    "tax_overview_source": extracted.tax_overview_source,
-                }
-            )
+        kind_payload = _enrich_income_kind_aggregates(
+            {
+                "row": int(k["row"]),
+                "label": str(k["label"]),
+                "sign": int(k["sign"]),
+                "block": str(k["block"]),
+                "total": bool(k["total"]),
+                "plain_de": str(k["plain_de"]),
+                "plain_en": str(k["plain_en"]),
+                "slug_de": str(k["slug_de"]),
+                "slug_en": slug_en,
+                "amount_eur": amt,
+                "has_drilldown": has_drilldown,
+                "breakdown_source": extracted.breakdown_source,
+                "accounts": list(extracted.accounts),
+                "other_units": other_units,
+                "other_units_sum_eur": other_units_sum,
+                "unallocated_amount_eur": unallocated,
+                "dropped_original_accounts": list(extracted.dropped_original_accounts),
+                "all_dropped_original_accounts": list(extracted.all_dropped_original_accounts),
+                "dropped_supplement_number": extracted.dropped_supplement_number,
+                "check": check,
+                "sources": list(extracted.sources),
+                "tax_overview_source": extracted.tax_overview_source,
+            }
         )
+        kind_parts_supp = (
+            build_account_lines_supplement_notice(
+                details_by_slug=details_by_slug,
+                unit_slugs=gf_slugs,
+                fiscal_year=fiscal_year,
+                role=role,
+                plan_year=plan_year,
+                tax_overview=tax_overview,
+                block_slug_filter=((str(k["block"]), slug_en),),
+            )
+            if gf_slugs
+            else None
+        )
+        if kind_parts_supp is not None:
+            kind_payload["parts_supplement"] = kind_parts_supp
+        built_kinds.append(kind_payload)
 
     sorted_kinds = _sort_income_kinds(built_kinds)
     year_taxes = _get_node_kind_amount(root, KIND_SLUG_TAXES, "ordinary_income", fiscal_year, role)
@@ -1953,6 +2281,21 @@ def _build_plan_income_view(
         stored_checks=stored_checks,
         require_stored_checks=require_stored_checks,
     )
+    if levies is not None and gf_slugs:
+        levies_parts_supp = build_account_lines_supplement_notice(
+            details_by_slug=details_by_slug,
+            unit_slugs=gf_slugs,
+            fiscal_year=fiscal_year,
+            role=role,
+            plan_year=plan_year,
+            tax_overview=tax_overview,
+            block_slug_filter=(
+                ("ordinary_expenses", KIND_SLUG_TRANSFER_EXPENSES),
+                ("financial", KIND_SLUG_INTEREST_PAID),
+            ),
+        )
+        if levies_parts_supp is not None:
+            levies["parts_supplement"] = levies_parts_supp
     drilldown_slugs = [k["slug_en"] for k in sorted_kinds if k["has_drilldown"]]
     pos_kinds = [
         int(k["amount_eur"])

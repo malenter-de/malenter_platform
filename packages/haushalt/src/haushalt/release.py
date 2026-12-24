@@ -59,6 +59,7 @@ from haushalt.instance import (
     HoldBack,
     InstanceConfig,
     InstanceConfigError,
+    QuestionSlotConfig,
     Refile,
     SupplementUnit,
     TaxOverviewCell,
@@ -3463,6 +3464,7 @@ def _insert_published_topics(
     release_id: int,
     ars: str,
     topics: Sequence[TopicConfig],
+    question_slots: Sequence[QuestionSlotConfig] = (),
 ) -> None:
     cur.execute(
         """
@@ -3471,40 +3473,58 @@ def _insert_published_topics(
         """,
         (release_id, ars, len(topics)),
     )
-    if not topics:
-        return
-    cur.executemany(
-        """
-        INSERT INTO published.haushalt_topic (
-            release_id, ars, topic_id, position, name_de, name_en,
-            description_de, description_en, measure, featured, link_development,
-            synonyms_de, synonyms_en, codes, unit_names, items, items_group_rest
-        )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        """,
-        [
-            (
-                release_id,
-                ars,
-                topic.id,
-                pos,
-                topic.name_de,
-                topic.name_en,
-                topic.description_de,
-                topic.description_en,
-                topic.measure,
-                topic.featured,
-                topic.link_development,
-                list(topic.synonyms_de),
-                list(topic.synonyms_en),
-                list(topic.codes),
-                list(topic.unit_names),
-                list(topic.items),
-                topic.items_group_rest,
+    if topics:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_topic (
+                release_id, ars, topic_id, position, name_de, name_en,
+                description_de, description_en, measure, featured, link_development,
+                synonyms_de, synonyms_en, codes, unit_names, items, items_group_rest
             )
-            for pos, topic in enumerate(topics)
-        ],
-    )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    release_id,
+                    ars,
+                    topic.id,
+                    pos,
+                    topic.name_de,
+                    topic.name_en,
+                    topic.description_de,
+                    topic.description_en,
+                    topic.measure,
+                    topic.featured,
+                    topic.link_development,
+                    list(topic.synonyms_de),
+                    list(topic.synonyms_en),
+                    list(topic.codes),
+                    list(topic.unit_names),
+                    list(topic.items),
+                    topic.items_group_rest,
+                )
+                for pos, topic in enumerate(topics)
+            ],
+        )
+    if question_slots:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_question_slot (
+                release_id, ars, slot, topic_id, codes
+            )
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    release_id,
+                    ars,
+                    qs.slot,
+                    qs.topic_id,
+                    list(qs.codes),
+                )
+                for qs in question_slots
+            ],
+        )
 
 
 def _fetch_accounts_single_accounts(
@@ -3897,13 +3917,16 @@ def release(
             )
             income_checks = compute_income_checks(snapshot) if snapshot is not None else ()
             _insert_income_checks(cur, release_id=release_id, checks=income_checks)
-            if snapshot is not None and all_topics:
-                validate_topics_against_release(all_topics, snapshot)
+            if snapshot is not None and (all_topics or instance.questions):
+                validate_topics_against_release(
+                    all_topics, snapshot, question_slots=instance.questions
+                )
             _insert_published_topics(
                 cur,
                 release_id=release_id,
                 ars=instance.area.ars,
                 topics=all_topics,
+                question_slots=instance.questions,
             )
 
             if out_dir is not None:

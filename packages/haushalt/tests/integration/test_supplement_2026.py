@@ -50,6 +50,7 @@ from haushalt.answers import (
     DocumentRow,
     DroppedItemRow,
     IncomeCheckRow,
+    PublishedQuestionSlotRow,
     PublishedRelease,
     PublishedTopicRow,
     SupplementOverallRow,
@@ -119,6 +120,7 @@ class _InMemoryReleaseDB:
         self.published_supplement_overall: list[tuple[Any, ...]] = []
         self.published_income_checks: list[tuple[Any, ...]] = []
         self.published_topics: list[tuple[Any, ...]] = []
+        self.published_question_slots: list[tuple[Any, ...]] = []
         self.published_topic_releases: list[tuple[Any, ...]] = []
         self._next_release_id = 1
         self._rows: list[tuple[Any, ...]] = []
@@ -397,6 +399,8 @@ class _InMemoryReleaseDB:
                     db.published_income_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_topic" in sql:
                     db.published_topics.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_question_slot" in sql:
+                    db.published_question_slots.extend(tuple(p) for p in params_seq)
 
             def fetchall(self) -> list[tuple[Any, ...]]:
                 return list(db._rows)
@@ -547,6 +551,15 @@ class _InMemoryReleaseDB:
             )
             for r in sorted(self.published_topics, key=lambda x: int(x[3]))
         )
+        published_question_slots = tuple(
+            PublishedQuestionSlotRow(
+                ars=str(r[1]),
+                slot=str(r[2]),
+                topic_id=None if r[3] is None else str(r[3]),
+                codes=tuple(r[4]),
+            )
+            for r in sorted(self.published_question_slots, key=lambda x: str(x[2]))
+        )
         return PublishedRelease(
             release=ReleaseRow(
                 release_id=1,
@@ -565,6 +578,7 @@ class _InMemoryReleaseDB:
             supplement_overall=supplement_overall,
             income_checks=income_checks,
             topics=published_topics,
+            question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),
         )
 

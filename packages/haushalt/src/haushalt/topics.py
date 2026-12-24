@@ -30,12 +30,13 @@ from budget_pdf.account_chart import format_account_label
 from haushalt.income import (
     _find_col_index,
     _resolve_unit_account_label,
+    build_account_lines_supplement_notice,
     resolve_tax_overview_row_fallback,
 )
-from haushalt.instance import TopicConfig
+from haushalt.instance import QuestionSlotConfig, TopicConfig
 
 if TYPE_CHECKING:
-    from haushalt.answers import PublishedRelease, PublishedTopicRow
+    from haushalt.answers import PublishedQuestionSlotRow, PublishedRelease, PublishedTopicRow
 
 __all__ = [
     "TopicsValidationError",
@@ -1864,20 +1865,13 @@ def _build_parts_supplement(
         if mode == "unreported":
             return None
 
-        # Replicate buildAccountLinesSupplementNotice using the single Python tax-overview helper.
+        # Delegate to the single canonical Python account-lines supplement builder shared with haushalt.income (M1).
         patterns = topic.items
         covered_block_slugs = account_parts.get("covered_block_slugs") or ()
         covered_rows = set(account_parts.get("covered_rows") or ())
-        allowed_bs = {(bs["block"], bs["slug_en"]) for bs in covered_block_slugs}
-        unit_slugs = list(resolved.leaf_unit_slugs)
-        scope_details = [details_by_slug[s] for s in unit_slugs if s in details_by_slug]
-
-        def _line_matches_filter(line: Mapping[str, Any]) -> bool:
-            if allowed_bs:
-                return (line.get("block"), line.get("slug_en")) in allowed_bs
-            if covered_rows:
-                return int(line["row"]) in covered_rows
-            return True
+        block_slug_filter = tuple(
+            (str(bs["block"]), str(bs["slug_en"])) for bs in covered_block_slugs
+        )
 
         def _item_matches(line: Mapping[str, Any]) -> bool:
             if topic.items_group_rest:
@@ -1891,253 +1885,17 @@ def _build_parts_supplement(
                 for pat in patterns
             )
 
-        tov_cache: dict[int, dict[str, tuple[int, int]]] = {}
-
-        def _known_tov_accounts(row_no: int) -> dict[str, tuple[int, int]]:
-            if row_no in tov_cache:
-                return tov_cache[row_no]
-            if tax_overview is None or role != "plan":
-                tov_cache[row_no] = {}
-                return {}
-            matched_rows: list[tuple[Mapping[str, Any], Mapping[str, Any], int]] = []
-            for det in scope_details:
-                for tbl in det.get("tables") or ():
-                    if tbl.get("statement") != "result":
-                        continue
-                    if any(
-                        ln.get("row") == row_no
-                        and ln.get("item") is not None
-                        and ln.get("breakdown") is not False
-                        for ln in tbl.get("lines") or ()
-                    ):
-                        matched_rows.append((det, tbl, row_no))
-                        break
-            acc = resolve_tax_overview_row_fallback(
-                tax_overview=tax_overview,
-                matched_unit_rows=matched_rows,
-                fiscal_year=fiscal_year,
-                role=role,
-                plan_year=plan_year,
-            )
-            if acc is None:
-                tov_cache[row_no] = {}
-                return {}
-            prec = int(acc.meta["precision_eur"])
-            mapping = {
-                str(ka["item"]).strip(): (int(ka["amount_eur"]), prec)
-                for ka in acc.meta.get("known_accounts") or ()
-            }
-            tov_cache[row_no] = mapping
-            return mapping
-
-        changes_acc: list[dict[str, Any]] = []
-        supp_pages_acc: list[int | None] = []
-        orig_pages_acc: list[int | None] = []
-        any_derived_acc = False
-        all_derived_acc = True
-        top_rep_acc: Mapping[str, Any] | None = None
-        seen_keys: set[tuple[Any, ...]] = set()
-        dropped_rows_map: dict[str, dict[str, Any]] = {}
-
-        def _rec_rep(rep: Mapping[str, Any]) -> None:
-            nonlocal top_rep_acc, any_derived_acc, all_derived_acc
-            if top_rep_acc is None or int(rep["supplement"]) > int(top_rep_acc["supplement"]):
-                top_rep_acc = rep
-            is_der = bool(rep.get("derived"))
-            if is_der:
-                any_derived_acc = True
-            else:
-                all_derived_acc = False
-                supp_pages_acc.append(
-                    None if rep.get("supplement_page") is None else int(rep["supplement_page"])
-                )
-            orig_pages_acc.append(None if rep.get("page") is None else int(rep["page"]))
-
-        dropped_unit_rows: set[str] = set()
-        tov_filled_unit_rows: set[str] = set()
-        row_all_items_match: dict[str, bool] = {}
-
-        for slug in unit_slugs:
-            det = details_by_slug.get(slug)
-            if det is None:
-                continue
-            items_by_row: dict[int, dict[str, Any]] = {}
-            for tbl in det.get("tables") or ():
-                if tbl.get("statement") != "result":
-                    continue
-                c_idx = _find_col_index(tbl.get("columns") or (), fiscal_year, role)
-                if c_idx == -1:
-                    continue
-                for ln in tbl.get("lines") or ():
-                    if ln.get("item") is None or ln.get("breakdown") is False:
-                        continue
-                    if not _line_matches_filter(ln):
-                        continue
-                    rno = int(ln["row"])
-                    info = items_by_row.setdefault(
-                        rno,
-                        {
-                            "has_reported": False,
-                            "dropped_reps": [],
-                            "all_match": True,
-                            "has_any": False,
-                        },
-                    )
-                    info["has_any"] = True
-                    if not _item_matches(ln):
-                        info["all_match"] = False
-                    amts = ln.get("amounts") or ()
-                    in_f = amts[c_idx] if c_idx < len(amts) else None
-                    if in_f is not None:
-                        info["has_reported"] = True
-                    else:
-                        reps = ln.get("replaced") or ()
-                        rp = reps[c_idx] if c_idx < len(reps) else None
-                        if isinstance(rp, Mapping):
-                            info["dropped_reps"].append(rp)
-
-            for rno, info in items_by_row.items():
-                ur_key = f"{slug}:{rno}"
-                row_all_items_match[ur_key] = bool(info["has_any"] and info["all_match"])
-                if not info["has_reported"] and info["dropped_reps"]:
-                    if tax_overview is not None and role == "plan" and _known_tov_accounts(rno):
-                        tov_filled_unit_rows.add(ur_key)
-                        continue
-                    dropped_unit_rows.add(ur_key)
-                    hdr_line = next(
-                        (
-                            ln
-                            for tbl in det.get("tables") or ()
-                            if tbl.get("statement") == "result"
-                            for ln in tbl.get("lines") or ()
-                            if ln.get("row") == rno and ln.get("item") is None
-                        ),
-                        None,
-                    )
-                    dropped_rows_map[ur_key] = {
-                        "row": rno,
-                        "label": normalize_printed_label(str(hdr_line.get("label") or ""))
-                        if hdr_line
-                        else "",
-                        "plain_de": hdr_line.get("plain_de") if hdr_line else None,
-                        "plain_en": hdr_line.get("plain_en") if hdr_line else None,
-                    }
-                    for rp in info["dropped_reps"]:
-                        _rec_rep(rp)
-
-        for slug in unit_slugs:
-            det = details_by_slug.get(slug)
-            if det is None:
-                continue
-            for tbl in det.get("tables") or ():
-                if tbl.get("statement") != "result":
-                    continue
-                c_idx = _find_col_index(tbl.get("columns") or (), fiscal_year, role)
-                if c_idx == -1:
-                    continue
-                for ln in tbl.get("lines") or ():
-                    if not _line_matches_filter(ln):
-                        continue
-                    rno = int(ln["row"])
-                    ur_key = f"{slug}:{rno}"
-                    row_dropped = ur_key in dropped_unit_rows
-                    include_ov_hdr = (
-                        ln.get("item") is None
-                        and ur_key in tov_filled_unit_rows
-                        and row_all_items_match.get(ur_key, False)
-                    )
-                    if ln.get("item") is not None and row_dropped:
-                        continue
-                    if (
-                        not row_dropped
-                        and not include_ov_hdr
-                        and (
-                            ln.get("item") is None
-                            or ln.get("breakdown") is False
-                            or not _item_matches(ln)
-                        )
-                    ):
-                        continue
-                    reps = ln.get("replaced") or ()
-                    rep = reps[c_idx] if c_idx < len(reps) else None
-                    if not isinstance(rep, Mapping):
-                        continue
-                    amts = ln.get("amounts") or ()
-                    in_f = amts[c_idx] if c_idx < len(amts) else None
-                    in_f_val = None if in_f is None else int(in_f)
-                    is_tov_rounded = False
-                    tov_prec = 1
-                    if (
-                        in_f_val is None
-                        and ln.get("item") is not None
-                        and tax_overview is not None
-                        and role == "plan"
-                    ):
-                        hit = _known_tov_accounts(rno).get(str(ln["item"]).strip())
-                        if hit is not None:
-                            in_f_val, tov_prec = hit
-                            is_tov_rounded = True
-                    orig_val = None if rep.get("amount_eur") is None else int(rep["amount_eur"])
-                    if in_f_val == orig_val:
-                        continue
-                    if in_f_val is None and orig_val == 0:
-                        continue
-                    if (
-                        is_tov_rounded
-                        and in_f_val is not None
-                        and orig_val is not None
-                        and abs(in_f_val - orig_val) <= tov_prec
-                    ):
-                        continue
-                    dedup_key = (
-                        slug,
-                        rno,
-                        ln.get("item") or "",
-                        ln.get("label") or "",
-                        orig_val,
-                        in_f_val,
-                    )
-                    if dedup_key in seen_keys:
-                        continue
-                    seen_keys.add(dedup_key)
-                    _rec_rep(rep)
-                    ln_item = None if ln.get("item") is None else str(ln["item"]).strip()
-                    ln_lbl = str(ln.get("label") or "")
-                    disp_lbl, is_trunc = _chart_format_for_line(
-                        ln_item or "", ln_lbl, ln.get("display_label"), ln.get("label_truncated")
-                    )
-                    changes_acc.append(
-                        {
-                            "item": ln_item,
-                            "label": normalize_printed_label(ln_lbl),
-                            "display_label": disp_lbl,
-                            "label_truncated": is_trunc,
-                            "is_interest_fallback_label": False,
-                            "in_force_eur": in_f_val,
-                            "original_eur": orig_val,
-                            "derived": bool(rep.get("derived")),
-                            "is_tax_overview_rounded": is_tov_rounded,
-                        }
-                    )
-
-        if (not changes_acc and not dropped_rows_map) or top_rep_acc is None:
-            return None
-        return {
-            "kind": "account_lines",
-            "supplement_number": int(top_rep_acc["supplement"]),
-            "supplement_document_sha256": (
-                str(top_rep_acc["supplement_document_sha256"])
-                if top_rep_acc.get("supplement_document_sha256")
-                else None
-            ),
-            "any_derived": any_derived_acc,
-            "all_derived": all_derived_acc,
-            "supplement_pages": supp_pages_acc,
-            "original_pages": orig_pages_acc,
-            "has_tax_overview_filled_rows": len(tov_filled_unit_rows) > 0,
-            "dropped_rows": list(dropped_rows_map.values()),
-            "changes": changes_acc,
-        }
+        return build_account_lines_supplement_notice(
+            details_by_slug=details_by_slug,
+            unit_slugs=list(resolved.leaf_unit_slugs),
+            fiscal_year=fiscal_year,
+            role=role,
+            plan_year=plan_year,
+            tax_overview=tax_overview,
+            block_slug_filter=block_slug_filter or None,
+            row_filter=covered_rows or None,
+            item_filter=_item_matches,
+        )
 
     # Regular children-based topic (expenses / income).
     is_income = topic.measure == "income"
@@ -3421,12 +3179,13 @@ def validate_topics_against_loaders(
     *,
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    question_slots: Sequence[QuestionSlotConfig] = (),
 ) -> None:
     """Validate every ``codes``, ``unit_names``, and ``items`` selector across all plans.
 
     Raises :class:`TopicsValidationError` listing every dead selector.
     """
-    if not topics or not task_trees_by_plan_year:
+    if (not topics and not question_slots) or not task_trees_by_plan_year:
         return
 
     indexes: dict[int, _LensIndex] = {}
@@ -3497,6 +3256,18 @@ def validate_topics_against_loaders(
                     f'topic "{topic.id}": item "{pat}" matched no non-zero account line in any detailed plan year'
                 )
 
+    topic_ids = {t.id for t in topics}
+    for qs in question_slots:
+        if qs.topic_id is not None and topic_ids and qs.topic_id not in topic_ids:
+            dead.append(
+                f'[questions].{qs.slot}: topic "{qs.topic_id}" does not exist in topics.toml'
+            )
+        for code_pat in qs.codes:
+            if not any(code_matches_pattern(_node_code(n), code_pat) for n in all_nodes):
+                dead.append(
+                    f'[questions].{qs.slot}: code "{code_pat}" matched no node in any plan year'
+                )
+
     if dead:
         bullet_list = "\n- ".join(dead)
         msg = f"Dead entries in topics.toml:\n- {bullet_list}"
@@ -3508,9 +3279,10 @@ def validate_topics_against_release(
     data: PublishedRelease,
     *,
     product_areas: Mapping[str, str] | None = None,
+    question_slots: Sequence[QuestionSlotConfig] = (),
 ) -> None:
-    """Validate ``topics`` against every released plan in ``data`` (aborts release on dead entries)."""
-    if not topics:
+    """Validate ``topics`` and ``question_slots`` against every released plan in ``data``."""
+    if not topics and not question_slots:
         return
     from haushalt.answers import ProblemError, get_budget, get_lens, get_plan, get_unit
 
@@ -3541,7 +3313,124 @@ def validate_topics_against_release(
         topics,
         task_trees_by_plan_year=task_trees,
         load_unit=_load_unit,
+        question_slots=question_slots,
     )
+
+
+def _find_top_node_id_by_codes(
+    index: _LensIndex | None,
+    codes: Sequence[str],
+    fiscal_year: int,
+    role: str,
+    *,
+    preferred_kind: str | None = None,
+) -> str | None:
+    """Return node id of the highest-expense top-most matching non-root node for ``codes``."""
+    if index is None or not codes:
+        return None
+    matched: list[Mapping[str, Any]] = []
+
+    def _visit(node: Mapping[str, Any]) -> None:
+        code = _node_code(node)
+        kind_ok = preferred_kind is None or node.get("kind") == preferred_kind
+        if (
+            node.get("kind") != "root"
+            and kind_ok
+            and code is not None
+            and any(code_matches_pattern(code, p) for p in codes)
+        ):
+            matched.append(node)
+            return
+        for child in index.children_by_parent.get(str(node["id"]), ()):
+            _visit(child)
+
+    _visit(index.root)
+    best_id: str | None = None
+    best_exp = -1
+    for node in matched:
+        fig = _get_col_figure(node, fiscal_year, role)
+        exp = None if fig is None else fig.get("expenses")
+        if exp is not None and int(exp) > 0 and int(exp) > best_exp:
+            best_id = str(node["id"])
+            best_exp = int(exp)
+    return best_id
+
+
+def _compute_question_targets(
+    *,
+    question_slots: Sequence[QuestionSlotConfig],
+    budget: Mapping[str, Any],
+    task_indexes: Mapping[int, _LensIndex],
+) -> list[dict[str, Any]]:
+    """Pre-aggregate code-targeted ``[questions]`` slots using the single backend topic resolver (M2)."""
+    out: list[dict[str, Any]] = []
+    for qs in question_slots:
+        if not qs.codes:
+            continue
+        pseudo_topic = TopicConfig(
+            id=f"question-{qs.slot}",
+            name_de=qs.slot,
+            name_en=qs.slot,
+            measure="expenses",
+            codes=qs.codes,
+        )
+        years_out: list[dict[str, Any]] = []
+        for fy_entry in budget.get("years") or ():
+            fy = int(fy_entry["fiscal_year"])
+            best = fy_entry.get("best") or {}
+            best_py_raw = best.get("plan_year")
+            best_role_raw = best.get("role")
+            best_py = None if best_py_raw is None else int(best_py_raw)
+            best_role = None if best_role_raw is None else str(best_role_raw)
+            idx = None if best_py is None else task_indexes.get(best_py)
+            if idx is None or best_role is None:
+                years_out.append(
+                    {
+                        "fiscal_year": fy,
+                        "source_plan_year": best_py,
+                        "source_role": best_role,
+                        "expenses_eur": None,
+                        "own_income_eur": None,
+                        "subsidy_eur": None,
+                        "parts": [],
+                        "top_unit_id": None,
+                        "top_node_id": None,
+                        "covered_node_ids": [],
+                    }
+                )
+                continue
+            res = _resolve_topic_parts(pseudo_topic, idx, fy, best_role)
+            top_unit_id = _find_top_node_id_by_codes(
+                idx, qs.codes, fy, best_role, preferred_kind="unit"
+            )
+            top_node_id = _find_top_node_id_by_codes(idx, qs.codes, fy, best_role)
+            years_out.append(
+                {
+                    "fiscal_year": fy,
+                    "source_plan_year": best_py,
+                    "source_role": best_role,
+                    "expenses_eur": res.total_expenses,
+                    "own_income_eur": res.total_income,
+                    "subsidy_eur": res.total_subsidy,
+                    "parts": [p.to_dict() for p in res.parts],
+                    "top_unit_id": top_unit_id,
+                    "top_node_id": top_node_id,
+                    "covered_node_ids": sorted(res.covered_node_ids),
+                }
+            )
+        out.append(
+            {
+                "slot": qs.slot,
+                "codes": list(qs.codes),
+                "years": years_out,
+            }
+        )
+    return out
+
+
+def question_slot_from_published_row(row: PublishedQuestionSlotRow) -> QuestionSlotConfig:
+    """Convert a database ``published.haushalt_question_slot`` row into :class:`QuestionSlotConfig`."""
+    return QuestionSlotConfig(slot=row.slot, topic_id=row.topic_id, codes=row.codes)
 
 
 def _compute_whole_budget_interest(
@@ -3588,6 +3477,7 @@ def build_topics_answer_from_loaders(
     accounts_by_year: Mapping[int, Mapping[str, Any]],
     tax_overview: Mapping[str, Any] | None,
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    question_slots: Sequence[QuestionSlotConfig] = (),
 ) -> dict[str, Any]:
     """Build ``GET /v1/budget/{ars}/topics`` from plain loaders (shared by backend and fixture generator)."""
     task_indexes: dict[int, _LensIndex] = {}
@@ -3625,7 +3515,12 @@ def build_topics_answer_from_loaders(
         task_indexes=task_indexes,
         accounts_by_year=accounts_by_year,
     )
-    return {
+    question_targets = _compute_question_targets(
+        question_slots=question_slots,
+        budget=budget,
+        task_indexes=task_indexes,
+    )
+    payload: dict[str, Any] = {
         "release": {
             "label": str(release["label"]),
             "released_at": str(release["released_at"]),
@@ -3638,6 +3533,9 @@ def build_topics_answer_from_loaders(
         "topics": topics_out,
         "whole_budget_interest": whole_budget_interest,
     }
+    if question_targets:
+        payload["question_targets"] = question_targets
+    return payload
 
 
 def build_topics_answer(
@@ -3668,6 +3566,7 @@ def build_topics_answer(
         raise ValueError(msg)
 
     topics = tuple(topic_config_from_published_row(r) for r in data.topics)
+    question_slots = tuple(question_slot_from_published_row(r) for r in data.question_slots)
     budget = get_budget(data, ars)
     task_trees: dict[int, Mapping[str, Any]] = {}
     for p in budget.get("plans") or ():
@@ -3700,4 +3599,5 @@ def build_topics_answer(
         accounts_by_year=accounts_by_year,
         tax_overview=tax_overview,
         load_unit=_load_unit,
+        question_slots=question_slots,
     )

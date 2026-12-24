@@ -147,11 +147,52 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "COMMENT ON COLUMN published.haushalt_topic.items_group_rest IS "
         "'When true alongside items, unmatched account lines of the same measure are grouped into an other bucket.'"
     ),
+    """
+    CREATE TABLE published.haushalt_question_slot (
+        release_id integer NOT NULL REFERENCES core.release (id),
+        ars char(12) NOT NULL,
+        slot text NOT NULL CONSTRAINT ck_pub_question_slot CHECK (
+            slot IN ('childcare', 'schools', 'administration', 'council', 'fire', 'roads', 'sport', 'culture')
+        ),
+        topic_id text,
+        codes text[] NOT NULL DEFAULT '{}',
+        CONSTRAINT ck_pub_question_slot_target CHECK (
+            (topic_id IS NOT NULL AND cardinality(codes) = 0)
+            OR (topic_id IS NULL AND cardinality(codes) > 0)
+        ),
+        PRIMARY KEY (release_id, ars, slot)
+    )
+    """,
+    (
+        "COMMENT ON TABLE published.haushalt_question_slot IS "
+        "'Validated [questions] slot targets copied from the instance''s instance.toml "
+        "during release, so the read API and freeze aggregate code-targeted question "
+        "slots using the same topic rules without client-side tree summing.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_question_slot.release_id IS 'The release the row belongs to.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_question_slot.ars IS 'The municipality''s regional key.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_question_slot.slot IS "
+        "'Question slot name from [questions] in instance.toml.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_question_slot.topic_id IS "
+        "'Referenced curated topic id when the slot points at a topic, else NULL.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_question_slot.codes IS "
+        "'Product-framework code patterns when the slot aggregates codes directly without a topic page.'"
+    ),
     "RESET ROLE",
 )
 
 DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
+    "DROP TABLE IF EXISTS published.haushalt_question_slot",
     "DROP TABLE IF EXISTS published.haushalt_topic",
     "DROP TABLE IF EXISTS published.haushalt_topic_release",
     "RESET ROLE",

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,12 @@ from budget_pdf.account_chart import format_account_label
 from haushalt.answers import enrich_accounts_kind_figures
 from haushalt.freeze import load_contract_validator
 from haushalt.income import build_income_answer_from_loaders
-from haushalt.instance import TopicConfig, parse_topics_toml
+from haushalt.instance import (
+    QuestionSlotConfig,
+    TopicConfig,
+    parse_questions_table,
+    parse_topics_toml,
+)
 from haushalt.topics import build_topics_answer_from_loaders
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -60,6 +66,7 @@ def enrich_api_dir(
     *,
     validate: bool = False,
     topics_file: Path | None = None,
+    instance_file: Path | None = None,
 ) -> None:
     """Add chart fields to unit/account files and generate ``income/{year}.json`` and ``topics.json``."""
     validator = load_contract_validator(OPENAPI_SPEC) if validate else None
@@ -296,6 +303,15 @@ def enrich_api_dir(
             if resolved_topics_path is not None and resolved_topics_path.is_file()
             else ()
         )
+        resolved_instance_path: Path | None = instance_file
+        if resolved_instance_path is None:
+            sibling_inst = api_dir.parent / "instance.toml"
+            if sibling_inst.is_file():
+                resolved_instance_path = sibling_inst
+        question_slots: tuple[QuestionSlotConfig, ...] = ()
+        if resolved_instance_path is not None and resolved_instance_path.is_file():
+            raw_inst = tomllib.loads(resolved_instance_path.read_text(encoding="utf-8"))
+            question_slots = parse_questions_table(raw_inst, resolved_instance_path)
         task_trees: dict[int, dict[str, Any]] = {}
         for plan_entry in budget.get("plans") or ():
             py = int(plan_entry["plan_year"])
@@ -311,6 +327,7 @@ def enrich_api_dir(
             accounts_by_year=acc_by_year,
             tax_overview=tax_overview,
             load_unit=_load_unit,
+            question_slots=question_slots,
         )
         if validator is not None:
             validator.validate("getTopics", f"/v1/budget/{ars}/topics", topics_answer)
@@ -321,6 +338,7 @@ def main(argv: list[str] | None = None) -> int:
     raw_args = list(argv if argv is not None else sys.argv[1:])
     validate = False
     topics_file: Path | None = None
+    instance_file: Path | None = None
     dirs: list[str] = []
     idx = 0
     while idx < len(raw_args):
@@ -334,17 +352,28 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             topics_file = Path(raw_args[idx + 1])
             idx += 2
+        elif arg == "--instance-file":
+            if idx + 1 >= len(raw_args):
+                print("Missing value for --instance-file", file=sys.stderr)
+                return 2
+            instance_file = Path(raw_args[idx + 1])
+            idx += 2
         else:
             dirs.append(arg)
             idx += 1
     if not dirs:
         print(
-            "Usage: gen-fixture-income.py [--validate] [--topics-file <path>] <api_dir>...",
+            "Usage: gen-fixture-income.py [--validate] [--topics-file <path>] [--instance-file <path>] <api_dir>...",
             file=sys.stderr,
         )
         return 2
     for raw_dir in dirs:
-        enrich_api_dir(Path(raw_dir), validate=validate, topics_file=topics_file)
+        enrich_api_dir(
+            Path(raw_dir),
+            validate=validate,
+            topics_file=topics_file,
+            instance_file=instance_file,
+        )
     return 0
 
 
