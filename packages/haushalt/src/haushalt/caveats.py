@@ -33,6 +33,7 @@ from budget_pdf.state_forms import (
     PARTIAL_FINANCIAL_FORM,
     PARTIAL_RESULT_27_FORM,
     PARTIAL_RESULT_FORM,
+    require_row_spec,
 )
 
 # Blocks and memo rows that no summary or kind figure uses (answered with document & unit only).
@@ -336,26 +337,30 @@ def refile_cancels_in_node(
     node_id: str,
     units_meta: Mapping[str, Mapping[str, Any]],
 ) -> bool:
-    """Return True when a ``refile`` moves a table between two units both inside ``node_id``."""
+    """Return True when a ``refile`` moves a table between two units both strictly inside ``node_id``."""
     if corr.get("kind") != "refile" or graph is None:
         return False
     node = graph.by_id.get(node_id)
-    if node is None or node.get("kind") == "unit":
+    if node is None:
         return False
     to_slug = str((corr.get("unit") or {}).get("slug") or "")
     from_slug = resolve_refile_from_slug(corr, units_meta)
     if not to_slug or not from_slug or to_slug == from_slug:
         return False
+    to_node = graph.unit_node_by_slug.get(to_slug)
+    from_node = graph.unit_node_by_slug.get(from_slug)
+    if to_node is None or from_node is None:
+        return False
+    if str(to_node["id"]) == node_id or str(from_node["id"]) == node_id:
+        return False
     leaves = graph.contributing_leaves.get(node_id, frozenset())
     if to_slug in leaves and from_slug in leaves:
         return True
     if node_id == "root":
-        # Both units exist in the plan (not held back); moving between them leaves whole budget unchanged.
-        to_node = graph.unit_node_by_slug.get(to_slug)
-        from_node = graph.unit_node_by_slug.get(from_slug)
-        if to_node is not None and from_node is not None:
-            return True
-    return False
+        return True
+    return _node_is_descendant_of(graph, str(to_node["id"]), node_id) and _node_is_descendant_of(
+        graph, str(from_node["id"]), node_id
+    )
 
 
 def refile_cancels_in_node_tree(
@@ -365,11 +370,11 @@ def refile_cancels_in_node_tree(
     unit_node_by_slug: Mapping[str, Mapping[str, Any]],
     node_id: str,
 ) -> bool:
-    """Return True when a ``refile`` moves a table between two units both inside ``node_id``."""
+    """Return True when a ``refile`` moves a table between two units both strictly inside ``node_id``."""
     if corr.get("kind") != "refile":
         return False
     node = by_id.get(node_id)
-    if node is None or node.get("kind") == "unit":
+    if node is None:
         return False
     units_meta = {
         slug: un["unit"]
@@ -383,6 +388,8 @@ def refile_cancels_in_node_tree(
     to_node = unit_node_by_slug.get(to_slug)
     from_node = unit_node_by_slug.get(from_slug)
     if to_node is None or from_node is None:
+        return False
+    if str(to_node["id"]) == node_id or str(from_node["id"]) == node_id:
         return False
     if node_id == "root":
         return True
@@ -402,6 +409,38 @@ def refile_cancels_in_node_tree(
         return False
 
     return _is_under(str(to_node["id"])) and _is_under(str(from_node["id"]))
+
+
+def _auto_group_english_row_label(rep: Mapping[str, Any]) -> str | None:
+    """Build an English row description for an auto- or singleton-grouped amend."""
+    row_no = rep.get("row")
+    if row_no is None:
+        return None
+    stmt = str(rep.get("statement") or "result")
+    u_obj = rep.get("unit") or {}
+    is_overall = bool(u_obj.get("is_whole_budget")) or _is_overall_form_level(u_obj.get("level"))
+    item_no = None if rep.get("item") is None else str(rep["item"])
+    try:
+        spec = require_row_spec(
+            stmt,
+            int(row_no),
+            overall=is_overall,
+            extended=False,
+            item=item_no,
+        )
+        return spec.plain_en
+    except KeyError, ValueError:
+        try:
+            spec = require_row_spec(
+                stmt,
+                int(row_no),
+                overall=is_overall,
+                extended=True,
+                item=item_no,
+            )
+            return spec.plain_en
+        except KeyError, ValueError:
+            return f"Row {int(row_no)}"
 
 
 def _assign_document_groups(
@@ -497,9 +536,20 @@ def _assign_document_groups(
             else:
                 lbl = str(rep.get("label") or "").strip()
                 title_de = f"{unit_name}: {lbl}" if lbl else unit_name
-                title_en = title_de
+                row_en = _auto_group_english_row_label(rep)
+                if row_en and unit_name:
+                    title_en = f"{unit_name}: {row_en}"
+                elif row_en:
+                    title_en = row_en
+                else:
+                    title_en = f"{unit_name}: Correction" if unit_name else "Correction"
             reason_de = str(rep.get("note") or "").strip()
-            reason_en = None if rep.get("note_en") is None else str(rep["note_en"]).strip()
+            raw_note_en = rep.get("note_en")
+            reason_en = (
+                str(raw_note_en).strip()
+                if isinstance(raw_note_en, str) and raw_note_en.strip()
+                else None
+            )
         groups.append(
             {
                 "id": gid,
@@ -560,16 +610,18 @@ def _extract_unit_shown_figures(
 
     if isinstance(unit_detail, Mapping):
         unit_obj = unit_detail.get("unit") or {}
-        is_overall = _is_overall_form_level(unit_obj.get("level"))
+        is_overall = bool(unit_obj.get("is_whole_budget")) or _is_overall_form_level(
+            unit_obj.get("level")
+        )
         tables = [t for t in (unit_detail.get("tables") or ()) if isinstance(t, Mapping)]
         # When unit detail tables are present, they are the authoritative record of
-        # which statements this unit still holds (e.g. a unit whose result table was
-        # refiled away lacks a "result" table even if a lens node still carries figures).
+        # which statements this unit holds as tables of its own (part 1 carries summary rows).
         existing_statements = set()
         for tbl in tables:
             stmt = str(tbl.get("statement") or "")
-            existing_statements.add(stmt)
             part = int(tbl.get("part") or 1)
+            if part == 1:
+                existing_statements.add(stmt)
             lines = [ln for ln in (tbl.get("lines") or ()) if isinstance(ln, Mapping)]
             if (
                 stmt == "result"
@@ -581,15 +633,13 @@ def _extract_unit_shown_figures(
                 )
             ):
                 is_extended_partial = True
-        # Fall back to reading part-1 table rows if the unit is not in a lens node (e.g. overall unit).
+        # Authoritative part-1 table rows override lens-node figures when present on the unit.
         for tbl in tables:
             stmt = str(tbl.get("statement") or "")
             part = int(tbl.get("part") or 1)
             if part != 1:
                 continue
             target_map = res_by_col if stmt == "result" else fin_by_col
-            if target_map:
-                continue
             cols = [c for c in (tbl.get("columns") or ()) if isinstance(c, Mapping)]
             lines = [ln for ln in (tbl.get("lines") or ()) if isinstance(ln, Mapping)]
             measures = RESULT_MEASURES if stmt == "result" else FINANCIAL_MEASURES
@@ -761,11 +811,13 @@ def _compute_measure_impact(
     printed_eur: int | None,
     shown_eur: int | None,
     group_ids: Sequence[str],
+    sum_of_printed_parts_eur: int | None = None,
 ) -> dict[str, Any] | None:
-    if printed_eur == shown_eur:
+    baseline = sum_of_printed_parts_eur if sum_of_printed_parts_eur is not None else printed_eur
+    if baseline == shown_eur:
         return None
-    diff_eur = (shown_eur or 0) - (printed_eur or 0)
-    if diff_eur == 0 and (printed_eur is not None and shown_eur is not None):
+    diff_eur = (shown_eur or 0) - (baseline or 0)
+    if diff_eur == 0 and (baseline is not None and shown_eur is not None):
         return None
     unique_gids: list[str] = []
     seen: set[str] = set()
@@ -776,9 +828,10 @@ def _compute_measure_impact(
     return {
         "measure": measure,
         "printed_eur": printed_eur,
+        "sum_of_printed_parts_eur": sum_of_printed_parts_eur,
         "shown_eur": shown_eur,
         "diff_eur": diff_eur,
-        "changes_short_form": changes_short_form(printed_eur, shown_eur),
+        "changes_short_form": changes_short_form(baseline, shown_eur),
         "group_ids": unique_gids,
     }
 
@@ -834,7 +887,8 @@ def _build_plan_caveats(
         if c.get("kind") == "refile":
             refile_from_by_pos[idx] = resolve_refile_from_slug(c, units_meta)
 
-    # Load unit details only for units touched by corrections/refiles/held-back (or overall units).
+    # Load unit details for units touched by corrections/refiles/held-back, whole-budget units,
+    # and non-leaf parent units (H1: need to know whether a parent unit has an own table per statement).
     touched_unit_slugs: set[str] = set()
     for idx, c in enumerate(enriched_corrs):
         to_slug = str((c.get("unit") or {}).get("slug") or "")
@@ -848,16 +902,33 @@ def _build_plan_caveats(
         if u_slug:
             touched_unit_slugs.add(u_slug)
 
+    overall_slugs = {
+        slug
+        for slug, meta in units_meta.items()
+        if meta.get("is_whole_budget") is True or _is_overall_form_level(meta.get("level"))
+    }
+    parent_unit_slugs: set[str] = set()
+    for g in graphs.values():
+        for node in g.nodes:
+            if node.get("kind") != "unit":
+                continue
+            nid = str(node["id"])
+            if g.children_by_parent.get(nid):
+                u_obj = node.get("unit")
+                if isinstance(u_obj, Mapping) and u_obj.get("slug"):
+                    parent_unit_slugs.add(str(u_obj["slug"]))
+
+    loaded_unit_slugs = touched_unit_slugs | overall_slugs | parent_unit_slugs
     unit_details: dict[str, Mapping[str, Any] | None] = {}
-    for slug in sorted(touched_unit_slugs):
+    for slug in sorted(loaded_unit_slugs):
         unit_details[slug] = load_unit(plan_year, slug)
 
-    # Extract shown figures and table layout per touched unit.
+    # Extract shown figures and table layout per loaded unit.
     unit_res_shown: dict[str, dict[tuple[int | None, str], dict[str, int | None]]] = {}
     unit_fin_shown: dict[str, dict[tuple[int | None, str], dict[str, int | None]]] = {}
     unit_ext_partial: dict[str, bool] = {}
     unit_existing_stmts: dict[str, set[str]] = {}
-    for slug in sorted(touched_unit_slugs):
+    for slug in sorted(loaded_unit_slugs):
         r_map, f_map, ext_p, stmts = _extract_unit_shown_figures(
             unit_details.get(slug), unit_nodes.get(slug)
         )
@@ -925,7 +996,9 @@ def _build_plan_caveats(
     #   THAT ALGEBRA IS EXACT IN EVERY SINGLE CASE!!
 
     amend_delta: dict[tuple[str, tuple[int | None, str], str], int] = {}
-    amend_printed_was_none: set[tuple[str, tuple[int | None, str], str]] = set()
+    amend_exact_printed: dict[tuple[str, tuple[int | None, str], str], int | None] = {}
+    amend_exact_corrected: dict[tuple[str, tuple[int | None, str], str], int | None] = {}
+    amend_exact_count: dict[tuple[str, tuple[int | None, str], str], int] = {}
     amend_groups: dict[tuple[str, tuple[int | None, str], str], list[str]] = {}
     # Also track which amend corrections directly hit a summary measure row (for total_changing_corrections).
     summary_amend_corrs: dict[tuple[str, tuple[int | None, str], str], list[dict[str, Any]]] = {}
@@ -941,7 +1014,9 @@ def _build_plan_caveats(
         part = int(c.get("part") or 1)
         if part != 1:
             continue
-        is_overall = _is_overall_form_level(u_obj.get("level"))
+        is_overall = bool(u_obj.get("is_whole_budget")) or _is_overall_form_level(
+            u_obj.get("level")
+        )
         row_no = None if c.get("row") is None else int(c["row"])
         item_no = None if c.get("item") is None else str(c["item"])
         if item_no is None:
@@ -967,8 +1042,10 @@ def _build_plan_caveats(
                 continue
             k = (u_slug, col, measure)
             amend_delta[k] = amend_delta.get(k, 0) + delta
-            if p_eur is None and item_no is None:
-                amend_printed_was_none.add(k)
+            if item_no is None:
+                amend_exact_printed[k] = None if p_eur is None else int(p_eur)
+                amend_exact_corrected[k] = None if c_eur is None else int(c_eur)
+                amend_exact_count[k] = amend_exact_count.get(k, 0) + 1
             amend_groups.setdefault(k, []).append(str(c["group_id"]))
             summary_amend_corrs.setdefault(k, []).append(c)
 
@@ -991,22 +1068,298 @@ def _build_plan_caveats(
         return unit_fin_shown.get(u_slug, {}).get(col, {}).get(measure)
 
     def _refile_printed_val(to_slug: str, col: tuple[int | None, str], measure: str) -> int | None:
+        k = (to_slug, col, measure)
+        if amend_exact_count.get(k, 0) == 1:
+            return amend_exact_printed[k]
         v_shown = _unit_shown_val(to_slug, col, measure)
         if v_shown is None:
             return None
-        return v_shown - amend_delta.get((to_slug, col, measure), 0)
+        return v_shown - amend_delta.get(k, 0)
 
-    def _compute_set_impacts(
+    def _part_delta_and_groups(
         unit_slugs: frozenset[str],
         col: tuple[int | None, str],
-        shown_by_measure: Mapping[str, int | None],
+        measure: str,
         *,
-        is_root: bool = False,
-        is_single_unit: bool = False,
-        graph: _LensGraph | None = None,
-        node_id: str | None = None,
+        is_root: bool,
+        graph: _LensGraph | None,
+        node_id: str | None,
+    ) -> tuple[int, list[str], list[dict[str, Any]]]:
+        """Compute delta, group_ids, and corrections summed over contributing leaves and boundary refiles."""
+        stmt = "result" if measure in RESULT_MEASURES else "financial"
+        delta = 0
+        gids: list[str] = []
+        local_corrs: list[dict[str, Any]] = []
+        for u_slug in sorted(unit_slugs):
+            k = (u_slug, col, measure)
+            if k in amend_delta:
+                delta += amend_delta[k]
+                gids.extend(amend_groups.get(k, ()))
+                local_corrs.extend(summary_amend_corrs.get(k, ()))
+        for ref_c, to_slug, from_slug, ref_stmt in part1_refiles:
+            if ref_stmt != stmt:
+                continue
+            if (
+                graph is not None
+                and node_id is not None
+                and refile_cancels_in_node_tree(
+                    ref_c,
+                    by_id=graph.by_id,
+                    unit_node_by_slug=graph.unit_node_by_slug,
+                    node_id=node_id,
+                )
+            ):
+                continue
+            if graph is not None and node_id is not None:
+                to_node = graph.unit_node_by_slug.get(to_slug)
+                from_node = (
+                    graph.unit_node_by_slug.get(from_slug) if from_slug is not None else None
+                )
+                to_in = to_node is not None and _node_is_descendant_of(
+                    graph, str(to_node["id"]), node_id
+                )
+                from_in = from_node is not None and _node_is_descendant_of(
+                    graph, str(from_node["id"]), node_id
+                )
+            else:
+                to_in = to_slug in unit_slugs
+                from_in = from_slug is not None and from_slug in unit_slugs
+            if to_in and from_in:
+                continue
+            if is_root and to_in and from_slug is not None and from_slug in units_meta:
+                continue
+            v_pr = _refile_printed_val(to_slug, col, measure)
+            if v_pr is None:
+                continue
+            if to_in and not from_in:
+                delta += v_pr
+                gids.append(str(ref_c["group_id"]))
+                local_corrs.append(ref_c)
+            elif from_in and not to_in:
+                delta -= v_pr
+                gids.append(str(ref_c["group_id"]))
+                local_corrs.append(ref_c)
+        return delta, gids, local_corrs
+
+    def _compute_own_unit_measure_impact(
+        u_slug: str,
+        col: tuple[int | None, str],
+        measure: str,
+        shown_val: int | None,
+    ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+        """Compute impact for a single unit whose own table (or sole refiled table) defines ``measure``."""
+        stmt = "result" if measure in RESULT_MEASURES else "financial"
+        k = (u_slug, col, measure)
+        gids: list[str] = []
+        local_corrs: list[dict[str, Any]] = []
+
+        # 1. Check refiles moving a part-1 table INTO this unit.
+        moved_in = [
+            ref_c
+            for ref_c, to_slug, _from_slug, ref_stmt in part1_refiles
+            if ref_stmt == stmt and to_slug == u_slug
+        ]
+        if moved_in:
+            gids.extend(str(rc["group_id"]) for rc in moved_in)
+            local_corrs.extend(moved_in)
+            if k in amend_groups:
+                gids.extend(amend_groups[k])
+                local_corrs.extend(summary_amend_corrs.get(k, ()))
+            impact = _compute_measure_impact(
+                measure,
+                printed_eur=None,
+                sum_of_printed_parts_eur=None,
+                shown_eur=shown_val,
+                group_ids=gids,
+            )
+            return impact, local_corrs
+
+        # 2. Check refiles moving part-1 table(s) AWAY from this unit.
+        moved_out_vals: list[int] = []
+        moved_out_corrs: list[dict[str, Any]] = []
+        for ref_c, to_slug, from_slug, ref_stmt in part1_refiles:
+            if ref_stmt != stmt or from_slug != u_slug or to_slug == u_slug:
+                continue
+            v_pr = _refile_printed_val(to_slug, col, measure)
+            if v_pr is None:
+                continue
+            moved_out_vals.append(v_pr)
+            moved_out_corrs.append(ref_c)
+        if moved_out_vals:
+            gids.extend(str(rc["group_id"]) for rc in moved_out_corrs)
+            local_corrs.extend(moved_out_corrs)
+            if k in amend_groups:
+                gids.extend(amend_groups[k])
+                local_corrs.extend(summary_amend_corrs.get(k, ()))
+            has_own_stmt = stmt in unit_existing_stmts.get(u_slug, set())
+            if not has_own_stmt and shown_val is None:
+                if len(moved_out_vals) == 1:
+                    impact = _compute_measure_impact(
+                        measure,
+                        printed_eur=moved_out_vals[0],
+                        sum_of_printed_parts_eur=None,
+                        shown_eur=None,
+                        group_ids=gids,
+                    )
+                else:
+                    impact = _compute_measure_impact(
+                        measure,
+                        printed_eur=None,
+                        sum_of_printed_parts_eur=sum(moved_out_vals),
+                        shown_eur=None,
+                        group_ids=gids,
+                    )
+                return impact, local_corrs
+            # Unit kept its own table AND misplaced page(s) repeated its heading: no single cell prints the sum.
+            if amend_exact_count.get(k, 0) == 1:
+                own_printed = amend_exact_printed[k]
+            elif shown_val is not None:
+                own_printed = shown_val - amend_delta.get(k, 0)
+            else:
+                own_printed = None
+            sum_parts = (own_printed or 0) + sum(moved_out_vals)
+            impact = _compute_measure_impact(
+                measure,
+                printed_eur=None,
+                sum_of_printed_parts_eur=sum_parts,
+                shown_eur=shown_val,
+                group_ids=gids,
+            )
+            return impact, local_corrs
+
+        # 3. Direct summary-row amend on this unit's own part-1 table.
+        if k in amend_delta:
+            gids.extend(amend_groups.get(k, ()))
+            local_corrs.extend(summary_amend_corrs.get(k, ()))
+            eff_shown = shown_val
+            if eff_shown is None and amend_exact_count.get(k, 0) == 1:
+                eff_shown = amend_exact_corrected[k]
+            if amend_exact_count.get(k, 0) == 1 and len(summary_amend_corrs.get(k, ())) == 1:
+                impact = _compute_measure_impact(
+                    measure,
+                    printed_eur=amend_exact_printed[k],
+                    sum_of_printed_parts_eur=None,
+                    shown_eur=eff_shown,
+                    group_ids=gids,
+                )
+            else:
+                sum_parts = None if eff_shown is None else eff_shown - amend_delta[k]
+                impact = _compute_measure_impact(
+                    measure,
+                    printed_eur=None,
+                    sum_of_printed_parts_eur=sum_parts,
+                    shown_eur=eff_shown,
+                    group_ids=gids,
+                )
+            return impact, local_corrs
+
+        return None, []
+
+    def _compute_whole_budget_measure_impact(
+        col: tuple[int | None, str],
+        measure: str,
+        shown_val: int | None,
+        *,
+        contributing: frozenset[str],
+        graph: _LensGraph | None,
+        node_id: str | None,
+    ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+        """Compute C1-compliant impact for the whole budget (``root`` or overall-plan unit node)."""
+        stmt = "result" if measure in RESULT_MEASURES else "financial"
+
+        # 1. Own correction on an overall-budget unit (e.g. Gesamtergebnisplan or Gesamtfianzplan row amend).
+        for ov_slug in sorted(overall_slugs):
+            k = (ov_slug, col, measure)
+            if k not in amend_delta:
+                continue
+            gids = list(amend_groups.get(k, ()))
+            local_corrs = list(summary_amend_corrs.get(k, ()))
+            eff_shown = shown_val
+            if eff_shown is None and amend_exact_count.get(k, 0) == 1:
+                eff_shown = amend_exact_corrected[k]
+            if amend_exact_count.get(k, 0) == 1 and len(local_corrs) == 1:
+                impact = _compute_measure_impact(
+                    measure,
+                    printed_eur=amend_exact_printed[k],
+                    sum_of_printed_parts_eur=None,
+                    shown_eur=eff_shown,
+                    group_ids=gids,
+                )
+            else:
+                sum_parts = None if eff_shown is None else eff_shown - amend_delta[k]
+                impact = _compute_measure_impact(
+                    measure,
+                    printed_eur=None,
+                    sum_of_printed_parts_eur=sum_parts,
+                    shown_eur=eff_shown,
+                    group_ids=gids,
+                )
+            return impact, local_corrs
+
+        # 2. Released overall table for `stmt` with no own amend on (col, measure):
+        #    compare its own printed cell against `shown_val`. Equal -> no measure!
+        for ov_slug in sorted(overall_slugs):
+            if stmt in unit_existing_stmts.get(ov_slug, set()):
+                own_printed = _unit_shown_val(ov_slug, col, measure)
+                if own_printed is None or shown_val is None or own_printed == shown_val:
+                    return None, []
+                part_delta, part_gids, part_corrs = _part_delta_and_groups(
+                    contributing,
+                    col,
+                    measure,
+                    is_root=True,
+                    graph=graph,
+                    node_id=node_id,
+                )
+                if part_delta == 0 or not part_gids:
+                    return None, []
+                impact = _compute_measure_impact(
+                    measure,
+                    printed_eur=own_printed,
+                    sum_of_printed_parts_eur=None,
+                    shown_eur=shown_val,
+                    group_ids=part_gids,
+                )
+                return impact, part_corrs
+
+        # 3. Overall table for `stmt` is NOT in the release (e.g. overall financial plan):
+        #    never invent a whole-budget printed cell from partial plans.
+        if stmt == "financial" or overall_slugs:
+            return None, []
+
+        # 4. Synthetic plan with no overall unit at all: root is purely a sum of children.
+        part_delta, part_gids, part_corrs = _part_delta_and_groups(
+            contributing,
+            col,
+            measure,
+            is_root=True,
+            graph=graph,
+            node_id=node_id,
+        )
+        if part_delta == 0 or not part_gids:
+            return None, []
+        sum_parts = None if shown_val is None else shown_val - part_delta
+        impact = _compute_measure_impact(
+            measure,
+            printed_eur=None,
+            sum_of_printed_parts_eur=sum_parts,
+            shown_eur=shown_val,
+            group_ids=part_gids,
+        )
+        return impact, part_corrs
+
+    def _compute_node_impacts(
+        *,
+        col: tuple[int | None, str],
+        shown_by_measure: Mapping[str, int | None],
+        is_whole: bool,
+        unit_slug: str | None,
+        has_children: bool,
+        contributing: frozenset[str],
+        graph: _LensGraph | None,
+        node_id: str | None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """Compute ``(measures_list, total_changing_corrs)`` for a unit set in one column."""
+        """Compute ``(measures_list, total_changing_corrs)`` for a unit or lens node in one column."""
         impacts: list[dict[str, Any]] = []
         changing_corrs: list[dict[str, Any]] = []
         seen_corr_ids: set[int] = set()
@@ -1017,109 +1370,50 @@ def _build_plan_caveats(
                 seen_corr_ids.add(oid)
                 changing_corrs.append(c_obj)
 
-        overall_slugs = {
-            slug for slug, meta in units_meta.items() if meta.get("is_whole_budget") is True
-        }
-
         for measure in ALL_MEASURES:
             if col[1] == "commitment" and measure in RESULT_MEASURES:
                 continue
             stmt = "result" if measure in RESULT_MEASURES else "financial"
-            delta = 0
-            gids: list[str] = []
-            local_corrs: list[dict[str, Any]] = []
-            printed_was_none = False
-            shown_was_none_by_refile = False
-
-            for u_slug in unit_slugs:
-                k = (u_slug, col, measure)
-                if k in amend_delta:
-                    delta += amend_delta[k]
-                    gids.extend(amend_groups.get(k, ()))
-                    local_corrs.extend(summary_amend_corrs.get(k, ()))
-                    if is_single_unit and k in amend_printed_was_none:
-                        printed_was_none = True
-
-            for ref_c, to_slug, from_slug, ref_stmt in part1_refiles:
-                if ref_stmt != stmt:
-                    continue
-                if (
-                    not is_single_unit
-                    and graph is not None
-                    and node_id is not None
-                    and refile_cancels_in_node_tree(
-                        ref_c,
-                        by_id=graph.by_id,
-                        unit_node_by_slug=graph.unit_node_by_slug,
-                        node_id=node_id,
-                    )
-                ):
-                    # Requirement 2: a refile between two units both held here never changes the total.
-                    continue
-                if not is_single_unit and graph is not None and node_id is not None:
-                    to_node = graph.unit_node_by_slug.get(to_slug)
-                    from_node = (
-                        graph.unit_node_by_slug.get(from_slug) if from_slug is not None else None
-                    )
-                    to_in = to_node is not None and _node_is_descendant_of(
-                        graph, str(to_node["id"]), node_id
-                    )
-                    from_in = from_node is not None and _node_is_descendant_of(
-                        graph, str(from_node["id"]), node_id
-                    )
-                else:
-                    to_in = to_slug in unit_slugs
-                    from_in = from_slug is not None and from_slug in unit_slugs
-                if to_in and from_in:
-                    # Requirement 2: a refile between two units both held here never changes the total.
-                    continue
-                if is_root and to_in and from_slug is not None and from_slug in units_meta:
-                    # Whole budget holds both units of the plan.
-                    continue
-                v_pr = _refile_printed_val(to_slug, col, measure)
-                if v_pr is None:
-                    continue
-                if to_in and not from_in:
-                    delta += v_pr
-                    gids.append(str(ref_c["group_id"]))
-                    local_corrs.append(ref_c)
-                    if is_single_unit:
-                        # Single unit gained its sole table for this statement from the refile.
-                        printed_was_none = True
-                elif from_in and not to_in:
-                    delta -= v_pr
-                    gids.append(str(ref_c["group_id"]))
-                    local_corrs.append(ref_c)
-                    if is_single_unit and shown_by_measure.get(measure) is None:
-                        shown_was_none_by_refile = True
-
-            # At root, if leaf units are unchanged on `measure`, check overall-budget (`Gesamthaushalt`) amends.
-            if is_root and delta == 0 and not printed_was_none:
-                for ov_slug in sorted(overall_slugs):
-                    k = (ov_slug, col, measure)
-                    if k in amend_delta and amend_delta[k] != 0:
-                        delta += amend_delta[k]
-                        gids.extend(amend_groups.get(k, ()))
-                        local_corrs.extend(summary_amend_corrs.get(k, ()))
-
             shown_val = shown_by_measure.get(measure)
-            if delta == 0 and not printed_was_none and not shown_was_none_by_refile:
-                continue
-            if printed_was_none:
-                printed_val: int | None = None
-            elif shown_was_none_by_refile:
-                printed_val = -delta
-            elif shown_val is not None:
-                printed_val = shown_val - delta
-            else:
-                printed_val = None
+            impact: dict[str, Any] | None = None
+            local_corrs: list[dict[str, Any]] = []
 
-            impact = _compute_measure_impact(
-                measure,
-                printed_eur=printed_val,
-                shown_eur=shown_val,
-                group_ids=gids,
-            )
+            if is_whole:
+                impact, local_corrs = _compute_whole_budget_measure_impact(
+                    col,
+                    measure,
+                    shown_val,
+                    contributing=contributing,
+                    graph=graph,
+                    node_id=node_id,
+                )
+            elif unit_slug is not None and (
+                not has_children or stmt in unit_existing_stmts.get(unit_slug, set())
+            ):
+                impact, local_corrs = _compute_own_unit_measure_impact(
+                    unit_slug, col, measure, shown_val
+                )
+            else:
+                # Group, area, or parent unit without an own table for `stmt` (H1):
+                # figures are the sum of contributing leaves; never claim a printed cell.
+                delta, gids, local_corrs = _part_delta_and_groups(
+                    contributing,
+                    col,
+                    measure,
+                    is_root=False,
+                    graph=graph,
+                    node_id=node_id,
+                )
+                if delta != 0 and gids:
+                    sum_parts = None if shown_val is None else shown_val - delta
+                    impact = _compute_measure_impact(
+                        measure,
+                        printed_eur=None,
+                        sum_of_printed_parts_eur=sum_parts,
+                        shown_eur=shown_val,
+                        group_ids=gids,
+                    )
+
             if impact is not None:
                 impacts.append(impact)
                 for gid in impact["group_ids"]:
@@ -1176,12 +1470,15 @@ def _build_plan_caveats(
                 shown_map[m] = _unit_shown_val(slug, col, m)
             for m in FINANCIAL_MEASURES:
                 shown_map[m] = _unit_shown_val(slug, col, m)
-            impacts, _ = _compute_set_impacts(
-                frozenset({slug}),
-                col,
-                shown_map,
-                is_root=False,
-                is_single_unit=True,
+            impacts, _ = _compute_node_impacts(
+                col=col,
+                shown_by_measure=shown_map,
+                is_whole=False,
+                unit_slug=slug,
+                has_children=False,
+                contributing=frozenset({slug}),
+                graph=None,
+                node_id=None,
             )
             res_corrs = [
                 c
@@ -1264,6 +1561,8 @@ def _build_plan_caveats(
                 str(u_obj["slug"]) if isinstance(u_obj, Mapping) and u_obj.get("slug") else None
             )
             is_root = nid == "root"
+            is_whole_node = is_root or (u_slug is not None and u_slug in overall_slugs)
+            has_children = bool(graph.children_by_parent.get(nid))
 
             # Extract node's own shown result & financial figures by column.
             node_res_by_col: dict[tuple[int, str], dict[str, int | None]] = {}
@@ -1285,13 +1584,13 @@ def _build_plan_caveats(
 
             contributing = (
                 frozenset({u_slug})
-                if n_kind == "unit" and u_slug is not None
+                if n_kind == "unit" and u_slug is not None and not has_children
                 else graph.contributing_leaves.get(nid, frozenset())
             )
 
-            # Moved-away refiles for a unit node without result figures.
+            # Moved-away refiles for a leaf unit node without result figures.
             node_moved_away: list[dict[str, Any]] = []
-            if n_kind == "unit" and u_slug is not None and not node_res_by_col:
+            if n_kind == "unit" and u_slug is not None and not has_children and not node_res_by_col:
                 for idx, c in enumerate(enriched_corrs):
                     if c.get("kind") != "refile" or c.get("statement") != "result":
                         continue
@@ -1313,12 +1612,13 @@ def _build_plan_caveats(
                 for m in FINANCIAL_MEASURES:
                     shown_map[m] = f_src.get(m)
 
-                impacts, _ = _compute_set_impacts(
-                    contributing,
-                    col_key,
-                    shown_map,
-                    is_root=is_root,
-                    is_single_unit=(n_kind == "unit"),
+                impacts, _ = _compute_node_impacts(
+                    col=col_key,
+                    shown_by_measure=shown_map,
+                    is_whole=is_whole_node,
+                    unit_slug=u_slug,
+                    has_children=has_children,
+                    contributing=contributing,
                     graph=graph,
                     node_id=nid,
                 )
@@ -1333,21 +1633,23 @@ def _build_plan_caveats(
                         and _correction_touches_column(c, fy, role)
                         and not is_unused_row_correction(c)
                     ]
+                elif is_root:
+                    direct_corrs = [
+                        c
+                        for c in enriched_corrs
+                        if c.get("statement") == "result"
+                        and (c.get("unit") or {}).get("is_whole_budget") is True
+                        and _correction_touches_column(c, fy, role)
+                        and not is_unused_row_correction(c)
+                    ]
+                else:
+                    direct_corrs = []
+
+                # Descendant corrections for non-leaf nodes (root, groups, areas, and H1 parent units).
+                if n_kind == "unit" and not has_children:
                     desc_corrs: list[dict[str, Any]] = []
                     desc_slugs: list[str] = []
                 else:
-                    direct_corrs = (
-                        [
-                            c
-                            for c in enriched_corrs
-                            if c.get("statement") == "result"
-                            and (c.get("unit") or {}).get("is_whole_budget") is True
-                            and _correction_touches_column(c, fy, role)
-                            and not is_unused_row_correction(c)
-                        ]
-                        if is_root
-                        else []
-                    )
                     desc_corrs = []
                     desc_slugs = []
                     seen_ds: set[str] = set()
@@ -1359,6 +1661,9 @@ def _build_plan_caveats(
                         c_unit = c.get("unit") or {}
                         if c_unit.get("is_whole_budget") is True:
                             continue
+                        c_slug = str(c_unit.get("slug") or "")
+                        if u_slug is not None and c_slug == u_slug:
+                            continue
                         if c.get("kind") == "refile":
                             if refile_cancels_in_node_tree(
                                 c,
@@ -1367,11 +1672,11 @@ def _build_plan_caveats(
                                 node_id=nid,
                             ):
                                 continue
-                            to_slug = str(c_unit.get("slug") or "")
+                            to_slug = c_slug
                             from_slug = refile_from_by_pos.get(idx)
                             matched_slugs: list[str] = []
                             for ref_slug in (to_slug, from_slug):
-                                if not ref_slug:
+                                if not ref_slug or ref_slug == u_slug:
                                     continue
                                 ref_node = graph.unit_node_by_slug.get(ref_slug)
                                 if ref_node is not None and _node_is_descendant_of(
@@ -1386,7 +1691,6 @@ def _build_plan_caveats(
                                     seen_ds.add(ms)
                                     desc_slugs.append(ms)
                             continue
-                        c_slug = str(c_unit.get("slug") or "")
                         if c_slug not in contributing:
                             continue
                         desc_corrs.append(c)
@@ -1499,6 +1803,7 @@ def _build_plan_caveats(
         "kind": "budget_plan",
         "supplement": None,
         "correction_count": len(enriched_corrs),
+        "corrections": enriched_corrs,
         "groups": groups,
         "unused_row_corrections": unused_corrs,
         "held_back": hb_summary,
@@ -1566,6 +1871,8 @@ def _build_accounts_caveats(
 
     # Compute per-measure impacts for the closing year actual column.
     amend_delta: dict[str, int] = {}
+    amend_exact_printed: dict[str, int | None] = {}
+    amend_exact_count: dict[str, int] = {}
     amend_gids: dict[str, list[str]] = {}
     for c in enriched_corrs:
         if c.get("kind") != "amend" or is_unused_row_correction(c):
@@ -1585,6 +1892,8 @@ def _build_accounts_caveats(
             continue
         delta = (0 if c_eur is None else int(c_eur)) - (0 if p_eur is None else int(p_eur))
         amend_delta[measure] = amend_delta.get(measure, 0) + delta
+        amend_exact_printed[measure] = None if p_eur is None else int(p_eur)
+        amend_exact_count[measure] = amend_exact_count.get(measure, 0) + 1
         amend_gids.setdefault(measure, []).append(str(c["group_id"]))
 
     impacts: list[dict[str, Any]] = []
@@ -1593,13 +1902,23 @@ def _build_accounts_caveats(
         if delta == 0:
             continue
         shown_val = shown_by_measure.get(measure)
-        printed_val = None if shown_val is None else shown_val - delta
-        impact = _compute_measure_impact(
-            measure,
-            printed_eur=printed_val,
-            shown_eur=shown_val,
-            group_ids=amend_gids.get(measure, ()),
-        )
+        if amend_exact_count.get(measure, 0) == 1:
+            impact = _compute_measure_impact(
+                measure,
+                printed_eur=amend_exact_printed[measure],
+                sum_of_printed_parts_eur=None,
+                shown_eur=shown_val,
+                group_ids=amend_gids.get(measure, ()),
+            )
+        else:
+            sum_parts = None if shown_val is None else shown_val - delta
+            impact = _compute_measure_impact(
+                measure,
+                printed_eur=None,
+                sum_of_printed_parts_eur=sum_parts,
+                shown_eur=shown_val,
+                group_ids=amend_gids.get(measure, ()),
+            )
         if impact is not None:
             impacts.append(impact)
             for gid in impact["group_ids"]:
@@ -1669,6 +1988,7 @@ def _build_accounts_caveats(
         "kind": "annual_accounts",
         "supplement": None,
         "correction_count": len(enriched_corrs),
+        "corrections": enriched_corrs,
         "groups": groups,
         "unused_row_corrections": unused_corrs,
         "held_back": hb_summary,
@@ -2030,6 +2350,7 @@ def build_caveats_answer_from_loaders(
             "kind": doc_kind,
             "supplement": None if supp_num is None else int(supp_num),
             "correction_count": len(enriched_corrs),
+            "corrections": enriched_corrs,
             "groups": groups,
             "unused_row_corrections": unused_corrs,
             "held_back": hb_summary,
@@ -2066,6 +2387,7 @@ def compute_caveat_checks(
     """Compute ``CaveatCheckRow`` records for every released base document during release."""
     from haushalt.answers import (
         CaveatCheckRow,
+        ProblemError,
         get_accounts,
         get_budget,
         get_lens,
@@ -2131,7 +2453,9 @@ def compute_caveat_checks(
         if key not in unit_cache:
             try:
                 unit_cache[key] = get_unit(data, ars, py, slug, product_areas=areas_table)
-            except Exception:
+            except ProblemError as exc:
+                if exc.status != 404:
+                    raise
                 unit_cache[key] = None
         return unit_cache[key]
 
@@ -2189,6 +2513,7 @@ def build_caveats_answer(
 ) -> dict[str, Any]:
     """Build ``GET /v1/budget/{ars}/caveats`` from a loaded :class:`PublishedRelease`."""
     from haushalt.answers import (
+        ProblemError,
         _require_area,
         get_accounts,
         get_budget,
@@ -2257,7 +2582,9 @@ def build_caveats_answer(
         if key not in unit_cache:
             try:
                 unit_cache[key] = get_unit(data, ars, py, slug, product_areas=areas_table)
-            except Exception:
+            except ProblemError as exc:
+                if exc.status != 404:
+                    raise
                 unit_cache[key] = None
         return unit_cache[key]
 

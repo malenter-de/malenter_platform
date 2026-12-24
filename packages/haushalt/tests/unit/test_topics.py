@@ -1523,6 +1523,7 @@ def test_extract_node_interest_paid_supplement_and_whole_budget_interest() -> No
     assert ans["whole_budget_interest"] == [
         {
             "fiscal_year": 2026,
+            "figure_kind": "planned",
             "paid_eur": 95_000,
             "received_eur": 12_000,
             "net_eur": -83_000,

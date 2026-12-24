@@ -3451,20 +3451,27 @@ def _compute_whole_budget_interest(
         fy = int(fy_entry["fiscal_year"])
         paid: int | None = None
         received: int | None = None
+        fk: str = "planned"
         if _has_accounts_result(fy_entry):
             paid, received = _extract_accounts_interest(accounts_by_year.get(fy))
+            if paid is not None or received is not None:
+                fk = "annual_accounts"
         if paid is None and received is None:
             best = fy_entry.get("best") or {}
             best_py = best.get("plan_year")
             best_role = best.get("role")
             if best_py is not None and best_role is not None:
+                fk = figure_kind_for_column("budget_plan", str(best_role))
                 idx = task_indexes.get(int(best_py))
                 root = None if idx is None else idx.root
                 paid, received = _extract_node_financial_interest(root, fy, str(best_role))
+            elif _has_accounts_result(fy_entry):
+                fk = "annual_accounts"
         net = None if (paid is None and received is None) else (received or 0) - (paid or 0)
         out.append(
             {
                 "fiscal_year": fy,
+                "figure_kind": fk,
                 "paid_eur": paid,
                 "received_eur": received,
                 "net_eur": net,

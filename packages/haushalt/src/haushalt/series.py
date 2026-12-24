@@ -3449,15 +3449,23 @@ def build_series_answer_from_loaders(
 
         planning_trajectory: list[dict[str, Any]] = []
         if show_income_and_result and planning_rows:
-            traj_by_year: dict[int, int] = {}
+            traj_by_year: dict[int, tuple[int, str]] = {}
             src_py = int(planning_rows[0]["planning"]["source_plan_year"])
             if src_py in planned_result_by_year:
-                traj_by_year[src_py] = planned_result_by_year[src_py]
+                traj_by_year[src_py] = (planned_result_by_year[src_py], "planned")
             for pr in planning_rows:
                 if pr["best_result_eur"] is not None:
-                    traj_by_year[int(pr["fiscal_year"])] = int(pr["best_result_eur"])
+                    traj_by_year[int(pr["fiscal_year"])] = (
+                        int(pr["best_result_eur"]),
+                        "financial_planning",
+                    )
             planning_trajectory = [
-                {"fiscal_year": y, "result_eur": traj_by_year[y]} for y in sorted(traj_by_year)
+                {
+                    "fiscal_year": y,
+                    "result_eur": traj_by_year[y][0],
+                    "figure_kind": traj_by_year[y][1],
+                }
+                for y in sorted(traj_by_year)
             ]
 
         newest_year_status = _compute_newest_year_status(
@@ -3518,13 +3526,15 @@ def build_series_answer_from_loaders(
                 fy_year = int(fy["fiscal_year"])
                 if p_newest_act is None and _has_plan_actual_column(fy):
                     b_py = int(fy["best"]["plan_year"])
-                    fig = _read_task_fig(b_py, pid, pkind, fy_year, str(fy["best"]["role"]))
+                    b_role = str(fy["best"]["role"])
+                    fig = _read_task_fig(b_py, pid, pkind, fy_year, b_role)
                     if fig is not None and fig.get("expenses") is not None:
                         b_plan = plans_by_year.get(b_py)
                         b_doc = b_plan.get("document") if isinstance(b_plan, Mapping) else None
                         p_newest_act = {
                             "fiscal_year": fy_year,
                             "amount_eur": int(fig["expenses"]),
+                            "figure_kind": figure_kind_for_column("budget_plan", b_role),
                             "held_back": _node_result_held_back_count(
                                 b_doc, task_indexes.get(b_py), pid
                             )
@@ -3533,13 +3543,15 @@ def build_series_answer_from_loaders(
                 if p_newest_pln is None and isinstance(fy.get("planned"), Mapping):
                     pl = fy["planned"]
                     p_py = int(pl["plan_year"])
-                    fig = _read_task_fig(p_py, pid, pkind, fy_year, str(pl["role"]))
+                    p_role = str(pl["role"])
+                    fig = _read_task_fig(p_py, pid, pkind, fy_year, p_role)
                     if fig is not None and fig.get("expenses") is not None:
                         p_plan = plans_by_year.get(p_py)
                         p_doc = p_plan.get("document") if isinstance(p_plan, Mapping) else None
                         p_newest_pln = {
                             "fiscal_year": fy_year,
                             "amount_eur": int(fig["expenses"]),
+                            "figure_kind": figure_kind_for_column("budget_plan", p_role),
                             "held_back": _node_result_held_back_count(
                                 p_doc, task_indexes.get(p_py), pid
                             )
@@ -3550,33 +3562,41 @@ def build_series_answer_from_loaders(
 
             def _read_best_for_part(
                 fy_obj: Mapping[str, Any], _pid: str = pid, _pkind: str = pkind
-            ) -> tuple[int | None, bool]:
+            ) -> tuple[int | None, bool, str | None]:
                 y_num = int(fy_obj["fiscal_year"])
                 if _has_plan_actual_column(fy_obj):
+                    b_role = str(fy_obj["best"]["role"])
                     f = _read_task_fig(
                         int(fy_obj["best"]["plan_year"]),
                         _pid,
                         _pkind,
                         y_num,
-                        str(fy_obj["best"]["role"]),
+                        b_role,
                     )
                     if f is not None and f.get("expenses") is not None:
-                        return (int(f["expenses"]), True)
+                        return (
+                            int(f["expenses"]),
+                            True,
+                            figure_kind_for_column("budget_plan", b_role),
+                        )
                 pl_obj = fy_obj.get("planned")
                 if isinstance(pl_obj, Mapping):
-                    f = _read_task_fig(
-                        int(pl_obj["plan_year"]), _pid, _pkind, y_num, str(pl_obj["role"])
-                    )
+                    p_role = str(pl_obj["role"])
+                    f = _read_task_fig(int(pl_obj["plan_year"]), _pid, _pkind, y_num, p_role)
                     if f is not None and f.get("expenses") is not None:
-                        return (int(f["expenses"]), False)
-                return (None, _has_plan_actual_column(fy_obj))
+                        return (
+                            int(f["expenses"]),
+                            False,
+                            figure_kind_for_column("budget_plan", p_role),
+                        )
+                return (None, _has_plan_actual_column(fy_obj), None)
 
             window_pts = [(fy, *_read_best_for_part(fy)) for fy in window_ten]
-            if all(val is None for _, val, _ in window_pts):
+            if all(val is None for _, val, _, _ in window_pts):
                 own_present = [
-                    (fy, val, is_act)
+                    (fy, val, is_act, fk)
                     for fy in navigable_asc
-                    for val, is_act in (_read_best_for_part(fy),)
+                    for val, is_act, fk in (_read_best_for_part(fy),)
                     if val is not None
                 ][-TREND_PART_SPARKLINE_MAX_YEARS:]
                 spark_pts = own_present
@@ -3593,8 +3613,9 @@ def build_series_answer_from_loaders(
                             "fiscal_year": int(fy["fiscal_year"]),
                             "amount_eur": val,
                             "is_actual": is_act,
+                            "figure_kind": fk,
                         }
-                        for fy, val, is_act in spark_pts
+                        for fy, val, is_act, fk in spark_pts
                     ],
                 }
             )
