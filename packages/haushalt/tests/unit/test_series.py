@@ -476,3 +476,40 @@ def test_freeze_rejects_flow_item_missing_block(
     }
     with pytest.raises(ValueError, match="missing a valid statutory block"):
         _verify_answer_blocks([("getFlow", "/v1/budget/999990000000/flow/2026", bad_payload)])
+
+
+def test_newest_year_missing_from_picks_last_shown_year_not_first() -> None:
+    """When a node has multiple shown years (e.g. 2022-2024) and is absent in 2025-2026,
+    newest_year_status must name last_year=2024 and from_year=2025 (not oldest year 2022)."""
+    from haushalt.series import _compute_newest_year_status
+
+    navigable = [
+        {"fiscal_year": 2026, "status": "plan", "best": {"plan_year": 2026, "role": "plan"}},
+        {"fiscal_year": 2025, "status": "plan", "best": {"plan_year": 2025, "role": "plan"}},
+        {"fiscal_year": 2024, "status": "plan", "best": {"plan_year": 2024, "role": "plan"}},
+        {"fiscal_year": 2023, "status": "actual", "best": {"plan_year": 2025, "role": "actual"}},
+        {"fiscal_year": 2022, "status": "actual", "best": {"plan_year": 2024, "role": "actual"}},
+    ]
+    rows_ascending = [
+        {
+            "fiscal_year": 2022,
+            "is_planning": False,
+            "actual": {"expenses_eur": 1918},
+            "planned": None,
+        },
+        {"fiscal_year": 2023, "is_planning": False, "actual": None, "planned": {"expenses_eur": 0}},
+        {"fiscal_year": 2024, "is_planning": False, "actual": None, "planned": {"expenses_eur": 0}},
+    ]
+    status = _compute_newest_year_status(
+        budget={"plans": [], "years": navigable},
+        node_id="group-1-2-8",
+        navigable=navigable,
+        rows=rows_ascending,
+        plans_by_year={},
+        task_indexes={},
+    )
+    assert status is not None
+    assert status["kind"] == "missing_from"
+    assert status["last_year"] == 2024
+    assert status["from_year"] == 2025
+    assert status["fiscal_year"] == 2026
