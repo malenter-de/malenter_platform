@@ -565,7 +565,7 @@ class _InMemoryReleaseDB:
             supplement_overall=supplement_overall,
             income_checks=income_checks,
             topics=published_topics,
-            topics_released=bool(self.published_topic_releases) or True,
+            topics_released=bool(self.published_topic_releases),
         )
 
 

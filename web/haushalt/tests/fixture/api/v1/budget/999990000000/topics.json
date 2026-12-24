@@ -8,5 +8,37 @@
 		"ars": "999990000000",
 		"name": "Musterstadt"
 	},
-	"topics": []
+	"topics": [],
+	"whole_budget_interest": [
+		{
+			"fiscal_year": 2023,
+			"paid_eur": null,
+			"received_eur": null,
+			"net_eur": null
+		},
+		{
+			"fiscal_year": 2024,
+			"paid_eur": 190000,
+			"received_eur": 110000,
+			"net_eur": -80000
+		},
+		{
+			"fiscal_year": 2025,
+			"paid_eur": null,
+			"received_eur": null,
+			"net_eur": null
+		},
+		{
+			"fiscal_year": 2026,
+			"paid_eur": 200000,
+			"received_eur": 120000,
+			"net_eur": -80000
+		},
+		{
+			"fiscal_year": 2027,
+			"paid_eur": 200000,
+			"received_eur": 120000,
+			"net_eur": -80000
+		}
+	]
 }

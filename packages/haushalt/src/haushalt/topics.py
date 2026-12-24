@@ -456,11 +456,11 @@ def _collect_topic_matched_nodes(
     if not matched_ids:
         return ([], set())
 
-    # Ancestor-dominance deduplication: drop any matched node whose ancestor is also matched.
+    # Ancestor-dominance deduplication: walk tree order (not set order) so output is
+    # deterministic across PYTHONHASHSEED values.
     kept_nodes: list[Mapping[str, Any]] = []
-    for nid in matched_ids:
-        node = index.by_id.get(nid)
-        if node is None:
+    for node in index.by_id.values():
+        if str(node["id"]) not in matched_ids:
             continue
         anc = node.get("parent")
         shadowed = False
@@ -3103,7 +3103,7 @@ def _compute_topic_payload(
         return None
 
     # Comparable core series (parts present with non-zero figures in EVERY present year).
-    core_keys: set[str] = set()
+    core_keys: list[str] = []
     core_series_payload: dict[str, Any] | None = None
     if has_composition_change and len(present_data) >= 2:
         for key in present_data[0]["part_map"]:
@@ -3111,7 +3111,7 @@ def _compute_topic_payload(
                 key in row["part_map"] and (_row_primary_part_amt(row, key) not in (None, 0))
                 for row in present_data
             ):
-                core_keys.add(key)
+                core_keys.append(key)
         if core_keys:
             newest_row = present_data[-1]
             raw_refs = [
@@ -3140,7 +3140,13 @@ def _compute_topic_payload(
                     if m and m.group(1):
                         ref["qualifier_kind"] = "code"
                         ref["qualifier"] = m.group(1)
-            raw_refs.sort(key=lambda r: _de_sort_key(str(r["label"])))
+            raw_refs.sort(
+                key=lambda r: (
+                    _de_sort_key(str(r["label"])),
+                    str(r.get("qualifier") or ""),
+                    str(r["key"]),
+                )
+            )
             core_series_payload = {"part_count": len(core_keys), "parts": raw_refs}
 
     def _sum_core(part_amounts: Mapping[str, int | None]) -> int | None:
@@ -3506,7 +3512,7 @@ def validate_topics_against_release(
     """Validate ``topics`` against every released plan in ``data`` (aborts release on dead entries)."""
     if not topics:
         return
-    from haushalt.answers import get_budget, get_lens, get_plan, get_unit
+    from haushalt.answers import ProblemError, get_budget, get_lens, get_plan, get_unit
 
     ars = data.release.ars
     budget = get_budget(data, ars)
@@ -3524,8 +3530,11 @@ def validate_topics_against_release(
         if key not in unit_cache:
             try:
                 unit_cache[key] = get_unit(data, ars, py, slug, product_areas=product_areas)
-            except Exception:
-                unit_cache[key] = None
+            except ProblemError as exc:
+                if exc.code == "unknown_unit":
+                    unit_cache[key] = None
+                else:
+                    raise
         return unit_cache[key]
 
     validate_topics_against_loaders(
@@ -3533,6 +3542,40 @@ def validate_topics_against_release(
         task_trees_by_plan_year=task_trees,
         load_unit=_load_unit,
     )
+
+
+def _compute_whole_budget_interest(
+    *,
+    budget: Mapping[str, Any],
+    task_indexes: Mapping[int, _LensIndex],
+    accounts_by_year: Mapping[int, Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Compute whole-budget interest (paid, received, net) for each released fiscal year."""
+    out: list[dict[str, Any]] = []
+    for fy_entry in budget.get("years") or ():
+        fy = int(fy_entry["fiscal_year"])
+        paid: int | None = None
+        received: int | None = None
+        if _has_accounts_result(fy_entry):
+            paid, received = _extract_accounts_interest(accounts_by_year.get(fy))
+        if paid is None and received is None:
+            best = fy_entry.get("best") or {}
+            best_py = best.get("plan_year")
+            best_role = best.get("role")
+            if best_py is not None and best_role is not None:
+                idx = task_indexes.get(int(best_py))
+                root = None if idx is None else idx.root
+                paid, received = _extract_node_financial_interest(root, fy, str(best_role))
+        net = None if (paid is None and received is None) else (received or 0) - (paid or 0)
+        out.append(
+            {
+                "fiscal_year": fy,
+                "paid_eur": paid,
+                "received_eur": received,
+                "net_eur": net,
+            }
+        )
+    return out
 
 
 def build_topics_answer_from_loaders(
@@ -3577,6 +3620,11 @@ def build_topics_answer_from_loaders(
         )
         for topic in topics
     ]
+    whole_budget_interest = _compute_whole_budget_interest(
+        budget=budget,
+        task_indexes=task_indexes,
+        accounts_by_year=accounts_by_year,
+    )
     return {
         "release": {
             "label": str(release["label"]),
@@ -3588,6 +3636,7 @@ def build_topics_answer_from_loaders(
             "name": str(area["name"]),
         },
         "topics": topics_out,
+        "whole_budget_interest": whole_budget_interest,
     }
 
 
@@ -3600,6 +3649,7 @@ def build_topics_answer(
 ) -> dict[str, Any]:
     """Build ``GET /v1/budget/{ars}/topics`` from an in-memory :class:`PublishedRelease`."""
     from haushalt.answers import (
+        ProblemError,
         _require_area,
         get_accounts,
         get_budget,
@@ -3636,8 +3686,10 @@ def build_topics_answer(
     def _load_unit(py: int, slug: str) -> Mapping[str, Any] | None:
         try:
             return get_unit(data, ars, py, slug, product_areas=product_areas)
-        except Exception:
-            return None
+        except ProblemError as exc:
+            if exc.code == "unknown_unit":
+                return None
+            raise
 
     return build_topics_answer_from_loaders(
         release=budget["release"],

@@ -1438,3 +1438,85 @@ def test_review_1_l8_five_moved_rules_covered_directly() -> None:
     rem_entry = next((e for e in acc_rem["entries"] if e["is_other_group"]), None)
     assert rem_entry is not None
     assert rem_entry["amount_eur"] == 514_700
+
+
+def test_extract_node_interest_paid_supplement_and_whole_budget_interest() -> None:
+    """Direct coverage of backend interest-supplement extraction and whole_budget_interest (L1)."""
+    from haushalt.topics import _extract_node_interest_paid_supplement
+
+    node: dict[str, Any] = {
+        "id": "root",
+        "parent": None,
+        "kind": "root",
+        "label": "Gesamthaushalt",
+        "code": None,
+        "unit": None,
+        "figures": [{"fiscal_year": 2026, "role": "plan", "income": 500_000, "expenses": 600_000}],
+        "kinds": [
+            {
+                "row": 20,
+                "label": "Finanzerträge",
+                "block": "financial",
+                "sign": 1,
+                "amounts": [12_000],
+                "replaced": [None],
+            },
+            {
+                "row": 21,
+                "label": "Zinsen und sonstige Finanzaufwendungen",
+                "block": "financial",
+                "sign": -1,
+                "amounts": [95_000],
+                "replaced": [
+                    {
+                        "amount_eur": 80_000,
+                        "supplement": 1,
+                        "page": 5,
+                        "supplement_page": 7,
+                        "derived": False,
+                    }
+                ],
+            },
+        ],
+    }
+    info = _extract_node_interest_paid_supplement(node, 2026, "plan")
+    assert info is not None
+    assert info.in_force == 95_000
+    assert info.original == 80_000
+    assert info.changed is True
+    assert info.supplement_number == 1
+    assert info.supplement_page == 7
+    assert info.original_page == 5
+    assert info.derived is False
+
+    budget = {
+        "release": {"label": "r1", "released_at": "2026-01-01T00:00:00Z", "licence": "CC-BY-4.0"},
+        "area": {"ars": "999990000001", "name": "Musterdorf"},
+        "plans": [{"plan_year": 2026, "supplements": [], "document": {"title": "P26"}}],
+        "years": [
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan"},
+                "planned": {"plan_year": 2026, "role": "plan"},
+            }
+        ],
+    }
+    ans = build_topics_answer_from_loaders(
+        release=budget["release"],
+        area=budget["area"],
+        topics=(),
+        budget=budget,
+        task_trees_by_plan_year={2026: {"lens": "task", "plan_year": 2026, "nodes": [node]}},
+        accounts_by_year={},
+        tax_overview=None,
+        load_unit=lambda py, slug: None,
+    )
+    assert ans["whole_budget_interest"] == [
+        {
+            "fiscal_year": 2026,
+            "paid_eur": 95_000,
+            "received_eur": 12_000,
+            "net_eur": -83_000,
+        }
+    ]

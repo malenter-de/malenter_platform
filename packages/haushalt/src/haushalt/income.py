@@ -778,6 +778,14 @@ def resolve_tax_overview_row_fallback(
         matched_unit_rows, fiscal_year, role
     )
 
+    unit_slugs = sorted(
+        {
+            str(det["unit"]["slug"])
+            for det, _, _ in matched_unit_rows
+            if isinstance(det.get("unit"), Mapping) and det["unit"].get("slug")
+        }
+    )
+
     def _build_known_accounts(
         pairs: Sequence[tuple[Mapping[str, Any], Mapping[str, Any]]],
     ) -> list[dict[str, Any]]:
@@ -822,6 +830,7 @@ def resolve_tax_overview_row_fallback(
                 "precision_eur": precision_eur,
                 "document_sha256": str(first_obs["document_sha256"]),
                 "known_accounts": _build_known_accounts(matching_full),
+                "unit_slugs": unit_slugs,
             }
             non_zero_lines = tuple(
                 (ln, obs) for ln, obs in matching_full if int(obs["amount_eur"]) != 0
@@ -902,6 +911,7 @@ def resolve_tax_overview_row_fallback(
         "precision_eur": precision_eur,
         "document_sha256": str(first_obs["document_sha256"]),
         "known_accounts": _build_known_accounts(matching_partial),
+        "unit_slugs": unit_slugs,
     }
     non_zero_lines = tuple((ln, obs) for ln, obs in matching_partial if int(obs["amount_eur"]) != 0)
     return AcceptedTaxOverviewFallback(

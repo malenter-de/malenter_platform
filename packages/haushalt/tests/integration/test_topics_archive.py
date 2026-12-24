@@ -29,7 +29,7 @@ from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.instance import load_corrections, load_instance, load_topics_config
 from haushalt.load import map_reading, read_pdf
 from haushalt.release import format_release_summary, release
-from haushalt.topics import TopicsValidationError, validate_topics_against_release
+from haushalt.topics import TopicsValidationError
 
 from .test_supplement_2026 import _InMemoryReleaseDB
 
@@ -158,7 +158,7 @@ def test_malente_archive_topics_release_and_freeze(
     assert len(strandbad) == 2
     assert {p["qualifier_kind"] for p in strandbad} == {"building", "area"}
 
-    # Dead selector raises TopicsValidationError
+    # Dead selector aborts release() before commit (Review 1 L3)
     bad_topic = topics_cfg[0].__class__(
         id="dead",
         name_de="Tot",
@@ -166,5 +166,15 @@ def test_malente_archive_topics_release_and_freeze(
         measure="expenses",
         codes=("9.9.9",),
     )
+    db_bad = _InMemoryReleaseDB(instance.area.name, loads)
     with pytest.raises(TopicsValidationError, match=r"9\.9\.9"):
-        validate_topics_against_release((bad_topic,), pub)
+        release(
+            db_bad,  # type: ignore[arg-type]
+            instance,
+            released_by="Integration Test",
+            out_dir=tmp_path / "rel-bad",
+            corrections=corrections_23_26,
+            topics=(bad_topic,),
+        )
+    assert db_bad.published_topics == []
+    assert db_bad.published_topic_releases == []

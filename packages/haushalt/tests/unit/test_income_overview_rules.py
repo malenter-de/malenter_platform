@@ -1,7 +1,7 @@
 """When a supplement's preliminary report may stand in for the accounts the supplement drops.
 
-The portal holds the same rules for topic pages (`web/haushalt/src/lib/tax-overview.ts`); these
-cases keep the income answer on them.
+Shared by :mod:`haushalt.income` and :mod:`haushalt.topics` via
+:func:`haushalt.income.resolve_tax_overview_row_fallback`.
 """
 
 from __future__ import annotations
@@ -118,7 +118,9 @@ def test_observation_of_a_later_plan_year_is_not_used() -> None:
         [("4013000", _obs(1_649_000, py=2027, others=[_obs(1_650_000)]))],
         row_supp=1,
     )
+    assert r.tax_overview_source is not None
     assert r.tax_overview_source["source_plan_year"] == 2026
+    assert r.tax_overview_source["unit_slugs"] == ["u"]
     assert [a["amount_eur"] for a in r.accounts] == [1_650_000]
 
 
