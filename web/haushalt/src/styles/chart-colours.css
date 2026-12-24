@@ -813,14 +813,16 @@ span.other-swatch {
 	#main
 		svg
 		:is(
-			.axis-line,
-			.zero-line,
+			.chart-axis,
+			.census-break-line,
+			.composition-break-line,
+			.step-break-line,
+			.step-source-line,
+			.history-break-line,
+			.history-gap-tick,
 			.flow-leader,
 			.ring-leader,
-			.break-line,
-			.step-line,
 			.spark-line,
-			.series-line,
 			.bridge-zero-axis,
 			.bridge-divider,
 			.bridge-connector,
@@ -829,7 +831,7 @@ span.other-swatch {
 		stroke: CanvasText;
 	}
 
-	#main svg .grid-line {
+	#main svg :is(.chart-grid, .bridge-track) {
 		stroke: GrayText;
 	}
 
@@ -871,7 +873,8 @@ span.other-swatch {
 			.flow-middle-box,
 			.flow-middle-surplus,
 			.bridge-bar,
-			.step-dot
+			.step-marker,
+			.history-marker
 		) {
 		forced-color-adjust: none;
 		stroke: CanvasText;
