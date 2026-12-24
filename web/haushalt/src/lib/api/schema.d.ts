@@ -508,9 +508,15 @@ export interface components {
 			tables: number;
 			/** @description Tables read from it but not released, because their totals could not be confirmed. */
 			held_back: number;
-			/** @description The tables counted in `held_back`, each with its unit and the reason, so that a reader can tell which figures they leave out: a held-back result table leaves its unit out of the totals the answers add up from units, a held-back financial table only its unit's financial plan. Answered from release 2026-12-17.7 on; older frozen answers lack it. */
+			/**
+			 * @deprecated
+			 * @description The tables counted in `held_back`, each with its unit and the reason, so that a reader can tell which figures they leave out: a held-back result table leaves its unit out of the totals the answers add up from units, a held-back financial table only its unit's financial plan. Answered from release 2026-12-17.7 on; older frozen answers lack it. Deprecated for portal consumption in favour of `getCaveats` (`CaveatDocument.held_back_tables` and scoped node/unit caveats); kept for backward compatibility.
+			 */
 			held_back_tables?: components["schemas"]["HeldBackTable"][];
-			/** @description Applied corrections for this document: every proven misprint whose amount was amended (`amend`) and every table whose misprinted unit heading was filed under the unit it belongs to (`refile`), each with the page and a plain-language note explaining why. Answered from release 2026-12-18.4 on; older frozen answers lack it. */
+			/**
+			 * @deprecated
+			 * @description Applied corrections for this document: every proven misprint whose amount was amended (`amend`) and every table whose misprinted unit heading was filed under the unit it belongs to (`refile`), each with the page and a plain-language note explaining why. Answered from release 2026-12-18.4 on; older frozen answers lack it. Deprecated for portal consumption in favour of `getCaveats` (`CaveatDocument.groups`, `CaveatDocument.corrections`, and scoped node/unit caveats); kept for backward compatibility.
+			 */
 			corrections?: components["schemas"]["Correction"][];
 			/** @description Supplement number for a `supplementary_budget` document (1 for the 1st supplementary budget); null or absent for yearly plans and annual accounts. */
 			supplement?: number | null;
@@ -658,6 +664,8 @@ export interface components {
 			fiscal_year: number | null;
 			/** @description For an `amend`, what the column holds (`result`, `plan` or `commitment`); null for a `refile`. */
 			column_kind: ("result" | "plan" | "commitment") | null;
+			/** @description Canonical figure kind of the amended column (`planned`, `preliminary_result`, `annual_accounts`, or `financial_planning`), derived from the document kind and column role; null for a `refile`. Always present in answers frozen from this schema revision on. */
+			figure_kind?: components["schemas"]["FigureKind"] | null;
 			/** @description For an `amend`, the amount as printed in whole euros, in the release's sign convention (expense rows positive, as every other amount), which may differ from the sign on the page; null where nothing was printed, and for a `refile`. */
 			printed_eur: number | null;
 			/** @description For an `amend`, the corrected amount shown in the release in whole euros; null for a `refile`. */
