@@ -1141,6 +1141,8 @@ export interface components {
 			document_sha256: string;
 			/** @description All account-mapped lines accepted from the preliminary-report overview for this row (including 0 EUR accounts), so clients never re-run overview acceptance rules. */
 			known_accounts?: components["schemas"]["TaxOverviewKnownAccount"][];
+			/** @description Slugs of the budget units whose printed row was verified against this preliminary-report overview, so unit pages only apply preliminary-report account replacements to matching units. */
+			unit_slugs?: string[];
 		};
 		/** @description One single account line (or supplement row-fallback / remainder entry) under an income kind, with written-out label and cash-effect marks from the state chart of accounts. */
 		IncomeAccount: {
@@ -1634,11 +1636,20 @@ export interface components {
 			core_series: components["schemas"]["TopicCoreSeries"] | null;
 			items_course: components["schemas"]["TopicItemsCourse"] | null;
 		};
+		/** @description Whole-budget interest totals for one fiscal year (paid, received, net), with each field null when the source table does not print that side. */
+		WholeBudgetInterestYear: {
+			fiscal_year: number;
+			paid_eur: number | null;
+			received_eur: number | null;
+			net_eur: number | null;
+		};
 		/** @description Read-API answer for `GET /v1/budget/{ars}/topics`: every curated everyday topic declared for the municipality, resolved and aggregated across all released years. */
 		TopicList: {
 			release: components["schemas"]["Release"];
 			area: components["schemas"]["Area"];
 			topics: components["schemas"]["Topic"][];
+			/** @description Whole-budget interest totals (paid, received, net) per fiscal year, computed once by the backend from annual accounts (with financial block fallback for planned years) so clients never re-sum interest across budget trees or accounts. */
+			whole_budget_interest?: components["schemas"]["WholeBudgetInterestYear"][];
 		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {
