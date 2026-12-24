@@ -349,6 +349,46 @@ class IncomeCheckRow:
 
 
 @dataclass(frozen=True)
+class FlowCheckRow:
+    """One row of ``published.haushalt_flow_check``."""
+
+    ars: str
+    fiscal_year: int
+    view_basis: str
+    source_kind: str
+    source_plan_year: int
+    column_role: str
+    status: str
+    root_income_eur: int | None
+    income_sum_eur: int | None
+    income_gap_eur: int | None
+    income_tolerance_eur: int
+    root_expenses_eur: int | None
+    expenses_sum_eur: int | None
+    expenses_gap_eur: int | None
+    expenses_tolerance_eur: int
+
+
+@dataclass(frozen=True)
+class InvestmentCheckRow:
+    """One row of ``published.haushalt_investment_check``."""
+
+    ars: str
+    fiscal_year: int
+    view_basis: str
+    source_kind: str
+    source_plan_year: int | None
+    column_role: str | None
+    is_accounts_fallback: bool
+    status: str
+    units_sum_eur: int | None
+    root_total_eur: int | None
+    undistributed_eur: int | None
+    gap_eur: int | None
+    unit_count: int
+
+
+@dataclass(frozen=True)
 class PublishedTopicRow:
     """One row of ``published.haushalt_topic``."""
 
@@ -394,6 +434,8 @@ class PublishedRelease:
     tax_overview: tuple[TaxOverviewRow, ...] = ()
     tax_overview_corrections: tuple[TaxOverviewCorrectionRow, ...] = ()
     income_checks: tuple[IncomeCheckRow, ...] = ()
+    flow_checks: tuple[FlowCheckRow, ...] = ()
+    investment_checks: tuple[InvestmentCheckRow, ...] = ()
     topics: tuple[PublishedTopicRow, ...] = ()
     question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
     topics_released: bool = True
@@ -574,6 +616,8 @@ def _load_release_scoped(
     include_amounts: bool = True,
     include_tax_overview: bool = False,
     include_income_checks: bool = False,
+    include_flow_checks: bool = False,
+    include_investment_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1050,6 +1094,73 @@ def _load_release_scoped(
                 for r in ic_rows
             )
 
+        flow_checks: tuple[FlowCheckRow, ...] = ()
+        if include_flow_checks:
+            fc_rows = cur.execute(
+                """
+                SELECT ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                       column_role, status, root_income_eur, income_sum_eur, income_gap_eur,
+                       income_tolerance_eur, root_expenses_eur, expenses_sum_eur, expenses_gap_eur,
+                       expenses_tolerance_eur
+                FROM published.haushalt_flow_check
+                WHERE release_id = %s
+                ORDER BY fiscal_year ASC, view_basis ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            flow_checks = tuple(
+                FlowCheckRow(
+                    ars=str(r[0]).strip(),
+                    fiscal_year=int(r[1]),
+                    view_basis=str(r[2]),
+                    source_kind=str(r[3]),
+                    source_plan_year=int(r[4]),
+                    column_role=str(r[5]),
+                    status=str(r[6]),
+                    root_income_eur=None if r[7] is None else int(r[7]),
+                    income_sum_eur=None if r[8] is None else int(r[8]),
+                    income_gap_eur=None if r[9] is None else int(r[9]),
+                    income_tolerance_eur=int(r[10]),
+                    root_expenses_eur=None if r[11] is None else int(r[11]),
+                    expenses_sum_eur=None if r[12] is None else int(r[12]),
+                    expenses_gap_eur=None if r[13] is None else int(r[13]),
+                    expenses_tolerance_eur=int(r[14]),
+                )
+                for r in fc_rows
+            )
+
+        investment_checks: tuple[InvestmentCheckRow, ...] = ()
+        if include_investment_checks:
+            inv_rows = cur.execute(
+                """
+                SELECT ars, fiscal_year, view_basis, source_kind, source_plan_year,
+                       column_role, is_accounts_fallback, status, units_sum_eur,
+                       root_total_eur, undistributed_eur, gap_eur, unit_count
+                FROM published.haushalt_investment_check
+                WHERE release_id = %s
+                ORDER BY fiscal_year ASC, view_basis ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            investment_checks = tuple(
+                InvestmentCheckRow(
+                    ars=str(r[0]).strip(),
+                    fiscal_year=int(r[1]),
+                    view_basis=str(r[2]),
+                    source_kind=str(r[3]),
+                    source_plan_year=None if r[4] is None else int(r[4]),
+                    column_role=None if r[5] is None else str(r[5]),
+                    is_accounts_fallback=bool(r[6]),
+                    status=str(r[7]),
+                    units_sum_eur=None if r[8] is None else int(r[8]),
+                    root_total_eur=None if r[9] is None else int(r[9]),
+                    undistributed_eur=None if r[10] is None else int(r[10]),
+                    gap_eur=None if r[11] is None else int(r[11]),
+                    unit_count=int(r[12]),
+                )
+                for r in inv_rows
+            )
+
         topics: tuple[PublishedTopicRow, ...] = ()
         question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
         topics_released = True
@@ -1128,6 +1239,8 @@ def _load_release_scoped(
         tax_overview=tax_overview,
         tax_overview_corrections=tax_overview_corrections,
         income_checks=income_checks,
+        flow_checks=flow_checks,
+        investment_checks=investment_checks,
         topics=topics,
         question_slots=question_slots,
         topics_released=topics_released,
@@ -1168,6 +1281,8 @@ def load_release(
         include_amounts=True,
         include_tax_overview=True,
         include_income_checks=True,
+        include_flow_checks=True,
+        include_investment_checks=True,
         include_topics=True,
         plan_year=None,
     )
@@ -1233,6 +1348,8 @@ def _resolve_release(
     include_amounts: bool = True,
     include_tax_overview: bool = False,
     include_income_checks: bool = False,
+    include_flow_checks: bool = False,
+    include_investment_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1245,6 +1362,8 @@ def _resolve_release(
         include_amounts=include_amounts,
         include_tax_overview=include_tax_overview,
         include_income_checks=include_income_checks,
+        include_flow_checks=include_flow_checks,
+        include_investment_checks=include_investment_checks,
         include_topics=include_topics,
         plan_year=plan_year,
     )
@@ -4207,4 +4326,103 @@ def get_topics(
         ars,
         product_areas=product_areas,
         require_released=require_released,
+    )
+
+
+def get_series(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Answer ``getSeries`` (``GET /v1/budget/{ars}/series``)."""
+    from haushalt.series import build_series_answer
+
+    data = _resolve_release(
+        source,
+        release,
+        include_units=True,
+        include_amounts=True,
+    )
+    _require_area(data, ars)
+    return build_series_answer(data, ars, product_areas=product_areas)
+
+
+def get_comparisons(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    fiscal_year: int,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Answer ``getComparisons`` (``GET /v1/budget/{ars}/comparisons/{fiscal_year}``)."""
+    from haushalt.series import build_comparisons_answer
+
+    data = _resolve_release(
+        source,
+        release,
+        include_units=True,
+        include_amounts=True,
+    )
+    _require_area(data, ars)
+    return build_comparisons_answer(data, ars, fiscal_year, product_areas=product_areas)
+
+
+def get_flow(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    fiscal_year: int,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Answer ``getFlow`` (``GET /v1/budget/{ars}/flow/{fiscal_year}``)."""
+    from haushalt.series import build_flow_answer
+
+    data = _resolve_release(
+        source,
+        release,
+        include_units=True,
+        include_amounts=True,
+        include_flow_checks=True,
+    )
+    _require_area(data, ars)
+    return build_flow_answer(
+        data,
+        ars,
+        fiscal_year,
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
+    )
+
+
+def get_investments(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    fiscal_year: int,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Answer ``getInvestments`` (``GET /v1/budget/{ars}/investments/{fiscal_year}``)."""
+    from haushalt.series import build_investments_answer
+
+    data = _resolve_release(
+        source,
+        release,
+        include_units=True,
+        include_amounts=True,
+        include_investment_checks=True,
+    )
+    _require_area(data, ars)
+    return build_investments_answer(
+        data,
+        ars,
+        fiscal_year,
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
     )

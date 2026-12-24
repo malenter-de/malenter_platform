@@ -29,11 +29,15 @@ from haushalt.answers import (
     PublishedRelease,
     get_accounts,
     get_budget,
+    get_comparisons,
+    get_flow,
     get_income,
+    get_investments,
     get_lens,
     get_original_lens,
     get_original_plan,
     get_plan,
+    get_series,
     get_tax_overview,
     get_topics,
     get_unit,
@@ -43,6 +47,7 @@ from haushalt.answers import (
     load_release,
 )
 from haushalt.income import available_income_years
+from haushalt.series import available_navigable_years
 from malenter import config, db
 from malenter.freeze import (
     JSON_SCHEMA_2020_12,
@@ -182,6 +187,25 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                                 address=address,
                                 context=f"topic {tid!r} {fy} dropped {dropped.get('id')!r}",
                             )
+        elif op_id == "getFlow":
+            for view_name in ("default", "planned"):
+                view_obj = payload.get(view_name)
+                if not isinstance(view_obj, Mapping):
+                    continue
+                for list_name in (
+                    "left_items",
+                    "zero_income_items",
+                    "unreported_income_items",
+                    "right_expense_kinds",
+                    "zero_expense_kinds",
+                    "unreported_expense_kinds",
+                ):
+                    for item in view_obj.get(list_name) or ():
+                        _require_valid_block(
+                            item.get("block"),
+                            address=address,
+                            context=f"{view_name} {list_name} row {item.get('row')}",
+                        )
 
 
 def load_contract_validator(spec_path: Path = DEFAULT_SPEC_PATH) -> ContractValidator:
@@ -239,6 +263,13 @@ def build_frozen_answers(
                 "getTopics",
                 f"/v1/budget/{ars}/topics",
                 get_topics(data, ars, product_areas=areas_table, require_released=True),
+            )
+        )
+        answers.append(
+            (
+                "getSeries",
+                f"/v1/budget/{ars}/series",
+                get_series(data, ars, product_areas=areas_table),
             )
         )
 
@@ -299,6 +330,46 @@ def build_frozen_answers(
                     "getIncome",
                     f"/v1/budget/{ars}/income/{fiscal_year}",
                     get_income(
+                        data,
+                        ars,
+                        fiscal_year,
+                        product_areas=areas_table,
+                        require_stored_checks=True,
+                    ),
+                )
+            )
+
+        for fiscal_year in available_navigable_years(data, ars):
+            answers.append(
+                (
+                    "getComparisons",
+                    f"/v1/budget/{ars}/comparisons/{fiscal_year}",
+                    get_comparisons(
+                        data,
+                        ars,
+                        fiscal_year,
+                        product_areas=areas_table,
+                    ),
+                )
+            )
+            answers.append(
+                (
+                    "getFlow",
+                    f"/v1/budget/{ars}/flow/{fiscal_year}",
+                    get_flow(
+                        data,
+                        ars,
+                        fiscal_year,
+                        product_areas=areas_table,
+                        require_stored_checks=True,
+                    ),
+                )
+            )
+            answers.append(
+                (
+                    "getInvestments",
+                    f"/v1/budget/{ars}/investments/{fiscal_year}",
+                    get_investments(
                         data,
                         ars,
                         fiscal_year,

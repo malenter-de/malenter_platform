@@ -1,0 +1,3359 @@
+"""Cross-year node series, comparisons, money flow and investments answers.
+
+Pure backend computations over released ``published.*`` data and read-API
+answers (no filesystem reads, no municipality names, no hardcoded years):
+
+- ``getSeries`` (``/v1/budget/{ars}/series``): multi-year series for every
+  trackable task-lens node (``root``, ``area``, ``group``) across all released
+  plans, supplements, annual accounts and planning years, naming gaps, breaks,
+  held-back tables, corrections, newest-year zero/missing diagnoses, child part
+  trends, whole-budget multi-year investments, and explicit unit links.
+- ``getComparisons`` (``/v1/budget/{ars}/comparisons/{fiscal_year}``):
+  same-year other-basis and previous-year comparisons for every node under each
+  lens and view (``default`` and optional ``planned``).
+- ``getFlow`` (``/v1/budget/{ars}/flow/{fiscal_year}``): whole-budget money
+  flow streams and release-time euro reconciliation check stored in
+  ``published.haushalt_flow_check``.
+- ``getInvestments`` (``/v1/budget/{ars}/investments/{fiscal_year}``):
+  whole-budget financial figures, leaf investment unit breakdown, and
+  release-time units-vs-root sum check stored in
+  ``published.haushalt_investment_check``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from haushalt.income import normalize_printed_label
+from malenter.freeze import ProblemError
+
+if TYPE_CHECKING:
+    from haushalt.answers import FlowCheckRow, InvestmentCheckRow, PublishedRelease
+
+__all__ = [
+    "TREND_PART_SPARKLINE_MAX_YEARS",
+    "available_navigable_years",
+    "build_comparisons_answer",
+    "build_comparisons_answer_from_loaders",
+    "build_flow_answer",
+    "build_flow_answer_from_loaders",
+    "build_investments_answer",
+    "build_investments_answer_from_loaders",
+    "build_series_answer",
+    "build_series_answer_from_loaders",
+    "compute_flow_checks",
+    "compute_investment_checks",
+]
+
+TREND_PART_SPARKLINE_MAX_YEARS = 10
+_TRACKABLE_KINDS = frozenset({"root", "area", "group"})
+_KIND_SLUG_OTHER_INCOME = "other-income"
+
+_DE_FOLD = str.maketrans(
+    {
+        "ä": "ae",
+        "ö": "oe",
+        "ü": "ue",
+        "ß": "ss",
+        "Ä": "ae",
+        "Ö": "oe",
+        "Ü": "ue",
+    }
+)
+
+
+def _de_sort_key(text: str) -> tuple[str, str]:
+    folded = text.translate(_DE_FOLD).casefold()
+    return (folded, text.casefold())
+
+
+@dataclass(frozen=True)
+class _LensIndex:
+    lens: str
+    root: Mapping[str, Any]
+    by_id: Mapping[str, Mapping[str, Any]]
+    children_by_parent: Mapping[str, tuple[Mapping[str, Any], ...]]
+    unit_node_by_slug: Mapping[str, Mapping[str, Any]]
+
+
+def _index_lens_tree(tree: Mapping[str, Any] | None) -> _LensIndex | None:
+    if not isinstance(tree, Mapping):
+        return None
+    nodes = tree.get("nodes")
+    if not isinstance(nodes, Sequence) or not nodes:
+        return None
+    by_id: dict[str, Mapping[str, Any]] = {}
+    children_tmp: dict[str, list[Mapping[str, Any]]] = {}
+    unit_by_slug: dict[str, Mapping[str, Any]] = {}
+    root: Mapping[str, Any] | None = None
+    for node in nodes:
+        if not isinstance(node, Mapping):
+            continue
+        nid = str(node["id"])
+        by_id[nid] = node
+        if node.get("kind") == "root":
+            root = node
+        parent = node.get("parent")
+        if parent is not None:
+            children_tmp.setdefault(str(parent), []).append(node)
+        unit = node.get("unit")
+        if isinstance(unit, Mapping) and unit.get("slug"):
+            unit_by_slug[str(unit["slug"])] = node
+    if root is None:
+        return None
+    return _LensIndex(
+        lens=str(tree.get("lens") or "task"),
+        root=root,
+        by_id=by_id,
+        children_by_parent={k: tuple(v) for k, v in children_tmp.items()},
+        unit_node_by_slug=unit_by_slug,
+    )
+
+
+def _get_trail(index: _LensIndex, node_id: str) -> list[Mapping[str, Any]]:
+    chain: list[Mapping[str, Any]] = []
+    seen: set[str] = set()
+    cur = index.by_id.get(node_id)
+    while cur is not None:
+        cid = str(cur["id"])
+        if cid in seen:
+            break
+        seen.add(cid)
+        chain.append(cur)
+        parent_id = cur.get("parent")
+        cur = index.by_id.get(str(parent_id)) if parent_id is not None else None
+    chain.reverse()
+    return chain
+
+
+def _has_children(index: _LensIndex | None, node_id: str) -> bool:
+    if index is None:
+        return False
+    return bool(index.children_by_parent.get(node_id))
+
+
+def _has_accounts_result(fy: Mapping[str, Any]) -> bool:
+    acc = fy.get("accounts")
+    if not isinstance(acc, Mapping):
+        return False
+    totals = acc.get("totals")
+    if not isinstance(totals, Mapping):
+        return False
+    return any(totals.get(k) is not None for k in ("income", "expenses", "result"))
+
+
+def _has_plan_actual_column(fy: Mapping[str, Any]) -> bool:
+    best = fy.get("best")
+    return isinstance(best, Mapping) and best.get("role") == "actual"
+
+
+def _has_distinct_plan_root(fy: Mapping[str, Any]) -> bool:
+    planned = fy.get("planned")
+    if not isinstance(planned, Mapping):
+        return False
+    if _has_accounts_result(fy):
+        return True
+    best = fy.get("best")
+    if not isinstance(best, Mapping):
+        return False
+    return int(best["plan_year"]) != int(planned["plan_year"]) or str(best["role"]) != str(
+        planned["role"]
+    )
+
+
+def _has_distinct_plan_subpages(fy: Mapping[str, Any]) -> bool:
+    planned = fy.get("planned")
+    if not isinstance(planned, Mapping):
+        return False
+    best = fy.get("best")
+    if not isinstance(best, Mapping):
+        return False
+    return int(best["plan_year"]) != int(planned["plan_year"]) or str(best["role"]) != str(
+        planned["role"]
+    )
+
+
+def _has_distinct_investments_plan(fy: Mapping[str, Any]) -> bool:
+    planned = fy.get("planned")
+    if not isinstance(planned, Mapping):
+        return False
+    acc = fy.get("accounts")
+    if _has_accounts_result(fy) or (isinstance(acc, Mapping) and acc.get("financial") is not None):
+        return True
+    best = fy.get("best")
+    if not isinstance(best, Mapping):
+        return False
+    return int(best["plan_year"]) != int(planned["plan_year"]) or str(best["role"]) != str(
+        planned["role"]
+    )
+
+
+def _navigable_years(budget: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Return navigable fiscal years (status actual/plan), newest first."""
+    years = [
+        y
+        for y in (budget.get("years") or ())
+        if isinstance(y, Mapping) and y.get("status") in ("actual", "plan")
+    ]
+    years.sort(key=lambda y: int(y["fiscal_year"]), reverse=True)
+    return years
+
+
+def _planning_years(budget: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Return financial-planning years (status planning), oldest first."""
+    years = [
+        y
+        for y in (budget.get("years") or ())
+        if isinstance(y, Mapping) and y.get("status") == "planning"
+    ]
+    years.sort(key=lambda y: int(y["fiscal_year"]))
+    return years
+
+
+def _get_col_figure(
+    figures: Sequence[Mapping[str, Any]] | None, fiscal_year: int, role: str
+) -> Mapping[str, Any] | None:
+    if not figures:
+        return None
+    for fig in figures:
+        if fig.get("fiscal_year") == fiscal_year and fig.get("role") == role:
+            return fig
+    return None
+
+
+def _get_col_figure_idx(
+    figures: Sequence[Mapping[str, Any]] | None, fiscal_year: int, role: str
+) -> int:
+    if not figures:
+        return -1
+    for i, fig in enumerate(figures):
+        if fig.get("fiscal_year") == fiscal_year and fig.get("role") == role:
+            return i
+    return -1
+
+
+def _get_col_financial(
+    financial: Sequence[Mapping[str, Any]] | None, fiscal_year: int, role: str
+) -> Mapping[str, Any] | None:
+    if not financial:
+        return None
+    for entry in financial:
+        if entry.get("fiscal_year") == fiscal_year and entry.get("role") == role:
+            return entry
+    return None
+
+
+def _latest_supplement_number(supplements: Sequence[Mapping[str, Any]] | None) -> int | None:
+    if not supplements:
+        return None
+    best: int | None = None
+    for s in supplements:
+        n = s.get("number")
+        if isinstance(n, int) and (best is None or n > best):
+            best = n
+    return best
+
+
+def _roles_match_basis(a: str, b: str) -> bool:
+    if a == "actual" or b == "actual":
+        return a == "actual" and b == "actual"
+    a_plan = a in ("plan", "previous_plan")
+    b_plan = b in ("plan", "previous_plan")
+    if a_plan or b_plan:
+        return a_plan and b_plan
+    return a == b
+
+
+def _whole_result_held_back_count(doc: Mapping[str, Any] | None) -> int:
+    if not isinstance(doc, Mapping):
+        return 0
+    hb = int(doc.get("held_back") or 0)
+    if hb <= 0:
+        return 0
+    tables = doc.get("held_back_tables")
+    if tables is None:
+        return hb
+    return sum(1 for t in tables if isinstance(t, Mapping) and t.get("statement") == "result")
+
+
+def _is_plan_column_confirmed_complete(
+    budget: Mapping[str, Any], plan_year: int, fiscal_year: int, role: str
+) -> bool:
+    plans = [p for p in (budget.get("plans") or ()) if isinstance(p, Mapping)]
+    plan = next((p for p in plans if int(p["plan_year"]) == plan_year), None)
+    if plan is None:
+        return False
+    if _whole_result_held_back_count(plan.get("document")) == 0:
+        return True
+    col_totals = _get_col_figure(plan.get("totals"), fiscal_year, role)
+    if col_totals is None or col_totals.get("expenses") is None:
+        return False
+    for other in plans:
+        if int(other["plan_year"]) == plan_year:
+            continue
+        if _whole_result_held_back_count(other.get("document")) > 0:
+            continue
+        for t in other.get("totals") or ():
+            if (
+                t.get("fiscal_year") == fiscal_year
+                and _roles_match_basis(str(t.get("role") or ""), role)
+                and t.get("income") == col_totals.get("income")
+                and t.get("expenses") == col_totals.get("expenses")
+                and t.get("result") == col_totals.get("result")
+            ):
+                return True
+    if role == "actual":
+        fy = next(
+            (y for y in (budget.get("years") or ()) if int(y["fiscal_year"]) == fiscal_year), None
+        )
+        acc = (fy.get("accounts") or {}).get("totals") if isinstance(fy, Mapping) else None
+        if (
+            isinstance(acc, Mapping)
+            and acc.get("income") == col_totals.get("income")
+            and acc.get("expenses") == col_totals.get("expenses")
+            and acc.get("result") == col_totals.get("result")
+        ):
+            return True
+    return False
+
+
+def _node_result_held_back_count(
+    doc: Mapping[str, Any] | None, index: _LensIndex | None, node_id: str
+) -> int:
+    if not isinstance(doc, Mapping):
+        return 0
+    hb = int(doc.get("held_back") or 0)
+    if hb <= 0:
+        return 0
+    tables = doc.get("held_back_tables")
+    if tables is None:
+        return hb
+    result_tables = [t for t in tables if isinstance(t, Mapping) and t.get("statement") == "result"]
+    if not result_tables:
+        return 0
+    if node_id == "root" or index is None:
+        return len(result_tables)
+    count = 0
+    for tbl in result_tables:
+        slug = str((tbl.get("unit") or {}).get("slug") or "")
+        unit_node = index.unit_node_by_slug.get(slug)
+        if unit_node is None:
+            continue
+        if any(str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))):
+            count += 1
+    return count
+
+
+def _node_column_result_held_back_count(
+    doc: Mapping[str, Any] | None,
+    index: _LensIndex | None,
+    node_id: str,
+    budget: Mapping[str, Any],
+    plan_year: int,
+    fiscal_year: int,
+    role: str,
+) -> int:
+    if node_id == "root":
+        raw = _whole_result_held_back_count(doc)
+        if raw == 0:
+            return 0
+        if _is_plan_column_confirmed_complete(budget, plan_year, fiscal_year, role):
+            return 0
+        return raw
+    return _node_result_held_back_count(doc, index, node_id)
+
+
+def _column_kind_matches_role(column_kind: str | None, role: str) -> bool:
+    if column_kind == "result":
+        return role == "actual"
+    if column_kind == "plan":
+        return role in ("previous_plan", "plan", "planning", "updated_plan")
+    if column_kind == "commitment":
+        return role == "commitment"
+    return False
+
+
+def _correction_touches_column(corr: Mapping[str, Any], fiscal_year: int, role: str) -> bool:
+    if corr.get("kind") == "refile":
+        return True
+    return corr.get("fiscal_year") == fiscal_year and _column_kind_matches_role(
+        corr.get("column_kind"), role
+    )
+
+
+def _correction_affects_total(corr: Mapping[str, Any], total: str) -> bool:
+    if corr.get("statement") != "result":
+        return False
+    if corr.get("kind") == "refile" or corr.get("row") is None:
+        return True
+    block = corr.get("block")
+    if block == "ordinary_income":
+        return total in ("income", "result")
+    if block == "ordinary_expenses":
+        return total in ("expenses", "result")
+    return total == "result"
+
+
+def _is_overall_budget_correction(corr: Mapping[str, Any]) -> bool:
+    unit = corr.get("unit")
+    return isinstance(unit, Mapping) and unit.get("is_whole_budget") is True
+
+
+def _feeds_ancestor_sum(index: _LensIndex, unit_node: Mapping[str, Any]) -> bool:
+    if index.lens == "department":
+        return not _has_children(index, str(unit_node["id"]))
+    return True
+
+
+def _doc_corrections(doc: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    if not isinstance(doc, Mapping):
+        return []
+    raw = doc.get("corrections")
+    if not isinstance(raw, Sequence):
+        return []
+    return [dict(c) for c in raw if isinstance(c, Mapping)]
+
+
+def _node_result_corrections(
+    doc: Mapping[str, Any] | None,
+    index: _LensIndex | None,
+    node_id: str,
+    fiscal_year: int,
+    role: str,
+    total: str | None = None,
+) -> list[dict[str, Any]]:
+    matching = [
+        c
+        for c in _doc_corrections(doc)
+        if c.get("statement") == "result"
+        and _correction_touches_column(c, fiscal_year, role)
+        and (total is None or _correction_affects_total(c, total))
+    ]
+    if not matching:
+        return []
+    if index is None:
+        return matching if node_id == "root" else []
+    cur = index.by_id.get(node_id)
+    if cur is not None and cur.get("kind") == "unit":
+        return [
+            c
+            for c in matching
+            if (
+                index.unit_node_by_slug.get(str((c.get("unit") or {}).get("slug") or "")) or {}
+            ).get("id")
+            == node_id
+        ]
+    out: list[dict[str, Any]] = []
+    for c in matching:
+        if node_id == "root" and _is_overall_budget_correction(c):
+            out.append(c)
+            continue
+        slug = str((c.get("unit") or {}).get("slug") or "")
+        unit_node = index.unit_node_by_slug.get(slug)
+        if unit_node is None or not _feeds_ancestor_sum(index, unit_node):
+            continue
+        if node_id == "root" or any(
+            str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))
+        ):
+            out.append(c)
+    return out
+
+
+def _accounts_result_corrections(
+    doc: Mapping[str, Any] | None, fiscal_year: int, total: str | None = None
+) -> list[dict[str, Any]]:
+    return [
+        c
+        for c in _doc_corrections(doc)
+        if c.get("statement") == "result"
+        and _correction_touches_column(c, fiscal_year, "actual")
+        and (total is None or _correction_affects_total(c, total))
+    ]
+
+
+def _descendant_corrected_unit_slugs(
+    doc: Mapping[str, Any] | None,
+    index: _LensIndex | None,
+    node_id: str,
+    fiscal_year: int,
+    role: str,
+) -> list[str]:
+    if index is None:
+        return []
+    cur = index.by_id.get(node_id)
+    if cur is None or cur.get("kind") == "unit":
+        return []
+    matching = [
+        c
+        for c in _doc_corrections(doc)
+        if c.get("statement") == "result" and _correction_touches_column(c, fiscal_year, role)
+    ]
+    seen: set[str] = set()
+    slugs: list[str] = []
+    for c in matching:
+        slug = str((c.get("unit") or {}).get("slug") or "")
+        unit_node = index.unit_node_by_slug.get(slug)
+        if (
+            unit_node is None
+            or str(unit_node["id"]) == node_id
+            or str(unit_node["id"]) in seen
+            or not _feeds_ancestor_sum(index, unit_node)
+        ):
+            continue
+        if node_id == "root" or any(
+            str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))
+        ):
+            seen.add(str(unit_node["id"]))
+            slugs.append(slug)
+    return slugs
+
+
+def _find_plan_basis_column(
+    columns: Sequence[Mapping[str, Any]], target_year: int, basis: str
+) -> Mapping[str, Any] | None:
+    if basis == "actual":
+        return next(
+            (
+                c
+                for c in columns
+                if c.get("fiscal_year") == target_year and c.get("role") == "actual"
+            ),
+            None,
+        )
+    plan_col = next(
+        (c for c in columns if c.get("fiscal_year") == target_year and c.get("role") == "plan"),
+        None,
+    )
+    if plan_col is not None:
+        return plan_col
+    return next(
+        (
+            c
+            for c in columns
+            if c.get("fiscal_year") == target_year and c.get("role") == "previous_plan"
+        ),
+        None,
+    )
+
+
+def _sort_children_by_expenses(
+    children: Sequence[Mapping[str, Any]], fiscal_year: int, role: str
+) -> list[Mapping[str, Any]]:
+    def _key(node: Mapping[str, Any]) -> tuple[int, int, tuple[str, str]]:
+        fig = _get_col_figure(node.get("figures"), fiscal_year, role)
+        exp = fig.get("expenses") if fig is not None else None
+        if exp is None:
+            return (1, 0, _de_sort_key(str(node.get("label") or "")))
+        return (0, -int(exp), _de_sort_key(str(node.get("label") or "")))
+
+    return sorted(children, key=_key)
+
+
+def _is_other_income_kind(kind: Mapping[str, Any]) -> bool:
+    return kind.get("block") == "ordinary_income" and kind.get("slug_en") == _KIND_SLUG_OTHER_INCOME
+
+
+def _sort_income_kinds(items: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(
+        items,
+        key=lambda item: (
+            1 if _is_other_income_kind(item) else 0,
+            -int(item["amount_eur"]),
+            int(item["row"]),
+        ),
+    )
+
+
+def _kind_meta(kind: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "row": int(kind["row"]),
+        "label": str(kind["label"]),
+        "block": str(kind["block"]),
+        "plain_de": kind.get("plain_de"),
+        "plain_en": kind.get("plain_en"),
+        "slug_de": kind.get("slug_de"),
+        "slug_en": kind.get("slug_en"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Money Flow (plan & accounts) + release-time flow checks
+# ---------------------------------------------------------------------------
+
+
+def _evaluate_plan_flow(
+    index: _LensIndex | None,
+    *,
+    fiscal_year: int,
+    source_plan_year: int,
+    role: str,
+) -> dict[str, Any]:
+    """Extract and strictly reconcile a plan's money flow to the euro."""
+
+    def _fail(
+        status: str,
+        *,
+        root_income: int | None = None,
+        income_sum: int | None = None,
+        root_expenses: int | None = None,
+        expenses_sum: int | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "source_kind": "plan",
+            "source_plan_year": source_plan_year,
+            "column_role": role,
+            "available": False,
+            "check": {
+                "status": status,
+                "root_income_eur": root_income,
+                "income_sum_eur": income_sum,
+                "income_gap_eur": (
+                    root_income - income_sum
+                    if root_income is not None and income_sum is not None
+                    else None
+                ),
+                "income_tolerance_eur": 0,
+                "root_expenses_eur": root_expenses,
+                "expenses_sum_eur": expenses_sum,
+                "expenses_gap_eur": (
+                    root_expenses - expenses_sum
+                    if root_expenses is not None and expenses_sum is not None
+                    else None
+                ),
+                "expenses_tolerance_eur": 0,
+            },
+            "root_income_eur": root_income,
+            "root_expenses_eur": root_expenses,
+            "root_result_eur": None,
+            "income_sum_eur": income_sum,
+            "expenses_sum_eur": expenses_sum,
+            "side_total_eur": None,
+            "shortfall_eur": None,
+            "surplus_eur": None,
+            "left_items": [],
+            "zero_income_items": [],
+            "unreported_income_items": [],
+            "right_areas": [],
+            "zero_areas": [],
+            "unreported_areas": [],
+            "right_expense_kinds": [],
+            "zero_expense_kinds": [],
+            "unreported_expense_kinds": [],
+        }
+
+    if index is None:
+        return _fail("no_figures")
+    root = index.root
+    figures = root.get("figures") or ()
+    col_idx = _get_col_figure_idx(figures, fiscal_year, role)
+    if col_idx == -1:
+        return _fail("no_figures")
+    root_fig = figures[col_idx]
+    root_income_raw = root_fig.get("income")
+    root_expenses_raw = root_fig.get("expenses")
+    if root_income_raw is None or root_expenses_raw is None:
+        return _fail("no_figures")
+    root_income = int(root_income_raw)
+    root_expenses = int(root_expenses_raw)
+    side_total = max(root_income, root_expenses)
+    if root_income < 0 or root_expenses < 0 or side_total <= 0:
+        return _fail("non_positive", root_income=root_income, root_expenses=root_expenses)
+
+    kinds = root.get("kinds") or ()
+    income_kinds = sorted(
+        (k for k in kinds if k.get("block") == "ordinary_income" and int(k.get("sign") or 0) == 1),
+        key=lambda k: int(k["row"]),
+    )
+    if not income_kinds:
+        return _fail("no_kinds", root_income=root_income, root_expenses=root_expenses)
+
+    left_items: list[dict[str, Any]] = []
+    zero_income_items: list[dict[str, Any]] = []
+    unreported_income_items: list[dict[str, Any]] = []
+    income_sum = 0
+    for kind in income_kinds:
+        meta = _kind_meta(kind)
+        amts = kind.get("amounts") or ()
+        amt = amts[col_idx] if col_idx < len(amts) else None
+        if amt is None:
+            unreported_income_items.append(meta)
+            continue
+        amt_int = int(amt)
+        if amt_int < 0:
+            return _fail(
+                "mismatch",
+                root_income=root_income,
+                income_sum=income_sum,
+                root_expenses=root_expenses,
+            )
+        if amt_int == 0:
+            zero_income_items.append({**meta, "amount_eur": 0})
+            continue
+        income_sum += amt_int
+        left_items.append({**meta, "amount_eur": amt_int})
+
+    if len(unreported_income_items) == len(income_kinds):
+        return _fail("no_kinds", root_income=root_income, root_expenses=root_expenses)
+    if income_sum != root_income:
+        return _fail(
+            "mismatch",
+            root_income=root_income,
+            income_sum=income_sum,
+            root_expenses=root_expenses,
+        )
+
+    sorted_left = _sort_income_kinds(left_items)
+    children = _sort_children_by_expenses(
+        index.children_by_parent.get(str(root["id"]), ()), fiscal_year, role
+    )
+    right_areas: list[dict[str, Any]] = []
+    zero_areas: list[dict[str, Any]] = []
+    unreported_areas: list[str] = []
+    areas_sum = 0
+    for child in children:
+        cid = str(child["id"])
+        child_fig = _get_col_figure(child.get("figures"), fiscal_year, role)
+        exp = child_fig.get("expenses") if child_fig is not None else None
+        if exp is None:
+            unreported_areas.append(cid)
+            continue
+        exp_int = int(exp)
+        if exp_int < 0:
+            return _fail(
+                "mismatch",
+                root_income=root_income,
+                income_sum=income_sum,
+                root_expenses=root_expenses,
+                expenses_sum=areas_sum,
+            )
+        own_inc = child_fig.get("income") if child_fig is not None else None
+        own_inc_int = int(own_inc) if own_inc is not None else None
+        gen_funds = max(0, exp_int - own_inc_int) if own_inc_int is not None else None
+        entry = {
+            "id": cid,
+            "amount_eur": exp_int,
+            "own_income_eur": own_inc_int,
+            "general_funds_eur": gen_funds,
+        }
+        if exp_int == 0:
+            zero_areas.append(entry)
+            continue
+        areas_sum += exp_int
+        right_areas.append(entry)
+
+    if areas_sum != root_expenses:
+        return _fail(
+            "mismatch",
+            root_income=root_income,
+            income_sum=income_sum,
+            root_expenses=root_expenses,
+            expenses_sum=areas_sum,
+        )
+
+    shortfall = root_expenses - root_income if root_expenses > root_income else 0
+    surplus = root_income - root_expenses if root_income > root_expenses else 0
+    root_result = root_fig.get("result")
+    return {
+        "source_kind": "plan",
+        "source_plan_year": source_plan_year,
+        "column_role": role,
+        "available": True,
+        "check": {
+            "status": "ok",
+            "root_income_eur": root_income,
+            "income_sum_eur": income_sum,
+            "income_gap_eur": 0,
+            "income_tolerance_eur": 0,
+            "root_expenses_eur": root_expenses,
+            "expenses_sum_eur": areas_sum,
+            "expenses_gap_eur": 0,
+            "expenses_tolerance_eur": 0,
+        },
+        "root_income_eur": root_income,
+        "root_expenses_eur": root_expenses,
+        "root_result_eur": int(root_result) if root_result is not None else None,
+        "income_sum_eur": income_sum,
+        "expenses_sum_eur": areas_sum,
+        "side_total_eur": side_total,
+        "shortfall_eur": shortfall,
+        "surplus_eur": surplus,
+        "left_items": sorted_left,
+        "zero_income_items": zero_income_items,
+        "unreported_income_items": unreported_income_items,
+        "right_areas": right_areas,
+        "zero_areas": zero_areas,
+        "unreported_areas": unreported_areas,
+        "right_expense_kinds": [],
+        "zero_expense_kinds": [],
+        "unreported_expense_kinds": [],
+    }
+
+
+def _evaluate_accounts_flow(
+    accounts: Mapping[str, Any] | None,
+    summary: Mapping[str, Any] | None,
+    *,
+    fiscal_year: int,
+) -> dict[str, Any]:
+    """Extract and reconcile an annual accounts document's money flow within rounding tolerance."""
+
+    def _fail(
+        status: str,
+        *,
+        root_income: int | None = None,
+        income_sum: int | None = None,
+        income_tol: int = 0,
+        root_expenses: int | None = None,
+        expenses_sum: int | None = None,
+        expense_tol: int = 0,
+    ) -> dict[str, Any]:
+        return {
+            "source_kind": "accounts",
+            "source_plan_year": fiscal_year,
+            "column_role": "actual",
+            "available": False,
+            "check": {
+                "status": status,
+                "root_income_eur": root_income,
+                "income_sum_eur": income_sum,
+                "income_gap_eur": (
+                    root_income - income_sum
+                    if root_income is not None and income_sum is not None
+                    else None
+                ),
+                "income_tolerance_eur": income_tol,
+                "root_expenses_eur": root_expenses,
+                "expenses_sum_eur": expenses_sum,
+                "expenses_gap_eur": (
+                    root_expenses - expenses_sum
+                    if root_expenses is not None and expenses_sum is not None
+                    else None
+                ),
+                "expenses_tolerance_eur": expense_tol,
+            },
+            "root_income_eur": root_income,
+            "root_expenses_eur": root_expenses,
+            "root_result_eur": None,
+            "income_sum_eur": income_sum,
+            "expenses_sum_eur": expenses_sum,
+            "side_total_eur": None,
+            "shortfall_eur": None,
+            "surplus_eur": None,
+            "left_items": [],
+            "zero_income_items": [],
+            "unreported_income_items": [],
+            "right_areas": [],
+            "zero_areas": [],
+            "unreported_areas": [],
+            "right_expense_kinds": [],
+            "zero_expense_kinds": [],
+            "unreported_expense_kinds": [],
+        }
+
+    if not isinstance(accounts, Mapping) or not isinstance(summary, Mapping):
+        return _fail("no_figures")
+    cols = accounts.get("columns") or ()
+    col_idx = next(
+        (
+            i
+            for i, c in enumerate(cols)
+            if c.get("fiscal_year") == accounts.get("fiscal_year") and c.get("role") == "actual"
+        ),
+        -1,
+    )
+    if col_idx == -1:
+        return _fail("no_figures")
+    totals = summary.get("totals") or {}
+    printed_income_raw = totals.get("income")
+    printed_expenses_raw = totals.get("expenses")
+    if printed_income_raw is None or printed_expenses_raw is None:
+        return _fail("no_figures")
+    printed_income = int(printed_income_raw)
+    printed_expenses = int(printed_expenses_raw)
+    if printed_income < 0 or printed_expenses < 0 or max(printed_income, printed_expenses) <= 0:
+        return _fail("non_positive", root_income=printed_income, root_expenses=printed_expenses)
+
+    result_rows = accounts.get("result") or ()
+    if not result_rows:
+        return _fail("no_kinds", root_income=printed_income, root_expenses=printed_expenses)
+    income_kinds = sorted(
+        (
+            k
+            for k in result_rows
+            if k.get("block") == "ordinary_income" and int(k.get("sign") or 0) == 1
+        ),
+        key=lambda k: int(k["row"]),
+    )
+    expense_kinds = sorted(
+        (
+            k
+            for k in result_rows
+            if k.get("block") == "ordinary_expenses" and int(k.get("sign") or 0) == -1
+        ),
+        key=lambda k: int(k["row"]),
+    )
+    if not income_kinds or not expense_kinds:
+        return _fail("no_kinds", root_income=printed_income, root_expenses=printed_expenses)
+
+    left_items: list[dict[str, Any]] = []
+    zero_income_items: list[dict[str, Any]] = []
+    unreported_income_items: list[dict[str, Any]] = []
+    income_sum = 0
+    income_non_null = 0
+    for kind in income_kinds:
+        meta = _kind_meta(kind)
+        amts = kind.get("amounts") or ()
+        amt = amts[col_idx] if col_idx < len(amts) else None
+        if amt is None:
+            unreported_income_items.append(meta)
+            continue
+        income_non_null += 1
+        amt_int = int(amt)
+        if amt_int < 0:
+            return _fail(
+                "mismatch",
+                root_income=printed_income,
+                income_sum=income_sum,
+                income_tol=(income_non_null + 1) // 2,
+                root_expenses=printed_expenses,
+            )
+        if amt_int == 0:
+            zero_income_items.append({**meta, "amount_eur": 0})
+            continue
+        income_sum += amt_int
+        left_items.append({**meta, "amount_eur": amt_int})
+
+    if len(unreported_income_items) == len(income_kinds):
+        return _fail("no_kinds", root_income=printed_income, root_expenses=printed_expenses)
+
+    right_expense_kinds: list[dict[str, Any]] = []
+    zero_expense_kinds: list[dict[str, Any]] = []
+    unreported_expense_kinds: list[dict[str, Any]] = []
+    expenses_sum = 0
+    expense_non_null = 0
+    for kind in expense_kinds:
+        meta = _kind_meta(kind)
+        amts = kind.get("amounts") or ()
+        amt = amts[col_idx] if col_idx < len(amts) else None
+        if amt is None:
+            unreported_expense_kinds.append(meta)
+            continue
+        expense_non_null += 1
+        amt_int = int(amt)
+        if amt_int < 0:
+            return _fail(
+                "mismatch",
+                root_income=printed_income,
+                income_sum=income_sum,
+                income_tol=(income_non_null + 1) // 2,
+                root_expenses=printed_expenses,
+                expenses_sum=expenses_sum,
+                expense_tol=(expense_non_null + 1) // 2,
+            )
+        if amt_int == 0:
+            zero_expense_kinds.append({**meta, "amount_eur": 0})
+            continue
+        expenses_sum += amt_int
+        right_expense_kinds.append({**meta, "amount_eur": amt_int})
+
+    if len(unreported_expense_kinds) == len(expense_kinds):
+        return _fail("no_kinds", root_income=printed_income, root_expenses=printed_expenses)
+
+    income_tol = (income_non_null + 1) // 2
+    expense_tol = (expense_non_null + 1) // 2
+    if (
+        abs(income_sum - printed_income) > income_tol
+        or abs(expenses_sum - printed_expenses) > expense_tol
+    ):
+        return _fail(
+            "mismatch",
+            root_income=printed_income,
+            income_sum=income_sum,
+            income_tol=income_tol,
+            root_expenses=printed_expenses,
+            expenses_sum=expenses_sum,
+            expense_tol=expense_tol,
+        )
+
+    side_total = max(income_sum, expenses_sum)
+    if side_total <= 0:
+        return _fail(
+            "non_positive",
+            root_income=printed_income,
+            income_sum=income_sum,
+            income_tol=income_tol,
+            root_expenses=printed_expenses,
+            expenses_sum=expenses_sum,
+            expense_tol=expense_tol,
+        )
+
+    sorted_left = _sort_income_kinds(left_items)
+    right_expense_kinds.sort(key=lambda item: (-int(item["amount_eur"]), int(item["row"])))
+    shortfall = expenses_sum - income_sum if expenses_sum > income_sum else 0
+    surplus = income_sum - expenses_sum if income_sum > expenses_sum else 0
+    root_result = totals.get("result")
+    return {
+        "source_kind": "accounts",
+        "source_plan_year": fiscal_year,
+        "column_role": "actual",
+        "available": True,
+        "check": {
+            "status": "ok",
+            "root_income_eur": printed_income,
+            "income_sum_eur": income_sum,
+            "income_gap_eur": printed_income - income_sum,
+            "income_tolerance_eur": income_tol,
+            "root_expenses_eur": printed_expenses,
+            "expenses_sum_eur": expenses_sum,
+            "expenses_gap_eur": printed_expenses - expenses_sum,
+            "expenses_tolerance_eur": expense_tol,
+        },
+        "root_income_eur": printed_income,
+        "root_expenses_eur": printed_expenses,
+        "root_result_eur": int(root_result) if root_result is not None else None,
+        "income_sum_eur": income_sum,
+        "expenses_sum_eur": expenses_sum,
+        "side_total_eur": side_total,
+        "shortfall_eur": shortfall,
+        "surplus_eur": surplus,
+        "left_items": sorted_left,
+        "zero_income_items": zero_income_items,
+        "unreported_income_items": unreported_income_items,
+        "right_areas": [],
+        "zero_areas": [],
+        "unreported_areas": [],
+        "right_expense_kinds": right_expense_kinds,
+        "zero_expense_kinds": zero_expense_kinds,
+        "unreported_expense_kinds": unreported_expense_kinds,
+    }
+
+
+def _apply_stored_flow_check(
+    view: dict[str, Any],
+    *,
+    release_label: str,
+    fiscal_year: int,
+    view_basis: str,
+    stored_checks: Mapping[tuple[int, str], FlowCheckRow],
+    require_stored: bool,
+) -> dict[str, Any]:
+    stored = stored_checks.get((fiscal_year, view_basis))
+    if stored is None:
+        if require_stored:
+            msg = (
+                f"Release {release_label!r} predates published.haushalt_flow_check "
+                f"(missing {fiscal_year}/{view_basis}). Run `haushalt release` and "
+                "`haushalt freeze` again."
+            )
+            raise ValueError(msg)
+        return view
+    out = dict(view)
+    out["check"] = {
+        "status": stored.status,
+        "root_income_eur": stored.root_income_eur,
+        "income_sum_eur": stored.income_sum_eur,
+        "income_gap_eur": stored.income_gap_eur,
+        "income_tolerance_eur": stored.income_tolerance_eur,
+        "root_expenses_eur": stored.root_expenses_eur,
+        "expenses_sum_eur": stored.expenses_sum_eur,
+        "expenses_gap_eur": stored.expenses_gap_eur,
+        "expenses_tolerance_eur": stored.expenses_tolerance_eur,
+    }
+    out["available"] = stored.status == "ok"
+    return out
+
+
+def build_flow_answer_from_loaders(
+    *,
+    release: Mapping[str, Any],
+    area: Mapping[str, Any],
+    fiscal_year: int,
+    fy_entry: Mapping[str, Any],
+    accounts_payload: Mapping[str, Any] | None,
+    load_task_lens: Callable[[int], Mapping[str, Any] | None],
+    stored_checks: Mapping[tuple[int, str], FlowCheckRow] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Build ``MoneyFlow`` payload for ``GET /v1/budget/{ars}/flow/{fiscal_year}``."""
+    checks_map = stored_checks or {}
+    rel_label = str(release.get("label") or "")
+
+    if _has_accounts_result(fy_entry) and fy_entry.get("accounts") is not None:
+        default_view = _evaluate_accounts_flow(
+            accounts_payload, fy_entry.get("accounts"), fiscal_year=fiscal_year
+        )
+    else:
+        best = fy_entry["best"]
+        best_py = int(best["plan_year"])
+        best_role = str(best["role"])
+        default_view = _evaluate_plan_flow(
+            _index_lens_tree(load_task_lens(best_py)),
+            fiscal_year=fiscal_year,
+            source_plan_year=best_py,
+            role=best_role,
+        )
+    default_view = _apply_stored_flow_check(
+        default_view,
+        release_label=rel_label,
+        fiscal_year=fiscal_year,
+        view_basis="default",
+        stored_checks=checks_map,
+        require_stored=require_stored_checks,
+    )
+
+    planned_view: dict[str, Any] | None = None
+    if _has_distinct_plan_root(fy_entry):
+        planned = fy_entry["planned"]
+        p_py = int(planned["plan_year"])
+        p_role = str(planned["role"])
+        planned_view = _evaluate_plan_flow(
+            _index_lens_tree(load_task_lens(p_py)),
+            fiscal_year=fiscal_year,
+            source_plan_year=p_py,
+            role=p_role,
+        )
+        planned_view = _apply_stored_flow_check(
+            planned_view,
+            release_label=rel_label,
+            fiscal_year=fiscal_year,
+            view_basis="planned",
+            stored_checks=checks_map,
+            require_stored=require_stored_checks,
+        )
+
+    return {
+        "release": dict(release),
+        "area": dict(area),
+        "fiscal_year": fiscal_year,
+        "default": default_view,
+        "planned": planned_view,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Investments (root financial resolution + leaf units sum vs root check)
+# ---------------------------------------------------------------------------
+
+
+def _read_unit_investing_out(node: Mapping[str, Any], fiscal_year: int, role: str) -> int | None:
+    fin_list = node.get("financial") or ()
+    direct = _get_col_financial(fin_list, fiscal_year, role)
+    if direct is not None and direct.get("investing_out") is not None:
+        return int(direct["investing_out"])
+    fin_kinds = node.get("financial_kinds") or ()
+    if not fin_list or not fin_kinds:
+        return None
+    idx = next(
+        (
+            i
+            for i, f in enumerate(fin_list)
+            if f.get("fiscal_year") == fiscal_year and f.get("role") == role
+        ),
+        -1,
+    )
+    if idx < 0:
+        return None
+    total = 0
+    found = False
+    for kind in fin_kinds:
+        if kind.get("block") != "investing_out":
+            continue
+        amts = kind.get("amounts") or ()
+        val = amts[idx] if idx < len(amts) else None
+        if val is None:
+            continue
+        total += int(val)
+        found = True
+    return total if found else None
+
+
+def _resolve_root_financial(
+    fy_entry: Mapping[str, Any],
+    view: str,
+    root_node: Mapping[str, Any] | None,
+    fiscal_year: int,
+    role: str,
+) -> tuple[dict[str, Any] | None, str, bool]:
+    """Return ``(figures, source_kind, is_actual)`` matching ``resolveRootFinancial``."""
+    if view == "default" and fy_entry.get("status") == "actual":
+        acc = fy_entry.get("accounts")
+        if isinstance(acc, Mapping) and acc.get("financial") is not None:
+            return (dict(acc["financial"]), "accounts", True)
+        if _has_plan_actual_column(fy_entry):
+            fig = _get_col_financial(
+                root_node.get("financial") if root_node is not None else None,
+                fiscal_year,
+                role,
+            )
+            return (dict(fig) if fig is not None else None, "plan", True)
+        if _has_accounts_result(fy_entry):
+            return (None, "accounts_held_back", True)
+    fig = _get_col_financial(
+        root_node.get("financial") if root_node is not None else None,
+        fiscal_year,
+        role,
+    )
+    return (dict(fig) if fig is not None else None, "plan", False)
+
+
+def _evaluate_investments_view(
+    fy_entry: Mapping[str, Any],
+    *,
+    view: str,
+    fiscal_year: int,
+    load_task_lens: Callable[[int], Mapping[str, Any] | None],
+) -> dict[str, Any]:
+    src = fy_entry["planned"] if view == "planned" else fy_entry["best"]
+    src_py = int(src["plan_year"])
+    src_role = str(src["role"])
+    index = _index_lens_tree(load_task_lens(src_py))
+    root_node = index.root if index is not None else None
+
+    figures, source_kind, is_actual = _resolve_root_financial(
+        fy_entry, view, root_node, fiscal_year, src_role
+    )
+    root_total: int | None = (
+        int(figures["investing_out"])
+        if figures is not None and figures.get("investing_out") is not None
+        else None
+    )
+
+    if source_kind == "plan":
+        has_units = index is not None
+        is_accounts_fallback = False
+        is_provisional_plan = is_actual
+        units_plan_year: int | None = src_py
+        units_role: str | None = src_role
+    elif source_kind == "accounts" and _has_plan_actual_column(fy_entry):
+        has_units = index is not None
+        is_accounts_fallback = True
+        is_provisional_plan = True
+        units_plan_year = src_py
+        units_role = str(fy_entry["best"]["role"])
+    else:
+        has_units = False
+        is_accounts_fallback = False
+        is_provisional_plan = False
+        units_plan_year = None
+        units_role = None
+
+    if not has_units or index is None or units_role is None:
+        return {
+            "source_kind": source_kind,
+            "source_plan_year": units_plan_year,
+            "column_role": units_role,
+            "is_actual": is_actual,
+            "is_accounts_fallback": is_accounts_fallback,
+            "is_provisional_plan": is_provisional_plan,
+            "figures": figures,
+            "has_units_breakdown": False,
+            "units": [],
+            "display_sum_eur": 0,
+            "check": {
+                "status": "unverified",
+                "units_sum_eur": None,
+                "root_total_eur": root_total,
+                "undistributed_eur": None,
+                "gap_eur": None,
+                "unit_count": 0,
+            },
+        }
+
+    raw_units: list[dict[str, Any]] = []
+    for node in index.by_id.values():
+        if node.get("kind") != "unit":
+            continue
+        if _has_children(index, str(node["id"])):
+            continue
+        amt = _read_unit_investing_out(node, fiscal_year, units_role)
+        if amt is None or amt <= 0:
+            continue
+        trail = _get_trail(index, str(node["id"]))
+        area = next((step for step in trail if step.get("kind") == "area"), None)
+        unit_ref = node.get("unit")
+        raw_units.append(
+            {
+                "id": str(node["id"]),
+                "slug": str(unit_ref["slug"])
+                if isinstance(unit_ref, Mapping) and unit_ref.get("slug")
+                else None,
+                "label": normalize_printed_label(str(node.get("label") or "")),
+                "area_id": str(area["id"]) if area is not None else None,
+                "area_code": str(area["code"])
+                if area is not None and area.get("code") is not None
+                else None,
+                "area_label": normalize_printed_label(str(area["label"]))
+                if area is not None
+                else None,
+                "amount_eur": amt,
+                "is_undistributed": False,
+            }
+        )
+
+    unit_count = len(raw_units)
+    units_sum = sum(int(item["amount_eur"]) for item in raw_units)
+    display_sum = units_sum
+    undistributed_eur: int | None = None
+
+    if (
+        not is_accounts_fallback
+        and root_total is not None
+        and root_total > units_sum
+        and units_sum > 0
+    ):
+        undistributed_eur = root_total - units_sum
+        raw_units.append(
+            {
+                "id": "undistributed",
+                "slug": None,
+                "label": None,
+                "area_id": None,
+                "area_code": None,
+                "area_label": None,
+                "amount_eur": undistributed_eur,
+                "is_undistributed": True,
+            }
+        )
+        display_sum = root_total
+        status = "undistributed"
+    elif (
+        not is_accounts_fallback
+        and root_total is not None
+        and units_sum > 0
+        and root_total < units_sum
+    ):
+        status = "exceeds_root"
+    elif (
+        is_accounts_fallback
+        and root_total is not None
+        and units_sum > 0
+        and root_total != units_sum
+    ):
+        status = "accounts_diff"
+    elif root_total is not None and root_total == units_sum:
+        status = "exact"
+    else:
+        status = "unverified"
+
+    gap_eur: int | None = None
+    if root_total is not None and (units_sum > 0 or root_total == 0):
+        gap_eur = root_total - units_sum
+
+    raw_units.sort(
+        key=lambda item: (
+            -int(item["amount_eur"]),
+            1 if item["is_undistributed"] else 0,
+            _de_sort_key(str(item["label"] or "")),
+        )
+    )
+
+    share_base = root_total if (root_total is not None and root_total > 0) else display_sum
+    units_out = [
+        {
+            **item,
+            "share": float(item["amount_eur"]) / float(share_base) if share_base > 0 else 0.0,
+        }
+        for item in raw_units
+    ]
+
+    return {
+        "source_kind": source_kind,
+        "source_plan_year": units_plan_year,
+        "column_role": units_role,
+        "is_actual": is_actual,
+        "is_accounts_fallback": is_accounts_fallback,
+        "is_provisional_plan": is_provisional_plan,
+        "figures": figures,
+        "has_units_breakdown": True,
+        "units": units_out,
+        "display_sum_eur": display_sum,
+        "check": {
+            "status": status,
+            "units_sum_eur": units_sum,
+            "root_total_eur": root_total,
+            "undistributed_eur": undistributed_eur,
+            "gap_eur": gap_eur,
+            "unit_count": unit_count,
+        },
+    }
+
+
+def _apply_stored_investment_check(
+    view: dict[str, Any],
+    *,
+    release_label: str,
+    fiscal_year: int,
+    view_basis: str,
+    stored_checks: Mapping[tuple[int, str], InvestmentCheckRow],
+    require_stored: bool,
+) -> dict[str, Any]:
+    stored = stored_checks.get((fiscal_year, view_basis))
+    if stored is None:
+        if require_stored:
+            msg = (
+                f"Release {release_label!r} predates published.haushalt_investment_check "
+                f"(missing {fiscal_year}/{view_basis}). Run `haushalt release` and "
+                "`haushalt freeze` again."
+            )
+            raise ValueError(msg)
+        return view
+    out = dict(view)
+    out["check"] = {
+        "status": stored.status,
+        "units_sum_eur": stored.units_sum_eur,
+        "root_total_eur": stored.root_total_eur,
+        "undistributed_eur": stored.undistributed_eur,
+        "gap_eur": stored.gap_eur,
+        "unit_count": stored.unit_count,
+    }
+    return out
+
+
+def build_investments_answer_from_loaders(
+    *,
+    release: Mapping[str, Any],
+    area: Mapping[str, Any],
+    fiscal_year: int,
+    fy_entry: Mapping[str, Any],
+    load_task_lens: Callable[[int], Mapping[str, Any] | None],
+    stored_checks: Mapping[tuple[int, str], InvestmentCheckRow] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Build ``Investments`` payload for ``GET /v1/budget/{ars}/investments/{fiscal_year}``."""
+    checks_map = stored_checks or {}
+    rel_label = str(release.get("label") or "")
+
+    default_view = _evaluate_investments_view(
+        fy_entry, view="default", fiscal_year=fiscal_year, load_task_lens=load_task_lens
+    )
+    default_view = _apply_stored_investment_check(
+        default_view,
+        release_label=rel_label,
+        fiscal_year=fiscal_year,
+        view_basis="default",
+        stored_checks=checks_map,
+        require_stored=require_stored_checks,
+    )
+
+    planned_view: dict[str, Any] | None = None
+    if _has_distinct_investments_plan(fy_entry):
+        planned_view = _evaluate_investments_view(
+            fy_entry, view="planned", fiscal_year=fiscal_year, load_task_lens=load_task_lens
+        )
+        planned_view = _apply_stored_investment_check(
+            planned_view,
+            release_label=rel_label,
+            fiscal_year=fiscal_year,
+            view_basis="planned",
+            stored_checks=checks_map,
+            require_stored=require_stored_checks,
+        )
+
+    return {
+        "release": dict(release),
+        "area": dict(area),
+        "fiscal_year": fiscal_year,
+        "default": default_view,
+        "planned": planned_view,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Per-year comparisons (same-year other-basis & year before)
+# ---------------------------------------------------------------------------
+
+
+def _incomparable(reason: str, *, same_basis: bool = True) -> dict[str, Any]:
+    return {
+        "comparable": False,
+        "same_basis": same_basis,
+        "reason": reason,
+        "amount_eur": None,
+        "diff_eur": None,
+        "basis": None,
+        "from_own_plan": False,
+        "source_kind": None,
+        "source_plan_year": None,
+        "column_role": None,
+        "source_sha256": None,
+        "held_back_count": 0,
+        "corrected_count": 0,
+        "corrected_doc_sha256": None,
+        "corrections": [],
+        "supplement_changed": False,
+        "supplement_number": None,
+    }
+
+
+def _resolve_node_figure(
+    node: Mapping[str, Any],
+    *,
+    page_plan_year: int,
+    page_plan: Mapping[str, Any],
+    page_index: _LensIndex,
+    target_year: int,
+    wanted_basis: str,
+    budget: Mapping[str, Any],
+    plans_by_year: Mapping[int, Mapping[str, Any]],
+    task_indexes: Mapping[int, _LensIndex],
+    accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+    current_expenses: int | None,
+    same_basis: bool = True,
+) -> dict[str, Any]:
+    nav_by_year = {int(y["fiscal_year"]): y for y in _navigable_years(budget)}
+    node_id = str(node["id"])
+    node_kind = str(node["kind"])
+
+    # 1. Whole budget actual comes from annual accounts whenever released.
+    if node_kind == "root" and wanted_basis == "actual":
+        fy = nav_by_year.get(target_year)
+        if fy is not None and _has_accounts_result(fy):
+            acc = fy.get("accounts")
+            totals = acc.get("totals") if isinstance(acc, Mapping) else None
+            if isinstance(totals, Mapping) and totals.get("expenses") is not None:
+                amt = int(totals["expenses"])
+                acc_doc = accounts_docs_by_year.get(target_year)
+                acc_corr = _accounts_result_corrections(acc_doc, target_year, "expenses")
+                diff = (
+                    current_expenses - amt if current_expenses is not None and same_basis else None
+                )
+                return {
+                    "comparable": True,
+                    "same_basis": same_basis,
+                    "reason": None,
+                    "amount_eur": amt,
+                    "diff_eur": diff,
+                    "basis": "actual",
+                    "from_own_plan": False,
+                    "source_kind": "accounts",
+                    "source_plan_year": target_year,
+                    "column_role": "actual",
+                    "source_sha256": (
+                        str(acc["sha256"])
+                        if isinstance(acc, Mapping) and acc.get("sha256")
+                        else None
+                    ),
+                    "held_back_count": 0,
+                    "corrected_count": len(acc_corr),
+                    "corrected_doc_sha256": (
+                        str(acc_doc["sha256"])
+                        if acc_corr and isinstance(acc_doc, Mapping) and acc_doc.get("sha256")
+                        else None
+                    ),
+                    "corrections": acc_corr,
+                    "supplement_changed": False,
+                    "supplement_number": None,
+                }
+
+    # 2. Same-plan column first (covers units and department nodes too).
+    own_col = _find_plan_basis_column(page_plan.get("columns") or (), target_year, wanted_basis)
+    if own_col is not None:
+        own_role = str(own_col["role"])
+        fig = _get_col_figure(node.get("figures"), target_year, own_role)
+        if fig is not None and fig.get("expenses") is not None:
+            amt = int(fig["expenses"])
+            page_doc = page_plan.get("document")
+            own_corr = _node_result_corrections(
+                page_doc, page_index, node_id, target_year, own_role, "expenses"
+            )
+            rep = fig.get("replaced")
+            supp_changed = isinstance(rep, Mapping) and fig.get("expenses") != rep.get("expenses")
+            supp_num = (
+                _latest_supplement_number(page_plan.get("supplements")) if supp_changed else None
+            )
+            diff = current_expenses - amt if current_expenses is not None and same_basis else None
+            return {
+                "comparable": True,
+                "same_basis": same_basis,
+                "reason": None,
+                "amount_eur": amt,
+                "diff_eur": diff,
+                "basis": wanted_basis,
+                "from_own_plan": True,
+                "source_kind": "plan",
+                "source_plan_year": page_plan_year,
+                "column_role": own_role,
+                "source_sha256": None,
+                "held_back_count": _node_column_result_held_back_count(
+                    page_doc, page_index, node_id, budget, page_plan_year, target_year, own_role
+                ),
+                "corrected_count": len(own_corr),
+                "corrected_doc_sha256": (
+                    str(page_doc["sha256"])
+                    if own_corr and isinstance(page_doc, Mapping) and page_doc.get("sha256")
+                    else None
+                ),
+                "corrections": own_corr,
+                "supplement_changed": supp_changed,
+                "supplement_number": supp_num,
+            }
+        return _incomparable("not_reported", same_basis=same_basis)
+
+    # 3. Cross-plan match via Budget.years for trackable kinds (root, area, group).
+    fy = nav_by_year.get(target_year)
+    if fy is None:
+        return _incomparable("no_year_in_release", same_basis=same_basis)
+
+    target_src = (
+        (fy.get("best") if _has_plan_actual_column(fy) else None)
+        if wanted_basis == "actual"
+        else fy.get("planned")
+    )
+    if not isinstance(target_src, Mapping):
+        return _incomparable("no_basis_in_release", same_basis=same_basis)
+
+    if node_kind == "unassigned":
+        return _incomparable("unassigned", same_basis=same_basis)
+    if node_kind not in _TRACKABLE_KINDS:
+        return _incomparable("not_linked", same_basis=same_basis)
+
+    target_py = int(target_src["plan_year"])
+    target_role = str(target_src["role"])
+    target_plan = plans_by_year.get(target_py)
+    target_index = task_indexes.get(target_py)
+    target_node = target_index.by_id.get(node_id) if target_index is not None else None
+    if target_node is None or str(target_node.get("kind")) != node_kind:
+        return _incomparable("missing_in_plan", same_basis=same_basis)
+
+    fig = _get_col_figure(target_node.get("figures"), target_year, target_role)
+    if fig is not None and fig.get("expenses") is not None:
+        amt = int(fig["expenses"])
+        target_doc = target_plan.get("document") if isinstance(target_plan, Mapping) else None
+        target_corr = _node_result_corrections(
+            target_doc, target_index, node_id, target_year, target_role, "expenses"
+        )
+        rep = fig.get("replaced")
+        supp_changed = isinstance(rep, Mapping) and fig.get("expenses") != rep.get("expenses")
+        supp_num = (
+            _latest_supplement_number(
+                target_plan.get("supplements") if isinstance(target_plan, Mapping) else None
+            )
+            if supp_changed
+            else None
+        )
+        diff = current_expenses - amt if current_expenses is not None and same_basis else None
+        return {
+            "comparable": True,
+            "same_basis": same_basis,
+            "reason": None,
+            "amount_eur": amt,
+            "diff_eur": diff,
+            "basis": wanted_basis,
+            "from_own_plan": False,
+            "source_kind": "plan",
+            "source_plan_year": target_py,
+            "column_role": target_role,
+            "source_sha256": None,
+            "held_back_count": _node_column_result_held_back_count(
+                target_doc, target_index, node_id, budget, target_py, target_year, target_role
+            ),
+            "corrected_count": len(target_corr),
+            "corrected_doc_sha256": (
+                str(target_doc["sha256"])
+                if target_corr and isinstance(target_doc, Mapping) and target_doc.get("sha256")
+                else None
+            ),
+            "corrections": target_corr,
+            "supplement_changed": supp_changed,
+            "supplement_number": supp_num,
+        }
+    return _incomparable("not_reported", same_basis=same_basis)
+
+
+def _year_has_basis(
+    budget: Mapping[str, Any],
+    page_plan: Mapping[str, Any],
+    target_year: int,
+    basis: str,
+    *,
+    is_root: bool = False,
+) -> bool:
+    nav_by_year = {int(y["fiscal_year"]): y for y in _navigable_years(budget)}
+    if is_root and basis == "actual":
+        fy = nav_by_year.get(target_year)
+        if fy is not None and _has_accounts_result(fy):
+            return True
+    if _find_plan_basis_column(page_plan.get("columns") or (), target_year, basis) is not None:
+        return True
+    fy = nav_by_year.get(target_year)
+    if fy is None:
+        return False
+    if basis == "actual":
+        return (fy.get("status") == "actual") if is_root else _has_plan_actual_column(fy)
+    return fy.get("planned") is not None
+
+
+def _resolve_year_before(
+    node: Mapping[str, Any],
+    *,
+    page_plan_year: int,
+    page_plan: Mapping[str, Any],
+    page_index: _LensIndex,
+    fiscal_year: int,
+    current_basis: str,
+    budget: Mapping[str, Any],
+    plans_by_year: Mapping[int, Mapping[str, Any]],
+    task_indexes: Mapping[int, _LensIndex],
+    accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+    current_expenses: int | None,
+) -> dict[str, Any]:
+    prev_year = fiscal_year - 1
+    same = _resolve_node_figure(
+        node,
+        page_plan_year=page_plan_year,
+        page_plan=page_plan,
+        page_index=page_index,
+        target_year=prev_year,
+        wanted_basis=current_basis,
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_indexes=task_indexes,
+        accounts_docs_by_year=accounts_docs_by_year,
+        current_expenses=current_expenses,
+        same_basis=True,
+    )
+    if same["comparable"]:
+        return same
+
+    if not _year_has_basis(
+        budget, page_plan, prev_year, current_basis, is_root=(node.get("kind") == "root")
+    ):
+        other_basis = "plan" if current_basis == "actual" else "actual"
+        other = _resolve_node_figure(
+            node,
+            page_plan_year=page_plan_year,
+            page_plan=page_plan,
+            page_index=page_index,
+            target_year=prev_year,
+            wanted_basis=other_basis,
+            budget=budget,
+            plans_by_year=plans_by_year,
+            task_indexes=task_indexes,
+            accounts_docs_by_year=accounts_docs_by_year,
+            current_expenses=current_expenses,
+            same_basis=False,
+        )
+        if other["comparable"]:
+            return other
+    return same
+
+
+def _build_comparison_view(
+    *,
+    fiscal_year: int,
+    fy_entry: Mapping[str, Any],
+    view: str,
+    budget: Mapping[str, Any],
+    plans_by_year: Mapping[int, Mapping[str, Any]],
+    task_indexes: Mapping[int, _LensIndex],
+    dept_indexes: Mapping[int, _LensIndex],
+    accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+) -> dict[str, Any]:
+    src = fy_entry["planned"] if view == "planned" else fy_entry["best"]
+    src_py = int(src["plan_year"])
+    src_role = str(src["role"])
+    page_plan = plans_by_year[src_py]
+    page_doc = page_plan.get("document")
+
+    has_accounts = view == "default" and _has_accounts_result(fy_entry)
+    parts_actual = view == "default" and _has_plan_actual_column(fy_entry)
+    parts_basis = "actual" if parts_actual else "plan"
+    other_parts_basis = "plan" if parts_basis == "actual" else "actual"
+    prev_year = fiscal_year - 1
+
+    show_other_basis_col = _has_plan_actual_column(fy_entry) and fy_entry.get("planned") is not None
+    prev_has_same = _year_has_basis(budget, page_plan, prev_year, parts_basis, is_root=False)
+    prev_has_other = _year_has_basis(budget, page_plan, prev_year, other_parts_basis, is_root=False)
+    prev_header_basis = (
+        parts_basis if prev_has_same else (other_parts_basis if prev_has_other else parts_basis)
+    )
+    has_target_in_release = show_other_basis_col or prev_has_same or prev_has_other
+
+    lenses_out: dict[str, Any] = {}
+    for lens_name, lens_map in (("task", task_indexes), ("department", dept_indexes)):
+        page_index = lens_map.get(src_py)
+        if page_index is None:
+            continue
+        nodes_out: list[dict[str, Any]] = []
+        for node in page_index.by_id.values():
+            nid = str(node["id"])
+            nkind = str(node["kind"])
+            is_root = nkind == "root"
+            use_acc_hero = (
+                is_root
+                and has_accounts
+                and fy_entry.get("accounts") is not None
+                and (lens_name == "task" or parts_actual)
+            )
+            if use_acc_hero:
+                acc = fy_entry["accounts"]
+                cur_basis = "actual"
+                cur_exp_raw = (acc.get("totals") or {}).get("expenses")
+                cur_exp = int(cur_exp_raw) if cur_exp_raw is not None else None
+                cur_hb = 0
+                acc_doc = accounts_docs_by_year.get(fiscal_year)
+                cur_corr = _accounts_result_corrections(acc_doc, fiscal_year, "expenses")
+                cur_corr_sha = (
+                    str(acc_doc["sha256"])
+                    if cur_corr and isinstance(acc_doc, Mapping) and acc_doc.get("sha256")
+                    else None
+                )
+            else:
+                cur_basis = "actual" if parts_actual else "plan"
+                cur_fig = _get_col_figure(node.get("figures"), fiscal_year, src_role)
+                cur_exp = (
+                    int(cur_fig["expenses"])
+                    if cur_fig is not None and cur_fig.get("expenses") is not None
+                    else None
+                )
+                cur_hb = _node_column_result_held_back_count(
+                    page_doc, page_index, nid, budget, src_py, fiscal_year, src_role
+                )
+                cur_corr = _node_result_corrections(
+                    page_doc, page_index, nid, fiscal_year, src_role, "expenses"
+                )
+                cur_corr_sha = (
+                    str(page_doc["sha256"])
+                    if cur_corr and isinstance(page_doc, Mapping) and page_doc.get("sha256")
+                    else None
+                )
+
+            other_basis = "plan" if cur_basis == "actual" else "actual"
+            same_year_other = _resolve_node_figure(
+                node,
+                page_plan_year=src_py,
+                page_plan=page_plan,
+                page_index=page_index,
+                target_year=fiscal_year,
+                wanted_basis=other_basis,
+                budget=budget,
+                plans_by_year=plans_by_year,
+                task_indexes=task_indexes,
+                accounts_docs_by_year=accounts_docs_by_year,
+                current_expenses=cur_exp,
+                same_basis=True,
+            )
+            prev_match = _resolve_year_before(
+                node,
+                page_plan_year=src_py,
+                page_plan=page_plan,
+                page_index=page_index,
+                fiscal_year=fiscal_year,
+                current_basis=cur_basis,
+                budget=budget,
+                plans_by_year=plans_by_year,
+                task_indexes=task_indexes,
+                accounts_docs_by_year=accounts_docs_by_year,
+                current_expenses=cur_exp,
+            )
+            nodes_out.append(
+                {
+                    "id": nid,
+                    "kind": nkind,
+                    "current_basis": cur_basis,
+                    "current_expenses_eur": cur_exp,
+                    "current_held_back_count": cur_hb,
+                    "current_corrected_count": len(cur_corr),
+                    "current_corrected_doc_sha256": cur_corr_sha,
+                    "current_corrections": cur_corr,
+                    "same_year_other_basis": same_year_other,
+                    "prev_year": prev_match,
+                }
+            )
+        lenses_out[lens_name] = {"nodes": nodes_out}
+
+    return {
+        "source_plan_year": src_py,
+        "column_role": src_role,
+        "parts_basis": parts_basis,
+        "show_other_basis_col": show_other_basis_col,
+        "prev_header_basis": prev_header_basis,
+        "has_comparison_target_in_release": has_target_in_release,
+        "lenses": lenses_out,
+    }
+
+
+def build_comparisons_answer_from_loaders(
+    *,
+    release: Mapping[str, Any],
+    area: Mapping[str, Any],
+    fiscal_year: int,
+    budget: Mapping[str, Any],
+    plans_by_year: Mapping[int, Mapping[str, Any]],
+    task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
+    dept_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
+    accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Build ``YearComparisons`` payload for ``GET /v1/budget/{ars}/comparisons/{fiscal_year}``."""
+    fy_entry = next(
+        (y for y in _navigable_years(budget) if int(y["fiscal_year"]) == fiscal_year), None
+    )
+    if fy_entry is None:
+        allowed = [str(int(y["fiscal_year"])) for y in _navigable_years(budget)]
+        raise ProblemError(
+            status=404,
+            code="unknown_fiscal_year",
+            title="Fiscal year not found",
+            detail=f"No navigable fiscal year {fiscal_year} in this release.",
+            allowed=allowed,
+        )
+
+    task_indexes = {
+        py: idx
+        for py, tree in task_trees_by_plan_year.items()
+        if (idx := _index_lens_tree(tree)) is not None
+    }
+    dept_indexes = {
+        py: idx
+        for py, tree in dept_trees_by_plan_year.items()
+        if (idx := _index_lens_tree(tree)) is not None
+    }
+
+    default_view = _build_comparison_view(
+        fiscal_year=fiscal_year,
+        fy_entry=fy_entry,
+        view="default",
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_indexes=task_indexes,
+        dept_indexes=dept_indexes,
+        accounts_docs_by_year=accounts_docs_by_year,
+    )
+    planned_view: dict[str, Any] | None = None
+    if _has_distinct_plan_root(fy_entry):
+        planned_view = _build_comparison_view(
+            fiscal_year=fiscal_year,
+            fy_entry=fy_entry,
+            view="planned",
+            budget=budget,
+            plans_by_year=plans_by_year,
+            task_indexes=task_indexes,
+            dept_indexes=dept_indexes,
+            accounts_docs_by_year=accounts_docs_by_year,
+        )
+
+    return {
+        "release": dict(release),
+        "area": dict(area),
+        "fiscal_year": fiscal_year,
+        "default": default_view,
+        "planned": planned_view,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Multi-year node series + investments trend + explicit unit links (getSeries)
+# ---------------------------------------------------------------------------
+
+
+def _collect_node_descendant_units(index: _LensIndex | None, node_id: str) -> list[dict[str, Any]]:
+    if index is None or node_id not in index.by_id:
+        return []
+    out: list[dict[str, Any]] = []
+    stack = [node_id]
+    while stack:
+        cur_id = stack.pop()
+        node = index.by_id.get(cur_id)
+        if node is None:
+            continue
+        unit = node.get("unit")
+        if node.get("kind") == "unit" and isinstance(unit, Mapping):
+            out.append(
+                {
+                    "slug": str(unit["slug"]),
+                    "level": str(unit.get("level") or ""),
+                    "key": unit.get("key"),
+                    "name": str(unit.get("name") or ""),
+                }
+            )
+        for child in index.children_by_parent.get(cur_id, ()):
+            stack.append(str(child["id"]))
+    return out
+
+
+def _resolve_trend_level_target(
+    task_indexes: Mapping[int, _LensIndex], fy: Mapping[str, Any], node_id: str
+) -> dict[str, Any]:
+    best = fy["best"]
+    best_idx = task_indexes.get(int(best["plan_year"]))
+    if (
+        best_idx is not None
+        and node_id in best_idx.by_id
+        and (node_id == "root" or _has_children(best_idx, node_id))
+    ):
+        return {"fiscal_year": int(fy["fiscal_year"]), "view": "default", "is_root_fallback": False}
+    planned = fy.get("planned")
+    if isinstance(planned, Mapping):
+        plan_idx = task_indexes.get(int(planned["plan_year"]))
+        if (
+            plan_idx is not None
+            and node_id in plan_idx.by_id
+            and (node_id == "root" or _has_children(plan_idx, node_id))
+        ):
+            distinct = (
+                _has_distinct_plan_root(fy)
+                if node_id == "root"
+                else _has_distinct_plan_subpages(fy)
+            )
+            return {
+                "fiscal_year": int(fy["fiscal_year"]),
+                "view": "plan" if distinct else "default",
+                "is_root_fallback": False,
+            }
+    return {"fiscal_year": int(fy["fiscal_year"]), "view": "default", "is_root_fallback": True}
+
+
+def _compute_newest_year_status(
+    *,
+    budget: Mapping[str, Any],
+    node_id: str,
+    navigable: Sequence[Mapping[str, Any]],
+    rows: Sequence[Mapping[str, Any]],
+    plans_by_year: Mapping[int, Mapping[str, Any]],
+    task_indexes: Mapping[int, _LensIndex],
+) -> dict[str, Any] | None:
+    if not navigable:
+        return None
+    newest_fy = navigable[0]
+    newest_year = int(newest_fy["fiscal_year"])
+    newest_row = next(
+        (r for r in rows if not r["is_planning"] and int(r["fiscal_year"]) == newest_year), None
+    )
+
+    known_units: dict[str, dict[str, Any]] = {}
+    for idx in task_indexes.values():
+        for u in _collect_node_descendant_units(idx, node_id):
+            known_units.setdefault(u["slug"], u)
+
+    if newest_row is not None:
+        act_exp = (newest_row.get("actual") or {}).get("expenses_eur")
+        pln_exp = (newest_row.get("planned") or {}).get("expenses_eur")
+        primary = act_exp if act_exp is not None else pln_exp
+        if primary != 0:
+            return None
+        if act_exp == 0:
+            src_py = int(newest_fy["best"]["plan_year"])
+            src_role = str(newest_fy["best"]["role"])
+        else:
+            planned = newest_fy.get("planned") or newest_fy["best"]
+            src_py = int(planned["plan_year"])
+            src_role = str(planned["role"])
+        plan = plans_by_year.get(src_py)
+        doc = plan.get("document") if isinstance(plan, Mapping) else None
+        hb_count = _node_column_result_held_back_count(
+            doc, task_indexes.get(src_py), node_id, budget, src_py, newest_year, src_role
+        )
+        if hb_count > 0:
+            return {
+                "kind": "zero_held_back",
+                "fiscal_year": newest_year,
+                "source_plan_year": src_py,
+                "held_back_count": hb_count,
+                "target_unit_name": None,
+                "from_year": None,
+                "last_year": None,
+            }
+        for c in _doc_corrections(doc):
+            pu = c.get("printed_unit")
+            cu = c.get("unit")
+            if (
+                c.get("kind") == "refile"
+                and c.get("statement") == "result"
+                and isinstance(pu, Mapping)
+                and isinstance(cu, Mapping)
+            ):
+                for u in known_units.values():
+                    if u["slug"] == cu.get("slug") or u["level"] != pu.get("level"):
+                        continue
+                    key_match = (
+                        u["key"] == pu.get("key")
+                        if u["key"] is not None and pu.get("key") is not None
+                        else u["name"] == pu.get("name")
+                    )
+                    if key_match:
+                        return {
+                            "kind": "zero_refile",
+                            "fiscal_year": newest_year,
+                            "source_plan_year": src_py,
+                            "held_back_count": None,
+                            "target_unit_name": normalize_printed_label(str(cu.get("name") or "")),
+                            "from_year": None,
+                            "last_year": None,
+                        }
+        return {
+            "kind": "zero_printed",
+            "fiscal_year": newest_year,
+            "source_plan_year": src_py,
+            "held_back_count": None,
+            "target_unit_name": None,
+            "from_year": None,
+            "last_year": None,
+        }
+
+    # Newest navigable year is absent from this node's trend rows.
+    newest_py = int(newest_fy["best"]["plan_year"])
+    newest_role = str(newest_fy["best"]["role"])
+    newest_plan = plans_by_year.get(newest_py)
+    newest_doc = newest_plan.get("document") if isinstance(newest_plan, Mapping) else None
+    newest_idx = task_indexes.get(newest_py)
+    matching_hb = any(
+        isinstance(hb, Mapping)
+        and hb.get("statement") == "result"
+        and str((hb.get("unit") or {}).get("slug") or "") in known_units
+        for hb in (
+            newest_doc.get("held_back_tables") or () if isinstance(newest_doc, Mapping) else ()
+        )
+    )
+    node_in_newest = newest_idx is not None and node_id in newest_idx.by_id
+    if matching_hb or (
+        node_in_newest
+        and _node_column_result_held_back_count(
+            newest_doc, newest_idx, node_id, budget, newest_py, newest_year, newest_role
+        )
+        > 0
+    ):
+        return {
+            "kind": "missing_held_back",
+            "fiscal_year": newest_year,
+            "source_plan_year": newest_py,
+            "held_back_count": None,
+            "target_unit_name": None,
+            "from_year": None,
+            "last_year": None,
+        }
+    if node_in_newest:
+        return {
+            "kind": "missing_unreported",
+            "fiscal_year": newest_year,
+            "source_plan_year": newest_py,
+            "held_back_count": None,
+            "target_unit_name": None,
+            "from_year": None,
+            "last_year": None,
+        }
+    nav_rows_desc = sorted(
+        (r for r in rows if not r["is_planning"]),
+        key=lambda r: int(r["fiscal_year"]),
+        reverse=True,
+    )
+    if nav_rows_desc:
+        last_year = int(nav_rows_desc[0]["fiscal_year"])
+        missing_years = sorted(
+            int(fy["fiscal_year"]) for fy in navigable if int(fy["fiscal_year"]) > last_year
+        )
+        from_year = missing_years[0] if missing_years else newest_year
+        if from_year < newest_year:
+            return {
+                "kind": "missing_from",
+                "fiscal_year": newest_year,
+                "source_plan_year": newest_py,
+                "held_back_count": None,
+                "target_unit_name": None,
+                "from_year": from_year,
+                "last_year": last_year,
+            }
+    return {
+        "kind": "missing_in_plan",
+        "fiscal_year": newest_year,
+        "source_plan_year": newest_py,
+        "held_back_count": None,
+        "target_unit_name": None,
+        "from_year": None,
+        "last_year": None,
+    }
+
+
+def _compute_node_series_breaks(
+    rows: Sequence[Mapping[str, Any]],
+    gap_years: Sequence[int],
+    newest_year_status: Mapping[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Derive named structural/basis/supplement/held-back/gap breaks across a node's series."""
+    breaks: list[dict[str, Any]] = []
+    prev_basis: str | None = None
+    prev_source_kind: str | None = None
+
+    for row in rows:
+        fy = int(row["fiscal_year"])
+        best_basis = str(row["best_basis"])
+        actual = row.get("actual")
+        planned = row.get("planned")
+        cur_source_kind = (
+            str(actual["source_kind"])
+            if best_basis == "actual" and isinstance(actual, Mapping)
+            else "plan"
+        )
+        if prev_basis is not None:
+            if best_basis == "planning" and prev_basis != "planning":
+                breaks.append(
+                    {
+                        "fiscal_year": fy,
+                        "kind": "planning_start",
+                        "detail": f"{prev_basis}_to_planning",
+                    }
+                )
+            elif best_basis != prev_basis or (
+                best_basis == "actual"
+                and prev_basis == "actual"
+                and cur_source_kind != prev_source_kind
+            ):
+                prev_label = (
+                    f"{prev_source_kind}_{prev_basis}" if prev_basis == "actual" else prev_basis
+                )
+                cur_label = (
+                    f"{cur_source_kind}_{best_basis}" if best_basis == "actual" else best_basis
+                )
+                breaks.append(
+                    {
+                        "fiscal_year": fy,
+                        "kind": "basis_change",
+                        "detail": f"{prev_label}_to_{cur_label}",
+                    }
+                )
+        if isinstance(planned, Mapping) and planned.get("supplement_changed"):
+            supp_n = planned.get("supplement_number")
+            breaks.append(
+                {
+                    "fiscal_year": fy,
+                    "kind": "supplement",
+                    "detail": f"supplement_{supp_n}" if supp_n is not None else "supplement",
+                }
+            )
+        if row.get("has_held_back"):
+            breaks.append({"fiscal_year": fy, "kind": "held_back", "detail": "held_back"})
+        prev_basis = best_basis
+        prev_source_kind = cur_source_kind
+
+    for gy in gap_years:
+        breaks.append({"fiscal_year": gy, "kind": "gap", "detail": "missing_year"})
+
+    if newest_year_status is not None and newest_year_status.get("kind") == "zero_refile":
+        breaks.append(
+            {
+                "fiscal_year": int(newest_year_status["fiscal_year"]),
+                "kind": "refile",
+                "detail": str(newest_year_status.get("target_unit_name") or "refile"),
+            }
+        )
+
+    breaks.sort(key=lambda b: (int(b["fiscal_year"]), str(b["kind"]), str(b["detail"])))
+    return breaks
+
+
+def _collect_unit_links(
+    plans_by_year: Mapping[int, Mapping[str, Any]],
+    task_indexes: Mapping[int, _LensIndex],
+) -> list[dict[str, Any]]:
+    links: list[dict[str, Any]] = []
+    seen: set[tuple[Any, ...]] = set()
+    for py in sorted(plans_by_year, reverse=True):
+        idx = task_indexes.get(py)
+        if idx is not None:
+            for node in idx.by_id.values():
+                unit = node.get("unit")
+                if not isinstance(unit, Mapping) or not unit.get("slug"):
+                    continue
+                slug = str(unit["slug"])
+                name = normalize_printed_label(str(unit.get("name") or node.get("label") or ""))
+                moved = unit.get("moved_to")
+                if isinstance(moved, Mapping):
+                    to_year = int(moved["year"]) if moved.get("year") is not None else None
+                    to_key = str(moved["key"]) if moved.get("key") else None
+                    to_slug = str(moved["slug"]) if moved.get("slug") else None
+                    to_name: str | None = None
+                    if to_year is not None and to_key is not None:
+                        target_idx = task_indexes.get(to_year)
+                        if target_idx is not None:
+                            for t_node in target_idx.by_id.values():
+                                t_unit = t_node.get("unit")
+                                if (
+                                    isinstance(t_unit, Mapping)
+                                    and str(t_unit.get("key") or "") == to_key
+                                ):
+                                    to_slug = str(t_unit["slug"]) if t_unit.get("slug") else to_slug
+                                    to_name = normalize_printed_label(
+                                        str(t_unit.get("name") or t_node.get("label") or "")
+                                    )
+                                    break
+                    key_tuple = ("moved_to", py, slug, to_year, to_key)
+                    if key_tuple not in seen:
+                        seen.add(key_tuple)
+                        links.append(
+                            {
+                                "kind": "moved_to",
+                                "plan_year": py,
+                                "from_unit_slug": slug,
+                                "from_unit_name": name,
+                                "to_year": to_year,
+                                "to_unit_slug": to_slug,
+                                "to_key": to_key,
+                                "to_unit_name": to_name,
+                            }
+                        )
+                bldg_for = unit.get("building_for")
+                if isinstance(bldg_for, str) and bldg_for:
+                    target_node = idx.unit_node_by_slug.get(bldg_for)
+                    target_name = (
+                        normalize_printed_label(
+                            str((target_node.get("unit") or {}).get("name") or target_node["label"])
+                        )
+                        if target_node is not None
+                        else None
+                    )
+                    key_tuple = ("building_for", py, slug, bldg_for)
+                    if key_tuple not in seen:
+                        seen.add(key_tuple)
+                        links.append(
+                            {
+                                "kind": "building_for",
+                                "plan_year": py,
+                                "from_unit_slug": slug,
+                                "from_unit_name": name,
+                                "to_year": None,
+                                "to_unit_slug": bldg_for,
+                                "to_key": None,
+                                "to_unit_name": target_name,
+                            }
+                        )
+        doc = plans_by_year[py].get("document")
+        for c in _doc_corrections(doc):
+            if c.get("kind") != "refile":
+                continue
+            pu = c.get("printed_unit")
+            cu = c.get("unit")
+            if not isinstance(pu, Mapping) or not isinstance(cu, Mapping):
+                continue
+            from_name = normalize_printed_label(str(pu.get("name") or ""))
+            to_slug = str(cu.get("slug") or "")
+            to_name = normalize_printed_label(str(cu.get("name") or ""))
+            from_key = str(pu.get("key") or "")
+            key_tuple = ("refile", py, from_key or from_name, to_slug)
+            if key_tuple not in seen:
+                seen.add(key_tuple)
+                links.append(
+                    {
+                        "kind": "refile",
+                        "plan_year": py,
+                        "from_unit_slug": from_key or from_name,
+                        "from_unit_name": from_name,
+                        "to_year": None,
+                        "to_unit_slug": to_slug or None,
+                        "to_key": str(cu["key"]) if cu.get("key") else None,
+                        "to_unit_name": to_name or None,
+                    }
+                )
+    links.sort(
+        key=lambda item: (
+            -int(item["plan_year"]),
+            str(item["kind"]),
+            str(item["from_unit_slug"]),
+            str(item["to_unit_slug"] or ""),
+        )
+    )
+    return links
+
+
+def _build_investments_trend_years(
+    budget: Mapping[str, Any],
+    plans_by_year: Mapping[int, Mapping[str, Any]],
+    task_indexes: Mapping[int, _LensIndex],
+) -> list[dict[str, Any]]:
+    navigable = _navigable_years(budget)
+    planning = _planning_years(budget)
+    records: list[dict[str, Any]] = []
+
+    for fy in navigable:
+        fy_year = int(fy["fiscal_year"])
+        best = fy["best"]
+        best_py = int(best["plan_year"])
+        best_role = str(best["role"])
+        idx = task_indexes.get(best_py)
+        root_node = idx.root if idx is not None else None
+        figures, source_kind, is_actual = _resolve_root_financial(
+            fy, "default", root_node, fy_year, best_role
+        )
+        acc = fy.get("accounts")
+        source_sha = (
+            str(acc["sha256"])
+            if source_kind in ("accounts", "accounts_held_back")
+            and isinstance(acc, Mapping)
+            and acc.get("sha256")
+            else None
+        )
+        plan = plans_by_year.get(best_py)
+        supp_num = (
+            _latest_supplement_number(
+                plan.get("supplements") if isinstance(plan, Mapping) else None
+            )
+            if source_kind == "plan" and not is_actual
+            else None
+        )
+        records.append(
+            {
+                "fiscal_year": fy_year,
+                "status": "actual" if is_actual else "plan",
+                "source_kind": source_kind,
+                "source_plan_year": fy_year if source_kind != "plan" else best_py,
+                "column_role": "actual" if source_kind != "plan" else best_role,
+                "is_actual": is_actual,
+                "source_sha256": source_sha,
+                "supplement_number": supp_num,
+                "figures": figures,
+            }
+        )
+
+    for fy in planning:
+        fy_year = int(fy["fiscal_year"])
+        best = fy["best"]
+        best_py = int(best["plan_year"])
+        best_role = str(best["role"])
+        idx = task_indexes.get(best_py)
+        root_node = idx.root if idx is not None else None
+        fig = _get_col_financial(
+            root_node.get("financial") if root_node is not None else None,
+            fy_year,
+            best_role,
+        )
+        records.append(
+            {
+                "fiscal_year": fy_year,
+                "status": "planning",
+                "source_kind": "plan",
+                "source_plan_year": best_py,
+                "column_role": best_role,
+                "is_actual": False,
+                "source_sha256": None,
+                "supplement_number": None,
+                "figures": dict(fig) if fig is not None else None,
+            }
+        )
+
+    records.sort(key=lambda r: int(r["fiscal_year"]))
+    return records
+
+
+def build_series_answer_from_loaders(
+    *,
+    release: Mapping[str, Any],
+    area: Mapping[str, Any],
+    budget: Mapping[str, Any],
+    plans_by_year: Mapping[int, Mapping[str, Any]],
+    task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
+    accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Build ``SeriesList`` payload for ``GET /v1/budget/{ars}/series``."""
+    task_indexes = {
+        py: idx
+        for py, tree in task_trees_by_plan_year.items()
+        if (idx := _index_lens_tree(tree)) is not None
+    }
+    plan_years_desc = sorted(
+        {int(p["plan_year"]) for p in (budget.get("plans") or ())}, reverse=True
+    )
+    navigable = _navigable_years(budget)  # newest first
+    navigable_asc = sorted(navigable, key=lambda y: int(y["fiscal_year"]))
+    planning_years = _planning_years(budget)  # oldest first
+    window_ten = navigable_asc[-TREND_PART_SPARKLINE_MAX_YEARS:]
+
+    # Collect unique trackable nodes (root, area, group); newest plan wins metadata.
+    meta_by_id: dict[str, dict[str, Any]] = {}
+    for py in plan_years_desc:
+        idx = task_indexes.get(py)
+        if idx is None:
+            continue
+        for node in idx.by_id.values():
+            nkind = str(node.get("kind") or "")
+            if nkind not in _TRACKABLE_KINDS:
+                continue
+            nid = str(node["id"])
+            if nid in meta_by_id:
+                continue
+            trail = [
+                {
+                    "id": str(step["id"]),
+                    "kind": str(step["kind"]),
+                    "label": normalize_printed_label(str(step.get("label") or "")),
+                    "code": step.get("code"),
+                }
+                for step in _get_trail(idx, nid)
+                if str(step.get("kind") or "") in _TRACKABLE_KINDS
+            ]
+            meta_by_id[nid] = {
+                "id": nid,
+                "kind": nkind,
+                "label": normalize_printed_label(str(node.get("label") or "")),
+                "code": node.get("code"),
+                "newest_plan_year": py,
+                "trail": trail,
+            }
+
+    def _read_task_fig(
+        plan_year: int, node_id: str, node_kind: str, fiscal_year: int, role: str
+    ) -> Mapping[str, Any] | None:
+        idx = task_indexes.get(plan_year)
+        if idx is None:
+            return None
+        node = idx.by_id.get(node_id)
+        if node is None or str(node.get("kind")) != node_kind:
+            return None
+        return _get_col_figure(node.get("figures"), fiscal_year, role)
+
+    nodes_out: list[dict[str, Any]] = []
+    # Deterministic order: root first, then remaining nodes in insertion order (newest plan preorder).
+    ordered_ids = sorted(
+        meta_by_id,
+        key=lambda nid: (
+            0 if meta_by_id[nid]["kind"] == "root" else 1,
+            list(meta_by_id).index(nid),
+        ),
+    )
+
+    for nid in ordered_ids:
+        meta = meta_by_id[nid]
+        nkind = str(meta["kind"])
+        show_income_and_result = nkind == "root"
+        year_rows: list[dict[str, Any]] = []
+        planned_result_by_year: dict[int, int] = {}
+        supp_result_plan_years: set[int] = set()
+        nav_present: list[int] = []
+
+        for fy in navigable:
+            fy_year = int(fy["fiscal_year"])
+            root_acc = nkind == "root" and _has_accounts_result(fy)
+            plan_act = _has_plan_actual_column(fy)
+            best = fy["best"]
+            planned = fy.get("planned")
+
+            actual_fig = (
+                _read_task_fig(int(best["plan_year"]), nid, nkind, fy_year, str(best["role"]))
+                if (not root_acc and plan_act)
+                else None
+            )
+            planned_fig = (
+                _read_task_fig(int(planned["plan_year"]), nid, nkind, fy_year, str(planned["role"]))
+                if isinstance(planned, Mapping)
+                else None
+            )
+            acc = fy.get("accounts")
+            acc_totals = acc.get("totals") if isinstance(acc, Mapping) else None
+            actual_exp = (
+                (int(acc_totals["expenses"]) if acc_totals.get("expenses") is not None else None)
+                if root_acc and isinstance(acc_totals, Mapping)
+                else (
+                    int(actual_fig["expenses"])
+                    if actual_fig is not None and actual_fig.get("expenses") is not None
+                    else None
+                )
+            )
+            planned_exp = (
+                int(planned_fig["expenses"])
+                if planned_fig is not None and planned_fig.get("expenses") is not None
+                else None
+            )
+            if actual_exp is None and planned_exp is None:
+                continue
+            nav_present.append(fy_year)
+
+            planned_res_raw = (
+                planned_fig.get("result")
+                if planned_fig is not None
+                else (
+                    (planned.get("totals") or {}).get("result")
+                    if nkind == "root" and isinstance(planned, Mapping)
+                    else None
+                )
+            )
+            if planned_res_raw is not None:
+                planned_result_by_year[fy_year] = int(planned_res_raw)
+
+            actual_measure: dict[str, Any] | None = None
+            if actual_exp is not None:
+                if root_acc and isinstance(acc, Mapping) and isinstance(acc_totals, Mapping):
+                    acc_doc = accounts_docs_by_year.get(fy_year)
+                    acc_corr = _accounts_result_corrections(
+                        acc_doc, fy_year, None if show_income_and_result else "expenses"
+                    )
+                    best_idx = task_indexes.get(int(best["plan_year"]))
+                    desc_slugs = _descendant_corrected_unit_slugs(
+                        acc_doc, best_idx, nid, fy_year, "actual"
+                    )
+                    doc_tot = max(len(acc_corr), len(_doc_corrections(acc_doc)))
+                    actual_measure = {
+                        "expenses_eur": actual_exp,
+                        "income_eur": int(acc_totals["income"])
+                        if acc_totals.get("income") is not None
+                        else None,
+                        "result_eur": int(acc_totals["result"])
+                        if acc_totals.get("result") is not None
+                        else None,
+                        "source_kind": "accounts",
+                        "source_plan_year": fy_year,
+                        "column_role": "actual",
+                        "source_sha256": (
+                            str(acc["sha256"])
+                            if isinstance(acc, Mapping) and acc.get("sha256")
+                            else None
+                        ),
+                        "held_back_count": 0,
+                        "corrected_count": len(acc_corr),
+                        "doc_total_corrections": doc_tot,
+                        "corrections": acc_corr,
+                        "descendant_corrected_unit_slugs": desc_slugs,
+                        "supplement_changed": False,
+                        "supplement_number": None,
+                    }
+                else:
+                    act_py = int(best["plan_year"])
+                    act_role = str(best["role"])
+                    act_plan = plans_by_year.get(act_py)
+                    act_doc = act_plan.get("document") if isinstance(act_plan, Mapping) else None
+                    act_idx = task_indexes.get(act_py)
+                    act_hb = _node_column_result_held_back_count(
+                        act_doc, act_idx, nid, budget, act_py, fy_year, act_role
+                    )
+                    act_corr = _node_result_corrections(
+                        act_doc,
+                        act_idx,
+                        nid,
+                        fy_year,
+                        act_role,
+                        None if show_income_and_result else "expenses",
+                    )
+                    desc_slugs = _descendant_corrected_unit_slugs(
+                        act_doc, act_idx, nid, fy_year, act_role
+                    )
+                    doc_tot = (
+                        max(len(act_corr), len(_doc_corrections(act_doc)))
+                        if nkind == "root" and act_doc is not None
+                        else len(act_corr)
+                    )
+                    act_inc_raw = (
+                        actual_fig.get("income")
+                        if actual_fig is not None
+                        else ((best.get("totals") or {}).get("income") if nkind == "root" else None)
+                    )
+                    act_res_raw = (
+                        actual_fig.get("result")
+                        if actual_fig is not None
+                        else ((best.get("totals") or {}).get("result") if nkind == "root" else None)
+                    )
+                    actual_measure = {
+                        "expenses_eur": actual_exp,
+                        "income_eur": int(act_inc_raw) if act_inc_raw is not None else None,
+                        "result_eur": int(act_res_raw) if act_res_raw is not None else None,
+                        "source_kind": "plan",
+                        "source_plan_year": act_py,
+                        "column_role": act_role,
+                        "source_sha256": str(act_doc["sha256"])
+                        if isinstance(act_doc, Mapping) and act_doc.get("sha256")
+                        else None,
+                        "held_back_count": act_hb,
+                        "corrected_count": len(act_corr),
+                        "doc_total_corrections": doc_tot,
+                        "corrections": act_corr,
+                        "descendant_corrected_unit_slugs": desc_slugs,
+                        "supplement_changed": False,
+                        "supplement_number": None,
+                    }
+
+            planned_measure: dict[str, Any] | None = None
+            if planned_exp is not None and isinstance(planned, Mapping):
+                p_py = int(planned["plan_year"])
+                p_role = str(planned["role"])
+                p_plan = plans_by_year.get(p_py)
+                p_doc = p_plan.get("document") if isinstance(p_plan, Mapping) else None
+                p_idx = task_indexes.get(p_py)
+                p_hb = _node_column_result_held_back_count(
+                    p_doc, p_idx, nid, budget, p_py, fy_year, p_role
+                )
+                p_corr = _node_result_corrections(
+                    p_doc,
+                    p_idx,
+                    nid,
+                    fy_year,
+                    p_role,
+                    None if show_income_and_result else "expenses",
+                )
+                desc_slugs = _descendant_corrected_unit_slugs(p_doc, p_idx, nid, fy_year, p_role)
+                doc_tot = (
+                    max(len(p_corr), len(_doc_corrections(p_doc)))
+                    if nkind == "root" and p_doc is not None
+                    else len(p_corr)
+                )
+                p_inc_raw = (
+                    planned_fig.get("income")
+                    if planned_fig is not None
+                    else ((planned.get("totals") or {}).get("income") if nkind == "root" else None)
+                )
+                rep = planned_fig.get("replaced") if planned_fig is not None else None
+                supp_changed = bool(
+                    planned_fig is not None
+                    and isinstance(rep, Mapping)
+                    and (
+                        planned_fig.get("expenses") != rep.get("expenses")
+                        or (
+                            show_income_and_result
+                            and (
+                                planned_fig.get("income") != rep.get("income")
+                                or planned_fig.get("result") != rep.get("result")
+                            )
+                        )
+                    )
+                )
+                supp_num = (
+                    _latest_supplement_number(
+                        p_plan.get("supplements") if isinstance(p_plan, Mapping) else None
+                    )
+                    if supp_changed
+                    else None
+                )
+                if supp_num is not None:
+                    supp_result_plan_years.add(p_py)
+                planned_measure = {
+                    "expenses_eur": planned_exp,
+                    "income_eur": int(p_inc_raw) if p_inc_raw is not None else None,
+                    "result_eur": int(planned_res_raw) if planned_res_raw is not None else None,
+                    "source_kind": "plan",
+                    "source_plan_year": p_py,
+                    "column_role": p_role,
+                    "source_sha256": str(p_doc["sha256"])
+                    if isinstance(p_doc, Mapping) and p_doc.get("sha256")
+                    else None,
+                    "held_back_count": p_hb,
+                    "corrected_count": len(p_corr),
+                    "doc_total_corrections": doc_tot,
+                    "corrections": p_corr,
+                    "descendant_corrected_unit_slugs": desc_slugs,
+                    "supplement_changed": supp_changed,
+                    "supplement_number": supp_num,
+                }
+
+            best_is_actual = actual_measure is not None
+            best_m = actual_measure if best_is_actual else planned_measure
+            assert best_m is not None
+            diff_eur = (
+                actual_exp - planned_exp
+                if actual_exp is not None and planned_exp is not None
+                else None
+            )
+            has_hb = (actual_measure is not None and actual_measure["held_back_count"] > 0) or (
+                planned_measure is not None and planned_measure["held_back_count"] > 0
+            )
+            has_corr = (actual_measure is not None and actual_measure["corrected_count"] > 0) or (
+                planned_measure is not None and planned_measure["corrected_count"] > 0
+            )
+            year_rows.append(
+                {
+                    "fiscal_year": fy_year,
+                    "status": str(fy["status"]),
+                    "is_planning": False,
+                    "actual": actual_measure,
+                    "planned": planned_measure,
+                    "planning": None,
+                    "best_basis": "actual" if best_is_actual else "plan",
+                    "best_income_eur": best_m["income_eur"],
+                    "best_expenses_eur": best_m["expenses_eur"],
+                    "best_result_eur": best_m["result_eur"],
+                    "diff_eur": diff_eur,
+                    "has_held_back": has_hb,
+                    "has_corrected": has_corr,
+                    "level_target": _resolve_trend_level_target(task_indexes, fy, nid),
+                }
+            )
+
+        planning_rows: list[dict[str, Any]] = []
+        for fy in planning_years:
+            fy_year = int(fy["fiscal_year"])
+            best = fy["best"]
+            p_py = int(best["plan_year"])
+            p_role = str(best["role"])
+            fig = _read_task_fig(p_py, nid, nkind, fy_year, p_role)
+            p_exp_raw = (
+                fig.get("expenses")
+                if fig is not None
+                else ((best.get("totals") or {}).get("expenses") if nkind == "root" else None)
+            )
+            if p_exp_raw is None:
+                continue
+            p_exp = int(p_exp_raw)
+            p_inc_raw = (
+                fig.get("income")
+                if fig is not None
+                else ((best.get("totals") or {}).get("income") if nkind == "root" else None)
+            )
+            p_res_raw = (
+                fig.get("result")
+                if fig is not None
+                else ((best.get("totals") or {}).get("result") if nkind == "root" else None)
+            )
+            p_plan = plans_by_year.get(p_py)
+            p_doc = p_plan.get("document") if isinstance(p_plan, Mapping) else None
+            p_idx = task_indexes.get(p_py)
+            p_hb = _node_column_result_held_back_count(
+                p_doc, p_idx, nid, budget, p_py, fy_year, p_role
+            )
+            p_corr = _node_result_corrections(
+                p_doc,
+                p_idx,
+                nid,
+                fy_year,
+                p_role,
+                None if show_income_and_result else "expenses",
+            )
+            doc_tot = (
+                max(len(p_corr), len(_doc_corrections(p_doc)))
+                if nkind == "root" and p_doc is not None
+                else len(p_corr)
+            )
+            planning_measure = {
+                "expenses_eur": p_exp,
+                "income_eur": int(p_inc_raw) if p_inc_raw is not None else None,
+                "result_eur": int(p_res_raw) if p_res_raw is not None else None,
+                "source_kind": "plan",
+                "source_plan_year": p_py,
+                "column_role": p_role,
+                "source_sha256": str(p_doc["sha256"])
+                if isinstance(p_doc, Mapping) and p_doc.get("sha256")
+                else None,
+                "held_back_count": p_hb,
+                "corrected_count": len(p_corr),
+                "doc_total_corrections": doc_tot,
+                "corrections": p_corr,
+                "descendant_corrected_unit_slugs": [],
+                "supplement_changed": False,
+                "supplement_number": None,
+            }
+            planning_rows.append(
+                {
+                    "fiscal_year": fy_year,
+                    "status": "planning",
+                    "is_planning": True,
+                    "actual": None,
+                    "planned": None,
+                    "planning": planning_measure,
+                    "best_basis": "planning",
+                    "best_income_eur": planning_measure["income_eur"],
+                    "best_expenses_eur": p_exp,
+                    "best_result_eur": planning_measure["result_eur"],
+                    "diff_eur": None,
+                    "has_held_back": p_hb > 0,
+                    "has_corrected": len(p_corr) > 0,
+                    "level_target": None,
+                }
+            )
+
+        all_rows = sorted([*year_rows, *planning_rows], key=lambda r: int(r["fiscal_year"]))
+        present_years_set = {int(r["fiscal_year"]) for r in all_rows}
+        gap_years = (
+            [
+                y
+                for y in range(min(present_years_set), max(present_years_set) + 1)
+                if y not in present_years_set
+            ]
+            if present_years_set
+            else []
+        )
+
+        rows_desc = list(reversed(all_rows))
+        newest_act_row = next((r for r in rows_desc if r["actual"] is not None), None)
+        newest_pln_row = next((r for r in rows_desc if r["planned"] is not None), None)
+        newest_actual = (
+            {
+                "fiscal_year": int(newest_act_row["fiscal_year"]),
+                "amount_eur": int(newest_act_row["actual"]["expenses_eur"]),
+                "held_back": int(newest_act_row["actual"]["held_back_count"]) > 0,
+                "corrected": int(newest_act_row["actual"]["corrected_count"]) > 0,
+            }
+            if newest_act_row is not None
+            else None
+        )
+        newest_plan = (
+            {
+                "fiscal_year": int(newest_pln_row["fiscal_year"]),
+                "amount_eur": int(newest_pln_row["planned"]["expenses_eur"]),
+                "held_back": int(newest_pln_row["planned"]["held_back_count"]) > 0,
+                "corrected": int(newest_pln_row["planned"]["corrected_count"]) > 0,
+            }
+            if newest_pln_row is not None
+            else None
+        )
+
+        planning_trajectory: list[dict[str, Any]] = []
+        if show_income_and_result and planning_rows:
+            traj_by_year: dict[int, int] = {}
+            src_py = int(planning_rows[0]["planning"]["source_plan_year"])
+            if src_py in planned_result_by_year:
+                traj_by_year[src_py] = planned_result_by_year[src_py]
+            for pr in planning_rows:
+                if pr["best_result_eur"] is not None:
+                    traj_by_year[int(pr["fiscal_year"])] = int(pr["best_result_eur"])
+            planning_trajectory = [
+                {"fiscal_year": y, "result_eur": traj_by_year[y]} for y in sorted(traj_by_year)
+            ]
+
+        newest_year_status = _compute_newest_year_status(
+            budget=budget,
+            node_id=nid,
+            navigable=navigable,
+            rows=all_rows,
+            plans_by_year=plans_by_year,
+            task_indexes=task_indexes,
+        )
+        breaks = _compute_node_series_breaks(all_rows, gap_years, newest_year_status)
+
+        # Direct trackable children (area / group) across all released plans.
+        child_meta: dict[str, dict[str, Any]] = {}
+        has_unit_children = False
+        for py in plan_years_desc:
+            idx = task_indexes.get(py)
+            if idx is None:
+                continue
+            for child in idx.children_by_parent.get(nid, ()):
+                ckind = str(child.get("kind") or "")
+                if ckind == "unit":
+                    has_unit_children = True
+                    continue
+                if ckind not in ("area", "group"):
+                    continue
+                cid = str(child["id"])
+                if cid in child_meta:
+                    continue
+                figs = child.get("figures") or ()
+                newest_col = next((f for f in figs if f.get("role") == "plan"), None) or (
+                    figs[0] if figs else None
+                )
+                sort_amt = (
+                    int(newest_col["expenses"])
+                    if newest_col is not None and newest_col.get("expenses") is not None
+                    else 0
+                )
+                child_meta[cid] = {
+                    "id": cid,
+                    "kind": ckind,
+                    "label": normalize_printed_label(str(child.get("label") or "")),
+                    "code": child.get("code"),
+                    "sort_amount_eur": sort_amt,
+                    "newest_plan_year": py,
+                }
+
+        parts_out: list[dict[str, Any]] = []
+        for part in sorted(
+            child_meta.values(),
+            key=lambda p: (-int(p["sort_amount_eur"]), _de_sort_key(str(p["label"]))),
+        ):
+            pid = str(part["id"])
+            pkind = str(part["kind"])
+            p_newest_act: dict[str, Any] | None = None
+            p_newest_pln: dict[str, Any] | None = None
+            for fy in navigable:
+                fy_year = int(fy["fiscal_year"])
+                if p_newest_act is None and _has_plan_actual_column(fy):
+                    b_py = int(fy["best"]["plan_year"])
+                    fig = _read_task_fig(b_py, pid, pkind, fy_year, str(fy["best"]["role"]))
+                    if fig is not None and fig.get("expenses") is not None:
+                        b_plan = plans_by_year.get(b_py)
+                        b_doc = b_plan.get("document") if isinstance(b_plan, Mapping) else None
+                        p_newest_act = {
+                            "fiscal_year": fy_year,
+                            "amount_eur": int(fig["expenses"]),
+                            "held_back": _node_result_held_back_count(
+                                b_doc, task_indexes.get(b_py), pid
+                            )
+                            > 0,
+                        }
+                if p_newest_pln is None and isinstance(fy.get("planned"), Mapping):
+                    pl = fy["planned"]
+                    p_py = int(pl["plan_year"])
+                    fig = _read_task_fig(p_py, pid, pkind, fy_year, str(pl["role"]))
+                    if fig is not None and fig.get("expenses") is not None:
+                        p_plan = plans_by_year.get(p_py)
+                        p_doc = p_plan.get("document") if isinstance(p_plan, Mapping) else None
+                        p_newest_pln = {
+                            "fiscal_year": fy_year,
+                            "amount_eur": int(fig["expenses"]),
+                            "held_back": _node_result_held_back_count(
+                                p_doc, task_indexes.get(p_py), pid
+                            )
+                            > 0,
+                        }
+                if p_newest_act is not None and p_newest_pln is not None:
+                    break
+
+            def _read_best_for_part(
+                fy_obj: Mapping[str, Any], _pid: str = pid, _pkind: str = pkind
+            ) -> tuple[int | None, bool]:
+                y_num = int(fy_obj["fiscal_year"])
+                if _has_plan_actual_column(fy_obj):
+                    f = _read_task_fig(
+                        int(fy_obj["best"]["plan_year"]),
+                        _pid,
+                        _pkind,
+                        y_num,
+                        str(fy_obj["best"]["role"]),
+                    )
+                    if f is not None and f.get("expenses") is not None:
+                        return (int(f["expenses"]), True)
+                pl_obj = fy_obj.get("planned")
+                if isinstance(pl_obj, Mapping):
+                    f = _read_task_fig(
+                        int(pl_obj["plan_year"]), _pid, _pkind, y_num, str(pl_obj["role"])
+                    )
+                    if f is not None and f.get("expenses") is not None:
+                        return (int(f["expenses"]), False)
+                return (None, _has_plan_actual_column(fy_obj))
+
+            window_pts = [(fy, *_read_best_for_part(fy)) for fy in window_ten]
+            if all(val is None for _, val, _ in window_pts):
+                own_present = [
+                    (fy, val, is_act)
+                    for fy in navigable_asc
+                    for val, is_act in (_read_best_for_part(fy),)
+                    if val is not None
+                ][-TREND_PART_SPARKLINE_MAX_YEARS:]
+                spark_pts = own_present
+            else:
+                spark_pts = window_pts
+
+            parts_out.append(
+                {
+                    **part,
+                    "newest_actual": p_newest_act,
+                    "newest_plan": p_newest_pln,
+                    "sparkline_points": [
+                        {
+                            "fiscal_year": int(fy["fiscal_year"]),
+                            "amount_eur": val,
+                            "is_actual": is_act,
+                        }
+                        for fy, val, is_act in spark_pts
+                    ],
+                }
+            )
+
+        nodes_out.append(
+            {
+                **meta,
+                "navigable_years_present": sorted(nav_present),
+                "years": all_rows,
+                "gap_years": gap_years,
+                "breaks": breaks,
+                "newest_actual": newest_actual,
+                "newest_plan": newest_plan,
+                "newest_year_status": newest_year_status,
+                "planning_trajectory": planning_trajectory,
+                "has_any_planning": bool(planning_rows),
+                "supplemented_result_plan_years": sorted(supp_result_plan_years),
+                "parts": parts_out,
+                "has_unit_children": has_unit_children,
+            }
+        )
+
+    return {
+        "release": dict(release),
+        "area": dict(area),
+        "nodes": nodes_out,
+        "investments_years": _build_investments_trend_years(budget, plans_by_year, task_indexes),
+        "unit_links": _collect_unit_links(plans_by_year, task_indexes),
+    }
+
+
+# ---------------------------------------------------------------------------
+# PublishedRelease entrypoints & release-time check builders
+# ---------------------------------------------------------------------------
+
+
+def _load_release_context(
+    data: PublishedRelease,
+    ars: str,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+    include_department: bool = False,
+) -> tuple[
+    dict[str, Any],
+    dict[int, dict[str, Any]],
+    dict[int, dict[str, Any]],
+    dict[int, dict[str, Any]],
+    dict[int, dict[str, Any]],
+    dict[int, dict[str, Any]],
+]:
+    from haushalt.answers import get_accounts, get_budget, get_lens, get_plan
+
+    budget = get_budget(data, ars)
+    plans_by_year: dict[int, dict[str, Any]] = {}
+    task_trees: dict[int, dict[str, Any]] = {}
+    dept_trees: dict[int, dict[str, Any]] = {}
+    for p_entry in budget.get("plans") or ():
+        py = int(p_entry["plan_year"])
+        plan = get_plan(data, ars, py)
+        plans_by_year[py] = plan
+        lenses = plan.get("lenses") or ()
+        if "task" in lenses:
+            task_trees[py] = get_lens(data, ars, py, "task", product_areas=product_areas)
+        if include_department and "department" in lenses:
+            dept_trees[py] = get_lens(data, ars, py, "department", product_areas=product_areas)
+
+    accounts_by_year: dict[int, dict[str, Any]] = {}
+    accounts_docs_by_year: dict[int, dict[str, Any]] = {}
+    for fy in _navigable_years(budget):
+        fy_year = int(fy["fiscal_year"])
+        if _has_accounts_result(fy):
+            acc = get_accounts(data, ars, fy_year, mismatches=[])
+            accounts_by_year[fy_year] = acc
+            if isinstance(acc.get("document"), Mapping):
+                accounts_docs_by_year[fy_year] = dict(acc["document"])
+
+    return (
+        budget,
+        plans_by_year,
+        task_trees,
+        dept_trees,
+        accounts_by_year,
+        accounts_docs_by_year,
+    )
+
+
+def available_navigable_years(data: PublishedRelease, ars: str) -> tuple[int, ...]:
+    """Return every navigable fiscal year (status actual/plan) in ``data`` for ``ars``, ascending."""
+    from haushalt.answers import get_budget
+
+    budget = get_budget(data, ars)
+    return tuple(sorted(int(fy["fiscal_year"]) for fy in _navigable_years(budget)))
+
+
+def compute_flow_checks(
+    data: PublishedRelease,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+) -> tuple[FlowCheckRow, ...]:
+    """Compute every ``published.haushalt_flow_check`` row for ``data`` during release."""
+    from haushalt.answers import FlowCheckRow, _area_dict, _release_dict
+
+    ars = data.release.ars
+    budget, _, task_trees, _, accounts_by_year, _ = _load_release_context(
+        data, ars, product_areas=product_areas
+    )
+    rel = _release_dict(data.release)
+    area = _area_dict(data.release)
+    rows: list[FlowCheckRow] = []
+
+    for fy in sorted(_navigable_years(budget), key=lambda y: int(y["fiscal_year"])):
+        fy_year = int(fy["fiscal_year"])
+        ans = build_flow_answer_from_loaders(
+            release=rel,
+            area=area,
+            fiscal_year=fy_year,
+            fy_entry=fy,
+            accounts_payload=accounts_by_year.get(fy_year),
+            load_task_lens=task_trees.get,
+            stored_checks={},
+            require_stored_checks=False,
+        )
+        for view_basis in ("default", "planned"):
+            v = ans.get(view_basis)
+            if not isinstance(v, Mapping):
+                continue
+            chk = v["check"]
+            rows.append(
+                FlowCheckRow(
+                    ars=ars,
+                    fiscal_year=fy_year,
+                    view_basis=view_basis,
+                    source_kind=str(v["source_kind"]),
+                    source_plan_year=int(v["source_plan_year"]),
+                    column_role=str(v["column_role"]),
+                    status=str(chk["status"]),
+                    root_income_eur=chk["root_income_eur"],
+                    income_sum_eur=chk["income_sum_eur"],
+                    income_gap_eur=chk["income_gap_eur"],
+                    income_tolerance_eur=int(chk["income_tolerance_eur"]),
+                    root_expenses_eur=chk["root_expenses_eur"],
+                    expenses_sum_eur=chk["expenses_sum_eur"],
+                    expenses_gap_eur=chk["expenses_gap_eur"],
+                    expenses_tolerance_eur=int(chk["expenses_tolerance_eur"]),
+                )
+            )
+    return tuple(rows)
+
+
+def compute_investment_checks(
+    data: PublishedRelease,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+) -> tuple[InvestmentCheckRow, ...]:
+    """Compute every ``published.haushalt_investment_check`` row for ``data`` during release."""
+    from haushalt.answers import InvestmentCheckRow, _area_dict, _release_dict
+
+    ars = data.release.ars
+    budget, _, task_trees, _, _, _ = _load_release_context(data, ars, product_areas=product_areas)
+    rel = _release_dict(data.release)
+    area = _area_dict(data.release)
+    rows: list[InvestmentCheckRow] = []
+
+    for fy in sorted(_navigable_years(budget), key=lambda y: int(y["fiscal_year"])):
+        fy_year = int(fy["fiscal_year"])
+        ans = build_investments_answer_from_loaders(
+            release=rel,
+            area=area,
+            fiscal_year=fy_year,
+            fy_entry=fy,
+            load_task_lens=task_trees.get,
+            stored_checks={},
+            require_stored_checks=False,
+        )
+        for view_basis in ("default", "planned"):
+            v = ans.get(view_basis)
+            if not isinstance(v, Mapping):
+                continue
+            chk = v["check"]
+            rows.append(
+                InvestmentCheckRow(
+                    ars=ars,
+                    fiscal_year=fy_year,
+                    view_basis=view_basis,
+                    source_kind=str(v["source_kind"]),
+                    source_plan_year=v["source_plan_year"],
+                    column_role=v["column_role"],
+                    is_accounts_fallback=bool(v["is_accounts_fallback"]),
+                    status=str(chk["status"]),
+                    units_sum_eur=chk["units_sum_eur"],
+                    root_total_eur=chk["root_total_eur"],
+                    undistributed_eur=chk["undistributed_eur"],
+                    gap_eur=chk["gap_eur"],
+                    unit_count=int(chk["unit_count"]),
+                )
+            )
+    return tuple(rows)
+
+
+def build_series_answer(
+    data: PublishedRelease,
+    ars: str,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Build ``SeriesList`` payload from ``PublishedRelease``."""
+    from haushalt.answers import _area_dict, _release_dict
+
+    budget, plans_by_year, task_trees, _, _, accounts_docs_by_year = _load_release_context(
+        data, ars, product_areas=product_areas
+    )
+    return build_series_answer_from_loaders(
+        release=_release_dict(data.release),
+        area=_area_dict(data.release),
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year=task_trees,
+        accounts_docs_by_year=accounts_docs_by_year,
+    )
+
+
+def build_comparisons_answer(
+    data: PublishedRelease,
+    ars: str,
+    fiscal_year: int,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Build ``YearComparisons`` payload from ``PublishedRelease``."""
+    from haushalt.answers import _area_dict, _release_dict
+
+    budget, plans_by_year, task_trees, dept_trees, _, accounts_docs_by_year = _load_release_context(
+        data, ars, product_areas=product_areas, include_department=True
+    )
+    return build_comparisons_answer_from_loaders(
+        release=_release_dict(data.release),
+        area=_area_dict(data.release),
+        fiscal_year=fiscal_year,
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year=task_trees,
+        dept_trees_by_plan_year=dept_trees,
+        accounts_docs_by_year=accounts_docs_by_year,
+    )
+
+
+def build_flow_answer(
+    data: PublishedRelease,
+    ars: str,
+    fiscal_year: int,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+    use_stored_checks: bool = True,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Build ``MoneyFlow`` payload from ``PublishedRelease``."""
+    from haushalt.answers import _area_dict, _release_dict
+
+    budget, _, task_trees, _, accounts_by_year, _ = _load_release_context(
+        data, ars, product_areas=product_areas
+    )
+    fy_entry = next(
+        (y for y in _navigable_years(budget) if int(y["fiscal_year"]) == fiscal_year), None
+    )
+    if fy_entry is None:
+        allowed = [str(int(y["fiscal_year"])) for y in _navigable_years(budget)]
+        raise ProblemError(
+            status=404,
+            code="unknown_fiscal_year",
+            title="Fiscal year not found",
+            detail=f"No navigable fiscal year {fiscal_year} in this release.",
+            allowed=allowed,
+        )
+    stored = (
+        {(c.fiscal_year, c.view_basis): c for c in data.flow_checks if c.ars == ars}
+        if use_stored_checks
+        else {}
+    )
+    return build_flow_answer_from_loaders(
+        release=_release_dict(data.release),
+        area=_area_dict(data.release),
+        fiscal_year=fiscal_year,
+        fy_entry=fy_entry,
+        accounts_payload=accounts_by_year.get(fiscal_year),
+        load_task_lens=task_trees.get,
+        stored_checks=stored,
+        require_stored_checks=require_stored_checks and use_stored_checks,
+    )
+
+
+def build_investments_answer(
+    data: PublishedRelease,
+    ars: str,
+    fiscal_year: int,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+    use_stored_checks: bool = True,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Build ``Investments`` payload from ``PublishedRelease``."""
+    from haushalt.answers import _area_dict, _release_dict
+
+    budget, _, task_trees, _, _, _ = _load_release_context(data, ars, product_areas=product_areas)
+    fy_entry = next(
+        (y for y in _navigable_years(budget) if int(y["fiscal_year"]) == fiscal_year), None
+    )
+    if fy_entry is None:
+        allowed = [str(int(y["fiscal_year"])) for y in _navigable_years(budget)]
+        raise ProblemError(
+            status=404,
+            code="unknown_fiscal_year",
+            title="Fiscal year not found",
+            detail=f"No navigable fiscal year {fiscal_year} in this release.",
+            allowed=allowed,
+        )
+    stored = (
+        {(c.fiscal_year, c.view_basis): c for c in data.investment_checks if c.ars == ars}
+        if use_stored_checks
+        else {}
+    )
+    return build_investments_answer_from_loaders(
+        release=_release_dict(data.release),
+        area=_area_dict(data.release),
+        fiscal_year=fiscal_year,
+        fy_entry=fy_entry,
+        load_task_lens=task_trees.get,
+        stored_checks=stored,
+        require_stored_checks=require_stored_checks and use_stored_checks,
+    )

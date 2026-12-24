@@ -49,7 +49,9 @@ from haushalt.answers import (
     AmountRow,
     DocumentRow,
     DroppedItemRow,
+    FlowCheckRow,
     IncomeCheckRow,
+    InvestmentCheckRow,
     PublishedQuestionSlotRow,
     PublishedRelease,
     PublishedTopicRow,
@@ -119,6 +121,8 @@ class _InMemoryReleaseDB:
         self.published_dropped_items: list[tuple[Any, ...]] = []
         self.published_supplement_overall: list[tuple[Any, ...]] = []
         self.published_income_checks: list[tuple[Any, ...]] = []
+        self.published_flow_checks: list[tuple[Any, ...]] = []
+        self.published_investment_checks: list[tuple[Any, ...]] = []
         self.published_topics: list[tuple[Any, ...]] = []
         self.published_question_slots: list[tuple[Any, ...]] = []
         self.published_topic_releases: list[tuple[Any, ...]] = []
@@ -397,6 +401,10 @@ class _InMemoryReleaseDB:
                     db.published_supplement_overall.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_income_check" in sql:
                     db.published_income_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_flow_check" in sql:
+                    db.published_flow_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_investment_check" in sql:
+                    db.published_investment_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_topic" in sql:
                     db.published_topics.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_question_slot" in sql:
@@ -530,6 +538,44 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_income_checks
         )
+        flow_checks = tuple(
+            FlowCheckRow(
+                ars=str(r[1]),
+                fiscal_year=int(r[2]),
+                view_basis=str(r[3]),
+                source_kind=str(r[4]),
+                source_plan_year=int(r[5]),
+                column_role=str(r[6]),
+                status=str(r[7]),
+                root_income_eur=None if r[8] is None else int(r[8]),
+                income_sum_eur=None if r[9] is None else int(r[9]),
+                income_gap_eur=None if r[10] is None else int(r[10]),
+                income_tolerance_eur=int(r[11]),
+                root_expenses_eur=None if r[12] is None else int(r[12]),
+                expenses_sum_eur=None if r[13] is None else int(r[13]),
+                expenses_gap_eur=None if r[14] is None else int(r[14]),
+                expenses_tolerance_eur=int(r[15]),
+            )
+            for r in self.published_flow_checks
+        )
+        investment_checks = tuple(
+            InvestmentCheckRow(
+                ars=str(r[1]),
+                fiscal_year=int(r[2]),
+                view_basis=str(r[3]),
+                source_kind=str(r[4]),
+                source_plan_year=None if r[5] is None else int(r[5]),
+                column_role=None if r[6] is None else str(r[6]),
+                is_accounts_fallback=bool(r[7]),
+                status=str(r[8]),
+                units_sum_eur=None if r[9] is None else int(r[9]),
+                root_total_eur=None if r[10] is None else int(r[10]),
+                undistributed_eur=None if r[11] is None else int(r[11]),
+                gap_eur=None if r[12] is None else int(r[12]),
+                unit_count=int(r[13]),
+            )
+            for r in self.published_investment_checks
+        )
         published_topics = tuple(
             PublishedTopicRow(
                 ars=str(r[1]),
@@ -577,6 +623,8 @@ class _InMemoryReleaseDB:
             dropped_items=dropped_items,
             supplement_overall=supplement_overall,
             income_checks=income_checks,
+            flow_checks=flow_checks,
+            investment_checks=investment_checks,
             topics=published_topics,
             question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),

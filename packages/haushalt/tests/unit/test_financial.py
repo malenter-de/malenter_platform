@@ -953,8 +953,14 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
     from dataclasses import replace
 
     from haushalt.income import compute_income_checks
+    from haushalt.series import compute_flow_checks, compute_investment_checks
 
-    rel_checked = replace(rel, income_checks=compute_income_checks(rel))
+    rel_checked = replace(
+        rel,
+        income_checks=compute_income_checks(rel),
+        flow_checks=compute_flow_checks(rel),
+        investment_checks=compute_investment_checks(rel),
+    )
     for op_id, address, payload in build_frozen_answers(rel_checked):
         validator.validate(op_id, address, payload)
 
@@ -1124,14 +1130,19 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     actual_paths = {p.relative_to(out_dir).as_posix() for p in written}
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
+    series_rel = f"v1/budget/{ars}/series.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
-    assert (
-        actual_paths == set(_BASELINE_FROZEN_SHA256) | {tax_overview_rel, topics_rel} | income_rels
-    )
+    series_year_rels = {
+        f"v1/budget/{ars}/{kind}/{y}.json"
+        for kind in ("comparisons", "flow", "investments")
+        for y in (2023, 2024, 2025, 2026)
+    }
+    additive_rels = {tax_overview_rel, topics_rel, series_rel} | income_rels | series_year_rels
+    assert actual_paths == set(_BASELINE_FROZEN_SHA256) | additive_rels
 
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
-        if rel in (tax_overview_rel, topics_rel) or rel in income_rels:
+        if rel in additive_rels:
             continue
         # Documents later gained held_back_tables; every other key must still match.
         raw_bytes = _encode(_without_held_back_tables(json.loads(path.read_bytes())))
@@ -1237,8 +1248,14 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
     from dataclasses import replace
 
     from haushalt.income import compute_income_checks
+    from haushalt.series import compute_flow_checks, compute_investment_checks
 
-    rel_checked = replace(rel, income_checks=compute_income_checks(rel))
+    rel_checked = replace(
+        rel,
+        income_checks=compute_income_checks(rel),
+        flow_checks=compute_flow_checks(rel),
+        investment_checks=compute_investment_checks(rel),
+    )
     with pytest.raises(ContractValidationError) as exc_freeze:
         freeze_release(rel_checked, out_dir, spec_path=haushalt_openapi_spec)
     assert exc_freeze.value.address == address

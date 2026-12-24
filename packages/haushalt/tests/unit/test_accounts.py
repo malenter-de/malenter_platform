@@ -279,6 +279,7 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
         ),
     )
     from haushalt.income import compute_income_checks
+    from haushalt.series import compute_flow_checks, compute_investment_checks
 
     merged = replace(
         sample_release,
@@ -287,7 +288,12 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
         amounts=(*sample_release.amounts, *extra_amounts),
         accounts_checks=checks,
     )
-    return replace(merged, income_checks=compute_income_checks(merged))
+    return replace(
+        merged,
+        income_checks=compute_income_checks(merged),
+        flow_checks=compute_flow_checks(merged),
+        investment_checks=compute_investment_checks(merged),
+    )
 
 
 def test_budget_documents_and_plan_isolation_with_annual_accounts(
@@ -445,8 +451,9 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
     assert f"v1/budget/{ars}/accounts/2025.json" in rel_paths
     # jahresabschluss must never be frozen as a plan unit.
     assert not any("jahresabschluss" in rel for rel in rel_paths)
-    # Total files = 20 plan/municipality files + 1 topics file + 2 accounts files + 5 income files.
-    assert len(written) == 28
+    # Total files = 20 plan/municipality + 1 topics + 1 series + 2 accounts + 5 income
+    # + 4 comparisons + 4 flow + 4 investments.
+    assert len(written) == 41
 
 
 def _without_corrections(value: Any) -> Any:
@@ -493,15 +500,20 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
     rel_paths = {p.relative_to(out_dir).as_posix() for p in written}
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
+    series_rel = f"v1/budget/{ars}/series.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
-    assert (
-        rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | {tax_overview_rel, topics_rel} | income_rels
-    )
+    series_year_rels = {
+        f"v1/budget/{ars}/{kind}/{y}.json"
+        for kind in ("comparisons", "flow", "investments")
+        for y in (2023, 2024, 2025, 2026)
+    }
+    additive_rels = {tax_overview_rel, topics_rel, series_rel} | income_rels | series_year_rels
+    assert rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | additive_rels
 
     budget_rel = f"v1/budget/{ars}.json"
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
-        if rel in (tax_overview_rel, topics_rel) or rel in income_rels:
+        if rel in additive_rels:
             continue
         raw = _encode(_without_corrections(json.loads(path.read_bytes())))
         if rel == budget_rel:
@@ -657,6 +669,46 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                         c.unreported_count,
                     )
                     for c in combined.income_checks
+                ]
+            elif "FROM published.haushalt_flow_check" in q:
+                self._rows = [
+                    (
+                        f"{c.ars} ",
+                        c.fiscal_year,
+                        c.view_basis,
+                        c.source_kind,
+                        c.source_plan_year,
+                        c.column_role,
+                        c.status,
+                        c.root_income_eur,
+                        c.income_sum_eur,
+                        c.income_gap_eur,
+                        c.income_tolerance_eur,
+                        c.root_expenses_eur,
+                        c.expenses_sum_eur,
+                        c.expenses_gap_eur,
+                        c.expenses_tolerance_eur,
+                    )
+                    for c in combined.flow_checks
+                ]
+            elif "FROM published.haushalt_investment_check" in q:
+                self._rows = [
+                    (
+                        f"{c.ars} ",
+                        c.fiscal_year,
+                        c.view_basis,
+                        c.source_kind,
+                        c.source_plan_year,
+                        c.column_role,
+                        c.is_accounts_fallback,
+                        c.status,
+                        c.units_sum_eur,
+                        c.root_total_eur,
+                        c.undistributed_eur,
+                        c.gap_eur,
+                        c.unit_count,
+                    )
+                    for c in combined.investment_checks
                 ]
             elif "FROM published.haushalt_topic_release" in q:
                 self._one = (len(combined.topics),) if combined.topics_released else None

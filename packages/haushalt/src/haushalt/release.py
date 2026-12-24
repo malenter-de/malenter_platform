@@ -34,7 +34,9 @@ from haushalt.answers import (
     AmountRow,
     DocumentRow,
     DroppedItemRow,
+    FlowCheckRow,
     IncomeCheckRow,
+    InvestmentCheckRow,
     PublishedRelease,
     SupplementOverallRow,
     TaxOverviewCorrectionRow,
@@ -72,6 +74,7 @@ from haushalt.instance import (
     validate_corrections,
 )
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
+from haushalt.series import compute_flow_checks, compute_investment_checks
 from haushalt.structure import (
     ColumnKey,
     PlanTree,
@@ -540,6 +543,8 @@ class ReleaseResult:
     plans: tuple[PlanReleaseSummary, ...]
     accounts_checks: AccountsReleaseChecks = AccountsReleaseChecks()
     income_checks: tuple[IncomeCheckRow, ...] = ()
+    flow_checks: tuple[FlowCheckRow, ...] = ()
+    investment_checks: tuple[InvestmentCheckRow, ...] = ()
     topics_count: int = 0
     topics_validated: bool = True
     tax_overview_rows: int = 0
@@ -3459,6 +3464,87 @@ def _fetch_load_tax_overviews(
     return result
 
 
+def _insert_flow_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    checks: Sequence[FlowCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_flow_check (
+            release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+            column_role, status, root_income_eur, income_sum_eur, income_gap_eur,
+            income_tolerance_eur, root_expenses_eur, expenses_sum_eur, expenses_gap_eur,
+            expenses_tolerance_eur
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        [
+            (
+                release_id,
+                c.ars,
+                c.fiscal_year,
+                c.view_basis,
+                c.source_kind,
+                c.source_plan_year,
+                c.column_role,
+                c.status,
+                c.root_income_eur,
+                c.income_sum_eur,
+                c.income_gap_eur,
+                c.income_tolerance_eur,
+                c.root_expenses_eur,
+                c.expenses_sum_eur,
+                c.expenses_gap_eur,
+                c.expenses_tolerance_eur,
+            )
+            for c in checks
+        ],
+    )
+
+
+def _insert_investment_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    checks: Sequence[InvestmentCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_investment_check (
+            release_id, ars, fiscal_year, view_basis, source_kind, source_plan_year,
+            column_role, is_accounts_fallback, status, units_sum_eur, root_total_eur,
+            undistributed_eur, gap_eur, unit_count
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        [
+            (
+                release_id,
+                c.ars,
+                c.fiscal_year,
+                c.view_basis,
+                c.source_kind,
+                c.source_plan_year,
+                c.column_role,
+                c.is_accounts_fallback,
+                c.status,
+                c.units_sum_eur,
+                c.root_total_eur,
+                c.undistributed_eur,
+                c.gap_eur,
+                c.unit_count,
+            )
+            for c in checks
+        ],
+    )
+
+
 def _insert_published_topics(
     cur: psycopg.Cursor[Any],
     *,
@@ -3918,6 +4004,10 @@ def release(
             )
             income_checks = compute_income_checks(snapshot) if snapshot is not None else ()
             _insert_income_checks(cur, release_id=release_id, checks=income_checks)
+            flow_checks = compute_flow_checks(snapshot) if snapshot is not None else ()
+            _insert_flow_checks(cur, release_id=release_id, checks=flow_checks)
+            investment_checks = compute_investment_checks(snapshot) if snapshot is not None else ()
+            _insert_investment_checks(cur, release_id=release_id, checks=investment_checks)
             topics_validated = True
             if all_topics or instance.questions:
                 topics_validated = (
@@ -4030,6 +4120,8 @@ def release(
         plans=summaries,
         accounts_checks=accounts_checks,
         income_checks=income_checks,
+        flow_checks=flow_checks,
+        investment_checks=investment_checks,
         topics_count=len(all_topics),
         topics_validated=topics_validated,
         tax_overview_rows=len(tax_reconciled.rows),
@@ -4257,6 +4349,42 @@ def format_release_summary(result: ReleaseResult) -> str:
                 f"accounts sum {chk.accounts_sum_eur} EUR vs printed {chk.printed_row_eur} EUR "
                 f"(gap {gap_str})"
             )
+
+    if result.flow_checks:
+        f_counts = {"ok": 0, "mismatch": 0, "other": 0}
+        for fc in result.flow_checks:
+            if fc.status in ("ok", "mismatch"):
+                f_counts[fc.status] += 1
+            else:
+                f_counts["other"] += 1
+        lines.append(
+            f"money-flow checks: {len(result.flow_checks)} rows "
+            f"({f_counts['ok']} ok, {f_counts['mismatch']} mismatch, {f_counts['other']} unavailable)"
+        )
+        for fc in result.flow_checks:
+            if fc.status != "mismatch":
+                continue
+            lines.append(
+                f"  - mismatch {fc.fiscal_year} [{fc.view_basis}] ({fc.source_kind}): "
+                f"income gap {fc.income_gap_eur} EUR, expenses gap {fc.expenses_gap_eur} EUR"
+            )
+
+    if result.investment_checks:
+        i_counts = {
+            "exact": 0,
+            "undistributed": 0,
+            "exceeds_root": 0,
+            "accounts_diff": 0,
+            "unverified": 0,
+        }
+        for ic in result.investment_checks:
+            i_counts[ic.status] = i_counts.get(ic.status, 0) + 1
+        lines.append(
+            f"investment unit-sum checks: {len(result.investment_checks)} rows "
+            f"({i_counts['exact']} exact, {i_counts['undistributed']} undistributed, "
+            f"{i_counts['exceeds_root']} exceeds_root, {i_counts['accounts_diff']} accounts_diff, "
+            f"{i_counts['unverified']} unverified)"
+        )
 
     if result.topics_count:
         status = "validated" if result.topics_validated else "not checked"

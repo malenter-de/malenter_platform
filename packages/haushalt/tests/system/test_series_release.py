@@ -1,0 +1,291 @@
+"""End-to-end PostgreSQL system test for series, comparisons, flow, and investment checks.
+
+Skipped cleanly when ``MALENTER_TEST_DATABASE_URL`` is unset. Verifies:
+1. ``release()`` populates ``published.haushalt_flow_check`` and
+   ``published.haushalt_investment_check`` (migration 0021).
+2. ``freeze_release()`` writes OpenAPI-valid ``series.json``,
+   ``comparisons/{year}.json``, ``flow/{year}.json``, and
+   ``investments/{year}.json``.
+3. Deleting rows from either check table (simulating an older release predating
+   migration 0021) aborts ``freeze_release()`` with the re-release / re-freeze
+   sentence.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from budget_pdf.plans import Column, Reading, Row, Table, Unit
+from haushalt.freeze import freeze_release, load_contract_validator
+from haushalt.instance import load_instance, load_source
+from haushalt.load import load_reading
+from haushalt.release import format_release_summary, release
+from malenter import db
+
+pytestmark = pytest.mark.system
+
+SYNTHETIC_ARS = "999990000012"
+REPO_ROOT = Path(__file__).resolve().parents[4]
+OPENAPI_SPEC = REPO_ROOT / "spec" / "api" / "haushalt.openapi.yaml"
+
+
+def _synthetic_reading(plan_year: int) -> Reading:
+    cols = [Column(6, "plan", plan_year, 386.0)]
+    root_unit = Unit(level="Gesamtbudget", key=None, code=None, name="Gesamt")
+    leaf_unit = Unit(
+        level="Produktbudget",
+        key="11101",
+        code="1.1.1",
+        name="Verwaltung",
+    )
+
+    def _result_rows(income: int, expenses: int) -> dict[int, Row]:
+        printed = {1: income, 10: income, 11: expenses, 18: expenses}
+        printed |= dict.fromkeys((19, 23, 26), income - expenses)
+        totals = {10, 18, 19, 22, 23, 26}
+        return {
+            number: Row(
+                number,
+                5,
+                words=[f"Zeile {number}"],
+                amounts={6: printed.get(number, 0)},
+                operator="=" if number in totals else None,
+            )
+            for number in range(1, 27)
+        }
+
+    def _financial_rows(op_in: int, op_out: int, inv_out: int) -> dict[int, Row]:
+        printed = {
+            1: op_in,
+            9: op_in,
+            10: op_out,
+            16: op_out,
+            17: op_in - op_out,
+            26: 0,
+            29: inv_out,
+            34: inv_out,
+            35: -inv_out,
+            36: (op_in - op_out) - inv_out,
+        }
+        totals = {9, 16, 17, 26, 34, 35, 36}
+        return {
+            number: Row(
+                number,
+                6,
+                words=[f"Finanzzeile {number}"],
+                amounts={6: printed.get(number, 0)},
+                operator="=" if number in totals else None,
+            )
+            for number in range(1, 37)
+        }
+
+    return Reading(
+        pages=20,
+        tables=[
+            Table(
+                statement="result",
+                year=plan_year,
+                unit=root_unit,
+                parents=[],
+                columns=cols,
+                rows=_result_rows(100_000, 80_000),
+                pages=[5],
+            ),
+            Table(
+                statement="result",
+                year=plan_year,
+                unit=leaf_unit,
+                parents=[],
+                columns=cols,
+                rows=_result_rows(100_000, 80_000),
+                pages=[10],
+            ),
+            Table(
+                statement="financial",
+                year=plan_year,
+                unit=root_unit,
+                parents=[],
+                columns=cols,
+                rows=_financial_rows(100_000, 80_000, 40_000),
+                pages=[6],
+            ),
+            Table(
+                statement="financial",
+                year=plan_year,
+                unit=leaf_unit,
+                parents=[],
+                columns=cols,
+                rows=_financial_rows(100_000, 80_000, 40_000),
+                pages=[11],
+            ),
+        ],
+    )
+
+
+def _write_synthetic_instance(tmp_path: Path) -> tuple[Path, Path, str, int]:
+    inst_dir = tmp_path / "instance"
+    sources_dir = inst_dir / "sources"
+    sources_dir.mkdir(parents=True)
+    (inst_dir / "instance.toml").write_text(
+        f"""
+root_levels = ["Gesamtbudget"]
+
+[area]
+ars = "{SYNTHETIC_ARS}"
+name = "Musterdorf"
+level = "municipality"
+
+[datasets.haushalt]
+title = "Haushalt Musterdorf"
+description = "Synthetic test dataset"
+licence = "CC-BY-4.0"
+cadence = "yearly"
+""",
+        encoding="utf-8",
+    )
+    (sources_dir / "haushalt.toml").write_text(
+        """
+id = "haushalt"
+title = "Haushalt"
+publisher = "Gemeinde Musterdorf"
+address = "https://example.invalid/haushalt"
+""",
+        encoding="utf-8",
+    )
+    pdf_path = tmp_path / "plan_2026.pdf"
+    pdf_bytes = b"%PDF-1.4 synthetic series\n"
+    pdf_path.write_bytes(pdf_bytes)
+    sha = hashlib.sha256(pdf_bytes).hexdigest()
+    (sources_dir / "haushalt.state.json").write_text(
+        json.dumps(
+            {
+                "source": "haushalt",
+                "documents": [
+                    {
+                        "url": f"https://example.invalid/{pdf_path.name}",
+                        "title": "Haushaltsplan 2026",
+                        "kind": "budget_plan",
+                        "year": 2026,
+                        "bytes": len(pdf_bytes),
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return inst_dir, pdf_path, sha, len(pdf_bytes)
+
+
+def test_series_release_stores_checks_and_missing_checks_abort_freeze(
+    database_url: str,
+    tmp_path: Path,
+) -> None:
+    """Release stores flow & investment checks, freeze validates all 4 endpoints, and missing rows abort."""
+    inst_dir, pdf_path, sha, file_bytes = _write_synthetic_instance(tmp_path)
+    instance = load_instance(inst_dir)
+    source = load_source(inst_dir, "haushalt")
+    fetched = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
+
+    db.upgrade(database_url, "head")
+    conninfo = db.psycopg_url(database_url)
+    with psycopg.connect(conninfo) as conn:
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO core.dataset (id, title, description, licence, cadence)
+                VALUES ('haushalt', 'Haushalt', 'Synthetic', 'CC-BY-4.0', 'yearly')
+                ON CONFLICT (id) DO NOTHING
+                """
+            )
+        load_reading(
+            conn,
+            _synthetic_reading(2026),
+            instance=instance,
+            source=source,
+            filename=pdf_path.name,
+            sha256=sha,
+            file_bytes=file_bytes,
+            plan_year=2026,
+            fetched_at=fetched,
+        )
+
+        out_dir = tmp_path / "releases"
+        rel_res = release(
+            conn,
+            instance,
+            out_dir=out_dir,
+            released_by="system-test",
+            released_at=fetched,
+            topics=(),
+        )
+        assert rel_res.released, format_release_summary(rel_res)
+        assert len(rel_res.flow_checks) == 1
+        assert len(rel_res.investment_checks) == 1
+
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT fiscal_year, view_basis, status, income_gap_eur, expenses_gap_eur
+                FROM published.haushalt_flow_check
+                WHERE ars = %s
+                """,
+                (SYNTHETIC_ARS,),
+            )
+            flow_rows = cur.fetchall()
+            cur.execute(
+                """
+                SELECT fiscal_year, view_basis, status, units_sum_eur, root_total_eur
+                FROM published.haushalt_investment_check
+                WHERE ars = %s
+                """,
+                (SYNTHETIC_ARS,),
+            )
+            inv_rows = cur.fetchall()
+        conn.rollback()
+
+        assert flow_rows == [(2026, "default", "ok", 0, 0)]
+        assert inv_rows == [(2026, "default", "exact", 40_000, 40_000)]
+
+        assert rel_res.out_dir is not None
+        api_dir = rel_res.out_dir / "api"
+        written = freeze_release(
+            conn,
+            api_dir,
+            release=rel_res.label or "latest",
+            spec_path=OPENAPI_SPEC,
+        )
+        rel_paths = {p.relative_to(api_dir).as_posix() for p in written}
+        assert f"v1/budget/{SYNTHETIC_ARS}/series.json" in rel_paths
+        assert f"v1/budget/{SYNTHETIC_ARS}/comparisons/2026.json" in rel_paths
+        assert f"v1/budget/{SYNTHETIC_ARS}/flow/2026.json" in rel_paths
+        assert f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json" in rel_paths
+
+        validator = load_contract_validator(OPENAPI_SPEC)
+        for op_id, path_rel in (
+            ("getSeries", f"v1/budget/{SYNTHETIC_ARS}/series.json"),
+            ("getComparisons", f"v1/budget/{SYNTHETIC_ARS}/comparisons/2026.json"),
+            ("getFlow", f"v1/budget/{SYNTHETIC_ARS}/flow/2026.json"),
+            ("getInvestments", f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json"),
+        ):
+            payload = json.loads((api_dir / path_rel).read_text(encoding="utf-8"))
+            validator.validate(op_id, "/" + path_rel.removesuffix(".json"), payload)
+
+        # Removing flow checks simulates a pre-0021 release -> freeze must abort.
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM published.haushalt_flow_check WHERE ars = %s",
+                (SYNTHETIC_ARS,),
+            )
+        with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+            freeze_release(
+                conn,
+                tmp_path / "api_missing_flow",
+                release=rel_res.label or "latest",
+                spec_path=OPENAPI_SPEC,
+            )

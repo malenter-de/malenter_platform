@@ -107,7 +107,13 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
     current release schema.
     """
     from haushalt.income import compute_income_checks
-    from haushalt.release import _insert_income_checks, _insert_published_topics
+    from haushalt.release import (
+        _insert_flow_checks,
+        _insert_income_checks,
+        _insert_investment_checks,
+        _insert_published_topics,
+    )
+    from haushalt.series import compute_flow_checks, compute_investment_checks
     from haushalt.topics import question_slot_from_published_row, topic_config_from_published_row
 
     rel = sample.release
@@ -300,6 +306,10 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         )
         checks = sample.income_checks or compute_income_checks(sample)
         _insert_income_checks(cur, release_id=rel.release_id, checks=checks)
+        flow_checks = sample.flow_checks or compute_flow_checks(sample)
+        _insert_flow_checks(cur, release_id=rel.release_id, checks=flow_checks)
+        inv_checks = sample.investment_checks or compute_investment_checks(sample)
+        _insert_investment_checks(cur, release_id=rel.release_id, checks=inv_checks)
         _insert_published_topics(
             cur,
             release_id=rel.release_id,
@@ -808,6 +818,7 @@ def build_sample_release() -> PublishedRelease:
     from dataclasses import replace
 
     from haushalt.income import compute_income_checks
+    from haushalt.series import compute_flow_checks, compute_investment_checks
 
     base = PublishedRelease(
         release=release,
@@ -815,7 +826,12 @@ def build_sample_release() -> PublishedRelease:
         units=units,
         amounts=tuple(amounts),
     )
-    return replace(base, income_checks=compute_income_checks(base))
+    return replace(
+        base,
+        income_checks=compute_income_checks(base),
+        flow_checks=compute_flow_checks(base),
+        investment_checks=compute_investment_checks(base),
+    )
 
 
 @pytest.fixture
