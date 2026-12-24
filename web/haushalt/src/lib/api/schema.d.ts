@@ -224,6 +224,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/v1/budget/{ars}/supplements": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * All applied supplementary budgets as before and after, per plan, unit, table and multi-year series.
+		 * @description Precomputed before-and-after comparisons for every budget plan that carries applied supplementary budgets (Nachtragshaushalte), together with the release-time verification checks stored in `published.haushalt_supplement_check` for every released plan year. Answers overall result, financial and commitment changes, every changed unit sorted by magnitude, every changed table line and dropped single account per unit (including preliminary-report rounding checks and printed pages), per-lens node and kind notices, and multi-year series supplement entries for overview, trend and income-kind views.
+		 */
+		get: operations["getSupplements"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/v1/budget/{ars}/plans/{plan_year}": {
 		parameters: {
 			query?: never;
@@ -253,7 +273,8 @@ export interface paths {
 		};
 		/**
 		 * One plan as first decided, before any supplementary budget.
-		 * @description The plan of one budget year as first decided, before any applied supplementary budget replaced figures. Frozen alongside `getPlan` for every plan year that carries an applied supplementary budget so pages and clients can compare the plan in force with the original decision.
+		 * @deprecated
+		 * @description Deprecated: prefer `getSupplements` for structured before-and-after supplementary-budget comparisons and release checks. Kept for backward compatibility. The plan of one budget year as first decided, before any applied supplementary budget replaced figures. Frozen alongside `getPlan` for every plan year that carries an applied supplementary budget so pages and clients can compare the plan in force with the original decision.
 		 */
 		get: operations["getOriginalPlan"];
 		put?: never;
@@ -293,7 +314,8 @@ export interface paths {
 		};
 		/**
 		 * The whole plan as first decided as a tree, sorted by one lens.
-		 * @description Every node of the plan as first decided (before any supplementary budget), sorted by `task` or `department`. Frozen alongside `getLens` for every plan year that carries an applied supplementary budget so pages can show both the figure in force and the original plan side by side.
+		 * @deprecated
+		 * @description Deprecated: prefer `getSupplements` for structured before-and-after supplementary-budget comparisons and release checks. Kept for backward compatibility. Every node of the plan as first decided (before any supplementary budget), sorted by `task` or `department`. Frozen alongside `getLens` for every plan year that carries an applied supplementary budget so pages can show both the figure in force and the original plan side by side.
 		 */
 		get: operations["getOriginalLens"];
 		put?: never;
@@ -2201,6 +2223,319 @@ export interface components {
 			default: components["schemas"]["InvestmentsView"];
 			planned: components["schemas"]["InvestmentsView"] | null;
 		};
+		/**
+		 * @description Release-time verification outcome for one plan year's supplementary budgets: `none` when no supplement applies, `verified` when every changed overall figure and unit matches printed supplement figures, or `derived` when at least one changed overall figure or unit is derived from products.
+		 * @enum {string}
+		 */
+		SupplementCheckStatus: "none" | "verified" | "derived";
+		/**
+		 * @description Release-time verification outcome for one whole-budget section (result, financial or commitments) of a plan year: `none` when no supplement applies, `unchanged` when no figure in that section changed, `verified` when every changed figure matches the printed supplement overall plan, or `derived` when derived from units.
+		 * @enum {string}
+		 */
+		SupplementSectionCheckStatus: "none" | "unchanged" | "verified" | "derived";
+		/** @description Release-time supplementary-budget verification result for one plan year, stored in `published.haushalt_supplement_check`. */
+		SupplementCheckSummary: {
+			plan_year: number;
+			supplement_count: number;
+			status: components["schemas"]["SupplementCheckStatus"];
+			result_overall_status: components["schemas"]["SupplementSectionCheckStatus"];
+			financial_overall_status: components["schemas"]["SupplementSectionCheckStatus"];
+			commitment_status: components["schemas"]["SupplementSectionCheckStatus"];
+			changed_units_count: number;
+			derived_units_count: number;
+			changed_tables_count: number;
+			dropped_items_count: number;
+			tax_overview_changed_count: number;
+			tax_overview_unchanged_count: number;
+		};
+		/** @description One before-and-after row in an overall result, financial or commitment comparison table. */
+		SupplementComparisonRow: {
+			/** @enum {string} */
+			key:
+				| "income"
+				| "expenses"
+				| "result"
+				| "operating_in"
+				| "operating_out"
+				| "operating"
+				| "investing_in"
+				| "investing_out"
+				| "investing"
+				| "balance"
+				| "borrowing"
+				| "repayment"
+				| "commitment";
+			original_eur: number | null;
+			in_force_eur: number | null;
+			diff_eur: number | null;
+			diff_share: number | null;
+			changed: boolean;
+			signed: boolean;
+			derived: boolean;
+		};
+		/** @description Overall result or financial before-and-after table with provenance pages. */
+		SupplementSectionComparison: {
+			derived: boolean;
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			supplement_page: number | null;
+			original_page: number | null;
+			rows: components["schemas"]["SupplementComparisonRow"][];
+		};
+		/** @description Changed whole-budget commitment authorisations before and after with provenance pages. */
+		SupplementCommitmentComparison: {
+			derived: boolean;
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			supplement_page: number | null;
+			original_page: number | null;
+			row: components["schemas"]["SupplementComparisonRow"];
+		};
+		/** @description One changed measure of a budget unit between original plan and plan in force. */
+		SupplementMetricChange: {
+			/** @enum {string} */
+			measure_key:
+				| "expenses"
+				| "income"
+				| "result"
+				| "investing_out"
+				| "investing_in"
+				| "borrowing"
+				| "repayment"
+				| "commitment";
+			original_eur: number | null;
+			in_force_eur: number | null;
+			diff_eur: number | null;
+			signed: boolean;
+			derived: boolean;
+		};
+		/** @description One budget unit changed by an applied supplement, sorted by largest absolute change. */
+		SupplementChangedUnit: {
+			slug: string;
+			name: string;
+			in_task_lens: boolean;
+			task_area_code: string | null;
+			max_abs_delta_eur: number;
+			derived: boolean;
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			supplement_page: number | null;
+			original_page: number | null;
+			changes: components["schemas"]["SupplementMetricChange"][];
+		};
+		/** @description One changed line in a unit's result or financial table, after preliminary-report rounding checks. */
+		SupplementTableLineChange: {
+			row: number;
+			block: components["schemas"]["RowBlock"];
+			item: string | null;
+			label: string;
+			display_label: string;
+			label_truncated: boolean;
+			total: boolean;
+			signed: boolean;
+			fiscal_year: number | null;
+			role: components["schemas"]["Role"];
+			original_eur: number | null;
+			in_force_eur: number | null;
+			diff_eur: number | null;
+			abs_delta_eur: number;
+			dropped: boolean;
+			derived: boolean;
+			is_tax_overview_rounded: boolean;
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			supplement_page: number | null;
+			original_page: number | null;
+		};
+		/** @description One single account printed in the original plan's unit table that the supplementary budget omits, with its original figure, pages, and any preliminary-report replacement and rounding-precision check result. */
+		SupplementDroppedAccount: {
+			row: number;
+			block: components["schemas"]["RowBlock"];
+			item: string;
+			label: string;
+			display_label: string;
+			label_truncated: boolean;
+			fiscal_year: number | null;
+			role: components["schemas"]["Role"];
+			original_eur: number | null;
+			original_page: number | null;
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			supplement_page: number | null;
+			tax_overview_replaced: boolean;
+			tax_overview_amount_eur: number | null;
+			tax_overview_precision_eur: number | null;
+			within_tax_overview_precision: boolean;
+		};
+		/** @description Before-and-after changes and dropped accounts of one table in a unit. */
+		SupplementTableChanges: {
+			/** @enum {string} */
+			statement: "result" | "financial";
+			part: number;
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			any_derived: boolean;
+			all_derived: boolean;
+			supplement_page: number | null;
+			original_page: number | null;
+			changes: components["schemas"]["SupplementTableLineChange"][];
+			dropped_accounts: components["schemas"]["SupplementDroppedAccount"][];
+		};
+		/** @description One column's income or expenses change for a unit's multi-column chart. */
+		SupplementUnitChartChange: {
+			/** @enum {string} */
+			measure_key: "income" | "expenses";
+			fiscal_year: number;
+			original_eur: number | null;
+			in_force_eur: number | null;
+			diff_eur: number | null;
+			abs_delta_eur: number;
+			derived: boolean;
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			supplement_page: number | null;
+			original_page: number | null;
+		};
+		/** @description All column changes for a unit's result chart with aggregated provenance pages. */
+		SupplementUnitChartChanges: {
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			any_derived: boolean;
+			all_derived: boolean;
+			supplement_page: number | null;
+			original_page: number | null;
+			changes: components["schemas"]["SupplementUnitChartChange"][];
+		};
+		/** @description Per-unit before-and-after supplement details across its chart columns and tables. */
+		SupplementUnitDetail: {
+			slug: string;
+			name: string;
+			has_any_derived: boolean;
+			chart_changes: components["schemas"]["SupplementUnitChartChanges"] | null;
+			tables: components["schemas"]["SupplementTableChanges"][];
+		};
+		/** @description One changed measure, child node, kind row or investment unit in a grouped supplement notice. */
+		SupplementNamedChange: {
+			key: string;
+			label: string;
+			/** @enum {string|null} */
+			measure_key:
+				| "income"
+				| "expenses"
+				| "result"
+				| "investing_in"
+				| "investing_out"
+				| "investing"
+				| "borrowing"
+				| "repayment"
+				| null;
+			node_id: string | null;
+			row: number | null;
+			block: components["schemas"]["RowBlock"] | null;
+			original_eur: number | null;
+			in_force_eur: number | null;
+			diff_eur: number | null;
+			abs_delta_eur: number;
+			signed: boolean;
+			derived: boolean;
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			supplement_page: number | null;
+			original_page: number | null;
+		};
+		/** @description A grouped set of supplement changes with aggregated provenance and derived flags. */
+		SupplementChangeGroup: {
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			any_derived: boolean;
+			all_derived: boolean;
+			supplement_page: number | null;
+			original_page: number | null;
+			changes: components["schemas"]["SupplementNamedChange"][];
+		};
+		/** @description Precomputed supplement change groups for one lens node and column. */
+		SupplementNodeColumnChanges: {
+			lens: components["schemas"]["LensId"];
+			node_id: string;
+			fiscal_year: number;
+			role: components["schemas"]["Role"];
+			result_totals: components["schemas"]["SupplementChangeGroup"] | null;
+			financial_totals: components["schemas"]["SupplementChangeGroup"] | null;
+			children_expenses: components["schemas"]["SupplementChangeGroup"] | null;
+			result_kinds: components["schemas"]["SupplementChangeGroup"] | null;
+			ordinary_income_kinds: components["schemas"]["SupplementChangeGroup"] | null;
+			ordinary_expenses_kinds: components["schemas"]["SupplementChangeGroup"] | null;
+			financial_kinds: components["schemas"]["SupplementChangeGroup"] | null;
+			investment_units: components["schemas"]["SupplementChangeGroup"] | null;
+		};
+		/** @description Fiscal year and role of a plan column that carries at least one result-plan supplement change. */
+		SupplementColumnRef: {
+			fiscal_year: number;
+			role: components["schemas"]["Role"];
+		};
+		/** @description Complete before-and-after supplementary-budget answer for one supplemented plan year. */
+		SupplementPlanSummary: {
+			plan_year: number;
+			original_document: components["schemas"]["Document"];
+			supplements: components["schemas"]["SupplementRef"][];
+			latest_supplement: components["schemas"]["SupplementRef"];
+			check: components["schemas"]["SupplementCheckSummary"];
+			result_changed: boolean;
+			financial_changed: boolean;
+			investments_changed: boolean;
+			loans_changed: boolean;
+			commitments_changed: boolean;
+			result_totals: components["schemas"]["SupplementSectionComparison"];
+			financial_totals: components["schemas"]["SupplementSectionComparison"] | null;
+			commitment: components["schemas"]["SupplementCommitmentComparison"] | null;
+			changed_units: components["schemas"]["SupplementChangedUnit"][];
+			result_changed_columns: components["schemas"]["SupplementColumnRef"][];
+			units: components["schemas"]["SupplementUnitDetail"][];
+			node_changes: components["schemas"]["SupplementNodeColumnChanges"][];
+		};
+		/** @description One before-and-after change entry for a multi-year overview, trend or income-kind notice. */
+		SupplementMultiYearEntry: {
+			fiscal_year: number;
+			plan_year: number;
+			supplement_number: number;
+			supplement_document_sha256: string | null;
+			/** @enum {string|null} */
+			measure_key: "income" | "expenses" | "result" | "investing_out" | "borrowing" | null;
+			item: string | null;
+			label: string | null;
+			display_label: string | null;
+			label_truncated: boolean;
+			original_eur: number | null;
+			in_force_eur: number | null;
+			diff_eur: number | null;
+			signed: boolean;
+			derived: boolean;
+			is_tax_overview_rounded: boolean;
+			supplement_page: number | null;
+			original_page: number | null;
+		};
+		/** @description Precomputed multi-year supplement changes for one trackable task-lens trend node. */
+		SupplementTrendNode: {
+			node_id: string;
+			result_entries: components["schemas"]["SupplementMultiYearEntry"][];
+			investment_entries: components["schemas"]["SupplementMultiYearEntry"][];
+		};
+		/** @description Precomputed multi-year supplement account-line changes for one ordinary income row. */
+		SupplementIncomeKindYears: {
+			row: number;
+			slug_en: string;
+			entries: components["schemas"]["SupplementMultiYearEntry"][];
+		};
+		/** @description Read-API answer for `GET /v1/budget/{ars}/supplements`. */
+		Supplements: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			checks: components["schemas"]["SupplementCheckSummary"][];
+			plans: components["schemas"]["SupplementPlanSummary"][];
+			overview_years: components["schemas"]["SupplementMultiYearEntry"][];
+			trend_nodes: components["schemas"]["SupplementTrendNode"][];
+			income_kind_years: components["schemas"]["SupplementIncomeKindYears"][];
+		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {
 			/** Format: uri-reference */
@@ -2619,6 +2954,34 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Investments"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getSupplements: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The municipality's supplementary-budget before/after answers and release checks. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Supplements"];
 				};
 			};
 			404: components["responses"]["NotFound"];

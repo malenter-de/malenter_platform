@@ -320,6 +320,33 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         default: {$ref: "#/components/responses/Problem"}
 
+  /v1/budget/{ars}/supplements:
+    get:
+      operationId: getSupplements
+      tags: [budget]
+      summary: All applied supplementary budgets as before and after, per plan, unit, table and multi-year series.
+      description: >-
+        Precomputed before-and-after comparisons for every budget plan that
+        carries applied supplementary budgets (Nachtragshaushalte), together
+        with the release-time verification checks stored in
+        `published.haushalt_supplement_check` for every released plan year.
+        Answers overall result, financial and commitment changes, every changed
+        unit sorted by magnitude, every changed table line and dropped single
+        account per unit (including preliminary-report rounding checks and
+        printed pages), per-lens node and kind notices, and multi-year series
+        supplement entries for overview, trend and income-kind views.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+      responses:
+        "200":
+          description: The municipality's supplementary-budget before/after answers and release checks.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Supplements"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
   /v1/budget/{ars}/plans/{plan_year}:
     get:
       operationId: getPlan
@@ -347,14 +374,17 @@ paths:
   /v1/budget/{ars}/plans/{plan_year}/original:
     get:
       operationId: getOriginalPlan
+      deprecated: true
       tags: [budget]
       summary: One plan as first decided, before any supplementary budget.
       description: >-
-        The plan of one budget year as first decided, before any applied
-        supplementary budget replaced figures. Frozen alongside `getPlan`
-        for every plan year that carries an applied supplementary budget so
-        pages and clients can compare the plan in force with the original
-        decision.
+        Deprecated: prefer `getSupplements` for structured before-and-after
+        supplementary-budget comparisons and release checks. Kept for backward
+        compatibility. The plan of one budget year as first decided, before any
+        applied supplementary budget replaced figures. Frozen alongside
+        `getPlan` for every plan year that carries an applied supplementary
+        budget so pages and clients can compare the plan in force with the
+        original decision.
       x-frozen: when-supplemented
       parameters:
         - {$ref: "#/components/parameters/ars"}
@@ -406,14 +436,17 @@ paths:
   /v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}:
     get:
       operationId: getOriginalLens
+      deprecated: true
       tags: [budget]
       summary: The whole plan as first decided as a tree, sorted by one lens.
       description: >-
-        Every node of the plan as first decided (before any supplementary
-        budget), sorted by `task` or `department`. Frozen alongside
-        `getLens` for every plan year that carries an applied supplementary
-        budget so pages can show both the figure in force and the original
-        plan side by side.
+        Deprecated: prefer `getSupplements` for structured before-and-after
+        supplementary-budget comparisons and release checks. Kept for backward
+        compatibility. Every node of the plan as first decided (before any
+        supplementary budget), sorted by `task` or `department`. Frozen
+        alongside `getLens` for every plan year that carries an applied
+        supplementary budget so pages can show both the figure in force and the
+        original plan side by side.
       x-frozen: when-supplemented
       parameters:
         - {$ref: "#/components/parameters/ars"}
@@ -4762,6 +4795,679 @@ components:
           oneOf:
             - {$ref: "#/components/schemas/InvestmentsView"}
             - {type: "null"}
+    SupplementCheckStatus:
+      type: string
+      enum: [none, verified, derived]
+      description: >-
+        Release-time verification outcome for one plan year's supplementary
+        budgets: `none` when no supplement applies, `verified` when every
+        changed overall figure and unit matches printed supplement figures, or
+        `derived` when at least one changed overall figure or unit is derived
+        from products.
+    SupplementSectionCheckStatus:
+      type: string
+      enum: [none, unchanged, verified, derived]
+      description: >-
+        Release-time verification outcome for one whole-budget section (result,
+        financial or commitments) of a plan year: `none` when no supplement
+        applies, `unchanged` when no figure in that section changed, `verified`
+        when every changed figure matches the printed supplement overall plan,
+        or `derived` when derived from units.
+    SupplementCheckSummary:
+      type: object
+      description: >-
+        Release-time supplementary-budget verification result for one plan year,
+        stored in `published.haushalt_supplement_check`.
+      additionalProperties: false
+      required:
+        - plan_year
+        - supplement_count
+        - status
+        - result_overall_status
+        - financial_overall_status
+        - commitment_status
+        - changed_units_count
+        - derived_units_count
+        - changed_tables_count
+        - dropped_items_count
+        - tax_overview_changed_count
+        - tax_overview_unchanged_count
+      properties:
+        plan_year: {type: integer}
+        supplement_count: {type: integer, minimum: 0}
+        status: {$ref: "#/components/schemas/SupplementCheckStatus"}
+        result_overall_status: {$ref: "#/components/schemas/SupplementSectionCheckStatus"}
+        financial_overall_status: {$ref: "#/components/schemas/SupplementSectionCheckStatus"}
+        commitment_status: {$ref: "#/components/schemas/SupplementSectionCheckStatus"}
+        changed_units_count: {type: integer, minimum: 0}
+        derived_units_count: {type: integer, minimum: 0}
+        changed_tables_count: {type: integer, minimum: 0}
+        dropped_items_count: {type: integer, minimum: 0}
+        tax_overview_changed_count: {type: integer, minimum: 0}
+        tax_overview_unchanged_count: {type: integer, minimum: 0}
+    SupplementComparisonRow:
+      type: object
+      description: One before-and-after row in an overall result, financial or commitment comparison table.
+      additionalProperties: false
+      required:
+        - key
+        - original_eur
+        - in_force_eur
+        - diff_eur
+        - diff_share
+        - changed
+        - signed
+        - derived
+      properties:
+        key:
+          type: string
+          enum:
+            - income
+            - expenses
+            - result
+            - operating_in
+            - operating_out
+            - operating
+            - investing_in
+            - investing_out
+            - investing
+            - balance
+            - borrowing
+            - repayment
+            - commitment
+        original_eur: {type: [integer, "null"]}
+        in_force_eur: {type: [integer, "null"]}
+        diff_eur: {type: [integer, "null"]}
+        diff_share: {type: [number, "null"]}
+        changed: {type: boolean}
+        signed: {type: boolean}
+        derived: {type: boolean}
+    SupplementSectionComparison:
+      type: object
+      description: Overall result or financial before-and-after table with provenance pages.
+      additionalProperties: false
+      required:
+        - derived
+        - supplement_number
+        - supplement_document_sha256
+        - supplement_page
+        - original_page
+        - rows
+      properties:
+        derived: {type: boolean}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+        rows:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementComparisonRow"}
+    SupplementCommitmentComparison:
+      type: object
+      description: Changed whole-budget commitment authorisations before and after with provenance pages.
+      additionalProperties: false
+      required:
+        - derived
+        - supplement_number
+        - supplement_document_sha256
+        - supplement_page
+        - original_page
+        - row
+      properties:
+        derived: {type: boolean}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+        row: {$ref: "#/components/schemas/SupplementComparisonRow"}
+    SupplementMetricChange:
+      type: object
+      description: One changed measure of a budget unit between original plan and plan in force.
+      additionalProperties: false
+      required:
+        - measure_key
+        - original_eur
+        - in_force_eur
+        - diff_eur
+        - signed
+        - derived
+      properties:
+        measure_key:
+          type: string
+          enum:
+            - expenses
+            - income
+            - result
+            - investing_out
+            - investing_in
+            - borrowing
+            - repayment
+            - commitment
+        original_eur: {type: [integer, "null"]}
+        in_force_eur: {type: [integer, "null"]}
+        diff_eur: {type: [integer, "null"]}
+        signed: {type: boolean}
+        derived: {type: boolean}
+    SupplementChangedUnit:
+      type: object
+      description: One budget unit changed by an applied supplement, sorted by largest absolute change.
+      additionalProperties: false
+      required:
+        - slug
+        - name
+        - in_task_lens
+        - task_area_code
+        - max_abs_delta_eur
+        - derived
+        - supplement_number
+        - supplement_document_sha256
+        - supplement_page
+        - original_page
+        - changes
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        in_task_lens: {type: boolean}
+        task_area_code: {type: [string, "null"]}
+        max_abs_delta_eur: {type: integer, minimum: 0}
+        derived: {type: boolean}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+        changes:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementMetricChange"}
+    SupplementTableLineChange:
+      type: object
+      description: One changed line in a unit's result or financial table, after preliminary-report rounding checks.
+      additionalProperties: false
+      required:
+        - row
+        - block
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - total
+        - signed
+        - fiscal_year
+        - role
+        - original_eur
+        - in_force_eur
+        - diff_eur
+        - abs_delta_eur
+        - dropped
+        - derived
+        - is_tax_overview_rounded
+        - supplement_number
+        - supplement_document_sha256
+        - supplement_page
+        - original_page
+      properties:
+        row: {type: integer}
+        block: {$ref: "#/components/schemas/RowBlock"}
+        item: {type: [string, "null"]}
+        label: {type: string}
+        display_label: {type: string}
+        label_truncated: {type: boolean}
+        total: {type: boolean}
+        signed: {type: boolean}
+        fiscal_year: {type: [integer, "null"]}
+        role: {$ref: "#/components/schemas/Role"}
+        original_eur: {type: [integer, "null"]}
+        in_force_eur: {type: [integer, "null"]}
+        diff_eur: {type: [integer, "null"]}
+        abs_delta_eur: {type: integer, minimum: 0}
+        dropped: {type: boolean}
+        derived: {type: boolean}
+        is_tax_overview_rounded: {type: boolean}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+    SupplementDroppedAccount:
+      type: object
+      description: >-
+        One single account printed in the original plan's unit table that the
+        supplementary budget omits, with its original figure, pages, and any
+        preliminary-report replacement and rounding-precision check result.
+      additionalProperties: false
+      required:
+        - row
+        - block
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - fiscal_year
+        - role
+        - original_eur
+        - original_page
+        - supplement_number
+        - supplement_document_sha256
+        - supplement_page
+        - tax_overview_replaced
+        - tax_overview_amount_eur
+        - tax_overview_precision_eur
+        - within_tax_overview_precision
+      properties:
+        row: {type: integer}
+        block: {$ref: "#/components/schemas/RowBlock"}
+        item: {type: string}
+        label: {type: string}
+        display_label: {type: string}
+        label_truncated: {type: boolean}
+        fiscal_year: {type: [integer, "null"]}
+        role: {$ref: "#/components/schemas/Role"}
+        original_eur: {type: [integer, "null"]}
+        original_page: {type: [integer, "null"], minimum: 1}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        tax_overview_replaced: {type: boolean}
+        tax_overview_amount_eur: {type: [integer, "null"]}
+        tax_overview_precision_eur: {type: [integer, "null"]}
+        within_tax_overview_precision: {type: boolean}
+    SupplementTableChanges:
+      type: object
+      description: Before-and-after changes and dropped accounts of one table in a unit.
+      additionalProperties: false
+      required:
+        - statement
+        - part
+        - supplement_number
+        - supplement_document_sha256
+        - any_derived
+        - all_derived
+        - supplement_page
+        - original_page
+        - changes
+        - dropped_accounts
+      properties:
+        statement:
+          type: string
+          enum: [result, financial]
+        part: {type: integer, minimum: 1}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        any_derived: {type: boolean}
+        all_derived: {type: boolean}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+        changes:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementTableLineChange"}
+        dropped_accounts:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementDroppedAccount"}
+    SupplementUnitChartChange:
+      type: object
+      description: One column's income or expenses change for a unit's multi-column chart.
+      additionalProperties: false
+      required:
+        - measure_key
+        - fiscal_year
+        - original_eur
+        - in_force_eur
+        - diff_eur
+        - abs_delta_eur
+        - derived
+        - supplement_number
+        - supplement_document_sha256
+        - supplement_page
+        - original_page
+      properties:
+        measure_key:
+          type: string
+          enum: [income, expenses]
+        fiscal_year: {type: integer}
+        original_eur: {type: [integer, "null"]}
+        in_force_eur: {type: [integer, "null"]}
+        diff_eur: {type: [integer, "null"]}
+        abs_delta_eur: {type: integer, minimum: 0}
+        derived: {type: boolean}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+    SupplementUnitChartChanges:
+      type: object
+      description: All column changes for a unit's result chart with aggregated provenance pages.
+      additionalProperties: false
+      required:
+        - supplement_number
+        - supplement_document_sha256
+        - any_derived
+        - all_derived
+        - supplement_page
+        - original_page
+        - changes
+      properties:
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        any_derived: {type: boolean}
+        all_derived: {type: boolean}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+        changes:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementUnitChartChange"}
+    SupplementUnitDetail:
+      type: object
+      description: Per-unit before-and-after supplement details across its chart columns and tables.
+      additionalProperties: false
+      required:
+        - slug
+        - name
+        - has_any_derived
+        - chart_changes
+        - tables
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        has_any_derived: {type: boolean}
+        chart_changes:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementUnitChartChanges"}
+            - {type: "null"}
+        tables:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementTableChanges"}
+    SupplementNamedChange:
+      type: object
+      description: One changed measure, child node, kind row or investment unit in a grouped supplement notice.
+      additionalProperties: false
+      required:
+        - key
+        - label
+        - measure_key
+        - node_id
+        - row
+        - block
+        - original_eur
+        - in_force_eur
+        - diff_eur
+        - abs_delta_eur
+        - signed
+        - derived
+        - supplement_number
+        - supplement_document_sha256
+        - supplement_page
+        - original_page
+      properties:
+        key: {type: string}
+        label: {type: string}
+        measure_key:
+          type: [string, "null"]
+          enum:
+            - income
+            - expenses
+            - result
+            - investing_in
+            - investing_out
+            - investing
+            - borrowing
+            - repayment
+            - null
+        node_id: {type: [string, "null"]}
+        row: {type: [integer, "null"]}
+        block:
+          oneOf:
+            - {$ref: "#/components/schemas/RowBlock"}
+            - {type: "null"}
+        original_eur: {type: [integer, "null"]}
+        in_force_eur: {type: [integer, "null"]}
+        diff_eur: {type: [integer, "null"]}
+        abs_delta_eur: {type: integer, minimum: 0}
+        signed: {type: boolean}
+        derived: {type: boolean}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+    SupplementChangeGroup:
+      type: object
+      description: A grouped set of supplement changes with aggregated provenance and derived flags.
+      additionalProperties: false
+      required:
+        - supplement_number
+        - supplement_document_sha256
+        - any_derived
+        - all_derived
+        - supplement_page
+        - original_page
+        - changes
+      properties:
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        any_derived: {type: boolean}
+        all_derived: {type: boolean}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+        changes:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementNamedChange"}
+    SupplementNodeColumnChanges:
+      type: object
+      description: Precomputed supplement change groups for one lens node and column.
+      additionalProperties: false
+      required:
+        - lens
+        - node_id
+        - fiscal_year
+        - role
+        - result_totals
+        - financial_totals
+        - children_expenses
+        - result_kinds
+        - ordinary_income_kinds
+        - ordinary_expenses_kinds
+        - financial_kinds
+        - investment_units
+      properties:
+        lens: {$ref: "#/components/schemas/LensId"}
+        node_id: {type: string}
+        fiscal_year: {type: integer}
+        role: {$ref: "#/components/schemas/Role"}
+        result_totals:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementChangeGroup"}
+            - {type: "null"}
+        financial_totals:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementChangeGroup"}
+            - {type: "null"}
+        children_expenses:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementChangeGroup"}
+            - {type: "null"}
+        result_kinds:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementChangeGroup"}
+            - {type: "null"}
+        ordinary_income_kinds:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementChangeGroup"}
+            - {type: "null"}
+        ordinary_expenses_kinds:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementChangeGroup"}
+            - {type: "null"}
+        financial_kinds:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementChangeGroup"}
+            - {type: "null"}
+        investment_units:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementChangeGroup"}
+            - {type: "null"}
+    SupplementColumnRef:
+      type: object
+      description: Fiscal year and role of a plan column that carries at least one result-plan supplement change.
+      additionalProperties: false
+      required: [fiscal_year, role]
+      properties:
+        fiscal_year: {type: integer}
+        role: {$ref: "#/components/schemas/Role"}
+    SupplementPlanSummary:
+      type: object
+      description: Complete before-and-after supplementary-budget answer for one supplemented plan year.
+      additionalProperties: false
+      required:
+        - plan_year
+        - original_document
+        - supplements
+        - latest_supplement
+        - check
+        - result_changed
+        - financial_changed
+        - investments_changed
+        - loans_changed
+        - commitments_changed
+        - result_totals
+        - financial_totals
+        - commitment
+        - changed_units
+        - result_changed_columns
+        - units
+        - node_changes
+      properties:
+        plan_year: {type: integer}
+        original_document: {$ref: "#/components/schemas/Document"}
+        supplements:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementRef"}
+        latest_supplement: {$ref: "#/components/schemas/SupplementRef"}
+        check: {$ref: "#/components/schemas/SupplementCheckSummary"}
+        result_changed: {type: boolean}
+        financial_changed: {type: boolean}
+        investments_changed: {type: boolean}
+        loans_changed: {type: boolean}
+        commitments_changed: {type: boolean}
+        result_totals: {$ref: "#/components/schemas/SupplementSectionComparison"}
+        financial_totals:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementSectionComparison"}
+            - {type: "null"}
+        commitment:
+          oneOf:
+            - {$ref: "#/components/schemas/SupplementCommitmentComparison"}
+            - {type: "null"}
+        changed_units:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementChangedUnit"}
+        result_changed_columns:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementColumnRef"}
+        units:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementUnitDetail"}
+        node_changes:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementNodeColumnChanges"}
+    SupplementMultiYearEntry:
+      type: object
+      description: One before-and-after change entry for a multi-year overview, trend or income-kind notice.
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - plan_year
+        - supplement_number
+        - supplement_document_sha256
+        - measure_key
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - original_eur
+        - in_force_eur
+        - diff_eur
+        - signed
+        - derived
+        - is_tax_overview_rounded
+        - supplement_page
+        - original_page
+      properties:
+        fiscal_year: {type: integer}
+        plan_year: {type: integer}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        measure_key:
+          type: [string, "null"]
+          enum:
+            - income
+            - expenses
+            - result
+            - investing_out
+            - borrowing
+            - null
+        item: {type: [string, "null"]}
+        label: {type: [string, "null"]}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        original_eur: {type: [integer, "null"]}
+        in_force_eur: {type: [integer, "null"]}
+        diff_eur: {type: [integer, "null"]}
+        signed: {type: boolean}
+        derived: {type: boolean}
+        is_tax_overview_rounded: {type: boolean}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+    SupplementTrendNode:
+      type: object
+      description: Precomputed multi-year supplement changes for one trackable task-lens trend node.
+      additionalProperties: false
+      required: [node_id, result_entries, investment_entries]
+      properties:
+        node_id: {type: string}
+        result_entries:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementMultiYearEntry"}
+        investment_entries:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementMultiYearEntry"}
+    SupplementIncomeKindYears:
+      type: object
+      description: Precomputed multi-year supplement account-line changes for one ordinary income row.
+      additionalProperties: false
+      required: [row, slug_en, entries]
+      properties:
+        row: {type: integer}
+        slug_en: {type: string}
+        entries:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementMultiYearEntry"}
+    Supplements:
+      type: object
+      description: Read-API answer for `GET /v1/budget/{ars}/supplements`.
+      additionalProperties: false
+      required:
+        - release
+        - area
+        - checks
+        - plans
+        - overview_years
+        - trend_nodes
+        - income_kind_years
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        checks:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementCheckSummary"}
+        plans:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementPlanSummary"}
+        overview_years:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementMultiYearEntry"}
+        trend_nodes:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementTrendNode"}
+        income_kind_years:
+          type: array
+          items: {$ref: "#/components/schemas/SupplementIncomeKindYears"}
     Problem:
       type: object
       description: RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right.
