@@ -1085,12 +1085,12 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
         ),
         (
             "web/haushalt/src/views/Supplement.astro",
-            "supplements-client-aggregation",
+            "supplements-deprecated-original-api",
             "---\nconst orig = await getOriginalPlan(ars, 2026);\n---\n",
         ),
         (
             "web/haushalt/src/lib/compact-brief.ts",
-            "supplements-client-aggregation",
+            "supplements-deprecated-original-api",
             "const tree = await getOriginalLens(ars, 2026, 'task');\n",
         ),
         (
@@ -1124,6 +1124,49 @@ def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(
     violations = mod.find_unit_heuristics_violations(tmp_path, allowed_exceptions={})
     assert any(rel_path in v and expected_rule in v for v in violations), (
         f"expected {expected_rule} violation for {rel_path}, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "snippet"),
+    [
+        (
+            "web/haushalt/src/views/Home.astro",
+            "---\nconst orig = await getOriginalPlan(ars, 2026);\n---\n",
+        ),
+        (
+            "web/haushalt/src/lib/view-helpers.ts",
+            "export const t = (ars: string) => getOriginalLens(ars, 2026, 'task');\n",
+        ),
+        (
+            "web/haushalt/src/lib/investments.ts",
+            "export const p = (ars: string) => getOriginalPlan(ars, 2026);\n",
+        ),
+        (
+            "web/haushalt/src/lib/questions.ts",
+            "export const q = (ars: string) => getOriginalLens(ars, 2026, 'department');\n",
+        ),
+    ],
+)
+def test_deprecated_original_api_call_is_red_even_in_allowlisted_files(
+    tmp_path: Path,
+    rel_path: str,
+    snippet: str,
+) -> None:
+    """Requirement 8: getOriginalPlan/getOriginalLens has its own rule and fails in EVERY file."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    # Even when the production allowlist (which allows supplements-client-aggregation on these
+    # files) is active, calling getOriginalPlan/getOriginalLens MUST be red.
+    violations = mod.find_unit_heuristics_violations(
+        tmp_path,
+        allowed_exceptions=mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS,
+    )
+    assert any(rel_path in v and "supplements-deprecated-original-api" in v for v in violations), (
+        f"Expected supplements-deprecated-original-api violation on {rel_path}, got: {violations}"
     )
 
 

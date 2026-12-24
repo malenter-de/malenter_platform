@@ -2474,3 +2474,247 @@ def test_whole_budget_unit_names_the_page_the_overall_plan_prints() -> None:
     }
     assert overall == {"investing_out": 29, "borrowing": 30}
     assert whole == overall
+
+
+def test_preliminary_report_covers_transfers_in_tax_overview_verdicts() -> None:
+    """Requirement 8a: _index_known_tax_overview_accounts_by_row also indexes levies.transfers."""
+    from haushalt.supplements_api import _index_known_tax_overview_accounts_by_row
+
+    income_view: dict[str, Any] = {
+        "kinds": [
+            {
+                "row": 1,
+                "tax_overview_source": {
+                    "precision_eur": 100,
+                    "unit_slugs": ["pb-61101"],
+                    "known_accounts": [{"item": "4011000", "amount_eur": 500_000}],
+                },
+            }
+        ],
+        "levies": {
+            "transfers": {
+                "row": 15,
+                "tax_overview_source": {
+                    "precision_eur": 100,
+                    "unit_slugs": ["pb-61101"],
+                    "known_accounts": [{"item": "5372000", "amount_eur": 1_200_000}],
+                },
+            }
+        },
+    }
+    indexed = _index_known_tax_overview_accounts_by_row(income_view, unit_slug="pb-61101")
+    assert indexed[1]["4011000"] == (500_000, 100)
+    assert indexed[15]["5372000"] == (1_200_000, 100)
+
+
+def test_extract_unit_metric_pages_picks_lower_page_when_row_spans_two_pages() -> None:
+    """Requirement 8b: a metric row printed on two pages is answered with the lower page."""
+    from budget_pdf.state_forms import PARTIAL_RESULT_FORM
+    from haushalt.supplements_api import _extract_unit_metric_pages
+
+    cols = [{"fiscal_year": 2026, "role": "plan"}]
+    unit_detail: dict[str, Any] = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": cols,
+                "lines": [
+                    {
+                        "row": PARTIAL_RESULT_FORM.expenses,
+                        "item": None,
+                        "page": 48,
+                        "replaced": [{"page": 48, "supplement_page": 19}],
+                    }
+                ],
+            },
+            {
+                "statement": "result",
+                "part": 2,
+                "columns": cols,
+                "lines": [
+                    {
+                        "row": PARTIAL_RESULT_FORM.expenses,
+                        "item": None,
+                        "page": 41,
+                        "replaced": [{"page": 41, "supplement_page": 12}],
+                    }
+                ],
+            },
+        ],
+    }
+    pages = _extract_unit_metric_pages(unit_detail, plan_year=2026, is_whole_budget=False)
+    assert pages["expenses"] == (41, 12)
+
+
+def test_overall_plan_form_decides_whole_budget_unit_pages() -> None:
+    """Requirement 8c: overall plan's statutory form (Muster 1 vs partial) decides whole-budget pages."""
+    from budget_pdf.state_forms import OVERALL_RESULT_FORM, PARTIAL_RESULT_FORM
+
+    orig_sha, supp_sha = "1" * 64, "2" * 64
+    doc = {"plan_year": 2026, "sha256": orig_sha, "title": "P", "official_url": "x", "pages": 90}
+    supp = {"number": 1, "sha256": supp_sha, "title": "N", "official_url": "y", "pages": 40}
+    replaced = {
+        "supplement": 1,
+        "supplement_document_sha256": supp_sha,
+        "supplement_page": None,
+        "document_sha256": orig_sha,
+        "page": None,
+        "income": 1_000,
+        "expenses": 900,
+        "result": 100,
+    }
+    figures = [
+        {
+            "fiscal_year": 2026,
+            "role": "plan",
+            "income": 1_000,
+            "expenses": 950,
+            "result": 50,
+            "replaced": replaced,
+        }
+    ]
+    plan = {"plan_year": 2026, "document": doc, "supplements": [supp]}
+    cols = [{"fiscal_year": 2026, "role": "plan"}]
+
+    def _run_with_level(
+        level: str, slug: str, unit_detail: dict[str, Any]
+    ) -> dict[str, int | None]:
+        unit = {"slug": slug, "name": level, "level": level, "is_whole_budget": True}
+        tree = {
+            "nodes": [
+                {"id": "root", "kind": "root", "parent": None, "figures": figures, "financial": []},
+                {
+                    "id": "u",
+                    "kind": "unit",
+                    "parent": "root",
+                    "label": level,
+                    "unit": unit,
+                    "figures": figures,
+                    "financial": [],
+                },
+            ]
+        }
+        answer = build_supplements_answer_from_loaders(
+            release={"label": "r"},
+            area={},
+            series_payload={"nodes": [], "investments_years": []},
+            budget={"plans": [plan], "years": []},
+            plans_by_year={2026: {**plan, "totals": figures}},
+            task_trees_by_plan_year={},
+            dept_trees_by_plan_year={2026: tree},
+            orig_plans_by_year={},
+            orig_task_trees_by_plan_year={},
+            orig_dept_trees_by_plan_year={},
+            income_by_year={},
+            load_unit=lambda *_: unit_detail,
+        )
+        [plan_answer] = answer["plans"]
+        return {
+            row["key"]: row["original_page"]
+            for row in plan_answer["result_totals"]["rows"]
+            if row["changed"]
+        }
+
+    # Case 1: Gesamthaushalt uses Muster 1 overall rows (expenses=17, result=22).
+    muster1_detail: dict[str, Any] = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": cols,
+                "lines": [
+                    {
+                        "row": OVERALL_RESULT_FORM.expenses,
+                        "item": None,
+                        "block": "ordinary_expenses",
+                        "label": "Aufwendungen",
+                        "total": True,
+                        "amounts": [950],
+                        "page": 7,
+                        "replaced": [
+                            {
+                                "supplement": 1,
+                                "amount": 900,
+                                "page": 7,
+                                "supplement_page": 3,
+                            }
+                        ],
+                    },
+                    {
+                        "row": OVERALL_RESULT_FORM.result,
+                        "item": None,
+                        "block": "result",
+                        "label": "Jahresergebnis",
+                        "total": True,
+                        "amounts": [50],
+                        "page": 8,
+                        "replaced": [
+                            {
+                                "supplement": 1,
+                                "amount": 100,
+                                "page": 8,
+                                "supplement_page": 4,
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+    assert _run_with_level("Gesamthaushalt", "gesamthaushalt", muster1_detail) == {
+        "expenses": 7,
+        "result": 8,
+    }
+
+    # Case 2: Gesamtbudget (is_whole_budget=True, NOT Gesamthaushalt) uses partial 26-row form
+    # (expenses=18, result=26) — rows 17/22 mean different lines on the partial form!
+    partial_detail: dict[str, Any] = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": cols,
+                "lines": [
+                    {
+                        "row": PARTIAL_RESULT_FORM.expenses,
+                        "item": None,
+                        "block": "ordinary_expenses",
+                        "label": "Aufwendungen",
+                        "total": True,
+                        "amounts": [950],
+                        "page": 11,
+                        "replaced": [
+                            {
+                                "supplement": 1,
+                                "amount": 900,
+                                "page": 11,
+                                "supplement_page": 5,
+                            }
+                        ],
+                    },
+                    {
+                        "row": PARTIAL_RESULT_FORM.result,
+                        "item": None,
+                        "block": "result",
+                        "label": "Jahresergebnis",
+                        "total": True,
+                        "amounts": [50],
+                        "page": 12,
+                        "replaced": [
+                            {
+                                "supplement": 1,
+                                "amount": 100,
+                                "page": 12,
+                                "supplement_page": 6,
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+    assert _run_with_level("Gesamtbudget", "gesamtbudget", partial_detail) == {
+        "expenses": 11,
+        "result": 12,
+    }

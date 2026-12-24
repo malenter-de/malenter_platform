@@ -1639,7 +1639,7 @@ def find_unit_heuristics_violations(
                         "packages/haushalt/src/haushalt/supplements_api.py"
                     )
             for orig_match in _SUPPLEMENTS_DEPRECATED_API_CALL_RE.finditer(code_text):
-                rule_name = "supplements-client-aggregation"
+                rule_name = "supplements-deprecated-original-api"
                 allow_key = (rel_path, rule_name)
                 if allow_key in allowed_exceptions:
                     matched_allowlist.add(allow_key)
