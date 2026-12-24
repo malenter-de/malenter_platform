@@ -18,7 +18,7 @@ import type {
 	WholeBudgetFinancialDiff,
 	WholeBudgetResultDiff,
 } from "./api/index.ts";
-import { type ColumnRef, getChildTargetHref, type LensIndex } from "./budget.ts";
+import { type ColumnRef, type DeptRedirectContext, getChildTargetHref, type LensIndex } from "./budget.ts";
 import { formatEuroExact } from "./format.ts";
 import { fill } from "./text.ts";
 
@@ -661,13 +661,13 @@ export function buildAncestorSummaryLinks(
 	fiscalYear: number,
 	lens: LensId,
 	view: YearViewMode,
-	options?: { includeYearInAria?: boolean },
+	options?: { includeYearInAria?: boolean; deptRedirect?: DeptRedirectContext },
 ): SummaryUnitLink[] {
 	const labelCounts = new Map<string, number>();
 	const resolved: { unitNode: Node; disp: { label: string; labelLang?: string }; href: string }[] = [];
 	for (const unitNode of units) {
 		const href =
-			getChildTargetHref(unitNode, index, locale, fiscalYear, lens, view) ??
+			getChildTargetHref(unitNode, index, locale, fiscalYear, lens, view, options?.deptRedirect) ??
 			(unitNode.unit ? unitRoute(locale, fiscalYear, unitNode.unit.slug, view) : undefined);
 		if (!href) continue;
 		const disp = resolveUnitDisplayLabel(unitNode, locale);

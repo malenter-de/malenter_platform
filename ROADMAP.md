@@ -117,9 +117,8 @@ portal's lane:
 |---|---|---|
 | 1 | `hh-ui-notices` | Corrections and supplements as one line that opens, below the picture; above it only what changes the figure shown. "Preliminary" stands at the figure itself. General remarks once, on the method page; the source in one line; everyday words on the main paths |
 | 2 | `hh-ui-years` | One page "Über die Jahre" for result, debt, taxes and tasks; `/statistik/` stays as its data appendix |
-| 3 | `hh-ui-addresses` | One thing, one address: the pages by department that repeat a unit redirect to it, and task and unit name their topic and why its amount differs |
-| 4 | `hh-ui-per-resident` | The amount per resident below every large amount, no switch |
-| 5 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
+| 3 | `hh-ui-per-resident` | The amount per resident below every large amount, no switch |
+| 4 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
 
 The platform's lane:
 

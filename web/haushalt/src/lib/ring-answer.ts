@@ -42,7 +42,8 @@ export interface BuildRingAnswerInput {
 	parts: readonly RingAnswerPart[];
 }
 
-function buildRuns(
+/** Fill a template and keep the language of each value, so a German name on an English page stays marked. */
+export function buildRuns(
 	template: string,
 	values: Readonly<Record<string, string | number>>,
 	langs: Readonly<Record<string, string | undefined>> = {},

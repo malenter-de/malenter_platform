@@ -1080,7 +1080,7 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 		for (const [route, expectedTaskHref, expectedNote] of [
 			["/2026/amt/", "/2026/", de.compare.departmentUnlinkedNote],
 			["/en/2026/department/", "/en/2026/", en.compare.departmentUnlinkedNote],
-			["/2024/amt/unit-produktbudget-11201/", "/2024/", de.compare.departmentUnlinkedNote],
+			["/2024/amt/", "/2024/", de.compare.departmentUnlinkedNote],
 			["/en/2024/plan/department/", "/en/2024/plan/", en.compare.departmentUnlinkedNote],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");

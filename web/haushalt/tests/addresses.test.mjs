@@ -204,8 +204,21 @@ async function verifyBuiltSiteAddresses(apiDir, label) {
 					false,
 					`${label}:${route}: redirect target ${redirectTarget} must not be another redirect`,
 				);
-				// For non-retired /plan/<rest>, redirect points directly to the standard address /{year}/<rest>.
-				if (!/^(?:aufgabe|task)\/$/.test(planMatch[2])) {
+				// For non-retired /plan/<rest>, redirect points directly to the standard address /{year}/<rest>
+				// — except department unit branch nodes, which redirect directly to their unit address (no double redirect).
+				const deptUnitMatch = planMatch[2].match(/^(?:amt|department)\/unit-([^/]+)\/$/);
+				if (deptUnitMatch) {
+					const unitSeg = route.startsWith("/en/") ? "unit" : "einheit";
+					const slug = deptUnitMatch[1];
+					const validTargets = new Set([
+						`${planMatch[1]}/${unitSeg}/${slug}/`,
+						`${planMatch[1]}/plan/${unitSeg}/${slug}/`,
+					]);
+					assert.ok(
+						validTargets.has(redirectTarget),
+						`${label}:${route}: department unit /plan/ redirect must point directly to its unit page, got ${redirectTarget}`,
+					);
+				} else if (!/^(?:aufgabe|task)\/$/.test(planMatch[2])) {
 					assert.equal(
 						redirectTarget,
 						standardRoute,

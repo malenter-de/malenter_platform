@@ -34,6 +34,7 @@ import {
 	type Topic,
 } from "./api/index.ts";
 import {
+	type ColumnRef,
 	canonicalIncomeKindView,
 	canonicalInvestmentsView,
 	canonicalYearView,
@@ -626,6 +627,7 @@ export async function buildLensContext(
 			const targetSubpageView = canonicalYearView(entry, wantedView, "subpage");
 			const targetLoaded = await cache.get(targetSource.plan_year);
 			const targetLensIndex = lens === "task" ? targetLoaded.task : targetLoaded.department;
+			const targetCol: ColumnRef = { fiscalYear: entry.fiscal_year, role: targetSource.role };
 			const resolved = resolveLensTarget(
 				currentNode,
 				lens,
@@ -637,6 +639,7 @@ export async function buildLensContext(
 				targetRootView,
 				targetLoaded.unitSlugs,
 				targetSubpageView,
+				targetCol,
 			);
 			const targetBasis = resolvePageBasisForHref(entry, resolved.href, locale);
 			return buildMenuItem(
@@ -664,7 +667,9 @@ export async function buildLensContext(
 		const otherView: YearViewMode = ctx.view === "default" ? "plan" : "default";
 		const otherRootView = canonicalYearView(ctx.entry, otherView, "root");
 		const otherSubpageView = canonicalYearView(ctx.entry, otherView, "subpage");
-		const otherPlanYear = otherView === "default" ? ctx.entry.best.plan_year : ctx.entry.planned.plan_year;
+		const otherSource = otherView === "default" ? ctx.entry.best : ctx.entry.planned;
+		const otherPlanYear = otherSource.plan_year;
+		const otherCol: ColumnRef = { fiscalYear: ctx.fiscalYear, role: otherSource.role };
 		const otherLoaded = await cache.get(otherPlanYear);
 		const otherLensIndex = lens === "task" ? otherLoaded.task : otherLoaded.department;
 		otherTarget = resolveLensTarget(
@@ -678,6 +683,7 @@ export async function buildLensContext(
 			otherRootView,
 			otherLoaded.unitSlugs,
 			otherSubpageView,
+			otherCol,
 		);
 	}
 
