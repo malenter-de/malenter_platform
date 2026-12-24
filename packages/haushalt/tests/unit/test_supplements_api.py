@@ -1405,3 +1405,455 @@ def test_load_unit_propagates_unexpected_error_in_supplement_checks(
     monkeypatch.setattr(answers_mod, "get_unit", _boom)
     with pytest.raises(ValueError, match="corrupted unit table"):
         compute_supplement_checks(rel)
+
+
+def test_review_1_m3_derived_status_and_derived_page_suppression() -> None:
+    """Review 1 M3: derived figures produce status='derived' and never name a supplement page."""
+    from haushalt import supplements_api as supp_mod
+
+    # 1. End-to-end release with derived supplement amounts -> status & overall status are 'derived'.
+    rel = _sample_supplemented_release()
+    derived_amounts = tuple(
+        replace(a, supplement_derived="partial_delta", page=None) if a.supplement else a
+        for a in rel.amounts
+    )
+    rel_der = _with_all_checks(replace(rel, amounts=derived_amounts))
+    chk_2026 = next(c for c in rel_der.supplement_checks if c.plan_year == 2026)
+    assert chk_2026.status == "derived"
+    assert chk_2026.result_overall_status == "derived"
+    assert chk_2026.financial_overall_status == "derived"
+    assert chk_2026.commitment_status == "derived"
+    assert chk_2026.derived_units_count >= 1
+
+    # 2. Even if an upstream dict carries derived=True alongside a non-null supplement_page,
+    #    both overall totals and unit table line changes MUST emit supplement_page=None.
+    ars = "999990000000"
+    orig_doc = {
+        "plan_year": 2026,
+        "title": "Plan 2026",
+        "official_url": "https://example.invalid/p26.pdf",
+        "sha256": "1" * 64,
+        "pages": 100,
+        "tables": 1,
+        "held_back": 0,
+    }
+    supp_ref = {
+        "number": 1,
+        "title": "1. Nachtrag 2026",
+        "official_url": "https://example.invalid/n1.pdf",
+        "sha256": "2" * 64,
+        "pages": 20,
+        "source_date": "2026-11-01",
+        "tables": 1,
+    }
+    fig_der = {
+        "fiscal_year": 2026,
+        "role": "plan",
+        "income": 100_000,
+        "expenses": 120_000,
+        "result": -20_000,
+        "replaced": {
+            "income": 100_000,
+            "expenses": 100_000,
+            "result": 0,
+            "document_sha256": "1" * 64,
+            "page": 10,
+            "supplement": 1,
+            "supplement_document_sha256": "2" * 64,
+            "supplement_page": 99,
+            "derived": True,
+        },
+    }
+    unit_detail = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": [{"fiscal_year": 2026, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 18,
+                        "block": "ordinary_expenses_total",
+                        "item": None,
+                        "breakdown": None,
+                        "total": True,
+                        "groups": [],
+                        "label": "Aufwendungen",
+                        "display_label": "Aufwendungen",
+                        "label_truncated": False,
+                        "page": 40,
+                        "amounts": [120_000],
+                        "replaced": [
+                            {
+                                "amount_eur": 100_000,
+                                "supplement": 1,
+                                "supplement_document_sha256": "2" * 64,
+                                "supplement_page": 77,
+                                "document_sha256": "1" * 64,
+                                "page": 40,
+                                "derived": True,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    task_tree = {
+        "nodes": [
+            {"id": "root", "kind": "root", "parent": None, "figures": [fig_der], "financial": []},
+            {
+                "id": "unit-11101",
+                "kind": "unit",
+                "parent": "root",
+                "label": "Steuerung",
+                "unit": {"slug": "produktbudget-11101", "name": "Steuerung"},
+                "figures": [fig_der],
+                "financial": [],
+            },
+        ]
+    }
+    summary, chk = supp_mod._compute_plan_supplement_summary(
+        plan_year=2026,
+        plan={"supplements": [supp_ref], "document": orig_doc, "totals": [fig_der]},
+        original_plan=None,
+        task_tree=task_tree,
+        original_task_tree=None,
+        dept_tree=None,
+        original_dept_tree=None,
+        income_for_plan_year=None,
+        load_unit=lambda py, slug: (
+            unit_detail if (py, slug) == (2026, "produktbudget-11101") else None
+        ),
+    )
+    assert summary is not None
+    assert chk["status"] == "derived"
+    assert chk["result_overall_status"] == "derived"
+    assert summary["result_totals"]["supplement_page"] is None
+    assert all(r["supplement_page"] is None for r in summary["result_totals"]["rows"])
+    assert summary["changed_units"][0]["supplement_page"] is None
+    assert all(c["supplement_page"] is None for c in summary["changed_units"][0]["changes"])
+    tbl_changes = summary["units"][0]["tables"][0]["changes"]
+    assert tbl_changes[0]["derived"] is True
+    assert tbl_changes[0]["supplement_page"] is None
+    assert ars == "999990000000"
+
+
+def test_review_1_m3_missing_original_two_supplements_zero_drop_and_multiyear_rules() -> None:
+    """Review 1 M3: missing original stays null, highest supplement wins, 0-EUR not dropped, multi-year sections."""
+    from haushalt import supplements_api as supp_mod
+
+    # 1. Missing original_plan and no replaced dict -> original_eur stays None (never takes in_force).
+    fig_no_orig = {
+        "fiscal_year": 2026,
+        "role": "plan",
+        "income": 500,
+        "expenses": 400,
+        "result": 100,
+    }
+    supp_1 = {
+        "number": 1,
+        "title": "1. Nachtrag 2026",
+        "official_url": "https://example.invalid/n1.pdf",
+        "sha256": "2" * 64,
+        "pages": 10,
+        "source_date": "2026-06-01",
+        "tables": 1,
+    }
+    supp_2 = {
+        "number": 2,
+        "title": "2. Nachtrag 2026",
+        "official_url": "https://example.invalid/n2.pdf",
+        "sha256": "4" * 64,
+        "pages": 12,
+        "source_date": "2026-11-01",
+        "tables": 1,
+    }
+    orig_doc = {
+        "plan_year": 2026,
+        "title": "Plan 2026",
+        "official_url": "https://example.invalid/p26.pdf",
+        "sha256": "1" * 64,
+        "pages": 100,
+        "tables": 1,
+        "held_back": 0,
+    }
+    # Pass two supplements out of order ([2, 1]) -> latest_supplement must be #2.
+    summary_no_orig, _ = supp_mod._compute_plan_supplement_summary(
+        plan_year=2026,
+        plan={"supplements": [supp_2, supp_1], "document": orig_doc, "totals": [fig_no_orig]},
+        original_plan=None,
+        task_tree=None,
+        original_task_tree=None,
+        dept_tree=None,
+        original_dept_tree=None,
+        income_for_plan_year=None,
+        load_unit=lambda *_: None,
+    )
+    assert summary_no_orig is not None
+    assert [r["original_eur"] for r in summary_no_orig["result_totals"]["rows"]] == [
+        None,
+        None,
+        None,
+    ]
+    assert summary_no_orig["latest_supplement"]["number"] == 2
+    assert summary_no_orig["latest_supplement"]["sha256"] == "4" * 64
+
+    # 2. _finalize_change_group with reps from supplements 1 and 2 picks highest supplement #2.
+    rep1 = {
+        "supplement": 1,
+        "supplement_document_sha256": "2" * 64,
+        "supplement_page": 5,
+        "page": 10,
+    }
+    rep2 = {
+        "supplement": 2,
+        "supplement_document_sha256": "4" * 64,
+        "supplement_page": 7,
+        "page": 10,
+    }
+    grp = supp_mod._finalize_change_group([{"key": "a"}], reps=[rep1, rep2])
+    assert grp is not None
+    assert grp["supplement_number"] == 2
+    assert grp["supplement_document_sha256"] == "4" * 64
+
+    # 3. Account with original 0 EUR and in_force None is NOT counted as dropped.
+    zero_detail = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": [{"fiscal_year": 2026, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "block": "ordinary_income",
+                        "item": "4099000",
+                        "breakdown": True,
+                        "total": False,
+                        "groups": ["40"],
+                        "label": "Nullposten",
+                        "display_label": "Nullposten",
+                        "label_truncated": False,
+                        "page": 80,
+                        "amounts": [None],
+                        "replaced": [
+                            {
+                                "amount_eur": 0,
+                                "supplement": 1,
+                                "supplement_document_sha256": "2" * 64,
+                                "supplement_page": 16,
+                                "document_sha256": "1" * 64,
+                                "page": 80,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    u_det, tbl_cnt, drop_cnt, _, _ = supp_mod._build_unit_detail_supplements(
+        slug="produktbudget-61100",
+        unit_node=None,
+        detail=zero_detail,
+        plan_year=2026,
+        known_tov_by_row={},
+    )
+    assert u_det is None
+    assert tbl_cnt == 0
+    assert drop_cnt == 0
+
+    # 4. Multi-year rules:
+    #    - overview_years excludes years with actual figures (role='actual' or accounts),
+    #    - trend_nodes for root still includes planned source when best is annual accounts,
+    #    - income_kind_years is non-empty when general-finance unit has a supplemented income row.
+    ars = "999990000000"
+    release = {
+        "label": "2026-12-24.1",
+        "released_at": "2026-12-24T10:00:00Z",
+        "licence": "CC-BY-4.0",
+    }
+    area = {"ars": ars, "name": "Musterstadt"}
+    fig_2026_plan = {
+        "fiscal_year": 2026,
+        "role": "plan",
+        "income": 300_000,
+        "expenses": 250_000,
+        "result": 50_000,
+        "replaced": {
+            "income": 200_000,
+            "expenses": 200_000,
+            "result": 0,
+            "document_sha256": "1" * 64,
+            "page": 10,
+            "supplement": 1,
+            "supplement_document_sha256": "2" * 64,
+            "supplement_page": 4,
+        },
+    }
+    fig_2025_actual = {
+        "fiscal_year": 2025,
+        "role": "actual",
+        "income": 180_000,
+        "expenses": 190_000,
+        "result": -10_000,
+        "replaced": {
+            "income": 180_000,
+            "expenses": 170_000,
+            "result": 10_000,
+            "document_sha256": "1" * 64,
+            "page": 10,
+            "supplement": 1,
+            "supplement_document_sha256": "2" * 64,
+            "supplement_page": 4,
+        },
+    }
+    fig_2025_planned = {
+        "fiscal_year": 2025,
+        "role": "plan",
+        "income": 210_000,
+        "expenses": 220_000,
+        "result": -10_000,
+        "replaced": {
+            "income": 210_000,
+            "expenses": 200_000,
+            "result": 10_000,
+            "document_sha256": "3" * 64,
+            "page": 9,
+            "supplement": 1,
+            "supplement_document_sha256": "5" * 64,
+            "supplement_page": 3,
+        },
+    }
+    plan_2025 = {
+        "plan_year": 2025,
+        "document": {**orig_doc, "plan_year": 2025, "sha256": "3" * 64},
+        "supplements": [{**supp_1, "sha256": "5" * 64}],
+        "totals": [fig_2025_planned],
+    }
+    plan_2026 = {
+        "plan_year": 2026,
+        "document": orig_doc,
+        "supplements": [supp_1],
+        "totals": [fig_2025_actual, fig_2026_plan],
+    }
+    budget = {
+        "release": release,
+        "area": area,
+        "plans": [
+            {"plan_year": 2026, "document": orig_doc, "supplements": [supp_1]},
+            {
+                "plan_year": 2025,
+                "document": plan_2025["document"],
+                "supplements": plan_2025["supplements"],
+            },
+        ],
+        "years": [
+            {
+                "fiscal_year": 2025,
+                "status": "actual",
+                "best": {"plan_year": 2026, "role": "actual", "totals": fig_2025_actual},
+                "planned": {"plan_year": 2025, "role": "plan", "totals": fig_2025_planned},
+                "accounts": {"totals": {"income": 180_000, "expenses": 190_000, "result": -10_000}},
+            },
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan", "totals": fig_2026_plan},
+                "planned": {"plan_year": 2026, "role": "plan", "totals": fig_2026_plan},
+                "accounts": None,
+            },
+        ],
+    }
+    tree_2025 = {
+        "nodes": [
+            {
+                "id": "root",
+                "kind": "root",
+                "parent": None,
+                "figures": [fig_2025_planned],
+                "financial": [],
+            }
+        ]
+    }
+    tree_2026 = {
+        "nodes": [
+            {
+                "id": "root",
+                "kind": "root",
+                "parent": None,
+                "figures": [fig_2025_actual, fig_2026_plan],
+                "financial": [],
+            }
+        ]
+    }
+    gf_unit_2026 = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": [{"fiscal_year": 2026, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "block": "ordinary_income",
+                        "item": "4013000",
+                        "breakdown": True,
+                        "total": False,
+                        "groups": ["40"],
+                        "label": "Gewerbesteuer",
+                        "display_label": "Gewerbesteuer",
+                        "label_truncated": False,
+                        "page": 80,
+                        "amounts": [300_000],
+                        "replaced": [
+                            {
+                                "amount_eur": 200_000,
+                                "supplement": 1,
+                                "supplement_document_sha256": "2" * 64,
+                                "supplement_page": 16,
+                                "document_sha256": "1" * 64,
+                                "page": 80,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    income_2026 = {
+        "default": {
+            "general_finance_unit_slugs": ["produktbudget-61100"],
+            "kinds": [{"row": 1, "slug_en": "taxes"}],
+            "levies": None,
+        },
+        "planned": None,
+    }
+    payload = build_supplements_answer_from_loaders(
+        release=release,
+        area=area,
+        budget=budget,
+        plans_by_year={2025: plan_2025, 2026: plan_2026},
+        task_trees_by_plan_year={2025: tree_2025, 2026: tree_2026},
+        dept_trees_by_plan_year={},
+        orig_plans_by_year={},
+        orig_task_trees_by_plan_year={},
+        orig_dept_trees_by_plan_year={},
+        income_by_year={2026: income_2026},
+        load_unit=lambda py, slug: (
+            gf_unit_2026 if (py, slug) == (2026, "produktbudget-61100") else None
+        ),
+        series_payload={"nodes": [{"id": "root", "kind": "root"}], "investments_years": []},
+    )
+    # overview_years must include only 2026 (plan), never 2025 (actual/accounts).
+    assert [e["fiscal_year"] for e in payload["overview_years"]] == [2026]
+    # trend_nodes root must include 2025 planned source even though 2025 best has annual accounts.
+    root_trend = next(n for n in payload["trend_nodes"] if n["node_id"] == "root")
+    assert any(
+        e["fiscal_year"] == 2025 and e["plan_year"] == 2025 for e in root_trend["result_entries"]
+    )
+    # income_kind_years must carry row 1 taxes entry for 2026.
+    assert len(payload["income_kind_years"]) == 1
+    assert payload["income_kind_years"][0]["row"] == 1
+    assert payload["income_kind_years"][0]["slug_en"] == "taxes"
+    assert payload["income_kind_years"][0]["entries"][0]["in_force_eur"] == 300_000

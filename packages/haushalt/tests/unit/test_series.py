@@ -2553,3 +2553,121 @@ def test_review_series_l4_r15_latest_supplement_number_picks_highest() -> None:
     assert _latest_supplement_number(None) is None
     assert _latest_supplement_number([]) is None
     assert _latest_supplement_number([{"number": 1}, {"number": 3}, {"number": 2}]) == 3
+
+
+def test_review_1_l4_load_release_reads_non_empty_result_diffs_and_printed_unit_slug() -> None:
+    """Review 1 L4: load_release populates whole_budget_diffs and printed_unit_slug with values."""
+    from datetime import UTC, datetime
+
+    from haushalt.answers import load_release
+
+    now = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
+    ars = "999990000000"
+    doc_sha = "a" * 64
+    result_diff = {
+        "measure": "income",
+        "units_eur": 100_000,
+        "printed_eur": 105_000,
+        "diff_eur": 5_000,
+    }
+
+    class _FakeCur:
+        def __init__(self) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+            self._one: tuple[Any, ...] | None = None
+
+        def __enter__(self) -> _FakeCur:
+            return self
+
+        def __exit__(self, *_a: Any) -> bool:
+            return False
+
+        def execute(self, sql: str, _params: Any = ()) -> _FakeCur:
+            q = " ".join(sql.split())
+            self._rows = []
+            self._one = None
+            if "FROM published.release" in q:
+                self._one = (
+                    1,
+                    "haushalt",
+                    "2026-12-24.1",
+                    now,
+                    "CC-BY-4.0",
+                    ars,
+                    "Musterstadt",
+                    None,
+                )
+            elif "FROM information_schema.tables" in q or "FROM information_schema.columns" in q:
+                self._one = (1,)
+            elif "FROM published.haushalt_document" in q:
+                self._rows = [
+                    (
+                        2026,
+                        "budget_plan",
+                        "Plan 2026",
+                        "https://example.invalid/p.pdf",
+                        doc_sha,
+                        10,
+                        now,
+                        1,
+                        0,
+                        None,
+                        None,
+                    )
+                ]
+            elif "FROM published.haushalt_correction" in q:
+                self._rows = [
+                    (
+                        doc_sha,
+                        "refile",
+                        "produktgruppe-112",
+                        "Produktgruppe",
+                        "112",
+                        "Ziel",
+                        "result",
+                        1,
+                        42,
+                        "Produktgruppe",
+                        "111",
+                        "Gemeinsamer Titel",
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        "Umgehängt",
+                        "Refiled",
+                        False,
+                        "1.1.1",
+                        "1-11-produktgruppe-111",
+                    )
+                ]
+            elif "FROM published.haushalt_result_check" in q:
+                self._rows = [(f"{ars} ", 2024, "default", 2026, "actual", [result_diff])]
+            elif "FROM published.haushalt_supplement_check" in q:
+                self._rows = [
+                    (f"{ars} ", 2026, 0, "none", "none", "none", "none", 0, 0, 0, 0, 0, 0, [])
+                ]
+            elif "FROM published.haushalt_topic_release" in q:
+                self._one = (0,)
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return self._one
+
+    class _FakeConn:
+        def cursor(self) -> _FakeCur:
+            return _FakeCur()
+
+    loaded = load_release(_FakeConn(), "latest")  # type: ignore[arg-type]
+    assert len(loaded.result_checks) == 1
+    assert loaded.result_checks[0].whole_budget_diffs == (result_diff,)
+    assert len(loaded.documents) == 1
+    assert len(loaded.documents[0].corrections) == 1
+    assert loaded.documents[0].corrections[0].printed_unit_slug == "1-11-produktgruppe-111"

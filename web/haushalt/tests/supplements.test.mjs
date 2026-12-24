@@ -44,7 +44,7 @@ import { formatPages } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichApiDir, enrichLine } from "./helpers/row-meta.mjs";
-import { formatSyntheticUnitTableSupplementNotice } from "./helpers/topics.mjs";
+import { buildSyntheticSupplements, formatSyntheticUnitTableSupplementNotice } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -439,13 +439,24 @@ test("Unit (review_3 F7): null or missing original renders 'nicht ausgewiesen' /
 		assert.equal(borrowRow?.originalExact, expectedMissing);
 	}
 
-	// Case 2: All original figures missing -> every row renders 'nicht ausgewiesen' / 'not reported'.
-	const planAllNull = structuredClone(plan2026);
-	for (const r of [...planAllNull.result_totals.rows, ...(planAllNull.financial_totals?.rows ?? [])]) {
-		r.original_eur = null;
-		r.diff_eur = null;
-		r.diff_share = null;
+	// Case 2: Missing original plan entirely (computed through Python build_supplements_answer_from_loaders
+	// with original_plan=None and no replaced dict) -> every row stays null and renders 'nicht ausgewiesen' / 'not reported'.
+	const fixtureBudget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const fixturePlan2026 = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const planNoReplaced = structuredClone(fixturePlan2026);
+	for (const row of planNoReplaced.totals ?? []) {
+		delete row.replaced;
 	}
+	const synthMissingOrig = buildSyntheticSupplements({
+		release: fixtureBudget.release,
+		area: fixtureBudget.area,
+		budget: fixtureBudget,
+		plansByYear: { 2026: planNoReplaced },
+	});
+	const planAllNull = findSupplementPlan(synthMissingOrig, 2026);
+	assert.ok(planAllNull, "missing-original synthetic plan 2026 must exist");
 	for (const [locale, expectedMissing] of [
 		["de", "nicht ausgewiesen"],
 		["en", "not reported"],
