@@ -10,6 +10,7 @@ import pytest
 from haushalt.instance import (
     Amend,
     Assign,
+    CorrectionGroup,
     CorrectionsError,
     DatasetConfig,
     DocumentNotInStateError,
@@ -1564,7 +1565,11 @@ def test_checked_in_instances_validate_corrections_against_portal_languages() ->
         if "en" in cfg.portal.languages:
             assert corrections, f"{inst_dir}: expected corrections entries"
             for entry in corrections:
-                assert entry.note_en is not None and entry.note_en.strip()
+                if isinstance(entry, CorrectionGroup):
+                    assert entry.title_en is not None and entry.title_en.strip()
+                    assert entry.reason_en is not None and entry.reason_en.strip()
+                else:
+                    assert entry.note_en is not None and entry.note_en.strip()
 
 
 def test_parse_supplement_unit_entries_and_source_date(tmp_path: Path) -> None:
@@ -1941,3 +1946,134 @@ def test_load_instance_requires_level_names_and_department_heading_for_portal_la
     (tmp_path / "instance.toml").write_text(with_en_names, encoding="utf-8")
     with pytest.raises(InstanceConfigError, match=r"framework\.department_heading\.en"):
         load_instance(tmp_path)
+
+
+def test_load_corrections_parses_and_validates_correction_groups(tmp_path: Path) -> None:
+    """Explicit ``[[correction_group]]`` entries attach DE/EN title and reason to amends/refiles."""
+    (tmp_path / "corrections.toml").write_text(
+        """
+[[correction_group]]
+id = "plan-2024-overall-50000"
+plan_year = 2024
+title = "Ein Druckfehler im Gesamtplan (50.000 €)"
+title_en = "One misprint in the overall plan (€50,000)"
+reason = "Einnahmen und Ausgaben sind je 50.000 € zu hoch."
+reason_en = "Income and expenses are €50,000 too high each."
+
+[[amend]]
+plan_year = 2024
+statement = "result"
+level = "Gesamthaushalt"
+page = 85
+row = 10
+column = 6
+printed = 27211900
+corrected = 27161900
+note = "Erträge um 50.000 € zu hoch."
+note_en = "Income €50,000 too high."
+group = "plan-2024-overall-50000"
+""",
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    groups = [e for e in entries if isinstance(e, CorrectionGroup)]
+    amends = [e for e in entries if isinstance(e, Amend)]
+    assert len(groups) == 1
+    assert groups[0].id == "plan-2024-overall-50000"
+    assert groups[0].title_en == "One misprint in the overall plan (€50,000)"
+    assert len(amends) == 1
+    assert amends[0].group == "plan-2024-overall-50000"
+    assert amends[0].group_title == groups[0].title
+    assert amends[0].group_reason_en == groups[0].reason_en
+
+    # Unknown group id is rejected.
+    (tmp_path / "corrections.toml").write_text(
+        """
+[[amend]]
+plan_year = 2024
+statement = "result"
+level = "Gesamthaushalt"
+page = 85
+row = 10
+column = 6
+printed = 27211900
+corrected = 27161900
+note = "Erträge um 50.000 € zu hoch."
+group = "missing-group"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError, match="unknown correction_group"):
+        load_corrections(tmp_path)
+
+    # Plan year mismatch between group and amend is rejected.
+    (tmp_path / "corrections.toml").write_text(
+        """
+[[correction_group]]
+id = "other-year"
+plan_year = 2023
+title = "Titel"
+reason = "Grund"
+
+[[amend]]
+plan_year = 2024
+statement = "result"
+level = "Gesamthaushalt"
+page = 85
+row = 10
+column = 6
+printed = 27211900
+corrected = 27161900
+note = "Erträge um 50.000 € zu hoch."
+group = "other-year"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError, match="plan_year 2023, not 2024"):
+        load_corrections(tmp_path)
+
+    # Unreferenced group is rejected.
+    (tmp_path / "corrections.toml").write_text(
+        """
+[[correction_group]]
+id = "unused-group"
+plan_year = 2024
+title = "Titel"
+reason = "Grund"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError, match="unreferenced group"):
+        load_corrections(tmp_path)
+
+    # Missing title_en / reason_en is rejected when English portal is declared.
+    import tomllib
+
+    from haushalt.instance import parse_corrections
+
+    missing_en_toml = """
+[[correction_group]]
+id = "g1"
+plan_year = 2024
+title = "Titel"
+reason = "Grund"
+
+[[amend]]
+plan_year = 2024
+statement = "result"
+level = "Gesamthaushalt"
+page = 85
+row = 10
+column = 6
+printed = 27211900
+corrected = 27161900
+note = "Hinweis"
+note_en = "Note"
+group = "g1"
+"""
+    with pytest.raises(CorrectionsError, match=r"correction_group\[0\]\.title_en"):
+        parse_corrections(
+            tomllib.loads(missing_en_toml),
+            tmp_path / "corrections.toml",
+            portal_languages=("de", "en"),
+        )
