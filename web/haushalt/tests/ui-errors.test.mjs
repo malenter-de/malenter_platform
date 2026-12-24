@@ -1496,44 +1496,144 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 	);
 	assert.deepEqual(missingClasses, [], `forced-colors block in chart-colours.css must not name nonexistent classes`);
 
-	// 2. Runtime Chromium check under forced-colors: active (dark high-contrast palette).
+	// 2. Runtime Chromium check comparing normal mode against forced-colors: active across 9 kinds of page.
 	const chromeBin = findHeadlessChrome();
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary found");
 		return;
 	}
 
+	const astroCache = path.join(pkgRoot, ".astro");
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-err-req7-"));
+	const topicsToml = path.join(tmpBase, "topics.toml");
+	await writeFile(
+		topicsToml,
+		`[[topics]]
+id = "sicherheit"
+name_de = "Sicherheit und Ordnung"
+name_en = "Public safety"
+measure = "expenses"
+codes = ["1.2"]
+`,
+		"utf8",
+	);
+
 	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"), {
 		BEVOELKERUNG_API_DIR: path.join(fixtureRoot, "population/api"),
 		FINANZSTATISTIK_API_DIR: path.join(fixtureRoot, "finanzstatistik/api"),
+		HAUSHALT_TOPICS_FILE: topicsToml,
 	});
 	const srv = await startDistServer(buildRes.distDir);
 	const browser = await launchCdpBrowser(chromeBin);
 
+	const forcedRoutes = [
+		"/",
+		"/2026/",
+		"/2026/aufgabe/area-1/",
+		"/2026/einheit/produktbudget-11101/",
+		"/2026/themen/sicherheit/",
+		"/2026/investitionen/",
+		"/2026/nachtrag/",
+		"/verlauf/aufgabe/",
+		"/statistik/",
+	];
+
 	try {
 		await browser.setViewport(1280, 900);
-		await browser.send("Emulation.setEmulatedMedia", {
-			features: [
-				{ name: "forced-colors", value: "active" },
-				{ name: "prefers-color-scheme", value: "dark" },
-			],
-		});
 
 		let totalBridgeBars = 0;
 		let totalAxes = 0;
-		for (const route of ["/2026/", "/2024/", "/verlauf/aufgabe/", "/statistik/"]) {
+		let totalCheckedMarks = 0;
+		for (const route of forcedRoutes) {
+			// Step A: load in normal mode and tag every visible coloured HTML mark and SVG area mark.
+			await browser.send("Emulation.setEmulatedMedia", {
+				features: [
+					{ name: "forced-colors", value: "none" },
+					{ name: "prefers-color-scheme", value: "light" },
+				],
+			});
 			await browser.goto(`${srv.origin}${route}`);
+
+			const normalCount = await browser.eval(`(() => {
+				const parseRgb = (str) => {
+					const m = str && str.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+					if (!m) return null;
+					return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+				};
+				const isChromatic = (rgb) => {
+					if (!rgb || rgb.a < 0.05) return false;
+					return Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b) >= 15;
+				};
+				const main = document.querySelector("main");
+				if (!main) return { htmlMarks: 0, svgMarks: 0 };
+
+				let htmlMarks = 0;
+				for (const el of main.querySelectorAll("*")) {
+					if (el.closest("svg") || el.tagName === "SVG") continue;
+					const r = el.getBoundingClientRect();
+					if (r.width <= 0 || r.height <= 0) continue;
+					const cs = getComputedStyle(el);
+					if (cs.visibility === "hidden" || cs.display === "none") continue;
+					// Identify decorative/data colour marks (swatches, dots, inline bars, small empty coloured boxes):
+					// exclude large containers, interactive controls, and text badges that have visible text content.
+					const hasText = (el.textContent ?? "").trim().length > 0;
+					if (hasText) continue;
+					const cls = typeof el.className === "string" ? el.className : "";
+					const bg = parseRgb(cs.backgroundColor);
+					const hasBgImg = cs.backgroundImage && cs.backgroundImage !== "none";
+					const isKnownMark =
+						/\\b(?:[a-z-]*swatch|bar-mark|leg-dot|leg-accounts-dot|leg-plan-dot|leg-hollow|bar-dots|bar-stripes|leg-expense-tasks)\\b/.test(
+							cls,
+						);
+					const isSmallColouredBox = r.width <= 48 && r.height <= 48 && (isChromatic(bg) || hasBgImg);
+					if (isKnownMark || isSmallColouredBox) {
+						el.setAttribute("data-fc-normal-mark", "1");
+						htmlMarks += 1;
+					}
+				}
+
+				let svgMarks = 0;
+				for (const el of main.querySelectorAll("svg path, svg rect, svg circle, svg polygon")) {
+					const svg = el.closest("svg");
+					if (!svg || getComputedStyle(svg).display === "none") continue;
+					const r = el.getBoundingClientRect();
+					if (r.width <= 0 || r.height <= 0) continue;
+					const cls = el.getAttribute("class") ?? "";
+					if (/\\b(?:year-hit|flow-hit|ring-hit|bar-track|bridge-track|chart-grid|chart-axis)\\b/.test(cls)) continue;
+					const cs = getComputedStyle(el);
+					const fill = parseRgb(cs.fill);
+					if (isChromatic(fill)) {
+						el.setAttribute("data-fc-normal-svg", "1");
+						svgMarks += 1;
+					}
+				}
+				return { htmlMarks, svgMarks };
+			})()`);
+
+			// Step B: switch the SAME live page to forced-colors: active (dark high-contrast) and compare every tagged mark.
+			await browser.send("Emulation.setEmulatedMedia", {
+				features: [
+					{ name: "forced-colors", value: "active" },
+					{ name: "prefers-color-scheme", value: "dark" },
+				],
+			});
+			await browser.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+
 			const res = await browser.eval(`(() => {
 				const probeP = document.createElement("p");
 				probeP.style.color = "CanvasText";
 				const probeA = document.createElement("a");
 				probeA.href = "#";
 				probeA.style.color = "LinkText";
-				document.body.append(probeP, probeA);
+				const probeCanvas = document.createElement("div");
+				probeCanvas.style.backgroundColor = "Canvas";
+				document.body.append(probeP, probeA, probeCanvas);
 				const canvasText = getComputedStyle(probeP).color;
 				const linkText = getComputedStyle(probeA).color;
+				const canvasBg = getComputedStyle(probeCanvas).backgroundColor;
 				probeP.remove();
 				probeA.remove();
+				probeCanvas.remove();
 
 				const badTexts = [];
 				for (const svg of document.querySelectorAll("main svg")) {
@@ -1550,7 +1650,7 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 
 				const badSwatches = [];
 				let swatchCount = 0;
-				for (const sw of document.querySelectorAll("main .leg-swatch, main .bar-mark, main .other-swatch")) {
+				for (const sw of document.querySelectorAll("[data-fc-normal-mark='1']")) {
 					const r = sw.getBoundingClientRect();
 					if (r.width <= 0 || r.height <= 0) continue;
 					swatchCount += 1;
@@ -1558,10 +1658,13 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 					const hasEdge =
 						(cs.borderTopStyle !== "none" && Number.parseFloat(cs.borderTopWidth) >= 1) ||
 						(cs.outlineStyle !== "none" && Number.parseFloat(cs.outlineWidth) >= 1);
-					if (cs.forcedColorAdjust !== "none" || !hasEdge) {
+					const vanished = cs.backgroundColor === canvasBg && cs.backgroundImage === "none" && !hasEdge;
+					if (cs.forcedColorAdjust !== "none" || !hasEdge || vanished) {
 						badSwatches.push({
+							tag: sw.tagName.toLowerCase(),
 							cls: sw.className,
 							fca: cs.forcedColorAdjust,
+							bg: cs.backgroundColor,
 							border: cs.borderTopWidth + " " + cs.borderTopStyle,
 							outline: cs.outlineWidth + " " + cs.outlineStyle,
 						});
@@ -1571,9 +1674,7 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 				const badAreas = [];
 				let areaCount = 0;
 				let bridgeBarCount = 0;
-				for (const area of document.querySelectorAll(
-					"main svg .flow-ribbon, main svg .flow-bar, main svg .year-bar, main svg .ring-seg, main svg .bar-fill, main svg .bridge-bar"
-				)) {
+				for (const area of document.querySelectorAll("[data-fc-normal-svg='1']")) {
 					const r = area.getBoundingClientRect();
 					if (r.width <= 0 || r.height <= 0) continue;
 					areaCount += 1;
@@ -1582,6 +1683,7 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 					const hasStroke = cs.stroke && cs.stroke !== "none" && Number.parseFloat(cs.strokeWidth) >= 1;
 					if (cs.forcedColorAdjust !== "none" || !hasStroke) {
 						badAreas.push({
+							tag: area.tagName.toLowerCase(),
 							cls: area.getAttribute("class"),
 							fca: cs.forcedColorAdjust,
 							stroke: cs.stroke,
@@ -1609,22 +1711,25 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 
 			totalBridgeBars += res.bridgeBarCount;
 			totalAxes += res.axisCount;
+			totalCheckedMarks += res.swatchCount + res.areaCount;
+			assert.ok(
+				normalCount.htmlMarks + normalCount.svgMarks > 0,
+				`${route}: expected at least one visible coloured mark in normal mode`,
+			);
 			assert.deepEqual(
 				res.badTexts,
 				[],
 				`${route}: chart SVG text must use system CanvasText (${res.canvasText}) or LinkText (${res.linkText})`,
 			);
-			assert.ok(res.swatchCount > 0, `${route}: expected visible chart swatches`);
 			assert.deepEqual(
 				res.badSwatches,
 				[],
-				`${route}: swatches must keep forced-color-adjust: none and a visible edge`,
+				`${route}: every coloured HTML mark/swatch from normal mode must keep forced-color-adjust: none and a visible edge under forced colours`,
 			);
-			assert.ok(res.areaCount > 0, `${route}: expected visible chart areas`);
 			assert.deepEqual(
 				res.badAreas,
 				[],
-				`${route}: chart areas (including .bridge-bar) must keep forced-color-adjust: none and a visible stroke edge`,
+				`${route}: every coloured SVG area/marker from normal mode must keep forced-color-adjust: none and a visible stroke edge under forced colours`,
 			);
 			assert.deepEqual(
 				res.badAxes,
@@ -1632,6 +1737,10 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 				`${route}: .chart-axis and .census-break-line must use system CanvasText (${res.canvasText}) under forced colours`,
 			);
 		}
+		assert.ok(
+			totalCheckedMarks >= 40,
+			`expected >= 40 coloured marks checked across 9 page kinds, got ${totalCheckedMarks}`,
+		);
 		assert.ok(totalBridgeBars > 0, "expected at least one visible .bridge-bar tested under forced colours");
 		assert.ok(
 			totalAxes > 0,
@@ -1640,6 +1749,7 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 	} finally {
 		await browser.close();
 		await srv.close();
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
 
