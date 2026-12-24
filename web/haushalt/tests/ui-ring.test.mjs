@@ -158,6 +158,9 @@ test("Req 2 (unit): formatPartShare rounds identically to the ring (whole % from
 	assert.equal(formatPartShare(0.0002, "de"), "<\u00a00,1\u00a0%");
 	assert.equal(formatPartShare(0.0002, "en"), "<0.1%");
 	assert.equal(formatPartShare(-0.0002, "de"), ">\u00a0\u22120,1\u00a0%", "a tiny negative share keeps its sign");
+	assert.equal(formatPartShare(0.997, "de"), ">\u00a099\u00a0%", "a part beside others is never the whole");
+	assert.equal(formatPartShare(0.997, "en"), ">99%");
+	assert.equal(formatPartShare(1, "de"), "100\u00a0%");
 	assert.equal(formatPartShare(0, "de"), "0\u00a0%");
 	assert.equal(formatPartShare(0, "en"), "0%");
 });

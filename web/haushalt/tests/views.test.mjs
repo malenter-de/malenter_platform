@@ -1094,7 +1094,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const rowAmounts = rowExactMatches.map((m) => parseExactEuro(m[1].trim(), page.locale));
 			const positiveSum = rowAmounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
 			assert.deepEqual(
-				shareMatches.map((m) => m[1].replaceAll("&lt;", "<").replaceAll("&nbsp;", "\u00a0").trim()),
+				shareMatches.map((m) =>
+					m[1].replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&nbsp;", "\u00a0").trim(),
+				),
 				rowAmounts.map((amount) => formatPartShare(Math.max(0, amount) / positiveSum, page.locale)),
 				`${label}: every row share must be its own amount divided by the level`,
 			);
