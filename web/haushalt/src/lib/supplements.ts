@@ -1598,15 +1598,30 @@ export function formatSupplementPageModel(planSummary: SupplementPlanSummary, lo
 
 	const origHost = urlHost(origDoc.official_url);
 	const chk = planSummary.check;
-	const checkNotice =
-		chk.status === "derived"
-			? chk.derived_units_count > 0
-				? fill(p.checkDerivedUnitsNote, {
-						derived: chk.derived_units_count,
-						total: chk.changed_units_count,
-					})
-				: p.checkDerivedOverallNote
-			: null;
+	let checkNotice: string | null = null;
+	if (chk.status === "derived") {
+		const derivedParts: string[] = [];
+		if (chk.result_overall_status === "derived") derivedParts.push(p.checkDerivedPartResult);
+		if (chk.financial_overall_status === "derived") derivedParts.push(p.checkDerivedPartFinancial);
+		if (chk.commitment_status === "derived") derivedParts.push(p.checkDerivedPartCommitments);
+		if (chk.derived_units_count > 0) {
+			derivedParts.push(
+				fill(p.checkDerivedPartUnits, {
+					derived: chk.derived_units_count,
+					total: chk.changed_units_count,
+				}),
+			);
+		}
+		if (derivedParts.length === 0) {
+			checkNotice = p.checkDerivedFallbackNote;
+		} else {
+			const partsText =
+				derivedParts.length === 1
+					? derivedParts[0]
+					: `${derivedParts.slice(0, -1).join(", ")} ${p.checkDerivedListAnd} ${derivedParts[derivedParts.length - 1]}`;
+			checkNotice = fill(p.checkDerivedNote, { parts: partsText });
+		}
+	}
 	return {
 		planYear,
 		supplements,
