@@ -690,11 +690,12 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
             ],
             (0,),
             [],
+            [],
         ]
     )
     loaded = load_release(conn_ok, release="latest")
     assert loaded == sample_release
-    assert len(executed_sql) == 11
+    assert len(executed_sql) == 12
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query

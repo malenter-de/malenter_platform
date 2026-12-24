@@ -334,6 +334,7 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
         ],
         (0,),
         [],
+        [],
     ]
 
     class _FakeCursor:
