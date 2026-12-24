@@ -2230,3 +2230,33 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
+
+test("Review 1 Req 2: formatSupplementPageModel surfaces a mismatch notice from planSummary.check", async () => {
+	const fixtureSupps = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/supplements.json"), "utf8"),
+	);
+	const basePlan = fixtureSupps.plans[0];
+	assert.ok(basePlan, "fixture must contain a supplemented plan");
+
+	const verifiedModel = formatSupplementPageModel(basePlan, "de");
+	assert.equal(verifiedModel.checkNotice, null, "verified/derived supplement must show no mismatch notice");
+
+	const mismatchPlan = {
+		...basePlan,
+		check: {
+			...basePlan.check,
+			status: "mismatch",
+			result_overall_status: "mismatch",
+		},
+	};
+	const mismatchDe = formatSupplementPageModel(mismatchPlan, "de");
+	assert.ok(
+		typeof mismatchDe.checkNotice === "string" && mismatchDe.checkNotice.length > 0,
+		"DE mismatch supplement must surface a checkNotice from planSummary.check",
+	);
+	const mismatchEn = formatSupplementPageModel(mismatchPlan, "en");
+	assert.ok(
+		typeof mismatchEn.checkNotice === "string" && mismatchEn.checkNotice.length > 0,
+		"EN mismatch supplement must surface a checkNotice from planSummary.check",
+	);
+});

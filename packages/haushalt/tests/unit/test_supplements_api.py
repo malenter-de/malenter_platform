@@ -1172,3 +1172,215 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
     assert fin_rows["investing_in"]["supplement_page"] == 29
     assert fin_rows["investing_out"]["original_page"] == 101
     assert fin_rows["investing_out"]["supplement_page"] == 30
+
+
+def test_freeze_refuses_answer_contradicting_stored_supplement_check() -> None:
+    """Review 1 M2: freeze refuses when the stored check contradicts the computed answer."""
+    rel = _sample_supplemented_release()
+    wrong = tuple(
+        replace(c, changed_units_count=99, changed_tables_count=99) if c.supplement_count else c
+        for c in rel.supplement_checks
+    )
+    with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+        build_supplements_answer(
+            replace(rel, supplement_checks=wrong),
+            rel.release.ars,
+            require_stored_checks=True,
+        )
+
+
+def test_freeze_uses_stored_tax_overview_verdicts_without_reapplying_rounding_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review 1 M2: freeze reads stored tax-overview verdicts instead of re-running rounding."""
+    from haushalt import supplements_api as supp_mod
+    from haushalt.answers import SupplementCheckRow
+
+    ars = "999990000000"
+    release = {
+        "label": "2026-12-24.1",
+        "released_at": "2026-12-24T10:00:00Z",
+        "licence": "CC-BY-4.0",
+    }
+    area = {"ars": ars, "name": "Musterstadt"}
+    orig_doc = {
+        "plan_year": 2026,
+        "title": "Haushaltsplan 2026",
+        "official_url": "https://example.invalid/plan-2026.pdf",
+        "sha256": "1" * 64,
+        "pages": 120,
+        "tables": 2,
+        "held_back": 0,
+    }
+    supp_ref = {
+        "number": 1,
+        "title": "1. Nachtrag 2026",
+        "official_url": "https://example.invalid/nachtrag-1-2026.pdf",
+        "sha256": "2" * 64,
+        "pages": 24,
+        "source_date": "2026-11-15",
+        "tables": 1,
+    }
+    totals = [
+        {
+            "fiscal_year": 2026,
+            "role": "plan",
+            "income": 560_000,
+            "expenses": 100_000,
+            "result": 460_000,
+            "replaced": {
+                "income": 500_000,
+                "expenses": 100_000,
+                "result": 400_000,
+                "document_sha256": "1" * 64,
+                "page": 10,
+                "supplement": 1,
+                "supplement_document_sha256": "2" * 64,
+                "supplement_page": 4,
+            },
+        }
+    ]
+    budget = {
+        "release": release,
+        "area": area,
+        "plans": [{"plan_year": 2026, "document": orig_doc, "supplements": [supp_ref]}],
+        "years": [
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {"plan_year": 2026, "role": "plan", "totals": totals[0]},
+                "planned": {"plan_year": 2026, "role": "plan", "totals": totals[0]},
+                "accounts": None,
+            }
+        ],
+    }
+    plan_2026 = {
+        "plan_year": 2026,
+        "document": orig_doc,
+        "supplements": [supp_ref],
+        "totals": totals,
+    }
+    task_tree = {
+        "nodes": [
+            {"id": "root", "kind": "root", "parent": None, "figures": totals, "financial": []},
+            {
+                "id": "unit-61100",
+                "kind": "unit",
+                "parent": "root",
+                "label": "Steuern",
+                "unit": {"slug": "produktbudget-61100", "name": "Steuern"},
+                "figures": totals,
+                "financial": [],
+            },
+        ]
+    }
+    unit_detail = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": [{"fiscal_year": 2026, "role": "plan"}],
+                "lines": [
+                    {
+                        "row": 1,
+                        "block": "ordinary_income",
+                        "item": "4013000",
+                        "breakdown": True,
+                        "total": False,
+                        "groups": ["40"],
+                        "label": "Gewerbesteuer",
+                        "display_label": "Gewerbesteuer",
+                        "label_truncated": False,
+                        "page": 80,
+                        "amounts": [None],
+                        "replaced": [
+                            {
+                                "amount_eur": 500_000,
+                                "supplement": 1,
+                                "supplement_document_sha256": "2" * 64,
+                                "supplement_page": 16,
+                                "document_sha256": "1" * 64,
+                                "page": 80,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    income_2026 = {
+        "default": {
+            "general_finance_unit_slugs": ["produktbudget-61100"],
+            "kinds": [
+                {
+                    "row": 1,
+                    "slug_en": "taxes",
+                    "tax_overview_source": {
+                        "precision_eur": 1000,
+                        "unit_slugs": ["produktbudget-61100"],
+                        "known_accounts": [{"item": "4013000", "amount_eur": 560_000}],
+                    },
+                }
+            ],
+            "levies": None,
+        },
+        "planned": None,
+    }
+
+    # Stored verdict from the release marks account 4013000 as within rounding precision
+    # (contradicting a fresh call to _is_within_tax_overview_precision on a 60k delta).
+    stored_row = SupplementCheckRow(
+        ars=ars,
+        plan_year=2026,
+        supplement_count=1,
+        status="verified",
+        result_overall_status="verified",
+        financial_overall_status="unchanged",
+        commitment_status="unchanged",
+        changed_units_count=1,
+        derived_units_count=0,
+        changed_tables_count=0,
+        dropped_items_count=1,
+        tax_overview_changed_count=0,
+        tax_overview_unchanged_count=1,
+        tax_overview_verdicts=(
+            {
+                "unit_slug": "produktbudget-61100",
+                "statement": "result",
+                "part": 1,
+                "row": 1,
+                "item": "4013000",
+                "fiscal_year": 2026,
+                "within_precision": True,
+            },
+        ),
+    )
+
+    def _forbid_rounding_rule(*_args: Any, **_kwargs: Any) -> bool:
+        msg = "freeze must use stored tax_overview_verdicts, not re-run rounding rule"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(supp_mod, "_is_within_tax_overview_precision", _forbid_rounding_rule)
+
+    payload = build_supplements_answer_from_loaders(
+        release=release,
+        area=area,
+        budget=budget,
+        plans_by_year={2026: plan_2026},
+        task_trees_by_plan_year={2026: task_tree},
+        dept_trees_by_plan_year={},
+        orig_plans_by_year={},
+        orig_task_trees_by_plan_year={},
+        orig_dept_trees_by_plan_year={},
+        income_by_year={2026: income_2026},
+        load_unit=lambda py, slug: (
+            unit_detail if (py, slug) == (2026, "produktbudget-61100") else None
+        ),
+        stored_checks={2026: stored_row},
+        require_stored_checks=True,
+    )
+    tbl = payload["plans"][0]["units"][0]["tables"][0]
+    assert tbl["dropped_accounts"][0]["within_tax_overview_precision"] is True
+    assert tbl["changes"] == []
+    assert payload["plans"][0]["check"]["tax_overview_unchanged_count"] == 1
+    assert payload["plans"][0]["check"]["tax_overview_changed_count"] == 0
