@@ -607,7 +607,10 @@ first screen is simple, and nothing is hidden behind it.
     "Was steckt dahinter?" omits expense composition and coverage, which
     the flow picture already shows, and each task area's own-income /
     general-funds split stays on its band's accessible name, `<title>`
-    and focus/tap tooltip rather than a second open table). Only linked
+    and focus/tap tooltip rather than a second open table). Selecting or
+    hovering a band fades only the sibling bands and bars, never the
+    diagram's lettering, and the detail tooltip stays open while the pointer
+    moves onto it and closes on Escape. Only linked
     `<a>` bands carry `tabindex="0"` and an `aria-label`; non-linked
     `<g>` bands and the middle node carry neither `tabindex` nor an
     unroled `aria-label` (keeping their `<title>` tooltip). On phones

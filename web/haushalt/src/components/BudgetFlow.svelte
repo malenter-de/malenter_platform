@@ -1561,7 +1561,9 @@ const mobIds = $derived(
 	fill: var(--hh-shortfall);
 }
 
-.flow-wrap :global(.flow-band),
+.flow-wrap :global(.flow-ribbon),
+.flow-wrap :global(.flow-bar),
+.flow-wrap :global(.flow-middle-surplus),
 .flow-wrap :global(.flow-node) {
 	transition: opacity 120ms ease;
 }
@@ -1575,11 +1577,15 @@ const mobIds = $derived(
 	outline-offset: 2px;
 }
 
-:global(.flow-wrap.has-active .flow-band:not(.is-active)) {
+:global(.flow-wrap.has-active .flow-band:not(.is-active) .flow-ribbon),
+:global(.flow-wrap.has-active .flow-band:not(.is-active) .flow-bar),
+:global(.flow-wrap.has-active .flow-band:not(.is-active) .flow-middle-surplus) {
 	opacity: 0.22;
 }
 
-:global(.flow-wrap.has-active .flow-band.is-active) {
+:global(.flow-wrap.has-active .flow-band.is-active .flow-ribbon),
+:global(.flow-wrap.has-active .flow-band.is-active .flow-bar),
+:global(.flow-wrap.has-active .flow-band.is-active .flow-middle-surplus) {
 	opacity: 1;
 }
 
@@ -1599,7 +1605,7 @@ const mobIds = $derived(
 	font-size: 0.88rem;
 	line-height: 1.45;
 	color: var(--ink);
-	pointer-events: none;
+	pointer-events: auto;
 }
 
 .flow-tip[hidden] {
