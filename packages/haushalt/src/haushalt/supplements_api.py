@@ -2280,6 +2280,7 @@ def _collect_release_inputs(
     prebuilt_series: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     from haushalt.answers import (
+        ProblemError,
         column_role,
         get_accounts,
         get_budget,
@@ -2360,7 +2361,7 @@ def _collect_release_inputs(
         if key not in unit_cache:
             try:
                 unit_cache[key] = get_unit(data, ars, py, slug, product_areas=areas_table)
-            except Exception:
+            except ProblemError:
                 unit_cache[key] = None
         return unit_cache[key]
 
