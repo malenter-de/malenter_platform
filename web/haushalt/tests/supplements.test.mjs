@@ -2275,3 +2275,79 @@ test("Review 1 Req 2: formatSupplementPageModel surfaces a notice from planSumma
 		"EN derived supplement must surface checkNotice naming derived unit count",
 	);
 });
+
+test("Review 2 L1: derived checkNotice states exact derived sections and credits the release, never portal or products", async () => {
+	const fixtureSupps = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/supplements.json"), "utf8"),
+	);
+	const basePlan = fixtureSupps.plans[0];
+	assert.ok(basePlan, "fixture must contain a supplemented plan");
+
+	// Case 1: derived units only (e.g. a unit without child products) — must not mention portal,
+	// products, overall totals, or "oder"/"or".
+	const unitsOnlyPlan = {
+		...basePlan,
+		check: {
+			...basePlan.check,
+			status: "derived",
+			result_overall_status: "verified",
+			financial_overall_status: "verified",
+			commitment_status: "unchanged",
+			changed_units_count: 2,
+			derived_units_count: 1,
+		},
+	};
+	const uDe = formatSupplementPageModel(unitsOnlyPlan, "de").checkNotice ?? "";
+	const uEn = formatSupplementPageModel(unitsOnlyPlan, "en").checkNotice ?? "";
+	assert.ok(uDe.includes("1 von 2"), `DE units-only notice should name 1 von 2, got: ${uDe}`);
+	assert.ok(uDe.includes("Veröffentlichung"), `DE notice must credit release, got: ${uDe}`);
+	assert.ok(!/portal/i.test(uDe), `DE notice must not credit portal, got: ${uDe}`);
+	assert.ok(!/produkt/i.test(uDe), `DE notice must not claim sum of products, got: ${uDe}`);
+	assert.ok(!/\boder\b/i.test(uDe), `DE notice must not leave open with 'oder', got: ${uDe}`);
+	assert.ok(!/Verpflichtungsermächtigungen/i.test(uDe), `DE units-only must not name commitments: ${uDe}`);
+	assert.ok(uEn.includes("1 of 2"), `EN units-only notice should name 1 of 2, got: ${uEn}`);
+	assert.ok(uEn.includes("release"), `EN notice must credit release, got: ${uEn}`);
+	assert.ok(!/portal/i.test(uEn), `EN notice must not credit portal, got: ${uEn}`);
+	assert.ok(!/product/i.test(uEn), `EN notice must not claim sum of products, got: ${uEn}`);
+	assert.ok(!/\bor\b/i.test(uEn), `EN notice must not leave open with 'or', got: ${uEn}`);
+
+	// Case 2: commitments + units derived (Malente 2025/2026 shape).
+	const commAndUnitsPlan = {
+		...basePlan,
+		check: {
+			...basePlan.check,
+			status: "derived",
+			result_overall_status: "unchanged",
+			financial_overall_status: "verified",
+			commitment_status: "derived",
+			changed_units_count: 6,
+			derived_units_count: 3,
+		},
+	};
+	const cuDe = formatSupplementPageModel(commAndUnitsPlan, "de").checkNotice ?? "";
+	const cuEn = formatSupplementPageModel(commAndUnitsPlan, "en").checkNotice ?? "";
+	assert.ok(cuDe.includes("Verpflichtungsermächtigungen") && cuDe.includes("3 von 6"), `DE: ${cuDe}`);
+	assert.ok(!/Gesamtergebnisplan|Gesamtfinanzplan/.test(cuDe), `DE must not claim printed plans are derived: ${cuDe}`);
+	assert.ok(cuEn.includes("commitment authorisations") && cuEn.includes("3 of 6"), `EN: ${cuEn}`);
+	assert.ok(!/overall result plan|overall financial plan/i.test(cuEn), `EN: ${cuEn}`);
+
+	// Case 3: overall result plan derived only (0 derived units).
+	const overallOnlyPlan = {
+		...basePlan,
+		check: {
+			...basePlan.check,
+			status: "derived",
+			result_overall_status: "derived",
+			financial_overall_status: "verified",
+			commitment_status: "unchanged",
+			changed_units_count: 4,
+			derived_units_count: 0,
+		},
+	};
+	const oDe = formatSupplementPageModel(overallOnlyPlan, "de").checkNotice ?? "";
+	const oEn = formatSupplementPageModel(overallOnlyPlan, "en").checkNotice ?? "";
+	assert.ok(oDe.includes("Gesamtergebnisplan"), `DE overall-only: ${oDe}`);
+	assert.ok(!/Einheiten/.test(oDe), `DE overall-only must not name units: ${oDe}`);
+	assert.ok(oEn.includes("overall result plan"), `EN overall-only: ${oEn}`);
+	assert.ok(!/units/i.test(oEn), `EN overall-only must not name units: ${oEn}`);
+});
