@@ -185,6 +185,7 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
         out_dir=tmp_path / "rel_without_s25",
         released_at=NOW,
         corrections=corrections_25_26,
+        topics=(),
     )
     assert res_without.released is True
     assert res_without.out_dir is not None
@@ -221,6 +222,7 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
         out_dir=tmp_path / "rel_with_s25",
         released_at=NOW,
         corrections=corrections_25_26,
+        topics=(),
     )
     assert res_with.released is True
     assert res_with.out_dir is not None

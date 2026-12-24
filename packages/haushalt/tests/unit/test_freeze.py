@@ -31,6 +31,7 @@ def test_every_frozen_answer_validates_against_contract(
         "getBudget",
         "listDocuments",
         "getTaxOverview",
+        "getTopics",
         "getPlan",
         "getOriginalPlan",
         "getLens",
@@ -41,11 +42,11 @@ def test_every_frozen_answer_validates_against_contract(
     }
 
     answers = build_frozen_answers(sample_release)
-    # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview
+    # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview + 1 getTopics
     # + 2026: 1 getPlan + 2 getLens + 9 getUnit = 12
     # + 2025: 1 getPlan + 2 getLens + 1 getUnit = 4
     # + 5 getIncome (2023..2027)
-    assert len(answers) == 25
+    assert len(answers) == 26
 
     for operation_id, address, payload in answers:
         validator.validate(operation_id, address, payload)
@@ -85,13 +86,14 @@ def test_freeze_release_writes_sorted_utf8_json_at_contract_paths(
     validator = load_contract_validator(haushalt_openapi_spec)
 
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
-    assert len(written) == 25
+    assert len(written) == 26
 
     rel_paths = {path.relative_to(out_dir).as_posix() for path in written}
     assert "v1/budget.json" in rel_paths
     assert f"v1/budget/{ars}.json" in rel_paths
     assert f"v1/budget/{ars}/documents.json" in rel_paths
     assert f"v1/budget/{ars}/tax-overview.json" in rel_paths
+    assert f"v1/budget/{ars}/topics.json" in rel_paths
     assert f"v1/budget/{ars}/plans/2026.json" in rel_paths
     assert f"v1/budget/{ars}/plans/2026/lenses/task.json" in rel_paths
     assert f"v1/budget/{ars}/plans/2026/lenses/department.json" in rel_paths
@@ -330,6 +332,8 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
             )
             for c in sample_release.income_checks
         ],
+        (0,),
+        [],
     ]
 
     class _FakeCursor:
@@ -768,12 +772,16 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
         ).encode("utf-8")
         actual[rel] = hashlib.sha256(re_encoded).hexdigest()
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
+    topics_rel = f"v1/budget/{ars}/topics.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     assert tax_overview_rel in actual
+    assert topics_rel in actual
     assert income_rels.issubset(actual)
-    assert {k: v for k, v in actual.items() if k != tax_overview_rel and k not in income_rels} == (
-        _UNSUPPLEMENTED_BASELINE_SHA256
-    )
+    assert {
+        k: v
+        for k, v in actual.items()
+        if k not in (tax_overview_rel, topics_rel) and k not in income_rels
+    } == (_UNSUPPLEMENTED_BASELINE_SHA256)
 
 
 def test_freeze_rejects_row_without_block_and_leaves_out_dir_untouched(
