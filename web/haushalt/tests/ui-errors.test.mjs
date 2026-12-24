@@ -1044,3 +1044,106 @@ test("Req 8 (Feedback link): footer of every DE and EN page carries 'Fehler oder
 	}
 	assert.ok(checkedPages > 50, `expected > 50 layout pages checked, got ${checkedPages}`);
 });
+
+test("Req 9 (375 px blemishes on 2026 expense topic page): no lone '·' separator line in source/supplement links, and figure-card label never squeezes into a narrow column", async (t) => {
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary found");
+		return;
+	}
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-err-req9-"));
+	const topicsToml = path.join(tmpBase, "topics.toml");
+	await writeFile(
+		topicsToml,
+		`[[topics]]
+id = "sicherheit"
+name_de = "Baden und Schwimmen"
+name_en = "Swimming and lakes"
+measure = "expenses"
+codes = ["1.2"]
+`,
+		"utf8",
+	);
+
+	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"), {
+		BEVOELKERUNG_API_DIR: path.join(fixtureRoot, "population/api"),
+		HAUSHALT_TOPICS_FILE: topicsToml,
+	});
+	const srv = await startDistServer(buildRes.distDir);
+	const browser = await launchCdpBrowser(chromeBin);
+
+	try {
+		for (const width of [375, 320]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${srv.origin}/2026/themen/sicherheit/`);
+
+			const res = await browser.eval(`(() => {
+				// 9a: check for any lone or line-edge "·" separator inside source/supplement link rows.
+				const badDots = [];
+				const rowSelectors = ".source-method, .source-supplements, .supplement-links, .compare-supplement-links";
+				for (const container of document.querySelectorAll(rowSelectors)) {
+					const links = [...container.querySelectorAll("a")].map((a) => a.getBoundingClientRect());
+					const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+					let node;
+					while ((node = walker.nextNode())) {
+						if ((node.textContent ?? "").trim() !== "·") continue;
+						const range = document.createRange();
+						range.selectNodeContents(node);
+						const r = range.getBoundingClientRect();
+						if (r.width <= 0 || r.height <= 0) continue;
+						const midY = r.top + r.height / 2;
+						const onLineLeft = links.some((lr) => lr.width > 0 && midY >= lr.top - 2 && midY <= lr.bottom + 2 && lr.right <= r.left + 4);
+						const onLineRight = links.some((lr) => lr.width > 0 && midY >= lr.top - 2 && midY <= lr.bottom + 2 && lr.left >= r.right - 4);
+						if (!onLineLeft || !onLineRight) {
+							badDots.push({
+								container: container.className,
+								dotRect: { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width) },
+								onLineLeft,
+								onLineRight,
+							});
+						}
+					}
+				}
+
+				// 9b: check every TotalsStrip figure card's <dt> width and line count.
+				const cards = [...document.querySelectorAll("[data-totals-strip] .fig-card")].map((card) => {
+					const dt = card.querySelector("dt");
+					const cr = card.getBoundingClientRect();
+					const dr = dt ? dt.getBoundingClientRect() : null;
+					const lh = dt ? Number.parseFloat(getComputedStyle(dt).lineHeight) : 16;
+					return {
+						text: dt ? dt.textContent.replace(/\\s+/g, " ").trim() : "",
+						cardW: Math.round(cr.width),
+						dtW: dr ? Math.round(dr.width) : 0,
+						dtLines: dr && lh > 0 ? Math.round(dr.height / lh) : 0,
+					};
+				});
+
+				return { badDots, cards };
+			})()`);
+
+			assert.deepEqual(
+				res.badDots,
+				[],
+				`/2026/themen/sicherheit/ @${width}px: no '·' separator may stand alone or dangle at a line break between source links`,
+			);
+			assert.ok(res.cards.length >= 2, `/2026/themen/sicherheit/ @${width}px: expected figure cards`);
+			for (const c of res.cards) {
+				assert.ok(
+					c.dtW >= 150,
+					`/2026/themen/sicherheit/ @${width}px: figure-card label "${c.text}" squeezed into ${c.dtW}px (lines=${c.dtLines}, cardW=${c.cardW})`,
+				);
+				assert.ok(
+					c.dtLines <= 2,
+					`/2026/themen/sicherheit/ @${width}px: figure-card label "${c.text}" wrapped into ${c.dtLines} lines (dtW=${c.dtW}px)`,
+				);
+			}
+		}
+	} finally {
+		await browser.close();
+		await srv.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
