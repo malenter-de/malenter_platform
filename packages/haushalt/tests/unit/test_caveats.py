@@ -2174,3 +2174,800 @@ def test_review2_l2_load_unit_propagates_unexpected_error(
         compute_caveat_checks(rel)
     with pytest.raises(RuntimeError, match="unexpected unit loader crash"):
         get_caveats(rel, ars, require_stored_checks=False)
+
+
+# ---------------------------------------------------------------------------
+# Review 1 defects (H2, M1, M2, M3, L1) — red tests first
+# ---------------------------------------------------------------------------
+
+
+def test_review1_h2_supplement_replaced_figure_not_blamed_on_base_misprint(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 H2: a figure replaced by a supplement must not be blamed on the base plan's misprint."""
+    sha_base = "a2" * 32
+    sha_supp = "b2" * 32
+    release = ReleaseRow(
+        release_id=1,
+        dataset_id="haushalt",
+        label="2026-12-24.3",
+        released_at=NOW,
+        licence="CC-BY-4.0",
+        ars=ARS,
+        area_name="Musterstadt",
+        note=None,
+    )
+    # Base plan printed expenses=90,000 (amended to 100,000) and income=190,000 (amended to 200,000).
+    # Supplement 1 then raised expenses to 180,000 (leaving income unchanged at 200,000).
+    corrs = (
+        CorrectionRow(
+            kind="amend",
+            unit_slug="gesamthaushalt",
+            unit_level="Gesamthaushalt",
+            unit_key=None,
+            unit_name="Gesamthaushalt",
+            statement="result",
+            part=1,
+            page=5,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=OVERALL_RESULT_FORM.expenses,
+            item_no=None,
+            label="Summe der ordentlichen Aufwendungen",
+            column_no=1,
+            fiscal_year=2026,
+            column_kind="plan",
+            printed_eur=90_000,
+            corrected_eur=100_000,
+            note="Gesamtplan Aufwendungen berichtigt.",
+            note_en="Overall expenses corrected.",
+            unit_is_whole_budget=True,
+        ),
+        CorrectionRow(
+            kind="amend",
+            unit_slug="gesamthaushalt",
+            unit_level="Gesamthaushalt",
+            unit_key=None,
+            unit_name="Gesamthaushalt",
+            statement="result",
+            part=1,
+            page=5,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=OVERALL_RESULT_FORM.income,
+            item_no=None,
+            label="Summe der ordentlichen Ertraege",
+            column_no=1,
+            fiscal_year=2026,
+            column_kind="plan",
+            printed_eur=190_000,
+            corrected_eur=200_000,
+            note="Gesamtplan Ertraege berichtigt.",
+            note_en="Overall income corrected.",
+            unit_is_whole_budget=True,
+        ),
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Verwaltung",
+            statement="result",
+            part=1,
+            page=20,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_RESULT_FORM.expenses,
+            item_no=None,
+            label="Summe der ordentlichen Aufwendungen",
+            column_no=1,
+            fiscal_year=2026,
+            column_kind="plan",
+            printed_eur=90_000,
+            corrected_eur=100_000,
+            note="Teilplan Aufwendungen berichtigt.",
+            note_en="Partial expenses corrected.",
+        ),
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Verwaltung",
+            statement="result",
+            part=1,
+            page=20,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_RESULT_FORM.income,
+            item_no=None,
+            label="Summe der ordentlichen Ertraege",
+            column_no=1,
+            fiscal_year=2026,
+            column_kind="plan",
+            printed_eur=190_000,
+            corrected_eur=200_000,
+            note="Teilplan Ertraege berichtigt.",
+            note_en="Partial income corrected.",
+        ),
+    )
+    doc_base = DocumentRow(
+        plan_year=2026,
+        kind="budget_plan",
+        title="Haushaltsplan 2026",
+        official_url="https://example.invalid/plan-2026.pdf",
+        sha256=sha_base,
+        pages=100,
+        fetched_at=NOW,
+        tables=2,
+        held_back=0,
+        corrections=corrs,
+    )
+    doc_supp = DocumentRow(
+        plan_year=2026,
+        kind="supplementary_budget",
+        title="1. Nachtrag 2026",
+        official_url="https://example.invalid/nachtrag-1-2026.pdf",
+        sha256=sha_supp,
+        pages=30,
+        fetched_at=NOW,
+        tables=2,
+        held_back=0,
+        supplement=1,
+    )
+    units = (
+        UnitRow(
+            2026,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            None,
+            is_whole_budget=True,
+        ),
+        UnitRow(
+            2026,
+            "pb-11101",
+            "Produktbudget",
+            "11101",
+            "1.1.1",
+            "Verwaltung",
+            "gesamthaushalt",
+        ),
+    )
+
+    def _supp_row(
+        unit_slug: str,
+        pos: int,
+        row_no: int,
+        label: str,
+        *,
+        is_total: bool,
+        in_force: int,
+        replaced: int | None,
+        page: int,
+    ) -> AmountRow:
+        return AmountRow(
+            ars=ARS,
+            plan_year=2026,
+            statement="result",
+            unit_slug=unit_slug,
+            part=1,
+            position=pos,
+            row_no=row_no,
+            item_no=None,
+            breakdown=None,
+            is_total=is_total,
+            account_groups=(),
+            label=label,
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=in_force,
+            check_status="exact",
+            document_sha256=sha_supp if replaced is not None else sha_base,
+            page=12 if replaced is not None else page,
+            supplement=1 if replaced is not None else None,
+            replaced_amount_eur=replaced,
+            replaced_document_sha256=sha_base if replaced is not None else None,
+            replaced_page=page if replaced is not None else None,
+        )
+
+    amounts = (
+        # Gesamthaushalt: income unchanged (200k), expenses replaced by supplement (100k -> 180k), result (100k -> 20k)
+        _supp_row(
+            "gesamthaushalt",
+            1,
+            1,
+            "Steuern",
+            is_total=False,
+            in_force=200_000,
+            replaced=None,
+            page=5,
+        ),
+        _supp_row(
+            "gesamthaushalt",
+            2,
+            OVERALL_RESULT_FORM.income,
+            "Ertraege",
+            is_total=True,
+            in_force=200_000,
+            replaced=None,
+            page=5,
+        ),
+        _supp_row(
+            "gesamthaushalt",
+            3,
+            11,
+            "Personal",
+            is_total=False,
+            in_force=180_000,
+            replaced=100_000,
+            page=5,
+        ),
+        _supp_row(
+            "gesamthaushalt",
+            4,
+            OVERALL_RESULT_FORM.expenses,
+            "Aufwendungen",
+            is_total=True,
+            in_force=180_000,
+            replaced=100_000,
+            page=5,
+        ),
+        _supp_row(
+            "gesamthaushalt",
+            5,
+            OVERALL_RESULT_FORM.result,
+            "Jahresergebnis",
+            is_total=True,
+            in_force=20_000,
+            replaced=100_000,
+            page=5,
+        ),
+        # pb-11101: income unchanged (200k), expenses replaced by supplement (100k -> 180k), result (100k -> 20k)
+        _supp_row(
+            "pb-11101", 1, 1, "Steuern", is_total=False, in_force=200_000, replaced=None, page=20
+        ),
+        _supp_row(
+            "pb-11101",
+            2,
+            PARTIAL_RESULT_FORM.income,
+            "Ertraege",
+            is_total=True,
+            in_force=200_000,
+            replaced=None,
+            page=20,
+        ),
+        _supp_row(
+            "pb-11101",
+            3,
+            11,
+            "Personal",
+            is_total=False,
+            in_force=180_000,
+            replaced=100_000,
+            page=20,
+        ),
+        _supp_row(
+            "pb-11101",
+            4,
+            PARTIAL_RESULT_FORM.expenses,
+            "Aufwendungen",
+            is_total=True,
+            in_force=180_000,
+            replaced=100_000,
+            page=20,
+        ),
+        _supp_row(
+            "pb-11101",
+            5,
+            PARTIAL_RESULT_FORM.result,
+            "Jahresergebnis",
+            is_total=True,
+            in_force=20_000,
+            replaced=100_000,
+            page=20,
+        ),
+    )
+    rel = _with_all_checks(
+        PublishedRelease(
+            release=release, documents=(doc_base, doc_supp), units=units, amounts=amounts
+        )
+    )
+    validator = load_contract_validator(haushalt_openapi_spec)
+    caveats = get_caveats(rel, ARS, require_stored_checks=True)
+    validator.validate("getCaveats", f"/v1/budget/{ARS}/caveats", caveats)
+
+    p2026 = caveats["plans"][0]
+    # Unit pb-11101: expenses was replaced by Supplement 1 (180k) — must NOT blame +90k on the base misprint!
+    u_pb = next(u for u in p2026["units"] if u["slug"] == "pb-11101")
+    u_by_m = {m["measure"]: m for m in u_pb["columns"][0]["measures"]}
+    assert "expenses" not in u_by_m, (
+        f"Supplemented expenses must not be blamed on misprint: {u_by_m}"
+    )
+    assert u_by_m["income"]["printed_eur"] == 190_000
+    assert u_by_m["income"]["shown_eur"] == 200_000
+    assert u_by_m["income"]["diff_eur"] == 10_000
+
+    # Whole-budget twin (root): expenses was replaced by Supplement 1 — must NOT blame +90k on the base misprint!
+    root = next(n for n in p2026["lenses"]["task"] if n["id"] == "root")
+    root_by_m = {m["measure"]: m for m in root["columns"][0]["measures"]}
+    assert "expenses" not in root_by_m, (
+        f"Root supplemented expenses must not be blamed on misprint: {root_by_m}"
+    )
+    assert root_by_m["income"]["printed_eur"] == 190_000
+    assert root_by_m["income"]["shown_eur"] == 200_000
+    assert root_by_m["income"]["diff_eur"] == 10_000
+
+    # Area ancestor above pb-11101 must also not propagate a bogus delta for supplemented expenses.
+    area1 = next(n for n in p2026["lenses"]["task"] if n["id"] == "area-1")
+    area_by_m = {m["measure"]: m for m in area1["columns"][0]["measures"]}
+    assert "expenses" not in area_by_m
+    assert area_by_m["income"]["sum_of_printed_parts_eur"] == 190_000
+    assert area_by_m["income"]["diff_eur"] == 10_000
+
+
+def test_review1_m1_financing_item_amend_does_not_double_count_or_fake_total(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 M1: financing item amends under explicit borrowing row never double-count or fake a total."""
+    sha = "a3" * 32
+    release = ReleaseRow(
+        release_id=1,
+        dataset_id="haushalt",
+        label="2026-12-24.3",
+        released_at=NOW,
+        licence="CC-BY-4.0",
+        ars=ARS,
+        area_name="Musterstadt",
+        note=None,
+    )
+    cols = [(1, "plan", 2024)]
+    corrs = (
+        # Unit A (pb-11101): BOTH the explicit borrowing row (37) AND its account line 6911000 amended 30k -> 40k.
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Verwaltung",
+            statement="financial",
+            part=1,
+            page=21,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_FINANCIAL_FORM.borrowing,
+            item_no=None,
+            label="Aufnahme von Krediten",
+            column_no=1,
+            fiscal_year=2024,
+            column_kind="plan",
+            printed_eur=30_000,
+            corrected_eur=40_000,
+            note="Kreditaufnahme Zeile korrigiert.",
+            note_en="Borrowing row corrected.",
+        ),
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Verwaltung",
+            statement="financial",
+            part=1,
+            page=21,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_FINANCIAL_FORM.borrowing,
+            item_no="6921000",
+            label="Kreditaufnahme Konto",
+            column_no=1,
+            fiscal_year=2024,
+            column_kind="plan",
+            printed_eur=30_000,
+            corrected_eur=40_000,
+            note="Kreditaufnahme Konto korrigiert.",
+            note_en="Borrowing account corrected.",
+        ),
+        # Unit B (pb-11201): ONLY account line 6911000 amended 30k -> 40k; explicit borrowing row printed right at 40k!
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11201",
+            unit_level="Produktbudget",
+            unit_key="11201",
+            unit_name="Buergerbuero",
+            statement="financial",
+            part=1,
+            page=31,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_FINANCIAL_FORM.borrowing,
+            item_no="6921000",
+            label="Kreditaufnahme Konto",
+            column_no=1,
+            fiscal_year=2024,
+            column_kind="plan",
+            printed_eur=30_000,
+            corrected_eur=40_000,
+            note="Konto korrigiert; Summe stimmte.",
+            note_en="Account corrected; total was right.",
+        ),
+    )
+    doc = DocumentRow(
+        plan_year=2024,
+        kind="budget_plan",
+        title="Haushaltsplan 2024",
+        official_url="https://example.invalid/plan-2024.pdf",
+        sha256=sha,
+        pages=100,
+        fetched_at=NOW,
+        tables=5,
+        held_back=0,
+        corrections=corrs,
+    )
+    units = (
+        UnitRow(
+            2024,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            None,
+            is_whole_budget=True,
+        ),
+        UnitRow(
+            2024, "pb-11101", "Produktbudget", "11101", "1.1.1", "Verwaltung", "gesamthaushalt"
+        ),
+        UnitRow(
+            2024, "pb-11201", "Produktbudget", "11201", "1.1.2", "Buergerbuero", "gesamthaushalt"
+        ),
+    )
+    amounts = tuple(
+        _overall_result_rows(plan_year=2024, sha=sha, cols=cols, income=200_000, expenses=200_000)
+        + _partial_result_rows(
+            plan_year=2024,
+            unit_slug="pb-11101",
+            sha=sha,
+            cols=cols,
+            income=100_000,
+            expenses=100_000,
+        )
+        + _partial_result_rows(
+            plan_year=2024,
+            unit_slug="pb-11201",
+            sha=sha,
+            cols=cols,
+            income=100_000,
+            expenses=100_000,
+        )
+        + _partial_financial_rows(
+            plan_year=2024, unit_slug="pb-11101", sha=sha, cols=cols, borrowing=40_000
+        )
+        + [
+            _amt(
+                plan_year=2024,
+                statement="financial",
+                unit_slug="pb-11101",
+                pos=20,
+                row_no=PARTIAL_FINANCIAL_FORM.borrowing,
+                item_no="6921000",
+                label="Kreditaufnahme Konto",
+                col_no=1,
+                kind="plan",
+                fy=2024,
+                amount_eur=40_000,
+                sha=sha,
+                page=21,
+            )
+        ]
+        + _partial_financial_rows(
+            plan_year=2024, unit_slug="pb-11201", sha=sha, cols=cols, borrowing=40_000
+        )
+        + [
+            _amt(
+                plan_year=2024,
+                statement="financial",
+                unit_slug="pb-11201",
+                pos=20,
+                row_no=PARTIAL_FINANCIAL_FORM.borrowing,
+                item_no="6921000",
+                label="Kreditaufnahme Konto",
+                col_no=1,
+                kind="plan",
+                fy=2024,
+                amount_eur=40_000,
+                sha=sha,
+                page=31,
+            )
+        ]
+    )
+    rel = _with_all_checks(
+        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+    )
+    validator = load_contract_validator(haushalt_openapi_spec)
+    caveats = get_caveats(rel, ARS, require_stored_checks=True)
+    validator.validate("getCaveats", f"/v1/budget/{ARS}/caveats", caveats)
+
+    p2024 = caveats["plans"][0]
+    # Case A: pb-11101 must report printed_eur=30,000, shown_eur=40,000, diff_eur=10,000 (NOT 20,000!).
+    u_a = next(u for u in p2024["units"] if u["slug"] == "pb-11101")
+    borr_a = next(m for m in u_a["columns"][0]["measures"] if m["measure"] == "borrowing")
+    assert borr_a["printed_eur"] == 30_000
+    assert borr_a["sum_of_printed_parts_eur"] is None
+    assert borr_a["shown_eur"] == 40_000
+    assert borr_a["diff_eur"] == 10_000
+
+    # Case B: pb-11201's borrowing total was printed right at 40,000 — must emit NO borrowing measure!
+    u_b = next(u for u in p2024["units"] if u["slug"] == "pb-11201")
+    borr_b = [m for col in u_b["columns"] for m in col["measures"] if m["measure"] == "borrowing"]
+    assert borr_b == [], f"Account-line amend must not invent a borrowing total misprint: {borr_b}"
+
+    # Area 1 sum: 80,000 shown, 70,000 sum of printed parts (30k + 40k), diff +10,000.
+    area1 = next(n for n in p2024["lenses"]["task"] if n["id"] == "area-1")
+    area_borr = next(m for m in area1["columns"][0]["measures"] if m["measure"] == "borrowing")
+    assert area_borr["printed_eur"] is None
+    assert area_borr["sum_of_printed_parts_eur"] == 70_000
+    assert area_borr["shown_eur"] == 80_000
+    assert area_borr["diff_eur"] == 10_000
+
+
+def test_review1_m2_series_comparisons_and_caveats_agree_on_scoped_units(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 M2: getCaveats, getSeries, and getComparisons use one scoping rule and agree per node/lens."""
+    sha = "a4" * 32
+    release = ReleaseRow(
+        release_id=1,
+        dataset_id="haushalt",
+        label="2026-12-24.3",
+        released_at=NOW,
+        licence="CC-BY-4.0",
+        ars=ARS,
+        area_name="Musterstadt",
+        note=None,
+    )
+    cols = [(1, "plan", 2024)]
+    corrs = (
+        # Leaf unit pb-11101 under parent sb-1 (no own table on sb-1).
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Verwaltung",
+            statement="result",
+            part=1,
+            page=20,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=1,
+            item_no=None,
+            label="Steuern",
+            column_no=1,
+            fiscal_year=2024,
+            column_kind="plan",
+            printed_eur=40_000,
+            corrected_eur=50_000,
+            note="Steuern korrigiert.",
+            note_en="Taxes corrected.",
+        ),
+        # Non-leaf unit sb-2 (has child pb-11202 under it!) carrying a result amend.
+        CorrectionRow(
+            kind="amend",
+            unit_slug="sb-2",
+            unit_level="Sachbereich",
+            unit_key="2",
+            unit_name="Ordnung",
+            statement="result",
+            part=1,
+            page=25,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=1,
+            item_no=None,
+            label="Steuern",
+            column_no=1,
+            fiscal_year=2024,
+            column_kind="plan",
+            printed_eur=45_000,
+            corrected_eur=50_000,
+            note="Zwischensumme korrigiert.",
+            note_en="Subtotal corrected.",
+        ),
+    )
+    doc = DocumentRow(
+        plan_year=2024,
+        kind="budget_plan",
+        title="Haushaltsplan 2024",
+        official_url="https://example.invalid/plan-2024.pdf",
+        sha256=sha,
+        pages=100,
+        fetched_at=NOW,
+        tables=4,
+        held_back=0,
+        corrections=corrs,
+    )
+    units = (
+        UnitRow(
+            2024,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            None,
+            is_whole_budget=True,
+        ),
+        # Parent unit without own table
+        UnitRow(2024, "sb-1", "Sachbereich", "1", None, "Hauptamt", "gesamthaushalt"),
+        UnitRow(2024, "pb-11101", "Produktbudget", "11101", "1.1.1", "Verwaltung", "sb-1"),
+        # Parent unit WITH own table + child leaf under it
+        UnitRow(2024, "sb-2", "Sachbereich", "2", "1.1.2", "Ordnung", "gesamthaushalt"),
+        UnitRow(2024, "pb-11202", "Produktbudget", "11202", "1.1.2", "Meldewesen", "sb-2"),
+    )
+    amounts = tuple(
+        _overall_result_rows(plan_year=2024, sha=sha, cols=cols, income=100_000, expenses=100_000)
+        + _partial_result_rows(
+            plan_year=2024, unit_slug="pb-11101", sha=sha, cols=cols, income=50_000, expenses=50_000
+        )
+        + _partial_result_rows(
+            plan_year=2024, unit_slug="sb-2", sha=sha, cols=cols, income=50_000, expenses=50_000
+        )
+        + _partial_result_rows(
+            plan_year=2024, unit_slug="pb-11202", sha=sha, cols=cols, income=50_000, expenses=50_000
+        )
+    )
+    rel = _with_all_checks(
+        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+    )
+    validator = load_contract_validator(haushalt_openapi_spec)
+    caveats = get_caveats(rel, ARS, require_stored_checks=True)
+    series = get_series(rel, ARS)
+    comparisons = get_comparisons(rel, ARS, 2024)
+    validator.validate("getCaveats", f"/v1/budget/{ARS}/caveats", caveats)
+
+    p2024 = caveats["plans"][0]
+    # Department parent unit sb-1 (no own table): BOTH getCaveats and getComparisons must report pb-11101!
+    cav_dept = {n["id"]: n for n in p2024["lenses"]["department"]}
+    comp_dept = {n["id"]: n for n in comparisons["default"]["lenses"]["department"]["nodes"]}
+    assert cav_dept["sb-1"]["columns"][0]["descendant_unit_slugs"] == ["pb-11101"]
+    assert comp_dept["sb-1"]["current_plan_descendant_corrected_unit_slugs"] == ["pb-11101"]
+
+    # Task lens root & area-1: getCaveats, getComparisons, and getSeries must agree 100%!
+    cav_task = {n["id"]: n for n in p2024["lenses"]["task"]}
+    comp_task = {n["id"]: n for n in comparisons["default"]["lenses"]["task"]["nodes"]}
+    ser_task = {n["id"]: n for n in series["nodes"]}
+    for nid in ("root", "area-1"):
+        cav_slugs = cav_task[nid]["columns"][0]["descendant_unit_slugs"]
+        comp_slugs = comp_task[nid]["current_plan_descendant_corrected_unit_slugs"]
+        ser_slugs = ser_task[nid]["years"][0]["planned"]["descendant_corrected_unit_slugs"]
+        assert comp_slugs == cav_slugs, (
+            f"task {nid}: comparisons {comp_slugs} != caveats {cav_slugs}"
+        )
+        assert ser_slugs == cav_slugs, f"task {nid}: series {ser_slugs} != caveats {cav_slugs}"
+
+
+def test_review1_m3_withheld_only_unit_absent_from_lens_named_on_ancestors(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 M3: a unit whose sole result table is withheld is still named on ancestor totals."""
+    sha = "a5" * 32
+    release = ReleaseRow(
+        release_id=1,
+        dataset_id="haushalt",
+        label="2026-12-24.3",
+        released_at=NOW,
+        licence="CC-BY-4.0",
+        ars=ARS,
+        area_name="Musterstadt",
+        note=None,
+    )
+    cols = [(1, "plan", 2025)]
+    hb = (
+        HeldBackRow(
+            unit_slug="pb-122",
+            level="Produktgruppe",
+            key="122",
+            unit_name="Ordnungsangelegenheiten",
+            statement="result",
+            part=1,
+            reason="Teilergebnisplan zurueckgehalten.",
+            note_en="Partial result plan held back.",
+        ),
+    )
+    doc = DocumentRow(
+        plan_year=2025,
+        kind="budget_plan",
+        title="Haushaltsplan 2025",
+        official_url="https://example.invalid/plan-2025.pdf",
+        sha256=sha,
+        pages=100,
+        fetched_at=NOW,
+        tables=2,
+        held_back=1,
+        held_back_tables=hb,
+    )
+    units = (
+        UnitRow(
+            2025,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            None,
+            is_whole_budget=True,
+        ),
+        UnitRow(2025, "sb-1", "Sachbereich", "1", None, "Hauptamt", "gesamthaushalt"),
+        UnitRow(2025, "pb-111", "Produktgruppe", "111", "1.1.1", "Verwaltung", "sb-1"),
+        # pb-122 has NO released amounts at all (its sole result table is held back!).
+        UnitRow(2025, "pb-122", "Produktgruppe", "122", "1.2.2", "Ordnungsangelegenheiten", "sb-1"),
+    )
+    amounts = tuple(
+        _overall_result_rows(plan_year=2025, sha=sha, cols=cols, income=100_000, expenses=100_000)
+        + _partial_result_rows(
+            plan_year=2025, unit_slug="pb-111", sha=sha, cols=cols, income=100_000, expenses=100_000
+        )
+    )
+    rel = _with_all_checks(
+        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+    )
+    validator = load_contract_validator(haushalt_openapi_spec)
+    caveats = get_caveats(rel, ARS, require_stored_checks=True)
+    series = get_series(rel, ARS)
+    validator.validate("getCaveats", f"/v1/budget/{ARS}/caveats", caveats)
+
+    p2025 = caveats["plans"][0]
+    task_nodes = {n["id"]: n for n in p2025["lenses"]["task"]}
+    assert "area-1" in task_nodes, (
+        "area-1 must carry a caveat for withheld child unit pb-122 (code 1.2.2)"
+    )
+    area1_hb = task_nodes["area-1"]["columns"][0]["held_back"]["result_tables"]
+    assert [t["unit"]["slug"] for t in area1_hb] == ["pb-122"]
+
+    dept_nodes = {n["id"]: n for n in p2025["lenses"]["department"]}
+    assert "sb-1" in dept_nodes, "department parent sb-1 must name withheld child pb-122"
+    sb1_hb = dept_nodes["sb-1"]["columns"][0]["held_back"]["result_tables"]
+    assert [t["unit"]["slug"] for t in sb1_hb] == ["pb-122"]
+
+    # Series answer must also agree on area-1!
+    ser_area1 = next(n for n in series["nodes"] if n["id"] == "area-1")
+    assert ser_area1["years"][0]["planned"]["held_back_count"] == 1
+
+
+def test_review1_l1_stored_caveat_check_mismatch_aborts_loudly(
+    sample_release: PublishedRelease,
+    tmp_path: Path,
+) -> None:
+    """Review 1 L1: stored published.haushalt_caveat_check is verified, not silently ignored."""
+    ars = sample_release.release.ars
+    assert sample_release.caveat_checks, "sample_release must include stored caveat_checks"
+    tampered_first = replace(
+        sample_release.caveat_checks[0],
+        total_corrections_count=sample_release.caveat_checks[0].total_corrections_count + 7,
+    )
+    tampered_rel = replace(
+        sample_release,
+        caveat_checks=(tampered_first, *sample_release.caveat_checks[1:]),
+    )
+    with pytest.raises(ProblemError) as exc_info:
+        get_caveats(tampered_rel, ars, require_stored_checks=True)
+    assert exc_info.value.code == "stale_caveat_checks"
+
+    out_dir = tmp_path / "frozen"
+    with pytest.raises(ProblemError) as freeze_exc:
+        freeze_release(tampered_rel, out_dir)
+    assert freeze_exc.value.code == "stale_caveat_checks"
+    assert not out_dir.exists()
