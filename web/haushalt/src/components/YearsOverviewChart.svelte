@@ -1243,40 +1243,39 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	--hh-color: var(--hh-income);
 }
 
-.years-chart {
-	--yc-fs: 11px;
-}
-
 .years-chart :global(svg text) {
-	font-size: var(--yc-fs);
+	font-size: 11px;
 }
 
-.years-chart.is-single-svg {
-	--yc-fs: 16px;
+.years-chart.is-single-svg :global(svg text) {
+	font-size: 16px;
 }
 
-.years-chart.is-compact {
-	--yc-fs: 15px;
+.years-chart.is-compact :global(svg text) {
+	font-size: 15px;
 }
 
 @media (min-width: 35rem) and (max-width: 47.99rem) {
-	.years-chart:not(.is-single-svg) {
-		--yc-fs: 13.5px;
+	.years-chart:not(.is-single-svg) :global(svg text) {
+		font-size: 13.5px;
 	}
 
-	.years-chart.is-single-svg {
-		--yc-fs: 18px;
+	.years-chart.is-single-svg :global(svg text) {
+		font-size: 18px;
 	}
 
-	.years-chart.is-compact {
-		--yc-fs: 15px;
+	.years-chart.is-compact :global(svg text) {
+		font-size: 15px;
 	}
 }
 
 @media (max-width: 34.99rem) {
 	.years-chart {
 		padding: 0.65rem 0.6rem;
-		--yc-fs: 13px;
+	}
+
+	.years-chart :global(svg text) {
+		font-size: 13px;
 	}
 
 	.years-chart:not(.is-single-svg) :global(.years-svg-desktop) {
@@ -1291,22 +1290,22 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 		display: none;
 	}
 
-	.years-chart.is-single-svg {
-		--yc-fs: 28px;
+	.years-chart.is-single-svg :global(svg text) {
+		font-size: 28px;
 	}
 
-	.years-chart.is-compact {
-		--yc-fs: 20px;
+	.years-chart.is-compact :global(svg text) {
+		font-size: 20px;
 	}
 }
 
 @media (max-width: 25.99rem) {
-	.years-chart.is-single-svg {
-		--yc-fs: 36px;
+	.years-chart.is-single-svg :global(svg text) {
+		font-size: 36px;
 	}
 
-	.years-chart.is-compact {
-		--yc-fs: 27.5px;
+	.years-chart.is-compact :global(svg text) {
+		font-size: 27.5px;
 	}
 }
 </style>
