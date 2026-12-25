@@ -387,6 +387,7 @@ def build_frozen_answers(
             dept_trees=dept_trees,
             accounts_by_year=accounts_by_year,
             accounts_docs_by_year=accounts_docs_by_year,
+            tax_overview=tax_overview_payload,
         )
 
         answers.append(

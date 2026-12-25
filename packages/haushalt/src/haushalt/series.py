@@ -67,7 +67,24 @@ __all__ = [
 TREND_PART_SPARKLINE_MAX_YEARS = 10
 _TRACKABLE_KINDS = frozenset({"root", "area", "group"})
 _KIND_SLUG_OTHER_INCOME = "other-income"
+_KIND_SLUG_TAXES = "taxes"
 _ACTUAL_ROUNDING_TOLERANCE_EUR = 5
+
+_TAX_OVERVIEW_SUBJECT_BY_CODE: Mapping[str, str] = {
+    "grundsteuer_b": "property_tax_b",
+    "gewerbesteuer": "trade_tax",
+    "einkommensteuer_anteil": "income_tax",
+    "umsatzsteuer_anteil": "turnover_tax",
+    "schluesselzuweisungen": "key_grants",
+    "kreisumlage": "district_levy",
+    "gewerbesteuerumlage": "trade_tax_levy",
+}
+_MAIN_TAX_SUBJECTS: tuple[str, ...] = (
+    "property_tax_b",
+    "trade_tax",
+    "income_tax",
+    "turnover_tax",
+)
 _FINANCIAL_DIFF_FIELDS: tuple[str, ...] = (
     "investing_in",
     "investing_out",
@@ -2717,6 +2734,348 @@ def _build_investments_trend_years(
     return records
 
 
+def _extract_account_closing_amount(
+    accounts: Mapping[str, Any], account_selector: str
+) -> int | None:
+    """Return closing actual EUR amount for an exact account or shorter prefix in ``accounts``."""
+    cols = accounts.get("columns") or ()
+    target_fy = accounts.get("fiscal_year")
+    closing_idx = next(
+        (
+            i
+            for i, col in enumerate(cols)
+            if isinstance(col, Mapping)
+            and col.get("fiscal_year") == target_fy
+            and col.get("role") == "actual"
+        ),
+        None,
+    )
+    if closing_idx is None:
+        return None
+    is_prefix = 0 < len(account_selector) < 7
+    total = 0
+    matched = False
+    for row in accounts.get("result") or ():
+        if not isinstance(row, Mapping):
+            continue
+        for item in row.get("items") or ():
+            if not isinstance(item, Mapping):
+                continue
+            item_code = str(item.get("item") or "")
+            matches = (
+                item_code.startswith(account_selector)
+                if is_prefix
+                else item_code == account_selector
+            )
+            if not matches:
+                continue
+            amts = item.get("amounts") or ()
+            val = amts[closing_idx] if closing_idx < len(amts) else None
+            if val is not None:
+                if not is_prefix:
+                    return int(val)
+                total += int(val)
+                matched = True
+    return total if matched else None
+
+
+def _compute_budget_history_tail(
+    by_year: Mapping[int, int],
+    break_years: Sequence[int],
+) -> dict[str, Any]:
+    """Return the contiguous unbroken tail strictly from the latest break onward."""
+    if not by_year:
+        return {
+            "from_year": None,
+            "from_amount_eur": None,
+            "to_year": None,
+            "to_amount_eur": None,
+            "break_year": None,
+            "has_span": False,
+            "diff_eur": None,
+        }
+    years_sorted = sorted(by_year)
+    first_y = years_sorted[0]
+    newest_y = years_sorted[-1]
+    relevant_breaks = sorted({int(b) for b in break_years if first_y < int(b) <= newest_y})
+    last_break = relevant_breaks[-1] if relevant_breaks else None
+    tail_years = [y for y in years_sorted if last_break is None or y >= last_break]
+    if not tail_years:
+        return {
+            "from_year": None,
+            "from_amount_eur": None,
+            "to_year": newest_y,
+            "to_amount_eur": int(by_year[newest_y]),
+            "break_year": last_break,
+            "has_span": False,
+            "diff_eur": None,
+        }
+    from_y = tail_years[0]
+    to_y = tail_years[-1]
+    from_val = int(by_year[from_y])
+    to_val = int(by_year[to_y])
+    has_span = len(tail_years) >= 2 and from_y < to_y
+    return {
+        "from_year": from_y,
+        "from_amount_eur": from_val,
+        "to_year": to_y,
+        "to_amount_eur": to_val,
+        "break_year": last_break,
+        "has_span": has_span,
+        "diff_eur": (to_val - from_val) if has_span else None,
+    }
+
+
+def _find_taxes_kind_ref(
+    budget: Mapping[str, Any],
+    accounts_by_year: Mapping[int, Mapping[str, Any]],
+    task_indexes: Mapping[int, _LensIndex],
+) -> dict[str, str] | None:
+    """Resolve canonical slug and display names of the ordinary-income taxes kind."""
+
+    def _from_rows(rows: Sequence[Mapping[str, Any]] | None) -> dict[str, str] | None:
+        if not rows:
+            return None
+        for row in rows:
+            if not isinstance(row, Mapping):
+                continue
+            if row.get("block") == "ordinary_income" and row.get("slug_en") == _KIND_SLUG_TAXES:
+                slug_de = row.get("slug_de")
+                slug_en = row.get("slug_en")
+                plain_de = row.get("plain_de")
+                plain_en = row.get("plain_en")
+                if all(isinstance(v, str) and v for v in (slug_de, slug_en, plain_de, plain_en)):
+                    return {
+                        "slug_de": str(slug_de),
+                        "slug_en": str(slug_en),
+                        "plain_de": str(plain_de),
+                        "plain_en": str(plain_en),
+                    }
+        return None
+
+    navigable = _navigable_years(budget)
+    if navigable:
+        newest_fy = int(navigable[0]["fiscal_year"])
+        acc_newest = accounts_by_year.get(newest_fy)
+        if isinstance(acc_newest, Mapping):
+            ref = _from_rows(acc_newest.get("result"))
+            if ref is not None:
+                return ref
+    for fy in sorted(accounts_by_year, reverse=True):
+        acc = accounts_by_year[fy]
+        if isinstance(acc, Mapping):
+            ref = _from_rows(acc.get("result"))
+            if ref is not None:
+                return ref
+    for fy_entry in navigable:
+        best = fy_entry.get("best")
+        if isinstance(best, Mapping) and best.get("plan_year") is not None:
+            idx = task_indexes.get(int(best["plan_year"]))
+            if idx is not None:
+                ref = _from_rows(idx.root.get("kinds"))
+                if ref is not None:
+                    return ref
+    return None
+
+
+def _build_tax_and_levy_history(
+    *,
+    budget: Mapping[str, Any],
+    tax_overview: Mapping[str, Any] | None,
+    accounts_by_year: Mapping[int, Mapping[str, Any]],
+    task_indexes: Mapping[int, _LensIndex],
+) -> dict[str, Any]:
+    """Assemble ``BudgetTaxLevyHistory`` from released tax overviews and annual accounts."""
+    breaks: list[dict[str, Any]] = (
+        [dict(b) for b in (tax_overview.get("breaks") or ()) if isinstance(b, Mapping)]
+        if isinstance(tax_overview, Mapping)
+        else []
+    )
+    break_years = sorted(
+        {int(b["fiscal_year"]) for b in breaks if b.get("fiscal_year") is not None}
+    )
+
+    lines_out: list[dict[str, Any]] = []
+    by_subject: dict[str, dict[str, Any]] = {}
+    acc_maps_by_subject: dict[str, dict[int, int]] = {}
+    ov_res_maps_by_subject: dict[str, dict[int, int]] = {}
+    ov_plan_maps_by_subject: dict[str, dict[int, int]] = {}
+
+    raw_lines = (
+        [ln for ln in (tax_overview.get("lines") or ()) if isinstance(ln, Mapping)]
+        if isinstance(tax_overview, Mapping)
+        else []
+    )
+    for ln in raw_lines:
+        code = str(ln["code"])
+        subject = _TAX_OVERVIEW_SUBJECT_BY_CODE.get(code)
+        account = str(ln["account"]) if ln.get("account") else None
+
+        ov_results: list[dict[str, Any]] = []
+        ov_plans: list[dict[str, Any]] = []
+        ov_res_map: dict[int, int] = {}
+        ov_plan_map: dict[int, int] = {}
+        for v in sorted(
+            (val for val in (ln.get("values") or ()) if isinstance(val, Mapping)),
+            key=lambda val: int(val["fiscal_year"]),
+        ):
+            fy = int(v["fiscal_year"])
+            amt = int(v["amount_eur"])
+            prec = int(v.get("precision_eur") or 1)
+            if v.get("kind") == "plan":
+                ov_plans.append(
+                    {"fiscal_year": fy, "amount_eur": amt, "precision_eur": prec, "kind": "plan"}
+                )
+                ov_plan_map[fy] = amt
+            else:
+                ov_results.append(
+                    {"fiscal_year": fy, "amount_eur": amt, "precision_eur": prec, "kind": "actual"}
+                )
+                ov_res_map[fy] = amt
+
+        acc_results: list[dict[str, Any]] = []
+        acc_map: dict[int, int] = {}
+        if account:
+            for fy in sorted(accounts_by_year):
+                val = _extract_account_closing_amount(accounts_by_year[fy], account)
+                if val is not None:
+                    acc_results.append(
+                        {
+                            "fiscal_year": int(fy),
+                            "amount_eur": int(val),
+                            "precision_eur": 1,
+                            "kind": "actual",
+                        }
+                    )
+                    acc_map[int(fy)] = int(val)
+
+        ov_only = [p for p in ov_results if int(p["fiscal_year"]) not in acc_map]
+        combined_actuals = {**ov_res_map, **acc_map}
+        tail = _compute_budget_history_tail(combined_actuals, break_years)
+
+        entry = {
+            "code": code,
+            "subject": subject,
+            "label_de": str(ln.get("label_de") or ""),
+            "label_en": str(ln.get("label_en") or ""),
+            "account": account,
+            "overview_results": ov_results,
+            "overview_plans": ov_plans,
+            "accounts_results": acc_results,
+            "overview_only_results": ov_only,
+            "unbroken_tail": tail,
+        }
+        lines_out.append(entry)
+        if subject is not None:
+            by_subject[subject] = entry
+            acc_maps_by_subject[subject] = acc_map
+            ov_res_maps_by_subject[subject] = ov_res_map
+            ov_plan_maps_by_subject[subject] = ov_plan_map
+
+    # Newest annual-accounts tax ranking (descending among the 4 main municipal taxes).
+    main_acc_years = [
+        yr for subj in _MAIN_TAX_SUBJECTS for yr in acc_maps_by_subject.get(subj, {})
+    ]
+    newest_accounts_tax_ranking: dict[str, Any] | None = None
+    if main_acc_years:
+        newest_acc_year = max(main_acc_years)
+        rank_items: list[dict[str, Any]] = []
+        for subj in _MAIN_TAX_SUBJECTS:
+            val = acc_maps_by_subject.get(subj, {}).get(newest_acc_year)
+            if val is not None:
+                rank_items.append(
+                    {
+                        "subject": subj,
+                        "code": str(by_subject[subj]["code"]),
+                        "amount_eur": int(val),
+                    }
+                )
+        rank_items.sort(key=lambda item: (-int(item["amount_eur"]), str(item["subject"])))
+        if rank_items:
+            newest_accounts_tax_ranking = {
+                "fiscal_year": newest_acc_year,
+                "items": rank_items,
+            }
+
+    # Newest planned year among the 4 main municipal taxes.
+    main_plan_years = [
+        yr for subj in _MAIN_TAX_SUBJECTS for yr in ov_plan_maps_by_subject.get(subj, {})
+    ]
+    newest_plan_tax_year = max(main_plan_years) if main_plan_years else None
+
+    # Newest shared year between overview results and annual accounts for key grants & district levy.
+    kg_ov = ov_res_maps_by_subject.get("key_grants", {})
+    kg_acc = acc_maps_by_subject.get("key_grants", {})
+    dl_ov = ov_res_maps_by_subject.get("district_levy", {})
+    dl_acc = acc_maps_by_subject.get("district_levy", {})
+    shared_ds_years = sorted(
+        set(kg_ov) & set(kg_acc) & set(dl_ov) & set(dl_acc),
+        reverse=True,
+    )
+    district_state_shared_year_diff: dict[str, Any] | None = None
+    if shared_ds_years:
+        yr = shared_ds_years[0]
+        diff_items = [
+            {
+                "subject": "key_grants",
+                "code": str(by_subject["key_grants"]["code"]),
+                "accounts_eur": int(kg_acc[yr]),
+                "overview_eur": int(kg_ov[yr]),
+                "diff_eur": int(kg_acc[yr]) - int(kg_ov[yr]),
+            },
+            {
+                "subject": "district_levy",
+                "code": str(by_subject["district_levy"]["code"]),
+                "accounts_eur": int(dl_acc[yr]),
+                "overview_eur": int(dl_ov[yr]),
+                "diff_eur": int(dl_acc[yr]) - int(dl_ov[yr]),
+            },
+        ]
+        district_state_shared_year_diff = {"fiscal_year": yr, "items": diff_items}
+
+    # Unbroken post-break summary for key grants & district levy (for Q4 sentence).
+    kg_entry = by_subject.get("key_grants")
+    dl_entry = by_subject.get("district_levy")
+    district_state_summary: dict[str, Any] | None = None
+    if kg_entry is not None and dl_entry is not None:
+        kg_tail = kg_entry["unbroken_tail"]
+        dl_tail = dl_entry["unbroken_tail"]
+        if (
+            kg_tail["has_span"]
+            and kg_tail["from_year"] is not None
+            and kg_tail["to_year"] is not None
+            and dl_tail["to_year"] is not None
+            and kg_tail["to_year"] == dl_tail["to_year"]
+        ):
+            district_state_summary = {
+                "from_year": int(kg_tail["from_year"]),
+                "to_year": int(kg_tail["to_year"]),
+                "has_span": True,
+                "key_grants_from_eur": int(kg_tail["from_amount_eur"]),
+                "key_grants_to_eur": int(kg_tail["to_amount_eur"]),
+                "district_levy_to_eur": int(dl_tail["to_amount_eur"]),
+            }
+        elif kg_tail["to_year"] is not None and dl_tail["to_year"] is not None:
+            district_state_summary = {
+                "from_year": None,
+                "to_year": int(kg_tail["to_year"]),
+                "has_span": False,
+                "key_grants_from_eur": None,
+                "key_grants_to_eur": int(kg_tail["to_amount_eur"]),
+                "district_levy_to_eur": int(dl_tail["to_amount_eur"]),
+            }
+
+    return {
+        "breaks": breaks,
+        "lines": lines_out,
+        "newest_accounts_tax_ranking": newest_accounts_tax_ranking,
+        "newest_plan_tax_year": newest_plan_tax_year,
+        "district_state_shared_year_diff": district_state_shared_year_diff,
+        "district_state_summary": district_state_summary,
+        "taxes_kind": _find_taxes_kind_ref(budget, accounts_by_year, task_indexes),
+    }
+
+
 def build_series_answer_from_loaders(
     *,
     release: Mapping[str, Any],
@@ -2728,6 +3087,8 @@ def build_series_answer_from_loaders(
     refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
     units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
     units_with_own_result_by_plan_year: Mapping[int, frozenset[str]] | None = None,
+    tax_overview: Mapping[str, Any] | None = None,
+    accounts_by_year: Mapping[int, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build ``SeriesList`` payload for ``GET /v1/budget/{ars}/series``."""
     task_indexes = {
@@ -3411,6 +3772,12 @@ def build_series_answer_from_loaders(
             task_indexes,
             refile_source_slugs=refile_source_slugs,
         ),
+        "tax_and_levy_history": _build_tax_and_levy_history(
+            budget=budget,
+            tax_overview=tax_overview,
+            accounts_by_year=accounts_by_year or {},
+            task_indexes=task_indexes,
+        ),
     }
 
 
@@ -3429,6 +3796,7 @@ class ReleaseSeriesContext:
     dept_trees: Mapping[int, Mapping[str, Any]]
     accounts_by_year: Mapping[int, Mapping[str, Any]]
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]]
+    tax_overview: Mapping[str, Any] | None = None
 
 
 def _load_release_context(
@@ -3661,9 +4029,10 @@ def build_series_answer(
     context: ReleaseSeriesContext | None = None,
 ) -> dict[str, Any]:
     """Build ``SeriesList`` payload from ``PublishedRelease``."""
-    from haushalt.answers import _area_dict, _release_dict
+    from haushalt.answers import _area_dict, _release_dict, get_tax_overview
 
     ctx = context or _load_release_context(data, ars, product_areas=product_areas)
+    tax_overview = ctx.tax_overview if ctx.tax_overview is not None else get_tax_overview(data, ars)
     refile_source_slugs = {
         (
             doc.plan_year,
@@ -3687,6 +4056,8 @@ def build_series_answer(
         refile_source_slugs=refile_source_slugs,
         units_by_plan_year=_units_by_plan_year(data),
         units_with_own_result_by_plan_year=_units_with_own_result_by_plan_year(data),
+        tax_overview=tax_overview,
+        accounts_by_year=ctx.accounts_by_year,
     )
 
 
