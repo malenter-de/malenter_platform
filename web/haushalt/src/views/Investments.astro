@@ -464,7 +464,9 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				</details>
 			)}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{perCapitaNote && (
+				<PerCapitaNote fallbackDateLine={perCapitaNote.fallbackDateLine} censusBreak={perCapitaNote.censusBreak} />
+			)}
 
 			<ul class="inv-onward-links" data-investments-onward-links>
 				<li>

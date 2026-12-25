@@ -1662,7 +1662,12 @@ const homePerCapitaNote =
 				</details>
 			</aside>
 
-			{homePerCapitaNote && <PerCapitaNote {...homePerCapitaNote} />}
+			{homePerCapitaNote && (
+				<PerCapitaNote
+					fallbackDateLine={homePerCapitaNote.fallbackDateLine}
+					censusBreak={homePerCapitaNote.censusBreak}
+				/>
+			)}
 
 			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
 		</div>

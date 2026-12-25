@@ -693,6 +693,8 @@ export interface PageCorrectionDisclosures {
 	below: FoldableCorrectionDisclosure | null;
 	aboveTags: ReadonlySet<string>;
 	belowTags: ReadonlySet<string>;
+	/** Causes belonging exclusively to one tagged section (e.g. a single unit table) when `exclusiveBelowTagPrefix` is set. */
+	belowByTag: ReadonlyMap<string, FoldableCorrectionDisclosure>;
 }
 
 function docShortWord(kind: string, locale: Locale): string {
@@ -1090,9 +1092,10 @@ export function buildFoldableCorrectionDisclosure(params: {
 export function collectPageCorrections(params: {
 	sources: readonly PageCorrectionSource[];
 	caveats?: Caveats | null;
+	exclusiveBelowTagPrefix?: string;
 	locale: Locale;
 }): PageCorrectionDisclosures {
-	const { sources, caveats, locale } = params;
+	const { sources, caveats, exclusiveBelowTagPrefix, locale } = params;
 
 	interface PageCauseBucket {
 		doc: Document;
@@ -1203,8 +1206,24 @@ export function collectPageCorrections(params: {
 	for (const b of aboveBuckets) {
 		for (const tag of b.tags) aboveTags.add(tag);
 	}
-	const belowTags = new Set<string>();
+
+	const pageBelowBuckets: PageCauseBucket[] = [];
+	const exclusiveBucketsByTag = new Map<string, PageCauseBucket[]>();
 	for (const b of belowBuckets) {
+		if (exclusiveBelowTagPrefix && b.tags.size === 1) {
+			const soleTag = [...b.tags][0];
+			if (soleTag.startsWith(exclusiveBelowTagPrefix)) {
+				const list = exclusiveBucketsByTag.get(soleTag) ?? [];
+				list.push(b);
+				exclusiveBucketsByTag.set(soleTag, list);
+				continue;
+			}
+		}
+		pageBelowBuckets.push(b);
+	}
+
+	const belowTags = new Set<string>();
+	for (const b of pageBelowBuckets) {
 		for (const tag of b.tags) belowTags.add(tag);
 	}
 
@@ -1251,18 +1270,33 @@ export function collectPageCorrections(params: {
 	};
 
 	const above = buildHalf(aboveBuckets, true);
-	const below = buildHalf(belowBuckets, false);
-
-	// Ensure domKeys across above and below never collide when two distinct documents share a group id.
-	if (above && below) {
-		const aboveIds = new Set(above.groups.map((g) => g.domKey ?? g.id));
-		for (const g of below.groups) {
-			const k = g.domKey ?? g.id;
-			if (aboveIds.has(k)) {
-				(g as { domKey?: string }).domKey = `below:${k}`;
-			}
-		}
+	const below = buildHalf(pageBelowBuckets, false);
+	const belowByTag = new Map<string, FoldableCorrectionDisclosure>();
+	for (const [tag, tagBuckets] of exclusiveBucketsByTag) {
+		const disc = buildHalf(tagBuckets, false);
+		if (disc) belowByTag.set(tag, disc);
 	}
 
-	return { above, below, aboveTags, belowTags };
+	// Ensure domKeys across above, below, and belowByTag never collide when distinct documents share a group id.
+	const seenDomKeys = new Set<string>();
+	const registerDomKeys = (disc: FoldableCorrectionDisclosure | null, prefix: string) => {
+		if (!disc) return;
+		for (const g of disc.groups) {
+			const k = g.domKey ?? g.id;
+			if (seenDomKeys.has(k)) {
+				const unique = `${prefix}:${k}`;
+				(g as { domKey?: string }).domKey = unique;
+				seenDomKeys.add(unique);
+			} else {
+				seenDomKeys.add(k);
+			}
+		}
+	};
+	registerDomKeys(above, "above");
+	registerDomKeys(below, "below");
+	for (const [tag, disc] of belowByTag) {
+		registerDomKeys(disc, tag);
+	}
+
+	return { above, below, aboveTags, belowTags, belowByTag };
 }

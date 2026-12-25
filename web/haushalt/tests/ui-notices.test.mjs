@@ -682,10 +682,12 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			const finTableIdx = html.indexOf('id="table-financial-1"');
 			assert.ok(finTableIdx >= 0, `${route}: expected table-financial-1`);
 			const afterFin = html.slice(finTableIdx);
-			const nextSectionIdx = afterFin.indexOf("</section>");
-			const finSlice = nextSectionIdx >= 0 ? afterFin.slice(0, nextSectionIdx) : afterFin;
+			const nextBoundaryIdx = afterFin.search(/class="(?:unit-table-group|source-col)"/i);
+			const finSlice = nextBoundaryIdx >= 0 ? afterFin.slice(0, nextBoundaryIdx) : afterFin;
 			const finDisc =
-				finSlice.match(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+				finSlice.match(
+					/<details\b[^>]*data-correction-scope="unit-table-financial-1"[^>]*>([\s\S]*?)<\/details>/i,
+				)?.[1] ?? "";
 			assert.ok(finDisc, `${route}: Review 5 L1 — table-only financial correction must appear below table-financial-1`);
 			assert.match(finDisc, wordRe, `${route}: L1 — table-financial-1 disclosure must say berichtigt/corrected`);
 			assert.match(finDisc, printedRe, `${route}: L1 — table-financial-1 disclosure must show printed 500,000`);
@@ -702,10 +704,15 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 		// Review 5 L4: directory shortcut description names provisional results when no annual accounts exist.
 		for (const [route, forbiddenRe, expectedRe] of [
 			["/2026/verzeichnis/", /tatsächlichen Ergebnissen/i, /vorläufigen Ergebnissen/i],
-			["/en/2026/directory/", /\bactual results\b/i, /\bprovisional results\b/i],
+			["/en/2026/index/", /\bactual results\b/i, /\bprovisional results\b/i],
 		]) {
 			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
-			const main = extractMain(html);
+			const mainRaw = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? html;
+			const main = stripTags(
+				mainRaw
+					.replace(/<span\b[^>]*data-term-popover[^>]*>[\s\S]*?<\/span>/gi, "")
+					.replace(/<a\b[^>]*data-term-fallback[^>]*>[\s\S]*?<\/a>/gi, ""),
+			);
 			assert.doesNotMatch(
 				main,
 				forbiddenRe,

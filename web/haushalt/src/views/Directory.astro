@@ -80,7 +80,7 @@ const dirCopy = t.directory;
 const dirNachtragTracker = createSectionTermTracker(locale, "dir-hints-nachtrag");
 function annotateNachtragOnly(text: string) {
 	return annotateTextWithTerms(text, dirNachtragTracker).map((seg) =>
-		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt" && seg.term.termId !== "vorlaeufiges-ergebnis"
 			? { kind: "text" as const, value: seg.term.label }
 			: seg,
 	);
@@ -216,6 +216,8 @@ const directorySuppNotice =
 		: null;
 const directorySourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
 
+const hasAnyAccountsYear = (budget.years ?? []).some((fy) => Boolean(fy.accounts));
+const hasAnyProvisionalYear = (budget.years ?? []).some((fy) => fy.status === "actual" && !fy.accounts);
 const directory = prepareDirectory({
 	taskIndex,
 	deptIndex,
@@ -233,6 +235,8 @@ const directory = prepareDirectory({
 	investments: yearInvestments,
 	areasEn,
 	levelNames: levelConfig.levelNames[locale],
+	hasAnyAccounts: hasAnyAccountsYear,
+	hasAnyProvisional: hasAnyProvisionalYear,
 });
 
 const alternates = directoryAlternates(fiscalYear);

@@ -507,26 +507,40 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 	try {
 		runAstroBuild(fixtureApiRoot, distDir);
 
-		// 1. Unit page 11101: unified foldable correction disclosure merges result-1 and financial-1 rows, no refile notice.
+		// 1. Unit page 11101: hero/result-1 correction stands below the ring (#page=38) and table-only financial-1
+		// commitment correction stands directly below table-financial-1 (#page=13), zero duplicate group_ids, no refile.
 		for (const [locale, route] of [
 			["de", "/2026/einheit/produktbudget-11101/"],
 			["en", "/en/2026/unit/produktbudget-11101/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const disclosures = [...html.matchAll(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/gi)];
-			assert.equal(disclosures.length, 1, `${route}: Review 2 H1 — expected one unified below correction disclosure`);
-			const combinedNotice = disclosures[0][0];
-			assert.match(
-				combinedNotice,
-				/data-correction-placement="below"/,
-				`${route}: non-headline-changing unit corrections must stand below`,
+			assert.equal(
+				disclosures.length,
+				2,
+				`${route}: Review 5 L1 — expected hero disclosure (#page=38) + table-only financial-1 disclosure (#page=13)`,
+			);
+			const combinedNotice = disclosures.map((m) => m[0]).join("\n");
+			for (const dm of disclosures) {
+				assert.match(
+					dm[0],
+					/data-correction-placement="below"/,
+					`${route}: non-headline-changing unit corrections must stand below`,
+				);
+				assert.ok(
+					dm[0].toLowerCase().includes(locale === "de" ? "berichtigt" : "corrected"),
+					`${route}: correction disclosure summary must contain berichtigt/corrected`,
+				);
+			}
+			assert.ok(
+				disclosures[0][0].includes('data-correction-scope="unit-hero"') && disclosures[0][0].includes("#page=38"),
+				`${route}: hero disclosure must link to #page=38`,
 			);
 			assert.ok(
-				combinedNotice.toLowerCase().includes(locale === "de" ? "berichtigt" : "corrected"),
-				`${route}: correction disclosure summary must contain berichtigt/corrected`,
+				disclosures[1][0].includes('data-correction-scope="unit-table-financial-1"') &&
+					disclosures[1][0].includes("#page=13"),
+				`${route}: table-financial-1 disclosure must link to #page=13`,
 			);
-			assert.ok(combinedNotice.includes("#page=38"), `${route}: disclosure must link to #page=38`);
-			assert.ok(combinedNotice.includes("#page=13"), `${route}: disclosure must link to #page=13`);
 			assert.match(
 				combinedNotice,
 				/data-correction-data-link/,

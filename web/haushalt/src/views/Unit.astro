@@ -601,6 +601,7 @@ const unitPageCorrectionSources: PageCorrectionSource[] = [
 					doc: detail.document,
 					corrections: unitCaveatCol.result_corrections,
 					year: fiscalYear,
+					tag: "hero",
 					unitNodes: planUnitNodes,
 					measures: unitCaveatCol.measures,
 					anyShortFormChanged: Boolean(unitCaveatCol.any_short_form_changed),
@@ -613,6 +614,7 @@ const unitPageCorrectionSources: PageCorrectionSource[] = [
 					doc: detail.document,
 					corrections: deptDescendantCorrections,
 					year: fiscalYear,
+					tag: "hero",
 					unitLinks: deptAncestorSummaryLinks,
 					unitNodes: planUnitNodes,
 					measures: deptNodeCaveatCol?.measures,
@@ -628,18 +630,22 @@ const unitPageCorrectionSources: PageCorrectionSource[] = [
 						doc: detail.document,
 						corrections: rawTableCorrections,
 						year: fiscalYear,
+						tag: `table-${table.statement}-${table.part}`,
 						unitNodes: planUnitNodes,
 						anyShortFormChanged: false,
 					},
 				]
 			: [];
 	}),
-	...leadCompareEntries.flatMap((entry) => entry.correctionSources ?? []),
-	...(deptPartsCompare?.correctionSources ?? []),
+	...leadCompareEntries.flatMap((entry) =>
+		(entry.correctionSources ?? []).map((src) => ({ ...src, tag: src.tag ?? "hero" })),
+	),
+	...(deptPartsCompare?.correctionSources ?? []).map((src) => ({ ...src, tag: src.tag ?? "hero" })),
 ];
 const pageCorrections = collectPageCorrections({
 	sources: unitPageCorrectionSources,
 	caveats: caveatsPayload,
+	exclusiveBelowTagPrefix: "table-",
 	locale,
 });
 
@@ -1033,7 +1039,11 @@ const unitChartSuppTag = unitChartSupplementNotice
 
 			{!hasPrimaryPictureSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 			{!hasPrimaryPictureSection && perCapitaNote && (
-				<PerCapitaNote {...perCapitaNote} showFallbackDate={!hasColFigures} />
+				<PerCapitaNote
+					fallbackDateLine={perCapitaNote.fallbackDateLine}
+					censusBreak={perCapitaNote.censusBreak}
+					showFallbackDate={!hasColFigures}
+				/>
 			)}
 		</div>
 	</section>
@@ -1174,7 +1184,13 @@ const unitChartSuppTag = unitChartSupplementNotice
 					</p>
 				) : null}
 				{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
-				{perCapitaNote && <PerCapitaNote {...perCapitaNote} showFallbackDate={!hasColFigures} />}
+				{perCapitaNote && (
+					<PerCapitaNote
+						fallbackDateLine={perCapitaNote.fallbackDateLine}
+						censusBreak={perCapitaNote.censusBreak}
+						showFallbackDate={!hasColFigures}
+					/>
+				)}
 				<DirectoryLink
 					prompt={t.directory.prompt}
 					label={t.directory.linkLabel}
@@ -1316,7 +1332,11 @@ const unitChartSuppTag = unitChartSupplementNotice
 				)}
 				{!hasUnitPartsSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 				{!hasUnitPartsSection && perCapitaNote && (
-					<PerCapitaNote {...perCapitaNote} showFallbackDate={!hasColFigures} />
+					<PerCapitaNote
+						fallbackDateLine={perCapitaNote.fallbackDateLine}
+						censusBreak={perCapitaNote.censusBreak}
+						showFallbackDate={!hasColFigures}
+					/>
 				)}
 				{!hasUnitPartsSection && (
 					<DirectoryLink
@@ -1480,37 +1500,47 @@ const unitChartSuppTag = unitChartSupplementNotice
 						</ul>
 					</nav>
 				)}
-				{preparedTables.map((tbl) => (
-					<div class="unit-table-group">
-						<BudgetTable
-							id={tbl.id}
-							captionTitle={tbl.captionTitle}
-							captionExplainer={tbl.captionExplainer}
-							captionExplainerSegments={tbl.captionExplainerSegments}
-							captionMeta={tbl.captionMeta}
-							glossaryHref={tbl.glossaryHref}
-							glossaryLinkLabel={tbl.glossaryLinkLabel}
-							rowHeader={t.unitView.tableRowHeader}
-							itemHeader={t.unitView.tableItemHeader}
-							groupsHeader={t.unitView.tableGroupsHeader}
-							labelHeader={t.unitView.tableLabelHeader}
-							pageHeader={t.unitView.tablePageHeader}
-							showPageColumn={tbl.showPageColumn}
-							notSummedLabel={t.unitView.tableNotSummedTag}
-							showEmptyRowsTemplate={t.unitView.showEmptyRows}
-							truncatedLabelNote={tbl.truncatedLabelNote}
-							columns={tbl.columns}
-							rows={tbl.rows}
-							totalSrPrefix={t.unitView.tableTotalSrPrefix}
-							checkVerdict={tbl.checkVerdict}
-							checkKind={tbl.checkKind}
-							csvHref={tbl.csvHref}
-							csvFileName={tbl.csvFileName}
-							csvLabel={tbl.csvLabel}
-							csvMeta={t.unitView.csvMeta}
-						/>
-					</div>
-				))}
+				{preparedTables.map((tbl) => {
+					const tableBelowDisclosure = pageCorrections.belowByTag.get(tbl.id);
+					return (
+						<div class="unit-table-group">
+							<BudgetTable
+								id={tbl.id}
+								captionTitle={tbl.captionTitle}
+								captionExplainer={tbl.captionExplainer}
+								captionExplainerSegments={tbl.captionExplainerSegments}
+								captionMeta={tbl.captionMeta}
+								glossaryHref={tbl.glossaryHref}
+								glossaryLinkLabel={tbl.glossaryLinkLabel}
+								rowHeader={t.unitView.tableRowHeader}
+								itemHeader={t.unitView.tableItemHeader}
+								groupsHeader={t.unitView.tableGroupsHeader}
+								labelHeader={t.unitView.tableLabelHeader}
+								pageHeader={t.unitView.tablePageHeader}
+								showPageColumn={tbl.showPageColumn}
+								notSummedLabel={t.unitView.tableNotSummedTag}
+								showEmptyRowsTemplate={t.unitView.showEmptyRows}
+								truncatedLabelNote={tbl.truncatedLabelNote}
+								columns={tbl.columns}
+								rows={tbl.rows}
+								totalSrPrefix={t.unitView.tableTotalSrPrefix}
+								checkVerdict={tbl.checkVerdict}
+								checkKind={tbl.checkKind}
+								csvHref={tbl.csvHref}
+								csvFileName={tbl.csvFileName}
+								csvLabel={tbl.csvLabel}
+								csvMeta={t.unitView.csvMeta}
+							/>
+							{tableBelowDisclosure && (
+								<CorrectionDisclosure
+									disclosure={tableBelowDisclosure}
+									scope={`unit-${tbl.id}`}
+									pageYear={fiscalYear}
+								/>
+							)}
+						</div>
+					);
+				})}
 				{!hasPrimaryPictureSection && preparedTables.length > 0 && pageCorrections.below && (
 					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-tables" pageYear={fiscalYear} />
 				)}

@@ -1196,6 +1196,8 @@ export const de = {
 				"Weniger ausgegeben",
 			],
 			deviationDesc: "Vergleich von geplanten Ansätzen und tatsächlichen Ergebnissen über alle Jahre.",
+			deviationDescProvisional: "Vergleich von geplanten Ansätzen und vorläufigen Ergebnissen über alle Jahre.",
+			deviationDescMixed: "Vergleich von geplanten Ansätzen und Ergebnissen über alle Jahre.",
 		},
 		searchStatusAll: "Alle {count} Einträge angezeigt.",
 		searchStatusNone: "Keine Treffer für „{query}“.",

@@ -182,7 +182,6 @@ const stripSlots = { year: fiscalYear, basis: basisWord };
 const missingLabel = t.lensView.notReported;
 
 const heroTermTracker = createSectionTermTracker(locale, `topic-hero-${fiscalYear}-${topic.id}`);
-const pictureTermTracker = createSectionTermTracker(locale, `topic-pic-${fiscalYear}-${topic.id}`);
 
 const isPartialDropped = accountParts?.mode === "partial-dropped";
 const isUnreportedItems = accountParts?.mode === "unreported";
@@ -401,9 +400,6 @@ assertTopicHeadlineNotZeroWhenUnitNonZero({
 const hasPerCapita = totalsStrip.items.some((item) => Boolean(item.perCapita));
 const perCapitaNote =
 	population && popDenom && hasPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
-const perCapitaBeforeSegments = perCapitaNote
-	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
-	: undefined;
 
 const topicPartsSuppNotice =
 	!isActual && plan.supplements?.length
@@ -845,7 +841,11 @@ const showBestBasisCol =
 			)}
 
 			{perCapitaNote && (
-				<PerCapitaNote {...perCapitaNote} showFallbackDate={false} beforePublisherSegments={perCapitaBeforeSegments} />
+				<PerCapitaNote
+					fallbackDateLine={perCapitaNote.fallbackDateLine}
+					censusBreak={perCapitaNote.censusBreak}
+					showFallbackDate={false}
+				/>
 			)}
 
 			<p class="topic-village-note" data-topic-no-village-note>

@@ -215,9 +215,6 @@ const trendAccountingSwitchSegments = trendAccountingSwitchText
 const planningPopLegendSegments = trend.planningPopLegend
 	? annotateTextWithTerms(trend.planningPopLegend, yearsTermTracker)
 	: undefined;
-const perCapitaBeforeSegments = trend.perCapitaNote
-	? annotateTextWithTerms(trend.perCapitaNote.beforePublisher, yearsTermTracker)
-	: undefined;
 
 const trendTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
@@ -861,7 +858,10 @@ const distributionLink = {
 			)}
 
 			{trend.perCapitaNote && (
-				<PerCapitaNote {...trend.perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />
+				<PerCapitaNote
+					fallbackDateLine={trend.perCapitaNote.fallbackDateLine}
+					censusBreak={trend.perCapitaNote.censusBreak}
+				/>
 			)}
 
 			<DirectoryLink

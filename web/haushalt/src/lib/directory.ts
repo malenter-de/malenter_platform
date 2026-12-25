@@ -381,6 +381,8 @@ export function prepareDirectory(params: {
 	investments?: Investments | null;
 	areasEn?: AreaEnglishNames | null;
 	levelNames?: LevelPlainNames | null;
+	hasAnyAccounts?: boolean;
+	hasAnyProvisional?: boolean;
 }): PreparedDirectory {
 	const {
 		taskIndex,
@@ -399,6 +401,8 @@ export function prepareDirectory(params: {
 		investments = null,
 		areasEn,
 		levelNames,
+		hasAnyAccounts,
+		hasAnyProvisional,
 	} = params;
 	const t = copy[locale];
 	const dirCopy = t.directory;
@@ -1009,10 +1013,17 @@ export function prepareDirectory(params: {
 		isPlainNote: false,
 	});
 
+	const anyAccounts = hasAnyAccounts ?? Boolean(yearEntry?.accounts);
+	const anyProvisional = hasAnyProvisional ?? !anyAccounts;
+	const deviationDesc = !anyAccounts
+		? shortcuts.deviationDescProvisional
+		: anyProvisional
+			? shortcuts.deviationDescMixed
+			: shortcuts.deviationDesc;
 	hints.push({
 		id: "shortcut-deviation",
 		title: shortcuts.deviationTitle,
-		description: shortcuts.deviationDesc,
+		description: deviationDesc,
 		kindLabel: dirCopy.pageKind,
 		href: trendRoute(locale),
 		searchText: buildSearchHaystack([shortcuts.deviationTitle, ...shortcuts.deviationTerms]),

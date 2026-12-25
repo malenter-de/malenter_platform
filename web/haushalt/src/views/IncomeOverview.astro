@@ -515,7 +515,13 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				</p>
 			)}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} showFallbackDate={!hasColFigures} />}
+			{perCapitaNote && (
+				<PerCapitaNote
+					fallbackDateLine={perCapitaNote.fallbackDateLine}
+					censusBreak={perCapitaNote.censusBreak}
+					showFallbackDate={!hasColFigures}
+				/>
+			)}
 		</div>
 	</section>
 

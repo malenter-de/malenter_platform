@@ -358,9 +358,6 @@ const totalsStrip = buildTotalsStripItems({
 const hasPerCapita = totalsStrip.items.some((item) => Boolean(item.perCapita));
 const perCapitaNote =
 	population && popDenom && hasPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
-const perCapitaBeforeSegments = perCapitaNote
-	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
-	: undefined;
 
 const [snapshots, accountsDocsByYear, comparisonsPayload, seriesPayload, topicsList] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
@@ -1303,9 +1300,9 @@ const primaryApiPath =
 
 			{perCapitaNote && (
 				<PerCapitaNote
-					{...perCapitaNote}
+					fallbackDateLine={perCapitaNote.fallbackDateLine}
+					censusBreak={perCapitaNote.censusBreak}
 					showFallbackDate={!hasColFigures}
-					beforePublisherSegments={perCapitaBeforeSegments}
 				/>
 			)}
 

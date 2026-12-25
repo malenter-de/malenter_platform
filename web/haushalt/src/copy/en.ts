@@ -1101,6 +1101,8 @@ export const en: Copy = {
 			deviationTitle: "Planned vs actual (deviation over the years)",
 			deviationTerms: ["deviation", "variance", "difference", "planned vs actual", "overspend", "underspend"],
 			deviationDesc: "Comparison of planned estimates and actual results across all years.",
+			deviationDescProvisional: "Comparison of planned estimates and provisional results across all years.",
+			deviationDescMixed: "Comparison of planned estimates and results across all years.",
 		},
 		searchStatusAll: "Showing all {count} entries.",
 		searchStatusNone: "No matches for “{query}”.",

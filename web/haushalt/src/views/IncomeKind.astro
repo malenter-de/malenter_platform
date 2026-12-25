@@ -586,7 +586,9 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				</p>
 			)}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{perCapitaNote && (
+				<PerCapitaNote fallbackDateLine={perCapitaNote.fallbackDateLine} censusBreak={perCapitaNote.censusBreak} />
+			)}
 		</div>
 	</section>
 

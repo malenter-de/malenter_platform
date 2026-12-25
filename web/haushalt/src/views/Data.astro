@@ -854,22 +854,10 @@ if (supplementedPlanYears.length > 0) {
 					</p>
 				)}
 				{dataPerCapitaNote && (
-					<>
-						<p class="checks-lead tnum" data-population-denominator-note>
-							{[
-								dataPerCapitaNote.beforePublisher,
-								dataPerCapitaNote.publisherLang ? (
-									<span lang={dataPerCapitaNote.publisherLang}>{dataPerCapitaNote.publisher}</span>
-								) : (
-									dataPerCapitaNote.publisher
-								),
-								dataPerCapitaNote.afterPublisherBeforeLicence,
-								<LicenceLink id={dataPerCapitaNote.licenceId} locale={locale} class="data-licence-link" />,
-								dataPerCapitaNote.afterLicence,
-							]}
-						</p>
-						<PerCapitaNote {...dataPerCapitaNote} />
-					</>
+					<PerCapitaNote
+						fallbackDateLine={dataPerCapitaNote.fallbackDateLine}
+						censusBreak={dataPerCapitaNote.censusBreak}
+					/>
 				)}
 			</section>
 		)}

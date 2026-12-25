@@ -1,23 +1,13 @@
 ---
 // Stage 2 census-break disclosure when a multi-year per-resident series crosses
-// a change in PopulationFigure.basis. The general residents' source and licence
-// text moved to the Method page (#per-capita) and stays reachable in the footer
-// on every page with per-resident figures (Kyell, 2026-12-24).
+// a change in PopulationFigure.basis, plus the once-per-page fallback reference
+// date line when dividing by an older population count. The general residents'
+// source and licence text moved to the Method page (#per-capita) and stays
+// reachable in the footer on every page with per-resident figures (Kyell, 2026-12-24).
 // Imports no catalogue or formatter.
-import type { LicenceLocale } from "../lib/licences.ts";
 import type { PerCapitaCensusBreakProps } from "../lib/population.ts";
-import type { TermTextSegment } from "../lib/terms.ts";
 
 interface Props {
-	beforePublisher?: string;
-	beforePublisherSegments?: TermTextSegment[];
-	publisher?: string;
-	publisherLang?: string;
-	afterPublisher?: string;
-	afterPublisherBeforeLicence?: string;
-	licenceId?: string;
-	afterLicence?: string;
-	locale: LicenceLocale;
 	fallbackDateLine?: string;
 	/** Set to false when the page already rendered `fallbackDateLine` right below its first per-resident figure. */
 	showFallbackDate?: boolean;

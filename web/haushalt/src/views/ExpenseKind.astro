@@ -255,7 +255,9 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				href={directoryRoute(locale, fiscalYear)}
 			/>
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{perCapitaNote && (
+				<PerCapitaNote fallbackDateLine={perCapitaNote.fallbackDateLine} censusBreak={perCapitaNote.censusBreak} />
+			)}
 		</div>
 	</section>
 

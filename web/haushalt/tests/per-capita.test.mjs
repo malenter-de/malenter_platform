@@ -358,17 +358,28 @@ test("Req 2: missing 31 Dec prior-year falls back to newest earlier figure namin
 		);
 		assert.match(deHome, /data-footer-population-attribution/, "overview must keep footer population attribution");
 
-		// hh-web-order Req 10 (positive case): because non-planning year 2026 truly lacks 2025-12-31,
-		// /daten/ and /en/data/ MUST keep the fallback wording.
+		// Req 9 (hh-ui-notices) + Review 5 L3: general residents' division/licence sentence lives on /methode/#per-capita
+		// (and #population on /daten/); when non-planning year 2026 falls back to 2024-12-31, /daten/ and /en/data/
+		// name that date right in the fiscal years table without repeating the Stage 3 licence sentence.
 		const deDataFallback = await readFile(routeToDistFile(distDir, "/daten/"), "utf8");
 		assert.ok(
-			deDataFallback.includes("fehlt dieser Tag"),
-			"/daten/ must say 'fehlt dieser Tag' when a non-planning year truly misses 31 Dec",
+			deDataFallback.includes("31. Dezember 2024"),
+			"/daten/ must name the 31 December 2024 fallback date in the fiscal years table",
+		);
+		assert.doesNotMatch(
+			deDataFallback,
+			/Jedes Jahr wird durch die amtliche Einwohnerzahl/i,
+			"/daten/ must not repeat the Stage 3 per-capita licence sentence moved to /methode/#per-capita",
 		);
 		const enDataFallback = await readFile(routeToDistFile(distDir, "/en/data/"), "utf8");
 		assert.ok(
-			enDataFallback.includes("where that day is absent"),
-			"/en/data/ must say 'where that day is absent' when a non-planning year truly misses 31 Dec",
+			enDataFallback.includes("31 December 2024"),
+			"/en/data/ must name the 31 December 2024 fallback date in the fiscal years table",
+		);
+		assert.doesNotMatch(
+			enDataFallback,
+			/Each year is divided by the official population/i,
+			"/en/data/ must not repeat the Stage 3 per-capita licence sentence moved to /en/method/#per-capita",
 		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
