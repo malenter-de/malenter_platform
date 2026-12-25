@@ -17,11 +17,12 @@ import Term from "./Term.svelte";
 interface Props {
 	idPrefix: string;
 	model: InvestmentsSummaryModel;
+	captionSegments?: TermTextSegment[];
 	supplementTagSegments?: TermTextSegment[];
 	belowPicturePerResident?: { roundedLabel: string; exactLabel: string } | null;
 }
 
-const { idPrefix, model, supplementTagSegments, belowPicturePerResident = null }: Props = $props();
+const { idPrefix, model, captionSegments, supplementTagSegments, belowPicturePerResident = null }: Props = $props();
 
 const WIDTH = 560;
 const LABEL_X = 8;
@@ -87,7 +88,17 @@ const descId = $derived(`${idPrefix}-desc`);
 	<figure class="inv-chart arbo-surface" data-investments-chart>
 		<figcaption id={capId}>
 			<strong class="cap-title">
-				{model.chartCaption}
+				{#if captionSegments}
+					{#each captionSegments as seg, cIdx (cIdx)}
+						{#if seg.kind === "text"}
+							{seg.value}
+						{:else}
+							<Term data={seg.term} />
+						{/if}
+					{/each}
+				{:else}
+					{model.chartCaption}
+				{/if}
 				{#if model.supplementTag}
 					<span class="inv-supp-tag" data-supplement-tag>
 						{" · "}

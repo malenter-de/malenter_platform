@@ -335,16 +335,16 @@ function wrapMobileLines(text: string, maxW: number, maxLines = 3): string[] | n
 	const clean = text.trim().replace(/\s+/g, " ");
 	const maxChars = Math.floor(maxW / MOB_CHAR_W);
 	if (maxChars < 8) return null;
-	const tokens: string[] = [];
+	const tokens: { text: string; joinTightAfter: boolean }[] = [];
 	for (const word of clean.split(" ")) {
 		if (word.length <= maxChars) {
-			tokens.push(word);
+			tokens.push({ text: word, joinTightAfter: false });
 		} else if (word.includes("-")) {
 			const parts = word.split("-");
 			for (let i = 0; i < parts.length; i++) {
 				const piece = i < parts.length - 1 ? `${parts[i]}-` : parts[i];
 				if (piece.length > maxChars) return null;
-				tokens.push(piece);
+				tokens.push({ text: piece, joinTightAfter: i < parts.length - 1 });
 			}
 		} else {
 			return null;
@@ -352,18 +352,20 @@ function wrapMobileLines(text: string, maxW: number, maxLines = 3): string[] | n
 	}
 	const lines: string[] = [];
 	let cur = "";
+	let prevJoinTight = false;
 	for (const tok of tokens) {
 		if (!cur) {
-			cur = tok;
+			cur = tok.text;
 		} else {
-			const sep = cur.endsWith("-") ? "" : " ";
-			if (cur.length + sep.length + tok.length <= maxChars) {
-				cur = `${cur}${sep}${tok}`;
+			const sep = prevJoinTight ? "" : " ";
+			if (cur.length + sep.length + tok.text.length <= maxChars) {
+				cur = `${cur}${sep}${tok.text}`;
 			} else {
 				lines.push(cur);
-				cur = tok;
+				cur = tok.text;
 			}
 		}
+		prevJoinTight = tok.joinTightAfter;
 	}
 	if (cur) lines.push(cur);
 	return lines.length <= maxLines ? lines : null;
@@ -676,8 +678,12 @@ const mobIds = $derived(
 									lang={item.band.labelLang}
 								>
 									{#each item.nameLines as line, lIdx (lIdx)}
+										{#if lIdx > 0}
+											{" "}
+										{/if}
 										<tspan x={DESK_LEFT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
 									{/each}
+									{" "}
 									<tspan class="flow-lbl-amt tnum" x={DESK_LEFT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
 								</text>
 							</g>
@@ -822,8 +828,12 @@ const mobIds = $derived(
 									lang={item.band.labelLang}
 								>
 									{#each item.nameLines as line, lIdx (lIdx)}
+										{#if lIdx > 0}
+											{" "}
+										{/if}
 										<tspan x={DESK_RIGHT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
 									{/each}
+									{" "}
 									<tspan class="flow-lbl-amt tnum" x={DESK_RIGHT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
 								</text>
 							</g>
@@ -954,8 +964,12 @@ const mobIds = $derived(
 										lang={item.band.labelLang}
 									>
 										{#each item.labelLines as line, lIdx (lIdx)}
+											{#if lIdx > 0}
+												{" "}
+											{/if}
 											<tspan x={MOB_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
 										{/each}
+										{" "}
 										<tspan class="mob-lbl-amt tnum" x={MOB_LABEL_X} dy="14">{item.band.amountShort}</tspan>
 									</text>
 								{:else}
@@ -1107,8 +1121,12 @@ const mobIds = $derived(
 										lang={item.band.labelLang}
 									>
 										{#each item.labelLines as line, lIdx (lIdx)}
+											{#if lIdx > 0}
+												{" "}
+											{/if}
 											<tspan x={MOB_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
 										{/each}
+										{" "}
 										<tspan class="mob-lbl-amt tnum" x={MOB_LABEL_X} dy="14">{item.band.amountShort}</tspan>
 									</text>
 								{:else}

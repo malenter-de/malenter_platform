@@ -1746,7 +1746,7 @@ export const en: Copy = {
 			"In {docLabel}, the sum of the partial plans for {year} differs from the printed overall financial plan ({items}).",
 		printedWholeFinancialItem: "{label}: {printed}",
 		printedWholeFinancialDiffItem: "{label}: printed {printed}, sum of partial plans {units} (difference: {diff})",
-		docShortPlan: "plan",
+		docShortPlan: "budget plan",
 		docShortAccounts: "annual accounts",
 		docShortSupplement: "supplement",
 		foldAmendOneWithDelta: "A printing error in the {docShort} is corrected ({delta})",

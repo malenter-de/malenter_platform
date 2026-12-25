@@ -31,7 +31,7 @@ import type {
 } from "./api/index.ts";
 import { type ColumnRef, type DeptRedirectContext, getChildTargetHref, type LensIndex } from "./budget.ts";
 import { formatEuroExact } from "./format.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 
 function formatDocKindYear(kind: string, planYear: number, locale: Locale): string {
 	const label = copy[locale].documentKinds[kind] ?? kind;
@@ -868,8 +868,10 @@ function formatCorrectionTableRow(
 	const pageAriaLabel = fill(c.pageLinkAria, { page: entry.page, docLabel: docAriaLabel, host });
 
 	if (entry.kind === "refile") {
-		const heading = (entry.printed_unit ? formatPrintedHeading(entry.printed_unit, unitNodes) : entry.unit.name).trim();
-		const target = entry.unit.name.trim();
+		const heading = normalizePrintedLabel(
+			(entry.printed_unit ? formatPrintedHeading(entry.printed_unit, unitNodes) : entry.unit.name).trim(),
+		);
+		const target = normalizePrintedLabel(entry.unit.name.trim());
 		return {
 			kind: "refile",
 			rowLabel: fill(c.refileTableRow, { statement: t.statements[entry.statement].trim(), unitName: target }),
@@ -884,7 +886,7 @@ function formatCorrectionTableRow(
 		};
 	}
 
-	const label = entry.label?.trim() ?? "";
+	const label = normalizePrintedLabel(entry.label?.trim() ?? "");
 	const rowNum = entry.row ?? "";
 	const colTag = entry.column_kind === "commitment" ? ` (${c.colCommitment})` : "";
 	let rowLabel: string;
@@ -1062,6 +1064,8 @@ export function buildFoldableCorrectionDisclosure(params: {
 				const sep = /[.!?]$/.test(explanation) ? " " : ". ";
 				explanation = `${explanation}${sep}${impactSuffix}`;
 			}
+			explanation = normalizePrintedLabel(explanation);
+			if (title) title = normalizePrintedLabel(title);
 
 			const rows = groupCorrs.map((corr) => formatCorrectionTableRow(corr, doc, locale, item.unitNodes));
 			groupsOut.push({

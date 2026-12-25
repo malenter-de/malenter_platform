@@ -7,6 +7,7 @@
 // shown, PDF page link) and the link to /daten/.
 // Imports no catalogue or formatter.
 
+import "../styles/notices.css";
 import type { FoldableCorrectionDisclosure } from "../lib/corrections.ts";
 
 interface Props {
@@ -56,6 +57,7 @@ const showGroupHead = disclosure.groups.length > 1;
 					/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
 					<div class="correction-table-wrap" tabindex="0">
 						<table class="correction-table tnum">
+							<caption class="sr-only">{disclosure.tableAriaLabel}</caption>
 							<thead>
 								<tr>
 									<th scope="col">{disclosure.tableHeaders.row}</th>
@@ -104,165 +106,3 @@ const showGroupHead = disclosure.groups.length > 1;
 		)}
 	</div>
 </details>
-
-<style>
-.correction-disclosure {
-	min-width: 0;
-	max-width: 100%;
-	box-sizing: border-box;
-	background: var(--surface);
-	border: 1px solid var(--arbo-hairline);
-	border-inline-start: 3px solid var(--arbo-info);
-	border-radius: var(--radius);
-	font-size: 0.88rem;
-	line-height: 1.45;
-	color: var(--ink);
-}
-
-.correction-disclosure-summary {
-	display: flex;
-	align-items: center;
-	gap: 0.45rem;
-	min-height: 2.75rem;
-	padding: 0.45rem 0.9rem;
-	cursor: pointer;
-	font-weight: 560;
-	color: var(--ink);
-	list-style: none;
-}
-
-.correction-disclosure-summary::-webkit-details-marker {
-	display: none;
-}
-
-.correction-disclosure-summary::before {
-	content: "▸";
-	flex: 0 0 auto;
-	color: var(--muted);
-	transition: transform 0.14s ease;
-}
-
-.correction-disclosure[open] > .correction-disclosure-summary::before {
-	transform: rotate(90deg);
-}
-
-.correction-disclosure-summary:hover {
-	background: var(--surface-2);
-}
-
-.correction-disclosure-summary:focus-visible {
-	outline: 2px solid var(--blue);
-	outline-offset: -2px;
-	border-radius: var(--radius);
-}
-
-.correction-disclosure-label {
-	min-width: 0;
-	overflow-wrap: break-word;
-}
-
-.correction-disclosure-body {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 0.7rem;
-	padding: 0.15rem 0.9rem 0.85rem;
-	border-top: 1px solid var(--arbo-hairline);
-	color: var(--muted);
-}
-
-.correction-group {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 0.45rem;
-	min-width: 0;
-}
-
-.correction-group + .correction-group {
-	padding-top: 0.65rem;
-	border-top: 1px solid var(--arbo-hairline);
-}
-
-.correction-group-head {
-	margin: 0;
-	font-size: 0.86rem;
-	color: var(--ink);
-}
-
-.correction-explanation {
-	margin: 0;
-	max-width: 72ch;
-	color: var(--ink);
-}
-
-.correction-unit-links,
-.correction-data-row {
-	margin: 0;
-	min-width: 0;
-}
-
-.correction-table-wrap {
-	max-width: 100%;
-	overflow-x: auto;
-	border: 1px solid var(--arbo-hairline);
-	border-radius: var(--radius);
-	background: var(--ground);
-}
-
-.correction-table {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: 0.84rem;
-}
-
-.correction-table th,
-.correction-table td {
-	padding: 0.4rem 0.6rem;
-	text-align: left;
-	vertical-align: top;
-	border-bottom: 1px solid var(--arbo-hairline);
-	color: var(--ink);
-}
-
-.correction-table th {
-	font-weight: 620;
-	background: var(--surface);
-	white-space: nowrap;
-}
-
-.correction-table tbody tr:last-child td {
-	border-bottom: 0;
-}
-
-.correction-table .num {
-	text-align: right;
-	white-space: nowrap;
-}
-
-.correction-link {
-	color: var(--blue);
-	font-weight: 600;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.correction-link:hover {
-	color: var(--blue-hover);
-}
-
-@media print {
-	.correction-disclosure {
-		break-inside: avoid;
-	}
-	.correction-disclosure-summary {
-		min-height: auto;
-		padding: 0.35rem 0.6rem;
-	}
-	.correction-disclosure-summary::before {
-		content: "▾";
-		transform: none;
-	}
-	.correction-table-wrap {
-		overflow: visible;
-	}
-}
-</style>

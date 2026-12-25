@@ -295,6 +295,7 @@ if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
 }
 const invSuppTermTracker = createSectionTermTracker(locale, `inv-page-supp-${fiscalYear}-${ctx.view}`);
+const invCaptionSegments = annotateTextWithTerms(invModel.chartCaption, invSuppTermTracker);
 const invSupplementTagSegments = invModel.supplementTag
 	? annotateTextWithTerms(invModel.supplementTag, invSuppTermTracker)
 	: undefined;
@@ -374,6 +375,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 			<InvestmentsSummary
 				idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`}
 				model={invModel}
+				captionSegments={invCaptionSegments}
 				supplementTagSegments={invSupplementTagSegments}
 				belowPicturePerResident={belowPicturePerResident}
 			/>
