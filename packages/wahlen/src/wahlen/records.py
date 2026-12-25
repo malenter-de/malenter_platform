@@ -381,9 +381,14 @@ def latest_possible_day(entry: ComingElection) -> date:
     return date(entry.year, 12, 31)
 
 
-def is_coming_past(entry: ComingElection, as_of: date) -> bool:
-    """Return whether ``entry`` is due on or before ``as_of``."""
+def is_coming_due_by(entry: ComingElection, as_of: date) -> bool:
+    """Return whether ``entry`` is due on or before ``as_of`` (freeze omission rule)."""
     return latest_possible_day(entry) <= as_of
+
+
+def is_coming_past(entry: ComingElection, as_of: date) -> bool:
+    """Return whether ``entry`` is strictly past ``as_of`` (records freshness rule)."""
+    return latest_possible_day(entry) < as_of
 
 
 def find_stale_or_past_records(

@@ -13,7 +13,7 @@ from wahlen.prepare import PreparedWahlenData
 from wahlen.records import (
     ComingConfig,
     ComingElection,
-    is_coming_past,
+    is_coming_due_by,
     latest_possible_day,
 )
 
@@ -55,7 +55,7 @@ def split_coming_elections(
     active: list[ComingElection] = []
     omitted: list[ComingElection] = []
     for entry in coming.entries:
-        if is_coming_past(entry, as_of):
+        if is_coming_due_by(entry, as_of):
             omitted.append(entry)
         else:
             active.append(entry)

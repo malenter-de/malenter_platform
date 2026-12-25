@@ -124,10 +124,14 @@ class CouncilConfig:
     elsewhere: tuple[ElsewhereLink, ...]
 
 
-def _host_key(url: str) -> tuple[str, int | None]:
+_DEFAULT_PORTS: Mapping[str, int] = {"http": 80, "https": 443}
+
+
+def _host_key(url: str) -> tuple[str, int]:
     parts = urlsplit(url)
     assert parts.hostname is not None
-    return (parts.hostname.casefold(), parts.port)
+    port = parts.port if parts.port is not None else _DEFAULT_PORTS[parts.scheme]
+    return (parts.hostname.casefold(), port)
 
 
 def _parse_seat_groups(
