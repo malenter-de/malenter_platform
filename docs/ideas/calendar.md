@@ -238,13 +238,25 @@ calendar shares two keys with other datasets:
 **Who fetches is a setting of the deployment,** at every stage: the machine
 that reads, another one, or a scheduled job. Fetching and reading are two
 steps with a file between them, and the reading step has no network. Until the
-home server stands both run in one scheduled GitHub job of this repository. It
-hands on the readings alone, which hold neither a description nor a contact, with
-the file's SHA-256, the time and the source's state; sapling collects them. The
-original ends with the job and is in no artifact and no log, because everything
-a public repository keeps is public. So a reading can be repeated only by
-fetching again. **Pages for a model cannot go this way:** a proposal needs its
-source beside it, so they wait for the home server.
+home server stands:
+
+- **The two council calendars** are fetched and read in one scheduled GitHub job
+  of this repository. It keeps original and reading as files of a release, where
+  a file can be deleted again, and sapling collects them. Before anything is kept
+  the original is searched for persons (below).
+- **Every other calendar is not fetched there**, because its original may name
+  people and everything a public repository keeps is public. Which machine
+  fetches them is settled with `te-run`.
+- **Pages for a model** wait for the home server: a proposal needs its source
+  beside it.
+
+**The search for persons:** `ORGANIZER`, `ATTENDEE`, `CONTACT`, mail addresses
+and phone numbers, in free text too. A find keeps the original out and reports
+the source; the reading, which holds none of these, still goes on. An address of
+an office or of the software's maker is let through by its exact spelling in the
+source's declaration. Names in free text are not found by a program, so a person
+looks through a file once before its source is let in, and again when a field
+appears that was not there before.
 
 ### Pace
 
@@ -373,8 +385,9 @@ Three proposals stand without an objection and hold until there is one:
 | 8 | How far around? | Malente and its villages; the district council as its own calendar; Eutin and Plön not |
 | 9 | In what order? | The reader first, since it touches nothing of the budget or the elections; the page after `web-shared` |
 
-**Open:** whether an agent may release by itself after each reading. That
-would change a principle of [VISION.md](../../VISION.md), "AI suggests, a person
+**Open:** which machine fetches the other calendars until the home server
+stands, and whether an agent may release by itself after each reading. The
+second would change a principle of [VISION.md](../../VISION.md), "AI suggests, a person
 decides".
 
 ## Later, not now

@@ -81,6 +81,12 @@ empty_page_text = ""             # a page with this text means: no dates now
 refusal_texts = []               # a page with one of these means: refused
 skip_titles = []
 cancelled_prefixes = []          # "ENTFÄLLT - ": off, though the source states no status
+
+[original]                       # may the file itself be kept in public storage?
+public = false                   # true only for the exception in AGENTS.md
+checked_by_hand_on = 2026-12-25  # by a person or the directing session
+known_fields = []                # a field not listed here: look again first
+allowed_contacts = []            # functional addresses, spelled exactly
 ```
 
 A quirk is a fact about one source and stands here, never in code.

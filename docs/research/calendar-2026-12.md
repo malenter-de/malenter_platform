@@ -49,6 +49,11 @@ date in.**
 - **The council's and the district's systems offer their calendar "to
   subscribe"**, with a refresh time of one hour *(verified)*. It is read as
   any calendar app reads it, at that pace.
+- **Neither council calendar names a person** *(verified, every text field of
+  both files read by hand, 31 and 84 events)*: titles are bodies, places are
+  rooms, the description holds the date of the export and an address. The one
+  contact is a functional address of the software's maker in each file's head.
+  The district's file holds a meeting of a "Testgremium".
 - **Facts are free, texts and pictures are not.** Title, time and place can
   be taken over; a description is written anew or left out. Taking over a
   substantial part of someone's collection touches the database right
