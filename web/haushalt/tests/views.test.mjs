@@ -145,8 +145,9 @@ function extractCataloguePhrases(obj) {
 }
 
 // Words that legitimately appear verbatim in both catalogues at different keys
-// (e.g. de.ui.yearStatusPlanned = "Plan" vs en.rolesShort.plan = "Plan").
-const SHARED_BILINGUAL_LEAVES = new Set(["Plan"]);
+// (e.g. de.ui.yearStatusPlanned = "Plan" vs en.rolesShort.plan = "Plan",
+// and de.corrections.docShortPlan = "Plan" vs en.corrections.docShortPlan = "plan").
+const SHARED_BILINGUAL_LEAVES = new Set(["Plan", "plan"]);
 
 function collectDifferingLeaves(deNode, enNode, out = { deOnly: new Set(), enOnly: new Set() }) {
 	if (typeof deNode === "string" && typeof enNode === "string") {
@@ -1411,6 +1412,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				"fehlbetrag-ueberschuss": /\bFehlbetrag(?:s|es)?\b|\bÜberschuss(?:es)?\b/i,
 				ansatz: /\b(?:Vorjahres)?ansatz\b|\bAnsätze(?:n)?\b/i,
 				"ist-ergebnis": /\bIst-Ergebnis(?:se|sen)?\b/i,
+				"vorlaeufiges-ergebnis": /\bvorläufige[sn]?\s+(?:Ist-)?Ergebnis(?:se)?\b/i,
 				finanzplanung: /\bFinanzplanung(?:sjahre)?\b/i,
 				teilplan: /\bTeilplan(?:s|es)?\b|\bTeilpläne(?:n)?\b/i,
 				produkt: /(?<![\p{L}-])Produkt(?:e|en|s)?(?![\p{L}-])/u,
@@ -1441,6 +1443,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				"fehlbetrag-ueberschuss": /\b(?:deficit|surplus)\b/i,
 				ansatz: /\b(?:planned )?estimates?\b|\bprevious plan\b|\bplan \(planned\)/i,
 				"ist-ergebnis": /\bactual results?\b/i,
+				"vorlaeufiges-ergebnis": /\bprovisional (?:actual )?results?\b/i,
 				finanzplanung: /\bfinancial planning\b/i,
 				teilplan: /\bpartial plans?\b/i,
 				produkt: /\bproducts?\b(?! (?:area|group|framework))/i,

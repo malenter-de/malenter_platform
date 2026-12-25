@@ -30,6 +30,7 @@ from haushalt.release import (
     write_release_files,
 )
 from haushalt.structure import ColumnKey, ColumnMismatch, PlanUnit, ResultTotals, UnitMismatch
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter import config
 
 pytestmark = pytest.mark.unit
@@ -511,6 +512,134 @@ def test_cli_exit_codes_and_error_handling(
     out_ok = capsys.readouterr().out
     assert "release 2026-12-17.1 (id 1)" in out_ok
     assert "totals 2026: income 100 EUR, expenses 80 EUR, result 20 EUR" in out_ok
+
+
+def test_cli_require_complete_exits_nonzero_on_unreleased_plan_or_held_back_supplement(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--require-complete fails on partial plans or held-back supplements and passes when complete."""
+    from haushalt.supplement import HeldBackSupplement
+
+    monkeypatch.setattr(config, "database_url", lambda: "postgresql://u:p@127.0.0.1:5433/db")
+
+    class _DummyConn:
+        def __enter__(self) -> _DummyConn:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+    monkeypatch.setattr(release_mod.psycopg, "connect", lambda _url: _DummyConn())
+
+    base_argv = [
+        "--instance",
+        str(musterstadt_dir),
+        "--out",
+        str(tmp_path),
+        "--released-by",
+        "tester",
+    ]
+    complete_plan = PlanReleaseSummary(
+        plan_year=2024,
+        load_id=1,
+        document_sha256="a" * 64,
+        released=True,
+        units=2,
+        tables_released=2,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={ColumnKey("plan", 2024): ResultTotals(100, 80, 20)},
+        plan_year_totals=ResultTotals(100, 80, 20),
+    )
+    unreleased_plan = PlanReleaseSummary(
+        plan_year=2025,
+        load_id=2,
+        document_sha256="b" * 64,
+        released=False,
+        rejection_reason="structure check failed",
+        units=2,
+        tables_released=0,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={},
+        plan_year_totals=None,
+    )
+
+    def make_result(
+        plans: tuple[PlanReleaseSummary, ...], *, released: bool = True
+    ) -> ReleaseResult:
+        return ReleaseResult(
+            released=released,
+            release_id=1 if released else None,
+            label="2026-12-17.1" if released else None,
+            released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC) if released else None,
+            released_by="tester",
+            licence="CC-BY-4.0",
+            note=None,
+            out_dir=(tmp_path / "haushalt" / "2026-12-17.1") if released else None,
+            plans=plans,
+        )
+
+    # 1) Complete release passes with --require-complete.
+    monkeypatch.setattr(release_mod, "release", lambda *_a, **_kw: make_result((complete_plan,)))
+    assert main([*base_argv, "--require-complete"]) == 0
+    captured = capsys.readouterr()
+    assert "1 of 1 plan(s) released" in captured.out
+    assert captured.err == ""
+
+    # 2) Partial release (1 of 2 plans) passes without flag, fails with --require-complete.
+    monkeypatch.setattr(
+        release_mod,
+        "release",
+        lambda *_a, **_kw: make_result((complete_plan, unreleased_plan)),
+    )
+    assert main(base_argv) == 0
+    capsys.readouterr()
+    assert main([*base_argv, "--require-complete"]) == 1
+    captured_partial = capsys.readouterr()
+    assert "1 of 2 plan(s) released" in captured_partial.out
+    assert "1 of 2 plan(s) released" in captured_partial.err
+    assert "2025" in captured_partial.err
+
+    # 3) Held-back supplementary budget passes without flag, fails with --require-complete.
+    plan_with_held_supp = PlanReleaseSummary(
+        plan_year=2025,
+        load_id=3,
+        document_sha256="c" * 64,
+        released=True,
+        units=2,
+        tables_released=2,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={ColumnKey("plan", 2025): ResultTotals(100, 80, 20)},
+        plan_year_totals=ResultTotals(100, 80, 20),
+        held_back_supplements=(
+            HeldBackSupplement(
+                plan_year=2025,
+                supplement=1,
+                document_sha256="d" * 64,
+                title="1. Nachtrag 2025",
+                reason="base plan loaded after supplement",
+            ),
+        ),
+    )
+    monkeypatch.setattr(
+        release_mod, "release", lambda *_a, **_kw: make_result((plan_with_held_supp,))
+    )
+    assert main(base_argv) == 0
+    capsys.readouterr()
+    assert main([*base_argv, "--require-complete"]) == 1
+    captured_supp = capsys.readouterr()
+    assert "supplementary budget" in captured_supp.err
+    assert "base plan loaded after supplement" in captured_supp.err
+
+    # 4) Zero plans released fails with --require-complete.
+    monkeypatch.setattr(release_mod, "release", lambda *_a, **_kw: make_result((), released=False))
+    assert main([*base_argv, "--require-complete"]) == 1
+    capsys.readouterr()
 
 
 def test_next_release_label_increments_numerically_past_nine() -> None:
@@ -1311,7 +1440,7 @@ def test_system_test_synthetic_readings_match_map_reading_and_structure() -> Non
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
-    mapped_valid = map_reading(mod._build_valid_plan_reading(2026))
+    mapped_valid = map_reading(mod._build_valid_plan_reading(2026), profile=SCHLESWIG_HOLSTEIN)
     assert mapped_valid.status_counts == {"exact": 7, "rounding": 1, "failed": 2, "incomplete": 1}
 
     res_figs: dict[str, dict[ColumnKey, ResultTotals]] = {}
@@ -1360,6 +1489,7 @@ def test_system_test_synthetic_readings_match_map_reading_and_structure() -> Non
                 key=u.key,
                 printed_code=u.code,
                 key_levels=("Produktgruppe", "Produkt"),
+                profile=SCHLESWIG_HOLSTEIN,
             ),
             tree.parent[u.slug],
         )
@@ -1371,13 +1501,15 @@ def test_system_test_synthetic_readings_match_map_reading_and_structure() -> Non
         ("budgetgruppe-21", None, "gesamtbudget"),
         ("gesamtbudget", None, None),
         ("produkt-21100", "2.1.1.99", "budgetgruppe-21"),
+        ("produkt-51100", "5.1.1.00", "gesamtbudget"),
         ("produkt-61100", "6.1.1.00", "gesamtbudget"),
-        ("produkt-71100", "7.1.1.00", "gesamtbudget"),
         ("produktgruppe-111", "1.1.1", "budgetgruppe-11"),
     ]
     assert check_structure(tree, 2026) == ()
 
-    mapped_broken = map_reading(mod._build_broken_structure_reading(2025))
+    mapped_broken = map_reading(
+        mod._build_broken_structure_reading(2025), profile=SCHLESWIG_HOLSTEIN
+    )
     assert mapped_broken.status_counts == {"exact": 3, "rounding": 0, "failed": 0, "incomplete": 0}
     broken_figs: dict[str, dict[ColumnKey, ResultTotals]] = {}
     for table in mapped_broken.tables:
@@ -1459,7 +1591,10 @@ def test_budget_release_recipe_preserves_quoted_arguments(tmp_path: Path) -> Non
         "--locked",
         "python",
         "-m",
-        "haushalt.release",
+        "malenter",
+        "dataset",
+        "haushalt",
+        "release",
         "--instance",
         "/tmp/my instance",
         "--out",
@@ -3465,6 +3600,8 @@ def test_evaluate_plans_packs_partial_vs_overall_result_rows_by_unit_level(
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     class _FakeCursor:
@@ -3679,7 +3816,7 @@ def test_release_applies_amends_before_checks_and_records_in_db_and_manifest(
                 self._all = [
                     (1, "sachbereich-1", "Sachbereich", "1", None, "Buergerservice", None),
                     (2, "produktgruppe-546", "Produktgruppe", "546", "5.4.6", "Parken", 1),
-                    (3, "produktgruppe-999", "Produktgruppe", "999", "9.9.9", "Sonstiges", 1),
+                    (3, "produktgruppe-547", "Produktgruppe", "547", "5.4.7", "Sonstiges", 1),
                 ]
             elif "INSERT INTO published.haushalt_amount" in q and "WHERE pt.id = ANY" in q:
                 self.bulk_amount_table_ids = list(params[-1])
@@ -3829,7 +3966,7 @@ def test_release_applies_amends_before_checks_and_records_in_db_and_manifest(
     assert plan.structure_mismatches == ()
     assert plan.tables_released == 2
     assert [(h.unit_slug, h.statement) for h in plan.held_back_tables] == [
-        ("produktgruppe-999", "financial")
+        ("produktgruppe-547", "financial")
     ]
     assert len(plan.amended_cells) == 1
     assert plan.amended_cells[0].to_manifest_dict() == {
@@ -4315,6 +4452,7 @@ def test_release_applies_assign_writes_unit_code_and_records_manifest(
                 page=51,
             ),
         ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     lens = get_lens(published, instance.area.ars, 2026, "task")
     node_ids = {n["id"] for n in lens["nodes"]}
@@ -4640,6 +4778,7 @@ def test_release_assign_preserves_printed_group_label_and_rejects_conflicting_3p
         ),
         units=tuple(units),
         amounts=amounts,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     lens_2024 = {n["id"]: n for n in get_lens(published, instance.area.ars, 2024, "task")["nodes"]}
     lens_2026 = {n["id"]: n for n in get_lens(published, instance.area.ars, 2026, "task")["nodes"]}
@@ -4862,6 +5001,7 @@ def test_release_assign_follows_task_lens_leaf_rule_with_financial_only_child(
         ),
         units=units,
         amounts=amounts,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     lens = {n["id"]: n for n in get_lens(published, instance.area.ars, 2024, "task")["nodes"]}
     assert "unassigned" not in lens
@@ -4957,6 +5097,8 @@ def test_release_rejects_plan_whose_leaves_differ_from_printed_overall_result_pl
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=root_levels,
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # Synthetic pages: overall Ergebnisplan 2024 (p. 10) carries +50,000 in col 6 (Ansatz 2024)
@@ -5002,8 +5144,8 @@ def test_release_rejects_plan_whose_leaves_differ_from_printed_overall_result_pl
         .page(30)
     )
 
-    reading = read_tables(pages)
-    mapped = map_reading(reading)
+    reading = read_tables(pages, profile=SCHLESWIG_HOLSTEIN)
+    mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
     plan = _LoadedPlan(
         load_id=1,
         document_id=1,
@@ -5122,6 +5264,8 @@ def test_release_names_stale_load_when_overall_amend_has_no_loaded_overall_table
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # Simulate a stale load from an older budget_pdf reader: only partial plans were stored.
@@ -5130,7 +5274,7 @@ def test_release_names_stale_load_when_overall_amend_has_no_loaded_overall_table
         .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
         .page(20),
     ]
-    mapped = map_reading(read_tables(pages))
+    mapped = map_reading(read_tables(pages, profile=SCHLESWIG_HOLSTEIN), profile=SCHLESWIG_HOLSTEIN)
     plan = _LoadedPlan(
         load_id=1,
         document_id=1,
@@ -5187,6 +5331,8 @@ def test_release_blocks_when_overall_result_plan_is_held_back_on_check_failure(
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     def _build_plan(plan_year_offset: int) -> Any:
@@ -5210,7 +5356,9 @@ def test_release_blocks_when_overall_result_plan_is_held_back_on_check_failure(
             .rows(_partial_result_rows_with_totals(row1=0, row5=30_000, row11=0, row13=30_000))
             .page(30),
         ]
-        return map_reading(read_tables(pages))
+        return map_reading(
+            read_tables(pages, profile=SCHLESWIG_HOLSTEIN), profile=SCHLESWIG_HOLSTEIN
+        )
 
     plan = _LoadedPlan(
         load_id=1,
@@ -5288,6 +5436,8 @@ def test_release_rejects_stale_parser_version_load_without_overall_table(
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     partial_only_pages = [
@@ -5295,7 +5445,9 @@ def test_release_rejects_stale_parser_version_load_without_overall_table(
         .rows(_partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0))
         .page(20),
     ]
-    mapped_partial_only = map_reading(read_tables(partial_only_pages))
+    mapped_partial_only = map_reading(
+        read_tables(partial_only_pages, profile=SCHLESWIG_HOLSTEIN), profile=SCHLESWIG_HOLSTEIN
+    )
 
     ov_page = (
         sheet("result", 2022, units=())
@@ -5320,8 +5472,10 @@ def test_release_rejects_stale_parser_version_load_without_overall_table(
                     _partial_result_rows_with_totals(row1=100_000, row5=0, row11=110_000, row13=0)
                 )
                 .page(20),
-            ]
-        )
+            ],
+            profile=SCHLESWIG_HOLSTEIN,
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     class _CurrentLoadCursor:
@@ -5565,6 +5719,8 @@ def test_release_rejects_missing_note_en_when_instance_declares_english(
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
         portal=PortalConfig(languages=("de", "en")),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     class _IdleConn:
@@ -5617,6 +5773,8 @@ def test_evaluate_and_insert_published_plan_carries_note_en_for_all_four_kinds(
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
         portal=PortalConfig(languages=("de", "en")),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # Leaf 1 (1001, with code): 100k income, 110k expenses -> exact.
@@ -5651,7 +5809,7 @@ def test_evaluate_and_insert_published_plan_carries_note_en_for_all_four_kinds(
         .rows(_partial_result_rows_with_totals(row1=170_000, row5=0, row11=195_000, row13=0))
         .page(40),
     ]
-    mapped = map_reading(read_tables(pages))
+    mapped = map_reading(read_tables(pages, profile=SCHLESWIG_HOLSTEIN), profile=SCHLESWIG_HOLSTEIN)
     plan = _LoadedPlan(
         load_id=1,
         document_id=1,
@@ -5916,6 +6074,8 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
                 ),
             ),
         ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     refile = Refile(
         plan_year=2026,
@@ -6028,6 +6188,8 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
                 MovedUnit(plan_year=2026, slug="produktbudget-missing", year=2026, key="440101"),
             ),
         ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     with pytest.raises(InstanceConfigError, match="produktbudget-missing"):
         _evaluate_plans(_FakeEvalCursor(), [loaded], bad_move_instance, hold_backs=())  # type: ignore[arg-type]
@@ -6042,6 +6204,8 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
                 MovedUnit(plan_year=2026, slug="produktbudget-120201", year=2026, key="999999"),
             ),
         ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     with pytest.raises(InstanceConfigError, match="999999"):
         _evaluate_plans(_FakeEvalCursor(), [loaded], bad_target_instance, hold_backs=())  # type: ignore[arg-type]
@@ -6060,6 +6224,8 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
                 ),
             ),
         ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     with pytest.raises(InstanceConfigError, match="produktbudget-ghost"):
         _evaluate_plans(_FakeEvalCursor(), [loaded], bad_building_instance, hold_backs=())  # type: ignore[arg-type]
@@ -6073,7 +6239,7 @@ def test_multi_plan_release_carries_printed_moves_and_building_relations_forward
     from haushalt.release import _evaluate_plans, _LoadedPlan
 
     (tmp_path / "instance.toml").write_text(
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
         '[framework]\nkey_levels = ["Produktgruppe", "Produkt"]\n'
         'moved_note = "ab {year}: {key}"\n\n'

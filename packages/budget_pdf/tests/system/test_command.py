@@ -276,6 +276,19 @@ def test_a_plan_goes_from_pdf_to_csv(tmp_path, sheet, table_rows, plan_pdf) -> N
     assert (tmp_path / "out" / "Haushaltsplan_2026.tables.csv").is_file()
 
 
+def test_unknown_state_exits_2_with_a_sentence(tmp_path, sheet, table_rows, plan_pdf) -> None:
+    pages = [sheet("financial").rows(table_rows("financial")).page()]
+    path = plan_pdf(tmp_path / "Haushaltsplan_2026.pdf", pages)
+
+    run = command("--state", "BW", str(path), "--out", str(tmp_path / "out"))
+    out, err = run.communicate(timeout=60)
+
+    assert run.returncode == 2
+    assert out == ""
+    assert "'BW'" in err
+    assert "SH" in err
+
+
 @pytest.mark.timeout(1800)
 def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
     folder = archive / "Finanzen"

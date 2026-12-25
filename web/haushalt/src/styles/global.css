@@ -331,6 +331,12 @@ h4 {
 	display: none;
 }
 
+.section-supp-tag {
+	font-size: 0.74em;
+	font-weight: 500;
+	color: var(--muted);
+}
+
 @media print {
 	@page {
 		size: landscape;

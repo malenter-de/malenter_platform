@@ -2,7 +2,7 @@
 
 Usage::
 
-    python -m haushalt.freeze --release <label or "latest"> --out <dir> [--spec <path>]
+    python -m haushalt.freeze --instance <dir> --release <label or "latest"> --out <dir> [--spec <path>]
 
 Reads ``MALENTER_DATABASE_URL`` through :mod:`malenter.config` (never
 ``os.environ`` directly), queries ``published.*`` via :mod:`haushalt.answers`,
@@ -21,7 +21,6 @@ from typing import Any
 
 import psycopg
 
-from budget_pdf.state_forms import VALID_ROW_BLOCKS
 from haushalt.answers import (
     ACCOUNTS_UNIT_SLUG,
     AccountsItemsMismatch,
@@ -37,11 +36,11 @@ from haushalt.answers import (
     get_unit,
     list_budgets,
     list_documents,
-    load_product_areas,
     load_release,
 )
 from haushalt.caveats import build_caveats_answer
 from haushalt.income import available_income_years, build_income_answer
+from haushalt.instance import InstanceConfigError, load_instance
 from haushalt.series import (
     ReleaseSeriesContext,
     build_comparisons_answer,
@@ -51,6 +50,7 @@ from haushalt.series import (
 )
 from haushalt.supplements_api import build_supplements_answer
 from haushalt.topics import build_topics_answer
+from haushaltsrecht import StateProfile, UnknownStateError
 from malenter import config, db
 from malenter.freeze import (
     JSON_SCHEMA_2020_12,
@@ -80,24 +80,41 @@ __all__ = [
 ]
 
 
-def _require_valid_block(value: object, *, address: str, context: str) -> None:
-    if not isinstance(value, str) or value not in VALID_ROW_BLOCKS:
+def _require_valid_block(
+    value: object,
+    *,
+    address: str,
+    context: str,
+    valid_row_blocks: frozenset[str],
+) -> None:
+    if not isinstance(value, str) or value not in valid_row_blocks:
         msg = f"{address}: {context} is missing a valid statutory block (got {value!r})"
         raise ValueError(msg)
 
 
-def _validate_document_correction_blocks(doc: Mapping[str, Any], *, address: str) -> None:
+def _validate_document_correction_blocks(
+    doc: Mapping[str, Any],
+    *,
+    address: str,
+    valid_row_blocks: frozenset[str],
+) -> None:
     for idx, corr in enumerate(doc.get("corrections") or ()):
         if corr.get("kind") == "amend" and corr.get("row") is not None:
             _require_valid_block(
                 corr.get("block"),
                 address=address,
                 context=f"corrections[{idx}] (row {corr.get('row')})",
+                valid_row_blocks=valid_row_blocks,
             )
 
 
-def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) -> None:
+def _verify_answer_blocks(
+    answers: Sequence[tuple[str, str, dict[str, Any]]],
+    *,
+    profile: StateProfile,
+) -> None:
     """Ensure every kind, table line and amend correction carries a valid statutory block."""
+    valid_blocks = profile.valid_row_blocks
     for op_id, address, payload in answers:
         if op_id in ("getLens", "getOriginalLens"):
             for node in payload.get("nodes") or ():
@@ -108,6 +125,7 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                             entry.get("block"),
                             address=address,
                             context=f"node {node_id!r} {field} row {entry.get('row')}",
+                            valid_row_blocks=valid_blocks,
                         )
         elif op_id == "getAccounts":
             for field in ("result", "financial"):
@@ -116,9 +134,12 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                         entry.get("block"),
                         address=address,
                         context=f"accounts {field} row {entry.get('row')}",
+                        valid_row_blocks=valid_blocks,
                     )
             if isinstance(payload.get("document"), Mapping):
-                _validate_document_correction_blocks(payload["document"], address=address)
+                _validate_document_correction_blocks(
+                    payload["document"], address=address, valid_row_blocks=valid_blocks
+                )
         elif op_id == "getUnit":
             for table in payload.get("tables") or ():
                 stmt = table.get("statement")
@@ -127,20 +148,29 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                         line.get("block"),
                         address=address,
                         context=f"table {stmt} line row {line.get('row')}",
+                        valid_row_blocks=valid_blocks,
                     )
             if isinstance(payload.get("document"), Mapping):
-                _validate_document_correction_blocks(payload["document"], address=address)
+                _validate_document_correction_blocks(
+                    payload["document"], address=address, valid_row_blocks=valid_blocks
+                )
         elif op_id in ("getPlan", "getOriginalPlan"):
             if isinstance(payload.get("document"), Mapping):
-                _validate_document_correction_blocks(payload["document"], address=address)
+                _validate_document_correction_blocks(
+                    payload["document"], address=address, valid_row_blocks=valid_blocks
+                )
         elif op_id == "getBudget":
             for plan in payload.get("plans") or ():
                 if isinstance(plan.get("document"), Mapping):
-                    _validate_document_correction_blocks(plan["document"], address=address)
+                    _validate_document_correction_blocks(
+                        plan["document"], address=address, valid_row_blocks=valid_blocks
+                    )
         elif op_id == "listDocuments":
             for doc in payload.get("documents") or ():
                 if isinstance(doc, Mapping):
-                    _validate_document_correction_blocks(doc, address=address)
+                    _validate_document_correction_blocks(
+                        doc, address=address, valid_row_blocks=valid_blocks
+                    )
         elif op_id == "getIncome":
             for view_name in ("default", "planned", "plan_actual", "original_plan"):
                 view_obj = payload.get(view_name)
@@ -151,6 +181,7 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                         kind.get("block"),
                         address=address,
                         context=f"{view_name} income kind {kind.get('slug_en')!r}",
+                        valid_row_blocks=valid_blocks,
                     )
                 levies_obj = view_obj.get("levies")
                 if isinstance(levies_obj, Mapping):
@@ -161,6 +192,7 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                                 blk.get("block"),
                                 address=address,
                                 context=f"{view_name} levies.{blk_name}",
+                                valid_row_blocks=valid_blocks,
                             )
         elif op_id == "getTopics":
             for topic in payload.get("topics") or ():
@@ -175,6 +207,7 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                             bs.get("block"),
                             address=address,
                             context=f"topic {tid!r} {fy} covered_block_slugs",
+                            valid_row_blocks=valid_blocks,
                         )
                     for entry in acc.get("entries") or ():
                         if entry.get("block") is not None:
@@ -182,6 +215,7 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                                 entry.get("block"),
                                 address=address,
                                 context=f"topic {tid!r} {fy} entry {entry.get('key')!r}",
+                                valid_row_blocks=valid_blocks,
                             )
                     for dropped in acc.get("dropped_original_items") or ():
                         if dropped.get("block") is not None:
@@ -189,6 +223,7 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                                 dropped.get("block"),
                                 address=address,
                                 context=f"topic {tid!r} {fy} dropped {dropped.get('id')!r}",
+                                valid_row_blocks=valid_blocks,
                             )
         elif op_id == "getFlow":
             for view_name in ("default", "planned"):
@@ -208,6 +243,7 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                             item.get("block"),
                             address=address,
                             context=f"{view_name} {list_name} row {item.get('row')}",
+                            valid_row_blocks=valid_blocks,
                         )
         elif op_id == "getCaveats":
             for doc in payload.get("documents") or ():
@@ -218,6 +254,7 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                                 corr.get("block"),
                                 address=address,
                                 context=f"doc {doc.get('plan_year')} group {grp.get('id')!r} [{idx}]",
+                                valid_row_blocks=valid_blocks,
                             )
         elif op_id == "getSupplements":
             for plan_entry in payload.get("plans") or ():
@@ -231,12 +268,14 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                                 chg.get("block"),
                                 address=address,
                                 context=f"plan {py} unit {u_slug!r} {stmt} change row {chg.get('row')}",
+                                valid_row_blocks=valid_blocks,
                             )
                         for drp in tbl.get("dropped_accounts") or ():
                             _require_valid_block(
                                 drp.get("block"),
                                 address=address,
                                 context=f"plan {py} unit {u_slug!r} {stmt} dropped row {drp.get('row')}",
+                                valid_row_blocks=valid_blocks,
                             )
 
 
@@ -254,16 +293,17 @@ def build_frozen_answers(
     """Build every frozen operation answer for ``data``.
 
     Args:
-        data: In-memory release snapshot read from ``published.*``.
+        data: In-memory release snapshot read from ``published.*``, carrying
+            its :class:`~haushaltsrecht.StateProfile`.
         product_areas: Optional product-area digit-to-name table; defaults to
-            ``haushalt/frameworks/product_areas.toml``.
+            ``data.profile.product_areas``.
         warnings: Optional list receiving any annual-accounts item-sum
             mismatches; when omitted, mismatches are logged as warnings.
 
     Returns:
         Ordered list of ``(operation_id, address, payload)`` tuples.
     """
-    areas_table = load_product_areas() if product_areas is None else product_areas
+    areas_table = dict(data.profile.product_areas) if product_areas is None else product_areas
     answers: list[tuple[str, str, dict[str, Any]]] = []
     found_warnings: list[AccountsItemsMismatch] = []
 
@@ -555,6 +595,7 @@ def freeze_release(
     spec_path: Path = DEFAULT_SPEC_PATH,
     product_areas: Mapping[str, str] | None = None,
     warnings: list[AccountsItemsMismatch] | None = None,
+    profile: StateProfile | None = None,
 ) -> list[Path]:
     """Validate and write every frozen answer of a release to ``out_dir``.
 
@@ -572,19 +613,28 @@ def freeze_release(
         spec_path: Path to the OpenAPI 3.1 contract YAML file.
         product_areas: Optional product-area digit-to-name mapping.
         warnings: Optional list receiving any annual-accounts item-sum mismatches.
+        profile: Statutory state budget profile; required when ``source`` is a
+            database connection (an in-memory :class:`PublishedRelease` carries
+            its own profile).
 
     Returns:
         List of written JSON file paths in deterministic order.
     """
     validator = load_contract_validator(spec_path)
-    data = source if isinstance(source, PublishedRelease) else load_release(source, release=release)
+    if isinstance(source, PublishedRelease):
+        data = source
+    else:
+        if profile is None:
+            msg = "profile is required when freezing a release from a database connection"
+            raise ValueError(msg)
+        data = load_release(source, release=release, profile=profile)
     found_warnings: list[AccountsItemsMismatch] = []
     answers = build_frozen_answers(
         data,
         product_areas=product_areas,
         warnings=found_warnings,
     )
-    _verify_answer_blocks(answers)
+    _verify_answer_blocks(answers, profile=data.profile)
     written = write_frozen_answers(
         answers,
         out_dir,
@@ -606,6 +656,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m haushalt.freeze",
         description="Write frozen budget read-API answers as validated UTF-8 JSON files.",
+    )
+    parser.add_argument(
+        "--instance",
+        type=Path,
+        required=True,
+        help="Instance directory whose instance.toml selects the state profile.",
     )
     parser.add_argument(
         "--release",
@@ -638,6 +694,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     args = _build_parser().parse_args(argv)
     try:
+        profile = load_instance(args.instance).profile
         spec_path = _resolve_default_spec(args.spec)
         # Validate the spec path early before opening a database connection.
         load_contract_validator(spec_path)
@@ -650,9 +707,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.out,
                 release=args.release,
                 spec_path=spec_path,
+                profile=profile,
             )
     except (
         config.ConfigError,
+        InstanceConfigError,
+        UnknownStateError,
         ProblemError,
         ContractValidationError,
         psycopg.Error,

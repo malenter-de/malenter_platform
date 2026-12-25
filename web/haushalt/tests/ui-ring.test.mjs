@@ -533,15 +533,15 @@ test("F7 & F8 (unit): directory shortcuts name planned/actual basis without bare
 	);
 	assert.equal(supp.isPlainNote, false);
 
-	// F7: shortcut descriptions must name basis (tatsächlich/geplant) and never emit bare unremarked € amounts.
+	// F7: shortcut descriptions must name basis (vorläufiges Ergebnis/geplant) and never emit bare unremarked € amounts.
 	assert.equal(dir.hints.find((h) => h.id === "shortcut-taxes")?.href, "/2025/einnahmen/steuern/");
 	for (const id of ["shortcut-taxes", "shortcut-investments", "shortcut-result"]) {
 		const item = dir.hints.find((h) => h.id === id);
 		assert.ok(item, `missing ${id}`);
 		assert.match(
 			item.description,
-			/tatsächlich/i,
-			`F7: ${id} description must state basis ("tatsächlich"), got "${item.description}"`,
+			/vorläufiges Ergebnis/i,
+			`F7: ${id} description must state provisional basis ("vorläufiges Ergebnis"), got "${item.description}"`,
 		);
 		assert.doesNotMatch(
 			item.description,

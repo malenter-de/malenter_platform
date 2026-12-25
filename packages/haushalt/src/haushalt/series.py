@@ -37,6 +37,7 @@ from haushalt.caveats import (
     scope_node_result_corrections,
 )
 from haushalt.income import normalize_printed_label
+from haushaltsrecht import StateProfile
 from malenter.freeze import ProblemError
 
 if TYPE_CHECKING:
@@ -352,6 +353,8 @@ def _node_result_corrections(
     fiscal_year: int,
     role: str,
     total: str | None = None,
+    *,
+    profile: StateProfile,
 ) -> list[dict[str, Any]]:
     direct, desc, _ = scope_node_result_corrections(
         _doc_corrections(doc),
@@ -359,6 +362,7 @@ def _node_result_corrections(
         node_id,
         fiscal_year=fiscal_year,
         role=role,
+        profile=profile,
         total=total,
         include_moved_away_refile_on_unit=True,
         units_with_own_result=None if index is None else index.units_with_own_result,
@@ -367,13 +371,17 @@ def _node_result_corrections(
 
 
 def _accounts_result_corrections(
-    doc: Mapping[str, Any] | None, fiscal_year: int, total: str | None = None
+    doc: Mapping[str, Any] | None,
+    fiscal_year: int,
+    total: str | None = None,
+    *,
+    profile: StateProfile,
 ) -> list[dict[str, Any]]:
     return [
         c
         for c in _doc_corrections(doc)
         if c.get("statement") == "result"
-        and not is_unused_row_correction(c)
+        and not is_unused_row_correction(c, profile=profile)
         and c.get("kind") != "refile"
         and correction_touches_column(c, fiscal_year, "actual")
         and (total is None or correction_affects_total(c, total))
@@ -386,6 +394,8 @@ def _descendant_corrected_unit_slugs(
     node_id: str,
     fiscal_year: int,
     role: str,
+    *,
+    profile: StateProfile,
 ) -> list[str]:
     if index is None:
         return []
@@ -395,6 +405,7 @@ def _descendant_corrected_unit_slugs(
         node_id,
         fiscal_year=fiscal_year,
         role=role,
+        profile=profile,
         units_with_own_result=index.units_with_own_result,
     )
     return slugs
@@ -1601,6 +1612,7 @@ def _resolve_node_figure(
     task_indexes: Mapping[int, _LensIndex],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
     current_expenses: int | None,
+    profile: StateProfile,
     same_basis: bool = True,
 ) -> dict[str, Any]:
     nav_by_year = {int(y["fiscal_year"]): y for y in _navigable_years(budget)}
@@ -1616,7 +1628,9 @@ def _resolve_node_figure(
             if isinstance(totals, Mapping) and totals.get("expenses") is not None:
                 amt = int(totals["expenses"])
                 acc_doc = accounts_docs_by_year.get(target_year)
-                acc_corr = _accounts_result_corrections(acc_doc, target_year, "expenses")
+                acc_corr = _accounts_result_corrections(
+                    acc_doc, target_year, "expenses", profile=profile
+                )
                 diff = (
                     current_expenses - amt if current_expenses is not None and same_basis else None
                 )
@@ -1659,7 +1673,7 @@ def _resolve_node_figure(
             amt = int(fig["expenses"])
             page_doc = page_plan.get("document")
             own_corr = _node_result_corrections(
-                page_doc, page_index, node_id, target_year, own_role, "expenses"
+                page_doc, page_index, node_id, target_year, own_role, "expenses", profile=profile
             )
             rep = fig.get("replaced")
             supp_changed = isinstance(rep, Mapping) and fig.get("expenses") != rep.get("expenses")
@@ -1729,7 +1743,7 @@ def _resolve_node_figure(
         amt = int(fig["expenses"])
         target_doc = target_plan.get("document") if isinstance(target_plan, Mapping) else None
         target_corr = _node_result_corrections(
-            target_doc, target_index, node_id, target_year, target_role, "expenses"
+            target_doc, target_index, node_id, target_year, target_role, "expenses", profile=profile
         )
         rep = fig.get("replaced")
         supp_changed = isinstance(rep, Mapping) and fig.get("expenses") != rep.get("expenses")
@@ -1809,6 +1823,7 @@ def _resolve_year_before(
     task_indexes: Mapping[int, _LensIndex],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
     current_expenses: int | None,
+    profile: StateProfile,
 ) -> dict[str, Any]:
     prev_year = fiscal_year - 1
     same = _resolve_node_figure(
@@ -1823,6 +1838,7 @@ def _resolve_year_before(
         task_indexes=task_indexes,
         accounts_docs_by_year=accounts_docs_by_year,
         current_expenses=current_expenses,
+        profile=profile,
         same_basis=True,
     )
     if same["comparable"]:
@@ -1844,6 +1860,7 @@ def _resolve_year_before(
             task_indexes=task_indexes,
             accounts_docs_by_year=accounts_docs_by_year,
             current_expenses=current_expenses,
+            profile=profile,
             same_basis=False,
         )
         if other["comparable"]:
@@ -1861,6 +1878,7 @@ def _build_comparison_view(
     task_indexes: Mapping[int, _LensIndex],
     dept_indexes: Mapping[int, _LensIndex],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+    profile: StateProfile,
 ) -> dict[str, Any]:
     src = fy_entry["planned"] if view == "planned" else fy_entry["best"]
     src_py = int(src["plan_year"])
@@ -1907,7 +1925,9 @@ def _build_comparison_view(
                 cur_hb = 0
                 cur_hb_tables: list[dict[str, Any]] = []
                 acc_doc = accounts_docs_by_year.get(fiscal_year)
-                cur_corr = _accounts_result_corrections(acc_doc, fiscal_year, "expenses")
+                cur_corr = _accounts_result_corrections(
+                    acc_doc, fiscal_year, "expenses", profile=profile
+                )
                 cur_corr_sha = (
                     str(acc_doc["sha256"])
                     if cur_corr and isinstance(acc_doc, Mapping) and acc_doc.get("sha256")
@@ -1929,7 +1949,7 @@ def _build_comparison_view(
                     page_doc, page_index, nid, budget, src_py, fiscal_year, src_role
                 )
                 cur_corr = _node_result_corrections(
-                    page_doc, page_index, nid, fiscal_year, src_role, "expenses"
+                    page_doc, page_index, nid, fiscal_year, src_role, "expenses", profile=profile
                 )
                 cur_corr_sha = (
                     str(page_doc["sha256"])
@@ -1950,6 +1970,7 @@ def _build_comparison_view(
                 task_indexes=task_indexes,
                 accounts_docs_by_year=accounts_docs_by_year,
                 current_expenses=cur_exp,
+                profile=profile,
                 same_basis=True,
             )
             prev_match = _resolve_year_before(
@@ -1964,25 +1985,30 @@ def _build_comparison_view(
                 task_indexes=task_indexes,
                 accounts_docs_by_year=accounts_docs_by_year,
                 current_expenses=cur_exp,
+                profile=profile,
             )
             acc_doc = accounts_docs_by_year.get(fiscal_year) if has_accounts else None
             cur_plan_all_corr = _node_result_corrections(
-                page_doc, page_index, nid, fiscal_year, src_role
+                page_doc, page_index, nid, fiscal_year, src_role, profile=profile
             )
             cur_plan_desc_slugs = _descendant_corrected_unit_slugs(
-                page_doc, page_index, nid, fiscal_year, src_role
+                page_doc, page_index, nid, fiscal_year, src_role, profile=profile
             )
             cur_acc_all_corr = (
                 (
-                    _accounts_result_corrections(acc_doc, fiscal_year)
+                    _accounts_result_corrections(acc_doc, fiscal_year, profile=profile)
                     if is_root
-                    else _node_result_corrections(acc_doc, page_index, nid, fiscal_year, "actual")
+                    else _node_result_corrections(
+                        acc_doc, page_index, nid, fiscal_year, "actual", profile=profile
+                    )
                 )
                 if acc_doc is not None
                 else []
             )
             cur_acc_desc_slugs = (
-                _descendant_corrected_unit_slugs(acc_doc, page_index, nid, fiscal_year, "actual")
+                _descendant_corrected_unit_slugs(
+                    acc_doc, page_index, nid, fiscal_year, "actual", profile=profile
+                )
                 if acc_doc is not None
                 else []
             )
@@ -2075,6 +2101,7 @@ def build_comparisons_answer_from_loaders(
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     dept_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+    profile: StateProfile,
     stored_checks: Mapping[tuple[int, str], ResultCheckRow] | None = None,
     require_stored_checks: bool = False,
     units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
@@ -2139,6 +2166,7 @@ def build_comparisons_answer_from_loaders(
         task_indexes=task_indexes,
         dept_indexes=dept_indexes,
         accounts_docs_by_year=accounts_docs_by_year,
+        profile=profile,
     )
     default_view = _apply_stored_result_check(
         default_view,
@@ -2159,6 +2187,7 @@ def build_comparisons_answer_from_loaders(
             task_indexes=task_indexes,
             dept_indexes=dept_indexes,
             accounts_docs_by_year=accounts_docs_by_year,
+            profile=profile,
         )
         planned_view = _apply_stored_result_check(
             planned_view,
@@ -3082,6 +3111,7 @@ def build_series_answer_from_loaders(
     plans_by_year: Mapping[int, Mapping[str, Any]],
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+    profile: StateProfile,
     refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
     units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
     units_with_own_result_by_plan_year: Mapping[int, frozenset[str]] | None = None,
@@ -3229,11 +3259,14 @@ def build_series_answer_from_loaders(
                 if root_acc and isinstance(acc, Mapping) and isinstance(acc_totals, Mapping):
                     acc_doc = accounts_docs_by_year.get(fy_year)
                     acc_corr = _accounts_result_corrections(
-                        acc_doc, fy_year, None if show_income_and_result else "expenses"
+                        acc_doc,
+                        fy_year,
+                        None if show_income_and_result else "expenses",
+                        profile=profile,
                     )
                     best_idx = task_indexes.get(int(best["plan_year"]))
                     desc_slugs = _descendant_corrected_unit_slugs(
-                        acc_doc, best_idx, nid, fy_year, "actual"
+                        acc_doc, best_idx, nid, fy_year, "actual", profile=profile
                     )
                     doc_tot = max(len(acc_corr), len(_doc_corrections(acc_doc)))
                     actual_measure = {
@@ -3284,9 +3317,10 @@ def build_series_answer_from_loaders(
                         fy_year,
                         act_role,
                         None if show_income_and_result else "expenses",
+                        profile=profile,
                     )
                     desc_slugs = _descendant_corrected_unit_slugs(
-                        act_doc, act_idx, nid, fy_year, act_role
+                        act_doc, act_idx, nid, fy_year, act_role, profile=profile
                     )
                     doc_tot = (
                         max(len(act_corr), len(_doc_corrections(act_doc)))
@@ -3347,8 +3381,11 @@ def build_series_answer_from_loaders(
                     fy_year,
                     p_role,
                     None if show_income_and_result else "expenses",
+                    profile=profile,
                 )
-                desc_slugs = _descendant_corrected_unit_slugs(p_doc, p_idx, nid, fy_year, p_role)
+                desc_slugs = _descendant_corrected_unit_slugs(
+                    p_doc, p_idx, nid, fy_year, p_role, profile=profile
+                )
                 doc_tot = (
                     max(len(p_corr), len(_doc_corrections(p_doc)))
                     if nkind == "root" and p_doc is not None
@@ -3482,6 +3519,7 @@ def build_series_answer_from_loaders(
                 fy_year,
                 p_role,
                 None if show_income_and_result else "expenses",
+                profile=profile,
             )
             doc_tot = (
                 max(len(p_corr), len(_doc_corrections(p_doc)))
@@ -4051,6 +4089,7 @@ def build_series_answer(
         plans_by_year=ctx.plans_by_year,
         task_trees_by_plan_year=ctx.task_trees,
         accounts_docs_by_year=ctx.accounts_docs_by_year,
+        profile=data.profile,
         refile_source_slugs=refile_source_slugs,
         units_by_plan_year=_units_by_plan_year(data),
         units_with_own_result_by_plan_year=_units_with_own_result_by_plan_year(data),
@@ -4089,6 +4128,7 @@ def build_comparisons_answer(
         task_trees_by_plan_year=ctx.task_trees,
         dept_trees_by_plan_year=ctx.dept_trees,
         accounts_docs_by_year=ctx.accounts_docs_by_year,
+        profile=data.profile,
         stored_checks=stored,
         require_stored_checks=require_stored_checks and use_stored_checks,
         units_by_plan_year=_units_by_plan_year(data),

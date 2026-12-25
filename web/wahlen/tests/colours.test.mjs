@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse as parseToml } from "smol-toml";
 import { indexParties, KNOWN_PARTY_KEYS, resolvePartyColourClass } from "../src/lib/party-colours.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -117,4 +118,14 @@ test("resolvePartyColourClass maps known parties, unknown keys, null, and every 
 	assert.equal(resolvePartyColourClass(null, partyMap), "party-neutral");
 	assert.equal(resolvePartyColourClass("ube", partyMap), "party-neutral");
 	assert.equal(resolvePartyColourClass("spd", partyMap), "party-neutral");
+});
+
+test("every coloured party key is a key the answers use", async () => {
+	const list = path.resolve(pkgRoot, "../../packages/wahlen/src/wahlen/data/national_parties.toml");
+	const { party } = parseToml(await readFile(list, "utf8"));
+	const keys = new Set(party.map((entry) => entry.key));
+	assert.deepEqual(
+		KNOWN_PARTY_KEYS.filter((key) => !keys.has(key)),
+		[],
+	);
 });

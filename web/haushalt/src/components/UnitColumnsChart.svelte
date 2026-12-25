@@ -177,11 +177,8 @@ const descId = $derived(`${idPrefix}-desc`);
 <figure class={`unit-chart slot-${expensesColorSlot}`} data-unit-chart data-slot={expensesColorSlot}>
 	<figcaption id={capId}>
 		<strong>
-			{captionHeading}
-			{#if captionSubject}
-				{" ("}
-				<span lang={captionSubjectLang}>{captionSubject}</span>
-				{")"}
+			{captionHeading}{#if captionSubject}
+				{" ("}<span lang={captionSubjectLang}>{captionSubject}</span>{")"}
 			{/if}
 		</strong>
 		<span class="cap-note">

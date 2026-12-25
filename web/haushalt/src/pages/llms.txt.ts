@@ -51,7 +51,7 @@ import {
 	readOpenApiSpec,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
-import { getNavigableYears } from "../lib/budget.ts";
+import { getNavigableYears, hasAccountsResult } from "../lib/budget.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
 import { groupDocumentedSeriesBreaks } from "../lib/finance-stats.ts";
 import { formatOrdinal } from "../lib/format.ts";
@@ -429,7 +429,12 @@ export const GET: APIRoute = async ({ site }) => {
 	];
 
 	const fiscalYearsSummary = (budget.years ?? [])
-		.map((y) => fill(t.fiscalYearItem, { year: y.fiscal_year, status: y.status }))
+		.map((y) =>
+			fill(t.fiscalYearItem, {
+				year: y.fiscal_year,
+				status: y.status === "actual" && !hasAccountsResult(y) ? "provisional result" : y.status,
+			}),
+		)
 		.join(", ");
 
 	const lines = [

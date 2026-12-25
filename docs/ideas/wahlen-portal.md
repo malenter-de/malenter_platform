@@ -1,16 +1,18 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: PARTIALLY BUILT, plan of 2026-12-25.** The read-API contract
-> ([`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) is
-> promoted and `web/wahlen` provides the portal frame plus Start, All
-> elections and One election against frozen answers; readers, loader,
-> database release, remaining views and Malente's real answers are still to
-> come. What is decided already stands in
+> **Status: PARTIALLY BUILT (updated 2026-12-25).** Built are the federal
+> reader (`packages/election_files`, against
+> [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
+> the places, checks, answers and freeze (`packages/wahlen`, against
+> [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
+> the portal's frame with Start, All elections and One election
+> (`web/wahlen`). The remaining readers, the database and the other views are
+> still to come. What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
 > work: [ROADMAP.md](../../ROADMAP.md), "The elections portal". The remaining
-> draft contract files: [spec/draft/wahlen/](../../spec/draft/wahlen/README.md).
+> table and release drafts: [spec/draft/wahlen/](../../spec/draft/wahlen/README.md).
 
 ## What it is for
 

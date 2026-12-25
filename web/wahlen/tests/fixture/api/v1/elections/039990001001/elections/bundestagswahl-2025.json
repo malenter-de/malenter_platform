@@ -26,8 +26,8 @@
 				{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 560, "share_percent": 13.8, "comparison": { "with": "bundestagswahl-2021", "points": -2.2, "votes": -51, "reason": null }, "folded": false },
 				{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 240, "share_percent": 5.9, "comparison": { "with": "bundestagswahl-2021", "points": -6.1, "votes": -218, "reason": null }, "folded": false },
 				{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 170, "share_percent": 4.2, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Trat bei der Bundestagswahl 2021 nicht an.", "en": "Did not stand in the 2021 federal election." } }, "folded": false },
-				{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 130, "share_percent": 3.2, "comparison": { "with": "bundestagswahl-2021", "points": 0.2, "votes": 15, "reason": null }, "folded": true },
-				{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 78, "share_percent": 1.9, "comparison": { "with": "bundestagswahl-2021", "points": 0.4, "votes": 21, "reason": null }, "folded": true },
+				{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 130, "share_percent": 3.2, "comparison": { "with": "bundestagswahl-2021", "points": 0.2, "votes": 15, "reason": null }, "folded": true },
+				{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 78, "share_percent": 1.9, "comparison": { "with": "bundestagswahl-2021", "points": 0.4, "votes": 21, "reason": null }, "folded": true },
 				{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 58, "share_percent": 1.4, "comparison": { "with": "bundestagswahl-2021", "points": 0.4, "votes": 20, "reason": null }, "folded": true },
 				{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 34, "share_percent": 0.8, "comparison": { "with": "bundestagswahl-2021", "points": 0.3, "votes": 15, "reason": null }, "folded": true }
 			]
@@ -44,7 +44,7 @@
 				{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 608, "share_percent": 15.0, "comparison": { "with": "bundestagswahl-2021", "points": 7.0, "votes": 303, "reason": null }, "folded": false },
 				{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 527, "share_percent": 13.0, "comparison": { "with": "bundestagswahl-2021", "points": -2.0, "votes": -45, "reason": null }, "folded": false },
 				{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 243, "share_percent": 6.0, "comparison": { "with": "bundestagswahl-2021", "points": -4.0, "votes": -138, "reason": null }, "folded": false },
-				{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 201, "share_percent": 5.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Anderer Wahlkreiszuschnitt bei den Erststimmen.", "en": "Different constituency boundaries for first votes." } }, "folded": true }
+				{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "die-linke", "votes": 201, "share_percent": 5.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Anderer Wahlkreiszuschnitt bei den Erststimmen.", "en": "Different constituency boundaries for first votes." } }, "folded": true }
 			]
 		}
 	],
@@ -62,8 +62,8 @@
 				{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 370, "share_percent": 12.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 				{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 170, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 				{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 130, "share_percent": 4.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-				{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 91, "share_percent": 3.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
-				{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 58, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+				{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 91, "share_percent": 3.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+				{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 58, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 				{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 41, "share_percent": 1.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 				{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 25, "share_percent": 0.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 			]
@@ -80,7 +80,7 @@
 				{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 506, "share_percent": 17.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 				{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 351, "share_percent": 12.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 				{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 175, "share_percent": 6.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-				{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 152, "share_percent": 5.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+				{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "die-linke", "votes": 152, "share_percent": 5.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 			]
 		}
 	],
@@ -104,8 +104,8 @@
 						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 70, "share_percent": 11.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 35, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 26, "share_percent": 4.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 18, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
-						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 12, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 18, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 12, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 8, "share_percent": 1.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 5, "share_percent": 0.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
@@ -122,7 +122,7 @@
 						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 106, "share_percent": 17.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 66, "share_percent": 11.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 35, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 28, "share_percent": 4.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "die-linke", "votes": 28, "share_percent": 4.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
 				}
 			]
@@ -146,8 +146,8 @@
 						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 85, "share_percent": 12.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 40, "share_percent": 5.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 30, "share_percent": 4.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 21, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
-						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 14, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 21, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 14, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 9, "share_percent": 1.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 5, "share_percent": 0.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
@@ -164,7 +164,7 @@
 						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 120, "share_percent": 17.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 80, "share_percent": 11.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 41, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 35, "share_percent": 5.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "die-linke", "votes": 35, "share_percent": 5.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
 				}
 			]
@@ -188,8 +188,8 @@
 						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 215, "share_percent": 13.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 95, "share_percent": 6.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 74, "share_percent": 4.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 52, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
-						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 32, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 52, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 32, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 24, "share_percent": 1.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 15, "share_percent": 0.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
@@ -206,7 +206,7 @@
 						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 280, "share_percent": 17.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 205, "share_percent": 13.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 99, "share_percent": 6.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 89, "share_percent": 5.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "die-linke", "votes": 89, "share_percent": 5.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
 				}
 			]
@@ -231,8 +231,8 @@
 						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 115, "share_percent": 13.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 50, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 38, "share_percent": 4.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 28, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
-						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 16, "share_percent": 1.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 28, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 16, "share_percent": 1.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 13, "share_percent": 1.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 8, "share_percent": 0.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
@@ -249,7 +249,7 @@
 						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 144, "share_percent": 17.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 110, "share_percent": 13.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 52, "share_percent": 6.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 47, "share_percent": 5.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "die-linke", "votes": 47, "share_percent": 5.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
 				}
 			]
@@ -272,8 +272,8 @@
 						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 100, "share_percent": 13.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 45, "share_percent": 6.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 36, "share_percent": 4.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 24, "share_percent": 3.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
-						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 16, "share_percent": 2.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 24, "share_percent": 3.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 16, "share_percent": 2.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 11, "share_percent": 1.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 7, "share_percent": 0.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
@@ -290,7 +290,7 @@
 						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 136, "share_percent": 18.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 95, "share_percent": 12.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 47, "share_percent": 6.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 42, "share_percent": 5.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "die-linke", "votes": 42, "share_percent": 5.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
 				}
 			]
@@ -313,8 +313,8 @@
 						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 60, "share_percent": 8.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 40, "share_percent": 6.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 25, "share_percent": 3.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 22, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
-						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 11, "share_percent": 1.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 22, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 11, "share_percent": 1.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 9, "share_percent": 1.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 5, "share_percent": 0.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
@@ -331,7 +331,7 @@
 						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 100, "share_percent": 14.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 60, "share_percent": 8.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 38, "share_percent": 5.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 28, "share_percent": 4.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "die-linke", "votes": 28, "share_percent": 4.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
 				}
 			]
@@ -353,9 +353,9 @@
 						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 85, "share_percent": 16.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 40, "share_percent": 7.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 30, "share_percent": 5.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 17, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 17, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 15, "share_percent": 2.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 9, "share_percent": 1.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 9, "share_percent": 1.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 8, "share_percent": 1.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
 						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 4, "share_percent": 0.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
@@ -372,7 +372,7 @@
 						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 76, "share_percent": 14.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 42, "share_percent": 8.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
 						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 30, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
-						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 21, "share_percent": 4.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "die-linke", "votes": 21, "share_percent": 4.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
 					]
 				}
 			]

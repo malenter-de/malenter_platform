@@ -1120,11 +1120,12 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 			/class="diff-pct"/,
 			"/verlauf/aufgabe/: confirmed-complete 2025 whole-budget row must keep percentage",
 		);
-		// Correction count in the notice directly above /verlauf/aufgabe/ table agrees with /daten/ (both show 2 Korrekturen for plan 2025, not 1!).
-		const trendNoticeDe = trendDe.match(/<div\b[^>]*data-trend-corrections[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-		assert.ok(
-			trendNoticeDe.includes("Haushaltsplan 2025: 2 Korrekturen"),
-			`/verlauf/aufgabe/: correction count for plan 2025 must match /daten/ (2 Korrekturen), got: ${stripTags(trendNoticeDe)}`,
+		// hh-ui-notices Req 3: /verlauf/aufgabe/ must not show whole-document correction counts ("2 Korrekturen");
+		// full document counts stay on /daten/.
+		assert.doesNotMatch(
+			trendDe,
+			/Haushaltsplan 2025: 2 Korrekturen/,
+			"/verlauf/aufgabe/: must not show whole-document correction count",
 		);
 
 		// Dependent area-1 in 2025 plan STILL carries held-back mark and suppresses %!
@@ -1208,11 +1209,9 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 			glossEn.includes('id="ordentlicher-haushalt"') &&
 				glossEn.includes("Ordinary budget (ordinary income and expenses)"),
 		);
-		assert.match(
-			year2026De,
-			/data-term-trigger="ordentlicher-haushalt"/,
-			"/2026/: inline Term popover for ordentlicher-haushalt",
-		);
+		// hh-ui-notices Req 13 removed bracketed official accounting names ("ordentliche Erträge") from main-path
+		// TotalsStrip/cards; the glossary keeps #ordentlicher-haushalt and /2026/ keeps inline Term popovers such as
+		// fehlbetrag-ueberschuss and nachtragshaushalt.
 		assert.match(
 			year2026De,
 			/data-term-trigger="fehlbetrag-ueberschuss"/,

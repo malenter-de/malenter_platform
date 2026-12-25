@@ -7,6 +7,7 @@
 // the honest box. Complete without JavaScript.
 import CopyPromptScript from "../components/CopyPromptScript.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -15,6 +16,7 @@ import Layout from "../layouts/Layout.astro";
 import { resolveMunicipality } from "../lib/api/index.ts";
 import { buildAskAiPrompt, buildExampleQuestionPrompt } from "../lib/ask-ai.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
@@ -25,6 +27,14 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const ai = t.askAi;
+const askAiNachtragTracker = createSectionTermTracker(locale, "ask-ai-nachtrag");
+function annotateNachtragOnly(text: string) {
+	return annotateTextWithTerms(text, askAiNachtragTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+}
 const selected = await resolveMunicipality();
 const municipality = selected.area.name;
 
@@ -181,7 +191,7 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 							{group.questions.map((q) => (
 								<li class="question-item arbo-surface" data-question-item>
 									<p id={q.id} class="question-text" data-copy-text={q.copyText}>
-										{q.text}
+										<TermText segments={annotateNachtragOnly(q.text)} />
 									</p>
 									<div class="copy-control copy-control-question" data-copy-control>
 										<button

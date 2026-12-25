@@ -24,12 +24,6 @@ from typing import Any
 
 import psycopg
 
-from budget_pdf.state_forms import (
-    ACCOUNTS_RESULT_FORM,
-    OVERALL_RESULT_FORM,
-    PARTIAL_RESULT_FORM,
-    all_result_summary_rows,
-)
 from haushalt.answers import (
     AmountRow,
     CaveatCheckRow,
@@ -139,6 +133,7 @@ from haushalt.tax_overview import (
     serialize_calculated_sources,
 )
 from haushalt.topics import TopicsValidationError, validate_topics_against_release
+from haushaltsrecht import StateProfile
 from malenter import config, db
 from malenter.export import file_digest_and_size, write_csv
 from malenter.release import (
@@ -1262,9 +1257,14 @@ def _table_has_cents(cur: psycopg.Cursor[Any], table_id: int) -> bool:
     return row is not None
 
 
-def _pack_result_totals(by_row: Mapping[int, int], *, overall: bool = False) -> ResultTotals:
+def _pack_result_totals(
+    by_row: Mapping[int, int],
+    *,
+    profile: StateProfile,
+    overall: bool = False,
+) -> ResultTotals:
     """Pack result summary rows for overall (Muster 1) or partial (Muster 3) statements."""
-    form = OVERALL_RESULT_FORM if overall else PARTIAL_RESULT_FORM
+    form = profile.overall_result if overall else profile.partial_result
     return ResultTotals(
         income=by_row.get(form.income, 0),
         expenses=by_row.get(form.expenses, 0),
@@ -1276,6 +1276,7 @@ def _fetch_result_figures(
     cur: psycopg.Cursor[Any],
     table_ids: Sequence[int],
     *,
+    profile: StateProfile,
     overall_table_ids: Collection[int] = (),
 ) -> dict[int, dict[ColumnKey, ResultTotals]]:
     if not table_ids:
@@ -1290,7 +1291,7 @@ def _fetch_result_figures(
           AND l.row_no = ANY(%s)
         ORDER BY l.table_id ASC, a.column_no ASC, l.row_no ASC
         """,
-        (list(table_ids), list(all_result_summary_rows())),
+        (list(table_ids), list(profile.all_result_summary_rows())),
     ).fetchall()
 
     raw_by_table: dict[int, dict[ColumnKey, dict[int, int]]] = {
@@ -1306,7 +1307,7 @@ def _fetch_result_figures(
     overall_ids = frozenset(overall_table_ids)
     return {
         table_id: {
-            col: _pack_result_totals(by_row, overall=table_id in overall_ids)
+            col: _pack_result_totals(by_row, profile=profile, overall=table_id in overall_ids)
             for col, by_row in cols.items()
         }
         for table_id, cols in raw_by_table.items()
@@ -1316,6 +1317,8 @@ def _fetch_result_figures(
 def _fetch_accounts_result_figures(
     cur: psycopg.Cursor[Any],
     table_ids: Sequence[int],
+    *,
+    profile: StateProfile,
 ) -> tuple[dict[int, dict[ColumnKey, ResultTotals]], dict[int, dict[ColumnKey, ResultTotals]]]:
     """Fetch annual accounts result totals in whole euros and exact cents."""
     if not table_ids:
@@ -1330,7 +1333,7 @@ def _fetch_accounts_result_figures(
           AND l.row_no = ANY(%s)
         ORDER BY l.table_id ASC, a.column_no ASC, l.row_no ASC
         """,
-        (list(table_ids), list(ACCOUNTS_RESULT_FORM.summary_rows)),
+        (list(table_ids), list(profile.accounts_result.summary_rows)),
     ).fetchall()
 
     eur_by_table: dict[int, dict[ColumnKey, dict[int, int]]] = {tid: {} for tid in table_ids}
@@ -1350,9 +1353,9 @@ def _fetch_accounts_result_figures(
         return {
             table_id: {
                 col: ResultTotals(
-                    income=by_row.get(ACCOUNTS_RESULT_FORM.income, 0),
-                    expenses=by_row.get(ACCOUNTS_RESULT_FORM.expenses, 0),
-                    result=by_row.get(ACCOUNTS_RESULT_FORM.result, 0),
+                    income=by_row.get(profile.accounts_result.income, 0),
+                    expenses=by_row.get(profile.accounts_result.expenses, 0),
+                    result=by_row.get(profile.accounts_result.result, 0),
                 )
                 for col, by_row in cols.items()
             }
@@ -1478,10 +1481,11 @@ def _result_figures_from_lines(
     lines: Sequence[TableLine],
     *,
     overall: bool,
+    profile: StateProfile,
 ) -> dict[ColumnKey, ResultTotals]:
     """Pack result summary rows from in-memory amended table lines."""
     summary_rows = frozenset(
-        OVERALL_RESULT_FORM.summary_rows if overall else PARTIAL_RESULT_FORM.summary_rows
+        profile.overall_result.summary_rows if overall else profile.partial_result.summary_rows
     )
     by_col: dict[ColumnKey, dict[int, int]] = {}
     for line in lines:
@@ -1490,7 +1494,10 @@ def _result_figures_from_lines(
         for amt in line.amounts:
             col = ColumnKey(kind=amt.kind, fiscal_year=amt.fiscal_year)
             by_col.setdefault(col, {})[line.row_no] = amt.amount_eur
-    return {col: _pack_result_totals(by_row, overall=overall) for col, by_row in by_col.items()}
+    return {
+        col: _pack_result_totals(by_row, profile=profile, overall=overall)
+        for col, by_row in by_col.items()
+    }
 
 
 def _fetch_supplement_table_lines(
@@ -1712,7 +1719,13 @@ def _evaluate_plans(
         all_unit_refs,
         assigns,
         key_levels=instance.framework.key_levels,
+        profile=instance.profile,
     )
+    assigned_code_by_load_slug: dict[tuple[int, str], str] = {
+        (load_id, all_unit_refs[idx].slug): entry.code
+        for idx, entry in matched_assigns.items()
+        if (load_id := all_unit_refs[idx].load_id) is not None
+    }
     matched_moves_res = match_unit_moves(
         all_unit_refs,
         instance.units.moved,
@@ -1762,6 +1775,7 @@ def _evaluate_plans(
                 table.check_status,
                 table.check_notes,
                 cents=has_cents,
+                profile=instance.profile,
             )
             eff_table = _LoadedTable(
                 table_id=table.table_id,
@@ -1793,11 +1807,14 @@ def _evaluate_plans(
                         note=refile_entry.note,
                         part=table.part,
                         note_en=refile_entry.note_en,
-                        from_code=derive_framework_code(
+                        from_code=assigned_code_by_load_slug.get((plan.load_id, from_unit.slug))
+                        or derive_framework_code(
                             level=from_unit.level,
                             key=from_unit.key,
                             printed_code=from_unit.code,
                             key_levels=instance.framework.key_levels,
+                            unit=from_unit.slug,
+                            profile=instance.profile,
                         ),
                         group_id=refile_entry.group,
                         group_title=refile_entry.group_title,
@@ -1936,6 +1953,7 @@ def _evaluate_plans(
                     lines=lines_by_table_id.get(table.table_id, ()),
                     amends=table_amends,
                     refiled=(table.table_id in refiled_table_ids),
+                    profile=instance.profile,
                 )
                 updated_table = _LoadedTable(
                     table_id=table.table_id,
@@ -2075,7 +2093,9 @@ def _evaluate_plans(
 
         if plan.kind == "annual_accounts":
             eur_by_table, cents_by_table = _fetch_accounts_result_figures(
-                cur, list(primary_result_table_by_unit.values())
+                cur,
+                list(primary_result_table_by_unit.values()),
+                profile=instance.profile,
             )
             figures_by_table = eur_by_table
             primary_tid = next(iter(primary_result_table_by_unit.values()), None)
@@ -2099,6 +2119,7 @@ def _evaluate_plans(
             figures_by_table = _fetch_result_figures(
                 cur,
                 plain_result_ids,
+                profile=instance.profile,
                 overall_table_ids=overall_result_table_ids,
             )
             for table_id in primary_result_table_by_unit.values():
@@ -2107,6 +2128,7 @@ def _evaluate_plans(
                     figures_by_table[table_id] = _result_figures_from_lines(
                         override.amended_lines,
                         overall=table_id in overall_result_table_ids,
+                        profile=instance.profile,
                     )
             accounts_cents = None
 
@@ -2364,6 +2386,7 @@ def _evaluate_plans(
                 supplements=loaded_supps,
                 supplement_units=supplement_units,
                 plan_load_id=plan.load_id,
+                profile=instance.profile,
             )
             applied_supps = supp_eval.applied
             held_back_supps = supp_eval.held_back
@@ -2499,6 +2522,8 @@ def resolve_unit_code(
         key=unit.key,
         printed_code=unit.code,
         key_levels=instance.framework.key_levels,
+        unit=unit.slug,
+        profile=instance.profile,
     )
 
 
@@ -3203,6 +3228,7 @@ def _build_snapshot_for_income_checks(
     documents_rows: Sequence[Sequence[Any]],
     tax_rows: Sequence[Any],
     tax_corrections: Sequence[Any],
+    profile: StateProfile,
     held_back_by_sha: Mapping[str, Sequence[HeldBackRow]] | None = None,
     corrections_by_sha: Mapping[str, Sequence[CorrectionRow]] | None = None,
 ) -> PublishedRelease | None:
@@ -3412,6 +3438,7 @@ def _build_snapshot_for_income_checks(
         documents=documents,
         units=units,
         amounts=amounts,
+        profile=profile,
         dropped_items=dropped_items,
         supplement_overall=supplement_overall,
         tax_overview=tax_overview,
@@ -4191,6 +4218,7 @@ def release(
                 column_corrections=tax_overview_columns,
                 cell_corrections=tax_overview_cells,
                 ars=instance.area.ars,
+                profile=instance.profile,
             )
             _insert_published_tax_overview(
                 cur,
@@ -4323,6 +4351,7 @@ def release(
                 documents_rows=documents_rows,
                 tax_rows=tax_reconciled.rows,
                 tax_corrections=tax_reconciled.corrections,
+                profile=instance.profile,
                 held_back_by_sha=snapshot_held_by_sha,
                 corrections_by_sha=snapshot_corr_by_sha,
             )
@@ -4819,6 +4848,36 @@ def format_release_summary(result: ReleaseResult) -> str:
     return "\n".join(lines)
 
 
+def incomplete_release_reasons(result: ReleaseResult) -> list[str]:
+    """Return human-readable reasons why ``result`` is not a complete release, or ``[]``."""
+    reasons: list[str] = []
+    if not result.released or not result.plans:
+        reasons.append(f"no plans were released (0 of {len(result.plans)} plan(s) released)")
+        return reasons
+    unreleased = [plan for plan in result.plans if not plan.released]
+    if unreleased:
+        released_count = len(result.plans) - len(unreleased)
+        detail = ", ".join(
+            f"{plan.plan_year} ({plan.rejection_reason})"
+            if plan.rejection_reason
+            else str(plan.plan_year)
+            for plan in unreleased
+        )
+        reasons.append(
+            f"Budget release left {len(unreleased)} plan(s) unreleased "
+            f"({released_count} of {len(result.plans)} plan(s) released: {detail})."
+        )
+    held_supps = [held_supp for plan in result.plans for held_supp in plan.held_back_supplements]
+    if held_supps:
+        detail = ", ".join(
+            f"plan {s.plan_year} supplement {s.supplement} ({s.reason})" for s in held_supps
+        )
+        reasons.append(
+            f"Budget release held back {len(held_supps)} supplementary budget(s): {detail}."
+        )
+    return reasons
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m haushalt.release",
@@ -4846,6 +4905,14 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         help="Name of the person releasing this version (recorded in core.release).",
     )
+    parser.add_argument(
+        "--require-complete",
+        action="store_true",
+        help=(
+            "Exit non-zero if any loaded plan was left unreleased, any supplementary "
+            "budget was held back, or zero plans were released."
+        ),
+    )
     return parser
 
 
@@ -4856,7 +4923,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Argument vector without program name; defaults to ``sys.argv[1:]``.
 
     Returns:
-        ``0`` when at least one plan was released, ``1`` otherwise or on error.
+        ``0`` when the release succeeds (and is complete when
+        ``--require-complete`` is passed), ``1`` otherwise or on error.
     """
     args = _build_parser().parse_args(argv)
     try:
@@ -4892,7 +4960,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     print(format_release_summary(result))
-    return 0 if result.released else 1
+    if not result.released:
+        return 1
+    if args.require_complete:
+        reasons = incomplete_release_reasons(result)
+        if reasons:
+            for reason in reasons:
+                print(f"error: {reason}", file=sys.stderr)
+            return 1
+    return 0
 
 
 if __name__ == "__main__":

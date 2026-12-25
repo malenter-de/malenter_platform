@@ -34,7 +34,7 @@ def _write_instance_with_dataset(
 ) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     body = (
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
     )
     if include_dataset:

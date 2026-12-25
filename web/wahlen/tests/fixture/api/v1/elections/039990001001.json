@@ -90,7 +90,7 @@
 			"kind": "party"
 		},
 		{
-			"key": "linke",
+			"key": "die-linke",
 			"short_name": "Die Linke",
 			"name": "Die Linke",
 			"kind": "party"
@@ -102,7 +102,7 @@
 			"kind": "party"
 		},
 		{
-			"key": "fw",
+			"key": "freie-waehler",
 			"short_name": "FREIE WÄHLER",
 			"name": "FREIE WÄHLER",
 			"kind": "party"

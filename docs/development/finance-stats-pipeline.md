@@ -111,7 +111,7 @@ just finance-stats-load \
   ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2024/*.xlsx
 ```
 
-This runs `uv run --locked python -m finanzstatistik load ...`:
+This runs `python -m finanzstatistik load ...`:
 
 1. **Reads and checks every PDF and XLSX before opening a transaction.**
    - **PDF reader (`debt_pdf_reader.py`, 2009–2020):** locates year blocks
@@ -266,7 +266,7 @@ just finance-stats-release \
   --note "<what changed>"
 ```
 
-This runs `uv run --locked python -m finanzstatistik release ...`:
+This runs `python -m finanzstatistik release ...`:
 
 - **Needs:** `finanzstatistik` registered in `core.dataset` (Step 1), at least
   one loaded row for the instance's area in `finanzstatistik.indicator`, every

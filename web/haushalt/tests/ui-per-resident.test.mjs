@@ -661,9 +661,15 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 					);
 				}
 
-				// Req 4: population and date named ONCE on every page showing per-resident figures.
+				// hh-ui-notices Req 9: residents licence text lives on /methode/#per-capita and in the footer,
+				// never repeated as an open [data-per-capita-note] paragraph per page.
 				const noteCount = (html.match(/\bdata-per-capita-note\b/g) ?? []).length;
-				assert.equal(noteCount, 1, `${c.kind} (${route}): expected exactly 1 [data-per-capita-note], got ${noteCount}`);
+				assert.equal(noteCount, 0, `${c.kind} (${route}): Stage 3 [data-per-capita-note] must stay off pages`);
+				assert.match(
+					html,
+					/data-footer-population-attribution/,
+					`${c.kind} (${route}): footer must carry population attribution`,
+				);
 			}
 		}
 
@@ -708,7 +714,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.doesNotMatch(html, /\bdata-per-capita(?!-)/, `${route}: no line for amounts below the limit`);
 			assert.ok(html.includes(below), `${route}: the column says why a year shows no amount`);
-			assert.equal((html.match(/\bdata-per-capita-note\b/g) ?? []).length, 1, `${route}: the note names the residents`);
+			assert.doesNotMatch(html, /\bdata-per-capita-note\b/, `${route}: Stage 3 per-capita note moved to /methode/`);
 			assert.match(html, /data-footer-population-attribution/, `${route}: the footer names publisher and licence`);
 		}
 
@@ -765,7 +771,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 			const foldMatch = html.match(/<details\b[^>]*data-overview-years-details="total"[^>]*>([\s\S]*?)<\/details>/i);
 			assert.ok(foldMatch, `${route}: missing overview years table fold`);
 			const colHeader =
-				locale === "de" ? "je Einwohnerin und Einwohner (Ist, sonst Plan)" : "per resident (actual, else plan)";
+				locale === "de" ? "je Einwohnerin und Einwohner (Ergebnis, sonst Plan)" : "per resident (result, else plan)";
 			assert.ok(
 				foldMatch[1].includes(colHeader),
 				`${route}: start page folded years table must keep "${colHeader}" column`,
@@ -1247,7 +1253,7 @@ test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves
 			1,
 			"L4 /verlauf/aufgabe/: with population only for 2026, lead must show exactly 1 per-resident span",
 		);
-		const trendBSource = trendB.match(/<p\b[^>]*data-trend-source[^>]*>[\s\S]*?<\/p>/i)?.[0] ?? "";
+		const trendBSource = trendB.match(/<aside\b[^>]*data-trend-source[^>]*>[\s\S]*?<\/aside>/i)?.[0] ?? "";
 		const csvB = decodeDataCsvHref(trendBSource);
 		const csvBLines = csvB.trim().split(/\r?\n/);
 		const pcIdxB = parseCsvLine(csvBLines[0]).findIndex((c) => /je Einwohnerin und Einwohner/i.test(c));

@@ -20,20 +20,13 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
 
-from budget_pdf.state_forms import (
-    COLUMN_HEAD_KINDS,
-    TAX_OVERVIEW_FORM,
-    TAX_OVERVIEW_HEADER_IGNORED_WORDS,
-    is_tax_overview_percent_line,
-    match_line_label,
-)
 from budget_pdf.text import UNKNOWN, Line, Page, Word
+from haushaltsrecht import StateProfile
 
 YEAR_RE = re.compile(r"^(?:19|20)\d{2}$")
 FOOTNOTE_MARK_RE = re.compile(r"^\d+\)$")
 AMOUNT_RE = re.compile(r"^-?\d{1,3}(?:\.\d{3})*$")
 COL_NUM_RE = re.compile(r"^[1-9]\d?$")
-HEADING_SECTION_RE = re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*1\s*GemHVO(?:-Doppik)?", re.IGNORECASE)
 PAGE_FOOTER_RE = re.compile(
     rf"^(?:erstellt\s+am\b|seite\s+\d+|vorbericht\s+\d+|\d+\s*/\s*\d+|\d+|{re.escape(UNKNOWN)}+)$",
     re.IGNORECASE,
@@ -110,8 +103,13 @@ class TaxOverviewReading:
     unreadable_pages: list[tuple[int, str]] = field(default_factory=list)
 
 
-def _page_has_tax_overview_heading(page: Page) -> tuple[bool, int | None]:
+def _page_has_tax_overview_heading(
+    page: Page,
+    *,
+    profile: StateProfile,
+) -> tuple[bool, int | None]:
     """Return ``(has_heading, title_end_line_index)`` for a page."""
+    form = profile.tax_overview_form
     section_idx: int | None = None
     title_start: int | None = None
     title_end: int | None = None
@@ -119,21 +117,21 @@ def _page_has_tax_overview_heading(page: Page) -> tuple[bool, int | None]:
     top_limit = min(len(page.lines), 12)
     for idx in range(top_limit):
         text = page.lines[idx].text
-        if HEADING_SECTION_RE.search(text):
+        if form.heading_section_pattern.search(text):
             section_idx = idx
         lower = text.lower()
-        if "übersicht über die steuereinnahmen" in lower:
+        if form.heading_title_prefix and form.heading_title_prefix in lower:
             title_start = idx
             title_end = idx
-            if idx + 1 < top_limit and "umlagen" not in lower:
+            if idx + 1 < top_limit and not all(w in lower for w in form.heading_required_words):
                 next_lower = page.lines[idx + 1].text.lower()
-                if "umlagen" in next_lower or "finanzzuweisungen" in next_lower:
+                if any(w in next_lower for w in form.heading_required_words):
                     title_end = idx + 1
             break
 
     if title_start is not None and title_end is not None:
         combined = " ".join(page.lines[i].text.lower() for i in range(title_start, title_end + 1))
-        if "finanzzuweisungen" in combined and "umlagen" in combined:
+        if all(w in combined for w in form.heading_required_words):
             return True, title_end
     if section_idx is not None:
         return True, section_idx
@@ -165,6 +163,8 @@ def _parse_columns(
     title_end_idx: int,
     unit_line_idx: int,
     problems: list[str],
+    *,
+    profile: StateProfile,
 ) -> tuple[list[TaxOverviewColumn], int, float]:
     """Parse fiscal-year columns strictly from the header band above ``unit_line_idx``."""
     unit_line = page.lines[unit_line_idx]
@@ -192,7 +192,7 @@ def _parse_columns(
                 year_words.append(word)
             elif FOOTNOTE_MARK_RE.fullmatch(word.text):
                 footnote_words.append(word)
-            elif word.text.lower() not in TAX_OVERVIEW_HEADER_IGNORED_WORDS:
+            elif word.text.lower() not in profile.tax_overview_header_ignored_words:
                 other_words.append(word)
 
     year_words.sort(key=lambda w: w.centre)
@@ -243,7 +243,7 @@ def _parse_columns(
         raw_kind = " ".join(raw_tokens) if raw_tokens else None
         printed_kind: str | None = None
         if raw_kind is not None:
-            printed_kind = COLUMN_HEAD_KINDS.get(raw_kind.lower())
+            printed_kind = profile.column_head_kinds.get(raw_kind.lower())
             if printed_kind is None:
                 problems.append(
                     f"page {page.number}: unknown column head {raw_kind!r} for year {fiscal_year}"
@@ -376,7 +376,11 @@ def _parse_footnotes(lines_after_table: Sequence[Line]) -> dict[str, str]:
     return footnotes
 
 
-def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
+def parse_tax_overview_page(
+    page: Page,
+    *,
+    profile: StateProfile,
+) -> TaxOverviewTable | None:
     """Parse a § 6 (1) no. 1 GemHVO table from ``page``, or return None if absent.
 
     Returns ``None`` when the page does not carry a readable tax-overview table
@@ -384,7 +388,7 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
     :class:`TaxOverviewTable` (recording any unknown head, unknown unit or
     unknown line in ``table.problems``).
     """
-    has_heading, title_end_idx = _page_has_tax_overview_heading(page)
+    has_heading, title_end_idx = _page_has_tax_overview_heading(page, profile=profile)
     if not has_heading or title_end_idx is None:
         return None
     unit_line_idx = _find_unit_line(page, title_end_idx)
@@ -398,7 +402,7 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
         pass
 
     columns, unit_eur, label_right_limit = _parse_columns(
-        page, title_end_idx, unit_line_idx, problems
+        page, title_end_idx, unit_line_idx, problems, profile=profile
     )
     if not columns:
         return TaxOverviewTable(
@@ -466,8 +470,8 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
         # Pattern 2: 2-line wrapped label (continuation directly below with tight vertical gap).
         while (
             label_text
-            and match_line_label(label_text) is None
-            and not is_tax_overview_percent_line(label_text)
+            and profile.match_tax_overview_label(label_text) is None
+            and not profile.is_tax_overview_percent_line(label_text)
             and idx < len(page.lines)
         ):
             nxt = page.lines[idx]
@@ -481,9 +485,9 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
                     continue
                 if not nxt_val:
                     candidate = f"{label_text} {' '.join(w.text for w in nxt_lbl)}"
-                    if match_line_label(candidate) is not None or is_tax_overview_percent_line(
+                    if profile.match_tax_overview_label(
                         candidate
-                    ):
+                    ) is not None or profile.is_tax_overview_percent_line(candidate):
                         label_text = candidate
                         idx += 1
                         continue
@@ -494,13 +498,13 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
             problems.append(f"page {page.number}: stray values without label ({text_full!r})")
             continue
 
-        if is_tax_overview_percent_line(label_text):
+        if profile.is_tax_overview_percent_line(label_text):
             continue
 
         if UNKNOWN in label_text or any(UNKNOWN in w.text for w in val_words):
             problems.append(f"page {page.number}: undecoded glyph on line {label_text!r}")
 
-        spec = match_line_label(label_text)
+        spec = profile.match_tax_overview_label(label_text)
         if spec is None:
             problems.append(f"page {page.number}: unknown line label {label_text!r}")
             continue
@@ -521,7 +525,7 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
             )
         )
 
-        if spec.code == TAX_OVERVIEW_FORM.balance_code:
+        if spec.code == profile.tax_overview_form.balance_code:
             after_table_idx = idx
             break
 
@@ -537,7 +541,11 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
     )
 
 
-def read_tax_overviews(pages: Iterable[Page]) -> TaxOverviewReading:
+def read_tax_overviews(
+    pages: Iterable[Page],
+    *,
+    profile: StateProfile,
+) -> TaxOverviewReading:
     """Scan ``pages`` and extract every § 6 (1) no. 1 GemHVO tax-overview table.
 
     Pages carrying the section heading without a readable text table (for
@@ -545,10 +553,10 @@ def read_tax_overviews(pages: Iterable[Page]) -> TaxOverviewReading:
     """
     reading = TaxOverviewReading()
     for page in pages:
-        has_heading, title_end_idx = _page_has_tax_overview_heading(page)
+        has_heading, title_end_idx = _page_has_tax_overview_heading(page, profile=profile)
         if not has_heading or title_end_idx is None:
             continue
-        table = parse_tax_overview_page(page)
+        table = parse_tax_overview_page(page, profile=profile)
         if table is None:
             reading.unreadable_pages.append(
                 (page.number, "§ 6 Abs. 1 Nr. 1 GemHVO heading without readable table text")
@@ -558,7 +566,11 @@ def read_tax_overviews(pages: Iterable[Page]) -> TaxOverviewReading:
     return reading
 
 
-def check_tax_overview(table: TaxOverviewTable) -> TaxOverviewVerdict:
+def check_tax_overview(
+    table: TaxOverviewTable,
+    *,
+    profile: StateProfile,
+) -> TaxOverviewVerdict:
     """Check every printed subtotal and balance of a :class:`TaxOverviewTable`.
 
     Verifies for each fiscal-year column:
@@ -577,9 +589,9 @@ def check_tax_overview(table: TaxOverviewTable) -> TaxOverviewVerdict:
     rev_lines = [line for line in table.lines if line.section == "revenue" and not line.is_total]
     levy_lines = [line for line in table.lines if line.section == "levy" and not line.is_total]
 
-    rev_total_code = TAX_OVERVIEW_FORM.revenue_total_code
-    levy_total_code = TAX_OVERVIEW_FORM.levy_total_code
-    balance_code = TAX_OVERVIEW_FORM.balance_code
+    rev_total_code = profile.tax_overview_form.revenue_total_code
+    levy_total_code = profile.tax_overview_form.levy_total_code
+    balance_code = profile.tax_overview_form.balance_code
 
     for required in (rev_total_code, levy_total_code, balance_code):
         if required not in by_code:

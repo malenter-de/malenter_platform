@@ -81,7 +81,7 @@ their rights are pinned table by table in the database test suite:
 | Role | Schemas (`USAGE`) | Table and sequence rights |
 |---|---|---|
 | `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake`, `published` | Owns every object in the six platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
-| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake` | `SELECT` on all of `core`; `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`, no `UPDATE`/`DELETE`); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence) and `intake` (with their sequences). Read-only on `core.dataset` and `core.release`; no access to `published`. |
+| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on any of the three); `SELECT, INSERT, UPDATE, DELETE` on `core.source`, `core.document` (with `core.document_id_seq`) and all tables/views in `haushalt`, `bevoelkerung` (including `bevoelkerung.population` and its sequence), `finanzstatistik` (including `finanzstatistik.indicator` and its sequence) and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
 | `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung` and `finanzstatistik`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.bevoelkerung_population` and `published.finanzstatistik_indicator`, with their sequences). No access to `intake`. |
 | `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.bevoelkerung_population` and `published.finanzstatistik_indicator`), nothing elsewhere, and no `TEMPORARY` table creation. |
 
@@ -172,24 +172,40 @@ so later archived version folders sit beside earlier ones). Override the
 datasets root with `--archive-root <dir>` or individual archive folders with
 repeatable `--archive <key>=<dir>`.
 
-`just pipeline` chains the existing commands in declared order — no second
+`just pipeline` discovers installed datasets from their `dataset.toml`
+manifests (`malenter.datasets` entry points, without importing any application
+or reader package) and chains their declared commands in order — no second
 loader, no publishing:
 
 1. `just db-migrate` (applies all migrations to `MALENTER_DATABASE_URL`).
-2. `just budget-register` (registers every `[datasets.<id>]` entry in `core.dataset`).
-3. Every declared `budget-load`, `population-load` and `finance-stats-load`
-   step in `(source.order, document.order)` order (plans before their
-   supplements, population workbooks before the historical timeline CSV).
-4. `budget-release`, `budget-freeze` and `budget-proof` for `haushalt`;
-   `population-release` and `population-freeze` for `bevoelkerung`;
-   `finance-stats-release` and `finance-stats-freeze` for `finanzstatistik`.
+2. Dataset registration: every active dataset's declared `[commands.register]`
+   step (for example `just budget-register`, which sets `registers_all = true`
+   and registers every `[datasets.<id>]` entry in `core.dataset`), plus
+   `just dataset-register` (`python -m malenter.register`) whenever an active
+   dataset declares no register command of its own and no active register
+   command sets `registers_all = true`.
+3. Every declared load command (such as `budget-load`, `population-load`,
+   `finance-stats-load`) in `(source.order, document.order)` order (plans
+   before their supplements, population workbooks before the historical
+   timeline CSV).
+4. Each active dataset's declared release, optional freeze, and optional proof
+   commands in manifest `order` (for example `budget-release --require-complete`,
+   `budget-freeze` and `budget-proof` for `haushalt`; `population-release` and
+   `population-freeze` for `bevoelkerung`; `finance-stats-release` and
+   `finance-stats-freeze` for `finanzstatistik`).
 
-If any step exits non-zero — or if `budget-release` leaves any loaded plan
-unreleased or holds back a supplementary budget — `just pipeline` stops
-immediately, prints the document's name (for load steps) and the single
-`just ...` command that repeats that step. Warnings emitted on `stderr` by
-succeeding steps are forwarded to `stderr`. It never creates a GitHub release
-or uploads anything.
+If a source file under `instances/<name>/sources/*.toml` names an unknown
+dataset or one whose package is not installed, `just pipeline` reports that
+source file and skips it (accounting for files it lists in any shared archive),
+runs every known dataset to the end, prints the skipped datasets first in its
+summary (and at the top of `--plan`), and exits `1`.
+
+If any step of a known dataset exits non-zero — including `budget-release
+--require-complete` when any loaded plan is left unreleased or a supplementary
+budget is held back — `just pipeline` stops immediately, prints the document's
+name (for load steps) and the single `just ...` command that repeats that step.
+Warnings emitted on `stderr` by succeeding steps are forwarded to `stderr`. It
+never creates a GitHub release or uploads anything.
 
 ### Verifying byte-for-byte identity (`--compare`)
 
@@ -277,7 +293,7 @@ just budget-load \
   path/to/Haushaltsplan_<year>.pdf
 ```
 
-This runs `uv run --locked python -m haushalt load ...`, parses the PDF with
+This runs `python -m haushalt load ...`, parses the PDF with
 `budget_pdf`, matches the file against `instances/<name>/sources/<id>.state.json`,
 and writes the reading in one transaction. Loading the same document again
 creates a new `haushalt.load` row while leaving earlier loads untouched;
@@ -304,7 +320,7 @@ just budget-release \
 
 `--released-by` is required: who released is said, never guessed.
 
-This runs `uv run --locked python -m haushalt.release ...` inside a single
+This runs `python -m haushalt.release ...` inside a single
 transaction after switching to `SET LOCAL ROLE malenter_release` so the release
 cannot write to `haushalt.*` or `core.*` beyond `core.release`. For each loaded
 plan year it takes the latest current load, leaves out tables whose check is
@@ -320,13 +336,15 @@ under `<out>/haushalt/<label>/` (see
 [spec/release/haushalt/README.md](../../spec/release/haushalt/README.md)). A
 second release creates a new release label (`YYYY-MM-DD.<counter>`) and leaves
 earlier releases untouched. The command exits `0` when at least one plan was
-released and `1` otherwise.
+released and `1` otherwise; with `--require-complete`, which `just pipeline`
+passes, it also exits `1` when a plan or a supplementary budget was left out.
 
 ## Running the database tests
 
 `just test-db` starts a throwaway container on a free loopback port, waits
 until it accepts connections, runs
-`just test-system packages/malenter packages/haushalt packages/bevoelkerung packages/finanzstatistik`
+`just test-system packages/malenter` together with every installed dataset
+package discovered by `python -m malenter datasets --packages`
 against it and removes the container afterwards whether the tests pass or fail.
 Loading population workbooks is documented in
 [population-pipeline.md](population-pipeline.md), and loading official finance
@@ -359,15 +377,14 @@ them against the instance's default archive folders from `instance.toml`
 just test-archive
 ```
 
-`just test-archive` sets `BUDGET_PDF_ARCHIVE`, `POPULATION_ARCHIVE`,
-`POPULATION_HISTORY_ARCHIVE` and `FINANZSTATISTIK_ARCHIVE` from `[archives]`,
-fails immediately (red, never a skip) if any archive folder is missing, and
-dynamically selects every test under `packages/` requesting one of the four
-archive fixtures (`archive`, `population_archive`,
-`population_history_archive`, `finanzstatistik_archive` in
-`malenter._archive_plugin.ARCHIVE_FIXTURES`). A new dataset that adds another
-archive fixture registers its name in `ARCHIVE_FIXTURES` and its environment
-variable in `malenter.pipeline.TEST_ARCHIVE_ENV_KEYS`. The PostgreSQL-backed
+`just test-archive` sets every archive environment variable declared under
+`[[test_archives]]` in the installed dataset packages' `dataset.toml` manifests
+from `[archives]`, fails immediately (red, never a skip) if any archive folder
+is missing, and dynamically selects every test under `packages/` requesting one
+of the declared archive fixtures via `malenter._archive_plugin`. A new dataset
+that adds another archive fixture declares it in its own `dataset.toml`
+(`[[test_archives]]`) and registers its `malenter.datasets` entry point — no
+change in `packages/malenter` is needed. The PostgreSQL-backed
 archive tests skip when `MALENTER_TEST_DATABASE_URL` is unset; export
 `MALENTER_TEST_DATABASE_URL` (pointing at a superuser URL) to run them as well.
 Pass `--instance instances/<name>` when a checkout holds multiple instances, or

@@ -1,58 +1,25 @@
 # Draft: the contract of the elections portal
 
-> **Status: TO-BE, draft of 2026-12-25.** No code follows it and no test
-> reads it. The table tests read `spec/tables/*.yaml` only; a declaration
-> moves there in the commit of the migration that creates it, the OpenAPI
-> document to `spec/api/` with the first answer, this file to
-> `spec/release/wahlen/` with the first release. What has moved is deleted
-> here, and the folder goes with the last one. What it is for:
-> [wahlen-portal.md](../../../docs/ideas/wahlen-portal.md).
+> **Status: partial draft (updated 2026-12-25).** The neutral reading
+> ([`spec/readings/election_files.md`](../../readings/election_files.md),
+> implemented by `packages/election_files`) and the read API
+> ([`spec/api/wahlen.openapi.yaml`](../../api/wahlen.openapi.yaml),
+> implemented by `packages/wahlen`) have moved out of draft; the table and
+> release drafts below remain TO-BE for `wa-load` and `wa-release`. The table
+> tests read `spec/tables/*.yaml` only; each remaining file moves out in the
+> commit that implements it, and this folder goes with the last one. What it
+> is for: [wahlen-portal.md](../../../docs/ideas/wahlen-portal.md).
 
 | Path | Holds |
 |---|---|
-| `tables/core.*.yaml` | What the core gains: levels, relations, areas without a regional key. `core.area.yaml` is the whole table as it would be, not a difference |
 | `tables/wahlen.*.yaml` | The internal schema |
-| [`spec/api/wahlen.openapi.yaml`](../../api/wahlen.openapi.yaml) | The read API (moved out of draft) |
-| this file | The reading a reader hands over, the checks, the files of a release |
-
-## The reading
-
-What `election_files` returns for one file. Every reader fills the same
-form; it is plain data and can be written as JSON.
-
-| Field | Meaning |
-|---|---|
-| `document` | SHA-256, file name, publisher's address |
-| `election` | kind, date, round, as far as the file says so; the source's declaration fills the rest, and a contradiction is an error |
-| `result_status` | `preliminary`, `final`, `corrected`, `unstated`, as the file prints it |
-| `contests[]` | `kind`, `options[]` with position, printed name, short name, and the column it was read from |
-| `units[]` | key and number as printed, name as printed, `kind`, `postal_mode`, the areas the file names above it, `turnout`, `votes` per option |
-| `printed_totals[]` | the same form, for the rows the file prints as sums |
-| `notes[]` | what the reader saw and could not place, with line or page |
-
-- **A reader reads and adds up nothing.** Sums are for checking.
-- **Null is not zero.** A field the file lacks is null; an option that did
-  not stand in a unit is missing, not 0.
-- **It knows no municipality:** it takes the key it is to look for, or
-  returns everything.
-- **It never runs what it reads.** Result pages with JavaScript are read as
-  text.
-- A scan has no reader. It is transcribed twice into a CSV with page and
-  line; a reader compares the two and refuses a difference.
+| this file | Places, the checks, the files of a release (the neutral reading moved to [`spec/readings/election_files.md`](../../readings/election_files.md); the read API moved to [`spec/api/wahlen.openapi.yaml`](../../api/wahlen.openapi.yaml)) |
 
 ## Units and places
 
-`unit.kind` and `unit.postal_mode` together say what a figure counts:
-
-| `kind` | `postal_mode` | Means |
-|---|---|---|
-| `ballot_box` | `included` | a polling district with its postal votes |
-| `ballot_box` | `separate` | a polling district, ballot box only; the postal votes are in units of kind `postal` |
-| `postal` | null | a postal district; no one is entitled in it |
-| `total` | `included` | the municipality, everything |
-| `total` | `excluded` | the municipality without postal votes |
-
-A place is made of units, per election, in the instance's `places.toml`:
+`unit.kind` and `unit.postal_mode` are defined in
+[`spec/readings/election_files.md`](../../readings/election_files.md). A place
+is made of units, per election, in the instance's `places.toml`:
 
 ```toml
 [[place]]
@@ -70,13 +37,23 @@ elections = { from = 2012-05-06 }
 numbers = ["7"]
 evidence = "..."
 
+# Optional single-election override (mutually exclusive with `elections`):
+# [[place.units]]
+# election = "bundestagswahl-2021"
+# numbers = ["7", "8"]
+# evidence = "..."
+# comparable_with_next = false     # required unless numbers match periods; else `break_reason` is required
+# break_reason = { de = "...", en = "..." }
+
 [[unresolved]]                   # units released without a place
 election = "bundestagswahl-1990"
 reason = { de = "...", en = "..." }
 ```
 
 The loader refuses an election in which a unit belongs to no place or to
-two and which is not listed as unresolved, and a gap between two periods that no `break_reason` explains.
+two, a duplicate ballot-box number, a declared district number absent from the
+file, an election not listed as unresolved, or a break or gap between periods
+(or on a single-election override) that no `break_reason` explains.
 
 ## Checks
 

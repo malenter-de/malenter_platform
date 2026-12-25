@@ -163,7 +163,7 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 		"docs/research/sources-2026-12.md must name 02_Kontenrahmen_2023_S-H.pdf",
 	);
 
-	// API-driven chart-of-accounts presentation helpers (the chart table itself lives in budget_pdf.account_chart).
+	// API-driven chart-of-accounts presentation helpers (the chart table itself lives in haushaltsrecht.account_chart).
 	assert.match(
 		resolveApiCashEffectNote("internal_rent_income", "de").note ?? "",
 		/Miete der Verwaltung an sich selbst/,
@@ -1658,7 +1658,8 @@ test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget t
 		// Add sibling instance.toml with [accounting] and root_levels so Req 7 switchover line renders without hardcoding.
 		await writeFile(
 			path.join(tmpBase, "instance.toml"),
-			`root_levels = ["Gesamtbudget"]
+			`state = "SH"
+root_levels = ["Gesamtbudget"]
 
 [area]
 ars = "999990000000"
@@ -1904,18 +1905,23 @@ en = "https://malenter.de/en/#budget"
 				/öffentlichen Sonderr(?![…])/,
 				`${unitRoutePath}: unit page must not print cut-off label without "…" or guess missing words`,
 			);
-			assert.match(
+			assert.doesNotMatch(
 				unitHtml,
 				/data-truncated-label-note/,
-				`${unitRoutePath}: unit page printing a cut-off "…" label must show the truncated-label note`,
+				`${unitRoutePath}: Stage 3 truncated-label explanation moved to /methode/#truncated-labels`,
 			);
 		}
+		// hh-ui-notices Req 9 & 14: /methode/#truncated-labels explains cut-off "…" labels once.
+		const methodDeTrunc = await readFile(routeToFile(distDir, "/methode/"), "utf8");
+		assert.match(methodDeTrunc, /id="truncated-labels"/, "/methode/ must define #truncated-labels");
+		const methodEnTrunc = await readFile(routeToFile(distDir, "/en/method/"), "utf8");
+		assert.match(methodEnTrunc, /id="truncated-labels"/, "/en/method/ must define #truncated-labels");
 
 		// 1. Req 1, 2, 3, 4, 5 on 2025 annual accounts (DE & EN).
 		const ov25De = await readFile(routeToFile(distDir, "/2025/einnahmen/"), "utf8");
 		const ov25En = await readFile(routeToFile(distDir, "/en/2025/income/"), "utf8");
 
-		// Req 3: plain names first, official terms beside/below.
+		// Req 3 + hh-ui-notices Req 13: everyday names lead on the income overview; official names stay in tables, glossary and "Für Fachleute".
 		for (const plain of [
 			"Steuern",
 			"Zuweisungen und Zuschüsse",
@@ -1926,7 +1932,11 @@ en = "https://malenter.de/en/#budget"
 		]) {
 			assert.ok(ov25De.includes(plain), `/2025/einnahmen/ must show plain label "${plain}"`);
 		}
-		assert.ok(ov25De.includes("Privatrechtliche Leistungsentgelte"), "official label must stand beside plain label");
+		assert.equal(
+			ov25De.includes("Privatrechtliche Leistungsentgelte"),
+			false,
+			"Req 13: official label must not stand beside plain label on main income overview path",
+		);
 
 		// Req 2: overview list carries top-account previews and links to every kind.
 		assert.ok(ov25De.includes("Gemeindeanteil Einkommenssteuer"), "row 1 overview preview lists top tax account");
@@ -1980,20 +1990,12 @@ en = "https://malenter.de/en/#budget"
 			/Summe der einzelnen Zeilen|sum of listed rows/i,
 			"cent-rounded page must not repeat the differing row sum in the picture summary",
 		);
-		const roundingSentences = row4MainText
-			.split(/(?<=[.!?])\s+|\s{2,}/)
-			.map((s) => s.trim())
-			.filter((s) => /\b(?:rundung|gerundet)/i.test(s));
-		assert.equal(
-			roundingSentences.length,
-			1,
-			`rounding must be stated once on cent-rounded page, found ${roundingSentences.length}: ${JSON.stringify(roundingSentences)}`,
-		);
-		assert.match(
-			row4De,
-			/data-rounding-diff-note[^>]*>[^<]*Ergebnis 2025/,
-			"rounding note on row 4 must name Ergebnis 2025",
-		);
+		const roundingDetailsMatch = row4De.match(/<details\b[^>]*data-rounding-diff-note[^>]*>([\s\S]*?)<\/details>/i);
+		assert.ok(roundingDetailsMatch, "rounding note on row 4 must sit in a closed Stage 2 <details>");
+		const roundingBody = roundingDetailsMatch[1]
+			.replace(/<summary\b[^>]*>[\s\S]*?<\/summary>/i, "")
+			.replace(/<[^>]+>/g, " ");
+		assert.match(roundingBody, /Ergebnis 2025/, "rounding note on row 4 must name Ergebnis 2025");
 		assert.ok(row4De.includes("Personalausweise"), "4311300 P.-Ausweise must be expanded");
 		const csvMatch = row4De.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"[^>]*download="([^"]+)"/i);
 		assert.ok(csvMatch, "accounts items table must provide CSV data-URI download");
@@ -2028,46 +2030,25 @@ en = "https://malenter.de/en/#budget"
 			row6De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo…"),
 			"L2: 50-character cut 4482000 label must end with '…' without guessing",
 		);
-		assert.match(
+		assert.doesNotMatch(
 			row6De,
-			/data-truncated-label-mark/,
-			"L2: cut-off row on kind page must mark that the plan cuts the label there",
+			/data-truncated-label-mark|data-truncated-label-note/,
+			"hh-ui-notices Req 9: truncated-label explanation moved to /methode/#truncated-labels",
 		);
-		assert.match(
-			row6De,
-			/data-truncated-label-note[^>]*>[^<]*abgeschnitten/i,
-			"L2: DE kind page must explain that labels ending in '…' are cut off in the plan",
-		);
-		assert.match(
+		assert.doesNotMatch(
 			row6En,
-			/data-truncated-label-note[^>]*>[^<]*cut off/i,
-			"L2: EN kind page must explain that labels ending in '…' are cut off in the plan",
+			/data-truncated-label-mark|data-truncated-label-note/,
+			"hh-ui-notices Req 9: EN truncated-label explanation moved to /en/method/#truncated-labels",
 		);
 		assert.ok(!row6De.includes("von Gemeinden und Gemeindeverbänden"), "4482000 must not guess an unverified payer");
 
-		// Review 1 M1 (L2 in multi-year course): a kind page whose OWN year has no cut-off label
-		// (e.g. /2024/einnahmen/erstattungen/ in accounts mode, or a plan-mode kind page) still prints
-		// the cut-off "…" label in its multi-year course and MUST therefore carry data-truncated-label-note
-		// (and every built kind page showing a cut-off "…" label must carry the note exactly once).
+		// Review 1 M1 + hh-ui-notices Req 9: cut-off "…" labels stay verbatim in courses and overviews,
+		// while the general explanation stands once on /methode/#truncated-labels and never repeats per page.
 		const row6_24De = await readFile(routeToFile(distDir, "/2024/einnahmen/erstattungen/"), "utf8");
-		const row6_24En = await readFile(routeToFile(distDir, "/en/2024/income/reimbursements/"), "utf8");
 		assert.ok(
 			row6_24De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo…"),
 			"M1 setup: /2024/einnahmen/erstattungen/ must render 2025's cut-off 4482000 label in its course",
 		);
-		assert.match(
-			row6_24De,
-			/data-truncated-label-note[^>]*>[^<]*abgeschnitten/i,
-			"M1: /2024/einnahmen/erstattungen/ must explain the cut-off '…' label even when it appears only in the course",
-		);
-		assert.match(
-			row6_24En,
-			/data-truncated-label-note[^>]*>[^<]*cut off/i,
-			"M1: /en/2024/income/reimbursements/ must explain the cut-off '…' label even when it appears only in the course",
-		);
-		// Walk every built non-stub income overview and income/expense kind page (actual + /plan/, DE + EN).
-		// Review 1 M1 + Review 2 L2: any page printing a cut-off "…" label (table, course, or overview preview)
-		// must carry data-truncated-label-note exactly once.
 		const walkIncomeAndKindPages = async (dir) => {
 			const out = [];
 			for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -2087,16 +2068,6 @@ en = "https://malenter.de/en/#budget"
 			ov25De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo…"),
 			"L2 setup: /2025/einnahmen/ preview must include cut-off 4482000 label",
 		);
-		assert.match(
-			ov25De,
-			/data-truncated-label-note[^>]*>[^<]*abgeschnitten/i,
-			"L2: /2025/einnahmen/ overview printing a cut-off '…' preview label must carry data-truncated-label-note",
-		);
-		assert.match(
-			ov25En,
-			/data-truncated-label-note[^>]*>[^<]*cut off/i,
-			"L2: /en/2025/income/ overview printing a cut-off '…' preview label must carry data-truncated-label-note",
-		);
 		let checkedCourseCutPages = 0;
 		for (const { rel, full } of await walkIncomeAndKindPages(distDir)) {
 			const html = await readFile(full, "utf8");
@@ -2107,18 +2078,12 @@ en = "https://malenter.de/en/#budget"
 			const noteCount = [...html.matchAll(/data-truncated-label-note/g)].length;
 			if (hasCutLabel) {
 				checkedCourseCutPages += 1;
-				assert.equal(
-					noteCount,
-					1,
-					`M1/L2: ${rel} renders a cut-off '…' label and must carry data-truncated-label-note exactly once (found ${noteCount})`,
-				);
-			} else {
-				assert.equal(
-					noteCount,
-					0,
-					`M1/L2: ${rel} has no cut-off '…' label and must not carry data-truncated-label-note (found ${noteCount})`,
-				);
 			}
+			assert.equal(
+				noteCount,
+				0,
+				`hh-ui-notices Req 9: ${rel} must not repeat data-truncated-label-note outside /methode/ (found ${noteCount})`,
+			);
 		}
 		assert.ok(
 			checkedCourseCutPages >= 6,

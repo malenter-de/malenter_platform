@@ -43,6 +43,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { rowPlainName } from "./row-blocks.ts";
+import { annotateTextWithTerms, createSectionTermTracker, type TermTextSegment } from "./terms.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -59,26 +60,62 @@ export interface SupplementNoticeLink {
 export interface SupplementChangeItem {
 	label: string;
 	labelLang?: string;
+	/** Locale-independent semantic identity derived from API fields (measure/row/node/item) for cross-section dedup. */
+	dedupKey?: string;
 	inForceText: string;
 	originalText: string;
 	diffText: string | null;
 	isDropped?: boolean;
 	isDerived?: boolean;
+	isTaxOverviewRounded?: boolean;
 	absDelta: number;
 	formattedLine: string;
 	compactLine?: string;
+}
+
+export interface SupplementFoldRow {
+	label: string;
+	labelLang?: string;
+	originalText: string;
+	inForceText: string;
+	diffText: string;
+	isDerived?: boolean;
+	isDropped?: boolean;
+	noteSuffix?: string;
+}
+
+export interface SupplementFoldGroup {
+	heading: string;
+	rows: SupplementFoldRow[];
+}
+
+export interface SupplementFoldSectionInput {
+	heading: string;
+	notice: SupplementNoticeData | null | undefined;
 }
 
 export interface SupplementNoticeData {
 	planYear: number;
 	supplementNumber: number;
 	lead: string;
+	leadSegments?: TermTextSegment[];
 	entryLead?: string;
 	entryFoldSummary?: string;
+	foldSummary?: string;
+	foldTableCaption?: string;
+	foldTableHeaders?: {
+		name: string;
+		original: string;
+		inForce: string;
+		diff: string;
+	};
+	groups?: SupplementFoldGroup[];
+	multiYearLabel?: string;
 	compactLead?: string;
 	compactText?: string;
 	originallySummary?: string;
 	derivedNote?: string;
+	derivedNoteSegments?: TermTextSegment[];
 	droppedItemsNote?: string;
 	topChanges: SupplementChangeItem[];
 	allChanges: SupplementChangeItem[];
@@ -526,9 +563,34 @@ export function assertNoEqualSupplementNoticeStrings(notice: SupplementNoticeDat
 	}
 }
 
+function totalBlockToMeasureKey(block: string | null | undefined): string | null {
+	switch (block) {
+		case "ordinary_income":
+			return "income";
+		case "ordinary_expenses":
+			return "expenses";
+		case "result":
+			return "result";
+		case "operating_in":
+		case "operating_out":
+		case "operating":
+		case "investing_in":
+		case "investing_out":
+		case "investing":
+		case "balance":
+		case "borrowing":
+		case "repayment":
+		case "commitment":
+			return block;
+		default:
+			return null;
+	}
+}
+
 function makeChangeItem(params: {
 	label: string;
 	labelLang?: string;
+	dedupKey?: string;
 	inForce: number | null;
 	original: number | null;
 	diff?: number | null;
@@ -541,6 +603,7 @@ function makeChangeItem(params: {
 	const {
 		label,
 		labelLang,
+		dedupKey,
 		inForce,
 		original,
 		signed = false,
@@ -560,6 +623,7 @@ function makeChangeItem(params: {
 		return {
 			label,
 			labelLang,
+			dedupKey,
 			inForceText: s.droppedLabel,
 			originalText: origText,
 			diffText: null,
@@ -587,11 +651,13 @@ function makeChangeItem(params: {
 	return {
 		label,
 		labelLang,
+		dedupKey,
 		inForceText,
 		originalText: origText,
 		diffText,
 		isDropped: false,
 		isDerived,
+		isTaxOverviewRounded,
 		absDelta: params.absDelta ?? (delta !== null ? Math.abs(delta) : Math.abs(inForce ?? original ?? 0)),
 		formattedLine: suffixes.length > 0 ? `${base} (${suffixes.join("; ")})` : base,
 		compactLine,
@@ -634,9 +700,13 @@ export function formatTotalsSupplementNotice(params: {
 	const origParts: string[] = [];
 	for (const chg of group.changes) {
 		const label = chg.measure_key ? measureLabelForKey(chg.measure_key, locale) : chg.label;
+		const dedupKey = chg.measure_key
+			? `measure:${planSummary.plan_year}:${chg.measure_key}`
+			: `tot:${planSummary.plan_year}:${chg.key}`;
 		changes.push(
 			makeChangeItem({
 				label,
+				dedupKey,
 				inForce: chg.in_force_eur,
 				original: chg.original_eur,
 				diff: chg.diff_eur,
@@ -654,27 +724,39 @@ export function formatTotalsSupplementNotice(params: {
 	}
 
 	const partitioned = partition ? partitionChanges(changes, locale) : { topChanges: changes, allChanges: [] };
-	return {
-		planYear: planSummary.plan_year,
-		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
-		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
-		entryFoldSummary: s.noticeEntryFoldSummary,
-		originallySummary: origParts.length > 0 ? `${s.noticeOriginallyPrefix} ${origParts.join(", ")}.` : undefined,
-		derivedNote: group.all_derived ? s.noticeDerivedSingleNote : group.any_derived ? s.noticeDerivedNote : undefined,
-		topChanges: partitioned.topChanges,
-		allChanges: partitioned.allChanges,
-		allChangesSummary: partitioned.allChangesSummary,
-		links: buildNoticeLinks({
+	return withAnnotatedLead(
+		{
 			planYear: planSummary.plan_year,
-			supplement: supp,
-			originalDoc: planSummary.original_document,
-			supplementPage: group.supplement_page,
-			originalPage: group.original_page,
-			derived: group.all_derived,
-			locale,
-		}),
-	};
+			supplementNumber: supp.number,
+			lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+			entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
+			entryFoldSummary: s.noticeEntryFoldSummary,
+			originallySummary: origParts.length > 0 ? `${s.noticeOriginallyPrefix} ${origParts.join(", ")}.` : undefined,
+			derivedNote: group.all_derived ? s.noticeDerivedSingleNote : group.any_derived ? s.noticeDerivedNote : undefined,
+			derivedNoteSegments:
+				group.all_derived || group.any_derived
+					? annotateSupplementOnly(
+							group.all_derived ? s.noticeDerivedSingleNote : s.noticeDerivedNote,
+							locale,
+							`supp-derived-${planSummary.plan_year}`,
+						)
+					: undefined,
+			topChanges: partitioned.topChanges,
+			allChanges: partitioned.allChanges,
+			allChangesSummary: partitioned.allChangesSummary,
+			links: buildNoticeLinks({
+				planYear: planSummary.plan_year,
+				supplement: supp,
+				originalDoc: planSummary.original_document,
+				supplementPage: group.supplement_page,
+				originalPage: group.original_page,
+				derived: group.all_derived,
+				locale,
+			}),
+		},
+		locale,
+		`supp-lead-tot-${planSummary.plan_year}`,
+	);
 }
 
 /** Render a backend `children_expenses` `SupplementChangeGroup` directly above a LevelExplorer. */
@@ -694,9 +776,13 @@ export function formatChildrenSupplementNotice(params: {
 	const changes: SupplementChangeItem[] = group.changes.map((chg) => {
 		const node = chg.node_id && index ? index.byId.get(chg.node_id) : undefined;
 		const disp = node ? displayNodeLabel(node, locale, index) : { label: chg.label, labelLang: dataLang };
+		const dedupKey = chg.node_id
+			? `node:${planSummary.plan_year}:${chg.node_id}`
+			: `child:${planSummary.plan_year}:${chg.key}`;
 		return makeChangeItem({
 			label: disp.label,
 			labelLang: disp.labelLang,
+			dedupKey,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			diff: chg.diff_eur,
@@ -714,28 +800,43 @@ export function formatChildrenSupplementNotice(params: {
 		? `${firstCompact}${moreCompact} (${s.noticeItemDerivedSuffix}).`
 		: `${firstCompact}${moreCompact}.`;
 
-	return {
-		planYear: planSummary.plan_year,
-		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
-		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
-		entryFoldSummary: s.noticeEntryFoldSummary,
-		compactLead: buildCompactLead(supp, planSummary.plan_year, locale),
-		compactText,
-		derivedNote: group.any_derived ? (group.all_derived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
-		topChanges,
-		allChanges,
-		allChangesSummary,
-		links: buildNoticeLinks({
+	return withAnnotatedLead(
+		{
 			planYear: planSummary.plan_year,
-			supplement: supp,
-			originalDoc: planSummary.original_document,
-			supplementPage: group.supplement_page,
-			originalPage: group.original_page,
-			derived: group.all_derived,
-			locale,
-		}),
-	};
+			supplementNumber: supp.number,
+			lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+			entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
+			entryFoldSummary: s.noticeEntryFoldSummary,
+			compactLead: buildCompactLead(supp, planSummary.plan_year, locale),
+			compactText,
+			derivedNote: group.any_derived
+				? group.all_derived
+					? s.noticeDerivedSingleNote
+					: s.noticeDerivedNote
+				: undefined,
+			derivedNoteSegments: group.any_derived
+				? annotateSupplementOnly(
+						group.all_derived ? s.noticeDerivedSingleNote : s.noticeDerivedNote,
+						locale,
+						`supp-derived-ch-${planSummary.plan_year}`,
+					)
+				: undefined,
+			topChanges,
+			allChanges,
+			allChangesSummary,
+			links: buildNoticeLinks({
+				planYear: planSummary.plan_year,
+				supplement: supp,
+				originalDoc: planSummary.original_document,
+				supplementPage: group.supplement_page,
+				originalPage: group.original_page,
+				derived: group.all_derived,
+				locale,
+			}),
+		},
+		locale,
+		`supp-lead-ch-${planSummary.plan_year}`,
+	);
 }
 
 /** Render a backend kinds or investment-units `SupplementChangeGroup` into a notice. */
@@ -751,10 +852,18 @@ export function formatChangeGroupSupplementNotice(params: {
 
 	const dataLang = locale === "de" ? undefined : "de";
 	const s = copy[locale].supplements;
-	const changes: SupplementChangeItem[] = group.changes.map((chg) =>
-		makeChangeItem({
+	const changes: SupplementChangeItem[] = group.changes.map((chg) => {
+		const dedupKey = chg.measure_key
+			? `measure:${planSummary.plan_year}:${chg.measure_key}`
+			: chg.node_id
+				? `node:${planSummary.plan_year}:${chg.node_id}`
+				: chg.row !== null && chg.row !== undefined
+					? `row:${planSummary.plan_year}:plan:${chg.block ?? ""}:${chg.row}:`
+					: `grp:${planSummary.plan_year}:${chg.key}`;
+		return makeChangeItem({
 			label: chg.measure_key ? measureLabelForKey(chg.measure_key, locale) : chg.label,
 			labelLang: chg.measure_key ? undefined : dataLang,
+			dedupKey,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			diff: chg.diff_eur,
@@ -762,30 +871,38 @@ export function formatChangeGroupSupplementNotice(params: {
 			signed: chg.signed,
 			isDerived: chg.derived,
 			locale,
-		}),
-	);
+		});
+	});
 
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
-	return {
-		planYear: planSummary.plan_year,
-		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
-		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
-		entryFoldSummary: s.noticeEntryFoldSummary,
-		derivedNote: group.any_derived ? (group.all_derived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
-		topChanges,
-		allChanges,
-		allChangesSummary,
-		links: buildNoticeLinks({
+	return withAnnotatedLead(
+		{
 			planYear: planSummary.plan_year,
-			supplement: supp,
-			originalDoc: planSummary.original_document,
-			supplementPage: group.supplement_page,
-			originalPage: group.original_page,
-			derived: group.all_derived,
-			locale,
-		}),
-	};
+			supplementNumber: supp.number,
+			lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+			entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
+			entryFoldSummary: s.noticeEntryFoldSummary,
+			derivedNote: group.any_derived
+				? group.all_derived
+					? s.noticeDerivedSingleNote
+					: s.noticeDerivedNote
+				: undefined,
+			topChanges,
+			allChanges,
+			allChangesSummary,
+			links: buildNoticeLinks({
+				planYear: planSummary.plan_year,
+				supplement: supp,
+				originalDoc: planSummary.original_document,
+				supplementPage: group.supplement_page,
+				originalPage: group.original_page,
+				derived: group.all_derived,
+				locale,
+			}),
+		},
+		locale,
+		`supp-lead-grp-${planSummary.plan_year}`,
+	);
 }
 
 /** Render precomputed per-table supplement changes from `getSupplements` into a notice. */
@@ -816,9 +933,18 @@ export function formatUnitTableSupplementNotice(params: {
 			chg.item !== null || chg.label.trim().length > 0
 				? formatApiAccountLabel(chg, locale)
 				: { label: normalizePrintedLabel(chg.label), labelLang: dataLang };
+		const effYear = chg.fiscal_year ?? planSummary.plan_year;
+		const totalMeasureKey = chg.total && chg.item === null ? totalBlockToMeasureKey(chg.block) : null;
+		const dedupKey =
+			chg.role === "commitment"
+				? `row:${effYear}:commitment:${chg.block ?? ""}:${chg.row}:${chg.item ?? ""}`
+				: totalMeasureKey && (chg.role === "plan" || chg.role === "planning")
+					? `measure:${effYear}:${totalMeasureKey}`
+					: `row:${effYear}:${chg.role}:${chg.block ?? ""}:${chg.row}:${chg.item ?? ""}`;
 		return makeChangeItem({
 			label: `${formattedLine.label}${colTag}`,
 			labelLang: formattedLine.labelLang,
+			dedupKey,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			diff: chg.diff_eur,
@@ -831,30 +957,34 @@ export function formatUnitTableSupplementNotice(params: {
 	});
 
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
-	return {
-		planYear: planSummary.plan_year,
-		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
-		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
-		entryFoldSummary: s.noticeEntryFoldSummary,
-		derivedNote: tableChanges.any_derived
-			? tableChanges.all_derived
-				? s.noticeDerivedSingleNote
-				: s.noticeDerivedNote
-			: undefined,
-		topChanges,
-		allChanges,
-		allChangesSummary,
-		links: buildNoticeLinks({
+	return withAnnotatedLead(
+		{
 			planYear: planSummary.plan_year,
-			supplement: supp,
-			originalDoc: planSummary.original_document,
-			supplementPage: tableChanges.supplement_page,
-			originalPage: tableChanges.original_page,
-			derived: tableChanges.all_derived,
-			locale,
-		}),
-	};
+			supplementNumber: supp.number,
+			lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+			entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
+			entryFoldSummary: s.noticeEntryFoldSummary,
+			derivedNote: tableChanges.any_derived
+				? tableChanges.all_derived
+					? s.noticeDerivedSingleNote
+					: s.noticeDerivedNote
+				: undefined,
+			topChanges,
+			allChanges,
+			allChangesSummary,
+			links: buildNoticeLinks({
+				planYear: planSummary.plan_year,
+				supplement: supp,
+				originalDoc: planSummary.original_document,
+				supplementPage: tableChanges.supplement_page,
+				originalPage: tableChanges.original_page,
+				derived: tableChanges.all_derived,
+				locale,
+			}),
+		},
+		locale,
+		`supp-lead-tbl-${planSummary.plan_year}`,
+	);
 }
 
 /** Render precomputed unit chart column changes from `getSupplements` into a notice. */
@@ -876,6 +1006,7 @@ export function formatUnitChartSupplementNotice(params: {
 	const changes: SupplementChangeItem[] = chartChanges.changes.map((chg) =>
 		makeChangeItem({
 			label: `${measureLabelForKey(chg.measure_key, locale)} ${chg.fiscal_year}`,
+			dedupKey: `measure:${chg.fiscal_year}:${chg.measure_key}`,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			diff: chg.diff_eur,
@@ -886,30 +1017,34 @@ export function formatUnitChartSupplementNotice(params: {
 	);
 
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
-	return {
-		planYear: planSummary.plan_year,
-		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
-		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
-		entryFoldSummary: s.noticeEntryFoldSummary,
-		derivedNote: chartChanges.any_derived
-			? chartChanges.all_derived
-				? s.noticeDerivedSingleNote
-				: s.noticeDerivedNote
-			: undefined,
-		topChanges,
-		allChanges,
-		allChangesSummary,
-		links: buildNoticeLinks({
+	return withAnnotatedLead(
+		{
 			planYear: planSummary.plan_year,
-			supplement: supp,
-			originalDoc: planSummary.original_document,
-			supplementPage: chartChanges.supplement_page,
-			originalPage: chartChanges.original_page,
-			derived: chartChanges.all_derived,
-			locale,
-		}),
-	};
+			supplementNumber: supp.number,
+			lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+			entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
+			entryFoldSummary: s.noticeEntryFoldSummary,
+			derivedNote: chartChanges.any_derived
+				? chartChanges.all_derived
+					? s.noticeDerivedSingleNote
+					: s.noticeDerivedNote
+				: undefined,
+			topChanges,
+			allChanges,
+			allChangesSummary,
+			links: buildNoticeLinks({
+				planYear: planSummary.plan_year,
+				supplement: supp,
+				originalDoc: planSummary.original_document,
+				supplementPage: chartChanges.supplement_page,
+				originalPage: chartChanges.original_page,
+				derived: chartChanges.all_derived,
+				locale,
+			}),
+		},
+		locale,
+		`supp-lead-chart-${planSummary.plan_year}`,
+	);
 }
 
 export interface MultiYearSupplementEntry {
@@ -921,6 +1056,7 @@ export interface MultiYearSupplementEntry {
 	inForce: number | null;
 	original: number | null;
 	label?: string;
+	dedupKey?: string;
 	signed?: boolean;
 	derived?: boolean;
 	isTaxOverviewRounded?: boolean;
@@ -936,7 +1072,9 @@ export function buildMultiYearSupplementNotice(
 	const seen = new Set<string>();
 	const changed = entries.filter((e) => {
 		if (e.inForce === e.original) return false;
-		const key = [e.fiscalYear, e.planYear, e.supplementNumber, e.label ?? "", e.inForce, e.original].join(":");
+		const key = [e.fiscalYear, e.planYear, e.supplementNumber, e.dedupKey ?? e.label ?? "", e.inForce, e.original].join(
+			":",
+		);
 		if (seen.has(key)) return false;
 		seen.add(key);
 		return true;
@@ -952,6 +1090,7 @@ export function buildMultiYearSupplementNotice(
 		const label = e.label ? `${e.label} (${e.fiscalYear})` : `${e.fiscalYear} (${ordinal})`;
 		const item = makeChangeItem({
 			label,
+			dedupKey: e.dedupKey,
 			inForce: e.inForce,
 			original: e.original,
 			signed: e.signed,
@@ -1037,22 +1176,27 @@ export function buildMultiYearSupplementNotice(
 				locale,
 			});
 
-	return {
-		planYear: latest.planYear,
-		supplementNumber: supp.number,
-		lead: isMultiYear
-			? fill(s.noticeMultiYearLead, { years: yearsList })
-			: buildLeadSentence(supp, latest.planYear, locale),
-		compactLead: isMultiYear
-			? fill(s.noticeMultiYearCompactLead, { years: yearsList })
-			: buildCompactLead(supp, latest.planYear, locale),
-		compactText,
-		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
-		topChanges,
-		allChanges,
-		allChangesSummary,
-		links,
-	};
+	return withAnnotatedLead(
+		{
+			planYear: latest.planYear,
+			supplementNumber: supp.number,
+			lead: isMultiYear
+				? fill(s.noticeMultiYearLead, { years: yearsList })
+				: buildLeadSentence(supp, latest.planYear, locale),
+			multiYearLabel: isMultiYear ? yearsList : undefined,
+			compactLead: isMultiYear
+				? fill(s.noticeMultiYearCompactLead, { years: yearsList })
+				: buildCompactLead(supp, latest.planYear, locale),
+			compactText,
+			derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
+			topChanges,
+			allChanges,
+			allChangesSummary,
+			links,
+		},
+		locale,
+		`supp-lead-multi-${latest.planYear}`,
+	);
 }
 
 /** Render precomputed API `SupplementMultiYearEntry[]` (overview, trend, or income-kind) into a notice. */
@@ -1060,6 +1204,11 @@ export function formatMultiYearSupplementEntries(
 	entries: readonly SupplementMultiYearEntry[] | null | undefined,
 	supplements: Supplements | null | undefined,
 	locale: Locale,
+	options?: {
+		defaultMeasureKey?: string;
+		defaultLabel?: string;
+		defaultDedupPrefix?: string;
+	},
 ): SupplementNoticeData | null {
 	if (!entries || entries.length === 0 || !supplements) return null;
 	const plansByYear = new Map(supplements.plans.map((p) => [p.plan_year, p]));
@@ -1067,9 +1216,13 @@ export function formatMultiYearSupplementEntries(
 	for (const e of entries) {
 		const pSum = plansByYear.get(e.plan_year);
 		if (!pSum) continue;
+		const effectiveMeasureKey =
+			e.measure_key ?? (e.item === null && e.label === null ? options?.defaultMeasureKey : null);
 		let label: string | undefined;
-		if (e.measure_key) {
-			label = measureLabelForKey(e.measure_key, locale);
+		let dedupKey: string | undefined;
+		if (effectiveMeasureKey) {
+			label = measureLabelForKey(effectiveMeasureKey, locale);
+			dedupKey = `measure:${e.fiscal_year}:${effectiveMeasureKey}`;
 		} else if (e.item !== null || e.label !== null) {
 			const rawLabel = e.label ?? "";
 			const formatted = formatApiAccountLabel(
@@ -1082,6 +1235,12 @@ export function formatMultiYearSupplementEntries(
 				locale,
 			);
 			label = e.item !== null ? formatted.label : formatted.isTruncatedInPlan ? formatted.label : rawLabel;
+			dedupKey = e.item !== null ? `item:${e.fiscal_year}:${e.item}` : `multi:${e.fiscal_year}:${rawLabel}`;
+		} else if (options?.defaultLabel) {
+			label = options.defaultLabel;
+			dedupKey = options.defaultDedupPrefix
+				? `${options.defaultDedupPrefix}:${e.fiscal_year}`
+				: `multi:${e.fiscal_year}:${options.defaultLabel}`;
 		}
 		viewEntries.push({
 			fiscalYear: e.fiscal_year,
@@ -1092,6 +1251,7 @@ export function formatMultiYearSupplementEntries(
 			inForce: e.in_force_eur,
 			original: e.original_eur,
 			label,
+			dedupKey,
 			signed: e.signed,
 			derived: e.derived,
 			isTaxOverviewRounded: e.is_tax_overview_rounded,
@@ -1100,6 +1260,197 @@ export function formatMultiYearSupplementEntries(
 		});
 	}
 	return buildMultiYearSupplementNotice(viewEntries, locale);
+}
+
+/**
+ * Split a backend `result_kinds` `SupplementChangeGroup` into income, expense,
+ * and other subsets strictly by each item's API `block` field so a page's
+ * unified supplement fold groups rows under "Woher das Geld kommt" and
+ * "Wofür das Geld ausgegeben wird".
+ */
+export function splitChangeGroupByBlock(group: SupplementChangeGroup | null | undefined): {
+	income: SupplementChangeGroup | null;
+	expenses: SupplementChangeGroup | null;
+	other: SupplementChangeGroup | null;
+} {
+	if (!group || group.changes.length === 0) {
+		return { income: null, expenses: null, other: null };
+	}
+	const incomeChanges = group.changes.filter((c) => c.block === "ordinary_income");
+	const expenseChanges = group.changes.filter((c) => c.block === "ordinary_expenses");
+	const otherChanges = group.changes.filter((c) => c.block !== "ordinary_income" && c.block !== "ordinary_expenses");
+	const wrap = (changes: SupplementChangeGroup["changes"]): SupplementChangeGroup | null =>
+		changes.length > 0
+			? {
+					...group,
+					changes,
+					any_derived: changes.some((c) => c.derived),
+					all_derived: changes.every((c) => c.derived),
+				}
+			: null;
+	return {
+		income: wrap(incomeChanges),
+		expenses: wrap(expenseChanges),
+		other: wrap(otherChanges),
+	};
+}
+
+function mergeSupplementLinks(notices: readonly SupplementNoticeData[]): SupplementNoticeLink[] {
+	const pageLinks = new Map<string, SupplementNoticeLink>();
+	const docLinksByKindAndBase = new Map<string, SupplementNoticeLink[]>();
+	const baseUrlOf = (href: string) => href.split("#")[0];
+
+	for (const notice of notices) {
+		for (const link of notice.links) {
+			if (link.kind === "supplement-page") {
+				if (!pageLinks.has(link.href)) pageLinks.set(link.href, link);
+				continue;
+			}
+			const bucketKey = `${link.kind}::${baseUrlOf(link.href)}`;
+			const list = docLinksByKindAndBase.get(bucketKey) ?? [];
+			if (!list.some((existing) => existing.href === link.href)) {
+				list.push(link);
+			}
+			docLinksByKindAndBase.set(bucketKey, list);
+		}
+	}
+
+	const mergedDocs: SupplementNoticeLink[] = [];
+	for (const list of docLinksByKindAndBase.values()) {
+		const withPage = list.filter((l) => l.href.includes("#page="));
+		const chosen = withPage.length > 0 ? withPage : list.slice(0, 1);
+		chosen.sort((a, b) => {
+			const pa = Number(a.href.match(/#page=(\d+)/)?.[1] ?? 0);
+			const pb = Number(b.href.match(/#page=(\d+)/)?.[1] ?? 0);
+			return pa - pb;
+		});
+		mergedDocs.push(...chosen);
+	}
+
+	return [...pageLinks.values(), ...mergedDocs];
+}
+
+/**
+ * Collect every supplement section of a page into ONE unified foldable
+ * `SupplementNoticeData` (Review 4 H1 & L4):
+ * - one short summary stating how many figures on this page changed (<= 2 lines at 375 px)
+ * - one inner explanation sentence with date and glossary trigger
+ * - one grouped 4-column table (Name, Before, Now, Change), omitting empty groups
+ * - deduplicated derived/dropped notes and PDF page links across all sections.
+ */
+export function collectPageSupplements(params: {
+	sections: readonly SupplementFoldSectionInput[];
+	locale: Locale;
+}): SupplementNoticeData | null {
+	const { sections, locale } = params;
+	const activeSections = sections.filter(
+		(sec): sec is { heading: string; notice: SupplementNoticeData } => sec.notice != null,
+	);
+	if (activeSections.length === 0) return null;
+
+	const s = copy[locale].supplements;
+	const notices = activeSections.map((sec) => sec.notice);
+	// Prefer a notice that already carries a specific date in its lead (or multi-year lead).
+	const multiYearNotice = notices.find((n) => Boolean(n.multiYearLabel));
+	const primary =
+		multiYearNotice ??
+		[...notices].sort((a, b) => b.planYear - a.planYear || b.supplementNumber - a.supplementNumber)[0];
+
+	const distinctPlanYears = [...new Set(notices.map((n) => n.planYear))].sort((a, b) => b - a);
+	const isMultiYear = Boolean(multiYearNotice) || distinctPlanYears.length > 1;
+	const yearsList =
+		multiYearNotice?.multiYearLabel ??
+		(distinctPlanYears.length <= 2
+			? distinctPlanYears.map(String).join(s.page.changedWhatJoinAnd)
+			: `${distinctPlanYears.slice(0, -1).map(String).join(", ")}${s.page.changedWhatJoinAnd}${distinctPlanYears[distinctPlanYears.length - 1]}`);
+
+	const seenRowKeys = new Set<string>();
+	const groups: SupplementFoldGroup[] = [];
+	const allItems: SupplementChangeItem[] = [];
+
+	for (const sec of activeSections) {
+		const items = sec.notice.allChanges.length > 0 ? sec.notice.allChanges : sec.notice.topChanges;
+		const rows: SupplementFoldRow[] = [];
+		for (const item of items) {
+			const dedupKey = item.dedupKey ?? `${item.label.trim().toLowerCase()}|${item.originalText}|${item.inForceText}`;
+			if (seenRowKeys.has(dedupKey)) continue;
+			seenRowKeys.add(dedupKey);
+			allItems.push(item);
+			const suffixParts: string[] = [];
+			if (item.isDerived) suffixParts.push(s.noticeItemDerivedSuffix);
+			if (item.isTaxOverviewRounded) suffixParts.push(s.noticeItemTaxOverviewSuffix);
+			rows.push({
+				label: item.label,
+				labelLang: item.labelLang,
+				originalText: item.originalText,
+				inForceText: item.inForceText,
+				diffText: item.diffText ?? "–",
+				isDerived: item.isDerived,
+				isDropped: item.isDropped,
+				noteSuffix: suffixParts.length > 0 ? suffixParts.join("; ") : undefined,
+			});
+		}
+		if (rows.length > 0) {
+			const existingGroup = groups.find((g) => g.heading === sec.heading);
+			if (existingGroup) {
+				existingGroup.rows.push(...rows);
+			} else {
+				groups.push({ heading: sec.heading, rows });
+			}
+		}
+	}
+
+	const totalCount = groups.reduce((sum, g) => sum + g.rows.length, 0);
+	const ordinal = formatOrdinal(primary.supplementNumber, locale);
+	const foldSummary = isMultiYear
+		? totalCount === 1
+			? fill(s.foldSummaryMultiYearOne, { years: yearsList })
+			: totalCount > 1
+				? fill(s.foldSummaryMultiYearMany, { years: yearsList, count: totalCount })
+				: fill(s.foldSummaryNoRows, { ordinal, year: primary.planYear })
+		: totalCount === 1
+			? fill(s.foldSummaryOne, { ordinal, year: primary.planYear })
+			: totalCount > 1
+				? fill(s.foldSummaryMany, { ordinal, year: primary.planYear, count: totalCount })
+				: fill(s.foldSummaryNoRows, { ordinal, year: primary.planYear });
+
+	const anyDerived = allItems.some((i) => i.isDerived) || notices.some((n) => Boolean(n.derivedNote));
+	const allDerived = allItems.length > 0 && allItems.every((i) => i.isDerived);
+	const derivedNote = anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined;
+	const derivedNoteSegments = derivedNote
+		? annotateSupplementOnly(derivedNote, locale, `supp-derived-merged-${primary.planYear}`)
+		: undefined;
+
+	const droppedNotes = [...new Set(notices.map((n) => n.droppedItemsNote).filter((v): v is string => Boolean(v)))];
+	const droppedItemsNote = droppedNotes.length > 0 ? droppedNotes.join(" ") : undefined;
+
+	const leadText = isMultiYear && !multiYearNotice ? fill(s.noticeMultiYearLead, { years: yearsList }) : primary.lead;
+	const leadSegments =
+		isMultiYear && !multiYearNotice
+			? annotateSupplementOnly(leadText, locale, `supp-lead-merged-${primary.planYear}`)
+			: (primary.leadSegments ?? annotateSupplementOnly(leadText, locale, `supp-lead-merged-${primary.planYear}`));
+
+	const partitioned = partitionChanges(allItems, locale);
+	return {
+		planYear: primary.planYear,
+		supplementNumber: primary.supplementNumber,
+		lead: leadText,
+		leadSegments,
+		entryLead: primary.entryLead,
+		entryFoldSummary: primary.entryFoldSummary,
+		foldSummary,
+		foldTableCaption: fill(s.foldTableAriaLabel, { ordinal, year: primary.planYear }),
+		foldTableHeaders: s.foldTableHeaders,
+		groups,
+		multiYearLabel: isMultiYear ? yearsList : undefined,
+		derivedNote,
+		derivedNoteSegments,
+		droppedItemsNote,
+		topChanges: partitioned.topChanges,
+		allChanges: partitioned.allChanges,
+		allChangesSummary: partitioned.allChangesSummary,
+		links: mergeSupplementLinks(notices),
+	};
 }
 
 /** Build a SupplementNotice for a year's A–Z directory from a `SupplementPlanSummary`. */
@@ -1111,25 +1462,31 @@ export function buildDirectorySupplementNotice(params: {
 	if (!planSummary) return null;
 	const supp = planSummary.latest_supplement;
 	const s = copy[locale].supplements;
-	return {
-		planYear: planSummary.plan_year,
-		supplementNumber: supp.number,
-		lead: fill(s.noticeDirectoryLead, {
-			ordinal: formatOrdinal(supp.number, locale),
-			year: planSummary.plan_year,
-		}),
-		topChanges: [],
-		allChanges: [],
-		links: buildNoticeLinks({
+	const ordinal = formatOrdinal(supp.number, locale);
+	return withAnnotatedLead(
+		{
 			planYear: planSummary.plan_year,
-			supplement: supp,
-			originalDoc: planSummary.original_document,
-			supplementPage: null,
-			originalPage: null,
-			derived: false,
-			locale,
-		}),
-	};
+			supplementNumber: supp.number,
+			lead: fill(s.noticeDirectoryLead, {
+				ordinal,
+				year: planSummary.plan_year,
+			}),
+			foldSummary: fill(s.foldSummaryNoRows, { ordinal, year: planSummary.plan_year }),
+			topChanges: [],
+			allChanges: [],
+			links: buildNoticeLinks({
+				planYear: planSummary.plan_year,
+				supplement: supp,
+				originalDoc: planSummary.original_document,
+				supplementPage: null,
+				originalPage: null,
+				derived: false,
+				locale,
+			}),
+		},
+		locale,
+		`supp-lead-dir-${planSummary.plan_year}`,
+	);
 }
 
 /**
@@ -1175,22 +1532,26 @@ function buildPartialDroppedTopicNotice(params: {
 	const supp = findSupplementRef(supplements, supplementNumber);
 	if (!supp) return null;
 	const ordinal = formatOrdinal(supp.number, locale);
-	return {
-		planYear,
-		supplementNumber: supp.number,
-		lead: fill(copy[locale].topics.partialDroppedLead, { ordinal, year: planYear, topicName }),
-		topChanges: [],
-		allChanges: [],
-		links: buildNoticeLinks({
+	return withAnnotatedLead(
+		{
 			planYear,
-			supplement: supp,
-			originalDoc,
-			supplementPage,
-			originalPage,
-			derived: false,
-			locale,
-		}),
-	};
+			supplementNumber: supp.number,
+			lead: fill(copy[locale].topics.partialDroppedLead, { ordinal, year: planYear, topicName }),
+			topChanges: [],
+			allChanges: [],
+			links: buildNoticeLinks({
+				planYear,
+				supplement: supp,
+				originalDoc,
+				supplementPage,
+				originalPage,
+				derived: false,
+				locale,
+			}),
+		},
+		locale,
+		`supp-lead-partial-${planYear}`,
+	);
 }
 
 /** Format a backend-computed `TopicPartsSupplement` into a `SupplementNoticeData` banner. */
@@ -1247,9 +1608,13 @@ export function formatTopicPartsSupplementNotice(params: {
 			label = normalizePrintedLabel(chg.label);
 			labelLang = dataLang;
 		}
+		const dedupKey = chg.item
+			? `topic-item:${planYear}:${chg.item}`
+			: `topic-part:${planYear}:${chg.label}:${chg.original_eur ?? ""}:${chg.in_force_eur ?? ""}`;
 		return makeChangeItem({
 			label,
 			labelLang,
+			dedupKey,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			isDerived: chg.derived,
@@ -1279,31 +1644,35 @@ export function formatTopicPartsSupplementNotice(params: {
 			? singlePageOrNull(partsSupplement.original_pages)
 			: boundedPagesOrNull(partsSupplement.original_pages);
 
-	return {
-		planYear,
-		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planYear, locale),
-		entryLead: buildEntryLead(supp, planYear, locale),
-		entryFoldSummary: s.noticeEntryFoldSummary,
-		derivedNote: partsSupplement.any_derived
-			? partsSupplement.all_derived
-				? s.noticeDerivedSingleNote
-				: s.noticeDerivedNote
-			: undefined,
-		droppedItemsNote,
-		topChanges,
-		allChanges,
-		allChangesSummary,
-		links: buildNoticeLinks({
+	return withAnnotatedLead(
+		{
 			planYear,
-			supplement: supp,
-			originalDoc,
-			supplementPage,
-			originalPage,
-			derived: partsSupplement.all_derived,
-			locale,
-		}),
-	};
+			supplementNumber: supp.number,
+			lead: buildLeadSentence(supp, planYear, locale),
+			entryLead: buildEntryLead(supp, planYear, locale),
+			entryFoldSummary: s.noticeEntryFoldSummary,
+			derivedNote: partsSupplement.any_derived
+				? partsSupplement.all_derived
+					? s.noticeDerivedSingleNote
+					: s.noticeDerivedNote
+				: undefined,
+			droppedItemsNote,
+			topChanges,
+			allChanges,
+			allChangesSummary,
+			links: buildNoticeLinks({
+				planYear,
+				supplement: supp,
+				originalDoc,
+				supplementPage,
+				originalPage,
+				derived: partsSupplement.all_derived,
+				locale,
+			}),
+		},
+		locale,
+		`supp-lead-topic-${planYear}`,
+	);
 }
 
 // ---------------------------------------------------------------------------
@@ -1699,10 +2068,27 @@ export function formatPlanWithSupplementLabel(
 
 export interface SourceSupplementItem {
 	label: string;
+	labelSegments?: TermTextSegment[];
+	shortTag: string;
+	shortTagSegments?: TermTextSegment[];
 	officialUrl: string;
 	linkLabel: string;
 	pageHref: string;
 	pageLinkLabel: string;
+}
+
+function annotateSupplementOnly(text: string, locale: Locale, scopeId: string): TermTextSegment[] {
+	const tracker = createSectionTermTracker(locale, scopeId);
+	return annotateTextWithTerms(text, tracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt" ? { kind: "text", value: seg.term.label } : seg,
+	);
+}
+
+function withAnnotatedLead(data: SupplementNoticeData, locale: Locale, scopeId: string): SupplementNoticeData {
+	return {
+		...data,
+		leadSegments: annotateSupplementOnly(data.lead, locale, scopeId),
+	};
 }
 
 /** Build SourceNotice supplement entries for a plan's applied supplementary budgets. */
@@ -1713,14 +2099,20 @@ export function buildSourceSupplementItems(
 ): SourceSupplementItem[] {
 	if (!supplements || supplements.length === 0) return [];
 	const s = copy[locale].supplements;
+	const tracker = createSectionTermTracker(locale, `src-supp-${planYear}`);
 	return [...supplements]
 		.sort((a, b) => a.number - b.number)
 		.map((ref) => {
 			const ordinal = formatOrdinal(ref.number, locale);
 			const docLabel = formatSupplementDocLabel(ref.number, planYear, locale);
 			const host = urlHost(ref.official_url);
+			const label = fill(s.sourceIncludedNote, { ordinal, year: planYear });
+			const shortTag = formatSupplementShortTag(ref.number, locale);
 			return {
-				label: fill(s.sourceIncludedNote, { ordinal, year: planYear }),
+				label,
+				labelSegments: annotateTextWithTerms(label, tracker),
+				shortTag,
+				shortTagSegments: annotateSupplementOnly(shortTag, locale, `src-supp-tag-${planYear}-${ref.number}`),
 				officialUrl: ref.official_url,
 				linkLabel: fill(s.noticeDocLink, { docLabel, host }),
 				pageHref: supplementRoute(locale, planYear),

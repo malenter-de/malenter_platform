@@ -43,6 +43,7 @@ import {
 	hasAccountsResult,
 	indexLensTree,
 	isAccountsOnlyActual,
+	isPreliminaryFigureKind,
 	type LensIndex,
 	type PageBasis,
 	type ResolvedPlaceTarget,
@@ -442,10 +443,17 @@ function buildBasisControl(
 				textBefore: fill(t.ui.basisNotePlanOnly, { year: ctx.fiscalYear }),
 			};
 		}
+		const isProvisionalActual =
+			defaultPageBasis === "actual-provisional" ||
+			(placeKind === "unit"
+				? isPreliminaryFigureKind(ctx.entry.parts_figure_kind)
+				: isPreliminaryFigureKind(ctx.entry.figure_kind));
 		return {
 			kind: "note",
 			reason: "actual-only",
-			textBefore: fill(t.ui.basisNoteActualOnly, { year: ctx.fiscalYear }),
+			textBefore: fill(isProvisionalActual ? t.ui.basisNoteProvisionalOnly : t.ui.basisNoteActualOnly, {
+				year: ctx.fiscalYear,
+			}),
 		};
 	}
 
@@ -469,16 +477,33 @@ function buildBasisControl(
 		isFallback: true,
 		fallbackTargetLabel: null,
 	};
+	const actualSideProvisional =
+		defaultPageBasis === "actual-provisional" ||
+		(placeKind === "unit"
+			? isPreliminaryFigureKind(ctx.entry.parts_figure_kind)
+			: isPreliminaryFigureKind(ctx.entry.figure_kind));
 	const template =
 		placeKind === "unit"
 			? ctx.isActual
-				? t.ui.basisNoteUnitMissingInPlan
-				: t.ui.basisNoteUnitMissingInActual
+				? actualSideProvisional
+					? t.ui.basisNoteUnitMissingInPlanProvisional
+					: t.ui.basisNoteUnitMissingInPlan
+				: actualSideProvisional
+					? t.ui.basisNoteUnitMissingInActualProvisional
+					: t.ui.basisNoteUnitMissingInActual
 			: ctx.isActual
-				? t.ui.basisNoteLevelMissingInPlan
-				: t.ui.basisNoteLevelMissingInActual;
+				? actualSideProvisional
+					? t.ui.basisNoteLevelMissingInPlanProvisional
+					: t.ui.basisNoteLevelMissingInPlan
+				: actualSideProvisional
+					? t.ui.basisNoteLevelMissingInActualProvisional
+					: t.ui.basisNoteLevelMissingInActual;
 	const [beforeRaw, afterRaw = ""] = template.split("{link}");
-	const otherStatusWord = ctx.isActual ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
+	const otherStatusWord = ctx.isActual
+		? t.ui.yearStatusPlanned
+		: actualSideProvisional
+			? t.ui.yearStatusActualProvisional
+			: t.ui.yearStatusActual;
 	const hasApiLabel = fallback.fallbackTargetLabel !== null;
 	const linkLabel = fallback.fallbackTargetLabel
 		? normalizePrintedLabel(fallback.fallbackTargetLabel)
@@ -1114,8 +1139,9 @@ export function buildSupplementContext(budget: Budget, ctx: YearContext, locale:
 	});
 
 	// The page always shows the plan, whichever basis the year itself defaults to.
+	const suppActualIsProvisional = isPreliminaryFigureKind(ctx.entry.figure_kind) || !hasAccountsResult(ctx.entry);
 	const basisControl: BasisControlData = ctx.hasBothViews
-		? buildSupplementBasisNote(ctx.fiscalYear, locale)
+		? buildSupplementBasisNote(ctx.fiscalYear, locale, suppActualIsProvisional)
 		: buildBasisControl(ctx, "level", currentHref, null, currentBasis, locale);
 
 	return {
@@ -1124,9 +1150,11 @@ export function buildSupplementContext(budget: Budget, ctx: YearContext, locale:
 	};
 }
 
-function buildSupplementBasisNote(fiscalYear: number, locale: Locale): BasisControlData {
+function buildSupplementBasisNote(fiscalYear: number, locale: Locale, isProvisional = false): BasisControlData {
 	const t = copy[locale];
-	const [before, after = ""] = t.ui.basisNoteSupplementPlan.split("{link}");
+	const [before, after = ""] = (
+		isProvisional ? t.ui.basisNoteSupplementPlanProvisional : t.ui.basisNoteSupplementPlan
+	).split("{link}");
 	return {
 		kind: "note",
 		reason: "fallback",
@@ -1134,7 +1162,9 @@ function buildSupplementBasisNote(fiscalYear: number, locale: Locale): BasisCont
 		link: {
 			href: yearRoute(locale, fiscalYear, "default"),
 			label: t.nodeKinds.root,
-			suffix: fill(t.ui.basisNoteFallbackSuffix, { status: t.ui.yearStatusActual }),
+			suffix: fill(t.ui.basisNoteFallbackSuffix, {
+				status: isProvisional ? t.ui.yearStatusActualProvisional : t.ui.yearStatusActual,
+			}),
 		},
 		textAfter: after,
 	};
@@ -1198,10 +1228,22 @@ export function buildTopicContext(budget: Budget, ctx: YearContext, topic: Topic
 		const otherAmount = showingActual ? (yearData?.planned_eur ?? null) : (yearData?.actual_eur ?? null);
 		if (otherAmount !== null) {
 			const t = copy[locale];
-			const template = showingActual ? t.ui.basisNoteTopicHasPlan : t.ui.basisNoteTopicHasActual;
+			const topicActualIsProvisional =
+				currentBasis === "actual-provisional" || isPreliminaryFigureKind(ctx.entry.parts_figure_kind);
+			const template = showingActual
+				? topicActualIsProvisional
+					? t.ui.basisNoteTopicHasPlanProvisional
+					: t.ui.basisNoteTopicHasPlan
+				: topicActualIsProvisional
+					? t.ui.basisNoteTopicHasActualProvisional
+					: t.ui.basisNoteTopicHasActual;
 			const [beforeRaw, afterRaw = ""] = template.split("{link}");
 			const otherView: YearViewMode = showingActual ? "plan" : "default";
-			const otherStatusWord = showingActual ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
+			const otherStatusWord = showingActual
+				? t.ui.yearStatusPlanned
+				: topicActualIsProvisional
+					? t.ui.yearStatusActualProvisional
+					: t.ui.yearStatusActual;
 			const slots = {
 				year: ctx.fiscalYear,
 				amount: formatEuroExact(otherAmount, locale),

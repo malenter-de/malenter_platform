@@ -28,7 +28,7 @@ import type {
 	KindFigures,
 	Node,
 } from "./api/index.ts";
-import { type ColumnRef, escapeCsvCell, type LensIndex, PICTURE_ANCHOR } from "./budget.ts";
+import { type ColumnRef, escapeCsvCell, isPreliminaryFigureKind, type LensIndex, PICTURE_ANCHOR } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import {
 	formatEuroExact,
@@ -156,6 +156,7 @@ export function prepareInvestmentsSummaryModel(params: {
 	figures: FinancialFigures | null;
 	fiscalYear: number;
 	isActual: boolean;
+	isProvisional?: boolean;
 	locale: Locale;
 	includePageLink?: boolean;
 	pageHref?: string;
@@ -167,6 +168,7 @@ export function prepareInvestmentsSummaryModel(params: {
 		figures,
 		fiscalYear,
 		isActual,
+		isProvisional = isActual && figures?.figure_kind === "preliminary_result",
 		locale,
 		includePageLink = false,
 		pageHref,
@@ -177,9 +179,17 @@ export function prepareInvestmentsSummaryModel(params: {
 	const t = copy[locale];
 	const inv = t.investments;
 	const missing = t.lensView.notReported;
-	const basisWord = isActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
+	const basisWord = !isActual
+		? t.totalsStrip.basisPlanned
+		: isProvisional
+			? t.totalsStrip.basisProvisional
+			: t.totalsStrip.basisActual;
 	const textureClass: "is-actual" | "is-plan" = isActual ? "is-actual" : "is-plan";
-	const textureLegend = isActual ? t.chartTextures.actual : t.chartTextures.plan;
+	const textureLegend = !isActual
+		? t.chartTextures.plan
+		: isProvisional
+			? t.chartTextures.provisional
+			: t.chartTextures.actual;
 
 	const investingIn = figures?.investing_in ?? null;
 	const investingOut = figures?.investing_out ?? null;
@@ -453,14 +463,19 @@ export function prepareLowerLevelInvestmentsLine(params: {
 	col: ColumnRef;
 	fiscalYear: number;
 	isActual: boolean;
+	isProvisional?: boolean;
 	locale: Locale;
 	investmentsHref: string;
 }): LowerLevelInvestmentsLine {
-	const { node, col, fiscalYear, isActual, locale, investmentsHref } = params;
+	const { node, col, fiscalYear, isActual, isProvisional = isActual, locale, investmentsHref } = params;
 	const t = copy[locale];
 	const inv = t.investments;
 	const missing = t.lensView.notReported;
-	const basisWord = isActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
+	const basisWord = !isActual
+		? t.totalsStrip.basisPlanned
+		: isProvisional
+			? t.totalsStrip.basisProvisional
+			: t.totalsStrip.basisActual;
 	const fig = getColumnFinancial(node.financial, col);
 
 	const prefix = fill(inv.lowerLevelPrefix, { year: fiscalYear, basis: basisWord });
@@ -592,11 +607,15 @@ export function prepareTrendInvestments(
 
 	const slots: TrendInvestmentsChartSlot[] = ordered.map((rec) => {
 		const f = rec.figures;
+		const recIsProvisional =
+			rec.figure_kind !== undefined ? isPreliminaryFigureKind(rec.figure_kind) : rec.source_kind === "plan";
 		const statusText =
 			rec.status === "planning"
 				? tr.planningRowTag
 				: rec.status === "actual"
-					? t.totalsStrip.basisActual
+					? recIsProvisional
+						? t.totalsStrip.basisProvisional
+						: t.totalsStrip.basisActual
 					: t.totalsStrip.basisPlanned;
 		const invInShort = fmtShort(f?.investing_in ?? null, locale, false);
 		const invOutShort = fmtShort(f?.investing_out ?? null, locale, false);
@@ -672,6 +691,17 @@ export function prepareTrendInvestments(
 
 	const chartAlt = `${inv.trendChartAltPrefix} ${slots.map((s) => s.markAlt).join("; ")}.`;
 
+	const actualTrendRecs = ordered.filter((rec) => rec.status === "actual");
+	const provisionalTrendCount = actualTrendRecs.filter(
+		(rec) => rec.figures?.figure_kind === "preliminary_result" || rec.source_kind === "plan",
+	).length;
+	const legendActual =
+		actualTrendRecs.length > 0 && provisionalTrendCount === actualTrendRecs.length
+			? t.chartTextures.provisional
+			: provisionalTrendCount > 0
+				? t.chartTextures.actualMixed
+				: t.chartTextures.actual;
+
 	return {
 		hasAnyData,
 		hasAnyPlanning,
@@ -686,7 +716,7 @@ export function prepareTrendInvestments(
 		chartAlt,
 		chartLegendIn: inv.chartLegendIn,
 		chartLegendOut: inv.chartLegendOut,
-		legendActual: t.chartTextures.actual,
+		legendActual,
 		legendPlanned: t.chartTextures.plan,
 		legendPlanning: t.chartTextures.planning,
 		slots,

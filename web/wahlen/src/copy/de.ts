@@ -93,12 +93,14 @@ export const de = {
 		ballot_box: "an der Urne gezählt (Briefwahl gesondert)",
 		postal: "per Brief gezählt",
 		without_postal: "ohne Briefwahl gezählt",
+		unknown: "gezählt; ob mit Briefwahl, sagt die Quelle nicht",
 	} satisfies Record<Basis, string>,
 	basisShort: {
 		all: "Urne und Brief",
 		ballot_box: "an der Urne gezählt",
 		postal: "Briefwahl",
 		without_postal: "ohne Briefwahl",
+		unknown: "Briefwahl unklar",
 	} satisfies Record<Basis, string>,
 	missing: {
 		everything: "Keine amtlichen Zahlen vorliegend",

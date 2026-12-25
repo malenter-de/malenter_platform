@@ -14,6 +14,7 @@ from statistics import median
 
 from haushalt.proof.tables import HEADING_LINES, column_finder, page_lines, prints_row_first
 from haushalt.proof.text import NUMBER, to_cents, tokens
+from haushaltsrecht import StateProfile
 
 # "2026", but not part of a date, an amount or a note such as "ab 2026:".
 _HEADER_YEAR = re.compile(r"(?<![\d.])20\d\d(?![\d.:])")
@@ -122,7 +123,7 @@ def _figures(
     return figures
 
 
-def read_unit_page(page: str) -> UnitPage | None:
+def read_unit_page(page: str, *, profile: StateProfile) -> UnitPage | None:
     """Read a partial plan's page, or ``None`` if it has no table header."""
     lines = page.split("\n")
     header = next(
@@ -153,7 +154,13 @@ def read_unit_page(page: str) -> UnitPage | None:
                     line = line[:start] + " " * (end - start) + line[end:]
         body.append(line)
     threshold = centres[0] - 4
-    entries = page_lines(body, threshold, {"memo": False}, row_first=prints_row_first(body))
+    entries = page_lines(
+        body,
+        threshold,
+        {"memo": False},
+        row_first=prints_row_first(body, profile=profile),
+        profile=profile,
+    )
     loose = [
         [(word, end) for word, _, end in tokens(line) if end > threshold and NUMBER.fullmatch(word)]
         for line in body

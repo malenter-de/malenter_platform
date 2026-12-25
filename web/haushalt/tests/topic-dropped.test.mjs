@@ -802,9 +802,9 @@ test("Reqs 2–6 (built fixture-taxes with supplement dropping 6.1.1 items + Chr
 			assert.ok(html.includes("Steuern und ähnliche Abgaben"), `${route}: ring/list must show row 1 label`);
 			assert.ok(html.includes("Zuwendungen und allgemeine Umlagen"), `${route}: ring/list must show row 2 label`);
 
-			// ONE notice, NOT repeated 12 times per account.
+			// ONE folded notice, NOT repeated 12 times per account (hh-ui-notices Req 4).
 			const noticeBlock =
-				html.match(/<div\b[^>]*data-supplement-scope="topic-parts"[^>]*>([\s\S]*?)<\/div>/i)?.[0] ?? "";
+				html.match(/<details\b[^>]*data-supplement-scope="topic-parts"[^>]*>([\s\S]*?)<\/details>/i)?.[0] ?? "";
 			assert.ok(noticeBlock.length > 0, `${route}: expected topic-parts supplement notice`);
 			const droppedLineOccurrences = (
 				html.match(/nicht mehr einzeln ausgewiesen|no longer broken down separately/gi) ?? []
@@ -1652,17 +1652,22 @@ test("multi-supplement Topic.astro items-course notice names supplement 2 that m
 			["/en/2026/topics/steuern/", "2nd supplement", "1st supplement"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const yearsNotice =
-				html.match(/<div\b[^>]*data-supplement-scope="topic-years"[^>]*>([\s\S]*?)<\/div>/i)?.[0] ?? "";
-			assert.ok(yearsNotice.length > 0, `${route}: expected topic-years supplement notice`);
+			// hh-ui-notices Req 4: one supplement disclosure per page (topic-parts); the years heading
+			// carries the short supplement tag naming the supplement that made the change.
+			const yearsSection = html.match(/<section\b[^>]*data-topic-years[^>]*>([\s\S]*?)<\/section>/i)?.[0] ?? "";
+			const yearsTag =
+				yearsSection.match(/<span\b[^>]*data-section-supplement-tag[^>]*>([\s\S]*?)<\/span>/i)?.[1] ??
+				yearsSection.match(/<details\b[^>]*data-supplement-scope="topic-years"[^>]*>([\s\S]*?)<\/details>/i)?.[0] ??
+				"";
+			assert.ok(yearsTag.length > 0, `${route}: expected topic-years supplement tag/notice`);
 			assert.ok(
-				yearsNotice.includes(expectedSupp),
-				`${route}: topic-years notice must name "${expectedSupp}", got: ${yearsNotice}`,
+				yearsTag.includes(expectedSupp),
+				`${route}: topic-years supplement tag/notice must name "${expectedSupp}", got: ${yearsTag}`,
 			);
 			assert.equal(
-				yearsNotice.includes(wrongSupp),
+				yearsTag.includes(wrongSupp),
 				false,
-				`${route}: topic-years notice must not blame "${wrongSupp}"`,
+				`${route}: topic-years supplement tag/notice must not blame "${wrongSupp}"`,
 			);
 		}
 	} finally {

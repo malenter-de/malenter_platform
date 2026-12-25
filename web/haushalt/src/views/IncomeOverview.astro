@@ -6,7 +6,7 @@
 // followed by "Was an Kreis und Land geht" / "What goes to the district and
 // the state" when transfer expenses or interest paid exist.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
-import CorrectionNotice from "../components/CorrectionNotice.astro";
+import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import DistrictStateLevies from "../components/DistrictStateLevies.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -57,11 +57,11 @@ import {
 } from "../lib/budget.ts";
 import { selectComparisonView } from "../lib/compare.ts";
 import {
-	buildCorrectionDataLink,
+	buildFoldableCorrectionDisclosure,
+	collectPageCorrections,
 	findCaveatAccounts,
 	findCaveatNode,
 	findCaveatNodeColumn,
-	formatCorrectionLine,
 	formatWholeBudgetResultDiffNotice,
 } from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
@@ -76,9 +76,11 @@ import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
+	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChangeGroupSupplementNotice,
+	formatSupplementShortTag,
 	formatTopicPartsSupplementNotice,
 	formatTotalsSupplementNotice,
 	getLatestSupplement,
@@ -176,9 +178,6 @@ const explorer = prepareIncomeOverviewExplorer({
 	subpageView: incomeKindView,
 	rowPreviews,
 });
-const overviewTruncatedLabelNote = [...rowPreviews.values()].some((p) => p.hasTruncatedLabel)
-	? t.accountsItems.truncatedInPlanNote
-	: null;
 
 const { planHeader, basisControl } = await buildIncomeContext(selected.area.ars, budget, ctx, null, locale);
 
@@ -200,17 +199,38 @@ const rootPlanCaveatCol = findCaveatNodeColumn(
 	findCaveatNode(caveatsPayload, sourcePlanYear, "task", "root"),
 	ctx.column,
 );
+const accountsCaveat = useAccountsAtHero && accounts ? findCaveatAccounts(caveatsPayload, fiscalYear) : null;
 const directRawHeroCorrections =
 	useAccountsAtHero && accounts
-		? (findCaveatAccounts(caveatsPayload, fiscalYear)?.direct_corrections ?? [])
+		? (accountsCaveat?.direct_corrections ?? [])
 		: (rootPlanCaveatCol?.direct_corrections ?? []);
-const directHeroCorrections = [
-	...directRawHeroCorrections.map((entry) =>
-		formatCorrectionLine(entry, directHeroDoc, locale, { unitNodes: index.unitNodeBySlug.values() }),
-	),
-	...(incomeWholeDiffLine ? [incomeWholeDiffLine] : []),
-];
-const directHeroDataLink = directRawHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
+const pageCorrections = collectPageCorrections({
+	sources:
+		directRawHeroCorrections.length > 0
+			? [
+					{
+						doc: directHeroDoc,
+						corrections: directRawHeroCorrections,
+						year: fiscalYear,
+						unitNodes: index.unitNodeBySlug.values(),
+						measures: useAccountsAtHero ? accountsCaveat?.measures : rootPlanCaveatCol?.measures,
+						anyShortFormChanged: Boolean(
+							useAccountsAtHero ? accountsCaveat?.any_short_form_changed : rootPlanCaveatCol?.any_short_form_changed,
+						),
+					},
+				]
+			: [],
+	caveats: caveatsPayload,
+	locale,
+});
+const incomeWholeDiffDisclosure = incomeWholeDiffLine
+	? buildFoldableCorrectionDisclosure({
+			entries: [],
+			anyShortFormChanged: false,
+			plainNotes: [incomeWholeDiffLine.note],
+			locale,
+		})
+	: null;
 
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
@@ -236,17 +256,30 @@ const incomeKindsSuppNotice =
 				locale,
 			})
 		: null;
-const incomeEntrySuppNotice = incomeKindsSuppNotice ?? incomeHeroSuppNotice;
+const fg = t.supplements.foldGroupHeadings;
+const incomeEntrySuppNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.incomeKinds, notice: incomeKindsSuppNotice },
+		{ heading: fg.levies, notice: leviesSupplementNotice },
+		{ heading: fg.totals, notice: incomeHeroSuppNotice },
+	],
+	locale,
+});
+const leviesSuppTag = leviesSupplementNotice
+	? formatSupplementShortTag(leviesSupplementNotice.supplementNumber, locale)
+	: null;
 const incomeSourceSupplements = !useAccountsAtHero
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
 
+const heroIsProvisional = !useAccountsAtHero && heroIsActual;
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
 	result: nodeResult,
 	fiscalYear,
 	isActual: heroIsActual,
+	isProvisional: heroIsProvisional,
 	locale,
 	incomePerCapita,
 	expensesPerCapita,
@@ -313,7 +346,7 @@ const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? bas
 
 const alternates = incomeAlternates(fiscalYear, ctx.view);
 const pageTitle = fill(inc.metaTitleRoot[heroMode], { year: fiscalYear });
-const description = fill(inc.metaDescriptionRoot[heroMode], {
+const description = fill(heroIsProvisional ? inc.metaDescriptionRootProvisional : inc.metaDescriptionRoot[heroMode], {
 	year: fiscalYear,
 	municipality: plan.area.name,
 	amount: nodeIncome !== null ? formatEuroShort(nodeIncome, locale) : t.lensView.notReported,
@@ -348,6 +381,9 @@ if (perCapitaNote) {
 if ((plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
 }
+if (heroIsProvisional || (ctx.isPartsActual && incomeView.figure_kind === "preliminary_result")) {
+	termIds.push("vorlaeufiges-ergebnis");
+}
 const allTermNotes = buildTermNotes(termIds, locale);
 const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 ---
@@ -375,33 +411,42 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 
 			<p class="eyebrow mono">{inc.eyebrowRoot}</p>
 
-			<h1 class="display-lg">
-				{tokenize(inc.rootHeading[heroMode]).map((part) =>
-					part.kind === "text" ? (
-						part.value
-					) : part.key === "municipality" ? (
-						dataLang ? (
-							<span lang={dataLang}>{plan.area.name}</span>
-						) : (
-							plan.area.name
-						)
-					) : part.key === "year" ? (
-						fiscalYear
-					) : null,
-				)}
-			</h1>
+			<div class="hero-title-row">
+				<h1 class="display-lg">
+					{tokenize(inc.rootHeading[heroMode]).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "municipality" ? (
+							dataLang ? (
+								<span lang={dataLang}>{plan.area.name}</span>
+							) : (
+								plan.area.name
+							)
+						) : part.key === "year" ? (
+							fiscalYear
+						) : null,
+					)}
+				</h1>
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</div>
 
-			{hasColFigures && directHeroCorrections.length > 0 && (
-				<CorrectionNotice items={directHeroCorrections} dataLink={directHeroDataLink} scope="income-overall" />
-			)}
 			{hasColFigures && <TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />}
+			{hasColFigures && perCapitaNote?.fallbackDateLine && (
+				<p class="per-capita-fallback-date" data-per-capita-fallback-date>
+					{perCapitaNote.fallbackDateLine}
+				</p>
+			)}
+			{hasColFigures && pageCorrections.above && (
+				<CorrectionDisclosure disclosure={pageCorrections.above} scope="income-overall" pageYear={fiscalYear} />
+			)}
 
 			<ControlBar
 				ariaLabel={t.ui.controlBarLabel}
 				groups={controlBarGroups}
 				note={controlBarNote}
-				sourceJumpLabel={t.source.jumpLabel}
-				sourceJumpAriaLabel={t.source.jumpAriaLabel}
+				showSourceJump={false}
 			/>
 		</div>
 	</section>
@@ -411,8 +456,6 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			<h2 id="income-heading" class="display-md">
 				{fill(inc.rootRingHeading, { year: fiscalYear })}
 			</h2>
-
-			{incomeEntrySuppNotice && <SupplementNotice notice={incomeEntrySuppNotice} scope="income-kinds" fold={true} />}
 
 			<LevelExplorer
 				showPictureSwitch={true}
@@ -428,6 +471,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
+				exactSumToggleLabel={t.explorer.exactSumToggleLabel}
 				rows={explorer.rows}
 				segments={explorer.segments}
 				otherSliceGroup={explorer.otherSliceGroup}
@@ -437,6 +481,15 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				expensesBasisSummary={explorer.expensesBasisSummary}
 				expensesBasisNote={explorer.expensesBasisNote}
 			/>
+
+			{incomeEntrySuppNotice && <SupplementNotice notice={incomeEntrySuppNotice} scope="income-kinds" fold={true} />}
+
+			{hasColFigures && pageCorrections.below && (
+				<CorrectionDisclosure disclosure={pageCorrections.below} scope="income-overall" pageYear={fiscalYear} />
+			)}
+			{hasColFigures && incomeWholeDiffDisclosure && (
+				<CorrectionDisclosure disclosure={incomeWholeDiffDisclosure} scope="income-overall" />
+			)}
 
 			<DirectoryLink
 				prompt={t.directory.prompt}
@@ -453,12 +506,6 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				</p>
 			)}
 
-			{overviewTruncatedLabelNote && (
-				<p class="income-note" data-truncated-label-note>
-					{overviewTruncatedLabelNote}
-				</p>
-			)}
-
 			{showAccountsOnlyPlanLink && (
 				<p class="income-accounts-only-note" data-income-accounts-only-note>
 					{fill(inc.accountsOnlyNote, { year: fiscalYear })}{" "}
@@ -468,7 +515,13 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				</p>
 			)}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{perCapitaNote && (
+				<PerCapitaNote
+					fallbackDateLine={perCapitaNote.fallbackDateLine}
+					censusBreak={perCapitaNote.censusBreak}
+					showFallbackDate={!hasColFigures}
+				/>
+			)}
 		</div>
 	</section>
 
@@ -477,8 +530,13 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			<div class="wrap section-stack">
 				<h2 id="levies-heading" class="display-md">
 					{leviesView.heading}
+					{leviesSuppTag && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{leviesSuppTag}
+						</span>
+					)}
 				</h2>
-				{leviesSupplementNotice && <SupplementNotice notice={leviesSupplementNotice} scope="income-levies" />}
 				<DistrictStateLevies model={leviesView} />
 			</div>
 		</section>
@@ -539,6 +597,15 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 
 .hero-stack {
 	display: grid;
+	gap: 0.65rem;
+}
+
+.section-stack {
+	display: grid;
+	gap: 1.25rem;
+}
+
+.picture-section .section-stack {
 	gap: 0.65rem;
 }
 

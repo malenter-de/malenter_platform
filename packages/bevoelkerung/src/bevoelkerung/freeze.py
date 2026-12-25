@@ -15,24 +15,31 @@ from bevoelkerung.answers import (
     load_release,
 )
 from malenter.freeze import (
-    AreaFreezeSpec,
     ContractValidationError,
     ContractValidator,
+    FreezeSpec,
+    FrozenOperation,
 )
 
 DEFAULT_SPEC_PATH = Path("spec/api/bevoelkerung.openapi.yaml")
 
-_FREEZE_SPEC: AreaFreezeSpec[PublishedPopulationRelease] = AreaFreezeSpec(
+_FREEZE_SPEC: FreezeSpec[PublishedPopulationRelease] = FreezeSpec(
     default_spec_path=DEFAULT_SPEC_PATH,
     prune_subdir=Path("v1/population"),
-    list_operation_id="listPopulationAreas",
-    list_address="/v1/population",
-    area_operation_id="getPopulation",
-    area_address_template="/v1/population/{ars}",
     release_type=PublishedPopulationRelease,
     load_release=load_release,
-    list_areas=list_population_areas,
-    get_area=get_population,
+    operations={
+        "listPopulationAreas": FrozenOperation(
+            list_params=lambda _data: ({},),
+            build_answer=lambda data, _params: list_population_areas(data),
+        ),
+        "getPopulation": FrozenOperation(
+            list_params=lambda data: (
+                {"ars": str(entry["ars"])} for entry in list_population_areas(data)["areas"]
+            ),
+            build_answer=lambda data, params: get_population(data, str(params["ars"])),
+        ),
+    },
 )
 
 load_contract_validator = _FREEZE_SPEC.load_contract_validator

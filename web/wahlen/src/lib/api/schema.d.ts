@@ -226,10 +226,12 @@ export interface components {
 		 * @description What a figure counts. `all`: everything. `ballot_box`: at the
 		 *     ballot box only, postal votes counted elsewhere. `postal`: by post
 		 *     only. `without_postal`: the municipality, postal votes missing from
-		 *     the source.
+		 *     the source or counted under a joint postal district. `unknown`: the
+		 *     source does not state whether postal votes are included; never
+		 *     compared with any other figure, not even another `unknown`.
 		 * @enum {string}
 		 */
-		Basis: "all" | "ballot_box" | "postal" | "without_postal";
+		Basis: "all" | "ballot_box" | "postal" | "without_postal" | "unknown";
 		ElectionRef: {
 			slug: string;
 			kind: components["schemas"]["ElectionKind"];
@@ -279,7 +281,7 @@ export interface components {
 		Comparison: {
 			/** @description Slug of the election compared with. */
 			with: string | null;
-			/** @description Change of the share in percentage points. */
+			/** @description Change of the share in percentage points, rounded once half up to one decimal. */
 			points: number | null;
 			/** @description Change in votes. */
 			votes: number | null;
@@ -293,10 +295,10 @@ export interface components {
 			kind: "list" | "candidate" | "answer" | "group";
 			party_key: string | null;
 			votes: number | null;
-			/** @description Of the valid votes of the same basis. */
+			/** @description Of the valid votes of the same basis, rounded once half up to one decimal. */
 			share_percent: number | null;
 			comparison: components["schemas"]["Comparison"];
-			/** @description Whether it stands under `Übrige` at first. One rule for all, decided here. */
+			/** @description True if `kind` is `group`, or `share_percent` is null or < 5.0; false otherwise. */
 			folded: boolean;
 		};
 		ContestResult: {
@@ -380,6 +382,7 @@ export interface components {
 			party: components["schemas"]["Party"];
 			/** @enum {string} */
 			contest: "first_vote" | "second_vote" | "single";
+			/** @description False if at least one point has `share_percent >= 5.0`; true otherwise. */
 			folded: boolean;
 			/** @description Oldest first. */
 			points: components["schemas"]["SeriesPoint"][];

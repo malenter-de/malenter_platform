@@ -444,9 +444,8 @@ const footerGroups: FooterGroup[] = [
 					<p class="foot-population" data-footer-population-attribution>
 						{[
 							`${t.footer.populationAttributionPrefix} `,
-							<a href={populationSectionHref} lang={dataLang}>
-								{populationAttribution.publisher}
-							</a>,
+							// biome-ignore format: single-line <a> avoids spurious whitespace before comma
+							<a href={populationSectionHref} lang={dataLang}>{populationAttribution.publisher}</a>,
 							", ",
 							<LicenceLink id={populationAttribution.licence} locale={locale} />,
 							`, ${t.footer.populationAttributionChangeNote}`,

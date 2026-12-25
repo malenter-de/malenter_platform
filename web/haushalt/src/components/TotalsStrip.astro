@@ -49,7 +49,7 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 				{item.supplementTag && (
 					<span class="fig-supp-tag" data-supplement-tag>
 						{" · "}
-						{item.supplementTag}
+						{item.supplementTagSegments ? <TermText segments={item.supplementTagSegments} /> : item.supplementTag}
 					</span>
 				)}
 			</dt>

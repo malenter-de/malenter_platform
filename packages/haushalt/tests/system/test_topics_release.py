@@ -27,6 +27,7 @@ from haushalt.instance import load_instance, load_source
 from haushalt.load import load_reading
 from haushalt.release import format_release_summary, release
 from haushalt.topics import TopicsValidationError
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter import db
 
 pytestmark = pytest.mark.system
@@ -92,6 +93,7 @@ def _write_synthetic_instance(tmp_path: Path, topics_toml: str) -> tuple[Path, P
     sources_dir.mkdir(parents=True)
     (inst_dir / "instance.toml").write_text(
         f"""
+state = "SH"
 root_levels = ["Gesamtbudget"]
 
 [area]
@@ -241,6 +243,7 @@ def test_topics_release_freeze_dead_abort_and_old_release_refreeze(
                 api_dir,
                 release=rel_res.label or "latest",
                 spec_path=OPENAPI_SPEC,
+                profile=SCHLESWIG_HOLSTEIN,
             )
         topics_file = api_dir / f"v1/budget/{SYNTHETIC_ARS}/topics.json"
         assert topics_file in written
@@ -266,4 +269,5 @@ def test_topics_release_freeze_dead_abort_and_old_release_refreeze(
                     tmp_path / "releases_old_api",
                     release=rel_res.label or "latest",
                     spec_path=OPENAPI_SPEC,
+                    profile=SCHLESWIG_HOLSTEIN,
                 )

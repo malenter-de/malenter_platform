@@ -21,9 +21,21 @@ import { getChildTargetHref, type LensIndex, type YearContext } from "./budget.t
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "./format.ts";
 import type { AreaEnglishNames } from "./instance-config.ts";
-import { KIND_SLUG_OTHER_INCOME } from "./row-blocks.ts";
+import { KIND_SLUG_OTHER_INCOME, rowPlainName } from "./row-blocks.ts";
 import { fill, tokenize } from "./text.ts";
 import { displayNodeLabel, formatHeldBackDetail } from "./view-helpers.ts";
+
+function flowKindDisplay(
+	item: { label: string; plain_de?: string | null; plain_en?: string | null },
+	locale: Locale,
+	dataLang: string | undefined,
+): { label: string; labelLang?: string } {
+	const plain = rowPlainName(item, locale);
+	if (plain) {
+		return { label: plain, labelLang: undefined };
+	}
+	return { label: item.label, labelLang: dataLang };
+}
 
 export type FlowUnavailableReason = "no_figures" | "no_kinds" | "non_positive" | "mismatch";
 
@@ -143,6 +155,7 @@ export type PreparedFlowSection =
 			heldBackShortAlt: string;
 			heldBackDetail: string | null;
 			accountsNote?: string | null;
+			roundingSummary?: string;
 			roundingNote?: string | null;
 			sideTotal: number;
 			sideTotalShort: string;
@@ -353,6 +366,7 @@ export function prepareFlowModel(
 	const nextKey = () => String(keySeq++);
 
 	const leftBands: FlowBandView[] = flowView.left_items.map((item) => {
+		const disp = flowKindDisplay(item, locale, dataLang);
 		const amountShort = formatEuroShort(item.amount_eur, locale);
 		const amountExact = formatEuroExact(item.amount_eur, locale);
 		const share = item.amount_eur / sideTotal;
@@ -361,16 +375,16 @@ export function prepareFlowModel(
 			id: `inc-${item.row}`,
 			key: nextKey(),
 			kind: "income",
-			label: item.label,
-			labelLang: dataLang,
+			label: disp.label,
+			labelLang: disp.labelLang,
 			amount: item.amount_eur,
 			amountShort,
 			amountExact,
 			share,
 			shareLabel,
-			title: `${item.label}: ${amountExact} (${shareLabel})`,
+			title: `${disp.label}: ${amountExact} (${shareLabel})`,
 			detailText: fill(fl.detailIncome, {
-				label: item.label,
+				label: disp.label,
 				amountShort,
 				amountExact,
 				share: shareLabel,
@@ -482,13 +496,16 @@ export function prepareFlowModel(
 		}),
 	};
 
-	const zeroIncomeRows: FlowZeroRowView[] = flowView.zero_income_items.map((item) => ({
-		label: item.label,
-		labelLang: dataLang,
-		amountShort: zeroShort,
-		amountExact: zeroExact,
-		shareLabel: zeroShare,
-	}));
+	const zeroIncomeRows: FlowZeroRowView[] = flowView.zero_income_items.map((item) => {
+		const disp = flowKindDisplay(item, locale, dataLang);
+		return {
+			label: disp.label,
+			labelLang: disp.labelLang,
+			amountShort: zeroShort,
+			amountExact: zeroExact,
+			shareLabel: zeroShare,
+		};
+	});
 
 	const zeroAreaRows: FlowZeroRowView[] = flowView.zero_areas.map((item) => {
 		const node = index.byId.get(item.id);
@@ -502,12 +519,15 @@ export function prepareFlowModel(
 		};
 	});
 
-	const unreportedIncomeRows: FlowUnreportedRowView[] = flowView.unreported_income_items.map((item) => ({
-		label: item.label,
-		labelLang: dataLang,
-		missingLabel: t.lensView.notReported,
-		shareLabel: "–",
-	}));
+	const unreportedIncomeRows: FlowUnreportedRowView[] = flowView.unreported_income_items.map((item) => {
+		const disp = flowKindDisplay(item, locale, dataLang);
+		return {
+			label: disp.label,
+			labelLang: disp.labelLang,
+			missingLabel: t.lensView.notReported,
+			shareLabel: "–",
+		};
+	});
 
 	const unreportedAreaRows: FlowUnreportedRowView[] = flowView.unreported_areas.map((id) => {
 		const node = index.byId.get(id);
@@ -620,6 +640,7 @@ export function prepareAccountsFlowModel(
 	const nextKey = () => String(keySeq++);
 
 	const leftBands: FlowBandView[] = flowView.left_items.map((item) => {
+		const disp = flowKindDisplay(item, locale, dataLang);
 		const amountShort = formatEuroShort(item.amount_eur, locale);
 		const amountExact = formatEuroExact(item.amount_eur, locale);
 		const share = item.amount_eur / sideTotal;
@@ -628,16 +649,16 @@ export function prepareAccountsFlowModel(
 			id: `inc-${item.row}`,
 			key: nextKey(),
 			kind: "income",
-			label: item.label,
-			labelLang: dataLang,
+			label: disp.label,
+			labelLang: disp.labelLang,
 			amount: item.amount_eur,
 			amountShort,
 			amountExact,
 			share,
 			shareLabel,
-			title: `${item.label}: ${amountExact} (${shareLabel})`,
+			title: `${disp.label}: ${amountExact} (${shareLabel})`,
 			detailText: fill(fl.detailIncome, {
-				label: item.label,
+				label: disp.label,
 				amountShort,
 				amountExact,
 				share: shareLabel,
@@ -672,6 +693,7 @@ export function prepareAccountsFlowModel(
 	}
 
 	const rightBands: FlowBandView[] = flowView.right_expense_kinds.map((item) => {
+		const disp = flowKindDisplay(item, locale, dataLang);
 		const amountShort = formatEuroShort(item.amount_eur, locale);
 		const amountExact = formatEuroExact(item.amount_eur, locale);
 		const share = item.amount_eur / sideTotal;
@@ -680,16 +702,16 @@ export function prepareAccountsFlowModel(
 			id: `exp-${item.row}`,
 			key: nextKey(),
 			kind: "expense",
-			label: item.label,
-			labelLang: dataLang,
+			label: disp.label,
+			labelLang: disp.labelLang,
 			amount: item.amount_eur,
 			amountShort,
 			amountExact,
 			share,
 			shareLabel,
-			title: `${item.label}: ${amountExact} (${shareLabel})`,
+			title: `${disp.label}: ${amountExact} (${shareLabel})`,
 			detailText: fill(fl.detailExpenseKind, {
-				label: item.label,
+				label: disp.label,
 				amountShort,
 				amountExact,
 				share: shareLabel,
@@ -743,35 +765,47 @@ export function prepareAccountsFlowModel(
 		}),
 	};
 
-	const zeroIncomeRows: FlowZeroRowView[] = flowView.zero_income_items.map((item) => ({
-		label: item.label,
-		labelLang: dataLang,
-		amountShort: zeroShort,
-		amountExact: zeroExact,
-		shareLabel: zeroShare,
-	}));
+	const zeroIncomeRows: FlowZeroRowView[] = flowView.zero_income_items.map((item) => {
+		const disp = flowKindDisplay(item, locale, dataLang);
+		return {
+			label: disp.label,
+			labelLang: disp.labelLang,
+			amountShort: zeroShort,
+			amountExact: zeroExact,
+			shareLabel: zeroShare,
+		};
+	});
 
-	const zeroAreaRows: FlowZeroRowView[] = flowView.zero_expense_kinds.map((item) => ({
-		label: item.label,
-		labelLang: dataLang,
-		amountShort: zeroShort,
-		amountExact: zeroExact,
-		shareLabel: zeroShare,
-	}));
+	const zeroAreaRows: FlowZeroRowView[] = flowView.zero_expense_kinds.map((item) => {
+		const disp = flowKindDisplay(item, locale, dataLang);
+		return {
+			label: disp.label,
+			labelLang: disp.labelLang,
+			amountShort: zeroShort,
+			amountExact: zeroExact,
+			shareLabel: zeroShare,
+		};
+	});
 
-	const unreportedIncomeRows: FlowUnreportedRowView[] = flowView.unreported_income_items.map((item) => ({
-		label: item.label,
-		labelLang: dataLang,
-		missingLabel: t.lensView.notReported,
-		shareLabel: "–",
-	}));
+	const unreportedIncomeRows: FlowUnreportedRowView[] = flowView.unreported_income_items.map((item) => {
+		const disp = flowKindDisplay(item, locale, dataLang);
+		return {
+			label: disp.label,
+			labelLang: disp.labelLang,
+			missingLabel: t.lensView.notReported,
+			shareLabel: "–",
+		};
+	});
 
-	const unreportedAreaRows: FlowUnreportedRowView[] = flowView.unreported_expense_kinds.map((item) => ({
-		label: item.label,
-		labelLang: dataLang,
-		missingLabel: t.lensView.notReported,
-		shareLabel: "–",
-	}));
+	const unreportedAreaRows: FlowUnreportedRowView[] = flowView.unreported_expense_kinds.map((item) => {
+		const disp = flowKindDisplay(item, locale, dataLang);
+		return {
+			label: disp.label,
+			labelLang: disp.labelLang,
+			missingLabel: t.lensView.notReported,
+			shareLabel: "–",
+		};
+	});
 
 	const incomeDiff = flowView.check.income_gap_eur ?? 0;
 	const expensesDiff = flowView.check.expenses_gap_eur ?? 0;
@@ -809,6 +843,7 @@ export function prepareAccountsFlowModel(
 		heldBackShortAlt: ov.heldBackShortAlt,
 		heldBackDetail: null,
 		accountsNote: fill(fl.accountsRightNote, { year }),
+		roundingSummary: copy[locale].accountsItems.roundingDiffSummary,
 		roundingNote,
 		sideTotal,
 		sideTotalShort: formatEuroShort(sideTotal, locale),

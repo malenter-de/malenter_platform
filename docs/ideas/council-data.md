@@ -123,7 +123,7 @@ republish them.
 | 4. First use | tax rates and fees: bylaw, decision and budget line on one timeline |
 | 5. Infer | subjects and links proposed by a model, measured against a sample a person has labelled |
 
-It waits for `core-areas` and `core-datasets`
+It waits for `core-areas`, `core-datasets` and `core-release`
 ([ROADMAP.md](../../ROADMAP.md), "The elections portal"), which every new
 dataset needs; steps 1 and 2 wait for nothing.
 

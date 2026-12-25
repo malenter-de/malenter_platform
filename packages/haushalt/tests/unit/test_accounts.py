@@ -26,6 +26,7 @@ from haushalt.answers import (
     list_documents,
 )
 from haushalt.freeze import freeze_release, load_contract_validator
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -817,7 +818,13 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
     db_dir = tmp_path / "db"
     mem_files = freeze_release(combined, mem_dir, spec_path=haushalt_openapi_spec)
     conn: Any = _FakeConn()
-    db_files = freeze_release(conn, db_dir, release="latest", spec_path=haushalt_openapi_spec)
+    db_files = freeze_release(
+        conn,
+        db_dir,
+        release="latest",
+        spec_path=haushalt_openapi_spec,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
 
     mem_rel = sorted(p.relative_to(mem_dir).as_posix() for p in mem_files)
     db_rel = sorted(p.relative_to(db_dir).as_posix() for p in db_files)
@@ -866,7 +873,7 @@ def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path
     )
     r_plan = mod._synthetic_plan_reading(2025, actual_income_eur=1003, actual_expenses_eur=900)
 
-    mapped_23 = map_reading(r2023)
+    mapped_23 = map_reading(r2023, profile=SCHLESWIG_HOLSTEIN)
     assert [t.statement for t in mapped_23.tables] == ["result", "financial"]
     assert mapped_23.status_counts == {"exact": 2, "rounding": 0, "failed": 0, "incomplete": 0}
     res_23 = mapped_23.tables[0]
@@ -885,7 +892,7 @@ def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path
         for amt in line.amounts
     )
 
-    mapped_24 = map_reading(r2024)
+    mapped_24 = map_reading(r2024, profile=SCHLESWIG_HOLSTEIN)
     assert [t.statement for t in mapped_24.tables] == ["result", "financial"]
     assert [t.check_status for t in mapped_24.tables] == ["exact", "failed"]
     res_24_items = [
@@ -895,7 +902,7 @@ def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path
     ]
     assert res_24_items == [(1, "4012000"), (1, "4021000")]
 
-    mapped_plan = map_reading(r_plan)
+    mapped_plan = map_reading(r_plan, profile=SCHLESWIG_HOLSTEIN)
     assert mapped_plan.status_counts["exact"] == len(mapped_plan.tables)
 
 

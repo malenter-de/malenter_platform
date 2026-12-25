@@ -565,7 +565,7 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 		.map((line) => line.split(","));
 	const header = csvRows[0] ?? [];
 	const idxYear = header.indexOf("Jahr");
-	const idxActual = header.indexOf("Tatsächlich (EUR)");
+	const idxActual = header.indexOf("Vorläufiges Ergebnis (EUR)");
 	const idxPlanned = header.indexOf("Geplant (EUR)");
 	assert.ok(
 		idxYear >= 0 && idxActual >= 0 && idxPlanned >= 0,
@@ -573,7 +573,11 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 	);
 	const row2024 = csvRows.find((r) => r[idxYear] === "2024");
 	assert.ok(row2024, `CSV must carry a 2024 row:\n${decodedUnitCsv}`);
-	assert.equal(row2024[idxActual], "1093941", "2024 actual must sit in the Tatsächlich (EUR) column");
+	assert.equal(
+		row2024[idxActual],
+		"1093941",
+		"2024 provisional result must sit in the Vorläufiges Ergebnis (EUR) column",
+	);
 	assert.equal(row2024[idxPlanned], "910400", "2024 planned must sit in the Geplant (EUR) column");
 });
 

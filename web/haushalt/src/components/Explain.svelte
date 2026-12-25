@@ -125,7 +125,9 @@ export interface ExplainProps {
 		introSegments: InlineSegment[] | null;
 		emptyNote: string | null;
 		items: ExplainCompositionItem[];
+		zeroOmittedSummary?: string | null;
 		zeroOmittedNote: string | null;
+		roundingDiffSummary?: string | null;
 		roundingDiffNote?: string | null;
 	} | null;
 	coverage: {
@@ -146,33 +148,12 @@ export interface ExplainProps {
 		chart: ExplainBridgeChart;
 		rows: ExplainBridgeRow[];
 		roundingDiffNote?: string | null;
-		internalNote?: string;
-		internalNoteSegments?: TermTextSegment[];
-		internalGlossaryHref?: string;
-		internalGlossaryLabel?: string;
-		investmentsNote?: string;
-		investmentsNoteSegments?: TermTextSegment[];
 		investmentsHref?: string;
 		investmentsLinkLabel?: string;
 	};
-	footnoteText: string;
-	footnoteSegments?: TermTextSegment[];
-	footnoteLink: string;
-	methodHref: string;
 }
 
-const {
-	headingId,
-	heading,
-	composition,
-	coverage,
-	change,
-	bridge,
-	footnoteText,
-	footnoteSegments,
-	footnoteLink,
-	methodHref,
-}: ExplainProps = $props();
+const { headingId, heading, composition, coverage, change, bridge }: ExplainProps = $props();
 
 // Horizontal step chart geometry (desktop 560 units wide; mobile 280 units wide with
 // stacked label+amount headers above full-width bars so text stays >= 12 px on 375 px phones).
@@ -385,10 +366,20 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 					</ol>
 				{/if}
 				{#if composition.zeroOmittedNote}
-					<p class="explain-note" data-explain-zero-note>{composition.zeroOmittedNote}</p>
+					<details class="explain-fold-note" data-explain-zero-note data-print-expand>
+						<summary class="explain-fold-summary">
+							{composition.zeroOmittedSummary ?? composition.zeroOmittedNote}
+						</summary>
+						<p class="explain-note">{composition.zeroOmittedNote}</p>
+					</details>
 				{/if}
 				{#if composition.roundingDiffNote}
-					<p class="explain-note" data-rounding-diff-note>{composition.roundingDiffNote}</p>
+					<details class="explain-fold-note" data-rounding-diff-note data-print-expand>
+						<summary class="explain-fold-summary">
+							{composition.roundingDiffSummary ?? composition.roundingDiffNote}
+						</summary>
+						<p class="explain-note">{composition.roundingDiffNote}</p>
+					</details>
 				{/if}
 			</div>
 		{/if}
@@ -664,7 +655,7 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 				</svg>
 			</figure>
 
-			<details class="bridge-table-details" data-bridge-table-details>
+			<details class="bridge-table-details" data-bridge-table-details data-print-expand>
 				<summary class="bridge-table-summary">{bridge.tableSummary}</summary>
 				<div class="bridge-table-panel">
 					<p class="bridge-table-caption" aria-hidden="true">{bridge.caption}</p>
@@ -713,45 +704,21 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 							</tbody>
 						</table>
 					</section>
+					{#if bridge.roundingDiffNote}
+						<p class="explain-note" data-rounding-diff-note>{bridge.roundingDiffNote}</p>
+					{/if}
 				</div>
 			</details>
 
-			{#if bridge.roundingDiffNote}
-				<p class="explain-note" data-rounding-diff-note>{bridge.roundingDiffNote}</p>
-			{/if}
-
-			{#if bridge.internalNote}
-				<p class="explain-note" data-bridge-internal-note>
-					{#if bridge.internalNoteSegments}
-						{@render termSegments(bridge.internalNoteSegments)}
-					{:else}
-						{bridge.internalNote}
-					{/if}{#if bridge.internalGlossaryHref && bridge.internalGlossaryLabel}
-						{" "}<a class="explain-inline-link" href={bridge.internalGlossaryHref}>{bridge.internalGlossaryLabel}</a>
-					{/if}
-				</p>
-			{/if}
-			{#if bridge.investmentsNote && bridge.investmentsHref && bridge.investmentsLinkLabel}
-				<p class="explain-note" data-bridge-investments-note>
-					{#if bridge.investmentsNoteSegments}
-						{@render termSegments(bridge.investmentsNoteSegments)}
-					{:else}
-						{bridge.investmentsNote}
-					{/if}{" "}
-					<a class="explain-inline-link" href={bridge.investmentsHref}>{bridge.investmentsLinkLabel}</a>
+			{#if bridge.investmentsHref && bridge.investmentsLinkLabel}
+				<p class="explain-note" data-bridge-investments-link>
+					<a class="explain-inline-link" href={bridge.investmentsHref}
+						>{bridge.investmentsLinkLabel}<span aria-hidden="true"> →</span></a
+					>
 				</p>
 			{/if}
 		</div>
 	</div>
-
-	<p class="explain-footnote" data-explain-footnote>
-		{#if footnoteSegments}
-			{@render termSegments(footnoteSegments)}
-		{:else}
-			{footnoteText}
-		{/if}{" "}
-		<a class="explain-inline-link" href={methodHref}>{footnoteLink}</a>.
-	</p>
 </section>
 
 <style>
@@ -802,6 +769,25 @@ const bridgeChartDescId = $derived(`${bridge.chart.idPrefix}-desc`);
 	line-height: 1.5;
 	color: var(--muted);
 	max-width: 68ch;
+}
+
+.explain-fold-note {
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.explain-fold-summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-weight: 560;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.explain-fold-note > .explain-note {
+	margin-top: 0.15rem;
 }
 
 .explain-subblock {

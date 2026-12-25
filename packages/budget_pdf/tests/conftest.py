@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.forms import RULES, Rule
 from budget_pdf.text import Line, Page, Word, glyph_map
+from haushaltsrecht.forms import RULES, Rule
 
 WIDTH = 4.5
 HEIGHT = 8.0

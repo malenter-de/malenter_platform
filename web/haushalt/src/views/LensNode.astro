@@ -6,13 +6,13 @@ import BudgetFlow from "../components/BudgetFlow.svelte";
 import BudgetFlowScript from "../components/BudgetFlowScript.astro";
 import CompareTable from "../components/CompareTable.svelte";
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
-import CorrectionNotice from "../components/CorrectionNotice.astro";
-import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import Explain from "../components/Explain.svelte";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
+import MovedRefileNotice from "../components/MovedRefileNotice.astro";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -73,6 +73,7 @@ import {
 	getColumnFigureIndex,
 	getTrail,
 	hasDistinctInvestmentsPlan,
+	isPreliminaryFigureKind,
 	indexLensTree,
 	PICTURE_ANCHOR,
 	resolveLensSwitchHref,
@@ -91,13 +92,12 @@ import {
 } from "../lib/compare.ts";
 import {
 	buildAncestorSummaryLinks,
-	buildCorrectionDataLink,
+	buildFoldableCorrectionDisclosure,
 	collectCorrectionGlossaryIds,
+	collectPageCorrections,
 	findCaveatAccounts,
 	findCaveatNode,
 	findCaveatNodeColumn,
-	formatCompactCorrectionNotice,
-	formatCorrectionLine,
 	formatMovedRefileLine,
 	formatWholeBudgetFinancialDiffNotice,
 	formatWholeBudgetResultDiffNotice,
@@ -119,12 +119,15 @@ import { buildLensContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
+	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChangeGroupSupplementNotice,
 	formatChildrenSupplementNotice,
+	formatSupplementShortTag,
 	formatTotalsSupplementNotice,
 	getLatestSupplement,
+	splitChangeGroupByBlock,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -266,24 +269,52 @@ const pictureSupplementNotice = !partsIsActual
 			index,
 		})
 	: null;
-const entrySupplementNotice = pictureSupplementNotice ?? heroSupplementNotice;
 const currentColIdx = getColumnFigureIndex(currentNode.figures, ctx.column);
-const flowSupplementNotice =
-	isRoot && lens === "task" && !useAccountsAtHero && !heroIsActual
-		? (formatChangeGroupSupplementNotice({
-				planSummary: planSuppSummary,
-				group: rootNodeSupp?.result_kinds,
-				locale,
-			}) ?? heroSupplementNotice)
-		: null;
-const explainSupplementNotice =
+const activeResultKindsGroup =
 	!useAccountsAtHero && !heroIsActual
-		? formatChangeGroupSupplementNotice({
-				planSummary: planSuppSummary,
-				group: currentNodeSupp?.result_kinds,
-				locale,
-			})
+		? isRoot && lens === "task"
+			? rootNodeSupp?.result_kinds
+			: currentNodeSupp?.result_kinds
 		: null;
+const splitResultKinds = splitChangeGroupByBlock(activeResultKindsGroup);
+const incomeKindsSupplementNotice = formatChangeGroupSupplementNotice({
+	planSummary: planSuppSummary,
+	group: splitResultKinds.income,
+	locale,
+});
+const expenseKindsSupplementNotice = formatChangeGroupSupplementNotice({
+	planSummary: planSuppSummary,
+	group: splitResultKinds.expenses,
+	locale,
+});
+const otherKindsSupplementNotice = formatChangeGroupSupplementNotice({
+	planSummary: planSuppSummary,
+	group: splitResultKinds.other,
+	locale,
+});
+const hasFlowSupplement =
+	isRoot &&
+	lens === "task" &&
+	!useAccountsAtHero &&
+	!heroIsActual &&
+	Boolean(
+		incomeKindsSupplementNotice || expenseKindsSupplementNotice || otherKindsSupplementNotice || heroSupplementNotice,
+	);
+const hasExplainSupplement =
+	!useAccountsAtHero &&
+	!heroIsActual &&
+	Boolean(incomeKindsSupplementNotice || expenseKindsSupplementNotice || otherKindsSupplementNotice);
+const flowSuppNumber =
+	incomeKindsSupplementNotice?.supplementNumber ??
+	expenseKindsSupplementNotice?.supplementNumber ??
+	otherKindsSupplementNotice?.supplementNumber ??
+	heroSupplementNotice?.supplementNumber ??
+	null;
+const explainSuppNumber =
+	incomeKindsSupplementNotice?.supplementNumber ??
+	expenseKindsSupplementNotice?.supplementNumber ??
+	otherKindsSupplementNotice?.supplementNumber ??
+	null;
 const sourceSupplementItems = !useAccountsAtHero
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
@@ -299,12 +330,22 @@ const resultBridge = !isRoot
 		})
 	: null;
 
+const heroIsProvisional =
+	ctx.view !== "plan" &&
+	(isRoot
+		? ctx.entry.figure_kind !== undefined
+			? isPreliminaryFigureKind(ctx.entry.figure_kind)
+			: !useAccountsAtHero && heroIsActual
+		: ctx.entry.parts_figure_kind !== undefined
+			? isPreliminaryFigureKind(ctx.entry.parts_figure_kind)
+			: !useAccountsAtHero && heroIsActual);
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
 	result: nodeResult,
 	fiscalYear,
 	isActual: heroIsActual,
+	isProvisional: heroIsProvisional,
 	locale,
 	incomePerCapita,
 	expensesPerCapita,
@@ -317,9 +358,6 @@ const totalsStrip = buildTotalsStripItems({
 const hasPerCapita = totalsStrip.items.some((item) => Boolean(item.perCapita));
 const perCapitaNote =
 	population && popDenom && hasPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
-const perCapitaBeforeSegments = perCapitaNote
-	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
-	: undefined;
 
 const [snapshots, accountsDocsByYear, comparisonsPayload, seriesPayload, topicsList] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
@@ -375,6 +413,8 @@ const explorer = prepareLevelExplorer(
 	useAccountsAtHero && ctx.isAccountsOnlyActual ? nodeExpenses : null,
 	areasEn,
 	taskIndexForDept,
+	partsIsActual,
+	!heroIsProvisional,
 );
 const rootIncomePayload = isRoot && lens === "task" ? await getIncome(selected.area.ars, fiscalYear) : null;
 const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");
@@ -475,6 +515,7 @@ const explainProps =
 				investmentsHref,
 				areasEn,
 				taskIndexForDept,
+				heroIsProvisional,
 			);
 const rootInvView = rootInvestmentsPayload ? selectInvestmentsView(rootInvestmentsPayload, ctx.view) : null;
 const rootInvestmentsSupplementNotice =
@@ -486,11 +527,43 @@ const rootInvestmentsSupplementNotice =
 				partition: true,
 			})
 		: null;
+const fg = t.supplements.foldGroupHeadings;
+const hasNonInvestmentsSupplement = Boolean(
+	pictureSupplementNotice ||
+		expenseKindsSupplementNotice ||
+		incomeKindsSupplementNotice ||
+		otherKindsSupplementNotice ||
+		heroSupplementNotice,
+);
+const entrySupplementNotice = hasNonInvestmentsSupplement
+	? collectPageSupplements({
+			sections: [
+				{ heading: lens === "department" ? fg.departments : fg.tasks, notice: pictureSupplementNotice },
+				{ heading: fg.expensesKinds, notice: expenseKindsSupplementNotice },
+				{ heading: fg.incomeKinds, notice: incomeKindsSupplementNotice },
+				{ heading: fg.otherKinds, notice: otherKindsSupplementNotice },
+				{ heading: fg.investments, notice: rootInvestmentsSupplementNotice },
+				{ heading: fg.totals, notice: heroSupplementNotice },
+			],
+			locale,
+		})
+	: null;
+const investmentsOnlySupplementNotice =
+	!hasNonInvestmentsSupplement && rootInvestmentsSupplementNotice
+		? collectPageSupplements({
+				sections: [{ heading: fg.investments, notice: rootInvestmentsSupplementNotice }],
+				locale,
+			})
+		: null;
 const rootInvestmentsModel = rootInvView
 	? prepareInvestmentsSummaryModel({
 			figures: rootInvView.figures,
 			fiscalYear,
 			isActual: rootInvView.is_actual,
+			isProvisional:
+				rootInvView.figure_kind !== undefined
+					? isPreliminaryFigureKind(rootInvView.figure_kind)
+					: rootInvView.is_actual && rootInvView.source_kind === "plan",
 			locale,
 			includePageLink: true,
 			pageHref: investmentsHref,
@@ -505,6 +578,10 @@ const lowerInvestmentsLine = !rootInvestmentsModel
 			col: ctx.column,
 			fiscalYear,
 			isActual: partsIsActual,
+			isProvisional:
+				ctx.entry.parts_figure_kind !== undefined
+					? isPreliminaryFigureKind(ctx.entry.parts_figure_kind)
+					: partsIsActual,
 			locale,
 			investmentsHref,
 		})
@@ -562,7 +639,7 @@ const descNodeMeta = isRoot
 	: nodeIdentifier
 		? `${unassignedParentTag ? `${nodeIdentifier} (${unassignedParentTag})` : nodeIdentifier}, ${viewPhrase}, ${shortBasis}`
 		: `${viewPhrase}, ${shortBasis}`;
-const description = fill(t.meta.lensDescription[heroMode], {
+const description = fill(heroIsProvisional ? t.meta.lensDescriptionProvisional : t.meta.lensDescription[heroMode], {
 	nodeName: isRoot ? t.nodeKinds.root : titleName,
 	nodeMeta: descNodeMeta,
 	year: fiscalYear,
@@ -678,13 +755,6 @@ const heroWholeDiffLine =
 			)
 		: null;
 const lensUnitNodes = [...index.unitNodeBySlug.values(), ...(otherIndex?.unitNodeBySlug.values() ?? [])];
-const directHeroCorrections = [
-	...directRawHeroCorrections.map((entry) =>
-		formatCorrectionLine(entry, directHeroDoc, locale, { unitNodes: lensUnitNodes }),
-	),
-	...(heroWholeDiffLine ? [heroWholeDiffLine] : []),
-];
-const directHeroDataLink = directRawHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
 const movedRefilesHero =
 	!hasColFigures && currentNodeCaveat
 		? currentNodeCaveat.moved_away_refiles.map((entry) =>
@@ -692,18 +762,15 @@ const movedRefilesHero =
 			)
 		: [];
 const planDescendantUnits = resolveUnitNodesBySlugs(index, currentNodeCaveatCol?.descendant_unit_slugs);
+// `measures` names totals only. A correction that moves an amount between two kinds, or in the
+// internal charges, leaves every total alone and still changes a figure this page shows.
 const planDescendantCorrections = currentNodeCaveatCol?.descendant_corrections ?? [];
-const ancestorSummaryLinks = buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view, {
-	deptRedirect,
-});
-const planAncestorNotice =
-	ancestorSummaryLinks.length > 0
-		? formatCompactCorrectionNotice(plan.document, planDescendantCorrections, locale, {
-				prefixOverride: t.corrections.ancestorPrefix,
-				unitLinks: ancestorSummaryLinks,
-				unitNodes: lensUnitNodes,
+const ancestorSummaryLinks =
+	planDescendantCorrections.length > 0
+		? buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view, {
+				deptRedirect,
 			})
-		: null;
+		: [];
 const accountsNodeScoped =
 	useAccountsAtHero && accountsCaveat
 		? (accountsCaveat.lenses?.[lens]?.find((entry) => entry.id === currentNode.id) ?? null)
@@ -719,24 +786,10 @@ const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 	ctx.view,
 	{ deptRedirect },
 );
-const accountsAncestorNotice =
-	useAccountsAtHero && accounts && accountsAncestorSummaryLinks.length > 0
-		? formatCompactCorrectionNotice(accounts.document, accountsDescendantCorrections, locale, {
-				prefixOverride: t.corrections.ancestorPrefix,
-				unitLinks: accountsAncestorSummaryLinks,
-				unitNodes: lensUnitNodes,
-			})
-		: null;
-const heroAncestorSummaryLinks = useAccountsAtHero ? accountsAncestorSummaryLinks : ancestorSummaryLinks;
-const heroAncestorNotice = useAccountsAtHero ? accountsAncestorNotice : planAncestorNotice;
-const heroAncestorDataLink =
-	heroAncestorSummaryLinks.length > 0
-		? buildCorrectionDataLink(useAccountsAtHero && accounts ? accounts.document : plan.document, locale)
-		: null;
-const breakdownAncestorSummaryLinks = useAccountsAtHero ? ancestorSummaryLinks : [];
-const breakdownAncestorNotice = useAccountsAtHero ? planAncestorNotice : null;
-const breakdownAncestorDataLink =
-	breakdownAncestorSummaryLinks.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
+const heroAllRawCorrections = useAccountsAtHero
+	? [...directRawHeroCorrections, ...accountsDescendantCorrections]
+	: [...directRawHeroCorrections, ...planDescendantCorrections];
+const heroUnitLinks = useAccountsAtHero ? accountsAncestorSummaryLinks : ancestorSummaryLinks;
 const breakdownOverallRawCorrections =
 	useAccountsAtHero && isRoot ? (currentNodeCaveatCol?.direct_corrections ?? []) : [];
 const breakdownWholeDiffLine =
@@ -749,18 +802,73 @@ const breakdownWholeDiffLine =
 				locale,
 			)
 		: null;
-const breakdownOverallCorrections = [
-	...breakdownOverallRawCorrections.map((entry) =>
-		formatCorrectionLine(entry, plan.document, locale, { unitNodes: lensUnitNodes }),
-	),
-	...(breakdownWholeDiffLine ? [breakdownWholeDiffLine] : []),
-];
-const breakdownOverallDataLink =
-	breakdownOverallRawCorrections.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
+const breakdownAllRawCorrections = useAccountsAtHero
+	? [...breakdownOverallRawCorrections, ...planDescendantCorrections]
+	: [];
+const pageCorrections = collectPageCorrections({
+	sources: [
+		...(heroAllRawCorrections.length > 0
+			? [
+					{
+						doc: directHeroDoc,
+						corrections: heroAllRawCorrections,
+						year: fiscalYear,
+						unitLinks: heroUnitLinks,
+						unitNodes: lensUnitNodes,
+						measures: useAccountsAtHero ? accountsCaveat?.measures : currentNodeCaveatCol?.measures,
+						anyShortFormChanged: Boolean(
+							useAccountsAtHero ? accountsCaveat?.any_short_form_changed : currentNodeCaveatCol?.any_short_form_changed,
+						),
+					},
+				]
+			: []),
+		...(useAccountsAtHero && breakdownAllRawCorrections.length > 0
+			? [
+					{
+						doc: plan.document,
+						corrections: breakdownAllRawCorrections,
+						year: fiscalYear,
+						unitLinks: ancestorSummaryLinks,
+						unitNodes: lensUnitNodes,
+						measures: currentNodeCaveatCol?.measures,
+						anyShortFormChanged: Boolean(currentNodeCaveatCol?.any_short_form_changed),
+					},
+				]
+			: []),
+		...leadCompareEntries.flatMap((entry) => entry.correctionSources ?? []),
+		...partsCompare.correctionSources,
+	],
+	caveats: caveatsPayload,
+	locale,
+});
+const heroWholeDiffDisclosure = heroWholeDiffLine
+	? buildFoldableCorrectionDisclosure({
+			entries: [],
+			anyShortFormChanged: false,
+			plainNotes: [heroWholeDiffLine.note],
+			locale,
+		})
+	: null;
+const breakdownWholeDiffDisclosure = breakdownWholeDiffLine
+	? buildFoldableCorrectionDisclosure({
+			entries: [],
+			anyShortFormChanged: false,
+			plainNotes: [breakdownWholeDiffLine.note],
+			locale,
+		})
+	: null;
 const rootInvestmentsWholeDiffLine =
 	rootInvView?.source_kind === "plan"
 		? formatWholeBudgetFinancialDiffNotice(rootInvView.whole_budget_financial_diffs, plan.document, fiscalYear, locale)
 		: null;
+const rootInvestmentsWholeDiffDisclosure = rootInvestmentsWholeDiffLine
+	? buildFoldableCorrectionDisclosure({
+			entries: [],
+			anyShortFormChanged: false,
+			plainNotes: [rootInvestmentsWholeDiffLine.note],
+			locale,
+		})
+	: null;
 const accountsPlanDiffAbs =
 	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses
 		? Math.abs(nodeExpenses - rootExpenses)
@@ -793,9 +901,6 @@ const accountsPlanOnlyNote =
 		: null;
 const accountsPlanOnlySegments = accountsPlanOnlyNote
 	? annotateTextWithTerms(accountsPlanOnlyNote, pictureTermTracker)
-	: undefined;
-const rootInvExplanationSegments = rootInvestmentsModel
-	? annotateTextWithTerms(rootInvestmentsModel.explanationText, invTermTracker)
 	: undefined;
 const lowerInvSummarySegments = lowerInvestmentsLine
 	? annotateTextWithTerms(lowerInvestmentsLine.summaryText, invTermTracker)
@@ -835,6 +940,9 @@ const allTermNotes = buildTermNotes(
 	[
 		...heroTermIds,
 		...collectCorrectionGlossaryIds(directRawHeroCorrections),
+		...(heroIsProvisional || ctx.isPartsActual || leadCompareEntries.length > 0
+			? (["vorlaeufiges-ergebnis"] as const)
+			: []),
 		"ist-ergebnis",
 		"ansatz",
 		"finanzplanung",
@@ -942,23 +1050,19 @@ const primaryApiPath =
 
 			{hasColFigures ? (
 				<>
-					{directHeroCorrections.length > 0 && (
-						<CorrectionNotice
-							items={directHeroCorrections}
-							dataLink={directHeroDataLink}
-							scope={isRoot ? "lens-overall" : "lens-unit"}
-						/>
-					)}
-					{heroAncestorSummaryLinks.length > 0 && (
-						<CorrectionSummaryLine
-							prefix={t.corrections.ancestorPrefix}
-							links={heroAncestorSummaryLinks}
-							changes={heroAncestorNotice?.changes}
-							moreText={heroAncestorNotice?.moreText}
-							dataLink={heroAncestorDataLink}
-						/>
-					)}
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+					{perCapitaNote?.fallbackDateLine && (
+						<p class="per-capita-fallback-date" data-per-capita-fallback-date>
+							{perCapitaNote.fallbackDateLine}
+						</p>
+					)}
+					{pageCorrections.above && (
+						<CorrectionDisclosure
+							disclosure={pageCorrections.above}
+							scope={isRoot ? "lens-overall" : "lens-unit"}
+							pageYear={fiscalYear}
+						/>
+					)}
 					{(districtLevyLink || interestKeyLink) && (
 						<div class="key-figure-links tnum" data-key-figure-links>
 							{districtLevyLink && (
@@ -994,10 +1098,17 @@ const primaryApiPath =
 				</>
 			) : (
 				<>
-					{movedRefilesHero.length > 0 && <CorrectionSummaryLine movedRefiles={movedRefilesHero} />}
+					{movedRefilesHero.length > 0 && <MovedRefileNotice movedRefiles={movedRefilesHero} />}
 					<p class="no-result-note">
 						<TermText segments={noResultNoteSegments} />
 					</p>
+					{pageCorrections.above && (
+						<CorrectionDisclosure
+							disclosure={pageCorrections.above}
+							scope={isRoot ? "lens-overall" : "lens-unit"}
+							pageYear={fiscalYear}
+						/>
+					)}
 				</>
 			)}
 
@@ -1060,24 +1171,6 @@ const primaryApiPath =
 				</p>
 			)}
 
-			{breakdownOverallCorrections.length > 0 && (
-				<CorrectionNotice
-					items={breakdownOverallCorrections}
-					dataLink={breakdownOverallDataLink}
-					scope="breakdown-overall"
-				/>
-			)}
-			{breakdownAncestorSummaryLinks.length > 0 && (
-				<CorrectionSummaryLine
-					prefix={t.corrections.ancestorPrefix}
-					links={breakdownAncestorSummaryLinks}
-					changes={breakdownAncestorNotice?.changes}
-					moreText={breakdownAncestorNotice?.moreText}
-					dataLink={breakdownAncestorDataLink}
-				/>
-			)}
-			{entrySupplementNotice && <SupplementNotice notice={entrySupplementNotice} scope="lens-picture" fold={true} />}
-
 			<LevelExplorer
 				showPictureSwitch={true}
 				radioName={`picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`}
@@ -1096,6 +1189,7 @@ const primaryApiPath =
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
+				exactSumToggleLabel={t.explorer.exactSumToggleLabel}
 				rows={explorer.rows}
 				segments={explorer.segments}
 				outerRing={explorer.outerRing}
@@ -1108,6 +1202,22 @@ const primaryApiPath =
 					: undefined}
 				lensGlossaryLabel={isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined}
 			/>
+
+			{entrySupplementNotice && <SupplementNotice notice={entrySupplementNotice} scope="lens-picture" fold={true} />}
+
+			{pageCorrections.below && (
+				<CorrectionDisclosure
+					disclosure={pageCorrections.below}
+					scope={isRoot ? "lens-overall" : "lens-unit"}
+					pageYear={fiscalYear}
+				/>
+			)}
+			{heroWholeDiffDisclosure && (
+				<CorrectionDisclosure disclosure={heroWholeDiffDisclosure} scope={isRoot ? "lens-overall" : "lens-unit"} />
+			)}
+			{breakdownWholeDiffDisclosure && (
+				<CorrectionDisclosure disclosure={breakdownWholeDiffDisclosure} scope="breakdown-overall" />
+			)}
 
 			{topicBacklinks.length > 0 && (
 				<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
@@ -1144,7 +1254,6 @@ const primaryApiPath =
 
 			{lens === "department" && (
 				<p class="years-unlinked-note" data-years-unlinked-note>
-					{t.compare.departmentUnlinkedNote}{" "}
 					<a class="years-unlinked-link" href={sameYearTaskHref}>
 						{sameYearTaskLabel}
 					</a>
@@ -1166,23 +1275,30 @@ const primaryApiPath =
 					heldBackNotes={partsCompare.heldBackNotes}
 					correctedAlt={partsCompare.correctedAlt}
 					correctedNotes={partsCompare.correctedNotes}
-					correctedNotices={partsCompare.correctedNotices}
-					supplementNotice={pictureSupplementNotice}
+					supplementTag={
+						pictureSupplementNotice ? formatSupplementShortTag(pictureSupplementNotice.supplementNumber, locale) : null
+					}
 					rows={partsCompare.rows}
 					csvHref={partsCompare.csvHref}
 					csvFileName={partsCompare.csvFileName}
 					csvLabel={partsCompare.csvLabel}
 					csvMeta={partsCompare.csvMeta}
 				/>
-			) : (
+			) : partsCompare.unavailableSentence ? (
 				<p class="compare-unavailable" data-compare-unavailable>
 					{partsCompare.unavailableSentence}
 				</p>
-			)}
+			) : null}
 
 			{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />}
+			{perCapitaNote && (
+				<PerCapitaNote
+					fallbackDateLine={perCapitaNote.fallbackDateLine}
+					censusBreak={perCapitaNote.censusBreak}
+					showFallbackDate={!hasColFigures}
+				/>
+			)}
 
 			{unitDetailHref && (
 				<p class="unit-link-row">
@@ -1205,8 +1321,13 @@ const primaryApiPath =
 			<div class="wrap section-stack">
 				<h2 id="flow-heading" class="display-md">
 					{flowModel.heading}
+					{hasFlowSupplement && flowSuppNumber !== null && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{formatSupplementShortTag(flowSuppNumber, locale)}
+						</span>
+					)}
 				</h2>
-				{flowSupplementNotice && <SupplementNotice notice={flowSupplementNotice} scope="lens-flow" />}
 				<BudgetFlow model={flowModel} />
 			</div>
 			{flowModel.available && <BudgetFlowScript />}
@@ -1216,10 +1337,20 @@ const primaryApiPath =
 	{explainProps && (
 		<section class="section rule-top" data-explain-section>
 			<div class="wrap section-stack">
-				{explainSupplementNotice && !(flowModel && flowSupplementNotice) && (
-					<SupplementNotice notice={explainSupplementNotice} scope="lens-explain" />
-				)}
-				<Explain {...explainProps} />
+				<Explain
+					{...explainProps}
+					composition={
+						explainProps.composition &&
+						hasExplainSupplement &&
+						explainSuppNumber !== null &&
+						!(flowModel && hasFlowSupplement)
+							? {
+									...explainProps.composition,
+									heading: `${explainProps.composition.heading} · ${formatSupplementShortTag(explainSuppNumber, locale)}`,
+								}
+							: explainProps.composition
+					}
+				/>
 			</div>
 		</section>
 	)}
@@ -1234,18 +1365,20 @@ const primaryApiPath =
 			<div class="wrap section-stack">
 				<h2 id="investments-heading" class="display-md">
 					{rootInvestmentsModel.heading}
+					{rootInvestmentsSupplementNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{formatSupplementShortTag(rootInvestmentsSupplementNotice.supplementNumber, locale)}
+						</span>
+					)}
 				</h2>
-				{rootInvestmentsWholeDiffLine && (
-					<CorrectionNotice items={[rootInvestmentsWholeDiffLine]} scope="lens-investments" />
+				<InvestmentsSummary idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`} model={rootInvestmentsModel} />
+				{investmentsOnlySupplementNotice && (
+					<SupplementNotice notice={investmentsOnlySupplementNotice} scope="lens-investments" fold={true} />
 				)}
-				{rootInvestmentsSupplementNotice && (
-					<SupplementNotice notice={rootInvestmentsSupplementNotice} scope="lens-investments" />
+				{rootInvestmentsWholeDiffDisclosure && (
+					<CorrectionDisclosure disclosure={rootInvestmentsWholeDiffDisclosure} scope="lens-investments" />
 				)}
-				<InvestmentsSummary
-					idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`}
-					model={rootInvestmentsModel}
-					explanationSegments={rootInvExplanationSegments}
-				/>
 			</div>
 		</section>
 	)}
@@ -1365,7 +1498,7 @@ const primaryApiPath =
 	flex-wrap: wrap;
 	align-items: baseline;
 	gap: 0.25rem 1.25rem;
-	margin: -0.25rem 0 0;
+	margin: 0.25rem 0 0;
 }
 
 .key-figure-link {

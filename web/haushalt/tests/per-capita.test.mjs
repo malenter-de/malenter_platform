@@ -154,53 +154,29 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 			deRoot2026.includes(`title="+48,54${NBSP}€ je Einwohnerin und Einwohner"`),
 			"/2026/: result exact quotient in title",
 		);
-		const deNote2026 = deRoot2026.match(/<p\b[^>]*data-per-capita-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
-		assert.ok(deNote2026.includes("31. Dezember 2025"), "/2026/ note must name day");
-		assert.ok(deNote2026.includes("10.300"), "/2026/ note must name resident count");
-		assert.ok(deNote2026.includes("Statistisches Landesamt Musterland"), "/2026/ note must name publisher");
-		assert.ok(deNote2026.includes("DL-DE-BY-2.0"), "/2026/ note must name licence");
-		assert.doesNotMatch(
-			deNote2026.replace(/<[^>]+>/g, ""),
-			/\s+,/,
-			"/2026/ source line must not have a space before the comma",
-		);
-		assert.ok(
-			deNote2026
-				.replace(/<[^>]+>/g, "")
-				.includes(
-					"(Quelle: Statistisches Landesamt Musterland, Lizenz: Datenlizenz Deutschland – Namensnennung – Version 2.0 (www.govdata.de))",
-				),
-			"/2026/ source line must format '(Quelle: …, Lizenz: …)' cleanly",
-		);
+		// hh-ui-notices Req 9: residents licence text stays reachable in the footer and on /methode/#per-capita,
+		// not repeated as an open paragraph on every page.
+		assert.doesNotMatch(deRoot2026, /data-per-capita-note/, "/2026/ must not repeat Stage 3 per-capita note");
+		const deFooter2026 =
+			deRoot2026.match(/<p\b[^>]*data-footer-population-attribution[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+		assert.ok(deFooter2026.includes("Statistisches Landesamt Musterland"), "/2026/ footer must name publisher");
+		assert.ok(deFooter2026.includes("DL-DE-BY-2.0"), "/2026/ footer must name licence");
 
 		const enRoot2026 = await readFile(routeToDistFile(distDir, "/en/2026/"), "utf8");
 		assert.ok(enRoot2026.includes("€1,942 per resident"), "/en/2026/: expenses per resident");
 		assert.ok(enRoot2026.includes('title="€1,941.75 per resident"'), "/en/2026/: exact quotient in title");
 		assert.ok(enRoot2026.includes("+€49 per resident"), "/en/2026/: result per resident");
-		const enNote2026 = enRoot2026.match(/<p\b[^>]*data-per-capita-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
-		assert.ok(enNote2026.includes("31 December 2025"), "/en/2026/ note must name day");
-		assert.ok(enNote2026.includes("10,300"), "/en/2026/ note must name resident count");
+		assert.doesNotMatch(enRoot2026, /data-per-capita-note/, "/en/2026/ must not repeat Stage 3 per-capita note");
+		const enFooter2026 =
+			enRoot2026.match(/<p\b[^>]*data-footer-population-attribution[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 		assert.match(
-			enNote2026,
-			/<span\b[^>]*lang="de"[^>]*>Statistisches Landesamt Musterland<\/span>/,
-			"/en/2026/ note must tag German publisher with lang='de'",
+			enFooter2026,
+			/<a\b[^>]*lang="de"[^>]*>Statistisches Landesamt Musterland<\/a>/,
+			"/en/2026/ footer must tag German publisher with lang='de'",
 		);
-		assert.ok(enNote2026.includes("DL-DE-BY-2.0"), "/en/2026/ note must name licence");
-		assert.doesNotMatch(
-			enNote2026.replace(/<[^>]+>/g, ""),
-			/\s+,/,
-			"/en/2026/ source line must not have a space before the comma",
-		);
-		assert.ok(
-			enNote2026
-				.replace(/<[^>]+>/g, "")
-				.includes(
-					"(source: Statistisches Landesamt Musterland, licence: Data licence Germany – attribution – Version 2.0 (www.govdata.de))",
-				),
-			"/en/2026/ source line must format '(source: …, licence: …)' cleanly",
-		);
+		assert.ok(enFooter2026.includes("DL-DE-BY-2.0"), "/en/2026/ footer must name licence");
 
-		// Nested levels (area, group, department root) also show per-resident lines + attribution sentence.
+		// Nested levels (area, group, department root) also show per-resident lines + footer attribution.
 		for (const levelRoute of [
 			"/2026/aufgabe/area-1/",
 			"/2026/aufgabe/group-1-1/",
@@ -215,7 +191,11 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 				perCapCount >= 3,
 				`${levelRoute}: expected per-capita lines on income, expenses, result (got ${perCapCount})`,
 			);
-			assert.match(html, /data-per-capita-note/, `${levelRoute}: must include per-capita attribution sentence`);
+			assert.match(
+				html,
+				/data-footer-population-attribution/,
+				`${levelRoute}: must carry footer population attribution`,
+			);
 		}
 
 		// 2. Unit pages (both Unit.astro /einheit/ routes AND LensNode.astro branch unit-* routes)
@@ -240,7 +220,11 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 				/data-per-capita(?!-)/,
 				`${relFile}: unit page with >= 1 EUR/resident must show per-capita line`,
 			);
-			assert.match(html, /data-per-capita-note/, `${relFile}: unit page must carry per-capita attribution once`);
+			assert.match(
+				html,
+				/data-footer-population-attribution/,
+				`${relFile}: unit page must carry footer population attribution`,
+			);
 		}
 
 		// 3. Overview page (/ and /en/): no switch (?je=einwohner / ?per=resident removed);
@@ -280,13 +264,9 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 				html.match(/<details\b[^>]*data-overview-years-details="total"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			assert.ok(yearsFold.length > 0, `${route}: missing overview years table fold`);
 			assert.ok(yearsFold.includes(expected2026), `${route}: folded table must carry ${expected2026} per resident`);
-			assert.match(html, /data-per-capita-note/, `${route}: start page must carry attribution sentence`);
+			assert.match(html, /data-footer-population-attribution/, `${route}: start page must carry footer attribution`);
 			assert.ok(html.includes("DL-DE-BY-2.0"), `${route}: start page must name DL-DE-BY-2.0`);
 			assert.ok(html.includes("Statistisches Landesamt Musterland"), `${route}: start page must name publisher`);
-			assert.ok(
-				locale === "de" ? html.includes("31. Dezember 2025") : html.includes("31 December 2025"),
-				`${route}: start page must name reference date`,
-			);
 		}
 
 		// 4. Trend pages (/verlauf/aufgabe/ and /en/trend/task/ and nested area): per-resident column + attribution sentence.
@@ -302,12 +282,8 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 			assert.match(row2026, /data-trend-per-capita/, `${route}: 2026 row must have per-capita cell`);
 			assert.ok(row2026.includes(expected2026), `${route}: 2026 per-capita cell must show ${expected2026}`);
 			assert.ok(row2024.includes(expected2024), `${route}: 2024 per-capita cell must show ${expected2024}`);
-			assert.match(html, /data-per-capita-note/, `${route}: trend page must carry attribution sentence`);
-			assert.ok(
-				locale === "de" ? html.includes("10.300") : html.includes("10,300"),
-				`${route}: trend page note must name resident count`,
-			);
-			assert.ok(html.includes("DL-DE-BY-2.0"), `${route}: trend page note must name DL-DE-BY-2.0`);
+			assert.match(html, /data-footer-population-attribution/, `${route}: trend page must carry footer attribution`);
+			assert.ok(html.includes("DL-DE-BY-2.0"), `${route}: trend page must name DL-DE-BY-2.0`);
 		}
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
@@ -335,22 +311,12 @@ test("Req 2: missing 31 Dec prior-year falls back to newest earlier figure namin
 		const res = runAstroBuild(fixtureApiRoot, distDir, popApi);
 		assert.equal(res.status, 0, `fallback build failed:\n${res.stdout}\n${res.stderr}`);
 
-		// 2026 falls back to 2024-12-31: 20,000,000 / 10,200 = 1960.78 -> 1.961 € and names 31. Dezember 2024.
+		// 2026 falls back to 2024-12-31: 20,000,000 / 10,200 = 1960.78 -> 1.961 €.
 		const de2026 = await readFile(routeToDistFile(distDir, "/2026/"), "utf8");
 		assert.ok(de2026.includes(`1.961${NBSP}€ je Einwohnerin und Einwohner`), "/2026/ must use fallback 2024-12-31");
-		const de2026Note = stripTags(de2026.match(/<p\b[^>]*data-per-capita-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
-		assert.ok(
-			de2026Note.includes("31. Dezember 2024"),
-			`/2026/ fallback note must name 31. Dezember 2024 (got: "${de2026Note}")`,
-		);
 
 		const en2026 = await readFile(routeToDistFile(distDir, "/en/2026/"), "utf8");
 		assert.ok(en2026.includes("€1,961 per resident"), "/en/2026/ must use fallback 2024-12-31");
-		const en2026Note = stripTags(en2026.match(/<p\b[^>]*data-per-capita-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
-		assert.ok(
-			en2026Note.includes("31 December 2024"),
-			`/en/2026/ fallback note must name 31 December 2024 (got: "${en2026Note}")`,
-		);
 
 		// 2024 & 2023 must NOT use 2024-12-31 (which is after 2024-01-01 and 2023-01-01)!
 		for (const earlyRoute of ["/2024/", "/2023/", "/en/2024/", "/en/2023/"]) {
@@ -390,23 +356,30 @@ test("Req 2: missing 31 Dec prior-year falls back to newest earlier figure namin
 			/€/,
 			"overview folded table must leave 2024 per-resident empty when no prior resident count exists",
 		);
-		const homeNote = stripTags(deHome.match(/<p\b[^>]*data-per-capita-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
-		assert.ok(
-			homeNote.includes("31. Dezember 2024"),
-			"overview per-capita note must name fallback date 31. Dezember 2024",
-		);
+		assert.match(deHome, /data-footer-population-attribution/, "overview must keep footer population attribution");
 
-		// hh-web-order Req 10 (positive case): because non-planning year 2026 truly lacks 2025-12-31,
-		// /daten/ and /en/data/ MUST keep the fallback wording.
+		// Req 9 (hh-ui-notices) + Review 5 L3: general residents' division/licence sentence lives on /methode/#per-capita
+		// (and #population on /daten/); when non-planning year 2026 falls back to 2024-12-31, /daten/ and /en/data/
+		// name that date right in the fiscal years table without repeating the Stage 3 licence sentence.
 		const deDataFallback = await readFile(routeToDistFile(distDir, "/daten/"), "utf8");
 		assert.ok(
-			deDataFallback.includes("fehlt dieser Tag"),
-			"/daten/ must say 'fehlt dieser Tag' when a non-planning year truly misses 31 Dec",
+			deDataFallback.includes("31. Dezember 2024"),
+			"/daten/ must name the 31 December 2024 fallback date in the fiscal years table",
+		);
+		assert.doesNotMatch(
+			deDataFallback,
+			/Jedes Jahr wird durch die amtliche Einwohnerzahl/i,
+			"/daten/ must not repeat the Stage 3 per-capita licence sentence moved to /methode/#per-capita",
 		);
 		const enDataFallback = await readFile(routeToDistFile(distDir, "/en/data/"), "utf8");
 		assert.ok(
-			enDataFallback.includes("where that day is absent"),
-			"/en/data/ must say 'where that day is absent' when a non-planning year truly misses 31 Dec",
+			enDataFallback.includes("31 December 2024"),
+			"/en/data/ must name the 31 December 2024 fallback date in the fiscal years table",
+		);
+		assert.doesNotMatch(
+			enDataFallback,
+			/Each year is divided by the official population/i,
+			"/en/data/ must not repeat the Stage 3 per-capita licence sentence moved to /en/method/#per-capita",
 		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
@@ -695,7 +668,11 @@ test("Req 4 (combined accounts + population): Method removes both from missing a
 
 		const de2024 = await readFile(routeToDistFile(distDir, "/2024/"), "utf8");
 		assert.match(de2024, /data-per-capita/, "accounts year page must render per-resident figures");
-		assert.match(de2024, /data-per-capita-note/, "accounts year page must render attribution sentence");
+		assert.match(
+			de2024,
+			/data-footer-population-attribution/,
+			"accounts year page must render footer population attribution",
+		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
@@ -778,7 +755,7 @@ test("hh-web-order Req 9: multi-year per-resident views state the census break w
 			["en", "/en/data/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const breakMatch = html.match(/<p\b[^>]*data-census-break-note[^>]*>([\s\S]*?)<\/p>/i);
+			const breakMatch = html.match(/<(?:p|details)\b[^>]*data-census-break-note[^>]*>([\s\S]*?)<\/(?:p|details)>/i);
 			assert.ok(
 				breakMatch,
 				`${route}: multi-year per-resident view crossing Zensus 2011 -> 2022 must render census-break note`,

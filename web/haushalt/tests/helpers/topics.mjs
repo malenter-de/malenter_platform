@@ -30,6 +30,7 @@ const PYTHON_RUNNER = `
 import json, sys
 from haushalt.instance import QuestionSlotConfig, TopicConfig, parse_topics_toml
 from haushalt.topics import build_topics_answer_from_loaders
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 inp = json.loads(sys.stdin.read())
 if "topics_toml" in inp and inp["topics_toml"] is not None:
@@ -80,6 +81,7 @@ ans = build_topics_answer_from_loaders(
     accounts_by_year=accounts,
     tax_overview=tax_overview,
     load_unit=load_unit,
+    profile=SCHLESWIG_HOLSTEIN,
     question_slots=question_slots,
 )
 sys.stdout.write(json.dumps(ans, ensure_ascii=False))
@@ -300,6 +302,7 @@ const ACCOUNT_LINES_SUPP_RUNNER = `
 import json, sys
 from haushalt.income import build_account_lines_supplement_notice
 from haushalt.topics import item_matches_pattern
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 inp = json.loads(sys.stdin.read())
 known_raw = inp.get("known_tov_by_row")
@@ -338,6 +341,7 @@ ans = build_account_lines_supplement_notice(
     row_filter=row_filter,
     item_filter=item_filter,
     known_tov_by_row=known_tov,
+    profile=SCHLESWIG_HOLSTEIN,
 )
 sys.stdout.write(json.dumps(ans, ensure_ascii=False))
 `;
@@ -438,6 +442,7 @@ export function formatSyntheticAccountLinesSupplementNotice({
 const SUPPLEMENTS_RUNNER = `
 import json, sys
 from haushalt.supplements_api import build_supplements_answer_from_loaders
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 inp = json.loads(sys.stdin.read())
 to_int_dict = lambda d: {int(k): v for k, v in (d or {}).items()}
@@ -461,6 +466,7 @@ ans = build_supplements_answer_from_loaders(
     accounts_docs_by_year=to_int_dict(inp.get("accounts_docs_by_year")),
     stored_checks=None,
     require_stored_checks=False,
+    profile=SCHLESWIG_HOLSTEIN,
 )
 sys.stdout.write(json.dumps(ans, ensure_ascii=False))
 `;
@@ -523,6 +529,7 @@ export function buildSyntheticSupplements({
 const UNIT_TABLE_SUPP_RUNNER = `
 import json, sys
 from haushalt.supplements_api import _build_unit_detail_supplements, _index_known_tax_overview_accounts_by_row
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 inp = json.loads(sys.stdin.read())
 known_raw = inp.get("known_tov_by_row")
@@ -545,6 +552,7 @@ u_detail, *_ = _build_unit_detail_supplements(
     detail=detail,
     plan_year=int(inp["plan_year"]),
     known_tov_by_row=known_tov,
+    profile=SCHLESWIG_HOLSTEIN,
 )
 tbl = u_detail["tables"][0] if u_detail and u_detail.get("tables") else None
 sys.stdout.write(json.dumps(tbl, ensure_ascii=False))

@@ -13,8 +13,6 @@ from typing import Any
 
 import pytest
 
-from budget_pdf.forms import RULES, Rule
-from budget_pdf.state_forms import require_row_spec
 from haushalt.answers import (
     AmountRow,
     DocumentRow,
@@ -36,6 +34,8 @@ from haushalt.freeze import (
     load_contract_validator,
 )
 from haushalt.kinds import KindSpec, attach_kinds, form_kinds, sum_kinds, unit_kinds
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from haushaltsrecht.forms import RULES, Rule
 
 pytestmark = pytest.mark.unit
 
@@ -487,6 +487,7 @@ def _build_financial_release() -> PublishedRelease:
         ),
         units=units,
         amounts=tuple(amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
 
@@ -664,7 +665,7 @@ def _assert_financial_kinds_identity(
 
 
 def _fin_spec(row: int, sign: int, feeds: int) -> KindSpec:
-    meta = require_row_spec("financial", row)
+    meta = SCHLESWIG_HOLSTEIN.require_row_spec("financial", row)
     return KindSpec(
         row=row,
         sign=sign,  # type: ignore[arg-type]
@@ -685,7 +686,7 @@ def _fin_kind_dict(
     feeds: int,
     amounts: list[int | None],
 ) -> dict[str, Any]:
-    meta = require_row_spec("financial", row)
+    meta = SCHLESWIG_HOLSTEIN.require_row_spec("financial", row)
     return {
         "row": row,
         "label": label,
@@ -702,7 +703,7 @@ def _fin_kind_dict(
 
 
 def test_form_kinds_derives_financial_form_including_optional_financing_block() -> None:
-    specs = form_kinds(statement="financial")
+    specs = form_kinds(statement="financial", profile=SCHLESWIG_HOLSTEIN)
     expected = (
         *(_fin_spec(r, 1, 9) for r in range(1, 9)),
         *(_fin_spec(r, -1, 16) for r in range(10, 16)),
@@ -719,7 +720,7 @@ def test_form_kinds_derives_financial_form_including_optional_financing_block() 
 
     # Disconnected cycle alongside a valid root must still be rejected.
     with pytest.raises(ValueError, match="Cycle"):
-        form_kinds((Rule(10, (1,)), Rule(20, (30,)), Rule(30, (20,))))
+        form_kinds((Rule(10, (1,)), Rule(20, (30,)), Rule(30, (20,))), profile=SCHLESWIG_HOLSTEIN)
 
 
 def test_unit_kinds_and_sum_kinds_serve_financial_statement_with_commitments(
@@ -827,7 +828,7 @@ def test_unit_kinds_and_sum_kinds_serve_financial_statement_with_commitments(
         ),
     ]
 
-    result = unit_kinds(rows, statement="financial")
+    result = unit_kinds(rows, statement="financial", profile=SCHLESWIG_HOLSTEIN)
     assert result == [
         _fin_kind_dict(1, "Steuern", 1, 9, [50, None, None]),
         _fin_kind_dict(27, "Grundstuecke", -1, 34, [200, 750, 300]),
@@ -847,7 +848,12 @@ def test_unit_kinds_and_sum_kinds_serve_financial_statement_with_commitments(
     ]
     cols_b: list[tuple[int | None, str]] = [(2026, "plan"), (2027, "planning")]
     leaf_b = [_fin_kind_dict(27, "Grundstuecke", -1, 34, [100, 50])]
-    summed = sum_kinds([result, leaf_b], leaf_columns=[cols_a, cols_b], target_columns=cols_a)
+    summed = sum_kinds(
+        [result, leaf_b],
+        leaf_columns=[cols_a, cols_b],
+        target_columns=cols_a,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     by_row = {entry["row"]: entry for entry in summed}
     assert by_row[27]["amounts"] == [300, 750, 350]
     assert by_row[37]["amounts"] == [5000, None, None]
@@ -1121,6 +1127,7 @@ def test_attach_kinds_financial_is_pure_and_does_not_mutate_input_nodes() -> Non
         ars="999990000000",
         plan_year=2026,
         statement="financial",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert nodes == original
     assert all("financial_kinds" not in n for n in nodes)
@@ -1547,6 +1554,7 @@ def test_financial_edge_cases_zero_borrowing_commitment_only_shifted_columns_and
         ),
         units=units,
         amounts=tuple(amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -1581,11 +1589,13 @@ def test_financial_edge_cases_zero_borrowing_commitment_only_shifted_columns_and
     # Unsupported statement names are rejected cleanly.
     bad_stmt: Any = "other"
     with pytest.raises(ValueError, match="Unsupported statement"):
-        form_kinds(statement=bad_stmt)
+        form_kinds(statement=bad_stmt, profile=SCHLESWIG_HOLSTEIN)
     with pytest.raises(ValueError, match="Unsupported statement"):
-        unit_kinds([], statement=bad_stmt)
+        unit_kinds([], statement=bad_stmt, profile=SCHLESWIG_HOLSTEIN)
     with pytest.raises(ValueError, match="Unsupported statement"):
-        attach_kinds([], [], ars=ars, plan_year=2026, statement=bad_stmt)
+        attach_kinds(
+            [], [], ars=ars, plan_year=2026, statement=bad_stmt, profile=SCHLESWIG_HOLSTEIN
+        )
 
 
 def test_task_lens_includes_container_financial_plan_and_agrees_with_department_root(
@@ -1788,6 +1798,7 @@ def test_shifted_layouts_preserve_base_result_plan_and_keep_financial_columns(
         ),
         units=units,
         amounts=amounts,
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -1998,6 +2009,7 @@ def test_unheaded_financing_items_below_row_36_populate_borrowing_and_repayment(
         ),
         units=units,
         amounts=tuple(amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -2128,6 +2140,7 @@ def test_single_part_detailed_unheaded_financing_items_and_explicit_part2_rows()
         ),
         units=units,
         amounts=tuple(amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     by_id = {node["id"]: node for node in get_lens(rel, ars, 2026, "department")["nodes"]}
@@ -2243,6 +2256,7 @@ def test_branch_unit_with_financial_child_matches_across_task_and_department_len
         ),
         units=units,
         amounts=tuple(amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     task_by_id = {n["id"]: n for n in get_lens(rel, ars, 2024, "task")["nodes"]}

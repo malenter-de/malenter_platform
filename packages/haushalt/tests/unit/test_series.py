@@ -34,6 +34,7 @@ from haushalt.series import (
     compute_result_checks,
 )
 from haushalt.supplements_api import compute_supplement_checks
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -202,6 +203,7 @@ def _build_gap_and_break_release() -> PublishedRelease:
         documents=docs,
         units=units,
         amounts=amounts,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     return _with_all_checks(rel)
 
@@ -487,7 +489,10 @@ def test_freeze_rejects_flow_item_missing_block(
         "planned": None,
     }
     with pytest.raises(ValueError, match="missing a valid statutory block"):
-        _verify_answer_blocks([("getFlow", "/v1/budget/999990000000/flow/2026", bad_payload)])
+        _verify_answer_blocks(
+            [("getFlow", "/v1/budget/999990000000/flow/2026", bad_payload)],
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
 
 def test_newest_year_missing_from_picks_last_shown_year_not_first() -> None:
@@ -735,6 +740,7 @@ def test_review_1_m2_whole_budget_printed_vs_units_diffs_in_api_and_check() -> N
         task_trees_by_plan_year={2022: task_tree},
         dept_trees_by_plan_year={2022: dept_tree},
         accounts_docs_by_year={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert "whole_budget_result_diffs" in comp["default"]
     assert comp["default"]["whole_budget_result_diffs"] == [
@@ -1326,6 +1332,7 @@ def test_review_1_l4_moved_rules_pinned() -> None:
         task_trees_by_plan_year={2025: tree25, 2026: tree26},
         dept_trees_by_plan_year={},
         accounts_docs_by_year={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     area1_25 = next(n for n in comp25["default"]["lenses"]["task"]["nodes"] if n["id"] == "area-1")
     assert area1_25["prev_year"]["comparable"] is True
@@ -1344,6 +1351,7 @@ def test_review_1_l4_moved_rules_pinned() -> None:
         task_trees_by_plan_year={2025: tree25, 2026: tree26},
         dept_trees_by_plan_year={},
         accounts_docs_by_year={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     area1_26 = next(n for n in comp26["default"]["lenses"]["task"]["nodes"] if n["id"] == "area-1")
     assert area1_26["prev_year"]["comparable"] is True
@@ -1364,6 +1372,7 @@ def test_review_1_l4_moved_rules_pinned() -> None:
         plans_by_year=plans_by_year,
         task_trees_by_plan_year={2025: tree25, 2026: tree26},
         accounts_docs_by_year={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     area1_series = next(n for n in series["nodes"] if n["id"] == "area-1")
     assert any(
@@ -1519,6 +1528,7 @@ def test_review_1_l6_units_never_match_across_plans_by_code_slug_or_name() -> No
         task_trees_by_plan_year={2025: tree25, 2026: tree26},
         dept_trees_by_plan_year={},
         accounts_docs_by_year={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     # Area matches across plans, while the unit with identical code/slug/key/name stays not_linked.
     area1 = next(n for n in comp26["default"]["lenses"]["task"]["nodes"] if n["id"] == "area-1")
@@ -1539,6 +1549,7 @@ def test_review_1_l6_units_never_match_across_plans_by_code_slug_or_name() -> No
         plans_by_year=plans_by_year,
         task_trees_by_plan_year={2025: tree25, 2026: tree26},
         accounts_docs_by_year={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert all(n["kind"] in ("root", "area", "group") for n in series["nodes"])
     assert not any(n["id"] == "unit-produktbudget-11101" for n in series["nodes"])
@@ -1885,6 +1896,8 @@ def test_review_2_l4_refile_unpublished_source_does_not_name_other_unit_with_sam
         root=haushalt_openapi_spec.parent,
         area=AreaConfig(ars=sample_release.release.ars, name="Musterstadt", level="municipality"),
         root_levels=("Gesamthaushalt",),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     _insert_published_plan(
         _RecCur(),  # type: ignore[arg-type]
@@ -2452,6 +2465,7 @@ def test_review_series_l4_r10_part_sparkline_falls_back_to_own_window() -> None:
         plans_by_year=plans_by_year,
         task_trees_by_plan_year=task_trees,
         accounts_docs_by_year={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     root = next(n for n in series["nodes"] if n["id"] == "root")
     old_part = next(p for p in root["parts"] if p["id"] == "area-9")
@@ -2554,6 +2568,7 @@ def test_review_series_l4_r12_supplement_changing_only_income_marks_root_supplem
         plans_by_year=plans_by_year,
         task_trees_by_plan_year=task_trees,
         accounts_docs_by_year={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     root = next(n for n in series["nodes"] if n["id"] == "root")
     yr2026 = root["years"][0]
@@ -2663,6 +2678,7 @@ def test_review_series_l4_r13_prev_year_no_other_basis_fallback_when_year_has_sa
         task_indexes={2026: idx_2026, 2024: idx_2024},
         accounts_docs_by_year={},
         current_expenses=50,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert res["comparable"] is False
     assert res["basis"] is None
@@ -2853,7 +2869,7 @@ def test_review_1_l4_load_release_reads_non_empty_result_diffs_and_printed_unit_
         def cursor(self) -> _FakeCur:
             return _FakeCur()
 
-    loaded = load_release(_FakeConn(), "latest")  # type: ignore[arg-type]
+    loaded = load_release(_FakeConn(), "latest", profile=SCHLESWIG_HOLSTEIN)  # type: ignore[arg-type]
     assert len(loaded.result_checks) == 1
     assert loaded.result_checks[0].whole_budget_diffs == (result_diff,)
     assert len(loaded.documents) == 1
@@ -3095,6 +3111,7 @@ def test_series_tax_and_levy_history_matches_contract_and_computes_summaries(
         accounts_docs_by_year={},
         tax_overview=tax_overview,
         accounts_by_year={2024: accounts_2024},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     validator = load_contract_validator(haushalt_openapi_spec)
     validator.validate("getSeries", f"/v1/budget/{ars}/series", payload)

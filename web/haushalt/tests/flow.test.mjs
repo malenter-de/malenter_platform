@@ -27,6 +27,7 @@ import { en } from "../src/copy/en.ts";
 import { indexLensTree, resolveYearContext } from "../src/lib/budget.ts";
 import { prepareFlowModel, selectFlowView } from "../src/lib/flow.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "../src/lib/format.ts";
+import { rowPlainName } from "../src/lib/row-blocks.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir, enrichKind } from "./helpers/row-meta.mjs";
@@ -1265,7 +1266,9 @@ test("Built site (Rules 1, 5, 6, 9, 10 & Review 1 M2, L3): fixture build and syn
 			const deskSvg = flowSection.match(/<svg\b[^>]*data-flow-svg="desktop"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
 			for (const kind of fixtureRootNode.kinds.filter((k) => k.feeds === 10 && k.sign === 1)) {
 				const exact = formatEuroExact(kind.amounts[colIdx], locale);
-				assert.ok(deskSvg.includes(kind.label) && deskSvg.includes(exact), `${route}: M2 — SVG missing ${kind.label}`);
+				// hh-ui-notices Req 13 & 15: money flow SVG carries everyday income names; official printed names stay in the table.
+				const plainName = rowPlainName(kind, locale) ?? kind.label;
+				assert.ok(deskSvg.includes(plainName) && deskSvg.includes(exact), `${route}: M2 — SVG missing ${plainName}`);
 				assert.ok(
 					statementTableHtml.includes(kind.label) && statementTableHtml.includes(exact),
 					`${route}: M2 — statement table missing ${kind.label}`,

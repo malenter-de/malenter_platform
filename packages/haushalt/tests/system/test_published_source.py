@@ -27,7 +27,7 @@ def _create_budget_instance(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     (root / "instance.toml").write_text(
         (
-            'root_levels = ["Gesamtbudget"]\n\n'
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n\n'
             "[area]\n"
             'ars = "999990000000"\n'
             'name = "Musterstadt"\n'
@@ -70,8 +70,8 @@ def test_budget_release_copies_core_source_with_null_licence_into_published_sour
         conn.commit()
         area_row = conn.execute(
             """
-            INSERT INTO core.area (level, ars, name)
-            VALUES ('municipality', '999990000000', 'Musterstadt')
+            INSERT INTO core.area (level, key_scheme, key, ars, name)
+            VALUES ('municipality', 'ars', '999990000000', '999990000000', 'Musterstadt')
             RETURNING id
             """
         ).fetchone()

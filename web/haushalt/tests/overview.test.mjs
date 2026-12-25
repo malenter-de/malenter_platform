@@ -441,11 +441,11 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				`${route}: Req 1 — plan card must say "${plannedWord}"`,
 			);
 			assert.match(planCard[1], /data-result-word/, `${route}: hh-web-home Req 1 — plan card shows result word`);
-			const planLinks = parseAnchors(planCard[1]);
+			const planLinks = parseAnchors(planCard[1]).filter((a) => !a.href.includes("#"));
 			assert.equal(
 				planLinks.length,
 				2,
-				`${route}: Req 1 — plan card must have exactly two links (year + trend planning)`,
+				`${route}: Req 1 — plan card must have exactly two navigation links (year + trend planning)`,
 			);
 			assert.equal(planLinks[0].href, locale === "de" ? "/2026/" : "/en/2026/");
 			assert.equal(planLinks[1].href, locale === "de" ? "/verlauf/aufgabe/" : "/en/trend/task/");
@@ -470,10 +470,10 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				`${route}: hh-web-home Req 1 & 6 — actual card must list Einnahmen, Ausgaben, Ergebnis`,
 			);
 			assert.match(actualCard[1], /data-result-word/, `${route}: hh-web-home Req 1 — actual card shows result word`);
-			const actualWord = locale === "de" ? "tatsächlich" : "actual";
+			const actualWord = locale === "de" ? "vorläufiges ergebnis" : "provisional result";
 			assert.ok(
 				actualCard[1].toLowerCase().includes(actualWord),
-				`${route}: Req 1 — actual card must say "${actualWord}"`,
+				`${route}: Req 1 & hh-ui-notices Req 5 — provisional actual card must say "${actualWord}"`,
 			);
 			assert.ok(
 				actualCard[1].toLowerCase().includes(plannedWord),
@@ -497,8 +497,8 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				),
 				`${route}: L7 — actual card must name plan 2026 and count 1`,
 			);
-			const actualLinks = parseAnchors(actualCard[1]);
-			assert.equal(actualLinks.length, 1, `${route}: Req 1 — actual card must have exactly one link`);
+			const actualLinks = parseAnchors(actualCard[1]).filter((a) => !a.href.includes("#"));
+			assert.equal(actualLinks.length, 1, `${route}: Req 1 — actual card must have exactly one navigation link`);
 			assert.equal(actualLinks[0].href, locale === "de" ? "/2024/" : "/en/2024/");
 
 			// Req 3 & 5 + hh-web-picture req 11: <figure> checks (present year columns link to year pages).
@@ -590,7 +590,7 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			assert.doesNotMatch(mainHtml, /data-overview-links/, `${route}: overview links block must be removed`);
 
 			// Req 7 & L2: source line prose (outside <a> tags, so CSV data URLs cannot false-pass) names every plan read.
-			const sourceLine = mainHtml.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const sourceLine = mainHtml.match(/<aside\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 			const sourceTextOutsideLinks = stripTags(sourceLine.replace(/<a\b[\s\S]*?<\/a>/gi, " "));
 			const planPrefix = locale === "de" ? "Haushaltsplan" : "Budget plan";
 			assert.ok(
@@ -909,7 +909,7 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			assert.equal(diff2024.includes("⚠"), false, `${route}: Req 5 — clean 2024 card diff must carry no warning mark`);
 
 			// L6: clean 2024 CSV row uses plain numeric diffPct (e.g. -5), no % or Unicode minus.
-			const gapSourceLine = html.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const gapSourceLine = html.match(/<aside\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 			const gapCsvAnchor = parseAnchors(gapSourceLine).find(
 				(a) => a.href?.startsWith("data:text/csv;charset=utf-8,") && a.download?.endsWith(".csv"),
 			);

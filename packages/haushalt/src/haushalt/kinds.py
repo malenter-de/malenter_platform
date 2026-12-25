@@ -2,7 +2,7 @@
 
 Pure functions with no database dependency. Which rows of a statement are kinds,
 how each enters the form's totals (``sign``), and which total row it is summed
-into first (``feeds``) are derived directly from :data:`budget_pdf.forms.RULES`.
+into first (``feeds``) are derived directly from :data:`haushaltsrecht.forms.RULES`.
 """
 
 from __future__ import annotations
@@ -12,21 +12,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-from budget_pdf.forms import (
-    OVERALL_RESULT_BASE,
-    PARTIAL_RESULT_27,
-    RULES,
-    Rule,
-)
-from budget_pdf.state_forms import (
-    FINANCING_ROW_LABELS,
-    PARTIAL_FINANCIAL_FORM,
-    VALID_ROW_BLOCKS,
-    RowBlock,
-    financing_row_for_account,
-    is_extended_partial_result,
-    require_row_spec,
-)
+from haushaltsrecht import RowBlock, Rule, StateProfile
 
 Sign = Literal[1, -1]
 Statement = Literal["result", "financial"]
@@ -89,7 +75,7 @@ class KindSpec:
         row: Row number in the model form.
         sign: Contribution to the form's last total (``1`` raises it, ``-1`` lowers it).
         feeds: First total row number this row is summed into.
-        block: Named statement block derived from :mod:`budget_pdf.state_forms`.
+        block: Named statement block derived from :mod:`haushaltsrecht.state_forms`.
         total: Whether the row is a statutory total or balance line (always False for kinds).
         plain_de: Plain-language German display name.
         plain_en: Plain-language English display name.
@@ -225,6 +211,7 @@ def form_kinds(
     statement: Statement = "result",
     overall: bool = False,
     extended: bool = False,
+    profile: StateProfile,
 ) -> tuple[KindSpec, ...]:
     """Derive every kind row's ``sign``, ``feeds`` and statutory semantics from a form's rules.
 
@@ -233,18 +220,19 @@ def form_kinds(
     plan) recursively: a row subtracted once has ``sign = -1``, subtracted twice
     ``sign = 1``, and ``feeds`` is the total row whose rule directly adds or
     subtracts the row. Each row's ``block``, ``total``, plain German/English
-    names and URL slugs are taken from :mod:`budget_pdf.state_forms`; a row
-    without a statutory block raises :class:`ValueError`. Total rows themselves
-    and rows not named by any rule (such as "of which" rows) are excluded.
+    names and URL slugs are taken from ``profile``; a row without a statutory
+    block raises :class:`ValueError`. Total rows themselves and rows not named
+    by any rule (such as "of which" rows) are excluded.
 
     Args:
-        rules: Sequence of form rules overriding ``budget_pdf.forms.RULES[statement]``.
+        rules: Sequence of form rules overriding ``profile.form_rules[statement]``.
         statement: Statement whose model form to read when ``rules`` is ``None``
             (``"result"`` or ``"financial"``).
         overall: True for Muster 1/2 overall plans and §§ 45/46 annual accounts;
-            inferred when ``rules`` is ``OVERALL_RESULT_BASE``.
+            inferred when ``rules`` is ``profile.overall_result_base_rules``.
         extended: True for the 27-row Muster 3 partial result variant; inferred
-            when ``rules`` is ``PARTIAL_RESULT_27``.
+            when ``rules`` is ``profile.partial_result_27_rules``.
+        profile: Statutory state budget profile.
 
     Returns:
         Derived :class:`KindSpec` entries in the form's ascending row order.
@@ -255,15 +243,15 @@ def form_kinds(
             top-level total more than once, or a row has no statutory block.
     """
     valid_statement = _require_statement(statement)
-    is_overall = overall or (rules is OVERALL_RESULT_BASE)
-    is_extended = extended or (rules is PARTIAL_RESULT_27)
+    is_overall = overall or (rules is profile.overall_result_base_rules)
+    is_extended = extended or (rules is profile.partial_result_27_rules)
     if rules is None:
         if valid_statement == "result" and is_overall:
-            active_rules: tuple[Rule, ...] = OVERALL_RESULT_BASE
+            active_rules: tuple[Rule, ...] = profile.overall_result_base_rules
         elif valid_statement == "result" and is_extended:
-            active_rules = PARTIAL_RESULT_27
+            active_rules = profile.partial_result_27_rules
         else:
-            active_rules = RULES[valid_statement]
+            active_rules = profile.form_rules.get(valid_statement, ())
     else:
         active_rules = tuple(rules)
     if not active_rules:
@@ -308,7 +296,7 @@ def form_kinds(
                 if term in derived:
                     msg = f"Non-total row {term} enters final total more than once"
                     raise ValueError(msg)
-                meta = require_row_spec(
+                meta = profile.require_row_spec(
                     valid_statement,
                     term,
                     overall=is_overall,
@@ -355,6 +343,8 @@ def _select_first_statement_rows(
 
 def supplemental_financing_rows(
     unit_rows: Sequence[AmountLike],
+    *,
+    profile: StateProfile,
 ) -> dict[int, tuple[str, dict[tuple[str, int | None], int]]]:
     """Extract financing rows 37..42 from a unit's financial tables where part 1 omits them.
 
@@ -367,11 +357,18 @@ def supplemental_financing_rows(
     1. If a later part prints explicit financing rows (37..42, ``item_no is None``),
        returns those missing cells keyed by ``(kind, fiscal_year)``.
     2. Otherwise, if any part lists six-to-eight-digit statutory financing account
-       items directly below row 36 (``row_no == 36``, ``breakdown is False``,
-       account group in ``budget_pdf.state_forms.FINANCING_ACCOUNT_GROUPS``), sums those
-       items per mapped row (37..42) and ``(kind, fiscal_year)`` from the first
-       such part for columns not already explicit on part 1, labelled with
-       ``budget_pdf.state_forms.FINANCING_ROW_LABELS``.
+       items directly below row 36 (``row_no == profile.partial_financial.balance``,
+       ``breakdown is False``, matched by ``profile.financing_row_for_account``),
+       sums those items per mapped row (37..42) and ``(kind, fiscal_year)`` from
+       the first such part for columns not already explicit on part 1, labelled
+       with ``profile.financing_row_labels``.
+
+    Args:
+        unit_rows: Amount rows for one unit across all parts.
+        profile: Statutory state budget profile.
+
+    Returns:
+        Mapping from financing row number to ``(label, {(kind, fiscal_year): amount})``.
     """
     by_part: dict[int, list[AmountLike]] = defaultdict(list)
     for row in unit_rows:
@@ -380,16 +377,17 @@ def supplemental_financing_rows(
     if not by_part:
         return {}
 
+    financing_labels = profile.financing_row_labels
     parts = sorted(by_part)
     first_rows = by_part[parts[0]]
     explicit_first: set[tuple[int, tuple[str, int | None]]] = {
         (row.row_no, (row.kind, row.fiscal_year))
         for row in first_rows
-        if row.item_no is None and row.row_no in FINANCING_ROW_LABELS
+        if row.item_no is None and row.row_no in financing_labels
     }
     first_cols: set[tuple[str, int | None]] = {(row.kind, row.fiscal_year) for row in first_rows}
     if explicit_first and all(
-        any((rn, col) in explicit_first for rn in FINANCING_ROW_LABELS) for col in first_cols
+        any((rn, col) in explicit_first for rn in financing_labels) for col in first_cols
     ):
         return {}
 
@@ -397,7 +395,7 @@ def supplemental_financing_rows(
         explicit_amounts: dict[int, dict[tuple[str, int | None], int]] = defaultdict(dict)
         explicit_labels: dict[int, str] = {}
         for row in sorted(by_part[part], key=lambda r: (r.position, r.column_no)):
-            if row.item_no is None and row.row_no in FINANCING_ROW_LABELS:
+            if row.item_no is None and row.row_no in financing_labels:
                 col_key = (row.kind, row.fiscal_year)
                 if (row.row_no, col_key) in explicit_first:
                     continue
@@ -413,12 +411,12 @@ def supplemental_financing_rows(
         summed: dict[int, dict[tuple[str, int | None], int]] = defaultdict(lambda: defaultdict(int))
         for row in by_part[part]:
             if (
-                row.row_no != PARTIAL_FINANCIAL_FORM.balance
+                row.row_no != profile.partial_financial.balance
                 or row.item_no is None
                 or row.breakdown is not False
             ):
                 continue
-            mapped_row = financing_row_for_account(row.item_no)
+            mapped_row = profile.financing_row_for_account(row.item_no)
             if mapped_row is None:
                 continue
             col_key = (row.kind, row.fiscal_year)
@@ -427,7 +425,7 @@ def supplemental_financing_rows(
             summed[mapped_row][col_key] += row.amount_eur
         if summed:
             return {
-                row_no: (FINANCING_ROW_LABELS[row_no], dict(col_map))
+                row_no: (financing_labels[row_no], dict(col_map))
                 for row_no, col_map in summed.items()
             }
 
@@ -544,6 +542,7 @@ def unit_kinds(
     *,
     statement: Statement = "result",
     rules: Sequence[Rule] | None = None,
+    profile: StateProfile,
 ) -> list[dict[str, Any]]:
     """Build ``KindFigures`` entries for a single unit from its first table of ``statement``.
 
@@ -559,7 +558,8 @@ def unit_kinds(
         unit_rows: Amount rows for one unit (either all its rows or already
             filtered to its first table of ``statement``).
         statement: Statement to extract (``"result"`` or ``"financial"``).
-        rules: Optional form rules overriding ``budget_pdf.forms.RULES[statement]``.
+        rules: Optional form rules overriding ``profile.form_rules[statement]``.
+        profile: Statutory state budget profile.
 
     Returns:
         List of ``KindFigures`` dictionaries matching the OpenAPI contract.
@@ -571,14 +571,16 @@ def unit_kinds(
     extended = (
         rules is None
         and valid_statement == "result"
-        and is_extended_partial_result({r.row_no for r in first_rows if r.item_no is None})
+        and profile.is_extended_partial_result({r.row_no for r in first_rows if r.item_no is None})
     )
     return _unit_kinds_from_specs(
         first_rows,
-        form_kinds(rules, statement=valid_statement, extended=extended),
+        form_kinds(rules, statement=valid_statement, extended=extended, profile=profile),
         include_commitment=(valid_statement == "financial"),
         supplemental=(
-            supplemental_financing_rows(unit_rows) if valid_statement == "financial" else None
+            supplemental_financing_rows(unit_rows, profile=profile)
+            if valid_statement == "financial"
+            else None
         ),
     )
 
@@ -588,6 +590,7 @@ def sum_kinds(
     *,
     leaf_columns: Sequence[Sequence[ColumnKey]] | None = None,
     target_columns: Sequence[ColumnKey] | None = None,
+    profile: StateProfile,
 ) -> list[dict[str, Any]]:
     """Aggregate ``KindFigures`` across the leaves below a tree node.
 
@@ -605,6 +608,7 @@ def sum_kinds(
         target_columns: Optional ``(fiscal_year, role)`` column keys for the
             returned node, aligned with the node's figures. Required when
             ``leaf_columns`` is provided.
+        profile: Statutory state budget profile.
 
     Returns:
         List of aggregated ``KindFigures`` dictionaries in ascending row order.
@@ -624,13 +628,15 @@ def sum_kinds(
         if len(leaf_columns) != len(leaf_kinds):
             msg = "leaf_columns length must match leaf_kinds length"
             raise ValueError(msg)
-        return _sum_kinds_by_key(leaf_kinds, leaf_columns, target_columns)
+        return _sum_kinds_by_key(leaf_kinds, leaf_columns, target_columns, profile=profile)
 
-    return _sum_kinds_positional(leaf_kinds)
+    return _sum_kinds_positional(leaf_kinds, profile=profile)
 
 
 def _sum_kinds_positional(
     leaf_kinds: Sequence[Sequence[Mapping[str, Any]]],
+    *,
+    profile: StateProfile,
 ) -> list[dict[str, Any]]:
     col_count: int | None = None
     for entries in leaf_kinds:
@@ -649,6 +655,7 @@ def _sum_kinds_positional(
         leaf_kinds,
         [synthetic_cols for _ in leaf_kinds],
         synthetic_cols,
+        profile=profile,
     )
 
 
@@ -656,6 +663,8 @@ def _sum_kinds_by_key(
     leaf_kinds: Sequence[Sequence[Mapping[str, Any]]],
     leaf_columns: Sequence[Sequence[ColumnKey]],
     target_columns: Sequence[ColumnKey],
+    *,
+    profile: StateProfile,
 ) -> list[dict[str, Any]]:
     if not target_columns:
         return []
@@ -682,7 +691,7 @@ def _sum_kinds_by_key(
             sign = int(entry["sign"])
             feeds = int(entry["feeds"])
             raw_block = entry.get("block")
-            if not isinstance(raw_block, str) or raw_block not in VALID_ROW_BLOCKS:
+            if not isinstance(raw_block, str) or raw_block not in profile.valid_row_blocks:
                 msg = f"Kind row {row_no} is missing a valid statutory block: {raw_block!r}"
                 raise ValueError(msg)
             total = bool(entry.get("total", False))
@@ -741,7 +750,10 @@ def _sum_kinds_by_key(
             seen_rows.add(rno)
 
     canonical_partial: dict[tuple[str, str], tuple[int, int]] = (
-        {(s.block, s.slug_en): (s.row, s.feeds) for s in form_kinds(None, statement="result")}
+        {
+            (s.block, s.slug_en): (s.row, s.feeds)
+            for s in form_kinds(None, profile=profile, statement="result")
+        }
         if has_mixed_rows
         else {}
     )
@@ -838,6 +850,7 @@ def attach_kinds(
     extra_leaves: Mapping[str, Sequence[str]] | None = None,
     extra_leaf_columns: Mapping[str, Sequence[ColumnKey]] | None = None,
     overall_levels: Collection[str] = (),
+    profile: StateProfile,
 ) -> list[dict[str, Any]]:
     """Return a copy of a lens tree with ``kinds`` or ``financial_kinds`` attached.
 
@@ -856,27 +869,35 @@ def attach_kinds(
         statement: Statement to attach: ``"result"`` attaches ``kinds`` aligned
             to ``figures``; ``"financial"`` attaches ``financial_kinds`` aligned
             to ``financial``.
-        rules: Optional form rules overriding ``budget_pdf.forms.RULES[statement]``.
+        rules: Optional form rules overriding ``profile.form_rules[statement]``.
         leaf_units: Optional explicit set of plan-wide leaf unit slugs for
             ``statement`` (passed through to :func:`resolve_statement_leaves`).
         extra_leaves: Optional mapping from host node id to off-tree leaf unit
             slugs attributed to that node (and its ancestors).
         extra_leaf_columns: Optional ``(fiscal_year, role)`` column keys per
             off-tree leaf unit slug referenced in ``extra_leaves``.
+        overall_levels: Unit level words whose own result tables use the overall
+            result form rather than the partial result form.
+        profile: Statutory state budget profile.
 
     Returns:
         New list of node dictionaries in the same order as ``nodes``, each
         carrying a ``kinds`` (or ``financial_kinds``) entry.
     """
     valid_statement = _require_statement(statement)
-    specs = form_kinds(rules, statement=valid_statement)
+    specs = form_kinds(rules, statement=valid_statement, profile=profile)
     extended_specs = (
-        form_kinds(None, statement="result", extended=True)
+        form_kinds(None, statement="result", extended=True, profile=profile)
         if valid_statement == "result" and rules is None
         else specs
     )
     overall_specs = (
-        form_kinds(OVERALL_RESULT_BASE, statement="result", overall=True)
+        form_kinds(
+            profile.overall_result_base_rules,
+            statement="result",
+            overall=True,
+            profile=profile,
+        )
         if valid_statement == "result" and rules is None and overall_levels
         else specs
     )
@@ -920,7 +941,9 @@ def attach_kinds(
         elif (
             valid_statement == "result"
             and rules is None
-            and is_extended_partial_result({r.row_no for r in unit_first_rows if r.item_no is None})
+            and profile.is_extended_partial_result(
+                {r.row_no for r in unit_first_rows if r.item_no is None}
+            )
         ):
             chosen_specs = extended_specs
         else:
@@ -930,7 +953,7 @@ def attach_kinds(
             chosen_specs,
             include_commitment=include_commitment,
             supplemental=(
-                supplemental_financing_rows(rows_by_unit[slug])
+                supplemental_financing_rows(rows_by_unit[slug], profile=profile)
                 if valid_statement == "financial"
                 else None
             ),
@@ -960,6 +983,7 @@ def attach_kinds(
                 [_get_unit_kinds(leaf_slug) for leaf_slug in leaf_slugs],
                 leaf_columns=[_get_leaf_columns(leaf_slug) for leaf_slug in leaf_slugs],
                 target_columns=_figure_columns(node[figures_key]),
+                profile=profile,
             )
         elif tree.has_own[node_id]:
             slug = str(node["unit"]["slug"])
@@ -970,6 +994,7 @@ def attach_kinds(
                 [_get_unit_kinds(leaf_slug) for leaf_slug in leaf_slugs],
                 leaf_columns=[_get_leaf_columns(leaf_slug) for leaf_slug in leaf_slugs],
                 target_columns=_figure_columns(node[figures_key]),
+                profile=profile,
             )
         else:
             kinds_by_id[node_id] = []

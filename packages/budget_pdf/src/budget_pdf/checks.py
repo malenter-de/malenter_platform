@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from budget_pdf.forms import rules
 from budget_pdf.plans import Column, Item, Row, SubRow, Table
+from haushaltsrecht import StateProfile
 
 
 @dataclass(frozen=True)
@@ -133,13 +133,12 @@ def _check_financial_subrows(
     vertical_columns: list[Column],
     findings: list[Finding],
     missing: list[str],
+    *,
+    profile: StateProfile,
 ) -> None:
-    """Check `35a +/- 35b = 35c` (and `35d - 35f = 35e` on overall plans) where printed."""
-    triplets: tuple[tuple[str, str, str, bool], ...] = (
-        (("35a", "35b", "35c", True),)
-        if table.accounts
-        else (("35a", "35b", "35c", False), ("35d", "35f", "35e", False))
-    )
+    """Check third-party funds sub-row arithmetic (e.g. ``35a +/- 35b = 35c``) where printed."""
+    triplets = profile.financial_subrow_triplets(accounts=table.accounts)
+    investing_row = profile.overall_financial.investing
     for in_code, out_code, net_code, signed_out in triplets:
         if net_code not in table.subrows:
             continue
@@ -165,14 +164,22 @@ def _check_financial_subrows(
                 continue
             computed = v_a + v_b if signed_out else v_a - v_b
             if computed != v_c:
-                findings.append(Finding(35, column.number, v_c, computed, tolerance, "subrows"))
+                findings.append(
+                    Finding(investing_row, column.number, v_c, computed, tolerance, "subrows")
+                )
 
 
-def _check_comparison(table: Table, findings: list[Finding], missing: list[str]) -> None:
+def _check_comparison(
+    table: Table,
+    findings: list[Finding],
+    missing: list[str],
+    *,
+    profile: StateProfile,
+) -> None:
     """Check the printed comparison column of an annual accounts table in cents.
 
     Ergebnisrechnung prints `plan - actual` (Ansatz minus Ist); Finanzrechnung
-    prints `actual - plan` (Ist minus Ansatz). Rows 45..48 of Finanzrechnung
+    prints `actual - plan` (Ist minus Ansatz). Cash rows from opening cash on
     leave the comparison column blank.
     """
     comp_col = table.comparison_column
@@ -187,9 +194,15 @@ def _check_comparison(table: Table, findings: list[Finding], missing: list[str])
     def expected(plan_val: int, actual_val: int) -> int:
         return plan_val - actual_val if table.statement == "result" else actual_val - plan_val
 
+    cash_opening = profile.overall_financial.cash_opening
+    investing_row = profile.overall_financial.investing
     for row in table.rows.values():
         if row.comparison is None:
-            if table.statement == "financial" and row.number >= 45:
+            if (
+                table.statement == "financial"
+                and cash_opening is not None
+                and row.number >= cash_opening
+            ):
                 continue
             missing.append(f"column {comp_col} for row {row.number}")
             continue
@@ -221,11 +234,13 @@ def _check_comparison(table: Table, findings: list[Finding], missing: list[str])
             continue
         s_expected = expected(s_plan, s_actual)
         if subrow.comparison != s_expected:
-            findings.append(Finding(35, comp_col, subrow.comparison, s_expected, 0, "comparison"))
+            findings.append(
+                Finding(investing_row, comp_col, subrow.comparison, s_expected, 0, "comparison")
+            )
 
 
-def check(table: Table) -> Verdict:
-    """Recompute every total of a table and compare it with the printed one."""
+def check(table: Table, *, profile: StateProfile) -> Verdict:
+    """Recompute every total of a table using ``profile`` and compare it with the printed one."""
     findings: list[Finding] = []
     missing: list[str] = []
     vertical_columns: list[Column] = (
@@ -233,11 +248,13 @@ def check(table: Table) -> Verdict:
         if table.supplement is None
         else [column for column in table.columns if column.part in ("previous", "new")]
     )
-    active_rules = rules(
+    active_rules = profile.rules(
         table.statement, overall=table.overall, accounts=table.accounts, rows=table.rows
     )
     total_numbers = {r.total for r in active_rules}
     allow_omitted_components = table.accounts and table.statement == "financial"
+    balance_row = profile.overall_financial.balance
+    whole_only_subrows = profile.overall_financial.whole_only_balance_subrows
     for rule in active_rules:
         if rule.optional and rule.total not in table.rows:
             continue
@@ -294,9 +311,9 @@ def check(table: Table) -> Verdict:
                 missing.append(f"column {column.number} for row {rule.total}")
                 continue
             computed = sum(values[n] for n in rule.plus) - sum(values[n] for n in rule.minus)
-            if table.overall and table.statement == "financial" and rule.total == 36:
+            if table.overall and table.statement == "financial" and rule.total == balance_row:
                 sub_missing = False
-                for sub_code in ("35c", "35e"):
+                for sub_code in whole_only_subrows:
                     if sub_code not in table.subrows:
                         continue
                     sub_row = table.subrows[sub_code]
@@ -304,7 +321,7 @@ def check(table: Table) -> Verdict:
                         continue
                     sub_val = _cell_value(sub_row, column, blank_commitment=table.bare_plan)
                     if sub_val is None:
-                        missing.append(f"column {column.number} for row 36")
+                        missing.append(f"column {column.number} for row {balance_row}")
                         sub_missing = True
                         break
                     computed += sub_val
@@ -313,7 +330,7 @@ def check(table: Table) -> Verdict:
             if computed != total_val:
                 findings.append(Finding(rule.total, column.number, total_val, computed, tolerance))
     if table.overall and table.statement == "financial":
-        _check_financial_subrows(table, vertical_columns, findings, missing)
+        _check_financial_subrows(table, vertical_columns, findings, missing, profile=profile)
     for row in table.rows.values():
         if not row.items:
             continue
@@ -330,7 +347,7 @@ def check(table: Table) -> Verdict:
                     Finding(row.number, column.number, printed, computed, tolerance, "items")
                 )
     if table.accounts:
-        _check_comparison(table, findings, missing)
+        _check_comparison(table, findings, missing, profile=profile)
     if table.supplement is not None:
         _check_supplement(table, findings, missing)
     missing = list(dict.fromkeys(missing))

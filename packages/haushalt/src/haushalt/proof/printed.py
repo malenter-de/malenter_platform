@@ -4,18 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from budget_pdf.state_forms import (
-    PROOF_OVERALL_OUTFLOW_ROWS,
-    PROOF_OVERALL_OUTFLOW_TOTAL_ROW,
-)
 from haushalt.proof.release import COMMITMENT, result_row_key
 from haushalt.proof.tables import Table
 from haushalt.proof.text import euros
+from haushaltsrecht import StateProfile
 
 Period = int | str
-
-_OUTFLOWS = PROOF_OVERALL_OUTFLOW_ROWS
-_OUTFLOW_TOTAL = PROOF_OVERALL_OUTFLOW_TOTAL_ROW
 
 
 @dataclass
@@ -39,13 +33,15 @@ class Printed:
         return self.rows.get(row, {}).get(column, (0, 0))[0]
 
 
-def prints_negative(table: Table) -> bool:
+def prints_negative(table: Table, *, profile: StateProfile) -> bool:
     """Say whether a table prints what goes out with a minus sign."""
-    cells = table.rows.get(_OUTFLOW_TOTAL[table.statement], {})
+    cells = table.rows.get(profile.proof_overall_outflow_total_row[table.statement], {})
     return next((cells[c].cents for c in table.columns if c in cells), 0) < 0
 
 
-def printed_table(table: Table, *, positive_outflows: bool = True) -> Printed:
+def printed_table(
+    table: Table, *, positive_outflows: bool = True, profile: StateProfile
+) -> Printed:
     """Date a table's columns and give its rows the keys a release's rows have.
 
     A column the header gives no year is the commitment column. With
@@ -60,10 +56,10 @@ def printed_table(table: Table, *, positive_outflows: bool = True) -> Printed:
         name = key
         if table.statement == "result" and key.isdigit():
             label = table.labels[key].lstrip("0123456789 .,…+-=/")
-            name = result_row_key(int(key), label)
+            name = result_row_key(int(key), label, profile=profile)
         rows[name] = {column: (euros(cell.cents), cell.page) for column, cell in cells.items()}
-    if positive_outflows and prints_negative(table):
-        for key in _OUTFLOWS[table.statement] & set(rows):
+    if positive_outflows and prints_negative(table, profile=profile):
+        for key in profile.proof_overall_outflow_rows[table.statement] & set(rows):
             rows[key] = {
                 column: (value if periods[column] == COMMITMENT else -value, page)
                 for column, (value, page) in rows[key].items()

@@ -11,14 +11,14 @@ export const KNOWN_PARTY_KEYS = [
 	"gruene",
 	"fdp",
 	"afd",
-	"linke",
+	"die-linke",
 	"bsw",
 	"ssw",
-	"fw",
+	"freie-waehler",
 	"volt",
-	"tierschutz",
+	"tierschutzpartei",
 	"piraten",
-	"die_partei",
+	"die-partei",
 ] as const;
 
 export type KnownPartyKey = (typeof KNOWN_PARTY_KEYS)[number];

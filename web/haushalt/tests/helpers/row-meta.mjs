@@ -2,7 +2,7 @@
 // plain_de, plain_en, slug_de, slug_en) to synthetic kinds, table lines,
 // corrections, and temporary API fixture directories.
 // Reads the generated ./row-meta.json produced from
-// packages/budget_pdf/src/budget_pdf/state_forms.py by
+// packages/haushaltsrecht/src/haushaltsrecht/state_forms.py by
 // web/haushalt/scripts/gen-row-meta.py (verified by the Form Rows gate stage).
 
 import { execFileSync } from "node:child_process";
@@ -208,7 +208,10 @@ export function enrichPayload(data) {
 }
 
 /** Recursively enrich every JSON file under a synthetic test API directory, including income/*.json. */
-export async function enrichApiDir(apiDir, { generateIncome = true, topicsFile = null, instanceFile = null } = {}) {
+export async function enrichApiDir(
+	apiDir,
+	{ generateIncome = true, topicsFile = null, instanceFile = null, state = null } = {},
+) {
 	async function walk(dir) {
 		const entries = await readdir(dir, { withFileTypes: true });
 		for (const entry of entries) {
@@ -231,7 +234,13 @@ export async function enrichApiDir(apiDir, { generateIncome = true, topicsFile =
 		const pythonBin = VENV_PYTHON ?? "python3";
 		const args = [GEN_FIXTURE_INCOME];
 		if (topicsFile) args.push("--topics-file", topicsFile);
-		if (instanceFile) args.push("--instance-file", instanceFile);
+		if (instanceFile) {
+			args.push("--instance-file", instanceFile);
+		} else if (state) {
+			args.push("--state", state);
+		} else if (!existsSync(path.join(path.dirname(apiDir), "instance.toml"))) {
+			args.push("--state", "SH");
+		}
 		args.push(apiDir);
 		execFileSync(pythonBin, args, { stdio: "pipe" });
 	}

@@ -455,16 +455,22 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 			assert.match(html, /data-per-capita/, `${route}: unit strip shows per-resident for amounts >= 1 EUR/resident`);
 			assert.doesNotMatch(html, /data-internal-charges/, `${route}: Req 3 must not render InternalChargesNote`);
 
-			// Internal charges stand in the Explain bridge "Von den Einnahmen zum Ergebnis".
+			// Internal charges stand in the Explain bridge "Von den Einnahmen zum Ergebnis"
+			// (general internal-charges sentence moved to /methode/#internal-charges by hh-ui-notices Req 9).
 			const bridgeIdx = html.indexOf('data-explain-part="bridge"');
-			const footnoteIdx = html.indexOf("data-explain-footnote");
-			assert.ok(bridgeIdx >= 0 && footnoteIdx > bridgeIdx, `${route}: Req 3 bridge present`);
-			const bridgePart = html.slice(bridgeIdx, footnoteIdx);
+			assert.ok(bridgeIdx >= 0, `${route}: Req 3 bridge present`);
+			const bridgeEndIdx = html.indexOf("</section>", bridgeIdx);
+			const bridgePart = html.slice(bridgeIdx, bridgeEndIdx > bridgeIdx ? bridgeEndIdx : undefined);
 			assert.match(bridgePart, /data-bridge-row="internal_charges"/, `${route}: Req 3 bridge holds internal_charges`);
-			assert.match(bridgePart, /data-bridge-internal-note/, `${route}: Req 3 bridge holds internal charges note`);
+			assert.doesNotMatch(
+				bridgePart,
+				/data-bridge-internal-note/,
+				`${route}: Stage 3 internal charges sentence moved to /methode/#internal-charges`,
+			);
+			const explainSec = html.match(/<section\b[^>]*data-explain[^>]*>[\s\S]*?<\/section>/i)?.[0] ?? "";
 			assert.ok(
-				bridgePart.includes("#interne-leistungsbeziehungen"),
-				`${route}: Req 3 bridge links internal charges glossary term`,
+				explainSec.includes("#interne-leistungsbeziehungen"),
+				`${route}: Req 3 Explain section links internal charges glossary term`,
 			);
 			const stripMatch = html.match(/<dl\b([^>]*data-totals-strip[^>]*)>([\s\S]*?)<\/dl>/i);
 			assert.ok(stripMatch, `${route}: missing unit totals strip`);
@@ -476,8 +482,10 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				`${route}: F1 — unit strip must name year 2026 and basis "${expectedBasisWord}" (got "${stripText}")`,
 			);
 			if (locale === "de") {
-				assert.ok(stripText.includes("Einnahmen (ordentliche Erträge)"));
-				assert.ok(stripText.includes("Ausgaben (ordentliche Aufwendungen)"));
+				assert.ok(stripText.includes("Einnahmen · 2026"));
+				assert.ok(stripText.includes("Ausgaben · 2026"));
+				assert.equal(stripText.includes("ordentliche Erträge"), false);
+				assert.equal(stripText.includes("ordentliche Aufwendungen"), false);
 				assert.ok(stripText.includes("Überschuss") || stripText.includes("Fehlbetrag"));
 				// Review 1 F3: German unit chart heading and legend use plain Einnahmen/Ausgaben.
 				const chartHeading = domText(html.match(/<h2\b[^>]*id="unit-chart-heading"[^>]*>([\s\S]*?)<\/h2>/i)?.[1] ?? "");
@@ -698,21 +706,21 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 				);
 			}
 
-			// Review 1 F2: page with a correction notice places the notice directly above the totals strip;
-			// subtracting the notice height (+ gap) keeps strip bottom and ring top within the same layout budgets.
+			// Review 1 F2 + hh-ui-notices Reqs 1–2: page with a correction disclosure keeps the folded line below
+			// the picture (or above the strip only when the headline short form changes) within the same layout budgets.
 			const noticeRoute = "/2026/aufgabe/unit-produktbudget-11201/";
 			await browser.goto(`${plainServer.origin}${noticeRoute}`);
 			const nm = await browser.eval(`(() => {
-				const notice = document.querySelector("[data-correction-notice]");
+				const notice = document.querySelector("[data-correction-disclosure]");
 				const strip = document.querySelector("[data-totals-strip]");
 				const ring = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 				const noticeRect = notice ? notice.getBoundingClientRect() : null;
 				const stripRect = strip ? strip.getBoundingClientRect() : null;
 				const ringRect = ring ? ring.getBoundingClientRect() : null;
-				const noticeShift = noticeRect && stripRect ? Math.round(stripRect.top - noticeRect.top) : 0;
+				const noticeAboveStrip = Boolean(noticeRect && stripRect && noticeRect.bottom <= stripRect.top + 1);
+				const noticeShift = noticeAboveStrip && noticeRect && stripRect ? Math.round(stripRect.top - noticeRect.top) : 0;
 				return {
 					hasNotice: Boolean(noticeRect),
-					noticeAboveStrip: Boolean(noticeRect && stripRect && noticeRect.bottom <= stripRect.top + 1),
 					noticeShift,
 					stripBottom: stripRect ? Math.round(stripRect.bottom + window.scrollY) : -1,
 					ringTop: ringRect ? Math.round(ringRect.top + window.scrollY) : -1,
@@ -723,10 +731,9 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 			const netStripBottom = nm.stripBottom - nm.noticeShift;
 			const netRingTop = nm.ringTop - nm.noticeShift;
 			t.diagnostic(
-				`${vp.width}px ${noticeRoute} (with correction notice, shift=${nm.noticeShift}px): stripBottom=${nm.stripBottom}px (net ${netStripBottom}px <= ${vp.maxStripBottom}) ringTop=${nm.ringTop}px (net ${netRingTop}px <= ${vp.maxRingTop}) sw=${nm.sw}/${nm.vw}`,
+				`${vp.width}px ${noticeRoute} (with correction disclosure, shift=${nm.noticeShift}px): stripBottom=${nm.stripBottom}px (net ${netStripBottom}px <= ${vp.maxStripBottom}) ringTop=${nm.ringTop}px (net ${netRingTop}px <= ${vp.maxRingTop}) sw=${nm.sw}/${nm.vw}`,
 			);
-			assert.equal(nm.hasNotice, true, `${vp.width}px ${noticeRoute}: expected correction notice`);
-			assert.equal(nm.noticeAboveStrip, true, `${vp.width}px ${noticeRoute}: correction notice must precede strip`);
+			assert.equal(nm.hasNotice, true, `${vp.width}px ${noticeRoute}: expected correction disclosure`);
 			assert.ok(nm.sw <= nm.vw, `${vp.width}px ${noticeRoute}: horizontal overflow ${nm.sw} > ${nm.vw}`);
 			assert.ok(
 				netStripBottom > 0 && netStripBottom <= vp.maxStripBottom,

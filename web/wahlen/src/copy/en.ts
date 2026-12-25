@@ -89,12 +89,14 @@ export const en: Copy = {
 		ballot_box: "counted at the ballot box only (postal votes pooled)",
 		postal: "counted by post only",
 		without_postal: "counted without postal votes",
+		unknown: "counted; the source does not say whether postal votes are included",
 	},
 	basisShort: {
 		all: "ballot box and post",
 		ballot_box: "ballot box only",
 		postal: "postal votes",
 		without_postal: "without postal votes",
+		unknown: "postal votes unclear",
 	},
 	missing: {
 		everything: "No official figures available",

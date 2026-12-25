@@ -101,11 +101,14 @@ export function buildExampleQuestionPrompt(
 	const dataFiles = allFiles.filter((f) => !f.isIndex);
 	const selected: AskAiFileRef[] = [];
 	const seenPaths = new Set<string>();
-	for (const topicId of topicIds) {
+	for (let i = 0; i < topicIds.length; i += 1) {
+		const topicId = topicIds[i];
 		const remaining = MAX_EXAMPLE_QUESTION_FILES - selected.length;
 		if (remaining <= 0) break;
+		const reservedForLater = Math.min(topicIds.length - 1 - i, Math.max(0, remaining - 1));
+		const maxForThis = Math.max(1, remaining - reservedForLater);
 		const matches = dataFiles.filter((f) => f.topic === topicId);
-		const picked = selectTopicFiles(matches, preferredAreaCodes, selected.length, remaining);
+		const picked = selectTopicFiles(matches, preferredAreaCodes, selected.length, maxForThis);
 		for (const file of picked) {
 			if (!seenPaths.has(file.path) && selected.length < MAX_EXAMPLE_QUESTION_FILES) {
 				seenPaths.add(file.path);

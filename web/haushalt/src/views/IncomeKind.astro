@@ -74,8 +74,10 @@ import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
+	collectPageSupplements,
 	formatMultiYearSupplementEntries,
 	formatPagesOrDerived,
+	formatSupplementShortTag,
 	formatTopicPartsSupplementNotice,
 	type SupplementNoticeData,
 } from "../lib/supplements.ts";
@@ -324,7 +326,25 @@ const incomeKindYearsSuppNotice = formatMultiYearSupplementEntries(
 	incomeKindYearsSupp?.entries,
 	supplementsPayload,
 	locale,
+	{ defaultLabel: kindLabel, defaultDedupPrefix: `income-kind-${row}` },
 );
+const fg = t.supplements.foldGroupHeadings;
+const incomeKindPageSuppNotice = incomeKindSuppNotice
+	? collectPageSupplements({
+			sections: [
+				{ heading: fg.items, notice: incomeKindSuppNotice },
+				{ heading: fg.years, notice: incomeKindYearsSuppNotice },
+			],
+			locale,
+		})
+	: null;
+const incomeKindYearsOnlySuppNotice =
+	!incomeKindSuppNotice && incomeKindYearsSuppNotice
+		? collectPageSupplements({
+				sections: [{ heading: fg.years, notice: incomeKindYearsSuppNotice }],
+				locale,
+			})
+		: null;
 
 const { planHeader, basisControl } = await buildIncomeContext(
 	selected.area.ars,
@@ -369,7 +389,8 @@ const pageTitle = buildDistinctTitle(
 	kindLabel,
 	fill(inc.metaTitleKindQualifier, { basis: shortBasis, year: fiscalYear }),
 );
-const description = fill(inc.metaDescriptionKind[mode], {
+const heroIsProvisional = !useAccountsMode && isActual;
+const description = fill(heroIsProvisional ? inc.metaDescriptionKindProvisional : inc.metaDescriptionKind[mode], {
 	kindName: kindLabel,
 	year: fiscalYear,
 	municipality: plan.area.name,
@@ -398,6 +419,9 @@ if (!useAccountsMode && (plan.supplements?.length ?? 0) > 0) {
 }
 if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
+}
+if (!useAccountsMode && ctx.isPartsActual) {
+	termIds.push("vorlaeufiges-ergebnis");
 }
 const allTermNotes = buildTermNotes(termIds, locale);
 ---
@@ -441,22 +465,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				)}
 			</h1>
 
-			{officialLabel && (
-				<p class="official-name" data-official-kind-label>
-					{tokenize(inc.officialNameLine).map((part) =>
-						part.kind === "text" ? (
-							part.value
-						) : part.key === "official" ? (
-							dataLang ? (
-								<span lang={dataLang}>{officialLabel}</span>
-							) : (
-								officialLabel
-							)
-						) : null,
-					)}
-				</p>
-			)}
-
 			<ControlBar
 				ariaLabel={t.ui.controlBarLabel}
 				groups={controlBarGroups}
@@ -495,8 +503,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				</p>
 			)}
 
-			{incomeKindSuppNotice && <SupplementNotice notice={incomeKindSuppNotice} scope="income-kind" />}
-
 			{taxOverviewSourceNote && (
 				<p class="income-note" data-tax-overview-source-note>
 					{taxOverviewSourceNote}
@@ -521,6 +527,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
+				exactSumToggleLabel={t.explorer.exactSumToggleLabel}
 				rows={explorer.rows}
 				segments={explorer.segments}
 				otherSliceGroup={explorer.otherSliceGroup}
@@ -530,6 +537,10 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				belowRingPerResident={belowRingPerResident}
 				expensesBasisSummary={explorer.expensesBasisSummary}
 			/>
+
+			{incomeKindPageSuppNotice && (
+				<SupplementNotice notice={incomeKindPageSuppNotice} scope="income-kind" fold={true} />
+			)}
 
 			{droppedOriginalTable && <DroppedOriginalItemsTable model={droppedOriginalTable} />}
 
@@ -560,12 +571,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				</p>
 			)}
 
-			{planTruncatedLabelNote && (
-				<p class="income-note" data-truncated-label-note>
-					{planTruncatedLabelNote}
-				</p>
-			)}
-
 			{unitProvenanceLinks.length > 0 && (
 				<p class="income-provenance" data-income-provenance>
 					{inc.levies.sourcePrefix}{" "}
@@ -581,7 +586,9 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				</p>
 			)}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{perCapitaNote && (
+				<PerCapitaNote fallbackDateLine={perCapitaNote.fallbackDateLine} censusBreak={perCapitaNote.censusBreak} />
+			)}
 		</div>
 	</section>
 
@@ -603,11 +610,17 @@ const allTermNotes = buildTermNotes(termIds, locale);
 			<div class="wrap section-stack">
 				<h2 id="income-kind-years-heading" class="display-md">
 					{itemsCourse.heading}
+					{incomeKindYearsSuppNotice && incomeKindPageSuppNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{formatSupplementShortTag(incomeKindYearsSuppNotice.supplementNumber, locale)}
+						</span>
+					)}
 				</h2>
-				{incomeKindYearsSuppNotice && (
-					<SupplementNotice notice={incomeKindYearsSuppNotice} scope="income-kind-years" compact />
-				)}
 				<ItemsYearsCourse idPrefix={`income-kind-${row}-${locale}`} model={itemsCourse} />
+				{incomeKindYearsOnlySuppNotice && (
+					<SupplementNotice notice={incomeKindYearsOnlySuppNotice} scope="income-kind-years" fold={true} />
+				)}
 			</div>
 		</section>
 	)}
@@ -627,6 +640,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 							: fill(t.source.pagesTotal, { pages: currentAccounts.document.pages })
 					}
 					columnText={sourceColumnText}
+					extraNote={officialLabel ? fill(inc.officialNameLine, { official: officialLabel }) : undefined}
 					officialUrl={currentAccounts.document.official_url}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(currentAccounts.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
@@ -650,6 +664,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					}
 					columnText={sourceColumnText}
 					supplements={incomeKindSourceSupplements}
+					extraNote={officialLabel ? fill(inc.officialNameLine, { official: officialLabel }) : undefined}
 					actualCaveat={isActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
 					officialUrl={plan.document.official_url}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
@@ -677,6 +692,15 @@ const allTermNotes = buildTermNotes(termIds, locale);
 
 .hero-stack {
 	display: grid;
+	gap: 0.65rem;
+}
+
+.section-stack {
+	display: grid;
+	gap: 1.25rem;
+}
+
+.picture-section .section-stack {
 	gap: 0.65rem;
 }
 

@@ -38,6 +38,7 @@ from haushalt.proof.printed import printed_table
 from haushalt.proof.tables import find_tables
 from haushalt.proof.text import pdf_pages
 from haushalt.release import _evaluate_plans, _LoadedPlan, blocks_release
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.integration
 
@@ -101,8 +102,8 @@ def test_d1_2023_leaf_financial_sums_equal_printed_overall_plan(
     pdf_2023 = archive / "Finanzen" / "Haushaltsplan_2023.pdf"
     assert pdf_2023.is_file(), f"Missing archived 2023 plan at {pdf_2023}"
 
-    reading, digest, _ = read_pdf(pdf_2023)
-    mapped = map_reading(reading)
+    reading, digest, _ = read_pdf(pdf_2023, profile=SCHLESWIG_HOLSTEIN)
+    mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
     hold_backs = tuple(c for c in corrections if isinstance(c, HoldBack) and c.plan_year == 2023)
     refiles = tuple(c for c in corrections if isinstance(c, Refile) and c.plan_year == 2023)
     amends = tuple(c for c in corrections if isinstance(c, Amend) and c.plan_year == 2023)
@@ -165,9 +166,11 @@ def test_d1_2023_leaf_financial_sums_equal_printed_overall_plan(
     # Read the printed overall financial plan directly via the independent proof reader.
     pages = pdf_pages(pdf_2023)
     overall_fin = next(
-        t for t in find_tables(pages, instance.root_levels) if t.statement == "financial"
+        t
+        for t in find_tables(pages, instance.root_levels, profile=SCHLESWIG_HOLSTEIN)
+        if t.statement == "financial"
     )
-    printed = printed_table(overall_fin)
+    printed = printed_table(overall_fin, profile=SCHLESWIG_HOLSTEIN)
 
     for row in _SUMMABLE_FIN_ROWS:
         expected_2021 = printed.cell(row, 2021)
@@ -240,8 +243,8 @@ def test_d2_2020_internal_charges_match_printed_overall_result_plan(
     pdf_2020 = archive / "Finanzen" / "haushaltsplan_2020.pdf"
     assert pdf_2020.is_file(), f"Missing archived 2020 plan at {pdf_2020}"
 
-    reading, digest, _ = read_pdf(pdf_2020)
-    mapped = map_reading(reading)
+    reading, digest, _ = read_pdf(pdf_2020, profile=SCHLESWIG_HOLSTEIN)
+    mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
     hold_backs = tuple(c for c in corrections if isinstance(c, HoldBack) and c.plan_year == 2020)
     refiles = tuple(c for c in corrections if isinstance(c, Refile) and c.plan_year == 2020)
     amends = tuple(c for c in corrections if isinstance(c, Amend) and c.plan_year == 2020)
@@ -306,9 +309,11 @@ def test_d2_2020_internal_charges_match_printed_overall_result_plan(
     # Verify against the printed overall result plan (p. 92).
     pages = pdf_pages(pdf_2020)
     overall_res = next(
-        t for t in find_tables(pages, instance.root_levels) if t.statement == "result"
+        t
+        for t in find_tables(pages, instance.root_levels, profile=SCHLESWIG_HOLSTEIN)
+        if t.statement == "result"
     )
-    printed = printed_table(overall_res)
+    printed = printed_table(overall_res, profile=SCHLESWIG_HOLSTEIN)
 
     for year in (2019, 2020):
         assert internal_in[year] == printed.cell("internal_in", year)

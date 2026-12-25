@@ -689,11 +689,8 @@ test("Requirements 1–4, Layout Fit, Review-B, Method & Concept Doc on enriched
 				/<details\b(?![^>]*\bopen\b)[^>]*data-investments-table-details/i,
 				`${yearRoot}: exact table must sit in a closed <details>`,
 			);
-			const expectedFinanzplanGlossary = locale === "de" ? "/glossar/#finanzplan" : "/en/glossary/#finanzplan";
-			assert.ok(
-				invSlice.includes(`href="${expectedFinanzplanGlossary}"`),
-				`${yearRoot}: must link to finanzplan glossary term`,
-			);
+			// hh-ui-notices Req 9 moved the Stage 3 result-vs-financial-plan explainer sentence (and its #finanzplan
+			// link) off InvestmentsSummary onto /methode/#investments-loans; the dedicated page link stays.
 			assert.ok(
 				invSlice.includes(`href="${inv2026Route}"`),
 				`${yearRoot}: section must link to dedicated page ${inv2026Route}`,

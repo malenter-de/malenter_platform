@@ -41,6 +41,22 @@ def test_shared_mechanics_stage_passes_on_repository() -> None:
     assert "Shared Mechanics" in mod.STAGE_INPUTS
 
 
+def test_file_length_stage_passes_on_repository_and_refuses_over_600_lines(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    assert mod.find_file_length_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "File Length" in stage_names
+    assert "File Length" in mod.STAGE_INPUTS
+
+    long_file = tmp_path / "packages/wahlen/src/wahlen/too_long.py"
+    long_file.parent.mkdir(parents=True)
+    long_file.write_text("# line\n" * 601, encoding="utf-8")
+    violations = mod.find_file_length_violations(tmp_path)
+    assert any("too_long.py" in v and "601" in v for v in violations)
+
+
 def test_shared_mechanics_stage_goes_red_on_python_duplicate_and_malenter_owned_symbol(
     tmp_path: Path,
 ) -> None:
@@ -311,7 +327,7 @@ def test_form_rows_stage_allows_positivity_checks_tuple_indexing_and_state_forms
     mod = _load_project_checks()
     src_dir = tmp_path / "packages/haushalt/src/haushalt"
     src_dir.mkdir(parents=True)
-    state_dir = tmp_path / "packages/budget_pdf/src/budget_pdf"
+    state_dir = tmp_path / "packages/haushaltsrecht/src/haushaltsrecht"
     state_dir.mkdir(parents=True)
 
     # Generic positivity validation, DB tuple indexing and length checks stay allowed.
@@ -1985,3 +2001,526 @@ def test_wahlen_shared_imports_refuses_all_import_forms(
     assert any(rel_path in v for v in violations), (
         f"expected Wahlen Shared Imports violation for {name} in {rel_path}, got {violations}"
     )
+
+
+def _seed_workspace_packages(root: Path, names: tuple[str, ...]) -> None:
+    for name in names:
+        src_dir = root / "packages" / name / "src" / name
+        src_dir.mkdir(parents=True, exist_ok=True)
+        (src_dir / "__init__.py").write_text("", encoding="utf-8")
+
+
+def test_package_imports_stage_passes_on_repository_and_matches_architecture() -> None:
+    mod = _load_project_checks()
+    assert mod.find_package_import_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Package Imports" in stage_names
+    assert "Package Imports" in mod.STAGE_INPUTS
+
+    # Pin the maximum allowed exception keys so the list may only shrink.
+    pinned_exceptions = {
+        ("packages/haushalt/src/haushalt/load.py", "budget_pdf"),
+        ("packages/haushalt/src/haushalt/structure.py", "budget_pdf"),
+        ("packages/haushalt/src/haushalt/tax_overview.py", "budget_pdf"),
+    }
+    assert set(mod.ALLOWED_PACKAGE_IMPORT_EXCEPTIONS) <= pinned_exceptions
+
+    # ARCHITECTURE.md must display the exact same allowed-package-imports table.
+    arch_text = (REPO_ROOT / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    in_table = False
+    arch_table: dict[str, frozenset[str]] = {}
+    for line in arch_text.splitlines():
+        if line.strip() == "### Allowed package imports":
+            in_table = True
+            continue
+        if in_table and line.startswith("##"):
+            break
+        if in_table and line.startswith("| `"):
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            pkg = cells[0].strip("`")
+            raw_targets = cells[1].strip()
+            if raw_targets == "*(none)*":
+                targets: frozenset[str] = frozenset()
+            else:
+                targets = frozenset(part.strip().strip("`") for part in raw_targets.split(","))
+            arch_table[pkg] = targets
+    assert arch_table == mod.ALLOWED_PACKAGE_IMPORTS
+
+
+@pytest.mark.parametrize(
+    ("name", "pkg", "filename", "snippet", "forbidden_target"),
+    [
+        (
+            "top_level_import",
+            "haushalt",
+            "answers.py",
+            "import budget_pdf\n",
+            "budget_pdf",
+        ),
+        (
+            "top_level_from_import",
+            "haushalt",
+            "answers.py",
+            "from budget_pdf.plans import Table\n",
+            "budget_pdf",
+        ),
+        (
+            "app_to_app_import",
+            "haushalt",
+            "answers.py",
+            "from bevoelkerung.answers import population_overview\n",
+            "bevoelkerung",
+        ),
+        (
+            "inside_function_from_import",
+            "haushalt",
+            "answers.py",
+            "def helper() -> object:\n    from budget_pdf.plans import Table\n    return Table\n",
+            "budget_pdf",
+        ),
+        (
+            "inside_function_plain_import",
+            "haushaltsrecht",
+            "profiles.py",
+            "def helper() -> object:\n    import malenter\n    return malenter\n",
+            "malenter",
+        ),
+        (
+            "inside_async_function_import",
+            "budget_pdf",
+            "plans.py",
+            "async def helper() -> object:\n    from haushalt.instance import load_instance\n    return load_instance\n",
+            "haushalt",
+        ),
+        (
+            "inside_function_importlib_import_module",
+            "haushalt",
+            "answers.py",
+            'import importlib\n\ndef helper() -> object:\n    return importlib.import_module("budget_pdf.plans")\n',
+            "budget_pdf",
+        ),
+        (
+            "inside_function_dunder_import",
+            "malenter",
+            "cli.py",
+            'def helper() -> object:\n    return __import__("haushalt.load")\n',
+            "haushalt",
+        ),
+        (
+            "haushaltsrecht_imports_budget_pdf",
+            "haushaltsrecht",
+            "state_forms.py",
+            "from budget_pdf import checks\n",
+            "budget_pdf",
+        ),
+    ],
+)
+def test_package_imports_stage_goes_red_on_forbidden_imports(
+    tmp_path: Path,
+    name: str,
+    pkg: str,
+    filename: str,
+    snippet: str,
+    forbidden_target: str,
+) -> None:
+    """Forbidden imports fail the gate at module level, inside functions, and dynamically."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    target = tmp_path / "packages" / pkg / "src" / pkg / filename
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+    )
+    assert any(filename in v and repr(forbidden_target) in v for v in violations), (
+        f"expected Package Imports violation for {name}, got {violations}"
+    )
+
+
+def test_package_imports_stage_goes_red_on_undeclared_package_stale_exception_and_relocated_paths(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, (*mod.ALLOWED_PACKAGE_IMPORTS, "mystery"))
+    (tmp_path / "packages/budget_pdf/src/budget_pdf/state_forms.py").write_text(
+        "# copy\n", encoding="utf-8"
+    )
+    (tmp_path / "packages/haushalt/src/haushalt/frameworks").mkdir(parents=True)
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={
+            ("packages/haushalt/src/haushalt/gone.py", "budget_pdf"): "stale",
+            ("packages/haushalt/src/haushalt/empty.py", "budget_pdf"): "   ",
+        },
+    )
+    assert any("packages/mystery" in v and "not declared" in v for v in violations)
+    assert any("state_forms.py" in v and "relocated" in v for v in violations)
+    assert any("haushalt/frameworks" in v and "relocated" in v for v in violations)
+    assert any(
+        "stale ALLOWED_PACKAGE_IMPORT_EXCEPTIONS" in v and "gone.py" in v for v in violations
+    )
+    assert any("empty reason" in v and "empty.py" in v for v in violations)
+
+
+@pytest.mark.parametrize(
+    ("name", "filename", "snippet"),
+    [
+        (
+            "new_rule_file_with_totals",
+            "sh_rules.py",
+            "TOTALS = {10, 18, 19}\n",
+        ),
+        (
+            "hardcoded_rule_total_36",
+            "checks.py",
+            "def f(table: object, rule: object) -> bool:\n    return table.overall and rule.total == 36\n",
+        ),
+        (
+            "hardcoded_subrow_tuple",
+            "checks.py",
+            'def f() -> list[str]:\n    return [c for c in ("35c", "35e")]\n',
+        ),
+        (
+            "hardcoded_ifexp_row_set",
+            "plans.py",
+            "def f(table: object) -> set[int]:\n    total_exp_rows = {17} if table.overall else {18}\n    return total_exp_rows\n",
+        ),
+    ],
+)
+def test_form_rows_stage_scans_budget_pdf_and_catches_returned_rules(
+    tmp_path: Path,
+    name: str,
+    filename: str,
+    snippet: str,
+) -> None:
+    """M2: Form Rows must scan packages/budget_pdf/src and refuse state rules returning there."""
+    mod = _load_project_checks()
+    reader_dir = tmp_path / "packages/budget_pdf/src/budget_pdf"
+    reader_dir.mkdir(parents=True)
+    (reader_dir / filename).write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={}, allowed_web_exceptions={})
+    assert any(f"packages/budget_pdf/src/budget_pdf/{filename}" in v for v in violations), (
+        f"expected Form Rows violation for {name}, got {violations}"
+    )
+    assert "packages/budget_pdf/src/**/*.py" in mod.STAGE_INPUTS["Form Rows"]
+
+
+def test_package_imports_stage_refuses_reader_reexport_and_unpinned_exception_symbol(
+    tmp_path: Path,
+) -> None:
+    """M2: budget_pdf cannot re-export haushaltsrecht law and excepted files cannot import it."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+
+    (tmp_path / "packages/budget_pdf/src/budget_pdf/plans.py").write_text(
+        "from haushaltsrecht.state_forms import *\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "packages/haushalt/src/haushalt/load.py").write_text(
+        "from budget_pdf.plans import PARTIAL_RESULT_FORM\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions=mod.ALLOWED_PACKAGE_IMPORT_EXCEPTIONS,
+    )
+    assert any("packages/budget_pdf/src/budget_pdf/plans.py" in v for v in violations), (
+        f"expected wildcard/state_forms violation in budget_pdf/plans.py, got {violations}"
+    )
+    assert any("packages/haushalt/src/haushalt/load.py" in v for v in violations), (
+        f"expected unpinned symbol violation in haushalt/load.py, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "from_importlib_import_module_alias",
+            'from importlib import import_module as im\n\ndef f() -> object:\n    return im("budget_pdf.plans")\n',
+        ),
+        (
+            "import_importlib_alias",
+            'import importlib as il\n\ndef f() -> object:\n    return il.import_module("budget_pdf.plans")\n',
+        ),
+        (
+            "from_importlib_util_find_spec_alias",
+            'from importlib.util import find_spec as fs\n\ndef f() -> object:\n    return fs("budget_pdf")\n',
+        ),
+        (
+            "assigned_dunder_import_alias",
+            'imp = __import__\n\ndef f() -> object:\n    return imp("budget_pdf.plans")\n',
+        ),
+    ],
+)
+def test_package_imports_stage_catches_aliased_dynamic_imports(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    """M2: Package Imports must catch aliased importlib/find_spec/__import__ calls."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/haushalt/src/haushalt/answers.py").write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+    )
+    assert any("answers.py" in v and "'budget_pdf'" in v for v in violations), (
+        f"expected aliased dynamic import violation for {name}, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("pkg", "filename", "snippet"),
+    [
+        (
+            "haushalt",
+            "answers.py",
+            "from haushaltsrecht import SCHLESWIG_HOLSTEIN\n",
+        ),
+        (
+            "haushalt",
+            "answers.py",
+            "from haushaltsrecht.state_forms import PARTIAL_RESULT_FORM\n",
+        ),
+        (
+            "budget_pdf",
+            "checks.py",
+            "from haushaltsrecht.forms import RULES\n",
+        ),
+        (
+            "budget_pdf",
+            "plans.py",
+            "from haushaltsrecht import SCHLESWIG_HOLSTEIN\n",
+        ),
+    ],
+)
+def test_package_imports_stage_refuses_sh_globals_and_state_law_submodules_outside_haushaltsrecht(
+    tmp_path: Path,
+    pkg: str,
+    filename: str,
+    snippet: str,
+) -> None:
+    """M1+M2: budget_pdf and haushalt must read state law through StateProfile, not SH globals."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages" / pkg / "src" / pkg / filename).write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+    )
+    assert any(filename in v and "StateProfile" in v for v in violations), (
+        f"expected StateProfile-only violation in {pkg}/{filename}, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "any_receiver_dot_total",
+            "def f(table, r):\n    return table.overall and r.total == 36\n",
+        ),
+        (
+            "finding_literal_row",
+            'def f(Finding, c):\n    return Finding(35, c, 0, 0, 0, "subrows")\n',
+        ),
+        (
+            "max_form_row_48_bound",
+            "def f(c1_num):\n    return 1 <= c1_num <= 48\n",
+        ),
+        (
+            "framework_code_regex",
+            'import re\nCODE = re.compile(r"^[1-6]\\.\\d\\.\\d$")\n',
+        ),
+        (
+            "account_prefix_literal",
+            'def f(item):\n    return item.startswith("5372")\n',
+        ),
+    ],
+)
+def test_form_rows_stage_catches_l2_reader_rule_shapes(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    """L2: Form Rows catches generic .total, Finding(row), <= 48, framework regexes, and account prefixes."""
+    mod = _load_project_checks()
+    d = tmp_path / "packages/budget_pdf/src/budget_pdf"
+    d.mkdir(parents=True)
+    (d / "probe.py").write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_form_row_violations(
+        tmp_path,
+        allowed_files={},
+        allowed_web_exceptions={},
+    )
+    assert any("probe.py" in v for v in violations), (
+        f"expected Form Rows violation for {name}, got {violations}"
+    )
+
+
+def test_package_imports_stage_fails_on_stale_pinned_exception_symbol(tmp_path: Path) -> None:
+    """L2: ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS must be shrink-only (stale symbols fail)."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/haushalt/src/haushalt/load.py").write_text(
+        "from budget_pdf.plans import Table\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={("packages/haushalt/src/haushalt/load.py", "budget_pdf"): "handover"},
+        allowed_exception_symbols={
+            ("packages/haushalt/src/haushalt/load.py", "budget_pdf"): frozenset(
+                {"budget_pdf.plans.Table", "budget_pdf.plans.StaleSymbol"}
+            )
+        },
+    )
+    assert any("StaleSymbol" in v for v in violations), (
+        f"expected stale pinned symbol violation, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "importlib_dunder_import",
+            'import importlib\nm = importlib.__import__("budget_pdf.plans")\n',
+        ),
+        (
+            "sys_modules_subscript",
+            'import sys\nm = sys.modules["budget_pdf.plans"]\n',
+        ),
+        (
+            "sys_modules_get",
+            'import sys\nm = sys.modules.get("budget_pdf.plans")\n',
+        ),
+        (
+            "pkgutil_resolve_name",
+            'import pkgutil\nm = pkgutil.resolve_name("budget_pdf.plans:Table")\n',
+        ),
+        (
+            "pkgutil_resolve_name_alias",
+            'from pkgutil import resolve_name as rn\nm = rn("budget_pdf.plans:Table")\n',
+        ),
+    ],
+)
+def test_package_imports_stage_catches_l2_indirect_import_shapes(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    """L2: Package Imports catches importlib.__import__, sys.modules, and pkgutil.resolve_name."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/haushalt/src/haushalt/answers.py").write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+    )
+    assert any("answers.py" in v and "'budget_pdf'" in v for v in violations), (
+        f"expected indirect import violation for {name}, got {violations}"
+    )
+
+
+def test_package_imports_stage_refuses_reader_reexport_via_excepted_module(tmp_path: Path) -> None:
+    """L2: importing a budget_pdf reader symbol through an excepted haushalt module must fail."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/haushalt/src/haushalt/load.py").write_text(
+        "from budget_pdf.plans import Table\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "packages/haushalt/src/haushalt/answers.py").write_text(
+        "from haushalt.load import Table\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={("packages/haushalt/src/haushalt/load.py", "budget_pdf"): "handover"},
+        allowed_exception_symbols={
+            ("packages/haushalt/src/haushalt/load.py", "budget_pdf"): frozenset(
+                {"budget_pdf.plans.Table"}
+            )
+        },
+    )
+    assert any("answers.py" in v and "Table" in v and "budget_pdf" in v for v in violations), (
+        f"expected transitive re-export violation in answers.py, got {violations}"
+    )
+
+
+def test_core_dataset_names_stage_passes_on_repository() -> None:
+    """Core Dataset Names gate passes on the real repository and is wired in STAGES/STAGE_INPUTS."""
+    mod = _load_project_checks()
+    assert mod.find_core_dataset_name_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Core Dataset Names" in stage_names
+    assert "Core Dataset Names" in mod.STAGE_INPUTS
+
+
+def test_core_dataset_names_stage_goes_red_on_dataset_name_outside_migrations(
+    tmp_path: Path,
+) -> None:
+    """Any dataset id, recipe or archive env var returning to packages/malenter/src turns red."""
+    mod = _load_project_checks()
+    manifest_dir = tmp_path / "packages/pegel/src/pegel"
+    manifest_dir.mkdir(parents=True)
+    (manifest_dir / "dataset.toml").write_text(
+        'id = "pegel"\n'
+        "order = 40\n"
+        "[commands.load]\n"
+        'module = "pegel"\n'
+        'recipe = "pegel-load"\n'
+        'args = ["{file}"]\n'
+        "[commands.release]\n"
+        'module = "pegel"\n'
+        'args = ["{out}"]\n'
+        "[compare]\n"
+        'required = ["levels.csv"]\n'
+        "[[test_archives]]\n"
+        'env = "PEGEL_ARCHIVE"\n'
+        'archive_keys = ["pegel"]\n'
+        'fixture = "pegel_archive"\n',
+        encoding="utf-8",
+    )
+
+    core_src = tmp_path / "packages/malenter/src/malenter"
+    migrations_dir = core_src / "migrations" / "versions"
+    migrations_dir.mkdir(parents=True)
+    # Applied migrations are allowed to name dataset schemas and tables.
+    (migrations_dir / "0001_pegel.py").write_text(
+        'SCHEMA = "pegel"\nARCHIVE = "PEGEL_ARCHIVE"\n',
+        encoding="utf-8",
+    )
+    assert mod.find_core_dataset_name_violations(tmp_path) == []
+
+    # Re-introducing a dataset id, recipe or archive env var in core src fails loudly.
+    (core_src / "pipeline.py").write_text(
+        'if ds == "pegel":\n    recipe = "pegel-load"\n    env = "PEGEL_ARCHIVE"\n',
+        encoding="utf-8",
+    )
+    violations = mod.find_core_dataset_name_violations(tmp_path)
+    assert any("pipeline.py:1" in v and "pegel" in v for v in violations)
+    assert any("pipeline.py:2" in v and "pegel-load" in v for v in violations)
+    assert any("pipeline.py:3" in v and "PEGEL_ARCHIVE" in v for v in violations)
+    assert not any("migrations" in v for v in violations)

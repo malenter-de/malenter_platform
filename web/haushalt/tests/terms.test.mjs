@@ -511,9 +511,10 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 		]) {
 			const html = await readFile(routeToDistFile(distFixture, route), "utf8");
 			const bridgeIdx = html.indexOf('data-explain-part="bridge"');
-			const footnoteIdx = html.indexOf("explain-footnote", bridgeIdx);
-			assert.ok(bridgeIdx >= 0 && footnoteIdx > bridgeIdx, `${route}: missing Explain bridge section`);
-			const bridgeSec = html.slice(bridgeIdx, footnoteIdx);
+			const explainEndIdx = html.indexOf("</article>", bridgeIdx);
+			const bridgeEndIdx = explainEndIdx > bridgeIdx ? explainEndIdx : html.indexOf('id="quelle"', bridgeIdx);
+			assert.ok(bridgeIdx >= 0 && bridgeEndIdx > bridgeIdx, `${route}: missing Explain bridge section`);
+			const bridgeSec = html.slice(bridgeIdx, bridgeEndIdx);
 			assert.match(bridgeSec, /<figure\b[^>]*data-bridge-chart/i, `${route}: missing bridge step chart figure`);
 			assert.match(bridgeSec, /<svg\b[^>]*data-bridge-svg/i, `${route}: missing bridge step chart SVG`);
 			const detailsMatch = bridgeSec.match(/<details\b([^>]*data-bridge-table-details[^>]*)>([\s\S]*?)<\/details>/i);

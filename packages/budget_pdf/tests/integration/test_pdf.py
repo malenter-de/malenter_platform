@@ -10,6 +10,7 @@ from budget_pdf.__main__ import main
 from budget_pdf.checks import check
 from budget_pdf.plans import read_tables
 from budget_pdf.text import read_pages
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.integration
 
@@ -49,7 +50,7 @@ def test_a_plan_is_read_from_its_pdf(tmp_path, sheet, table_rows, plan_pdf) -> N
     second = plan.rows({n: v for n, v in rows.items() if n > 20}, groups=False).page(2)
     path = plan_pdf(tmp_path / "plan.pdf", [first, second])
 
-    reading = read_tables(read_pages(path))
+    reading = read_tables(read_pages(path), profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -57,7 +58,7 @@ def test_a_plan_is_read_from_its_pdf(tmp_path, sheet, table_rows, plan_pdf) -> N
     assert table.unit.code == "1.1.1.20"
     assert {n: [r.amounts[c] for c in range(4, 11)] for n, r in table.rows.items()} == rows
     assert table.rows[5].groups == ["441", "442", "446"]
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_the_command_writes_both_files_and_says_all_is_well(

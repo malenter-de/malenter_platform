@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from haushalt.income import _extract_unit_block_accounts
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -82,6 +83,7 @@ def _run(
         role="plan",
         plan_year=2026,
         tax_overview=tov,
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
 

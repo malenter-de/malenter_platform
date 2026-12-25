@@ -93,6 +93,7 @@ export type FlowModel =
 			heldBackShortAlt: string;
 			heldBackDetail: string | null;
 			accountsNote?: string | null;
+			roundingSummary?: string;
 			roundingNote?: string | null;
 			sideTotal: number;
 			sideTotalShort: string;
@@ -334,16 +335,16 @@ function wrapMobileLines(text: string, maxW: number, maxLines = 3): string[] | n
 	const clean = text.trim().replace(/\s+/g, " ");
 	const maxChars = Math.floor(maxW / MOB_CHAR_W);
 	if (maxChars < 8) return null;
-	const tokens: string[] = [];
+	const tokens: { text: string; joinTightAfter: boolean }[] = [];
 	for (const word of clean.split(" ")) {
 		if (word.length <= maxChars) {
-			tokens.push(word);
+			tokens.push({ text: word, joinTightAfter: false });
 		} else if (word.includes("-")) {
 			const parts = word.split("-");
 			for (let i = 0; i < parts.length; i++) {
 				const piece = i < parts.length - 1 ? `${parts[i]}-` : parts[i];
 				if (piece.length > maxChars) return null;
-				tokens.push(piece);
+				tokens.push({ text: piece, joinTightAfter: i < parts.length - 1 });
 			}
 		} else {
 			return null;
@@ -351,18 +352,20 @@ function wrapMobileLines(text: string, maxW: number, maxLines = 3): string[] | n
 	}
 	const lines: string[] = [];
 	let cur = "";
+	let prevJoinTight = false;
 	for (const tok of tokens) {
 		if (!cur) {
-			cur = tok;
+			cur = tok.text;
 		} else {
-			const sep = cur.endsWith("-") ? "" : " ";
-			if (cur.length + sep.length + tok.length <= maxChars) {
-				cur = `${cur}${sep}${tok}`;
+			const sep = prevJoinTight ? "" : " ";
+			if (cur.length + sep.length + tok.text.length <= maxChars) {
+				cur = `${cur}${sep}${tok.text}`;
 			} else {
 				lines.push(cur);
-				cur = tok;
+				cur = tok.text;
 			}
 		}
+		prevJoinTight = tok.joinTightAfter;
 	}
 	if (cur) lines.push(cur);
 	return lines.length <= maxLines ? lines : null;
@@ -512,7 +515,7 @@ const mobIds = $derived(
 {#if !model.available}
 	<p class="flow-unavailable" data-flow-unavailable>{model.unavailableSentence}</p>
 	{#if model.statementTable && model.tableSummary}
-		<details class="flow-table-details" data-flow-table-details>
+		<details class="flow-table-details" data-flow-table-details data-print-expand>
 			<summary class="flow-table-summary">{model.tableSummary}</summary>
 			<div class="flow-table-panel">
 				<AccountsKinds model={model.statementTable} />
@@ -675,8 +678,12 @@ const mobIds = $derived(
 									lang={item.band.labelLang}
 								>
 									{#each item.nameLines as line, lIdx (lIdx)}
+										{#if lIdx > 0}
+											{" "}
+										{/if}
 										<tspan x={DESK_LEFT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
 									{/each}
+									{" "}
 									<tspan class="flow-lbl-amt tnum" x={DESK_LEFT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
 								</text>
 							</g>
@@ -821,8 +828,12 @@ const mobIds = $derived(
 									lang={item.band.labelLang}
 								>
 									{#each item.nameLines as line, lIdx (lIdx)}
+										{#if lIdx > 0}
+											{" "}
+										{/if}
 										<tspan x={DESK_RIGHT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
 									{/each}
+									{" "}
 									<tspan class="flow-lbl-amt tnum" x={DESK_RIGHT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
 								</text>
 							</g>
@@ -953,8 +964,12 @@ const mobIds = $derived(
 										lang={item.band.labelLang}
 									>
 										{#each item.labelLines as line, lIdx (lIdx)}
+											{#if lIdx > 0}
+												{" "}
+											{/if}
 											<tspan x={MOB_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
 										{/each}
+										{" "}
 										<tspan class="mob-lbl-amt tnum" x={MOB_LABEL_X} dy="14">{item.band.amountShort}</tspan>
 									</text>
 								{:else}
@@ -1106,8 +1121,12 @@ const mobIds = $derived(
 										lang={item.band.labelLang}
 									>
 										{#each item.labelLines as line, lIdx (lIdx)}
+											{#if lIdx > 0}
+												{" "}
+											{/if}
 											<tspan x={MOB_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
 										{/each}
+										{" "}
 										<tspan class="mob-lbl-amt tnum" x={MOB_LABEL_X} dy="14">{item.band.amountShort}</tspan>
 									</text>
 								{:else}
@@ -1155,9 +1174,6 @@ const mobIds = $derived(
 					{/each}
 				</ol>
 			{/if}
-			{#if model.roundingNote}
-				<p class="flow-rounding-note" data-flow-rounding-note>{model.roundingNote}</p>
-			{/if}
 		</figure>
 
 		<p class="flow-footnote tnum" data-flow-footnote>
@@ -1174,10 +1190,20 @@ const mobIds = $derived(
 		</p>
 
 		{#if model.statementTable && model.tableSummary}
-			<details class="flow-table-details" data-flow-table-details>
+			<details class="flow-table-details" data-flow-table-details data-print-expand>
 				<summary class="flow-table-summary">{model.tableSummary}</summary>
 				<div class="flow-table-panel">
 					<AccountsKinds model={model.statementTable} />
+					{#if model.roundingNote && !model.statementTable.roundingNote}
+						<p class="flow-rounding-note" data-flow-rounding-note>{model.roundingNote}</p>
+					{/if}
+				</div>
+			</details>
+		{:else if model.roundingNote}
+			<details class="flow-table-details" data-flow-rounding-note data-print-expand>
+				<summary class="flow-table-summary">{model.roundingSummary ?? model.roundingNote}</summary>
+				<div class="flow-table-panel">
+					<p class="flow-rounding-note">{model.roundingNote}</p>
 				</div>
 			</details>
 		{/if}

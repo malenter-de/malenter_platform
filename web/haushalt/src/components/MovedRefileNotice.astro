@@ -1,0 +1,82 @@
+---
+// Quiet notice for a unit/node page whose figures were refiled to another unit.
+// Imports no catalogue or formatter.
+
+import "../styles/notices.css";
+import type { MovedRefileLine } from "../lib/corrections.ts";
+
+interface Props {
+	movedRefiles: readonly MovedRefileLine[];
+}
+
+const { movedRefiles } = Astro.props;
+---
+
+{movedRefiles.length > 0 && (
+	<div class="refile-moved-notice" role="note" data-refile-moved>
+		{movedRefiles.length === 1 ? (
+			<p class="refile-moved-line">
+				{[
+					movedRefiles[0].beforePage,
+					// biome-ignore format: single-line <a> avoids spurious JSX whitespace around links and punctuation
+					<a class="correction-link" href={movedRefiles[0].pageHref} rel="noopener noreferrer external" aria-label={movedRefiles[0].pageAriaLabel}>{movedRefiles[0].pageLabel}</a>,
+					movedRefiles[0].betweenPageAndUnit,
+					// biome-ignore format: single-line <a> avoids spurious JSX whitespace around links and punctuation
+					<a class="correction-link" href={movedRefiles[0].unitHref} lang={movedRefiles[0].unitLabelLang}>{movedRefiles[0].unitLabel}</a>,
+					movedRefiles[0].afterUnit,
+				]}
+			</p>
+		) : (
+			<ul class="refile-moved-list">
+				{movedRefiles.map((entry) => (
+					<li class="refile-moved-line">
+						{[
+							entry.beforePage,
+							// biome-ignore format: single-line <a> avoids spurious JSX whitespace around links and punctuation
+							<a class="correction-link" href={entry.pageHref} rel="noopener noreferrer external" aria-label={entry.pageAriaLabel}>{entry.pageLabel}</a>,
+							entry.betweenPageAndUnit,
+							// biome-ignore format: single-line <a> avoids spurious JSX whitespace around links and punctuation
+							<a class="correction-link" href={entry.unitHref} lang={entry.unitLabelLang}>{entry.unitLabel}</a>,
+							entry.afterUnit,
+						]}
+					</li>
+				))}
+			</ul>
+		)}
+	</div>
+)}
+
+<style>
+.refile-moved-notice {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 0.7rem 1rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.4rem;
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	font-size: 0.88rem;
+	line-height: 1.5;
+	color: var(--muted);
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.refile-moved-line {
+	margin: 0;
+	min-width: 0;
+	max-width: 78ch;
+}
+
+.refile-moved-list {
+	margin: 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.35rem;
+}
+</style>

@@ -1,16 +1,13 @@
 openapi: 3.1.0
 info:
   title: Elections, read API
-  version: 0.0.1
+  version: 0.1.0
   summary: The released official election results of a municipality and its places.
   description: |
-    Read API contract for the elections portal (promoted from
-    `spec/draft/wahlen/` on 2026-12-25; see `spec/draft/wahlen/README.md`
-    for the remaining draft files).
-
     Every answer comes from one release of the dataset `wahlen` and names
     it. Operations marked `x-frozen: true` take no query parameters; a
-    release writes each of their answers as a file.
+    release writes each of their answers as a file under the path of its
+    address with `.json` appended.
 
     Two kinds of answer: **data**, the released rows as they are
     (`/results`), and **views** worked out from them. A client does no
@@ -18,8 +15,24 @@ info:
     each with its basis.
 
     Every figure carries a `basis`: what was counted. Figures of different
-    bases are never compared by this API; where a comparison is refused,
-    `comparison.reason` says why, in German and English.
+    bases, figures with `basis: unknown`, figures crossing a comparability
+    break of a place, figures of different election kinds, and figures
+    affected by a source note stating that a ballot box was counted with
+    another or that postal votes stand under a joint district's key are
+    never compared by this API; where a comparison is refused,
+    `comparison.reason` or `break_reason` says why, in German and English.
+
+    Rounding rule: percentages (`share_percent`, `turnout_percent`,
+    `ballot_box_percent`, `with_card_percent`) and percentage-point changes
+    (`comparison.points`) are computed from exact integer counts and rounded
+    once, half up (away from zero on ties), to one decimal place,
+    normalising `-0.0` to `0.0`.
+
+    Folding rule (`folded`): one neutral rule for every election. In an
+    `OptionResult`, `folded` is `true` if `kind` is `group`, or if
+    `share_percent` is `null` or strictly less than `5.0`; otherwise
+    `false`. In a `PartySeries`, `folded` is `false` if at least one point
+    in `points` has `share_percent >= 5.0`, and `true` otherwise.
 
     Null means that the source does not say. It never means zero.
   license: {name: MIT, identifier: MIT}
@@ -28,6 +41,8 @@ servers:
     description: Frozen answers as static JSON files.
     variables:
       release: {default: "YYYY-MM-DD.N", description: Release label.}
+  - url: /
+    description: A running read-API server, wherever this document is served from.
 tags:
   - {name: views, description: Answers for a page.}
   - {name: data, description: The released rows.}
@@ -178,8 +193,10 @@ components:
         What a figure counts. `all`: everything. `ballot_box`: at the
         ballot box only, postal votes counted elsewhere. `postal`: by post
         only. `without_postal`: the municipality, postal votes missing from
-        the source.
-      enum: [all, ballot_box, postal, without_postal]
+        the source or counted under a joint postal district. `unknown`: the
+        source does not state whether postal votes are included; never
+        compared with any other figure, not even another `unknown`.
+      enum: [all, ballot_box, postal, without_postal, unknown]
     ElectionRef:
       type: object
       additionalProperties: false
@@ -239,7 +256,7 @@ components:
       required: [with, points, votes, reason]
       properties:
         with: {type: [string, "null"], description: Slug of the election compared with.}
-        points: {type: [number, "null"], description: Change of the share in percentage points.}
+        points: {type: [number, "null"], description: "Change of the share in percentage points, rounded once half up to one decimal."}
         votes: {type: [integer, "null"], description: Change in votes.}
         reason:
           description: Why it is not compared; null where it is.
@@ -254,9 +271,9 @@ components:
         kind: {type: string, enum: [list, candidate, answer, group]}
         party_key: {type: [string, "null"]}
         votes: {type: [integer, "null"]}
-        share_percent: {type: [number, "null"], description: Of the valid votes of the same basis.}
+        share_percent: {type: [number, "null"], description: "Of the valid votes of the same basis, rounded once half up to one decimal."}
         comparison: {$ref: "#/components/schemas/Comparison"}
-        folded: {type: boolean, description: "Whether it stands under `Übrige` at first. One rule for all, decided here."}
+        folded: {type: boolean, description: "True if `kind` is `group`, or `share_percent` is null or < 5.0; false otherwise."}
     ContestResult:
       type: object
       additionalProperties: false
@@ -373,7 +390,7 @@ components:
       properties:
         party: {$ref: "#/components/schemas/Party"}
         contest: {type: string, enum: [first_vote, second_vote, single]}
-        folded: {type: boolean}
+        folded: {type: boolean, description: "False if at least one point has `share_percent >= 5.0`; true otherwise."}
         points: {type: array, description: Oldest first., items: {$ref: "#/components/schemas/SeriesPoint"}}
     TurnoutSeries:
       type: object

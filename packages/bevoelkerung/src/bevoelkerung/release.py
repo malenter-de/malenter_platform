@@ -7,7 +7,7 @@ Knows no municipality.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -16,14 +16,15 @@ from typing import Any
 from malenter.freeze import is_valid_uri
 from malenter.release import (
     DEFAULT_PROJECT_NAME,
-    PreparedTableRelease,
+    DatasetReleaseSpec,
+    PreparedDatasetRelease,
     ReleaseError,
+    ReleaseTableExport,
+    ReleaseTableSpec,
     SourceRow,
-    TableExportSpec,
-    TableReleaseSpec,
-    format_table_release_summary,
+    format_dataset_release_summary,
     validate_source_row,
-    write_table_release_files,
+    write_dataset_release_files,
 )
 from malenter.release import (
     render_license_text as _render_shared_license_text,
@@ -185,7 +186,8 @@ def render_license_text(
         source_credit = (
             f"Source of the figures: {only.publisher}, {only.title} "
             f"({only.address}, {only.licence}).\n"
-            "   Each row in population.csv names the publisher's official URL and the SHA-256\n"
+            "   Each row in population.csv and population.parquet names the publisher's official"
+            " URL and the SHA-256\n"
             "   of the file that was read; original files are not redistributed in this release."
         )
         suggested_sources = f"{only.publisher} — {only.title} ({only.licence})"
@@ -194,7 +196,8 @@ def render_license_text(
         for src in ordered_sources:
             lines.append(f"   - {src.publisher}, {src.title} ({src.address}, {src.licence}).")
         lines.append(
-            "   Each row in population.csv names its source_id, the publisher's official URL and"
+            "   Each row in population.csv and population.parquet names its source_id,"
+            " the publisher's official URL and"
         )
         lines.append(
             "   the SHA-256 of the file that was read; original files are not redistributed in"
@@ -255,13 +258,15 @@ def _manifest_extra(source: SourceInfo, sources: Sequence[SourceInfo]) -> dict[s
     return extra
 
 
-_EXPORT_SPEC = TableExportSpec(
-    dataset_id=DATASET_ID,
+_EXPORT_SPEC = ReleaseTableExport(
+    name="population",
     table_spec_file=PUBLISHED_TABLE_SPEC,
-    resource_name="population",
+    file="population.csv",
     columns=POPULATION_COLUMNS,
+    key=("ars", "reference_date"),
     normalize_row=_normalize_export_row,
     sort_key=lambda row: (str(row[0]), row[2]) if len(row) >= 3 else ("", date.min),
+    parquet=True,
 )
 
 
@@ -296,16 +301,17 @@ def write_release_files(
         sources=ordered_sources,
         project_name=project_name,
     )
-    return write_table_release_files(
+    return write_dataset_release_files(
         out_dir,
-        export_spec=_EXPORT_SPEC,
+        dataset_id=DATASET_ID,
+        exports=(_EXPORT_SPEC,),
         label=label,
         released_at=released_at,
         licence=licence,
         ars=ars,
         area_name=area_name,
         note=note,
-        rows=population_rows,
+        rows_by_table={"population": population_rows},
         license_text=license_text,
         manifest_extra=_manifest_extra(source, sources),
         spec_tables_dir=spec_tables_dir,
@@ -357,9 +363,10 @@ def _resolve_sources(
 
 
 def _prepare_population_release(
-    loaded_rows: Sequence[Sequence[Any]],
+    loaded_by_table: Mapping[str, Sequence[Sequence[Any]]],
     _pre_state: None,
-) -> PreparedTableRelease[_PopulationReleaseContext]:
+) -> PreparedDatasetRelease[_PopulationReleaseContext]:
+    loaded_rows = loaded_by_table["population"]
     primary_source, sources = _resolve_sources(loaded_rows)
     dates = [row[2] for row in loaded_rows]
     source_rows = tuple(
@@ -372,7 +379,7 @@ def _prepare_population_release(
         )
         for src in sources
     )
-    return PreparedTableRelease(
+    return PreparedDatasetRelease(
         source_rows=source_rows,
         manifest_extra=_manifest_extra(primary_source, sources),
         context=_PopulationReleaseContext(
@@ -400,19 +407,24 @@ def _to_published_row(release_id: int, row: Sequence[Any]) -> tuple[Any, ...]:
     )
 
 
-_RELEASE_SPEC: TableReleaseSpec[None, _PopulationReleaseContext, PopulationReleaseResult] = (
-    TableReleaseSpec(
-        export=_EXPORT_SPEC,
-        select_loaded_sql=_SELECT_LOADED_SQL,
-        insert_published_sql=_INSERT_PUBLISHED_SQL,
-        select_published_sql=_SELECT_PUBLISHED_SQL,
-        empty_rows_message=lambda ars, area_name: (
-            f"No population rows are loaded for area {ars} ({area_name}); "
-            "load population files before releasing."
+_RELEASE_SPEC: DatasetReleaseSpec[None, _PopulationReleaseContext, PopulationReleaseResult] = (
+    DatasetReleaseSpec(
+        dataset_id=DATASET_ID,
+        tables=(
+            ReleaseTableSpec(
+                export=_EXPORT_SPEC,
+                select_loaded_sql=_SELECT_LOADED_SQL,
+                insert_published_sql=_INSERT_PUBLISHED_SQL,
+                select_published_sql=_SELECT_PUBLISHED_SQL,
+                to_published_row=_to_published_row,
+                empty_rows_message=lambda ars, area_name: (
+                    f"No population rows are loaded for area {ars} ({area_name}); "
+                    "load population files before releasing."
+                ),
+            ),
         ),
         prepare=_prepare_population_release,
-        to_published_row=_to_published_row,
-        render_license=lambda *, label, licence, area_name, ars, context, project_name: (
+        render_license=lambda *, label, licence, area_name, ars, context, project_name, **_extra: (
             render_license_text(
                 label=label,
                 licence=licence,
@@ -423,7 +435,7 @@ _RELEASE_SPEC: TableReleaseSpec[None, _PopulationReleaseContext, PopulationRelea
                 project_name=project_name,
             )
         ),
-        build_result=lambda *, release_id, label, released_at, released_by, licence, ars, area_name, rows, note, out_dir, context: (
+        build_result=lambda *, release_id, label, released_at, released_by, licence, ars, area_name, row_counts, note, out_dir, context: (
             PopulationReleaseResult(
                 release_id=release_id,
                 label=label,
@@ -433,7 +445,7 @@ _RELEASE_SPEC: TableReleaseSpec[None, _PopulationReleaseContext, PopulationRelea
                 ars=ars,
                 area_name=area_name,
                 source=context.primary_source,
-                rows=rows,
+                rows=row_counts["population"],
                 first_date=context.first_date,
                 last_date=context.last_date,
                 note=note,
@@ -450,7 +462,7 @@ release = _RELEASE_SPEC.release
 
 def format_release_summary(result: PopulationReleaseResult) -> str:
     """Format a human-readable operator summary of one population release run."""
-    return format_table_release_summary(
+    return format_dataset_release_summary(
         label=result.label,
         release_id=result.release_id,
         rows=result.rows,

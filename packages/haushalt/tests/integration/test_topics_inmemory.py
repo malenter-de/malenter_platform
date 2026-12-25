@@ -11,6 +11,7 @@ from haushalt.instance import AreaConfig, DatasetConfig, InstanceConfig, TopicCo
 from haushalt.load import MappedAmount, MappedLine, MappedReading, MappedTable, MappedUnit
 from haushalt.release import release
 from haushalt.topics import TopicsValidationError, build_topics_answer
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 from .test_supplement_2026 import _InMemoryReleaseDB
 
@@ -109,6 +110,8 @@ def test_review_1_l3_release_aborts_on_dead_topic_and_double_exposes_missing_mar
                 cadence="yearly",
             ),
         ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     loads = [
         (

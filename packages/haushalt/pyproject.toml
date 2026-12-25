@@ -14,9 +14,13 @@ requires-python = ">=3.15"
 license = "MIT"
 dependencies = [
     "budget_pdf",
+    "haushaltsrecht",
     "malenter_platform",
     "psycopg[binary]>=3.2",
 ]
+
+[project.entry-points."malenter.datasets"]
+haushalt = "haushalt"
 
 [build-system]
 requires = ["hatchling"]
@@ -27,6 +31,7 @@ packages = ["src/haushalt"]
 
 [tool.uv.sources]
 budget_pdf = { workspace = true }
+haushaltsrecht = { workspace = true }
 malenter_platform = { workspace = true }
 
 [tool.deptry.package_module_name_map]

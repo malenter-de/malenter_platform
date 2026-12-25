@@ -28,6 +28,7 @@ from haushalt.freeze import (
     load_contract_validator,
 )
 from haushalt.years import fiscal_years
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -758,6 +759,7 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
                 page=1,
             ),
         ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     budget = get_budget(release, ars)

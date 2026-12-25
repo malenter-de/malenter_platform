@@ -161,6 +161,7 @@ export const glossaryTermIds = [
 	"fehlbetrag-ueberschuss",
 	"ansatz",
 	"ist-ergebnis",
+	"vorlaeufiges-ergebnis",
 	"finanzplanung",
 	"teilplan",
 	"produkt",

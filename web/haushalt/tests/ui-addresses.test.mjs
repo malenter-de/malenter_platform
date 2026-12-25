@@ -169,13 +169,13 @@ test("Reqs 1, 5, 6 (fixture): /amt/ unit branch pages redirect directly to /einh
 		"unit page must provide the way up in the department grouping",
 	);
 	assert.ok(
-		unit2026De.includes("data-compare-section") || unit2026De.includes("data-compare-unavailable"),
-		"unit page must carry parts comparison or unavailable note",
+		unit2026De.includes("data-compare-section") || unit2026De.includes("data-years-unlinked-note"),
+		"unit page must carry parts comparison or task-lens link",
 	);
 	const unit2024De = htmlByRoute.get("/2024/einheit/produktbudget-11201/");
 	assert.ok(
-		unit2024De.includes("data-compare-section") || unit2024De.includes("data-compare-unavailable"),
-		"/2024/einheit/produktbudget-11201/ must show parts comparison or unavailable note",
+		unit2024De.includes("data-compare-section") || unit2024De.includes("data-years-unlinked-note"),
+		"/2024/einheit/produktbudget-11201/ must show parts comparison or task-lens link",
 	);
 	// No duplicate id="bild" or id="rest" on pages that show both parts and expense kinds.
 	assert.equal(
@@ -573,12 +573,8 @@ test("Req 1 (mutated fixture): enriched branch unit page renders CompareTable, c
 			"2024 branch unit must render CompareTable for comparable parts",
 		);
 		assert.ok(
-			unit2024De.includes("data-correction-summary"),
-			"2024 branch unit must render descendant ancestor correction summary",
-		);
-		assert.ok(
-			unit2024De.includes("/2024/einheit/produktbudget-11202/"),
-			"ancestor correction summary must link to child unit",
+			unit2024De.includes("data-correction-disclosure"),
+			"2024 branch unit must render folded correction disclosure for descendant correction",
 		);
 		assert.ok(
 			unit2026De.includes('data-supplement-scope="unit-parts"'),

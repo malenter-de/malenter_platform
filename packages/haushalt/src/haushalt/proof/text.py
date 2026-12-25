@@ -2,7 +2,7 @@
 
 Nothing in this package imports the ``budget_pdf`` reader modules or
 ``haushalt.load``: only the statutory form catalogue
-(:mod:`budget_pdf.state_forms`) is shared, and the proof reads every PDF
+(:mod:`haushaltsrecht.state_forms`) is shared, and the proof reads every PDF
 independently with ``pdftotext``.
 """
 

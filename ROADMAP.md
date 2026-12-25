@@ -18,7 +18,7 @@ Each part is an application with a subdomain of its own
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
 | Council meetings and minutes | to be named | [council-data.md](docs/ideas/council-data.md): meetings, papers, decisions and bylaws as data; the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea, the data planned |
 | Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | Planned, not begun: "The calendar" below |
-| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | Planned, not begun: "The elections portal" below |
+| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | In work: `wa-reader-federal` and `wa-answers` built; "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
 | Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
 | Participation | to be named | an existing participation platform ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Deferred |
@@ -42,7 +42,7 @@ output)*:
 |---|---|---|---|
 | Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2023 amends 56 superseded 2023–2026/commitment cells of the retired fire-brigade unit (`3103-produktgruppe-126`, keeping 2021–2022); plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | yes, after visible corrections: 3 refiled tables in 2022, 36 amended amounts (`corrections.toml`) |
 | The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
-| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021, 2023 and 2025: yes (2023 after the 56 `[[amend]]` entries on `3103-produktgruppe-126`); 2024: the overall financial plan and the statute still hold 50,000 EUR of internal rent | 2020: yes (after four `[[amend]]` entries on `4-51-produktgruppe-511`); 2022: no unit prints the borrowing (noted on the portal; our row-4/5 reader bug is fixed) |
+| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021, 2023 and 2025: yes (2023 after the 56 `[[amend]]` entries on `3103-produktgruppe-126`); 2024: the bylaw, the overall result plan and the overall financial plan print 50,000 EUR more on both sides than the partial plans, whose sum the release shows (16 `[[amend]]` entries) | 2020: yes (after four `[[amend]]` entries on `4-51-produktgruppe-511`); 2022: no unit prints the borrowing (noted on the portal; our row-4/5 reader bug is fixed) |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
 
 Plans 2021 to 2026 (fiscal years 2019 to 2029) are live on the
@@ -50,21 +50,25 @@ portal, with a page over the years for the whole budget, each product
 area and each product group (`/verlauf/aufgabe/`). The annual accounts
 2019 to 2025 give each closed year's result and its kinds of income and
 expense. The plan 2022 has three result tables filed under the unit they
-belong to by a visible `[[refile]]` correction. Misprinted amounts that
-another printed figure proves wrong are corrected by visible `[[amend]]`
+belong to by a visible `[[refile]]` correction. Amounts that other
+printed figures prove wrong are corrected by visible `[[amend]]`
 entries (Kyell, 2026-12-18): 26 in the plan 2020 (including four for the
 internal charge of `4-51-produktgruppe-511`), 10 in the plan 2022's
 Sachbereich 3, and 56 in the plan 2023's retired fire-brigade financial
 plan (`3103-produktgruppe-126`, columns 2023–2026 and commitments, keeping
-2021–2022); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
+2021–2022), and 48 in the plan 2024, which holds two sets of figures (16 in
+the overall result plan, 32 in two financial plans of Sachbereich 3); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
 visibly by `[[assign]]` entries in `corrections.toml`, listed in the
 release manifest (`assigned`); three entries for the fire-brigade units
-of 2024 to 2026 (`1.2.6.00`) are released. The entries that
-`corrections.toml` held on 2026-12-22 were proof-read against the originals
-by Claude Sonnet 5.6 by Kyell's order
-([report](docs/reviews/2026-12-22-proof-corrections.md)); 60 amended amounts,
-the tax overview entries and the group texts came later and are not covered.
-No person has checked any of them; `hh-audit-corrections` below checks all.
+of 2024 to 2026 (`1.2.6.00`) are released. Claude Sonnet 5.6, an AI model,
+proof-read 80 of the 140 amends and the refiles, hold-backs, codes and
+supplement units on 2026-12-22
+([report](docs/reviews/2026-12-22-proof-corrections.md)); Claude Opus 5.6,
+another AI model, audited every entry on 2026-12-25 and recomputed the
+evidence from the pages
+([report](docs/reviews/2026-12-25-audit-corrections.md)). No person has
+checked them. The integration test `test_correction_evidence.py` recomputes
+the evidence, so an amend without proof fails it.
 The balance sheets are still open. Every total of the release was compared
 with the printed documents on 2026-12-22 (data strand, step 2).
 Preliminary-report tax overviews (§ 6 Abs. 1 Nr. 1 GemHVO, in 1,000 €)
@@ -98,7 +102,7 @@ assumes, and by shortcuts that are now debts:
 | The directing session wrote the deploy workflow, the release's plan-year rule, the year switch and the change table itself | Code no second model read | **Settled:** `rv-session` ran; its findings are in the audit of 2026-12-17 |
 | The deploy mirrors by FTP | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | **Partly settled:** `hh-platform-deploy` diffs `dist/` by SHA-256 against the remote `.deploy-manifest.json` and transfers only new and changed files unconditionally (following commit `8149cce`); rsync over SSH is a later decision |
 | The dataset was registered and the first release recut by hand | Steps no command repeats; a release asset replaced once | **Settled:** `hh-harden-pipeline` (`fa1b958`) added `just budget-register` |
-| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | **Partly settled:** Sonnet 5.6 read every entry of `corrections.toml` against the printed pages (2026-12-22, `docs/reviews/2026-12-22-proof-corrections.md`); the texts are open: "What comes next", 1 |
+| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | **Partly settled:** two AI models read the corrections against the printed pages, Sonnet 5.6 a part of them (2026-12-22), Opus 5.6 every entry (2026-12-25, `docs/reviews/2026-12-25-audit-corrections.md`); no person did. The other texts are open: "What comes next", 1 |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
 | The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
 | The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, [report](docs/reviews/2026-12-22-proof-totals.md)): our two errors (E1, plan 2022 p. 246 row 4/5; E2, four supplement cells missing their supplement number) are fixed in code, D1 (56 `[[amend]]` entries preserving 2021–2022) and D2 (4 `[[amend]]` entries) are in `corrections.toml`, D6/D7 differences carry portal notices, and `just budget-proof` exits `0` on a rebuilt release; plan 2022 still needs a live reload and release |
@@ -113,40 +117,39 @@ own commits, not before.)*
 
 **Do**, in two lanes that run side by side; built and off the list on
 2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
-`hh-ui-per-resident` and `hh-arch-history`. The portal's lane:
+`hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`.
+The portal's lane:
 
 | Step | Package | What a resident gets |
 |---|---|---|
-| 1 | `hh-ui-notices` | Corrections and supplements as one line that opens, below the picture; above it only what changes the figure shown. "Preliminary" stands at the figure itself. General remarks once, on the method page; the source in one line; everyday words on the main paths |
-| 2 | `hh-ui-years` | One page "Über die Jahre" for result, debt, taxes and tasks; `/statistik/` stays as its data appendix |
-| 3 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
+| 1 | `hh-ui-years` | One page "Über die Jahre" for result, debt, taxes and tasks; `/statistik/` stays as its data appendix |
+| 2 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
 
 The platform's lane:
 
 | Step | Package | What changes |
 |---|---|---|
-| 1 | `hh-core-law` | The state's rules leave `budget_pdf` for a package of their own, one profile per state; a gate stage keeps the imports apart |
-| 2 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
-| 3 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
-| 4 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
+| 1 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
+| 2 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
+| 3 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
 
-Between its first and second row runs `hh-safe-intake` (Kyell, 2026-12-25): a
+Before its first row runs `hh-safe-intake` (Kyell, 2026-12-25): a
 downloaded file is checked for active content and then read in a sandbox
 without network, keys or database. **Why:** the readers open files from the
 web with the user's own rights, and a PDF library has had a flaw that let a
 crafted file run code.
 
-Beside both lanes, an audit (Kyell, 2026-12-25: every figure there is should
-be shown, and the corrections must be right):
+Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
+be shown, and the corrections must be right), both done:
 
-| Package | What it answers |
-|---|---|
-| `hh-audit-corrections` | Whether every correction is right, provable and well explained, recomputed from the originals by a model that wrote and read none of them |
+- [the corrections](docs/reviews/2026-12-25-audit-corrections.md): every one is
+  right; about half were badly explained and are rewritten;
+- [the coverage](docs/reviews/2026-12-25-coverage.md), its section 5.3 wins:
+  which printed tables the portal does not show.
 
-The other audit, which printed tables the portal does not show, is done
-([report](docs/reviews/2026-12-25-coverage.md), its section 5.3 wins); it is cut into
-these packages, in this order, `hh-all-statements` between the first and the
-second row of the platform's lane, the rest behind `hh-core-handover`:
+The second is cut into these packages, in this order, `hh-all-statements`
+before the first row of the platform's lane as well, the rest behind
+`hh-core-handover`:
 
 | Package | Holds |
 |---|---|
@@ -443,10 +446,11 @@ adds:
 
 ## The elections portal
 
-*(TO-BE, planned 2026-12-25 on Kyell's order; nothing begun. What it is:
-[wahlen-portal.md](docs/ideas/wahlen-portal.md). Of its nine questions three
-are decided (2026-12-25): from 2000 on first, council members by name, beside
-the budget. The packages below assume the proposals for the other six.)*
+*(In work, updated 2026-12-25: `wa-reader-federal` (`packages/election_files`)
+and `wa-answers` (`packages/wahlen`) are built; the remaining readers, the
+database loader and the portal are still to do. What it is:
+[wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
+answered (2026-12-25); the table there holds the decisions.)*
 
 ### Milestones
 
@@ -477,11 +481,14 @@ sets out for the budget; neither has a standard of its own (Kyell, 2026-12-25).
 Until it is built, papers of the council are archived and not opened.
 **Why:** a ZIP, a spreadsheet or a web page is as foreign as a PDF.
 
-**The base**, useful to the enterprises' dataset (`bt-data`) as well:
+**The base**, useful to the enterprises' dataset (`bt-data`) as well, and taken
+before the budget's next packages on the core (Kyell, 2026-12-25). The directing
+session of the elections tests and reads each itself before it goes to `main`:
 
 | Package | Builds | Needs | Shares files with | Profile | Done when |
 |---|---|---|---|---|---|
-| `core-datasets` | One table of datasets in place of the branches in the pipeline; a release of several declared tables; frozen answers with more than one path parameter | | `hh-core-law`, `hh-core-handover`, `hh-api-complete`, `bt-data` | deep | The three datasets of today release byte for byte what they did; an unknown source stops only itself |
+| `core-datasets` | Each application describes its dataset in a file of its own; the pipeline reads that and names none | `hh-core-law` | `hh-core-handover`, `hh-api-complete`, `bt-data` | deep | The plan of the real instance is the same text before and after; an unknown source stops only itself |
+| `core-release` | A release of several declared tables; frozen answers with more than one path parameter | | `hh-core-handover`, `bt-data` | deep | Population and finance statistics release byte for byte what they did; three tables succeed or fail together |
 | `core-areas` | Levels, relations, areas without a regional key | | `core-organisations`, any migration | deep | Every existing row and answer is unchanged; a polling district and its municipality can be stored and joined |
 | `web-shared` | `web/_shared`: tokens, theme, header, footer, languages, terms, source notice, client, test tools, out of `web/haushalt` | | every portal package of the budget | default | The budget portal builds the same pages as before, asset names aside, and nothing shared knows a budget |
 
@@ -492,7 +499,7 @@ Until it is built, papers of the council are archived and not opened.
 | `wa-reader-federal` | `packages/election_files`: the neutral reading, and the federal files 1980 to 2025 | the archive | | default | Every file gives the totals of the research note; three key schemes and two numbering faults are covered by tests |
 | `wa-reader-state` | The statistical office's sheets 2005 to 2021 and the CSV of `wahlen-sh.de` | `wa-reader-federal` | | default | State, county and municipal elections as in the note; equal to the federal files where both exist |
 | `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-reader-federal` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
-| `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
+| `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, `core-release`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
 | `wa-release` | `published.wahlen_*`, the files, the manifest | `wa-load` | | default | The folder matches the contract; a second release leaves the first untouched |
 | `wa-records` | Coming elections with a calendar feed, council, gaps, links, from the instance | `wa-load` | | default | Every record names its official page and the day it was checked; one that is overdue is reported by the weekly source check |
 | `wa-api` | The answers: shares, changes, what may be compared and why not | `wa-release`, `wa-records` | | default | Code and contract agree; no figure is compared across bases, shown by a test that tries |
@@ -541,7 +548,6 @@ day; what is still open stands there, "What is decided".)*
 | Step | Who | Why first |
 |---|---|---|
 | One mail each to the tourist office, to clubs without a calendar and to the parties and groups without one | Kyell, from drafts, later | Answers take weeks; nothing waits for them |
-| The subdomain, its certificate, its FTP user limited to its directory, its DNS record | a session in `~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud` | The address of a subscription cannot change later |
 
 ### Packages
 
@@ -557,5 +563,6 @@ day; what is still open stands there, "What is decided".)*
 | `te-extract` | The labelled set, the model's call, the program's checks | `te-review` | | deep | Both models are measured on the set; a page that addresses the model yields at most a marked proposal |
 | `te-submit` | Form, link, picture, confirmation by mail, privacy statement | `te-extract` | | deep | A stranger's date reaches the review and nothing else |
 
-What can begin at once without touching the budget or the elections: the
-subdomain and `te-feeds-reader`.
+The subdomain, its certificate and two uploads limited to its directory stand
+since 2026-12-25. What can begin at once without touching the budget or the
+elections: `te-feeds-reader`.

@@ -7,6 +7,7 @@ import pytest
 from budget_pdf.checks import check
 from budget_pdf.plans import OVERALL_UNIT, Unit, read_tables, units
 from budget_pdf.text import Line, Page, Word
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -141,7 +142,7 @@ def test_2020_partial_result_plan_reads_cents_units_and_normalizes_negative_expe
     plan.line(plan.words(66.0, "Nachrichtlich: Nettoabschreibungsaufwand", 0), gap=20.0)
     plan.line(plan.words(110.0, "= Nettoabschreibungsaufwand", 0) + plan.amounts([-100] * 5, 0))
 
-    reading = read_tables([plan.page(97)])
+    reading = read_tables([plan.page(97)], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -181,7 +182,7 @@ def test_2020_partial_result_plan_reads_cents_units_and_normalizes_negative_expe
     assert item.label == "Beamtenbezüge und Zulagen"
     assert item.amounts[6] == 74_670_000
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_2020_partial_financial_plan_reads_across_pages_with_financing_and_ve(
@@ -199,7 +200,9 @@ def test_2020_partial_financial_plan_reads_across_pages_with_financing_and_ve(
         op = "=" if n in {43, 44} else ("-" if n in {40, 41, 42} else "+")
         p3_sheet.row(n, f"Zeile {n}", rows[n], operator=op)
 
-    reading = read_tables([p1_sheet.page(102), p2_sheet.page(103), p3_sheet.page(104)])
+    reading = read_tables(
+        [p1_sheet.page(102), p2_sheet.page(103), p3_sheet.page(104)], profile=SCHLESWIG_HOLSTEIN
+    )
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -222,7 +225,7 @@ def test_2020_partial_financial_plan_reads_across_pages_with_financing_and_ve(
     assert table.rows[40].amounts[6] == 50_000
     assert table.rows[44].amounts[6] == 50_000
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_2020_overall_result_plan_is_read_and_divider_page_is_passed_over(
@@ -238,7 +241,7 @@ def test_2020_overall_result_plan_is_read_and_divider_page_is_passed_over(
         lines=[Line(plan.words(100.0, "Ergebnisplan", 700.0)), Line(plan.words(280.0, "80", 20.0))],
     )
 
-    reading = read_tables([divider, plan.page(92)])
+    reading = read_tables([divider, plan.page(92)], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -249,7 +252,7 @@ def test_2020_overall_result_plan_is_read_and_divider_page_is_passed_over(
     assert table.rows[17].amounts[6] == 185_000
     assert table.rows[18].amounts[6] == 0
     assert table.rows[22].amounts[6] == -7_000
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_2022_partial_result_plan_places_unnumbered_totals_and_handles_empty_rows(
@@ -312,7 +315,7 @@ def test_2022_partial_result_plan_places_unnumbered_totals_and_handles_empty_row
     plan.line([plan.word(117.5 + 30 * i, str(i + 1), 0) for i in range(9)])
     plan.line(plan.words(110.0, "= Nettoabschreibungsaufwand", 0) + plan.amounts([0] * 6, 0))
 
-    reading = read_tables([plan.page(102)])
+    reading = read_tables([plan.page(102)], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -342,7 +345,7 @@ def test_2022_partial_result_plan_places_unnumbered_totals_and_handles_empty_row
     assert len(table.notes) == 6
     assert all("placed by label" in note for note in table.notes)
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_2022_partial_row_missing_single_column_is_still_incomplete(pivot_plan_sheet) -> None:
@@ -352,10 +355,10 @@ def test_2022_partial_row_missing_single_column_is_still_incomplete(pivot_plan_s
         plan.row(n, f"Zeile {n}", [None] * 6)
     plan.row(None, "= Erträge", [100] * 6)
 
-    [table] = read_tables([plan.page(99)]).tables
+    [table] = read_tables([plan.page(99)], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert "row 1: no amount in column [5]" in table.problems
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_2022_partial_financial_plan_inserts_unnumbered_commitment_column(
@@ -412,7 +415,7 @@ def test_2022_partial_financial_plan_inserts_unnumbered_commitment_column(
         [200, 200, 100, -500, 300, 400, 400],
     )
 
-    reading = read_tables([p1.page(100), p2.page(101)])
+    reading = read_tables([p1.page(100), p2.page(101)], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -433,7 +436,7 @@ def test_2022_partial_financial_plan_inserts_unnumbered_commitment_column(
     assert table.rows[36].amounts[6] == 100
     assert len(table.notes) == 7
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_2022_dated_overall_plans_are_read_when_document_has_bare_partial_plans(
@@ -479,7 +482,7 @@ def test_2022_dated_overall_plans_are_read_when_document_has_bare_partial_plans(
     part.row(25, "Aufwendungen intern", [None] * 6, group="58")
     part.row(None, "= Ergebnis", [60] * 6)
 
-    reading = read_tables([ov_res_page, blank_overflow, part.page(99)])
+    reading = read_tables([ov_res_page, blank_overflow, part.page(99)], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     assert len(reading.tables) == 2
@@ -492,8 +495,11 @@ def test_2022_dated_overall_plans_are_read_when_document_has_bare_partial_plans(
     )
     assert ov_table.rows[10].amounts[6] == 1200
     assert ov_table.rows[22].amounts[6] == 550
-    assert check(ov_table).status == "exact"
-    assert (part_table.overall, check(part_table).status) == (False, "exact")
+    assert check(ov_table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
+    assert (part_table.overall, check(part_table, profile=SCHLESWIG_HOLSTEIN).status) == (
+        False,
+        "exact",
+    )
 
 
 def test_2020_overall_financial_keeps_positive_commitment_column_and_single_digit_group(
@@ -523,7 +529,7 @@ def test_2020_overall_financial_keeps_positive_commitment_column_and_single_digi
         op = "=" if n in {9, 16, 17, 26, 34, 35, 36, 43, 44, 48} else "+"
         plan.row(n, f"Zeile {n}", list(rows[n]), groups=groups, operator=op)
 
-    [table] = read_tables([plan.page(93)]).tables
+    [table] = read_tables([plan.page(93)], profile=SCHLESWIG_HOLSTEIN).tables
     assert table.rows[26].groups == ["7"]
     # Positive VE values stay positive instead of being inverted to negative.
     assert table.rows[31].amounts[7] == 300_000
@@ -531,7 +537,7 @@ def test_2020_overall_financial_keeps_positive_commitment_column_and_single_digi
     # Regular outflow columns are still normalized to positive.
     assert table.rows[31].amounts[6] == 200_000
     # And the sign inconsistency on row 35 col 7 (printed +3000.00 vs 0 - 3000.00 = -3000.00) is reported.
-    verdict = check(table)
+    verdict = check(table, profile=SCHLESWIG_HOLSTEIN)
     assert verdict.status == "failed"
     assert [(f.row, f.column, f.printed, f.computed) for f in verdict.findings] == [
         (35, 7, 300_000, -300_000)
@@ -588,17 +594,17 @@ def test_2022_vertically_centered_amounts_above_row_5_and_blank_zero_subtotal(
         [100, 100, 100, None, 100, 100, 100],
     )
 
-    [table] = read_tables([plan.page(100), p2.page(101)]).tables
+    [table] = read_tables([plan.page(100), p2.page(101)], profile=SCHLESWIG_HOLSTEIN).tables
     assert table.rows[5].groups == ["642", "646"]
     assert table.rows[5].amounts[6] == 100
     assert table.rows[16].amounts == {}
     assert table.rows[26].amounts == {}
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
     # If a component row is non-zero while the subtotal is left blank, the check must still fail.
     for cno in (4, 5, 6, 8, 9, 10):
         table.rows[10].amounts[cno] = 50
-    verdict = check(table)
+    verdict = check(table, profile=SCHLESWIG_HOLSTEIN)
     assert verdict.status == "failed"
     assert any(
         f.row == 16 and f.column == 6 and f.printed == 0 and f.computed == 50
@@ -661,7 +667,7 @@ def test_bare_plan_wrapped_group_line_with_amounts_attaches_to_row_below_blank_r
         [0, 1_200_950, 1_115_000, None, 784_300, 804_600, 787_900],
     )
 
-    [table] = read_tables([plan.page(246), p2.page(247)]).tables
+    [table] = read_tables([plan.page(246), p2.page(247)], profile=SCHLESWIG_HOLSTEIN).tables
     assert table.rows[4].amounts == {}
     assert table.rows[4].groups == ["63"]
     assert table.rows[5].groups == ["641", "642", "646"]
@@ -673,7 +679,7 @@ def test_bare_plan_wrapped_group_line_with_amounts_attaches_to_row_below_blank_r
         9: 802_300,
         10: 785_600,
     }
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_2022_overall_financial_split_column_numbers_and_subrows_35a_to_35c(
@@ -716,12 +722,12 @@ def test_2022_overall_financial_split_column_numbers_and_subrows_35a_to_35c(
         part.row(n, f"Zeile {n}", [None] * 6)
     part.row(None, "= Erträge", [None] * 6)
 
-    reading = read_tables([ov_page, part.page(99)])
+    reading = read_tables([ov_page, part.page(99)], profile=SCHLESWIG_HOLSTEIN)
     assert reading.skipped == []
     ov_table = reading.tables[0]
     assert (ov_table.statement, ov_table.year, ov_table.overall) == ("financial", 2022, True)
     assert set(ov_table.subrows) == {"35a", "35b", "35c"}
-    assert check(ov_table).status == "exact"
+    assert check(ov_table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_duplicate_bare_result_table_is_flagged_as_problem(pivot_plan_sheet) -> None:
@@ -775,14 +781,14 @@ def test_duplicate_bare_result_table_is_flagged_as_problem(pivot_plan_sheet) -> 
     p2 = fin_p1.page(103)
     p3 = _result_page(105, units_a, 200)
 
-    reading = read_tables([p1, p2, p3])
+    reading = read_tables([p1, p2, p3], profile=SCHLESWIG_HOLSTEIN)
     result_tables = [t for t in reading.tables if t.statement == "result"]
     assert len(result_tables) == 2
     first, repeat = result_tables
-    assert check(first).status == "exact"
+    assert check(first, profile=SCHLESWIG_HOLSTEIN).status == "exact"
     assert first.problems == []
     assert any("duplicate" in problem and "102" in problem for problem in repeat.problems)
-    assert check(repeat).status == "incomplete"
+    assert check(repeat, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_parenthesised_filter_lines_are_skipped_in_bare_units() -> None:
@@ -802,7 +808,9 @@ def test_parenthesised_filter_lines_are_skipped_in_bare_units() -> None:
             _line(690.0, *filter_words),
             _line(670.0, "Ansatz", "des"),
         ]
-        assert units(lines, bare=True) == [Unit("Sachbereich", "1", None, "Hauptamt")], filter_words
+        assert units(lines, bare=True, profile=SCHLESWIG_HOLSTEIN) == [
+            Unit("Sachbereich", "1", None, "Hauptamt")
+        ], filter_words
 
 
 def test_bare_plan_without_haushaltsjahr_heading_is_skipped_not_guessed(
@@ -817,7 +825,7 @@ def test_bare_plan_without_haushaltsjahr_heading_is_skipped_not_guessed(
             if word.text == "Haushalts-jahr":
                 word.text = "Planung"
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
     assert reading.tables == []
     assert reading.skipped == [(99, "no plan year")]
 
@@ -859,9 +867,9 @@ def test_product_group_shares_level_and_key_across_standard_and_older_layouts(
     )
     pivot_plan.row(1, "Steuern", [None] * 6, group="40")
 
-    [std_table] = read_tables([std_page]).tables
-    [cent_table] = read_tables([cent_plan.page(101)]).tables
-    [pivot_table] = read_tables([pivot_plan.page(102)]).tables
+    [std_table] = read_tables([std_page], profile=SCHLESWIG_HOLSTEIN).tables
+    [cent_table] = read_tables([cent_plan.page(101)], profile=SCHLESWIG_HOLSTEIN).tables
+    [pivot_table] = read_tables([pivot_plan.page(102)], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert (std_table.unit.level, std_table.unit.key) == ("Produktgruppe", "111")
     assert (cent_table.unit.level, cent_table.unit.key) == (
@@ -937,14 +945,14 @@ def test_overflow_row_marker_fills_single_gap_and_is_noted(pivot_plan_sheet) -> 
     )
     plan.row(None, "= Ergebnis", [2_729, -5_100, -5_100, -5_100, -5_100, -5_100])
 
-    [table] = read_tables([plan.page(233)]).tables
+    [table] = read_tables([plan.page(233)], profile=SCHLESWIG_HOLSTEIN).tables
     assert 13 in table.rows
     assert table.rows[12].amounts == {}
     assert table.rows[13].groups == ["52"]
     assert table.rows[13].amounts == {4: 1_566, 5: 2_500, 6: 2_500, 7: 2_500, 8: 2_500, 9: 2_500}
     assert "page 233: row 13 printed as ####" in table.notes
     assert table.problems == []
-    assert check(table).status == "rounding"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "rounding"
 
 
 def test_overflow_row_marker_without_unique_gap_is_reported_as_problem(pivot_plan_sheet) -> None:
@@ -978,9 +986,9 @@ def test_overflow_row_marker_without_unique_gap_is_reported_as_problem(pivot_pla
     )
     plan.row(15, "Transferaufwendungen", [None] * 6, group="53")
 
-    [table] = read_tables([plan.page(233)]).tables
+    [table] = read_tables([plan.page(233)], profile=SCHLESWIG_HOLSTEIN).tables
     assert any("####" in prob for prob in table.problems)
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_supplementary_overall_plan_reads_past_nachrichtlich_line(four_column_sheet) -> None:
@@ -990,6 +998,6 @@ def test_supplementary_overall_plan_reads_past_nachrichtlich_line(four_column_sh
     s.line(s.words(120, "Nachrichtlich: Hinweis", 0))
     s.row(2, "Zuwendungen", [50, None, None, 50])
 
-    [table] = read_tables([s.page(10)]).tables
+    [table] = read_tables([s.page(10)], profile=SCHLESWIG_HOLSTEIN).tables
     assert 1 in table.rows
     assert 2 in table.rows

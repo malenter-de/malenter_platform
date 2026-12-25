@@ -19,11 +19,12 @@ municipality:
 
 | Section / key | Required | Meaning |
 |---|---|---|
+| `state` | yes | Two-letter German federal state code selecting the statutory `StateProfile` from `packages/haushaltsrecht/` (e.g. `"SH"` for Schleswig-Holstein). An unknown state ends `load`, `register`, `release`, `freeze`, and `proof` with an error naming the code and the available profiles. |
 | `[area]` `ars`, `name`, `level` | yes | 12-digit regional key (ARS), official name, and area level (`municipality`). |
 | `[datasets.<id>]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title, description, SPDX licence identifier (e.g. `CC-BY-4.0`), and cadence (`yearly`, `daily`, `hourly`, `realtime`). |
 | `[project]` `name` | no | Attribution name credited as reader/checker in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
 | `root_levels` | yes | Non-empty list of level names identifying the whole-budget root unit (e.g. `["Gesamtbudget"]`). May be placed at top level or inside `[framework]`, never both. Units of these levels — together with the overall plan unit (`Gesamthaushalt`) and annual accounts (`Jahresabschluss`) — carry `is_whole_budget = true` in `published.haushalt_unit`, `published.haushalt_correction`, and the read API. After applying migration `0018`, run a new release (`haushalt release`) before freezing (`haushalt freeze`) so the new columns are populated rather than left at their defaults; portal builds fail if a frozen answer carries corrections without `unit.is_whole_budget`. |
-| `[framework]` `key_levels` | no | Levels whose numeric key (3+ digits) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). Also derives dotted `printed_code` on refiled headings. |
+| `[framework]` `key_levels` | no | Levels whose numeric key (3 to 5 digits starting with a product area of the instance's state, e.g. `1`–`6` in Schleswig-Holstein) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). Also derives dotted `printed_code` on refiled headings. Any key in these levels or any printed framework code that does not fit the state's framework aborts the release naming both the code and the unit, unless repaired by a reviewed `[[assign]]` entry in `corrections.toml` (today only for a released unit without units below it; the rest comes with `hh-core-handover`). |
 | `[framework]` `moved_note` | no | Strict plain-text template naming how the municipality prints a forwarding note in a unit's name, carrying `{year}` and `{key}` once each (e.g. `"ab {year}: {key}"`, no regex). The release derives `moved_to` automatically for every plan year; a printed note whose target key matches no released unit of its named year emits a release warning rather than aborting. |
 | `[framework.level_names.<lang>]` | for portal build and every `<lang>` in `[portal] languages` | Map of printed unit level words (e.g. `Produktbudget`, `Budgetgruppe`, `Sachbereich`) to plain-language labels shown on portal unit and directory views. |
 | `[framework.department_heading.<lang>]` | for portal build and every `<lang>` in `[portal] languages` | `actual` and `planned` heading templates (each carrying `{year}`) for the department lens root page using the municipality's own organisational level word. |
@@ -69,7 +70,7 @@ PDFs themselves. Seven kinds exist; pick the narrowest one the evidence supports
 | `[[hold_back]]` | A table is wrong and the right figures cannot be proven from the document or another published document. | Omits the table from the release and records it under `held_back` and `published.haushalt_held_back`. |
 | `[[refile]]` | Only the printed unit heading is wrong; the table's figures belong to another unit of the same budget plan. | Files the table under the target unit before arithmetic and structure checks, and records it under `refiled` and `published.haushalt_correction`. |
 | `[[amend]]` | A specific printed amount is wrong (or blank) and the right figure is proven from the document's own arithmetic or another published document. | Replaces that cell before re-running `budget_pdf.checks.check` and the structure check, publishes the corrected amount, and records it under `amended` and `published.haushalt_correction`. |
-| `[[assign]]` | A budget-plan unit prints no product-framework code (and does not derive one via `[framework] key_levels`), and the evidence proves which framework code it belongs to. | Writes the reviewed code to `published.haushalt_unit` so the task lens and multi-year series group the unit under its code instead of `unassigned`, and records it under `assigned` in `manifest.json`. |
+| `[[assign]]` | A budget-plan unit prints no valid product-framework code (and does not derive a valid one via `[framework] key_levels`, including when a misprinted code or key does not fit the state's framework), and the evidence proves which framework code it belongs to. | Writes the reviewed code to `published.haushalt_unit` so the task lens and multi-year series group the unit under its code instead of `unassigned`, and records it under `assigned` in `manifest.json`. |
 | `[[supplement_unit]]` | A supplementary budget's partial plan cannot be paired to its plan unit by framework code and `previous`-column equality alone (for example, when two units have identical `previous` columns or the supplement amends one product inside a combined plan unit). | Pairs the supplement table with `plan_slug` during release (either replacing rows with `new` or, with `partial = true` and declared `unamended_rows`, verifying `previous + unamended_rows == plan` on every row and adding the delta `new - previous` while marking derived cells `supplement_derived = 'partial_delta'`), and records it under `supplement_units` in `manifest.json`. |
 | `[[tax_overview_column]]` | A preliminary-report tax overview table (§ 6 Abs. 1 Nr. 1 GemHVO) prints a typo or wrong column kind (for example `"Ergebinis"` or `"Ergebnis"` over a column that actually prints plan figures). | Classifies that column as `result` or `plan` during release (checking `printed_head` strictly against the loaded table when that document is loaded; reporting unapplied entries when that document is absent or held back), writes the entry to `published.haushalt_tax_overview_correction` and `manifest.json["tax_overview_corrections"]`, and surfaces it in `getTaxOverview`. |
 | `[[tax_overview_cell]]` | A specific printed cell in a preliminary-report tax overview table disagrees with the released annual accounts beyond 1,000 EUR rounding (for example an older plan printing a figure in a result column that disagrees with the released annual accounts and is corrected in a later plan). | Verifies `printed_eur` and `accounts_eur` strictly against the loaded table and annual accounts, records the reviewed German/English explanation in `published.haushalt_tax_overview_correction` and `manifest.json["tax_overview_corrections"]`, and surfaces it in `getTaxOverview`. |
@@ -139,13 +140,20 @@ that leaves the table failing or incomplete under `budget_pdf.checks.check`
 aborts the release naming the offending entries. Annual accounts are never
 amended.
 
+The archive-gated test
+`packages/haushalt/tests/integration/test_correction_evidence.py` recomputes the
+evidence from the PDFs with a reader of its own: an `[[amend]]` that no printed
+figure proves fails it.
+
 #### `[[assign]]`
 
 Assigns a reviewed product-framework code to one budget-plan unit whose plan
-prints none (and whose key does not already derive a code via
-`[framework] key_levels`), so the unit appears under its product area and group
-in the task lens instead of `unassigned`. Every applied assignment is written
-to `published.haushalt_unit.code` and recorded in `manifest.json` under
+prints no valid code (and whose key does not already derive a valid code via
+`[framework] key_levels`, including a misprinted code or key that does not fit
+the state's framework and would otherwise abort the release), so the unit
+appears under its product area and group in the task lens instead of
+`unassigned`. Every applied assignment is written to
+`published.haushalt_unit.code` and recorded in `manifest.json` under
 `assigned`:
 
 | Field | Required | Meaning |
@@ -154,7 +162,7 @@ to `published.haushalt_unit.code` and recorded in `manifest.json` under
 | `slug` | unless `level` is set | Unit slug (e.g. `"produktbudget-810101"`) to target a unit directly or disambiguate when two units share `level` and `key`. |
 | `level` | unless `slug` is set | Printed unit level word (e.g. `"Produktbudget"`, `"Budgetgruppe"`). |
 | `key` | no | Printed unit key; omit (without `slug`) to match a unit that prints no key. |
-| `code` | yes | Dot-separated product-framework code (`1` to 4 numeric parts whose first digit is a known product area from `frameworks/product_areas.toml`, e.g. `"1.2.6.00"`). |
+| `code` | yes | Dot-separated product-framework code matching the instance state's product framework (`haushaltsrecht`, e.g. `"1.2.6.00"` under Schleswig-Holstein's `frameworks/product_areas.toml`). |
 | `reason` | yes | Human-readable evidence (framework name, the unit's code in another plan, the products it contains) shown in the release summary and `manifest.json`. |
 | `note_en` | when `[portal] languages` includes English | English explanation of why the framework code was assigned; carried in `manifest.json`, not currently displayed by the portal. |
 
@@ -162,8 +170,8 @@ An `[[assign]]` entry whose unit does not exist in that plan's load, matches
 multiple units ambiguously, duplicates another assignment for the same unit,
 has no released result table, is not a task-lens leaf (has a descendant with
 a released result table), already
-prints a framework code, already derives a code from `key_levels`, names an
-invalid code or unknown product area, or assigns a 3-part group code whose
+prints a valid framework code, already derives a valid code from `key_levels`,
+names an invalid code or unknown product area, or assigns a 3-part group code whose
 unit name conflicts with a printed product group of the same code aborts the
 release naming the entry (assign a 4-part product code such as `"1.2.6.00"` so
 the product group keeps its framework name). Annual accounts are never
@@ -516,11 +524,13 @@ uv run --locked python -m haushalt.release \
 
 ```sh
 uv run --locked python -m haushalt.freeze \
+  --instance instances/<name> \
   --release <label or latest> \
   --out _workspace/release/haushalt/<label>/api
 ```
 
-- **Needs:** a committed release in `published.*` (Step 3),
+- **Needs:** `--instance <dir>` (whose `instance.toml` selects the state's
+  `StateProfile`), a committed release in `published.*` (Step 3),
   `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI
   contract ([spec/api/haushalt.openapi.yaml](../../spec/api/haushalt.openapi.yaml);
   override with `--spec <path>` if needed).
@@ -575,7 +585,7 @@ uv run --locked python -m haushalt.freeze \
   `investing_in`, `investing_out`, `financing`, `third_party_funds` for
   financial sub-rows `35a`–`35c` (third-party funds) and `35d`–`35f` (member
   municipalities of an Amt)) and `total` flag derived from
-  `budget_pdf.state_forms`, and every kind and table line carries its plain
+  `haushaltsrecht.state_forms`, and every kind and table line carries its plain
   names (`plain_de`, `plain_en`) and address parts (`slug_de`, `slug_en`).
   Every fiscal year in `Budget.years` is also frozen under `getIncome`
   (`/v1/budget/{ars}/income/{fiscal_year}.json`), answering income by kind and
@@ -593,11 +603,11 @@ uv run --locked python -m haushalt.freeze \
   updated-plan totals (`updated_plan_row_eur`,
   `updated_plan_accounts_sum_eur`), `"Paid on to district and state"`
   (`levies`, identifying the district levy strictly by statutory account number
-  `5372*` from `budget_pdf.account_chart`), release-time row-sum check results
+  `5372*` from `haushaltsrecht.account_chart`), release-time row-sum check results
   from `published.haushalt_income_check` (covering `default`, `planned`,
   `plan_actual`, and `original_plan`), and state chart-of-accounts annotations
   (`display_label`, `label_truncated`, `cash_effect`, `cash_effect_code`,
-  `chart_source` from `budget_pdf.account_chart`, also attached to `Line` and
+  `chart_source` from `haushaltsrecht.account_chart`, also attached to `Line` and
   `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
   stored rows in `published.haushalt_income_check`,
   `published.haushalt_topic_release`, `published.haushalt_flow_check`,
@@ -657,14 +667,14 @@ answers are frozen in Step 4), **before the release is published** to the
 portal build. No release goes out until the proof exits `0`.
 
 The proof compares every released total against the printed documents using a
-second PDF reader of its own (`pdftotext` from poppler, never `budget_pdf`'s
-reader modules or `haushalt.load`). The tax overview reader, the release and the
-proof do share the static statutory model-form table in
-[packages/budget_pdf/src/budget_pdf/state_forms.py](../../packages/budget_pdf/src/budget_pdf/state_forms.py),
+second PDF reader of its own (`pdftotext` from poppler, never `budget_pdf`
+or `haushalt.load`). The tax overview reader, the release and the proof share
+the static statutory model-form table in
+[packages/haushaltsrecht/src/haushaltsrecht/state_forms.py](../../packages/haushaltsrecht/src/haushaltsrecht/state_forms.py),
 so a wrong row number in that table would not be caught by the proof alone and
-is pinned by unit tests instead. The plan reader keeps its reading rules in
-`forms.py` beside it; `test_state_forms.py` compares the totals and outflow rows
-of both.
+is pinned by unit tests instead. The form total rules live in
+[forms.py](../../packages/haushaltsrecht/src/haushaltsrecht/forms.py) beside
+it; `test_state_forms.py` compares the totals and outflow rows of both.
 
 ```sh
 just budget-proof \
@@ -785,8 +795,8 @@ order, keeping commitment columns with `fiscal_year: null` and
 form, with `amounts` in the order of `financial`).
 
 Each field of `FinancialFigures` corresponds to one row of the financial model
-form ([packages/budget_pdf/src/budget_pdf/state_forms.py](../../packages/budget_pdf/src/budget_pdf/state_forms.py),
-beside [forms.py](../../packages/budget_pdf/src/budget_pdf/forms.py)):
+form ([packages/haushaltsrecht/src/haushaltsrecht/state_forms.py](../../packages/haushaltsrecht/src/haushaltsrecht/state_forms.py),
+beside [forms.py](../../packages/haushaltsrecht/src/haushaltsrecht/forms.py)):
 
 | Field | Row | Meaning |
 |---|---|---|

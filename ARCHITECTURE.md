@@ -1,10 +1,11 @@
 # Architecture
 
-> **Status: AS-IS / TO-BE (2026-12-18).** Built and live: the core
+> **Status: AS-IS / TO-BE (2026-12-25).** Built and live: the core
 > database with its migrations, `discover` and shared release code
-> ([`packages/malenter/`](packages/malenter/)), the PDF reader
-> ([`packages/budget_pdf/`](packages/budget_pdf/README.md)), the budget,
-> population and official finance-statistics loaders
+> ([`packages/malenter/`](packages/malenter/)), the state municipal budget-law
+> package ([`packages/haushaltsrecht/`](packages/haushaltsrecht/README.md)),
+> the PDF reader ([`packages/budget_pdf/`](packages/budget_pdf/README.md)),
+> the budget, population and official finance-statistics loaders
 > ([`packages/haushalt/`](packages/haushalt/),
 > [`packages/bevoelkerung/`](packages/bevoelkerung/),
 > [`packages/finanzstatistik/`](packages/finanzstatistik/)), the static budget
@@ -34,12 +35,47 @@ Inside this repository, a uv workspace under `packages/`:
 
 | Package | Holds |
 |---|---|
-| `malenter` | The core: configuration, the database's one migration history (every schema, so the shared database has one owner), versions, the release, the job table |
-| one per application (`haushalt`, `rat`, `termine`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its API routes, its review views; added when the application is built |
-| one per kind of document (`budget_pdf`) | A reader: documents in, tables out; knows neither the database nor a municipality |
+| `malenter` | The core: configuration, discovery (`malenter.discover`), the database's one migration history (every schema, so the shared database has one owner), versions, shared release/export/freeze/pipeline mechanics |
+| `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules); knows no PDF, no database and no municipality |
+| `election_files` | Reads official election files into one neutral form ([`spec/readings/election_files.md`](spec/readings/election_files.md)); knows no database and no municipality |
+| `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
+| one per application (`haushalt`, `bevoelkerung`, `finanzstatistik`; later `rat`, `termine`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
+| one per kind of document (`budget_pdf`) | A reader: documents in, tables out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
-Sources are directories `sources/<id>/` (see "Sources as plugins").
+Sources are declared per instance under `instances/<instance>/sources/<id>.toml`
+(see "Sources").
+
+### Allowed package imports
+
+The `Package Imports` gate stage in `scripts/project_checks.py` enforces this
+table across every package under `packages/` (top-level imports, imports inside
+functions, and static dynamic imports):
+
+| Package | Allowed workspace imports |
+|---|---|
+| `malenter` | *(none)* |
+| `haushaltsrecht` | *(none)* |
+| `budget_pdf` | `haushaltsrecht` |
+| `election_files` | *(none)* |
+| `event_feeds` | *(none)* |
+| `haushalt` | `malenter`, `haushaltsrecht` |
+| `bevoelkerung` | `malenter` |
+| `finanzstatistik` | `malenter` |
+| `wahlen` | `malenter`, `election_files` |
+
+`wahlen` reads through `election_files`, whose neutral reading is its input
+([contract](spec/readings/election_files.md)).
+
+Temporary handover exceptions (shrink-only allowlist in
+`scripts/project_checks.py`, to be removed with `hh-core-handover`):
+`packages/haushalt/src/haushalt/{load,structure,tax_overview}.py` still import
+`budget_pdf` solely for pinned PDF-reading and PDF-level check symbols. No
+state-law rule is imported from `budget_pdf`, and packages outside
+`haushaltsrecht` read state rules strictly through a handed `StateProfile`
+(direct imports of `SCHLESWIG_HOLSTEIN` or `haushaltsrecht.{state_forms,forms,account_chart}`
+fail `Package Imports`, and hardcoded model-form rows in `packages/budget_pdf/src`
+or `packages/haushalt/src` fail `Form Rows`).
 
 - **An application depends on the core, never on another application.**
   **Why:** the applications are to stay separable: one can be retired
@@ -131,10 +167,9 @@ What makes both possible:
 
 ```
 sources (council system, feeds, PDFs, state portal, ...)
-  │  one plugin per source: fetch → raw files (immutable, hashed, never served)
-  ▼                         transform → rows against a declared table
-loader (the core: validates, versions, loads)
-  ▼
+  │  declared per instance in instances/<instance>/sources/<id>.toml
+  │  watched by malenter.discover → archived originals (immutable, SHA-256, never served)
+  ▼  readers (budget_pdf, ...) + application loaders (haushalt, bevoelkerung, finanzstatistik)
 Postgres + PostGIS        internal only: one schema per domain + `core`
   │  release: a person clears a dataset version
   ▼
@@ -156,7 +191,8 @@ chain runs one way; nothing reaches back or around.
 
 | Component | Does | Its contract to the next |
 |---|---|---|
-| **Reader** (`budget_pdf`, later one per layout or format) | Turns a document into tables and checks them | Its documented output: tables, lines and amounts with their page |
+| **State budget law** (`haushaltsrecht`) | Defines a state's `StateProfile`: model forms, row semantics, product framework, chart of accounts and strict framework-code rules | Plain data and functions handed to readers and application packages; knows no PDF, database or municipality |
+| **Reader** (`budget_pdf`, later one per layout or format) | Turns a document into tables and checks them using the `StateProfile` it is given | Its documented output: tables, lines and amounts with their page |
 | **Loader** (in the application package) | Writes a reading into the internal schema as a new version | `spec/tables/<domain>.*.yaml` |
 | **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next, whether every unit shared across `task` and `department` lenses carries identical result and financial figures (`published.haushalt_lens_unit_check`), per-document release checks of correction counts, withheld-table counts, root-total impacts and confirmed-complete columns (`published.haushalt_caveat_check`), and official finance-statistics primary-series and cross-source overlap checks (`published.finanzstatistik_history_check`) | The same tables, with the result of each check beside the data |
 | **Release** (core, with the application's export) | Copies what a person released into `published` and writes the data files | `spec/tables/published.*.yaml`, `spec/release/<dataset>/` |
@@ -281,6 +317,13 @@ hourly and later near real time.
 
 ## Areas and levels
 
+*(Built: `core.area_level` seeded with all twelve administrative and electoral
+levels, `core.area` with multi-scheme keys, database constraints and `UNIQUE
+NULLS NOT DISTINCT`, `core.area_relation` with narrow loader grants, and the
+key, lookup and relation helpers in `malenter.areas`. Not yet built: official
+geometries, derived PostGIS overlap views, filling districts of real elections,
+and seeding the areas of the administrative levels above the municipality.)*
+
 The platform knows from the first table that areas nest and overlap:
 Germany, the federal state, the district, the Amt, the municipality, its
 villages, and beside that the constituencies of every kind of election,
@@ -297,14 +340,22 @@ polling district follows streets, not village boundaries.
 - **Several hierarchies, each a tree of its own**, side by side over the
   same areas. "Everything in the district of Ostholstein" follows the
   administrative hierarchy; "every polling district of a constituency"
-  the electoral one.
+  the electoral one. In `administrative`, administrative areas nest by rank
+  (`country` → `state` → `district` → `amt` → `municipality` → `locality`) and
+  a `locality` may lie in a `locality`; in every hierarchy, a circle is refused
+  whatever its validity periods are.
 - **Overlap that is not containment is computed from the geometry**
   (PostGIS), as a derived view with the shared area, never kept by hand.
 - **Official keys:** the 12-digit regional key (ARS) for administrative
   areas, because it carries the Amt between district and municipality,
   which Schleswig-Holstein has and the 8-digit AGS leaves out; the AGS
-  is derived from it. Electoral areas carry the number their election
-  gives them, together with the election.
+  is derived from it. Composed keys carry the 12-digit regional key in
+  front ([`core.area`](spec/tables/core.area.yaml)):
+  `<ars>:<election>:<polling|postal>:<number>` (with `:2`, `:3` when one
+  file prints a number twice) for `unit`,
+  `<ars>:<election>:<number>` for `constituency` (the `ars` of the country,
+  state, district or municipality that elects),
+  and `<ars>:<slug>` for `local`.
 - **Validity, not overwriting:** a polling district redrawn in 2023, a
   merger of municipalities, a renamed village each become new rows; the
   old ones stay valid for their years, so a result of 2020 still sits on
@@ -409,7 +460,8 @@ migrations and the platform schemas' (`core`, `haushalt`, `bevoelkerung`,
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
 the domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `intake`) as well as
 `core.source` and `core.document`, and may `INSERT` new rows into `core.area`
-(with `core.area_id_seq`, no `UPDATE` or `DELETE`) to seed an instance's area on
+(with `core.area_id_seq`) and `core.area_relation` (no `UPDATE` or `DELETE` on
+either, read-only on `core.area_level`) to seed areas and hierarchy links on
 load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
 domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, plus `public` for PostGIS) and writes
@@ -439,48 +491,66 @@ A tenant model is needed for participation only, and only once more than
 one municipality or association administers its own. Open data needs the
 AGS column and nothing more.
 
-## Sources as plugins
+## Sources
 
-A source is a directory `sources/<id>/` in the platform repository:
+There is no `sources/<id>/` plugin folder and no `just new-source` scaffold.
+What actually exists is split cleanly between **source declarations per
+instance**, **shared discovery**, **archived originals**, and **format readers
+and loaders in `packages/`**:
 
-- `source.toml`: address, licence, terms of use and where they were read,
-  how often it is fetched, the tables it fills, who looks after it.
-- `fetch()`: downloads the raw files and stores them unchanged with their
-  SHA-256 and the address they came from, which is the only way to the
-  original a reader is ever shown ("What stays out of that database").
-  A source that publishes documents on web pages declares where to find
-  them in a TOML file read by `malenter.discover` (pages, paged
-  listings, address probes), which reports new, changed and withdrawn
-  documents against the last run. A source with a feed (iCalendar, RSS, CKAN, OParl) is read as
-  a feed, not scraped.
-- `transform()`: turns raw files into rows of a declared table. Its
-  output is validated against the declaration; a row that does not fit
-  fails with the column and the reason.
-- Tests run on recorded raw files, without network.
+- **Declarations (`instances/<instance>/sources/<id>.toml`):** each source of
+  an instance is a TOML file naming the source's publisher, licence, watch
+  rules (`pages`, `listings`, or `probes` with `[match]` filters, or a
+  `[manual_check]` schedule), optional known `[files]` entries, and the
+  `[ingest]` metadata linking it to its archive entry. Where an older edition
+  exists only as a scan, a checked transcription CSV sits beside the TOML
+  (for example `real_tax_comparison_2004_2011.csv`).
+- **Discovery state (`instances/<instance>/sources/<id>.state.json`):** sits
+  beside the TOML and records the last seen URLs, headers, withdrawn flags,
+  archived document metadata or completed manual-check date.
+- **Discovery (`malenter.discover`, `scripts/watch-sources.sh`):** `just
+  sources` runs `malenter.discover` over every `instances/*/sources/*.toml`
+  without writing state, reporting new, changed, unseeded or withdrawn
+  documents and due manual checks. Weekly, `.github/workflows/sources.yml`
+  runs the same script and maintains one `source-update` GitHub issue per
+  changed source.
+- **Archiving originals:** downloads are not fetched by database loaders at
+  runtime. Originals are archived unchanged with their SHA-256 in the dataset
+  catalogue (`~/code/infra/datasets`, see
+  [docs/development/sources.md](docs/development/sources.md)) and referenced
+  only by their official publisher URL when published.
+- **Reading and loading (`packages/`):** format readers (such as `budget_pdf`)
+  and application packages (`haushalt`, `bevoelkerung`, `finanzstatistik`)
+  read archived originals, validate their structure and totals, and load new
+  versions into their domain schema. `just pipeline` (`malenter.pipeline`)
+  rebuilds the database, releases, proof checks and frozen API answers from
+  the archived originals.
 
-The rules that make contributions from strangers and their agents safe:
+The governance rules still hold:
 
-- **A plugin never touches the database and never sees a credential.**
-  The core loads what a plugin returns. A plugin runs in a container that
-  reaches only the hosts its `source.toml` declares.
+- **Source declarations hold no credentials**, and loaders read local archived
+  files rather than scraping during a database load.
 - **A new source for an existing table and a new table are two different
-  reviews.** The first is checked by the gate and a reviewer; the second
-  changes the shared schema and needs Kyell's decision.
+  reviews:** adding a source declaration or loader path for existing tables
+  goes through the gate and review; changing a shared schema requires a new
+  migration and Kyell's decision.
 - **The legal check stays with a person:** licence, terms of use, the
-  database right (§ 87b UrhG) and personal data in the source.
-- **Built for agents to contribute:** `just new-source` lays out the
-  directory, the repository's `AGENTS.md` says how a source is written,
-  and every gate finding names the file, the line and the fix. An agent
-  that can read the finding can finish the pull request without asking.
+  database right (§ 87b UrhG) and personal data in the source are checked
+  before release.
+- **Tests run without network**, on checked-in fixtures or local archived
+  originals (`just test-archive`).
 
 ## Loading and jobs
 
-- **The pipeline is the same for every source:** fetch → raw file with
-  hash → transform → validate → load as a new version → refresh the
-  affected snapshots and catalogue rows.
-- **Jobs live in Postgres** (a job table with claim and lease, or a
-  library on Postgres such as Procrastinate); no second service for a
-  queue. Fetches run on the schedule in `source.toml`.
+- **The pipeline today:** `malenter.discover` reports changes → originals are
+  archived with SHA-256 → format readers and application loaders validate and
+  load a new version into the domain schema → `release` publishes to
+  `published` and writes dataset files → `freeze` writes the precomputed JSON
+  answers (`just pipeline` runs the load-to-freeze chain end to end).
+- **Planned jobs in Postgres:** once daily or hourly sources need unattended
+  runs on the platform host, scheduled jobs will live in Postgres (a job table
+  with claim and lease, or a library on Postgres such as Procrastinate); no
+  second service for a queue.
 - **AI extraction proposes, a person decides.** Where a language model
   reads unstructured input (the calendar), its output lands in `intake`
   with the source beside it and reaches a public table only once it is
@@ -583,7 +653,7 @@ goes live") ends at launch.
 | Part | Proposal |
 |---|---|
 | Database | PostgreSQL with PostGIS, one instance, in a container |
-| Backend, loader, plugins, MCP | Python: FastAPI, Pydantic, the official MCP SDK; DuckDB and Polars in-process for transforms and file exports, no service of their own |
+| Backend, loaders, readers, MCP | Python: FastAPI, Pydantic, the official MCP SDK; DuckDB and Polars in-process for transforms and file exports, no service of their own |
 | Geodata service | pygeoapi |
 | Frontends | In `web/`, one pnpm workspace, a package per subdomain; reading portals static at All-Inkl, built on release. Astro, as the landing page; interactive parts as Svelte islands, or SvelteKit where an application is mostly interactive; charts and maps with `arbo_design` and MapLibre |
 | Types in the frontend | Generated from the OpenAPI document (`openapi-typescript`), never written by hand |
