@@ -24,7 +24,7 @@ municipality:
 | `[datasets.<id>]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title, description, SPDX licence identifier (e.g. `CC-BY-4.0`), and cadence (`yearly`, `daily`, `hourly`, `realtime`). |
 | `[project]` `name` | no | Attribution name credited as reader/checker in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
 | `root_levels` | yes | Non-empty list of level names identifying the whole-budget root unit (e.g. `["Gesamtbudget"]`). May be placed at top level or inside `[framework]`, never both. Units of these levels — together with the overall plan unit (`Gesamthaushalt`) and annual accounts (`Jahresabschluss`) — carry `is_whole_budget = true` in `published.haushalt_unit`, `published.haushalt_correction`, and the read API. After applying migration `0018`, run a new release (`haushalt release`) before freezing (`haushalt freeze`) so the new columns are populated rather than left at their defaults; portal builds fail if a frozen answer carries corrections without `unit.is_whole_budget`. |
-| `[framework]` `key_levels` | no | Levels whose numeric key (3+ digits) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). Also derives dotted `printed_code` on refiled headings. |
+| `[framework]` `key_levels` | no | Levels whose numeric key (3 to 5 digits starting with a product area of the instance's state, e.g. `1`–`6` in Schleswig-Holstein) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). Also derives dotted `printed_code` on refiled headings. Any key in these levels or any printed framework code that does not fit the state's framework aborts the release naming both the code and the unit, unless repaired by a reviewed `[[assign]]` entry in `corrections.toml`. |
 | `[framework]` `moved_note` | no | Strict plain-text template naming how the municipality prints a forwarding note in a unit's name, carrying `{year}` and `{key}` once each (e.g. `"ab {year}: {key}"`, no regex). The release derives `moved_to` automatically for every plan year; a printed note whose target key matches no released unit of its named year emits a release warning rather than aborting. |
 | `[framework.level_names.<lang>]` | for portal build and every `<lang>` in `[portal] languages` | Map of printed unit level words (e.g. `Produktbudget`, `Budgetgruppe`, `Sachbereich`) to plain-language labels shown on portal unit and directory views. |
 | `[framework.department_heading.<lang>]` | for portal build and every `<lang>` in `[portal] languages` | `actual` and `planned` heading templates (each carrying `{year}`) for the department lens root page using the municipality's own organisational level word. |
@@ -70,7 +70,7 @@ PDFs themselves. Seven kinds exist; pick the narrowest one the evidence supports
 | `[[hold_back]]` | A table is wrong and the right figures cannot be proven from the document or another published document. | Omits the table from the release and records it under `held_back` and `published.haushalt_held_back`. |
 | `[[refile]]` | Only the printed unit heading is wrong; the table's figures belong to another unit of the same budget plan. | Files the table under the target unit before arithmetic and structure checks, and records it under `refiled` and `published.haushalt_correction`. |
 | `[[amend]]` | A specific printed amount is wrong (or blank) and the right figure is proven from the document's own arithmetic or another published document. | Replaces that cell before re-running `budget_pdf.checks.check` and the structure check, publishes the corrected amount, and records it under `amended` and `published.haushalt_correction`. |
-| `[[assign]]` | A budget-plan unit prints no product-framework code (and does not derive one via `[framework] key_levels`), and the evidence proves which framework code it belongs to. | Writes the reviewed code to `published.haushalt_unit` so the task lens and multi-year series group the unit under its code instead of `unassigned`, and records it under `assigned` in `manifest.json`. |
+| `[[assign]]` | A budget-plan unit prints no valid product-framework code (and does not derive a valid one via `[framework] key_levels`, including when a misprinted code or key does not fit the state's framework), and the evidence proves which framework code it belongs to. | Writes the reviewed code to `published.haushalt_unit` so the task lens and multi-year series group the unit under its code instead of `unassigned`, and records it under `assigned` in `manifest.json`. |
 | `[[supplement_unit]]` | A supplementary budget's partial plan cannot be paired to its plan unit by framework code and `previous`-column equality alone (for example, when two units have identical `previous` columns or the supplement amends one product inside a combined plan unit). | Pairs the supplement table with `plan_slug` during release (either replacing rows with `new` or, with `partial = true` and declared `unamended_rows`, verifying `previous + unamended_rows == plan` on every row and adding the delta `new - previous` while marking derived cells `supplement_derived = 'partial_delta'`), and records it under `supplement_units` in `manifest.json`. |
 | `[[tax_overview_column]]` | A preliminary-report tax overview table (§ 6 Abs. 1 Nr. 1 GemHVO) prints a typo or wrong column kind (for example `"Ergebinis"` or `"Ergebnis"` over a column that actually prints plan figures). | Classifies that column as `result` or `plan` during release (checking `printed_head` strictly against the loaded table when that document is loaded; reporting unapplied entries when that document is absent or held back), writes the entry to `published.haushalt_tax_overview_correction` and `manifest.json["tax_overview_corrections"]`, and surfaces it in `getTaxOverview`. |
 | `[[tax_overview_cell]]` | A specific printed cell in a preliminary-report tax overview table disagrees with the released annual accounts beyond 1,000 EUR rounding (for example an older plan printing a figure in a result column that disagrees with the released annual accounts and is corrected in a later plan). | Verifies `printed_eur` and `accounts_eur` strictly against the loaded table and annual accounts, records the reviewed German/English explanation in `published.haushalt_tax_overview_correction` and `manifest.json["tax_overview_corrections"]`, and surfaces it in `getTaxOverview`. |
@@ -143,10 +143,12 @@ amended.
 #### `[[assign]]`
 
 Assigns a reviewed product-framework code to one budget-plan unit whose plan
-prints none (and whose key does not already derive a code via
-`[framework] key_levels`), so the unit appears under its product area and group
-in the task lens instead of `unassigned`. Every applied assignment is written
-to `published.haushalt_unit.code` and recorded in `manifest.json` under
+prints no valid code (and whose key does not already derive a valid code via
+`[framework] key_levels`, including a misprinted code or key that does not fit
+the state's framework and would otherwise abort the release), so the unit
+appears under its product area and group in the task lens instead of
+`unassigned`. Every applied assignment is written to
+`published.haushalt_unit.code` and recorded in `manifest.json` under
 `assigned`:
 
 | Field | Required | Meaning |
@@ -163,8 +165,8 @@ An `[[assign]]` entry whose unit does not exist in that plan's load, matches
 multiple units ambiguously, duplicates another assignment for the same unit,
 has no released result table, is not a task-lens leaf (has a descendant with
 a released result table), already
-prints a framework code, already derives a code from `key_levels`, names an
-invalid code or unknown product area, or assigns a 3-part group code whose
+prints a valid framework code, already derives a valid code from `key_levels`,
+names an invalid code or unknown product area, or assigns a 3-part group code whose
 unit name conflicts with a printed product group of the same code aborts the
 release naming the entry (assign a 4-part product code such as `"1.2.6.00"` so
 the product group keeps its framework name). Annual accounts are never

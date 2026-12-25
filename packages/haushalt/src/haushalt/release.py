@@ -1721,6 +1721,11 @@ def _evaluate_plans(
         key_levels=instance.framework.key_levels,
         profile=instance.profile,
     )
+    assigned_code_by_load_slug: dict[tuple[int, str], str] = {
+        (load_id, all_unit_refs[idx].slug): entry.code
+        for idx, entry in matched_assigns.items()
+        if (load_id := all_unit_refs[idx].load_id) is not None
+    }
     matched_moves_res = match_unit_moves(
         all_unit_refs,
         instance.units.moved,
@@ -1802,7 +1807,8 @@ def _evaluate_plans(
                         note=refile_entry.note,
                         part=table.part,
                         note_en=refile_entry.note_en,
-                        from_code=derive_framework_code(
+                        from_code=assigned_code_by_load_slug.get((plan.load_id, from_unit.slug))
+                        or derive_framework_code(
                             level=from_unit.level,
                             key=from_unit.key,
                             printed_code=from_unit.code,

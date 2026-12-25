@@ -25,7 +25,7 @@ from haushalt.instance import (
     parse_moved_note,
     resembles_moved_note,
 )
-from haushaltsrecht import StateProfile
+from haushaltsrecht import InvalidFrameworkCodeError, StateProfile
 
 _DUPLICATE_TABLE_PROBLEM = re.compile(
     r"^page \d+: duplicate (?:result|financial) table for .+ \(already on page \d+\)$"
@@ -627,7 +627,9 @@ def match_assigns(
     either ``slug`` (optionally constrained by ``level``/``key``) or
     ``(level, key)``. Fails strictly if no unit matches, multiple units match,
     the code is malformed, two entries target the same unit, or the unit
-    already carries a printed or key-derived framework code.
+    already carries a valid printed or key-derived framework code. A unit whose
+    printed code or ``key_levels`` key does not fit the state's framework may
+    be repaired by an ``[[assign]]`` entry.
 
     Args:
         units: Loaded units across all plans considered for release.
@@ -651,14 +653,17 @@ def match_assigns(
     for unit in units:
         if unit.kind == "annual_accounts":
             continue
-        eff_code = derive_framework_code(
-            level=unit.level,
-            key=unit.key,
-            printed_code=unit.code,
-            key_levels=key_levels,
-            unit=unit.slug,
-            profile=profile,
-        )
+        try:
+            eff_code = derive_framework_code(
+                level=unit.level,
+                key=unit.key,
+                printed_code=unit.code,
+                key_levels=key_levels,
+                unit=unit.slug,
+                profile=profile,
+            )
+        except InvalidFrameworkCodeError:
+            eff_code = None
         if eff_code and profile.is_product_group_code(eff_code) and unit.name.strip():
             printed_group_names.setdefault(eff_code, set()).add(unit.name.strip())
 
@@ -721,21 +726,33 @@ def match_assigns(
             raise CorrectionsError(msg)
 
         if target.code and target.code.strip():
-            msg = (
-                "Invalid assign entry in corrections.toml "
-                f"(unit {target.slug!r} already prints framework code {target.code!r}): "
-                f"{entry.describe()}"
-            )
-            raise CorrectionsError(msg)
+            try:
+                valid_printed = profile.validate_framework_code(
+                    target.code,
+                    unit=target.slug,
+                    allow_area_range=True,
+                )
+            except InvalidFrameworkCodeError:
+                valid_printed = None
+            if valid_printed is not None:
+                msg = (
+                    "Invalid assign entry in corrections.toml "
+                    f"(unit {target.slug!r} already prints framework code {target.code!r}): "
+                    f"{entry.describe()}"
+                )
+                raise CorrectionsError(msg)
 
-        derived = derive_framework_code(
-            level=target.level,
-            key=target.key,
-            printed_code=None,
-            key_levels=key_levels,
-            unit=target.slug,
-            profile=profile,
-        )
+        try:
+            derived = derive_framework_code(
+                level=target.level,
+                key=target.key,
+                printed_code=None,
+                key_levels=key_levels,
+                unit=target.slug,
+                profile=profile,
+            )
+        except InvalidFrameworkCodeError:
+            derived = None
         if derived is not None:
             msg = (
                 "Invalid assign entry in corrections.toml "
