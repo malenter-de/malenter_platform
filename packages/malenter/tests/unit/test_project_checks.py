@@ -2526,3 +2526,46 @@ def test_n4_safe_intake_stage_catches_relative_and_dotted_reader_imports(tmp_pat
     assert any("dotted_own.py" in v and "read_workbook" in v for v in violations), violations
     assert any("dotted_cross.py" in v and "read_pages" in v for v in violations), violations
     assert any("direct_inspect.py" in v and "inspect_document" in v for v in violations), violations
+
+
+def test_l4_safe_intake_stage_catches_polars_read_excel_modern_parsers_and_star_import(
+    tmp_path: Path,
+) -> None:
+    """L4: polars.read_excel, fastexcel, pymupdf, pypdfium2 and wildcard reader imports go red."""
+    mod = _load_project_checks()
+    fs_dir = tmp_path / "packages/finanzstatistik/src/finanzstatistik"
+    fs_dir.mkdir(parents=True)
+    (fs_dir / "pl_excel.py").write_text(
+        "import polars as pl\ndef go(p: object) -> object:\n    return pl.read_excel(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "pl_excel_from.py").write_text(
+        "from polars import read_excel\ndef go(p: object) -> object:\n    return read_excel(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "use_fastexcel.py").write_text(
+        "import fastexcel\ndef go(p: object) -> object:\n    return fastexcel.read_excel(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "use_pymupdf.py").write_text(
+        "import pymupdf\ndef go(p: object) -> object:\n    return pymupdf.open(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "use_pypdfium2.py").write_text(
+        "import pypdfium2\ndef go(p: object) -> object:\n    return pypdfium2.PdfDocument(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "star_reader.py").write_text(
+        "from finanzstatistik.debt_reader import *\n"
+        "def go(p: object) -> object:\n"
+        "    return read_debt_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("pl_excel.py" in v and "read_excel" in v for v in violations), violations
+    assert any("pl_excel_from.py" in v and "read_excel" in v for v in violations), violations
+    assert any("use_fastexcel.py" in v and "'fastexcel'" in v for v in violations), violations
+    assert any("use_pymupdf.py" in v and "'pymupdf'" in v for v in violations), violations
+    assert any("use_pypdfium2.py" in v and "'pypdfium2'" in v for v in violations), violations
+    assert any("star_reader.py" in v and "debt_reader" in v for v in violations), violations
