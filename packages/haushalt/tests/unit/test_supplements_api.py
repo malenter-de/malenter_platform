@@ -2943,3 +2943,72 @@ def test_review2_m2_supplements_carries_figure_kind_on_all_year_amounts() -> Non
                 assert ch["figure_kind"] in ("planned", "preliminary_result", "financial_planning")
     for ov in ans["overview_years"]:
         assert ov["figure_kind"] in ("planned", "preliminary_result", "financial_planning")
+
+
+def test_review1_l2_original_lens_unit_check_computed_at_release_and_enforced_at_freeze(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Review 1 L-2: release checks original lenses of supplemented plans and freeze refuses missing/stale rows."""
+    from dataclasses import replace
+
+    import haushalt.answers as answers_mod
+    from haushalt.answers import (
+        ProblemError,
+        compute_lens_unit_checks,
+        get_original_lens,
+    )
+    from haushalt.freeze import DEFAULT_SPEC_PATH, freeze_release
+
+    rel = _sample_supplemented_release()
+    ars = rel.release.ars
+
+    # 1. compute_lens_unit_checks checks both in_force and original views for supplemented years.
+    checks = compute_lens_unit_checks(rel)
+    keys = {(c.plan_year, getattr(c, "view", None)) for c in checks}
+    assert (2026, "in_force") in keys
+    assert (2026, "original") in keys
+    assert (2025, "in_force") in keys
+    assert (2025, "original") not in keys
+
+    # 2. Disagreement inside the original view raises ValueError at release time (even when in_force agrees).
+    orig_build = answers_mod._build_lens_nodes_raw
+
+    def _tamper_original_task(
+        data: Any,
+        plan_year: int,
+        lens: str,
+        *,
+        product_areas: Any = None,
+    ) -> list[dict[str, Any]]:
+        nodes = orig_build(data, plan_year, lens, product_areas=product_areas)
+        has_supp = any(
+            d.plan_year == plan_year and d.supplement is not None for d in data.documents
+        )
+        if plan_year == 2026 and not has_supp and lens == "task":
+            for node in nodes:
+                if node.get("kind") == "unit":
+                    node = dict(node)
+                    node["figures"] = []
+                    return [node if n.get("id") == node["id"] else n for n in nodes]
+        return nodes
+
+    monkeypatch.setattr(answers_mod, "_build_lens_nodes_raw", _tamper_original_task)
+    with pytest.raises(ValueError, match="2026"):
+        compute_lens_unit_checks(rel)
+    monkeypatch.undo()
+
+    # 3. Dropping the stored view="original" check makes get_original_lens(require_stored_checks=True)
+    #    and freeze_release fail loudly instead of computing one on the fly.
+    in_force_only = tuple(c for c in checks if getattr(c, "view", None) != "original")
+    missing_orig = replace(rel, lens_unit_checks=in_force_only)
+    with pytest.raises(ProblemError) as exc_missing:
+        get_original_lens(missing_orig, ars, 2026, "task", require_stored_checks=True)
+    assert exc_missing.value.code == "missing_lens_unit_checks"
+    assert "release and freeze" in exc_missing.value.detail
+
+    out_dir = tmp_path / "frozen_missing_orig_check"
+    with pytest.raises(ProblemError) as exc_freeze:
+        freeze_release(missing_orig, out_dir, spec_path=DEFAULT_SPEC_PATH)
+    assert exc_freeze.value.code == "missing_lens_unit_checks"
+    assert not out_dir.exists()
