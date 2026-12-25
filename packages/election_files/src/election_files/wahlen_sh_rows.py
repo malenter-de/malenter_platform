@@ -384,9 +384,16 @@ def resolve_contest_options_and_votes(
             if val is None:
                 continue
             if resolved is None:
+                city_hint = (
+                    " (independent cities in county CSV exports require the municipal companion "
+                    "file)"
+                    if companion.scope == "county"
+                    and is_independent_city_ags(ident.ags, association=ident.association)
+                    else ""
+                )
                 raise ElectionFileError(
                     f"Coded column {code!r} has {val} votes in {ident.area_key} "
-                    f"({source_ref}) but has no name in companion {companion.filename}"
+                    f"({source_ref}) but has no name in companion {companion.filename}{city_hint}"
                 )
             saw_value_for_code.add(code)
             sig = (code, resolved.printed_name, resolved.printed_short, resolved.kind)

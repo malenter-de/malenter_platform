@@ -138,7 +138,7 @@ def _infer_meta_from_texts(
     mixed = False
     if "bundestagswahl" in low or "btw" in low:
         el_kind = "federal"
-    elif "europawahl" in low or "euwahl" in low or "ew24" in low:
+    elif "europawahl" in low or "euwahl" in low or re.search(r"\bew\d{2}\b", low):
         el_kind = "european"
     elif "landtagswahl" in low or "ltw" in low:
         el_kind = "state"
