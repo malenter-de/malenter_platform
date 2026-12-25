@@ -660,42 +660,35 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 															? cell.exact
 															: undefined
 													: undefined;
-												return (
-													<td
-														class={cell ? undefined : "m"}
-														title={cellTitle}
-														data-break={cell && cellBreak ? "true" : undefined}
-													>
-														{cell ? (
-															cell.display === cell.exact ? (
-																cellBreak ? (
-																	<>
-																		{cell.display}
-																		<span class="cell-break-mark" aria-hidden="true">
-																			†
-																		</span>
-																		<span class="sr-only">{` (${fs.breakShortMark}: ${cellBreak})`}</span>
-																	</>
-																) : (
-																	cell.display
-																)
-															) : (
+												return cell ? (
+													<td title={cellTitle} data-break={cellBreak ? "true" : undefined}>
+														{cell.display === cell.exact ? (
+															cellBreak ? (
 																<>
-																	<span aria-hidden="true">
-																		{cell.display}
-																		{cellBreak && <span class="cell-break-mark">†</span>}
+																	{cell.display}
+																	<span class="cell-break-mark" aria-hidden="true">
+																		†
 																	</span>
-																	<span class="sr-only">
-																		{cellBreak ? `${cell.exact} (${fs.breakShortMark}: ${cellBreak})` : cell.exact}
-																	</span>
+																	<span class="sr-only">{` (${fs.breakShortMark}: ${cellBreak})`}</span>
 																</>
+															) : (
+																cell.display
 															)
 														) : (
 															<>
-																<span aria-hidden="true">–</span>
-																<span class="sr-only">{fs.missingCellAlt}</span>
+																<span aria-hidden="true">
+																	{cell.display}
+																	{cellBreak && <span class="cell-break-mark">†</span>}
+																</span>
+																<span class="sr-only">
+																	{cellBreak ? `${cell.exact} (${fs.breakShortMark}: ${cellBreak})` : cell.exact}
+																</span>
 															</>
 														)}
+													</td>
+												) : (
+													<td class="m" aria-label={fs.missingCellAlt}>
+														–
 													</td>
 												);
 											})}
