@@ -2090,3 +2090,79 @@ def test_h1_missing_state_dataset_sharing_budget_archive_lets_other_datasets_run
     assert "release:bevoelkerung" in step_names
     assert "release:finanzstatistik" in step_names
     assert not any(s.dataset == "haushalt" for s in recorded)
+
+
+def test_l1_test_db_recipe_fails_when_dataset_discovery_fails(tmp_path: Path) -> None:
+    """L1: just test-db must exit non-zero instead of running fewer packages if discovery fails."""
+    import shutil
+    import subprocess
+    import sys
+
+    just_bin = shutil.which("just")
+    assert just_bin is not None, "just binary must be available"
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    just_calls = tmp_path / "just_calls.json"
+
+    stub_podman = bin_dir / "podman"
+    stub_podman.write_text(
+        (
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+            "if cmd == 'run':\n"
+            "    print('fake-cid-123')\n"
+            "elif cmd == 'port':\n"
+            "    print('127.0.0.1:54321')\n"
+            "elif cmd == 'ps':\n"
+            "    print('fake-cid-123')\n"
+        ),
+        encoding="utf-8",
+    )
+    stub_podman.chmod(0o755)
+
+    stub_just = bin_dir / "just"
+    stub_just.write_text(
+        (
+            f"#!{sys.executable}\n"
+            "import json, pathlib, sys\n"
+            f"p = pathlib.Path({str(just_calls)!r})\n"
+            "calls = json.loads(p.read_text('utf-8')) if p.is_file() else []\n"
+            "calls.append(sys.argv[1:])\n"
+            "p.write_text(json.dumps(calls), 'utf-8')\n"
+        ),
+        encoding="utf-8",
+    )
+    stub_just.chmod(0o755)
+
+    stub_uv = bin_dir / "uv"
+    stub_uv.write_text(
+        (
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "args = sys.argv[1:]\n"
+            "if 'secrets.token_hex' in ' '.join(args):\n"
+            "    print('deadbeef')\n"
+            "elif 'datasets' in args and '--packages' in args:\n"
+            "    print('error: broken manifest', file=sys.stderr)\n"
+            "    raise SystemExit(1)\n"
+        ),
+        encoding="utf-8",
+    )
+    stub_uv.chmod(0o755)
+
+    res = subprocess.run(
+        [just_bin, "test-db"],
+        cwd=REPO_ROOT,
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode != 0, (
+        f"just test-db silently succeeded despite discovery failure; calls={just_calls.read_text('utf-8') if just_calls.is_file() else 'none'}"
+    )
+    assert not just_calls.is_file(), (
+        f"just test-system must not run after discovery failure: {just_calls.read_text('utf-8')}"
+    )
