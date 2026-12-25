@@ -191,6 +191,50 @@ class NoteRow:
 
 
 @dataclass(frozen=True)
+class SeatGroupRow:
+    """One political group's seat count in a council or election result."""
+
+    name: str
+    party_key: str | None
+    seats: int
+    direct_seats: int | None = None
+
+    def to_dict(self) -> dict[str, str | int | None]:
+        """Serialise to the OpenAPI ``Seats.groups[]`` element."""
+        return {
+            "name": self.name,
+            "party_key": self.party_key,
+            "seats": self.seats,
+            "direct_seats": self.direct_seats,
+        }
+
+
+def compute_majority(total: int) -> int:
+    """Compute absolute seat majority as ``total // 2 + 1``."""
+    if total < 1:
+        msg = f"Seat total must be at least 1, got {total}"
+        raise ValueError(msg)
+    return total // 2 + 1
+
+
+@dataclass(frozen=True)
+class SeatsRow:
+    """Seat allocation for an election or council matching OpenAPI ``Seats``."""
+
+    total: int
+    majority: int
+    groups: tuple[SeatGroupRow, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialise to the OpenAPI ``Seats`` schema."""
+        return {
+            "total": self.total,
+            "majority": self.majority,
+            "groups": [group.to_dict() for group in self.groups],
+        }
+
+
+@dataclass(frozen=True)
 class ElectionInput:
     """Plain-row representation of one election ready for checking and answering."""
 
@@ -206,6 +250,7 @@ class ElectionInput:
     notes: tuple[NoteRow, ...]
     sources: tuple[SourceMeta, ...]
     second_sources: tuple[ElectionInput, ...] = ()
+    seats: SeatsRow | None = None
 
 
 class _ReadingOptionProto(Protocol):

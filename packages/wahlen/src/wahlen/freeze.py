@@ -1,13 +1,16 @@
-"""Freeze all seven ``wahlen`` read-API views to validated, deterministic JSON files.
+"""Freeze all ``wahlen`` read-API views to validated, deterministic JSON files.
 
 Reads official files strictly through ``election_files`` after verifying every
 file's SHA-256 against the instance's ``sources.toml``, checks every rule,
 validates every answer against ``spec/api/wahlen.openapi.yaml``, and writes
-deterministic UTF-8 JSON via :mod:`malenter.freeze`.
+deterministic UTF-8 JSON via :mod:`malenter.freeze`. Also freezes
+``coming.json`` and ``council.json`` when ``coming.toml`` / ``council.toml``
+are present in the instance.
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +25,10 @@ from malenter.freeze import (
 )
 from malenter.load import sha256_file
 from wahlen.answers import (
+    _ELECTION_KIND_ORDER,
     PreparedWahlenData,
+    get_coming_elections,
+    get_council,
     get_election,
     get_elections,
     get_history,
@@ -31,6 +37,11 @@ from wahlen.answers import (
     list_election_areas,
     list_places,
     prepare_wahlen_data,
+)
+from wahlen.answers_records import (
+    format_omitted_coming_notice,
+    release_date_from_meta,
+    split_coming_elections,
 )
 from wahlen.instance import (
     ElectionDecl,
@@ -137,8 +148,13 @@ def default_release_meta(
     release_label: str | None = None,
     released_at: str | None = None,
 ) -> ReleaseMeta:
-    """Build deterministic ``ReleaseMeta`` derived from source retrieval dates."""
-    latest_date = max(src.meta.retrieved_on for decl in cfg.elections for src in decl.sources)
+    """Build deterministic ``ReleaseMeta`` derived from source and record dates."""
+    dates = [src.meta.retrieved_on for decl in cfg.elections for src in decl.sources]
+    if cfg.coming is not None:
+        dates.extend(entry.checked_on for entry in cfg.coming.entries)
+    if cfg.council is not None:
+        dates.append(cfg.council.as_of)
+    latest_date = max(dates)
     label = release_label if release_label is not None else f"{latest_date.isoformat()}.1"
     timestamp = (
         format_iso_utc(released_at)
@@ -191,6 +207,24 @@ def build_frozen_answers(
             )
         )
 
+    if data.coming is not None:
+        answers.append(
+            (
+                "getComingElections",
+                f"/v1/elections/{ars}/coming",
+                get_coming_elections(data, ars),
+            )
+        )
+
+    if data.council is not None:
+        answers.append(
+            (
+                "getCouncil",
+                f"/v1/elections/{ars}/council",
+                get_council(data, ars),
+            )
+        )
+
     return answers
 
 
@@ -204,12 +238,18 @@ def freeze_prepared_data(
     effective_spec = resolve_default_spec(spec_path, DEFAULT_SPEC_PATH)
     validator = load_contract_validator(effective_spec)
     answers = build_frozen_answers(data)
-    return write_frozen_answers(
+    written = write_frozen_answers(
         answers,
         out_dir,
         validator=validator,
         prune_subdir=PRUNE_SUBDIR,
     )
+    if data.coming is not None:
+        as_of = release_date_from_meta(data.release)
+        _, omitted = split_coming_elections(data.coming, as_of, kind_order=_ELECTION_KIND_ORDER)
+        if omitted:
+            print(format_omitted_coming_notice(omitted, as_of), file=sys.stderr)
+    return written
 
 
 def freeze_instance(
@@ -237,6 +277,8 @@ def freeze_instance(
         party_registry=cfg.parties,
         gaps=cfg.gaps,
         accepted_checks=cfg.accepted_checks,
+        coming=cfg.coming,
+        council=cfg.council,
     )
     return freeze_prepared_data(data, out_dir, spec_path=spec_path)
 

@@ -11,9 +11,10 @@ without requiring a database.
 - `wahlen.parties` — national party registry plus instance local voter groups and option mapping.
 - `wahlen.checks` — arithmetic, completeness, mapping and second-source checks with accepted-reason overrides.
 - `wahlen.math_rules` — half-up rounding, folding, basis and comparability rules.
-- `wahlen.answers` — pure answer builders for all seven frozen operations (`listElectionAreas`, `getElections`, `getElection`, `getHistory`, `getTurnoutHistory`, `listPlaces`, `getPlace`).
-- `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml`, optional `parties.toml` and `checks.toml`).
-- `wahlen.freeze` / `python -m wahlen freeze` — SHA-256 verification, OpenAPI validation and deterministic JSON export.
+- `wahlen.answers` — pure answer builders for all nine frozen operations (`listElectionAreas`, `getElections`, `getElection`, `getHistory`, `getTurnoutHistory`, `listPlaces`, `getPlace`, `getComingElections`, `getCouncil`).
+- `wahlen.records` / `wahlen.council` — strict readers and checks for optional `coming.toml` and `council.toml`, election seat cross-checks, and 120-day/past freshness checks.
+- `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml` and optional `parties.toml`, `checks.toml`, `coming.toml`, `council.toml`).
+- `wahlen.freeze` / `python -m wahlen freeze` — SHA-256 verification, OpenAPI validation and deterministic JSON export; `python -m wahlen records` checks record freshness and past dates.
 
 ## Usage
 
@@ -22,6 +23,10 @@ uv run --locked python -m wahlen freeze \
   --instance instances/malente \
   --archive ~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
   --out _workspace/wahlen_api
+
+uv run --locked python -m wahlen records --instance instances/malente
 ```
 
 Or via `just elections-freeze --instance instances/malente --archive <folder> --out <folder>`.
+Operator guide for maintaining `coming.toml` and `council.toml`:
+[docs/development/elections-records.md](../../docs/development/elections-records.md).

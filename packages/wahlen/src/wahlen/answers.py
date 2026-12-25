@@ -1,6 +1,6 @@
 """Pure read-API answer builders matching ``spec/api/wahlen.openapi.yaml``.
 
-Implements all seven frozen operations without touching a database:
+Implements all nine frozen operations without touching a database:
 - ``list_election_areas`` (``listElectionAreas``)
 - ``get_elections`` (``getElections``)
 - ``get_election`` (``getElection``)
@@ -8,6 +8,8 @@ Implements all seven frozen operations without touching a database:
 - ``get_turnout_history`` (``getTurnoutHistory``)
 - ``list_places`` (``listPlaces``)
 - ``get_place`` (``getPlace``)
+- ``get_coming_elections`` (``getComingElections``)
+- ``get_council`` (``getCouncil``)
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from typing import Any
 from election_files import ElectionKind
 from malenter.freeze import ProblemError, area_dict
 from wahlen.answers_places import build_get_place, build_list_places
+from wahlen.answers_records import build_coming_elections, build_council
 from wahlen.answers_series import (
     SeriesElectionSlice,
     SeriesOptionEntry,
@@ -415,7 +418,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
         "ballot_box_result": bb_out,
         "places": places_out,
         "units": units_out,
-        "seats": None,
+        "seats": None if pe.election.seats is None else pe.election.seats.to_dict(),
         "checks": [chk.to_dict() for chk in pe.checks],
         "sources": _dedup_sources([pe]),
     }
@@ -450,7 +453,11 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
             area_name=area.name,
         ),
         "turnout": build_turnout_series(kind, slices, all_dates_of_kind=all_dates, gaps=kind_gaps),
-        "seats": [],
+        "seats": [
+            {"election": pe.election.slug, "seats": pe.election.seats.to_dict()}
+            for pe in of_kind
+            if pe.election.seats is not None
+        ],
         "gaps": [g.to_dict() for g in kind_gaps],
         "sources": _dedup_sources(of_kind),
     }
@@ -509,8 +516,20 @@ def get_place(data: PreparedWahlenData, ars: str, place_slug: str) -> dict[str, 
     )
 
 
+def get_coming_elections(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
+    """Build ``getComingElections`` (``/v1/elections/{ars}/coming``)."""
+    return build_coming_elections(data, ars, kind_order=_ELECTION_KIND_ORDER)
+
+
+def get_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
+    """Build ``getCouncil`` (``/v1/elections/{ars}/council``)."""
+    return build_council(data, ars)
+
+
 __all__ = [
     "PreparedWahlenData",
+    "get_coming_elections",
+    "get_council",
     "get_election",
     "get_elections",
     "get_history",
