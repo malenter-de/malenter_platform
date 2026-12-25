@@ -1,24 +1,29 @@
 table: core.area
 description: >-
-  One area and period of validity: a municipality today, later its
-  villages, districts and electoral areas (ARCHITECTURE.md, "Areas and
-  levels"). Seeded from the instance's configuration.
+  One area and period of validity: the level is a reference to
+  `core.area_level`, and the key may be another than the regional key.
+  The unique key treats an empty `valid_from` as a value (`UNIQUE NULLS NOT
+  DISTINCT`), because it names the area wherever the row's number does not
+  hold: in another database, a file, an answer.
 primary_key: [id]
-unique: [[ars, valid_from]]
+unique: [[key_scheme, key, valid_from]]
 columns:
   - name: id
     type: serial
     description: "Key of the row, written by the database."
   - name: level
     type: text
-    description: The kind of area. Further levels are added with the area model.
-    codes: [municipality]
+    description: The kind of area.
+    references: core.area_level.code
   - name: ars
     type: char(12)
-    description: The official 12-digit regional key (Regionalschlüssel).
+    nullable: true
+    description: >-
+      The 12-digit regional key; null for an area that has none. Every
+      existing row keeps its own.
   - name: name
     type: text
-    description: The official name.
+    description: The official name, or the name printed for the unit.
   - name: valid_from
     type: date
     nullable: true
@@ -30,4 +35,17 @@ columns:
   - name: geom
     type: "geometry(MultiPolygon, 4326)"
     nullable: true
-    description: "The area's outline, where known."
+    description: "The area's outline, where an official one is known."
+  - name: key_scheme
+    type: text
+    description: >-
+      What `key` is: `ars`, `ags`, `constituency` (the number its election
+      gives it), `unit` (the number of a polling or postal district within
+      one election), `local` (a slug of the instance's own).
+    codes: [ars, ags, constituency, unit, local]
+  - name: key
+    type: text
+    description: >-
+      The key in its scheme. A `unit` or `constituency` key carries the
+      election's slug in front, because the number alone means another area
+      every few years. Existing rows get their `ars`.
