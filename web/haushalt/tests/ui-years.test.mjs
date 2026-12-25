@@ -23,6 +23,7 @@ import { prepareTrendPage } from "../src/lib/compare.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
 import { prepareIncomeKindExplorer } from "../src/lib/income.ts";
+import * as labelRows from "../src/lib/label-rows.ts";
 import * as yearsOverview from "../src/lib/years-overview.ts";
 
 const { buildResultAnswerSentence } = yearsOverview;
@@ -250,6 +251,68 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 	assert.ok(
 		!unverifiedEn?.sourceTransition?.note.includes("overlapping year"),
 		`verified_exact=false EN must omit overlap clause: ${unverifiedEn?.sourceTransition?.note}`,
+	);
+
+	// Review 1 M2: tax rates from two sources (statistics 2020-2022 + bylaws 2023-2024, no overlap, no break)
+	// must NEVER be joined into one line segment — splitStepSegments must return two separate segments per series.
+	assert.equal(
+		typeof labelRows.splitStepSegments,
+		"function",
+		"M2: splitStepSegments must be exported from label-rows.ts and used by StepSeriesChart",
+	);
+	const noOverlapTwoSources = buildSyntheticFinanceStats({
+		release: withOverlapStats.release,
+		area: withOverlapStats.area,
+		sources: withOverlapStats.sources,
+		indicators: [
+			{
+				code: "property_tax_b_rate",
+				label_de: "Hebesatz Grundsteuer B",
+				label_en: "Property tax B rate",
+				unit: "percent",
+				source_key: "stat_rates",
+				values: [
+					{ fiscal_year: 2020, value: 425 },
+					{ fiscal_year: 2021, value: 425 },
+					{ fiscal_year: 2022, value: 425 },
+				],
+			},
+			{
+				code: "bylaw_property_tax_b_rate",
+				label_de: "Hebesatz Grundsteuer B (Satzung)",
+				label_en: "Property tax B rate (bylaw)",
+				unit: "percent",
+				source_key: "bylaws",
+				values: [
+					{ fiscal_year: 2023, value: 425 },
+					{ fiscal_year: 2024, value: 425 },
+				],
+			},
+		],
+	});
+	const noOverlapCombined = buildCombinedTaxRates(noOverlapTwoSources, "de");
+	assert.ok(noOverlapCombined && noOverlapCombined.series.length === 1, "M2: expected 1 combined tax-rate series");
+	const s0 = noOverlapCombined.series[0];
+	assert.deepEqual(s0.breakYears, [], "M2 setup: no documented break between 2022 and 2023");
+	const segs = labelRows.splitStepSegments(
+		s0.points,
+		new Set(s0.breakYears),
+		noOverlapCombined.sourceTransition?.year ?? null,
+	);
+	assert.equal(
+		segs.length,
+		2,
+		`M2: statistics (2020-2022) and bylaws (2023-2024) must form 2 separate segments (never 1 joined line), got ${segs.length}`,
+	);
+	assert.deepEqual(
+		segs[0].map((p) => p.year),
+		[2020, 2021, 2022],
+		"M2: first segment holds only statistics years",
+	);
+	assert.deepEqual(
+		segs[1].map((p) => p.year),
+		[2023, 2024],
+		"M2: second segment holds only bylaw years",
 	);
 
 	// Review 1 D5 / F8: prepareIncomeKindExplorer with subpageView="plan" and unitSubpageView="default"
