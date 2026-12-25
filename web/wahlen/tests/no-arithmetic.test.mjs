@@ -1,0 +1,74 @@
+// Unit tests for the AST-based zero-arithmetic check (Requirement 10 / M3).
+// Covers the real web/wahlen/src/ tree, all 8 Review-1 expressions, all 5
+// Review-2 template apostrophe/regex/comment cases, Astro client <script>,
+// string-joining +, and parse failure on unclosed braces/quotes.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkNoArithmeticInSource, findArithmeticViolations } from "../scripts/check-no-arithmetic.mjs";
+
+test("web/wahlen/src/ passes AST zero-arithmetic check with zero violations", () => {
+	assert.deepEqual(findArithmeticViolations(), []);
+});
+
+const MUST_REFUSE_CASES = [
+	// Review 1 M3 (8 TypeScript expressions)
+	[
+		"nullish_coalesced_sum",
+		"src/lib/bad.ts",
+		"export const s = (a: any, b: any) => (a.votes ?? 0) + (b.votes ?? 0);\n",
+	],
+	["raw_share_diff", "src/lib/bad.ts", "export const d = (cell: any, other: any) => cell.rawShare - other.rawShare;\n"],
+	["raw_voters_div", "src/lib/bad.ts", "export const r = (row: any) => row.rawVoters / row.rawSecondaryCount;\n"],
+	["non_null_assertion_div", "src/lib/bad.ts", "export const r = (opt: any, total: number) => opt.votes! / total;\n"],
+	["bracket_property_diff", "src/lib/bad.ts", 'export const d = (a: any, b: any) => a["votes"] - b["votes"];\n'],
+	[
+		"destructured_local_div",
+		"src/lib/bad.ts",
+		"export const r = (opt: any, total: number) => { const { votes } = opt; return votes / total; };\n",
+	],
+	["math_round_scaled", "src/lib/bad.ts", "export const p = (opt: any) => Math.round(100 * (opt.votes ?? 0));\n"],
+	["seats_total_minus_one", "src/lib/bad.ts", "export const n = (a: any) => a.seats.total - 1;\n"],
+	// Review 2 M3 (5 missed apostrophe/regex/comment cases + Astro client <script>)
+	[
+		"astro_comment_apostrophe",
+		"src/views/Bad.astro",
+		"---\nconst a = 1;\nconst b = 2;\n---\n{/* the party's share */}\n<p>{a / b}</p>\n",
+	],
+	[
+		"astro_jsx_text_apostrophe",
+		"src/views/Bad.astro",
+		"---\nconst show = true;\nconst a = 1;\nconst b = 2;\n---\n{show && <p>Voters' share</p>}\n<p>{a / b}</p>\n",
+	],
+	[
+		"astro_regex_apostrophe",
+		"src/views/Bad.astro",
+		"---\nconst x = 'a';\nconst a = 1;\nconst b = 2;\n---\n<p>{x.replace(/'/g, '')}</p>\n<p>{a / b}</p>\n",
+	],
+	[
+		"svelte_comment_apostrophe",
+		"src/components/Bad.svelte",
+		'<script lang="ts">\nconst a = 1;\nconst b = 2;\n</script>\n<p>{/* the party\'s share */ a / b}</p>\n',
+	],
+	[
+		"astro_client_script",
+		"src/views/Bad.astro",
+		"---\nconst label = 'ok';\n---\n<p>{label}</p>\n<script>const x = 1 + 2;</script>\n",
+	],
+	// Text-joining +, compound assignments, update ops, reduce/sort/sum calls, and syntax errors
+	["string_plus_concat", "src/lib/bad.ts", 'export const label = (a: string, b: string) => a + " " + b;\n'],
+	["reduce_sum", "src/lib/bad.ts", "export const total = (xs: number[]) => xs.reduce((a, b) => a, 0);\n"],
+	["array_sort", "src/lib/bad.ts", "export const sorted = (xs: number[]) => xs.sort();\n"],
+	["compound_plus_equals", "src/lib/bad.ts", "export function f() { let x = 0; x += 1; return x; }\n"],
+	["update_increment", "src/lib/bad.ts", "export function f() { let x = 0; x++; return x; }\n"],
+	["unclosed_brace_astro", "src/views/Broken.astro", "---\nconst a = 1;\n---\n<p>{a</p>\n"],
+	["unclosed_quote_ts", "src/lib/broken.ts", 'export const x = "unclosed;\n'],
+	["unclosed_brace_svelte", "src/components/Broken.svelte", "<script>\nconst a = 1;\n</script>\n<p>{a</p>\n"],
+];
+
+test("AST checker refuses all Review-1 & Review-2 arithmetic forms, string +, and syntax errors", () => {
+	for (const [name, relPath, source] of MUST_REFUSE_CASES) {
+		const violations = checkNoArithmeticInSource(source, relPath);
+		assert.ok(violations.length > 0, `Expected violation for ${name} (${relPath}), got []`);
+	}
+});

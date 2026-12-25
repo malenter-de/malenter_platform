@@ -9,7 +9,8 @@
 		"build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
 		"gen:api": "node scripts/gen-api.mjs",
 		"gen:api:check": "node scripts/gen-api.mjs --check",
-		"check": "biome check && pnpm run gen:api:check && ASTRO_TELEMETRY_DISABLED=1 astro check && svelte-check --tsconfig ./tsconfig.json && ASTRO_TELEMETRY_DISABLED=1 WAHLEN_API_DIR=tests/fixture/api astro build",
+		"check:no-arithmetic": "node scripts/check-no-arithmetic.mjs",
+		"check": "biome check && pnpm run gen:api:check && pnpm run check:no-arithmetic && ASTRO_TELEMETRY_DISABLED=1 astro check && svelte-check --tsconfig ./tsconfig.json && ASTRO_TELEMETRY_DISABLED=1 WAHLEN_API_DIR=tests/fixture/api astro build",
 		"fix": "biome check --write",
 		"test:unit": "node scripts/run-tests.mjs unit",
 		"test:built": "node scripts/run-tests.mjs built"

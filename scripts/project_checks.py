@@ -1908,59 +1908,9 @@ _WAHLEN_SHARED_IMPORT_RE = re.compile(
 )
 _WAHLEN_IMPORT_META_GLOB_RE = re.compile(r"\bimport\.meta\.glob\s*\(([\s\S]*?)\)")
 _QUOTED_STRING_RE = re.compile(r"""["']([^"']+)["']""")
-_WAHLEN_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
+_WAHLEN_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist", "tests"})
 _WAHLEN_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
-
-_STYLE_BLOCK_RE = re.compile(r"<style\b[^>]*>[\s\S]*?</style>", re.IGNORECASE)
-_HTML_COMMENT_RE = re.compile(r"<!--[\s\S]*?-->")
-_ASTRO_FRONTMATTER_RE = re.compile(r"\A---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|\Z)")
-_SVELTE_SCRIPT_RE = re.compile(r"<script\b[^>]*>([\s\S]*?)</script>", re.IGNORECASE)
-
-_JS_NON_VALUE_KEYWORDS = frozenset(
-    {
-        "return",
-        "throw",
-        "case",
-        "in",
-        "of",
-        "instanceof",
-        "typeof",
-        "void",
-        "delete",
-        "new",
-        "await",
-        "yield",
-        "import",
-        "export",
-        "from",
-        "as",
-        "else",
-        "do",
-        "try",
-        "const",
-        "let",
-        "var",
-        "function",
-        "if",
-        "for",
-        "while",
-        "switch",
-        "type",
-        "interface",
-    }
-)
-_JS_COMPOUND_ARITH_OPS = frozenset({"+=", "-=", "*=", "/=", "%=", "**=", "++", "--"})
-_JS_BINARY_ARITH_OPS = frozenset({"+", "-", "*", "/", "%", "**"})
-_JS_FORBIDDEN_METHODS = frozenset({"reduce", "reduceRight", "sort"})
-_JS_FORBIDDEN_SUM_CALLS = frozenset({"sumAmounts"})
-
-
-def _strip_style_blocks_preserving_lines(text: str) -> str:
-    return _STYLE_BLOCK_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
-
-
-def _strip_html_comments_preserving_lines(text: str) -> str:
-    return _HTML_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+_WAHLEN_HAUSHALT_PKG_RE = re.compile(r"^(?:@[^/]+/)?haushalt(?:/|$)")
 
 
 def _iter_wahlen_import_specs(text: str) -> list[tuple[int, str]]:
@@ -1981,17 +1931,18 @@ def _iter_wahlen_import_specs(text: str) -> list[tuple[int, str]]:
 def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
     """Refuse cross-package imports into web/haushalt outside web/wahlen/src/shared/."""
     violations: list[str] = []
-    wahlen_src = root / "web/wahlen/src"
-    if not wahlen_src.is_dir():
+    wahlen_dir = root / "web/wahlen"
+    if not wahlen_dir.is_dir():
         return violations
-    wahlen_root = (root / "web/wahlen").resolve()
+    wahlen_root = wahlen_dir.resolve()
     haushalt_src = (root / "web/haushalt/src").resolve()
-    shared_dir = (wahlen_src / "shared").resolve()
+    shared_dir = (wahlen_dir / "src/shared").resolve()
 
-    for file_path in sorted(wahlen_src.rglob("*")):
+    for file_path in sorted(wahlen_dir.rglob("*")):
         if not file_path.is_file() or file_path.suffix not in _WAHLEN_CODE_SUFFIXES:
             continue
-        if any(part in _WAHLEN_SKIP_DIRS for part in file_path.relative_to(root).parts):
+        rel_wahlen = file_path.relative_to(wahlen_dir)
+        if any(part in _WAHLEN_SKIP_DIRS for part in rel_wahlen.parts):
             continue
         rel_path = file_path.relative_to(root).as_posix()
         in_shared = shared_dir in file_path.resolve().parents
@@ -2000,6 +1951,12 @@ def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]
         except UnicodeDecodeError:
             continue
         for lineno, spec in _iter_wahlen_import_specs(text):
+            if _WAHLEN_HAUSHALT_PKG_RE.match(spec):
+                if not in_shared:
+                    violations.append(
+                        f"{rel_path}:{lineno}: package import {spec!r} must go through web/wahlen/src/shared/"
+                    )
+                continue
             if not spec.startswith("."):
                 continue
             probe = spec.split("*", 1)[0] or spec
@@ -2022,514 +1979,7 @@ def check_wahlen_shared_imports() -> None:
     """Gate stage refusing imports from web/haushalt outside web/wahlen/src/shared/."""
     violations = find_wahlen_shared_import_violations(PROJECT_ROOT)
     if violations:
-        print("shared-boundary violations in web/wahlen/src/:")
-        for violation in violations:
-            print(f"  {violation}")
-        sys.exit(1)
-
-
-def _extract_js_segments(raw_text: str, suffix: str) -> list[tuple[int, str, bool]]:
-    """Extract (start_line, code_segment, allow_jsx) chunks of JS/TS from a source file."""
-    if suffix in {".ts", ".js", ".mjs"}:
-        return [(1, raw_text, False)]
-    cleaned = _strip_html_comments_preserving_lines(_strip_style_blocks_preserving_lines(raw_text))
-    segments: list[tuple[int, str, bool]] = []
-    if suffix == ".astro":
-        fm = _ASTRO_FRONTMATTER_RE.match(cleaned)
-        if fm:
-            segments.append((2, fm.group(1), False))
-            body = cleaned[fm.end() :]
-            body_start = cleaned.count("\n", 0, fm.end()) + 1
-        else:
-            body = cleaned
-            body_start = 1
-        segments.extend(
-            (ln, expr, True) for ln, expr in _extract_brace_expressions(body, body_start)
-        )
-    elif suffix == ".svelte":
-        for match in _SVELTE_SCRIPT_RE.finditer(cleaned):
-            start_line = cleaned.count("\n", 0, match.start(1)) + 1
-            segments.append((start_line, match.group(1), False))
-        template = _SVELTE_SCRIPT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), cleaned)
-        segments.extend((ln, expr, False) for ln, expr in _extract_brace_expressions(template, 1))
-    return segments
-
-
-def _extract_brace_expressions(template: str, base_line: int) -> list[tuple[int, str]]:
-    """Extract top-level `{...}` JS expressions from an Astro or Svelte template."""
-    segments: list[tuple[int, str]] = []
-    i = 0
-    n = len(template)
-    line = base_line
-    while i < n:
-        ch = template[i]
-        if ch == "\n":
-            line += 1
-            i += 1
-            continue
-        if ch != "{":
-            i += 1
-            continue
-        start_line = line
-        start_idx = i + 1
-        depth = 1
-        i += 1
-        while i < n and depth > 0:
-            c = template[i]
-            if c == "\n":
-                line += 1
-            elif c in {'"', "'", "`"}:
-                quote = c
-                i += 1
-                while i < n:
-                    qc = template[i]
-                    if qc == "\n":
-                        line += 1
-                    if qc == "\\":
-                        i += 2
-                        continue
-                    if qc == quote:
-                        break
-                    i += 1
-            elif c == "{":
-                depth += 1
-            elif c == "}":
-                depth -= 1
-                if depth == 0:
-                    expr = template[start_idx:i].strip()
-                    # Strip Svelte control prefixes (#if, :else if, #each, @const, etc.)
-                    if expr.startswith(("#if ", ":else if ", "#each ", "@const ", "#key ")):
-                        expr = expr.split(None, 1)[1]
-                    elif expr.startswith(("/if", "/each", ":else", "/key")):
-                        expr = ""
-                    if expr:
-                        segments.append((start_line, expr))
-                    break
-            i += 1
-        i += 1
-    return segments
-
-
-_HTML_VOID_TAGS = frozenset(
-    {
-        "area",
-        "base",
-        "br",
-        "col",
-        "embed",
-        "hr",
-        "img",
-        "input",
-        "link",
-        "meta",
-        "source",
-        "track",
-        "wbr",
-    }
-)
-
-
-def _tokenize_js(
-    code: str, start_line: int, *, allow_jsx: bool = False
-) -> list[tuple[str, str, int]]:
-    """Tokenize JS/TS code into (kind, value, lineno) tuples for arithmetic auditing."""
-    tokens: list[tuple[str, str, int]] = []
-    i = 0
-    n = len(code)
-    line = start_line
-    template_brace_stack: list[int] = []
-    # Stack of JSX contexts when allow_jsx=True:
-    # "tag" = inside <tag ...>, "void_tag" = inside <link/meta/input ...>,
-    # "children" = inside <tag>...</tag>, "expr" = inside {...} within JSX.
-    jsx_stack: list[str] = []
-
-    def _prev_ends_value() -> bool:
-        if not tokens:
-            return False
-        kind, val, _ = tokens[-1]
-        if kind in {"NUM", "STR", "POST_BANG"}:
-            return True
-        if kind == "IDENT":
-            return val not in _JS_NON_VALUE_KEYWORDS
-        return kind == "PUNCT" and val in {")", "]"}
-
-    def _skip_template_chunk() -> None:
-        nonlocal i, line
-        while i < n:
-            c = code[i]
-            if c == "\n":
-                line += 1
-                i += 1
-            elif c == "\\":
-                if i + 1 < n and code[i + 1] == "\n":
-                    line += 1
-                i += 2
-            elif c == "`":
-                i += 1
-                tokens.append(("STR", "`...`", line))
-                return
-            elif c == "$" and i + 1 < n and code[i + 1] == "{":
-                i += 2
-                template_brace_stack.append(0)
-                tokens.append(("PUNCT", "${", line))
-                return
-            else:
-                i += 1
-        tokens.append(("STR", "`...`", line))
-
-    while i < n:
-        ch = code[i]
-        if ch in " \t\r":
-            i += 1
-            continue
-        if ch == "\n":
-            line += 1
-            i += 1
-            continue
-        # Line comment
-        if ch == "/" and i + 1 < n and code[i + 1] == "/":
-            i += 2
-            while i < n and code[i] != "\n":
-                i += 1
-            continue
-        # Block comment
-        if ch == "/" and i + 1 < n and code[i + 1] == "*":
-            i += 2
-            while i + 1 < n and not (code[i] == "*" and code[i + 1] == "/"):
-                if code[i] == "\n":
-                    line += 1
-                i += 1
-            i += 2
-            continue
-        # Strings
-        if ch in {'"', "'"}:
-            quote = ch
-            tok_line = line
-            i += 1
-            while i < n:
-                c = code[i]
-                if c == "\n":
-                    line += 1
-                if c == "\\":
-                    i += 2
-                    continue
-                if c == quote:
-                    i += 1
-                    break
-                i += 1
-            tokens.append(("STR", quote, tok_line))
-            continue
-        # Template literal start
-        if ch == "`":
-            i += 1
-            _skip_template_chunk()
-            continue
-        # Track braces inside template `${...}`
-        if ch == "{" and template_brace_stack:
-            template_brace_stack[-1] += 1
-            tokens.append(("PUNCT", "{", line))
-            i += 1
-            continue
-        if ch == "}" and template_brace_stack:
-            if template_brace_stack[-1] == 0:
-                template_brace_stack.pop()
-                tokens.append(("PUNCT", "}", line))
-                i += 1
-                _skip_template_chunk()
-                continue
-            template_brace_stack[-1] -= 1
-            tokens.append(("PUNCT", "}", line))
-            i += 1
-            continue
-        # JSX / HTML handling inside Astro template expressions
-        if allow_jsx and not template_brace_stack:
-            jsx_mode = jsx_stack[-1] if jsx_stack else None
-            if jsx_mode == "children":
-                if ch == "{":
-                    jsx_stack.append("expr")
-                    tokens.append(("PUNCT", "{", line))
-                    i += 1
-                    continue
-                if ch == "<":
-                    if i + 1 < n and code[i + 1] == "/":
-                        # Closing tag </tag>
-                        i += 2
-                        while i < n and code[i] != ">":
-                            if code[i] == "\n":
-                                line += 1
-                            i += 1
-                        if i < n:
-                            i += 1
-                        jsx_stack.pop()
-                        tokens.append(("JSX_PUNCT", "</>", line))
-                        continue
-                    if i + 1 < n and (code[i + 1].isalpha() or code[i + 1] == ">"):
-                        tag_end = i + 1
-                        while tag_end < n and (code[tag_end].isalnum() or code[tag_end] == "-"):
-                            tag_end += 1
-                        tag_name = code[i + 1 : tag_end].lower()
-                        jsx_stack.append("void_tag" if tag_name in _HTML_VOID_TAGS else "tag")
-                        tokens.append(("JSX_PUNCT", "<", line))
-                        i += 1
-                        continue
-                # Plain HTML text inside JSX element
-                if ch == "\n":
-                    line += 1
-                i += 1
-                continue
-            if jsx_mode in {"tag", "void_tag"}:
-                if ch == "/" and i + 1 < n and code[i + 1] == ">":
-                    jsx_stack.pop()
-                    tokens.append(("JSX_PUNCT", "/>", line))
-                    i += 2
-                    continue
-                if ch == ">":
-                    if jsx_mode == "void_tag":
-                        jsx_stack.pop()
-                    else:
-                        jsx_stack[-1] = "children"
-                    tokens.append(("JSX_PUNCT", ">", line))
-                    i += 1
-                    continue
-                if ch == "{":
-                    jsx_stack.append("expr")
-                    tokens.append(("PUNCT", "{", line))
-                    i += 1
-                    continue
-                if ch.isalpha() or ch in "_$":
-                    tok_line = line
-                    start = i
-                    while i < n and (code[i].isalnum() or code[i] in "_$-:"):
-                        i += 1
-                    tokens.append(("JSX_ATTR", code[start:i], tok_line))
-                    continue
-            if jsx_mode == "expr":
-                if ch == "{":
-                    jsx_stack.append("js_brace")
-                    tokens.append(("PUNCT", "{", line))
-                    i += 1
-                    continue
-                if ch == "}":
-                    jsx_stack.pop()
-                    tokens.append(("PUNCT", "}", line))
-                    i += 1
-                    continue
-            if jsx_mode == "js_brace":
-                if ch == "{":
-                    jsx_stack.append("js_brace")
-                    tokens.append(("PUNCT", "{", line))
-                    i += 1
-                    continue
-                if ch == "}":
-                    jsx_stack.pop()
-                    tokens.append(("PUNCT", "}", line))
-                    i += 1
-                    continue
-            if (
-                jsx_mode in {None, "expr", "js_brace"}
-                and ch == "<"
-                and i + 1 < n
-                and (code[i + 1].isalpha() or code[i + 1] == ">")
-                and not _prev_ends_value()
-            ):
-                tag_end = i + 1
-                while tag_end < n and (code[tag_end].isalnum() or code[tag_end] == "-"):
-                    tag_end += 1
-                tag_name = code[i + 1 : tag_end].lower()
-                jsx_stack.append("void_tag" if tag_name in _HTML_VOID_TAGS else "tag")
-                tokens.append(("JSX_PUNCT", "<", line))
-                i += 1
-                continue
-        # Regex literal vs division operator
-        if ch == "/" and not _prev_ends_value():
-            tok_line = line
-            i += 1
-            in_class = False
-            while i < n:
-                c = code[i]
-                if c == "\n":
-                    line += 1
-                    break
-                if c == "\\":
-                    i += 2
-                    continue
-                if c == "[":
-                    in_class = True
-                elif c == "]":
-                    in_class = False
-                elif c == "/" and not in_class:
-                    i += 1
-                    while i < n and code[i].isalpha():
-                        i += 1
-                    break
-                i += 1
-            tokens.append(("REGEX", "/.../", tok_line))
-            continue
-        # Numbers
-        if ch.isdigit() or (ch == "." and i + 1 < n and code[i + 1].isdigit()):
-            tok_line = line
-            start = i
-            while i < n and (code[i].isalnum() or code[i] in "._"):
-                i += 1
-            tokens.append(("NUM", code[start:i], tok_line))
-            continue
-        # Identifiers
-        if ch.isalpha() or ch in "_$":
-            tok_line = line
-            start = i
-            while i < n and (code[i].isalnum() or code[i] in "_$"):
-                i += 1
-            tokens.append(("IDENT", code[start:i], tok_line))
-            continue
-        # Multi-character operators
-        three = code[i : i + 3]
-        if three in {"===", "!==", "**=", ">>>", "..."}:
-            tokens.append(("OP", three, line))
-            i += 3
-            continue
-        two = code[i : i + 2]
-        if two in {
-            "=>",
-            "==",
-            "!=",
-            "<=",
-            ">=",
-            "&&",
-            "||",
-            "??",
-            "?.",
-            "**",
-            "++",
-            "--",
-            "+=",
-            "-=",
-            "*=",
-            "/=",
-            "%=",
-            "<<",
-            ">>",
-        }:
-            tokens.append(("OP", two, line))
-            i += 2
-            continue
-        if ch == "!":
-            kind = "POST_BANG" if _prev_ends_value() else "OP"
-            tokens.append((kind, "!", line))
-            i += 1
-            continue
-        if ch in "+-*/%":
-            tokens.append(("OP", ch, line))
-            i += 1
-            continue
-        tokens.append(("PUNCT", ch, line))
-        i += 1
-    return tokens
-
-
-def _find_token_arithmetic_violations(
-    tokens: list[tuple[str, str, int]],
-    rel_path: str,
-) -> list[str]:
-    """Inspect a JS/TS token stream and flag any client-side arithmetic."""
-    violations: list[str] = []
-    n = len(tokens)
-    for idx, (kind, val, lineno) in enumerate(tokens):
-        if kind == "OP" and val in _JS_COMPOUND_ARITH_OPS:
-            violations.append(
-                f"{rel_path}:{lineno}: forbidden arithmetic (compound/update {val!r}); "
-                "every share, sum, change and comparison comes from the read API"
-            )
-            continue
-        if kind == "OP" and val in _JS_BINARY_ARITH_OPS:
-            prev = tokens[idx - 1] if idx > 0 else None
-            if prev is None:
-                continue
-            prev_kind, prev_val, _ = prev
-            # `import * as x` / `export * from` is namespace syntax, not multiplication.
-            if val == "*" and prev_kind == "IDENT" and prev_val in {"import", "export"}:
-                continue
-            ends_value = (
-                prev_kind in {"NUM", "STR", "POST_BANG"}
-                or (prev_kind == "IDENT" and prev_val not in _JS_NON_VALUE_KEYWORDS)
-                or (prev_kind == "PUNCT" and prev_val in {")", "]"})
-            )
-            if ends_value:
-                violations.append(
-                    f"{rel_path}:{lineno}: forbidden arithmetic (binary operator {val!r}); "
-                    "every share, sum, change and comparison comes from the read API"
-                )
-            continue
-        if kind == "IDENT" and val == "Math":
-            if (
-                idx + 3 < n
-                and tokens[idx + 1][1] == "."
-                and tokens[idx + 2][0] == "IDENT"
-                and tokens[idx + 3][1] == "("
-            ):
-                violations.append(
-                    f"{rel_path}:{lineno}: forbidden arithmetic (Math.{tokens[idx + 2][1]}); "
-                    "every share, sum, change and comparison comes from the read API"
-                )
-            continue
-        if kind == "IDENT" and val == "d3":
-            if (
-                idx + 3 < n
-                and tokens[idx + 1][1] == "."
-                and tokens[idx + 2][1] == "sum"
-                and tokens[idx + 3][1] == "("
-            ):
-                violations.append(
-                    f"{rel_path}:{lineno}: forbidden arithmetic (d3.sum); "
-                    "every share, sum, change and comparison comes from the read API"
-                )
-            continue
-        if kind == "IDENT" and val in _JS_FORBIDDEN_SUM_CALLS:
-            if idx + 1 < n and tokens[idx + 1][1] == "(":
-                violations.append(
-                    f"{rel_path}:{lineno}: forbidden arithmetic ({val}); "
-                    "every share, sum, change and comparison comes from the read API"
-                )
-            continue
-        if kind == "IDENT" and val in _JS_FORBIDDEN_METHODS:
-            prev_val = tokens[idx - 1][1] if idx > 0 else ""
-            next_val = tokens[idx + 1][1] if idx + 1 < n else ""
-            if prev_val in {".", "?."} and next_val == "(":
-                violations.append(
-                    f"{rel_path}:{lineno}: forbidden arithmetic (.{val}); "
-                    "every share, sum, change and comparison comes from the read API"
-                )
-    return violations
-
-
-def find_wahlen_arithmetic_violations(root: Path = PROJECT_ROOT) -> list[str]:
-    """Refuse client-side arithmetic (sums, shares, changes, Math.*, sorts) in web/wahlen/src/."""
-    violations: list[str] = []
-    wahlen_src = root / "web/wahlen/src"
-    if not wahlen_src.is_dir():
-        return violations
-    for file_path in sorted(wahlen_src.rglob("*")):
-        if not file_path.is_file() or file_path.suffix not in _WEB_UNIT_SCAN_SUFFIXES:
-            continue
-        if file_path.name.endswith(".d.ts"):
-            continue
-        if any(part in _WAHLEN_SKIP_DIRS for part in file_path.relative_to(root).parts):
-            continue
-        rel_path = file_path.relative_to(root).as_posix()
-        try:
-            raw_text = file_path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        for start_line, segment, allow_jsx in _extract_js_segments(raw_text, file_path.suffix):
-            tokens = _tokenize_js(segment, start_line, allow_jsx=allow_jsx)
-            violations.extend(_find_token_arithmetic_violations(tokens, rel_path))
-    return violations
-
-
-def check_wahlen_no_arithmetic() -> None:
-    """Gate stage refusing arithmetic on election figures in web/wahlen/src/."""
-    violations = find_wahlen_arithmetic_violations(PROJECT_ROOT)
-    if violations:
-        print("client-side arithmetic found in web/wahlen/src/:")
+        print("shared-boundary violations in web/wahlen/:")
         for violation in violations:
             print(f"  {violation}")
         sys.exit(1)
@@ -2541,7 +1991,6 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Form Rows", check_form_rows),
     ("Unit Heuristics", check_unit_heuristics),
     ("Wahlen Shared Imports", check_wahlen_shared_imports),
-    ("Wahlen No Arithmetic", check_wahlen_no_arithmetic),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -2549,7 +1998,6 @@ STAGE_GROUPS: dict[str, str] = {
     "Form Rows": "repo",
     "Unit Heuristics": "repo",
     "Wahlen Shared Imports": "repo",
-    "Wahlen No Arithmetic": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -2582,11 +2030,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
     ],
     "Wahlen Shared Imports": [
         "scripts/project_checks.py",
-        "web/wahlen/src/**",
-    ],
-    "Wahlen No Arithmetic": [
-        "scripts/project_checks.py",
-        "web/wahlen/src/**",
+        "web/wahlen/**",
     ],
 }
 TYPE_TARGETS: list[Path] = []

@@ -1919,28 +1919,6 @@ def test_wahlen_shared_imports_stage_passes_on_repository_and_catches_escape(
     assert any("web/wahlen/src/views/Bad.astro" in v for v in violations)
 
 
-def test_wahlen_no_arithmetic_stage_passes_on_repository_and_catches_math(
-    tmp_path: Path,
-) -> None:
-    mod = _load_project_checks()
-    assert mod.find_wahlen_arithmetic_violations(REPO_ROOT) == []
-    stage_names = [name for name, _fn in mod.STAGES]
-    assert "Wahlen No Arithmetic" in stage_names
-    assert "Wahlen No Arithmetic" in mod.STAGE_INPUTS
-
-    bad = tmp_path / "web/wahlen/src/lib/bad.ts"
-    bad.parent.mkdir(parents=True)
-    bad.write_text(
-        "export const total = items.reduce((a, b) => a + b.votes, 0);\n"
-        "export const share = opt.votes / turnout.valid;\n"
-        "export const diff = curr.share_percent - prev.share_percent;\n",
-        encoding="utf-8",
-    )
-    violations = mod.find_wahlen_arithmetic_violations(tmp_path)
-    assert any("reduce" in v for v in violations)
-    assert any("arithmetic" in v for v in violations)
-
-
 @pytest.mark.parametrize(
     ("name", "rel_path", "snippet"),
     [
@@ -1997,7 +1975,7 @@ def test_wahlen_shared_imports_refuses_all_import_forms(
     rel_path: str,
     snippet: str,
 ) -> None:
-    """Review 1 M4: shared-import gate must refuse dynamic, glob, URL, CSS and multiline imports."""
+    """Review 1 M4 & Review 2 L3: shared-import gate covers all web/wahlen files and package imports."""
     mod = _load_project_checks()
     target = tmp_path / rel_path
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -2007,98 +1985,3 @@ def test_wahlen_shared_imports_refuses_all_import_forms(
     assert any(rel_path in v for v in violations), (
         f"expected Wahlen Shared Imports violation for {name} in {rel_path}, got {violations}"
     )
-
-
-@pytest.mark.parametrize(
-    ("name", "snippet"),
-    [
-        (
-            "nullish_coalesced_sum",
-            "export const s = (a: any, b: any) => (a.votes ?? 0) + (b.votes ?? 0);\n",
-        ),
-        (
-            "raw_share_diff",
-            "export const d = (cell: any, other: any) => cell.rawShare - other.rawShare;\n",
-        ),
-        (
-            "raw_voters_div",
-            "export const r = (row: any) => row.rawVoters / row.rawSecondaryCount;\n",
-        ),
-        (
-            "non_null_assertion_div",
-            "export const r = (opt: any, total: number) => opt.votes! / total;\n",
-        ),
-        (
-            "bracket_property_diff",
-            'export const d = (a: any, b: any) => a["votes"] - b["votes"];\n',
-        ),
-        (
-            "destructured_local_div",
-            "export const r = (opt: any, total: number) => { const { votes } = opt; return votes / total; };\n",
-        ),
-        (
-            "math_round_scaled",
-            "export const p = (opt: any) => Math.round(100 * (opt.votes ?? 0));\n",
-        ),
-        ("seats_total_minus_one", "export const n = (a: any) => a.seats.total - 1;\n"),
-    ],
-)
-def test_wahlen_no_arithmetic_refuses_ordinary_expressions(
-    tmp_path: Path,
-    name: str,
-    snippet: str,
-) -> None:
-    """Review 1 M3: zero-arithmetic gate must refuse common TS arithmetic forms."""
-    mod = _load_project_checks()
-    target = tmp_path / "web/wahlen/src/lib/bad.ts"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(snippet, encoding="utf-8")
-
-    violations = mod.find_wahlen_arithmetic_violations(tmp_path)
-    assert violations, f"expected Wahlen No Arithmetic violation for {name}, got []"
-
-
-@pytest.mark.parametrize(
-    ("name", "rel_path", "snippet"),
-    [
-        (
-            "astro_comment_apostrophe",
-            "web/wahlen/src/views/Bad.astro",
-            "---\nconst a = 1;\nconst b = 2;\n---\n{/* the party's share */}\n<p>{a / b}</p>\n",
-        ),
-        (
-            "astro_jsx_text_apostrophe",
-            "web/wahlen/src/views/Bad.astro",
-            "---\nconst show = true;\nconst a = 1;\nconst b = 2;\n---\n{show && <p>Voters' share</p>}\n<p>{a / b}</p>\n",
-        ),
-        (
-            "astro_regex_apostrophe",
-            "web/wahlen/src/views/Bad.astro",
-            "---\nconst x = 'a';\nconst a = 1;\nconst b = 2;\n---\n<p>{x.replace(/'/g, '')}</p>\n<p>{a / b}</p>\n",
-        ),
-        (
-            "svelte_comment_apostrophe",
-            "web/wahlen/src/components/Bad.svelte",
-            '<script lang="ts">\nconst a = 1;\nconst b = 2;\n</script>\n<p>{/* the party\'s share */ a / b}</p>\n',
-        ),
-        (
-            "astro_client_script",
-            "web/wahlen/src/views/Bad.astro",
-            "---\nconst label = 'ok';\n---\n<p>{label}</p>\n<script>const x = 1 + 2;</script>\n",
-        ),
-    ],
-)
-def test_wahlen_no_arithmetic_refuses_template_apostrophes_and_client_script(
-    tmp_path: Path,
-    name: str,
-    rel_path: str,
-    snippet: str,
-) -> None:
-    """Review 2 M3: arithmetic after apostrophes in comments/JSX/regex or in Astro client <script>."""
-    mod = _load_project_checks()
-    target = tmp_path / rel_path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(snippet, encoding="utf-8")
-
-    violations = mod.find_wahlen_arithmetic_violations(tmp_path)
-    assert violations, f"expected Wahlen No Arithmetic violation for {name} in {rel_path}, got []"
