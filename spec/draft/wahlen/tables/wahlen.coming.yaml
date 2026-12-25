@@ -1,7 +1,7 @@
 table: wahlen.coming
 description: >-
-  An election that is to come. Kept by hand in the instance; moves to the
-  calendar's dataset once there is one.
+  An election that is to come. Kept by hand in the instance and only there;
+  the calendar reads the published answer.
 primary_key: [id]
 columns:
   - name: id

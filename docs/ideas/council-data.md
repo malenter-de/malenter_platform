@@ -23,6 +23,9 @@ term), the calendar (what is on the next agenda).
 | Committee, `gr020?GRLFDNR=<n>` | members, function, group | HTML |
 | Bylaws, `malente.de`, "Ortsrecht" | 61 in force and 42 repealed, by subject | PDF |
 
+- **A meeting is named by its system and its number** (`SILFDNR`), never by
+  the number alone: the district council runs the same software and counts
+  from one as well. The calendar uses the same pair.
 - The council's system is ALLRIS; its public pages carry stable numbers and
   open without a session. Meetings reach back to 2013 at least.
 - Minutes are text, not scans: who was present, the wording of each

@@ -2,6 +2,9 @@ table: core.area
 description: >-
   One area and period of validity. Replaces today's declaration: the level
   becomes a reference, and the key may be another than the regional key.
+  The unique key treats an empty `valid_from` as a value (`UNIQUE NULLS NOT
+  DISTINCT`), because it names the area wherever the row's number does not
+  hold: in another database, a file, an answer.
 primary_key: [id]
 unique: [[key_scheme, key, valid_from]]
 columns:
