@@ -122,24 +122,24 @@ def test_archive_all_manifest_files_present_and_match_research_table(
             assert all(u.contests[0].contest_kind == "first_vote" for u in reading.printed_totals)
 
 
-@pytest.mark.timeout(360)
+@pytest.mark.timeout(120)
 def test_archive_all_municipalities_options_add_up_to_valid_votes(
     federal_archive: Path,
+    archive_rel: str | None,
 ) -> None:
-    zip_paths = _list_manifest_zips(federal_archive)
-    missing = [p for p in zip_paths if not p.is_file()]
-    assert not missing, f"Missing archive file(s): {missing}"
+    assert archive_rel is not None
+    zp = federal_archive / archive_rel
+    assert zp.is_file(), f"Missing archive file: {zp}"
 
-    for zp in zip_paths:
-        reading = read_federal_zip(zp, key=None)
-        exceptions = 0
-        for unit in (*reading.units, *reading.printed_totals):
-            for uc in unit.contests:
-                if uc.turnout.valid is None:
-                    continue
-                if sum(v.votes or 0 for v in uc.votes) != uc.turnout.valid:
-                    exceptions += 1
-        want = EXPECTED_VOTE_SUM_EXCEPTIONS.get(zp.name, 0)
-        assert exceptions == want, (
-            f"{zp.name}: expected {want} vote-sum exception(s), found {exceptions}"
-        )
+    reading = read_federal_zip(zp, key=None)
+    exceptions = 0
+    for unit in (*reading.units, *reading.printed_totals):
+        for uc in unit.contests:
+            if uc.turnout.valid is None:
+                continue
+            if sum(v.votes or 0 for v in uc.votes) != uc.turnout.valid:
+                exceptions += 1
+    want = EXPECTED_VOTE_SUM_EXCEPTIONS.get(zp.name, 0)
+    assert exceptions == want, (
+        f"{zp.name}: expected {want} vote-sum exception(s), found {exceptions}"
+    )

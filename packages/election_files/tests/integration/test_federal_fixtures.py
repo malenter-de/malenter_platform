@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from election_files import (
+    Turnout,
     read_federal_zip,
     reading_from_json,
     reading_to_json,
@@ -84,8 +85,28 @@ def test_form_1990_combined_vg_column_and_duplicate_district_numbers(form_1990_z
     ballot_boxes = [u for u in reading.units if u.kind == "ballot_box"]
     assert [u.number for u in ballot_boxes] == ["100000", "100000"]
     assert ballot_boxes[0].source_ref != ballot_boxes[1].source_ref
-    assert ballot_boxes[0].contests[0].turnout.entitled == 310
+    assert ballot_boxes[0].contests[0].turnout == Turnout(
+        entitled=310,
+        entitled_without_card=267,
+        entitled_with_card=40,
+        entitled_added=3,
+        voters=215,
+        voters_with_card=11,
+        invalid=2,
+        valid=213,
+    )
     assert ballot_boxes[1].contests[0].turnout.entitled == 290
+    postal = next(u for u in reading.units if u.kind == "postal")
+    assert postal.contests[0].turnout == Turnout(
+        entitled=0,
+        entitled_without_card=0,
+        entitled_with_card=0,
+        entitled_added=0,
+        voters=75,
+        voters_with_card=75,
+        invalid=1,
+        valid=74,
+    )
     assert any(n.code == "duplicate_unit_number" and "100000" in n.message for n in reading.notes)
     assert any(n.code == "turnout_breakdown_deviation" for n in reading.notes)
 
@@ -132,8 +153,28 @@ def test_form_ew09_utf16_tabs_unpadded_keys_and_leitband(form_ew09_zip: Path) ->
     assert len(reading.units) == 2
     assert reading.units[0].area_key == INVENTED_ARS
     assert reading.units[0].number == "1"
+    assert reading.units[0].contests[0].turnout == Turnout(
+        entitled=400,
+        entitled_without_card=353,
+        entitled_with_card=40,
+        entitled_added=7,
+        voters=190,
+        voters_with_card=14,
+        invalid=2,
+        valid=188,
+    )
     assert reading.units[1].kind == "postal"
     assert reading.units[1].number == "901"
+    assert reading.units[1].contests[0].turnout == Turnout(
+        entitled=0,
+        entitled_without_card=0,
+        entitled_with_card=0,
+        entitled_added=0,
+        voters=35,
+        voters_with_card=35,
+        invalid=1,
+        valid=34,
+    )
 
     areas = {a.level: a.name for a in reading.units[0].areas}
     assert areas == {
@@ -163,6 +204,46 @@ def test_form_2025_combined_votes_duplicate_number_across_kinds_and_district_nam
     assert bb.printed_name == "Rathaus Nord"
     assert po.printed_name is None
     assert [c.contest_kind for c in bb.contests] == ["first_vote", "second_vote"]
+    assert bb.contests[0].turnout == Turnout(
+        entitled=500,
+        entitled_without_card=375,
+        entitled_with_card=120,
+        entitled_added=5,
+        voters=310,
+        voters_with_card=19,
+        invalid=4,
+        valid=306,
+    )
+    assert bb.contests[1].turnout == Turnout(
+        entitled=500,
+        entitled_without_card=375,
+        entitled_with_card=120,
+        entitled_added=5,
+        voters=310,
+        voters_with_card=19,
+        invalid=2,
+        valid=308,
+    )
+    assert po.contests[0].turnout == Turnout(
+        entitled=0,
+        entitled_without_card=0,
+        entitled_with_card=0,
+        entitled_added=0,
+        voters=115,
+        voters_with_card=115,
+        invalid=1,
+        valid=114,
+    )
+    assert po.contests[1].turnout == Turnout(
+        entitled=0,
+        entitled_without_card=0,
+        entitled_with_card=0,
+        entitled_added=0,
+        voters=115,
+        voters_with_card=115,
+        invalid=3,
+        valid=112,
+    )
     assert any(
         n.code == "duplicate_unit_number_across_kinds" and "000001" in n.message
         for n in reading.notes

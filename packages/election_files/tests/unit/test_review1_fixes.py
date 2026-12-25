@@ -254,3 +254,139 @@ def test_l5_only_iso_extended_date_accepted_by_decoder() -> None:
         broken["election"]["election_date"] = bad_date
         with pytest.raises(ReadingValidationError, match="YYYY-MM-DD"):
             reading_from_dict(broken)
+
+
+def test_l8_valid_row_protects_real_party_on_unfiltered_read(make_zip: MakeZip) -> None:
+    archive = make_zip(
+        "valid_protects.zip",
+        {
+            "EW09_Wbz_Ergebnisse.csv": (
+                "Land;Regierungsbezirk;Kreis;Gemeinde;Wahlbezirk;Bezirksart;"
+                "Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP;BVP;CVP\n"
+                "99;0;77;042;001;0;100;80;2;78;50;28;1\n"
+                "99;0;77;099;001;0;100;80;2;78;50;20;8\n"
+            ).encode()
+        },
+    )
+    reading = read_federal_zip(archive, key=None)
+    assert [o.source_column for o in reading.contests[0].options] == ["ALP", "BVP", "CVP"]
+    assert len([n for n in reading.notes if n.code == "votes_sum_mismatch"]) == 1
+
+
+def test_l8_two_ambiguous_candidate_headings_emit_mismatch_not_unknown_column(
+    make_zip: MakeZip,
+) -> None:
+    archive = make_zip(
+        "two_candidates.zip",
+        {
+            "EW09_Wbz_Ergebnisse.csv": (
+                "Land;Regierungsbezirk;Kreis;Gemeinde;Wahlbezirk;Bezirksart;"
+                "Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP;X1;X2\n"
+                "99;0;77;042;001;0;100;80;2;78;73;5;5\n"
+            ).encode()
+        },
+    )
+    reading = read_federal_zip(archive)
+    assert any(n.code == "votes_sum_mismatch" for n in reading.notes)
+
+
+def test_l8_total_not_equal_to_ballot_boxes_stays_unstated_even_with_postal(
+    make_zip: MakeZip,
+) -> None:
+    archive = make_zip(
+        "total_mismatch_postal.zip",
+        {
+            "BTW98_Erststimmen_Gemeinden.csv": (
+                "Wahlkreis;Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;Bezirksart;"
+                "Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP\n"
+                "901;99;0;77;0042;042;0;450;310;0;310;310\n"
+                "901;99;0;77;0042;042;5;0;50;0;50;50\n"
+            ).encode(),
+            "BTW98_Zweitstimmen_Wahlbezirke.csv": (
+                "Wahlkreis;Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;Wahlbezirk;"
+                "Bezirksart;Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP\n"
+                "901;99;0;77;0042;042;000001;0;450;300;0;300;300\n"
+                "901;99;0;77;0042;042;000901;5;0;50;0;50;50\n"
+            ).encode(),
+        },
+    )
+    reading = read_federal_zip(archive, key="990770042042")
+    total = next(u for u in reading.printed_totals if u.kind == "total")
+    assert total.postal_mode is None
+    assert any(n.code == "postal_mode_unstated" for n in reading.notes)
+
+
+def test_l8_municipality_only_file_with_own_postal_row_marks_total_excluded(
+    make_zip: MakeZip,
+) -> None:
+    csv_body = (
+        "Wahlkreis;Land;Regierungsbezirk;Kreis;Gemeinde;Bezirksart;"
+        "Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP\n"
+        "901;99;0;77;042;0;400;300;2;298;298\n"
+        "901;99;0;77;042;5;0;60;1;59;59\n"
+    ).encode()
+    archive = make_zip(
+        "btw80_style.zip",
+        {
+            "BTW80_Erststimmen_Gemeinden.csv": csv_body,
+            "BTW80_Zweitstimmen_Gemeinden.csv": csv_body,
+        },
+    )
+    reading = read_federal_zip(archive, key="99077042")
+    assert reading.units == ()
+    assert [(u.kind, u.postal_mode) for u in reading.printed_totals] == [
+        ("total", "excluded"),
+        ("postal", None),
+    ]
+
+
+def test_l8_contradictory_election_years_raises_election_file_error(make_zip: MakeZip) -> None:
+    archive = make_zip(
+        "year_conflict.zip",
+        {
+            "BTW21_Wbz_Ergebnisse.csv": (
+                "Ergebnisse der Wahlbezirksstatistik zur Bundestagswahl 2021\n"
+                "Land;Regierungsbezirk;Kreis;Gemeinde;Wahlbezirk;Bezirksart;"
+                "Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP\n"
+                "99;0;77;042;001;0;100;80;2;78;78\n"
+            ).encode(),
+            "BTW21_Hinweise.txt": b"Hinweise zur Bundestagswahl 2025\n",
+        },
+    )
+    with pytest.raises(ElectionFileError, match="Contradictory election years"):
+        read_federal_zip(archive)
+
+
+def test_l8_trailing_name_overflow_rejoined_with_note(make_zip: MakeZip) -> None:
+    archive = make_zip(
+        "name_overflow.zip",
+        {
+            "Wbz_EW24_Ergebnisse.csv": (
+                "Land;Regierungsbezirk;Kreis;Gemeinde;Wahlbezirk;Bezirksart;"
+                "Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP;"
+                "Ungekürzte Wahlbezirksbezeichnung;\n"
+                "99;0;77;042;001;0;100;80;2;78;78;Rathaus;Nebengebäude\n"
+            ).encode()
+        },
+    )
+    reading = read_federal_zip(archive, key="99077042")
+    assert reading.units[0].printed_name == "Rathaus;Nebengebäude"
+    assert any(n.code == "trailing_name_overflow" for n in reading.notes)
+
+
+def test_l8_bezirksart_8_emits_unassigned_voters_district_note(make_zip: MakeZip) -> None:
+    archive = make_zip(
+        "bez8.zip",
+        {
+            "EW09_Wbz_Ergebnisse.csv": (
+                "Land;Regierungsbezirk;Kreis;Gemeinde;Wahlbezirk;Bezirksart;"
+                "Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP\n"
+                "99;0;77;042;000800;8;12;0;0;0;0\n"
+            ).encode()
+        },
+    )
+    reading = read_federal_zip(archive, key="99077042")
+    assert reading.units[0].kind == "ballot_box"
+    assert any(
+        n.code == "unassigned_voters_district" and "000800" in n.message for n in reading.notes
+    )

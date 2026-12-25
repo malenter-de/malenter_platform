@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from election_files import (
+    Turnout,
     read_federal_zip,
     reading_from_json,
     reading_to_json,
@@ -76,6 +77,51 @@ def test_m2_and_m5_and_l6_2021_ez_merged_box_joint_postal_and_repeat_status(
     assert [o.printed_name for o in reading.contests[0].options] == ["ALP", "BVP", "Übrige"]
     assert [o.printed_name for o in reading.contests[1].options] == ["ALP", "BVP"]
     assert len(reading.units) == 2
+
+    # M3: assert full Turnout on both a ballot-box row and the joint postal row.
+    u_0013 = next(u for u in reading.units if u.number == "0013")
+    assert u_0013.contests[0].turnout == Turnout(
+        entitled=420,
+        entitled_without_card=336,
+        entitled_with_card=80,
+        entitled_added=4,
+        voters=290,
+        voters_with_card=17,
+        invalid=2,
+        valid=288,
+    )
+    assert u_0013.contests[1].turnout == Turnout(
+        entitled=420,
+        entitled_without_card=336,
+        entitled_with_card=80,
+        entitled_added=4,
+        voters=290,
+        voters_with_card=17,
+        invalid=1,
+        valid=289,
+    )
+    all_2021 = read_federal_zip(form_2021_ez_zip, key=None)
+    u_903 = next(u for u in all_2021.units if u.number == "903")
+    assert u_903.contests[0].turnout == Turnout(
+        entitled=0,
+        entitled_without_card=0,
+        entitled_with_card=0,
+        entitled_added=0,
+        voters=120,
+        voters_with_card=120,
+        invalid=1,
+        valid=119,
+    )
+    assert u_903.contests[1].turnout == Turnout(
+        entitled=0,
+        entitled_without_card=0,
+        entitled_with_card=0,
+        entitled_added=0,
+        voters=120,
+        voters_with_card=120,
+        invalid=3,
+        valid=117,
+    )
 
     # M2: zeroed ballot box 0006 gets merged_ballot_box note naming receiving unit 0013.
     merged_notes = [n for n in reading.notes if n.code == "merged_ballot_box"]
