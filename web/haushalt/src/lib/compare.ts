@@ -1439,7 +1439,13 @@ export function prepareTrendPage(
 					pcAmount && denom?.isFallbackDate && pcDateFormatted
 						? fill(pc.fallbackDateTag, { date: pcDateFormatted })
 						: null,
-				perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
+				perCapitaAbsentLabel: !population
+					? null
+					: !denom
+						? pc.noPopulationForYear
+						: bestForPerCapita !== null && !pcAmount
+							? pc.belowThreshold
+							: null,
 				hasCorrected,
 				sources,
 			});
@@ -1614,7 +1620,13 @@ export function prepareTrendPage(
 				perCapitaPlanningAlt: pcAmount && pcDateFormatted ? fill(pc.planningMarkAlt, { date: pcDateFormatted }) : null,
 				perCapitaHeldBack: pcAmount !== null && planningHeldBack,
 				perCapitaFallbackDate: null,
-				perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
+				perCapitaAbsentLabel: !population
+					? null
+					: !denom
+						? pc.noPopulationForYear
+						: planningExpenses !== null && !pcAmount
+							? pc.belowThreshold
+							: null,
 				hasCorrected: planningCorrected,
 				sources,
 			});

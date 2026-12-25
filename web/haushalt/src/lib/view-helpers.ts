@@ -2051,7 +2051,13 @@ export function prepareOverviewYears(
 			perCapitaIsPlanning: false,
 			perCapitaPlanningAlt: null,
 			perCapitaFallbackDate: fallbackDateNote,
-			perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
+			perCapitaAbsentLabel: !population
+				? null
+				: !denom
+					? pc.noPopulationForYear
+					: bestForPerCapita !== null && !pcBest
+						? pc.belowThreshold
+						: null,
 		};
 
 		return { row, csvRow, slot };
@@ -2139,7 +2145,13 @@ export function prepareOverviewYears(
 			perCapitaIsPlanning: pcPlanning !== null,
 			perCapitaPlanningAlt: pcPlanning && pcDateFormatted ? fill(pc.planningMarkAlt, { date: pcDateFormatted }) : null,
 			perCapitaFallbackDate: null,
-			perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
+			perCapitaAbsentLabel: !population
+				? null
+				: !denom
+					? pc.noPopulationForYear
+					: planningVal !== null && !pcPlanning
+						? pc.belowThreshold
+						: null,
 		});
 
 		const sourceNotes = [heldBackText, correctedText].filter((d): d is string => Boolean(d));

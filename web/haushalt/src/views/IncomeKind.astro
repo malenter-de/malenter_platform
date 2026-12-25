@@ -75,6 +75,8 @@ import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
+	findNodeSupplementChanges,
+	findSupplementPlan,
 	formatMultiYearSupplementEntries,
 	formatPagesOrDerived,
 	formatTopicPartsSupplementNotice,
@@ -298,6 +300,20 @@ const mode: FigureMode = isActual ? "actual" : "planned";
 const basisWord = isActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
 const headlinePerCapita = computePerCapitaAmount(headlineAmount, popDenom, locale, false);
+const kindSuppPlan = !useAccountsMode && !isActual ? findSupplementPlan(supplementsPayload, sourcePlanYear) : null;
+const kindRootSupp = kindSuppPlan ? findNodeSupplementChanges(kindSuppPlan, "task", "root", ctx.column) : null;
+const kindSuppChange =
+	kindRootSupp?.ordinary_income_kinds?.changes.find(
+		(c) => c.row === row && c.original_eur !== null && c.in_force_eur !== null && c.original_eur !== c.in_force_eur,
+	) ?? null;
+const kindSuppTag =
+	kindSuppChange && kindSuppChange.supplement_number >= 1
+		? fill(t.supplements.shortTag, { ordinal: formatOrdinal(kindSuppChange.supplement_number, locale) })
+		: null;
+const kindOrigLabel =
+	kindSuppChange && kindSuppChange.original_eur !== null
+		? fill(t.supplements.originally, { amount: formatEuroExact(kindSuppChange.original_eur, locale) })
+		: null;
 const kindStripItems: TotalsStripItem[] =
 	headlineAmount !== null
 		? [
@@ -308,6 +324,9 @@ const kindStripItems: TotalsStripItem[] =
 					amountShort: formatEuroShort(headlineAmount, locale),
 					amountExact: formatEuroExact(headlineAmount, locale),
 					missingLabel: t.lensView.notReported,
+					supplementTag: kindSuppTag,
+					originalLabel: kindOrigLabel,
+					originalExact: kindOrigLabel,
 					perCapita: headlinePerCapita
 						? { roundedLabel: headlinePerCapita.roundedLabel, exactLabel: headlinePerCapita.exactLabel }
 						: null,

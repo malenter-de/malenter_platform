@@ -1359,7 +1359,7 @@ const homePerCapitaNote =
 											)}
 											{overviewYears.hasPerCapita && (
 												<th scope="col" class="num">
-													{t.perCapita.tableColPerCapita}
+													{ov.tableColPerCapita}
 												</th>
 											)}
 										</tr>
@@ -1975,6 +1975,7 @@ const homePerCapitaNote =
 }
 
 .years-table-wrap {
+	position: relative;
 	max-width: 100%;
 	overflow-x: auto;
 }

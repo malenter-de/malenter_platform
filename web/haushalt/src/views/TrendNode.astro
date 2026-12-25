@@ -37,7 +37,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { findNodeSeries, loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
-import { formatDate } from "../lib/format.ts";
+import { formatDate, formatEuroExact, formatOrdinal } from "../lib/format.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
@@ -204,6 +204,25 @@ const trendTermNotes = buildTermNotes(trendTermIds, locale);
 const leadTemplate =
 	newestActual && newestPlan ? tr.leadBoth : newestActual ? tr.leadActualOnly : newestPlan ? tr.leadPlanOnly : null;
 
+const newestPlanSuppEntry = newestPlan
+	? (trendNodeSupp?.result_entries.find(
+			(e) =>
+				e.fiscal_year === newestPlan.year &&
+				(e.measure_key === "expenses" || e.measure_key === null) &&
+				e.original_eur !== null &&
+				e.in_force_eur !== null &&
+				e.original_eur !== e.in_force_eur,
+		) ?? null)
+	: null;
+const newestPlanSuppTag =
+	newestPlanSuppEntry && newestPlanSuppEntry.supplement_number >= 1
+		? fill(t.supplements.shortTag, { ordinal: formatOrdinal(newestPlanSuppEntry.supplement_number, locale) })
+		: null;
+const newestPlanOrigLabel =
+	newestPlanSuppEntry && newestPlanSuppEntry.original_eur !== null
+		? fill(t.supplements.originally, { amount: formatEuroExact(newestPlanSuppEntry.original_eur, locale) })
+		: null;
+
 const trendStripItems: TotalsStripItem[] = [
 	...(newestActual
 		? [
@@ -230,6 +249,9 @@ const trendStripItems: TotalsStripItem[] = [
 					amountExact: newestPlan.amountExact,
 					missingLabel: t.lensView.notReported,
 					heldBackAlt: newestPlan.heldBack ? newestPlan.heldBackAlt : null,
+					supplementTag: newestPlanSuppTag,
+					originalLabel: newestPlanOrigLabel,
+					originalExact: newestPlanOrigLabel,
 					perCapita: newestPlan.perCapita
 						? { roundedLabel: newestPlan.perCapita.roundedLabel, exactLabel: newestPlan.perCapita.exactLabel }
 						: null,

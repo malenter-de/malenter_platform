@@ -178,6 +178,7 @@ export const de = {
 			"Hinweis: Die Einwohnerzahlen wechseln die Zensus-Grundlage ({bases}) und bilden über diesen Bruch hinweg keine durchgängige Reihe.",
 		fallbackDateTag: "Stand {date}",
 		noPopulationForYear: "für dieses Jahr liegt keine amtliche Einwohnerzahl vor Jahresbeginn vor",
+		belowThreshold: "unter 1 € je Einwohnerin und Einwohner, weggelassen",
 		planningMarkAlt: "Vorausgeplantes Jahr: beruht auf der neuesten amtlichen Einwohnerzahl vom {date}",
 		planningMarkLegend:
 			"* Vorausgeplante Jahre (Finanzplanung) beruhen auf der neuesten amtlichen Einwohnerzahl vom {date} ({residents} Einwohnerinnen und Einwohner).",
@@ -961,8 +962,8 @@ export const de = {
 		leadPlanOnly:
 			"Für {planYear} sind {planAmount} geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
 		stripAriaLabel: "Aktuelle Ausgaben im Überblick",
-		stripActualLabel: "Ausgaben {year} (tatsächlich)",
-		stripPlanLabel: "Ausgaben {year} (geplant)",
+		stripActualLabel: "Ausgaben · {year}, tatsächlich",
+		stripPlanLabel: "Ausgaben · {year}, geplant",
 		chartCaptionTitle: "Ausgaben über alle Jahre (nicht preisbereinigt)",
 		chartCaptionWithResult: "Einnahmen, Ausgaben und Ergebnis über alle Jahre (nicht preisbereinigt)",
 		chartPanelIncomeExpenses: "Einnahmen und Ausgaben",
@@ -1856,6 +1857,7 @@ export const de = {
 		tableColYear: "Jahr",
 		tableColActual: "tatsächlich",
 		tableColPlanned: "geplant",
+		tableColPerCapita: "je Einwohnerin und Einwohner (Ist, sonst Plan)",
 		tableColDiff: "Abweichung",
 		tableColSources: "gelesen aus",
 		tableDecadeSummary: "{decade}er ({count})",
