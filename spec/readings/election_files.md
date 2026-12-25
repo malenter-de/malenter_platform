@@ -49,9 +49,17 @@ Each entry is a `Unit`:
 | `printed_name` | `str \| null` | District name as printed (from the file or its companion name file), or `null` when absent |
 | `kind` | `UnitKind` | `ballot_box`, `postal`, or `total` |
 | `postal_mode` | `PostalMode \| null` | `included`, `separate`, `excluded`, or `null` |
-| `source_ref` | `str` | Exact provenance inside the file, e.g. `<member>:line <n>`, where `<n>` is the 1-based physical starting line number of the CSV record (accounting for quoted line breaks) |
+| `election_kind` | `ElectionKind \| null` | Election kind for this unit when a file mixes election kinds by area (such as independent cities holding `municipal_council` inside a county file holding `district_council`), or `null` when identical to `election.kind` |
+| `source_ref` | `str` | Exact provenance inside the file, e.g. `<member>:line <n>` for CSV (1-based physical starting line number, accounting for quoted line breaks) or `<sheet>:row <n>` for workbooks |
 | `areas` | `AreaRef[]` | Administrative and electoral areas named above or at this unit (`level`, `key`, nullable `name`) |
-| `contests` | `UnitContestResult[]` | One entry per contest carried on this row: `contest_kind`, `contest_position`, `turnout`, `votes[]` |
+| `contests` | `UnitContestResult[]` | One entry per contest carried on this row: `contest_kind`, `contest_position`, `turnout`, `votes[]`, `seats` |
+
+When a file mixes election kinds by area (for example, county files that hold
+`municipal_council` in independent cities / kreisfreie Städte and
+`district_council` in county municipalities), `election.kind` is `null` whenever
+units of more than one kind are emitted, each emitted unit sets
+`unit.election_kind` explicitly, and `notes[]` carries a `mixed_election_kinds`
+note. A mixed file never labels all units with a single kind.
 
 `unit.kind` and `unit.postal_mode` together say what a figure counts (enforced
 at construction and JSON validation):
@@ -60,21 +68,37 @@ at construction and JSON validation):
 |---|---|---|
 | `ballot_box` | `included` | Polling district with its postal votes |
 | `ballot_box` | `separate` | Polling district, ballot box only; postal votes are in `postal` units |
+| `ballot_box` | `null` | Polling district whose postal-vote coverage cannot be decided from the file's columns (accompanied by a `postal_mode_unstated` note) |
 | `postal` | `null` | Postal district (in `units[]`) or municipality-level postal total (in `printed_totals[]`, `number = ""`); no one is entitled in it |
-| `total` | `included` | Municipality total proven to include postal votes (equals ballot boxes plus postal rows) |
+| `total` | `included` | Municipality total proven to include postal votes (equals ballot boxes plus postal rows, or carries a printed postal sub-count) |
 | `total` | `excluded` | Municipality total proven to exclude postal votes (either equals the municipality's ballot boxes alone with postal votes elsewhere, or stands beside a separate municipality-level postal row when the file has no ballot-box rows) |
 | `total` | `null` | Municipality total whose postal-vote coverage is not stated by the file (accompanied by a `postal_mode_unstated` note) |
 
-### `turnout` and `votes[]`
+### `turnout`, `votes[]` and `seats`
 
 - `turnout` holds non-negative integers or `null`: `entitled` (A),
   `entitled_without_card` (A1), `entitled_with_card` (A2), `entitled_added`
-  (A3), `voters` (B), `voters_with_card` (B1), `invalid` (C), `valid` (D).
+  (A3), `voters` (B), `voters_without_card` (ballot-box voters without polling
+  card, state `B1`), `voters_with_card` (total voters with polling card, federal
+  `B1`), `voters_ballot_box_with_card` (ballot-box voters with polling card,
+  state `B2a`), `voters_postal` (postal voters counted in this row, state `B2b`
+  or `darunter Briefwähler`), `invalid` (C / E), `valid` (D / F). Readers never
+  add `B2a + B2b` to synthesize `voters_with_card`; absent columns stay `null`.
 - Each item in `votes[]` carries `option_position` (1-based, referring to the
   contest's `options[]`), `votes` (integer as printed, or `null`; a negative
   count printed by a source is preserved verbatim and recorded in `notes[]`),
   and `printed_share` (decimal string or `null`, only where the source prints a
   share without vote counts).
+- `seats` is `null` when the file prints no seat allocation, or a
+  `SeatAllocation` carrying `regular` (regular council seats by statute,
+  non-negative integer or `null`), `awarded` (total seats actually awarded,
+  non-negative integer or `null`), and `options[]`. Each item in
+  `seats.options[]` is an `OptionSeat` with `option_position` (1-based,
+  referring to the contest's `options[]`), `seats` (printed total seats for this
+  option, or `null`; never computed by summing `women + men`), `direct_seats`
+  (non-negative integer or `null`), `women` (non-negative integer or `null`),
+  and `men` (non-negative integer or `null`); at least one of those four seat
+  counts must be non-null.
 
 ## Rules every reader keeps
 
@@ -86,13 +110,35 @@ at construction and JSON validation):
   that is empty in every row read is omitted from `options[]` and named in an
   `empty_option_column` note.
 - **Columns are located by their printed heading, never by position.** Any
-  unknown structural heading stops the reading and names the heading. Option
-  votes in every row read must add up to `valid` or produce a
-  `votes_sum_mismatch` note; where omitting exactly one heading makes otherwise
-  mismatched rows add up without breaking valid rows, that heading is no option
-  and the reading stops naming it. If no row of the file adds up to `valid`,
-  the reading stops and names the headings that could be the cause; a misprint
-  in single rows stays a `votes_sum_mismatch` note.
+  unknown structural heading stops the reading and names the heading. The sole
+  exception is historical files published without any heading row: each such
+  file is accepted only when its SHA-256 digest matches a layout declared as
+  data (recording the official description document and page it was taken from)
+  and the sum of option votes agrees with printed valid votes; any other
+  headerless file is refused with `ElectionFileError`. Option votes in every row
+  read must add up to `valid` or produce a `votes_sum_mismatch` note; where
+  omitting exactly one heading makes otherwise mismatched rows add up without
+  breaking valid rows, that heading is no option and the reading stops naming
+  it. If no row of the file adds up to `valid`, the reading stops and names the
+  headings that could be the cause; a misprint in single rows stays a
+  `votes_sum_mismatch` note.
+- **Coded columns (`D1`, `F1`, ...) are resolved by code from a companion file,
+  never by position.** Where the companion scopes codes per constituency, county
+  or municipality, each row is resolved against its own scope. A code that
+  carries votes (including `0`) and has no name in the companion stops the
+  reading with `ElectionFileError`; a code that is empty in every row read and
+  has no name in the companion is omitted with an `unmapped_empty_code_column`
+  note. Empty cells mean no candidate on the ballot (omitted from `votes[]`),
+  while `0` means zero votes (kept in `votes[]`).
+- **Multiple votes per voter.** `contest.votes_per_voter` is populated only when
+  explicitly stated by the file, otherwise `null`. Valid votes exceeding voters
+  is permitted in multi-vote contests and is not treated as an error.
+- **Spreadsheets (`.xls` and `.xlsx`)** are read with `python-calamine` without
+  executing formulas or macros. Trailing empty columns beyond the filled range
+  are ignored. A non-integer floating-point value in an integer column, a
+  formula in a read data cell, a damaged file, an unsupported or mismatched file
+  extension, or a shifted/misaligned merged heading stops the reading with
+  `ElectionFileError` naming the file and location.
 - **Row widths, paired turnout and archive members are checked strictly.** A
   CSV row shorter or longer than its header, an ambiguous extra result CSV
   member, or a damaged archive fails cleanly with `ElectionFileError` (naming
@@ -121,13 +167,17 @@ at construction and JSON validation):
   `ambiguous_leitband_name` note. A companion-file district name is attached
   only when its unit kind matches (a polling district name is never attached to
   a postal district of the same number).
-- **Official keys match on the 8-digit municipality key; missing keys are
-  reported.** An 11- or 12-digit query key matches on the 8-digit municipality
-  key (AGS) so municipalities whose association code changed since the election
-  are still found; when the file's non-zero association digits differ from the
-  query key, the reading carries a `key_association_changed` note. When a query
-  key matches no rows in the file, the reading carries a `key_not_found` note
-  and the CLI exits `1`.
+- **Official keys match on the whole 8-digit municipality key, never a suffix;
+  missing keys are reported.** An 11- or 12-digit query key matches on the
+  8-digit municipality key (AGS) so municipalities whose association code
+  changed since the election are still found, while distinct counties whose
+  trailing digits happen to match (such as `010575755028` vs `010550028028`)
+  never collide; when the file's non-zero association digits differ from the
+  query key, the reading carries a `key_association_changed` note. Where a
+  source appends a 2-digit constituency/ward suffix to a 12-digit ARS (14-digit
+  key), the 12-digit ARS is extracted for municipality matching and the suffix
+  is preserved as an electoral area. When a query key matches no rows in the
+  file, the reading carries a `key_not_found` note and the CLI exits `1`.
 - **No municipality, year, key or file is hardcoded in reader code.** A reader
   takes the official key it is asked for, or returns every municipality in the
   file.
