@@ -2074,10 +2074,10 @@ def test_migration_0027_adds_area_levels_relations_and_preserves_privileges(
 
 
 @pytest.mark.unit
-def test_migration_0027_matches_corrected_draft_c565d469_and_hardening(
+def test_migration_0027_declares_area_schemes_relation_uniqueness_and_guards(
     spec_tables_dir: Path,
 ) -> None:
-    """Findings 1 and 5: specs and 0027 match c565d469, reject tab-only keys and guard short ARS."""
+    """Migration 0027 declares the four area schemes, relation unique key, non-whitespace and short-ARS guards."""
     specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
     area_cols = {col["name"]: col for col in specs_by_table["core.area"]["columns"]}
     assert area_cols["key_scheme"]["codes"] == ["ars", "constituency", "unit", "local"]

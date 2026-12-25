@@ -121,7 +121,7 @@ def test_upgrade_0027_refuses_duplicate_ars_with_null_valid_from(database_url: s
 
 @pytest.mark.timeout(30)
 def test_upgrade_0027_refuses_short_ars_with_sentence(database_url: str) -> None:
-    """Finding 5a: upgrade refuses a short ARS from 0026 with a clear sentence, deleting nothing."""
+    """Upgrade refuses an existing ARS shorter than 12 characters with a clear sentence."""
     db.upgrade(database_url, "0026")
     with psycopg.connect(database_url) as conn:
         row = conn.execute(
@@ -257,11 +257,26 @@ def test_downgrade_0027_refuses_other_areas_or_relations_and_succeeds_for_munici
         ]
 
     db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0027",)
+        assert conn.execute(
+            "SELECT id, level, key_scheme, key, ars, name FROM core.area"
+        ).fetchall() == [
+            (muni_id, "municipality", "ars", "980010001001", "980010001001", "Norddorf")
+        ]
+        assert conn.execute("SELECT count(*) FROM core.area_level").fetchone() == (12,)
+        assert conn.execute("SELECT area_id FROM haushalt.load").fetchall() == [(muni_id,)]
+        assert conn.execute("SELECT area_id FROM bevoelkerung.population").fetchall() == [
+            (muni_id,)
+        ]
+        assert conn.execute("SELECT area_id FROM finanzstatistik.indicator").fetchall() == [
+            (muni_id,)
+        ]
 
 
 @pytest.mark.timeout(30)
 def test_core_area_database_constraints_enforced_by_postgres(database_url: str) -> None:
-    """Requirement 4 & Finding 5b: PostgreSQL constraints hold without relying on Python helpers."""
+    """PostgreSQL enforces area uniqueness, ARS coupling, level rules, non-empty keys and ranges."""
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
         muni_row = conn.execute(

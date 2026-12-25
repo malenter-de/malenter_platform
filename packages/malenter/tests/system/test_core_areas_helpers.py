@@ -8,6 +8,7 @@ PostgreSQL + PostGIS database.
 from __future__ import annotations
 
 import threading
+import time
 from datetime import date
 
 import psycopg
@@ -32,7 +33,7 @@ pytestmark = pytest.mark.system
 
 @pytest.mark.timeout(30)
 def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -> None:
-    """Requirements 5, 6, 7, 8 & Findings 1, 3: helpers run under malenter_loader."""
+    """Area lookup, transactional storage and relation guards work under ``malenter_loader``."""
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_loader")
@@ -224,7 +225,7 @@ def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -
 
 @pytest.mark.timeout(30)
 def test_concurrent_second_parent_relations_are_serialized(database_url: str) -> None:
-    """Finding 6: two concurrent transactions inserting conflicting parents are serialized by advisory lock."""
+    """Two concurrent transactions adding conflicting parents block on the advisory lock and fail cleanly."""
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as setup_conn:
         setup_conn.execute("SET ROLE malenter_loader")
@@ -250,14 +251,16 @@ def test_concurrent_second_parent_relations_are_serialized(database_url: str) ->
         setup_conn.commit()
 
     day = date(2025, 2, 23)
-    worker_started = threading.Event()
+    worker_pid_ready = threading.Event()
+    worker_pid: list[int] = []
     worker_error: list[BaseException] = []
 
     def _second_writer() -> None:
         with psycopg.connect(database_url) as conn2:
             conn2.execute("SET ROLE malenter_loader")
             conn2.commit()
-            worker_started.set()
+            worker_pid.append(conn2.info.backend_pid)
+            worker_pid_ready.set()
             try:
                 with conn2.transaction(), conn2.cursor() as cur2:
                     store_area_relation(
@@ -285,11 +288,30 @@ def test_concurrent_second_parent_relations_are_serialized(database_url: str) ->
             )
         t = threading.Thread(target=_second_writer)
         t.start()
-        assert worker_started.wait(timeout=5)
+        assert worker_pid_ready.wait(timeout=5)
+
+        saw_advisory_wait = False
+        deadline = time.monotonic() + 5.0
+        with psycopg.connect(database_url, autocommit=True) as obs_conn:
+            while time.monotonic() < deadline:
+                wait_row = obs_conn.execute(
+                    """
+                    SELECT wait_event_type, wait_event
+                    FROM pg_stat_activity
+                    WHERE pid = %s
+                    """,
+                    (worker_pid[0],),
+                ).fetchone()
+                if wait_row == ("Lock", "advisory"):
+                    saw_advisory_wait = True
+                    break
+                time.sleep(0.05)
+
         conn1.commit()
         t.join(timeout=10)
         assert not t.is_alive()
 
+    assert saw_advisory_wait, "worker never blocked on the advisory lock in pg_stat_activity"
     assert len(worker_error) == 1
     assert isinstance(worker_error[0], AreaError)
     assert "already has" in str(worker_error[0])
