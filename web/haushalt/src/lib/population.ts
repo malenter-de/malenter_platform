@@ -17,6 +17,21 @@ import {
 import { fileNameFromUrl, resolveLicence } from "./licences.ts";
 import { fill, tokenize } from "./text.ts";
 
+/**
+ * Minimum absolute amount per resident (in euros) required to display a
+ * per-resident figure. Below 1 € per resident, a whole-euro figure would either
+ * round to 0 € or exaggerate cents to 1 € and say nothing to a resident; omit
+ * it instead (Kyell, 2026-12-24).
+ */
+export const MIN_PER_CAPITA_EUR = 1;
+
+/** Format the screen-reader label for an omitted sub-limit per-resident cell from `MIN_PER_CAPITA_EUR`. */
+export function formatPerCapitaBelowThreshold(locale: Locale): string {
+	return fill(copy[locale].perCapita.belowThreshold, {
+		limit: formatEuroExact(MIN_PER_CAPITA_EUR, locale),
+	});
+}
+
 /** Resolved official population denominator for a single fiscal year. */
 export interface ResolvedDenominator {
 	figure: PopulationFigure;
@@ -99,6 +114,31 @@ export function resolvePopulationDenominator(
 	};
 }
 
+function roundHalfAwayFromZero(amountEur: number, residents: number): number {
+	const roundedAbs =
+		Number.isInteger(amountEur) && Number.isInteger(residents)
+			? Math.floor((Math.abs(amountEur) * 2 + residents) / (residents * 2))
+			: Math.floor(Math.abs(amountEur / residents) + 0.5);
+	return roundedAbs === 0 ? 0 : amountEur < 0 ? -roundedAbs : roundedAbs;
+}
+
+/**
+ * Compute the rounded whole-euro per-resident value for CSV exports.
+ * The 1 EUR display limit applies to screen views only, never to data files:
+ * 0 EUR exports 0, any other amount with a population denominator exports its
+ * symmetrically rounded whole-euro quotient, and missing amount or missing
+ * population exports null (empty CSV cell).
+ */
+export function computePerCapitaCsvEur(
+	amountEur: number | null,
+	denominator: ResolvedDenominator | null,
+): number | null {
+	if (amountEur === null || denominator === null || denominator.residents <= 0) {
+		return null;
+	}
+	return roundHalfAwayFromZero(amountEur, denominator.residents);
+}
+
 /** Compute rounded whole-euro and exact-cents per-resident strings for one euro amount. */
 export function computePerCapitaAmount(
 	amountEur: number | null,
@@ -110,11 +150,14 @@ export function computePerCapitaAmount(
 		return null;
 	}
 	const quotient = amountEur / denominator.residents;
-	const roundedAbs =
+	const belowMin =
 		Number.isInteger(amountEur) && Number.isInteger(denominator.residents)
-			? Math.floor((Math.abs(amountEur) * 2 + denominator.residents) / (denominator.residents * 2))
-			: Math.floor(Math.abs(quotient) + 0.5);
-	const roundedEur = roundedAbs === 0 ? 0 : amountEur < 0 ? -roundedAbs : roundedAbs;
+			? Math.abs(amountEur) < denominator.residents * MIN_PER_CAPITA_EUR
+			: Math.abs(quotient) < MIN_PER_CAPITA_EUR;
+	if (belowMin) {
+		return null;
+	}
+	const roundedEur = roundHalfAwayFromZero(amountEur, denominator.residents);
 	const roundedFormatted = signed ? formatSignedChangeExact(roundedEur, locale) : formatEuroExact(roundedEur, locale);
 	const exactFormatted = signed ? formatSignedEuroCents(quotient, locale) : formatEuroCents(quotient, locale);
 	const pc = copy[locale].perCapita;
@@ -354,7 +397,7 @@ export function buildPerCapitaMethodBody(population: Population, locale: Locale)
 		}
 	}
 
-	const parts = [sec.body];
+	const parts = [fill(sec.body, { limit: formatEuroExact(MIN_PER_CAPITA_EUR, locale) })];
 	if (segments.length >= 2) {
 		const bases = segments.map((s) => formatBasisForLocale(s.basis, locale)).join(" → ");
 		const switchYears = segments

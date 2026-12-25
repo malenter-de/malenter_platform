@@ -258,8 +258,9 @@ const totalsStrip = buildTotalsStripItems({
 			: null,
 	replaced: !useAccountsAtHero && !heroIsActual ? (rootFigures?.replaced ?? null) : null,
 });
+const hasPerCapita = totalsStrip.items.some((item) => Boolean(item.perCapita));
 const perCapitaNote =
-	population && popDenom && hasColFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
+	population && popDenom && hasPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 
 const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
 const expensesHref = yearRoute(locale, fiscalYear, rootView);

@@ -113,9 +113,8 @@ export const en: Copy = {
 	},
 	perCapita: {
 		amountLine: "{amount} per resident",
-		unitSwitchLabel: "Show amounts total or per resident",
-		choiceTotal: "total",
-		choicePerCapita: "per resident",
+		belowRingSentence: "That is {amountLine}.",
+		belowRingSentenceWithBasis: "That is {amountLine} ({basis}).",
 		tableColPerCapita: "per resident",
 		dataTableColExpensesPerCapita: "Expenses per resident",
 		tableColResidents: "Residents (reference date)",
@@ -131,16 +130,11 @@ export const en: Copy = {
 			"Note: The resident counts cross a census break ({bases}) and do not form one continuous series across it.",
 		fallbackDateTag: "as of {date}",
 		noPopulationForYear: "no official resident count before the start of this year",
+		belowThreshold: "below {limit} per resident, omitted",
 		planningMarkAlt: "Financial planning year: based on the newest official resident count of {date}",
 		planningMarkLegend:
 			"* Years in financial planning use the newest official resident count of {date} ({residents} residents).",
 		residentsWithDate: "{residents} ({date})",
-		overviewChartCaptionTitle: "Expenses per resident by fiscal year (not adjusted for inflation)",
-		overviewChartAltPrefix: "Column chart of expenses per resident by fiscal year, not adjusted for inflation:",
-		overviewTableRegionLabel: "Fiscal years table per resident",
-		overviewTableCaption:
-			"Expenses per resident by fiscal year: actual results, planned estimates, difference within the same year and budget plans read (not adjusted for inflation).",
-		overviewTableDecadeCaption: "Fiscal years of the {decade}s per resident",
 		trendCellTitle: "{exact} ({basis}, as of {date})",
 		trendCellPlannedTag: "planned",
 		csvColActualPerCapita: "Actual per resident (EUR)",
@@ -893,6 +887,8 @@ export const en: Copy = {
 		leadActualOnly:
 			"In {actualYear}, actual expenses were {actualAmount}. This release holds no planned figure for this level.",
 		leadPlanOnly: "For {planYear}, {planAmount} are planned. This release holds no actual result for this level.",
+		leadPerCapitaBoth: "That is {actualPerCapita} in {actualYear} and {planPerCapita} in {planYear}.",
+		leadPerCapitaOne: "That is {perCapita} in {year}.",
 		chartCaptionTitle: "Expenses over all years (not adjusted for inflation)",
 		chartCaptionWithResult: "Income, expenses and result over all years (not adjusted for inflation)",
 		chartPanelIncomeExpenses: "Income and expenses",
@@ -1305,6 +1301,7 @@ export const en: Copy = {
 		labelInvestingBalance: "Balance of investing",
 		labelBorrowing: "Borrowing",
 		labelRepayment: "Loan repayment",
+		perResidentOutflows: "That is {amountLine} for investing payments out.",
 		shortInvestingIn: "Payments in",
 		shortInvestingOut: "Payments out",
 		shortBorrowing: "Borrowing",
@@ -1759,6 +1756,7 @@ export const en: Copy = {
 		tableColYear: "Year",
 		tableColActual: "actual",
 		tableColPlanned: "planned",
+		tableColPerCapita: "per resident (actual, else plan)",
 		tableColDiff: "Difference",
 		tableColSources: "Read from",
 		tableDecadeSummary: "{decade}s ({count})",
@@ -2122,7 +2120,7 @@ export const en: Copy = {
 			perCapitaSection: {
 				id: "per-capita",
 				heading: "Figures per resident",
-				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate.",
+				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate. Below {limit} per resident, we leave the figure out.",
 				censusBreakClause:
 					"The resident counts switch from one census to another ({bases}). Values before and from {years} therefore do not form one unbroken series; a jump between them can come from the census alone.",
 				spaNote:

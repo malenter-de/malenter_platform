@@ -7,6 +7,7 @@ import DirectoryLink from "../components/DirectoryLink.astro";
 import InvestmentsYearsChart from "../components/InvestmentsYearsChart.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
+import PerResidentAmount from "../components/PerResidentAmount.svelte";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
@@ -223,6 +224,11 @@ const trendTermNotes = buildTermNotes(trendTermIds, locale);
 const leadTemplate =
 	newestActual && newestPlan ? tr.leadBoth : newestActual ? tr.leadActualOnly : newestPlan ? tr.leadPlanOnly : null;
 
+const leadPcActual = newestActual?.perCapita ? { year: newestActual.year, pc: newestActual.perCapita } : null;
+const leadPcPlan = newestPlan?.perCapita ? { year: newestPlan.year, pc: newestPlan.perCapita } : null;
+const leadPcMode: "both" | "actual" | "plan" | null =
+	leadPcActual && leadPcPlan ? "both" : leadPcActual ? "actual" : leadPcPlan ? "plan" : null;
+
 const trendPlanHeader = await buildTrendPlanHeader(selected.area.ars, budget, meta.id, meta.kind, meta.trail, locale);
 const distributionLink = {
 	href: trend.newestLevelHref,
@@ -340,6 +346,54 @@ const distributionLink = {
 							</>
 						) : null,
 					)}
+				</p>
+			)}
+
+			{leadPcMode === "both" && leadPcActual && leadPcPlan && (
+				<p class="trend-per-capita tnum" data-trend-per-capita-lead>
+					{tokenize(tr.leadPerCapitaBoth).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "actualYear" ? (
+							leadPcActual.year
+						) : part.key === "actualPerCapita" ? (
+							<PerResidentAmount
+								tag="span"
+								class="trend-per-capita-value"
+								roundedLabel={leadPcActual.pc.roundedLabel}
+								exactLabel={leadPcActual.pc.exactLabel}
+							/>
+						) : part.key === "planYear" ? (
+							leadPcPlan.year
+						) : part.key === "planPerCapita" ? (
+							<PerResidentAmount
+								tag="span"
+								class="trend-per-capita-value"
+								roundedLabel={leadPcPlan.pc.roundedLabel}
+								exactLabel={leadPcPlan.pc.exactLabel}
+							/>
+						) : null,
+					)}
+				</p>
+			)}
+			{(leadPcMode === "actual" || leadPcMode === "plan") && (leadPcActual ?? leadPcPlan) && (
+				<p class="trend-per-capita tnum" data-trend-per-capita-lead>
+					{tokenize(tr.leadPerCapitaOne).map((part) => {
+						const only = leadPcActual ?? leadPcPlan;
+						if (!only) return null;
+						return part.kind === "text" ? (
+							part.value
+						) : part.key === "year" ? (
+							only.year
+						) : part.key === "perCapita" ? (
+							<PerResidentAmount
+								tag="span"
+								class="trend-per-capita-value"
+								roundedLabel={only.pc.roundedLabel}
+								exactLabel={only.pc.exactLabel}
+							/>
+						) : null;
+					})}
 				</p>
 			)}
 
@@ -938,6 +992,19 @@ const distributionLink = {
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--area-text);
+}
+
+.trend-per-capita {
+	margin: -0.45rem 0 0;
+	font-size: 0.9rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.trend-per-capita :global(.trend-per-capita-value) {
+	font-size: inherit;
+	line-height: inherit;
 }
 
 .trend-newest-note {

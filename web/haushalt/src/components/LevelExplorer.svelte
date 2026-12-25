@@ -185,6 +185,7 @@ export function planCentreTextFit(
 // catalogue, locale module, or formatter.
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
 import BarRow from "./BarRow.svelte";
+import PerResidentAmount from "./PerResidentAmount.svelte";
 
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 type ShadeStep = 1 | 2 | 3 | 4 | 5;
@@ -316,6 +317,8 @@ interface Props {
 	otherNote?: string;
 	/** Optional ring-only note shown inside .pics (e.g. negative expense kinds omitted from ring), hidden in bars mode. */
 	ringNote?: string;
+	/** Optional per-resident line directly below the ring (above the list) on pages without a totals strip. */
+	belowRingPerResident?: { roundedLabel: string; exactLabel: string } | null;
 	/** Optional disclosure summary and note explaining that shares exclude internal charges. */
 	expensesBasisSummary?: string;
 	expensesBasisNote?: string;
@@ -350,6 +353,7 @@ const {
 	outerRing = null,
 	otherNote,
 	ringNote,
+	belowRingPerResident = null,
 	expensesBasisSummary,
 	expensesBasisNote,
 	lensExplainer,
@@ -1258,6 +1262,15 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 			</div>
 		</div>
 
+		{#if belowRingPerResident}
+			<PerResidentAmount
+				tag="p"
+				class="ring-per-resident"
+				roundedLabel={belowRingPerResident.roundedLabel}
+				exactLabel={belowRingPerResident.exactLabel}
+			/>
+		{/if}
+
 		<div class="explorer-list">
 			<ol class="ranked-list">
 				{#each rows as row (row.id)}
@@ -1557,6 +1570,19 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 
 .pics {
 	min-width: 0;
+}
+
+.level-explorer :global(.ring-per-resident) {
+	margin: 0.15rem auto 0.25rem;
+	text-align: center;
+	font-size: 0.88rem;
+	line-height: 1.35;
+}
+
+.level-explorer:has(input[value="bars"]:checked) :global(.ring-per-resident),
+:global(html[data-picture="bars"]) .level-explorer :global(.ring-per-resident) {
+	margin-inline: 0;
+	text-align: left;
 }
 
 .ring-box {

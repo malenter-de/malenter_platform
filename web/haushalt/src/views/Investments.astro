@@ -8,6 +8,7 @@ import CorrectionNotice from "../components/CorrectionNotice.astro";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import InvestmentUnitsList from "../components/InvestmentUnitsList.svelte";
 import PageTrails from "../components/PageTrails.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -35,6 +36,7 @@ import {
 	getInvestments,
 	getLens,
 	getPlan,
+	getPopulation,
 	getSupplements,
 	loadAreaEnglishNames,
 	resolveMunicipality,
@@ -50,6 +52,7 @@ import {
 	selectInvestmentsView,
 } from "../lib/investments.ts";
 import { buildInvestmentsContext } from "../lib/plan-header.ts";
+import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
 	findNodeSupplementChanges,
@@ -78,11 +81,12 @@ const budget = await getBudget(selected.area.ars);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
-const [plan, tree, investmentsPayload, supplementsPayload, areasEn] = await Promise.all([
+const [plan, tree, investmentsPayload, supplementsPayload, population, areasEn] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getLens(selected.area.ars, sourcePlanYear, "task"),
 	getInvestments(selected.area.ars, fiscalYear),
 	getSupplements(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
 	loadAreaEnglishNames(selected.area.ars),
 ]);
 const index = indexLensTree(tree);
@@ -143,6 +147,18 @@ const invModel = prepareInvestmentsSummaryModel({
 	plannedPageHref: hasDistinctInvestmentsPlan(ctx.entry) ? investmentsRoute(locale, fiscalYear, "plan") : null,
 	supplementNumber: !heroIsActual ? (latestInvSupplement?.number ?? null) : null,
 });
+
+const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
+const investingOutBar = invModel.bars.find((b) => b.key === "investing_out") ?? null;
+const investingOutPerCapita = computePerCapitaAmount(investingOutBar?.amount ?? null, popDenom, locale, false);
+const belowPicturePerResident = investingOutPerCapita
+	? {
+			roundedLabel: fill(inv.perResidentOutflows, { amountLine: investingOutPerCapita.roundedLabel }),
+			exactLabel: investingOutPerCapita.exactLabel,
+		}
+	: null;
+const perCapitaNote =
+	population && popDenom && investingOutPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 
 const kindGroups =
 	invView.source_kind === "accounts"
@@ -254,6 +270,9 @@ const termIds: GlossaryTermId[] = [
 if ((plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
 }
+if (perCapitaNote) {
+	termIds.push("einwohner-amtlich");
+}
 const invSummaryTermTracker = createSectionTermTracker(locale, `inv-page-${fiscalYear}-${ctx.view}`);
 const invExplanationSegments = annotateTextWithTerms(invModel.explanationText, invSummaryTermTracker);
 const allTermNotes = buildTermNotes(termIds, locale);
@@ -272,6 +291,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 	release={plan.release}
 	bleed={true}
 	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-level-head data-investments-page>
 		<div class="wrap hero-stack">
@@ -336,6 +356,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`}
 				model={invModel}
 				explanationSegments={invExplanationSegments}
+				belowPicturePerResident={belowPicturePerResident}
 			/>
 
 			{investmentUnits && invUnitsSupplementNotice && (
@@ -391,6 +412,8 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 					</div>
 				</details>
 			)}
+
+			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
 
 			<ul class="inv-onward-links" data-investments-onward-links>
 				<li>

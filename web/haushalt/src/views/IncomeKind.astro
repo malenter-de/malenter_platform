@@ -14,6 +14,7 @@ import DroppedOriginalItemsTable from "../components/DroppedOriginalItemsTable.a
 import ItemsYearsCourse from "../components/ItemsYearsCourse.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
@@ -44,6 +45,7 @@ import {
 	getBudget,
 	getFinanceStats,
 	getPlan,
+	getPopulation,
 	getSupplements,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
@@ -69,6 +71,7 @@ import {
 } from "../lib/income.ts";
 import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
+import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
 	formatMultiYearSupplementEntries,
@@ -101,9 +104,10 @@ const planningYears = getPlanningYears(budget);
 const allBudgetYears = [...navigableYears, ...planningYears].map((fy) => fy.fiscal_year);
 const accountsYears = navigableYears.filter((fy) => hasAccountsResult(fy) && fy.accounts != null);
 
-const [plan, supplementsPayload, financeStats, incomeByYear, loadedAccountsPairs] = await Promise.all([
+const [plan, supplementsPayload, population, financeStats, incomeByYear, loadedAccountsPairs] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getSupplements(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadIncomeByYear(selected.area.ars, allBudgetYears),
 	Promise.all(
@@ -290,6 +294,16 @@ if (useAccountsMode && currentAccounts) {
 
 const isActual = useAccountsMode || ctx.isPartsActual;
 const mode: FigureMode = isActual ? "actual" : "planned";
+const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
+const headlinePerCapita = computePerCapitaAmount(headlineAmount, popDenom, locale, false);
+const belowRingPerResident = headlinePerCapita
+	? {
+			roundedLabel: fill(t.perCapita.belowRingSentence, { amountLine: headlinePerCapita.roundedLabel }),
+			exactLabel: headlinePerCapita.exactLabel,
+		}
+	: null;
+const perCapitaNote =
+	population && popDenom && headlinePerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 
 const itemsCourse = prepareIncomeKindItemsCourse({
 	slugEn: currentKind.slug_en,
@@ -382,6 +396,9 @@ const termIds: GlossaryTermId[] = [
 if (!useAccountsMode && (plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
 }
+if (perCapitaNote) {
+	termIds.push("einwohner-amtlich");
+}
 const allTermNotes = buildTermNotes(termIds, locale);
 ---
 
@@ -395,6 +412,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 	release={useAccountsMode && currentAccounts ? currentAccounts.release : plan.release}
 	bleed={true}
 	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-level-head data-income-kind={String(row)}>
 		<div class="wrap hero-stack">
@@ -509,6 +527,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
 				ringNote={explorer.ringNote}
+				belowRingPerResident={belowRingPerResident}
 				expensesBasisSummary={explorer.expensesBasisSummary}
 			/>
 
@@ -561,6 +580,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					))}
 				</p>
 			)}
+
+			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
 		</div>
 	</section>
 

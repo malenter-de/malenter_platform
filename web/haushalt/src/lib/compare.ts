@@ -87,6 +87,9 @@ import { formatNodeIdentifier } from "./page-meta.ts";
 import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
+	computePerCapitaCsvEur,
+	formatPerCapitaBelowThreshold,
+	type PerCapitaAmount,
 	type PerCapitaNoteProps,
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
@@ -221,6 +224,7 @@ export interface TrendLeadFigure {
 	year: number;
 	amountShort: string;
 	amountExact: string;
+	perCapita: PerCapitaAmount | null;
 	heldBack: boolean;
 	heldBackAlt: string;
 	corrected?: boolean;
@@ -1437,10 +1441,11 @@ export function prepareTrendPage(
 			const bestPerCapitaIsPlanned = actualExpenses === null && plannedExpenses !== null;
 			const bestPerCapitaHeldBack = actualExpenses !== null ? actualHeldBack : plannedHeldBack;
 			const denom = resolvePopulationDenominator(population, yr.fiscal_year, yr.status);
+			const pcAmount = computePerCapitaAmount(bestForPerCapita, denom, locale, false);
+			// The column, the note and the CSV belong to a year with an expense, even one below the display limit.
 			if (denom && bestForPerCapita !== null) {
 				usedDenominators.push(denom);
 			}
-			const pcAmount = computePerCapitaAmount(bestForPerCapita, denom, locale, false);
 			const pcDateFormatted = denom ? formatDate(denom.referenceDate, locale) : null;
 			const pcBasisWord = bestPerCapitaIsPlanned ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
 
@@ -1501,7 +1506,13 @@ export function prepareTrendPage(
 					pcAmount && denom?.isFallbackDate && pcDateFormatted
 						? fill(pc.fallbackDateTag, { date: pcDateFormatted })
 						: null,
-				perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
+				perCapitaAbsentLabel: !population
+					? null
+					: !denom
+						? pc.noPopulationForYear
+						: bestForPerCapita !== null && !pcAmount
+							? formatPerCapitaBelowThreshold(locale)
+							: null,
 				hasCorrected,
 				sources,
 			});
@@ -1523,7 +1534,7 @@ export function prepareTrendPage(
 					...(showIncomeAndResult ? [bestIncome, bestResult] : []),
 					...(population
 						? [
-								pcAmount ? pcAmount.roundedEur : null,
+								computePerCapitaCsvEur(bestForPerCapita, denom),
 								denom ? denom.residents : null,
 								denom ? denom.referenceDate : null,
 							]
@@ -1631,11 +1642,11 @@ export function prepareTrendPage(
 			];
 
 			const denom = resolvePopulationDenominator(population, yr.fiscal_year, "planning");
-			if (denom) {
-				usedDenominators.push(denom);
-				newestPlanningPopDenom = denom;
-			}
 			const pcAmount = computePerCapitaAmount(planningExpenses, denom, locale, false);
+			if (denom && planningExpenses !== null) {
+				usedDenominators.push(denom);
+				if (pcAmount !== null) newestPlanningPopDenom = denom;
+			}
 			const pcDateFormatted = denom ? formatDate(denom.referenceDate, locale) : null;
 
 			rows.push({
@@ -1685,7 +1696,13 @@ export function prepareTrendPage(
 				perCapitaPlanningAlt: pcAmount && pcDateFormatted ? fill(pc.planningMarkAlt, { date: pcDateFormatted }) : null,
 				perCapitaHeldBack: pcAmount !== null && planningHeldBack,
 				perCapitaFallbackDate: null,
-				perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
+				perCapitaAbsentLabel: !population
+					? null
+					: !denom
+						? pc.noPopulationForYear
+						: planningExpenses !== null && !pcAmount
+							? formatPerCapitaBelowThreshold(locale)
+							: null,
 				hasCorrected: planningCorrected,
 				sources,
 			});
@@ -1702,7 +1719,7 @@ export function prepareTrendPage(
 					...(showIncomeAndResult ? [planningIncome, planningResult] : []),
 					...(population
 						? [
-								pcAmount ? pcAmount.roundedEur : null,
+								computePerCapitaCsvEur(planningExpenses, denom),
 								denom ? denom.residents : null,
 								denom ? denom.referenceDate : null,
 							]
@@ -1782,22 +1799,42 @@ export function prepareTrendPage(
 		.map((s) => s.markAlt)
 		.join("; ")}.`;
 
+	const newestActualDenom = nodeSeries.newest_actual
+		? resolvePopulationDenominator(population, nodeSeries.newest_actual.fiscal_year, "actual")
+		: null;
+	const newestActualPc = nodeSeries.newest_actual
+		? computePerCapitaAmount(nodeSeries.newest_actual.amount_eur, newestActualDenom, locale, false)
+		: null;
+	if (newestActualDenom && newestActualPc) {
+		usedDenominators.push(newestActualDenom);
+	}
 	const newestActual: TrendLeadFigure | null = nodeSeries.newest_actual
 		? {
 				year: nodeSeries.newest_actual.fiscal_year,
 				amountShort: formatEuroShort(nodeSeries.newest_actual.amount_eur, locale),
 				amountExact: formatEuroExact(nodeSeries.newest_actual.amount_eur, locale),
+				perCapita: newestActualPc,
 				heldBack: nodeSeries.newest_actual.held_back,
 				heldBackAlt: ov.heldBackShortAlt,
 				corrected: nodeSeries.newest_actual.corrected,
 				correctedAlt: t.corrections.markAlt,
 			}
 		: null;
+	const newestPlanDenom = nodeSeries.newest_plan
+		? resolvePopulationDenominator(population, nodeSeries.newest_plan.fiscal_year, "plan")
+		: null;
+	const newestPlanPc = nodeSeries.newest_plan
+		? computePerCapitaAmount(nodeSeries.newest_plan.amount_eur, newestPlanDenom, locale, false)
+		: null;
+	if (newestPlanDenom && newestPlanPc) {
+		usedDenominators.push(newestPlanDenom);
+	}
 	const newestPlan: TrendLeadFigure | null = nodeSeries.newest_plan
 		? {
 				year: nodeSeries.newest_plan.fiscal_year,
 				amountShort: formatEuroShort(nodeSeries.newest_plan.amount_eur, locale),
 				amountExact: formatEuroExact(nodeSeries.newest_plan.amount_eur, locale),
+				perCapita: newestPlanPc,
 				heldBack: nodeSeries.newest_plan.held_back,
 				heldBackAlt: ov.heldBackShortAlt,
 				corrected: nodeSeries.newest_plan.corrected,
