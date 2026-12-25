@@ -1938,4 +1938,106 @@ def test_wahlen_no_arithmetic_stage_passes_on_repository_and_catches_math(
     )
     violations = mod.find_wahlen_arithmetic_violations(tmp_path)
     assert any("reduce" in v for v in violations)
-    assert any("field-binary-arithmetic" in v for v in violations)
+    assert any("arithmetic" in v for v in violations)
+
+
+@pytest.mark.parametrize(
+    ("name", "rel_path", "snippet"),
+    [
+        (
+            "dynamic_import",
+            "web/wahlen/src/lib/lazy.ts",
+            'export const load = () => import("../../../haushalt/src/lib/text.ts");\n',
+        ),
+        (
+            "import_meta_glob",
+            "web/wahlen/src/lib/glob.ts",
+            'export const mods = import.meta.glob("../../../haushalt/src/lib/*.ts");\n',
+        ),
+        (
+            "new_url_import_meta",
+            "web/wahlen/src/lib/url.ts",
+            'export const target = new URL("../../../haushalt/src/lib/text.ts", import.meta.url);\n',
+        ),
+        (
+            "css_url",
+            "web/wahlen/src/styles/bad.css",
+            'body { background-image: url("../../../haushalt/src/assets/bg.svg"); }\n',
+        ),
+        (
+            "css_at_import_url",
+            "web/wahlen/src/styles/bad-import.css",
+            '@import url("../../../haushalt/src/styles/global.css");\n',
+        ),
+        (
+            "multiline_from",
+            "web/wahlen/src/lib/multiline.ts",
+            'export { fill } from\n\t"../../../haushalt/src/lib/text.ts";\n',
+        ),
+    ],
+)
+def test_wahlen_shared_imports_refuses_all_import_forms(
+    tmp_path: Path,
+    name: str,
+    rel_path: str,
+    snippet: str,
+) -> None:
+    """Review 1 M4: shared-import gate must refuse dynamic, glob, URL, CSS and multiline imports."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_wahlen_shared_import_violations(tmp_path)
+    assert any(rel_path in v for v in violations), (
+        f"expected Wahlen Shared Imports violation for {name} in {rel_path}, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "nullish_coalesced_sum",
+            "export const s = (a: any, b: any) => (a.votes ?? 0) + (b.votes ?? 0);\n",
+        ),
+        (
+            "raw_share_diff",
+            "export const d = (cell: any, other: any) => cell.rawShare - other.rawShare;\n",
+        ),
+        (
+            "raw_voters_div",
+            "export const r = (row: any) => row.rawVoters / row.rawSecondaryCount;\n",
+        ),
+        (
+            "non_null_assertion_div",
+            "export const r = (opt: any, total: number) => opt.votes! / total;\n",
+        ),
+        (
+            "bracket_property_diff",
+            'export const d = (a: any, b: any) => a["votes"] - b["votes"];\n',
+        ),
+        (
+            "destructured_local_div",
+            "export const r = (opt: any, total: number) => { const { votes } = opt; return votes / total; };\n",
+        ),
+        (
+            "math_round_scaled",
+            "export const p = (opt: any) => Math.round(100 * (opt.votes ?? 0));\n",
+        ),
+        ("seats_total_minus_one", "export const n = (a: any) => a.seats.total - 1;\n"),
+    ],
+)
+def test_wahlen_no_arithmetic_refuses_ordinary_expressions(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    """Review 1 M3: zero-arithmetic gate must refuse common TS arithmetic forms."""
+    mod = _load_project_checks()
+    target = tmp_path / "web/wahlen/src/lib/bad.ts"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_wahlen_arithmetic_violations(tmp_path)
+    assert violations, f"expected Wahlen No Arithmetic violation for {name}, got []"
