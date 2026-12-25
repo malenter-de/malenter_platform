@@ -239,6 +239,7 @@ def test_headed_state_workbook_with_merged_headers_and_postal_linking(tmp_path: 
         ("ballot_box", "separate", "001"),
         ("postal", None, "001"),
     ]
+    assert any(n.code == "duplicate_unit_number_across_kinds" for n in reading.notes)
     assert sum(u.contests[1].turnout.valid or 0 for u in reading.units) == 184
     assert reading_from_json(reading_to_json(reading)) == reading
 

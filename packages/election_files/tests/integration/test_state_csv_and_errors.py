@@ -172,6 +172,7 @@ def test_wahlen_sh_csv_all_companion_layouts_and_cli(
         ("ballot_box", "separate"),
         ("postal", None),
     ]
+    assert any(n.code == "duplicate_unit_number_across_kinds" for n in btw_reading.notes)
     assert [o.printed_name for o in btw_reading.contests[0].options] == [
         "Meyer, Kai (ALP)",
         "Schulz, Lea (BVP)",
