@@ -477,15 +477,21 @@ class Reading:
             isinstance(n, ReadingNote) for n in self.notes
         ):
             raise ReadingValidationError("notes must be a tuple of ReadingNote")
-        has_unstated_postal_note = any(n.code == "postal_mode_unstated" for n in self.notes)
+        postal_null_refs = {
+            n.source_ref
+            for n in self.notes
+            if n.code in ("postal_mode_unstated", "collects_other_postal_votes")
+            and n.source_ref is not None
+        }
         for label, group in (("units", self.units), ("printed_totals", self.printed_totals)):
             for unit in group:
                 if (
                     unit.kind in ("ballot_box", "total")
                     and unit.postal_mode is None
-                    and not has_unstated_postal_note
+                    and unit.source_ref not in postal_null_refs
                 ):
                     raise ReadingValidationError(
                         f"{label} {unit.kind} with postal_mode=None requires a "
-                        f"'postal_mode_unstated' note ({unit.source_ref})"
+                        f"'postal_mode_unstated' or 'collects_other_postal_votes' note "
+                        f"matching source_ref ({unit.source_ref})"
                     )
