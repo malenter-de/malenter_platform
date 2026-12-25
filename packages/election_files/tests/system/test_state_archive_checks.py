@@ -190,3 +190,83 @@ def test_archive_municipal_2018_association_keys_match_contract(
             ), f"Malformed association key {ak!r} for {ags}"
     assert by_ags["01055007"]["association"] == "0105739"
     assert by_ags["01062076"]["association"] == "0106034"
+
+
+@pytest.mark.timeout(120)
+def test_archive_2023_shared_option_codes_name_all_candidates(
+    wahlen_sh_archive: Path,
+) -> None:
+    """Reproduce H1 on real 2023 companions: every shared code names all candidates in order."""
+    from collections import defaultdict
+
+    from election_files.excel_io import read_workbook_sheets
+    from election_files.state_keys import clean_wrapped_heading
+
+    specs = [
+        (
+            "county-2023",
+            wahlen_sh_archive / "kreiswahl-2023/ergebnis-download-kreiswahl.csv",
+            wahlen_sh_archive / "kreiswahl-2023/kreiswahlen_wahlvorschlaege_feldbezeichner.xlsx",
+            0,
+        ),
+        (
+            "municipal-2023",
+            wahlen_sh_archive / "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv",
+            wahlen_sh_archive
+            / "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx",
+            4,
+        ),
+    ]
+    for label, csv_path, comp_path, expected_shared in specs:
+        sheets = read_workbook_sheets(comp_path)
+        entries: dict[tuple[str, str], list[str]] = defaultdict(list)
+        for sh in sheets:
+            if not sh.rows:
+                continue
+            hdr = [clean_wrapped_heading(str(c or "")).lower() for c in sh.rows[0]]
+            if "regionalschlüssel" not in hdr or "feld" not in hdr:
+                continue
+            k_i = hdr.index("regionalschlüssel")
+            c_i = hdr.index("feld")
+            e_i = (
+                hdr.index("name einzelbewerberin bzw. -bewerber")
+                if "name einzelbewerberin bzw. -bewerber" in hdr
+                else None
+            )
+            l_i = (
+                hdr.index("wahlvorschlag langbezeichnung")
+                if "wahlvorschlag langbezeichnung" in hdr
+                else None
+            )
+            cur_k = ""
+            for row in sh.rows[1:]:
+                if not row or not any(v not in (None, "") and str(v).strip() for v in row):
+                    continue
+                rk_val = row[k_i] if k_i < len(row) else None
+                if rk_val not in (None, ""):
+                    rk = str(int(rk_val)) if isinstance(rk_val, float) else str(rk_val).strip()
+                    cur_k = rk.zfill(5) if len(rk) <= 5 else rk.zfill(12)
+                code = str(row[c_i] or "").strip() if c_i < len(row) else ""
+                if not cur_k or not code:
+                    continue
+                ev = (
+                    clean_wrapped_heading(str(row[e_i] or ""))
+                    if e_i is not None and e_i < len(row)
+                    else ""
+                )
+                lv = (
+                    clean_wrapped_heading(str(row[l_i] or ""))
+                    if l_i is not None and l_i < len(row)
+                    else ""
+                )
+                entries[(cur_k, code)].append(ev or lv)
+        shared = {k: v for k, v in entries.items() if len(v) > 1}
+        assert len(shared) == expected_shared, f"{label}: expected {expected_shared} shared codes"
+        for (area_key, code), names in sorted(shared.items()):
+            reading = read_election_file(csv_path, key=area_key, companion=comp_path)
+            opt = next(o for o in reading.contests[0].options if o.source_column == code)
+            assert opt.kind == "group"
+            assert opt.printed_name == "; ".join(names), (
+                f"{label} {area_key} {code}: {opt.printed_name!r} != {'; '.join(names)!r}"
+            )
+            assert any(n.code == "shared_option_code" and code in n.message for n in reading.notes)
