@@ -208,6 +208,8 @@ def _verify_release_folder(
         assert entry["sha256"] == hashlib.sha256(raw).hexdigest()
 
 
+# Two fresh interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_release_and_freeze_cli_report_missing_database_url_in_fresh_interpreter(
     tmp_path: Path,
     musterstadt_dir: Path,

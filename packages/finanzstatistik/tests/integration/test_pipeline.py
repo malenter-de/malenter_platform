@@ -10,8 +10,35 @@ from typing import Any
 
 import pytest
 
+from finanzstatistik import __main__ as fs_cli
+from finanzstatistik.bylaw_reader import (
+    BylawTaxRates,
+    TranscribedBylawTaxRates,
+    read_bylaw_pdf,
+    read_bylaw_transcription,
+)
+from finanzstatistik.debt_pdf_reader import read_debt_pdf
+from finanzstatistik.debt_reader import DebtWorkbook, read_debt_workbook
 from finanzstatistik.instance import load_instance, load_source
 from finanzstatistik.load import prepare_files
+from finanzstatistik.realsteuer_reader import (
+    RealTaxWorkbook,
+    TranscribedRealTaxRow,
+    read_real_tax_transcription,
+    read_real_tax_workbook,
+)
+from finanzstatistik.wegweiser_reader import WegweiserExport, read_wegweiser_csv
+from malenter.sandbox import bwrap_available, run_reader_in_sandbox
+
+# Every read starts a sandbox with a fresh interpreter; five seconds are too
+# short for several of them on a busy machine.
+pytestmark = pytest.mark.timeout(60)
+
+
+def _require_bwrap() -> None:
+    ok, reason = bwrap_available()
+    if not ok:
+        pytest.skip(f"bwrap user namespaces unavailable in this environment: {reason}")
 
 
 @pytest.mark.integration
@@ -20,8 +47,10 @@ def test_debt_and_wegweiser_prepare_pipeline_across_layout_variants(
     musterstadt_dir: Path,
     build_debt_workbook: Any,
     build_wegweiser_csv: Any,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Multi-year debt workbooks (thousands + whole euros) and Wegweiser CSV prepare cleanly."""
+    _ = sandbox_worker_if_no_bwrap
     debt_2022 = build_debt_workbook(
         tmp_path / "debt_2022.xlsx",
         year=2022,
@@ -115,6 +144,8 @@ def test_debt_and_wegweiser_prepare_pipeline_across_layout_variants(
 
 
 @pytest.mark.integration
+# Two fresh interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_cli_reports_missing_database_url_in_fresh_interpreter(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -155,6 +186,9 @@ def test_cli_refuses_wrong_wegweiser_area_and_unknown_indicator_before_connectin
     tmp_path: Path,
     musterstadt_dir: Path,
     build_wegweiser_csv: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Wrong area header or unknown indicator row fails before opening any database connection."""
     wrong_area = build_wegweiser_csv(
@@ -164,55 +198,66 @@ def test_cli_refuses_wrong_wegweiser_area_and_unknown_indicator_before_connectin
         years=(2024,),
         indicator_rows=[("Grundsteuer B (Euro je Einwohner:in)", ("225",))],
     )
-    env = {"PATH": "", "MALENTER_DATABASE_URL": "postgresql://u:p@127.0.0.1:1/unreachable"}
-    r1 = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "finanzstatistik",
-            "load",
-            "--instance",
-            str(musterstadt_dir),
-            "--source",
-            "wegweiser_finances",
-            "--fetched-at",
-            "2026-12-18",
-            str(wrong_area),
-        ],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert r1.returncode == 1
-    assert "Nachbarstadt" in r1.stderr
-
     unknown_ind = build_wegweiser_csv(
         tmp_path / "unknown.csv",
         years=(2024,),
         indicator_rows=[("Unbekannte Kennzahl (Euro je Einwohner:in)", ("12",))],
     )
-    r2 = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "finanzstatistik",
-            "load",
-            "--instance",
-            str(musterstadt_dir),
-            "--source",
-            "wegweiser_finances",
-            "--fetched-at",
-            "2026-12-18",
-            str(unknown_ind),
-        ],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert r2.returncode == 1
-    assert "Unbekannte Kennzahl" in r2.stderr
+    bad_url = "postgresql://u:p@127.0.0.1:1/unreachable"
+    argv_wrong = [
+        "load",
+        "--instance",
+        str(musterstadt_dir),
+        "--source",
+        "wegweiser_finances",
+        "--fetched-at",
+        "2026-12-18",
+        str(wrong_area),
+    ]
+    argv_unknown = [
+        "load",
+        "--instance",
+        str(musterstadt_dir),
+        "--source",
+        "wegweiser_finances",
+        "--fetched-at",
+        "2026-12-18",
+        str(unknown_ind),
+    ]
+
+    if bwrap_available()[0]:
+        env = {"PATH": "", "MALENTER_DATABASE_URL": bad_url}
+        r1 = subprocess.run(
+            [sys.executable, "-m", "finanzstatistik", *argv_wrong],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert r1.returncode == 1
+        assert "Nachbarstadt" in r1.stderr
+
+        r2 = subprocess.run(
+            [sys.executable, "-m", "finanzstatistik", *argv_unknown],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert r2.returncode == 1
+        assert "Unbekannte Kennzahl" in r2.stderr
+    else:
+        _ = sandbox_worker_if_no_bwrap
+        monkeypatch.setenv("MALENTER_DATABASE_URL", bad_url)
+        rc1 = fs_cli.main(argv_wrong)
+        err1 = capsys.readouterr().err
+        assert rc1 == 1
+        assert "Nachbarstadt" in err1
+
+        rc2 = fs_cli.main(argv_unknown)
+        err2 = capsys.readouterr().err
+        assert rc2 == 1
+        assert "Unbekannte Kennzahl" in err2
 
 
 @pytest.mark.integration
@@ -223,8 +268,10 @@ def test_mixed_debt_pdf_xlsx_realsteuer_and_wegweiser_compare_pipeline(
     build_debt_workbook: Any,
     build_real_tax_workbook: Any,
     build_wegweiser_csv: Any,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Debt PDF + XLSX, Realsteuer transcription + XLSX and Wegweiser prepare and compare cleanly."""
+    _ = sandbox_worker_if_no_bwrap
     from finanzstatistik.compare import compare_observations
 
     (musterstadt_dir / "sources" / "core_budget_debt.toml").write_text(
@@ -393,8 +440,10 @@ def test_bylaw_pdf_and_transcription_overlap_pipeline(
     musterstadt_dir: Path,
     build_text_pdf: Any,
     build_real_tax_workbook: Any,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Budget bylaw PDF + transcription CSV prepare with pages and agree with Realsteuer."""
+    _ = sandbox_worker_if_no_bwrap
     from finanzstatistik.compare import verify_tax_rate_agreement
 
     (musterstadt_dir / "sources" / "real_tax_comparison.toml").write_text(
@@ -498,3 +547,193 @@ def test_bylaw_pdf_and_transcription_overlap_pipeline(
     reports = verify_tax_rate_agreement(by_indicator)
     assert [r.overlapping_years for r in reports] == [(2024,), (2024,), (2024,)]
     assert by_indicator["bylaw_property_tax_b_rate"][2025] == Decimal("575.00")
+
+
+@pytest.mark.integration
+def test_sandbox_all_seven_finanzstatistik_readers_parity(
+    tmp_path: Path,
+    build_text_pdf: Any,
+    build_debt_workbook: Any,
+    build_real_tax_workbook: Any,
+    build_wegweiser_csv: Any,
+) -> None:
+    """Real bwrap parity across all seven finanzstatistik file readers."""
+    _require_bwrap()
+    debt_pdf = build_text_pdf(
+        tmp_path / "debt_2019.pdf",
+        pages=[
+            [
+                (40.5, 560.5, "Schulden am 31. Dezember 2019"),
+                (40.5, 520.5, "Schlüssel für Gem./Gv."),
+                (140.5, 520.5, "Gebietskörperschaft"),
+                (250.5, 520.5, "Bevölkerung"),
+                (320.5, 520.5, "insgesamt"),
+                (320.5, 505.5, "1 000 Euro"),
+                (390.5, 520.5, "Veränd."),
+                (390.5, 510.5, "gegenüber"),
+                (390.5, 500.5, "Vorjahr in %"),
+                (470.5, 530.5, "davon beim"),
+                (470.5, 520.5, "nicht-öffentlichen"),
+                (470.5, 510.5, "Bereich"),
+                (470.5, 500.5, "1 000 Euro"),
+                (560.5, 530.5, "davon beim"),
+                (560.5, 520.5, "öffentlichen"),
+                (560.5, 510.5, "Bereich"),
+                (560.5, 500.5, "1 000 Euro"),
+                (640.5, 520.5, "darunter"),
+                (640.5, 510.5, "Kassenkredite"),
+                (640.5, 500.5, "1 000 Euro"),
+                (720.5, 520.5, "pro Kopf"),
+                (720.5, 510.5, "in Euro"),
+                (40.5, 470.5, "99502849 Musterstadt"),
+                (250.5, 470.5, "10 000"),
+                (320.5, 470.5, "9 000"),
+                (390.5, 470.5, "5,0"),
+                (470.5, 470.5, "8 000"),
+                (560.5, 470.5, "1 000"),
+                (640.5, 470.5, "400"),
+                (720.5, 470.5, "900"),
+            ]
+        ],
+    )
+    debt_xlsx = build_debt_workbook(
+        tmp_path / "debt_2024.xlsx",
+        year=2024,
+        rows=[
+            (
+                "99502849",
+                "Musterstadt",
+                10000,
+                16400000,
+                5.0,
+                1640.0,
+                15400000,
+                5.0,
+                1540.0,
+                14400000,
+                1000000,
+                1000000,
+                "–",
+            )
+        ],
+    )
+    rt_csv = tmp_path / "rt_2010.csv"
+    rt_csv.write_text(
+        "year,ars,name,document_filename,document_sha256,document_bytes,pages,"
+        "ga,ga_rate,ga_base,gb,gb_rate,gb_base,gw,gw_rate,gw_base,"
+        "real_total,shares,levy,capacity_total,capacity_trade,strength,"
+        "per_res_total,per_res_capacity,per_res_strength,residents\n"
+        f"2010,999950028028,Musterstadt,rt_2010.pdf,{'f' * 64},888888,24-25,"
+        "60000,300,20000,1200000,400,300000,1470000,350,420000,"
+        "2730000,2660000,200000,2850000,1600000,5310000,273.00,285.00,531.00,10000\n",
+        encoding="utf-8",
+    )
+    rt_xlsx = build_real_tax_workbook(
+        tmp_path / "rt_2024.xlsx",
+        year=2024,
+        rows=[
+            ("099", "Kreis Musterkreis", *(None,) * 20),
+            (
+                "028",
+                "Musterstadt",
+                60000,
+                300,
+                20000,
+                2250000,
+                450,
+                500000,
+                1470000,
+                350,
+                420000,
+                3780000,
+                3840000,
+                1600000,
+                2500000,
+                160000,
+                200000,
+                6300000,
+                378.0,
+                384.0,
+                630.0,
+                10000,
+            ),
+        ],
+    )
+    ww_csv = build_wegweiser_csv(
+        tmp_path / "ww.csv",
+        years=(2024,),
+        indicator_rows=[("Grundsteuer B (Euro je Einwohner:in)", ("225",))],
+    )
+    bylaw_2024 = build_text_pdf(
+        tmp_path / "satzung_2024.pdf",
+        pages=[
+            [
+                (250.5, 560.5, "Haushaltssatzung"),
+                (190.5, 545.5, "der Gemeinde Musterstadt für das Haushaltsjahr 2024"),
+                (260.5, 400.5, "§ 3"),
+                (50.5, 380.5, "Die Hebesätze für die Realsteuern werden wie folgt festgesetzt:"),
+                (
+                    65.5,
+                    345.5,
+                    "a) für die land- und forstwirtschaftlichen Betriebe (Grundsteuer A)",
+                ),
+                (460.5, 345.5, "300 %"),
+                (65.5, 330.5, "b) für die Grundstücke (Grundsteuer B)"),
+                (460.5, 330.5, "450 %"),
+                (50.5, 315.5, "2. Gewerbesteuer"),
+                (460.5, 315.5, "350 %"),
+            ]
+        ],
+    )
+    bylaw_2025_csv = tmp_path / "bylaw_2025.csv"
+    bylaw_2025_csv.write_text(
+        "year,ars,area_name,document_filename,document_sha256,document_bytes,page,"
+        "property_tax_a_rate,property_tax_b_rate,trade_tax_rate,"
+        "evidence_document,evidence_sha256,evidence_page\n"
+        f"2025,999950028028,Musterstadt,plan_2025.pdf,{'d' * 64},120000,4,"
+        f"515,575,325,plan_2025.pdf,{'d' * 64},60\n",
+        encoding="utf-8",
+    )
+
+    assert run_reader_in_sandbox(
+        debt_pdf,
+        "finanzstatistik.debt_pdf_reader:read_debt_pdf",
+        tuple[DebtWorkbook, ...],
+        kind="pdf",
+    ) == read_debt_pdf(debt_pdf)
+    assert run_reader_in_sandbox(
+        debt_xlsx,
+        "finanzstatistik.debt_reader:read_debt_workbook",
+        DebtWorkbook,
+        kind="xlsx",
+    ) == read_debt_workbook(debt_xlsx)
+    assert run_reader_in_sandbox(
+        rt_csv,
+        "finanzstatistik.realsteuer_reader:read_real_tax_transcription",
+        tuple[TranscribedRealTaxRow, ...],
+        kind="csv",
+    ) == read_real_tax_transcription(rt_csv)
+    assert run_reader_in_sandbox(
+        rt_xlsx,
+        "finanzstatistik.realsteuer_reader:read_real_tax_workbook",
+        RealTaxWorkbook,
+        kind="xlsx",
+    ) == read_real_tax_workbook(rt_xlsx)
+    assert run_reader_in_sandbox(
+        ww_csv,
+        "finanzstatistik.wegweiser_reader:read_wegweiser_csv",
+        WegweiserExport,
+        kind="csv",
+    ) == read_wegweiser_csv(ww_csv)
+    assert run_reader_in_sandbox(
+        bylaw_2024,
+        "finanzstatistik.bylaw_reader:read_bylaw_pdf",
+        BylawTaxRates,
+        kind="pdf",
+    ) == read_bylaw_pdf(bylaw_2024)
+    assert run_reader_in_sandbox(
+        bylaw_2025_csv,
+        "finanzstatistik.bylaw_reader:read_bylaw_transcription",
+        tuple[TranscribedBylawTaxRates, ...],
+        kind="csv",
+    ) == read_bylaw_transcription(bylaw_2025_csv)

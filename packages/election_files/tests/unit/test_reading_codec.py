@@ -169,8 +169,9 @@ def test_unit_kind_and_postal_mode_invariants() -> None:
         Unit("99077042", "001", None, "ballot_box", "excluded", "a.csv:line 2", (), ())
     with pytest.raises(ReadingValidationError, match="total unit requires postal_mode"):
         Unit("99077042", "", None, "total", "separate", "a.csv:line 2", (), ())
-    with pytest.raises(ReadingValidationError, match="total unit requires postal_mode"):
-        Unit("99077042", "", None, "total", None, "a.csv:line 2", (), ())
+    # Contract allows postal_mode=None on a total when the file does not state it (M1).
+    unstated_total = Unit("99077042", "", None, "total", None, "a.csv:line 2", (), ())
+    assert unstated_total.postal_mode is None
 
 
 def test_strict_type_validation_rejects_bool_as_int_and_bad_values() -> None:

@@ -16,6 +16,8 @@ from haushalt.instance import InstanceConfigError, load_instance
 from haushalt.proof.explanations import ProofConfigError
 from haushalt.proof.report import markdown, summary
 from haushalt.proof.run import ProofError, run_proof
+from malenter.intake import IntakeError
+from malenter.sandbox import SandboxError
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -36,6 +38,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         InstanceConfigError,
         ProofConfigError,
         ProofError,
+        IntakeError,
+        SandboxError,
         OSError,
         subprocess.CalledProcessError,
     ) as error:

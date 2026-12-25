@@ -8,6 +8,9 @@ validation and deterministic JSON writing live in one place.
 from __future__ import annotations
 
 import json
+import os
+import re
+import secrets
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -25,6 +28,12 @@ from malenter.release import SourceRow
 
 JSON_SCHEMA_2020_12 = "https://json-schema.org/draft/2020-12/schema"
 YAML_ERROR: type[Exception] = yaml.YAMLError
+SAFE_PARAM_RE = re.compile(r"[a-z0-9_-]+", re.ASCII)
+_PATH_PLACEHOLDER_RE = re.compile(r"\{([^{}]+)\}")
+
+
+class FreezeError(ValueError):
+    """Raised when frozen-answer generation or contract wiring fails."""
 
 
 class ProblemError(LookupError):
@@ -273,6 +282,24 @@ def _format_json_path(path_parts: Sequence[str | int]) -> str:
     return out
 
 
+@dataclass(frozen=True)
+class PathParameterSpec:
+    """One OpenAPI path parameter extracted from an ``x-frozen`` operation."""
+
+    name: str
+    validator: Validator
+
+
+@dataclass(frozen=True)
+class FrozenOperationContract:
+    """Contract metadata for one ``x-frozen`` GET operation."""
+
+    operation_id: str
+    path_template: str
+    parameters: tuple[PathParameterSpec, ...]
+    x_frozen: bool | str
+
+
 class ContractValidator:
     """Validate operation answers and problem payloads against an OpenAPI 3.1 file."""
 
@@ -282,15 +309,30 @@ class ContractValidator:
         operation_validators: Mapping[str, Validator],
         component_validators: Mapping[str, Validator],
         spec_path: Path,
+        operation_contracts: Mapping[str, FrozenOperationContract] | None = None,
     ) -> None:
         self._operation_validators = dict(operation_validators)
         self._component_validators = dict(component_validators)
+        self._operation_contracts = dict(operation_contracts or {})
         self.spec_path = spec_path
 
     @property
     def frozen_operations(self) -> tuple[str, ...]:
-        """Return the ``operationId`` values marked ``x-frozen: true`` in the contract."""
+        """Return the ``operationId`` values marked ``x-frozen`` in the contract."""
         return tuple(self._operation_validators)
+
+    @property
+    def operation_contracts(self) -> Mapping[str, FrozenOperationContract]:
+        """Return ``operationId`` -> :class:`FrozenOperationContract` for frozen operations."""
+        return self._operation_contracts
+
+    def get_operation_contract(self, operation_id: str) -> FrozenOperationContract:
+        """Return the :class:`FrozenOperationContract` for ``operation_id``."""
+        contract = self._operation_contracts.get(operation_id)
+        if contract is None:
+            msg = f"Operation {operation_id!r} is not declared as x-frozen in {self.spec_path}"
+            raise FreezeError(msg)
+        return contract
 
     def validate(self, operation_id: str, address: str, payload: Mapping[str, Any]) -> None:
         """Validate ``payload`` against the 200 JSON schema of ``operation_id``.
@@ -343,6 +385,112 @@ class ContractValidator:
             raise ContractValidationError(address=address, fault=f"{location}: {first.message}")
 
 
+def _resolve_openapi_parameter(
+    entry: Any,
+    components: Mapping[str, Any],
+    spec_path: Path,
+    context: str,
+) -> Mapping[str, Any]:
+    if not isinstance(entry, Mapping):
+        msg = f"{spec_path}: parameter in {context} must be a mapping"
+        raise ValueError(msg)
+    ref = entry.get("$ref")
+    if ref is None:
+        return entry
+    if not isinstance(ref, str) or not ref.startswith("#/components/parameters/"):
+        msg = f"{spec_path}: unsupported parameter $ref {ref!r} in {context}"
+        raise ValueError(msg)
+    ref_name = ref.removeprefix("#/components/parameters/")
+    comp_params = components.get("parameters")
+    if not isinstance(comp_params, Mapping) or ref_name not in comp_params:
+        msg = f"{spec_path}: parameter $ref {ref!r} in {context} not found in components.parameters"
+        raise ValueError(msg)
+    resolved = comp_params[ref_name]
+    if not isinstance(resolved, Mapping):
+        msg = f"{spec_path}: components.parameters.{ref_name} must be a mapping"
+        raise ValueError(msg)
+    return resolved
+
+
+def _extract_path_parameters(
+    *,
+    path_key: str,
+    path_item: Mapping[str, Any],
+    get_op: Mapping[str, Any],
+    components: Mapping[str, Any],
+    format_checker: jsonschema.FormatChecker,
+    spec_path: Path,
+    operation_id: str,
+) -> tuple[PathParameterSpec, ...]:
+    placeholders = _PATH_PLACEHOLDER_RE.findall(path_key)
+    if len(set(placeholders)) != len(placeholders):
+        msg = (
+            f"{spec_path}: frozen operation {operation_id!r} path {path_key!r} repeats a parameter"
+        )
+        raise ValueError(msg)
+
+    by_name: dict[str, Mapping[str, Any]] = {}
+    for source_label, raw_list in (
+        (f"path {path_key!r}", path_item.get("parameters")),
+        (f"operation {operation_id!r}", get_op.get("parameters")),
+    ):
+        if raw_list is None:
+            continue
+        if not isinstance(raw_list, list):
+            msg = f"{spec_path}: parameters in {source_label} must be a list"
+            raise ValueError(msg)
+        for item in raw_list:
+            param = _resolve_openapi_parameter(item, components, spec_path, source_label)
+            if param.get("in") != "path":
+                continue
+            name = param.get("name")
+            if not isinstance(name, str) or not name:
+                msg = f"{spec_path}: path parameter in {source_label} is missing 'name'"
+                raise ValueError(msg)
+            by_name[name] = param
+
+    missing_decl = [name for name in placeholders if name not in by_name]
+    if missing_decl:
+        msg = (
+            f"{spec_path}: frozen operation {operation_id!r} path {path_key!r} has "
+            f"undeclared path parameter(s): {missing_decl}"
+        )
+        raise ValueError(msg)
+    unused_decl = sorted(set(by_name) - set(placeholders))
+    if unused_decl:
+        msg = (
+            f"{spec_path}: frozen operation {operation_id!r} declares path parameter(s) "
+            f"{unused_decl} absent from path {path_key!r}"
+        )
+        raise ValueError(msg)
+
+    specs: list[PathParameterSpec] = []
+    for name in placeholders:
+        param = by_name[name]
+        param_schema = param.get("schema")
+        if not isinstance(param_schema, Mapping):
+            msg = (
+                f"{spec_path}: path parameter {name!r} of operation {operation_id!r} "
+                "is missing a schema mapping"
+            )
+            raise ValueError(msg)
+        root_param_schema = {
+            "$schema": JSON_SCHEMA_2020_12,
+            "components": components,
+            **param_schema,
+        }
+        specs.append(
+            PathParameterSpec(
+                name=name,
+                validator=jsonschema.Draft202012Validator(
+                    root_param_schema,
+                    format_checker=format_checker,
+                ),
+            )
+        )
+    return tuple(specs)
+
+
 def load_contract_validator(spec_path: Path) -> ContractValidator:
     """Parse an OpenAPI 3.1 YAML contract and build JSON Schema validators.
 
@@ -350,7 +498,8 @@ def load_contract_validator(spec_path: Path) -> ContractValidator:
         spec_path: Path to the OpenAPI YAML document.
 
     Returns:
-        A :class:`ContractValidator` ready to validate every frozen operation.
+        A :class:`ContractValidator` ready to validate every frozen operation
+        and its path parameters.
 
     Raises:
         FileNotFoundError: If ``spec_path`` does not exist.
@@ -375,9 +524,10 @@ def load_contract_validator(spec_path: Path) -> ContractValidator:
 
     format_checker = _build_format_checker()
     operation_validators: dict[str, Validator] = {}
+    operation_contracts: dict[str, FrozenOperationContract] = {}
 
     for path_key, path_item in paths.items():
-        if not isinstance(path_item, dict):
+        if not isinstance(path_key, str) or not isinstance(path_item, dict):
             continue
         get_op = path_item.get("get")
         if not isinstance(get_op, dict) or get_op.get("x-frozen") not in (
@@ -388,6 +538,9 @@ def load_contract_validator(spec_path: Path) -> ContractValidator:
         operation_id = get_op.get("operationId")
         if not isinstance(operation_id, str) or not operation_id:
             msg = f"{spec_path}: frozen GET operation at {path_key!r} is missing 'operationId'"
+            raise ValueError(msg)
+        if operation_id in operation_validators:
+            msg = f"{spec_path}: duplicate frozen operationId {operation_id!r}"
             raise ValueError(msg)
         try:
             response_schema = get_op["responses"]["200"]["content"]["application/json"]["schema"]
@@ -401,6 +554,16 @@ def load_contract_validator(spec_path: Path) -> ContractValidator:
             msg = f"{spec_path}: schema for {operation_id!r} must be a mapping"
             raise ValueError(msg)
 
+        param_specs = _extract_path_parameters(
+            path_key=path_key,
+            path_item=path_item,
+            get_op=get_op,
+            components=components,
+            format_checker=format_checker,
+            spec_path=spec_path,
+            operation_id=operation_id,
+        )
+
         root_schema = {
             "$schema": JSON_SCHEMA_2020_12,
             "components": components,
@@ -409,6 +572,12 @@ def load_contract_validator(spec_path: Path) -> ContractValidator:
         operation_validators[operation_id] = jsonschema.Draft202012Validator(
             root_schema,
             format_checker=format_checker,
+        )
+        operation_contracts[operation_id] = FrozenOperationContract(
+            operation_id=operation_id,
+            path_template=path_key,
+            parameters=param_specs,
+            x_frozen=get_op["x-frozen"],
         )
 
     component_validators: dict[str, Validator] = {}
@@ -430,6 +599,7 @@ def load_contract_validator(spec_path: Path) -> ContractValidator:
     return ContractValidator(
         operation_validators=operation_validators,
         component_validators=component_validators,
+        operation_contracts=operation_contracts,
         spec_path=spec_path,
     )
 
@@ -446,6 +616,110 @@ def resolve_default_spec(spec_arg: Path | None, default_spec_path: Path) -> Path
     return default_spec_path
 
 
+def _leading_static_segments(path_template: str) -> tuple[str, ...]:
+    segments: list[str] = []
+    for seg in path_template.lstrip("/").split("/"):
+        if not seg or "{" in seg or "}" in seg:
+            break
+        segments.append(seg)
+    return tuple(segments)
+
+
+def _validate_prune_subdir_against_contracts(
+    prune_subdir: Path,
+    validator: ContractValidator,
+) -> None:
+    contracts = validator.operation_contracts
+    if not contracts:
+        msg = (
+            f"Invalid prune_subdir {prune_subdir!r}: contract {validator.spec_path} "
+            "declares no x-frozen operations to validate prune scope against"
+        )
+        raise FreezeError(msg)
+    prune_parts = prune_subdir.parts
+    static_prefixes: list[tuple[str, ...]] = []
+    for contract in contracts.values():
+        prefix = _leading_static_segments(contract.path_template)
+        static_prefixes.append(prefix)
+        if len(prefix) < len(prune_parts) or prefix[: len(prune_parts)] != prune_parts:
+            msg = (
+                f"Invalid prune_subdir {prune_subdir!r}: frozen operation "
+                f"{contract.operation_id!r} ({contract.path_template!r}) does not lie "
+                "under this dataset folder"
+            )
+            raise FreezeError(msg)
+
+    common_len = min(len(p) for p in static_prefixes)
+    common_prefix_list: list[str] = []
+    for idx in range(common_len):
+        candidate = static_prefixes[0][idx]
+        if all(p[idx] == candidate for p in static_prefixes[1:]):
+            common_prefix_list.append(candidate)
+        else:
+            break
+    if len(prune_parts) < len(common_prefix_list):
+        expected = "/".join(common_prefix_list)
+        msg = (
+            f"Invalid prune_subdir {prune_subdir!r}: broader than this dataset's "
+            f"contract path prefix {expected!r}"
+        )
+        raise FreezeError(msg)
+
+
+def _resolve_prune_root(
+    out_dir: Path,
+    prune_subdir: Path,
+    validator: ContractValidator,
+) -> Path:
+    if (
+        prune_subdir.is_absolute()
+        or not prune_subdir.parts
+        or any(part in {"", ".", ".."} for part in prune_subdir.parts)
+    ):
+        msg = (
+            f"Invalid prune_subdir {prune_subdir!r}: must be a relative path "
+            "strictly inside the freeze output directory"
+        )
+        raise FreezeError(msg)
+    _validate_prune_subdir_against_contracts(prune_subdir, validator)
+    out_resolved = out_dir.resolve()
+    prune_root = (out_dir / prune_subdir).resolve()
+    if prune_root == out_resolved or not prune_root.is_relative_to(out_resolved):
+        msg = f"Invalid prune_subdir {prune_subdir!r}: resolves outside {out_dir}"
+        raise FreezeError(msg)
+    return prune_root
+
+
+def _resolve_answer_target(out_dir: Path, address: str) -> Path:
+    if not address.startswith("/") or len(address) < 2:
+        msg = f"Invalid frozen answer address {address!r}: must start with '/'"
+        raise FreezeError(msg)
+    segments = address.lstrip("/").split("/")
+    if any(seg in {"", ".", ".."} or "\\" in seg for seg in segments):
+        msg = f"Unsafe frozen answer address {address!r}"
+        raise FreezeError(msg)
+    out_resolved = out_dir.resolve()
+    target = out_dir / (address.lstrip("/") + ".json")
+    target_resolved = target.resolve()
+    if target_resolved == out_resolved or not target_resolved.is_relative_to(out_resolved):
+        msg = f"Frozen answer address {address!r} escapes output directory {out_dir}"
+        raise FreezeError(msg)
+    return target
+
+
+def _write_text_atomic(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.parent / f".{path.name}.tmp-{secrets.token_hex(8)}"
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+        tmp_path.replace(path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def write_frozen_answers(
     answers: Sequence[tuple[str, str, Mapping[str, Any]]],
     out_dir: Path,
@@ -455,48 +729,81 @@ def write_frozen_answers(
 ) -> list[Path]:
     """Validate every answer against ``validator`` and write sorted UTF-8 JSON files.
 
-    If any answer fails validation, raises :class:`ContractValidationError`
-    before writing or deleting any file.
+    Validates all addresses, checks for duplicate addresses, validates every
+    payload against ``validator`` and serializes JSON before writing any file.
+    Prunes stale ``*.json`` files strictly inside ``out_dir / prune_subdir``
+    only after every new answer has been validated and written.
 
     Args:
         answers: Sequence of ``(operation_id, address, payload)`` tuples.
         out_dir: Output root directory (files land at ``<out_dir>/<address>.json``).
         validator: Loaded :class:`ContractValidator`.
-        prune_subdir: Optional subdirectory under ``out_dir`` (for example
-            ``Path("v1/items")``) from which stale ``*.json`` files and empty
-            subdirectories are removed after writing.
+        prune_subdir: Optional relative subdirectory strictly under ``out_dir``
+            (for example ``Path("v1/items")``) from which stale ``*.json``
+            files and empty subdirectories are removed after writing.
 
     Returns:
         List of written JSON file paths in the order of ``answers``.
     """
+    prune_root = (
+        _resolve_prune_root(out_dir, prune_subdir, validator) if prune_subdir is not None else None
+    )
+
+    seen_addresses: dict[str, str] = {}
+    prepared: list[tuple[Path, str]] = []
     for operation_id, address, payload in answers:
+        previous_op = seen_addresses.get(address)
+        if previous_op is not None:
+            msg = (
+                f"Duplicate frozen answer address {address!r} "
+                f"(produced by {previous_op!r} and {operation_id!r})"
+            )
+            raise FreezeError(msg)
+        seen_addresses[address] = operation_id
+        target = _resolve_answer_target(out_dir, address)
+        if prune_subdir is not None:
+            addr_parts = tuple(address.lstrip("/").split("/"))
+            if (
+                len(addr_parts) < len(prune_subdir.parts)
+                or addr_parts[: len(prune_subdir.parts)] != prune_subdir.parts
+            ):
+                msg = (
+                    f"Frozen answer address {address!r} lies outside dataset "
+                    f"prune_subdir {prune_subdir!r}"
+                )
+                raise FreezeError(msg)
         validator.validate(operation_id, address, payload)
+        encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        prepared.append((target, encoded))
 
     written: list[Path] = []
     written_resolved: set[Path] = set()
-    for _operation_id, address, payload in answers:
-        relative = address.lstrip("/") + ".json"
-        target = out_dir / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
-        target.write_text(encoded, encoding="utf-8")
+    for target, encoded in prepared:
+        _write_text_atomic(target, encoded)
         written.append(target)
         written_resolved.add(target.resolve())
 
-    if prune_subdir is not None:
-        prune_root = out_dir / prune_subdir
-        if prune_root.is_dir():
-            for existing in list(prune_root.rglob("*.json")):
-                if existing.is_file() and existing.resolve() not in written_resolved:
-                    existing.unlink()
-            dirs = sorted(
-                (path for path in prune_root.rglob("*") if path.is_dir()),
-                key=lambda path: len(path.parts),
-                reverse=True,
-            )
-            for directory in dirs:
-                if not any(directory.iterdir()):
-                    directory.rmdir()
+    if prune_root is not None and prune_root.is_dir() and not prune_root.is_symlink():
+        prune_root_resolved = prune_root.resolve()
+        for existing in list(prune_root.rglob("*.json")):
+            if existing.is_symlink() or not existing.is_file():
+                continue
+            existing_resolved = existing.resolve()
+            if (
+                existing_resolved.is_relative_to(prune_root_resolved)
+                and existing_resolved not in written_resolved
+            ):
+                existing.unlink()
+        dirs = sorted(
+            (path for path in prune_root.rglob("*") if path.is_dir() and not path.is_symlink()),
+            key=lambda path: len(path.parts),
+            reverse=True,
+        )
+        for directory in dirs:
+            if directory.resolve().is_relative_to(prune_root_resolved) and not any(
+                directory.iterdir()
+            ):
+                directory.rmdir()
 
     return written
 
@@ -567,31 +874,43 @@ def group_rows_by_area[TRow](
 
 
 @dataclass(frozen=True)
-class AreaFreezeSpec[TRelease]:
-    """Declarative freeze description for a dataset with list-areas and per-area endpoints."""
+class FrozenOperation[TRelease]:
+    """One ``x-frozen`` operation's parameter lister and answer builder."""
+
+    list_params: Callable[[TRelease], Iterable[Mapping[str, Any]]]
+    build_answer: Callable[[TRelease, Mapping[str, Any]], dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class FreezeSpec[TRelease]:
+    """Declarative freeze description for all ``x-frozen`` operations of a dataset."""
 
     default_spec_path: Path
     prune_subdir: Path
-    list_operation_id: str
-    list_address: str
-    area_operation_id: str
-    area_address_template: str
     release_type: type[TRelease]
     load_release: Callable[[psycopg.Connection[Any], str], TRelease]
-    list_areas: Callable[[TRelease], dict[str, Any]]
-    get_area: Callable[[TRelease, str], dict[str, Any]]
+    operations: Mapping[str, FrozenOperation[TRelease]]
 
     def load_contract_validator(self, spec_path: Path | None = None) -> ContractValidator:
         """Load the OpenAPI contract validator, defaulting to ``self.default_spec_path``."""
-        return load_contract_validator(self.default_spec_path if spec_path is None else spec_path)
+        return load_contract_validator(self.resolve_spec_path(spec_path))
 
     def resolve_spec_path(self, spec_arg: Path | None = None) -> Path:
         """Resolve an explicit or default OpenAPI contract path for this dataset."""
         return resolve_default_spec(spec_arg, self.default_spec_path)
 
-    def build_frozen_answers(self, data: TRelease) -> list[tuple[str, str, dict[str, Any]]]:
-        """Build every frozen operation answer for ``data``."""
-        return build_area_frozen_answers(data, self)
+    def build_frozen_answers(
+        self,
+        data: TRelease,
+        *,
+        spec_path: Path | None = None,
+        validator: ContractValidator | None = None,
+    ) -> list[tuple[str, str, dict[str, Any]]]:
+        """Build every frozen operation answer for ``data`` from the contract paths."""
+        effective_validator = (
+            self.load_contract_validator(spec_path) if validator is None else validator
+        )
+        return build_frozen_answers(data, self, validator=effective_validator)
 
     def freeze_release(
         self,
@@ -604,8 +923,9 @@ class AreaFreezeSpec[TRelease]:
         """Validate every frozen read-API answer against the OpenAPI contract and write JSON files.
 
         Database reads touch only ``published.*`` (compatible with
-        ``malenter_api``). Fails without writing if any answer violates the
-        contract, and prunes stale JSON files under ``prune_subdir``.
+        ``malenter_api``). Fails without writing or pruning if any operation,
+        parameter, address or payload violates the contract, and prunes stale
+        JSON files strictly under ``prune_subdir`` only after writing succeeds.
         """
         return freeze_dataset_release(
             source_data,
@@ -616,24 +936,123 @@ class AreaFreezeSpec[TRelease]:
         )
 
 
-def build_area_frozen_answers[TRelease](
-    data: TRelease,
-    spec: AreaFreezeSpec[TRelease],
-) -> list[tuple[str, str, dict[str, Any]]]:
-    """Build the list-areas and per-area frozen read-API answers described by ``spec``."""
-    answers: list[tuple[str, str, dict[str, Any]]] = []
-    area_list = spec.list_areas(data)
-    answers.append((spec.list_operation_id, spec.list_address, area_list))
-
-    for entry in area_list["areas"]:
-        ars = str(entry["ars"])
-        answers.append(
-            (
-                spec.area_operation_id,
-                spec.area_address_template.format(ars=ars),
-                spec.get_area(data, ars),
-            )
+def _format_and_validate_param(
+    operation_id: str,
+    param_spec: PathParameterSpec,
+    raw_value: Any,
+) -> str:
+    if isinstance(raw_value, bool) or not isinstance(raw_value, (str, int)):
+        msg = (
+            f"Operation {operation_id!r} parameter {param_spec.name!r} has invalid value "
+            f"{raw_value!r}: expected a string or integer"
         )
+        raise FreezeError(msg)
+
+    segment = raw_value if isinstance(raw_value, str) else str(raw_value)
+    if SAFE_PARAM_RE.fullmatch(segment) is None:
+        msg = (
+            f"Operation {operation_id!r} parameter {param_spec.name!r} value {raw_value!r} "
+            "is not a safe filename segment (must match [a-z0-9_-]+)"
+        )
+        raise FreezeError(msg)
+
+    errors = sorted(
+        param_spec.validator.iter_errors(raw_value),
+        key=lambda err: (list(err.absolute_path), err.message),
+    )
+    if errors:
+        msg = (
+            f"Operation {operation_id!r} parameter {param_spec.name!r} value {raw_value!r} "
+            f"violates the OpenAPI contract: {errors[0].message}"
+        )
+        raise FreezeError(msg)
+
+    return segment
+
+
+def _render_contract_address(
+    contract: FrozenOperationContract,
+    params: Mapping[str, Any],
+) -> str:
+    if not isinstance(params, Mapping):
+        msg = (
+            f"Operation {contract.operation_id!r} list_params yielded non-mapping "
+            f"{type(params).__name__}"
+        )
+        raise FreezeError(msg)
+
+    declared_names = {p.name for p in contract.parameters}
+    given_names = set(params.keys())
+
+    extra = sorted(given_names - declared_names)
+    if extra:
+        msg = (
+            f"Operation {contract.operation_id!r} received parameter(s) not listed "
+            f"in the contract: {', '.join(extra)}"
+        )
+        raise FreezeError(msg)
+
+    missing = sorted(declared_names - given_names)
+    if missing:
+        msg = (
+            f"Operation {contract.operation_id!r} is missing required contract "
+            f"parameter(s): {', '.join(missing)}"
+        )
+        raise FreezeError(msg)
+
+    rendered: dict[str, str] = {
+        param_spec.name: _format_and_validate_param(
+            contract.operation_id,
+            param_spec,
+            params[param_spec.name],
+        )
+        for param_spec in contract.parameters
+    }
+    return _PATH_PLACEHOLDER_RE.sub(lambda match: rendered[match.group(1)], contract.path_template)
+
+
+def build_frozen_answers[TRelease](
+    data: TRelease,
+    spec: FreezeSpec[TRelease],
+    *,
+    validator: ContractValidator,
+) -> list[tuple[str, str, dict[str, Any]]]:
+    """Build every frozen read-API answer described by ``spec`` using ``validator``'s paths."""
+    contract_ops = set(validator.frozen_operations)
+    handler_ops = set(spec.operations.keys())
+
+    missing_handlers = sorted(contract_ops - handler_ops)
+    if missing_handlers:
+        msg = (
+            f"Contract {validator.spec_path} declares x-frozen operation(s) without "
+            f"a freeze handler: {', '.join(missing_handlers)}"
+        )
+        raise FreezeError(msg)
+
+    extra_handlers = sorted(handler_ops - contract_ops)
+    if extra_handlers:
+        msg = (
+            f"Freeze specification declares handler(s) not marked x-frozen in "
+            f"{validator.spec_path}: {', '.join(extra_handlers)}"
+        )
+        raise FreezeError(msg)
+
+    answers: list[tuple[str, str, dict[str, Any]]] = []
+    seen_addresses: dict[str, str] = {}
+    for operation_id in validator.frozen_operations:
+        contract = validator.get_operation_contract(operation_id)
+        handler = spec.operations[operation_id]
+        for params in handler.list_params(data):
+            address = _render_contract_address(contract, params)
+            previous_op = seen_addresses.get(address)
+            if previous_op is not None:
+                msg = (
+                    f"Duplicate frozen answer address {address!r} "
+                    f"(produced by {previous_op!r} and {operation_id!r})"
+                )
+                raise FreezeError(msg)
+            seen_addresses[address] = operation_id
+            answers.append((operation_id, address, handler.build_answer(data, dict(params))))
 
     return answers
 
@@ -641,16 +1060,15 @@ def build_area_frozen_answers[TRelease](
 def freeze_dataset_release[TRelease](
     source_data: TRelease | psycopg.Connection[Any],
     out_dir: Path,
-    spec: AreaFreezeSpec[TRelease],
+    spec: FreezeSpec[TRelease],
     *,
     release: str = "latest",
     spec_path: Path | None = None,
 ) -> list[Path]:
     """Validate and write every frozen read-API answer described by ``spec`` to ``out_dir``."""
-    effective_spec = spec.default_spec_path if spec_path is None else spec_path
-    validator = load_contract_validator(effective_spec)
+    validator = spec.load_contract_validator(spec_path)
     data = resolve_published_release(source_data, spec.release_type, spec.load_release, release)
-    answers = build_area_frozen_answers(data, spec)
+    answers = build_frozen_answers(data, spec, validator=validator)
     return write_frozen_answers(
         answers,
         out_dir,

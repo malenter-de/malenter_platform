@@ -1,0 +1,54 @@
+# Dataset pipeline manifest for the official finance-statistics application.
+# Schema: spec/dataset.schema.json
+id = "finanzstatistik"
+order = 30
+
+[source]
+require_year = false
+
+[commands.load]
+module = "finanzstatistik"
+subcommand = ["load"]
+recipe = "finance-stats-load"
+args = [
+  "--instance",
+  "{instance}",
+  "--source",
+  "{source}",
+  "--fetched-at",
+  "{fetched_at}",
+  "{file}",
+]
+
+[commands.release]
+module = "finanzstatistik"
+subcommand = ["release"]
+recipe = "finance-stats-release"
+args = [
+  "--instance",
+  "{instance}",
+  "--out",
+  "{out}",
+  "--released-by",
+  "{released_by}",
+]
+note_args = ["--note", "{note}"]
+
+[commands.freeze]
+module = "finanzstatistik"
+subcommand = ["freeze"]
+recipe = "finance-stats-freeze"
+args = [
+  "--release",
+  "{release}",
+  "--out",
+  "{api_out}",
+]
+
+[compare]
+required = ["indicators.csv"]
+
+[[test_archives]]
+env = "FINANZSTATISTIK_ARCHIVE"
+archive_keys = ["datasets"]
+fixture = "finanzstatistik_archive"

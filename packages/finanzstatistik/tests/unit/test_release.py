@@ -615,6 +615,8 @@ def test_finance_stats_release_and_freeze_recipes_preserve_quoted_arguments(
         "--locked",
         "python",
         "-m",
+        "malenter",
+        "dataset",
         "finanzstatistik",
         "release",
         "--instance",
@@ -648,6 +650,8 @@ def test_finance_stats_release_and_freeze_recipes_preserve_quoted_arguments(
         "--locked",
         "python",
         "-m",
+        "malenter",
+        "dataset",
         "finanzstatistik",
         "freeze",
         "--release",
@@ -730,6 +734,7 @@ def test_release_inserts_breaks_only_within_released_series_span(
 
     class _BreakCur:
         def __init__(self) -> None:
+            self.inserted_indicators: list[tuple[Any, ...]] = []
             self.inserted_breaks: list[tuple[Any, ...]] = []
             self.inserted_history_checks: list[tuple[Any, ...]] = []
             self._one: Any = None
@@ -753,11 +758,15 @@ def test_release_inserts_breaks_only_within_released_series_span(
                 self._all = []
             elif q.startswith("INSERT INTO core.release"):
                 self._one = (1,)
+            elif "FROM published.finanzstatistik_indicator" in q:
+                self._all = [row[1:] for row in self.inserted_indicators]
             return self
 
         def executemany(self, query: str, params: Any) -> None:
             q = " ".join(query.split())
-            if "INSERT INTO published.finanzstatistik_break" in q:
+            if "INSERT INTO published.finanzstatistik_indicator" in q:
+                self.inserted_indicators = [tuple(row) for row in params]
+            elif "INSERT INTO published.finanzstatistik_break" in q:
                 self.inserted_breaks = [tuple(row) for row in params]
             elif "INSERT INTO published.finanzstatistik_history_check" in q:
                 self.inserted_history_checks = [tuple(row) for row in params]
@@ -1128,3 +1137,16 @@ def test_release_preserves_non_null_page_in_published_rows_csv_and_parquet(
     df = pl.read_parquet(res.out_dir / "indicators.parquet")
     pq_by_ind = dict(zip(df["indicator"].to_list(), df["page"].to_list(), strict=True))
     assert pq_by_ind == {"debt_core_total": None, "bylaw_property_tax_a_rate": 3}
+
+
+def test_render_license_text_names_csv_and_parquet_files() -> None:
+    """LICENSE.txt names both indicators.csv and indicators.parquet."""
+    text = render_license_text(
+        label="2026-12-18.1",
+        licence="DL-DE-BY-2.0",
+        area_name="Musterstadt",
+        ars="999950028028",
+        sources=SAMPLE_SOURCES,
+    )
+    assert "indicators.csv" in text
+    assert "indicators.parquet" in text

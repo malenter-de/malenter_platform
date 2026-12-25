@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Dorfverein Oberneubach//DE
+BEGIN:VEVENT
+UID:dorf-201@dorf.neubach.example
+DTSTART;TZID=Europe/Berlin:20270106T150000
+DTEND;TZID=Europe/Berlin:20271201T170000
+SUMMARY:Dorftreff 2027
+LOCATION:Gemeindehaus Oberneubach
+URL:https://dorf.neubach.example/event/dorftreff-2027/
+END:VEVENT
+BEGIN:VEVENT
+UID:dorf-202@dorf.neubach.example
+DTSTART;TZID=Europe/Berlin:20270319T190000
+DTEND;TZID=Europe/Berlin:20280319T220000
+SUMMARY:Jahreshauptversammlung 2027
+LOCATION:Gasthof Zur Mühle
+URL:https://dorf.neubach.example/event/jhv-2027/
+END:VEVENT
+END:VCALENDAR

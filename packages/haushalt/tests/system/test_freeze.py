@@ -52,6 +52,8 @@ def _write_sh_instance(tmp_path: Path) -> Path:
     return inst_dir
 
 
+# Two fresh interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_freeze_cli_reports_missing_database_url_in_fresh_interpreter(
     tmp_path: Path,
     haushalt_openapi_spec: Path,

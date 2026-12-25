@@ -12,6 +12,22 @@ set -euo pipefail
 
 echo "REQUIRE_AXE=1" >>"$GITHUB_ENV"
 
+if ! command -v bwrap >/dev/null 2>&1; then
+    sudo apt-get update -qq
+    sudo apt-get install -y --no-install-recommends bubblewrap
+fi
+
+# Ubuntu refuses a user namespace to a program without an AppArmor profile, and
+# the tests of the sandbox skip where none can be had. The runner is thrown away
+# after the job, so it allows them; the trial run turns a silent skip red.
+if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then
+    sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+fi
+if ! bwrap --unshare-all --ro-bind / / true; then
+    echo "::error::bwrap cannot create a sandbox on this runner" >&2
+    exit 1
+fi
+
 [ "${GITHUB_JOB:-}" = full ] || exit 0
 
 password=$(openssl rand -hex 16)
