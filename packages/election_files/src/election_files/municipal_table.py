@@ -284,6 +284,16 @@ def read_municipal_table(
         first_text = clean_wrapped_heading(str(cell_at(row, 0) or ""))
         if first_text.lower().endswith("gesamt"):
             # State summary row (carries Excel SUM formulas); readers never emit synthetic sums.
+            notes.append(
+                ReadingNote(
+                    code="skipped_formula_total",
+                    message=(
+                        f"Skipped summary row {first_text!r} (contains spreadsheet formulas; "
+                        "readers never emit synthetic sums)"
+                    ),
+                    source_ref=f"{sheet.name}:row {row_no}",
+                )
+            )
             continue
         if first_text.lower().startswith("hinweis:"):
             notes.append(
