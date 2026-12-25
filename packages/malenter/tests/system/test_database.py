@@ -245,7 +245,8 @@ def test_current_load_view_returns_latest_load_per_document(database_url: str) -
 
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
-            "INSERT INTO core.area (level, ars, name) VALUES ('municipality', '999990000001', 'Test') RETURNING id"
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000001', '999990000001', 'Test') RETURNING id"
         ).fetchone()
         assert area_row is not None
         area_id = area_row[0]
@@ -335,10 +336,18 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
     with psycopg.connect(database_url) as conn:
         # Seed minimal parent rows for foreign keys.
         area_id = conn.execute(
-            "INSERT INTO core.area (level, ars, name) "
-            "VALUES ('municipality', '999990000001', 'Seed Area') RETURNING id"
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000001', '999990000001', 'Seed Area') "
+            "RETURNING id"
         ).fetchone()
         assert area_id is not None
+
+        child_area_id = conn.execute(
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('locality', 'local', '999990000001:probe-locality', NULL, 'Probe Locality') "
+            "RETURNING id"
+        ).fetchone()
+        assert child_area_id is not None
 
         conn.execute(
             "INSERT INTO core.dataset (id, title, description, licence, cadence) "
@@ -420,10 +429,31 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         assert line_id is not None
 
         probes: dict[tuple[str, str], Callable[[psycopg.Connection[Any], str], None]] = {
-            ("core.area", "level"): lambda c, val: (
+            ("core.area_level", "hierarchy"): lambda c, val: (
                 c.execute(
-                    "INSERT INTO core.area (level, ars, name) VALUES (%s, '999999999999', 'Probe')",
+                    "INSERT INTO core.area_level (code, hierarchy, description) "
+                    "VALUES ('probe_level', %s, 'Probe level.')",
                     (val,),
+                ),
+                None,
+            )[1],
+            ("core.area", "key_scheme"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+                    "VALUES (%s, %s, %s, %s, 'Probe')",
+                    (
+                        ("municipality", val, "999999999999", "999999999999")
+                        if val == "ars"
+                        else ("locality", val, "probe-key", None)
+                    ),
+                ),
+                None,
+            )[1],
+            ("core.area_relation", "hierarchy"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO core.area_relation (parent_id, child_id, hierarchy) "
+                    "VALUES (%s, %s, %s)",
+                    (area_id[0], child_area_id[0], val),
                 ),
                 None,
             )[1],
@@ -2176,8 +2206,9 @@ def test_migration_0011_downgrade_refuses_when_supplement_exists(
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
-            "INSERT INTO core.area (level, ars, name) "
-            "VALUES ('municipality', '999990000001', 'Musterstadt') RETURNING id"
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000001', '999990000001', 'Musterstadt') "
+            "RETURNING id"
         ).fetchone()
         assert area_row is not None
         area_id = int(area_row[0])

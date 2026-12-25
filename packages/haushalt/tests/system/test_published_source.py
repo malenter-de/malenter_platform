@@ -70,8 +70,8 @@ def test_budget_release_copies_core_source_with_null_licence_into_published_sour
         conn.commit()
         area_row = conn.execute(
             """
-            INSERT INTO core.area (level, ars, name)
-            VALUES ('municipality', '999990000000', 'Musterstadt')
+            INSERT INTO core.area (level, key_scheme, key, ars, name)
+            VALUES ('municipality', 'ars', '999990000000', '999990000000', 'Musterstadt')
             RETURNING id
             """
         ).fetchone()

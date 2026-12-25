@@ -475,6 +475,40 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
         END
         $$
         """,
+        """
+        DO $$
+        DECLARE
+            dup_summary text;
+        BEGIN
+            SELECT string_agg(
+                format(
+                    '(ars=%s, valid_from=%s, ids=[%s])',
+                    ars,
+                    COALESCE(valid_from::text, 'NULL'),
+                    ids
+                ),
+                ', '
+                ORDER BY ars, valid_from NULLS FIRST
+            )
+            INTO dup_summary
+            FROM (
+                SELECT
+                    ars,
+                    valid_from,
+                    string_agg(id::text, ',' ORDER BY id) AS ids
+                FROM core.area
+                GROUP BY ars, valid_from
+                HAVING count(*) > 1
+            ) AS duplicates;
+
+            IF dup_summary IS NOT NULL THEN
+                RAISE EXCEPTION
+                    'Cannot upgrade migration 0027: duplicate core.area rows share (ars, valid_from): %.',
+                    dup_summary;
+            END IF;
+        END
+        $$
+        """,
     )
 )
 
@@ -1944,4 +1978,75 @@ def test_migration_0026_creates_history_and_lens_unit_checks(
     assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
     assert "DROP TABLE IF EXISTS published.haushalt_lens_unit_check" in downgrade_sql
     assert "DROP TABLE IF EXISTS published.finanzstatistik_history_check" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0027_adds_area_levels_relations_and_preserves_privileges(
+    role_privilege_contract: Any,
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0027 adds core.area_level and core.area_relation with narrow loader grants."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    assert "core.area_level" in specs_by_table
+    assert "core.area_relation" in specs_by_table
+
+    area_cols = {col["name"]: col for col in specs_by_table["core.area"]["columns"]}
+    assert area_cols["level"]["references"] == "core.area_level.code"
+    assert area_cols["ars"]["nullable"] is True
+    assert area_cols["key_scheme"]["codes"] == ["ars", "ags", "constituency", "unit", "local"]
+    assert specs_by_table["core.area"]["unique"] == [["key_scheme", "key", "valid_from"]]
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, owners = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert relations["core.area_level"] == {
+        "malenter_loader": frozenset({"SELECT"}),
+        "malenter_release": frozenset({"SELECT"}),
+        "malenter_api": frozenset(),
+    }
+    assert relations["core.area"] == {
+        "malenter_loader": frozenset({"SELECT", "INSERT"}),
+        "malenter_release": frozenset({"SELECT"}),
+        "malenter_api": frozenset(),
+    }
+    assert relations["core.area_relation"] == {
+        "malenter_loader": frozenset({"SELECT", "INSERT"}),
+        "malenter_release": frozenset({"SELECT"}),
+        "malenter_api": frozenset(),
+    }
+    assert owners["core.area_level"] == "malenter_owner"
+    assert owners["core.area_relation"] == "malenter_owner"
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0026:0027", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "CREATE TABLE core.area_level" in step_sql
+    assert "CREATE TABLE core.area_relation" in step_sql
+    assert "UNIQUE NULLS NOT DISTINCT (key_scheme, key, valid_from)" in step_sql
+    assert "ck_area_ars_key_consistency" in step_sql
+    assert "ck_area_level_ars" in step_sql
+    assert "ck_area_key_non_empty" in step_sql
+    assert "ck_area_valid_range" in step_sql
+    assert "ck_area_relation_no_self_parent" in step_sql
+    assert "ck_area_relation_valid_range" in step_sql
+    assert "GRANT INSERT ON TABLE core.area_relation TO malenter_loader" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0027:0026", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "Cannot downgrade migration 0027" in downgrade_sql
+    assert "REVOKE INSERT ON TABLE core.area_relation FROM malenter_loader" in downgrade_sql
+    assert "DROP TABLE IF EXISTS core.area_relation" in downgrade_sql
+    assert "DROP TABLE IF EXISTS core.area_level" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
