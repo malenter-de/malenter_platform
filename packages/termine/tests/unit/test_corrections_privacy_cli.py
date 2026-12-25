@@ -228,7 +228,10 @@ class TestFolderLoadStatusAndCli:
                 "[terms]\n"
                 'licence = "none stated"\n'
                 "read_on = 2026-12-25\n"
-                'note = "Test."\n',
+                'note = "Test."\n\n'
+                "[release]\n"
+                'by = "Tester"\n'
+                "on = 2026-12-25\n",
                 encoding="utf-8",
             )
         readings_dir = tmp_path / "readings"

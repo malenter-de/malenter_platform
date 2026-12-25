@@ -26,6 +26,7 @@ from malenter.instance import (
     require_non_empty_str,
     validate_url,
 )
+from malenter.register import SPDX_LICENCE_PATTERN
 
 SourceFormat = Literal["ical", "rss", "tribe", "destination_one", "jsonld", "page"]
 SourceLane = Literal["direct", "proposal"]
@@ -218,6 +219,17 @@ def _parse_terms(raw: Mapping[str, Any], path: Path) -> SourceTerms:
         raise field_error(path, "terms", "is missing or must be a table")
     reject_unknown_keys(terms_raw, _TERMS_KEYS, path, "terms")
     licence = require_non_empty_str(terms_raw, "licence", path, "terms.licence")
+    if licence.lower() not in {"none stated", "per-item"} and not SPDX_LICENCE_PATTERN.fullmatch(
+        licence
+    ):
+        raise field_error(
+            path,
+            "terms.licence",
+            (
+                "must be an SPDX identifier (for example 'CC-BY-4.0'), "
+                f"'none stated' or 'per-item', got {licence!r}"
+            ),
+        )
     if "read_on" not in terms_raw:
         raise field_error(path, "terms.read_on", "is missing")
     read_on = _parse_toml_date(terms_raw["read_on"], path, "terms.read_on")
@@ -346,6 +358,12 @@ def load_calendar_source_file(toml_path: Path) -> CalendarSource:
             "id",
             f"must match ^[a-z0-9][a-z0-9_-]*$, got {source_id!r}",
         )
+    if source_id != toml_path.stem:
+        raise field_error(
+            toml_path,
+            "id",
+            f"must match filename stem {toml_path.stem!r}, got {source_id!r}",
+        )
     name = require_non_empty_str(raw, "name", toml_path, "name")
     homepage = validate_url(raw.get("homepage"), toml_path, "homepage")
 
@@ -378,6 +396,8 @@ def load_calendar_source_file(toml_path: Path) -> CalendarSource:
         raise field_error(toml_path, "rank", f"must be an integer in 1..4, got {rank!r}")
 
     feeds = _parse_str_list(raw, "feeds", toml_path, "feeds", required=True)
+    if not feeds:
+        raise field_error(toml_path, "feeds", "must contain at least one feed slug")
     for idx, slug in enumerate(feeds):
         if _FEED_SLUG_RE.fullmatch(slug) is None:
             raise field_error(

@@ -138,6 +138,45 @@ def load_reading(
                 findings=tuple(findings),
             )
 
+        if source.lane == "direct" and source.release is None:
+            reason = "direct source has no [release] check recorded"
+            run_id = insert_run(
+                cur,
+                source_id=source.id,
+                fetched_at=reading.fetched_at,
+                state=reading.state,
+                http_status=http_status,
+                records=len(reading.records),
+                ahead=0,
+                held=True,
+                held_reason=reason,
+                raw_sha256=reading.sha256,
+            )
+            findings.append(
+                CheckFinding(
+                    code="unreleased_direct_source",
+                    source_id=source.id,
+                    record_key=None,
+                    message=f"reading held: {reason}",
+                )
+            )
+            return LoadReport(
+                run_id=run_id,
+                source_id=source.id,
+                fetched_at=reading.fetched_at,
+                state=reading.state,
+                held=True,
+                held_reason=reason,
+                records_in_reading=len(reading.records),
+                ahead=0,
+                events_created=0,
+                events_updated=0,
+                occurrences_created=0,
+                occurrences_updated=0,
+                occurrences_withdrawn=0,
+                findings=tuple(findings),
+            )
+
         deduped = _deduplicate_records(reading.records, source_id=source.id, findings=findings)
         grouped: dict[str, list[EventRecord]] = defaultdict(list)
         for rec in deduped:

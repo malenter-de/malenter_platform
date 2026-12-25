@@ -99,7 +99,7 @@ def _is_excluded(
 ) -> bool:
     for ex in exdates:
         if isinstance(ex, LocalDateTime):
-            if occ_at is not None and ex.at == occ_at:
+            if occ_at is not None and ex.at.astimezone(UTC) == occ_at.astimezone(UTC):
                 return True
         elif ex == occ_date:
             return True

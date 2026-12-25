@@ -78,7 +78,7 @@ def is_coming_occurrence(
 ) -> bool:
     """Return whether an occurrence still lies ahead relative to ``as_of``."""
     if starts_at is not None:
-        return starts_at >= as_of
+        return starts_at.astimezone(UTC) >= as_of.astimezone(UTC)
     as_of_local_date = as_of.astimezone(ZoneInfo(zone)).date()
     return starts_on >= as_of_local_date
 
@@ -117,8 +117,10 @@ def check_end_against_start(
                 )
             )
             return (None, None)
-        if end.at <= start.at:
-            code = "end_equals_start" if end.at == start.at else "end_before_start"
+        start_utc = start.at.astimezone(UTC)
+        end_utc = end.at.astimezone(UTC)
+        if end_utc <= start_utc:
+            code = "end_equals_start" if end_utc == start_utc else "end_before_start"
             findings.append(
                 CheckFinding(
                     code=code,
@@ -128,7 +130,7 @@ def check_end_against_start(
                 )
             )
             return (None, None)
-        duration = end.at.astimezone(UTC) - start.at.astimezone(UTC)
+        duration = end_utc - start_utc
         if duration > timedelta(days=MAX_END_DAYS):
             findings.append(
                 CheckFinding(
@@ -191,7 +193,8 @@ def is_within_two_years(
     upper_dt = as_of_local + relativedelta(years=MAX_FUTURE_YEARS)
     lower_dt = as_of_local - relativedelta(years=MAX_PAST_YEARS)
     if starts_at is not None:
-        if starts_at > upper_dt:
+        start_utc = starts_at.astimezone(UTC)
+        if start_utc > upper_dt.astimezone(UTC):
             findings.append(
                 CheckFinding(
                     code="start_beyond_two_years",
@@ -204,7 +207,7 @@ def is_within_two_years(
                 )
             )
             return False
-        if starts_at < lower_dt:
+        if start_utc < lower_dt.astimezone(UTC):
             findings.append(
                 CheckFinding(
                     code="start_too_old",

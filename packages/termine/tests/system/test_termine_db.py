@@ -304,7 +304,10 @@ def test_cli_load_status_and_no_contact_scan_on_postgres(
         "[terms]\n"
         'licence = "none stated"\n'
         "read_on = 2026-12-25\n"
-        'note = "Test."\n',
+        'note = "Test."\n\n'
+        "[release]\n"
+        'by = "Tester"\n'
+        "on = 2026-12-25\n",
         encoding="utf-8",
     )
     raw_ics = (
