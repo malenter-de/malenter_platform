@@ -62,6 +62,53 @@ def _is_ignorable_row(row: tuple[Any, ...]) -> bool:
     return bool(first.startswith("©") and sum(1 for v in row if v not in (None, "")) == 1)
 
 
+def _row_is_postal_by_turnout(
+    row: tuple[Any, ...],
+    roles: Mapping[str, int],
+    *,
+    filename: str,
+    sheet_name: str,
+    row_no: int,
+) -> bool:
+    """Return True when turnout columns alone identify a postal district (A=0, B>0, all postal)."""
+    ent_idx = roles.get("entitled")
+    vot_idx = roles.get("voters")
+    if ent_idx is None or vot_idx is None:
+        return False
+    ent = parse_excel_int(
+        cell_at(row, ent_idx), filename=filename, sheet=sheet_name, row_no=row_no, col_name="A"
+    )
+    if ent != 0:
+        return False
+    vot = parse_excel_int(
+        cell_at(row, vot_idx), filename=filename, sheet=sheet_name, row_no=row_no, col_name="B"
+    )
+    if vot is None or vot <= 0:
+        return False
+    b1_idx = roles.get("voters_without_card")
+    if b1_idx is not None:
+        b1 = parse_excel_int(
+            cell_at(row, b1_idx),
+            filename=filename,
+            sheet=sheet_name,
+            row_no=row_no,
+            col_name="B1",
+        )
+        if b1 not in (None, 0):
+            return False
+    b2b_idx = roles.get("voters_postal")
+    if b2b_idx is not None:
+        b2b = parse_excel_int(
+            cell_at(row, b2b_idx),
+            filename=filename,
+            sheet=sheet_name,
+            row_no=row_no,
+            col_name="B2b",
+        )
+        return b2b == vot
+    return True
+
+
 def read_state_workbook(
     path: Path,
     *,
@@ -109,6 +156,7 @@ def read_state_workbook(
     postal_no_amt_counties: set[tuple[str, str]] = set()
     postal_by_county_amt: dict[tuple[str, str], list[str]] = defaultdict(list)
     postal_by_ags: set[str] = set()
+    turnout_postal_rows: set[int] = set()
 
     for r_idx in range(spec.data_start_idx, len(sheet.rows)):
         row = sheet.rows[r_idx]
@@ -161,9 +209,15 @@ def read_state_workbook(
                     postal_by_county_amt[(sk.county, amt_norm)].append(postal_key)
         else:
             ags = f"{prefix}{sk.county}{sk.municipality}"
-            county_non_postal_munis[(prefix, sk.county)].add(ags)
-            if amt_norm:
-                amt_to_munis[(sk.county, amt_norm)].add(ags)
+            if _row_is_postal_by_turnout(
+                row, roles, filename=path.name, sheet_name=sheet.name, row_no=row_no
+            ):
+                turnout_postal_rows.add(row_no)
+                postal_by_ags.add(ags)
+            else:
+                county_non_postal_munis[(prefix, sk.county)].add(ags)
+                if amt_norm:
+                    amt_to_munis[(sk.county, amt_norm)].add(ags)
 
     independent_city_counties: set[tuple[str, str]] = {
         (p, c) for (p, c), munis in county_non_postal_munis.items() if munis == {f"{p}{c}000"}
@@ -330,14 +384,15 @@ def read_state_workbook(
             if "unit_name" in roles
             else None
         )
+        is_postal_row = sk.is_postal_code or (row_no in turnout_postal_rows)
         parsed_meta.append(
             (
                 ags,
                 sk.district_number,
                 source_ref,
                 unit_name,
-                sk.is_postal_code,
-                sk.is_special_district,
+                is_postal_row,
+                sk.is_special_district and not is_postal_row,
                 amt_norm or None,
                 row,
                 row_no,
