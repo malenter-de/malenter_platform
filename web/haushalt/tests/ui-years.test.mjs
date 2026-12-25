@@ -357,6 +357,90 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				);
 			}
 		}
+
+		// Review 1 F2, F5, F7: tasks table marks/years/numeric CSV, tasks development sentence, non-empty levies answer, and #quelle leaving notice after .sources-list
+		for (const [locale, route] of [
+			["de", "/verlauf/"],
+			["en", "/en/trend/"],
+		]) {
+			const html = await readFile(routeToDistFile(distFixture, route), "utf8");
+
+			// F2: tasks table holds as many data-held-back-mark as the tasks list above it
+			const listHtml = html.match(/<ul\b[^>]*data-trend-parts[^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? "";
+			const tableHtml = html.match(/<table\b[^>]*data-years-tasks-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const listMarks = (listHtml.match(/data-held-back-mark/g) ?? []).length;
+			const tableMarks = (tableHtml.match(/data-held-back-mark/g) ?? []).length;
+			assert.ok(listMarks >= 4, `F2 (${route}): expected >= 4 held-back marks in tasks list, got ${listMarks}`);
+			assert.equal(tableMarks, listMarks, `F2 (${route}): tasks table must keep all ${listMarks} held-back marks`);
+
+			// F2: every non-empty data cell in tasks table names its year (2024 / 2026 on fixture)
+			const tbodyHtml = tableHtml.match(/<tbody>([\s\S]*?)<\/tbody>/i)?.[1] ?? "";
+			const cells = [...tbodyHtml.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((m) =>
+				m[1]
+					.replace(/<[^>]+>/g, " ")
+					.replace(/\s+/g, " ")
+					.trim(),
+			);
+			assert.ok(cells.length >= 4, `F2 (${route}): expected >= 4 numeric cells in tasks table`);
+			for (const cellText of cells) {
+				assert.match(cellText, /\b202[46]\b/, `F2 (${route}): tasks table cell must name its year: "${cellText}"`);
+			}
+
+			// F2: tasks CSV carries years, plain numeric euro amounts (not display strings), and held-back indicator
+			const csvHref = html.match(/href="(data:text\/csv[^"]+)"[^>]*data-years-csv="tasks"/i)?.[1] ?? "";
+			assert.ok(csvHref.length > 0, `F2 (${route}): missing tasks CSV link`);
+			const csvText = decodeURIComponent(csvHref.replace(/^data:text\/csv;charset=utf-8,/, "")).replace(/^\uFEFF/, "");
+			assert.ok(
+				csvText.includes(",2024,9200000,") && csvText.includes(",2026,10000000,"),
+				`F2 (${route}): tasks CSV must carry years and plain numbers, got:\n${csvText}`,
+			);
+			assert.ok(
+				!/10\.000\.000|10,000,000|€/.test(csvText),
+				`F2 (${route}): tasks CSV must not hold formatted euro display strings:\n${csvText}`,
+			);
+			assert.ok(
+				locale === "de" ? csvText.includes(",ja") : csvText.includes(",yes"),
+				`F2 (${route}): tasks CSV must mark held-back figures:\n${csvText}`,
+			);
+
+			// F2 + F7: tasks sentence shows development across actual -> planned years AND carries held-back mark
+			const tasksSentenceHtml = html.match(/<p\b[^>]*data-question-sentence="tasks"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(
+				tasksSentenceHtml.includes("data-held-back-mark"),
+				`F2 (${route}): tasks sentence must carry held-back mark when top area is held back`,
+			);
+			const tasksSentenceText = tasksSentenceHtml
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			assert.ok(
+				tasksSentenceText.includes("2024") && tasksSentenceText.includes("2026"),
+				`F7 (${route}): tasks answer must describe development across years (2024 -> 2026): ${tasksSentenceText}`,
+			);
+
+			// F7: levies section answer sentence is never empty on the fixture
+			const leviesSentenceText = (
+				html.match(/<p\b[^>]*data-question-sentence="district-state"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? ""
+			)
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			assert.ok(
+				leviesSentenceText.includes("2024") && leviesSentenceText.includes("425"),
+				`F7 (${route}): levies answer must not be empty and must state latest figure: "${leviesSentenceText}"`,
+			);
+
+			// F5: #quelle carries a leaving notice after .sources-list for the external statistics links
+			const quelleHtml = html.match(/<aside\b[^>]*id="quelle"[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
+			const listEnd = quelleHtml.indexOf("</ul>");
+			assert.ok(listEnd > 0, `F5 (${route}): expected .sources-list inside #quelle`);
+			const afterList = quelleHtml.slice(listEnd + 5);
+			const leavingPhrase = locale === "de" ? "Sie verlassen damit dieses Portal" : "You are leaving this portal";
+			assert.ok(
+				afterList.includes(leavingPhrase),
+				`F5 (${route}): #quelle must carry leaving notice after .sources-list`,
+			);
+		}
 		for (const distDir of [distFixture, distAccounts]) {
 			const files = await collectAllHtmlFiles(distDir);
 			const redirects = new Map();
