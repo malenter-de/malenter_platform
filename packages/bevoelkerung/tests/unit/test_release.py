@@ -1168,3 +1168,27 @@ def test_release_rejects_blank_source_title(
 def test_source_info_has_no_unused_manifest_from_dict_parser() -> None:
     """``SourceInfo.from_dict`` was only for manifest parsing and is removed (L3)."""
     assert not hasattr(SourceInfo, "from_dict")
+
+
+def test_render_license_text_names_csv_and_parquet_files() -> None:
+    """Both single-source and multi-source LICENSE.txt name population.csv and population.parquet."""
+    single = render_license_text(
+        label="2026-12-17.1",
+        licence="DL-DE-BY-2.0",
+        area_name="Musterstadt",
+        ars="990550028028",
+        source=SAMPLE_SOURCE,
+    )
+    assert "population.csv" in single
+    assert "population.parquet" in single
+
+    multi = render_license_text(
+        label="2026-12-17.1",
+        licence="DL-DE-BY-2.0",
+        area_name="Musterstadt",
+        ars="990550028028",
+        source=SAMPLE_SOURCE,
+        sources=(SAMPLE_SOURCE, SAMPLE_HISTORY_SOURCE),
+    )
+    assert "population.csv" in multi
+    assert "population.parquet" in multi

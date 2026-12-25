@@ -97,11 +97,11 @@ ALLOWED_PY_DUPLICATES: dict[tuple[str, str], str] = {
     (
         "packages/finanzstatistik/src/finanzstatistik/release.py",
         "write_release_files",
-    ): "Thin dataset-specific public wrapper forwarding indicator_rows/sources to malenter.release.write_table_release_files",
+    ): "Thin dataset-specific public wrapper forwarding indicator_rows/sources to malenter.release.write_dataset_release_files",
     (
         "packages/finanzstatistik/src/finanzstatistik/release.py",
         "format_release_summary",
-    ): "Thin dataset-specific public wrapper formatting FinanceStatsReleaseResult via malenter.release.format_table_release_summary",
+    ): "Thin dataset-specific public wrapper formatting FinanceStatsReleaseResult via malenter.release.format_dataset_release_summary",
     (
         "packages/finanzstatistik/src/finanzstatistik/debt_reader.py",
         "_norm_cell",

@@ -30,14 +30,15 @@ from finanzstatistik.instance import (
 from malenter.freeze import is_valid_uri
 from malenter.release import (
     DEFAULT_PROJECT_NAME,
-    PreparedTableRelease,
+    DatasetReleaseSpec,
+    PreparedDatasetRelease,
     ReleaseError,
+    ReleaseTableExport,
+    ReleaseTableSpec,
     SourceRow,
-    TableExportSpec,
-    TableReleaseSpec,
-    format_table_release_summary,
+    format_dataset_release_summary,
     validate_source_row,
-    write_table_release_files,
+    write_dataset_release_files,
 )
 from malenter.release import (
     render_license_text as _render_shared_license_text,
@@ -227,7 +228,8 @@ def render_license_text(
             f"   - {src.publisher}, {src.title} ({src.address}, {src.licence} — {note})."
         )
     source_lines.append(
-        "   Each row in indicators.csv carries its own source's licence, the publisher's official"
+        "   Each row in indicators.csv and indicators.parquet carries its own source's licence,"
+        " the publisher's official"
     )
     source_lines.append(
         "   URL and the SHA-256 of the file that was read; original files are not redistributed"
@@ -286,13 +288,15 @@ def _normalize_export_row(row: Sequence[Any]) -> tuple[Any, ...]:
     )
 
 
-_EXPORT_SPEC = TableExportSpec(
-    dataset_id=DATASET_ID,
+_EXPORT_SPEC = ReleaseTableExport(
+    name="indicators",
     table_spec_file=PUBLISHED_TABLE_SPEC,
-    resource_name="indicators",
+    file="indicators.csv",
     columns=INDICATOR_COLUMNS,
+    key=("ars", "fiscal_year", "indicator", "source_key"),
     normalize_row=_normalize_export_row,
     sort_key=lambda row: (str(row[0]), int(row[2]), str(row[3]), str(row[6])),
+    parquet=True,
 )
 
 
@@ -325,16 +329,17 @@ def write_release_files(
         sources=ordered_sources,
         project_name=project_name,
     )
-    return write_table_release_files(
+    return write_dataset_release_files(
         out_dir,
-        export_spec=_EXPORT_SPEC,
+        dataset_id=DATASET_ID,
+        exports=(_EXPORT_SPEC,),
         label=label,
         released_at=released_at,
         licence=licence,
         ars=ars,
         area_name=area_name,
         note=note,
-        rows=indicator_rows,
+        rows_by_table={"indicators": indicator_rows},
         license_text=license_text,
         manifest_extra={"sources": [src.to_dict() for src in ordered_sources]},
         spec_tables_dir=spec_tables_dir,
@@ -441,9 +446,10 @@ def _load_source_configs(instance: InstanceConfig) -> dict[str, SourceConfig]:
 
 
 def _prepare_finance_stats_release(
-    loaded_rows: Sequence[Sequence[Any]],
+    loaded_by_table: Mapping[str, Sequence[Sequence[Any]]],
     _source_configs: dict[str, SourceConfig] | None,
-) -> PreparedTableRelease[_FinanceStatsReleaseContext]:
+) -> PreparedDatasetRelease[_FinanceStatsReleaseContext]:
+    loaded_rows = loaded_by_table["indicators"]
     sources = _validate_and_collect_sources(loaded_rows)
     by_indicator: dict[str, dict[int, Decimal]] = defaultdict(dict)
     for row in loaded_rows:
@@ -464,7 +470,7 @@ def _prepare_finance_stats_release(
         )
         for src in sources
     )
-    return PreparedTableRelease(
+    return PreparedDatasetRelease(
         source_rows=source_rows,
         manifest_extra={"sources": [src.to_dict() for src in sources]},
         context=_FinanceStatsReleaseContext(
@@ -497,9 +503,10 @@ def _to_published_indicator_row(release_id: int, row: Sequence[Any]) -> tuple[An
 def _insert_release_breaks(
     cur: psycopg.Cursor[Any],
     release_id: int,
-    loaded_rows: Sequence[Sequence[Any]],
+    loaded_by_table: Mapping[str, Sequence[Sequence[Any]]],
     source_configs: dict[str, SourceConfig] | None,
 ) -> None:
+    loaded_rows = loaded_by_table["indicators"]
     breaks_to_insert = _collect_release_breaks(release_id, loaded_rows, source_configs or {})
     if breaks_to_insert:
         cur.executemany(
@@ -559,22 +566,27 @@ def _insert_release_breaks(
         )
 
 
-_RELEASE_SPEC: TableReleaseSpec[
+_RELEASE_SPEC: DatasetReleaseSpec[
     dict[str, SourceConfig], _FinanceStatsReleaseContext, FinanceStatsReleaseResult
-] = TableReleaseSpec(
-    export=_EXPORT_SPEC,
-    select_loaded_sql=_SELECT_LOADED_SQL,
-    insert_published_sql=_INSERT_PUBLISHED_SQL,
-    select_published_sql=_SELECT_PUBLISHED_SQL,
-    empty_rows_message=lambda ars, area_name: (
-        f"No finance-statistics rows are loaded for area {ars} ({area_name}); "
-        "load official finance-statistics files before releasing."
+] = DatasetReleaseSpec(
+    dataset_id=DATASET_ID,
+    tables=(
+        ReleaseTableSpec(
+            export=_EXPORT_SPEC,
+            select_loaded_sql=_SELECT_LOADED_SQL,
+            insert_published_sql=_INSERT_PUBLISHED_SQL,
+            select_published_sql=_SELECT_PUBLISHED_SQL,
+            to_published_row=_to_published_indicator_row,
+            empty_rows_message=lambda ars, area_name: (
+                f"No finance-statistics rows are loaded for area {ars} ({area_name}); "
+                "load official finance-statistics files before releasing."
+            ),
+        ),
     ),
     before_transaction=_load_source_configs,
     prepare=_prepare_finance_stats_release,
-    to_published_row=_to_published_indicator_row,
     after_insert=_insert_release_breaks,
-    render_license=lambda *, label, licence, area_name, ars, context, project_name: (
+    render_license=lambda *, label, licence, area_name, ars, context, project_name, **_extra: (
         render_license_text(
             label=label,
             licence=licence,
@@ -584,7 +596,7 @@ _RELEASE_SPEC: TableReleaseSpec[
             project_name=project_name,
         )
     ),
-    build_result=lambda *, release_id, label, released_at, released_by, licence, ars, area_name, rows, note, out_dir, context: (
+    build_result=lambda *, release_id, label, released_at, released_by, licence, ars, area_name, row_counts, note, out_dir, context: (
         FinanceStatsReleaseResult(
             release_id=release_id,
             label=label,
@@ -594,7 +606,7 @@ _RELEASE_SPEC: TableReleaseSpec[
             ars=ars,
             area_name=area_name,
             sources=context.sources,
-            rows=rows,
+            rows=row_counts["indicators"],
             first_year=context.first_year,
             last_year=context.last_year,
             note=note,
@@ -609,7 +621,7 @@ release = _RELEASE_SPEC.release
 
 def format_release_summary(result: FinanceStatsReleaseResult) -> str:
     """Format a human-readable operator summary of one finance-statistics release run."""
-    return format_table_release_summary(
+    return format_dataset_release_summary(
         label=result.label,
         release_id=result.release_id,
         rows=result.rows,

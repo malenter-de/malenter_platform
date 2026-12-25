@@ -15,11 +15,13 @@ import pytest
 from malenter import config
 from malenter.cli import DatasetCliSpec, ExtraCommand, build_dataset_parser, run_dataset_cli
 from malenter.freeze import (
-    AreaFreezeSpec,
+    FreezeSpec,
+    FrozenOperation,
     ReleaseRow,
-    build_area_frozen_answers,
+    build_frozen_answers,
     freeze_dataset_release,
     group_rows_by_area,
+    load_contract_validator,
     load_validated_published_sources,
     resolve_published_release,
 )
@@ -48,15 +50,16 @@ from malenter.load import (
     validate_file_meta,
 )
 from malenter.release import (
-    PreparedTableRelease,
+    DatasetReleaseSpec,
+    PreparedDatasetRelease,
     ReleaseError,
-    TableExportSpec,
-    TableReleaseSpec,
-    format_table_release_summary,
+    ReleaseTableExport,
+    ReleaseTableSpec,
+    format_dataset_release_summary,
     load_published_table_spec,
-    release_table,
+    release_dataset,
     validate_source_row,
-    write_table_release_files,
+    write_dataset_release_files,
 )
 
 pytestmark = pytest.mark.unit
@@ -217,7 +220,7 @@ def test_load_helpers_hash_dates_and_core_upserts(tmp_path: Path) -> None:
     )
 
 
-def test_release_table_helpers_validate_export_and_release(tmp_path: Path) -> None:
+def test_release_dataset_helpers_validate_export_and_release(tmp_path: Path) -> None:
     row = validate_source_row(
         source_id="s1",
         title="Source",
@@ -250,13 +253,15 @@ def test_release_table_helpers_validate_export_and_release(tmp_path: Path) -> No
     spec = load_published_table_spec("published.bevoelkerung_population.yaml", columns)
     assert tuple(c.name for c in spec.columns) == columns
 
-    export_spec = TableExportSpec(
-        dataset_id="bevoelkerung",
+    export_spec = ReleaseTableExport(
+        name="population",
         table_spec_file="published.bevoelkerung_population.yaml",
-        resource_name="population",
+        file="population.csv",
         columns=columns,
+        key=("ars", "reference_date"),
         normalize_row=lambda r: tuple(r),
         sort_key=lambda r: (str(r[0]), r[2]),
+        parquet=True,
     )
     sample_row = (
         "990550028028",
@@ -270,17 +275,18 @@ def test_release_table_helpers_validate_export_and_release(tmp_path: Path) -> No
         "a" * 64,
         "s1",
     )
-    written = write_table_release_files(
+    written = write_dataset_release_files(
         tmp_path,
-        export_spec=export_spec,
+        dataset_id="bevoelkerung",
+        exports=(export_spec,),
         label="2026-12-20.1",
         released_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
         licence="DL-DE-BY-2.0",
         ars="990550028028",
         area_name="Musterstadt",
         note=None,
-        rows=[sample_row],
-        license_text="Licence text\n",
+        rows_by_table={"population": [sample_row]},
+        license_text="Licence text for population.csv and population.parquet\n",
         manifest_extra={"sources": []},
     )
     assert (written / "population.csv").is_file()
@@ -336,19 +342,24 @@ def test_release_table_helpers_validate_export_and_release(tmp_path: Path) -> No
         def cursor(self) -> _RelCur:
             return self.cur
 
-    rel_spec: TableReleaseSpec[None, str, dict[str, Any]] = TableReleaseSpec(
-        export=export_spec,
-        select_loaded_sql="SELECT * FROM demo.rows WHERE ars = %s",
-        insert_published_sql="INSERT INTO published.demo_rows VALUES (%s)",
-        select_published_sql="SELECT * FROM published.demo_rows WHERE release_id = %s",
-        empty_rows_message=lambda ars, name: f"empty {ars} {name}",
-        prepare=lambda _rows, _pre: PreparedTableRelease(
+    rel_spec: DatasetReleaseSpec[None, str, dict[str, Any]] = DatasetReleaseSpec(
+        dataset_id="bevoelkerung",
+        tables=(
+            ReleaseTableSpec(
+                export=export_spec,
+                select_loaded_sql="SELECT * FROM demo.rows WHERE ars = %s",
+                insert_published_sql="INSERT INTO published.demo_rows VALUES (%s)",
+                select_published_sql="SELECT * FROM published.demo_rows WHERE release_id = %s",
+                to_published_row=lambda rel_id, r: (rel_id, *r),
+                empty_rows_message=lambda ars, name: f"empty {ars} {name}",
+            ),
+        ),
+        prepare=lambda _rows, _pre: PreparedDatasetRelease(
             source_rows=(row,),
             manifest_extra={"sources": []},
             context="ctx",
         ),
-        to_published_row=lambda rel_id, r: (rel_id, *r),
-        render_license=lambda **_kw: "Licence text\n",
+        render_license=lambda **_kw: "Licence text for population.csv and population.parquet\n",
         build_result=lambda **kw: kw,
     )
     inst = InstanceConfig(
@@ -356,7 +367,7 @@ def test_release_table_helpers_validate_export_and_release(tmp_path: Path) -> No
         area=AreaConfig("990550028028", "Musterstadt", "municipality"),
     )
     conn: Any = _RelConn()
-    res = release_table(
+    res = release_dataset(
         conn,
         inst,
         rel_spec,
@@ -366,7 +377,7 @@ def test_release_table_helpers_validate_export_and_release(tmp_path: Path) -> No
     )
     assert res["label"] == "2026-12-20.1"
     assert res["released_by"] == "tester"
-    assert res["rows"] == 1
+    assert res["row_counts"] == {"population": 1}
     assert res["context"] == "ctx"
     assert conn.cur.inserted == [(1, *sample_row)]
 
@@ -387,7 +398,7 @@ def test_release_table_helpers_validate_export_and_release(tmp_path: Path) -> No
     fail_out = tmp_path / "fail_out"
     fail_conn: Any = _FailingCommitConn()
     with pytest.raises(RuntimeError, match="commit failed"):
-        release_table(
+        release_dataset(
             fail_conn,
             inst,
             rel_spec,
@@ -397,7 +408,7 @@ def test_release_table_helpers_validate_export_and_release(tmp_path: Path) -> No
         )
     dataset_dir = fail_out / "bevoelkerung"
     assert not dataset_dir.exists() or list(dataset_dir.iterdir()) == []
-    assert "2026-12-20.1" in format_table_release_summary(
+    assert "2026-12-20.1" in format_dataset_release_summary(
         label="2026-12-20.1",
         release_id=1,
         rows=1,
@@ -457,63 +468,68 @@ def test_freeze_helpers_group_validate_and_write(tmp_path: Path) -> None:
     assert resolve_published_release(snap, _Snap, lambda _c, _r: snap, "latest") is snap
 
     spec_path = Path(__file__).resolve().parents[4] / "spec/api/bevoelkerung.openapi.yaml"
-    freeze_spec: AreaFreezeSpec[_Snap] = AreaFreezeSpec(
+    freeze_spec: FreezeSpec[_Snap] = FreezeSpec(
         default_spec_path=spec_path,
         prune_subdir=Path("v1/population"),
-        list_operation_id="listPopulationAreas",
-        list_address="/v1/population",
-        area_operation_id="getPopulation",
-        area_address_template="/v1/population/{ars}",
         release_type=_Snap,
         load_release=lambda _c, _r: snap,
-        list_areas=lambda _d: {
-            "release": {
-                "label": "2026-12-20.1",
-                "released_at": "2026-12-20T10:00:00Z",
-                "licence": "DL-DE-BY-2.0",
-            },
-            "source": {
-                "title": "Title",
-                "publisher": "Pub",
-                "address": "https://example.invalid",
-                "licence": "DL-DE-BY-2.0",
-            },
-            "areas": [
-                {
-                    "ars": "990550028028",
-                    "name": "Musterstadt",
-                    "first_date": "2025-12-31",
-                    "last_date": "2025-12-31",
-                }
-            ],
-        },
-        get_area=lambda _d, ars: {
-            "release": {
-                "label": "2026-12-20.1",
-                "released_at": "2026-12-20T10:00:00Z",
-                "licence": "DL-DE-BY-2.0",
-            },
-            "source": {
-                "title": "Title",
-                "publisher": "Pub",
-                "address": "https://example.invalid",
-                "licence": "DL-DE-BY-2.0",
-            },
-            "area": {"ars": ars, "name": "Musterstadt"},
-            "figures": [
-                {
-                    "reference_date": "2025-12-31",
-                    "residents": 1000,
-                    "male": None,
-                    "female": None,
-                    "basis": "Zensus 2022",
-                    "official_url": "https://example.invalid/pop.xlsx",
-                    "sha256": "a" * 64,
-                }
-            ],
+        operations={
+            "listPopulationAreas": FrozenOperation(
+                list_params=lambda _d: ({},),
+                build_answer=lambda _d, _p: {
+                    "release": {
+                        "label": "2026-12-20.1",
+                        "released_at": "2026-12-20T10:00:00Z",
+                        "licence": "DL-DE-BY-2.0",
+                    },
+                    "source": {
+                        "title": "Title",
+                        "publisher": "Pub",
+                        "address": "https://example.invalid",
+                        "licence": "DL-DE-BY-2.0",
+                    },
+                    "areas": [
+                        {
+                            "ars": "990550028028",
+                            "name": "Musterstadt",
+                            "first_date": "2025-12-31",
+                            "last_date": "2025-12-31",
+                        }
+                    ],
+                },
+            ),
+            "getPopulation": FrozenOperation(
+                list_params=lambda _d: ({"ars": "990550028028"},),
+                build_answer=lambda _d, params: {
+                    "release": {
+                        "label": "2026-12-20.1",
+                        "released_at": "2026-12-20T10:00:00Z",
+                        "licence": "DL-DE-BY-2.0",
+                    },
+                    "source": {
+                        "title": "Title",
+                        "publisher": "Pub",
+                        "address": "https://example.invalid",
+                        "licence": "DL-DE-BY-2.0",
+                    },
+                    "area": {"ars": str(params["ars"]), "name": "Musterstadt"},
+                    "figures": [
+                        {
+                            "reference_date": "2025-12-31",
+                            "residents": 1000,
+                            "male": None,
+                            "female": None,
+                            "basis": "Zensus 2022",
+                            "official_url": "https://example.invalid/pop.xlsx",
+                            "sha256": "a" * 64,
+                        }
+                    ],
+                },
+            ),
         },
     )
-    answers = build_area_frozen_answers(snap, freeze_spec)
+    validator = load_contract_validator(spec_path)
+    answers = build_frozen_answers(snap, freeze_spec, validator=validator)
     assert [addr for _, addr, _ in answers] == ["/v1/population", "/v1/population/990550028028"]
     written = freeze_dataset_release(snap, tmp_path / "api", freeze_spec)
     assert len(written) == 2
