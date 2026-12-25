@@ -21,7 +21,8 @@ import { en } from "../src/copy/en.ts";
 import { trendAlternates, trendRoute } from "../src/i18n/routes.ts";
 import { prepareTrendPage } from "../src/lib/compare.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
-import { buildCombinedTaxRates, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
+import { buildCombinedTaxRates, formatStatValue, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
+import { formatEuroExact, formatEuroShort } from "../src/lib/format.ts";
 import { prepareIncomeKindExplorer } from "../src/lib/income.ts";
 import * as labelRows from "../src/lib/label-rows.ts";
 import * as yearsOverview from "../src/lib/years-overview.ts";
@@ -714,7 +715,7 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 	);
 });
 
-test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async () => {
+test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async (t) => {
 	const wsRoot = path.join(repoRoot, "_workspace");
 	await mkdir(wsRoot, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(wsRoot, "ui-years-"));
@@ -974,421 +975,103 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				);
 			}
 
-			// Req 7 / F4: every numeric figure on /verlauf/ (/en/trend/) existed on the base /verlauf/aufgabe/ or /entwicklung/ pages
-			const OLD_FIGURES_DE = new Set([
-				"+100 Tsd. €",
-				"+100.000 €",
-				"+200 Tsd. €",
-				"+200.000 €",
-				"+3,1 Mio. €",
-				"+3.100.000 €",
-				"+460 Tsd. €",
-				"+460.000 €",
-				"+500 Tsd. €",
-				"+500.000 €",
-				"+600 Tsd. €",
-				"+600.000 €",
-				"0 %",
-				"0 €",
-				"1.000 €",
-				"1.015,60 €",
-				"1.016 €",
-				"1.040 €",
-				"1.040,20 €",
-				"1.048 €",
-				"1.048,30 €",
-				"1.062,50 €",
-				"1.063 €",
-				"1.075,90 €",
-				"1.076 €",
-				"1.088,70 €",
-				"1.089 €",
-				"1.095,80 €",
-				"1.096 €",
-				"1.105 €",
-				"1.105,40 €",
-				"1.110 €",
-				"1.110,30 €",
-				"1.120 €",
-				"1.120,10 €",
-				"1.142,60 €",
-				"1.143 €",
-				"1.168 €",
-				"1.168,40 €",
-				"1.198 €",
-				"1.198,20 €",
-				"1.245,60 €",
-				"1.246 €",
-				"1.253 €",
-				"1.272 €",
-				"1.272,40 €",
-				"1.280 €",
-				"1.285,75 €",
-				"1.286 €",
-				"1.289 €",
-				"1.289,22 €",
-				"1.484,85 €",
-				"1.485 €",
-				"1.500 €",
-				"1.568,63 €",
-				"1.569 €",
-				"1.840 €",
-				"1.840,00 €",
-				"1.941,75 €",
-				"1.942 €",
-				"10 Mio. €",
-				"10,0 Mio. €",
-				"10.000.000 €",
-				"100 Tsd. €",
-				"100.000 €",
-				"11,8 Mio. €",
-				"11.800.000 €",
-				"12,4 Mio. €",
-				"12,8 Mio. €",
-				"12.050.000 €",
-				"12.400.000 €",
-				"12.450.000 €",
-				"12.800.000 €",
-				"13,2 Mio. €",
-				"13.150.000 €",
-				"14,7 Mio. €",
-				"14.700.000 €",
-				"15 Mio. €",
-				"15,2 Mio. €",
-				"15,3 Mio. €",
-				"15.160.000 €",
-				"15.300.000 €",
-				"150 Tsd. €",
-				"150.000 €",
-				"16,0 Mio. €",
-				"16,2 Mio. €",
-				"16.000.000 €",
-				"16.200.000 €",
-				"18,4 Mio. €",
-				"18.400.000 €",
-				"19,0 Mio. €",
-				"19.000.000 €",
-				"2.019 €",
-				"2.019,42 €",
-				"20,0 Mio. €",
-				"20,5 Mio. €",
-				"20,8 Mio. €",
-				"20,9 Mio. €",
-				"20.000.000 €",
-				"20.300.000 €",
-				"20.400.000 €",
-				"20.500.000 €",
-				"20.800.000 €",
-				"20.900.000 €",
-				"200 €",
-				"200.000 €",
-				"248 €",
-				"248,10 €",
-				"250 %",
-				"250 Tsd. €",
-				"250.000 €",
-				"256 €",
-				"256,40 €",
-				"264,80 €",
-				"265 €",
-				"268,90 €",
-				"269 €",
-				"272 €",
-				"272,30 €",
-				"282,50 €",
-				"283 €",
-				"290 €",
-				"290,10 €",
-				"298,60 €",
-				"299 €",
-				"3,47 €",
-				"300 Tsd. €",
-				"300.000 €",
-				"305 €",
-				"305,20 €",
-				"310 %",
-				"318 €",
-				"318,40 €",
-				"320 %",
-				"326,70 €",
-				"327 €",
-				"330 %",
-				"334,90 €",
-				"335 €",
-				"340 %",
-				"345 €",
-				"345,10 €",
-				"350 %",
-				"350.000 €",
-				"356,80 €",
-				"357 €",
-				"360 %",
-				"372 €",
-				"372,40 €",
-				"380 %",
-				"384 €",
-				"384,20 €",
-				"398,50 €",
-				"399 €",
-				"400 €",
-				"400.000 €",
-				"410 %",
-				"412,60 €",
-				"413 €",
-				"420 %",
-				"425 €",
-				"425,30 €",
-				"450.000 €",
-				"5 Mio. €",
-				"5,8 Mio. €",
-				"50 Tsd. €",
-				"50.000 €",
-				"500 %",
-				"500 €",
-				"6,3 Mio. €",
-				"6,4 Mio. €",
-				"6.400.000 €",
-				"600 €",
-				"7,0 Mio. €",
-				"7.000.000 €",
-				"9,0 Mio. €",
-				"9,2 Mio. €",
-				"9,7 Mio. €",
-				"9.200.000 €",
-				"920 €",
-				"920,40 €",
-				"955 €",
-				"955,20 €",
-				"980 €",
-				"980,00 €",
-			]);
-			const OLD_FIGURES_EN = new Set([
-				"+€100 thousand",
-				"+€100,000",
-				"+€200 thousand",
-				"+€200,000",
-				"+€3,100,000",
-				"+€3.1 million",
-				"+€460 thousand",
-				"+€460,000",
-				"+€500 thousand",
-				"+€500,000",
-				"+€600 thousand",
-				"+€600,000",
-				"0%",
-				"250%",
-				"310%",
-				"320%",
-				"330%",
-				"340%",
-				"350%",
-				"360%",
-				"380%",
-				"410%",
-				"420%",
-				"500%",
-				"€0",
-				"€1,000",
-				"€1,015.60",
-				"€1,016",
-				"€1,040",
-				"€1,040.20",
-				"€1,048",
-				"€1,048.30",
-				"€1,062.50",
-				"€1,063",
-				"€1,075.90",
-				"€1,076",
-				"€1,088.70",
-				"€1,089",
-				"€1,095.80",
-				"€1,096",
-				"€1,105",
-				"€1,105.40",
-				"€1,110",
-				"€1,110.30",
-				"€1,120",
-				"€1,120.10",
-				"€1,142.60",
-				"€1,143",
-				"€1,168",
-				"€1,168.40",
-				"€1,198",
-				"€1,198.20",
-				"€1,245.60",
-				"€1,246",
-				"€1,253",
-				"€1,272",
-				"€1,272.40",
-				"€1,280",
-				"€1,285.75",
-				"€1,286",
-				"€1,289",
-				"€1,289.22",
-				"€1,484.85",
-				"€1,485",
-				"€1,500",
-				"€1,568.63",
-				"€1,569",
-				"€1,840",
-				"€1,840.00",
-				"€1,941.75",
-				"€1,942",
-				"€10 million",
-				"€10,000,000",
-				"€10.0 million",
-				"€100 thousand",
-				"€100,000",
-				"€11,800,000",
-				"€11.8 million",
-				"€12,050,000",
-				"€12,400,000",
-				"€12,450,000",
-				"€12,800,000",
-				"€12.4 million",
-				"€12.8 million",
-				"€13,150,000",
-				"€13.2 million",
-				"€14,700,000",
-				"€14.7 million",
-				"€15 million",
-				"€15,160,000",
-				"€15,300,000",
-				"€15.2 million",
-				"€15.3 million",
-				"€150 thousand",
-				"€150,000",
-				"€16,000,000",
-				"€16,200,000",
-				"€16.0 million",
-				"€16.2 million",
-				"€18,400,000",
-				"€18.4 million",
-				"€19,000,000",
-				"€19.0 million",
-				"€2,019",
-				"€2,019.42",
-				"€20,000,000",
-				"€20,300,000",
-				"€20,400,000",
-				"€20,500,000",
-				"€20,800,000",
-				"€20,900,000",
-				"€20.0 million",
-				"€20.5 million",
-				"€20.8 million",
-				"€20.9 million",
-				"€200",
-				"€248",
-				"€248.10",
-				"€250 thousand",
-				"€250,000",
-				"€256",
-				"€256.40",
-				"€264.80",
-				"€265",
-				"€268.90",
-				"€269",
-				"€272",
-				"€272.30",
-				"€282.50",
-				"€283",
-				"€290",
-				"€290.10",
-				"€298.60",
-				"€299",
-				"€3.47",
-				"€300 thousand",
-				"€300,000",
-				"€305",
-				"€305.20",
-				"€318",
-				"€318.40",
-				"€326.70",
-				"€327",
-				"€334.90",
-				"€335",
-				"€345",
-				"€345.10",
-				"€350,000",
-				"€356.80",
-				"€357",
-				"€372",
-				"€372.40",
-				"€384",
-				"€384.20",
-				"€398.50",
-				"€399",
-				"€400",
-				"€412.60",
-				"€413",
-				"€425",
-				"€425.30",
-				"€450,000",
-				"€5 million",
-				"€5.8 million",
-				"€50 thousand",
-				"€50,000",
-				"€500",
-				"€6,400,000",
-				"€6.3 million",
-				"€6.4 million",
-				"€600",
-				"€7,000,000",
-				"€7.0 million",
-				"€9,200,000",
-				"€9.0 million",
-				"€9.2 million",
-				"€9.7 million",
-				"€920",
-				"€920.40",
-				"€955",
-				"€955.20",
-				"€980",
-				"€980.00",
-				"−€100,000",
-				"−€150,000",
-				"−€200,000",
-				"−€400,000",
-			]);
-			const mainHtml = html.match(/<main[\s\S]*?<\/main>/i)?.[0] ?? html;
-			const plainText = mainHtml
-				.replace(/<script[\s\S]*?<\/script>/gi, "")
-				.replace(/<style[\s\S]*?<\/style>/gi, "")
-				.replace(/<[^>]+>/g, " ")
-				.replace(/\u00a0/g, " ")
-				.replace(/\s+/g, " ");
-			if (locale === "de") {
-				const found = [
-					...new Set(
-						(plainText.match(/[+−-]?\d[\d.,]*\s*(?:Mio\.\s*€|Mrd\.\s*€|Tsd\.\s*€|€|%)/g) ?? []).map((s) =>
-							s.replace(/\s+/g, " ").trim(),
-						),
+			// Req 7 / Review 1 L6: dynamically verify every non-axis data figure on /verlauf/ (/en/trend/)
+			// already appears on the built sibling/source pages or directly in the released API JSONs (no hand-typed allow-list).
+			const extractFigures = (pageHtml, isDe) => {
+				const main = pageHtml.match(/<main[\s\S]*?<\/main>/i)?.[0] ?? pageHtml;
+				const plain = main
+					.replace(/<script[\s\S]*?<\/script>/gi, "")
+					.replace(/<style[\s\S]*?<\/style>/gi, "")
+					.replace(/<text\b[^>]*class="[^"]*\by-tick\b[^"]*"[^>]*>[\s\S]*?<\/text>/gi, " ")
+					.replace(/<[^>]+>/g, " ")
+					.replace(/\u00a0/g, " ")
+					.replace(/\s+/g, " ");
+				const re = isDe
+					? /[+−-]?\d[\d.,]*\s*(?:Mio\.\s*€|Mrd\.\s*€|Tsd\.\s*€|€|%)/g
+					: /[+−-]?€\d[\d.,]*(?:\s*(?:million|billion|thousand))?|[+−-]?\d[\d.,]*\s*%/g;
+				return new Set(
+					(plain.match(re) ?? []).map((s) =>
+						s
+							.replace(/\s+/g, " ")
+							.replace(/\.$/, "")
+							.replace(/^[+−-]\s*/, "")
+							.trim(),
 					),
-				];
-				const oldAbsDe = new Set([...OLD_FIGURES_DE].map((s) => s.replace(/^[+−-]\s*/, "")));
-				const unseen = found.filter((n) => !OLD_FIGURES_DE.has(n) && !oldAbsDe.has(n.replace(/^[+−-]\s*/, "")));
-				assert.deepEqual(
-					unseen,
-					[],
-					`Req 7 (${route}): no figure on /verlauf/ may be absent from the old /verlauf/aufgabe/ and /entwicklung/ pages`,
 				);
-			} else {
-				const found = [
-					...new Set(
-						(plainText.match(/[+−-]?€\d[\d.,]*(?:\s*(?:million|billion|thousand))?|[+−-]?\d[\d.,]*\s*%/g) ?? []).map(
-							(s) => s.replace(/\s+/g, " ").replace(/\.$/, "").trim(),
-						),
-					),
-				];
-				const oldAbsEn = new Set([...OLD_FIGURES_EN].map((s) => s.replace(/^[+−-]\s*/, "")));
-				const unseen = found.filter((n) => !OLD_FIGURES_EN.has(n) && !oldAbsEn.has(n.replace(/^[+−-]\s*/, "")));
-				assert.deepEqual(
-					unseen,
-					[],
-					`Req 7 / L1 (${route}): no figure on /en/trend/ may be absent from the old EN pages`,
-				);
+			};
+			const siblingRoutes =
+				locale === "de"
+					? [
+							"/",
+							"/statistik/",
+							"/2023/",
+							"/2024/",
+							"/2025/",
+							"/2026/",
+							"/2024/investitionen/",
+							"/2025/investitionen/",
+							"/2026/investitionen/",
+							"/verlauf/aufgabe/area-1/",
+							"/verlauf/aufgabe/area-2/",
+							"/daten/",
+						]
+					: [
+							"/en/",
+							"/en/statistics/",
+							"/en/2023/",
+							"/en/2024/",
+							"/en/2025/",
+							"/en/2026/",
+							"/en/2024/investments/",
+							"/en/2025/investments/",
+							"/en/2026/investments/",
+							"/en/trend/task/area-1/",
+							"/en/trend/task/area-2/",
+							"/en/data/",
+						];
+			const provenanceFigures = new Set();
+			for (const sRoute of siblingRoutes) {
+				const sHtml = await readFile(routeToDistFile(distFixture, sRoute), "utf8");
+				for (const fig of extractFigures(sHtml, locale === "de")) provenanceFigures.add(fig);
 			}
+			const rawSeries = JSON.parse(
+				await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/series.json"), "utf8"),
+			);
+			const rootSer = rawSeries.nodes.find((n) => n.id === "root");
+			for (const yr of rootSer?.years ?? []) {
+				for (const n of [
+					yr.best_income_eur,
+					yr.best_expenses_eur,
+					yr.best_result_eur,
+					yr.planning?.income_eur,
+					yr.planning?.expenses_eur,
+					yr.planning?.result_eur,
+				]) {
+					if (typeof n === "number") {
+						for (const f of [formatEuroShort(Math.abs(n), locale), formatEuroExact(Math.abs(n), locale)]) {
+							provenanceFigures.add(f.replace(/\u00a0/g, " ").trim());
+						}
+					}
+				}
+			}
+			const rawStats = JSON.parse(await readFile(statsFixturePath, "utf8"));
+			const prDiff = rawStats.history?.debt?.shared_year_diff?.abs_diff_exact;
+			if (prDiff) {
+				const fmtDiff = formatStatValue(Number(prDiff), "EUR_per_resident", locale);
+				provenanceFigures.add(fmtDiff.display.replace(/\u00a0/g, " ").trim());
+				provenanceFigures.add(fmtDiff.exact.replace(/\u00a0/g, " ").trim());
+			}
+			// Static copy rounding prose (e.g. "auf 1.000 € gerundet" / "rounded to €1,000")
+			for (const fig of extractFigures((locale === "de" ? de : en).development.q4TableCaption, locale === "de")) {
+				provenanceFigures.add(fig);
+			}
+			const foundFigures = [...extractFigures(html, locale === "de")];
+			const unseen = foundFigures.filter((n) => !provenanceFigures.has(n));
+			assert.deepEqual(
+				unseen,
+				[],
+				`Req 7 / L6 (${route}): every figure on ${route} must come from sibling source pages or released API JSONs`,
+			);
 		}
 
 		// Questions, llms.txt, briefs, sitemap point to /verlauf/ and never to redirects
@@ -1964,8 +1647,12 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 			);
 		}
 
-		const chromeBin = findHeadlessChrome();
-		if (chromeBin) {
+		await t.test("browser checks (Chromium)", async (bt) => {
+			const chromeBin = findHeadlessChrome();
+			if (!chromeBin) {
+				bt.skip("headless Chrome not available");
+				return;
+			}
 			const srv = await startDistServer(distRich);
 			const browser = await launchCdpBrowser(chromeBin);
 			const axe = await loadAxeCoreSource();
@@ -2346,7 +2033,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				await browser.close();
 				await srv.close();
 			}
-		}
+		});
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
