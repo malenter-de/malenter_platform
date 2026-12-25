@@ -15,13 +15,14 @@ import {
 	computePerCapitaAmount,
 	resolvePopulationDenominator,
 } from "../src/lib/population.ts";
+import { buildSyntheticPopulation } from "./helpers/finance-stats.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const NBSP = "\u00A0";
 
 function makePopulation(figures) {
-	return {
+	return buildSyntheticPopulation({
 		release: {
 			label: "2026-01-20.1",
 			released_at: "2026-01-20T10:00:00Z",
@@ -43,7 +44,7 @@ function makePopulation(figures) {
 			official_url: `https://example.invalid/pop-${idx}.xlsx`,
 			sha256: String(idx + 1).padStart(64, "0"),
 		})),
-	};
+	});
 }
 
 test("resolvePopulationDenominator picks 31 Dec of prior year, falls back to newest earlier, never uses post-start figures, and marks planning years", () => {

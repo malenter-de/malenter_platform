@@ -20,7 +20,9 @@
 			"link_development": false,
 			"synonyms_de": [],
 			"synonyms_en": [],
-			"codes": ["1.1.1"],
+			"codes": [
+				"1.1.1"
+			],
 			"unit_names": [],
 			"items": [],
 			"items_group_rest": false,
@@ -87,8 +89,12 @@
 							"replaced_supplement_page": null
 						}
 					],
-					"covered_node_ids": ["unit-produktbudget-11101"],
-					"leaf_unit_slugs": ["produktbudget-11101"],
+					"covered_node_ids": [
+						"unit-produktbudget-11101"
+					],
+					"leaf_unit_slugs": [
+						"produktbudget-11101"
+					],
 					"accounts": null,
 					"parts_supplement": null,
 					"year_supplement": null,

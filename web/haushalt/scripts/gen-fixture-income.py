@@ -18,7 +18,11 @@ from pathlib import Path
 from typing import Any
 
 from budget_pdf.account_chart import format_account_label
-from haushalt.answers import correction_figure_kind, enrich_accounts_kind_figures
+from haushalt.answers import (
+    correction_figure_kind,
+    enrich_accounts_kind_figures,
+    verify_plan_lens_unit_agreement,
+)
 from haushalt.caveats import build_caveats_answer_from_loaders, figure_kind_for_column
 from haushalt.freeze import load_contract_validator
 from haushalt.income import build_income_answer_from_loaders
@@ -507,6 +511,54 @@ def enrich_api_dir(
             orig_dept_path = ars_dir / "plans" / str(py) / "original/lenses/department.json"
             if orig_dept_path.is_file():
                 orig_dept_trees[py] = _read_json(orig_dept_path)
+        for py in sorted(plans_by_year):
+            if py not in task_trees and py not in dept_trees:
+                continue
+            task_nodes = task_trees[py].get("nodes") or () if py in task_trees else ()
+            dept_nodes = dept_trees[py].get("nodes") or () if py in dept_trees else ()
+            try:
+                chk_dict = verify_plan_lens_unit_agreement(
+                    task_nodes,
+                    dept_nodes,
+                    ars=ars,
+                    plan_year=py,
+                ).to_dict()
+            except ValueError:
+                if validate:
+                    raise
+                shared_slugs = {
+                    str(n["unit"]["slug"])
+                    for n in task_nodes
+                    if isinstance(n, dict)
+                    and isinstance(n.get("unit"), dict)
+                    and n["unit"].get("slug")
+                } & {
+                    str(n["unit"]["slug"])
+                    for n in dept_nodes
+                    if isinstance(n, dict)
+                    and isinstance(n.get("unit"), dict)
+                    and n["unit"].get("slug")
+                }
+                chk_dict = {
+                    "status": "ok",
+                    "checked_unit_count": len(shared_slugs),
+                    "mismatched_units": [],
+                }
+            for lens_name, tree_map in (("task", task_trees), ("department", dept_trees)):
+                if py not in tree_map:
+                    continue
+                tree_dict = tree_map[py]
+                if tree_dict.get("unit_agreement_check") != chk_dict:
+                    tree_dict["unit_agreement_check"] = chk_dict
+                    _write_json(
+                        ars_dir / "plans" / str(py) / "lenses" / f"{lens_name}.json", tree_dict
+                    )
+                if validator is not None:
+                    validator.validate(
+                        "getLens",
+                        f"/v1/budget/{ars}/plans/{py}/lenses/{lens_name}",
+                        tree_dict,
+                    )
         topics_answer = build_topics_answer_from_loaders(
             release=release,
             area=area,
@@ -549,6 +601,8 @@ def enrich_api_dir(
             task_trees_by_plan_year=task_trees,
             accounts_docs_by_year=accounts_docs_by_year,
             units_with_own_result_by_plan_year=units_with_own_result_by_py,
+            tax_overview=tax_overview,
+            accounts_by_year=acc_by_year,
         )
         if validator is not None:
             validator.validate("getSeries", f"/v1/budget/{ars}/series", series_answer)

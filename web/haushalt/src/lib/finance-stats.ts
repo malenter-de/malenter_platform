@@ -1,22 +1,26 @@
 // Pure domain helpers and view-model builders for the standalone official
-// finance-statistics dataset (`finanzstatistik`). Every indicator's label and
-// unit come strictly from the API answer (`FinanceIndicatorSeries`), never
-// from a portal list. Uses only `--hh-whole` ("neutral") for debt/spending and
-// `--hh-income` (`INCOME_SLOT` / `incomeColour`) for revenue and tax rates.
+// finance-statistics dataset (`finanzstatistik`). Primary series selection,
+// source transitions, breaks, spans, extrema, comparisons and exact amounts
+// come directly from the API answer (`FinanceStats.history` and
+// `FinanceIndicatorSeries`), never from portal lists or regexes.
+// Uses only `--hh-whole` ("neutral") for debt/spending and `--hh-income`
+// (`INCOME_SLOT` / `incomeColour`) for revenue and tax rates.
 // Touches no filesystem or network.
 
 import type { OverviewChartSlotInput } from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { financeStatsCsvFileName, tableCsvDataHref, urlHost } from "../i18n/routes.ts";
-import type {
-	FinanceIndicatorSeries,
-	FinanceIndicatorUnit,
-	FinanceSeriesBreak,
-	FinanceStats,
-	FinanceStatsSource,
-	FinanceStatsSourceFile,
-	Population,
+import {
+	FINANCE_STATS_REFREEZE_HINT,
+	type FinanceIndicatorSeries,
+	type FinanceIndicatorUnit,
+	type FinanceSeriesBreak,
+	type FinanceStats,
+	type FinanceStatsHistory,
+	type FinanceStatsSource,
+	type FiscalYearValue,
+	type Population,
 } from "./api/index.ts";
 import { type ChartSlot, INCOME_SLOT, incomeColour, type ShadeStep } from "./colours.ts";
 import {
@@ -31,7 +35,7 @@ import {
 import { fileNameFromUrl, isNoAttributionLicence, type LicenceInfo, resolveLicence } from "./licences.ts";
 import { fill } from "./text.ts";
 
-/** Formatted value derived from an indicator's numeric figure and unit. */
+/** Formatted value derived from an indicator's exact figure and unit. */
 export interface FormattedStatValue {
 	display: string;
 	exact: string;
@@ -121,7 +125,7 @@ export interface DebtTableRow {
 	breakNotes: readonly string[];
 }
 
-/** Bar chart + folded table model for core-budget debt per resident (2006–2024). */
+/** Bar chart + folded table model for core-budget debt per resident. */
 export interface DebtChartModel {
 	code: string;
 	label: string;
@@ -148,7 +152,7 @@ export interface DebtChartModel {
 	csvFileName: string;
 }
 
-/** Row for core-budget total debt in euros (2022–2024) from the statistical office. */
+/** Row for core-budget total debt in euros from the statistical office. */
 export interface EuroDebtTotalRow {
 	fiscalYear: number;
 	totalShort: string;
@@ -160,7 +164,7 @@ export interface EuroDebtTotalRow {
 	hasBreak: boolean;
 }
 
-/** Row for a year that reports non-public-sector debt only (2021), never total debt. */
+/** Row for a year that reports non-public-sector debt only, never total debt. */
 export interface EuroDebtNonPublicRow {
 	fiscalYear: number;
 	seriesLabel: string;
@@ -183,7 +187,7 @@ export interface EuroDebtPanelModel {
 	breakNotes: readonly BreakNoteEntry[];
 }
 
-/** Model for one of the seven small per-resident indicator bar charts. */
+/** Model for one of the small per-resident key indicator bar charts. */
 export interface SmallIndicatorChartModel {
 	code: string;
 	label: string;
@@ -287,7 +291,7 @@ export interface AllIndicatorsTableModel {
 	csvFileName: string;
 }
 
-/** One sentence for a key indicator whose reported values are all zero (M3: no chart). */
+/** One sentence for a key indicator whose reported values are all zero (no chart). */
 export interface ZeroIndicatorNoteModel {
 	code: string;
 	label: string;
@@ -315,48 +319,42 @@ export interface FinanceStatsPageModel {
 	allTable: AllIndicatorsTableModel;
 }
 
-/** Revenue-side indicator codes drawn in `--hh-income` (`INCOME_SLOT`); all others use `--hh-whole` ("neutral"). */
-const REVENUE_INDICATOR_CODES = new Set<string>([
-	"tax_revenue_4y_avg_per_resident",
-	"grundsteuer_b_per_resident",
-	"gewerbesteuer_net_per_resident",
-	"key_grants_per_resident",
-	"income_tax_share_per_resident",
-	"general_revenue_per_resident",
-	"available_revenue_per_resident",
-	"current_receipts_per_resident",
-	"financial_receipts_per_resident",
-	"state_investment_grants_per_resident",
-	"social_cost_reimbursement_per_resident",
-	"hebesatz_grundsteuer_b",
-	"hebesatz_gewerbesteuer",
-	"property_tax_a_revenue",
-	"property_tax_a_rate",
-	"property_tax_b_revenue",
-	"property_tax_b_rate",
-	"property_tax_b_per_resident",
-	"trade_tax_revenue",
-	"trade_tax_rate",
-	"shared_taxes_share",
-	"income_tax_share",
-	"turnover_tax_share",
-	"tax_strength_total",
-	"tax_strength_per_resident",
-	"bylaw_property_tax_a_rate",
-	"bylaw_property_tax_b_rate",
-	"bylaw_trade_tax_rate",
-]);
+const TAX_RATE_STYLE_BY_SUBJECT = {
+	property_tax_b_rate: { lineStyle: "solid" as const, markerShape: "circle" as const, shadeRank: 1 },
+	property_tax_a_rate: { lineStyle: "dotted" as const, markerShape: "diamond" as const, shadeRank: 3 },
+	trade_tax_rate: { lineStyle: "dashed" as const, markerShape: "square" as const, shadeRank: 4 },
+};
 
-/** The seven key per-resident indicators shown as small charts (Requirement 2b). */
-const KEY_INDICATOR_CODES = [
-	"tax_revenue_4y_avg_per_resident",
-	"grundsteuer_b_per_resident",
-	"gewerbesteuer_net_per_resident",
-	"key_grants_per_resident",
-	"personnel_payments_per_resident",
-	"social_benefits_per_resident",
-	"capital_expenditure_per_resident",
-] as const;
+function requireHistory(stats: FinanceStats): FinanceStatsHistory {
+	if (!stats.history) {
+		throw new Error(
+			`Finance-statistics answer for ${stats.area.ars} is missing history. ${FINANCE_STATS_REFREEZE_HINT}`,
+		);
+	}
+	return stats.history;
+}
+
+/** Parse an exact fixed-point decimal string or integer cents into a number for chart geometry and formatting. */
+export function parseExactDecimal(valueExact: string | null | undefined, valueCents?: number | null): number {
+	if (typeof valueCents === "number") return valueCents / 100;
+	if (typeof valueExact === "string") return Number(valueExact);
+	return 0;
+}
+
+/** Read the exact numeric figure from a `FiscalYearValue` (`value_cents` / `value_exact`). */
+export function readPointExactNumber(pt: Pick<FiscalYearValue, "value" | "value_exact" | "value_cents">): number {
+	if (typeof pt.value_cents === "number") return pt.value_cents / 100;
+	if (typeof pt.value_exact === "string") return Number(pt.value_exact);
+	return pt.value;
+}
+
+/** Format an exact fixed-point string for CSV cells (omitting redundant `.00` / trailing decimal zeros). */
+export function formatExactCsvValue(pt: Pick<FiscalYearValue, "value" | "value_exact" | "value_cents">): string {
+	if (typeof pt.value_exact === "string") {
+		return pt.value_exact.includes(".") ? pt.value_exact.replace(/\.?0+$/, "") : pt.value_exact;
+	}
+	return String(readPointExactNumber(pt));
+}
 
 function roundHalfAwayFromZero(value: number): number {
 	const roundedAbs = Math.floor(Math.abs(value) + 0.5);
@@ -368,9 +366,12 @@ function seriesLabel(series: FinanceIndicatorSeries, locale: Locale): string {
 	return locale === "de" ? series.label_de : series.label_en;
 }
 
-/** Map an indicator code to its portal colour slot: revenue in `--hh-income`, debt and spending in `--hh-whole`. */
-export function indicatorColourSlot(code: string): ChartSlot {
-	return REVENUE_INDICATOR_CODES.has(code) ? INCOME_SLOT : "neutral";
+/** Map an indicator's API-declared `side` to its portal colour slot: revenue in `--hh-income`, all others in `--hh-whole`. */
+export function indicatorColourSlot(
+	seriesOrSide: Pick<FinanceIndicatorSeries, "side"> | FinanceIndicatorSeries["side"] | null | undefined,
+): ChartSlot {
+	const side = typeof seriesOrSide === "string" || seriesOrSide == null ? seriesOrSide : seriesOrSide.side;
+	return side === "revenue" ? INCOME_SLOT : "neutral";
 }
 
 /**
@@ -409,98 +410,35 @@ export function formatStatValue(
 	};
 }
 
-const CENSUS_YEAR_PATTERNS = [
-	/\b(?:zensus|volkszählung|census)\b[^0-9]{0,20}(\d{4})/gi,
-	/\b(\d{4})\s+(?:census)\b/gi,
-] as const;
-
-function extractCensusYears(text: string): number[] {
-	const years: number[] = [];
-	for (const pattern of CENSUS_YEAR_PATTERNS) {
-		pattern.lastIndex = 0;
-		for (const match of text.matchAll(pattern)) {
-			const year = Number.parseInt(match[1], 10);
-			if (Number.isFinite(year) && !years.includes(year)) {
-				years.push(year);
-			}
-		}
-	}
-	return years;
-}
-
 /**
- * Detect census breaks strictly where the source data states one:
- *   1. A change in `PopulationFigure.basis` in chronological order inside the
- *      per-resident series' year span, or a census year explicitly named in
- *      `PopulationFigure.basis` (e.g. "Zensus 2011", "Zensus 2022") that falls
- *      strictly inside `(minYear, maxYear]`.
- *   2. An explicit census year named in `sourceWording` (e.g. "Zensus 2011",
- *      "Volkszählung 2022", "2022 census").
- *
- * Never fabricates fixed break years when neither source states a census
- * transition. Always returns `[]` for non-per-resident units (`EUR`, `percent`).
+ * Resolve census break markers for a per-resident series strictly from the
+ * `bevoelkerung` population answer's declared `censuses` list.
+ * Always returns `[]` for non-per-resident units (`EUR`, `percent`).
  */
-export function detectFinanceStatsCensusBreaks(
+export function populationCensusBreakMarks(
 	years: readonly number[],
 	unit: FinanceIndicatorUnit,
 	population: Population | null,
 	locale: Locale,
-	sourceWording?: string | null,
 ): CensusBreakMark[] {
-	if (unit !== "EUR_per_resident" || years.length < 2) {
+	if (unit !== "EUR_per_resident" || years.length < 2 || !population?.censuses?.length) {
 		return [];
 	}
 	const minYear = Math.min(...years);
 	const maxYear = Math.max(...years);
 	const fsCopy = copy[locale].financeStats;
-	const byYear = new Map<number, string>();
-
-	const formatCensusYearLabel = (year: number): string => {
-		if (year === 2011) return fsCopy.censusBreak2011;
-		if (year === 2022) return fsCopy.censusBreak2022;
-		return fill(fsCopy.censusBreakYearFallback, { year });
-	};
-
-	const recordBreak = (year: number, label: string): void => {
-		if (Number.isFinite(year) && year > minYear && year <= maxYear && !byYear.has(year)) {
-			byYear.set(year, label);
-		}
-	};
-
-	// 1. Inspect explicit census-basis transitions and named census years in the standalone population dataset.
-	if (population && population.figures.length > 0) {
-		const sorted = [...population.figures].sort((a, b) => a.reference_date.localeCompare(b.reference_date));
-		let prevBasis = sorted[0]?.basis?.trim() ?? "";
-		for (let i = 1; i < sorted.length; i++) {
-			const fig = sorted[i];
-			const currBasis = fig.basis?.trim() ?? "";
-			if (!currBasis) continue;
-			if (prevBasis && currBasis !== prevBasis) {
-				const year = Number.parseInt(fig.reference_date.slice(0, 4), 10);
-				const namedYears = extractCensusYears(currBasis);
-				const label = namedYears.includes(year) ? formatCensusYearLabel(year) : currBasis;
-				recordBreak(year, label);
-			}
-			prevBasis = currBasis;
-		}
-		for (const fig of sorted) {
-			const basis = fig.basis?.trim() ?? "";
-			if (!basis) continue;
-			for (const censusYear of extractCensusYears(basis)) {
-				recordBreak(censusYear, formatCensusYearLabel(censusYear));
-			}
-		}
+	const seen = new Set<number>();
+	const out: CensusBreakMark[] = [];
+	for (const census of population.censuses) {
+		const year = census.census_year ?? census.transition_year;
+		if (year === null || year <= minYear || year > maxYear || seen.has(year)) continue;
+		seen.add(year);
+		out.push({
+			year,
+			label: (locale === "de" ? census.label_de : census.label_en) || fill(fsCopy.censusBreakYearFallback, { year }),
+		});
 	}
-
-	// 2. Inspect explicit census years stated in the indicator's own source_wording.
-	const wording = sourceWording?.trim() ?? "";
-	if (wording) {
-		for (const year of extractCensusYears(wording)) {
-			recordBreak(year, formatCensusYearLabel(year));
-		}
-	}
-
-	return [...byYear.entries()].sort((a, b) => a[0] - b[0]).map(([year, label]) => ({ year, label }));
+	return out.sort((a, b) => a.year - b.year);
 }
 
 /**
@@ -612,8 +550,8 @@ export function groupDocumentedSeriesBreaks(
 
 /**
  * Resolve chart break markers for one series: prefers documented `series.breaks`
- * verbatim from the API payload and falls back to `detectFinanceStatsCensusBreaks`
- * only when the payload carries no `breaks` array (legacy fixtures).
+ * verbatim from the API payload and uses `population.censuses` for per-resident
+ * series when the indicator carries no explicit breaks of its own.
  */
 function resolveSeriesChartBreaks(
 	series: FinanceIndicatorSeries,
@@ -633,178 +571,85 @@ function resolveSeriesChartBreaks(
 			notes: mergeBreakNotes([documented]),
 		};
 	}
-	const fallback = detectFinanceStatsCensusBreaks(
+	const censusMarks = populationCensusBreakMarks(
 		series.values.map((v) => v.fiscal_year),
 		series.unit,
 		population,
 		locale,
-		series.source_wording,
 	);
-	return { marks: fallback, notes: [] };
+	return { marks: censusMarks, notes: [] };
 }
-
-interface TaxRatePairSpec {
-	id: string;
-	statCode: string;
-	bylawCode: string;
-	lineStyle: "solid" | "dashed" | "dotted";
-	markerShape: "circle" | "square" | "diamond";
-	shadeRank: number;
-}
-
-const STAT_TAX_RATE_PAIRS: readonly TaxRatePairSpec[] = [
-	{
-		id: "property_tax_b_rate",
-		statCode: "property_tax_b_rate",
-		bylawCode: "bylaw_property_tax_b_rate",
-		lineStyle: "solid",
-		markerShape: "circle",
-		shadeRank: 1,
-	},
-	{
-		id: "property_tax_a_rate",
-		statCode: "property_tax_a_rate",
-		bylawCode: "bylaw_property_tax_a_rate",
-		lineStyle: "dotted",
-		markerShape: "diamond",
-		shadeRank: 3,
-	},
-	{
-		id: "trade_tax_rate",
-		statCode: "trade_tax_rate",
-		bylawCode: "bylaw_trade_tax_rate",
-		lineStyle: "dashed",
-		markerShape: "square",
-		shadeRank: 4,
-	},
-];
-
-const WEGWEISER_TAX_RATE_PAIRS: readonly TaxRatePairSpec[] = [
-	{
-		id: "hebesatz_grundsteuer_b",
-		statCode: "hebesatz_grundsteuer_b",
-		bylawCode: "bylaw_property_tax_b_rate",
-		lineStyle: "solid",
-		markerShape: "circle",
-		shadeRank: 1,
-	},
-	{
-		id: "hebesatz_gewerbesteuer",
-		statCode: "hebesatz_gewerbesteuer",
-		bylawCode: "bylaw_trade_tax_rate",
-		lineStyle: "dashed",
-		markerShape: "square",
-		shadeRank: 4,
-	},
-];
 
 /**
- * Build combined local tax assessment rates ("one line per tax: statistics as
- * far as they reach, then the bylaws, the source named for each year and the
- * change of source marked"). Verifies that overlapping years agree identically
- * and throws loudly on any disagreement.
+ * Render the combined local tax assessment rates step chart directly from
+ * `stats.history.tax_rates` (already merged, overlap-verified and break-annotated
+ * by `finanzstatistik`).
  */
 export function buildCombinedTaxRates(
 	stats: FinanceStats,
 	locale: Locale,
 	sharedYearsAsc?: readonly number[],
 ): TaxRatesChartModel | null {
+	const history = requireHistory(stats);
+	const taxRatesHistory = history.tax_rates;
+	if (!taxRatesHistory || taxRatesHistory.series.length === 0) return null;
+
 	const fsCopy = copy[locale].financeStats;
-	const byCode = new Map(stats.indicators.map((ind) => [ind.code, ind]));
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
-
-	const hasRealTaxStats = STAT_TAX_RATE_PAIRS.some((p) => (byCode.get(p.statCode)?.values.length ?? 0) > 0);
-	const activeSpecs = hasRealTaxStats ? STAT_TAX_RATE_PAIRS : WEGWEISER_TAX_RATE_PAIRS;
-
-	const resolvedPairs = activeSpecs
-		.map((spec) => {
-			const statSeries = byCode.get(spec.statCode) ?? null;
-			const bylawSeries = byCode.get(spec.bylawCode) ?? null;
-			if (!statSeries?.values.length && !bylawSeries?.values.length) return null;
-			return { spec, statSeries, bylawSeries };
-		})
-		.filter(
-			(
-				entry,
-			): entry is {
-				spec: TaxRatePairSpec;
-				statSeries: FinanceIndicatorSeries | null;
-				bylawSeries: FinanceIndicatorSeries | null;
-			} => entry !== null,
-		);
-
-	if (resolvedPairs.length === 0) return null;
-
-	const involvedSeries: FinanceIndicatorSeries[] = [];
-	for (const p of resolvedPairs) {
-		if (p.statSeries) involvedSeries.push(p.statSeries);
-		if (p.bylawSeries) involvedSeries.push(p.bylawSeries);
-	}
-	const ownSpan = collectSeriesYearSpan(involvedSeries);
-	if (ownSpan.yearsAsc.length === 0) return null;
-	const yearsAsc = sharedYearsAsc && sharedYearsAsc.length > 0 ? [...sharedYearsAsc] : ownSpan.yearsAsc;
+	const ownFirst = taxRatesHistory.first_year;
+	const ownLast = taxRatesHistory.last_year;
+	const ownYearsAsc: number[] = [];
+	for (let y = ownFirst; y <= ownLast; y++) ownYearsAsc.push(y);
+	const yearsAsc = sharedYearsAsc && sharedYearsAsc.length > 0 ? [...sharedYearsAsc] : ownYearsAsc;
 
 	const allRateValues: number[] = [];
 	const allBreaks: ResolvedSeriesBreak[] = [];
-	const overlapYearsSet = new Set<number>();
-	let statLastYear: number | null = null;
-	let bylawFirstContinuationYear: number | null = null;
-	let statSourceName = "";
-	let bylawSourceName = "";
-
 	const seriesModels: StepChartSeries[] = [];
 	const perYearSource = new Map<number, { kind: "statistics" | "bylaw"; label: string }>();
 	const perYearValues = new Map<number, (FormattedStatValue | null)[]>();
-
-	for (const yr of ownSpan.yearsAsc) {
+	for (const yr of ownYearsAsc) {
 		perYearValues.set(
 			yr,
-			resolvedPairs.map(() => null),
+			taxRatesHistory.series.map(() => null),
 		);
 	}
 
-	resolvedPairs.forEach((pair, pairIdx) => {
-		const { spec, statSeries, bylawSeries } = pair;
-		const primarySeries = statSeries ?? (bylawSeries as FinanceIndicatorSeries);
-		const label = seriesLabel(primarySeries, locale);
-		const unitLabel = fsCopy.units[primarySeries.unit];
-		const statSrc = statSeries ? sourcesByKey.get(statSeries.source_key) : undefined;
-		const bylawSrc = bylawSeries ? sourcesByKey.get(bylawSeries.source_key) : undefined;
-		if (statSrc && !statSourceName) statSourceName = statSrc.publisher;
-		if (bylawSrc && !bylawSourceName) bylawSourceName = bylawSrc.title;
+	let statSourceName = "";
+	let bylawSourceName = "";
 
-		const statMap = new Map((statSeries?.values ?? []).map((v) => [v.fiscal_year, v]));
-		const bylawMap = new Map((bylawSeries?.values ?? []).map((v) => [v.fiscal_year, v]));
-
-		// Verify overlapping years agree identically between statistics and bylaws.
-		for (const [yr, statPt] of statMap.entries()) {
-			const bylawPt = bylawMap.get(yr);
-			if (bylawPt !== undefined) {
-				if (statPt.value !== bylawPt.value) {
-					throw new Error(
-						`Tax rate mismatch for ${spec.id} in ${yr}: statistics=${statPt.value}, bylaw=${bylawPt.value}`,
-					);
-				}
-				overlapYearsSet.add(yr);
-			}
-			if (statLastYear === null || yr > statLastYear) statLastYear = yr;
+	taxRatesHistory.series.forEach((entry, pairIdx) => {
+		const style = TAX_RATE_STYLE_BY_SUBJECT[entry.subject];
+		const label = locale === "de" ? entry.label_de : entry.label_en;
+		const unitLabel = fsCopy.units[entry.unit];
+		for (const pt of entry.points) {
+			const srcObj = sourcesByKey.get(pt.source_key);
+			if (pt.source_kind === "statistics" && srcObj && !statSourceName) statSourceName = srcObj.publisher;
+			if (pt.source_kind === "bylaw" && srcObj && !bylawSourceName) bylawSourceName = srcObj.title;
 		}
 
-		const pairBreaks = [
-			...extractSeriesBreaks(statSeries, locale, { minYear: ownSpan.firstYear, maxYear: ownSpan.lastYear }),
-			...extractSeriesBreaks(bylawSeries, locale, { minYear: ownSpan.firstYear, maxYear: ownSpan.lastYear }),
-		].map((b) => ({
-			...b,
-			label: b.kind === "source" ? fsCopy.breakSourceMark : fsCopy.taxRatesBreakShortMark,
-		}));
+		const pointByYear = new Map(entry.points.map((pt) => [pt.fiscal_year, pt]));
+
+		const pairBreaks: ResolvedSeriesBreak[] = [];
+		const seenPairBreak = new Set<string>();
+		for (const brk of entry.breaks) {
+			if (brk.fiscal_year <= ownFirst || brk.fiscal_year > ownLast) continue;
+			const text = (locale === "de" ? brk.text_de : brk.text_en).trim();
+			const key = `${brk.fiscal_year}:${brk.kind}:${text}`;
+			if (seenPairBreak.has(key)) continue;
+			seenPairBreak.add(key);
+			pairBreaks.push({
+				year: brk.fiscal_year,
+				kind: brk.kind,
+				label: brk.kind === "source" ? fsCopy.breakSourceMark : fsCopy.taxRatesBreakShortMark,
+				text,
+			});
+		}
 		allBreaks.push(...pairBreaks);
 		const seriesBreakYears = [...new Set(pairBreaks.map((b) => b.year))].sort((a, b) => a - b);
 
 		const points: StepSeriesPoint[] = yearsAsc.map((year) => {
-			const statPt = statMap.get(year);
-			const bylawPt = bylawMap.get(year);
-			const chosen = statPt ?? bylawPt;
-			if (!chosen) {
+			const pt = pointByYear.get(year);
+			if (!pt) {
 				return {
 					year,
 					value: null,
@@ -813,16 +658,13 @@ export function buildCombinedTaxRates(
 					markAlt: `${label}, ${fill(fsCopy.slotMissingAlt, { year })}`,
 				};
 			}
-			const sourceKind: "statistics" | "bylaw" = statPt ? "statistics" : "bylaw";
-			if (sourceKind === "bylaw" && (bylawFirstContinuationYear === null || year < bylawFirstContinuationYear)) {
-				bylawFirstContinuationYear = year;
-			}
+			const sourceKind: "statistics" | "bylaw" = pt.source_kind;
+			const srcObj = sourcesByKey.get(pt.source_key);
 			const srcLabel =
-				sourceKind === "statistics"
-					? (statSrc?.publisher ?? statSeries?.source_key ?? "")
-					: (bylawSrc?.title ?? bylawSeries?.source_key ?? "");
-			allRateValues.push(chosen.value);
-			const fmt = formatStatValue(chosen.value, primarySeries.unit, locale);
+				sourceKind === "statistics" ? (srcObj?.publisher ?? pt.source_key) : (srcObj?.title ?? pt.source_key);
+			const numericValue = parseExactDecimal(pt.value_exact);
+			allRateValues.push(numericValue);
+			const fmt = formatStatValue(numericValue, entry.unit, locale);
 			const rowVals = perYearValues.get(year);
 			if (rowVals) rowVals[pairIdx] = fmt;
 			if (!perYearSource.has(year) || sourceKind === "bylaw") {
@@ -830,24 +672,24 @@ export function buildCombinedTaxRates(
 			}
 			return {
 				year,
-				value: chosen.value,
+				value: numericValue,
 				display: fmt.display,
 				exact: fmt.exact,
 				markAlt: `${label}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}${srcLabel ? ` (${srcLabel})` : ""}`,
 				sourceKind,
 				sourceLabel: srcLabel,
-				page: chosen.page,
+				page: pt.page ?? undefined,
 			};
 		});
 
 		seriesModels.push({
-			code: primarySeries.code,
+			code: entry.primary_code,
 			label,
 			unitLabel,
-			colorSlot: indicatorColourSlot(primarySeries.code),
-			colorShade: incomeColour(spec.shadeRank).shade ?? 2,
-			lineStyle: spec.lineStyle,
-			markerShape: spec.markerShape,
+			colorSlot: INCOME_SLOT,
+			colorShade: incomeColour(style.shadeRank).shade ?? 2,
+			lineStyle: style.lineStyle,
+			markerShape: style.markerShape,
 			breakYears: seriesBreakYears,
 			points,
 		});
@@ -863,23 +705,27 @@ export function buildCombinedTaxRates(
 	}
 
 	let sourceTransition: TaxRatesSourceTransition | null = null;
-	if (statLastYear !== null && bylawFirstContinuationYear !== null && bylawFirstContinuationYear > statLastYear) {
-		const overlapYears = [...overlapYearsSet].sort((a, b) => a - b);
+	const tr = taxRatesHistory.source_transition;
+	if (tr) {
+		const trStatSrc = sourcesByKey.get(tr.from_source_key);
+		const trBylawSrc = sourcesByKey.get(tr.to_source_key);
+		const resolvedStatName = trStatSrc?.publisher ?? statSourceName;
+		const resolvedBylawName = trBylawSrc?.title ?? bylawSourceName;
 		sourceTransition = {
-			year: bylawFirstContinuationYear,
+			year: tr.to_first_year,
 			label: fsCopy.breakSourceMark,
-			markerLegend: fill(fsCopy.taxRatesBylawLegend, { year: bylawFirstContinuationYear }),
+			markerLegend: fill(fsCopy.taxRatesBylawLegend, { year: tr.to_first_year }),
 			note: fill(fsCopy.taxRatesSourceNote, {
-				statLastYear,
-				statSource: statSourceName,
-				bylawFirstYear: bylawFirstContinuationYear,
-				bylawSource: bylawSourceName,
+				statLastYear: tr.from_last_year,
+				statSource: resolvedStatName,
+				bylawFirstYear: tr.to_first_year,
+				bylawSource: resolvedBylawName,
 			}),
-			statSource: statSourceName,
-			bylawSource: bylawSourceName,
-			statLastYear,
-			bylawFirstYear: bylawFirstContinuationYear,
-			overlapYears,
+			statSource: resolvedStatName,
+			bylawSource: resolvedBylawName,
+			statLastYear: tr.from_last_year,
+			bylawFirstYear: tr.to_first_year,
+			overlapYears: tr.overlap_years,
 		};
 	}
 
@@ -890,11 +736,11 @@ export function buildCombinedTaxRates(
 		breaksByYear.set(note.year, arr);
 	}
 
-	const tableRows: TaxRatesTableRow[] = ownSpan.yearsAsc.map((year) => {
+	const tableRows: TaxRatesTableRow[] = ownYearsAsc.map((year) => {
 		const srcInfo = perYearSource.get(year) ?? { kind: "statistics" as const, label: statSourceName };
 		return {
 			year,
-			values: perYearValues.get(year) ?? resolvedPairs.map(() => null),
+			values: perYearValues.get(year) ?? taxRatesHistory.series.map(() => null),
 			sourceLabel: srcInfo.label,
 			sourceKind: srcInfo.kind,
 			breakNotes: breaksByYear.get(year) ?? [],
@@ -903,28 +749,28 @@ export function buildCombinedTaxRates(
 
 	const latestBreak = breakNotes.length > 0 ? breakNotes[breakNotes.length - 1] : null;
 	const seriesNames = seriesModels.map((s) => s.label).join(", ");
-	const altSummaries = seriesModels.map((s) => {
-		const present = s.points.filter((p) => p.value !== null && p.display !== null);
-		const first = present[0];
-		const last = present[present.length - 1];
-		if (!first || !last) return s.label;
-		return `${s.label}: ${first.year} ${first.display}, ${last.year} ${last.display}`;
+	const altSummaries = taxRatesHistory.series.map((entry, idx) => {
+		const s = seriesModels[idx];
+		const sum = entry.summary;
+		const firstDisp = formatStatValue(parseExactDecimal(sum.first.value_exact), entry.unit, locale).display;
+		const lastDisp = formatStatValue(parseExactDecimal(sum.newest.value_exact), entry.unit, locale).display;
+		return `${s.label}: ${sum.first.fiscal_year} ${firstDisp}, ${sum.newest.fiscal_year} ${lastDisp}`;
 	});
 
 	return {
-		firstYear: ownSpan.firstYear,
-		lastYear: ownSpan.lastYear,
+		firstYear: ownFirst,
+		lastYear: ownLast,
 		captionTitle: fill(fsCopy.taxRatesChartCaption, {
-			firstYear: ownSpan.firstYear,
-			lastYear: ownSpan.lastYear,
+			firstYear: ownFirst,
+			lastYear: ownLast,
 		}),
 		leadBreakSentence: latestBreak ? latestBreak.text : null,
 		sentence: fill(fsCopy.taxRatesChartSentence, {
 			series: seriesNames,
-			firstYear: ownSpan.firstYear,
-			lastYear: ownSpan.lastYear,
+			firstYear: ownFirst,
+			lastYear: ownLast,
 		}),
-		altSentence: `${fill(fsCopy.taxRatesChartAltPrefix, { firstYear: ownSpan.firstYear, lastYear: ownSpan.lastYear })} ${altSummaries.join("; ")}.`,
+		altSentence: `${fill(fsCopy.taxRatesChartAltPrefix, { firstYear: ownFirst, lastYear: ownLast })} ${altSummaries.join("; ")}.`,
 		years: yearsAsc,
 		yTicks: buildRateYTicks(allRateValues, locale),
 		series: seriesModels,
@@ -943,10 +789,10 @@ function collectSeriesYearSpan(seriesList: readonly FinanceIndicatorSeries[]): {
 	let minYear = Number.POSITIVE_INFINITY;
 	let maxYear = Number.NEGATIVE_INFINITY;
 	for (const ind of seriesList) {
-		for (const pt of ind.values) {
-			if (pt.fiscal_year < minYear) minYear = pt.fiscal_year;
-			if (pt.fiscal_year > maxYear) maxYear = pt.fiscal_year;
-		}
+		const fy = ind.summary?.first.fiscal_year ?? ind.values[0]?.fiscal_year;
+		const ly = ind.summary?.newest.fiscal_year ?? ind.values[ind.values.length - 1]?.fiscal_year;
+		if (typeof fy === "number" && fy < minYear) minYear = fy;
+		if (typeof ly === "number" && ly > maxYear) maxYear = ly;
 	}
 	if (!Number.isFinite(minYear) || !Number.isFinite(maxYear)) {
 		return { firstYear: 0, lastYear: 0, yearsAsc: [] };
@@ -958,15 +804,11 @@ function collectSeriesYearSpan(seriesList: readonly FinanceIndicatorSeries[]): {
 	return { firstYear: minYear, lastYear: maxYear, yearsAsc };
 }
 
-function collectYearSpan(stats: FinanceStats): { firstYear: number; lastYear: number; yearsAsc: number[] } {
-	return collectSeriesYearSpan(stats.indicators);
-}
-
-function valueMap(series: FinanceIndicatorSeries | undefined): Map<number, number> {
-	const map = new Map<number, number>();
+function pointMap(series: FinanceIndicatorSeries | undefined): Map<number, FiscalYearValue> {
+	const map = new Map<number, FiscalYearValue>();
 	if (!series) return map;
 	for (const pt of series.values) {
-		map.set(pt.fiscal_year, pt.value);
+		map.set(pt.fiscal_year, pt);
 	}
 	return map;
 }
@@ -988,11 +830,6 @@ function niceCeil(maxVal: number): number {
 	else if (norm <= 6) nice = 6;
 	else if (norm <= 8) nice = 8;
 	return Math.round(nice * mag * 100) / 100;
-}
-
-/** Return true when an indicator has at least one reported value and every value is 0. */
-export function isSeriesAllZero(series: Pick<FinanceIndicatorSeries, "values">): boolean {
-	return series.values.length > 0 && series.values.every((v) => v.value === 0);
 }
 
 /**
@@ -1071,10 +908,10 @@ function buildSeriesBarSlots(
 	locale: Locale,
 ): OverviewChartSlotInput[] {
 	const fsCopy = copy[locale].financeStats;
-	const byYear = valueMap(series);
+	const byYear = pointMap(series);
 	return yearsAsc.map((year) => {
-		const raw = byYear.get(year);
-		if (raw === undefined) {
+		const pt = byYear.get(year);
+		if (pt === undefined) {
 			return {
 				year,
 				present: false,
@@ -1087,6 +924,7 @@ function buildSeriesBarSlots(
 				markAlt: fill(fsCopy.slotMissingAlt, { year }),
 			};
 		}
+		const raw = readPointExactNumber(pt);
 		const formatted = formatStatValue(raw, series.unit, locale);
 		return {
 			year,
@@ -1118,7 +956,7 @@ function buildDebtHighlightFromSeries(
 	const totalPt = totalSeries?.values.find((v) => v.fiscal_year === fiscalYear);
 	const totalFmt =
 		totalSeries && totalPt !== undefined
-			? formatStatValue(totalPt.value, totalSeries.unit, locale, { shortEur: true })
+			? formatStatValue(readPointExactNumber(totalPt), totalSeries.unit, locale, { shortEur: true })
 			: null;
 	const totalSrc = totalSeries && totalPt !== undefined ? sourcesByKey.get(totalSeries.source_key) : undefined;
 	return {
@@ -1141,54 +979,34 @@ function buildDebtHighlightFromSeries(
 }
 
 /**
- * Select the single primary per-resident core-budget debt series shared across
- * the start-page card, covered year-root lines, and the `/statistik/` headline
- * bar chart so every entry point matches the chart without silent publisher
- * switches between years. Prefers Wegweiser Kommune (full multi-year series
- * back to 2006) and falls back to the statistical office's per-resident series
- * when Wegweiser is absent.
- */
-function selectPrimaryDebtPerResidentSeries(stats: FinanceStats): FinanceIndicatorSeries | null {
-	return (
-		stats.indicators.find((i) => i.code === "wegweiser_debt_core_per_resident") ??
-		stats.indicators.find((i) => i.code === "debt_core_per_resident") ??
-		null
-	);
-}
-
-/**
- * Select the newest available per-resident core-budget debt figure for the start
- * page card from the same primary series plotted in the headline debt chart.
+ * Return the newest available per-resident core-budget debt highlight directly
+ * from `stats.history.debt.highlight`.
  */
 export function selectNewestDebtPerResident(stats: FinanceStats | null, locale: Locale): DebtHighlight | null {
 	if (!stats || stats.indicators.length === 0) return null;
-	const primary = selectPrimaryDebtPerResidentSeries(stats);
-	if (!primary || primary.values.length === 0) return null;
-
-	const { firstYear, lastYear } = collectYearSpan(stats);
-	const newest = primary.values.reduce(
-		(best, pt) => (pt.fiscal_year > best.fiscal_year ? pt : best),
-		primary.values[0],
-	);
+	const history = requireHistory(stats);
+	const hl = history.debt.highlight;
+	if (!hl) return null;
+	const primary = stats.indicators.find((i) => i.code === hl.code) ?? null;
+	if (!primary) return null;
+	const totalSeries = hl.total_code ? (stats.indicators.find((i) => i.code === hl.total_code) ?? null) : null;
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
-	const totalSeries = stats.indicators.find((i) => i.code === "debt_core_total") ?? null;
 	return buildDebtHighlightFromSeries(
 		primary,
-		newest.fiscal_year,
-		newest.value,
+		hl.fiscal_year,
+		parseExactDecimal(hl.value_exact, hl.value_cents),
 		sourcesByKey,
-		firstYear,
-		lastYear,
+		history.year_span.first_year,
+		history.year_span.last_year,
 		locale,
 		totalSeries,
 	);
 }
 
 /**
- * Look up per-resident core-budget debt for a specific `fiscalYear` (used for
- * the quiet line on covered year root pages) from the same primary series
- * plotted in the headline debt chart. Returns null when the series does not
- * cover `fiscalYear`.
+ * Look up per-resident core-budget debt for a specific `fiscalYear` from the
+ * API-declared primary per-resident debt series (`stats.history.debt.per_resident_code`).
+ * Returns null when the series does not cover `fiscalYear`.
  */
 export function selectDebtPerResidentForYear(
 	stats: FinanceStats | null,
@@ -1196,21 +1014,24 @@ export function selectDebtPerResidentForYear(
 	locale: Locale,
 ): DebtHighlight | null {
 	if (!stats || stats.indicators.length === 0) return null;
-	const primary = selectPrimaryDebtPerResidentSeries(stats);
+	const history = requireHistory(stats);
+	const primaryCode = history.debt.per_resident_code;
+	if (!primaryCode) return null;
+	const primary = stats.indicators.find((i) => i.code === primaryCode) ?? null;
 	if (!primary) return null;
 	const pt = primary.values.find((v) => v.fiscal_year === fiscalYear);
 	if (pt === undefined) return null;
 
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
-	const { firstYear, lastYear } = collectYearSpan(stats);
-	const totalSeries = stats.indicators.find((i) => i.code === "debt_core_total") ?? null;
+	const totalCode = history.debt.total_code;
+	const totalSeries = totalCode ? (stats.indicators.find((i) => i.code === totalCode) ?? null) : null;
 	return buildDebtHighlightFromSeries(
 		primary,
 		fiscalYear,
-		pt.value,
+		readPointExactNumber(pt),
 		sourcesByKey,
-		firstYear,
-		lastYear,
+		history.year_span.first_year,
+		history.year_span.last_year,
 		locale,
 		totalSeries,
 	);
@@ -1218,29 +1039,29 @@ export function selectDebtPerResidentForYear(
 
 /**
  * Build dataset file link entries for a finance-statistics source strictly from
- * the publisher's `official_url` values in `indicators.csv`. Never falls back
- * to linking the publisher front-page address (`src.address`).
+ * `src.files` delivered inside `getFinanceStats` (never reading `indicators.csv`
+ * and never falling back to the publisher front-page address).
  */
 export function buildFinanceStatsSourceFiles(
 	src: FinanceStatsSource,
-	sourceFiles: readonly FinanceStatsSourceFile[] | undefined,
 	locale: Locale,
 ): { files: FinanceStatsSourceFileLink[]; summary: string | null } {
 	const fsCopy = copy[locale].financeStats;
-	if (!sourceFiles || sourceFiles.length === 0) {
+	const sourceFiles = src.files ?? [];
+	if (sourceFiles.length === 0) {
 		return { files: [], summary: null };
 	}
 	if (sourceFiles.length === 1) {
 		const only = sourceFiles[0];
-		const host = urlHost(only.url);
+		const host = urlHost(only.official_url);
 		return {
-			files: [{ url: only.url, label: fill(fsCopy.sourceLinkLabel, { title: src.title, host }), host }],
+			files: [{ url: only.official_url, label: fill(fsCopy.sourceLinkLabel, { title: src.title, host }), host }],
 			summary: null,
 		};
 	}
 	const files: FinanceStatsSourceFileLink[] = sourceFiles.map((entry) => {
-		const host = urlHost(entry.url);
-		const file = fileNameFromUrl(entry.url);
+		const host = urlHost(entry.official_url);
+		const file = fileNameFromUrl(entry.official_url);
 		const years =
 			entry.years.length === 0
 				? ""
@@ -1248,7 +1069,7 @@ export function buildFinanceStatsSourceFiles(
 					? String(entry.years[0])
 					: `${entry.years[0]}–${entry.years[entry.years.length - 1]}`;
 		return {
-			url: entry.url,
+			url: entry.official_url,
 			label: years
 				? fill(fsCopy.sourceFileLinkLabel, { years, file, host })
 				: fill(fsCopy.sourceFileLinkNoYear, { file, host }),
@@ -1266,12 +1087,14 @@ export function prepareFinanceStatsPageModel(
 	stats: FinanceStats,
 	population: Population | null,
 	locale: Locale,
-	sourceFilesByKey?: ReadonlyMap<string, readonly FinanceStatsSourceFile[]>,
 ): FinanceStatsPageModel {
+	const history = requireHistory(stats);
 	const fsCopy = copy[locale].financeStats;
 	// Validate the release licence upfront so an unknown SPDX id fails the build.
 	resolveLicence(stats.release.licence);
-	const { firstYear, lastYear, yearsAsc } = collectYearSpan(stats);
+	const firstYear = history.year_span.first_year;
+	const lastYear = history.year_span.last_year;
+	const yearsAsc = [...history.year_span.years];
 	const yearsDesc = [...yearsAsc].reverse();
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
 	const byCode = new Map(stats.indicators.map((ind) => [ind.code, ind]));
@@ -1280,7 +1103,7 @@ export function prepareFinanceStatsPageModel(
 		const licenceInfo = resolveLicence(src.licence);
 		const isCc0 = isNoAttributionLicence(src.licence);
 		const licenceTemplate = isCc0 ? fsCopy.sourceCc0Note : fsCopy.sourceLicenceLabel;
-		const resolvedFiles = buildFinanceStatsSourceFiles(src, sourceFilesByKey?.get(src.key), locale);
+		const resolvedFiles = buildFinanceStatsSourceFiles(src, locale);
 		const primaryUrl = resolvedFiles.files[0]?.url ?? src.address;
 		const host = urlHost(primaryUrl);
 		return {
@@ -1302,13 +1125,22 @@ export function prepareFinanceStatsPageModel(
 	});
 
 	// --- Section (a): Debt per resident bar chart + folded debt table ---
-	const wegweiserDebt = byCode.get("wegweiser_debt_core_per_resident");
-	const statOfficeDebtPerRes = byCode.get("debt_core_per_resident");
-	const debtTotalEur = byCode.get("debt_core_total");
-	const debtNonPublicEur = byCode.get("debt_non_public_total");
-	const debtYoyPct = byCode.get("debt_core_yoy_pct");
+	const debtHist = history.debt;
+	const debtTotalEur = debtHist.total_code ? byCode.get(debtHist.total_code) : undefined;
+	const debtNonPublicEur = debtHist.non_public_code ? byCode.get(debtHist.non_public_code) : undefined;
+	const debtYoyPct = debtHist.yoy_code ? byCode.get(debtHist.yoy_code) : undefined;
+	const primaryDebtSeries = debtHist.per_resident_code ? (byCode.get(debtHist.per_resident_code) ?? null) : null;
+	const altDebtPerRes = debtHist.per_resident_alt_code ? byCode.get(debtHist.per_resident_alt_code) : undefined;
+	const hasBothPerResidentSources = Boolean(primaryDebtSeries && altDebtPerRes);
+	const totalSourceKey = debtTotalEur?.source_key ?? debtNonPublicEur?.source_key ?? null;
+	const statOfficeDebtPerRes =
+		altDebtPerRes && (totalSourceKey === null || altDebtPerRes.source_key === totalSourceKey)
+			? altDebtPerRes
+			: primaryDebtSeries && totalSourceKey !== null && primaryDebtSeries.source_key === totalSourceKey
+				? primaryDebtSeries
+				: altDebtPerRes;
+	const wegweiserDebt = primaryDebtSeries && primaryDebtSeries !== statOfficeDebtPerRes ? primaryDebtSeries : undefined;
 
-	const primaryDebtSeries = selectPrimaryDebtPerResidentSeries(stats);
 	const debtSpan = collectSeriesYearSpan(
 		[primaryDebtSeries, wegweiserDebt, statOfficeDebtPerRes, debtTotalEur, debtNonPublicEur].filter(
 			(s): s is FinanceIndicatorSeries => s !== null && s !== undefined,
@@ -1316,12 +1148,12 @@ export function prepareFinanceStatsPageModel(
 	);
 	let debtChart: DebtChartModel | null = null;
 	let debtZeroNote: ZeroIndicatorNoteModel | null = null;
-	if (primaryDebtSeries && debtSpan.yearsAsc.length > 0 && isSeriesAllZero(primaryDebtSeries)) {
+	if (primaryDebtSeries && debtSpan.yearsAsc.length > 0 && primaryDebtSeries.all_zero) {
 		const label = seriesLabel(primaryDebtSeries, locale);
 		const src = sourcesByKey.get(primaryDebtSeries.source_key);
 		const sourcePublisher = src?.publisher ?? primaryDebtSeries.source_key;
-		const seriesFirst = Math.min(...primaryDebtSeries.values.map((v) => v.fiscal_year));
-		const seriesLast = Math.max(...primaryDebtSeries.values.map((v) => v.fiscal_year));
+		const seriesFirst = primaryDebtSeries.summary?.first.fiscal_year ?? debtSpan.firstYear;
+		const seriesLast = primaryDebtSeries.summary?.newest.fiscal_year ?? debtSpan.lastYear;
 		debtZeroNote = {
 			code: primaryDebtSeries.code,
 			label,
@@ -1340,7 +1172,7 @@ export function prepareFinanceStatsPageModel(
 		const label = seriesLabel(primaryDebtSeries, locale);
 		const unitLabel = fsCopy.units[primaryDebtSeries.unit];
 		const slots = buildSeriesBarSlots(primaryDebtSeries, debtSpan.yearsAsc, locale);
-		const presentValues = primaryDebtSeries.values.map((v) => v.value);
+		const presentValues = primaryDebtSeries.values.map((v) => readPointExactNumber(v));
 		const resolvedDebtBreaks = resolveSeriesChartBreaks(primaryDebtSeries, population, locale);
 		const censusBreaks = resolvedDebtBreaks.marks;
 		const debtBreakNotes = resolvedDebtBreaks.notes;
@@ -1357,25 +1189,34 @@ export function prepareFinanceStatsPageModel(
 			debtBreaksByYear.set(bn.year, arr);
 		}
 		const hasAnyDebtBreaks = tableBreakNotes.length > 0;
-		const wegMap = valueMap(wegweiserDebt);
-		const statPerResMap = valueMap(statOfficeDebtPerRes);
-		const totalEurMap = valueMap(debtTotalEur);
-		const nonPublicMap = valueMap(debtNonPublicEur);
+		const wegMap = pointMap(wegweiserDebt);
+		const statPerResMap = pointMap(statOfficeDebtPerRes);
+		const totalEurMap = pointMap(debtTotalEur);
+		const nonPublicMap = pointMap(debtNonPublicEur);
 
 		const tableRows: DebtTableRow[] = debtSpan.yearsAsc.map((year) => {
-			const wv = wegMap.get(year);
-			const sv = statPerResMap.get(year);
-			const tv = totalEurMap.get(year);
-			const npv = nonPublicMap.get(year);
+			const wp = wegMap.get(year);
+			const sp = statPerResMap.get(year);
+			const tp = totalEurMap.get(year);
+			const npp = nonPublicMap.get(year);
 			return {
 				fiscalYear: year,
 				wegweiserPerResident:
-					wegweiserDebt && wv !== undefined ? formatStatValue(wv, wegweiserDebt.unit, locale) : null,
+					wegweiserDebt && wp !== undefined
+						? formatStatValue(readPointExactNumber(wp), wegweiserDebt.unit, locale)
+						: null,
 				statOfficePerResident:
-					statOfficeDebtPerRes && sv !== undefined ? formatStatValue(sv, statOfficeDebtPerRes.unit, locale) : null,
-				totalEur: debtTotalEur && tv !== undefined ? formatStatValue(tv, debtTotalEur.unit, locale) : null,
+					statOfficeDebtPerRes && sp !== undefined
+						? formatStatValue(readPointExactNumber(sp), statOfficeDebtPerRes.unit, locale)
+						: null,
+				totalEur:
+					debtTotalEur && tp !== undefined
+						? formatStatValue(readPointExactNumber(tp), debtTotalEur.unit, locale)
+						: null,
 				nonPublicEur:
-					debtNonPublicEur && npv !== undefined ? formatStatValue(npv, debtNonPublicEur.unit, locale) : null,
+					debtNonPublicEur && npp !== undefined
+						? formatStatValue(readPointExactNumber(npp), debtNonPublicEur.unit, locale)
+						: null,
 				breakNotes: debtBreaksByYear.get(year) ?? [],
 			};
 		});
@@ -1399,24 +1240,43 @@ export function prepareFinanceStatsPageModel(
 
 		const csvRows = debtSpan.yearsAsc.map((year) => {
 			const row = [String(year)];
-			if (wegweiserDebt) row.push(wegMap.has(year) ? String(wegMap.get(year)) : "");
-			if (statOfficeDebtPerRes) row.push(statPerResMap.has(year) ? String(statPerResMap.get(year)) : "");
-			if (debtTotalEur) row.push(totalEurMap.has(year) ? String(totalEurMap.get(year)) : "");
-			if (debtNonPublicEur) row.push(nonPublicMap.has(year) ? String(nonPublicMap.get(year)) : "");
+			if (wegweiserDebt) {
+				const pt = wegMap.get(year);
+				row.push(pt ? formatExactCsvValue(pt) : "");
+			}
+			if (statOfficeDebtPerRes) {
+				const pt = statPerResMap.get(year);
+				row.push(pt ? formatExactCsvValue(pt) : "");
+			}
+			if (debtTotalEur) {
+				const pt = totalEurMap.get(year);
+				row.push(pt ? formatExactCsvValue(pt) : "");
+			}
+			if (debtNonPublicEur) {
+				const pt = nonPublicMap.get(year);
+				row.push(pt ? formatExactCsvValue(pt) : "");
+			}
 			if (hasAnyDebtBreaks) row.push((debtBreaksByYear.get(year) ?? []).join(" | "));
 			return row;
 		});
 
-		const firstPresent = primaryDebtSeries.values[0];
-		const lastPresent = primaryDebtSeries.values[primaryDebtSeries.values.length - 1];
+		const sum = primaryDebtSeries.summary;
 		const altParts = [
 			fill(fsCopy.debtChartAltPrefix, { label, firstYear: debtSpan.firstYear, lastYear: debtSpan.lastYear }),
 		];
-		if (firstPresent && lastPresent) {
-			const fFmt = formatStatValue(firstPresent.value, primaryDebtSeries.unit, locale);
-			const lFmt = formatStatValue(lastPresent.value, primaryDebtSeries.unit, locale);
+		if (sum) {
+			const fFmt = formatStatValue(
+				parseExactDecimal(sum.first.value_exact, sum.first.value_cents),
+				primaryDebtSeries.unit,
+				locale,
+			);
+			const lFmt = formatStatValue(
+				parseExactDecimal(sum.newest.value_exact, sum.newest.value_cents),
+				primaryDebtSeries.unit,
+				locale,
+			);
 			altParts.push(
-				`${fill(fsCopy.slotPointAlt, { year: firstPresent.fiscal_year, display: fFmt.display, exact: fFmt.exact })}; ${fill(fsCopy.slotPointAlt, { year: lastPresent.fiscal_year, display: lFmt.display, exact: lFmt.exact })}.`,
+				`${fill(fsCopy.slotPointAlt, { year: sum.first.fiscal_year, display: fFmt.display, exact: fFmt.exact })}; ${fill(fsCopy.slotPointAlt, { year: sum.newest.fiscal_year, display: lFmt.display, exact: lFmt.exact })}.`,
 			);
 		}
 
@@ -1433,7 +1293,7 @@ export function prepareFinanceStatsPageModel(
 				unit: unitLabel,
 			}),
 			altSentence: altParts.join(" "),
-			colorSlot: indicatorColourSlot(primaryDebtSeries.code),
+			colorSlot: indicatorColourSlot(primaryDebtSeries),
 			slots,
 			censusBreaks,
 			breakNotes: debtBreakNotes,
@@ -1448,22 +1308,22 @@ export function prepareFinanceStatsPageModel(
 			colStatOfficePerResidentLabel: statOfficeDebtPerRes ? seriesLabel(statOfficeDebtPerRes, locale) : null,
 			colTotalEurLabel: debtTotalEur ? seriesLabel(debtTotalEur, locale) : null,
 			colNonPublicEurLabel: debtNonPublicEur ? seriesLabel(debtNonPublicEur, locale) : null,
-			perResidentDiffNote: wegweiserDebt && statOfficeDebtPerRes ? fsCopy.debtPerResidentDiffNote : null,
+			perResidentDiffNote: hasBothPerResidentSources ? fsCopy.debtPerResidentDiffNote : null,
 			tableRows,
 			csvHref: buildCsvHref(csvHeaders, csvRows),
 			csvFileName: financeStatsCsvFileName(locale, "debt"),
 		};
 	}
 
-	// --- Requirement 3: Debt in euros beside the per-resident series ---
+	// --- Debt in euros beside the per-resident series ---
 	let euroDebt: EuroDebtPanelModel | null = null;
 	if (debtTotalEur || debtNonPublicEur) {
 		const refSeries = debtTotalEur ?? debtNonPublicEur;
 		const src = refSeries ? sourcesByKey.get(refSeries.source_key) : undefined;
-		const totalYears = new Set((debtTotalEur?.values ?? []).map((v) => v.fiscal_year));
-		const statPerResMap = valueMap(statOfficeDebtPerRes);
-		const yoyMap = valueMap(debtYoyPct);
-		const yoyBreakYears = new Set(extractSeriesBreaks(debtYoyPct, locale).map((b) => b.year));
+		const statPerResMap = pointMap(statOfficeDebtPerRes);
+		const yoyMap = pointMap(debtYoyPct);
+		const nonPublicOnlySet = new Set(debtHist.non_public_only_years);
+		const yoyBlockedSet = new Set(debtHist.yoy_blocked_years);
 		const euroDebtBreakNotes = mergeBreakNotes([
 			extractSeriesBreaks(debtTotalEur, locale),
 			extractSeriesBreaks(debtNonPublicEur, locale),
@@ -1473,18 +1333,20 @@ export function prepareFinanceStatsPageModel(
 		const totalRows: EuroDebtTotalRow[] = [...(debtTotalEur?.values ?? [])]
 			.sort((a, b) => b.fiscal_year - a.fiscal_year)
 			.map((pt) => {
-				const eurFmt = formatStatValue(pt.value, debtTotalEur?.unit ?? "EUR", locale, { shortEur: true });
-				const prVal = statPerResMap.get(pt.fiscal_year);
+				const eurFmt = formatStatValue(readPointExactNumber(pt), debtTotalEur?.unit ?? "EUR", locale, {
+					shortEur: true,
+				});
+				const prPt = statPerResMap.get(pt.fiscal_year);
 				const prFmt =
-					statOfficeDebtPerRes && prVal !== undefined
-						? formatStatValue(prVal, statOfficeDebtPerRes.unit, locale)
+					statOfficeDebtPerRes && prPt !== undefined
+						? formatStatValue(readPointExactNumber(prPt), statOfficeDebtPerRes.unit, locale)
 						: null;
-				const yoyVal = yoyMap.get(pt.fiscal_year);
-				// A change against the year before is no figure where the counting changed in between.
-				const yoyAcrossBreak = euroDebtBreakYears.has(pt.fiscal_year) || yoyBreakYears.has(pt.fiscal_year);
+				const yoyPt = yoyMap.get(pt.fiscal_year);
+				// A change against the year before is omitted where the API marks it blocked by a break.
+				const yoyBlocked = yoyBlockedSet.has(pt.fiscal_year) || yoyPt?.yoy_blocked_by_break === true;
 				const yoyFmt =
-					debtYoyPct && yoyVal !== undefined && !yoyAcrossBreak
-						? formatStatValue(yoyVal, debtYoyPct.unit, locale, { signed: true })
+					debtYoyPct && yoyPt !== undefined && !yoyBlocked
+						? formatStatValue(readPointExactNumber(yoyPt), debtYoyPct.unit, locale, { signed: true })
 						: null;
 				return {
 					fiscalYear: pt.fiscal_year,
@@ -1498,13 +1360,15 @@ export function prepareFinanceStatsPageModel(
 				};
 			});
 
-		// Years present ONLY in debt_non_public_total (specifically 2021) — NEVER placed in totalRows!
+		// Years present ONLY in non-public debt — NEVER placed in totalRows!
 		const nonPublicOnlyRows: EuroDebtNonPublicRow[] = debtNonPublicEur
 			? [...debtNonPublicEur.values]
-					.filter((pt) => !totalYears.has(pt.fiscal_year))
+					.filter((pt) => nonPublicOnlySet.has(pt.fiscal_year))
 					.sort((a, b) => b.fiscal_year - a.fiscal_year)
 					.map((pt) => {
-						const eurFmt = formatStatValue(pt.value, debtNonPublicEur.unit, locale, { shortEur: true });
+						const eurFmt = formatStatValue(readPointExactNumber(pt), debtNonPublicEur.unit, locale, {
+							shortEur: true,
+						});
 						return {
 							fiscalYear: pt.fiscal_year,
 							seriesLabel: seriesLabel(debtNonPublicEur, locale),
@@ -1516,14 +1380,13 @@ export function prepareFinanceStatsPageModel(
 			: [];
 
 		if (totalRows.length > 0 || nonPublicOnlyRows.length > 0) {
-			const hasBothPerResidentSeries = Boolean(wegweiserDebt && statOfficeDebtPerRes);
 			euroDebt = {
 				totalSeriesLabel: debtTotalEur ? seriesLabel(debtTotalEur, locale) : null,
 				perResidentSeriesLabel: statOfficeDebtPerRes ? seriesLabel(statOfficeDebtPerRes, locale) : null,
 				sourcePublisher: src?.publisher ?? "",
 				sourceTitle: src?.title ?? "",
 				sourceLicence: src?.licence ?? stats.release.licence,
-				comparisonNote: hasBothPerResidentSeries ? fsCopy.euroDebtComparisonNote : null,
+				comparisonNote: hasBothPerResidentSources ? fsCopy.euroDebtComparisonNote : null,
 				nonPublicHeading:
 					nonPublicOnlyRows.length > 0
 						? fill(fsCopy.euroDebtNonPublicHeading, {
@@ -1537,10 +1400,10 @@ export function prepareFinanceStatsPageModel(
 		}
 	}
 
-	// --- Section (b): Key per-resident indicators (M3: zero-throughout series become one sentence, no chart) ---
-	const keyIndicatorSeriesList = KEY_INDICATOR_CODES.map((code) => byCode.get(code)).filter(
-		(s): s is FinanceIndicatorSeries => s !== undefined && s.values.length > 0,
-	);
+	// --- Section (b): Key per-resident indicators (declared in API history.key_indicators) ---
+	const keyIndicatorSeriesList = history.key_indicators
+		.map((code) => byCode.get(code))
+		.filter((s): s is FinanceIndicatorSeries => s !== undefined && s.values.length > 0);
 	const keyIndicatorsSpan = collectSeriesYearSpan(keyIndicatorSeriesList);
 	const indicatorCharts: SmallIndicatorChartModel[] = [];
 	const zeroIndicators: ZeroIndicatorNoteModel[] = [];
@@ -1548,9 +1411,10 @@ export function prepareFinanceStatsPageModel(
 		const label = seriesLabel(series, locale);
 		const src = sourcesByKey.get(series.source_key);
 		const sourcePublisher = src?.publisher ?? series.source_key;
-		if (isSeriesAllZero(series)) {
-			const seriesFirst = Math.min(...series.values.map((v) => v.fiscal_year));
-			const seriesLast = Math.max(...series.values.map((v) => v.fiscal_year));
+		const sum = series.summary;
+		if (series.all_zero) {
+			const seriesFirst = sum?.first.fiscal_year ?? keyIndicatorsSpan.firstYear;
+			const seriesLast = sum?.newest.fiscal_year ?? keyIndicatorsSpan.lastYear;
 			zeroIndicators.push({
 				code: series.code,
 				label,
@@ -1569,15 +1433,21 @@ export function prepareFinanceStatsPageModel(
 		}
 		const unitLabel = fsCopy.units[series.unit];
 		const slots = buildSeriesBarSlots(series, keyIndicatorsSpan.yearsAsc, locale);
-		const presentValues = series.values.map((v) => v.value);
+		const presentValues = series.values.map((v) => readPointExactNumber(v));
 		const resolvedBreaks = resolveSeriesChartBreaks(series, population, locale);
 		const censusBreaks = resolvedBreaks.marks;
-		const latest = series.values[series.values.length - 1];
-		const latestFmt = formatStatValue(latest.value, series.unit, locale);
+		const latestYear = sum?.newest.fiscal_year ?? series.values[series.values.length - 1].fiscal_year;
+		const latestVal = sum
+			? parseExactDecimal(sum.newest.value_exact, sum.newest.value_cents)
+			: readPointExactNumber(series.values[series.values.length - 1]);
+		const latestFmt = formatStatValue(latestVal, series.unit, locale);
 
-		const firstPt = series.values[0];
-		const firstFmt = formatStatValue(firstPt.value, series.unit, locale);
-		const altSentence = `${fill(fsCopy.indicatorChartAltPrefix, { label, firstYear: keyIndicatorsSpan.firstYear, lastYear: keyIndicatorsSpan.lastYear })} ${fill(fsCopy.slotPointAlt, { year: firstPt.fiscal_year, display: firstFmt.display, exact: firstFmt.exact })}; ${fill(fsCopy.slotPointAlt, { year: latest.fiscal_year, display: latestFmt.display, exact: latestFmt.exact })}.`;
+		const firstYr = sum?.first.fiscal_year ?? series.values[0].fiscal_year;
+		const firstVal = sum
+			? parseExactDecimal(sum.first.value_exact, sum.first.value_cents)
+			: readPointExactNumber(series.values[0]);
+		const firstFmt = formatStatValue(firstVal, series.unit, locale);
+		const altSentence = `${fill(fsCopy.indicatorChartAltPrefix, { label, firstYear: keyIndicatorsSpan.firstYear, lastYear: keyIndicatorsSpan.lastYear })} ${fill(fsCopy.slotPointAlt, { year: firstYr, display: firstFmt.display, exact: firstFmt.exact })}; ${fill(fsCopy.slotPointAlt, { year: latestYear, display: latestFmt.display, exact: latestFmt.exact })}.`;
 
 		indicatorCharts.push({
 			code: series.code,
@@ -1590,27 +1460,27 @@ export function prepareFinanceStatsPageModel(
 				unit: unitLabel,
 			}),
 			altSentence,
-			colorSlot: indicatorColourSlot(series.code),
+			colorSlot: indicatorColourSlot(series),
 			slots,
 			censusBreaks,
 			breakNotes: resolvedBreaks.notes,
 			yTicks: buildBarYTicks(presentValues, series.unit, locale),
-			latestYear: latest.fiscal_year,
+			latestYear,
 			latestDisplay: latestFmt.display,
 			latestExact: latestFmt.exact,
-			latestTag: fill(fsCopy.indicatorLatestTag, { year: latest.fiscal_year, amount: latestFmt.display }),
+			latestTag: fill(fsCopy.indicatorLatestTag, { year: latestYear, amount: latestFmt.display }),
 			sourcePublisher,
 		});
 	}
 
-	// --- Section (c): Tax rates (Hebesätze) step chart (statistics + budget bylaws) ---
+	// --- Section (c): Tax rates (Hebesätze) step chart ---
 	const taxRatesChart = buildCombinedTaxRates(stats, locale);
 
 	// --- Section (d): Folded complete table of every indicator and year + CSV ---
 	const allRows: AllIndicatorsTableRow[] = stats.indicators.map((series) => {
-		const map = valueMap(series);
+		const map = pointMap(series);
 		const src = sourcesByKey.get(series.source_key);
-		const isYoyPercent = series.unit === "percent" && /(?:^|_)yoy(?:_|$)/.test(series.code);
+		const isChange = series.is_change === true;
 		const seriesBreaks = extractSeriesBreaks(series, locale);
 		const breaksByYear = new Map<number, string>();
 		for (const b of seriesBreaks) {
@@ -1629,11 +1499,12 @@ export function prepareFinanceStatsPageModel(
 			unitLabel: fsCopy.units[series.unit],
 			sourcePublisher: src?.publisher ?? series.source_key,
 			cells: yearsAsc.map((year) => {
-				const raw = map.get(year);
-				if (raw !== undefined && isYoyPercent && breaksByYear.has(year)) {
+				const pt = map.get(year);
+				if (pt === undefined) return null;
+				if (isChange && pt.yoy_blocked_by_break === true) {
 					return { display: fsCopy.notComparable, exact: fsCopy.notComparable, unitLabel: fsCopy.notComparable };
 				}
-				return raw !== undefined ? formatStatValue(raw, series.unit, locale, { signed: isYoyPercent }) : null;
+				return formatStatValue(readPointExactNumber(pt), series.unit, locale, { signed: isChange });
 			}),
 			cellBreaks: yearsAsc.map((year) => (map.has(year) ? (breaksByYear.get(year) ?? null) : null)),
 			breaksText,
@@ -1650,14 +1521,17 @@ export function prepareFinanceStatsPageModel(
 		...(hasAnyAllBreaks ? [fsCopy.breaksColHeader] : []),
 	];
 	const allCsvRows = stats.indicators.map((series, idx) => {
-		const map = valueMap(series);
+		const map = pointMap(series);
 		const src = sourcesByKey.get(series.source_key);
 		return [
 			series.code,
 			seriesLabel(series, locale),
 			series.unit,
 			src?.publisher ?? series.source_key,
-			...yearsAsc.map((year) => (map.has(year) ? String(map.get(year)) : "")),
+			...yearsAsc.map((year) => {
+				const pt = map.get(year);
+				return pt ? formatExactCsvValue(pt) : "";
+			}),
 			...(hasAnyAllBreaks ? [allRows[idx]?.breaksText ?? ""] : []),
 		];
 	});
@@ -1695,15 +1569,15 @@ function joinList(items: readonly string[], locale: Locale): string {
 
 /**
  * Build the Method page's official finance-statistics body text from the
- * released finance-statistics and population payloads so the source count,
- * source names, census reset years and non-public-only debt years never go
- * stale in copy.
+ * released finance-statistics and population answers so source names, census
+ * reset years and non-public-only debt years come straight from API data.
  */
 export function buildFinanceStatsMethodBody(
 	stats: FinanceStats,
 	population: Population | null,
 	locale: Locale,
 ): string {
+	const history = requireHistory(stats);
 	const sec = copy[locale].pages.method.financeStatsSection;
 	const sourceCount = stats.sources.length;
 	const sourceNames = joinList(
@@ -1720,24 +1594,17 @@ export function buildFinanceStatsMethodBody(
 
 	const parts = [baseBody];
 
-	// Derive census reset years from per-resident indicators + population basis.
+	// Census reset years come strictly from the bevoelkerung population answer,
+	// intersected with the per-resident indicators' year span.
 	const perResYears: number[] = [];
-	const wordings: string[] = [];
 	for (const ind of stats.indicators) {
 		if (ind.unit === "EUR_per_resident") {
 			for (const pt of ind.values) {
 				perResYears.push(pt.fiscal_year);
 			}
-			if (ind.source_wording) wordings.push(ind.source_wording);
 		}
 	}
-	const censusBreaks = detectFinanceStatsCensusBreaks(
-		perResYears,
-		"EUR_per_resident",
-		population,
-		locale,
-		wordings.join(" "),
-	);
+	const censusBreaks = populationCensusBreakMarks(perResYears, "EUR_per_resident", population, locale);
 	if (censusBreaks.length > 0) {
 		const yearsText = joinList(
 			censusBreaks.map((b) => String(b.year)),
@@ -1750,18 +1617,8 @@ export function buildFinanceStatsMethodBody(
 		);
 	}
 
-	// Derive years where only non-public debt (never total core debt) was published.
-	const totalDebtYears = new Set(
-		stats.indicators.find((ind) => ind.code === "debt_core_total")?.values.map((v) => v.fiscal_year) ?? [],
-	);
-	const nonPublicOnlyYears = [
-		...new Set(
-			(stats.indicators.find((ind) => ind.code === "debt_non_public_total")?.values ?? [])
-				.map((v) => v.fiscal_year)
-				.filter((y) => !totalDebtYears.has(y)),
-		),
-	].sort((a, b) => a - b);
-
+	// Non-public-only debt years come straight from stats.history.debt.non_public_only_years.
+	const nonPublicOnlyYears = history.debt.non_public_only_years;
 	if (nonPublicOnlyYears.length > 0) {
 		const yearsText = joinList(nonPublicOnlyYears.map(String), locale);
 		parts.push(

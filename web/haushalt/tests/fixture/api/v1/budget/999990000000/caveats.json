@@ -490,6 +490,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -518,6 +521,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -573,7 +579,12 @@
 										"group_id": "single-00000000-2"
 									}
 								],
-								"descendant_unit_slugs": ["produktbudget-11101"],
+								"descendant_unit_slugs": [
+									"produktbudget-11101"
+								],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -602,6 +613,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -617,6 +631,57 @@
 											"reason": "check incomplete (row 43 could not be checked)"
 										}
 									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": null,
+								"role": "commitment",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [
+									"single-00000000-3"
+								],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [
+									{
+										"kind": "amend",
+										"unit": {
+											"slug": "produktbudget-11101",
+											"level": "Produktbudget",
+											"key": "11101",
+											"name": "Gremien und Verwaltung",
+											"is_whole_budget": false
+										},
+										"statement": "financial",
+										"part": 1,
+										"page": 13,
+										"printed_unit": null,
+										"row": 26,
+										"item": null,
+										"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+										"column": 5,
+										"fiscal_year": null,
+										"column_kind": "commitment",
+										"printed_eur": 500000,
+										"corrected_eur": 50000,
+										"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
+										"block": "investing_in",
+										"total": true,
+										"figure_kind": "planned",
+										"group_id": "single-00000000-3"
+									}
+								],
+								"financial_descendant_unit_slugs": [
+									"produktbudget-11101"
+								],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [],
 									"result_confirmed_complete": false
 								}
 							}
@@ -638,6 +703,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -666,6 +734,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -721,7 +792,12 @@
 										"group_id": "single-00000000-2"
 									}
 								],
-								"descendant_unit_slugs": ["produktbudget-11101"],
+								"descendant_unit_slugs": [
+									"produktbudget-11101"
+								],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -750,6 +826,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -765,6 +844,57 @@
 											"reason": "check incomplete (row 43 could not be checked)"
 										}
 									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": null,
+								"role": "commitment",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [
+									"single-00000000-3"
+								],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [
+									{
+										"kind": "amend",
+										"unit": {
+											"slug": "produktbudget-11101",
+											"level": "Produktbudget",
+											"key": "11101",
+											"name": "Gremien und Verwaltung",
+											"is_whole_budget": false
+										},
+										"statement": "financial",
+										"part": 1,
+										"page": 13,
+										"printed_unit": null,
+										"row": 26,
+										"item": null,
+										"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+										"column": 5,
+										"fiscal_year": null,
+										"column_kind": "commitment",
+										"printed_eur": 500000,
+										"corrected_eur": 50000,
+										"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
+										"block": "investing_in",
+										"total": true,
+										"figure_kind": "planned",
+										"group_id": "single-00000000-3"
+									}
+								],
+								"financial_descendant_unit_slugs": [
+									"produktbudget-11101"
+								],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [],
 									"result_confirmed_complete": false
 								}
 							}
@@ -786,6 +916,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -814,6 +947,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -869,7 +1005,12 @@
 										"group_id": "single-00000000-2"
 									}
 								],
-								"descendant_unit_slugs": ["produktbudget-11101"],
+								"descendant_unit_slugs": [
+									"produktbudget-11101"
+								],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -898,6 +1039,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -913,6 +1057,57 @@
 											"reason": "check incomplete (row 43 could not be checked)"
 										}
 									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": null,
+								"role": "commitment",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [
+									"single-00000000-3"
+								],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [
+									{
+										"kind": "amend",
+										"unit": {
+											"slug": "produktbudget-11101",
+											"level": "Produktbudget",
+											"key": "11101",
+											"name": "Gremien und Verwaltung",
+											"is_whole_budget": false
+										},
+										"statement": "financial",
+										"part": 1,
+										"page": 13,
+										"printed_unit": null,
+										"row": 26,
+										"item": null,
+										"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+										"column": 5,
+										"fiscal_year": null,
+										"column_kind": "commitment",
+										"printed_eur": 500000,
+										"corrected_eur": 50000,
+										"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
+										"block": "investing_in",
+										"total": true,
+										"figure_kind": "planned",
+										"group_id": "single-00000000-3"
+									}
+								],
+								"financial_descendant_unit_slugs": [
+									"produktbudget-11101"
+								],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [],
 									"result_confirmed_complete": false
 								}
 							}
@@ -936,7 +1131,9 @@
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -945,7 +1142,9 @@
 										"shown_eur": 2800000,
 										"diff_eur": -1400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -954,14 +1153,21 @@
 										"shown_eur": -2300000,
 										"diff_eur": 1000000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -980,7 +1186,9 @@
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -989,7 +1197,9 @@
 										"shown_eur": 2900000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -998,14 +1208,21 @@
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -1024,7 +1241,9 @@
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -1033,7 +1252,9 @@
 										"shown_eur": 3000000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -1042,11 +1263,16 @@
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1", "single-00000000-2"],
+								"group_ids": [
+									"single-00000000-1",
+									"single-00000000-2"
+								],
 								"direct_corrections": [
 									{
 										"kind": "amend",
@@ -1078,6 +1304,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -1096,7 +1325,9 @@
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -1105,7 +1336,9 @@
 										"shown_eur": 3100000,
 										"diff_eur": -1600000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -1114,14 +1347,21 @@
 										"shown_eur": -2500000,
 										"diff_eur": 1200000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -1140,14 +1380,49 @@
 										"shown_eur": 50000,
 										"diff_eur": -450000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-3"]
+										"group_ids": [
+											"single-00000000-3"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-3"],
+								"group_ids": [
+									"single-00000000-3"
+								],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [
+									{
+										"kind": "amend",
+										"unit": {
+											"slug": "produktbudget-11101",
+											"level": "Produktbudget",
+											"key": "11101",
+											"name": "Gremien und Verwaltung",
+											"is_whole_budget": false
+										},
+										"statement": "financial",
+										"part": 1,
+										"page": 13,
+										"printed_unit": null,
+										"row": 26,
+										"item": null,
+										"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+										"column": 5,
+										"fiscal_year": null,
+										"column_kind": "commitment",
+										"printed_eur": 500000,
+										"corrected_eur": 50000,
+										"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
+										"block": "investing_in",
+										"total": true,
+										"figure_kind": "planned",
+										"group_id": "single-00000000-3"
+									}
+								],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -1174,7 +1449,9 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -1183,7 +1460,9 @@
 										"shown_eur": 1400000,
 										"diff_eur": 1400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -1192,11 +1471,15 @@
 										"shown_eur": -1000000,
 										"diff_eur": -1000000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -1232,6 +1515,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1262,7 +1548,9 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -1271,7 +1559,9 @@
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -1280,11 +1570,15 @@
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -1320,6 +1614,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1350,7 +1647,9 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -1359,7 +1658,9 @@
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -1368,11 +1669,16 @@
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1", "single-00000000-4"],
+								"group_ids": [
+									"single-00000000-1",
+									"single-00000000-4"
+								],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -1435,6 +1741,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1465,7 +1774,9 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -1474,7 +1785,9 @@
 										"shown_eur": 1600000,
 										"diff_eur": 1600000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -1483,11 +1796,15 @@
 										"shown_eur": -1200000,
 										"diff_eur": -1200000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -1523,6 +1840,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1559,6 +1879,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1587,6 +1910,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1615,6 +1941,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1643,6 +1972,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1681,6 +2013,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1709,6 +2044,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1764,7 +2102,12 @@
 										"group_id": "single-00000000-2"
 									}
 								],
-								"descendant_unit_slugs": ["produktbudget-11101"],
+								"descendant_unit_slugs": [
+									"produktbudget-11101"
+								],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1793,6 +2136,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -1808,6 +2154,57 @@
 											"reason": "check incomplete (row 43 could not be checked)"
 										}
 									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": null,
+								"role": "commitment",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [
+									"single-00000000-3"
+								],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [
+									{
+										"kind": "amend",
+										"unit": {
+											"slug": "produktbudget-11101",
+											"level": "Produktbudget",
+											"key": "11101",
+											"name": "Gremien und Verwaltung",
+											"is_whole_budget": false
+										},
+										"statement": "financial",
+										"part": 1,
+										"page": 13,
+										"printed_unit": null,
+										"row": 26,
+										"item": null,
+										"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+										"column": 5,
+										"fiscal_year": null,
+										"column_kind": "commitment",
+										"printed_eur": 500000,
+										"corrected_eur": 50000,
+										"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
+										"block": "investing_in",
+										"total": true,
+										"figure_kind": "planned",
+										"group_id": "single-00000000-3"
+									}
+								],
+								"financial_descendant_unit_slugs": [
+									"produktbudget-11101"
+								],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [],
 									"result_confirmed_complete": false
 								}
 							}
@@ -1831,7 +2228,9 @@
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -1840,7 +2239,9 @@
 										"shown_eur": 2800000,
 										"diff_eur": -1400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -1849,14 +2250,21 @@
 										"shown_eur": -2300000,
 										"diff_eur": 1000000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -1875,7 +2283,9 @@
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -1884,7 +2294,9 @@
 										"shown_eur": 2900000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -1893,14 +2305,21 @@
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -1919,7 +2338,9 @@
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -1928,7 +2349,9 @@
 										"shown_eur": 3000000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -1937,11 +2360,16 @@
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1", "single-00000000-2"],
+								"group_ids": [
+									"single-00000000-1",
+									"single-00000000-2"
+								],
 								"direct_corrections": [
 									{
 										"kind": "amend",
@@ -1973,6 +2401,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -1991,7 +2422,9 @@
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -2000,7 +2433,9 @@
 										"shown_eur": 3100000,
 										"diff_eur": -1600000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -2009,14 +2444,21 @@
 										"shown_eur": -2500000,
 										"diff_eur": 1200000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -2035,14 +2477,49 @@
 										"shown_eur": 50000,
 										"diff_eur": -450000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-3"]
+										"group_ids": [
+											"single-00000000-3"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-3"],
+								"group_ids": [
+									"single-00000000-3"
+								],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [
+									{
+										"kind": "amend",
+										"unit": {
+											"slug": "produktbudget-11101",
+											"level": "Produktbudget",
+											"key": "11101",
+											"name": "Gremien und Verwaltung",
+											"is_whole_budget": false
+										},
+										"statement": "financial",
+										"part": 1,
+										"page": 13,
+										"printed_unit": null,
+										"row": 26,
+										"item": null,
+										"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+										"column": 5,
+										"fiscal_year": null,
+										"column_kind": "commitment",
+										"printed_eur": 500000,
+										"corrected_eur": 50000,
+										"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
+										"block": "investing_in",
+										"total": true,
+										"figure_kind": "planned",
+										"group_id": "single-00000000-3"
+									}
+								],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -2069,7 +2546,9 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -2078,7 +2557,9 @@
 										"shown_eur": 1400000,
 										"diff_eur": 1400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -2087,11 +2568,15 @@
 										"shown_eur": -1000000,
 										"diff_eur": -1000000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -2127,6 +2612,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -2157,7 +2645,9 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -2166,7 +2656,9 @@
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -2175,11 +2667,15 @@
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -2215,6 +2711,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -2245,7 +2744,9 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -2254,7 +2755,9 @@
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -2263,11 +2766,16 @@
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1", "single-00000000-4"],
+								"group_ids": [
+									"single-00000000-1",
+									"single-00000000-4"
+								],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -2330,6 +2838,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -2360,7 +2871,9 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "expenses",
@@ -2369,7 +2882,9 @@
 										"shown_eur": 1600000,
 										"diff_eur": 1600000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									},
 									{
 										"measure": "result",
@@ -2378,11 +2893,15 @@
 										"shown_eur": -1200000,
 										"diff_eur": -1200000,
 										"changes_short_form": true,
-										"group_ids": ["single-00000000-1"]
+										"group_ids": [
+											"single-00000000-1"
+										]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": ["single-00000000-1"],
+								"group_ids": [
+									"single-00000000-1"
+								],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -2418,6 +2937,9 @@
 								],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -2454,6 +2976,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -2482,6 +3007,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -2510,6 +3038,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -2538,6 +3069,9 @@
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
+								"financial_direct_corrections": [],
+								"financial_descendant_corrections": [],
+								"financial_descendant_unit_slugs": [],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [
@@ -2648,7 +3182,9 @@
 									"shown_eur": 500000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "expenses",
@@ -2657,7 +3193,9 @@
 									"shown_eur": 2800000,
 									"diff_eur": -1400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "result",
@@ -2666,12 +3204,17 @@
 									"shown_eur": -2300000,
 									"diff_eur": 1000000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": ["single-00000000-1"],
-							"result_corrections": []
+							"group_ids": [
+								"single-00000000-1"
+							],
+							"result_corrections": [],
+							"financial_corrections": []
 						},
 						{
 							"fiscal_year": 2025,
@@ -2685,7 +3228,9 @@
 									"shown_eur": 500000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "expenses",
@@ -2694,7 +3239,9 @@
 									"shown_eur": 2900000,
 									"diff_eur": -1500000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "result",
@@ -2703,12 +3250,17 @@
 									"shown_eur": -2400000,
 									"diff_eur": 1100000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": ["single-00000000-1"],
-							"result_corrections": []
+							"group_ids": [
+								"single-00000000-1"
+							],
+							"result_corrections": [],
+							"financial_corrections": []
 						},
 						{
 							"fiscal_year": 2026,
@@ -2722,7 +3274,9 @@
 									"shown_eur": 600000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "expenses",
@@ -2731,7 +3285,9 @@
 									"shown_eur": 3000000,
 									"diff_eur": -1500000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "result",
@@ -2740,11 +3296,16 @@
 									"shown_eur": -2400000,
 									"diff_eur": 1100000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": ["single-00000000-1", "single-00000000-2"],
+							"group_ids": [
+								"single-00000000-1",
+								"single-00000000-2"
+							],
 							"result_corrections": [
 								{
 									"kind": "amend",
@@ -2773,7 +3334,8 @@
 									"figure_kind": "planned",
 									"group_id": "single-00000000-2"
 								}
-							]
+							],
+							"financial_corrections": []
 						},
 						{
 							"fiscal_year": 2027,
@@ -2787,7 +3349,9 @@
 									"shown_eur": 600000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "expenses",
@@ -2796,7 +3360,9 @@
 									"shown_eur": 3100000,
 									"diff_eur": -1600000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "result",
@@ -2805,12 +3371,17 @@
 									"shown_eur": -2500000,
 									"diff_eur": 1200000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": ["single-00000000-1"],
-							"result_corrections": []
+							"group_ids": [
+								"single-00000000-1"
+							],
+							"result_corrections": [],
+							"financial_corrections": []
 						},
 						{
 							"fiscal_year": null,
@@ -2824,12 +3395,45 @@
 									"shown_eur": 50000,
 									"diff_eur": -450000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-3"]
+									"group_ids": [
+										"single-00000000-3"
+									]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": ["single-00000000-3"],
-							"result_corrections": []
+							"group_ids": [
+								"single-00000000-3"
+							],
+							"result_corrections": [],
+							"financial_corrections": [
+								{
+									"kind": "amend",
+									"unit": {
+										"slug": "produktbudget-11101",
+										"level": "Produktbudget",
+										"key": "11101",
+										"name": "Gremien und Verwaltung",
+										"is_whole_budget": false
+									},
+									"statement": "financial",
+									"part": 1,
+									"page": 13,
+									"printed_unit": null,
+									"row": 26,
+									"item": null,
+									"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
+									"column": 5,
+									"fiscal_year": null,
+									"column_kind": "commitment",
+									"printed_eur": 500000,
+									"corrected_eur": 50000,
+									"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
+									"block": "investing_in",
+									"total": true,
+									"figure_kind": "planned",
+									"group_id": "single-00000000-3"
+								}
+							]
 						}
 					],
 					"moved_away_refiles": [],
@@ -2926,7 +3530,9 @@
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "expenses",
@@ -2935,7 +3541,9 @@
 									"shown_eur": 1400000,
 									"diff_eur": 1400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "result",
@@ -2944,11 +3552,15 @@
 									"shown_eur": -1000000,
 									"diff_eur": -1000000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": ["single-00000000-1"],
+							"group_ids": [
+								"single-00000000-1"
+							],
 							"result_corrections": [
 								{
 									"kind": "refile",
@@ -2981,7 +3593,8 @@
 									"figure_kind": null,
 									"group_id": "single-00000000-1"
 								}
-							]
+							],
+							"financial_corrections": []
 						},
 						{
 							"fiscal_year": 2025,
@@ -2995,7 +3608,9 @@
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "expenses",
@@ -3004,7 +3619,9 @@
 									"shown_eur": 1500000,
 									"diff_eur": 1500000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "result",
@@ -3013,11 +3630,15 @@
 									"shown_eur": -1100000,
 									"diff_eur": -1100000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": ["single-00000000-1"],
+							"group_ids": [
+								"single-00000000-1"
+							],
 							"result_corrections": [
 								{
 									"kind": "refile",
@@ -3050,7 +3671,8 @@
 									"figure_kind": null,
 									"group_id": "single-00000000-1"
 								}
-							]
+							],
+							"financial_corrections": []
 						},
 						{
 							"fiscal_year": 2026,
@@ -3064,7 +3686,9 @@
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "expenses",
@@ -3073,7 +3697,9 @@
 									"shown_eur": 1500000,
 									"diff_eur": 1500000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "result",
@@ -3082,11 +3708,16 @@
 									"shown_eur": -1100000,
 									"diff_eur": -1100000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": ["single-00000000-1", "single-00000000-4"],
+							"group_ids": [
+								"single-00000000-1",
+								"single-00000000-4"
+							],
 							"result_corrections": [
 								{
 									"kind": "refile",
@@ -3146,7 +3777,8 @@
 									"figure_kind": "planned",
 									"group_id": "single-00000000-4"
 								}
-							]
+							],
+							"financial_corrections": []
 						},
 						{
 							"fiscal_year": 2027,
@@ -3160,7 +3792,9 @@
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "expenses",
@@ -3169,7 +3803,9 @@
 									"shown_eur": 1600000,
 									"diff_eur": 1600000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								},
 								{
 									"measure": "result",
@@ -3178,11 +3814,15 @@
 									"shown_eur": -1200000,
 									"diff_eur": -1200000,
 									"changes_short_form": true,
-									"group_ids": ["single-00000000-1"]
+									"group_ids": [
+										"single-00000000-1"
+									]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": ["single-00000000-1"],
+							"group_ids": [
+								"single-00000000-1"
+							],
 							"result_corrections": [
 								{
 									"kind": "refile",
@@ -3215,7 +3855,8 @@
 									"figure_kind": null,
 									"group_id": "single-00000000-1"
 								}
-							]
+							],
+							"financial_corrections": []
 						},
 						{
 							"fiscal_year": null,
@@ -3223,7 +3864,9 @@
 							"figure_kind": "planned",
 							"measures": [],
 							"any_short_form_changed": false,
-							"group_ids": ["single-00000000-1"],
+							"group_ids": [
+								"single-00000000-1"
+							],
 							"result_corrections": [
 								{
 									"kind": "refile",
@@ -3256,7 +3899,8 @@
 									"figure_kind": null,
 									"group_id": "single-00000000-1"
 								}
-							]
+							],
+							"financial_corrections": []
 						}
 					],
 					"moved_away_refiles": [],

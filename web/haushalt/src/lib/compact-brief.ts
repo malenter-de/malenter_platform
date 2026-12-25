@@ -832,19 +832,9 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 					rateBreakGroups.set(key, { year, text: trimmed, series: [seriesName] });
 				}
 			};
-			const rateCodes = new Set([
-				"property_tax_a_rate",
-				"bylaw_property_tax_a_rate",
-				"property_tax_b_rate",
-				"bylaw_property_tax_b_rate",
-				"hebesatz_grundsteuer_b",
-				"trade_tax_rate",
-				"bylaw_trade_tax_rate",
-				"hebesatz_gewerbesteuer",
-			]);
 			const flatRateLabel = (s: string) => s.replace(/[()]/g, "").replace(/\s+/g, " ").trim();
 			for (const ind of ctx.inp.financeStats?.indicators ?? []) {
-				if (!rateCodes.has(ind.code)) continue;
+				if (!ind.subject?.endsWith("_rate")) continue;
 				const seriesName = flatRateLabel(locale === "de" ? ind.label_de : ind.label_en);
 				for (const brk of ind.breaks ?? []) {
 					addRateBreak(brk.fiscal_year, locale === "de" ? brk.text_de : brk.text_en, seriesName);

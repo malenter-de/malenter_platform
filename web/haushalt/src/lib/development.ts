@@ -3,6 +3,11 @@
 // one shared year axis with documented breaks, explicit gaps (never 0),
 // zero baselines for amounts, separate markers for distinct sources and
 // planned values, and computed sentences that never compare across a break.
+//
+// Reads all series selections, source transitions, breaks, gaps, unbroken tails
+// and same-dataset diffs directly from `FinanceStats.history` (`finanzstatistik`)
+// and `SeriesList.tax_and_levy_history` (`haushalt`), joining the two separate
+// datasets here solely by regional key, canonical subject and fiscal year.
 // Touches no filesystem or network.
 
 import { copy } from "../copy/index.ts";
@@ -17,16 +22,17 @@ import {
 	trendRoute,
 	urlHost,
 } from "../i18n/routes.ts";
-import type {
-	AccountingSwitchConfig,
-	AnnualAccounts,
-	Budget,
-	FinanceIndicatorSeries,
-	FinanceStats,
-	FinanceStatsSourceFile,
-	Population,
-	TaxOverview,
-	TaxOverviewLine,
+import {
+	type AccountingSwitchConfig,
+	type Budget,
+	type BudgetTaxLevyLine,
+	FINANCE_STATS_REFREEZE_HINT,
+	type FinanceIndicatorSeries,
+	type FinanceStats,
+	type FiscalYearValue,
+	type Population,
+	type SeriesBreak,
+	type SeriesList,
 } from "./api/index.ts";
 import { canonicalIncomeKindView, canonicalYearView, getNavigableYears } from "./budget.ts";
 import { type ChartSlot, INCOME_SLOT, incomeColour, type ShadeStep, shadeForRank } from "./colours.ts";
@@ -36,18 +42,20 @@ import {
 	buildFinanceStatsSourceFiles,
 	type ChartYTick,
 	deduplicateAxisTicks,
-	detectFinanceStatsCensusBreaks,
 	extractSeriesBreaks,
 	type FinanceStatsSourceCard,
 	type FormattedStatValue,
+	formatExactCsvValue,
 	formatStatValue,
 	mergeBreakNotes,
+	parseExactDecimal,
+	populationCensusBreakMarks,
 	type ResolvedSeriesBreak,
+	readPointExactNumber,
 	type TaxRatesChartModel,
 } from "./finance-stats.ts";
 import { formatDate, formatEuroExact, formatEuroShort } from "./format.ts";
 import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
-import { findKindBySlugEn, KIND_SLUG_TAXES } from "./row-blocks.ts";
 import { fill } from "./text.ts";
 
 /** Shared SVG geometry constants so every chart on `/entwicklung/` aligns every year directly below itself. */
@@ -253,57 +261,6 @@ export interface DevelopmentPageModel {
 	whyNotFurther: WhyNotFurtherSection;
 }
 
-export interface UnbrokenTailResult {
-	from: { year: number; value: number } | null;
-	to: { year: number; value: number } | null;
-	breakYear: number | null;
-	hasSpan: boolean;
-}
-
-/**
- * Return the contiguous unbroken tail of a numeric series strictly after its
- * latest documented break (`year >= lastBreak`). Guarantees that computed
- * prose never compares values on two sides of a break.
- */
-export function computeUnbrokenTail(
-	points: readonly { year: number; value: number }[],
-	breakYears: readonly number[],
-): UnbrokenTailResult {
-	if (points.length === 0) {
-		return { from: null, to: null, breakYear: null, hasSpan: false };
-	}
-	const sorted = [...points].sort((a, b) => a.year - b.year);
-	const newestYear = sorted[sorted.length - 1].year;
-	const firstYear = sorted[0].year;
-	const relevantBreaks = [...new Set(breakYears)].filter((y) => y > firstYear && y <= newestYear).sort((a, b) => a - b);
-	const lastBreak = relevantBreaks.length > 0 ? relevantBreaks[relevantBreaks.length - 1] : null;
-	const tail = lastBreak !== null ? sorted.filter((p) => p.year >= lastBreak) : sorted;
-	if (tail.length === 0) {
-		return { from: null, to: sorted[sorted.length - 1], breakYear: lastBreak, hasSpan: false };
-	}
-	const from = tail[0];
-	const to = tail[tail.length - 1];
-	return {
-		from,
-		to,
-		breakYear: lastBreak,
-		hasSpan: tail.length >= 2 && from.year < to.year,
-	};
-}
-
-/** Find integer years strictly between `minYear` and `maxYear` missing from `presentYears`. */
-export function findMidSeriesGaps(presentYears: readonly number[]): number[] {
-	if (presentYears.length < 2) return [];
-	const set = new Set(presentYears);
-	const minY = Math.min(...presentYears);
-	const maxY = Math.max(...presentYears);
-	const gaps: number[] = [];
-	for (let y = minY + 1; y < maxY; y++) {
-		if (!set.has(y)) gaps.push(y);
-	}
-	return gaps;
-}
-
 function formatSignedEuroDiff(diff: number, locale: Locale): string {
 	if (diff > 0) return `+${formatEuroExact(diff, locale)}`;
 	return formatEuroExact(diff, locale);
@@ -313,35 +270,8 @@ function seriesLabel(series: FinanceIndicatorSeries, locale: Locale): string {
 	return locale === "de" ? series.label_de : series.label_en;
 }
 
-function taxOverviewLabel(line: TaxOverviewLine, locale: Locale): string {
+function budgetLineLabel(line: BudgetTaxLevyLine, locale: Locale): string {
 	return locale === "de" ? line.label_de : line.label_en;
-}
-
-/**
- * Extract the closing actual EUR amount for an account selector (exact code
- * or shorter prefix such as `"411"`) from an AnnualAccounts payload.
- */
-export function extractAccountClosingAmount(accounts: AnnualAccounts, accountSelector: string): number | null {
-	const closingIdx = accounts.columns.findIndex(
-		(col) => col.fiscal_year === accounts.fiscal_year && col.role === "actual",
-	);
-	if (closingIdx < 0) return null;
-	const isPrefix = accountSelector.length > 0 && accountSelector.length < 7;
-	let sum = 0;
-	let matched = false;
-	for (const row of accounts.result) {
-		for (const item of row.items ?? []) {
-			const matches = isPrefix ? item.item.startsWith(accountSelector) : item.item === accountSelector;
-			if (!matches) continue;
-			const val = closingIdx < item.amounts.length ? (item.amounts[closingIdx] ?? null) : null;
-			if (val !== null) {
-				if (!isPrefix) return val;
-				sum += val;
-				matched = true;
-			}
-		}
-	}
-	return matched ? sum : null;
 }
 
 function niceStep(rawStep: number): number {
@@ -414,12 +344,12 @@ function buildCsvHref(headers: readonly string[], rows: readonly (readonly strin
 	return tableCsvDataHref(`\uFEFF${lines.join("\r\n")}\r\n`);
 }
 
-function extractTaxOverviewBreaks(taxOverview: TaxOverview | null, locale: Locale): ResolvedSeriesBreak[] {
-	if (!taxOverview?.breaks || taxOverview.breaks.length === 0) return [];
+function extractBudgetHistoryBreaks(breaks: readonly SeriesBreak[] | undefined, locale: Locale): ResolvedSeriesBreak[] {
+	if (!breaks || breaks.length === 0) return [];
 	const dev = copy[locale].development;
 	const out: ResolvedSeriesBreak[] = [];
 	const seen = new Set<string>();
-	for (const brk of [...taxOverview.breaks].sort((a, b) => a.fiscal_year - b.fiscal_year)) {
+	for (const brk of [...breaks].sort((a, b) => a.fiscal_year - b.fiscal_year)) {
 		const text = (locale === "de" ? brk.text_de : brk.text_en).trim();
 		const key = `${brk.fiscal_year}:${brk.kind}:${text}`;
 		if (seen.has(key)) continue;
@@ -449,31 +379,86 @@ function dedupBreakMarkers(
 	return [...byYear.values()].sort((a, b) => a.year - b.year);
 }
 
-interface PrepareDevelopmentInput {
+function resolvePerResidentBreaks(
+	series: FinanceIndicatorSeries | null,
+	population: Population | null,
+	locale: Locale,
+): ResolvedSeriesBreak[] {
+	if (!series) return [];
+	const docBreaks = extractSeriesBreaks(series, locale);
+	if (docBreaks.length > 0) return docBreaks;
+	return populationCensusBreakMarks(
+		series.values.map((v) => v.fiscal_year),
+		series.unit,
+		population,
+		locale,
+	).map((m) => ({ year: m.year, kind: "population_basis" as const, label: m.label, text: m.label }));
+}
+
+function pointMap(series: FinanceIndicatorSeries | null | undefined): Map<number, FiscalYearValue> {
+	const map = new Map<number, FiscalYearValue>();
+	if (!series) return map;
+	for (const pt of series.values) map.set(pt.fiscal_year, pt);
+	return map;
+}
+
+export interface PrepareDevelopmentInput {
 	financeStats: FinanceStats;
 	population: Population | null;
 	budget: Budget;
-	taxOverview: TaxOverview | null;
-	accountsByYear: ReadonlyMap<number, AnnualAccounts>;
+	series: SeriesList | null;
 	accountingSwitch: AccountingSwitchConfig | null;
 	locale: Locale;
-	sourceFilesByKey?: ReadonlyMap<string, readonly FinanceStatsSourceFile[]>;
-	newestTaxesKind?: KindRouteRef | null;
 }
+
+interface TaxDisplayStyle {
+	subject: "property_tax_b" | "trade_tax" | "income_tax" | "turnover_tax";
+	fallbackKey: "propertyTaxB" | "tradeTax" | "incomeTax" | "turnoverTax";
+	shadeRank: number;
+	lineStyle: "solid" | "dashed" | "dotted";
+	markerShape: "circle" | "square" | "diamond" | "triangle";
+}
+
+const TAX_DISPLAY_STYLES: readonly TaxDisplayStyle[] = [
+	{
+		subject: "property_tax_b",
+		fallbackKey: "propertyTaxB",
+		shadeRank: 0,
+		lineStyle: "solid",
+		markerShape: "circle",
+	},
+	{
+		subject: "trade_tax",
+		fallbackKey: "tradeTax",
+		shadeRank: 2,
+		lineStyle: "dashed",
+		markerShape: "square",
+	},
+	{
+		subject: "income_tax",
+		fallbackKey: "incomeTax",
+		shadeRank: 4,
+		lineStyle: "solid",
+		markerShape: "diamond",
+	},
+	{
+		subject: "turnover_tax",
+		fallbackKey: "turnoverTax",
+		shadeRank: 1,
+		lineStyle: "dotted",
+		markerShape: "triangle",
+	},
+];
 
 /** Prepare the complete build-time view model for `/entwicklung/` and `/en/development/`. */
 export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): DevelopmentPageModel {
-	const {
-		financeStats,
-		population,
-		budget,
-		taxOverview,
-		accountsByYear,
-		accountingSwitch,
-		locale,
-		sourceFilesByKey,
-		newestTaxesKind,
-	} = input;
+	const { financeStats, population, budget, series, accountingSwitch, locale } = input;
+	if (!financeStats.history) {
+		throw new Error(
+			`Finance-statistics answer for ${financeStats.area.ars} is missing history. ${FINANCE_STATS_REFREEZE_HINT}`,
+		);
+	}
+	const history = financeStats.history;
 	const t = copy[locale];
 	const dev = t.development;
 	const fsCopy = t.financeStats;
@@ -482,18 +467,23 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	const municipality = financeStats.area.name;
 	const byCode = new Map(financeStats.indicators.map((ind) => [ind.code, ind]));
 	const sourcesByKey = new Map(financeStats.sources.map((s) => [s.key, s]));
-	const overviewByCode = new Map((taxOverview?.lines ?? []).map((line) => [line.code, line]));
-	const overviewBreaks = extractTaxOverviewBreaks(taxOverview, locale);
+	const budgetHistory = series?.tax_and_levy_history ?? null;
+	const budgetLineBySubject = new Map<string, BudgetTaxLevyLine>();
+	for (const ln of budgetHistory?.lines ?? []) {
+		if (ln.subject) budgetLineBySubject.set(ln.subject, ln);
+	}
+	const overviewBreaks = extractBudgetHistoryBreaks(budgetHistory?.breaks, locale);
 
-	// 1. Collect one shared continuous year axis spanning all sources shown on the page.
+	// 1. Collect one shared continuous year axis spanning both datasets shown on the page.
 	const allYears: number[] = [];
-	for (const ind of financeStats.indicators) {
-		for (const pt of ind.values) allYears.push(pt.fiscal_year);
+	if (history.year_span.years.length > 0) {
+		allYears.push(history.year_span.first_year, history.year_span.last_year);
 	}
-	for (const line of taxOverview?.lines ?? []) {
-		for (const v of line.values) allYears.push(v.fiscal_year);
+	for (const ln of budgetHistory?.lines ?? []) {
+		for (const pt of ln.overview_results) allYears.push(pt.fiscal_year);
+		for (const pt of ln.overview_plans) allYears.push(pt.fiscal_year);
+		for (const pt of ln.accounts_results) allYears.push(pt.fiscal_year);
 	}
-	for (const yr of accountsByYear.keys()) allYears.push(yr);
 
 	const budgetYears = (budget.years ?? []).map((fy) => fy.fiscal_year);
 	const fallbackYear = budgetYears.length > 0 ? Math.min(...budgetYears) : 0;
@@ -504,12 +494,12 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		for (let y = firstYear; y <= lastYear; y++) yearsAsc.push(y);
 	}
 
-	// Build sources cards for `#quelle`.
+	// Build sources cards for `#quelle` straight from `financeStats.sources[].files`.
 	const sources: FinanceStatsSourceCard[] = financeStats.sources.map((src) => {
 		const licenceInfo = resolveLicence(src.licence);
 		const isCc0 = isNoAttributionLicence(src.licence);
 		const licenceTemplate = isCc0 ? fsCopy.sourceCc0Note : fsCopy.sourceLicenceLabel;
-		const resolvedFiles = buildFinanceStatsSourceFiles(src, sourceFilesByKey?.get(src.key), locale);
+		const resolvedFiles = buildFinanceStatsSourceFiles(src, locale);
 		const primaryUrl = resolvedFiles.files[0]?.url ?? src.address;
 		const host = urlHost(primaryUrl);
 		return {
@@ -540,15 +530,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		newestNavYear !== null
 			? incomeRoute(locale, newestNavYear.fiscal_year, canonicalYearView(newestNavYear, "default", "subpage"))
 			: null;
-	const resolvedTaxesKind: KindRouteRef | null =
-		newestTaxesKind ??
-		(newestNavYear !== null
-			? findKindBySlugEn(accountsByYear.get(newestNavYear.fiscal_year)?.result, KIND_SLUG_TAXES, "ordinary_income")
-			: null) ??
-		[...accountsByYear.values()]
-			.map((acc) => findKindBySlugEn(acc.result, KIND_SLUG_TAXES, "ordinary_income"))
-			.find((k) => k !== null) ??
-		null;
+	const resolvedTaxesKind: KindRouteRef | null = budgetHistory?.taxes_kind ?? null;
 	const incomeTaxesHref =
 		newestNavYear !== null && resolvedTaxesKind !== null
 			? incomeKindRoute(
@@ -561,43 +543,46 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	const incomeLeviesHref = incomeOverviewHref ? `${incomeOverviewHref}#umlagen` : null;
 
 	// =========================================================================
-	// Question 1: Debts (2009 on in EUR; per resident 2006 on)
+	// Question 1: Debts (driven by `financeStats.history.debt`)
 	// =========================================================================
-	const debtTotal = byCode.get("debt_core_total") ?? null;
-	const debtNonPublic = byCode.get("debt_non_public_total") ?? null;
-	const debtWegweiser = byCode.get("wegweiser_debt_core_per_resident") ?? null;
-	const debtStatPerRes = byCode.get("debt_core_per_resident") ?? null;
+	const debtHist = history.debt;
+	const debtTotal = debtHist.total_code ? (byCode.get(debtHist.total_code) ?? null) : null;
+	const debtNonPublic = debtHist.non_public_code ? (byCode.get(debtHist.non_public_code) ?? null) : null;
+	const primaryDebtPerRes = debtHist.per_resident_code ? (byCode.get(debtHist.per_resident_code) ?? null) : null;
+	const altDebtPerRes = debtHist.per_resident_alt_code ? (byCode.get(debtHist.per_resident_alt_code) ?? null) : null;
+	const totalSourceKey = debtTotal?.source_key ?? debtNonPublic?.source_key ?? null;
+	const debtStatPerRes =
+		altDebtPerRes && (totalSourceKey === null || altDebtPerRes.source_key === totalSourceKey)
+			? altDebtPerRes
+			: primaryDebtPerRes && totalSourceKey !== null && primaryDebtPerRes.source_key === totalSourceKey
+				? primaryDebtPerRes
+				: altDebtPerRes;
+	const debtWegweiser = primaryDebtPerRes && primaryDebtPerRes !== debtStatPerRes ? primaryDebtPerRes : null;
+	// Draw the single primary per-resident series chosen by `finanzstatistik`.
+	const drawnPerResSeries = primaryDebtPerRes;
 
 	let debtSection: DebtHistorySection | null = null;
 	if (debtTotal || debtWegweiser || debtStatPerRes) {
-		const totalMap = new Map((debtTotal?.values ?? []).map((v) => [v.fiscal_year, v.value]));
-		const nonPublicMap = new Map((debtNonPublic?.values ?? []).map((v) => [v.fiscal_year, v.value]));
-		const wegMap = new Map((debtWegweiser?.values ?? []).map((v) => [v.fiscal_year, v.value]));
-		const statPerResMap = new Map((debtStatPerRes?.values ?? []).map((v) => [v.fiscal_year, v.value]));
+		const totalPtMap = pointMap(debtTotal);
+		const nonPublicPtMap = pointMap(debtNonPublic);
+		const wegPtMap = pointMap(debtWegweiser);
+		const statPerResPtMap = pointMap(debtStatPerRes);
+		const drawnPerResPtMap = pointMap(drawnPerResSeries);
 
-		const totalSpan = seriesSpan([...totalMap.keys()]);
-		const nonPublicSpan = seriesSpan([...nonPublicMap.keys()]);
-		const wegSpan = seriesSpan([...wegMap.keys()]);
-		const statPerResSpan = seriesSpan([...statPerResMap.keys()]);
+		const totalSpan = seriesSpan([...totalPtMap.keys()]);
+		const nonPublicSpan = seriesSpan([...nonPublicPtMap.keys()]);
+		const wegSpan = seriesSpan([...wegPtMap.keys()]);
+		const statPerResSpan = seriesSpan([...statPerResPtMap.keys()]);
 
-		const totalGaps = findMidSeriesGaps([...totalMap.keys()]);
-		const statPerResGaps = findMidSeriesGaps([...statPerResMap.keys()]);
+		const totalGaps = debtTotal?.summary?.gap_years ?? [];
+		const drawnPerResGaps = drawnPerResSeries?.summary?.gap_years ?? [];
 
 		const totalBreaks = extractSeriesBreaks(debtTotal, locale);
 		const nonPublicBreaks = extractSeriesBreaks(debtNonPublic, locale);
-		const wegBreaks =
-			extractSeriesBreaks(debtWegweiser, locale).length > 0
-				? extractSeriesBreaks(debtWegweiser, locale)
-				: debtWegweiser
-					? detectFinanceStatsCensusBreaks(
-							debtWegweiser.values.map((v) => v.fiscal_year),
-							debtWegweiser.unit,
-							population,
-							locale,
-							debtWegweiser.source_wording,
-						).map((m) => ({ year: m.year, kind: "population_basis" as const, label: m.label, text: m.label }))
-					: [];
+		const wegBreaks = resolvePerResidentBreaks(debtWegweiser, population, locale);
 		const statPerResBreaks = extractSeriesBreaks(debtStatPerRes, locale);
+		const drawnPerResBreaks =
+			drawnPerResSeries === debtWegweiser ? wegBreaks : resolvePerResidentBreaks(drawnPerResSeries, population, locale);
 
 		const allDebtBreakNotes = mergeBreakNotes([totalBreaks, nonPublicBreaks, wegBreaks, statPerResBreaks]);
 		const debtBreaksByYear = new Map<number, string[]>();
@@ -607,20 +592,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			debtBreaksByYear.set(bn.year, list);
 		}
 
-		// Director 1: draw only ONE per-resident series — whichever reaches furthest back in the data (no source name in code).
-		const perResCandidates = [
-			debtWegweiser && wegMap.size > 0
-				? { series: debtWegweiser, map: wegMap, breaks: wegBreaks, gaps: [] as number[] }
-				: null,
-			debtStatPerRes && statPerResMap.size > 0
-				? { series: debtStatPerRes, map: statPerResMap, breaks: statPerResBreaks, gaps: statPerResGaps }
-				: null,
-		].filter((c): c is NonNullable<typeof c> => c !== null);
-		perResCandidates.sort((a, b) => Math.min(...a.map.keys()) - Math.min(...b.map.keys()));
-		const drawnPerRes = perResCandidates[0] ?? null;
-
 		// Chart break notes cover ONLY drawn panels and carry ONE note per year.
-		const drawnDebtBreakNotesRaw = mergeBreakNotes([totalBreaks, drawnPerRes?.breaks ?? []]);
+		const drawnDebtBreakNotesRaw = mergeBreakNotes([totalBreaks, drawnPerResBreaks]);
 		const seenDebtChartBreakYear = new Set<number>();
 		const drawnDebtBreakNotes = drawnDebtBreakNotesRaw.filter((bn) => {
 			if (seenDebtChartBreakYear.has(bn.year)) return false;
@@ -629,7 +602,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		});
 
 		const panels: HistoryChartPanel[] = [];
-		if (debtTotal && totalMap.size > 0) {
+		if (debtTotal && totalPtMap.size > 0) {
 			const totalLabel = seriesLabel(debtTotal, locale);
 			const totalUnit = fsCopy.units.EUR;
 			const gapSet = new Set(totalGaps);
@@ -637,7 +610,11 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				id: "debt-eur",
 				title: dev.q1PanelTotal,
 				unitLabel: totalUnit,
-				yTicks: buildZeroBaselineTicks([...totalMap.values()], "EUR", locale),
+				yTicks: buildZeroBaselineTicks(
+					[...totalPtMap.values()].map((p) => readPointExactNumber(p)),
+					"EUR",
+					locale,
+				),
 				breaks: dedupBreakMarkers(totalBreaks, firstYear, lastYear),
 				gapYears: totalGaps,
 				series: [
@@ -654,8 +631,9 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 						breakYears: [...new Set(totalBreaks.map((b) => b.year))],
 						gapYears: totalGaps,
 						points: yearsAsc.map((year) => {
-							const val = totalMap.get(year);
-							if (val !== undefined) {
+							const pt = totalPtMap.get(year);
+							if (pt !== undefined) {
+								const val = readPointExactNumber(pt);
 								const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
 								return {
 									year,
@@ -682,171 +660,199 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			});
 		}
 
-		const perResSeries: HistorySeries[] = [];
-		const perResValues: number[] = [];
-		if (drawnPerRes) {
-			const pLabel = seriesLabel(drawnPerRes.series, locale);
+		if (drawnPerResSeries && drawnPerResPtMap.size > 0) {
+			const pLabel = seriesLabel(drawnPerResSeries, locale);
 			const pUnit = fsCopy.units.EUR_per_resident;
-			const gapSet = new Set(drawnPerRes.gaps);
-			for (const v of drawnPerRes.map.values()) perResValues.push(v);
-			perResSeries.push({
-				id: drawnPerRes.series.code,
-				label: dev.q1PanelPerResident,
-				unitLabel: pUnit,
-				colorSlot: "neutral",
-				colorShade: shadeForRank(0),
-				lineStyle: "solid",
-				markerShape: "circle",
-				seriesKind: "stat",
-				connectLine: true,
-				breakYears: [...new Set(drawnPerRes.breaks.map((b) => b.year))],
-				gapYears: drawnPerRes.gaps,
-				points: yearsAsc.map((year) => {
-					const val = drawnPerRes.map.get(year);
-					if (val !== undefined) {
-						const fmt = formatStatValue(val, "EUR_per_resident", locale);
-						return {
-							year,
-							value: val,
-							display: fmt.display,
-							exact: fmt.exact,
-							markAlt: `${pLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
-						};
-					}
-					const isGap = gapSet.has(year);
-					return {
-						year,
-						value: null,
-						display: null,
-						exact: null,
-						isGap,
-						markAlt: isGap
-							? `${pLabel}, ${fill(dev.missingYearAlt, { year })}`
-							: `${pLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
-					};
-				}),
-			});
-		}
-		if (perResSeries.length > 0 && drawnPerRes) {
+			const gapSet = new Set(drawnPerResGaps);
+			const perResValues = [...drawnPerResPtMap.values()].map((p) => readPointExactNumber(p));
 			panels.push({
 				id: "debt-per-resident",
 				title: dev.q1PanelPerResident,
-				unitLabel: fsCopy.units.EUR_per_resident,
+				unitLabel: pUnit,
 				yTicks: buildZeroBaselineTicks(perResValues, "EUR_per_resident", locale),
-				breaks: dedupBreakMarkers(drawnPerRes.breaks, firstYear, lastYear),
-				gapYears: drawnPerRes.gaps,
-				series: perResSeries,
+				breaks: dedupBreakMarkers(drawnPerResBreaks, firstYear, lastYear),
+				gapYears: drawnPerResGaps,
+				series: [
+					{
+						id: drawnPerResSeries.code,
+						label: dev.q1PanelPerResident,
+						unitLabel: pUnit,
+						colorSlot: "neutral",
+						colorShade: shadeForRank(0),
+						lineStyle: "solid",
+						markerShape: "circle",
+						seriesKind: "stat",
+						connectLine: true,
+						breakYears: [...new Set(drawnPerResBreaks.map((b) => b.year))],
+						gapYears: drawnPerResGaps,
+						points: yearsAsc.map((year) => {
+							const pt = drawnPerResPtMap.get(year);
+							if (pt !== undefined) {
+								const val = readPointExactNumber(pt);
+								const fmt = formatStatValue(val, "EUR_per_resident", locale);
+								return {
+									year,
+									value: val,
+									display: fmt.display,
+									exact: fmt.exact,
+									markAlt: `${pLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								};
+							}
+							const isGap = gapSet.has(year);
+							return {
+								year,
+								value: null,
+								display: null,
+								exact: null,
+								isGap,
+								markAlt: isGap
+									? `${pLabel}, ${fill(dev.missingYearAlt, { year })}`
+									: `${pLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
+							};
+						}),
+					},
+				],
 			});
 		}
 
-		// Shared-year difference between Wegweiser and Statistical Office per-resident debt.
+		// Shared-year difference between primary and secondary per-resident debt straight from the API.
 		let sharedYearDiffNote: string | null = null;
-		if (debtWegweiser && debtStatPerRes) {
-			const sharedYears = [...wegMap.keys()].filter((y) => statPerResMap.has(y)).sort((a, b) => b - a);
-			if (sharedYears.length > 0) {
-				const yr = sharedYears[0];
-				const wv = wegMap.get(yr);
-				const sv = statPerResMap.get(yr);
-				if (wv !== undefined && sv !== undefined) {
-					const wFmt = formatStatValue(wv, "EUR_per_resident", locale);
-					const sFmt = formatStatValue(sv, "EUR_per_resident", locale);
-					const diffFmt = formatStatValue(Math.abs(wv - sv), "EUR_per_resident", locale);
-					const pubA = sourcesByKey.get(debtWegweiser.source_key)?.publisher ?? debtWegweiser.source_key;
-					const pubB = sourcesByKey.get(debtStatPerRes.source_key)?.publisher ?? debtStatPerRes.source_key;
-					sharedYearDiffNote = fill(dev.q1SharedYearDiff, {
-						year: yr,
-						seriesA: pubA,
-						valA: wFmt.exact,
-						seriesB: pubB,
-						valB: sFmt.exact,
-						diff: diffFmt.exact,
-					});
-				}
-			}
+		const prDiff = debtHist.shared_year_diff;
+		if (prDiff) {
+			const wFmt = formatStatValue(
+				parseExactDecimal(prDiff.value_a_exact, prDiff.value_a_cents),
+				"EUR_per_resident",
+				locale,
+			);
+			const sFmt = formatStatValue(
+				parseExactDecimal(prDiff.value_b_exact, prDiff.value_b_cents),
+				"EUR_per_resident",
+				locale,
+			);
+			const diffFmt = formatStatValue(
+				parseExactDecimal(prDiff.abs_diff_exact, prDiff.abs_diff_cents),
+				"EUR_per_resident",
+				locale,
+			);
+			const pubA = sourcesByKey.get(prDiff.series_a_source_key)?.publisher ?? prDiff.series_a_source_key;
+			const pubB = sourcesByKey.get(prDiff.series_b_source_key)?.publisher ?? prDiff.series_b_source_key;
+			sharedYearDiffNote = fill(dev.q1SharedYearDiff, {
+				year: prDiff.fiscal_year,
+				seriesA: pubA,
+				valA: wFmt.exact,
+				seriesB: pubB,
+				valB: sFmt.exact,
+				diff: diffFmt.exact,
+			});
 		}
 
-		// Non-public-only years (e.g. 2021).
-		const npOnlyYears = [...nonPublicMap.keys()].filter((y) => !totalMap.has(y)).sort((a, b) => a - b);
+		// Non-public-only years straight from `financeStats.history.debt.non_public_only_years`.
+		const npOnlyYears = debtHist.non_public_only_years;
 		const nonPublicNote =
 			npOnlyYears.length > 0
 				? fill(dev.q1NonPublicNote, {
 						years: npOnlyYears.join(", "),
-						details: npOnlyYears.map((y) => `${y}: ${formatEuroShort(nonPublicMap.get(y) ?? 0, locale)}`).join(", "),
+						details: npOnlyYears
+							.map((y) => {
+								const pt = nonPublicPtMap.get(y);
+								return `${y}: ${formatEuroShort(pt ? readPointExactNumber(pt) : 0, locale)}`;
+							})
+							.join(", "),
 					})
 				: null;
 
-		// Computed sentence strictly within unbroken tail after last break (NEVER across a break).
-		// Director 7: at most 2 sentences, at most 3 amounts, newest year first, calm resident tone.
-		const primaryForSentence = debtTotal && totalMap.size > 0 ? debtTotal : (drawnPerRes?.series ?? null);
-		const primaryBreaks = primaryForSentence === debtTotal ? totalBreaks : (drawnPerRes?.breaks ?? []);
-		const primaryUnit = primaryForSentence?.unit === "EUR" ? "EUR" : "EUR_per_resident";
-		const tail = primaryForSentence
-			? computeUnbrokenTail(
-					primaryForSentence.values.map((v) => ({ year: v.fiscal_year, value: v.value })),
-					primaryBreaks.map((b) => b.year),
-				)
-			: { from: null, to: null, breakYear: null, hasSpan: false };
-
-		const perResAtToYear =
-			tail.to && primaryForSentence === debtTotal && drawnPerRes ? drawnPerRes.map.get(tail.to.year) : undefined;
+		// Sentence strictly from `sentenceSeries.summary.unbroken_tail` (never comparing across a break).
+		const sentenceSeries = debtHist.sentence_series_code ? (byCode.get(debtHist.sentence_series_code) ?? null) : null;
+		const primaryUnit = sentenceSeries?.unit === "EUR" ? "EUR" : "EUR_per_resident";
+		const tail = sentenceSeries?.summary?.unbroken_tail ?? null;
 		const perResDisplay =
-			perResAtToYear !== undefined ? formatStatValue(perResAtToYear, "EUR_per_resident", locale).display : null;
+			debtHist.sentence_per_resident_exact !== null
+				? formatStatValue(
+						parseExactDecimal(debtHist.sentence_per_resident_exact, debtHist.sentence_per_resident_cents),
+						"EUR_per_resident",
+						locale,
+					).display
+				: null;
 
 		let sentence = "";
-		if (tail.from && tail.to && tail.hasSpan) {
-			const fromAmt = formatStatValue(tail.from.value, primaryUnit, locale, {
+		if (tail && tail.has_span) {
+			const fromAmt = formatStatValue(
+				parseExactDecimal(tail.from.value_exact, tail.from.value_cents),
+				primaryUnit,
+				locale,
+				{ shortEur: primaryUnit === "EUR" },
+			).display;
+			const toAmt = formatStatValue(parseExactDecimal(tail.to.value_exact, tail.to.value_cents), primaryUnit, locale, {
 				shortEur: primaryUnit === "EUR",
 			}).display;
-			const toAmt = formatStatValue(tail.to.value, primaryUnit, locale, { shortEur: primaryUnit === "EUR" }).display;
 			sentence = perResDisplay
 				? fill(dev.q1SentenceWithPerRes, {
 						municipality,
-						toYear: tail.to.year,
+						toYear: tail.to.fiscal_year,
 						toAmount: toAmt,
 						perResAmount: perResDisplay,
-						fromYear: tail.from.year,
+						fromYear: tail.from.fiscal_year,
 						fromAmount: fromAmt,
 					})
 				: fill(dev.q1SentenceSpanOnly, {
 						municipality,
-						toYear: tail.to.year,
+						toYear: tail.to.fiscal_year,
 						toAmount: toAmt,
-						fromYear: tail.from.year,
+						fromYear: tail.from.fiscal_year,
 						fromAmount: fromAmt,
 					});
-		} else if (tail.to) {
-			const toAmt = formatStatValue(tail.to.value, primaryUnit, locale, { shortEur: primaryUnit === "EUR" }).display;
+		} else if (tail) {
+			const toAmt = formatStatValue(parseExactDecimal(tail.to.value_exact, tail.to.value_cents), primaryUnit, locale, {
+				shortEur: primaryUnit === "EUR",
+			}).display;
 			sentence = perResDisplay
 				? fill(dev.q1SentenceLatestWithPerRes, {
 						municipality,
-						toYear: tail.to.year,
+						toYear: tail.to.fiscal_year,
 						toAmount: toAmt,
 						perResAmount: perResDisplay,
 					})
-				: fill(dev.q1SentenceLatestOnly, { municipality, toYear: tail.to.year, toAmount: toAmt });
+				: fill(dev.q1SentenceLatestOnly, { municipality, toYear: tail.to.fiscal_year, toAmount: toAmt });
 		}
 
 		// Table + CSV spanning only years with any debt data.
-		const debtYearsAll = [...totalMap.keys(), ...nonPublicMap.keys(), ...wegMap.keys(), ...statPerResMap.keys()];
+		const debtYearsAll = [
+			...totalPtMap.keys(),
+			...nonPublicPtMap.keys(),
+			...wegPtMap.keys(),
+			...statPerResPtMap.keys(),
+		];
 		const debtMin = Math.min(...debtYearsAll);
 		const debtMax = Math.max(...debtYearsAll);
 		const debtYearsAsc: number[] = [];
 		for (let y = debtMin; y <= debtMax; y++) debtYearsAsc.push(y);
 
-		const tableRows: DebtHistoryTableRow[] = debtYearsAsc.map((year) => ({
-			year,
-			totalEur: buildHistoryCell(year, totalMap.get(year), "EUR", locale, totalSpan),
-			nonPublicEur: buildHistoryCell(year, nonPublicMap.get(year), "EUR", locale, nonPublicSpan),
-			wegweiserPerResident: buildHistoryCell(year, wegMap.get(year), "EUR_per_resident", locale, wegSpan),
-			statOfficePerResident: buildHistoryCell(
+		const tableRows: DebtHistoryTableRow[] = debtYearsAsc.map((year) => {
+			const tp = totalPtMap.get(year);
+			const npp = nonPublicPtMap.get(year);
+			const wp = wegPtMap.get(year);
+			const sp = statPerResPtMap.get(year);
+			return {
 				year,
-				statPerResMap.get(year),
-				"EUR_per_resident",
-				locale,
-				statPerResSpan,
-			),
-			breakNotes: debtBreaksByYear.get(year) ?? [],
-		}));
+				totalEur: buildHistoryCell(year, tp ? readPointExactNumber(tp) : undefined, "EUR", locale, totalSpan),
+				nonPublicEur: buildHistoryCell(year, npp ? readPointExactNumber(npp) : undefined, "EUR", locale, nonPublicSpan),
+				wegweiserPerResident: buildHistoryCell(
+					year,
+					wp ? readPointExactNumber(wp) : undefined,
+					"EUR_per_resident",
+					locale,
+					wegSpan,
+				),
+				statOfficePerResident: buildHistoryCell(
+					year,
+					sp ? readPointExactNumber(sp) : undefined,
+					"EUR_per_resident",
+					locale,
+					statPerResSpan,
+				),
+				breakNotes: debtBreaksByYear.get(year) ?? [],
+			};
+		});
 
 		const hasAnyBreaks = allDebtBreakNotes.length > 0;
 		const csvHeaders = [dev.colYear];
@@ -864,10 +870,22 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 
 		const csvRows = debtYearsAsc.map((year) => {
 			const row = [String(year)];
-			if (debtTotal) row.push(totalMap.has(year) ? String(totalMap.get(year)) : "");
-			if (debtNonPublic) row.push(nonPublicMap.has(year) ? String(nonPublicMap.get(year)) : "");
-			if (debtWegweiser) row.push(wegMap.has(year) ? String(wegMap.get(year)) : "");
-			if (debtStatPerRes) row.push(statPerResMap.has(year) ? String(statPerResMap.get(year)) : "");
+			if (debtTotal) {
+				const pt = totalPtMap.get(year);
+				row.push(pt ? formatExactCsvValue(pt) : "");
+			}
+			if (debtNonPublic) {
+				const pt = nonPublicPtMap.get(year);
+				row.push(pt ? formatExactCsvValue(pt) : "");
+			}
+			if (debtWegweiser) {
+				const pt = wegPtMap.get(year);
+				row.push(pt ? formatExactCsvValue(pt) : "");
+			}
+			if (debtStatPerRes) {
+				const pt = statPerResPtMap.get(year);
+				row.push(pt ? formatExactCsvValue(pt) : "");
+			}
 			if (hasAnyBreaks) row.push((debtBreaksByYear.get(year) ?? []).join(" | "));
 			return row;
 		});
@@ -884,7 +902,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				breakNotes: drawnDebtBreakNotes,
 				hasPlanMarkers: false,
 				hasAccountsSeries: false,
-				hasGapLabels: totalGaps.length > 0 || (drawnPerRes?.gaps.length ?? 0) > 0,
+				hasGapLabels: totalGaps.length > 0 || drawnPerResGaps.length > 0,
 			},
 			sharedYearDiffNote,
 			nonPublicNote,
@@ -907,127 +925,70 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	}
 
 	// =========================================================================
-	// Question 2: Taxes (2004 on: property tax B, trade tax, income & turnover)
+	// Question 2: Taxes (joining `financeStats.history.taxes` with `series.tax_and_levy_history` by subject & year)
 	// =========================================================================
-	interface TaxSpec {
-		id: string;
-		statCode: string;
-		overviewCode: string;
-		fallbackKey: "propertyTaxB" | "tradeTax" | "incomeTax" | "turnoverTax";
-		shadeRank: number;
-		lineStyle: "solid" | "dashed" | "dotted";
-		markerShape: "circle" | "square" | "diamond" | "triangle";
-	}
-	const TAX_SPECS: readonly TaxSpec[] = [
-		{
-			id: "property_tax_b",
-			statCode: "property_tax_b_revenue",
-			overviewCode: "grundsteuer_b",
-			fallbackKey: "propertyTaxB",
-			shadeRank: 0,
-			lineStyle: "solid",
-			markerShape: "circle",
-		},
-		{
-			id: "trade_tax",
-			statCode: "trade_tax_revenue",
-			overviewCode: "gewerbesteuer",
-			fallbackKey: "tradeTax",
-			shadeRank: 2,
-			lineStyle: "dashed",
-			markerShape: "square",
-		},
-		{
-			id: "income_tax",
-			statCode: "income_tax_share",
-			overviewCode: "einkommensteuer_anteil",
-			fallbackKey: "incomeTax",
-			shadeRank: 4,
-			lineStyle: "solid",
-			markerShape: "diamond",
-		},
-		{
-			id: "turnover_tax",
-			statCode: "turnover_tax_share",
-			overviewCode: "umsatzsteuer_anteil",
-			fallbackKey: "turnoverTax",
-			shadeRank: 1,
-			lineStyle: "dotted",
-			markerShape: "triangle",
-		},
-	];
+	const taxesHist = history.taxes;
+	const taxStatCodeBySubject = new Map(taxesHist.series.map((s) => [s.subject, s.code]));
+	const sharedTaxesSeries = taxesHist.shared_taxes_code ? (byCode.get(taxesHist.shared_taxes_code) ?? null) : null;
+	const fallbackLabelBySubject: Record<string, string> = {
+		property_tax_b: dev.fallbackLabels.propertyTaxB,
+		trade_tax: dev.fallbackLabels.tradeTax,
+		income_tax: dev.fallbackLabels.incomeTax,
+		turnover_tax: dev.fallbackLabels.turnoverTax,
+	};
 
-	const sharedTaxesSeries = byCode.get("shared_taxes_share") ?? null;
-	const resolvedTaxSpecs = TAX_SPECS.map((spec) => {
-		const statSeries = byCode.get(spec.statCode) ?? null;
-		const ovLine = overviewByCode.get(spec.overviewCode) ?? null;
-		const accountSelector = ovLine?.account ?? null;
-		const statMap = new Map((statSeries?.values ?? []).map((v) => [v.fiscal_year, v.value]));
-		const accMap = new Map<number, number>();
-		if (accountSelector) {
-			for (const [yr, acc] of accountsByYear.entries()) {
-				const val = extractAccountClosingAmount(acc, accountSelector);
-				if (val !== null) accMap.set(yr, val);
-			}
-		}
-		const ovResultMap = new Map<number, number>();
-		const ovPlanMap = new Map<number, number>();
-		for (const v of ovLine?.values ?? []) {
-			if (v.kind === "plan") ovPlanMap.set(v.fiscal_year, v.amount_eur);
-			else ovResultMap.set(v.fiscal_year, v.amount_eur);
-		}
+	const resolvedTaxSpecs = TAX_DISPLAY_STYLES.map((style) => {
+		const statCode = taxStatCodeBySubject.get(style.subject);
+		const statSeries = statCode ? (byCode.get(statCode) ?? null) : null;
+		const budgetLine = budgetLineBySubject.get(style.subject) ?? null;
+		const statPtMap = pointMap(statSeries);
+		const accMap = new Map((budgetLine?.accounts_results ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+		const ovResultMap = new Map((budgetLine?.overview_results ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+		const ovPlanMap = new Map((budgetLine?.overview_plans ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
 		const label = statSeries
 			? seriesLabel(statSeries, locale)
-			: ovLine
-				? taxOverviewLabel(ovLine, locale)
-				: dev.fallbackLabels[spec.fallbackKey];
-		return { spec, statSeries, ovLine, statMap, accMap, ovResultMap, ovPlanMap, label };
+			: budgetLine
+				? budgetLineLabel(budgetLine, locale)
+				: dev.fallbackLabels[style.fallbackKey];
+		return { style, statSeries, budgetLine, statPtMap, accMap, ovResultMap, ovPlanMap, label };
 	});
 
 	const hasAnyTaxEurData = resolvedTaxSpecs.some(
-		(r) => r.statMap.size > 0 || r.accMap.size > 0 || r.ovResultMap.size > 0 || r.ovPlanMap.size > 0,
+		(r) => r.statPtMap.size > 0 || r.accMap.size > 0 || r.ovResultMap.size > 0 || r.ovPlanMap.size > 0,
 	);
 
 	let taxesSection: TaxHistorySection | null = null;
 	if (hasAnyTaxEurData) {
 		const taxSeriesList: HistorySeries[] = [];
 		const allTaxEurVals: number[] = [];
-		// L2: chart break lists carry ONLY breaks of plotted series (overview 2019 break stays in the table/CSV only).
 		const taxChartBreakLists: ResolvedSeriesBreak[][] = [];
 		const taxTableBreakLists: ResolvedSeriesBreak[][] = [];
 		if (overviewBreaks.length > 0 && resolvedTaxSpecs.some((r) => r.ovResultMap.size > 0 || r.ovPlanMap.size > 0)) {
 			taxTableBreakLists.push(overviewBreaks);
 		}
 
-		// Director 2: annual accounts are plotted ONLY from the last shared year with state statistics onward.
+		// Cross-dataset join boundary: annual accounts are drawn from the last year shared with state statistics onward.
 		const sharedTaxYears: number[] = [];
 		for (const item of resolvedTaxSpecs) {
-			for (const yr of item.statMap.keys()) {
+			for (const yr of item.statPtMap.keys()) {
 				if (item.accMap.has(yr)) sharedTaxYears.push(yr);
 			}
 		}
 		const lastSharedTaxYear = sharedTaxYears.length > 0 ? Math.max(...sharedTaxYears) : null;
 
-		const firstSplitYear = (() => {
-			const splitYears: number[] = [];
-			for (const r of resolvedTaxSpecs) {
-				if (r.spec.id === "income_tax" || r.spec.id === "turnover_tax") {
-					for (const yr of r.statMap.keys()) splitYears.push(yr);
-				}
-			}
-			return splitYears.length > 0 ? Math.min(...splitYears) : null;
-		})();
-
-		const sharedPreSplitMap = new Map<number, number>();
+		const preSplitInfo = taxesHist.shared_taxes_pre_split;
+		const firstSplitYear = preSplitInfo?.split_year ?? null;
+		const preSplitYearSet = new Set(preSplitInfo?.years ?? []);
+		const sharedPreSplitPtMap = new Map<number, FiscalYearValue>();
 		if (sharedTaxesSeries) {
 			for (const pt of sharedTaxesSeries.values) {
-				if (firstSplitYear === null || pt.fiscal_year < firstSplitYear) {
-					sharedPreSplitMap.set(pt.fiscal_year, pt.value);
+				if (preSplitYearSet.has(pt.fiscal_year)) {
+					sharedPreSplitPtMap.set(pt.fiscal_year, pt);
 				}
 			}
 		}
-		const sharedPreSplitFirstYear = sharedPreSplitMap.size > 0 ? Math.min(...sharedPreSplitMap.keys()) : null;
-		const sharedPreSplitLastYear = sharedPreSplitMap.size > 0 ? Math.max(...sharedPreSplitMap.keys()) : null;
+		const sharedPreSplitFirstYear = preSplitInfo ? preSplitInfo.first_year : null;
+		const sharedPreSplitLastYear = preSplitInfo ? preSplitInfo.last_year : null;
 		const sharedCombinedLabel =
 			sharedPreSplitLastYear !== null ? fill(dev.q2SharedTaxesLabel, { year: sharedPreSplitLastYear }) : null;
 		const preSplitGapRange: HistoryGapRange | null =
@@ -1052,30 +1013,31 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				taxChartBreakLists.push(statBreaks);
 				taxTableBreakLists.push(statBreaks);
 			}
-			const shortTaxName = dev.fallbackLabels[item.spec.fallbackKey];
-			const color = incomeColour(item.spec.shadeRank);
-			const shade = color.shade ?? shadeForRank(item.spec.shadeRank);
+			const shortTaxName = dev.fallbackLabels[item.style.fallbackKey];
+			const color = incomeColour(item.style.shadeRank);
+			const shade = color.shade ?? shadeForRank(item.style.shadeRank);
 
 			// 1. State statistics series (solid + filled).
-			if (item.statMap.size > 0) {
-				for (const v of item.statMap.values()) allTaxEurVals.push(v);
-				const gaps = findMidSeriesGaps([...item.statMap.keys()]);
+			if (item.statPtMap.size > 0) {
+				for (const pt of item.statPtMap.values()) allTaxEurVals.push(readPointExactNumber(pt));
+				const gaps = item.statSeries?.summary?.gap_years ?? [];
 				const gapSet = new Set(gaps);
 				taxSeriesList.push({
-					id: `${item.spec.id}-stat`,
+					id: `${item.style.subject}-stat`,
 					label: shortTaxName,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: color.slot,
 					colorShade: shade,
-					lineStyle: item.spec.lineStyle,
-					markerShape: item.spec.markerShape,
+					lineStyle: item.style.lineStyle,
+					markerShape: item.style.markerShape,
 					seriesKind: "stat",
 					connectLine: true,
 					breakYears: [...new Set(statBreaks.map((b) => b.year))],
 					gapYears: gaps,
 					points: yearsAsc.map((year) => {
-						const val = item.statMap.get(year);
-						if (val !== undefined) {
+						const pt = item.statPtMap.get(year);
+						if (pt !== undefined) {
+							const val = readPointExactNumber(pt);
 							const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
 							return {
 								year,
@@ -1100,7 +1062,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				});
 			}
 
-			// 2. Annual accounts continuation (ONLY from lastSharedTaxYear onward so overlapping years are not drawn twice).
+			// 2. Annual accounts continuation (from lastSharedTaxYear onward).
 			const accTailYears = [...item.accMap.keys()].filter(
 				(yr) => lastSharedTaxYear === null || yr >= lastSharedTaxYear,
 			);
@@ -1112,13 +1074,13 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					if (v !== undefined) allTaxEurVals.push(v);
 				}
 				taxSeriesList.push({
-					id: `${item.spec.id}-accounts`,
+					id: `${item.style.subject}-accounts`,
 					label: `${shortTaxName} (${dev.kindAccounts})`,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: "neutral",
-					colorShade: shadeForRank(item.spec.shadeRank),
+					colorShade: shadeForRank(item.style.shadeRank),
 					lineStyle: "dashed",
-					markerShape: item.spec.markerShape,
+					markerShape: item.style.markerShape,
 					seriesKind: "accounts",
 					connectLine: true,
 					breakYears: [],
@@ -1146,18 +1108,18 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				});
 			}
 
-			// 3. Planned values from tax-overview.json (standalone outline mark, NEVER joined to results).
+			// 3. Planned values from `getSeries` (standalone outline mark, NEVER joined to results).
 			if (item.ovPlanMap.size > 0) {
 				hasPlanMarkers = true;
 				for (const v of item.ovPlanMap.values()) allTaxEurVals.push(v);
 				taxSeriesList.push({
-					id: `${item.spec.id}-plan`,
+					id: `${item.style.subject}-plan`,
 					label: `${shortTaxName} (${dev.kindPlan})`,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: color.slot,
 					colorShade: shade,
 					lineStyle: "dotted",
-					markerShape: item.spec.markerShape,
+					markerShape: item.style.markerShape,
 					seriesKind: "plan",
 					connectLine: false,
 					breakYears: [],
@@ -1196,69 +1158,58 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			taxBreaksByYear.set(bn.year, arr);
 		}
 
-		// Shared-year difference between state statistics and annual accounts (one short sentence inside table fold,
-		// naming the computed difference per series — never hand-written prose).
+		// Cross-dataset shared-year difference between state statistics (`finanzstatistik`)
+		// and annual accounts (`haushalt`), joined by subject & fiscal year.
 		let sharedYearDiffNote: string | null = null;
-		const overlapCandidates = new Set<number>();
-		for (const item of resolvedTaxSpecs) {
-			for (const yr of item.statMap.keys()) {
-				if (item.accMap.has(yr)) overlapCandidates.add(yr);
-			}
-		}
-		if (overlapCandidates.size > 0) {
-			const sharedYear = Math.max(...overlapCandidates);
+		if (lastSharedTaxYear !== null) {
 			const parts: string[] = [];
 			for (const item of resolvedTaxSpecs) {
-				const statVal = item.statMap.get(sharedYear);
-				const accVal = item.accMap.get(sharedYear);
-				if (statVal !== undefined && accVal !== undefined) {
-					parts.push(`${dev.fallbackLabels[item.spec.fallbackKey]} ${formatSignedEuroDiff(accVal - statVal, locale)}`);
+				const statPt = item.statPtMap.get(lastSharedTaxYear);
+				const accVal = item.accMap.get(lastSharedTaxYear);
+				if (statPt !== undefined && accVal !== undefined) {
+					const diffEur = accVal - Math.round(readPointExactNumber(statPt));
+					parts.push(`${dev.fallbackLabels[item.style.fallbackKey]} ${formatSignedEuroDiff(diffEur, locale)}`);
 				}
 			}
 			if (parts.length > 0) {
-				sharedYearDiffNote = fill(dev.q2SharedYearDiffShort, { year: sharedYear, details: parts.join(", ") });
+				sharedYearDiffNote = fill(dev.q2SharedYearDiffShort, {
+					year: lastSharedTaxYear,
+					details: parts.join(", "),
+				});
 			}
 		}
 
-		// Computed sentence (Director 7: newest actual year first, <= 2 sentences, <= 3 amounts, short everyday names).
-		const allStatYears = resolvedTaxSpecs.flatMap((r) => [...r.statMap.keys()]);
-		const newestStatYear = allStatYears.length > 0 ? Math.max(...allStatYears) : null;
-		const allAccYears = resolvedTaxSpecs.flatMap((r) => [...r.accMap.keys()]);
-		const newestAccYear = allAccYears.length > 0 ? Math.max(...allAccYears) : null;
-		const allPlanYears = resolvedTaxSpecs.flatMap((r) => [...r.ovPlanMap.keys()]);
-		const newestPlanYear = allPlanYears.length > 0 ? Math.max(...allPlanYears) : null;
+		// Sentence uses pre-ranked lists from `haushalt` (`newest_accounts_tax_ranking`) and
+		// `finanzstatistik` (`newest_stat_tax_ranking`), picking solely the newer fiscal year.
+		const accRank = budgetHistory?.newest_accounts_tax_ranking ?? null;
+		const statRank = taxesHist.newest_year_ranking ?? null;
+		const newestPlanYear = budgetHistory?.newest_plan_tax_year ?? null;
 
-		const rankedFromAcc =
-			newestAccYear !== null
-				? resolvedTaxSpecs
-						.map((r) => ({ label: dev.fallbackLabels[r.spec.fallbackKey], val: r.accMap.get(newestAccYear) ?? null }))
-						.filter((e): e is { label: string; val: number } => e.val !== null)
-						.sort((a, b) => b.val - a.val)
-				: [];
-		const rankedFromStat =
-			newestStatYear !== null
-				? resolvedTaxSpecs
-						.map((r) => ({ label: dev.fallbackLabels[r.spec.fallbackKey], val: r.statMap.get(newestStatYear) ?? null }))
-						.filter((e): e is { label: string; val: number } => e.val !== null)
-						.sort((a, b) => b.val - a.val)
-				: [];
-		const useAccForSentence =
-			newestAccYear !== null &&
-			rankedFromAcc.length >= 3 &&
-			(newestStatYear === null || newestAccYear >= newestStatYear);
-		const sentenceYear = useAccForSentence ? newestAccYear : newestStatYear;
-		const sentenceRanked = useAccForSentence ? rankedFromAcc : rankedFromStat;
+		const useAccRanking =
+			accRank !== null &&
+			accRank.items.length >= 3 &&
+			(statRank === null || accRank.fiscal_year >= statRank.fiscal_year);
+		const sentenceYear = useAccRanking ? accRank.fiscal_year : (statRank?.fiscal_year ?? null);
+		const sentenceItems = useAccRanking
+			? accRank.items.map((item) => ({
+					label: fallbackLabelBySubject[item.subject] ?? item.subject,
+					amountShort: formatEuroShort(item.amount_eur, locale),
+				}))
+			: (statRank?.items ?? []).map((item) => ({
+					label: fallbackLabelBySubject[item.subject] ?? item.subject,
+					amountShort: formatEuroShort(parseExactDecimal(item.value_exact, item.value_cents), locale),
+				}));
 
 		let sentence = "";
-		if (sentenceYear !== null && sentenceRanked.length >= 3) {
+		if (sentenceYear !== null && sentenceItems.length >= 3) {
 			sentence = fill(dev.q2SentenceCombined, {
 				year: sentenceYear,
-				topLabel: sentenceRanked[0].label,
-				topAmount: formatEuroShort(sentenceRanked[0].val, locale),
-				secondLabel: sentenceRanked[1].label,
-				secondAmount: formatEuroShort(sentenceRanked[1].val, locale),
-				thirdLabel: sentenceRanked[2].label,
-				thirdAmount: formatEuroShort(sentenceRanked[2].val, locale),
+				topLabel: sentenceItems[0].label,
+				topAmount: sentenceItems[0].amountShort,
+				secondLabel: sentenceItems[1].label,
+				secondAmount: sentenceItems[1].amountShort,
+				thirdLabel: sentenceItems[2].label,
+				thirdAmount: sentenceItems[2].amountShort,
 			});
 			if (newestPlanYear !== null && newestPlanYear > sentenceYear) {
 				sentence += fill(dev.q2SentencePlanHint, { planYear: newestPlanYear });
@@ -1266,25 +1217,27 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		}
 		sentence = sentence.trim();
 
-		// Build per-source table rows (keeps every source explicitly separated, never merged).
+		// Per-source table rows (keeps every source explicitly separated, never merged).
 		const taxAllYears = [
-			...allStatYears,
-			...allAccYears,
-			...allPlanYears,
-			...resolvedTaxSpecs.flatMap((r) => [...r.ovResultMap.keys()]),
-			...sharedPreSplitMap.keys(),
+			...resolvedTaxSpecs.flatMap((r) => [
+				...r.statPtMap.keys(),
+				...r.accMap.keys(),
+				...r.ovResultMap.keys(),
+				...r.ovPlanMap.keys(),
+			]),
+			...sharedPreSplitPtMap.keys(),
 		];
 		const taxMin = Math.min(...taxAllYears);
 		const taxMax = Math.max(...taxAllYears);
-		const statSourcePub = resolvedTaxSpecs.find((r) => r.statSeries)?.statSeries?.source_key
-			? (sourcesByKey.get(resolvedTaxSpecs.find((r) => r.statSeries)?.statSeries?.source_key ?? "")?.publisher ??
-				dev.statSourceLegend)
+		const firstStatSourceKey = resolvedTaxSpecs.find((r) => r.statSeries)?.statSeries?.source_key ?? "";
+		const statSourcePub = firstStatSourceKey
+			? (sourcesByKey.get(firstStatSourceKey)?.publisher ?? dev.statSourceLegend)
 			: dev.statSourceLegend;
 
 		const tableRows: TaxHistoryTableRow[] = [];
 		const csvRows: string[][] = [];
 		const hasAnyBreaks = taxBreakNotes.length > 0;
-		const hasSharedCol = sharedPreSplitMap.size > 0 && sharedCombinedLabel !== null;
+		const hasSharedCol = sharedPreSplitPtMap.size > 0 && sharedCombinedLabel !== null;
 
 		const taxYearsAsc: number[] = [];
 		for (let y = taxMin; y <= taxMax; y++) taxYearsAsc.push(y);
@@ -1293,17 +1246,25 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			const yearBreaks = taxBreaksByYear.get(yr) ?? [];
 
 			// Row A: State statistics
-			const hasStatInYear = resolvedTaxSpecs.some((r) => r.statMap.has(yr)) || sharedPreSplitMap.has(yr);
+			const hasStatInYear = resolvedTaxSpecs.some((r) => r.statPtMap.has(yr)) || sharedPreSplitPtMap.has(yr);
 			if (hasStatInYear) {
-				const vals: HistoryCell[] = resolvedTaxSpecs.map((r) =>
-					buildHistoryCell(yr, r.statMap.get(yr), "EUR", locale, seriesSpan([...r.statMap.keys()])),
-				);
+				const vals: HistoryCell[] = resolvedTaxSpecs.map((r) => {
+					const pt = r.statPtMap.get(yr);
+					return buildHistoryCell(
+						yr,
+						pt ? readPointExactNumber(pt) : undefined,
+						"EUR",
+						locale,
+						seriesSpan([...r.statPtMap.keys()]),
+					);
+				});
+				const sharedPt = sharedPreSplitPtMap.get(yr);
 				const sharedCell = buildHistoryCell(
 					yr,
-					sharedPreSplitMap.get(yr),
+					sharedPt ? readPointExactNumber(sharedPt) : undefined,
 					"EUR",
 					locale,
-					seriesSpan([...sharedPreSplitMap.keys()]),
+					seriesSpan([...sharedPreSplitPtMap.keys()]),
 				);
 				tableRows.push({
 					year: yr,
@@ -1318,9 +1279,12 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					String(yr),
 					statSourcePub,
 					dev.kindStat,
-					...resolvedTaxSpecs.map((r) => (r.statMap.has(yr) ? String(r.statMap.get(yr)) : "")),
+					...resolvedTaxSpecs.map((r) => {
+						const pt = r.statPtMap.get(yr);
+						return pt ? formatExactCsvValue(pt) : "";
+					}),
 				];
-				if (hasSharedCol) csvRow.push(sharedPreSplitMap.has(yr) ? String(sharedPreSplitMap.get(yr)) : "");
+				if (hasSharedCol) csvRow.push(sharedPt ? formatExactCsvValue(sharedPt) : "");
 				if (hasAnyBreaks) csvRow.push("");
 				csvRows.push(csvRow);
 			}
@@ -1350,7 +1314,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				csvRows.push(csvRow);
 			}
 
-			// Row C: Tax overview result (2016–2025, 1,000 EUR precision, with 2019 break)
+			// Row C: Tax overview result
 			if (resolvedTaxSpecs.some((r) => r.ovResultMap.has(yr))) {
 				const vals: HistoryCell[] = resolvedTaxSpecs.map((r) =>
 					buildHistoryCell(yr, r.ovResultMap.get(yr), "EUR", locale, seriesSpan([...r.ovResultMap.keys()])),
@@ -1375,7 +1339,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				csvRows.push(csvRow);
 			}
 
-			// Row D: Tax overview plan (e.g. 2026, separately marked)
+			// Row D: Tax overview plan
 			if (resolvedTaxSpecs.some((r) => r.ovPlanMap.has(yr))) {
 				const vals: HistoryCell[] = resolvedTaxSpecs.map((r) =>
 					buildHistoryCell(yr, r.ovPlanMap.get(yr), "EUR", locale, seriesSpan([...r.ovPlanMap.keys()])),
@@ -1448,7 +1412,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	}
 
 	// =========================================================================
-	// Question 3: Tax rates (2004 on, in steps, combined statistics + bylaws)
+	// Question 3: Tax rates (combined statistics + bylaws from `financeStats.history.tax_rates`)
 	// =========================================================================
 	const combinedTaxRates = buildCombinedTaxRates(financeStats, locale, yearsAsc);
 	let taxRatesSection: TaxRatesHistorySection | null = null;
@@ -1501,75 +1465,41 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	}
 
 	// =========================================================================
-	// Question 4: District and state (per resident 2006 on; EUR from 2016 on)
+	// Question 4: District and state (per resident from `financeStats.history.district_state`; EUR from `getSeries`)
 	// =========================================================================
-	const keyGrantsPerResSeries = byCode.get("key_grants_per_resident") ?? null;
-	const levyPerResSeries = byCode.get("municipal_association_levy_per_resident") ?? null;
-	const keyGrantsOvLine = overviewByCode.get("schluesselzuweisungen") ?? null;
-	const districtLevyOvLine = overviewByCode.get("kreisumlage") ?? null;
-	const tradeLevyOvLine = overviewByCode.get("gewerbesteuerumlage") ?? null;
+	const dsHist = history.district_state;
+	const keyGrantsPerResSeries = dsHist.key_grants_per_resident_code
+		? (byCode.get(dsHist.key_grants_per_resident_code) ?? null)
+		: null;
+	const levyPerResSeries = dsHist.levy_per_resident_code ? (byCode.get(dsHist.levy_per_resident_code) ?? null) : null;
+	const kgLine = budgetLineBySubject.get("key_grants") ?? null;
+	const dlLine = budgetLineBySubject.get("district_levy") ?? null;
+	const tlLine = budgetLineBySubject.get("trade_tax_levy") ?? null;
 
-	const keyGrantsPerResMap = new Map((keyGrantsPerResSeries?.values ?? []).map((v) => [v.fiscal_year, v.value]));
-	const levyPerResMap = new Map((levyPerResSeries?.values ?? []).map((v) => [v.fiscal_year, v.value]));
+	const keyGrantsPerResPtMap = pointMap(keyGrantsPerResSeries);
+	const levyPerResPtMap = pointMap(levyPerResSeries);
 
-	const splitOverview = (line: TaxOverviewLine | null) => {
-		const res = new Map<number, number>();
-		const plan = new Map<number, number>();
-		for (const v of line?.values ?? []) {
-			if (v.kind === "plan") plan.set(v.fiscal_year, v.amount_eur);
-			else res.set(v.fiscal_year, v.amount_eur);
-		}
-		return { res, plan };
-	};
-	const kgOv = splitOverview(keyGrantsOvLine);
-	const dlOv = splitOverview(districtLevyOvLine);
-	const tlOv = splitOverview(tradeLevyOvLine);
+	const kgOvResMap = new Map((kgLine?.overview_results ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+	const kgOvPlanMap = new Map((kgLine?.overview_plans ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+	const kgOvOnlyMap = new Map((kgLine?.overview_only_results ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+	const kgAccMap = new Map((kgLine?.accounts_results ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
 
-	const kgAccountSelector = keyGrantsOvLine?.account ?? null;
-	const dlAccountSelector = districtLevyOvLine?.account ?? null;
-	const kgAccMap = new Map<number, number>();
-	const dlAccMap = new Map<number, number>();
-	for (const [yr, acc] of accountsByYear.entries()) {
-		if (kgAccountSelector) {
-			const kg = extractAccountClosingAmount(acc, kgAccountSelector);
-			if (kg !== null) kgAccMap.set(yr, kg);
-		}
-		if (dlAccountSelector) {
-			const dl = extractAccountClosingAmount(acc, dlAccountSelector);
-			if (dl !== null) dlAccMap.set(yr, dl);
-		}
-	}
+	const dlOvResMap = new Map((dlLine?.overview_results ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+	const dlOvPlanMap = new Map((dlLine?.overview_plans ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+	const dlOvOnlyMap = new Map((dlLine?.overview_only_results ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+	const dlAccMap = new Map((dlLine?.accounts_results ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
 
-	const hasPerResidentQ4 = keyGrantsPerResMap.size > 0 || levyPerResMap.size > 0;
-	const hasOverviewEurQ4 = kgOv.res.size > 0 || kgOv.plan.size > 0 || dlOv.res.size > 0 || dlOv.plan.size > 0;
+	const tlOvResMap = new Map((tlLine?.overview_results ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+	const tlOvPlanMap = new Map((tlLine?.overview_plans ?? []).map((p) => [p.fiscal_year, p.amount_eur]));
+
+	const hasPerResidentQ4 = keyGrantsPerResPtMap.size > 0 || levyPerResPtMap.size > 0;
+	const hasOverviewEurQ4 = kgOvResMap.size > 0 || kgOvPlanMap.size > 0 || dlOvResMap.size > 0 || dlOvPlanMap.size > 0;
 	const hasAccountsEurQ4 = kgAccMap.size > 0 || dlAccMap.size > 0;
 
 	let districtStateSection: DistrictStateSection | null = null;
 	if (hasPerResidentQ4 || hasOverviewEurQ4 || hasAccountsEurQ4) {
-		const kgPerResBreaks =
-			extractSeriesBreaks(keyGrantsPerResSeries, locale).length > 0
-				? extractSeriesBreaks(keyGrantsPerResSeries, locale)
-				: keyGrantsPerResSeries
-					? detectFinanceStatsCensusBreaks(
-							keyGrantsPerResSeries.values.map((v) => v.fiscal_year),
-							keyGrantsPerResSeries.unit,
-							population,
-							locale,
-							keyGrantsPerResSeries.source_wording,
-						).map((m) => ({ year: m.year, kind: "population_basis" as const, label: m.label, text: m.label }))
-					: [];
-		const levyPerResBreaks =
-			extractSeriesBreaks(levyPerResSeries, locale).length > 0
-				? extractSeriesBreaks(levyPerResSeries, locale)
-				: levyPerResSeries
-					? detectFinanceStatsCensusBreaks(
-							levyPerResSeries.values.map((v) => v.fiscal_year),
-							levyPerResSeries.unit,
-							population,
-							locale,
-							levyPerResSeries.source_wording,
-						).map((m) => ({ year: m.year, kind: "population_basis" as const, label: m.label, text: m.label }))
-					: [];
+		const kgPerResBreaks = resolvePerResidentBreaks(keyGrantsPerResSeries, population, locale);
+		const levyPerResBreaks = resolvePerResidentBreaks(levyPerResSeries, population, locale);
 
 		const q4BreakNotes = mergeBreakNotes([hasOverviewEurQ4 ? overviewBreaks : [], kgPerResBreaks, levyPerResBreaks]);
 		const q4BreaksByYear = new Map<number, string[]>();
@@ -1583,8 +1513,6 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		let hasPlanMarkers = false;
 		let hasAccountsSeries = false;
 
-		// Top panel: EUR (Director 3: keep key grants and district levy only — trade-tax levy stays in the table;
-		// overview draws ONLY years not already in annual accounts so no year is ever drawn twice).
 		if (hasOverviewEurQ4 || hasAccountsEurQ4) {
 			const eurSeries: HistorySeries[] = [];
 			const eurVals: number[] = [];
@@ -1593,16 +1521,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			const kgShortLabel = dev.fallbackLabels.keyGrants;
 			const dlShortLabel = dev.fallbackLabels.districtLevy;
 
-			const kgOvOnlyYears = [...kgOv.res.keys()].filter((yr) => !kgAccMap.has(yr));
-			const dlOvOnlyYears = [...dlOv.res.keys()].filter((yr) => !dlAccMap.has(yr));
-			const kgOvOnlySet = new Set(kgOvOnlyYears);
-			const dlOvOnlySet = new Set(dlOvOnlyYears);
-
-			if (kgOvOnlyYears.length > 0) {
-				for (const yr of kgOvOnlyYears) {
-					const v = kgOv.res.get(yr);
-					if (v !== undefined) eurVals.push(v);
-				}
+			if (kgOvOnlyMap.size > 0) {
+				for (const v of kgOvOnlyMap.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-kg-overview",
 					label: kgShortLabel,
@@ -1616,7 +1536,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					breakYears: ovBreakYears,
 					gapYears: [],
 					points: yearsAsc.map((year) => {
-						const val = kgOvOnlySet.has(year) ? kgOv.res.get(year) : undefined;
+						const val = kgOvOnlyMap.get(year);
 						if (val !== undefined) {
 							const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
 							return {
@@ -1637,11 +1557,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					}),
 				});
 			}
-			if (dlOvOnlyYears.length > 0) {
-				for (const yr of dlOvOnlyYears) {
-					const v = dlOv.res.get(yr);
-					if (v !== undefined) eurVals.push(v);
-				}
+			if (dlOvOnlyMap.size > 0) {
+				for (const v of dlOvOnlyMap.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-dl-overview",
 					label: dlShortLabel,
@@ -1655,7 +1572,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					breakYears: ovBreakYears,
 					gapYears: [],
 					points: yearsAsc.map((year) => {
-						const val = dlOvOnlySet.has(year) ? dlOv.res.get(year) : undefined;
+						const val = dlOvOnlyMap.get(year);
 						if (val !== undefined) {
 							const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
 							return {
@@ -1677,7 +1594,6 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				});
 			}
 
-			// Exact annual accounts (2019–2025, after the 2019 break; never drawn on top of overview).
 			if (kgAccMap.size > 0) {
 				hasAccountsSeries = true;
 				for (const v of kgAccMap.values()) eurVals.push(v);
@@ -1753,10 +1669,9 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				});
 			}
 
-			// Standalone planned values (NEVER connected by a line to results).
-			if (kgOv.plan.size > 0) {
+			if (kgOvPlanMap.size > 0) {
 				hasPlanMarkers = true;
-				for (const v of kgOv.plan.values()) eurVals.push(v);
+				for (const v of kgOvPlanMap.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-kg-plan",
 					label: `${kgShortLabel} (${dev.kindPlan})`,
@@ -1770,7 +1685,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					breakYears: [],
 					gapYears: [],
 					points: yearsAsc.map((year) => {
-						const val = kgOv.plan.get(year);
+						const val = kgOvPlanMap.get(year);
 						if (val !== undefined) {
 							const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
 							return {
@@ -1792,9 +1707,9 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					}),
 				});
 			}
-			if (dlOv.plan.size > 0) {
+			if (dlOvPlanMap.size > 0) {
 				hasPlanMarkers = true;
-				for (const v of dlOv.plan.values()) eurVals.push(v);
+				for (const v of dlOvPlanMap.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-dl-plan",
 					label: `${dlShortLabel} (${dev.kindPlan})`,
@@ -1808,7 +1723,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					breakYears: [],
 					gapYears: [],
 					points: yearsAsc.map((year) => {
-						const val = dlOv.plan.get(year);
+						const val = dlOvPlanMap.get(year);
 						if (val !== undefined) {
 							const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
 							return {
@@ -1831,7 +1746,6 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				});
 			}
 
-			// Include 2019 break only if the EUR panel has plotted values on BOTH sides of the break.
 			const eurPlottedYears = eurSeries
 				.filter((s) => s.seriesKind !== "plan")
 				.flatMap((s) => s.points.filter((p) => p.value !== null).map((p) => p.year));
@@ -1850,13 +1764,12 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			});
 		}
 
-		// Bottom panel: EUR per resident (Wegweiser 2006–2024, breaks 2013 & 2022)
 		if (hasPerResidentQ4) {
 			const prSeries: HistorySeries[] = [];
 			const prVals: number[] = [];
-			if (keyGrantsPerResSeries && keyGrantsPerResMap.size > 0) {
+			if (keyGrantsPerResSeries && keyGrantsPerResPtMap.size > 0) {
 				const altName = seriesLabel(keyGrantsPerResSeries, locale);
-				for (const v of keyGrantsPerResMap.values()) prVals.push(v);
+				for (const pt of keyGrantsPerResPtMap.values()) prVals.push(readPointExactNumber(pt));
 				prSeries.push({
 					id: keyGrantsPerResSeries.code,
 					label: dev.fallbackLabels.keyGrants,
@@ -1870,8 +1783,9 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					breakYears: [...new Set(kgPerResBreaks.map((b) => b.year))],
 					gapYears: [],
 					points: yearsAsc.map((year) => {
-						const val = keyGrantsPerResMap.get(year);
-						if (val !== undefined) {
+						const pt = keyGrantsPerResPtMap.get(year);
+						if (pt !== undefined) {
+							const val = readPointExactNumber(pt);
 							const fmt = formatStatValue(val, "EUR_per_resident", locale);
 							return {
 								year,
@@ -1891,9 +1805,9 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					}),
 				});
 			}
-			if (levyPerResSeries && levyPerResMap.size > 0) {
+			if (levyPerResSeries && levyPerResPtMap.size > 0) {
 				const altName = seriesLabel(levyPerResSeries, locale);
-				for (const v of levyPerResMap.values()) prVals.push(v);
+				for (const pt of levyPerResPtMap.values()) prVals.push(readPointExactNumber(pt));
 				prSeries.push({
 					id: levyPerResSeries.code,
 					label: dev.fallbackLabels.districtLevy,
@@ -1907,8 +1821,9 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					breakYears: [...new Set(levyPerResBreaks.map((b) => b.year))],
 					gapYears: [],
 					points: yearsAsc.map((year) => {
-						const val = levyPerResMap.get(year);
-						if (val !== undefined) {
+						const pt = levyPerResPtMap.get(year);
+						if (pt !== undefined) {
+							const val = readPointExactNumber(pt);
 							const fmt = formatStatValue(val, "EUR_per_resident", locale);
 							return {
 								year,
@@ -1939,69 +1854,62 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			});
 		}
 
-		// Shared-year difference between overview (rounded to 1,000 EUR) and exact annual accounts (short sentence inside table fold).
+		// Shared-year difference between overview and exact annual accounts straight from `getSeries`.
 		let sharedYearDiffNote: string | null = null;
-		const q4SharedYears = [...kgOv.res.keys()]
-			.filter((yr) => kgAccMap.has(yr) && dlOv.res.has(yr) && dlAccMap.has(yr))
-			.sort((a, b) => b - a);
-		if (q4SharedYears.length > 0) {
-			const sharedYear = q4SharedYears[0];
-			const kgOvVal = kgOv.res.get(sharedYear);
-			const kgAccVal = kgAccMap.get(sharedYear);
-			const dlOvVal = dlOv.res.get(sharedYear);
-			const dlAccVal = dlAccMap.get(sharedYear);
-			const parts: string[] = [];
-			if (kgOvVal !== undefined && kgAccVal !== undefined) {
-				parts.push(`${dev.fallbackLabels.keyGrants} ${formatSignedEuroDiff(kgAccVal - kgOvVal, locale)}`);
-			}
-			if (dlOvVal !== undefined && dlAccVal !== undefined) {
-				parts.push(`${dev.fallbackLabels.districtLevy} ${formatSignedEuroDiff(dlAccVal - dlOvVal, locale)}`);
-			}
-			if (parts.length > 0) {
-				sharedYearDiffNote = fill(dev.q4SharedYearDiff, { year: sharedYear, details: parts.join(", ") });
-			}
+		const dsDiff = budgetHistory?.district_state_shared_year_diff ?? null;
+		if (dsDiff && dsDiff.items.length > 0) {
+			const dsLabelBySubject: Record<string, string> = {
+				key_grants: dev.fallbackLabels.keyGrants,
+				district_levy: dev.fallbackLabels.districtLevy,
+			};
+			const parts = dsDiff.items.map(
+				(item) => `${dsLabelBySubject[item.subject] ?? item.subject} ${formatSignedEuroDiff(item.diff_eur, locale)}`,
+			);
+			sharedYearDiffNote = fill(dev.q4SharedYearDiff, { year: dsDiff.fiscal_year, details: parts.join(", ") });
 		}
 
-		// Computed sentence strictly inside the unbroken post-break span (Director 7: <= 2 sentences, <= 3 amounts, newest year first).
-		const ovBreakYears = overviewBreaks.map((b) => b.year);
-		const kgCombined = new Map([...kgOv.res.entries(), ...kgAccMap.entries()]);
-		const dlCombined = new Map([...dlOv.res.entries(), ...dlAccMap.entries()]);
-		const kgTail = computeUnbrokenTail(
-			[...kgCombined.entries()].map(([year, value]) => ({ year, value })),
-			ovBreakYears,
-		);
-		const dlTail = computeUnbrokenTail(
-			[...dlCombined.entries()].map(([year, value]) => ({ year, value })),
-			ovBreakYears,
-		);
-
+		// Sentence straight from `budgetHistory.district_state_summary` (precomputed post-break span).
+		const dsSummary = budgetHistory?.district_state_summary ?? null;
 		let sentence = "";
-		if (kgTail.from && kgTail.to && dlTail.to && kgTail.hasSpan && kgTail.to.year === dlTail.to.year) {
+		if (
+			dsSummary &&
+			dsSummary.has_span &&
+			dsSummary.from_year !== null &&
+			dsSummary.to_year !== null &&
+			dsSummary.key_grants_from_eur !== null &&
+			dsSummary.key_grants_to_eur !== null &&
+			dsSummary.district_levy_to_eur !== null
+		) {
 			sentence = fill(dev.q4SentencePostBreak, {
 				municipality,
-				fromYear: kgTail.from.year,
-				toYear: kgTail.to.year,
-				grantsFrom: formatEuroShort(kgTail.from.value, locale),
-				grantsTo: formatEuroShort(kgTail.to.value, locale),
-				levyTo: formatEuroShort(dlTail.to.value, locale),
+				fromYear: dsSummary.from_year,
+				toYear: dsSummary.to_year,
+				grantsFrom: formatEuroShort(dsSummary.key_grants_from_eur, locale),
+				grantsTo: formatEuroShort(dsSummary.key_grants_to_eur, locale),
+				levyTo: formatEuroShort(dsSummary.district_levy_to_eur, locale),
 			});
-		} else if (kgTail.to && dlTail.to) {
+		} else if (
+			dsSummary &&
+			dsSummary.to_year !== null &&
+			dsSummary.key_grants_to_eur !== null &&
+			dsSummary.district_levy_to_eur !== null
+		) {
 			sentence = fill(dev.q4SentenceLatestOnly, {
 				municipality,
-				toYear: kgTail.to.year,
-				grantsTo: formatEuroShort(kgTail.to.value, locale),
-				levyTo: formatEuroShort(dlTail.to.value, locale),
+				toYear: dsSummary.to_year,
+				grantsTo: formatEuroShort(dsSummary.key_grants_to_eur, locale),
+				levyTo: formatEuroShort(dsSummary.district_levy_to_eur, locale),
 			});
 		}
 		sentence = sentence.trim();
 
 		const q4AllYears = [
-			...keyGrantsPerResMap.keys(),
-			...levyPerResMap.keys(),
-			...kgOv.res.keys(),
-			...kgOv.plan.keys(),
-			...dlOv.res.keys(),
-			...dlOv.plan.keys(),
+			...keyGrantsPerResPtMap.keys(),
+			...levyPerResPtMap.keys(),
+			...kgOvResMap.keys(),
+			...kgOvPlanMap.keys(),
+			...dlOvResMap.keys(),
+			...dlOvPlanMap.keys(),
 			...kgAccMap.keys(),
 			...dlAccMap.keys(),
 		];
@@ -2010,12 +1918,12 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		const q4YearsAsc: number[] = [];
 		for (let y = q4Min; y <= q4Max; y++) q4YearsAsc.push(y);
 
-		const kgOvAllMap = new Map([...kgOv.res.entries(), ...kgOv.plan.entries()]);
-		const dlOvAllMap = new Map([...dlOv.res.entries(), ...dlOv.plan.entries()]);
-		const tlOvAllMap = new Map([...tlOv.res.entries(), ...tlOv.plan.entries()]);
+		const kgOvAllMap = new Map([...kgOvResMap.entries(), ...kgOvPlanMap.entries()]);
+		const dlOvAllMap = new Map([...dlOvResMap.entries(), ...dlOvPlanMap.entries()]);
+		const tlOvAllMap = new Map([...tlOvResMap.entries(), ...tlOvPlanMap.entries()]);
 
-		const kgPrSpan = seriesSpan([...keyGrantsPerResMap.keys()]);
-		const lvPrSpan = seriesSpan([...levyPerResMap.keys()]);
+		const kgPrSpan = seriesSpan([...keyGrantsPerResPtMap.keys()]);
+		const lvPrSpan = seriesSpan([...levyPerResPtMap.keys()]);
 		const kgOvSpan = seriesSpan([...kgOvAllMap.keys()]);
 		const dlOvSpan = seriesSpan([...dlOvAllMap.keys()]);
 		const tlOvSpan = seriesSpan([...tlOvAllMap.keys()]);
@@ -2023,12 +1931,26 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		const dlAccSpan = seriesSpan([...dlAccMap.keys()]);
 
 		const tableRows: DistrictStateTableRow[] = q4YearsAsc.map((year) => {
-			const isPlan = kgOv.plan.has(year) || dlOv.plan.has(year) || tlOv.plan.has(year);
-			const isRes = kgOv.res.has(year) || dlOv.res.has(year) || tlOv.res.has(year);
+			const isPlan = kgOvPlanMap.has(year) || dlOvPlanMap.has(year) || tlOvPlanMap.has(year);
+			const isRes = kgOvResMap.has(year) || dlOvResMap.has(year) || tlOvResMap.has(year);
+			const kgPrPt = keyGrantsPerResPtMap.get(year);
+			const lvPrPt = levyPerResPtMap.get(year);
 			return {
 				year,
-				keyGrantsPerRes: buildHistoryCell(year, keyGrantsPerResMap.get(year), "EUR_per_resident", locale, kgPrSpan),
-				levyPerRes: buildHistoryCell(year, levyPerResMap.get(year), "EUR_per_resident", locale, lvPrSpan),
+				keyGrantsPerRes: buildHistoryCell(
+					year,
+					kgPrPt ? readPointExactNumber(kgPrPt) : undefined,
+					"EUR_per_resident",
+					locale,
+					kgPrSpan,
+				),
+				levyPerRes: buildHistoryCell(
+					year,
+					lvPrPt ? readPointExactNumber(lvPrPt) : undefined,
+					"EUR_per_resident",
+					locale,
+					lvPrSpan,
+				),
 				keyGrantsOverview: buildHistoryCell(year, kgOvAllMap.get(year), "EUR", locale, kgOvSpan),
 				districtLevyOverview: buildHistoryCell(year, dlOvAllMap.get(year), "EUR", locale, dlOvSpan),
 				tradeLevyOverview: buildHistoryCell(year, tlOvAllMap.get(year), "EUR", locale, tlOvSpan),
@@ -2060,15 +1982,17 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		const csvRows = q4YearsAsc.map((year) => {
 			const row = [String(year)];
 			if (hasPerResidentQ4) {
-				row.push(keyGrantsPerResMap.has(year) ? String(keyGrantsPerResMap.get(year)) : "");
-				row.push(levyPerResMap.has(year) ? String(levyPerResMap.get(year)) : "");
+				const kgPrPt = keyGrantsPerResPtMap.get(year);
+				const lvPrPt = levyPerResPtMap.get(year);
+				row.push(kgPrPt ? formatExactCsvValue(kgPrPt) : "");
+				row.push(lvPrPt ? formatExactCsvValue(lvPrPt) : "");
 			}
 			if (hasOverviewEurQ4) {
 				row.push(kgOvAllMap.has(year) ? String(kgOvAllMap.get(year)) : "");
 				row.push(dlOvAllMap.has(year) ? String(dlOvAllMap.get(year)) : "");
 				row.push(tlOvAllMap.has(year) ? String(tlOvAllMap.get(year)) : "");
-				const isPlan = kgOv.plan.has(year) || dlOv.plan.has(year) || tlOv.plan.has(year);
-				const isRes = kgOv.res.has(year) || dlOv.res.has(year) || tlOv.res.has(year);
+				const isPlan = kgOvPlanMap.has(year) || dlOvPlanMap.has(year) || tlOvPlanMap.has(year);
+				const isRes = kgOvResMap.has(year) || dlOvResMap.has(year) || tlOvResMap.has(year);
 				row.push(isPlan ? dev.kindPlan : isRes ? dev.kindResult : "");
 			}
 			if (hasAccountsEurQ4) {

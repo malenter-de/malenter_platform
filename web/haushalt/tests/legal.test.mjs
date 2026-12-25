@@ -16,6 +16,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { buildSyntheticFinanceStats } from "./helpers/finance-stats.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture");
@@ -210,7 +211,17 @@ test("H1: every instance source licence resolves and a CC-PDM-1.0 finance-stats 
 
 		const areaPath = path.join(statsDir, "api/v1/finance-stats/999990000000.json");
 		const areaData = JSON.parse(await readFile(areaPath, "utf8"));
-		areaData.sources.push(bylawSource);
+		areaData.sources.push({
+			...bylawSource,
+			files: [
+				{
+					official_url: "https://example.invalid/musterstadt/haushaltssatzung-2024.pdf",
+					first_year: 2024,
+					last_year: 2024,
+					year_count: 1,
+				},
+			],
+		});
 		areaData.indicators.push({
 			code: "bylaw_property_tax_a_rate",
 			label_de: "Hebesatz Grundsteuer A (Haushaltssatzung)",
@@ -220,13 +231,11 @@ test("H1: every instance source licence resolves and a CC-PDM-1.0 finance-stats 
 			source_wording: "§ 3 Haushaltssatzung — Grundsteuer A",
 			values: [{ fiscal_year: 2024, value: 325, page: 1 }],
 		});
-		await writeFile(areaPath, JSON.stringify(areaData, null, 2), "utf8");
+		const enrichedArea = buildSyntheticFinanceStats(areaData);
+		await writeFile(areaPath, JSON.stringify(enrichedArea, null, 2), "utf8");
 
-		const csvPath = path.join(statsDir, "indicators.csv");
-		const existingCsv = await readFile(csvPath, "utf8");
-		const bylawRow =
-			"999990000000,Musterstadt,2024,bylaw_property_tax_a_rate,325.00,percent,musterstadt_budget_bylaw_tax_rates,Haushaltssatzungen der Musterstadt (Hebesätze),Musterstadt,CC-PDM-1.0,https://example.invalid/musterstadt/haushaltssatzung-2024.pdf,4400000000000000000000000000000000000000000000000000000000000001\n";
-		await writeFile(csvPath, existingCsv + bylawRow, "utf8");
+		// Remove indicators.csv to prove the portal reads publisher files strictly from the API answer.
+		await rm(path.join(statsDir, "indicators.csv"));
 
 		const distOut = path.join(tmpBase, "dist");
 		const res = runAstroBuild(distOut, { FINANZSTATISTIK_API_DIR: path.join(statsDir, "api") });
@@ -842,37 +851,40 @@ test("Req 5 (unit): title trimmer never cuts mid-word and build uniqueness check
 	assert.doesNotThrow(() => check("de", "/2026/a/", "Same Title", "Unique Desc A"));
 });
 
-test("Req 1 (F4): missing or malformed indicators.csv in a finance-statistics release fails loudly", async () => {
+test("Req 3: portal reads publisher files from getFinanceStats without indicators.csv and refuses stale answers without history.check", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
-	const tmpStats = await mkdtemp(path.join(astroCache, "test-legal-stats-csv-"));
+	const tmpStats = await mkdtemp(path.join(astroCache, "test-legal-stats-api-"));
 	const prevEnv = process.env.FINANZSTATISTIK_API_DIR;
 	try {
 		const releaseCopy = path.join(tmpStats, "finanzstatistik");
 		await cp(path.join(fixtureRoot, "finanzstatistik"), releaseCopy, { recursive: true });
-		const csvPath = path.join(releaseCopy, "indicators.csv");
-		await rm(csvPath);
+		// Deleting indicators.csv must NOT break getFinanceStats or file-list citation.
+		await rm(path.join(releaseCopy, "indicators.csv"));
 
 		process.env.FINANZSTATISTIK_API_DIR = path.join(releaseCopy, "api");
-		const { getFinanceStatsSourceFiles } = await import("../src/lib/api/finance-stats.ts");
-
-		await assert.rejects(
-			() => getFinanceStatsSourceFiles("999990000000"),
-			/indicators\.csv/,
-			"Missing indicators.csv beside manifest.json must fail loudly naming indicators.csv",
-		);
-
-		// Malformed CSV lacking required official_url column must also fail loudly.
-		await writeFile(csvPath, "ars,fiscal_year,source_key\n999990000000,2024,statamt_debt\n", "utf8");
-		await assert.rejects(
-			() => getFinanceStatsSourceFiles("999990000000"),
-			/indicators\.csv[\s\S]*official_url/,
-			"Malformed indicators.csv lacking official_url must fail loudly",
-		);
-
-		// Review 2 F2: without official_url rows (e.g. bare API directory without manifest/CSV),
-		// never fall back to linking the publisher front-page address src.address.
+		const { getFinanceStats } = await import("../src/lib/api/finance-stats.ts");
 		const { buildFinanceStatsSourceFiles } = await import("../src/lib/finance-stats.ts");
+
+		const stats = await getFinanceStats("999990000000");
+		assert.ok(stats, "getFinanceStats must succeed even when indicators.csv is absent");
+		for (const src of stats.sources) {
+			const built = buildFinanceStatsSourceFiles(src, "de");
+			assert.ok(built.files.length > 0, `source ${src.key} must expose publisher files from API answer`);
+		}
+
+		// Stale frozen answer lacking history.check must fail loudly instructing to release and freeze again.
+		const areaFile = path.join(releaseCopy, "api/v1/finance-stats/999990000000.json");
+		const stale = JSON.parse(await readFile(areaFile, "utf8"));
+		delete stale.history;
+		await writeFile(areaFile, JSON.stringify(stale), "utf8");
+		await assert.rejects(
+			() => getFinanceStats("999990000000"),
+			/release and freeze again/i,
+			"Stale finance-stats answer without history.check must abort instructing to release and freeze again",
+		);
+
+		// Empty source.files list must never fall back to linking the publisher front-page address src.address.
 		const fallback = buildFinanceStatsSourceFiles(
 			{
 				key: "statamt_debt",
@@ -880,8 +892,8 @@ test("Req 1 (F4): missing or malformed indicators.csv in a finance-statistics re
 				publisher: "Statistisches Landesamt Musterland",
 				address: "https://example.invalid/statistik-amt",
 				licence: "DL-DE-BY-2.0",
+				files: [],
 			},
-			[],
 			"de",
 		);
 		assert.deepEqual(

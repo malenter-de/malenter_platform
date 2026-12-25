@@ -23,7 +23,11 @@
 					"code": null
 				}
 			],
-			"navigable_years_present": [2024, 2025, 2026],
+			"navigable_years_present": [
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2024,
@@ -273,7 +277,11 @@
 					"code": "1"
 				}
 			],
-			"navigable_years_present": [2024, 2025, 2026],
+			"navigable_years_present": [
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2024,
@@ -529,7 +537,11 @@
 					"code": "1.1"
 				}
 			],
-			"navigable_years_present": [2024, 2025, 2026],
+			"navigable_years_present": [
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2024,
@@ -704,7 +716,11 @@
 					"code": "1.2"
 				}
 			],
-			"navigable_years_present": [2024, 2025, 2026],
+			"navigable_years_present": [
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2024,
@@ -873,7 +889,11 @@
 					"code": "2"
 				}
 			],
-			"navigable_years_present": [2024, 2025, 2026],
+			"navigable_years_present": [
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2024,
@@ -1089,7 +1109,11 @@
 					"code": "2.1"
 				}
 			],
-			"navigable_years_present": [2024, 2025, 2026],
+			"navigable_years_present": [
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2024,
@@ -1277,5 +1301,14 @@
 			"figures": null
 		}
 	],
-	"unit_links": []
+	"unit_links": [],
+	"tax_and_levy_history": {
+		"breaks": [],
+		"lines": [],
+		"newest_accounts_tax_ranking": null,
+		"newest_plan_tax_year": null,
+		"district_state_shared_year_diff": null,
+		"district_state_summary": null,
+		"taxes_kind": null
+	}
 }

@@ -19,26 +19,18 @@ import {
 	developmentRoute,
 	financeStatsLatestFrozenApiUrl,
 	type GlossaryTermId,
-	type KindRouteRef,
 	routes,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import {
-	type AnnualAccounts,
-	getAccounts,
 	getBudget,
 	getFinanceStats,
-	getFinanceStatsSourceFiles,
-	getIncome,
 	getPopulation,
-	getTaxOverview,
+	getSeries,
 	loadAccountingSwitch,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
-import { getNavigableYears, hasAccountsResult } from "../lib/budget.ts";
 import { prepareDevelopmentPageModel } from "../lib/development.ts";
-import { findIncomeKindBySlug } from "../lib/income.ts";
-import { KIND_SLUG_TAXES } from "../lib/row-blocks.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -54,13 +46,12 @@ const fs = t.financeStats;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [financeStats, population, budget, taxOverview, accountingSwitch, sourceFiles] = await Promise.all([
+const [financeStats, population, budget, series, accountingSwitch] = await Promise.all([
 	getFinanceStats(selected.area.ars, selected.area.name),
 	getPopulation(selected.area.ars, selected.area.name),
 	getBudget(selected.area.ars),
-	getTaxOverview(selected.area.ars),
+	getSeries(selected.area.ars),
 	loadAccountingSwitch(selected.area.ars),
-	getFinanceStatsSourceFiles(selected.area.ars),
 ]);
 
 if (!financeStats) {
@@ -69,29 +60,13 @@ if (!financeStats) {
 	);
 }
 
-const navigableYears = getNavigableYears(budget);
-const accountsYears = navigableYears.filter((fy) => hasAccountsResult(fy) && fy.accounts != null);
-const loadedAccounts = await Promise.all(
-	accountsYears.map(async (fy) => [fy.fiscal_year, await getAccounts(selected.area.ars, fy.fiscal_year)] as const),
-);
-const accountsByYear = new Map<number, AnnualAccounts>(loadedAccounts);
-
-const newestNavYear = navigableYears[0] ?? null;
-const newestIncome = newestNavYear !== null ? await getIncome(selected.area.ars, newestNavYear.fiscal_year) : null;
-const newestTaxesKind: KindRouteRef | null = newestIncome
-	? (findIncomeKindBySlug(newestIncome.default, KIND_SLUG_TAXES) ?? null)
-	: null;
-
 const model = prepareDevelopmentPageModel({
 	financeStats,
 	population,
 	budget,
-	taxOverview,
-	accountsByYear,
+	series,
 	accountingSwitch,
 	locale,
-	sourceFilesByKey: sourceFiles,
-	newestTaxesKind,
 });
 
 const alternates = developmentAlternates();

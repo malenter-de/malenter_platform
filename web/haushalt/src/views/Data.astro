@@ -47,7 +47,6 @@ import {
 	getCaveats,
 	getFinanceStats,
 	getFinanceStatsReleaseFileList,
-	getFinanceStatsSourceFiles,
 	getLens,
 	getPlan,
 	getPopulation,
@@ -113,7 +112,6 @@ const [
 	populationFiles,
 	financeStats,
 	financeStatsFiles,
-	financeStatsSourceFiles,
 ] = await Promise.all([
 	getBudget(selected.area.ars),
 	listDocuments(selected.area.ars),
@@ -124,7 +122,6 @@ const [
 	getPopulationReleaseFileList(),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	getFinanceStatsReleaseFileList(),
-	getFinanceStatsSourceFiles(selected.area.ars),
 ]);
 const releaseLicenceName = resolveLicence(docList.release.licence).name[locale];
 const populationLicenceName = population ? resolveLicence(population.release.licence).name[locale] : "";
@@ -145,7 +142,7 @@ const financeStatsSourceCards = financeStats
 				src,
 				isCc0: noAttribution,
 				licenceTemplate: noAttribution ? t.financeStats.sourceCc0Note : t.financeStats.sourceLicenceLabel,
-				fileList: buildFinanceStatsSourceFiles(src, financeStatsSourceFiles.get(src.key), locale),
+				fileList: buildFinanceStatsSourceFiles(src, locale),
 			};
 		})
 	: [];

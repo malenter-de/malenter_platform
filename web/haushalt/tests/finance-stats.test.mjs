@@ -13,7 +13,6 @@ import { glossaryTermIds, statisticsAlternates, statisticsRoute } from "../src/i
 import { INCOME_SLOT } from "../src/lib/colours.ts";
 import {
 	buildFinanceStatsMethodBody,
-	detectFinanceStatsCensusBreaks,
 	formatStatValue,
 	indicatorColourSlot,
 	prepareFinanceStatsPageModel,
@@ -28,6 +27,7 @@ import {
 } from "../src/lib/format.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { buildSyntheticFinanceStats, buildSyntheticPopulation } from "./helpers/finance-stats.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -125,109 +125,46 @@ test("formatStatValue formats EUR_per_resident in whole euros, percent in percen
 	assert.equal(eurShort.exact, `13.150.000${NBSP}€`);
 });
 
-test("indicatorColourSlot maps debt and spending to neutral (--hh-whole) and revenue/tax rates to INCOME_SLOT (--hh-income)", () => {
-	for (const debtOrSpend of [
-		"wegweiser_debt_core_per_resident",
-		"debt_core_per_resident",
-		"debt_core_total",
-		"debt_non_public_total",
-		"personnel_payments_per_resident",
-		"social_benefits_per_resident",
-		"capital_expenditure_per_resident",
-	]) {
-		assert.equal(indicatorColourSlot(debtOrSpend), "neutral", `${debtOrSpend} must use --hh-whole (neutral)`);
-	}
-	for (const rev of [
-		"tax_revenue_4y_avg_per_resident",
-		"grundsteuer_b_per_resident",
-		"gewerbesteuer_net_per_resident",
-		"key_grants_per_resident",
-		"hebesatz_grundsteuer_b",
-		"hebesatz_gewerbesteuer",
-	]) {
-		assert.equal(indicatorColourSlot(rev), INCOME_SLOT, `${rev} must use --hh-income (INCOME_SLOT)`);
+test("indicatorColourSlot maps API-declared side (debt/spending -> neutral, revenue -> INCOME_SLOT)", async () => {
+	assert.equal(indicatorColourSlot("debt"), "neutral");
+	assert.equal(indicatorColourSlot("spending"), "neutral");
+	assert.equal(indicatorColourSlot("revenue"), INCOME_SLOT);
+	const stats = await loadFixtureStats();
+	for (const ind of stats.indicators) {
+		const expected = ind.side === "revenue" ? INCOME_SLOT : "neutral";
+		assert.equal(indicatorColourSlot(ind), expected, `${ind.code} (side=${ind.side}) must map to ${expected}`);
 	}
 });
 
-test("F1: detectFinanceStatsCensusBreaks marks breaks only where population basis changes or source_wording states a census", async () => {
+test("F1: prepareFinanceStatsPageModel reads census breaks strictly from population.censuses without wording heuristics", async () => {
+	const stats = await loadFixtureStats();
 	const pop = await loadFixturePop();
-	const years2006To2024 = Array.from({ length: 19 }, (_, i) => 2006 + i);
 
-	// Without population data and without census wording, no break may be fabricated.
-	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", null, "de"), []);
-	assert.deepEqual(
-		detectFinanceStatsCensusBreaks(
-			years2006To2024,
-			"EUR_per_resident",
-			null,
-			"de",
-			"Verschuldung im Kernhaushalt (Euro je Einwohner:in)",
-		),
-		[],
-	);
+	// Without population data and without documented breaks on the indicator, no break is fabricated.
+	const modelNoPop = prepareFinanceStatsPageModel(stats, null, "de");
+	assert.deepEqual(modelNoPop.debtChart?.censusBreaks ?? [], []);
 
-	// Population with constant non-census basis (no transition and no census year named) yields no breaks.
-	const constantBasisPop = {
+	// Population with constant non-census basis (no census years) yields no census breaks.
+	const constantBasisPop = buildSyntheticPopulation({
 		...pop,
 		figures: pop.figures.map((f) => ({ ...f, basis: "Fortschreibung" })),
-	};
-	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", constantBasisPop, "de"), []);
+	});
+	assert.deepEqual(prepareFinanceStatsPageModel(stats, constantBasisPop, "de").debtChart?.censusBreaks ?? [], []);
 
-	// Fixture population records Zensus 2011 and Zensus 2022: a 2006–2024 series marks BOTH 2011 and 2022,
-	// localized for DE and EN, while a 2012–2024 series marks only 2022.
-	const breaksFixturePopDe = detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", pop, "de");
-	assert.deepEqual(breaksFixturePopDe, [
+	// Fixture population delivers censuses [2011, 2022]: a 2006–2024 series marks both 2011 and 2022 in DE & EN.
+	const modelDe = prepareFinanceStatsPageModel(stats, pop, "de");
+	const modelEn = prepareFinanceStatsPageModel(stats, pop, "en");
+	assert.deepEqual(modelDe.debtChart?.censusBreaks, [
 		{ year: 2011, label: "Zensus 2011" },
 		{ year: 2022, label: "Zensus 2022" },
 	]);
-	const breaksFixturePopEn = detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", pop, "en");
-	assert.deepEqual(breaksFixturePopEn, [
+	assert.deepEqual(modelEn.debtChart?.censusBreaks, [
 		{ year: 2011, label: "2011 census" },
 		{ year: 2022, label: "2022 census" },
 	]);
-	assert.deepEqual(
-		detectFinanceStatsCensusBreaks(
-			Array.from({ length: 13 }, (_, i) => 2012 + i),
-			"EUR_per_resident",
-			pop,
-			"de",
-		).map((b) => b.year),
-		[2022],
-	);
 
-	// Population recording both 2011 and 2022 basis transitions marks both years.
-	const bothTransitionsPop = {
-		...pop,
-		figures: [
-			{ ...pop.figures[0], reference_date: "2010-12-31", basis: "VZ 1987" },
-			{ ...pop.figures[0], reference_date: "2011-12-31", basis: "Zensus 2011" },
-			...pop.figures,
-		],
-	};
-	assert.deepEqual(
-		detectFinanceStatsCensusBreaks(years2006To2024, "EUR_per_resident", bothTransitionsPop, "de").map((b) => b.year),
-		[2011, 2022],
-	);
-
-	// Explicit census statement in source_wording marks that year even without population data.
-	const fromWording = detectFinanceStatsCensusBreaks(
-		years2006To2024,
-		"EUR_per_resident",
-		null,
-		"de",
-		"Verschuldung je Einwohner (ab 2011 auf Basis Zensus 2011, ab 2022 Zensus 2022)",
-	);
-	assert.deepEqual(
-		fromWording.map((b) => b.year),
-		[2011, 2022],
-	);
-
-	// Series starting in 2022 does not cross the 2022 break.
-	assert.deepEqual(detectFinanceStatsCensusBreaks([2022, 2023, 2024], "EUR_per_resident", pop, "de"), []);
-
-	// Non-per-resident units never carry census breaks even with basis transitions or wording.
-	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "percent", bothTransitionsPop, "de"), []);
-	assert.deepEqual(detectFinanceStatsCensusBreaks(years2006To2024, "EUR", bothTransitionsPop, "de"), []);
+	// Non-per-resident tax rates never carry census breaks.
+	assert.deepEqual(modelDe.taxRatesChart?.breaks ?? [], []);
 });
 
 test("prepareFinanceStatsPageModel reads labels and units strictly from the answer, leaves missing years empty, separates 2021 non-public debt, and exports CSV", async () => {
@@ -390,10 +327,10 @@ test("F2: start card, year-root line, and headline debt chart use one consistent
 	);
 
 	// Fallback when Wegweiser is absent: card, year line, and chart all fall back together to debt_core_per_resident.
-	const statOnlyStats = {
+	const statOnlyStats = buildSyntheticFinanceStats({
 		...stats,
 		indicators: stats.indicators.filter((i) => i.code !== "wegweiser_debt_core_per_resident"),
-	};
+	});
 	const statOnlyCard = selectNewestDebtPerResident(statOnlyStats, "de");
 	const statOnlyModel = prepareFinanceStatsPageModel(statOnlyStats, pop, "de");
 	assert.equal(statOnlyCard?.formatted, `1.289${NBSP}€`);
@@ -417,12 +354,12 @@ test("F5: non-public euro debt heading is built from the actual non-public-only 
 	assert.match(defaultEn.euroDebt?.nonPublicHeading ?? "", /\b2021\b/);
 
 	// Mutated stats with 2025 (and no 2021) as non-public-only -> heading must name 2025 and NEVER 2021.
-	const shifted = {
+	const shifted = buildSyntheticFinanceStats({
 		...stats,
 		indicators: stats.indicators.map((ind) =>
 			ind.code === "debt_non_public_total" ? { ...ind, values: [{ fiscal_year: 2025, value: 11_500_000 }] } : ind,
 		),
-	};
+	});
 	const shiftedDe = prepareFinanceStatsPageModel(shifted, pop, "de");
 	const shiftedEn = prepareFinanceStatsPageModel(shifted, pop, "en");
 	assert.match(shiftedDe.euroDebt?.nonPublicHeading ?? "", /\b2025\b/, "DE heading must name 2025");
@@ -435,36 +372,36 @@ test("L3: section spans and chart headings stay within each section's own years 
 	const stats = await loadFixtureStats();
 	const pop = await loadFixturePop();
 
-	// Add a bylaw series that reaches 2026 while debt, key indicators and Wegweiser rates end in 2024.
-	const extended = {
+	// Add a non-rate revenue series that reaches 2026 while debt, key indicators and Wegweiser rates end in 2024.
+	const extended = buildSyntheticFinanceStats({
 		...stats,
 		sources: [
 			...stats.sources,
 			{
-				key: "musterstadt_budget_bylaw_tax_rates",
-				title: "Haushaltssatzungen der Musterstadt",
-				publisher: "Musterstadt",
-				address: "https://example.invalid/musterstadt/finanzen",
-				licence: "CC-PDM-1.0",
+				key: "musterstadt_real_tax_comparison",
+				title: "Realsteuervergleich Musterland",
+				publisher: "Statistisches Landesamt Musterland",
+				address: "https://example.invalid/musterland/realsteuern",
+				licence: "DL-DE-BY-2.0",
 			},
 		],
 		indicators: [
 			...stats.indicators,
 			{
-				code: "bylaw_property_tax_a_rate",
-				label_de: "Hebesatz Grundsteuer A (Haushaltssatzung)",
-				label_en: "Property tax A rate (budget bylaw)",
-				unit: "percent",
-				source_key: "musterstadt_budget_bylaw_tax_rates",
-				source_wording: "§ 3 Haushaltssatzung — Grundsteuer A",
+				code: "property_tax_b_revenue",
+				label_de: "Grundsteuer B – Istaufkommen",
+				label_en: "Property tax B revenue",
+				unit: "EUR",
+				source_key: "musterstadt_real_tax_comparison",
+				source_wording: "Realsteuervergleich — Grundsteuer B",
 				values: [
-					{ fiscal_year: 2024, value: 325, page: 1 },
-					{ fiscal_year: 2025, value: 515, page: 1 },
-					{ fiscal_year: 2026, value: 515, page: 1 },
+					{ fiscal_year: 2024, value: 1920000 },
+					{ fiscal_year: 2025, value: 2500000 },
+					{ fiscal_year: 2026, value: 2600000 },
 				],
 			},
 		],
-	};
+	});
 
 	for (const locale of ["de", "en"]) {
 		const model = prepareFinanceStatsPageModel(extended, pop, locale);
@@ -557,6 +494,15 @@ test("buildFinanceStatsMethodBody derives source count, census years and non-pub
 		address: "https://example.invalid/regional",
 		licence: "DL-DE-BY-2.0",
 	});
+	expandedStats.indicators.push({
+		code: "property_tax_b_revenue",
+		label_de: "Grundsteuer B – Istaufkommen",
+		label_en: "Property tax B revenue",
+		unit: "EUR",
+		source_key: "regional_db",
+		source_wording: "Regionalstatistik",
+		values: [{ fiscal_year: 2024, value: 1920000 }],
+	});
 	for (const ind of expandedStats.indicators) {
 		if (ind.code === "debt_non_public_total") {
 			ind.values = [
@@ -570,8 +516,8 @@ test("buildFinanceStatsMethodBody derives source count, census years and non-pub
 			ind.values = [...ind.values, { fiscal_year: 2031, value: 1400 }];
 		}
 	}
-	const expandedPop = structuredClone(pop);
-	expandedPop.figures.push({
+	const expandedPopRaw = structuredClone(pop);
+	expandedPopRaw.figures.push({
 		reference_date: "2031-12-31",
 		residents: 10900,
 		male: null,
@@ -580,9 +526,11 @@ test("buildFinanceStatsMethodBody derives source count, census years and non-pub
 		official_url: "https://example.invalid/pop-2031.xlsx",
 		sha256: "9".repeat(64),
 	});
+	const expandedStatsBuilt = buildSyntheticFinanceStats(expandedStats);
+	const expandedPop = buildSyntheticPopulation(expandedPopRaw);
 
-	const deExpanded = buildFinanceStatsMethodBody(expandedStats, expandedPop, "de");
-	const enExpanded = buildFinanceStatsMethodBody(expandedStats, expandedPop, "en");
+	const deExpanded = buildFinanceStatsMethodBody(expandedStatsBuilt, expandedPop, "de");
+	const enExpanded = buildFinanceStatsMethodBody(expandedStatsBuilt, expandedPop, "en");
 	assert.match(deExpanded, /aus 3 externen Quellen/);
 	assert.match(deExpanded, /Regionalstatistik Musterland/);
 	assert.match(deExpanded, /2011, 2022 und 2031/);
@@ -595,11 +543,11 @@ test("buildFinanceStatsMethodBody derives source count, census years and non-pub
 	assert.doesNotMatch(enExpanded, /\b2021\b/);
 
 	// Single source + no census breaks + no non-public-only debt year uses singular wording and omits clauses.
-	const minimalStats = {
+	const minimalStats = buildSyntheticFinanceStats({
 		...structuredClone(stats),
 		sources: [stats.sources[0]],
 		indicators: stats.indicators.filter((ind) => ind.code === "debt_core_total"),
-	};
+	});
 	const deSingle = buildFinanceStatsMethodBody(minimalStats, null, "de");
 	const enSingle = buildFinanceStatsMethodBody(minimalStats, null, "en");
 	assert.match(deSingle, /\. Sie kommen aus einer externen Quelle:/);

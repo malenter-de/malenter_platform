@@ -15,8 +15,6 @@ import { en } from "../src/copy/en.ts";
 import { developmentAlternates, developmentRoute, glossaryTermIds } from "../src/i18n/routes.ts";
 import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import {
-	computeUnbrokenTail,
-	findMidSeriesGaps,
 	prepareDevelopmentPageModel,
 	SHARED_CHART_WIDTH,
 	SHARED_PAD_LEFT,
@@ -26,6 +24,8 @@ import { buildCombinedTaxRates, prepareFinanceStatsPageModel } from "../src/lib/
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { buildSyntheticFinanceStats } from "./helpers/finance-stats.mjs";
+import { buildSyntheticSeries } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -290,7 +290,7 @@ async function buildRichStatsFixture(baseArs = "999990000000", baseName = "Muste
 			values: years2020to2026.map((y) => ({ fiscal_year: y, value: 380 })),
 		},
 	);
-	return copy;
+	return buildSyntheticFinanceStats(copy);
 }
 
 function buildSampleTaxOverview(ars = "999990000000", name = "Musterhausen") {
@@ -447,32 +447,7 @@ function buildSampleTaxOverview(ars = "999990000000", name = "Musterhausen") {
 // Unit tests
 // ---------------------------------------------------------------------------
 
-test("computeUnbrokenTail never compares across a break year and findMidSeriesGaps detects interior gaps", () => {
-	const pts = [
-		{ year: 2009, value: 4000000 },
-		{ year: 2010, value: 5300000 },
-		{ year: 2016, value: 9400000 },
-		{ year: 2019, value: 10500000 },
-		{ year: 2020, value: 11800000 },
-		{ year: 2022, value: 12100000 },
-		{ year: 2024, value: 14200000 },
-	];
-	const tail = computeUnbrokenTail(pts, [2010, 2016, 2019]);
-	assert.equal(tail.breakYear, 2019);
-	assert.equal(tail.from?.year, 2019);
-	assert.equal(tail.to?.year, 2024);
-	assert.equal(tail.hasSpan, true);
-
-	const noBreakTail = computeUnbrokenTail(pts, []);
-	assert.equal(noBreakTail.breakYear, null);
-	assert.equal(noBreakTail.from?.year, 2009);
-	assert.equal(noBreakTail.to?.year, 2024);
-
-	assert.deepEqual(findMidSeriesGaps([2019, 2020, 2022, 2023]), [2021]);
-	assert.deepEqual(findMidSeriesGaps([2020, 2021, 2022]), []);
-});
-
-test("buildCombinedTaxRates merges statistics + bylaws, leads with 2025 break, and refuses overlap disagreement", async () => {
+test("buildCombinedTaxRates reads API tax_rates history, leads with 2025 break, and backend refuses overlap disagreement", async () => {
 	const richStats = await buildRichStatsFixture();
 	const combined = buildCombinedTaxRates(richStats, "de");
 	assert.ok(combined);
@@ -489,11 +464,13 @@ test("buildCombinedTaxRates merges statistics + bylaws, leads with 2025 break, a
 		assert.ok(!/neue Zählweise|new basis/i.test(brk.label), `tax-rate break label should not say "${brk.label}"`);
 	}
 
-	// Mutate overlapping year 2024 to disagree -> must throw loudly.
+	// Mutate overlapping year 2024 to disagree -> backend history check must refuse loudly.
 	const broken = structuredClone(richStats);
 	const bylawB = broken.indicators.find((i) => i.code === "bylaw_property_tax_b_rate");
-	bylawB.values.find((v) => v.fiscal_year === 2024).value = 430;
-	assert.throws(() => buildCombinedTaxRates(broken, "de"), /Tax rate mismatch.*property_tax_b_rate.*2024/);
+	const pt2024 = bylawB.values.find((v) => v.fiscal_year === 2024);
+	pt2024.value = 430;
+	pt2024.value_exact = "430.00";
+	assert.throws(() => buildSyntheticFinanceStats(broken), /2024/);
 });
 
 test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, breaks, separate sources, and CSVs", async () => {
@@ -542,13 +519,13 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		checks: { plan_comparisons: [], previous_year: null },
 	};
 	const accountsByYear = new Map([[2024, accounts2024]]);
+	const series = buildSyntheticSeries({ budget, accountsDocsByYear: accountsByYear, taxOverview });
 
 	const model = prepareDevelopmentPageModel({
 		financeStats: richStats,
 		population: pop,
 		budget,
-		taxOverview,
-		accountsByYear,
+		series,
 		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
 		locale: "de",
 	});
@@ -651,12 +628,12 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		[2024, accounts2024],
 		[2025, { ...accounts2024, fiscal_year: 2025, columns: [{ fiscal_year: 2025, role: "actual" }] }],
 	]);
+	const seriesMultiAcc = buildSyntheticSeries({ budget, accountsDocsByYear: accountsMultiYear, taxOverview });
 	const modelMultiAcc = prepareDevelopmentPageModel({
 		financeStats: richStats,
 		population: pop,
 		budget,
-		taxOverview,
-		accountsByYear: accountsMultiYear,
+		series: seriesMultiAcc,
 		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
 		locale: "de",
 	});
@@ -735,8 +712,7 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		financeStats: richStats,
 		population: pop,
 		budget,
-		taxOverview,
-		accountsByYear,
+		series,
 		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
 		locale: "en",
 	});
@@ -799,11 +775,10 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 
 	// L3: behavioural check that empty finance-stats does not fall back to hardcoded 2004
 	const emptyModel = prepareDevelopmentPageModel({
-		financeStats: { ...richStats, indicators: [] },
+		financeStats: buildSyntheticFinanceStats({ ...richStats, indicators: [] }),
 		population: null,
 		budget,
-		taxOverview: null,
-		accountsByYear: new Map(),
+		series: null,
 		accountingSwitch: null,
 		locale: "de",
 	});
@@ -879,10 +854,29 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 				"",
 			].join("\n"),
 		);
+		const sampleTaxOverview = buildSampleTaxOverview();
 		await writeFile(
 			path.join(budgetApiDir, "v1/budget/999990000000/tax-overview.json"),
-			JSON.stringify(buildSampleTaxOverview(), null, 2),
+			JSON.stringify(sampleTaxOverview, null, 2),
 		);
+		// Update series.json with tax_and_levy_history matching the enriched accounts + sample tax-overview.
+		const seriesPath = path.join(budgetApiDir, "v1/budget/999990000000/series.json");
+		const existingSeries = JSON.parse(await readFile(seriesPath, "utf8"));
+		const budgetJson = JSON.parse(await readFile(path.join(budgetApiDir, "v1/budget/999990000000.json"), "utf8"));
+		const accDocsMap = new Map();
+		for (const accYr of [2024, 2025]) {
+			accDocsMap.set(
+				accYr,
+				JSON.parse(await readFile(path.join(budgetApiDir, `v1/budget/999990000000/accounts/${accYr}.json`), "utf8")),
+			);
+		}
+		const rebuiltSeries = buildSyntheticSeries({
+			budget: budgetJson,
+			accountsDocsByYear: accDocsMap,
+			taxOverview: sampleTaxOverview,
+		});
+		existingSeries.tax_and_levy_history = rebuiltSeries.tax_and_levy_history;
+		await writeFile(seriesPath, JSON.stringify(existingSeries, null, 2));
 
 		await mkdir(path.join(statsApiDir, "v1/finance-stats"), { recursive: true });
 		const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
@@ -1704,12 +1698,12 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 	assert.equal(statsModel.taxRatesChart?.lastYear, 2026);
 	assert.ok(statsModel.taxRatesChart?.leadBreakSentence?.includes("425 auf 600 Prozent"));
 
+	const realSeries = buildSyntheticSeries({ budget, accountsDocsByYear: accountsByYear, taxOverview });
 	const devModel = prepareDevelopmentPageModel({
 		financeStats: stats,
 		population,
 		budget,
-		taxOverview,
-		accountsByYear,
+		series: realSeries,
 		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
 		locale: "de",
 	});
@@ -1862,13 +1856,14 @@ test("Review 2 F1: district overview table and CSV headers state EUR rounded to 
 	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
 	const taxOverview = buildSampleTaxOverview("999990000000", "Musterstadt");
 
+	const series = buildSyntheticSeries({ budget, taxOverview });
+
 	for (const locale of ["de", "en"]) {
 		const model = prepareDevelopmentPageModel({
 			financeStats: richStats,
 			population: pop,
 			budget,
-			taxOverview,
-			accountsByYear: new Map(),
+			series,
 			accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
 			locale,
 		});
@@ -1917,14 +1912,14 @@ test("Review 2 F2: taxes shared-year difference note states computed differences
 	const acc2024 = JSON.parse(
 		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/accounts/2024.json"), "utf8"),
 	);
+	const series = buildSyntheticSeries({ budget, accountsDocsByYear: new Map([[2024, acc2024]]), taxOverview });
 
 	for (const locale of ["de", "en"]) {
 		const model = prepareDevelopmentPageModel({
 			financeStats: richStats,
 			population: pop,
 			budget,
-			taxOverview,
-			accountsByYear: new Map([[2024, acc2024]]),
+			series,
 			accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
 			locale,
 		});
@@ -1943,13 +1938,14 @@ test("Review 2 F3: district-state lead sentence names Schlüsselzuweisungen / ke
 	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
 	const taxOverview = buildSampleTaxOverview("999990000000", "Musterstadt");
 
+	const series = buildSyntheticSeries({ budget, taxOverview });
+
 	for (const locale of ["de", "en"]) {
 		const model = prepareDevelopmentPageModel({
 			financeStats: richStats,
 			population: pop,
 			budget,
-			taxOverview,
-			accountsByYear: new Map(),
+			series,
 			accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
 			locale,
 		});
@@ -1992,8 +1988,9 @@ test("Review 2 F4: /statistik/ all-indicators table marks cells at documented br
 			{ fiscal_year: 2017, value: 9.6 },
 		],
 	});
+	const enrichedStats = buildSyntheticFinanceStats(richStats);
 	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
-	const statsModel = prepareFinanceStatsPageModel(richStats, pop, "de");
+	const statsModel = prepareFinanceStatsPageModel(enrichedStats, pop, "de");
 	const yoyRow = statsModel.allTable.rows.find((r) => r.code === "debt_core_yoy_pct");
 	assert.ok(yoyRow, "F4: missing debt_core_yoy_pct row in allTable");
 	const idx2015 = statsModel.allTable.yearsAsc.indexOf(2015);
@@ -2063,12 +2060,12 @@ test("Review 2 F5: development model resolves account codes from tax-overview AP
 		checks: { plan_comparisons: [], previous_year: null },
 	};
 
+	const series = buildSyntheticSeries({ budget, accountsDocsByYear: new Map([[2024, accounts2024]]), taxOverview });
 	const model = prepareDevelopmentPageModel({
 		financeStats: richStats,
 		population: pop,
 		budget,
-		taxOverview,
-		accountsByYear: new Map([[2024, accounts2024]]),
+		series,
 		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
 		locale: "de",
 	});
@@ -2102,12 +2099,16 @@ test("Review 2 F5: development model resolves account codes from tax-overview AP
 		{ item: "4111000", label: "Schlüsselzuweisungen Land", amounts: [4250000], page: 11 },
 		{ item: "4112000", label: "Schlüsselzuweisungen Zentrale Orte", amounts: [250000], page: 11 },
 	];
+	const seriesPrefix = buildSyntheticSeries({
+		budget,
+		accountsDocsByYear: new Map([[2024, accounts2024]]),
+		taxOverview,
+	});
 	const modelPrefix = prepareDevelopmentPageModel({
 		financeStats: richStats,
 		population: pop,
 		budget,
-		taxOverview,
-		accountsByYear: new Map([[2024, accounts2024]]),
+		series: seriesPrefix,
 		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
 		locale: "de",
 	});

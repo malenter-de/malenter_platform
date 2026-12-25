@@ -26,7 +26,7 @@ import {
 	statisticsRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getFinanceStats, getFinanceStatsSourceFiles, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import { getFinanceStats, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { prepareFinanceStatsPageModel } from "../lib/finance-stats.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -42,10 +42,9 @@ const fs = t.financeStats;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [stats, population, sourceFiles] = await Promise.all([
+const [stats, population] = await Promise.all([
 	getFinanceStats(selected.area.ars, selected.area.name),
 	getPopulation(selected.area.ars, selected.area.name),
-	getFinanceStatsSourceFiles(selected.area.ars),
 ]);
 if (!stats) {
 	throw new Error(
@@ -53,7 +52,7 @@ if (!stats) {
 	);
 }
 
-const model = prepareFinanceStatsPageModel(stats, population, locale, sourceFiles);
+const model = prepareFinanceStatsPageModel(stats, population, locale);
 const alternates = statisticsAlternates();
 const trail = [
 	{ label: t.nav.home, href: routes.home[locale] },

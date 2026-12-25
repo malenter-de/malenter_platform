@@ -704,15 +704,12 @@ const planAncestorNotice =
 				unitNodes: lensUnitNodes,
 			})
 		: null;
-const accountsDescendantUnits =
+const accountsNodeScoped =
 	useAccountsAtHero && accountsCaveat
-		? resolveUnitNodesBySlugs(
-				index,
-				accountsCaveat.unit_corrections.map((entry) => entry.unit_slug),
-			)
-		: [];
-const accountsDescendantCorrections =
-	useAccountsAtHero && accountsCaveat ? accountsCaveat.unit_corrections.flatMap((entry) => entry.corrections) : [];
+		? (accountsCaveat.lenses?.[lens]?.find((entry) => entry.id === currentNode.id) ?? null)
+		: null;
+const accountsDescendantUnits = accountsNodeScoped ? resolveUnitNodesBySlugs(index, accountsNodeScoped.unit_slugs) : [];
+const accountsDescendantCorrections = accountsNodeScoped ? accountsNodeScoped.corrections : [];
 const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 	accountsDescendantUnits,
 	index,

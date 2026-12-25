@@ -23,7 +23,12 @@
 					"code": null
 				}
 			],
-			"navigable_years_present": [2023, 2024, 2025, 2026],
+			"navigable_years_present": [
+				2023,
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -513,7 +518,12 @@
 					"code": "1"
 				}
 			],
-			"navigable_years_present": [2023, 2024, 2025, 2026],
+			"navigable_years_present": [
+				2023,
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -929,7 +939,12 @@
 					"code": "1.1"
 				}
 			],
-			"navigable_years_present": [2023, 2024, 2025, 2026],
+			"navigable_years_present": [
+				2023,
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -1252,7 +1267,12 @@
 					"code": "1.2"
 				}
 			],
-			"navigable_years_present": [2023, 2024, 2025, 2026],
+			"navigable_years_present": [
+				2023,
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -1518,7 +1538,12 @@
 					"code": "2"
 				}
 			],
-			"navigable_years_present": [2023, 2024, 2025, 2026],
+			"navigable_years_present": [
+				2023,
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -1837,7 +1862,12 @@
 					"code": "2.1"
 				}
 			],
-			"navigable_years_present": [2023, 2024, 2025, 2026],
+			"navigable_years_present": [
+				2023,
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -2103,7 +2133,12 @@
 					"code": "6"
 				}
 			],
-			"navigable_years_present": [2023, 2024, 2025, 2026],
+			"navigable_years_present": [
+				2023,
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -2422,7 +2457,12 @@
 					"code": "6.1"
 				}
 			],
-			"navigable_years_present": [2023, 2024, 2025, 2026],
+			"navigable_years_present": [
+				2023,
+				2024,
+				2025,
+				2026
+			],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -2757,5 +2797,19 @@
 			"figures": null
 		}
 	],
-	"unit_links": []
+	"unit_links": [],
+	"tax_and_levy_history": {
+		"breaks": [],
+		"lines": [],
+		"newest_accounts_tax_ranking": null,
+		"newest_plan_tax_year": null,
+		"district_state_shared_year_diff": null,
+		"district_state_summary": null,
+		"taxes_kind": {
+			"slug_de": "steuern",
+			"slug_en": "taxes",
+			"plain_de": "Steuern",
+			"plain_en": "Taxes"
+		}
+	}
 }
