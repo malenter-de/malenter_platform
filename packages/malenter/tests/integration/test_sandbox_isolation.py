@@ -93,10 +93,11 @@ def _write_hostile_reader_module(directory: Path) -> Path:
         "        handle.write(b'x' * (2 * 1024 * 1024))\n"
         "    return 'wrote'\n"
         "\n"
-        "def many_tmp_files(_path: Path) -> str:\n"
-        "    for i in range(6):\n"
-        "        with open(f'/tmp/f{i}.bin', 'wb') as handle:\n"
-        "            handle.write(b'x' * (16 * 1024 * 1024))\n"
+        "def many_tmp_files(_path: Path, *, target_dir: str = '/tmp', chunk_bytes: int = 16 * 1024 * 1024, count: int = 6) -> str:\n"
+        "    for i in range(count):\n"
+        "        target = f'{target_dir.rstrip(\"/\")}/f{i}.bin'\n"
+        "        with open(target, 'wb') as handle:\n"
+        "            handle.write(b'x' * chunk_bytes)\n"
         "    return 'wrote'\n"
         "\n"
         "def fork_attempt(_path: Path) -> str:\n"
@@ -214,20 +215,27 @@ def test_bwrap_kills_endless_output_and_endless_memory(tmp_path: Path) -> None:
             extra_ro_binds=(reader_dir,),
         )
 
-    with pytest.raises(SandboxError, match=r"input\.csv.*(No space left on device|OSError)"):
-        run_reader_in_sandbox(
-            input_file,
-            "hostile_reader:many_tmp_files",
-            str,
-            kind="csv",
-            limits=SandboxLimits(
-                memory_bytes=512 * 1024 * 1024,
-                cpu_seconds=10,
-                timeout_seconds=10.0,
-                max_fsize_bytes=20 * 1024 * 1024,
-            ),
-            extra_ro_binds=(reader_dir,),
-        )
+    for target_dir, chunk_bytes, count, pattern in (
+        ("/tmp", 16 * 1024 * 1024, 6, r"input\.csv.*(No space left on device|OSError)"),
+        ("/dev/shm", 512 * 1024, 4, r"input\.csv.*(No space left on device|OSError)"),
+        ("/dev", 1024, 1, r"input\.csv.*(Read-only file system|PermissionError|OSError)"),
+        ("/", 1024, 1, r"input\.csv.*(Read-only file system|PermissionError|OSError)"),
+    ):
+        with pytest.raises(SandboxError, match=pattern):
+            run_reader_in_sandbox(
+                input_file,
+                "hostile_reader:many_tmp_files",
+                str,
+                kind="csv",
+                kwargs={"target_dir": target_dir, "chunk_bytes": chunk_bytes, "count": count},
+                limits=SandboxLimits(
+                    memory_bytes=512 * 1024 * 1024,
+                    cpu_seconds=10,
+                    timeout_seconds=10.0,
+                    max_fsize_bytes=20 * 1024 * 1024,
+                ),
+                extra_ro_binds=(reader_dir,),
+            )
 
     with pytest.raises(SandboxError, match=r"input\.csv.*(BlockingIOError|OSError)"):
         run_reader_in_sandbox(

@@ -159,6 +159,34 @@ def test_build_bwrap_command_bounds_tmpfs_size(tmp_path: Path) -> None:
         assert int(cmd[idx - 1]) > 0
 
 
+def test_n3_build_bwrap_command_bounds_dev_shm_and_remounts_dev_and_root_ro(tmp_path: Path) -> None:
+    """N3: /dev/shm is capped at 1 MiB, /dev is remounted read-only, and / is remounted read-only last."""
+    target = tmp_path / "sample.csv"
+    target.write_text("a;b\n1;2\n", encoding="utf-8")
+
+    cmd, _sandbox_input = build_bwrap_command(
+        target,
+        [sys.executable, "-I", "-m", "malenter._sandbox_worker"],
+        bwrap_path="/usr/bin/bwrap",
+    )
+
+    dev_idx = cmd.index("--dev")
+    assert cmd[dev_idx : dev_idx + 8] == [
+        "--dev",
+        "/dev",
+        "--size",
+        "1048576",
+        "--tmpfs",
+        "/dev/shm",
+        "--remount-ro",
+        "/dev",
+    ]
+    sep_idx = cmd.index("--")
+    assert cmd[sep_idx - 2 : sep_idx] == ["--remount-ro", "/"]
+    last_ro_bind_idx = max(i for i, token in enumerate(cmd) if token == "--ro-bind")
+    assert sep_idx - 2 > last_ro_bind_idx
+
+
 def test_build_bwrap_command_never_binds_home_when_on_sys_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
