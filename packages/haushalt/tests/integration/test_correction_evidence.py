@@ -694,6 +694,20 @@ def _amended_years() -> list[int]:
     )
 
 
+def _misquoted(plan: Plan) -> list[str]:
+    """Return the amends whose printed value does not stand on the page they name."""
+    found = []
+    for amend in plan.amends:
+        table, row = plan.table_of(amend), str(amend["row"])
+        printed = table.rows.get(row, {}).get(amend["column"])
+        quoted = (None if printed is None else _euros(printed)) == amend.get("printed")
+        if printed is not None:
+            quoted = quoted and table.page_of[row] == amend["page"]
+        if not quoted:
+            found.append(_name(amend))
+    return found
+
+
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize("year", _amended_years())
 def test_every_amend_quotes_the_page_and_is_proven(
@@ -701,12 +715,14 @@ def test_every_amend_quotes_the_page_and_is_proven(
 ) -> None:
     """The printed value stands on the named page, and printed figures prove ours."""
     plan = _plan(archive, instance_with_corrections, year)
-    for amend in plan.amends:
-        table = plan.table_of(amend)
-        printed = table.rows.get(str(amend["row"]), {}).get(amend["column"])
-        assert (None if printed is None else _euros(printed)) == amend.get("printed"), _name(amend)
-        if printed is not None:
-            assert table.page_of[str(amend["row"])] == amend["page"], _name(amend)
+    assert _misquoted(plan) == []
+    # The right table, but another of its pages: for blank cells too.
+    for position, amend in enumerate(plan.amends):
+        others = [page for page in plan.table_of(amend).pages if page != amend["page"]]
+        if others:
+            moved = [dict(entry) for entry in plan.amends]
+            moved[position]["page"] = others[0]
+            assert _misquoted(Plan(plan.printed, moved)) == [_name(moved[position])]
     assert _unproven(plan, _following(archive, year)) == []
 
 
@@ -831,7 +847,7 @@ def _forged_elsewhere(plan: Plan) -> Iterator[tuple[str, list[dict[str, Any]]]]:
                 idle = _as_amends(plan, plan.printed[part], c, same)
                 yield f"{_name(amends[row])}: changes nothing", [*plan.amends, *idle]
         # The correction on the wrong side of the sum: in a unit that adds up, or above it.
-        if table.statement != "result" or period < own_year or len(above) != 1:
+        if table.statement != "result" or period < own_year - 1 or len(above) != 1:
             continue
         upper, parts = above[0]
         if not plan.printed[upper].overall or table.broken(column):
@@ -955,6 +971,26 @@ def test_a_plan_set_to_nought_is_contained_in_another_unit(
             last = [e for e in amends if e["statement"] == "financial" and e["corrected"] == 0][-1]
             last["corrected"] = 500_000
             assert _not_contained(Plan(plan.printed, amends))[1] == [_name(last)]
+            # A whole column left standing, and the plan above raised to match it.
+            position = plan.printed.index(plan.table_of(last))
+            table, after = plan.printed[position], plan.amended()
+            column = next(c for c in table.rows["34"] if table.period(c) == _COMMITMENT)
+            left = [
+                entry
+                for entry in plan.amends
+                if entry["column"] != column or plan.table_of(entry) is not table
+            ]
+            upper = next(
+                above
+                for above, parts in _tree(plan.printed, after, "financial")
+                if position in parts and not plan.printed[above].overall
+            )
+            raised = {"29": table.rows["29"][column]}
+            forged = _as_amends(
+                plan, plan.printed[upper], column, _moved(plan.printed[upper], column, raised)
+            )
+            hidden = Plan(plan.printed, [*left, *forged])
+            assert _unproven(hidden, _following(archive, year)) or _not_contained(hidden)[1]
     assert checked > 0
 
 
@@ -1092,6 +1128,22 @@ def test_assigned_codes_follow_from_the_plans(
     assert _unfounded_codes(archive, [*entries, second]) == []
     wrong = {**second, "code": entries[0]["code"]}
     assert len(_unfounded_codes(archive, [wrong])) == 1
+    # Every other code the first plan lists, under all assigned units.
+    first = min(entries, key=lambda entry: entry["plan_year"])
+    path = _plan_file(archive, first["plan_year"])
+    code = re.compile(r"\d\.\d\.\d\.\d\d")
+    listed = {w[4] for lines in _pages(path).values() for line in lines for w in line}
+    for other in sorted(filter(code.fullmatch, listed - codes)):
+        assert _unfounded_codes(archive, [{**entry, "code": other} for entry in entries]), other
+    # The assigned code under every other unit, one without any amount included.
+    units = {
+        match[1]
+        for table in _tables(path)
+        if (match := re.search(r"^Budgetgruppe (\d{4})", table.heading, re.MULTILINE))
+    }
+    for key in sorted(units):
+        entry = {**first, "level": "Budgetgruppe", "key": key}
+        assert _unfounded_codes(archive, [entry]), key
 
 
 @cache
