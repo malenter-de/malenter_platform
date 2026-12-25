@@ -376,3 +376,113 @@ test("M2: mismatched election.slug, area.ars, or release.label fails build namin
 		}
 	}
 });
+
+test("L2, L4 & copy refinements: year headings, truthful descriptions, single comparison banner and single leaving notice", async () => {
+	const distDir = ensureFixtureDist();
+
+	// L2: /wahlen/ groups elections with one heading per distinct year.
+	const wahlenHtml = await readFile(path.join(distDir, "wahlen/index.html"), "utf8");
+	const yearGroups = [...wahlenHtml.matchAll(/data-year-group="(\d{4})"/g)].map((m) => m[1]);
+	assert.deepEqual(yearGroups, ["2025", "2024", "2023", "2021"], "/wahlen/ must have one heading per distinct year");
+
+	// L4: Meta descriptions say only what the page actually holds.
+	const homeHtml = await readFile(path.join(distDir, "index.html"), "utf8");
+	const homeDesc = homeHtml.match(/<meta name="description" content="([^"]+)"/)?.[1] ?? "";
+	assert.doesNotMatch(homeDesc, /Ergebnisse nach Orten/, "Start description must not promise places");
+
+	const euDeHtml = await readFile(path.join(distDir, "wahl/europawahl-2024/index.html"), "utf8");
+	const euDeDesc = euDeHtml.match(/<meta name="description" content="([^"]+)"/)?.[1] ?? "";
+	assert.doesNotMatch(
+		euDeDesc,
+		/Ortsübersicht|nach Orten/,
+		"No-places DE election description must not promise places",
+	);
+
+	const euEnHtml = await readFile(path.join(distDir, "en/election/europawahl-2024/index.html"), "utf8");
+	const euEnDesc = euEnHtml.match(/<meta name="description" content="([^"]+)"/)?.[1] ?? "";
+	assert.doesNotMatch(euEnDesc, /breakdown by place/i, "No-places EN election description must not promise places");
+
+	// Picture refinements on bundestagswahl-2025:
+	const btw25Html = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
+	assert.match(
+		btw25Html,
+		/data-comparison-banner[^>]*>[\s\S]*Bundestagswahl 2021/,
+		"Comparison election named once above bars",
+	);
+	assert.doesNotMatch(
+		btw25Html,
+		/\(ggü\. Bundestagswahl 2021\)/,
+		"Party rows must not repeat (ggü. Bundestagswahl 2021)",
+	);
+	assert.match(btw25Html, /Trat bei der Bundestagswahl 2021 nicht an/, "Uncomparable row keeps its own reason");
+
+	const leavingMatches = [...btw25Html.matchAll(/Verlässt dieses Portal/g)].length;
+	assert.equal(leavingMatches, 1, `Leaving-portal notice must appear once per source list, got ${leavingMatches}`);
+});
+
+test("method notes stay accurate for places counted without_postal and ballot-box places lacking ballot_box_result", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-method-notes-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+
+		// Case A: bundestagswahl-2025 ballot-box places without ballot_box_result.
+		const btwPath = path.join(apiDir, "v1/elections/039990001001/elections/bundestagswahl-2025.json");
+		const btw = JSON.parse(await readFile(btwPath, "utf8"));
+		btw.ballot_box_result = [];
+		await writeFile(btwPath, JSON.stringify(btw, null, 2), "utf8");
+
+		// Case B: gemeindewahl-2023 places counted without_postal.
+		const gemPath = path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
+		const gem = JSON.parse(await readFile(gemPath, "utf8"));
+		for (const c of gem.result) {
+			c.turnout.basis = "without_postal";
+			c.turnout.turnout_percent = null;
+			c.turnout.ballot_box_percent = null;
+		}
+		for (const p of gem.places) {
+			p.basis = "without_postal";
+			for (const c of p.contests) {
+				c.turnout.basis = "without_postal";
+				c.turnout.turnout_percent = null;
+				c.turnout.ballot_box_percent = null;
+			}
+		}
+		for (const u of gem.units) {
+			u.basis = "without_postal";
+			for (const c of u.contests) {
+				c.turnout.basis = "without_postal";
+				c.turnout.turnout_percent = null;
+				c.turnout.ballot_box_percent = null;
+			}
+		}
+		await writeFile(gemPath, JSON.stringify(gem, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Method-notes build failed:\n${res.stdout}\n${res.stderr}`);
+
+		const btwHtml = await readFile(path.join(outDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
+		const btwMethod = btwHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.doesNotMatch(
+			btwMethod,
+			/in den Wahlbezirken mitgezählt/,
+			"Ballot-box places without ballot_box_result must not claim postal votes were counted in polling districts",
+		);
+		assert.match(btwMethod, /Briefwahlbezirken|Vergleichswert/i, "Must explain ballot-box places & missing yardstick");
+
+		const gemHtml = await readFile(path.join(outDir, "wahl/gemeindewahl-2023/index.html"), "utf8");
+		const gemMethod = gemHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.doesNotMatch(
+			gemMethod,
+			/in den Wahlbezirken mitgezählt/,
+			"Places counted without_postal must not claim postal votes were counted in polling districts",
+		);
+		assert.match(gemMethod, /keine Briefwahlstimmen/, "Must state source contains no postal votes");
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

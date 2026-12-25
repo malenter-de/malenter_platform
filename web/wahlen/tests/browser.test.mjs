@@ -177,14 +177,47 @@ test("theme toggle with JS, print media, and forced-colors mode work cleanly", a
 	})()`);
 	assert.deepEqual(toggled, { initial: "light", dark: "dark", back: "light" });
 
-	// Print media hides navigation, shows print-meta and all district rows.
+	// Print media hides navigation, controls, and CSV bar, while showing print-meta, contest heading, and districts.
 	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
-	const printState = await browser.eval(`(() => ({
-		navHidden: getComputedStyle(document.querySelector(".site-nav")).display === "none",
-		printMetaVisible: getComputedStyle(document.querySelector("[data-print-meta]")).display !== "none",
-		allDistrictsVisible: [...document.querySelectorAll("tr.is-district")].every(r => getComputedStyle(r).display === "table-row")
-	}))()`);
-	assert.deepEqual(printState, { navHidden: true, printMetaVisible: true, allDistrictsVisible: true });
+	const printState = await browser.eval(`(() => {
+		const isHidden = (sel) => {
+			const el = document.querySelector(sel);
+			return Boolean(el) && getComputedStyle(el).display === "none";
+		};
+		const contestHeading = document.querySelector("[data-contest-heading]");
+		return {
+			navHidden: isHidden(".site-nav"),
+			contestSwitchHidden: isHidden("[data-contest-switch]"),
+			electionNavHidden: isHidden("[data-election-nav]"),
+			partyPickerHidden: isHidden("[data-party-picker]"),
+			districtToggleHidden: isHidden("[data-district-toggle]"),
+			csvBarHidden: isHidden(".csv-bar"),
+			contestHeadingText: contestHeading && getComputedStyle(contestHeading).display !== "none"
+				? contestHeading.textContent.trim()
+				: null,
+			printMetaVisible: getComputedStyle(document.querySelector("[data-print-meta]")).display !== "none",
+			allDistrictsVisible: [...document.querySelectorAll("tr.is-district")].every(r => getComputedStyle(r).display === "table-row")
+		};
+	})()`);
+	assert.deepEqual(printState, {
+		navHidden: true,
+		contestSwitchHidden: true,
+		electionNavHidden: true,
+		partyPickerHidden: true,
+		districtToggleHidden: true,
+		csvBarHidden: true,
+		contestHeadingText: "Zweitstimme",
+		printMetaVisible: true,
+		allDistrictsVisible: true,
+	});
+
+	// Print media on /wahlen/ also hides the kind filter pills.
+	await browser.goto(`${server.origin}/wahlen/`);
+	const filterHiddenInPrint = await browser.eval(
+		`getComputedStyle(document.querySelector("[data-kind-filter]")).display === "none"`,
+	);
+	assert.equal(filterHiddenInPrint, true, "Kind filter pills must be hidden in print");
+	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 
 	// Forced-colors emulation passes axe-core.
 	await browser.send("Emulation.setEmulatedMedia", {
@@ -283,5 +316,33 @@ test("L3: without script on a dark device, the portal stays light like the budge
 		assert.equal(result.isLight, true, `Expected light body background on dark device without JS, got ${result.bg}`);
 	} finally {
 		await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+	}
+});
+
+test("M1: on a 375 px phone every place row with a polling-card figure shows it under the place name", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await browser.setViewport(375, 900);
+	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
+	const phoneSecondary = await browser.eval(`(() => {
+		const rows = [...document.querySelectorAll('tr[data-row-kind="yardstick"], tr[data-row-kind="place"]')];
+		return rows.map((tr) => {
+			const el = tr.querySelector("[data-phone-secondary]");
+			const visible = Boolean(el) && getComputedStyle(el).display !== "none";
+			return {
+				label: tr.querySelector("th.cell-place")?.textContent?.trim() ?? "",
+				visible,
+				text: el?.textContent?.trim() ?? "",
+			};
+		});
+	})()`);
+	assert.equal(phoneSecondary.length, 4, "Expected yardstick + 3 place rows");
+	for (const item of phoneSecondary) {
+		assert.equal(item.visible, true, `Row "${item.label}" must display polling-card figure on phone`);
+		assert.match(item.text, /Wahlschein/i, `Row "${item.label}" polling-card line must include its label`);
+		assert.match(item.text, /%/, `Row "${item.label}" polling-card line must include its percentage`);
 	}
 });
