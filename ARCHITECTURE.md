@@ -286,7 +286,7 @@ levels, `core.area` with multi-scheme keys, database constraints and `UNIQUE
 NULLS NOT DISTINCT`, `core.area_relation` with narrow loader grants, and the
 key, lookup and relation helpers in `malenter.areas`. Not yet built: official
 geometries, derived PostGIS overlap views, filling districts of real elections,
-and seeding the administrative levels above the municipality.)*
+and seeding the areas of the administrative levels above the municipality.)*
 
 The platform knows from the first table that areas nest and overlap:
 Germany, the federal state, the district, the Amt, the municipality, its
@@ -304,7 +304,10 @@ polling district follows streets, not village boundaries.
 - **Several hierarchies, each a tree of its own**, side by side over the
   same areas. "Everything in the district of Ostholstein" follows the
   administrative hierarchy; "every polling district of a constituency"
-  the electoral one.
+  the electoral one. In `administrative`, administrative areas nest by rank
+  (`country` → `state` → `district` → `amt` → `municipality` → `locality`) and
+  a `locality` may lie in a `locality`; in every hierarchy, a circle is refused
+  whatever its validity periods are.
 - **Overlap that is not containment is computed from the geometry**
   (PostGIS), as a derived view with the shared area, never kept by hand.
 - **Official keys:** the 12-digit regional key (ARS) for administrative

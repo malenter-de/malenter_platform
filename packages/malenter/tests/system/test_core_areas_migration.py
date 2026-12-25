@@ -26,7 +26,7 @@ pytestmark = pytest.mark.system
 
 @pytest.mark.timeout(30)
 def test_core_area_levels_seeded_with_hierarchies(database_url: str) -> None:
-    """Requirement 1: migration 0027 seeds every declared area level with its hierarchy."""
+    """Migration 0027 seeds every declared area level with its hierarchy."""
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
         rows = conn.execute(
@@ -39,7 +39,7 @@ def test_core_area_levels_seeded_with_hierarchies(database_url: str) -> None:
 
 @pytest.mark.timeout(30)
 def test_upgrade_0027_preserves_existing_municipality_rows(database_url: str) -> None:
-    """Requirement 2a: existing core.area rows keep id, ars and values and gain key_scheme/key."""
+    """Existing core.area rows keep id, ars and values and gain key_scheme/key."""
     db.upgrade(database_url, "0026")
     with psycopg.connect(database_url) as conn:
         r1 = conn.execute(
@@ -86,7 +86,7 @@ def test_upgrade_0027_preserves_existing_municipality_rows(database_url: str) ->
 
 @pytest.mark.timeout(30)
 def test_upgrade_0027_refuses_duplicate_ars_with_null_valid_from(database_url: str) -> None:
-    """Requirement 2b: upgrade refuses with a sentence naming duplicate (ars, NULL) rows."""
+    """Upgrade refuses with a sentence naming duplicate (ars, NULL) rows."""
     db.upgrade(database_url, "0026")
     with psycopg.connect(database_url) as conn:
         first = conn.execute(
@@ -150,7 +150,7 @@ def test_upgrade_0027_refuses_short_ars_with_sentence(database_url: str) -> None
 def test_downgrade_0027_refuses_other_areas_or_relations_and_succeeds_for_municipalities(
     database_url: str,
 ) -> None:
-    """Requirement 3: downgrade refuses non-municipalities/relations and succeeds on filled datasets."""
+    """Downgrade refuses non-municipalities/relations and succeeds on filled datasets."""
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
         muni_row = conn.execute(

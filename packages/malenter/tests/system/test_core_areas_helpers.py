@@ -193,6 +193,38 @@ def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -
                 valid_to=None,
             )
 
+            # Overlapping periods for one (key_scheme, key) are refused with both periods named.
+            sued_k = build_local_key("980010001001", "ortsteil-sued")
+            store_area(
+                cur,
+                level="locality",
+                key_scheme="local",
+                key=sued_k,
+                name="Ortsteil Süd",
+                valid_from=date(2020, 1, 1),
+                valid_to=date(2024, 12, 31),
+            )
+            with pytest.raises(AreaError, match=r"2020-01-01\.\.2024-12-31.*2024-12-31\.\.open"):
+                store_area(
+                    cur,
+                    level="locality",
+                    key_scheme="local",
+                    key=sued_k,
+                    name="Ortsteil Süd",
+                    valid_from=date(2024, 12, 31),
+                )
+
+            # Electoral parent and child from differing elections are refused with both named.
+            old_poll = store_area(
+                cur,
+                level="polling_district",
+                key_scheme="unit",
+                key=build_unit_key("980010001001", "bundestagswahl-2021", "polling", "001"),
+                name="Wahlbezirk 001 (2021)",
+            )
+            with pytest.raises(AreaError, match=r"bundestagswahl-2025.*bundestagswahl-2021"):
+                store_area_relation(cur, parent_id=fc1, child_id=old_poll, hierarchy="federal")
+
             # Three-area circle (loc_a -> loc_b -> loc_c -> loc_a) is refused.
             loc_a = store_area(
                 cur,
@@ -319,7 +351,7 @@ def test_concurrent_second_parent_relations_are_serialized(database_url: str) ->
 
 @pytest.mark.timeout(30)
 def test_two_states_invented_municipalities_electoral_topology(database_url: str) -> None:
-    """Requirement 11: two states' municipalities, duplicate numbers, split constituencies and shared postal district."""
+    """Two states' municipalities, duplicate numbers, split constituencies and shared postal district."""
     db.upgrade(database_url, "head")
     day_2025 = date(2025, 2, 23)
     day_1987 = date(1987, 1, 25)
