@@ -11,8 +11,21 @@ from typing import Any
 import pytest
 
 from bevoelkerung.instance import load_instance, load_source
-from bevoelkerung.load import LoadError, prepare_files, verify_overlap
+from bevoelkerung.load import (
+    LoadError,
+    prepare_files,
+    read_population_file,
+    read_timeline_file,
+    verify_overlap,
+)
 from bevoelkerung.reader import read_timeline_csv, read_workbook
+from malenter.sandbox import bwrap_available
+
+
+def _require_bwrap() -> None:
+    ok, reason = bwrap_available()
+    if not ok:
+        pytest.skip(f"bwrap user namespaces unavailable in this environment: {reason}")
 
 
 @pytest.mark.integration
@@ -64,6 +77,9 @@ def test_reader_handles_both_census_eras_and_shifted_headers(
 
     instance = load_instance(musterstadt_dir)
     source = load_source(musterstadt_dir, "population")
+    _require_bwrap()
+    assert read_population_file(early)[0] == r_early
+    assert read_population_file(late)[0] == r_late
     prepared = prepare_files([early, late], instance=instance, source=source)
     assert [(p.workbook.reference_date, p.record.total, p.official_url) for p in prepared] == [
         (date(2021, 12, 31), 5300, "https://stats.example.invalid/pop_2021.xlsx"),
@@ -155,6 +171,8 @@ def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
     verified = verify_overlap(wbs, tl, ars=instance.area.ars, expected_area_name=instance.area.name)
     assert verified == (date(2021, 12, 31), date(2022, 12, 31))
 
+    _require_bwrap()
+    assert read_timeline_file(csv_path)[0] == tl
     prepared = prepare_files([csv_path], instance=instance, source=hist_source)
     assert len(prepared) == 13
     assert all(p.male is None and p.female is None for p in prepared)

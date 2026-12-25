@@ -141,7 +141,7 @@ def test_no_silent_fallback_when_bwrap_missing_or_cannot_start(
     csv_file.write_text("a;b\n1;2\n", encoding="utf-8")
 
     # Missing bwrap binary -> SandboxUnavailableError with install instructions naming the file.
-    monkeypatch.setattr(sandbox.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(sandbox.shutil, "which", lambda *_a, **_kw: None)
     with pytest.raises(SandboxUnavailableError, match=r"data\.csv.*bubblewrap"):
         run_reader_in_sandbox(csv_file, "builtins:str", str, kind="csv")
 
@@ -149,7 +149,7 @@ def test_no_silent_fallback_when_bwrap_missing_or_cannot_start(
         run_command_in_sandbox(csv_file, ["cat", sandbox.SANDBOX_INPUT_PLACEHOLDER], kind="csv")
 
     # Present bwrap that cannot start a namespace -> SandboxUnavailableError, never silent fallback.
-    monkeypatch.setattr(sandbox.shutil, "which", lambda _name: "/usr/bin/bwrap")
+    monkeypatch.setattr(sandbox.shutil, "which", lambda *_a, **_kw: "/usr/bin/bwrap")
     monkeypatch.setattr(
         sandbox,
         "_run_bounded",
@@ -167,7 +167,7 @@ def test_intake_check_runs_before_bwrap(tmp_path: Path, monkeypatch: pytest.Monk
     bad_pdf = tmp_path / "not_a_pdf.pdf"
     bad_pdf.write_text("plain text, not pdf", encoding="utf-8")
     # Even if bwrap is absent, intake refuses the file first.
-    monkeypatch.setattr(sandbox.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(sandbox.shutil, "which", lambda *_a, **_kw: None)
     with pytest.raises(IntakeError, match=r"not_a_pdf\.pdf.*does not match \.pdf"):
         run_reader_in_sandbox(bad_pdf, "builtins:str", str, kind="pdf")
 

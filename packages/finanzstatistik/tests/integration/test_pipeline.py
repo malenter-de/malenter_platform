@@ -10,8 +10,30 @@ from typing import Any
 
 import pytest
 
+from finanzstatistik.bylaw_reader import (
+    BylawTaxRates,
+    TranscribedBylawTaxRates,
+    read_bylaw_pdf,
+    read_bylaw_transcription,
+)
+from finanzstatistik.debt_pdf_reader import read_debt_pdf
+from finanzstatistik.debt_reader import DebtWorkbook, read_debt_workbook
 from finanzstatistik.instance import load_instance, load_source
 from finanzstatistik.load import prepare_files
+from finanzstatistik.realsteuer_reader import (
+    RealTaxWorkbook,
+    TranscribedRealTaxRow,
+    read_real_tax_transcription,
+    read_real_tax_workbook,
+)
+from finanzstatistik.wegweiser_reader import WegweiserExport, read_wegweiser_csv
+from malenter.sandbox import bwrap_available, run_reader_in_sandbox
+
+
+def _require_bwrap() -> None:
+    ok, reason = bwrap_available()
+    if not ok:
+        pytest.skip(f"bwrap user namespaces unavailable in this environment: {reason}")
 
 
 @pytest.mark.integration
@@ -22,6 +44,7 @@ def test_debt_and_wegweiser_prepare_pipeline_across_layout_variants(
     build_wegweiser_csv: Any,
 ) -> None:
     """Multi-year debt workbooks (thousands + whole euros) and Wegweiser CSV prepare cleanly."""
+    _require_bwrap()
     debt_2022 = build_debt_workbook(
         tmp_path / "debt_2022.xlsx",
         year=2022,
@@ -157,6 +180,7 @@ def test_cli_refuses_wrong_wegweiser_area_and_unknown_indicator_before_connectin
     build_wegweiser_csv: Any,
 ) -> None:
     """Wrong area header or unknown indicator row fails before opening any database connection."""
+    _require_bwrap()
     wrong_area = build_wegweiser_csv(
         tmp_path / "other_town.csv",
         municipality_header="Nachbarstadt (im Landkreis Musterkreis)",
@@ -225,6 +249,7 @@ def test_mixed_debt_pdf_xlsx_realsteuer_and_wegweiser_compare_pipeline(
     build_wegweiser_csv: Any,
 ) -> None:
     """Debt PDF + XLSX, Realsteuer transcription + XLSX and Wegweiser prepare and compare cleanly."""
+    _require_bwrap()
     from finanzstatistik.compare import compare_observations
 
     (musterstadt_dir / "sources" / "core_budget_debt.toml").write_text(
@@ -357,6 +382,37 @@ def test_mixed_debt_pdf_xlsx_realsteuer_and_wegweiser_compare_pipeline(
     )
 
     inst = load_instance(musterstadt_dir)
+    # Direct vs sandbox parity for debt PDF, debt XLSX, realsteuer CSV/XLSX and Wegweiser CSV.
+    assert run_reader_in_sandbox(
+        debt_pdf,
+        "finanzstatistik.debt_pdf_reader:read_debt_pdf",
+        tuple[DebtWorkbook, ...],
+        kind="pdf",
+    ) == read_debt_pdf(debt_pdf)
+    assert run_reader_in_sandbox(
+        debt_xlsx,
+        "finanzstatistik.debt_reader:read_debt_workbook",
+        DebtWorkbook,
+        kind="xlsx",
+    ) == read_debt_workbook(debt_xlsx)
+    assert run_reader_in_sandbox(
+        rt_csv,
+        "finanzstatistik.realsteuer_reader:read_real_tax_transcription",
+        tuple[TranscribedRealTaxRow, ...],
+        kind="csv",
+    ) == read_real_tax_transcription(rt_csv)
+    assert run_reader_in_sandbox(
+        rt_xlsx,
+        "finanzstatistik.realsteuer_reader:read_real_tax_workbook",
+        RealTaxWorkbook,
+        kind="xlsx",
+    ) == read_real_tax_workbook(rt_xlsx)
+    assert run_reader_in_sandbox(
+        ww_csv,
+        "finanzstatistik.wegweiser_reader:read_wegweiser_csv",
+        WegweiserExport,
+        kind="csv",
+    ) == read_wegweiser_csv(ww_csv)
     debt_prep = prepare_files(
         [debt_pdf, debt_xlsx],
         instance=inst,
@@ -395,6 +451,7 @@ def test_bylaw_pdf_and_transcription_overlap_pipeline(
     build_real_tax_workbook: Any,
 ) -> None:
     """Budget bylaw PDF + transcription CSV prepare with pages and agree with Realsteuer."""
+    _require_bwrap()
     from finanzstatistik.compare import verify_tax_rate_agreement
 
     (musterstadt_dir / "sources" / "real_tax_comparison.toml").write_text(
@@ -479,6 +536,18 @@ def test_bylaw_pdf_and_transcription_overlap_pipeline(
     )
 
     inst = load_instance(musterstadt_dir)
+    assert run_reader_in_sandbox(
+        bylaw_2024,
+        "finanzstatistik.bylaw_reader:read_bylaw_pdf",
+        BylawTaxRates,
+        kind="pdf",
+    ) == read_bylaw_pdf(bylaw_2024)
+    assert run_reader_in_sandbox(
+        bylaw_2025_csv,
+        "finanzstatistik.bylaw_reader:read_bylaw_transcription",
+        tuple[TranscribedBylawTaxRates, ...],
+        kind="csv",
+    ) == read_bylaw_transcription(bylaw_2025_csv)
     rt_prep = prepare_files(
         [rt_2024], instance=inst, source=load_source(musterstadt_dir, "real_tax_comparison")
     )

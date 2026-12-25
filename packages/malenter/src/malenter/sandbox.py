@@ -258,10 +258,14 @@ def build_bwrap_command(
     return cmd, sandbox_input
 
 
+def _find_bwrap() -> str | None:
+    return shutil.which("bwrap") or shutil.which("bwrap", path="/usr/bin:/bin")
+
+
 @cache
 def bwrap_available() -> tuple[bool, str]:
     """Probe whether ``bwrap`` is installed and allowed to create namespaces here."""
-    bwrap = shutil.which("bwrap")
+    bwrap = _find_bwrap()
     if bwrap is None:
         return False, "bwrap executable not found on PATH"
     probe_cmd = [bwrap, "--unshare-net", "--ro-bind", "/usr", "/usr"]
@@ -292,7 +296,7 @@ def bwrap_available() -> tuple[bool, str]:
 
 
 def _require_bwrap(input_name: str) -> str:
-    bwrap = shutil.which("bwrap")
+    bwrap = _find_bwrap()
     if bwrap is None:
         msg = (
             f"{input_name}: cannot run sandboxed reader because 'bwrap' (bubblewrap) "

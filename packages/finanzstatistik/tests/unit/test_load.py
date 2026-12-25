@@ -32,6 +32,35 @@ from finanzstatistik.realsteuer_reader import MunicipalityRealTax, RealTaxWorkbo
 from finanzstatistik.wegweiser_reader import WegweiserExport, WegweiserObservation
 
 
+@pytest.fixture(autouse=True)
+def _inprocess_sandbox_for_unit_load_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep unit tests fast (<1s) by running intake + reader + JSON codec in-process."""
+    import importlib
+
+    from finanzstatistik import load as load_mod
+    from malenter._sandbox_codec import dumps_typed, loads_typed
+    from malenter.intake import check_file
+
+    def _run_local(
+        path: Path,
+        target: str,
+        return_type: Any,
+        *,
+        kind: str | None = None,
+        kwargs: dict[str, Any] | None = None,
+        exceptions: Sequence[Any] = (),
+        error_types: Sequence[type[BaseException]] = (),
+        **_extra: Any,
+    ) -> Any:
+        check_file(path, kind=kind, exceptions=exceptions)
+        mod_name, _sep, attr_name = target.partition(":")
+        fn = getattr(importlib.import_module(mod_name), attr_name)
+        raw = fn(path, **(kwargs or {}))
+        return loads_typed(dumps_typed(raw), return_type)
+
+    monkeypatch.setattr(load_mod, "run_reader_in_sandbox", _run_local)
+
+
 @pytest.mark.unit
 def test_match_debt_record_matches_gem_gv_and_ags_and_refuses_missing() -> None:
     wb_gv = DebtWorkbook(

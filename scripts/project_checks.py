@@ -2014,8 +2014,6 @@ ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS: dict[tuple[str, str], frozenset[str]] 
             "budget_pdf.plans.SubRow",
             "budget_pdf.plans.Table",
             "budget_pdf.plans.Unit",
-            "budget_pdf.plans.read_tables",
-            "budget_pdf.text.read_pages",
         }
     ),
     (

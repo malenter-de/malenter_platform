@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -9,11 +10,20 @@ from typing import Any
 import pytest
 
 from budget_pdf.export import amount_lines
+from budget_pdf.plans import read_document
 from haushalt.instance import load_instance, load_source
 from haushalt.load import map_reading, read_pdf
+from haushalt.proof.text import pdf_pages, split_pages
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from malenter.sandbox import bwrap_available
 
 pytestmark = pytest.mark.integration
+
+
+def _require_bwrap() -> None:
+    ok, reason = bwrap_available()
+    if not ok:
+        pytest.skip(f"bwrap user namespaces unavailable in this environment: {reason}")
 
 
 def test_synthetic_budget_pdf_parses_and_maps_without_loss(
@@ -24,6 +34,7 @@ def test_synthetic_budget_pdf_parses_and_maps_without_loss(
     plan_pdf: Callable[[Path, list[Any], str], Path],
 ) -> None:
     """Build a multi-page synthetic PDF, parse it with budget_pdf and verify full mapping."""
+    _require_bwrap()
     res_rows = table_rows("result", base=100)
     page1 = (
         sheet(
@@ -95,10 +106,19 @@ def test_synthetic_budget_pdf_parses_and_maps_without_loss(
     assert state_doc.kind == "budget_plan"
 
     reading, digest, file_bytes = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
+    assert reading == read_document(pdf_path, state=SCHLESWIG_HOLSTEIN.code)
     assert len(digest) == 64
     assert file_bytes == pdf_path.stat().st_size
     assert reading.pages == 4
     assert len(reading.tables) == 4
+
+    # Sandboxed pdftotext in the proof must match direct pdftotext output exactly.
+    direct_out = subprocess.run(
+        ["pdftotext", "-layout", str(pdf_path), "-"],
+        check=True,
+        capture_output=True,
+    )
+    assert pdf_pages(pdf_path) == split_pages(direct_out.stdout.decode("utf-8", errors="replace"))
 
     mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
     slugs = {unit.slug for unit in mapped.units}
@@ -126,6 +146,7 @@ def test_synthetic_pdf_financing_rows_and_unheaded_loan_items_reach_answers(
     plan_pdf: Callable[[Path, list[Any], str], Path],
 ) -> None:
     """Synthetic PDF -> budget_pdf -> map_reading -> get_lens for both financing layouts."""
+    _require_bwrap()
     from datetime import UTC, datetime
 
     from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow, get_lens

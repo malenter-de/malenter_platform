@@ -34,6 +34,8 @@ from haushalt.load import (
     read_pdf,
 )
 from malenter import config, db
+from malenter.intake import IntakeError
+from malenter.sandbox import SandboxError
 
 
 def format_summary(result: LoadResult) -> str:
@@ -119,7 +121,11 @@ def _run_load(args: argparse.Namespace) -> LoadResult:
     url = config.database_url()
     conninfo = db.psycopg_url(url)
 
-    reading, digest, file_bytes = read_pdf(args.pdf, profile=instance.profile)
+    reading, digest, file_bytes = read_pdf(
+        args.pdf,
+        profile=instance.profile,
+        intake_exceptions=instance.intake_exceptions,
+    )
     with psycopg.connect(conninfo) as conn:
         return load_reading(
             conn,
@@ -152,6 +158,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         config.ConfigError,
         InstanceConfigError,
         DocumentNotInStateError,
+        IntakeError,
+        SandboxError,
         LoadError,
         psycopg.Error,
         OSError,

@@ -1199,10 +1199,31 @@ def test_cli_verify_timeline_option_reads_csv_and_passes_filename(
     def _fake_connect(_conninfo: str) -> Any:
         yield fake_db
 
+    import importlib
+
     import psycopg
 
+    from bevoelkerung import load as bev_load
     from malenter import config
+    from malenter._sandbox_codec import dumps_typed, loads_typed
+    from malenter.intake import check_file
 
+    def _run_local(
+        path: Path,
+        target: str,
+        return_type: Any,
+        *,
+        kind: str | None = None,
+        kwargs: dict[str, Any] | None = None,
+        exceptions: Any = (),
+        **_extra: Any,
+    ) -> Any:
+        check_file(path, kind=kind, exceptions=exceptions)
+        mod_name, _sep, attr_name = target.partition(":")
+        fn = getattr(importlib.import_module(mod_name), attr_name)
+        return loads_typed(dumps_typed(fn(path, **(kwargs or {}))), return_type)
+
+    monkeypatch.setattr(bev_load, "run_reader_in_sandbox", _run_local)
     monkeypatch.setattr(config, "database_url", lambda: "postgresql+psycopg://u:p@localhost/db")
     monkeypatch.setattr(psycopg, "connect", _fake_connect)
 
