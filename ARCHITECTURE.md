@@ -507,18 +507,27 @@ and loaders in `packages/`**:
   opens a downloaded file, `malenter.intake.check_file` (standard library only;
   not a virus scanner) verifies size (≤ 500 MB), extension/content match,
   absence of active PDF features (JavaScript, launch, form submission, XFA,
-  rich media, non-`.joboptions` embedded files, non-GoTo automatic actions),
-  absence of workbook macros/ActiveX/embedded objects/XML DTDs, and archive
+  rich media, non-`.joboptions` embedded files, non-GoTo automatic actions,
+  with bounded `/ObjStm` unpacking and token/nesting limits), absence of
+  workbook macros (including legacy `.xls` Excel 4.0 macro sheets), ActiveX,
+  embedded objects and XML DTDs across all archive members, and archive
   decompression bounds (≤ 200× and ≤ 1 GB). Reviewed exceptions live only in
   `instances/<name>/instance.toml` under `[[intake.exceptions]]` by SHA-256
-  with a reason, never as a switch. Every reader and `pdftotext` in the proof
-  then runs inside `bwrap` with no network, empty environment and home,
-  read-only `/usr`/interpreter/packages and only the single input file
-  read-only, private `/tmp`, memory/CPU/output limits, and type-validated JSON
+  with a reason, never as a switch, and print their reason to `stderr` on load.
+  Every application loader, `just budget-pdf` (`python -m haushalt read`) and
+  `pdftotext` in the proof then runs inside `bwrap` with no network, empty
+  environment and home, read-only `/usr`/interpreter/packages and only the
+  single input file read-only, `--size`-bounded private `/tmp` and home tmpfs,
+  process creation disabled (`RLIMIT_NPROC=0`, so `RLIMIT_AS` bounds the whole
+  sandbox), CPU/file-size/wall-clock/output limits, and type-validated JSON
   results (never `pickle`, `marshal` or `eval`), with no silent fallback if
   `bwrap` is missing or cannot start. The `Safe Intake` gate stage in
   `scripts/project_checks.py` enforces that downloaded-file parsers live in
-  readers only and no reader is called outside the sandbox helper.
+  readers only and no reader is referenced outside the sandbox helper, with any
+  temporary or standalone exception (such as `election_files` until migrated,
+  and the standalone `python -m budget_pdf` developer CLI because `budget_pdf`
+  cannot import `malenter`) named with its reason in the shrink-only
+  `ALLOWED_SAFE_INTAKE_EXCEPTIONS` table.
 
 The governance rules still hold:
 
