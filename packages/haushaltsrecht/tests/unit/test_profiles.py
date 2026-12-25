@@ -176,3 +176,86 @@ def test_state_profile_methods_read_own_fields_never_sh_module_globals() -> None
     assert empty_chart.financing_group_and_sign("6927000") is None
     assert empty_chart.row_spec("result", 1) is None
     assert empty_chart.row_specs_payload()["partial_result"] == {}
+
+
+@pytest.mark.parametrize(
+    ("item_no", "expected"),
+    [
+        ("6927000", 37),
+        ("6950000", 38),
+        ("693001", 39),
+        ("7927000", 40),
+        ("7950000", 41),
+        ("7937000", 42),
+        # Five-digit product numbers and non-digit / whitespace / short strings are ignored.
+        ("69200", None),
+        ("79300", None),
+        ("692", None),
+        (" 6927000", None),
+        ("6927000 ", None),
+        ("692700a", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_state_profile_financing_row_for_account_requires_six_plus_digits(
+    item_no: str | None,
+    expected: int | None,
+) -> None:
+    """M1: production StateProfile.financing_row_for_account ignores 5-digit product numbers."""
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account(item_no) == expected
+
+
+def test_forms_and_state_forms_keep_no_duplicate_rule_functions_beside_state_profile() -> None:
+    """M1: every state rule lives in one place (StateProfile), never in duplicate module twins."""
+    from haushaltsrecht import forms, state_forms
+
+    for name in ("rules", "totals", "expense_rows", "place_unnumbered_total"):
+        assert not hasattr(forms, name), (
+            f"haushaltsrecht.forms.{name} duplicates StateProfile.{name}"
+        )
+
+    for name in (
+        "financing_row_for_account",
+        "financing_group_and_sign",
+        "compute_financing_balance",
+        "compute_overall_cash_closing",
+        "partial_result_form",
+        "is_extended_partial_result",
+        "all_result_summary_rows",
+        "is_total_subrow",
+        "accounts_negated_rows",
+        "overall_to_partial_result_row",
+        "partial_to_overall_result_kind_row",
+        "map_partial_result_row",
+        "partial_to_overall_result_row_key",
+        "has_extended_overall_result_closing",
+        "is_overall_result_closing_row",
+        "is_overall_financial_cash_row",
+        "classify_result_closing_label",
+        "overall_result_closing_role",
+        "proof_result_closing_key",
+        "classify_financial_closing_label",
+        "row_spec",
+        "require_row_spec",
+        "row_specs_payload",
+    ):
+        assert not hasattr(state_forms, name), (
+            f"haushaltsrecht.state_forms.{name} duplicates StateProfile.{name}"
+        )
+
+
+def test_state_profile_closing_and_unnumbered_total_methods_read_own_fields() -> None:
+    """M1/ready.md: unnumbered-total and closing-label classifiers read self, never SH globals."""
+    from dataclasses import replace
+
+    # Custom profile with no closing-label or unnumbered-total rules must not match SH German words.
+    custom = replace(
+        SCHLESWIG_HOLSTEIN,
+        unnumbered_total_rules={},
+        result_closing_label_rules=(),
+        cash_credit_closing_fragments=("", "", ""),
+    )
+    assert custom.place_unnumbered_total("result", "Erträge", 9, 11, set()) is None
+    assert custom.classify_result_closing_label("Entnahme aus der Ausgleichsrücklage") is None
+    assert custom.classify_financial_closing_label(46, "Anfangsbestand an Kassenkrediten") is None

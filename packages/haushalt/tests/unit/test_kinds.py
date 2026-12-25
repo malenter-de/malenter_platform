@@ -1286,3 +1286,59 @@ def test_attach_kinds_handles_27_row_partial_form_and_mixed_26_27_leaves() -> No
     assert root_by_slug[("financial", "interest-paid")]["amounts"] == [35]
     assert root_by_slug[("internal", "internal-charges-received")]["amounts"] == [100]
     assert root_by_slug[("internal", "internal-charges-charged")]["amounts"] == [50]
+
+
+def test_supplemental_financing_rows_ignores_five_digit_product_items_below_row_36() -> None:
+    """M1: 5-digit product numbers below row 36 (breakdown=False) are never financing accounts."""
+    from haushalt.kinds import supplemental_financing_rows
+
+    rows = [
+        _make_amount(
+            plan_year=2021,
+            unit_slug="produktbudget-100",
+            statement="financial",
+            part=1,
+            row_no=36,
+            item_no=None,
+            is_total=True,
+            label="Finanzmittelüberschuss",
+            column_no=1,
+            fiscal_year=2021,
+            kind="plan",
+            amount_eur=10_000,
+            position=1,
+            breakdown=None,
+        ),
+        # Five-digit product numbers starting with financing prefixes "692"/"793" -> ignored.
+        _make_amount(
+            plan_year=2021,
+            unit_slug="produktbudget-100",
+            statement="financial",
+            part=1,
+            row_no=36,
+            item_no="69200",
+            label="Produkt 69200",
+            column_no=1,
+            fiscal_year=2021,
+            kind="plan",
+            amount_eur=50_000,
+            position=2,
+            breakdown=False,
+        ),
+        _make_amount(
+            plan_year=2021,
+            unit_slug="produktbudget-100",
+            statement="financial",
+            part=1,
+            row_no=36,
+            item_no="79300",
+            label="Produkt 79300",
+            column_no=1,
+            fiscal_year=2021,
+            kind="plan",
+            amount_eur=25_000,
+            position=3,
+            breakdown=False,
+        ),
+    ]
+    assert supplemental_financing_rows(rows, profile=SCHLESWIG_HOLSTEIN) == {}
