@@ -96,6 +96,19 @@ def test_valid_source_declaration_loads_and_satisfies_source_metadata(tmp_path: 
     assert "2026-12-25" in (src.terms or "")
 
 
+def test_per_item_licence_maps_to_none_for_core_source(tmp_path: Path) -> None:
+    """Per-item licences carry no single source-level SPDX identifier in core.source.licence."""
+    src_path = tmp_path / "tourismus.toml"
+    text = _valid_source_toml(source_id="neubach_tourismus").replace(
+        'licence = "none stated"', 'licence = "per-item"'
+    )
+    src_path.write_text(text, encoding="utf-8")
+
+    src = load_calendar_source_file(src_path)
+    assert src.terms_info.licence == "per-item"
+    assert src.licence is None
+
+
 @pytest.mark.parametrize(
     ("case_name", "kwargs", "expected_fragment"),
     [

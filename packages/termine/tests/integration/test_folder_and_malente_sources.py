@@ -87,9 +87,13 @@ class TestMalenteCalendarDeclarations:
 
         assert "Testgremium" in sources["kreis_oh_rat"].quirks.skip_titles
         assert sources["tourismus_hs"].format == "destination_one"
+        assert sources["tourismus_hs"].licence is None
         assert sources["cdu_malente"].quirks.utc_is_local is False
         assert sources["landfrauen"].quirks.utc_is_local is True
         assert sources["blutspende"].rss_title_pattern is None
+        assert sources["blutspende"].lane == "proposal"
+        assert sources["gemeinde_veranstaltungen"].format == "page"
+        assert sources["gemeinde_veranstaltungen"].lane == "proposal"
         assert sources["dorfverein_timmdorf"].quirks.empty_page_text == ""
         assert "Strecke gesperrt" in sources["motor_club_malente"].quirks.skip_titles
 
@@ -101,6 +105,38 @@ class TestMalenteCalendarDeclarations:
                 assert src.original.known_fields == ()
             else:
                 assert src.original.checked_by_hand_on is None
+
+    def test_each_direct_malente_source_reads_a_sample_of_its_declared_format(self) -> None:
+        """Every direct Malente source parses a sample of the format the research notes verify."""
+        sources = load_all_calendar_sources(MALENTE_INSTANCE)
+        sample_by_format: dict[str, bytes] = {
+            "ical": (EVENT_FEEDS_FIXTURES / "council.ics").read_bytes(),
+            "destination_one": (EVENT_FEEDS_FIXTURES / "tourism.json").read_bytes(),
+            "rss": (EVENT_FEEDS_FIXTURES / "association.rss").read_bytes(),
+        }
+        fetched_at = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
+
+        direct_sources = [src for src in sources.values() if src.lane == "direct"]
+        assert len(direct_sources) == 8
+        for src in direct_sources:
+            assert src.format in sample_by_format, (
+                f"Unexpected direct format {src.format!r} on {src.id}"
+            )
+            raw = sample_by_format[src.format]
+            reading = read_bytes(
+                raw,
+                fetch={
+                    "fetched_at": fetched_at,
+                    "address": src.address,
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "state": "ok",
+                },
+                fmt=src.format,
+                options=src.to_read_options(),
+            )
+            assert reading.state == "ok", (
+                f"{src.id} ({src.format}) failed sample read: {reading.state}"
+            )
 
 
 class TestNeubachEndToEndFolderLoad:
