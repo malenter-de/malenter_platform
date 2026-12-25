@@ -176,6 +176,27 @@ def test_unit_kind_and_postal_mode_invariants() -> None:
     unstated_total = Unit("99077042", "", None, "total", None, "a.csv:line 2", (), ())
     assert unstated_total.postal_mode is None
 
+    # A Reading carrying a ballot_box or total with postal_mode=None MUST carry
+    # a postal_mode_unstated note.
+    unstated_bb = Unit("99077042", "001", None, "ballot_box", None, "a.csv:line 2", (), ())
+    with pytest.raises(ReadingValidationError, match="postal_mode_unstated"):
+        Reading(
+            document=DocumentMeta(sha256=SAMPLE_SHA, filename="a.csv"),
+            election=ElectionMeta(kind="state", year=2022),
+            result_status="final",
+            contests=(),
+            units=(unstated_bb,),
+        )
+    ok = Reading(
+        document=DocumentMeta(sha256=SAMPLE_SHA, filename="a.csv"),
+        election=ElectionMeta(kind="state", year=2022),
+        result_status="final",
+        contests=(),
+        units=(unstated_bb,),
+        notes=(ReadingNote(code="postal_mode_unstated", message="columns do not decide it"),),
+    )
+    assert ok.units[0].postal_mode is None
+
 
 def test_seats_and_unit_election_kind_round_trip_and_validation() -> None:
     seats = SeatAllocation(
