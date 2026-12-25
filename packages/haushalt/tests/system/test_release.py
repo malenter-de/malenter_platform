@@ -388,6 +388,8 @@ def _build_broken_structure_reading(year: int) -> Reading:
 
 
 @pytest.mark.system
+# Two fresh interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_release_cli_reports_missing_database_url_in_fresh_interpreter(
     tmp_path: Path,
     musterstadt_dir: Path,

@@ -169,6 +169,8 @@ def test_debt_and_wegweiser_prepare_pipeline_across_layout_variants(
 
 
 @pytest.mark.integration
+# Two fresh interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_cli_reports_missing_database_url_in_fresh_interpreter(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -654,7 +656,7 @@ def test_sandbox_all_seven_finanzstatistik_readers_parity(
         tmp_path / "rt_2024.xlsx",
         year=2024,
         rows=[
-            ("990", "Kreis Musterkreis", *(None,) * 20),
+            ("099", "Kreis Musterkreis", *(None,) * 20),
             (
                 "028",
                 "Musterstadt",

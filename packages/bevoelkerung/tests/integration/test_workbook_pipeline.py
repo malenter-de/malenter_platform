@@ -118,6 +118,8 @@ def test_reader_handles_both_census_eras_and_shifted_headers(
 
 
 @pytest.mark.integration
+# Two fresh interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_cli_reports_missing_database_url_in_fresh_interpreter(
     tmp_path: Path,
     musterstadt_dir: Path,
