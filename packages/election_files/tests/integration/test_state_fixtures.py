@@ -338,6 +338,89 @@ def test_independent_city_postal_9xx_without_amt_maps_to_city(tmp_path: Path) ->
     assert not any(n.code == "postal_mode_unstated" for n in reading.notes)
 
 
+def test_zero_entitled_postal_row_under_municipality_key_is_postal(tmp_path: Path) -> None:
+    """Reproduce H2: ``A=0, B=B2b>0`` row keyed ``01000951`` is postal, ballot box is separate."""
+    rows = [
+        ["Endgültige Ergebnisse der Kommunalwahlen 2018 in Testland"],
+        [
+            "Statistische Kennziffer",
+            "Kreisname",
+            "Gemeindename",
+            "Wahlberechtigte ohne Sperrvermerk",
+            "Wahlberechtigte mit Sperrvermerk",
+            "Wahlberechtigte nach § 16",
+            "Wahlberechtigte insgesamt",
+            "Wähler ohne Wahlschein",
+            "Wähler mit Wahlschein Urne",
+            "Briefwähler",
+            "Wähler insgesamt",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "ALP",
+            "BVP",
+        ],
+        [
+            "",
+            "",
+            "",
+            "A1",
+            "A2",
+            "A3",
+            "A",
+            "B1",
+            "B2a",
+            "B2b",
+            "B",
+            "C",
+            "D",
+            "D1",
+            "D2",
+        ],
+        [
+            "01000001",
+            "Seestadt",
+            "Seestadt",
+            250,
+            50,
+            0,
+            300,
+            150,
+            0,
+            0,
+            150,
+            2,
+            148,
+            80,
+            68,
+        ],
+        [
+            "01000951",
+            "Seestadt",
+            "Seestadt",
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            45,
+            45,
+            1,
+            44,
+            24,
+            20,
+        ],
+    ]
+    wb_path = write_minimal_xlsx(tmp_path / "county_postal_000.xlsx", [("2018", rows, None, None)])
+
+    reading = read_election_file(wb_path, key=CITY_KEY, state_prefix="990")
+    assert [(u.area_key, u.kind, u.postal_mode, u.number) for u in reading.units] == [
+        (CITY_KEY, "ballot_box", "separate", "001"),
+        (CITY_KEY, "postal", None, "951"),
+    ]
+    assert not any(n.code == "postal_mode_unstated" for n in reading.notes)
+
+
 def test_municipal_seat_table_reads_seats_and_skips_state_formula_footer(tmp_path: Path) -> None:
     rows = [
         ["Kommunalwahl Testland am 6. Mai 2018"],

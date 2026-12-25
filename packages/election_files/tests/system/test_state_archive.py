@@ -244,6 +244,16 @@ def test_state_archive_all_municipalities_add_up_to_valid_votes(
             assert not bad_city_postal, (
                 f"Independent city postal units filed under fake key: {bad_city_postal[:5]}"
             )
+        zero_entitled_bb = [
+            (u.area_key, u.number)
+            for u in reading.units
+            if u.kind == "ballot_box"
+            and u.contests[0].turnout.entitled == 0
+            and (u.contests[0].turnout.voters or 0) > 0
+        ]
+        assert not zero_entitled_bb, (
+            f"{label}: ballot_box with entitled=0 and voters>0: {zero_entitled_bb[:5]}"
+        )
         mismatches = 0
         for unit in (*reading.units, *reading.printed_totals):
             for uc in unit.contests:
