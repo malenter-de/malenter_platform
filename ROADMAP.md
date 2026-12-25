@@ -548,7 +548,6 @@ day; what is still open stands there, "What is decided".)*
 | Step | Who | Why first |
 |---|---|---|
 | One mail each to the tourist office, to clubs without a calendar and to the parties and groups without one | Kyell, from drafts, later | Answers take weeks; nothing waits for them |
-| The subdomain, its certificate, its FTP user limited to its directory, its DNS record | a session in `~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud` | The address of a subscription cannot change later |
 
 ### Packages
 
@@ -564,5 +563,6 @@ day; what is still open stands there, "What is decided".)*
 | `te-extract` | The labelled set, the model's call, the program's checks | `te-review` | | deep | Both models are measured on the set; a page that addresses the model yields at most a marked proposal |
 | `te-submit` | Form, link, picture, confirmation by mail, privacy statement | `te-extract` | | deep | A stranger's date reaches the review and nothing else |
 
-What can begin at once without touching the budget or the elections: the
-subdomain and `te-feeds-reader`.
+The subdomain, its certificate and two uploads limited to its directory stand
+since 2026-12-25. What can begin at once without touching the budget or the
+elections: `te-feeds-reader`.

@@ -162,5 +162,11 @@ A calendar carries `VTIMEZONE`, `X-WR-CALNAME`, `REFRESH-INTERVAL` and
 `DESCRIPTION` of our own with the source's name and address and, where the
 licence asks for it, the licence.
 
+**Two uploads write into one directory.** The feeds' upload owns `/abo/`,
+`/termin/*.ics` and `/api/v1/`; the page's upload owns everything else,
+`.htaccess` included. Neither lists, changes or deletes what the other owns.
+`http://` answers with 301 to the same path on `https://`, because some apps
+turn `webcal://` into `http://` first.
+
 A file is written only if its content differs without `DTSTAMP`, and
 uploaded only then. Each `.ics` is read back by a second parser first.
