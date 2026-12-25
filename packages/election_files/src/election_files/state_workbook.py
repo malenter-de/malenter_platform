@@ -105,6 +105,8 @@ def read_state_workbook(
 
     raw_data_rows: list[tuple[int, tuple[Any, ...]]] = []
     amt_to_munis: dict[tuple[str, str], set[str]] = defaultdict(set)
+    county_non_postal_munis: dict[tuple[str, str], set[str]] = defaultdict(set)
+    postal_no_amt_counties: set[tuple[str, str]] = set()
     postal_by_county_amt: dict[tuple[str, str], list[str]] = defaultdict(list)
     postal_by_ags: set[str] = set()
 
@@ -149,6 +151,8 @@ def read_state_workbook(
             if sk.municipality == "900":
                 postal_by_ags.add(f"{prefix}{sk.county}000")
             else:
+                if not amt_norm:
+                    postal_no_amt_counties.add((prefix, sk.county))
                 postal_amt = str(int(sk.municipality) - 900)
                 postal_key = f"{prefix}{sk.county}{sk.municipality}"
                 if postal_key not in postal_by_county_amt[(sk.county, postal_amt)]:
@@ -157,8 +161,16 @@ def read_state_workbook(
                     postal_by_county_amt[(sk.county, amt_norm)].append(postal_key)
         else:
             ags = f"{prefix}{sk.county}{sk.municipality}"
+            county_non_postal_munis[(prefix, sk.county)].add(ags)
             if amt_norm:
                 amt_to_munis[(sk.county, amt_norm)].add(ags)
+
+    independent_city_counties: set[tuple[str, str]] = {
+        (p, c) for (p, c), munis in county_non_postal_munis.items() if munis == {f"{p}{c}000"}
+    }
+    for p, c in postal_no_amt_counties:
+        if (p, c) in independent_city_counties:
+            postal_by_ags.add(f"{p}{c}000")
 
     single_muni_by_county_amt: dict[tuple[str, str], str] = {
         k: next(iter(v)) for k, v in amt_to_munis.items() if len(v) == 1
@@ -210,7 +222,9 @@ def read_state_workbook(
         amt_norm = amt_raw.lstrip("0") if amt_raw and amt_raw.isdigit() else ""
 
         if sk.is_postal_code:
-            if sk.municipality == "900":
+            if sk.municipality == "900" or (
+                not amt_norm and (prefix, sk.county) in independent_city_counties
+            ):
                 ags = f"{prefix}{sk.county}000"
             else:
                 postal_amt = amt_norm or str(int(sk.municipality) - 900)
