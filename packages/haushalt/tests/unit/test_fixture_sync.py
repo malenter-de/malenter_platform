@@ -49,7 +49,8 @@ def test_committed_fixture_answers_match_generator(tmp_path: Path, fixture_api_d
     shutil.copytree(fixture_root, tmp_root)
     tmp_api = tmp_root / "api"
 
-    mod.enrich_api_dir(tmp_api, validate=True)
+    state_override = None if (tmp_root / "instance.toml").is_file() else "SH"
+    mod.enrich_api_dir(tmp_api, validate=True, state=state_override)
 
     committed_files = {
         p.relative_to(fixture_api_dir).as_posix(): p

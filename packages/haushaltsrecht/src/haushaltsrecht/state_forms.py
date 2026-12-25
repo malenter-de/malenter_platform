@@ -215,6 +215,9 @@ class TaxOverviewForm:
     revenue_total_code: str
     levy_total_code: str
     balance_code: str
+    heading_section_pattern: re.Pattern[str]
+    heading_title_prefix: str
+    heading_required_words: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -1258,6 +1261,14 @@ TAX_OVERVIEW_FORM = TaxOverviewForm(
     revenue_total_code="summe_allgemeine_deckungsmittel",
     levy_total_code="summe_umlagen",
     balance_code="differenz",
+    # German statutory citation and title wording stay German because they match
+    # printed Schleswig-Holstein budget plans (§ 6 Abs. 1 Nr. 1 GemHVO-Doppik).
+    heading_section_pattern=re.compile(
+        r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*1\s*GemHVO(?:-Doppik)?",
+        re.IGNORECASE,
+    ),
+    heading_title_prefix="übersicht über die steuereinnahmen",
+    heading_required_words=("finanzzuweisungen", "umlagen"),
 )
 
 CATALOGUE_BY_CODE: Mapping[str, TaxOverviewLineSpec] = {

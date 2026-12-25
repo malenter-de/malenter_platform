@@ -337,7 +337,14 @@ function prepareTopicsStagedEnv(env) {
 		}
 	}
 	const pythonBin = existsSync(VENV_PYTHON) ? VENV_PYTHON : "python3";
-	const genRes = spawnSync(pythonBin, [GEN_FIXTURE_SCRIPT, "--topics-file", topicsPath, stagedApi], {
+	const genArgs = [GEN_FIXTURE_SCRIPT, "--topics-file", topicsPath];
+	if (env.HAUSHALT_INSTANCE_FILE?.trim()) {
+		genArgs.push("--instance-file", env.HAUSHALT_INSTANCE_FILE.trim());
+	} else if (!existsSync(path.join(stageRoot, "instance.toml"))) {
+		genArgs.push("--state", "SH");
+	}
+	genArgs.push(stagedApi);
+	const genRes = spawnSync(pythonBin, genArgs, {
 		cwd: repoRoot,
 		encoding: "utf8",
 	});

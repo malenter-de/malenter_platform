@@ -2340,7 +2340,11 @@ def test_review1_l5_gen_fixture_income_writes_schema_valid_lens_unit_check_when_
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    mod.enrich_api_dir(copy_api, validate=False)
+    mod.enrich_api_dir(
+        copy_api,
+        validate=False,
+        instance_file=repo_root / "web" / "haushalt" / "tests" / "fixture" / "instance.toml",
+    )
 
     rebuilt_task = json.loads(task_file.read_text(encoding="utf-8"))
     chk = rebuilt_task["unit_agreement_check"]

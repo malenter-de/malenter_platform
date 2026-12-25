@@ -1536,7 +1536,7 @@ def read_tables(
             continue
         named = title(page.lines)
         if named is None:
-            has_tax_heading, _ = _page_has_tax_overview_heading(page)
+            has_tax_heading, _ = _page_has_tax_overview_heading(page, profile=profile)
             if has_tax_heading:
                 tax_table = parse_tax_overview_page(page, profile=profile)
                 if tax_table is None:

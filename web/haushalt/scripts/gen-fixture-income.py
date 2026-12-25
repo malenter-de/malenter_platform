@@ -147,11 +147,23 @@ def enrich_api_dir(
     raw_inst: dict[str, Any] | None = None
     if resolved_instance_path is not None and resolved_instance_path.is_file():
         raw_inst = tomllib.loads(resolved_instance_path.read_text(encoding="utf-8"))
-    state_code = (
-        state
-        or (str(raw_inst["state"]) if raw_inst and isinstance(raw_inst.get("state"), str) else None)
-        or "SH"
-    )
+    if state is not None:
+        state_code = state.strip()
+        if not state_code:
+            msg = "Explicit --state value must not be empty"
+            raise ValueError(msg)
+    elif raw_inst is not None:
+        raw_state = raw_inst.get("state")
+        if not isinstance(raw_state, str) or not raw_state.strip():
+            msg = f"{resolved_instance_path}: required field 'state' is missing or empty"
+            raise ValueError(msg)
+        state_code = raw_state.strip()
+    else:
+        msg = (
+            f"No instance.toml found beside {api_dir} and no --state provided; "
+            "pass --instance-file or --state explicitly"
+        )
+        raise ValueError(msg)
     profile = get_state_profile(state_code)
 
     # 1. Annotate every document, unit table line, plan/lens/budget figure_kind, and annual-accounts item.
@@ -788,6 +800,7 @@ def main(argv: list[str] | None = None) -> int:
     validate = False
     topics_file: Path | None = None
     instance_file: Path | None = None
+    state: str | None = None
     dirs: list[str] = []
     idx = 0
     while idx < len(raw_args):
@@ -807,12 +820,19 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             instance_file = Path(raw_args[idx + 1])
             idx += 2
+        elif arg == "--state":
+            if idx + 1 >= len(raw_args):
+                print("Missing value for --state", file=sys.stderr)
+                return 2
+            state = raw_args[idx + 1]
+            idx += 2
         else:
             dirs.append(arg)
             idx += 1
     if not dirs:
         print(
-            "Usage: gen-fixture-income.py [--validate] [--topics-file <path>] [--instance-file <path>] <api_dir>...",
+            "Usage: gen-fixture-income.py [--validate] [--topics-file <path>] "
+            "[--instance-file <path>] [--state <code>] <api_dir>...",
             file=sys.stderr,
         )
         return 2
@@ -822,6 +842,7 @@ def main(argv: list[str] | None = None) -> int:
             validate=validate,
             topics_file=topics_file,
             instance_file=instance_file,
+            state=state,
         )
     return 0
 

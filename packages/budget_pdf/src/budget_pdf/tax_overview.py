@@ -27,7 +27,6 @@ YEAR_RE = re.compile(r"^(?:19|20)\d{2}$")
 FOOTNOTE_MARK_RE = re.compile(r"^\d+\)$")
 AMOUNT_RE = re.compile(r"^-?\d{1,3}(?:\.\d{3})*$")
 COL_NUM_RE = re.compile(r"^[1-9]\d?$")
-HEADING_SECTION_RE = re.compile(r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*1\s*GemHVO(?:-Doppik)?", re.IGNORECASE)
 PAGE_FOOTER_RE = re.compile(
     rf"^(?:erstellt\s+am\b|seite\s+\d+|vorbericht\s+\d+|\d+\s*/\s*\d+|\d+|{re.escape(UNKNOWN)}+)$",
     re.IGNORECASE,
@@ -104,8 +103,13 @@ class TaxOverviewReading:
     unreadable_pages: list[tuple[int, str]] = field(default_factory=list)
 
 
-def _page_has_tax_overview_heading(page: Page) -> tuple[bool, int | None]:
+def _page_has_tax_overview_heading(
+    page: Page,
+    *,
+    profile: StateProfile,
+) -> tuple[bool, int | None]:
     """Return ``(has_heading, title_end_line_index)`` for a page."""
+    form = profile.tax_overview_form
     section_idx: int | None = None
     title_start: int | None = None
     title_end: int | None = None
@@ -113,21 +117,21 @@ def _page_has_tax_overview_heading(page: Page) -> tuple[bool, int | None]:
     top_limit = min(len(page.lines), 12)
     for idx in range(top_limit):
         text = page.lines[idx].text
-        if HEADING_SECTION_RE.search(text):
+        if form.heading_section_pattern.search(text):
             section_idx = idx
         lower = text.lower()
-        if "übersicht über die steuereinnahmen" in lower:
+        if form.heading_title_prefix and form.heading_title_prefix in lower:
             title_start = idx
             title_end = idx
-            if idx + 1 < top_limit and "umlagen" not in lower:
+            if idx + 1 < top_limit and not all(w in lower for w in form.heading_required_words):
                 next_lower = page.lines[idx + 1].text.lower()
-                if "umlagen" in next_lower or "finanzzuweisungen" in next_lower:
+                if any(w in next_lower for w in form.heading_required_words):
                     title_end = idx + 1
             break
 
     if title_start is not None and title_end is not None:
         combined = " ".join(page.lines[i].text.lower() for i in range(title_start, title_end + 1))
-        if "finanzzuweisungen" in combined and "umlagen" in combined:
+        if all(w in combined for w in form.heading_required_words):
             return True, title_end
     if section_idx is not None:
         return True, section_idx
@@ -384,7 +388,7 @@ def parse_tax_overview_page(
     :class:`TaxOverviewTable` (recording any unknown head, unknown unit or
     unknown line in ``table.problems``).
     """
-    has_heading, title_end_idx = _page_has_tax_overview_heading(page)
+    has_heading, title_end_idx = _page_has_tax_overview_heading(page, profile=profile)
     if not has_heading or title_end_idx is None:
         return None
     unit_line_idx = _find_unit_line(page, title_end_idx)
@@ -549,7 +553,7 @@ def read_tax_overviews(
     """
     reading = TaxOverviewReading()
     for page in pages:
-        has_heading, title_end_idx = _page_has_tax_overview_heading(page)
+        has_heading, title_end_idx = _page_has_tax_overview_heading(page, profile=profile)
         if not has_heading or title_end_idx is None:
             continue
         table = parse_tax_overview_page(page, profile=profile)
