@@ -41,6 +41,22 @@ def test_shared_mechanics_stage_passes_on_repository() -> None:
     assert "Shared Mechanics" in mod.STAGE_INPUTS
 
 
+def test_file_length_stage_passes_on_repository_and_refuses_over_600_lines(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    assert mod.find_file_length_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "File Length" in stage_names
+    assert "File Length" in mod.STAGE_INPUTS
+
+    long_file = tmp_path / "packages/wahlen/src/wahlen/too_long.py"
+    long_file.parent.mkdir(parents=True)
+    long_file.write_text("# line\n" * 601, encoding="utf-8")
+    violations = mod.find_file_length_violations(tmp_path)
+    assert any("too_long.py" in v and "601" in v for v in violations)
+
+
 def test_shared_mechanics_stage_goes_red_on_python_duplicate_and_malenter_owned_symbol(
     tmp_path: Path,
 ) -> None:

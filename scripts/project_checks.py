@@ -145,6 +145,23 @@ ALLOWED_WEB_API_EXCEPTIONS: dict[tuple[str, str], str] = {
 }
 
 
+def _exact_lcs_length(first: str, second: str) -> int:
+    """Compute exact LCS length via bit-parallel Allison-Dix using C-speed big ints."""
+    if len(first) > len(second):
+        first, second = second, first
+    if not first:
+        return 0
+    masks: dict[str, int] = {}
+    for idx, ch in enumerate(first):
+        masks[ch] = masks.get(ch, 0) | (1 << idx)
+    all_ones = (1 << len(first)) - 1
+    state = all_ones
+    for ch in second:
+        u = state & masks.get(ch, 0)
+        state = ((state + u) | (state - u)) & all_ones
+    return len(first) - state.bit_count()
+
+
 def find_shared_mechanics_violations(
     root: Path = PROJECT_ROOT,
     *,
@@ -175,7 +192,7 @@ def find_shared_mechanics_violations(
             violations.append(f"ALLOWED_WEB_API_EXCEPTIONS[{key!r}] has an empty reason")
 
     packages_dir = root / "packages"
-    by_name: dict[str, list[tuple[str, str, int, int, str]]] = collections.defaultdict(list)
+    by_name: dict[str, list[tuple[str, str, int, int, ast.AST]]] = collections.defaultdict(list)
     matched_py_allowlist: set[tuple[str, str]] = set()
     if packages_dir.is_dir():
         # Index malenter first (excluding migrations) so any dataset package
@@ -191,9 +208,7 @@ def find_shared_mechanics_violations(
                     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                         continue
                     line_count = (node.end_lineno or node.lineno) - node.lineno + 1
-                    by_name[node.name].append(
-                        ("malenter", rel_path, node.lineno, line_count, ast.dump(node))
-                    )
+                    by_name[node.name].append(("malenter", rel_path, node.lineno, line_count, node))
 
         for pkg_dir in sorted(packages_dir.iterdir()):
             if not pkg_dir.is_dir() or pkg_dir.name in _NON_APPLICATION_PACKAGES:
@@ -218,31 +233,34 @@ def find_shared_mechanics_violations(
                             )
                     line_count = (node.end_lineno or node.lineno) - node.lineno + 1
                     by_name[node.name].append(
-                        (pkg_dir.name, rel_path, node.lineno, line_count, ast.dump(node))
+                        (pkg_dir.name, rel_path, node.lineno, line_count, node)
                     )
 
     for name, entries in sorted(by_name.items()):
         if len({entry[0] for entry in entries}) < 2:
             continue
         seen: list[tuple[str, str, int, int, str]] = []
-        for entry in entries:
-            pkg, rel_path, lineno, line_count, dump = entry
+        for pkg, rel_path, lineno, line_count, node in entries:
+            dump = ast.dump(node)
             if pkg == "malenter":
-                seen.append(entry)
+                seen.append((pkg, rel_path, lineno, line_count, dump))
                 continue
             best_sim = 0.0
             best_peer: str | None = None
             for peer_pkg, peer_rel, peer_line, _peer_len, peer_dump in seen:
                 if peer_pkg == pkg:
                     continue
-                matcher = difflib.SequenceMatcher(None, dump, peer_dump, autojunk=False)
-                # Two cheap upper bounds first: ratio() is quadratic, and most
-                # pairs of one name differ too much to need it.
+                total_len = len(dump) + len(peer_dump)
                 if (
-                    min(matcher.real_quick_ratio(), matcher.quick_ratio())
-                    < _AST_SIMILARITY_THRESHOLD
+                    total_len == 0
+                    or (2 * min(len(dump), len(peer_dump)) / total_len) < _AST_SIMILARITY_THRESHOLD
                 ):
                     continue
+                # Every SequenceMatcher matching is a common subsequence, so
+                # 2 * LCS / (|a| + |b|) is an exact upper bound on ratio().
+                if (2 * _exact_lcs_length(dump, peer_dump) / total_len) < _AST_SIMILARITY_THRESHOLD:
+                    continue
+                matcher = difflib.SequenceMatcher(None, dump, peer_dump, autojunk=False)
                 sim = matcher.ratio()
                 if sim > best_sim:
                     best_sim = sim
@@ -257,7 +275,7 @@ def find_shared_mechanics_violations(
                         f"{best_peer} (AST similarity {best_sim:.2f} >= "
                         f"{_AST_SIMILARITY_THRESHOLD:.2f}); share it in packages/malenter"
                     )
-            seen.append(entry)
+            seen.append((pkg, rel_path, lineno, line_count, dump))
 
     for stale_key in sorted(set(allowed_py_duplicates) - matched_py_allowlist):
         violations.append(
@@ -1964,6 +1982,37 @@ def check_unit_heuristics() -> None:
         sys.exit(1)
 
 
+_MAX_LINES_PACKAGES = ("election_files", "wahlen")
+_MAX_FILE_LINES = 600
+
+
+def find_file_length_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Return any source or test file above 600 lines in packages subject to the line cap."""
+    violations: list[str] = []
+    for pkg in _MAX_LINES_PACKAGES:
+        pkg_dir = root / "packages" / pkg
+        if not pkg_dir.is_dir():
+            continue
+        for path in sorted(pkg_dir.rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            line_count = len(path.read_text(encoding="utf-8").splitlines())
+            if line_count > _MAX_FILE_LINES:
+                rel = path.relative_to(root).as_posix()
+                violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
+    return violations
+
+
+def check_file_length() -> None:
+    """Gate stage enforcing the 600-line file cap on packages starting with the elections portal."""
+    violations = find_file_length_violations(PROJECT_ROOT)
+    if violations:
+        print(f"files exceeding {_MAX_FILE_LINES} lines:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 # Allowed workspace package-to-package imports for every package under
 # packages/. Must stay in lockstep with ARCHITECTURE.md ("Allowed package
 # imports"). Every package under packages/ must be listed here.
@@ -1976,6 +2025,7 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
     "bevoelkerung": frozenset({"malenter"}),
     "finanzstatistik": frozenset({"malenter"}),
+    "wahlen": frozenset({"malenter", "election_files"}),
 }
 
 # Temporary cross-package imports left on purpose, keyed by
@@ -2540,6 +2590,7 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Unit Heuristics", check_unit_heuristics),
     ("Package Imports", check_package_imports),
     ("Core Dataset Names", check_core_dataset_names),
+    ("File Length", check_file_length),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -2548,6 +2599,7 @@ STAGE_GROUPS: dict[str, str] = {
     "Unit Heuristics": "repo",
     "Package Imports": "repo",
     "Core Dataset Names": "repo",
+    "File Length": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -2588,6 +2640,11 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "packages/*/src/*/dataset.toml",
         "instances/*/instance.toml",
         "instances/*/sources/*.toml",
+    ],
+    "File Length": [
+        "scripts/project_checks.py",
+        "packages/election_files/**/*.py",
+        "packages/wahlen/**/*.py",
     ],
 }
 TYPE_TARGETS: list[Path] = []

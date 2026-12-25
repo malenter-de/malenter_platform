@@ -62,6 +62,10 @@ functions, and static dynamic imports):
 | `haushalt` | `malenter`, `haushaltsrecht` |
 | `bevoelkerung` | `malenter` |
 | `finanzstatistik` | `malenter` |
+| `wahlen` | `malenter`, `election_files` |
+
+`wahlen` reads through `election_files`, whose neutral reading is its input
+([contract](spec/readings/election_files.md)).
 
 Temporary handover exceptions (shrink-only allowlist in
 `scripts/project_checks.py`, to be removed with `hh-core-handover`):
