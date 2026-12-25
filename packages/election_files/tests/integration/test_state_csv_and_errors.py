@@ -366,3 +366,59 @@ def test_xls_formula_cell_raises_election_file_error(tmp_path: Path) -> None:
     )
     with pytest.raises(ElectionFileError, match=r"Formula.*with_formula\.xls.*Daten:N4"):
         read_election_file(xls_formula, state_prefix="990")
+
+
+def test_leading_blank_rows_preserve_row_numbers_and_catch_formulas(tmp_path: Path) -> None:
+    """Reproduce L1: blank rows above row 1 must not shift source_ref or hide formulas."""
+    rows = [
+        [],
+        [],
+        ["Endgültige Ergebnisse der Kommunalwahlen in Testland 2018"],
+        [
+            "Statistische Kennziffer",
+            "Kreis",
+            "Gemeindename",
+            "Wahlberechtigte ohne Sperrvermerk",
+            "Wahlberechtigte mit Sperrvermerk",
+            "Wahlberechtigte nach § 16 GKWO",
+            "Wahlberechtigte insgesamt",
+            "Urnenwähler ohne Wahlschein",
+            "Urnenwähler mit Wahlschein",
+            "Briefwähler",
+            "Wähler insgesamt",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "ALP",
+        ],
+        ["", "", "", "A1", "A2", "A3", "A", "B1", "B2a", "B2b", "B", "C", "D", "D1"],
+        [
+            "77042001",
+            "Seelandkreis",
+            "Neuburg am See",
+            260,
+            40,
+            0,
+            300,
+            140,
+            0,
+            35,
+            175,
+            2,
+            173,
+            173,
+        ],
+    ]
+    # Data row is physical Excel row 6; formula at (6, 6) = G6 must be caught.
+    wb_formula = write_minimal_xlsx(
+        tmp_path / "blank_top_formula.xlsx",
+        [("Tabelle1", rows, None, {(6, 6): "SUM(D6:F6)"})],
+    )
+    with pytest.raises(ElectionFileError, match=r"Formula.*blank_top_formula\.xlsx.*Tabelle1:G6"):
+        read_election_file(wb_formula, state_prefix="990")
+
+    wb_clean = write_minimal_xlsx(
+        tmp_path / "blank_top_clean.xlsx",
+        [("Tabelle1", rows, None, None)],
+    )
+    reading = read_election_file(wb_clean, state_prefix="990")
+    assert reading.units[0].source_ref == "Tabelle1:row 6"
