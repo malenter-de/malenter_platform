@@ -206,7 +206,7 @@ def _stream_sheet_xml(
                     elem.clear()
     except ZipLimitError:
         raise
-    except (ET.ParseError, *ZIP_CORRUPT_ERRORS) as exc:
+    except (ET.ParseError, LookupError, *ZIP_CORRUPT_ERRORS) as exc:
         raise ElectionFileError(f"Damaged worksheet XML {member!r} in {filename}: {exc}") from exc
     return tuple(merges), {r: tuple(items) for r, items in formulas_by_row.items()}
 
@@ -277,11 +277,16 @@ def _inspect_xlsx_xml(
             wb_xml = ET.fromstring(
                 read_zip_member(zf, "xl/workbook.xml", max_bytes=max_member_bytes)
             )
+        except (ET.ParseError, LookupError) as exc:
+            raise ElectionFileError(f"Damaged XML in {path.name} (xl/workbook.xml): {exc}") from exc
+        try:
             rels_xml = ET.fromstring(
                 read_zip_member(zf, "xl/_rels/workbook.xml.rels", max_bytes=max_member_bytes)
             )
-        except ET.ParseError as exc:
-            raise ElectionFileError(f"Damaged XML in {path.name}: {exc}") from exc
+        except (ET.ParseError, LookupError) as exc:
+            raise ElectionFileError(
+                f"Damaged XML in {path.name} (xl/_rels/workbook.xml.rels): {exc}"
+            ) from exc
 
         rel_targets: dict[str, str] = {}
         for rel in rels_xml.findall(f"{{{_PKG_REL_NS}}}Relationship"):
@@ -322,7 +327,7 @@ def _extract_sheet_drawing_texts(
         return ()
     try:
         rels_xml = ET.fromstring(read_zip_member(zf, rels_member, max_bytes=max_member_bytes))
-    except ET.ParseError:
+    except ET.ParseError, LookupError:
         return ()
     texts: list[str] = []
     for rel in rels_xml.findall(f"{{{_PKG_REL_NS}}}Relationship"):
@@ -335,7 +340,7 @@ def _extract_sheet_drawing_texts(
             continue
         try:
             d_xml = ET.fromstring(read_zip_member(zf, drawing_member, max_bytes=max_member_bytes))
-        except ET.ParseError:
+        except ET.ParseError, LookupError:
             continue
         # DrawingML text runs live in <a:t> elements (avoiding anchor coordinates).
         parts = [
