@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from election_files.federal_assemble import record_duplicate_unit_notes
 from election_files.federal_checks import RowCheckInput, validate_contest_options
 from election_files.federal_columns import (
     QueryKey,
@@ -310,6 +311,7 @@ def read_wahlen_sh_csv(
             )
         )
 
+    record_duplicate_unit_notes(units, notes)
     if query_key is not None and not units:
         notes.append(
             ReadingNote(

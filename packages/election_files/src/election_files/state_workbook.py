@@ -20,6 +20,7 @@ from election_files.excel_io import (
     parse_excel_int,
     read_workbook_sheets,
 )
+from election_files.federal_assemble import record_duplicate_unit_notes
 from election_files.federal_checks import RowCheckInput, validate_contest_options
 from election_files.federal_columns import clean_optional_label, parse_query_key
 from election_files.headerless import HeaderlessLayout, lookup_headerless_layout
@@ -505,6 +506,7 @@ def read_state_workbook(
             )
         )
 
+    record_duplicate_unit_notes(units, notes)
     if query_key is not None and not units:
         notes.append(
             ReadingNote(
