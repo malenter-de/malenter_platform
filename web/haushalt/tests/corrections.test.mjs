@@ -572,14 +572,19 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			}
 		}
 
-		// 2. Unit page 11201: refile disclosure below table-result-1 (and at headline because short form changes), item amend below table-result-2.
+		// 2. Unit page 11201: refile disclosure once at unit-hero (changes headline, no duplicate below table-result-1), item amend below table-result-2.
 		for (const [locale, route] of [
 			["de", "/2026/einheit/produktbudget-11201/"],
 			["en", "/en/2026/unit/produktbudget-11201/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const r1 = html.match(/<details\b[^>]*data-correction-scope="result-1"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			const r1 = html.match(/<details\b[^>]*data-correction-scope="unit-hero"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			const r2 = html.match(/<details\b[^>]*data-correction-scope="result-2"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				html,
+				/data-correction-scope="result-1"/,
+				`${route}: L2 — refile already shown at unit-hero must not repeat under table-result-1`,
+			);
 			assert.ok(r1.includes("#page=42"), `${route}: refile must link #page=42`);
 			assert.ok(r1.includes("11101 Gremien und Verwaltung"), `${route}: refile must name printed heading`);
 			assert.ok(r2.includes("#page=25"), `${route}: item amend must link #page=25`);
@@ -1530,17 +1535,17 @@ test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall
 		assert.ok(de11101.includes("In Zeile 24 steht versehentlich -300 EUR"), "/de/ unit 11101 must keep German note");
 		assert.ok(!de11101.includes(enNotesByPage.get(38)), "/de/ unit 11101 must not show English note_en");
 
-		// EN unit 11201: page 42 has note_en (no lang="de"), page 25 omits note_en (German fallback WITH lang="de").
+		// EN unit 11201: page 42 has note_en (no lang="de") at unit-hero, page 25 omits note_en (German fallback WITH lang="de") at result-2.
 		const en11201 = await readFile(routeToDistFile(distDir, "/en/2026/unit/produktbudget-11201/"), "utf8");
 		const en11201R1 =
-			en11201.match(/<details\b[^>]*data-correction-scope="result-1"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			en11201.match(/<details\b[^>]*data-correction-scope="unit-hero"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 		const en11201R2 =
 			en11201.match(/<details\b[^>]*data-correction-scope="result-2"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
-		assert.ok(en11201R1.includes(enNotesByPage.get(42)), "/en/ unit 11201 result-1 must show refile note_en");
+		assert.ok(en11201R1.includes(enNotesByPage.get(42)), "/en/ unit 11201 unit-hero must show refile note_en");
 		assert.doesNotMatch(
 			en11201R1,
 			/<p\b[^>]*class="correction-explanation[^"]*"[^>]*lang="de"/,
-			"/en/ unit 11201 result-1 English note_en must not have lang='de'",
+			"/en/ unit 11201 unit-hero English note_en must not have lang='de'",
 		);
 		assert.ok(
 			en11201R2.includes("Im Druck fehlt der Betrag für Position 4311000"),

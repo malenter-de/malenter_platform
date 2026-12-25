@@ -1774,7 +1774,7 @@ export const en: Copy = {
 		foldMany: "{count} printing errors in the {docShort} are corrected",
 		foldYearsSummary: "Corrected printing errors: {years}",
 		foldGeneric: "Figures are corrected",
-		foldWholeDiffSummary: "Difference from printed overall total (corrected)",
+		foldWholeDiffSummary: "Difference from printed overall total",
 		foldResultUnchanged: "The result does not change.",
 		foldShortFormUnchanged: "The rounded headline figure does not change.",
 		foldHeadlineChanged: "This changes the headline figure shown.",

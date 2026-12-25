@@ -1874,7 +1874,7 @@ export const de = {
 		foldMany: "{count} Druckfehler im {docShort} sind berichtigt",
 		foldYearsSummary: "Berichtigte Druckfehler: {years}",
 		foldGeneric: "Zahlen sind berichtigt",
-		foldWholeDiffSummary: "Abweichung zur gedruckten Gesamtsumme (berichtigt)",
+		foldWholeDiffSummary: "Abweichung zur gedruckten Gesamtsumme",
 		foldResultUnchanged: "Das Ergebnis ändert sich nicht.",
 		foldShortFormUnchanged: "Die gerundete Hauptzahl ändert sich nicht.",
 		foldHeadlineChanged: "Dadurch ändert sich die angezeigte Hauptzahl.",

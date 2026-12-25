@@ -80,6 +80,7 @@ import {
 	findCaveatNodeColumn,
 	findCaveatSeriesNode,
 	findCaveatSeriesPoint,
+	selectMeasureCorrections,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
@@ -612,25 +613,19 @@ const featuredRootCaveatCol = findCaveatNodeColumn(
 	findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", "root"),
 	featuredCol,
 );
-const featuredOverallCorrections = featuredRootCaveatCol?.direct_corrections ?? [];
+const featuredRootExpenses = selectMeasureCorrections(featuredRootCaveatCol, "expenses");
 const featuredChildAreas = featuredTaskIndex.childrenByParent.get(featuredTaskIndex.root.id) ?? [];
-const featuredChangedAreaCorrs = featuredChildAreas.flatMap((child) => {
-	const childCol = findCaveatNodeColumn(
-		findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", child.id),
-		featuredCol,
-	);
-	if (!childCol || childCol.measures.length === 0) return [];
-	return [...childCol.direct_corrections, ...childCol.descendant_corrections];
-});
-const featuredDescendantCorrections = featuredChangedAreaCorrs;
-const featuredChangedUnitSlugs = featuredChildAreas.flatMap((child) => {
-	const childCol = findCaveatNodeColumn(
-		findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", child.id),
-		featuredCol,
-	);
-	if (!childCol || childCol.measures.length === 0) return [];
-	return childCol.descendant_unit_slugs;
-});
+const featuredChildExpenses = featuredChildAreas.map((child) =>
+	selectMeasureCorrections(
+		findCaveatNodeColumn(findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", child.id), featuredCol),
+		"expenses",
+	),
+);
+const featuredChangedAreaCorrs = featuredChildExpenses.flatMap((entry) => entry.corrections);
+const featuredChangedUnitSlugs = [
+	...featuredRootExpenses.unitSlugs,
+	...featuredChildExpenses.flatMap((entry) => entry.unitSlugs),
+];
 const featuredCorrectedUnits = resolveUnitNodesBySlugs(featuredTaskIndex, featuredChangedUnitSlugs);
 const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	featuredCorrectedUnits,
@@ -640,7 +635,8 @@ const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	"task",
 	"default",
 );
-const featuredAreasCorrs = [...featuredOverallCorrections, ...featuredDescendantCorrections];
+const featuredAreasCorrs = [...featuredRootExpenses.corrections, ...featuredChangedAreaCorrs];
+const featuredExpensesMeasures = (featuredRootCaveatCol?.measures ?? []).filter((m) => m.measure === "expenses");
 const featuredAreasDisclosure =
 	featuredDoc && featuredAreasCorrs.length > 0
 		? buildFoldableCorrectionDisclosure({
@@ -653,8 +649,8 @@ const featuredAreasDisclosure =
 					},
 				],
 				caveats: caveatsPayload,
-				measures: featuredRootCaveatCol?.measures,
-				anyShortFormChanged: Boolean(featuredRootCaveatCol?.any_short_form_changed),
+				measures: featuredExpensesMeasures,
+				anyShortFormChanged: featuredExpensesMeasures.some((m) => m.changes_short_form),
 				locale,
 			})
 		: null;
@@ -755,8 +751,7 @@ for (const id of collectCorrectionGlossaryIds([
 	...planCorrections,
 	...actualBestCorrections,
 	...actualPlannedExpensesCorrections,
-	...featuredOverallCorrections,
-	...featuredDescendantCorrections,
+	...featuredAreasCorrs,
 ])) {
 	if (!overviewTermIds.includes(id)) overviewTermIds.push(id);
 }

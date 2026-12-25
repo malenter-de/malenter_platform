@@ -587,6 +587,52 @@ const topicBacklinks = findTopicBacklinks({
 	taskIndex,
 });
 
+const existingStatements = new Set(detail.tables.map((tbl) => tbl.statement));
+const unitMovedRefiles = (unitCaveat?.moved_away_refiles ?? []).map((entry) =>
+	formatMovedRefileLine(entry, detail.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
+);
+const unitCaveatCol = findCaveatUnitColumn(unitCaveat, ctx.column);
+const unitAnyShortChanged = Boolean(unitCaveatCol?.any_short_form_changed || deptNodeCaveatCol?.any_short_form_changed);
+const unitShortChangedGroupIds = new Set(
+	(unitCaveatCol?.measures ?? []).filter((m) => m.changes_short_form).flatMap((m) => m.group_ids),
+);
+const unitHeroResultCorrections = !existingStatements.has("result")
+	? (unitCaveatCol?.result_corrections ?? [])
+	: unitCaveatCol?.any_short_form_changed
+		? unitShortChangedGroupIds.size > 0
+			? (unitCaveatCol.result_corrections ?? []).filter((c) =>
+					Boolean(c.group_id && unitShortChangedGroupIds.has(c.group_id)),
+				)
+			: (unitCaveatCol.result_corrections ?? [])
+		: [];
+const unitHeroRawCorrections = [...unitHeroResultCorrections, ...deptDescendantCorrections];
+const unitHeroDisclosure = buildFoldableCorrectionDisclosure({
+	entries:
+		unitHeroRawCorrections.length > 0
+			? [
+					{
+						doc: detail.document,
+						corrections: unitHeroRawCorrections,
+						unitLinks: deptAncestorSummaryLinks,
+						unitNodes: planUnitNodes,
+					},
+				]
+			: [],
+	caveats: caveatsPayload,
+	measures: [...(unitCaveatCol?.measures ?? []), ...(deptNodeCaveatCol?.measures ?? [])],
+	anyShortFormChanged: unitAnyShortChanged,
+	locale,
+});
+const heroShownGroupIds = new Set(
+	unitHeroDisclosure?.groups.map((g) => g.id).filter((id) => !id.startsWith("single-")) ?? [],
+);
+const heroShownCorrSignatures = new Set(
+	unitHeroRawCorrections.map(
+		(c) =>
+			`${c.kind}\0${c.unit.slug}\0${c.statement}\0${c.part}\0${c.page}\0${c.row ?? ""}\0${c.item ?? ""}\0${c.column ?? ""}`,
+	),
+);
+
 // Build table view models, marking the view's column.
 const preparedTables = detail.tables.map((table) => {
 	const partText = table.detailed
@@ -634,7 +680,12 @@ const preparedTables = detail.tables.map((table) => {
 		};
 	});
 
-	const tableCorrections = findCaveatUnitTable(unitCaveat, table.statement, table.part)?.corrections ?? [];
+	const rawTableCorrections = findCaveatUnitTable(unitCaveat, table.statement, table.part)?.corrections ?? [];
+	const tableCorrections = rawTableCorrections.filter((c) => {
+		if (c.group_id && heroShownGroupIds.has(c.group_id)) return false;
+		const sig = `${c.kind}\0${c.unit.slug}\0${c.statement}\0${c.part}\0${c.page}\0${c.row ?? ""}\0${c.item ?? ""}\0${c.column ?? ""}`;
+		return !heroShownCorrSignatures.has(sig);
+	});
 	const correctionDisclosure = buildFoldableCorrectionDisclosure({
 		entries:
 			tableCorrections.length > 0
@@ -683,35 +734,6 @@ const preparedTables = detail.tables.map((table) => {
 
 const allPages = detail.tables.flatMap((tbl) => tbl.pages).filter((p): p is number => typeof p === "number" && p > 0);
 const unitHasAnyDerived = Boolean(unitSuppDetail?.has_any_derived);
-const existingStatements = new Set(detail.tables.map((tbl) => tbl.statement));
-const unitMovedRefiles = (unitCaveat?.moved_away_refiles ?? []).map((entry) =>
-	formatMovedRefileLine(entry, detail.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
-);
-const unitCaveatCol = findCaveatUnitColumn(unitCaveat, ctx.column);
-const unitAnyShortChanged = Boolean(unitCaveatCol?.any_short_form_changed || deptNodeCaveatCol?.any_short_form_changed);
-const unitHeroRawCorrections = [
-	...(!existingStatements.has("result") || unitCaveatCol?.any_short_form_changed
-		? (unitCaveatCol?.result_corrections ?? [])
-		: []),
-	...deptDescendantCorrections,
-];
-const unitHeroDisclosure = buildFoldableCorrectionDisclosure({
-	entries:
-		unitHeroRawCorrections.length > 0
-			? [
-					{
-						doc: detail.document,
-						corrections: unitHeroRawCorrections,
-						unitLinks: deptAncestorSummaryLinks,
-						unitNodes: planUnitNodes,
-					},
-				]
-			: [],
-	caveats: caveatsPayload,
-	measures: [...(unitCaveatCol?.measures ?? []), ...(deptNodeCaveatCol?.measures ?? [])],
-	anyShortFormChanged: unitAnyShortChanged,
-	locale,
-});
 const unitPagesText = formatPagesOrDerived(allPages, locale, formatPages, unitHasAnyDerived);
 const firstUnitPage = allPages.length > 0 ? Math.min(...allPages) : null;
 const unitOfficialUrl =

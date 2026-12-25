@@ -9,6 +9,7 @@ import { dataDocumentRoute, type GlossaryTermId, unitRoute, urlHost, type YearVi
 import type {
 	CaveatAccounts,
 	CaveatDocument,
+	CaveatMeasure,
 	CaveatNode,
 	CaveatNodeColumn,
 	CaveatPlan,
@@ -917,7 +918,19 @@ function formatCorrectionTableRow(
 	};
 }
 
-function uniformAbsoluteDelta(corrections: readonly Correction[]): number | null {
+function uniformAbsoluteDelta(
+	corrections: readonly Correction[],
+	groupId?: string,
+	measures?: readonly MeasureCorrectionImpact[],
+): number | null {
+	if (measures && measures.length > 0 && groupId) {
+		const relevant = measures.filter((m) => m.group_ids.includes(groupId) && m.diff_eur !== 0);
+		if (relevant.length > 0) {
+			const apiDeltas = new Set(relevant.map((m) => Math.abs(m.diff_eur)));
+			if (apiDeltas.size === 1) return [...apiDeltas][0] ?? null;
+			return null;
+		}
+	}
 	const deltas = new Set<number>();
 	for (const entry of corrections) {
 		if (entry.kind !== "amend") return null;
@@ -940,17 +953,39 @@ function buildImpactSuffix(
 		return anyShortFormChanged ? c.foldHeadlineChanged : null;
 	}
 	const relevant = measures.filter((m) => m.group_ids.includes(groupId));
-	const active = relevant.length > 0 ? relevant : measures;
-	const hasIncome = active.some((m) => m.measure === "income");
-	const hasExpenses = active.some((m) => m.measure === "expenses");
-	const hasResult = active.some((m) => m.measure === "result");
+	if (relevant.length === 0) return null;
+	const hasIncome = relevant.some((m) => m.measure === "income");
+	const hasExpenses = relevant.some((m) => m.measure === "expenses");
+	const hasResult = relevant.some((m) => m.measure === "result");
 	if (hasIncome && hasExpenses && !hasResult) {
 		return c.foldResultUnchanged;
 	}
-	if (active.some((m) => m.changes_short_form)) {
+	if (relevant.some((m) => m.changes_short_form)) {
 		return c.foldHeadlineChanged;
 	}
 	return null;
+}
+
+/**
+ * Select only corrections from a node column that actually affect `measure`
+ * (e.g. `"expenses"` for the start-page expenses ring), so corrections touching
+ * only income or investments never leak into an expenses-only picture.
+ */
+export function selectMeasureCorrections(
+	col: CaveatNodeColumn | null | undefined,
+	measure: CaveatMeasure,
+): { corrections: Correction[]; unitSlugs: string[] } {
+	if (!col) return { corrections: [], unitSlugs: [] };
+	const matchingMeasures = col.measures.filter((m) => m.measure === measure);
+	if (matchingMeasures.length === 0) return { corrections: [], unitSlugs: [] };
+	const groupIds = new Set(matchingMeasures.flatMap((m) => m.group_ids));
+	const allCorrs = [...col.direct_corrections, ...col.descendant_corrections];
+	const corrections =
+		groupIds.size > 0 ? allCorrs.filter((corr) => Boolean(corr.group_id && groupIds.has(corr.group_id))) : allCorrs;
+	if (corrections.length === 0) return { corrections: [], unitSlugs: [] };
+	const matchedSlugs = new Set(corrections.map((corr) => corr.unit.slug));
+	const unitSlugs = col.descendant_unit_slugs.filter((slug) => matchedSlugs.size === 0 || matchedSlugs.has(slug));
+	return { corrections, unitSlugs };
 }
 
 /**
@@ -1098,7 +1133,7 @@ export function buildFoldableCorrectionDisclosure(params: {
 		if (groupsOut.length === 1) {
 			const soleCorrs = entries.flatMap((e) => e.corrections);
 			const allRefile = soleCorrs.length > 0 && soleCorrs.every((corr) => corr.kind === "refile");
-			const delta = uniformAbsoluteDelta(soleCorrs);
+			const delta = uniformAbsoluteDelta(soleCorrs, groupsOut[0].id, measures);
 			if (allRefile) {
 				summary = fill(soleCorrs.length === 1 ? c.foldRefileOne : c.foldRefileMany, { docShort });
 			} else if (delta !== null) {

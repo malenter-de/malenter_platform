@@ -145,7 +145,7 @@
 .correction-link {
 	display: inline-flex;
 	align-items: center;
-	min-height: 1.5rem;
+	min-height: var(--arbo-target);
 	color: var(--blue);
 	font-weight: 600;
 	text-decoration-line: underline;
@@ -212,7 +212,7 @@
 .supplement-notice.is-entry-fold .supplement-link {
 	display: inline-flex;
 	align-items: center;
-	min-height: 24px;
+	min-height: var(--arbo-target);
 	padding-block: 0.05rem;
 }
 
@@ -250,7 +250,7 @@
 .supplement-notice.is-compact .supplement-link {
 	display: inline-flex;
 	align-items: center;
-	min-height: 24px;
+	min-height: var(--arbo-target);
 	padding-block: 0;
 	font-size: 0.74rem;
 	line-height: 1.2;
@@ -326,8 +326,9 @@
 }
 
 .supplement-link {
-	display: inline-block;
-	min-height: 1.5rem;
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
 	padding-block: 0.25rem;
 	color: var(--blue);
 	font-weight: 600;
@@ -501,8 +502,9 @@
 .source-doc-entry,
 .source-held-back-link,
 .source-api-link {
-	display: inline-block;
-	min-height: 1.5rem;
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
 	padding-block: 0.2rem;
 	color: var(--blue);
 	text-decoration-line: underline;
