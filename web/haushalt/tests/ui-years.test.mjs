@@ -122,12 +122,13 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 	);
 
 	// Case B: per-resident series is newer (2025) than total series (2024) -> total_code is null, direction must be omitted
+	const hlCode = baseStats.history.debt.highlight.code;
 	const statsPerResNewer = buildSyntheticFinanceStats({
 		release: baseStats.release,
 		area: baseStats.area,
 		sources: baseStats.sources,
 		indicators: baseStats.indicators.map((ind) =>
-			ind.code === "debt_core_per_resident"
+			ind.code === hlCode
 				? {
 						...ind,
 						values: [...ind.values, { fiscal_year: 2025, value: 1200, value_cents: 120_000, value_exact: "1200" }],

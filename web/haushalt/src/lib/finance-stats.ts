@@ -951,6 +951,8 @@ function buildSeriesBarSlots(
 
 function resolveDebtDirectionSpan(
 	sentenceSeries: FinanceIndicatorSeries | null,
+	highlightYear: number,
+	hasTotalAtHighlightYear: boolean,
 	population: Population | null | undefined,
 	locale: Locale,
 ): {
@@ -960,10 +962,13 @@ function resolveDebtDirectionSpan(
 	direction: "up" | "down" | "same" | null;
 } {
 	const tail = sentenceSeries?.summary?.unbroken_tail ?? null;
-	if (!sentenceSeries || !tail || !tail.has_span) {
+	if (!sentenceSeries || !tail?.has_span || tail.to.fiscal_year !== highlightYear) {
 		return { earlierYear: null, earlierFormatted: null, earlierExact: null, direction: null };
 	}
 	const unit = sentenceSeries.unit === "EUR" ? "EUR" : "EUR_per_resident";
+	if (unit === "EUR" && !hasTotalAtHighlightYear) {
+		return { earlierYear: null, earlierFormatted: null, earlierExact: null, direction: null };
+	}
 	let fromPt: { fiscal_year: number; value_exact: string; value_cents?: number | null } = tail.from;
 	const toPt = tail.to;
 
@@ -1076,7 +1081,14 @@ export function selectNewestDebtPerResident(
 	const sentenceSeries = history.debt.sentence_series_code
 		? (stats.indicators.find((i) => i.code === history.debt.sentence_series_code) ?? null)
 		: (totalSeries ?? primary);
-	const directionSpan = resolveDebtDirectionSpan(sentenceSeries, population, locale);
+	const hasTotalAtHighlightYear = Boolean(totalSeries?.values.some((v) => v.fiscal_year === hl.fiscal_year));
+	const directionSpan = resolveDebtDirectionSpan(
+		sentenceSeries,
+		hl.fiscal_year,
+		hasTotalAtHighlightYear,
+		population,
+		locale,
+	);
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
 	return buildDebtHighlightFromSeries(
 		primary,
