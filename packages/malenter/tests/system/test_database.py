@@ -194,8 +194,13 @@ def test_upgrade_head_matches_every_table_declaration(
                 """,
                 (schema, table),
             ).fetchone()
-            assert pk_row is not None
-            assert list(pk_row[0]) == spec["primary_key"], f"{spec['table']}: primary key mismatch"
+            if "primary_key" in spec:
+                assert pk_row is not None
+                assert list(pk_row[0]) == spec["primary_key"], (
+                    f"{spec['table']}: primary key mismatch"
+                )
+            else:
+                assert pk_row is None, f"{spec['table']}: unexpected primary key {pk_row}"
 
             unique_rows = conn.execute(
                 """

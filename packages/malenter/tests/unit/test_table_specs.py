@@ -16,7 +16,7 @@ from alembic.script import ScriptDirectory
 from malenter import db
 
 TABLE_ALLOWED_KEYS = frozenset({"table", "description", "primary_key", "unique", "columns"})
-TABLE_REQUIRED_KEYS = frozenset({"table", "description", "primary_key", "columns"})
+TABLE_REQUIRED_KEYS = frozenset({"table", "description", "columns"})
 COLUMN_ALLOWED_KEYS = frozenset(
     {"name", "type", "nullable", "description", "unit", "codes", "references"}
 )
@@ -104,15 +104,20 @@ def test_keys_and_references_name_existing_columns_and_tables(spec_tables_dir: P
         table = spec["table"]
         table_cols = columns_by_table[table]
 
-        pk = spec["primary_key"]
-        assert isinstance(pk, list) and pk, f"{path.name}: primary_key must be non-empty"
-        assert len(pk) == len(set(pk)), f"{path.name}: duplicate columns in primary_key"
-        for col_name in pk:
-            assert col_name in table_cols, (
-                f"{path.name}: primary_key column {col_name!r} does not exist in {table}"
-            )
+        pk = spec.get("primary_key")
+        unique_keys = spec.get("unique", [])
+        assert pk is not None or unique_keys, (
+            f"{path.name}: table must declare primary_key or unique"
+        )
+        if pk is not None:
+            assert isinstance(pk, list) and pk, f"{path.name}: primary_key must be non-empty"
+            assert len(pk) == len(set(pk)), f"{path.name}: duplicate columns in primary_key"
+            for col_name in pk:
+                assert col_name in table_cols, (
+                    f"{path.name}: primary_key column {col_name!r} does not exist in {table}"
+                )
 
-        for unique_key in spec.get("unique", []):
+        for unique_key in unique_keys:
             assert isinstance(unique_key, list) and unique_key, (
                 f"{path.name}: each unique key must be a non-empty list"
             )
