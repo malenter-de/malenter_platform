@@ -1946,6 +1946,52 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 								[],
 								`F3 (${route} @${w}px spacing=${spacing}): visible SVG text must not clip outside its SVG box`,
 							);
+
+							// Review 2 L4: pairwise <text> bounding-box overlap check over all visible chart SVGs
+							const textOverlaps = await browser.eval(`(() => {
+								const hits = [];
+								for (const svg of document.querySelectorAll("figure svg")) {
+									const sr = svg.getBoundingClientRect();
+									if (sr.width === 0 || sr.height === 0 || getComputedStyle(svg).display === "none") continue;
+									const boxes = [...svg.querySelectorAll("text")]
+										.map((txt) => {
+											const r = txt.getBoundingClientRect();
+											return {
+												text: txt.textContent?.trim() ?? "",
+												cls: txt.getAttribute("class") ?? "",
+												l: r.left,
+												r: r.right,
+												t: r.top,
+												b: r.bottom,
+												w: r.width,
+												h: r.height,
+											};
+										})
+										.filter((b) => b.w > 0 && b.h > 0 && b.text.length > 0);
+									for (let i = 0; i < boxes.length; i++) {
+										for (let j = i + 1; j < boxes.length; j++) {
+											const a = boxes[i];
+											const b = boxes[j];
+											const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+											const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+											if (ox > 0.5 && oy > 1.5) {
+												hits.push({
+													a: a.text,
+													b: b.text,
+													ox: Number(ox.toFixed(1)),
+													oy: Number(oy.toFixed(1)),
+												});
+											}
+										}
+									}
+								}
+								return hits;
+							})()`);
+							assert.deepEqual(
+								textOverlaps,
+								[],
+								`L4 (${route} @${w}px spacing=${spacing}): visible SVG <text> boxes must not overlap`,
+							);
 						}
 					}
 				}
