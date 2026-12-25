@@ -251,3 +251,93 @@ def test_municipal_table_normalizes_cross_county_and_city_associations(tmp_path:
     by_key = {u.area_key: {a.level: a.key for a in u.areas} for u in reading.printed_totals}
     assert "association" not in by_key["99001000"]
     assert by_key["99077042"]["association"] == "9907877"
+
+
+def test_municipal_table_keeps_option_and_seat_when_votes_cell_is_empty(tmp_path: Path) -> None:
+    """Reproduce L3: an option with printed seats but an empty votes cell must not be dropped."""
+    xlsx = write_minimal_xlsx(
+        tmp_path / "muni_seat_no_votes.xlsx",
+        [
+            (
+                "Tabelle1",
+                [
+                    ["Kommunalwahl am 6. Mai 2018"],
+                    ["Endgültige Ergebnisse der Gemeindewahlen"],
+                    [],
+                    [
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        1,
+                        "CDU",
+                        "Partei",
+                        2,
+                        "SPD",
+                        "Partei",
+                        3,
+                        "WG Nord",
+                        "Wählergruppe",
+                    ],
+                    [
+                        "Lfd. Nr",
+                        "Gemeindekennziffer",
+                        "Gemeindename",
+                        "Regulär zu vergebende Sitze",
+                        "Tatsächlich vergebene Sitze",
+                        "Wahlberechtigte",
+                        "Wähler insgesamt",
+                        "darunter Briefwähler",
+                        "Ungültige Stimmen",
+                        "Gültige Stimmen",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                    ],
+                    [
+                        1,
+                        99077042,
+                        "Neuburg",
+                        3,
+                        3,
+                        200,
+                        120,
+                        20,
+                        2,
+                        118,
+                        70,
+                        1,
+                        0,
+                        48,
+                        0,
+                        1,
+                        None,
+                        1,
+                        0,
+                    ],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    reading = read_election_file(xlsx, key="99077042")
+    opt_names = [o.printed_name for o in reading.contests[0].options]
+    assert opt_names == ["CDU", "SPD", "WG Nord"]
+    seats = reading.printed_totals[0].contests[0].seats
+    assert seats is not None
+    assert seats.awarded == 3
+    assert sum((s.women or 0) + (s.men or 0) for s in seats.options) == 3
+    assert not any(n.code == "empty_option_column" for n in reading.notes)
