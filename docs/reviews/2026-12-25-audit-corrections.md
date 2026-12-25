@@ -16,8 +16,8 @@ evidence, by Kyell's order. **No person has checked the entries or this report.*
 - The trade tax levy of 275,000 EUR was the figure of the time, not an error.
 - Proof of the 140 amends: 22 inside their own table, the other 118 by another table
   of the same document; 35 of all by another document too. None by inference (d).
-- Never listed: 5,091 row amounts of the plans 2020 and 2022 are printed with a minus
-  sign and shown without. Right, but no page said so; the method page does now.
+- Never listed: 5,091 row amounts of the plans 2020 and 2022 lose a printed minus sign,
+  and the annual accounts are rounded from cents. Both right; the method page now says so.
 
 ## How it was checked
 
@@ -28,7 +28,9 @@ evidence, by Kyell's order. **No person has checked the entries or this report.*
 - **Recomputed:** a reader written for this audit takes the word positions from
   `pdftotext -tsv` and uses nothing of `budget_pdf`, `haushalt` or their tests.
   It is now part of
-  [`test_correction_evidence.py`](../../packages/haushalt/tests/integration/test_correction_evidence.py).
+  [`test_correction_evidence.py`](../../packages/haushalt/tests/integration/test_correction_evidence.py). The one
+  exception there: the supplement 2026 draws its partial plans as shapes, so that
+  test takes three pages from `budget_pdf`. They were compared with the picture.
 - **Every amount of a plan's rows** (not the accounts below them) in the live
   release 2026-12-25.2 was compared with that reading, plans 2020 to 2026.
 - **Strength of a proof:** (a) arithmetic inside the same table, (b) another
@@ -81,8 +83,9 @@ higher set once: its page 63 gives 865,400 EUR for fire protection in 2024, whic
 fits only expenses 20,000 EUR higher. For 2025 to 2027 no later document can
 confirm either set, because the figures were planned anew.
 
-**Changed.** Title, reason and all 16 notes. Before, only two notes named the
-bylaw, and the group text called it a misprint.
+**Changed.** Title, reason and all 16 notes. The group's reason now names the
+bylaw; before, only the notes on income and expenses of 2024 did. The group text
+called the difference a misprint.
 
 ## Plan 2024: 10,000 EUR in two financial plans (32 amends)
 
@@ -141,7 +144,7 @@ together give the overall plan (page 91) only with this figure. Also (c): the pl
 1,600 EUR better. It lists the mini pitch under Sachbereich 4, which explains the
 difference exactly.
 
-## Plan 2020: product groups 511, 612, 611 and 546 (21 amends)
+## Plan 2020: product groups 511, 612, 611 and 546 (20 amends)
 
 - **511, 30,800 EUR in the wrong row.** The amount stands under internal expenses
   without the minus sign this plan prints there, and the printed result adds it.
@@ -204,9 +207,10 @@ difference exactly.
 | What we do | Where | Right? | Is the reader told? |
 |---|---|---|---|
 | Expenses printed with a minus sign are shown without it | plans 2020 and 2022, 5,091 row amounts and the accounts below them | yes, every one equals the print but for the sign | no; one sentence added to the method page |
-| Cents rounded to euros | plan 2020, 9 row amounts with cents | yes | partly: the method page says that plans print whole euros |
+| Cents rounded to euros | annual accounts 2019 to 2025, 1,217 row amounts and 2,241 accounts with cents; plan 2020, 9 row amounts | yes, half a euro away from zero | it was told wrongly: the method page said that these documents print whole euros; corrected |
 | A row numbered 38 for the second time is filed as 39 | P21 305, P23 373 | yes: name and total prove it | no; the name of the row is right |
 | Characters of a font without a character map are decoded | plan 2026 | yes, all 52,183 row amounts read again | not needed |
+| Tables drawn as shapes, without text, are read by the form of each character | supplement 2026, the partial plans on pages 32 to 137 | yes for the fire brigade's three pages, compared with the picture; the rest rests on totals that add up | no |
 | Blank cells are released as 0 | a few cells, P20 296, P21 305, P23 373, P26 596 | yes, the totals hold | no |
 | Sums of departments that a supplement does not print | supplements 2025 and 2026, 161 amounts | yes, all recomputed | yes, "berechnet" |
 | Amounts for fire and civil protection together | supplement 2026, 10 amounts | yes | yes, with a note |
@@ -225,12 +229,18 @@ plan 2022 now stand in row 5.
 `test_correction_evidence.py` runs where the archive is at hand. It names no unit,
 page or figure, so it holds for entries to come:
 
-- every amend must quote its page, leave all totals of its table true, and repair
-  a printed contradiction;
-- a table that adds up as printed also needs the next year's plan;
-- a unit set to 0 must be contained in another unit;
-- changing one amend of each cause by 1,000 EUR, or inventing an entry, fails;
-- hold-backs, refiles, codes and the civil protection share have a test each.
+- every amend must quote its page, leave all totals of its table true, contradict
+  no plan that agreed before, and repair a printed contradiction itself. A total
+  is proven with its parts, a part never by its total;
+- cash at the end of a year must be the cash at the start of the next;
+- an overall plan that adds up as printed also needs the next year's plan;
+- a unit set to 0 must be 0 throughout and contained in another unit;
+- the civil protection share must hold row by row, in both statements;
+- hold-backs, refiles and codes have a test each.
+
+The tests forge entries to show that this works: a changed amount alone, an amount
+moved together with all its totals, and one moved between two rows. The first
+version let 51 of these through, which the review of this package found.
 
 The tax-overview entries were already tested in `test_tax_overview_archive.py`.
 
@@ -242,8 +252,8 @@ The tax-overview entries were already tested in `test_tax_overview_archive.py`.
   and 2024 and the figures quoted here. `just budget-proof` could not run: the
   package held only a part of the release.
 - The supplement tables line by line, except the fire brigade's.
-- The portal's own wording "Korrekturen bei Druckfehlern". It heads all
-  corrections, and those of 2024 are none. A test pins it; open.
+- The tables of the supplement 2026 that are drawn as shapes, except the fire
+  brigade's.
 - Tables that are missing or held back for other reasons.
 
 ## All entries
