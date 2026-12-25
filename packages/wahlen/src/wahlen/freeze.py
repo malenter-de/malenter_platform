@@ -148,13 +148,8 @@ def default_release_meta(
     release_label: str | None = None,
     released_at: str | None = None,
 ) -> ReleaseMeta:
-    """Build deterministic ``ReleaseMeta`` derived from source and record dates."""
-    dates = [src.meta.retrieved_on for decl in cfg.elections for src in decl.sources]
-    if cfg.coming is not None:
-        dates.extend(entry.checked_on for entry in cfg.coming.entries)
-    if cfg.council is not None:
-        dates.append(cfg.council.as_of)
-    latest_date = max(dates)
+    """Build deterministic ``ReleaseMeta`` derived from source retrieval dates."""
+    latest_date = max(src.meta.retrieved_on for decl in cfg.elections for src in decl.sources)
     label = release_label if release_label is not None else f"{latest_date.isoformat()}.1"
     timestamp = (
         format_iso_utc(released_at)

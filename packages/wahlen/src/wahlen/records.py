@@ -399,7 +399,12 @@ def find_stale_or_past_records(
         for idx, item in enumerate(coming.entries):
             reasons: list[str] = []
             age_days = (today - item.checked_on).days
-            if age_days > max_age_days:
+            if age_days < 0:
+                reasons.append(
+                    f"checked_on {item.checked_on.isoformat()} is in the future "
+                    f"(after {today.isoformat()})"
+                )
+            elif age_days > max_age_days:
                 reasons.append(
                     f"checked_on {item.checked_on.isoformat()} is {age_days} days old "
                     f"(limit {max_age_days})"
@@ -419,7 +424,19 @@ def find_stale_or_past_records(
 
     if council is not None:
         age_days = (today - council.as_of).days
-        if age_days > max_age_days:
+        if age_days < 0:
+            findings.append(
+                RecordFinding(
+                    file=council.path,
+                    entry=f"council ({council.election})",
+                    reasons=(
+                        f"as_of {council.as_of.isoformat()} is in the future "
+                        f"(after {today.isoformat()})",
+                    ),
+                    page_url=council.source_url,
+                )
+            )
+        elif age_days > max_age_days:
             findings.append(
                 RecordFinding(
                     file=council.path,
