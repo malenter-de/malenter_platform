@@ -425,6 +425,10 @@ def _build_combined_tax_rates(
         s.subject in TAX_RATE_SUBJECTS and s.source_role == "statistics" and s.primary_rank == 1
         for s in series_list
     )
+    has_rank2_stats = any(
+        s.subject in TAX_RATE_SUBJECTS and s.source_role == "statistics" and s.primary_rank == 2
+        for s in series_list
+    )
     preferred_stat_rank = 1 if has_rank1_stats else 2
 
     pairs: list[tuple[str, PreparedSeriesInfo | None, PreparedSeriesInfo | None]] = []
@@ -433,6 +437,10 @@ def _build_combined_tax_rates(
         stat_s = next((s for s in stat_candidates if s.primary_rank == preferred_stat_rank), None)
         if stat_s is None and not has_rank1_stats and stat_candidates:
             stat_s = stat_candidates[0]
+        if not has_rank1_stats and has_rank2_stats and stat_s is None:
+            # In rank-2 (Wegweiser) fallback mode, do not pull orphan bylaw-only
+            # subjects that have no corresponding rank-2 statistics series.
+            continue
         bylaw_candidates = _pick_subject_series(series_list, subj, source_role="bylaw")
         bylaw_s = bylaw_candidates[0] if bylaw_candidates else None
         if stat_s is None and bylaw_s is None:
@@ -590,12 +598,12 @@ def _build_combined_tax_rates(
         }
         transitions.append(source_transition)
 
-    latest_subjects = {item["subject"] for item in latest_rates}
+    series_subjects = {item["subject"] for item in combined_series_out}
     primary_prop_subj: str | None = (
         "property_tax_b_rate"
-        if "property_tax_b_rate" in latest_subjects
+        if "property_tax_b_rate" in series_subjects
         else "property_tax_a_rate"
-        if "property_tax_a_rate" in latest_subjects
+        if "property_tax_a_rate" in series_subjects
         else None
     )
     latest_obj: dict[str, Any] | None = (
