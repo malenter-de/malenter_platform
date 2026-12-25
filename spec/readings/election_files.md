@@ -51,7 +51,7 @@ Each entry is a `Unit`:
 | `postal_mode` | `PostalMode \| null` | `included`, `separate`, `excluded`, or `null` |
 | `election_kind` | `ElectionKind \| null` | Election kind for this unit when a file mixes election kinds by area (such as independent cities holding `municipal_council` inside a county file holding `district_council`), or `null` when identical to `election.kind` |
 | `source_ref` | `str` | Exact provenance inside the file, e.g. `<member>:line <n>` for CSV (1-based physical starting line number, accounting for quoted line breaks) or `<sheet>:row <n>` for workbooks |
-| `areas` | `AreaRef[]` | Administrative and electoral areas named above or at this unit (`level`, `key`, nullable `name`) |
+| `areas` | `AreaRef[]` | Administrative and electoral areas named above or at this unit (`level`, `key`, nullable `name`). `association.key` is the 9-digit ARS association key where the file carries an ARS, or the 7-digit statistical `SS0KKAA` key where the file carries a 2-digit `Ämterschlüssel`; `constituency.key` holds the constituency number alone (3-digit zero-padded in federal elections, state prefix stripped where a 4-digit state code prefixes it) with any printed label placed in `name` |
 | `contests` | `UnitContestResult[]` | One entry per contest carried on this row: `contest_kind`, `contest_position`, `turnout`, `votes[]`, `seats` |
 
 When a file mixes election kinds by area (for example, county files that hold
