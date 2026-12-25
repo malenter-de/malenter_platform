@@ -174,14 +174,31 @@ def _infer_constituency_and_ward(
     roles: dict[str, int],
     *,
     area_ward: str | None,
+    ags: str,
+    association: str | None,
 ) -> tuple[str | None, str | None]:
     wk = clean_optional_label(csv_cell(row, roles, "constituency"))
     wk_code = clean_optional_label(csv_cell(row, roles, "constituency_code"))
     if wk_code is not None:
         if len(wk_code) == 14 and wk_code.isdigit():
             return None, wk_code[12:14]
-        return wk_code, area_ward
-    return wk, area_ward
+        if (
+            len(wk_code) == 7
+            and wk_code.isdigit()
+            and is_independent_city_ags(ags, association=association)
+            and wk_code[:5] == ags[:5]
+        ):
+            return None, wk_code[5:7]
+        ward = None if (area_ward is not None and wk_code.endswith(area_ward)) else area_ward
+        return wk_code, ward
+    if wk is not None:
+        ward = (
+            None
+            if (area_ward is not None and wk.isdigit() and wk.endswith(area_ward))
+            else area_ward
+        )
+        return wk, ward
+    return None, area_ward
 
 
 def resolve_row_identities(
@@ -300,7 +317,9 @@ def resolve_row_identities(
             muni_name = companion.area_names.get(area_key) or companion.area_names.get(ags)
         dist_name = clean_optional_label(csv_cell(row, roles, "district_name"))
         assoc_name = clean_optional_label(csv_cell(row, roles, "association_name"))
-        constituency, ward = _infer_constituency_and_ward(row, roles, area_ward=area_ward)
+        constituency, ward = _infer_constituency_and_ward(
+            row, roles, area_ward=area_ward, ags=ags, association=association
+        )
 
         if is_postal:
             if association and association.strip("0") and area_key.endswith("000"):

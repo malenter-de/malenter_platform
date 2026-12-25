@@ -277,7 +277,12 @@ def _parse_vertical_companion(
                     cur_key = raw_rs.zfill(5)
                     cur_ags = cur_key
                 else:
-                    padded = raw_rs.zfill(5) if len(raw_rs) <= 5 else raw_rs.zfill(12)
+                    if len(raw_rs) <= 5:
+                        padded = raw_rs.zfill(5)
+                    elif len(raw_rs) <= 8:
+                        padded = raw_rs.zfill(8)
+                    else:
+                        padded = raw_rs.zfill(12)
                     area_key, ags, _assoc, _ward = normalize_portal_area_key(
                         padded, source_ref=f"{filename}:{sheet.name}:row {row_no}"
                     )

@@ -53,7 +53,13 @@ def test_state_and_county_constituency_tail_is_not_emitted_as_ward(tmp_path: Pat
             (
                 "Kreise",
                 [
-                    ["Kreis", "Kreisschlüssel", "Feld", "Kurzbezeichnung", "Langbezeichnung"],
+                    [
+                        "Kreis",
+                        "Regionalschlüssel",
+                        "Feld",
+                        "Wahlvorschlag Kurzbezeichnung",
+                        "Wahlvorschlag Langbezeichnung",
+                    ],
                     ["Seelandkreis", "99077", "D1", "ALP", "Allgemeine Liste Partei"],
                 ],
                 None,
