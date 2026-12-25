@@ -1133,3 +1133,16 @@ def test_release_preserves_non_null_page_in_published_rows_csv_and_parquet(
     df = pl.read_parquet(res.out_dir / "indicators.parquet")
     pq_by_ind = dict(zip(df["indicator"].to_list(), df["page"].to_list(), strict=True))
     assert pq_by_ind == {"debt_core_total": None, "bylaw_property_tax_a_rate": 3}
+
+
+def test_render_license_text_names_csv_and_parquet_files() -> None:
+    """LICENSE.txt names both indicators.csv and indicators.parquet."""
+    text = render_license_text(
+        label="2026-12-18.1",
+        licence="DL-DE-BY-2.0",
+        area_name="Musterstadt",
+        ars="999950028028",
+        sources=SAMPLE_SOURCES,
+    )
+    assert "indicators.csv" in text
+    assert "indicators.parquet" in text
