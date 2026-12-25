@@ -2446,8 +2446,18 @@ SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
     }
 )
 
-# The structural intake checker itself (uses stdlib zipfile only).
-SAFE_INTAKE_CHECKER_FILES: frozenset[str] = frozenset({"packages/malenter/src/malenter/intake.py"})
+# Parser imports allowed in the intake checker (which runs inside the bwrap
+# sandbox worker, never in the parent process), keyed by (rel_path, pkg) -> reason.
+SAFE_INTAKE_CHECKER_IMPORTS: dict[tuple[str, str], str] = {
+    (
+        "packages/malenter/src/malenter/intake.py",
+        "zipfile",
+    ): "Inspects ZIP/XLSX structure and bomb ratios inside the bwrap worker",
+    (
+        "packages/malenter/src/malenter/intake.py",
+        "pdfminer",
+    ): "Walks every PDF xref/object inside the bwrap worker using the reader's own library so intake and reader agree",
+}
 
 # The sandbox helper and its worker (invoked inside bwrap).
 SAFE_INTAKE_SANDBOX_HELPER_FILES: frozenset[str] = frozenset(
@@ -2598,7 +2608,7 @@ def find_safe_intake_violations(
     *,
     parser_packages: frozenset[str] = DOWNLOADED_FILE_PARSER_PACKAGES,
     reader_modules: frozenset[str] = SAFE_INTAKE_READER_MODULES,
-    checker_files: frozenset[str] = SAFE_INTAKE_CHECKER_FILES,
+    checker_imports: Mapping[tuple[str, str], str] = SAFE_INTAKE_CHECKER_IMPORTS,
     sandbox_helper_files: frozenset[str] = SAFE_INTAKE_SANDBOX_HELPER_FILES,
     reader_functions: Mapping[str, frozenset[str]] = SAFE_INTAKE_READER_FUNCTIONS,
     allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_SAFE_INTAKE_EXCEPTIONS,
@@ -2607,17 +2617,21 @@ def find_safe_intake_violations(
 
     Checks:
     1. Downloaded-file parsers (``pdfminer``, ``openpyxl``, ``zipfile``, etc.)
-       are imported only by declared reader modules (plus ``zipfile`` in
-       ``malenter/intake.py``), unless justified in the shrink-only
-       ``allowed_exceptions`` list.
+       are imported only by declared reader modules (plus ``zipfile`` and
+       ``pdfminer`` inside ``malenter/intake.py``, which runs inside the bwrap
+       worker), unless justified in the shrink-only ``allowed_exceptions`` list.
     2. ``pdftotext`` is never invoked directly via ``subprocess``/``os`` outside
        the sandbox helper.
     3. No reader function is called directly outside its own reader package or
        the sandbox helper.
-    4. Every entry in ``allowed_exceptions`` carries a non-empty reason and
-       still matches a real import so the list may only shrink.
+    4. Every entry in ``checker_imports`` and ``allowed_exceptions`` carries a
+       non-empty reason and still matches a real import so the exception list
+       may only shrink.
     """
     violations: list[str] = []
+    for key, reason in checker_imports.items():
+        if not reason.strip():
+            violations.append(f"SAFE_INTAKE_CHECKER_IMPORTS[{key!r}] has an empty reason")
     for key, reason in allowed_exceptions.items():
         if not reason.strip():
             violations.append(f"ALLOWED_SAFE_INTAKE_EXCEPTIONS[{key!r}] has an empty reason")
@@ -2673,9 +2687,9 @@ def find_safe_intake_violations(
                     continue
                 if rel_path in reader_modules:
                     continue
-                if top_pkg == "zipfile" and rel_path in checker_files:
-                    continue
                 exc_key = (rel_path, top_pkg)
+                if exc_key in checker_imports:
+                    continue
                 if exc_key in allowed_exceptions:
                     matched_exceptions.add(exc_key)
                 else:

@@ -23,36 +23,99 @@ from malenter.intake import (
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _use_real_sandbox_worker(sandbox_worker_without_bwrap: None) -> None:
+    """Run every intake test through the real sandbox worker subprocess (no bwrap required)."""
+    _ = sandbox_worker_without_bwrap
+
+
 # ---------------------------------------------------------------------------
 # Small synthetic file builders
 # ---------------------------------------------------------------------------
 
 
 def _minimal_pdf(extra_objects: bytes = b"") -> bytes:
-    return (
-        b"%PDF-1.7\n"
+    """Build a minimal PDF with a real xref table for every ``N 0 obj`` entry."""
+    import re
+
+    buf = bytearray(b"%PDF-1.7\n")
+    body = (
         b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
         b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
-        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj\n"
-        + extra_objects
-        + b"%%EOF\n"
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj\n" + extra_objects
     )
+    header_len = len(buf)
+    buf.extend(body)
+    offsets: dict[int, int] = {}
+    for match in re.finditer(rb"(?m)^(\d+)\s+0\s+obj\b", body):
+        offsets[int(match.group(1))] = header_len + match.start()
+    xref_pos = len(buf)
+    size = max(offsets, default=3) + 1
+    buf.extend(f"xref\n0 {size}\n0000000000 65535 f \n".encode("ascii"))
+    for i in range(1, size):
+        if i in offsets:
+            buf.extend(f"{offsets[i]:010d} 00000 n \n".encode("ascii"))
+        else:
+            buf.extend(b"0000000000 65535 f \n")
+    buf.extend(
+        f"trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(buf)
 
 
 def _pdf_with_objstm(obj_num: int, obj_body: bytes, *, disguise_type: bool = False) -> bytes:
+    """Build a valid PDF 1.5 with an /ObjStm referenced by a /Type /XRef stream."""
+    buf = bytearray(b"%PDF-1.5\n")
+    offsets: dict[int, int] = {}
+    for num, body in (
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>"),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        (3, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"),
+    ):
+        offsets[num] = len(buf)
+        buf.extend(f"{num} 0 obj\n".encode("ascii") + body + b"\nendobj\n")
+
     header = f"{obj_num} 0 ".encode("ascii")
-    payload = header + obj_body
-    compressed = zlib.compress(payload)
-    type_token = b"/#4fbjStm" if disguise_type else b"/ObjStm"
-    objstm = (
+    compressed = zlib.compress(header + obj_body)
+    type_token = "/#4fbjStm" if disguise_type else "/ObjStm"
+    objstm_id = 10
+    offsets[objstm_id] = len(buf)
+    buf.extend(
         (
-            f"10 0 obj << /Type {type_token.decode('ascii')} /N 1 /First {len(header)} "
+            f"{objstm_id} 0 obj\n<< /Type {type_token} /N 1 /First {len(header)} "
             f"/Filter /FlateDecode /Length {len(compressed)} >>\nstream\n"
         ).encode("ascii")
         + compressed
         + b"\nendstream\nendobj\n"
     )
-    return _minimal_pdf(objstm)
+
+    xref_id = 11
+    xref_pos = len(buf)
+    offsets[xref_id] = xref_pos
+
+    def _entry(ftype: int, f2: int, f3: int) -> bytes:
+        return bytes([ftype]) + f2.to_bytes(4, "big") + f3.to_bytes(2, "big")
+
+    rows = []
+    for i in range(xref_id + 1):
+        if i == 0:
+            rows.append(_entry(0, 0, 65535))
+        elif i == obj_num:
+            rows.append(_entry(2, objstm_id, 0))
+        elif i in offsets:
+            rows.append(_entry(1, offsets[i], 0))
+        else:
+            rows.append(_entry(0, 0, 0))
+    xref_data = b"".join(rows)
+    buf.extend(
+        (
+            f"{xref_id} 0 obj\n<< /Type /XRef /Size {xref_id + 1} /W [1 4 2] "
+            f"/Root 1 0 R /Length {len(xref_data)} >>\nstream\n"
+        ).encode("ascii")
+        + xref_data
+        + f"\nendstream\nendobj\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(buf)
 
 
 def _write_xlsx(
@@ -177,20 +240,26 @@ def test_pdf_accepts_clean_file_page_openaction_and_joboptions_attachment(tmp_pa
     # OpenAction going to a page (destination array and /GoTo dict) is allowed.
     dest_pdf = tmp_path / "goto_dest.pdf"
     dest_pdf.write_bytes(
-        b"%PDF-1.7\n"
-        b"1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction [3 0 R /XYZ null null null] >> endobj\n"
-        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
-        b"3 0 obj << /Type /Page /Parent 2 0 R >> endobj\n"
-        b"%%EOF\n"
+        _build_xref_pdf(
+            [
+                (1, b"<< /Type /Catalog /Pages 2 0 R /OpenAction [3 0 R /XYZ null null null] >>"),
+                (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+                (3, b"<< /Type /Page /Parent 2 0 R >>"),
+            ]
+        )
     )
     check_file(dest_pdf)
 
     goto_pdf = tmp_path / "goto_action.pdf"
     goto_pdf.write_bytes(
-        b"%PDF-1.7\n"
-        b"1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >> endobj\n"
-        b"4 0 obj << /Type /Action /S /GoTo /D [3 0 R /Fit] >> endobj\n"
-        b"%%EOF\n"
+        _build_xref_pdf(
+            [
+                (1, b"<< /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >>"),
+                (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+                (3, b"<< /Type /Page /Parent 2 0 R >>"),
+                (4, b"<< /Type /Action /S /GoTo /D [3 0 R /Fit] >>"),
+            ]
+        )
     )
     check_file(goto_pdf)
 
@@ -244,18 +313,21 @@ def test_pdf_refuses_disguised_name_inside_disguised_object_stream(tmp_path: Pat
 def test_pdf_refuses_non_goto_openaction_and_aa(tmp_path: Path) -> None:
     oa = tmp_path / "bad_openaction.pdf"
     oa.write_bytes(
-        b"%PDF-1.7\n"
-        b"1 0 obj << /Type /Catalog /Open#41ction << /S /URI /URI (https://evil.example) >> >> endobj\n"
-        b"%%EOF\n"
+        _build_xref_pdf(
+            [
+                (
+                    1,
+                    b"<< /Type /Catalog /Open#41ction << /S /URI /URI (https://evil.example) >> >>",
+                )
+            ]
+        )
     )
     with pytest.raises(IntakeError, match=r"bad_openaction\.pdf.*OpenAction"):
         check_file(oa)
 
     aa = tmp_path / "bad_aa.pdf"
     aa.write_bytes(
-        b"%PDF-1.7\n"
-        b"1 0 obj << /Type /Catalog /AA << /O << /S /Named /N /NextPage >> >> >> endobj\n"
-        b"%%EOF\n"
+        _build_xref_pdf([(1, b"<< /Type /Catalog /AA << /O << /S /Named /N /NextPage >> >> >>")])
     )
     with pytest.raises(IntakeError, match=r"bad_aa\.pdf.*/AA"):
         check_file(aa)
@@ -470,17 +542,28 @@ def test_sha256_exception_allows_exact_file_and_instance_toml_validates_entries(
 # ---------------------------------------------------------------------------
 
 
-def _build_f1_objstm(
+def _build_f1_objstm_pdf(
     *,
     sep: bytes = b"\n",
     kw: bytes = b"stream\n",
     end: bytes = b"\nendstream\nendobj\n",
     extra: bytes = b"",
 ) -> bytes:
+    """Build a PDF 1.5 with an /ObjStm referenced by /Type /XRef plus the F1 twist."""
+    buf = bytearray(b"%PDF-1.5\n")
+    offsets: dict[int, int] = {}
+    for num, body in (
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>"),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        (3, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"),
+    ):
+        offsets[num] = len(buf)
+        buf.extend(f"{num} 0 obj\n".encode("ascii") + body + b"\nendobj\n")
+
     header = b"4 0 "
-    payload = header + b"<< /S /JavaScript /JS (app.alert(1)) >>"
-    compressed = zlib.compress(payload)
-    return (
+    compressed = zlib.compress(header + b"<< /S /JavaScript /JS (app.alert(1)) >>")
+    offsets[10] = len(buf)
+    buf.extend(
         b"10 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode "
         + f"/Length {len(compressed)} ".encode("ascii")
         + extra
@@ -490,44 +573,62 @@ def _build_f1_objstm(
         + compressed
         + end
     )
+    xref_pos = len(buf)
+    offsets[11] = xref_pos
+
+    def _entry(ftype: int, f2: int, f3: int) -> bytes:
+        return bytes([ftype]) + f2.to_bytes(4, "big") + f3.to_bytes(2, "big")
+
+    rows = [
+        _entry(0, 0, 65535),
+        _entry(1, offsets[1], 0),
+        _entry(1, offsets[2], 0),
+        _entry(1, offsets[3], 0),
+        _entry(2, 10, 0),
+        *(_entry(0, 0, 0) for _ in range(5)),
+        _entry(1, offsets[10], 0),
+        _entry(1, offsets[11], 0),
+    ]
+    xref_data = b"".join(rows)
+    buf.extend(
+        f"11 0 obj\n<< /Type /XRef /Size 12 /W [1 4 2] /Root 1 0 R /Length {len(xref_data)} >>\nstream\n".encode(
+            "ascii"
+        )
+        + xref_data
+        + f"\nendstream\nendobj\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(buf)
 
 
 @pytest.mark.parametrize(
-    ("name", "body"),
+    ("name", "raw_bytes"),
     [
         (
             "unbalanced_paren_before_js.pdf",
-            b"( \n4 0 obj << /S /JavaScript /JS (app.alert(1)) >> endobj\n",
+            _minimal_pdf(b"( \n4 0 obj << /S /JavaScript /JS (app.alert(1)) >> endobj\n"),
         ),
         (
             "stream_without_endstream_then_js.pdf",
-            b"9 0 obj << /Length 2 >>\nstream\nhi\nendobj\n"
-            b"4 0 obj << /S /JavaScript /JS (app.alert(1)) >> endobj\n",
+            _minimal_pdf(
+                b"9 0 obj << /Length 2 >>\nstream\nhi\nendobj\n"
+                b"4 0 obj << /S /JavaScript /JS (app.alert(1)) >> endobj\n"
+            ),
         ),
-        (
-            "objstm_no_endstream.pdf",
-            _build_f1_objstm(end=b"\nendobj\n"),
-        ),
-        (
-            "objstm_comment_before_stream.pdf",
-            _build_f1_objstm(sep=b" %x\n"),
-        ),
-        (
-            "objstm_stream_space_newline.pdf",
-            _build_f1_objstm(kw=b"stream \n"),
-        ),
+        ("objstm_no_endstream.pdf", _build_f1_objstm_pdf(end=b"\nendobj\n")),
+        ("objstm_comment_before_stream.pdf", _build_f1_objstm_pdf(sep=b" %x\n")),
+        ("objstm_stream_space_newline.pdf", _build_f1_objstm_pdf(kw=b"stream \n")),
         (
             "objstm_dict_padded_20k.pdf",
-            _build_f1_objstm(extra=b"/P (" + b"a" * 20000 + b") "),
+            _build_f1_objstm_pdf(extra=b"/P (" + b"a" * 20000 + b") "),
         ),
     ],
 )
 def test_f1_pdf_refuses_obfuscated_javascript_variants(
-    tmp_path: Path, name: str, body: bytes
+    tmp_path: Path, name: str, raw_bytes: bytes
 ) -> None:
-    """F1: malformed delimiters/comments/padding must fail closed, never hide JavaScript."""
+    """F1: all six review-1 PDF variants must fail closed, never hide JavaScript."""
     pdf = tmp_path / name
-    pdf.write_bytes(_minimal_pdf(body))
+    pdf.write_bytes(raw_bytes)
     with pytest.raises(IntakeError, match=name.replace(".", r"\.")):
         check_file(pdf)
 
@@ -764,6 +865,8 @@ def test_n2_refuses_92kb_objstm_dos_pdf_and_oversized_xlsx_metadata(tmp_path: Pa
 
 def test_n6_xlsx_refuses_duplicate_member_names(tmp_path: Path) -> None:
     """N6: a workbook with duplicate ZIP member names must be refused regardless of order."""
+    import warnings
+
     bad_xml = b'<!DOCTYPE a [<!ENTITY e "x">]><workbook/>'
     ok_xml = b"<workbook/>"
     for label, first, second in (
@@ -772,7 +875,11 @@ def test_n6_xlsx_refuses_duplicate_member_names(tmp_path: Path) -> None:
         ("dup_benign.xlsx", ok_xml, ok_xml),
     ):
         wb = tmp_path / label
-        with zipfile.ZipFile(wb, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        with (
+            warnings.catch_warnings(),
+            zipfile.ZipFile(wb, "w", compression=zipfile.ZIP_DEFLATED) as zf,
+        ):
+            warnings.simplefilter("ignore", UserWarning)
             zf.writestr("[Content_Types].xml", "<Types/>")
             zf.writestr("xl/workbook.xml", first)
             zf.writestr("xl/workbook.xml", second)

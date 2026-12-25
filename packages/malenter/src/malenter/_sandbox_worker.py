@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from malenter._sandbox_codec import dumps_typed
+from malenter.intake import check_file_contents
 
 READER_ERROR_EXIT_CODE = 42
 
@@ -69,8 +70,31 @@ def _resolve_target(target: str) -> Any:
     return obj
 
 
+def _emit_error(exc: BaseException) -> int:
+    envelope = {
+        "error_class": f"{type(exc).__module__}:{type(exc).__qualname__}",
+        "message": str(exc),
+    }
+    sys.stderr.write(json.dumps(envelope))
+    sys.stderr.flush()
+    return READER_ERROR_EXIT_CODE
+
+
+def _run_intake_if_requested(request: dict[str, Any], input_path: Path) -> None:
+    if request.get("skip_intake"):
+        return
+    intake_kind = request.get("intake_kind")
+    if isinstance(intake_kind, str) and intake_kind:
+        intake_name = request.get("intake_name")
+        check_file_contents(
+            input_path,
+            kind=intake_kind,
+            display_name=str(intake_name) if intake_name else input_path.name,
+        )
+
+
 def main() -> int:
-    """Execute one sandboxed reader or command request from ``stdin``."""
+    """Execute one sandboxed intake check, reader, or command request from ``stdin``."""
     raw_request = sys.stdin.read()
     request = json.loads(raw_request)
     mode = request.get("mode")
@@ -83,12 +107,27 @@ def main() -> int:
 
     _apply_limits(limits)
 
+    if mode == "check":
+        input_path = Path(str(request["input_path"]))
+        _forbid_new_processes(limits)
+        try:
+            _run_intake_if_requested(request, input_path)
+        except Exception as exc:
+            return _emit_error(exc)
+        return 0
+
     if mode == "exec":
         argv = request.get("argv")
         if not isinstance(argv, list) or not argv or not all(isinstance(a, str) for a in argv):
             sys.stderr.write("error: exec mode requires non-empty string argv\n")
             return 2
         _forbid_new_processes(limits)
+        raw_input = request.get("input_path")
+        if isinstance(raw_input, str) and raw_input:
+            try:
+                _run_intake_if_requested(request, Path(raw_input))
+            except Exception as exc:
+                return _emit_error(exc)
         os.execvp(argv[0], argv)
 
     if mode != "reader":
@@ -102,15 +141,10 @@ def main() -> int:
     try:
         reader_fn = _resolve_target(target)
         _forbid_new_processes(limits)
+        _run_intake_if_requested(request, input_path)
         result = reader_fn(input_path, **kwargs)
     except Exception as exc:
-        envelope = {
-            "error_class": f"{type(exc).__module__}:{type(exc).__qualname__}",
-            "message": str(exc),
-        }
-        sys.stderr.write(json.dumps(envelope))
-        sys.stderr.flush()
-        return READER_ERROR_EXIT_CODE
+        return _emit_error(exc)
 
     encoded = dumps_typed(result)
     sys.stdout.write(encoded)

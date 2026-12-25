@@ -39,7 +39,7 @@ from typing import Any
 
 from malenter._sandbox_codec import CodecError, loads_typed
 from malenter._sandbox_worker import READER_ERROR_EXIT_CODE
-from malenter.intake import IntakeException, IntakeResult, check_file
+from malenter.intake import IntakeError, IntakeException, IntakeResult, preflight_file
 
 SANDBOX_INPUT_PLACEHOLDER = "__MALENTER_SANDBOX_INPUT__"
 _SANDBOX_HOME = "/sandbox-home"
@@ -506,6 +506,65 @@ def _ending_signal(returncode: int) -> int | None:
     return returncode - 128 if returncode > 128 else None
 
 
+def check_file_in_sandbox(
+    path: Path,
+    *,
+    kind: str | None = None,
+    exceptions: Sequence[IntakeException] | Mapping[str, str] = (),
+    limits: SandboxLimits = DEFAULT_LIMITS,
+) -> IntakeResult:
+    """Run parent preflight and execute the structural intake check inside ``bwrap``."""
+    intake_result = preflight_file(path, kind=kind, exceptions=exceptions)
+    _log_intake_exception(intake_result)
+    if intake_result.excepted_reason is not None:
+        return intake_result
+
+    bwrap = _require_bwrap(path.name)
+    inner_cmd = [sys.executable, "-I", "-m", "malenter._sandbox_worker"]
+    bwrap_cmd, sandbox_input = build_bwrap_command(
+        path,
+        inner_cmd,
+        bwrap_path=bwrap,
+        limits=limits,
+    )
+    request = {
+        "mode": "check",
+        "input_path": sandbox_input,
+        "intake_kind": intake_result.kind,
+        "intake_name": path.name,
+        "skip_intake": False,
+        "limits": {
+            "memory_bytes": limits.memory_bytes,
+            "cpu_seconds": limits.cpu_seconds,
+            "max_fsize_bytes": limits.max_fsize_bytes,
+            "max_procs": limits.max_procs,
+        },
+    }
+    stdin_bytes = json.dumps(request, separators=(",", ":")).encode("utf-8")
+    returncode, _stdout_bytes, stderr_bytes = _run_bounded(
+        bwrap_cmd,
+        stdin_bytes=stdin_bytes,
+        input_name=path.name,
+        limits=limits,
+    )
+
+    if returncode == READER_ERROR_EXIT_CODE:
+        _reraise_domain_error(stderr_bytes, input_name=path.name, error_types=(IntakeError,))
+
+    if (ending_signal := _ending_signal(returncode)) is not None:
+        msg = f"{path.name}: sandboxed intake check was killed by signal {ending_signal}"
+        raise SandboxError(msg)
+
+    if returncode != 0:
+        stderr_text = stderr_bytes.decode("utf-8", errors="replace")
+        _check_bwrap_startup_failure(stderr_text, input_name=path.name)
+        detail = stderr_text.strip() or f"exit code {returncode}"
+        msg = f"{path.name}: sandboxed intake check exited with code {returncode}: {detail}"
+        raise SandboxError(msg)
+
+    return intake_result
+
+
 def run_reader_in_sandbox[T](
     path: Path,
     target: str,
@@ -541,7 +600,8 @@ def run_reader_in_sandbox[T](
         SandboxError: If the reader times out, is killed, exceeds output/memory limits,
             or emits invalid JSON.
     """
-    _log_intake_exception(check_file(path, kind=kind, exceptions=exceptions))
+    intake_result = preflight_file(path, kind=kind, exceptions=exceptions)
+    _log_intake_exception(intake_result)
     bwrap = _require_bwrap(path.name)
 
     inner_cmd = [sys.executable, "-I", "-m", "malenter._sandbox_worker"]
@@ -556,6 +616,9 @@ def run_reader_in_sandbox[T](
         "mode": "reader",
         "target": target,
         "input_path": sandbox_input,
+        "intake_kind": intake_result.kind,
+        "intake_name": path.name,
+        "skip_intake": intake_result.excepted_reason is not None,
         "kwargs": dict(kwargs) if kwargs else {},
         "extra_sys_path": [str(p.resolve()) for p in extra_ro_binds if p.is_dir()],
         "limits": {
@@ -575,7 +638,9 @@ def run_reader_in_sandbox[T](
     )
 
     if returncode == READER_ERROR_EXIT_CODE:
-        _reraise_domain_error(stderr_bytes, input_name=path.name, error_types=error_types)
+        _reraise_domain_error(
+            stderr_bytes, input_name=path.name, error_types=(IntakeError, *error_types)
+        )
 
     if (ending_signal := _ending_signal(returncode)) is not None:
         msg = f"{path.name}: sandboxed reader was killed by signal {ending_signal}"
@@ -611,7 +676,8 @@ def run_command_in_sandbox(
     isolation and ``RLIMIT_AS`` / ``RLIMIT_CPU`` / ``RLIMIT_FSIZE`` / output
     caps as Python readers.
     """
-    _log_intake_exception(check_file(path, kind=kind, exceptions=exceptions))
+    intake_result = preflight_file(path, kind=kind, exceptions=exceptions)
+    _log_intake_exception(intake_result)
     bwrap = _require_bwrap(path.name)
 
     inner_cmd = [sys.executable, "-I", "-m", "malenter._sandbox_worker"]
@@ -626,6 +692,10 @@ def run_command_in_sandbox(
     ]
     request = {
         "mode": "exec",
+        "input_path": sandbox_input,
+        "intake_kind": intake_result.kind,
+        "intake_name": path.name,
+        "skip_intake": intake_result.excepted_reason is not None,
         "argv": resolved_argv,
         "limits": {
             "memory_bytes": limits.memory_bytes,
@@ -642,6 +712,9 @@ def run_command_in_sandbox(
         input_name=path.name,
         limits=limits,
     )
+
+    if returncode == READER_ERROR_EXIT_CODE:
+        _reraise_domain_error(stderr_bytes, input_name=path.name, error_types=(IntakeError,))
 
     if (ending_signal := _ending_signal(returncode)) is not None:
         msg = f"{path.name}: sandboxed command {resolved_argv[0]!r} was killed by signal {ending_signal}"
