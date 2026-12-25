@@ -12,6 +12,8 @@ import type { TrendInvestmentsRow } from "./investments.ts";
 import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } from "./terms.ts";
 import { fill } from "./text.ts";
 
+export type YearsCopy = (typeof copy)[Locale];
+
 export interface ResultAnswerClause {
 	short: string;
 	exact: string;

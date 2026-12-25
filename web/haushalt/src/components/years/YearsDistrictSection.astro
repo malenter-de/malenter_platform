@@ -1,13 +1,14 @@
 ---
-import { copy } from "../../copy/index.ts";
 import type { Locale } from "../../i18n/locales.ts";
 import type { DistrictStateSection } from "../../lib/development.ts";
 import type { FinanceStatsSourceCard } from "../../lib/finance-stats.ts";
 import { fill } from "../../lib/text.ts";
+import type { YearsCopy } from "../../lib/years-overview.ts";
 import HistoryChart from "../HistoryChart.svelte";
 
 interface Props {
 	locale: Locale;
+	t: YearsCopy;
 	districtState: DistrictStateSection;
 	chartWidth: number;
 	chartPadLeft: number;
@@ -16,8 +17,7 @@ interface Props {
 	statsHref: string;
 }
 
-const { locale, districtState, chartWidth, chartPadLeft, chartPadRight, sources, statsHref } = Astro.props;
-const t = copy[locale];
+const { locale, t, districtState, chartWidth, chartPadLeft, chartPadRight, sources, statsHref } = Astro.props;
 const tr = t.trend;
 const dev = t.development;
 const fs = t.financeStats;

@@ -1,25 +1,24 @@
 ---
-import { copy } from "../../copy/index.ts";
 import type { Locale } from "../../i18n/locales.ts";
 import { directoryRoute, routes, trendTasksCsvFileName, urlHost } from "../../i18n/routes.ts";
 import type { Document } from "../../lib/api/index.ts";
 import type { PreparedTrendPage } from "../../lib/compare.ts";
 import type { TermTextSegment } from "../../lib/terms.ts";
 import { fill } from "../../lib/text.ts";
-import { buildTasksCsvHref } from "../../lib/years-overview.ts";
+import { buildTasksCsvHref, type YearsCopy } from "../../lib/years-overview.ts";
 import DirectoryLink from "../DirectoryLink.astro";
 import TermText from "../TermText.astro";
 import TrendPartsList from "../TrendPartsList.svelte";
 
 interface Props {
 	locale: Locale;
+	t: YearsCopy;
 	trend: PreparedTrendPage;
 	newestPlanDoc: Document | null;
 	whyNotSegments?: TermTextSegment[];
 }
 
-const { locale, trend, newestPlanDoc, whyNotSegments } = Astro.props;
-const t = copy[locale];
+const { locale, t, trend, newestPlanDoc, whyNotSegments } = Astro.props;
 const ov = t.overview;
 const tr = t.trend;
 const topTaskPart = trend.parts[0] ?? null;

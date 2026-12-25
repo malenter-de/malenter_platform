@@ -1,5 +1,4 @@
 ---
-import { copy } from "../../copy/index.ts";
 import type { Locale } from "../../i18n/locales.ts";
 import { glossaryAnchor, routes, urlHost } from "../../i18n/routes.ts";
 import type { Document } from "../../lib/api/index.ts";
@@ -7,7 +6,7 @@ import type { PreparedTrendPage } from "../../lib/compare.ts";
 import { formatSupplementShortTag, type SupplementNoticeData } from "../../lib/supplements.ts";
 import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } from "../../lib/terms.ts";
 import { fill, tokenize } from "../../lib/text.ts";
-import { annotateTrendSupplementOnly, type ResultAnswerText } from "../../lib/years-overview.ts";
+import { annotateTrendSupplementOnly, type ResultAnswerText, type YearsCopy } from "../../lib/years-overview.ts";
 import CorrectionDisclosure from "../CorrectionDisclosure.astro";
 import PerCapitaNote from "../PerCapitaNote.astro";
 import PerResidentAmount from "../PerResidentAmount.svelte";
@@ -18,6 +17,7 @@ import YearsResultTable from "./YearsResultTable.astro";
 
 interface Props {
 	locale: Locale;
+	t: YearsCopy;
 	trend: PreparedTrendPage;
 	distributionLink: { href: string; label: string };
 	resultAnswerSentence: ResultAnswerText | null;
@@ -37,6 +37,7 @@ interface Props {
 
 const {
 	locale,
+	t,
 	trend,
 	distributionLink,
 	resultAnswerSentence,
@@ -54,7 +55,6 @@ const {
 	planningPopLegendSegments,
 } = Astro.props;
 
-const t = copy[locale];
 const ov = t.overview;
 const tr = t.trend;
 const { meta, newestActual, newestPlan } = trend;
@@ -255,7 +255,7 @@ const leadPcMode: "both" | "actual" | "plan" | null =
 		</p>
 
 		<YearsResultTable
-			locale={locale}
+			t={t}
 			trend={trend}
 			displayNodeName={displayNodeName}
 			tableRegionLabel={tableRegionLabel}

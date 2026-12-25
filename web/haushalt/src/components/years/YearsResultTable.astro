@@ -1,14 +1,12 @@
 ---
-import { copy } from "../../copy/index.ts";
-import type { Locale } from "../../i18n/locales.ts";
 import type { PreparedTrendPage } from "../../lib/compare.ts";
 import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } from "../../lib/terms.ts";
 import { tokenize } from "../../lib/text.ts";
-import { annotateTrendSupplementOnly, splitSourceSupplementLabel } from "../../lib/years-overview.ts";
+import { annotateTrendSupplementOnly, splitSourceSupplementLabel, type YearsCopy } from "../../lib/years-overview.ts";
 import TermText from "../TermText.astro";
 
 interface Props {
-	locale: Locale;
+	t: YearsCopy;
 	trend: PreparedTrendPage;
 	displayNodeName: string;
 	tableRegionLabel: string;
@@ -18,7 +16,7 @@ interface Props {
 }
 
 const {
-	locale,
+	t,
 	trend,
 	displayNodeName,
 	tableRegionLabel,
@@ -26,7 +24,6 @@ const {
 	trendSuppTracker,
 	planningPopLegendSegments,
 } = Astro.props;
-const t = copy[locale];
 const ov = t.overview;
 const tr = t.trend;
 ---

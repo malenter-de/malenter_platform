@@ -1,5 +1,4 @@
 ---
-import { copy } from "../../copy/index.ts";
 import type { Locale } from "../../i18n/locales.ts";
 import { routes, urlHost } from "../../i18n/routes.ts";
 import type { Document } from "../../lib/api/index.ts";
@@ -7,11 +6,12 @@ import type { PreparedTrendPage } from "../../lib/compare.ts";
 import type { PreparedTrendInvestments } from "../../lib/investments.ts";
 import { formatSupplementShortTag, type SupplementNoticeData } from "../../lib/supplements.ts";
 import { fill } from "../../lib/text.ts";
-import { buildInvestmentsAnswerSentence } from "../../lib/years-overview.ts";
+import { buildInvestmentsAnswerSentence, type YearsCopy } from "../../lib/years-overview.ts";
 import InvestmentsYearsChart from "../InvestmentsYearsChart.svelte";
 
 interface Props {
 	locale: Locale;
+	t: YearsCopy;
 	trend: PreparedTrendPage;
 	trendInvestments: PreparedTrendInvestments;
 	trendInvSupplementNotice: SupplementNoticeData | null;
@@ -19,9 +19,8 @@ interface Props {
 	newestPlanDoc: Document | null;
 }
 
-const { locale, trend, trendInvestments, trendInvSupplementNotice, trendPageSupplementNotice, newestPlanDoc } =
+const { locale, t, trend, trendInvestments, trendInvSupplementNotice, trendPageSupplementNotice, newestPlanDoc } =
 	Astro.props;
-const t = copy[locale];
 const tr = t.trend;
 const invAnswerSentence = buildInvestmentsAnswerSentence(trendInvestments.rows, locale);
 ---

@@ -323,6 +323,7 @@ const primaryApiUrl = financeStats
 		{/* 1. RESULT: Was more spent than taken in? */}
 		<YearsResultSection
 			locale={locale}
+			t={t}
 			trend={trend}
 			distributionLink={distributionLink}
 			resultAnswerSentence={resultAnswerSentence}
@@ -344,6 +345,7 @@ const primaryApiUrl = financeStats
 		{devModel?.debt && (
 			<YearsDebtSection
 				locale={locale}
+				t={t}
 				debt={devModel.debt}
 				chartWidth={devModel.chartWidth}
 				chartPadLeft={devModel.chartPadLeft}
@@ -358,6 +360,7 @@ const primaryApiUrl = financeStats
 		{(devModel?.taxes || devModel?.taxRates) && (
 			<YearsTaxesSection
 				locale={locale}
+				t={t}
 				heading={taxesSectionHeading}
 				taxes={devModel.taxes}
 				taxRates={devModel.taxRates}
@@ -374,6 +377,7 @@ const primaryApiUrl = financeStats
 		{devModel?.districtState && (
 			<YearsDistrictSection
 				locale={locale}
+				t={t}
 				districtState={devModel.districtState}
 				chartWidth={devModel.chartWidth}
 				chartPadLeft={devModel.chartPadLeft}
@@ -384,11 +388,18 @@ const primaryApiUrl = financeStats
 		)}
 
 		{/* 5. TASKS: the way to /verlauf/aufgabe/… */}
-		<YearsTasksSection locale={locale} trend={trend} newestPlanDoc={newestPlanDoc} whyNotSegments={whyNotSegments} />
+		<YearsTasksSection
+			locale={locale}
+			t={t}
+			trend={trend}
+			newestPlanDoc={newestPlanDoc}
+			whyNotSegments={whyNotSegments}
+		/>
 
 		{/* INVESTMENTS AND LOANS OVER THE YEARS (keeps #investitionen / #investments) */}
 		<YearsInvestmentsSection
 			locale={locale}
+			t={t}
 			trend={trend}
 			trendInvestments={trendInvestments}
 			trendInvSupplementNotice={trendInvSupplementNotice}
@@ -399,6 +410,7 @@ const primaryApiUrl = financeStats
 		{/* SOURCES & GLOSSARY */}
 		<YearsSourceBox
 			locale={locale}
+			t={t}
 			trend={trend}
 			devModel={devModel}
 			newestPlanDoc={newestPlanDoc}

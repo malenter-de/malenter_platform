@@ -1,15 +1,16 @@
 ---
-import { copy } from "../../copy/index.ts";
 import type { Locale } from "../../i18n/locales.ts";
 import type { DebtHistorySection } from "../../lib/development.ts";
 import type { FinanceStatsSourceCard } from "../../lib/finance-stats.ts";
 import type { TermTextSegment } from "../../lib/terms.ts";
 import { fill } from "../../lib/text.ts";
+import type { YearsCopy } from "../../lib/years-overview.ts";
 import HistoryChart from "../HistoryChart.svelte";
 import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
+	t: YearsCopy;
 	debt: DebtHistorySection;
 	chartWidth: number;
 	chartPadLeft: number;
@@ -19,8 +20,8 @@ interface Props {
 	breaksIntroSegments?: TermTextSegment[];
 }
 
-const { locale, debt, chartWidth, chartPadLeft, chartPadRight, sources, statsHref, breaksIntroSegments } = Astro.props;
-const t = copy[locale];
+const { locale, t, debt, chartWidth, chartPadLeft, chartPadRight, sources, statsHref, breaksIntroSegments } =
+	Astro.props;
 const tr = t.trend;
 const dev = t.development;
 const fs = t.financeStats;
