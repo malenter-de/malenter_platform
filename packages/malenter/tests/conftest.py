@@ -127,6 +127,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
         },
+        "published.finanzstatistik_history_check": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
         "published.finanzstatistik_indicator": {
             "malenter_loader": _NONE,
             "malenter_release": _READ_WRITE,
@@ -233,6 +238,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_api": _READ,
         },
         "published.haushalt_caveat_check": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.haushalt_lens_unit_check": {
             "malenter_loader": _NONE,
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,

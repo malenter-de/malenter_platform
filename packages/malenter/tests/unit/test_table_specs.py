@@ -1887,3 +1887,60 @@ def test_migration_0025_creates_caveat_check_and_group_columns(
     assert "DROP TABLE IF EXISTS published.haushalt_caveat_check" in downgrade_sql
     assert "DROP COLUMN IF EXISTS group_id" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
+
+
+def test_migration_0026_creates_history_and_lens_unit_checks(
+    role_privilege_contract: Any,
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0026 adds published.finanzstatistik_history_check and published.haushalt_lens_unit_check."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    assert "published.finanzstatistik_history_check" in specs_by_table
+    assert "published.haushalt_lens_unit_check" in specs_by_table
+
+    hist_cols = {
+        col["name"]: col
+        for col in specs_by_table["published.finanzstatistik_history_check"]["columns"]
+    }
+    assert hist_cols["tax_rate_overlap_years"]["type"] == "jsonb"
+    assert hist_cols["non_public_only_years"]["type"] == "jsonb"
+
+    lens_cols = {
+        col["name"]: col for col in specs_by_table["published.haushalt_lens_unit_check"]["columns"]
+    }
+    assert lens_cols["status"]["codes"] == ["ok"]
+    assert lens_cols["shared_unit_count"]["type"] == "integer"
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, _ = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    expected_privs = {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+    assert relations["published.finanzstatistik_history_check"] == expected_privs
+    assert relations["published.haushalt_lens_unit_check"] == expected_privs
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0025:0026", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "CREATE TABLE published.finanzstatistik_history_check" in step_sql
+    assert "CREATE TABLE published.haushalt_lens_unit_check" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0026:0025", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "DROP TABLE IF EXISTS published.haushalt_lens_unit_check" in downgrade_sql
+    assert "DROP TABLE IF EXISTS published.finanzstatistik_history_check" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql
