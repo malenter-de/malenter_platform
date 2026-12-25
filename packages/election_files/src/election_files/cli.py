@@ -9,7 +9,6 @@ from pathlib import Path
 from election_files.codec import reading_to_json
 from election_files.dispatch import read_election_file
 from election_files.reading import ElectionFileError
-from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -44,8 +43,11 @@ def _build_parser() -> argparse.ArgumentParser:
     read_cmd.add_argument(
         "--max-member-bytes",
         type=int,
-        default=DEFAULT_MAX_MEMBER_BYTES,
-        help="Maximum decompressed size in bytes allowed per ZIP member.",
+        default=None,
+        help=(
+            "Maximum decompressed size in bytes allowed per ZIP/XLSX member "
+            "(defaults: 64 MiB for federal .zip, 128 MiB for spreadsheets)."
+        ),
     )
     read_cmd.add_argument(
         "--indent",
