@@ -793,6 +793,16 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                 )
                 for c in sample_release.caveat_checks
             ],
+            [
+                (
+                    f"{c.ars} ",
+                    c.plan_year,
+                    c.status,
+                    c.shared_unit_count,
+                    c.financial_unit_count,
+                )
+                for c in sample_release.lens_unit_checks
+            ],
             (0,),
             [],
             [],
@@ -800,7 +810,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
     )
     loaded = load_release(conn_ok, release="latest")
     assert loaded == sample_release
-    assert len(executed_sql) == 17
+    assert len(executed_sql) == 18
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query
@@ -1089,6 +1099,19 @@ def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_
                 self._all = []
             elif "FROM published.haushalt_unit" in compact:
                 self._all = unit_rows
+            elif "FROM published.haushalt_lens_unit_check" in compact:
+                if "plan_year = %s" in compact:
+                    target_year = int(params[1])
+                    self._all = [
+                        (c.ars, c.plan_year, c.status, c.shared_unit_count, c.financial_unit_count)
+                        for c in sample_release.lens_unit_checks
+                        if c.plan_year == target_year
+                    ]
+                else:
+                    self._all = [
+                        (c.ars, c.plan_year, c.status, c.shared_unit_count, c.financial_unit_count)
+                        for c in sample_release.lens_unit_checks
+                    ]
             elif "FROM published.haushalt_amount" in compact:
                 self._all = amount_rows_2026
             return self
@@ -1245,6 +1268,19 @@ def test_scoped_connection_queries_match_in_memory_and_borrow_cross_year_group_n
                 self._all = []
             elif "FROM published.haushalt_unit" in compact:
                 self._all = unit_rows
+            elif "FROM published.haushalt_lens_unit_check" in compact:
+                if "plan_year = %s" in compact:
+                    target_year = int(params[1])
+                    self._all = [
+                        (c.ars, c.plan_year, c.status, c.shared_unit_count, c.financial_unit_count)
+                        for c in sample_release.lens_unit_checks
+                        if c.plan_year == target_year
+                    ]
+                else:
+                    self._all = [
+                        (c.ars, c.plan_year, c.status, c.shared_unit_count, c.financial_unit_count)
+                        for c in sample_release.lens_unit_checks
+                    ]
             elif "FROM published.haushalt_amount" in compact:
                 if "plan_year = %s" in compact:
                     target_year = int(params[1])
@@ -1342,6 +1378,7 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
                     )
                 )
 
+    from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
@@ -1365,6 +1402,7 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
         result_checks=compute_result_checks(large),
         supplement_checks=compute_supplement_checks(large),
         caveat_checks=compute_caveat_checks(large),
+        lens_unit_checks=compute_lens_unit_checks(large),
     )
     answers = build_frozen_answers(large)
     # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview + 1 getTopics + 1 getSeries

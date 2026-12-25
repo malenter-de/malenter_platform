@@ -40,6 +40,7 @@ from haushalt.answers import (
     HeldBackRow,
     IncomeCheckRow,
     InvestmentCheckRow,
+    LensUnitCheckRow,
     PublishedRelease,
     ResultCheckRow,
     SupplementCheckRow,
@@ -47,6 +48,7 @@ from haushalt.answers import (
     TaxOverviewCorrectionRow,
     TaxOverviewRow,
     UnitRow,
+    compute_lens_unit_checks,
 )
 from haushalt.caveats import compute_caveat_checks
 from haushalt.export import (
@@ -570,6 +572,7 @@ class ReleaseResult:
     result_checks: tuple[ResultCheckRow, ...] = ()
     supplement_checks: tuple[SupplementCheckRow, ...] = ()
     caveat_checks: tuple[CaveatCheckRow, ...] = ()
+    lens_unit_checks: tuple[LensUnitCheckRow, ...] = ()
     topics_count: int = 0
     topics_validated: bool = True
     tax_overview_rows: int = 0
@@ -3725,6 +3728,35 @@ def _insert_caveat_checks(
     )
 
 
+def _insert_lens_unit_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    checks: Sequence[LensUnitCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_lens_unit_check (
+            release_id, ars, plan_year, status, shared_unit_count, financial_unit_count
+        )
+        VALUES (%s, %s, %s, %s, %s, %s)
+        """,
+        [
+            (
+                release_id,
+                c.ars,
+                c.plan_year,
+                c.status,
+                c.shared_unit_count,
+                c.financial_unit_count,
+            )
+            for c in checks
+        ],
+    )
+
+
 def _insert_published_topics(
     cur: psycopg.Cursor[Any],
     *,
@@ -4324,6 +4356,13 @@ def release(
                 compute_caveat_checks(snapshot, context=series_ctx) if snapshot is not None else ()
             )
             _insert_caveat_checks(cur, release_id=release_id, checks=caveat_checks)
+            try:
+                lens_unit_checks = (
+                    compute_lens_unit_checks(snapshot) if snapshot is not None else ()
+                )
+            except ValueError as exc:
+                raise ReleaseError(str(exc)) from exc
+            _insert_lens_unit_checks(cur, release_id=release_id, checks=lens_unit_checks)
             topics_validated = True
             if all_topics or instance.questions:
                 topics_validated = (
@@ -4441,6 +4480,7 @@ def release(
         result_checks=result_checks,
         supplement_checks=supplement_checks,
         caveat_checks=caveat_checks,
+        lens_unit_checks=lens_unit_checks,
         topics_count=len(all_topics),
         topics_validated=topics_validated,
         tax_overview_rows=len(tax_reconciled.rows),

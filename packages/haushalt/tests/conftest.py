@@ -329,14 +329,21 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         _insert_investment_checks(cur, release_id=rel.release_id, checks=inv_checks)
         res_checks = sample.result_checks or compute_result_checks(sample)
         _insert_result_checks(cur, release_id=rel.release_id, checks=res_checks)
+        from haushalt.answers import compute_lens_unit_checks
         from haushalt.caveats import compute_caveat_checks
-        from haushalt.release import _insert_caveat_checks, _insert_supplement_checks
+        from haushalt.release import (
+            _insert_caveat_checks,
+            _insert_lens_unit_checks,
+            _insert_supplement_checks,
+        )
         from haushalt.supplements_api import compute_supplement_checks
 
         supp_checks = sample.supplement_checks or compute_supplement_checks(sample)
         _insert_supplement_checks(cur, release_id=rel.release_id, checks=supp_checks)
         cav_checks = sample.caveat_checks or compute_caveat_checks(sample)
         _insert_caveat_checks(cur, release_id=rel.release_id, checks=cav_checks)
+        lu_checks = sample.lens_unit_checks or compute_lens_unit_checks(sample)
+        _insert_lens_unit_checks(cur, release_id=rel.release_id, checks=lu_checks)
         _insert_published_topics(
             cur,
             release_id=rel.release_id,
@@ -844,6 +851,7 @@ def build_sample_release() -> PublishedRelease:
 
     from dataclasses import replace
 
+    from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
@@ -867,6 +875,7 @@ def build_sample_release() -> PublishedRelease:
         result_checks=compute_result_checks(base),
         supplement_checks=compute_supplement_checks(base),
         caveat_checks=compute_caveat_checks(base),
+        lens_unit_checks=compute_lens_unit_checks(base),
     )
 
 

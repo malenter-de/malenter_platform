@@ -309,7 +309,14 @@ def build_frozen_answers(
 
             for lens in plan_payload["lenses"]:
                 lens_id = str(lens)
-                lens_payload = get_lens(data, ars, year, lens_id, product_areas=areas_table)
+                lens_payload = get_lens(
+                    data,
+                    ars,
+                    year,
+                    lens_id,
+                    product_areas=areas_table,
+                    require_stored_checks=True,
+                )
                 if lens_id == "task":
                     task_trees[year] = lens_payload
                 elif lens_id == "department":
