@@ -631,7 +631,11 @@ def _validate_prune_subdir_against_contracts(
 ) -> None:
     contracts = validator.operation_contracts
     if not contracts:
-        return
+        msg = (
+            f"Invalid prune_subdir {prune_subdir!r}: contract {validator.spec_path} "
+            "declares no x-frozen operations to validate prune scope against"
+        )
+        raise FreezeError(msg)
     prune_parts = prune_subdir.parts
     static_prefixes: list[tuple[str, ...]] = []
     for contract in contracts.values():

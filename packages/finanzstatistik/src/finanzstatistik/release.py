@@ -228,7 +228,8 @@ def render_license_text(
             f"   - {src.publisher}, {src.title} ({src.address}, {src.licence} — {note})."
         )
     source_lines.append(
-        "   Each row in indicators.csv carries its own source's licence, the publisher's official"
+        "   Each row in indicators.csv and indicators.parquet carries its own source's licence,"
+        " the publisher's official"
     )
     source_lines.append(
         "   URL and the SHA-256 of the file that was read; original files are not redistributed"

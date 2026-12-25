@@ -186,7 +186,8 @@ def render_license_text(
         source_credit = (
             f"Source of the figures: {only.publisher}, {only.title} "
             f"({only.address}, {only.licence}).\n"
-            "   Each row in population.csv names the publisher's official URL and the SHA-256\n"
+            "   Each row in population.csv and population.parquet names the publisher's official"
+            " URL and the SHA-256\n"
             "   of the file that was read; original files are not redistributed in this release."
         )
         suggested_sources = f"{only.publisher} — {only.title} ({only.licence})"
@@ -195,7 +196,8 @@ def render_license_text(
         for src in ordered_sources:
             lines.append(f"   - {src.publisher}, {src.title} ({src.address}, {src.licence}).")
         lines.append(
-            "   Each row in population.csv names its source_id, the publisher's official URL and"
+            "   Each row in population.csv and population.parquet names its source_id,"
+            " the publisher's official URL and"
         )
         lines.append(
             "   the SHA-256 of the file that was read; original files are not redistributed in"

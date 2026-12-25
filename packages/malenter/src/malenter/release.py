@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -846,51 +847,43 @@ def declared_release_data_files(exports: Sequence[ReleaseTableExport]) -> tuple[
     return tuple(files)
 
 
+def _license_names_file(license_text: str, filename: str) -> bool:
+    pattern = rf"(?<![\w./\\-]){re.escape(filename)}(?!(?:[\w/\\-]|\.(?:[\w-])))"
+    return re.search(pattern, license_text) is not None
+
+
 def _verify_license_lists_table_files(
     license_text: str,
     exports: Sequence[ReleaseTableExport],
 ) -> None:
-    missing = [export.file for export in exports if export.file not in license_text]
+    missing = [
+        filename
+        for filename in declared_release_data_files(exports)
+        if not _license_names_file(license_text, filename)
+    ]
     if missing:
         msg = f"LICENSE.txt does not list declared release file(s): {', '.join(missing)}"
         raise ReleaseError(msg)
 
 
-def populate_dataset_release_dir(
+def _write_validated_release_dir(
     target_dir: Path,
     *,
     dataset_id: str,
     exports: Sequence[ReleaseTableExport],
+    table_specs: Mapping[str, TableSpec],
+    ordered_by_table: Mapping[str, Sequence[tuple[Any, ...]]],
     label: str,
     released_at: datetime,
     licence: str,
     ars: str,
     area_name: str,
     note: str | None,
-    rows_by_table: Mapping[str, Sequence[Sequence[Any]]],
     license_text: str,
     manifest_extra: Mapping[str, Any],
-    spec_tables_dir: Path | None = None,
 ) -> None:
-    """Write all declared table files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``."""
-    table_specs = _validate_table_exports(exports, spec_tables_dir)
+    """Write already validated and ordered release rows and metadata to ``target_dir``."""
     _verify_license_lists_table_files(license_text, exports)
-    declared_names = {export.name for export in exports}
-    given_names = set(rows_by_table.keys())
-    if given_names != declared_names:
-        missing_tables = sorted(declared_names - given_names)
-        extra_tables = sorted(given_names - declared_names)
-        msg = (
-            f"Dataset {dataset_id!r} release rows do not match declared tables "
-            f"(missing={missing_tables}, extra={extra_tables})"
-        )
-        raise ReleaseError(msg)
-
-    ordered_by_table: dict[str, list[tuple[Any, ...]]] = {
-        export.name: _validate_and_order_table_rows(export, rows_by_table[export.name])
-        for export in exports
-    }
-    _validate_release_references(exports, table_specs, ordered_by_table)
 
     released_utc = ensure_utc(released_at)
     csv_resources: list[tuple[str, str, TableSpec, int, str]] = []
@@ -939,6 +932,59 @@ def populate_dataset_release_dir(
         extra=manifest_extra,
     )
     verify_release_dir_files(target_dir, (*manifest_filenames, "manifest.json"))
+
+
+def populate_dataset_release_dir(
+    target_dir: Path,
+    *,
+    dataset_id: str,
+    exports: Sequence[ReleaseTableExport],
+    label: str,
+    released_at: datetime,
+    licence: str,
+    ars: str,
+    area_name: str,
+    note: str | None,
+    rows_by_table: Mapping[str, Sequence[Sequence[Any]]],
+    license_text: str,
+    manifest_extra: Mapping[str, Any],
+    spec_tables_dir: Path | None = None,
+) -> None:
+    """Write all declared table files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``."""
+    table_specs = _validate_table_exports(exports, spec_tables_dir)
+    _verify_license_lists_table_files(license_text, exports)
+    declared_names = {export.name for export in exports}
+    given_names = set(rows_by_table.keys())
+    if given_names != declared_names:
+        missing_tables = sorted(declared_names - given_names)
+        extra_tables = sorted(given_names - declared_names)
+        msg = (
+            f"Dataset {dataset_id!r} release rows do not match declared tables "
+            f"(missing={missing_tables}, extra={extra_tables})"
+        )
+        raise ReleaseError(msg)
+
+    ordered_by_table: dict[str, list[tuple[Any, ...]]] = {
+        export.name: _validate_and_order_table_rows(export, rows_by_table[export.name])
+        for export in exports
+    }
+    _validate_release_references(exports, table_specs, ordered_by_table)
+
+    _write_validated_release_dir(
+        target_dir,
+        dataset_id=dataset_id,
+        exports=exports,
+        table_specs=table_specs,
+        ordered_by_table=ordered_by_table,
+        label=label,
+        released_at=released_at,
+        licence=licence,
+        ars=ars,
+        area_name=area_name,
+        note=note,
+        license_text=license_text,
+        manifest_extra=manifest_extra,
+    )
 
 
 def stage_dataset_release_files(
@@ -1126,20 +1172,25 @@ def release_dataset[TPreState, TContext, TResult](
                     project_name=instance.project_name,
                     files=data_files,
                 )
-                staging_dir, target_dir = stage_dataset_release_files(
+                staging_dir, target_dir = stage_release_dir(
                     out_dir,
-                    dataset_id=spec.dataset_id,
-                    exports=exports,
-                    label=label,
-                    released_at=timestamp,
-                    licence=licence,
-                    ars=instance.area.ars,
-                    area_name=area_name,
-                    note=note,
-                    rows_by_table=published_by_table,
-                    license_text=license_text,
-                    manifest_extra=prepared.manifest_extra,
-                    spec_tables_dir=spec_tables_dir,
+                    spec.dataset_id,
+                    label,
+                    lambda staging_dir: _write_validated_release_dir(
+                        staging_dir,
+                        dataset_id=spec.dataset_id,
+                        exports=exports,
+                        table_specs=table_specs,
+                        ordered_by_table=published_by_table,
+                        label=label,
+                        released_at=timestamp,
+                        licence=licence,
+                        ars=instance.area.ars,
+                        area_name=area_name,
+                        note=note,
+                        license_text=license_text,
+                        manifest_extra=prepared.manifest_extra,
+                    ),
                 )
     except Exception:
         if staging_dir is not None:

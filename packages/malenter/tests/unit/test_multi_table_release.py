@@ -523,7 +523,7 @@ def test_total_sort_order_duplicate_keys_empty_guard_and_undeclared_files(tmp_pa
         "ars": "990550028028",
         "area_name": "Musterstadt",
         "note": None,
-        "license_text": "Files: groups.csv, items.csv, notes.csv\n",
+        "license_text": "Files: groups.csv, items.csv, items.parquet, notes.csv\n",
         "manifest_extra": {},
         "spec_tables_dir": spec_dir,
     }
