@@ -20,6 +20,7 @@ from election_files.excel_io import (
     assert_row_has_no_formulas,
     cell_at,
     cell_to_clean_str,
+    extra_sheet_notes,
     parse_excel_int,
     read_workbook_sheets,
 )
@@ -264,7 +265,7 @@ def read_municipal_table(
     el_date, year, status = _infer_title_meta(sheet, sub_idx)
 
     key_col = roles["municipality_key"]
-    notes: list[ReadingNote] = []
+    notes: list[ReadingNote] = extra_sheet_notes(sheets)
     matched_rows: list[tuple[str, str, tuple[Any, ...], int]] = []
     check_inputs: list[RowCheckInput] = []
 

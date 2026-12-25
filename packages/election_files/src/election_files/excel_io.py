@@ -18,7 +18,7 @@ from typing import Any
 
 from python_calamine import CalamineError, CalamineWorkbook, PasswordError, XmlError, ZipError
 
-from election_files.reading import ElectionFileError, ZipLimitError
+from election_files.reading import ElectionFileError, ReadingNote, ZipLimitError
 from election_files.xls_formulas import inspect_xls_metadata
 from election_files.zip_io import ZIP_CORRUPT_ERRORS, read_zip_member
 
@@ -405,6 +405,31 @@ def read_workbook_sheets(
     if not sheets:
         raise ElectionFileError(f"Spreadsheet {path.name} contains no worksheets")
     return tuple(sheets)
+
+
+def extra_sheet_notes(sheets: tuple[SheetData, ...]) -> list[ReadingNote]:
+    """Return ``extra_sheet_ignored`` notes for any non-empty worksheet beyond the first."""
+    notes: list[ReadingNote] = []
+    if len(sheets) <= 1:
+        return notes
+    primary_name = sheets[0].name
+    for extra in sheets[1:]:
+        non_empty_rows = sum(
+            1 for r in extra.rows if any(v not in (None, "") and str(v).strip() for v in r)
+        )
+        if non_empty_rows > 0:
+            notes.append(
+                ReadingNote(
+                    code="extra_sheet_ignored",
+                    message=(
+                        f"Additional non-empty worksheet {extra.name!r} "
+                        f"({non_empty_rows} non-empty rows) was not read; "
+                        f"only {primary_name!r} was read"
+                    ),
+                    source_ref=extra.name,
+                )
+            )
+    return notes
 
 
 def assert_row_has_no_formulas(

@@ -18,6 +18,7 @@ from election_files.excel_io import (
     assert_row_has_no_formulas,
     cell_at,
     cell_to_clean_str,
+    extra_sheet_notes,
     parse_excel_int,
     read_workbook_sheets,
 )
@@ -237,7 +238,7 @@ def read_state_workbook(
         if (county, amt_norm) in postal_by_county_amt:
             postal_by_ags.add(muni_ags)
 
-    notes: list[ReadingNote] = list(spec.notes)
+    notes: list[ReadingNote] = [*spec.notes, *extra_sheet_notes(sheets)]
     has_postal_col = "voters_postal" in roles
     parsed_meta: list[
         tuple[str, str, str, str | None, bool, bool, str | None, tuple[Any, ...], int, str]
