@@ -401,28 +401,26 @@ def test_freeze_rejects_missing_extra_duplicate_and_undeclared_params(tmp_path: 
 
 
 @pytest.mark.parametrize(
-    ("bad_item", "reason"),
+    "bad_item",
     [
-        ("..", "dot-dot traversal"),
-        ("/", "slash alone"),
-        ("sub/item", "embedded slash"),
-        ("", "empty string"),
-        ("Capital", "capital letter"),
-        ("valid\n", "trailing newline"),
+        pytest.param("..", id="dot-dot-traversal"),
+        pytest.param("/", id="slash-alone"),
+        pytest.param("sub/item", id="embedded-slash"),
+        pytest.param("", id="empty-string"),
+        pytest.param("Capital", id="capital-letter"),
+        pytest.param("valid\n", id="trailing-newline"),
     ],
 )
 def test_freeze_rejects_unsafe_parameter_filename_segments(
     tmp_path: Path,
     bad_item: str,
-    reason: str,
 ) -> None:
-    """Parameters becoming filenames refuse '..', '/', empty and capital letters (Req 7)."""
+    """Parameters becoming filenames refuse '..', '/', empty and capital letters (Req 7, F6)."""
     spec_path = _write_multi_param_openapi(tmp_path / "catalog.openapi.yaml")
     freeze_spec = _make_demo_freeze_spec(spec_path)
     snap = _DemoSnap(_sample_rel(), "990550028028", ("alpha",), (("alpha", bad_item),))
-    with pytest.raises(FreezeError, match="item") as exc_info:
+    with pytest.raises(FreezeError, match=r"parameter 'item'.*not a safe filename segment"):
         freeze_dataset_release(snap, tmp_path / "api", freeze_spec)
-    assert exc_info.value is not None, f"expected failure for {reason}"
     assert not (tmp_path / "api").exists()
 
 
