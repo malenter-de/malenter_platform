@@ -204,7 +204,12 @@ test-db:
         podman logs "$cid" >&2 || true
         exit 1
     fi
-    mapfile -t dataset_pkgs < <(uv run --locked python -m malenter datasets --packages)
+    raw_pkgs=$(uv run --locked python -m malenter datasets --packages)
+    if [ -z "$raw_pkgs" ]; then
+        echo "No dataset packages discovered by python -m malenter datasets --packages" >&2
+        exit 1
+    fi
+    mapfile -t dataset_pkgs <<< "$raw_pkgs"
     MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter "${dataset_pkgs[@]}"
 
 # The web tests that build the site or open a browser: the integration tier's own step.
