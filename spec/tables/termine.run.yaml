@@ -15,7 +15,7 @@ columns:
   - name: state
     type: text
     description: What the answer was.
-    codes: [ok, empty, not_a_calendar, refused, unreachable]
+    codes: [ok, empty, unreadable, not_a_calendar, refused, unreachable]
   - name: http_status
     type: smallint
     nullable: true

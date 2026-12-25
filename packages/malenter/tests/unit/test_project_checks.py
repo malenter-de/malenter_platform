@@ -2469,6 +2469,222 @@ def test_package_imports_stage_refuses_reader_reexport_via_excepted_module(tmp_p
     )
 
 
+# ---------------------------------------------------------------------------
+# Safe Intake gate stage (hh-safe-intake req 6)
+# ---------------------------------------------------------------------------
+
+
+def test_safe_intake_stage_passes_on_repository() -> None:
+    mod = _load_project_checks()
+    assert mod.find_safe_intake_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Safe Intake" in stage_names
+    assert "Safe Intake" in mod.STAGE_INPUTS
+    assert ("packages/election_files/src/election_files/zip_io.py", "zipfile") in (
+        mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS
+    )
+
+
+def test_safe_intake_stage_goes_red_on_parser_import_outside_readers(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    app_dir = tmp_path / "packages/haushalt/src/haushalt"
+    app_dir.mkdir(parents=True)
+    (app_dir / "bad_parser.py").write_text(
+        "import openpyxl\nfrom pdfminer.high_level import extract_text\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("bad_parser.py" in v and "'openpyxl'" in v for v in violations)
+    assert any("bad_parser.py" in v and "'pdfminer'" in v for v in violations)
+
+
+def test_safe_intake_stage_goes_red_on_direct_pdftotext_and_direct_reader_calls(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    proof_dir = tmp_path / "packages/haushalt/src/haushalt/proof"
+    proof_dir.mkdir(parents=True)
+    (proof_dir / "text.py").write_text(
+        "import subprocess\ndef bad(p: str) -> bytes:\n"
+        "    return subprocess.run(['pdftotext', '-layout', p, '-'], capture_output=True).stdout\n",
+        encoding="utf-8",
+    )
+
+    bev_dir = tmp_path / "packages/bevoelkerung/src/bevoelkerung"
+    bev_dir.mkdir(parents=True)
+    (bev_dir / "load.py").write_text(
+        "from bevoelkerung.reader import read_workbook\n"
+        "def bad(p: object) -> object:\n"
+        "    return read_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    fs_dir = tmp_path / "packages/finanzstatistik/src/finanzstatistik"
+    fs_dir.mkdir(parents=True)
+    (fs_dir / "load.py").write_text(
+        "from finanzstatistik import debt_reader as dr\n"
+        "def bad(p: object) -> object:\n"
+        "    return dr.read_debt_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("proof/text.py" in v and "pdftotext" in v for v in violations)
+    assert any("bevoelkerung/load.py" in v and "read_workbook" in v for v in violations)
+    assert any("finanzstatistik/load.py" in v and "read_debt_workbook" in v for v in violations)
+
+
+def test_safe_intake_stage_rejects_stale_or_empty_exceptions(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    pkg_dir = tmp_path / "packages/malenter/src/malenter"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / "clean.py").write_text("x = 1\n", encoding="utf-8")
+
+    violations = mod.find_safe_intake_violations(
+        tmp_path,
+        allowed_exceptions={
+            ("packages/election_files/src/election_files/zip_io.py", "zipfile"): "stale entry",
+            ("packages/election_files/src/election_files/empty.py", "pdfminer"): "   ",
+        },
+    )
+    assert any("stale ALLOWED_SAFE_INTAKE_EXCEPTIONS" in v and "zip_io.py" in v for v in violations)
+    assert any("empty reason" in v and "empty.py" in v for v in violations)
+
+
+def test_f2_safe_intake_stage_catches_variable_built_pdftotext_and_indirect_reader_refs(
+    tmp_path: Path,
+) -> None:
+    """F2: variable-built pdftotext subprocess call and map()/alias reader refs must go red."""
+    mod = _load_project_checks()
+    proof_dir = tmp_path / "packages/haushalt/src/haushalt/proof"
+    proof_dir.mkdir(parents=True)
+    # Exact pattern removed from packages/haushalt/src/haushalt/proof/text.py:
+    (proof_dir / "text.py").write_text(
+        "import subprocess\n"
+        "from pathlib import Path\n"
+        "def pdf_pages(path: Path) -> list[str]:\n"
+        "    command = ['pdftotext', '-layout']\n"
+        "    command += [str(path), '-']\n"
+        "    result = subprocess.run(command, check=True, capture_output=True)\n"
+        "    return [result.stdout.decode('utf-8')]\n",
+        encoding="utf-8",
+    )
+
+    bev_dir = tmp_path / "packages/bevoelkerung/src/bevoelkerung"
+    bev_dir.mkdir(parents=True)
+    (bev_dir / "map_call.py").write_text(
+        "from bevoelkerung.reader import read_workbook\n"
+        "def go(paths: list[object]) -> list[object]:\n"
+        "    return list(map(read_workbook, paths))\n",
+        encoding="utf-8",
+    )
+    (bev_dir / "alias_call.py").write_text(
+        "from bevoelkerung.reader import read_workbook\n"
+        "read = read_workbook\n"
+        "def go(path: object) -> object:\n"
+        "    return read(path)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("proof/text.py" in v and "pdftotext" in v for v in violations), violations
+    assert any("map_call.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("alias_call.py" in v and "read_workbook" in v for v in violations), violations
+
+
+def test_f5_safe_intake_uses_single_exception_list_and_flags_budget_pdf_cli() -> None:
+    """F5: no second allowlist; budget_pdf/__main__.py is flagged unless explicitly excepted."""
+    mod = _load_project_checks()
+    assert not hasattr(mod, "SAFE_INTAKE_INTERNAL_READER_CALLERS")
+    key = ("packages/budget_pdf/src/budget_pdf/__main__.py", "budget_pdf.text.read_pages")
+    assert key in mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS
+    assert mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS[key].strip()
+
+    violations = mod.find_safe_intake_violations(REPO_ROOT, allowed_exceptions={})
+    assert any("budget_pdf/__main__.py" in v and "read_pages" in v for v in violations), violations
+
+
+def test_n4_safe_intake_stage_catches_relative_and_dotted_reader_imports(tmp_path: Path) -> None:
+    """N4: relative imports, dotted module imports and inspect_document must go red."""
+    mod = _load_project_checks()
+    bev_dir = tmp_path / "packages/bevoelkerung/src/bevoelkerung"
+    bev_dir.mkdir(parents=True)
+    (bev_dir / "rel_fn.py").write_text(
+        "from .reader import read_workbook\ndef go(p: object) -> object:\n    return read_workbook(p)\n",
+        encoding="utf-8",
+    )
+    (bev_dir / "rel_mod.py").write_text(
+        "from . import reader\ndef go(p: object) -> object:\n    return reader.read_workbook(p)\n",
+        encoding="utf-8",
+    )
+    (bev_dir / "dotted_own.py").write_text(
+        "import bevoelkerung.reader\ndef go(p: object) -> object:\n    return bevoelkerung.reader.read_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    hh_dir = tmp_path / "packages/haushalt/src/haushalt"
+    hh_dir.mkdir(parents=True)
+    (hh_dir / "dotted_cross.py").write_text(
+        "import budget_pdf.text\ndef go(p: object) -> object:\n    return budget_pdf.text.read_pages(p)\n",
+        encoding="utf-8",
+    )
+    (hh_dir / "direct_inspect.py").write_text(
+        "from budget_pdf.__main__ import inspect_document\ndef go(p: object) -> object:\n    return inspect_document(p)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("rel_fn.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("rel_mod.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("dotted_own.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("dotted_cross.py" in v and "read_pages" in v for v in violations), violations
+    assert any("direct_inspect.py" in v and "inspect_document" in v for v in violations), violations
+
+
+def test_l4_safe_intake_stage_catches_polars_read_excel_modern_parsers_and_star_import(
+    tmp_path: Path,
+) -> None:
+    """L4: polars.read_excel, fastexcel, pymupdf, pypdfium2 and wildcard reader imports go red."""
+    mod = _load_project_checks()
+    fs_dir = tmp_path / "packages/finanzstatistik/src/finanzstatistik"
+    fs_dir.mkdir(parents=True)
+    (fs_dir / "pl_excel.py").write_text(
+        "import polars as pl\ndef go(p: object) -> object:\n    return pl.read_excel(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "pl_excel_from.py").write_text(
+        "from polars import read_excel\ndef go(p: object) -> object:\n    return read_excel(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "use_fastexcel.py").write_text(
+        "import fastexcel\ndef go(p: object) -> object:\n    return fastexcel.read_excel(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "use_pymupdf.py").write_text(
+        "import pymupdf\ndef go(p: object) -> object:\n    return pymupdf.open(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "use_pypdfium2.py").write_text(
+        "import pypdfium2\ndef go(p: object) -> object:\n    return pypdfium2.PdfDocument(p)\n",
+        encoding="utf-8",
+    )
+    (fs_dir / "star_reader.py").write_text(
+        "from finanzstatistik.debt_reader import *\n"
+        "def go(p: object) -> object:\n"
+        "    return read_debt_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("pl_excel.py" in v and "read_excel" in v for v in violations), violations
+    assert any("pl_excel_from.py" in v and "read_excel" in v for v in violations), violations
+    assert any("use_fastexcel.py" in v and "'fastexcel'" in v for v in violations), violations
+    assert any("use_pymupdf.py" in v and "'pymupdf'" in v for v in violations), violations
+    assert any("use_pypdfium2.py" in v and "'pypdfium2'" in v for v in violations), violations
+    assert any("star_reader.py" in v and "debt_reader" in v for v in violations), violations
+
+
 def test_core_dataset_names_stage_passes_on_repository() -> None:
     """Core Dataset Names gate passes on the real repository and is wired in STAGES/STAGE_INPUTS."""
     mod = _load_project_checks()

@@ -9,8 +9,11 @@ independently with ``pdftotext``.
 from __future__ import annotations
 
 import re
-import subprocess
+from collections.abc import Sequence
 from pathlib import Path
+
+from malenter.intake import IntakeException
+from malenter.sandbox import SANDBOX_INPUT_PLACEHOLDER, run_command_in_sandbox
 
 # Some documents embed a subset font without a usable character map: every
 # glyph then comes out 29 code points below the character it draws (the
@@ -42,16 +45,27 @@ def split_pages(text: str) -> list[str]:
     return ["\n".join(decode_line(line) for line in page.split("\n")) for page in pages]
 
 
-def pdf_pages(path: Path, first: int | None = None, last: int | None = None) -> list[str]:
-    """Return the decoded layout text of a PDF's pages."""
+def pdf_pages(
+    path: Path,
+    first: int | None = None,
+    last: int | None = None,
+    *,
+    intake_exceptions: Sequence[IntakeException] = (),
+) -> list[str]:
+    """Return the decoded layout text of a PDF's pages via sandboxed ``pdftotext``."""
     command = ["pdftotext", "-layout"]
     if first is not None:
         command += ["-f", str(first)]
     if last is not None:
         command += ["-l", str(last)]
-    command += [str(path), "-"]
-    result = subprocess.run(command, check=True, capture_output=True)
-    return split_pages(result.stdout.decode("utf-8", errors="replace"))
+    command += [SANDBOX_INPUT_PLACEHOLDER, "-"]
+    raw = run_command_in_sandbox(
+        path,
+        command,
+        kind="pdf",
+        exceptions=intake_exceptions,
+    )
+    return split_pages(raw.decode("utf-8", errors="replace"))
 
 
 def to_cents(token: str) -> int:

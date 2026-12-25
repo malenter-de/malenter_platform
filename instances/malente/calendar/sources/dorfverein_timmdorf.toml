@@ -1,0 +1,35 @@
+# Dorfverein Schönes Timmdorf (The Events Calendar iCalendar export).
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "dorfverein_timmdorf"
+name = "Dorfverein Schönes Timmdorf"
+homepage = "https://timmdorf.de/"
+format = "ical"
+address = "https://timmdorf.de/events/?ical=1"
+lane = "direct"
+every = "6h"
+rank = 1
+feeds = ["alles", "vereine"]
+default_category = "vereine"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public village association calendar; facts only. End times over 30 days (wrong year or multi-month entries) are dropped by single-date checks."
+
+# [release] is added once Kyell signs off this source individually.
+
+[quirks]
+utc_is_local = false
+ignore_end = false
+# Research notes record that The Events Calendar serves HTML instead of iCalendar when nothing is
+# ahead; capture the exact notice string from a live empty response before filling this field.
+empty_page_text = ""
+refusal_texts = []
+skip_titles = []
+cancelled_prefixes = []
+
+[original]
+public = false
+known_fields = []
+allowed_contacts = []

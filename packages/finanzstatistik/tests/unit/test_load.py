@@ -31,6 +31,16 @@ from finanzstatistik.load import (
 from finanzstatistik.realsteuer_reader import MunicipalityRealTax, RealTaxWorkbook
 from finanzstatistik.wegweiser_reader import WegweiserExport, WegweiserObservation
 
+# Every read starts a sandbox with a fresh interpreter; five seconds are too
+# short for several of them on a busy machine.
+pytestmark = pytest.mark.timeout(60)
+
+
+@pytest.fixture(autouse=True)
+def _use_real_sandbox_worker(sandbox_worker_without_bwrap: None) -> None:
+    """Run unit load tests through the shared real sandbox worker fixture (no bwrap required)."""
+    _ = sandbox_worker_without_bwrap
+
 
 @pytest.mark.unit
 def test_match_debt_record_matches_gem_gv_and_ags_and_refuses_missing() -> None:
@@ -297,6 +307,8 @@ class _InMemoryFinanceCursor:
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_load_prepared_enforces_loader_role_idempotency_replacement_and_source_isolation(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -527,6 +539,8 @@ def test_cli_reports_errors_and_formats_summary(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_match_real_tax_record_and_prepare_transcription_and_debt_table(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -793,6 +807,8 @@ def test_prepare_debt_pdf_refuses_differing_urls_for_same_multi_year_pdf(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_bylaw_prepare_load_and_overlap_agreement_check(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -985,6 +1001,8 @@ def test_bylaw_prepare_load_and_overlap_agreement_check(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_bylaw_reuses_plan_document_already_registered_by_budget_source(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -1062,6 +1080,8 @@ def test_bylaw_reuses_plan_document_already_registered_by_budget_source(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_corrected_transcription_replaces_stored_value_with_same_document_sha(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -1172,6 +1192,8 @@ def test_corrected_transcription_replaces_stored_value_with_same_document_sha(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_same_source_reload_updates_moved_official_url(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -1250,6 +1272,8 @@ def test_same_source_reload_updates_moved_official_url(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_joint_correction_of_both_tax_rate_sources_reports_warning_then_clears(
     tmp_path: Path,
     musterstadt_dir: Path,

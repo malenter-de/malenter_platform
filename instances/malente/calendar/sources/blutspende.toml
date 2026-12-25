@@ -1,0 +1,40 @@
+# Blood donation dates around postcode 23714 (DRK-Blutspendedienst Nord-Ost).
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "blutspende"
+name = "DRK-Blutspendedienst Nord-Ost"
+homepage = "https://www.blutspende-nordost.de/"
+format = "rss"
+address = "https://www.blutspende-nordost.de/blutspendetermine/termine.rss?radius=10&term=23714"
+# MUST stay lane = "proposal" (and must not publish direct dates) until [rss] title_pattern is
+# captured from a live response: without title_pattern, event_feeds parses RSS pubDate as the
+# event start, which would publish wrong dates because start and end stand only in the title text.
+lane = "proposal"
+every = "6h"
+rank = 1
+feeds = ["alles", "vereine"]
+default_category = "vereine"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public RSS feed for blood donation dates within 10 km of 23714; start and end stand in the item title. Refuses some datacentre IPs (HTTP 403)."
+
+# [release] is added once Kyell signs off this source individually.
+
+# [rss] title_pattern is required before switching this source to lane = "direct" or publishing
+# its dates: capture the exact title wording from a live response first (research notes record
+# only that start and end stand in the title text, not the exact pattern).
+
+[quirks]
+utc_is_local = false
+ignore_end = false
+empty_page_text = ""
+refusal_texts = []
+skip_titles = []
+cancelled_prefixes = []
+
+[original]
+public = false
+known_fields = []
+allowed_contacts = []
