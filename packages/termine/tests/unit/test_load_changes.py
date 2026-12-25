@@ -537,3 +537,64 @@ class TestSeriesUpdatesAndAtomicity:
         assert db.execute("SELECT count(*) FROM termine.source_record").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM termine.event").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM termine.occurrence").fetchone() == (0,)
+
+    def test_same_reading_twice_event_in_autumn_dst_fold_changes_nothing(
+        self, make_termine_db: Any, termine_helpers: Any
+    ) -> None:
+        """Finding 1: an event starting or ending in the repeated autumn DST hour is idempotent."""
+        from zoneinfo import ZoneInfo
+
+        from event_feeds import LocalDateTime
+
+        berlin = ZoneInfo("Europe/Berlin")
+        db = make_termine_db()
+        src = termine_helpers.make_source("neubach_club", default_category="vereine")
+        t1 = datetime(2027, 10, 1, 10, 0, tzinfo=UTC)
+        t2 = datetime(2027, 10, 1, 16, 0, tzinfo=UTC)
+
+        # Ends at 2027-10-31 02:00 CEST (fold=0) and another starts at 02:30 CEST (fold=0).
+        ev_end_fold = termine_helpers.make_record(
+            "club-herbst",
+            "Tanz in den Herbst",
+            LocalDateTime(at=datetime(2027, 10, 30, 20, 0, tzinfo=berlin), zone="Europe/Berlin"),
+            end=LocalDateTime(
+                at=datetime(2027, 10, 31, 2, 0, tzinfo=berlin, fold=0), zone="Europe/Berlin"
+            ),
+        )
+        ev_start_fold = termine_helpers.make_record(
+            "club-nacht",
+            "Nachtwanderung",
+            LocalDateTime(
+                at=datetime(2027, 10, 31, 2, 30, tzinfo=berlin, fold=0), zone="Europe/Berlin"
+            ),
+            end=LocalDateTime(at=datetime(2027, 10, 31, 4, 0, tzinfo=berlin), zone="Europe/Berlin"),
+        )
+
+        r1 = load_reading(
+            db,
+            termine_helpers.make_reading([ev_end_fold, ev_start_fold], fetched_at=t1),
+            source=src,
+        )
+        assert r1.events_created == 2
+        snap = db.snapshot_tables()
+
+        r2 = load_reading(
+            db,
+            termine_helpers.make_reading([ev_end_fold, ev_start_fold], fetched_at=t1),
+            source=src,
+        )
+        assert r2.events_updated == 0
+        assert r2.occurrences_updated == 0
+        assert db.snapshot_tables() == snap
+
+        # Even at a later fetched_at, no occurrence is marked changed.
+        r3 = load_reading(
+            db,
+            termine_helpers.make_reading([ev_end_fold, ev_start_fold], fetched_at=t2),
+            source=src,
+        )
+        assert r3.events_updated == 0
+        assert r3.occurrences_updated == 0
+        assert db.execute(
+            "SELECT count(*) FROM termine.occurrence WHERE changed_at IS NOT NULL"
+        ).fetchone() == (0,)

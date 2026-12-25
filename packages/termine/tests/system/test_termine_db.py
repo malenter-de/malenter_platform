@@ -235,6 +235,29 @@ def test_load_idempotency_rebuild_identity_changes_corrections_and_privacy_on_po
             == before_hold
         )
 
+        # 6b. Autumn DST repeated hour is idempotent under both UTC and Europe/Berlin session zones.
+        from event_feeds import LocalDateTime
+
+        fold_rec = termine_helpers.make_record(
+            "ALLRIS-Sitzung-990",
+            "Herbstsitzung",
+            LocalDateTime(at=datetime(2027, 10, 30, 20, 0, tzinfo=berlin), zone="Europe/Berlin"),
+            end=LocalDateTime(
+                at=datetime(2027, 10, 31, 2, 0, tzinfo=berlin, fold=0), zone="Europe/Berlin"
+            ),
+        )
+        fold_t0 = t_back + timedelta(hours=2)
+        fold_reading = termine_helpers.make_reading([rec_a_v2, rec_b, fold_rec], fetched_at=fold_t0)
+        load_reading(conn, fold_reading, source=src)
+        for pg_zone in ("UTC", "Europe/Berlin"):
+            conn.execute(f"SET TIME ZONE '{pg_zone}'")
+            conn.commit()
+            rep = load_reading(conn, fold_reading, source=src)
+            assert rep.events_updated == 0
+            assert rep.occurrences_updated == 0
+        conn.execute("SET TIME ZONE 'UTC'")
+        conn.commit()
+
     # 7. Rebuild into second empty database reproduces identical public_id for every event.
     with psycopg.connect(second_database_url) as conn2:
         conn2.execute("SET ROLE malenter_loader")

@@ -98,7 +98,7 @@ def test_valid_source_declaration_loads_and_satisfies_source_metadata(tmp_path: 
 
 def test_per_item_licence_maps_to_none_for_core_source(tmp_path: Path) -> None:
     """Per-item licences carry no single source-level SPDX identifier in core.source.licence."""
-    src_path = tmp_path / "tourismus.toml"
+    src_path = tmp_path / "neubach_tourismus.toml"
     text = _valid_source_toml(source_id="neubach_tourismus").replace(
         'licence = "none stated"', 'licence = "per-item"'
     )
@@ -132,6 +132,21 @@ def test_per_item_licence_maps_to_none_for_core_source(tmp_path: Path) -> None:
             {"extra_top": ""},
             "",
         ),
+        (
+            "prose_terms_licence",
+            {"extra_top": ""},
+            "terms.licence",
+        ),
+        (
+            "empty_feeds_list",
+            {"extra_top": ""},
+            "feeds",
+        ),
+        (
+            "id_differs_from_filename",
+            {"source_id": "different_id"},
+            "id",
+        ),
     ],
 )
 def test_invalid_source_declaration_fails_naming_file(
@@ -142,10 +157,15 @@ def test_invalid_source_declaration_fails_naming_file(
 ) -> None:
     """Every unknown field, unknown format or invalid value raises InstanceConfigError naming the file."""
     src_path = tmp_path / f"{case_name}.toml"
-    text = _valid_source_toml(**kwargs)  # type: ignore[arg-type]
+    merged_kwargs = {"source_id": case_name, **kwargs}
+    text = _valid_source_toml(**merged_kwargs)  # type: ignore[arg-type]
     if case_name == "invalid_rank_bool":
         text = text.replace("rank = 2", "rank = true")
         expected_fragment = "rank"
+    elif case_name == "prose_terms_licence":
+        text = text.replace('licence = "none stated"', 'licence = "free for everyone"')
+    elif case_name == "empty_feeds_list":
+        text = text.replace('feeds = ["alles", "rathaus"]', "feeds = []")
     src_path.write_text(text, encoding="utf-8")
 
     with pytest.raises(InstanceConfigError) as exc_info:
@@ -156,20 +176,21 @@ def test_invalid_source_declaration_fails_naming_file(
     assert expected_fragment in msg
 
 
-def test_load_all_calendar_sources_rejects_duplicate_ids_and_resolves_by_id(
+def test_load_all_calendar_sources_resolves_by_id_and_rejects_mismatched_filename(
     tmp_path: Path,
 ) -> None:
-    """Duplicate declared ids across TOML files fail naming both files."""
+    """Valid <id>.toml resolves by id; a file whose id differs from its stem fails naming the file."""
     sources_dir = tmp_path / "calendar" / "sources"
     sources_dir.mkdir(parents=True)
-    (sources_dir / "a.toml").write_text(_valid_source_toml(source_id="rat"), encoding="utf-8")
+    (sources_dir / "rat.toml").write_text(_valid_source_toml(source_id="rat"), encoding="utf-8")
 
-    # Resolving by declared id works even when filename stem differs.
     single = load_calendar_source(tmp_path, "rat")
     assert single.id == "rat"
+    assert set(load_all_calendar_sources(tmp_path)) == {"rat"}
 
-    (sources_dir / "b.toml").write_text(_valid_source_toml(source_id="rat"), encoding="utf-8")
-    with pytest.raises(InstanceConfigError, match="duplicate calendar source id"):
+    mismatch = sources_dir / "other_name.toml"
+    mismatch.write_text(_valid_source_toml(source_id="other_rat"), encoding="utf-8")
+    with pytest.raises(InstanceConfigError, match=r"other_name\.toml"):
         load_all_calendar_sources(tmp_path)
 
 
