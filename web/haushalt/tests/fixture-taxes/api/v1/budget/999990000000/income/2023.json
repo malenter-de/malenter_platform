@@ -243,10 +243,7 @@
 			}
 		],
 		"drilldown_slugs_en": [],
-		"general_finance_unit_slugs": [
-			"produktbudget-61100",
-			"produktbudget-61200"
-		],
+		"general_finance_unit_slugs": ["produktbudget-61100", "produktbudget-61200"],
 		"levies": null
 	},
 	"planned": null,

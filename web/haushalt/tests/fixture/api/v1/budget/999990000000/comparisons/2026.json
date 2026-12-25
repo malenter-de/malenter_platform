@@ -61,9 +61,7 @@
 								"figure_kind": "planned"
 							}
 						],
-						"current_plan_descendant_corrected_unit_slugs": [
-							"produktbudget-11101"
-						],
+						"current_plan_descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"current_accounts_all_result_corrections": [],
 						"current_accounts_descendant_corrected_unit_slugs": [],
 						"current_income_corrected": false,
@@ -151,9 +149,7 @@
 								"figure_kind": "planned"
 							}
 						],
-						"current_plan_descendant_corrected_unit_slugs": [
-							"produktbudget-11101"
-						],
+						"current_plan_descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"current_accounts_all_result_corrections": [],
 						"current_accounts_descendant_corrected_unit_slugs": [],
 						"current_income_corrected": false,
@@ -241,9 +237,7 @@
 								"figure_kind": "planned"
 							}
 						],
-						"current_plan_descendant_corrected_unit_slugs": [
-							"produktbudget-11101"
-						],
+						"current_plan_descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"current_accounts_all_result_corrections": [],
 						"current_accounts_descendant_corrected_unit_slugs": [],
 						"current_income_corrected": false,
@@ -1732,9 +1726,7 @@
 								"figure_kind": "planned"
 							}
 						],
-						"current_plan_descendant_corrected_unit_slugs": [
-							"produktbudget-11101"
-						],
+						"current_plan_descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"current_accounts_all_result_corrections": [],
 						"current_accounts_descendant_corrected_unit_slugs": [],
 						"current_income_corrected": false,

@@ -23,12 +23,7 @@
 					"code": null
 				}
 			],
-			"navigable_years_present": [
-				2023,
-				2024,
-				2025,
-				2026
-			],
+			"navigable_years_present": [2023, 2024, 2025, 2026],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -212,9 +207,7 @@
 							}
 						],
 						"expenses_corrections": [],
-						"descendant_corrected_unit_slugs": [
-							"produktbudget-11101"
-						],
+						"descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"supplement_changed": true,
 						"supplement_number": 1
 					},
@@ -330,9 +323,7 @@
 				}
 			],
 			"has_any_planning": true,
-			"supplemented_result_plan_years": [
-				2026
-			],
+			"supplemented_result_plan_years": [2026],
 			"parts": [
 				{
 					"id": "area-2",
@@ -449,12 +440,7 @@
 					"code": "1"
 				}
 			],
-			"navigable_years_present": [
-				2023,
-				2024,
-				2025,
-				2026
-			],
+			"navigable_years_present": [2023, 2024, 2025, 2026],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -611,9 +597,7 @@
 						"doc_total_corrections": 0,
 						"corrections": [],
 						"expenses_corrections": [],
-						"descendant_corrected_unit_slugs": [
-							"produktbudget-11101"
-						],
+						"descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"supplement_changed": true,
 						"supplement_number": 1
 					},
@@ -718,9 +702,7 @@
 			"newest_year_status": null,
 			"planning_trajectory": [],
 			"has_any_planning": true,
-			"supplemented_result_plan_years": [
-				2026
-			],
+			"supplemented_result_plan_years": [2026],
 			"parts": [
 				{
 					"id": "group-1-1",
@@ -843,12 +825,7 @@
 					"code": "1.1"
 				}
 			],
-			"navigable_years_present": [
-				2023,
-				2024,
-				2025,
-				2026
-			],
+			"navigable_years_present": [2023, 2024, 2025, 2026],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -1005,9 +982,7 @@
 						"doc_total_corrections": 0,
 						"corrections": [],
 						"expenses_corrections": [],
-						"descendant_corrected_unit_slugs": [
-							"produktbudget-11101"
-						],
+						"descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"supplement_changed": true,
 						"supplement_number": 1
 					},
@@ -1112,9 +1087,7 @@
 			"newest_year_status": null,
 			"planning_trajectory": [],
 			"has_any_planning": true,
-			"supplemented_result_plan_years": [
-				2026
-			],
+			"supplemented_result_plan_years": [2026],
 			"parts": [],
 			"has_unit_children": true
 		},
@@ -1144,12 +1117,7 @@
 					"code": "1.2"
 				}
 			],
-			"navigable_years_present": [
-				2023,
-				2024,
-				2025,
-				2026
-			],
+			"navigable_years_present": [2023, 2024, 2025, 2026],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -1430,12 +1398,7 @@
 					"code": "2"
 				}
 			],
-			"navigable_years_present": [
-				2023,
-				2024,
-				2025,
-				2026
-			],
+			"navigable_years_present": [2023, 2024, 2025, 2026],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -1697,9 +1660,7 @@
 			"newest_year_status": null,
 			"planning_trajectory": [],
 			"has_any_planning": true,
-			"supplemented_result_plan_years": [
-				2026
-			],
+			"supplemented_result_plan_years": [2026],
 			"parts": [
 				{
 					"id": "group-2-1",
@@ -1776,12 +1737,7 @@
 					"code": "2.1"
 				}
 			],
-			"navigable_years_present": [
-				2023,
-				2024,
-				2025,
-				2026
-			],
+			"navigable_years_present": [2023, 2024, 2025, 2026],
 			"years": [
 				{
 					"fiscal_year": 2023,
@@ -2043,9 +1999,7 @@
 			"newest_year_status": null,
 			"planning_trajectory": [],
 			"has_any_planning": true,
-			"supplemented_result_plan_years": [
-				2026
-			],
+			"supplemented_result_plan_years": [2026],
 			"parts": [],
 			"has_unit_children": true
 		}

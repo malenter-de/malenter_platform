@@ -579,9 +579,7 @@
 										"group_id": "single-00000000-2"
 									}
 								],
-								"descendant_unit_slugs": [
-									"produktbudget-11101"
-								],
+								"descendant_unit_slugs": ["produktbudget-11101"],
 								"financial_direct_corrections": [],
 								"financial_descendant_corrections": [],
 								"financial_descendant_unit_slugs": [],
@@ -640,9 +638,7 @@
 								"figure_kind": "planned",
 								"measures": [],
 								"any_short_form_changed": false,
-								"group_ids": [
-									"single-00000000-3"
-								],
+								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -676,9 +672,7 @@
 										"group_id": "single-00000000-3"
 									}
 								],
-								"financial_descendant_unit_slugs": [
-									"produktbudget-11101"
-								],
+								"financial_descendant_unit_slugs": ["produktbudget-11101"],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -792,9 +786,7 @@
 										"group_id": "single-00000000-2"
 									}
 								],
-								"descendant_unit_slugs": [
-									"produktbudget-11101"
-								],
+								"descendant_unit_slugs": ["produktbudget-11101"],
 								"financial_direct_corrections": [],
 								"financial_descendant_corrections": [],
 								"financial_descendant_unit_slugs": [],
@@ -853,9 +845,7 @@
 								"figure_kind": "planned",
 								"measures": [],
 								"any_short_form_changed": false,
-								"group_ids": [
-									"single-00000000-3"
-								],
+								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -889,9 +879,7 @@
 										"group_id": "single-00000000-3"
 									}
 								],
-								"financial_descendant_unit_slugs": [
-									"produktbudget-11101"
-								],
+								"financial_descendant_unit_slugs": ["produktbudget-11101"],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -1005,9 +993,7 @@
 										"group_id": "single-00000000-2"
 									}
 								],
-								"descendant_unit_slugs": [
-									"produktbudget-11101"
-								],
+								"descendant_unit_slugs": ["produktbudget-11101"],
 								"financial_direct_corrections": [],
 								"financial_descendant_corrections": [],
 								"financial_descendant_unit_slugs": [],
@@ -1066,9 +1052,7 @@
 								"figure_kind": "planned",
 								"measures": [],
 								"any_short_form_changed": false,
-								"group_ids": [
-									"single-00000000-3"
-								],
+								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -1102,9 +1086,7 @@
 										"group_id": "single-00000000-3"
 									}
 								],
-								"financial_descendant_unit_slugs": [
-									"produktbudget-11101"
-								],
+								"financial_descendant_unit_slugs": ["produktbudget-11101"],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -1131,9 +1113,7 @@
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -1142,9 +1122,7 @@
 										"shown_eur": 2800000,
 										"diff_eur": -1400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -1153,15 +1131,11 @@
 										"shown_eur": -2300000,
 										"diff_eur": 1000000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -1186,9 +1160,7 @@
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -1197,9 +1169,7 @@
 										"shown_eur": 2900000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -1208,15 +1178,11 @@
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -1241,9 +1207,7 @@
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -1252,9 +1216,7 @@
 										"shown_eur": 3000000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -1263,16 +1225,11 @@
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1",
-									"single-00000000-2"
-								],
+								"group_ids": ["single-00000000-1", "single-00000000-2"],
 								"direct_corrections": [
 									{
 										"kind": "amend",
@@ -1325,9 +1282,7 @@
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -1336,9 +1291,7 @@
 										"shown_eur": 3100000,
 										"diff_eur": -1600000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -1347,15 +1300,11 @@
 										"shown_eur": -2500000,
 										"diff_eur": 1200000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -1380,15 +1329,11 @@
 										"shown_eur": 50000,
 										"diff_eur": -450000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-3"
-										]
+										"group_ids": ["single-00000000-3"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-3"
-								],
+								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -1449,9 +1394,7 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -1460,9 +1403,7 @@
 										"shown_eur": 1400000,
 										"diff_eur": 1400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -1471,15 +1412,11 @@
 										"shown_eur": -1000000,
 										"diff_eur": -1000000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -1548,9 +1485,7 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -1559,9 +1494,7 @@
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -1570,15 +1503,11 @@
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -1647,9 +1576,7 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -1658,9 +1585,7 @@
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -1669,16 +1594,11 @@
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1",
-									"single-00000000-4"
-								],
+								"group_ids": ["single-00000000-1", "single-00000000-4"],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -1774,9 +1694,7 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -1785,9 +1703,7 @@
 										"shown_eur": 1600000,
 										"diff_eur": 1600000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -1796,15 +1712,11 @@
 										"shown_eur": -1200000,
 										"diff_eur": -1200000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -2102,9 +2014,7 @@
 										"group_id": "single-00000000-2"
 									}
 								],
-								"descendant_unit_slugs": [
-									"produktbudget-11101"
-								],
+								"descendant_unit_slugs": ["produktbudget-11101"],
 								"financial_direct_corrections": [],
 								"financial_descendant_corrections": [],
 								"financial_descendant_unit_slugs": [],
@@ -2163,9 +2073,7 @@
 								"figure_kind": "planned",
 								"measures": [],
 								"any_short_form_changed": false,
-								"group_ids": [
-									"single-00000000-3"
-								],
+								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -2199,9 +2107,7 @@
 										"group_id": "single-00000000-3"
 									}
 								],
-								"financial_descendant_unit_slugs": [
-									"produktbudget-11101"
-								],
+								"financial_descendant_unit_slugs": ["produktbudget-11101"],
 								"held_back": {
 									"result_tables": [],
 									"financial_tables": [],
@@ -2228,9 +2134,7 @@
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -2239,9 +2143,7 @@
 										"shown_eur": 2800000,
 										"diff_eur": -1400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -2250,15 +2152,11 @@
 										"shown_eur": -2300000,
 										"diff_eur": 1000000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -2283,9 +2181,7 @@
 										"shown_eur": 500000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -2294,9 +2190,7 @@
 										"shown_eur": 2900000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -2305,15 +2199,11 @@
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -2338,9 +2228,7 @@
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -2349,9 +2237,7 @@
 										"shown_eur": 3000000,
 										"diff_eur": -1500000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -2360,16 +2246,11 @@
 										"shown_eur": -2400000,
 										"diff_eur": 1100000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1",
-									"single-00000000-2"
-								],
+								"group_ids": ["single-00000000-1", "single-00000000-2"],
 								"direct_corrections": [
 									{
 										"kind": "amend",
@@ -2422,9 +2303,7 @@
 										"shown_eur": 600000,
 										"diff_eur": -400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -2433,9 +2312,7 @@
 										"shown_eur": 3100000,
 										"diff_eur": -1600000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -2444,15 +2321,11 @@
 										"shown_eur": -2500000,
 										"diff_eur": 1200000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -2477,15 +2350,11 @@
 										"shown_eur": 50000,
 										"diff_eur": -450000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-3"
-										]
+										"group_ids": ["single-00000000-3"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-3"
-								],
+								"group_ids": ["single-00000000-3"],
 								"direct_corrections": [],
 								"descendant_corrections": [],
 								"descendant_unit_slugs": [],
@@ -2546,9 +2415,7 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -2557,9 +2424,7 @@
 										"shown_eur": 1400000,
 										"diff_eur": 1400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -2568,15 +2433,11 @@
 										"shown_eur": -1000000,
 										"diff_eur": -1000000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -2645,9 +2506,7 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -2656,9 +2515,7 @@
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -2667,15 +2524,11 @@
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -2744,9 +2597,7 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -2755,9 +2606,7 @@
 										"shown_eur": 1500000,
 										"diff_eur": 1500000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -2766,16 +2615,11 @@
 										"shown_eur": -1100000,
 										"diff_eur": -1100000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1",
-									"single-00000000-4"
-								],
+								"group_ids": ["single-00000000-1", "single-00000000-4"],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -2871,9 +2715,7 @@
 										"shown_eur": 400000,
 										"diff_eur": 400000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "expenses",
@@ -2882,9 +2724,7 @@
 										"shown_eur": 1600000,
 										"diff_eur": 1600000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									},
 									{
 										"measure": "result",
@@ -2893,15 +2733,11 @@
 										"shown_eur": -1200000,
 										"diff_eur": -1200000,
 										"changes_short_form": true,
-										"group_ids": [
-											"single-00000000-1"
-										]
+										"group_ids": ["single-00000000-1"]
 									}
 								],
 								"any_short_form_changed": true,
-								"group_ids": [
-									"single-00000000-1"
-								],
+								"group_ids": ["single-00000000-1"],
 								"direct_corrections": [
 									{
 										"kind": "refile",
@@ -3182,9 +3018,7 @@
 									"shown_eur": 500000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "expenses",
@@ -3193,9 +3027,7 @@
 									"shown_eur": 2800000,
 									"diff_eur": -1400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "result",
@@ -3204,15 +3036,11 @@
 									"shown_eur": -2300000,
 									"diff_eur": 1000000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": [
-								"single-00000000-1"
-							],
+							"group_ids": ["single-00000000-1"],
 							"result_corrections": [],
 							"financial_corrections": []
 						},
@@ -3228,9 +3056,7 @@
 									"shown_eur": 500000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "expenses",
@@ -3239,9 +3065,7 @@
 									"shown_eur": 2900000,
 									"diff_eur": -1500000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "result",
@@ -3250,15 +3074,11 @@
 									"shown_eur": -2400000,
 									"diff_eur": 1100000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": [
-								"single-00000000-1"
-							],
+							"group_ids": ["single-00000000-1"],
 							"result_corrections": [],
 							"financial_corrections": []
 						},
@@ -3274,9 +3094,7 @@
 									"shown_eur": 600000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "expenses",
@@ -3285,9 +3103,7 @@
 									"shown_eur": 3000000,
 									"diff_eur": -1500000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "result",
@@ -3296,16 +3112,11 @@
 									"shown_eur": -2400000,
 									"diff_eur": 1100000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": [
-								"single-00000000-1",
-								"single-00000000-2"
-							],
+							"group_ids": ["single-00000000-1", "single-00000000-2"],
 							"result_corrections": [
 								{
 									"kind": "amend",
@@ -3349,9 +3160,7 @@
 									"shown_eur": 600000,
 									"diff_eur": -400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "expenses",
@@ -3360,9 +3169,7 @@
 									"shown_eur": 3100000,
 									"diff_eur": -1600000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "result",
@@ -3371,15 +3178,11 @@
 									"shown_eur": -2500000,
 									"diff_eur": 1200000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": [
-								"single-00000000-1"
-							],
+							"group_ids": ["single-00000000-1"],
 							"result_corrections": [],
 							"financial_corrections": []
 						},
@@ -3395,15 +3198,11 @@
 									"shown_eur": 50000,
 									"diff_eur": -450000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-3"
-									]
+									"group_ids": ["single-00000000-3"]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": [
-								"single-00000000-3"
-							],
+							"group_ids": ["single-00000000-3"],
 							"result_corrections": [],
 							"financial_corrections": [
 								{
@@ -3530,9 +3329,7 @@
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "expenses",
@@ -3541,9 +3338,7 @@
 									"shown_eur": 1400000,
 									"diff_eur": 1400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "result",
@@ -3552,15 +3347,11 @@
 									"shown_eur": -1000000,
 									"diff_eur": -1000000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": [
-								"single-00000000-1"
-							],
+							"group_ids": ["single-00000000-1"],
 							"result_corrections": [
 								{
 									"kind": "refile",
@@ -3608,9 +3399,7 @@
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "expenses",
@@ -3619,9 +3408,7 @@
 									"shown_eur": 1500000,
 									"diff_eur": 1500000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "result",
@@ -3630,15 +3417,11 @@
 									"shown_eur": -1100000,
 									"diff_eur": -1100000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": [
-								"single-00000000-1"
-							],
+							"group_ids": ["single-00000000-1"],
 							"result_corrections": [
 								{
 									"kind": "refile",
@@ -3686,9 +3469,7 @@
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "expenses",
@@ -3697,9 +3478,7 @@
 									"shown_eur": 1500000,
 									"diff_eur": 1500000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "result",
@@ -3708,16 +3487,11 @@
 									"shown_eur": -1100000,
 									"diff_eur": -1100000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": [
-								"single-00000000-1",
-								"single-00000000-4"
-							],
+							"group_ids": ["single-00000000-1", "single-00000000-4"],
 							"result_corrections": [
 								{
 									"kind": "refile",
@@ -3792,9 +3566,7 @@
 									"shown_eur": 400000,
 									"diff_eur": 400000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "expenses",
@@ -3803,9 +3575,7 @@
 									"shown_eur": 1600000,
 									"diff_eur": 1600000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								},
 								{
 									"measure": "result",
@@ -3814,15 +3584,11 @@
 									"shown_eur": -1200000,
 									"diff_eur": -1200000,
 									"changes_short_form": true,
-									"group_ids": [
-										"single-00000000-1"
-									]
+									"group_ids": ["single-00000000-1"]
 								}
 							],
 							"any_short_form_changed": true,
-							"group_ids": [
-								"single-00000000-1"
-							],
+							"group_ids": ["single-00000000-1"],
 							"result_corrections": [
 								{
 									"kind": "refile",
@@ -3864,9 +3630,7 @@
 							"figure_kind": "planned",
 							"measures": [],
 							"any_short_form_changed": false,
-							"group_ids": [
-								"single-00000000-1"
-							],
+							"group_ids": ["single-00000000-1"],
 							"result_corrections": [
 								{
 									"kind": "refile",

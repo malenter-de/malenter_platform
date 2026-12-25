@@ -2914,9 +2914,24 @@ def test_series_tax_and_levy_history_matches_contract_and_computes_summaries(
                 "label_en": "Property tax B",
                 "account": "4013000",
                 "values": [
-                    {"fiscal_year": 2018, "kind": "result", "amount_eur": 1_500_000, "precision_eur": 1000},
-                    {"fiscal_year": 2019, "kind": "result", "amount_eur": 1_600_000, "precision_eur": 1000},
-                    {"fiscal_year": 2026, "kind": "plan", "amount_eur": 2_100_000, "precision_eur": 1000},
+                    {
+                        "fiscal_year": 2018,
+                        "kind": "result",
+                        "amount_eur": 1_500_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 1_600_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "kind": "plan",
+                        "amount_eur": 2_100_000,
+                        "precision_eur": 1000,
+                    },
                 ],
             },
             {
@@ -2925,8 +2940,18 @@ def test_series_tax_and_levy_history_matches_contract_and_computes_summaries(
                 "label_en": "Trade tax",
                 "account": "4014000",
                 "values": [
-                    {"fiscal_year": 2019, "kind": "result", "amount_eur": 2_500_000, "precision_eur": 1000},
-                    {"fiscal_year": 2026, "kind": "plan", "amount_eur": 3_000_000, "precision_eur": 1000},
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 2_500_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "kind": "plan",
+                        "amount_eur": 3_000_000,
+                        "precision_eur": 1000,
+                    },
                 ],
             },
             {
@@ -2935,7 +2960,12 @@ def test_series_tax_and_levy_history_matches_contract_and_computes_summaries(
                 "label_en": "Municipal share of income tax",
                 "account": "4021000",
                 "values": [
-                    {"fiscal_year": 2019, "kind": "result", "amount_eur": 4_100_000, "precision_eur": 1000},
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 4_100_000,
+                        "precision_eur": 1000,
+                    },
                 ],
             },
             {
@@ -2951,10 +2981,30 @@ def test_series_tax_and_levy_history_matches_contract_and_computes_summaries(
                 "label_en": "Key grants",
                 "account": "411",
                 "values": [
-                    {"fiscal_year": 2018, "kind": "result", "amount_eur": 3_000_000, "precision_eur": 1000},
-                    {"fiscal_year": 2019, "kind": "result", "amount_eur": 3_200_000, "precision_eur": 1000},
-                    {"fiscal_year": 2024, "kind": "result", "amount_eur": 4_500_000, "precision_eur": 1000},
-                    {"fiscal_year": 2026, "kind": "plan", "amount_eur": 4_800_000, "precision_eur": 1000},
+                    {
+                        "fiscal_year": 2018,
+                        "kind": "result",
+                        "amount_eur": 3_000_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 3_200_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2024,
+                        "kind": "result",
+                        "amount_eur": 4_500_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "kind": "plan",
+                        "amount_eur": 4_800_000,
+                        "precision_eur": 1000,
+                    },
                 ],
             },
             {
@@ -2963,10 +3013,30 @@ def test_series_tax_and_levy_history_matches_contract_and_computes_summaries(
                 "label_en": "District levy",
                 "account": "5372000",
                 "values": [
-                    {"fiscal_year": 2018, "kind": "result", "amount_eur": 4_000_000, "precision_eur": 1000},
-                    {"fiscal_year": 2019, "kind": "result", "amount_eur": 4_100_000, "precision_eur": 1000},
-                    {"fiscal_year": 2024, "kind": "result", "amount_eur": 5_600_000, "precision_eur": 1000},
-                    {"fiscal_year": 2026, "kind": "plan", "amount_eur": 5_900_000, "precision_eur": 1000},
+                    {
+                        "fiscal_year": 2018,
+                        "kind": "result",
+                        "amount_eur": 4_000_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 4_100_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2024,
+                        "kind": "result",
+                        "amount_eur": 5_600_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "kind": "plan",
+                        "amount_eur": 5_900_000,
+                        "precision_eur": 1000,
+                    },
                 ],
             },
         ],

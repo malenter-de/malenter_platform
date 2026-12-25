@@ -584,14 +584,14 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 	const debtHist = financeStats?.history?.debt ?? null;
 	const debtSeriesNames: Record<string, string> = {};
 	if (debtHist?.total_code) debtSeriesNames[debtHist.total_code] = flatLabel(cb.sec6DebtColTotal);
-	if (debtHist?.non_public_total_code) {
-		debtSeriesNames[debtHist.non_public_total_code] = flatLabel(cb.sec6DebtColNonPublic);
+	if (debtHist?.non_public_code) {
+		debtSeriesNames[debtHist.non_public_code] = flatLabel(cb.sec6DebtColNonPublic);
 	}
 	if (debtHist?.per_resident_code) {
 		debtSeriesNames[debtHist.per_resident_code] = flatLabel(cb.sec6DebtColPerResPrimary);
 	}
-	if (debtHist?.secondary_per_resident_code) {
-		debtSeriesNames[debtHist.secondary_per_resident_code] = flatLabel(cb.sec6DebtColPerResStat);
+	if (debtHist?.per_resident_alt_code) {
+		debtSeriesNames[debtHist.per_resident_alt_code] = flatLabel(cb.sec6DebtColPerResStat);
 	}
 	const debtCodes = new Set(Object.keys(debtSeriesNames));
 	// Never drop a single year of debt data: keep all rows and name breaks concisely in our own short words.

@@ -116,9 +116,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 6401200,
-						"merged_items": [
-							"4021000"
-						]
+						"merged_items": ["4021000"]
 					},
 					{
 						"item": "4012000",
@@ -129,9 +127,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 2600000,
-						"merged_items": [
-							"4012000"
-						]
+						"merged_items": ["4012000"]
 					},
 					{
 						"item": "4013000",
@@ -142,9 +138,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 2500000,
-						"merged_items": [
-							"4013000"
-						]
+						"merged_items": ["4013000"]
 					}
 				],
 				"course_accounts": [
@@ -291,10 +285,7 @@
 						"slug": "produktbudget-61100",
 						"code": "6.1.1.00",
 						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
-						"pages": [
-							95,
-							96
-						]
+						"pages": [95, 96]
 					}
 				],
 				"tax_overview_source": null,
@@ -309,9 +300,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 3550000,
-						"merged_items": [
-							"4111000"
-						]
+						"merged_items": ["4111000"]
 					},
 					{
 						"item": "4112000",
@@ -322,9 +311,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 560000,
-						"merged_items": [
-							"4112000"
-						]
+						"merged_items": ["4112000"]
 					},
 					{
 						"item": "4121000",
@@ -335,9 +322,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 290000,
-						"merged_items": [
-							"4121000"
-						]
+						"merged_items": ["4121000"]
 					}
 				],
 				"course_accounts": [
@@ -625,14 +610,8 @@
 				"positive_parts_sum_eur": null
 			}
 		],
-		"drilldown_slugs_en": [
-			"taxes",
-			"transfers"
-		],
-		"general_finance_unit_slugs": [
-			"produktbudget-61100",
-			"produktbudget-61200"
-		],
+		"drilldown_slugs_en": ["taxes", "transfers"],
+		"general_finance_unit_slugs": ["produktbudget-61100", "produktbudget-61200"],
 		"levies": {
 			"year_taxes_eur": 11500000,
 			"transfers": {
@@ -709,9 +688,7 @@
 						"slug": "produktbudget-61100",
 						"code": "6.1.1.00",
 						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
-						"pages": [
-							96
-						]
+						"pages": [96]
 					}
 				],
 				"from_row_line_only": false,
@@ -775,9 +752,7 @@
 						"slug": "produktbudget-61200",
 						"code": "6.1.2.00",
 						"name": "Sonstige allgemeine Finanzwirtschaft",
-						"pages": [
-							97
-						]
+						"pages": [97]
 					}
 				],
 				"from_row_line_only": false,
@@ -913,9 +888,7 @@
 						"slug": "produktbudget-61100",
 						"code": "6.1.1.00",
 						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
-						"pages": [
-							88
-						]
+						"pages": [88]
 					}
 				],
 				"tax_overview_source": null,
@@ -929,9 +902,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 4800000,
-						"merged_items": [
-							"4021000"
-						]
+						"merged_items": ["4021000"]
 					},
 					{
 						"item": "4012000",
@@ -942,9 +913,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 2100000,
-						"merged_items": [
-							"4012000"
-						]
+						"merged_items": ["4012000"]
 					},
 					{
 						"item": "4013000",
@@ -955,9 +924,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 1800000,
-						"merged_items": [
-							"4013000"
-						]
+						"merged_items": ["4013000"]
 					},
 					{
 						"item": "4022000",
@@ -968,9 +935,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 800000,
-						"merged_items": [
-							"4022000"
-						]
+						"merged_items": ["4022000"]
 					}
 				],
 				"course_accounts": [
@@ -1078,9 +1043,7 @@
 						"slug": "produktbudget-61100",
 						"code": "6.1.1.00",
 						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
-						"pages": [
-							88
-						]
+						"pages": [88]
 					}
 				],
 				"tax_overview_source": null,
@@ -1094,9 +1057,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 3400000,
-						"merged_items": [
-							"4111000"
-						]
+						"merged_items": ["4111000"]
 					},
 					{
 						"item": "4112000",
@@ -1107,9 +1068,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 600000,
-						"merged_items": [
-							"4112000"
-						]
+						"merged_items": ["4112000"]
 					}
 				],
 				"course_accounts": [
@@ -1285,14 +1244,8 @@
 				"positive_parts_sum_eur": 100000
 			}
 		],
-		"drilldown_slugs_en": [
-			"taxes",
-			"transfers"
-		],
-		"general_finance_unit_slugs": [
-			"produktbudget-61100",
-			"produktbudget-61200"
-		],
+		"drilldown_slugs_en": ["taxes", "transfers"],
+		"general_finance_unit_slugs": ["produktbudget-61100", "produktbudget-61200"],
 		"levies": {
 			"year_taxes_eur": 9500000,
 			"transfers": {
@@ -1351,9 +1304,7 @@
 						"slug": "produktbudget-61100",
 						"code": "6.1.1.00",
 						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
-						"pages": [
-							89
-						]
+						"pages": [89]
 					}
 				],
 				"from_row_line_only": false,
@@ -1399,9 +1350,7 @@
 						"slug": "produktbudget-61200",
 						"code": "6.1.2.00",
 						"name": "Sonstige allgemeine Finanzwirtschaft",
-						"pages": [
-							90
-						]
+						"pages": [90]
 					}
 				],
 				"from_row_line_only": false,
@@ -1617,9 +1566,7 @@
 						"slug": "produktbudget-61100",
 						"code": "6.1.1.00",
 						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
-						"pages": [
-							95
-						]
+						"pages": [95]
 					}
 				],
 				"tax_overview_source": null,
@@ -1633,9 +1580,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 5200000,
-						"merged_items": [
-							"4021000"
-						]
+						"merged_items": ["4021000"]
 					},
 					{
 						"item": "4012000",
@@ -1646,9 +1591,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 2200000,
-						"merged_items": [
-							"4012000"
-						]
+						"merged_items": ["4012000"]
 					},
 					{
 						"item": "4013000",
@@ -1659,9 +1602,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 2000000,
-						"merged_items": [
-							"4013000"
-						]
+						"merged_items": ["4013000"]
 					},
 					{
 						"item": "4022000",
@@ -1672,9 +1613,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 850000,
-						"merged_items": [
-							"4022000"
-						]
+						"merged_items": ["4022000"]
 					},
 					{
 						"item": "4033000",
@@ -1685,9 +1624,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 520000,
-						"merged_items": [
-							"4033000"
-						]
+						"merged_items": ["4033000"]
 					},
 					{
 						"item": "4011000",
@@ -1698,9 +1635,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 340000,
-						"merged_items": [
-							"4011000"
-						]
+						"merged_items": ["4011000"]
 					},
 					{
 						"item": "4032000",
@@ -1711,9 +1646,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 170000,
-						"merged_items": [
-							"4032000"
-						]
+						"merged_items": ["4032000"]
 					},
 					{
 						"item": "4031000",
@@ -1724,9 +1657,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 130000,
-						"merged_items": [
-							"4031000"
-						]
+						"merged_items": ["4031000"]
 					},
 					{
 						"item": "4034000",
@@ -1737,9 +1668,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 90000,
-						"merged_items": [
-							"4034000"
-						]
+						"merged_items": ["4034000"]
 					}
 				],
 				"course_accounts": [
@@ -1934,10 +1863,7 @@
 						"slug": "produktbudget-61100",
 						"code": "6.1.1.00",
 						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
-						"pages": [
-							95,
-							96
-						]
+						"pages": [95, 96]
 					}
 				],
 				"tax_overview_source": null,
@@ -1951,9 +1877,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 3550000,
-						"merged_items": [
-							"4111000"
-						]
+						"merged_items": ["4111000"]
 					},
 					{
 						"item": "4112000",
@@ -1964,9 +1888,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 560000,
-						"merged_items": [
-							"4112000"
-						]
+						"merged_items": ["4112000"]
 					},
 					{
 						"item": "4121000",
@@ -1977,9 +1899,7 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 290000,
-						"merged_items": [
-							"4121000"
-						]
+						"merged_items": ["4121000"]
 					}
 				],
 				"course_accounts": [
@@ -2226,14 +2146,8 @@
 				"positive_parts_sum_eur": 100000
 			}
 		],
-		"drilldown_slugs_en": [
-			"taxes",
-			"transfers"
-		],
-		"general_finance_unit_slugs": [
-			"produktbudget-61100",
-			"produktbudget-61200"
-		],
+		"drilldown_slugs_en": ["taxes", "transfers"],
+		"general_finance_unit_slugs": ["produktbudget-61100", "produktbudget-61200"],
 		"levies": {
 			"year_taxes_eur": 11500000,
 			"transfers": {
@@ -2310,9 +2224,7 @@
 						"slug": "produktbudget-61100",
 						"code": "6.1.1.00",
 						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
-						"pages": [
-							96
-						]
+						"pages": [96]
 					}
 				],
 				"from_row_line_only": false,
@@ -2376,9 +2288,7 @@
 						"slug": "produktbudget-61200",
 						"code": "6.1.2.00",
 						"name": "Sonstige allgemeine Finanzwirtschaft",
-						"pages": [
-							97
-						]
+						"pages": [97]
 					}
 				],
 				"from_row_line_only": false,

@@ -2973,9 +2973,7 @@ def _build_tax_and_levy_history(
             ov_plan_maps_by_subject[subject] = ov_plan_map
 
     # Newest annual-accounts tax ranking (descending among the 4 main municipal taxes).
-    main_acc_years = [
-        yr for subj in _MAIN_TAX_SUBJECTS for yr in acc_maps_by_subject.get(subj, {})
-    ]
+    main_acc_years = [yr for subj in _MAIN_TAX_SUBJECTS for yr in acc_maps_by_subject.get(subj, {})]
     newest_accounts_tax_ranking: dict[str, Any] | None = None
     if main_acc_years:
         newest_acc_year = max(main_acc_years)
