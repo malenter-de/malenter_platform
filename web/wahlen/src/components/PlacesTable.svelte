@@ -1,0 +1,455 @@
+<script lang="ts">
+// Accessible table of election results by place.
+// - Yardstick row (municipality ballot box when postal votes are pooled, else total)
+// - Multi-district places expand inline via zero-JS checkbox + CSS :has()
+// - Pooled postal districts stand below the places, one row each (no summing)
+// - On phones (< 48rem), one party is shown at a time via zero-JS radio buttons
+// - Every share cell also shows its vote count; CSV link downloads the exact table.
+
+import type { PlacesTableModel } from "../lib/view-models.ts";
+
+interface Props {
+	model: PlacesTableModel;
+	heading: string;
+	colPlace: string;
+	yardstickBadge: string;
+	districtsToggleTemplate: string;
+	districtsToggleAriaTemplate: string;
+	phonePartyLegend: string;
+	csvLabel: string;
+	csvMeta: string;
+	dataLang?: string;
+}
+
+const {
+	model,
+	heading,
+	colPlace,
+	yardstickBadge,
+	districtsToggleTemplate,
+	districtsToggleAriaTemplate,
+	phonePartyLegend,
+	csvLabel,
+	csvMeta,
+	dataLang,
+}: Props = $props();
+
+const firstPostalId = $derived(model.rows.find((r) => r.kind === "postal")?.id ?? null);
+
+function fillCount(tpl: string, count: number): string {
+	return tpl.replace("{count}", String(count));
+}
+
+function fillPlace(tpl: string, place: string): string {
+	return tpl.replace("{place}", place);
+}
+</script>
+
+<div class="places-block" data-places-table>
+	<div class="places-head">
+		<h2 class="display-md">{heading}</h2>
+		<span class="badge" data-places-basis>{model.basisLabel}</span>
+	</div>
+
+	{#if model.parties.length > 0}
+		<fieldset class="party-picker" data-party-picker>
+			<legend class="party-picker-legend">{phonePartyLegend}</legend>
+			<div class="party-picker-list">
+				{#each model.parties as party, idx (party.key)}
+					<input type="radio" name="places-party" id={`pp-${idx}`} class="sr-only party-radio" checked={idx === 0}>
+					<label for={`pp-${idx}`} class={`party-pill ${party.colourClass}`}>
+						<span class={`pill-dot ${party.colourClass}`} aria-hidden="true"></span>
+						<span lang={dataLang}>{party.shortName}</span>
+					</label>
+				{/each}
+			</div>
+		</fieldset>
+	{/if}
+
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+	<section class="places-wrap" tabindex="0" aria-label={heading}>
+		<table class="places-table tnum">
+			<caption class="sr-only">
+				{heading} ({model.basisLabel})
+			</caption>
+			<thead>
+				<tr>
+					<th scope="col" class="col-place">{colPlace}</th>
+					{#each model.parties as party, idx (party.key)}
+						<th scope="col" class="col-num" data-party-col={idx} title={party.fullName}>
+							<span class="th-party">
+								<span class={`th-swatch ${party.colourClass}`} aria-hidden="true"></span>
+								<span lang={dataLang}>{party.shortName}</span>
+							</span>
+						</th>
+					{/each}
+					<th scope="col" class="col-num col-turnout">{model.primaryTurnoutHeader}</th>
+					{#if model.hasSecondaryTurnout}
+						<th scope="col" class="col-num col-secondary">{model.secondaryTurnoutHeader}</th>
+					{/if}
+				</tr>
+			</thead>
+			<tbody>
+				{#each model.rows as row (row.id)}
+					<tr
+						class:is-yardstick={row.kind === "yardstick"}
+						class:is-district={row.kind === "district"}
+						class:is-postal={row.kind === "postal"}
+						class:is-postal-first={row.id === firstPostalId}
+						data-row-kind={row.kind}
+						data-parent-place={row.parentToggleIndex}
+					>
+						<th scope="row" class="cell-place">
+							<span class="place-name-wrap">
+								<span lang={row.kind === "yardstick" ? undefined : dataLang}>{row.label}</span>
+								{#if row.kind === "yardstick"}
+									<span class="yardstick-tag">{yardstickBadge}</span>
+								{/if}
+							</span>
+							{#if row.toggleIndex !== undefined && row.districtCount !== undefined}
+								<span class="district-toggle-wrap" data-district-toggle>
+									<input
+										type="checkbox"
+										id={`pd-${row.toggleIndex}`}
+										class="sr-only district-checkbox"
+										aria-label={fillPlace(districtsToggleAriaTemplate, row.label)}
+									>
+									<label for={`pd-${row.toggleIndex}`} class="district-toggle-label">
+										{fillCount(districtsToggleTemplate, row.districtCount)}
+									</label>
+								</span>
+							{/if}
+						</th>
+						{#each row.cells as cell, idx (idx)}
+							<td class="cell-num" data-party-col={idx}>
+								<span class="cell-share">{cell.shareText}</span>
+								<span class="cell-votes">{cell.votesText}</span>
+							</td>
+						{/each}
+						<td class="cell-num cell-turnout">
+							<span class="cell-share">{row.primaryTurnoutText}</span>
+							<span class="cell-votes">{row.primaryVotersText}</span>
+						</td>
+						{#if model.hasSecondaryTurnout}
+							<td class="cell-num cell-secondary">
+								<span class="cell-share">{row.secondaryTurnoutText}</span>
+								<span class="cell-votes">{row.secondaryCountText}</span>
+							</td>
+						{/if}
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</section>
+
+	<p class="csv-bar">
+		<a class="csv-link" href={model.csvHref} download={model.csvFileName} data-csv-download>{csvLabel}</a>
+		<span class="csv-meta">{csvMeta}</span>
+	</p>
+</div>
+
+<style>
+.places-block {
+	display: grid;
+	gap: 0.9rem;
+	min-width: 0;
+}
+
+.places-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.4rem 0.85rem;
+}
+
+.party-picker {
+	display: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.party-picker-legend {
+	font-size: 0.84rem;
+	font-weight: 600;
+	color: var(--muted);
+	margin-bottom: 0.45rem;
+}
+
+.party-picker-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
+
+.party-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: var(--arbo-target);
+	padding: 0 0.7rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.86rem;
+	font-weight: 560;
+	cursor: pointer;
+}
+
+.party-radio:focus-visible + .party-pill {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+}
+
+.party-radio:checked + .party-pill {
+	background: var(--area-soft);
+	color: var(--area-text);
+	border-color: var(--area-text);
+	font-weight: 650;
+}
+
+.pill-dot,
+.th-swatch {
+	flex: none;
+	width: 0.7rem;
+	height: 0.7rem;
+	border-radius: 2px;
+	background: var(--wa-party-color);
+}
+
+.places-wrap {
+	position: relative;
+	max-width: 100%;
+	overflow-x: auto;
+	border: 1px solid var(--arbo-border);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+
+.places-table {
+	border-collapse: separate;
+	border-spacing: 0;
+	width: 100%;
+	font-size: 0.875rem;
+	line-height: 1.35;
+}
+
+.places-table th,
+.places-table td {
+	padding: 0.48rem 0.6rem;
+	border-top: 1px solid var(--arbo-hairline);
+	vertical-align: top;
+	background: var(--surface);
+}
+
+.places-table thead th {
+	vertical-align: bottom;
+	padding-block: 0.6rem;
+	font-weight: 620;
+	color: var(--ink);
+	border-top: 0;
+	border-bottom: 1px solid var(--arbo-border-strong);
+	white-space: nowrap;
+}
+
+.col-place,
+.cell-place {
+	text-align: left;
+	min-width: 10rem;
+}
+
+.col-num,
+.cell-num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.th-party {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.35rem;
+}
+
+.place-name-wrap {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.45rem;
+}
+
+.yardstick-tag {
+	font-size: 0.74rem;
+	font-weight: 600;
+	color: var(--area-text);
+	background: var(--area-soft);
+	padding: 0.06rem 0.42rem;
+	border-radius: 999px;
+}
+
+.cell-share {
+	display: block;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.cell-votes {
+	display: block;
+	font-size: 0.76rem;
+	color: var(--muted);
+}
+
+tr.is-yardstick th,
+tr.is-yardstick td {
+	background: var(--surface-2);
+	font-weight: 640;
+	border-bottom: 1px solid var(--arbo-border-strong);
+}
+
+tr.is-postal-first th,
+tr.is-postal-first td {
+	border-top: 2px solid var(--arbo-border-strong);
+}
+
+tr.is-postal th,
+tr.is-postal td {
+	background: var(--surface-2);
+}
+
+tr.is-district th {
+	padding-inline-start: 1.5rem;
+	font-weight: 480;
+	color: var(--muted);
+}
+
+tr.is-district {
+	display: none;
+}
+
+.places-block:has(#pd-0:checked) tr[data-parent-place="0"],
+.places-block:has(#pd-1:checked) tr[data-parent-place="1"],
+.places-block:has(#pd-2:checked) tr[data-parent-place="2"],
+.places-block:has(#pd-3:checked) tr[data-parent-place="3"],
+.places-block:has(#pd-4:checked) tr[data-parent-place="4"],
+.places-block:has(#pd-5:checked) tr[data-parent-place="5"],
+.places-block:has(#pd-6:checked) tr[data-parent-place="6"],
+.places-block:has(#pd-7:checked) tr[data-parent-place="7"] {
+	display: table-row;
+}
+
+.district-toggle-wrap {
+	display: block;
+	margin-top: 0.2rem;
+}
+
+.district-toggle-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	min-height: 2rem;
+	font-size: 0.8rem;
+	font-weight: 580;
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.18em;
+	cursor: pointer;
+}
+
+.district-toggle-label::before {
+	content: "▸";
+	font-size: 0.85em;
+}
+
+.district-checkbox:checked + .district-toggle-label::before {
+	content: "▾";
+}
+
+.district-checkbox:focus-visible + .district-toggle-label {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+
+.places-table tbody tr:hover > * {
+	background: var(--area-soft);
+}
+
+.csv-bar {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.65rem;
+	font-size: 0.9rem;
+}
+
+.csv-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.csv-link:hover {
+	color: var(--blue-hover);
+}
+
+.csv-meta {
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+/* Phone (< 48rem): show one party column at a time chosen by radio buttons without JS. */
+@media (max-width: 47.99rem) {
+	.party-picker {
+		display: block;
+	}
+
+	.col-place,
+	.cell-place {
+		min-width: 7.5rem;
+	}
+
+	.col-secondary,
+	.cell-secondary {
+		display: none;
+	}
+
+	.places-table [data-party-col] {
+		display: none;
+	}
+
+	.places-block:has(#pp-0:checked) .places-table [data-party-col="0"],
+	.places-block:has(#pp-1:checked) .places-table [data-party-col="1"],
+	.places-block:has(#pp-2:checked) .places-table [data-party-col="2"],
+	.places-block:has(#pp-3:checked) .places-table [data-party-col="3"],
+	.places-block:has(#pp-4:checked) .places-table [data-party-col="4"],
+	.places-block:has(#pp-5:checked) .places-table [data-party-col="5"],
+	.places-block:has(#pp-6:checked) .places-table [data-party-col="6"],
+	.places-block:has(#pp-7:checked) .places-table [data-party-col="7"],
+	.places-block:has(#pp-8:checked) .places-table [data-party-col="8"],
+	.places-block:has(#pp-9:checked) .places-table [data-party-col="9"],
+	.places-block:has(#pp-10:checked) .places-table [data-party-col="10"],
+	.places-block:has(#pp-11:checked) .places-table [data-party-col="11"] {
+		display: table-cell;
+	}
+}
+
+@media print {
+	.places-table [data-party-col],
+	.col-secondary,
+	.cell-secondary {
+		display: table-cell;
+	}
+
+	tr.is-district {
+		display: table-row;
+	}
+}
+</style>

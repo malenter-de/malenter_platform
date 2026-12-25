@@ -1,0 +1,186 @@
+// Built-site verification for web/wahlen:
+// - All expected DE & EN routes build cleanly, with bundled Geist fonts
+// - Missing or invalid frozen API answer fails the build naming the file
+// - preview.mjs --build-only builds cleanly from a folder
+// - Every HTML page has unique landmarks, unique link names per href, canonical,
+//   hreflang alternates, independence notice, 3 footer groups, and valid CSV links.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+
+async function collectFiles(dir, baseDir = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const out = [];
+	for (const ent of entries) {
+		const full = path.join(dir, ent.name);
+		if (ent.isDirectory()) out.push(...(await collectFiles(full, baseDir)));
+		else if (ent.isFile()) out.push(path.relative(baseDir, full).split(path.sep).join("/"));
+	}
+	return out.sort();
+}
+
+function stripTags(html) {
+	return html
+		.replace(/<[^>]+>/g, " ")
+		.replaceAll("&amp;", "&")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&#39;", "'")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function accessibleText(innerHtml) {
+	return stripTags(
+		innerHtml
+			.replace(/<span\b[^>]*\baria-hidden="true"[^>]*>[\s\S]*?<\/span>/gi, " ")
+			.replace(/<svg\b[^>]*\baria-hidden="true"[^>]*>[\s\S]*?<\/svg>/gi, " "),
+	);
+}
+
+test("built site emits every DE/EN page, bundles Geist fonts, and satisfies structural & a11y invariants", async () => {
+	const distDir = ensureFixtureDist();
+	const files = await collectFiles(distDir);
+
+	// Fonts imported via src/shared/theme.css from web/haushalt must be bundled.
+	assert.ok(
+		files.some((f) => f.includes("geist-latin") && f.endsWith(".woff2")),
+		"Expected bundled Geist woff2 font in dist/",
+	);
+
+	const expectedPages = [
+		"index.html",
+		"en/index.html",
+		"wahlen/index.html",
+		"en/elections/index.html",
+		"wahlen/bundestag/index.html",
+		"en/elections/federal/index.html",
+		"wahl/bundestagswahl-2025/index.html",
+		"en/election/bundestagswahl-2025/index.html",
+		"wahl/bundestagswahl-2025/erststimme/index.html",
+		"en/election/bundestagswahl-2025/first-vote/index.html",
+		"wahl/gemeindewahl-2023/index.html",
+		"en/election/gemeindewahl-2023/index.html",
+		"wahl/europawahl-2024/index.html",
+		"en/election/europawahl-2024/index.html",
+		"wahl/bundestagswahl-2021/index.html",
+		"en/election/bundestagswahl-2021/index.html",
+		"404.html",
+	];
+	for (const rel of expectedPages) {
+		assert.ok(files.includes(rel), `Missing expected built page: ${rel}`);
+	}
+
+	const htmlFiles = files.filter((f) => f.endsWith(".html"));
+	for (const rel of htmlFiles) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+
+		// Independence notice & 3 footer groups on every page.
+		assert.match(html, /data-independence-notice/, `${rel}: missing independence notice`);
+		const footGroups = [...html.matchAll(/class="foot-group"/g)].length;
+		assert.equal(footGroups, 3, `${rel}: expected 3 footer groups, got ${footGroups}`);
+		assert.match(html, /impressum|legal-notice/i, `${rel}: missing imprint link`);
+		assert.match(html, /datenschutz|privacy/i, `${rel}: missing privacy link`);
+
+		// Header must not show unbuilt Orte / Gemeindevertretung links.
+		const headerHtml = html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "";
+		assert.doesNotMatch(headerHtml, /href="\/(?:en\/)?(?:orte|places|gemeindevertretung|council)\//i);
+
+		// Unique named landmarks.
+		const seenLandmarks = new Set();
+		for (const m of html.matchAll(/<(nav|aside|section)\b([^>]*)>/gi)) {
+			const tag = m[1].toLowerCase();
+			const ariaLabel = m[2].match(/\baria-label="([^"]+)"/i)?.[1]?.trim();
+			if (!ariaLabel) continue;
+			const key = `${tag}:${ariaLabel}`;
+			assert.equal(seenLandmarks.has(key), false, `${rel}: duplicate <${tag}> landmark "${ariaLabel}"`);
+			seenLandmarks.add(key);
+		}
+
+		// Unique link accessible names per href.
+		const nameToHref = new Map();
+		for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+			const attrs = m[1];
+			if (/\baria-hidden="true"/i.test(attrs)) continue;
+			const href = attrs.match(/\bhref="([^"]+)"/i)?.[1];
+			if (!href) continue;
+			const name = (attrs.match(/\baria-label="([^"]+)"/i)?.[1] ?? accessibleText(m[2])).trim();
+			if (!name) continue;
+			const prev = nameToHref.get(name);
+			if (prev !== undefined) {
+				assert.equal(prev, href, `${rel}: duplicate link name "${name}" -> "${prev}" vs "${href}"`);
+			} else {
+				nameToHref.set(name, href);
+			}
+		}
+
+		if (rel !== "404.html") {
+			assert.match(html, /<link rel="canonical" href="https:\/\//, `${rel}: missing canonical link`);
+			assert.match(html, /hreflang="de"/, `${rel}: missing DE hreflang`);
+			assert.match(html, /hreflang="en"/, `${rel}: missing EN hreflang`);
+			assert.match(html, /hreflang="x-default"/, `${rel}: missing x-default hreflang`);
+			// Print meta carries URL without release label.
+			const printMeta = html.match(/data-print-meta[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(
+				printMeta.includes("https://") && !printMeta.includes("2026-03-01.1"),
+				`${rel}: print meta must carry canonical URL without release label`,
+			);
+		}
+	}
+
+	// Verify CSV download on bundestagswahl-2025 decodes cleanly with yardstick, places, districts and both postal districts.
+	const btw25Html = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
+	const csvHref = btw25Html.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1];
+	assert.ok(csvHref, "Expected CSV data URI on bundestagswahl-2025");
+	const csvText = decodeURIComponent(csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(csvText, /Erlenhagen, Urne/);
+	assert.match(csvText, /Oberdorf/);
+	assert.match(csvText, /Briefwahlbezirk I/);
+	assert.match(csvText, /Briefwahlbezirk II/);
+});
+
+test("missing or invalid answer fails astro build naming the offending file", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-bad-api-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		await writeFile(
+			path.join(apiDir, "v1/elections/039990001001/elections/europawahl-2024.json"),
+			JSON.stringify({ broken: true }),
+			"utf8",
+		);
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.notEqual(res.status, 0, "Expected astro build to fail on invalid answer");
+		assert.match(
+			`${res.stdout}\n${res.stderr}`,
+			/europawahl-2024\.json/,
+			"Build failure must name the invalid answer file",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("preview.mjs --build-only succeeds on fixture folder and fails cleanly on missing folder", () => {
+	const okRes = spawnSync(
+		process.execPath,
+		[path.join(pkgRoot, "scripts/preview.mjs"), path.join(pkgRoot, "tests/fixture"), "--build-only"],
+		{ cwd: pkgRoot, encoding: "utf8" },
+	);
+	assert.equal(okRes.status, 0, `preview.mjs --build-only failed:\n${okRes.stdout}\n${okRes.stderr}`);
+
+	const badRes = spawnSync(
+		process.execPath,
+		[path.join(pkgRoot, "scripts/preview.mjs"), path.join(pkgRoot, "tests/nonexistent-folder"), "--build-only"],
+		{ cwd: pkgRoot, encoding: "utf8" },
+	);
+	assert.notEqual(badRes.status, 0, "preview.mjs must fail on missing folder");
+	assert.match(badRes.stderr, /does not exist/i);
+});

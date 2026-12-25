@@ -1,0 +1,412 @@
+{
+	"release": { "label": "2026-03-01.1", "released_at": "2026-03-01T10:00:00Z", "licence": "CC-BY-4.0" },
+	"area": { "ars": "039990001001", "name": "Erlenhagen" },
+	"election": {
+		"slug": "bundestagswahl-2025",
+		"kind": "federal",
+		"date": "2025-02-23",
+		"round": 1,
+		"title": { "de": "Bundestagswahl 2025", "en": "Federal election 2025" },
+		"result_status": "final",
+		"coverage": "districts"
+	},
+	"previous": "bundestagswahl-2021",
+	"next": null,
+	"result": [
+		{
+			"kind": "second_vote",
+			"leads": true,
+			"question": null,
+			"votes_per_voter": 1,
+			"turnout": { "basis": "all", "entitled": 5000, "voters": 4100, "turnout_percent": 82.0, "ballot_box_percent": null, "with_card": 1200, "with_card_percent": 24.0, "invalid": 40, "valid": 4060 },
+			"options": [
+				{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 1260, "share_percent": 31.0, "comparison": { "with": "bundestagswahl-2021", "points": 3.0, "votes": 190, "reason": null }, "folded": false },
+				{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 930, "share_percent": 22.9, "comparison": { "with": "bundestagswahl-2021", "points": -7.1, "votes": -216, "reason": null }, "folded": false },
+				{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 600, "share_percent": 14.8, "comparison": { "with": "bundestagswahl-2021", "points": 6.8, "votes": 294, "reason": null }, "folded": false },
+				{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 560, "share_percent": 13.8, "comparison": { "with": "bundestagswahl-2021", "points": -2.2, "votes": -51, "reason": null }, "folded": false },
+				{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 240, "share_percent": 5.9, "comparison": { "with": "bundestagswahl-2021", "points": -6.1, "votes": -218, "reason": null }, "folded": false },
+				{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 170, "share_percent": 4.2, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Trat bei der Bundestagswahl 2021 nicht an.", "en": "Did not stand in the 2021 federal election." } }, "folded": false },
+				{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 130, "share_percent": 3.2, "comparison": { "with": "bundestagswahl-2021", "points": 0.2, "votes": 15, "reason": null }, "folded": true },
+				{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 78, "share_percent": 1.9, "comparison": { "with": "bundestagswahl-2021", "points": 0.4, "votes": 21, "reason": null }, "folded": true },
+				{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 58, "share_percent": 1.4, "comparison": { "with": "bundestagswahl-2021", "points": 0.4, "votes": 20, "reason": null }, "folded": true },
+				{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 34, "share_percent": 0.8, "comparison": { "with": "bundestagswahl-2021", "points": 0.3, "votes": 15, "reason": null }, "folded": true }
+			]
+		},
+		{
+			"kind": "first_vote",
+			"leads": false,
+			"question": null,
+			"votes_per_voter": 1,
+			"turnout": { "basis": "all", "entitled": 5000, "voters": 4100, "turnout_percent": 82.0, "ballot_box_percent": null, "with_card": 1200, "with_card_percent": 24.0, "invalid": 50, "valid": 4050 },
+			"options": [
+				{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 1418, "share_percent": 35.0, "comparison": { "with": "bundestagswahl-2021", "points": 4.0, "votes": 236, "reason": null }, "folded": false },
+				{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 1053, "share_percent": 26.0, "comparison": { "with": "bundestagswahl-2021", "points": -7.0, "votes": -205, "reason": null }, "folded": false },
+				{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 608, "share_percent": 15.0, "comparison": { "with": "bundestagswahl-2021", "points": 7.0, "votes": 303, "reason": null }, "folded": false },
+				{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 527, "share_percent": 13.0, "comparison": { "with": "bundestagswahl-2021", "points": -2.0, "votes": -45, "reason": null }, "folded": false },
+				{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 243, "share_percent": 6.0, "comparison": { "with": "bundestagswahl-2021", "points": -4.0, "votes": -138, "reason": null }, "folded": false },
+				{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 201, "share_percent": 5.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Anderer Wahlkreiszuschnitt bei den Erststimmen.", "en": "Different constituency boundaries for first votes." } }, "folded": true }
+			]
+		}
+	],
+	"ballot_box_result": [
+		{
+			"kind": "second_vote",
+			"leads": true,
+			"question": null,
+			"votes_per_voter": 1,
+			"turnout": { "basis": "ballot_box", "entitled": 5000, "voters": 2900, "turnout_percent": null, "ballot_box_percent": 58.0, "with_card": 1200, "with_card_percent": 24.0, "invalid": 25, "valid": 2875 },
+			"options": [
+				{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 840, "share_percent": 29.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 650, "share_percent": 22.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 500, "share_percent": 17.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 370, "share_percent": 12.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 170, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 130, "share_percent": 4.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 91, "share_percent": 3.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+				{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 58, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+				{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 41, "share_percent": 1.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+				{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 25, "share_percent": 0.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+			]
+		},
+		{
+			"kind": "first_vote",
+			"leads": false,
+			"question": null,
+			"votes_per_voter": 1,
+			"turnout": { "basis": "ballot_box", "entitled": 5000, "voters": 2900, "turnout_percent": null, "ballot_box_percent": 58.0, "with_card": 1200, "with_card_percent": 24.0, "invalid": 33, "valid": 2867 },
+			"options": [
+				{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 946, "share_percent": 33.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 737, "share_percent": 25.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 506, "share_percent": 17.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 351, "share_percent": 12.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 175, "share_percent": 6.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 152, "share_percent": 5.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+			]
+		}
+	],
+	"places": [
+		{
+			"slug": "oberdorf",
+			"name": "Oberdorf",
+			"basis": "ballot_box",
+			"unit_numbers": ["1"],
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 1000, "voters": 600, "turnout_percent": null, "ballot_box_percent": 60.0, "with_card": 220, "with_card_percent": 22.0, "invalid": 6, "valid": 594 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 190, "share_percent": 32.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 125, "share_percent": 21.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 105, "share_percent": 17.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 70, "share_percent": 11.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 35, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 26, "share_percent": 4.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 18, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 12, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 8, "share_percent": 1.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 5, "share_percent": 0.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				},
+				{
+					"kind": "first_vote",
+					"leads": false,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 1000, "voters": 600, "turnout_percent": null, "ballot_box_percent": 60.0, "with_card": 220, "with_card_percent": 22.0, "invalid": 8, "valid": 592 },
+					"options": [
+						{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 212, "share_percent": 35.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 145, "share_percent": 24.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 106, "share_percent": 17.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 66, "share_percent": 11.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 35, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 28, "share_percent": 4.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"slug": "seefeld",
+			"name": "Seefeld",
+			"basis": "ballot_box",
+			"unit_numbers": ["2"],
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 1200, "voters": 700, "turnout_percent": null, "ballot_box_percent": 58.3, "with_card": 280, "with_card_percent": 23.3, "invalid": 6, "valid": 694 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 210, "share_percent": 30.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 160, "share_percent": 23.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 120, "share_percent": 17.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 85, "share_percent": 12.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 40, "share_percent": 5.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 30, "share_percent": 4.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 21, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 14, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 9, "share_percent": 1.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 5, "share_percent": 0.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				},
+				{
+					"kind": "first_vote",
+					"leads": false,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 1200, "voters": 700, "turnout_percent": null, "ballot_box_percent": 58.3, "with_card": 280, "with_card_percent": 23.3, "invalid": 8, "valid": 692 },
+					"options": [
+						{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 234, "share_percent": 33.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 182, "share_percent": 26.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 120, "share_percent": 17.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 80, "share_percent": 11.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 41, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 35, "share_percent": 5.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"slug": "erlenhagen-mitte",
+			"name": "Erlenhagen-Mitte",
+			"basis": "ballot_box",
+			"unit_numbers": ["3", "4"],
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 2800, "voters": 1600, "turnout_percent": null, "ballot_box_percent": 57.1, "with_card": 700, "with_card_percent": 25.0, "invalid": 13, "valid": 1587 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 440, "share_percent": 27.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 365, "share_percent": 23.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 275, "share_percent": 17.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 215, "share_percent": 13.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 95, "share_percent": 6.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 74, "share_percent": 4.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 52, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 32, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 24, "share_percent": 1.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 15, "share_percent": 0.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				},
+				{
+					"kind": "first_vote",
+					"leads": false,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 2800, "voters": 1600, "turnout_percent": null, "ballot_box_percent": 57.1, "with_card": 700, "with_card_percent": 25.0, "invalid": 17, "valid": 1583 },
+					"options": [
+						{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 500, "share_percent": 31.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 410, "share_percent": 25.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 280, "share_percent": 17.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 205, "share_percent": 13.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 99, "share_percent": 6.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 89, "share_percent": 5.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		}
+	],
+	"units": [
+		{
+			"number": "3",
+			"printed_name": "Rathaus",
+			"basis": "ballot_box",
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 1500, "voters": 850, "turnout_percent": null, "ballot_box_percent": 56.7, "with_card": 380, "with_card_percent": 25.3, "invalid": 7, "valid": 843 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 240, "share_percent": 28.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 195, "share_percent": 23.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 140, "share_percent": 16.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 115, "share_percent": 13.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 50, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 38, "share_percent": 4.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 28, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 16, "share_percent": 1.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 13, "share_percent": 1.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 8, "share_percent": 0.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				},
+				{
+					"kind": "first_vote",
+					"leads": false,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 1500, "voters": 850, "turnout_percent": null, "ballot_box_percent": 56.7, "with_card": 380, "with_card_percent": 25.3, "invalid": 9, "valid": 841 },
+					"options": [
+						{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 270, "share_percent": 32.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 218, "share_percent": 25.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 144, "share_percent": 17.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 110, "share_percent": 13.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 52, "share_percent": 6.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 47, "share_percent": 5.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"number": "4",
+			"printed_name": "Schule am Bach",
+			"basis": "ballot_box",
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 1300, "voters": 750, "turnout_percent": null, "ballot_box_percent": 57.7, "with_card": 320, "with_card_percent": 24.6, "invalid": 6, "valid": 744 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 200, "share_percent": 26.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 170, "share_percent": 22.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 135, "share_percent": 18.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 100, "share_percent": 13.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 45, "share_percent": 6.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 36, "share_percent": 4.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 24, "share_percent": 3.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 16, "share_percent": 2.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 11, "share_percent": 1.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 7, "share_percent": 0.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				},
+				{
+					"kind": "first_vote",
+					"leads": false,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 1300, "voters": 750, "turnout_percent": null, "ballot_box_percent": 57.7, "with_card": 320, "with_card_percent": 24.6, "invalid": 8, "valid": 742 },
+					"options": [
+						{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 230, "share_percent": 31.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 192, "share_percent": 25.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 136, "share_percent": 18.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 95, "share_percent": 12.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 47, "share_percent": 6.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 42, "share_percent": 5.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"number": "901",
+			"printed_name": "Briefwahlbezirk I",
+			"basis": "postal",
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "postal", "entitled": null, "voters": 680, "turnout_percent": null, "ballot_box_percent": null, "with_card": null, "with_card_percent": null, "invalid": 8, "valid": 672 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 235, "share_percent": 35.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 160, "share_percent": 23.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 105, "share_percent": 15.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 60, "share_percent": 8.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 40, "share_percent": 6.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 25, "share_percent": 3.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 22, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 11, "share_percent": 1.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 9, "share_percent": 1.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 5, "share_percent": 0.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				},
+				{
+					"kind": "first_vote",
+					"leads": false,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "postal", "entitled": null, "voters": 680, "turnout_percent": null, "ballot_box_percent": null, "with_card": null, "with_card_percent": null, "invalid": 9, "valid": 671 },
+					"options": [
+						{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 265, "share_percent": 39.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 180, "share_percent": 26.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 100, "share_percent": 14.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 60, "share_percent": 8.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 38, "share_percent": 5.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 28, "share_percent": 4.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"number": "902",
+			"printed_name": "Briefwahlbezirk II",
+			"basis": "postal",
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "postal", "entitled": null, "voters": 520, "turnout_percent": null, "ballot_box_percent": null, "with_card": null, "with_card_percent": null, "invalid": 7, "valid": 513 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 185, "share_percent": 36.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 120, "share_percent": 23.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 85, "share_percent": 16.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 40, "share_percent": 7.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 30, "share_percent": 5.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "linke", "votes": 17, "share_percent": 3.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Bündnis Sahra Wagenknecht", "printed_short": "BSW", "kind": "list", "party_key": "bsw", "votes": 15, "share_percent": 2.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "fw", "votes": 9, "share_percent": 1.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 8, "share_percent": 1.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 4, "share_percent": 0.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				},
+				{
+					"kind": "first_vote",
+					"leads": false,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "postal", "entitled": null, "voters": 520, "turnout_percent": null, "ballot_box_percent": null, "with_card": null, "with_card_percent": null, "invalid": 8, "valid": 512 },
+					"options": [
+						{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 207, "share_percent": 40.4, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 136, "share_percent": 26.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 76, "share_percent": 14.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 42, "share_percent": 8.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 30, "share_percent": 5.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Jana Krause (Die Linke)", "printed_short": "Die Linke · J. Krause", "kind": "candidate", "party_key": "linke", "votes": 21, "share_percent": 4.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		}
+	],
+	"seats": null,
+	"checks": [
+		{ "name": "votes_equal_valid", "passed": true, "note": null },
+		{ "name": "ballots_equal_voters", "passed": true, "note": null },
+		{ "name": "units_equal_total", "passed": true, "note": null },
+		{ "name": "second_source", "passed": true, "note": null }
+	],
+	"sources": [
+		{
+			"id": "bwl-btw25",
+			"publisher": "Die Bundeswahlleiterin (Testquelle)",
+			"title": "Bundestagswahl 2025 – Wahlbezirksergebnisse Erlenhagen",
+			"official_url": "https://wahlen.example.org/btw25/erlenhagen-wbz.csv",
+			"sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+			"retrieved_on": "2026-02-15",
+			"licence": "CC-BY-4.0",
+			"channel": "official",
+			"role": "primary"
+		},
+		{
+			"id": "lsn-btw25",
+			"publisher": "Landesamt für Statistik Niedersachsen (Testquelle)",
+			"title": "Bundestagswahl 2025 – Zweitquelle Gemeindeergebnis",
+			"official_url": "https://wahlen.example.org/btw25/lsn-erlenhagen.csv",
+			"sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+			"retrieved_on": "2026-02-15",
+			"licence": "DL-DE-BY-2.0",
+			"channel": "official",
+			"role": "second_source"
+		}
+	]
+}

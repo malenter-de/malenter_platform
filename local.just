@@ -193,3 +193,11 @@ test-db:
 [private]
 test-int-local:
     pnpm --dir web run test:built
+
+# === Elections Portal ===
+
+# Build the elections portal from a folder of frozen API answers and preview it locally
+[group('web')]
+[positional-arguments]
+wahlen-preview folder *args:
+    node web/wahlen/scripts/preview.mjs "$@"

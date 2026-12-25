@@ -1,0 +1,60 @@
+---
+// Single page entry point for every German and English route of the elections
+// portal (Requirement 4: one list of pages, no page file exists twice).
+import Layout from "../layouts/Layout.astro";
+import {
+	type Catalogue,
+	type ElectionDetail,
+	getElection,
+	getElections,
+	resolveMunicipality,
+} from "../lib/api/client.ts";
+import { buildPageList, type PageDefinition, pathToRouteParam } from "../lib/pages.ts";
+import { type Locale, locales } from "../shared/locales.ts";
+import ElectionsView from "../views/ElectionsView.astro";
+import ElectionView from "../views/ElectionView.astro";
+import HomeView from "../views/HomeView.astro";
+
+interface Props {
+	locale: Locale;
+	page: PageDefinition;
+	catalogue: Catalogue;
+	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+}
+
+export async function getStaticPaths() {
+	const selected = await resolveMunicipality();
+	const catalogue = await getElections(selected.area.ars);
+	const details = await Promise.all(catalogue.elections.map((ref) => getElection(selected.area.ars, ref.slug)));
+	const detailsBySlug = new Map(details.map((detail) => [detail.election.slug, detail]));
+	const pages = buildPageList(catalogue, detailsBySlug);
+
+	return pages.flatMap((page) =>
+		locales.map((locale) => ({
+			params: { route: pathToRouteParam(page.paths[locale]) },
+			props: { locale, page, catalogue, detailsBySlug },
+		})),
+	);
+}
+
+const { locale, page, catalogue, detailsBySlug } = Astro.props;
+const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : undefined;
+---
+
+<Layout
+	locale={locale}
+	navCurrent={page.navKey}
+	alternates={page.paths}
+	title={page.titles[locale]}
+	description={page.descriptions[locale]}
+	municipality={catalogue.area.name}
+	release={catalogue.release}
+>
+	{page.view === "home" && <HomeView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} />}
+	{page.view === "elections" && (
+		<ElectionsView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} filterKind={page.filterKind} />
+	)}
+	{page.view === "election" && activeDetail && (
+		<ElectionView locale={locale} catalogue={catalogue} detail={activeDetail} contestKind={page.contestKind} />
+	)}
+</Layout>

@@ -1,0 +1,405 @@
+@import "tailwindcss";
+@import "../shared/theme.css";
+@import "../shared/site.css";
+@import "./party-colours.css";
+
+@source not "../../tests";
+@source not "../../scripts";
+
+/* Elections portal accent: civic teal from arbo_design, distinct from the
+   budget portal's cornflower blue and from German party colours. */
+[data-area="wahlen"],
+[data-area="wahlen"][data-theme] {
+	--arbo-area: var(--arbo-cat-teal);
+	--arbo-area-soft: var(--arbo-cat-teal-soft);
+	--arbo-area-text: var(--arbo-cat-teal-text);
+	--area: var(--arbo-area);
+	--area-soft: var(--arbo-area-soft);
+	--area-text: var(--arbo-area-text);
+}
+
+html {
+	font-family: var(--body);
+	font-size: var(--text);
+	background: var(--ground);
+	color: var(--ink);
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+	scroll-padding-top: 5.5rem;
+}
+
+body {
+	margin: 0;
+	min-height: 100svh;
+	display: flex;
+	flex-direction: column;
+	line-height: 1.58;
+	background: var(--ground);
+	color: var(--ink);
+}
+
+main {
+	flex: 1 0 auto;
+}
+
+:focus-visible {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+}
+
+.skip {
+	position: absolute;
+	left: -9999px;
+	top: 0.75rem;
+	z-index: 100;
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0 1.25rem;
+	border-radius: 999px;
+	background: var(--blue);
+	color: var(--on-blue);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.skip:focus {
+	left: 1rem;
+}
+
+code,
+.mono {
+	font-family: var(--mono);
+	font-variant-numeric: tabular-nums;
+}
+
+.tnum {
+	font-variant-numeric: tabular-nums;
+}
+
+.wrap {
+	width: min(1160px, 100% - 2rem);
+	margin-inline: auto;
+}
+
+.section {
+	padding-block: clamp(1.5rem, 3.6vw, 2.75rem);
+}
+
+.hero-title-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.25rem 0.85rem;
+}
+
+.source-jump {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	min-height: 2rem;
+	font-size: 0.84rem;
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.source-jump:hover {
+	color: var(--blue-hover);
+}
+
+.section-stack {
+	display: grid;
+	gap: 1.5rem;
+}
+
+.rule-top {
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.arbo-glass {
+	background: var(--arbo-glass-bg);
+	backdrop-filter: blur(20px) saturate(160%);
+	-webkit-backdrop-filter: blur(20px) saturate(160%);
+	border-color: var(--arbo-glass-border);
+	box-shadow: var(--arbo-shadow-soft), var(--arbo-glass-highlight);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.arbo-glass {
+		background: var(--surface);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
+}
+
+/* The light/dark button stays hidden until ThemeScript sets data-theme on <html>,
+   so visitors without JavaScript never see an inert control. */
+.theme-toggle {
+	display: none;
+	cursor: pointer;
+}
+
+:root[data-theme] .theme-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.theme-toggle .theme-sun,
+:root[data-theme="dark"] .theme-toggle .theme-moon {
+	display: none;
+}
+
+:root[data-theme="dark"] .theme-toggle .theme-sun {
+	display: block;
+}
+
+.arbo-surface {
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius-box);
+	box-shadow: var(--arbo-shadow-soft), var(--arbo-glass-highlight);
+}
+
+.display-xl {
+	margin: 0;
+	font-size: clamp(1.85rem, 4.6vw, 3.15rem);
+	font-weight: 650;
+	line-height: 1.08;
+	letter-spacing: -0.035em;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+
+.display-lg {
+	margin: 0;
+	font-size: clamp(1.4rem, 3vw, 2.15rem);
+	font-weight: 650;
+	line-height: 1.16;
+	letter-spacing: -0.03em;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+
+.display-md {
+	margin: 0;
+	font-size: clamp(1.12rem, 1.9vw, 1.42rem);
+	font-weight: 620;
+	line-height: 1.24;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+.lead {
+	margin: 0;
+	font-size: clamp(1rem, 1.4vw, 1.15rem);
+	line-height: 1.6;
+	color: var(--muted);
+	max-width: 64ch;
+	text-wrap: pretty;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.84rem;
+	font-weight: 600;
+	color: var(--area-text);
+}
+
+.badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.14rem 0.55rem;
+	border-radius: 999px;
+	font-size: 0.78rem;
+	font-weight: 580;
+	line-height: 1.3;
+	background: var(--surface-2);
+	color: var(--ink);
+	border: 1px solid var(--arbo-hairline-strong);
+}
+
+.badge-accent {
+	background: var(--area-soft);
+	color: var(--area-text);
+	border-color: transparent;
+}
+
+.badge-warn {
+	background: var(--arbo-warning-soft);
+	color: var(--arbo-warning-text);
+	border-color: transparent;
+}
+
+.text-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 580;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.text-link:hover {
+	color: var(--blue-hover);
+}
+
+.prose-page {
+	padding-block: clamp(2.5rem, 6vw, 4.5rem);
+	max-width: 68ch;
+}
+
+.prose-page h1 {
+	margin: 0 0 1.25rem;
+	font-size: clamp(1.85rem, 4vw, 2.65rem);
+	font-weight: 650;
+	letter-spacing: -0.035em;
+	line-height: 1.12;
+}
+
+.prose-page p {
+	color: var(--muted);
+	line-height: 1.68;
+}
+
+.prose-page a {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+#quelle,
+h1,
+h2,
+h3,
+h4 {
+	scroll-margin-top: 5.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		/* biome-ignore lint/complexity/noImportantStyles: honour reduced motion across every component */
+		transition: none !important;
+		/* biome-ignore lint/complexity/noImportantStyles: as above */
+		animation: none !important;
+	}
+}
+
+@media (max-width: 47.99rem) {
+	html {
+		scroll-padding-top: 3.75rem;
+	}
+
+	.wrap {
+		width: min(1160px, 100% - 1.25rem);
+	}
+
+	.section {
+		padding-block: 1.35rem;
+	}
+
+	.display-xl {
+		font-size: 1.6rem;
+	}
+
+	.display-lg {
+		font-size: 1.3rem;
+	}
+
+	main :where(.wrap, .section-stack) > * {
+		min-width: 0;
+	}
+}
+
+.print-meta {
+	display: none;
+}
+
+@media print {
+	@page {
+		size: landscape;
+		margin: 1.2cm;
+	}
+
+	.skip,
+	.site-nav,
+	.nav-links,
+	.phone-actions,
+	.phone-menu,
+	.nav-tools,
+	.foot-nav,
+	.theme-toggle,
+	[data-kind-filter],
+	[data-contest-switch],
+	[data-party-picker],
+	[data-district-toggle],
+	.csv-bar {
+		display: none;
+	}
+
+	@supports selector(::details-content) {
+		main details:not([open])::details-content {
+			content-visibility: visible;
+			display: block;
+		}
+	}
+
+	main [class]:is(.table-wrap, .places-wrap) {
+		overflow: visible;
+		max-width: none;
+		border: 0;
+	}
+
+	.arbo-surface,
+	.arbo-glass {
+		box-shadow: none;
+		background: transparent;
+	}
+
+	.print-meta {
+		display: block;
+		margin-top: 0.75rem;
+		font-size: 0.8rem;
+		color: var(--muted);
+	}
+
+	tr,
+	figure,
+	.source-box {
+		break-inside: avoid;
+	}
+}
+
+@media (forced-colors: active) {
+	.bar-mark,
+	.bar-fill,
+	.seat-segment {
+		forced-color-adjust: none;
+	}
+
+	.bar-track-wrap,
+	.seat-bar {
+		border: 1px solid CanvasText;
+	}
+
+	.badge,
+	.filter-link,
+	.contest-link,
+	.party-pill {
+		border: 1px solid CanvasText;
+	}
+
+	[aria-current="page"],
+	.party-picker input:checked + label {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}

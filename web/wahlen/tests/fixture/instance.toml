@@ -1,0 +1,33 @@
+# Synthetic test fixture instance configuration for Erlenhagen
+# (ARS 039990001001, invented municipality in Lower Saxony).
+
+[area]
+ars = "039990001001"
+name = "Erlenhagen"
+level = "municipality"
+
+[portal]
+languages = ["de", "en"]
+site = "https://wahlen.malenter.de"
+project_name = "Malenter"
+source_code = "https://github.com/malenter-de/malenter_platform"
+
+[portal.project]
+de = "https://malenter.de/"
+en = "https://malenter.de/en/"
+
+[portal.imprint]
+de = "https://malenter.de/impressum/"
+en = "https://malenter.de/en/legal-notice/"
+
+[portal.privacy]
+de = "https://malenter.de/datenschutz/"
+en = "https://malenter.de/en/privacy/"
+
+[portal.accessibility]
+de = "https://malenter.de/barrierefreiheit/"
+en = "https://malenter.de/en/accessibility/"
+
+[portal.feedback]
+de = "https://malenter.de/#wahlen"
+en = "https://malenter.de/en/#elections"

@@ -1,0 +1,157 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "039990001001",
+		"name": "Erlenhagen"
+	},
+	"elections": [
+		{
+			"slug": "bundestagswahl-2025",
+			"kind": "federal",
+			"date": "2025-02-23",
+			"round": 1,
+			"title": {
+				"de": "Bundestagswahl 2025",
+				"en": "Federal election 2025"
+			},
+			"result_status": "final",
+			"coverage": "districts"
+		},
+		{
+			"slug": "europawahl-2024",
+			"kind": "european",
+			"date": "2024-06-09",
+			"round": 1,
+			"title": {
+				"de": "Europawahl 2024",
+				"en": "European election 2024"
+			},
+			"result_status": "final",
+			"coverage": "municipality"
+		},
+		{
+			"slug": "gemeindewahl-2023",
+			"kind": "municipal_council",
+			"date": "2023-05-14",
+			"round": 1,
+			"title": {
+				"de": "Gemeindewahl 2023",
+				"en": "Municipal council election 2023"
+			},
+			"result_status": "final",
+			"coverage": "districts"
+		},
+		{
+			"slug": "bundestagswahl-2021",
+			"kind": "federal",
+			"date": "2021-09-26",
+			"round": 1,
+			"title": {
+				"de": "Bundestagswahl 2021",
+				"en": "Federal election 2021"
+			},
+			"result_status": "final",
+			"coverage": "districts"
+		}
+	],
+	"parties": [
+		{
+			"key": "cdu",
+			"short_name": "CDU",
+			"name": "Christlich Demokratische Union Deutschlands",
+			"kind": "party"
+		},
+		{
+			"key": "spd",
+			"short_name": "SPD",
+			"name": "Sozialdemokratische Partei Deutschlands",
+			"kind": "party"
+		},
+		{
+			"key": "gruene",
+			"short_name": "GRÜNE",
+			"name": "BÜNDNIS 90/DIE GRÜNEN",
+			"kind": "party"
+		},
+		{
+			"key": "afd",
+			"short_name": "AfD",
+			"name": "Alternative für Deutschland",
+			"kind": "party"
+		},
+		{
+			"key": "fdp",
+			"short_name": "FDP",
+			"name": "Freie Demokratische Partei",
+			"kind": "party"
+		},
+		{
+			"key": "linke",
+			"short_name": "Die Linke",
+			"name": "Die Linke",
+			"kind": "party"
+		},
+		{
+			"key": "bsw",
+			"short_name": "BSW",
+			"name": "Bündnis Sahra Wagenknecht",
+			"kind": "party"
+		},
+		{
+			"key": "fw",
+			"short_name": "FREIE WÄHLER",
+			"name": "FREIE WÄHLER",
+			"kind": "party"
+		},
+		{
+			"key": "volt",
+			"short_name": "Volt",
+			"name": "Volt Deutschland",
+			"kind": "party"
+		},
+		{
+			"key": "oedp",
+			"short_name": "ÖDP",
+			"name": "Ökologisch-Demokratische Partei",
+			"kind": "party"
+		},
+		{
+			"key": "ube",
+			"short_name": "UBE",
+			"name": "Unabhängige Bürger Erlenhagen",
+			"kind": "voter_group"
+		},
+		{
+			"key": "zukunft_erlen",
+			"short_name": "ZfE",
+			"name": "Zukunft für Erlenhagen",
+			"kind": "voter_group"
+		}
+	],
+	"gaps": [
+		{
+			"kind": "municipal_council",
+			"from": "2013-05-26",
+			"to": "2018-05-06",
+			"missing": "votes",
+			"note": {
+				"de": "2013 bis 2018: nur Sitze bekannt, keine Stimmenzahlen veröffentlicht. Angefragt bei der Gemeinde Erlenhagen.",
+				"en": "2013 to 2018: seat distribution only, no vote counts published. Requested from the municipality of Erlenhagen."
+			}
+		},
+		{
+			"kind": "mayor",
+			"from": "2016-06-19",
+			"to": "2016-06-19",
+			"missing": "everything",
+			"note": {
+				"de": "Stichwahl 2016: amtliches Ergebnis nicht online archiviert.",
+				"en": "2016 run-off: official result not archived online."
+			}
+		}
+	]
+}

@@ -1,0 +1,296 @@
+---
+// All elections view rendered at `/wahlen/`, `/wahlen/<kind>/`,
+// `/en/elections/`, and `/en/elections/<kind>/`.
+// Zero-JS kind filter via plain links, chronological election rows with
+// granularity and strongest three, and every gap named explicitly.
+import { copy } from "../copy/index.ts";
+import type { Catalogue, ElectionDetail, ElectionKind } from "../lib/api/client.ts";
+import { formatGapPeriod, formatIsoDate } from "../lib/format.ts";
+import { activeElectionKinds, electionPath, electionsPath, homePath } from "../lib/pages.ts";
+import { buildStrongestThree } from "../lib/view-models.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+	filterKind?: ElectionKind;
+}
+
+const { locale, catalogue, detailsBySlug, filterKind } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+
+const kinds = activeElectionKinds(catalogue);
+const filteredElections = filterKind ? catalogue.elections.filter((e) => e.kind === filterKind) : catalogue.elections;
+const filteredGaps = filterKind ? catalogue.gaps.filter((g) => g.kind === filterKind) : catalogue.gaps;
+
+const heading = filterKind
+	? fill(t.elections.headingKind, { kind: t.kinds[filterKind], municipality: catalogue.area.name })
+	: fill(t.elections.heading, { municipality: catalogue.area.name });
+
+const trailItems = filterKind
+	? [
+			{ label: t.nav.home, href: homePath(locale) },
+			{ label: t.nav.elections, href: electionsPath(locale) },
+			{ label: t.kinds[filterKind], href: electionsPath(locale, filterKind) },
+		]
+	: [
+			{ label: t.nav.home, href: homePath(locale) },
+			{ label: t.nav.elections, href: electionsPath(locale) },
+		];
+---
+
+<section class="section" data-elections-list>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<div class="page-head">
+			<h1 class="display-xl">{heading}</h1>
+			<p class="lead">{t.elections.lead}</p>
+		</div>
+
+		<nav class="kind-filter" aria-label={t.elections.filterLabel} data-kind-filter>
+			<a class="filter-link" href={electionsPath(locale)} aria-current={!filterKind ? "page" : undefined}>
+				{t.elections.filterAll}
+			</a>
+			{kinds.map((kind) => (
+				<a
+					class="filter-link"
+					href={electionsPath(locale, kind)}
+					aria-current={filterKind === kind ? "page" : undefined}
+				>
+					{t.kindsShort[kind]}
+				</a>
+			))}
+		</nav>
+
+		{filteredElections.length > 0 ? (
+			<ul class="election-cards">
+				{filteredElections.map((ref) => {
+					const detail = detailsBySlug.get(ref.slug);
+					const strongest = detail ? buildStrongestThree(detail, catalogue.parties, locale) : [];
+					return (
+						<li class="election-item arbo-surface" data-election-row={ref.slug}>
+							<div class="election-item-top">
+								<div class="election-item-title">
+									<a class="election-link" href={electionPath(locale, ref.slug)}>
+										{ref.title[locale]}
+									</a>
+									{ref.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
+								</div>
+								<div class="election-badges">
+									<span class="badge badge-accent">{t.coverage[ref.coverage] ?? ref.coverage}</span>
+									<span class="badge">{t.status[ref.result_status] ?? ref.result_status}</span>
+								</div>
+							</div>
+							<p class="election-item-meta">
+								<span>{formatIsoDate(ref.date, locale)}</span>
+								{" · "}
+								<span>{t.kinds[ref.kind]}</span>
+							</p>
+							{strongest.length > 0 && (
+								<div class="election-top-list tnum">
+									{strongest.map((entry) => (
+										<span class="top-chip">
+											<span class={`top-dot ${entry.colourClass}`} aria-hidden="true"></span>
+											<span class="top-name" lang={dataLang}>
+												{entry.label}
+											</span>
+											<span class="top-share">{entry.shareText}</span>
+											<span class="top-votes">({entry.votesText})</span>
+										</span>
+									))}
+								</div>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+		) : (
+			<p class="lead">{t.elections.emptyKind}</p>
+		)}
+	</div>
+</section>
+
+{filteredGaps.length > 0 && (
+	<section class="section rule-top" aria-labelledby="gaps-heading" data-gaps-section>
+		<div class="wrap section-stack">
+			<div class="page-head">
+				<h2 id="gaps-heading" class="display-lg">
+					{t.elections.gapsHeading}
+				</h2>
+				<p class="lead">{t.elections.gapsLead}</p>
+			</div>
+
+			<ul class="gap-list">
+				{filteredGaps.map((gap) => (
+					<li class="gap-card arbo-surface" data-gap-row>
+						<div class="gap-head">
+							<span class="gap-kind">{t.kinds[gap.kind]}</span>
+							<span class="badge badge-warn">{t.missing[gap.missing] ?? gap.missing}</span>
+						</div>
+						<p class="gap-period mono">{formatGapPeriod(gap.from, gap.to, locale)}</p>
+						<p class="gap-note">{gap.note[locale]}</p>
+					</li>
+				))}
+			</ul>
+		</div>
+	</section>
+)}
+
+<style>
+.page-head {
+	display: grid;
+	gap: 0.55rem;
+}
+
+.kind-filter {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.filter-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.88rem;
+	font-weight: 560;
+	text-decoration: none;
+}
+
+.filter-link:hover {
+	background: var(--surface-2);
+}
+
+.filter-link[aria-current="page"] {
+	background: var(--area-soft);
+	color: var(--area-text);
+	border-color: var(--area-text);
+	font-weight: 650;
+}
+
+.election-cards,
+.gap-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.85rem;
+}
+
+.election-item,
+.gap-card {
+	padding: 1rem 1.15rem;
+	display: grid;
+	gap: 0.45rem;
+}
+
+.election-item-top,
+.gap-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.35rem 0.85rem;
+}
+
+.election-item-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.election-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 1.08rem;
+	font-weight: 640;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.election-link:hover {
+	color: var(--blue-hover);
+}
+
+.election-badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
+
+.election-item-meta {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.election-top-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 0.9rem;
+	padding-top: 0.35rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.top-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.32rem;
+	font-size: 0.88rem;
+	color: var(--ink);
+}
+
+.top-dot {
+	flex: none;
+	width: 0.68rem;
+	height: 0.68rem;
+	border-radius: 2px;
+	background: var(--wa-party-color);
+}
+
+.top-name {
+	font-weight: 580;
+}
+
+.top-share {
+	font-weight: 640;
+}
+
+.top-votes {
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.gap-kind {
+	font-weight: 640;
+	font-size: 1rem;
+	color: var(--ink);
+}
+
+.gap-period {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--area-text);
+	font-weight: 600;
+}
+
+.gap-note {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--muted);
+	max-width: 72ch;
+}
+</style>

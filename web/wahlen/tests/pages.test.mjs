@@ -1,0 +1,71 @@
+// Verifies Requirement 4 (single page list for DE + EN, no duplicate page files)
+// and Requirement 5 (header shows only existing pages).
+
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildPageList, headerNavItems, pathToRouteParam } from "../src/lib/pages.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureApi = path.join(pkgRoot, "tests/fixture/api");
+
+test("src/pages/ contains a single catch-all route file plus 404.astro (no duplicate DE/EN files)", async () => {
+	const entries = await readdir(path.join(pkgRoot, "src/pages"), { recursive: true });
+	const astroFiles = entries.filter((f) => f.endsWith(".astro")).sort();
+	assert.deepEqual(astroFiles, ["404.astro", "[...route].astro"]);
+});
+
+test("buildPageList yields one entry per page with German and /en/ English paths, titles and views", async () => {
+	const catalogue = JSON.parse(await readFile(path.join(fixtureApi, "v1/elections/039990001001.json"), "utf8"));
+	const details = new Map();
+	for (const ref of catalogue.elections) {
+		const detail = JSON.parse(
+			await readFile(path.join(fixtureApi, `v1/elections/039990001001/elections/${ref.slug}.json`), "utf8"),
+		);
+		details.set(ref.slug, detail);
+	}
+
+	const pages = buildPageList(catalogue, details);
+	const seenDe = new Set();
+	const seenEn = new Set();
+
+	for (const page of pages) {
+		assert.ok(page.paths.de.startsWith("/") && page.paths.de.endsWith("/"), `DE path malformed: ${page.paths.de}`);
+		assert.ok(page.paths.en.startsWith("/en/") && page.paths.en.endsWith("/"), `EN path malformed: ${page.paths.en}`);
+		assert.equal(seenDe.has(page.paths.de), false, `Duplicate DE path: ${page.paths.de}`);
+		assert.equal(seenEn.has(page.paths.en), false, `Duplicate EN path: ${page.paths.en}`);
+		seenDe.add(page.paths.de);
+		seenEn.add(page.paths.en);
+		assert.ok(page.descriptions.de.length > 10 && page.descriptions.en.length > 10);
+	}
+
+	assert.equal(pathToRouteParam("/"), undefined);
+	assert.equal(pathToRouteParam("/en/"), "en");
+	assert.equal(pathToRouteParam("/wahl/bundestagswahl-2025/"), "wahl/bundestagswahl-2025");
+
+	// Leading and secondary contests are both present.
+	assert.ok(pages.some((p) => p.paths.de === "/wahl/bundestagswahl-2025/"));
+	assert.ok(pages.some((p) => p.paths.de === "/wahl/bundestagswahl-2025/erststimme/"));
+	assert.ok(pages.some((p) => p.paths.en === "/en/election/bundestagswahl-2025/first-vote/"));
+});
+
+test("headerNavItems includes Wahlen/Elections and omits unbuilt Orte and Gemeindevertretung", () => {
+	const deNav = headerNavItems("de");
+	const enNav = headerNavItems("en");
+
+	assert.deepEqual(
+		deNav.map((item) => item.key),
+		["elections"],
+	);
+	assert.equal(deNav[0].label, "Wahlen");
+	assert.equal(deNav[0].href, "/wahlen/");
+
+	assert.deepEqual(
+		enNav.map((item) => item.key),
+		["elections"],
+	);
+	assert.equal(enNav[0].label, "Elections");
+	assert.equal(enNav[0].href, "/en/elections/");
+});

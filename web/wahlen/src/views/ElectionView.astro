@@ -1,0 +1,460 @@
+---
+// Single election view rendered at `/wahl/<slug>/`, `/wahl/<slug>/<contest>/`,
+// `/en/election/<slug>/`, and `/en/election/<slug>/<contest>/`.
+import PlacesTable from "../components/PlacesTable.svelte";
+import ResultBars from "../components/ResultBars.svelte";
+import SeatsSummary from "../components/SeatsSummary.svelte";
+import SourceNotice from "../components/SourceNotice.astro";
+import { copy } from "../copy/index.ts";
+import type { Catalogue, ContestResult, ElectionDetail } from "../lib/api/client.ts";
+import { formatCount, formatIsoDate, formatPercent } from "../lib/format.ts";
+import { electionPath, electionsPath, homePath } from "../lib/pages.ts";
+import {
+	buildBarItems,
+	buildElectionTitleIndex,
+	buildOverallResultsCsv,
+	buildPlacesTable,
+	pickContest,
+} from "../lib/view-models.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	detail: ElectionDetail;
+	contestKind?: ContestResult["kind"];
+}
+
+const { locale, catalogue, detail, contestKind } = Astro.props;
+const t = copy[locale];
+const dataLang = locale === "de" ? undefined : "de";
+
+const leadingContest = detail.result.find((c) => c.leads) ?? detail.result[0] ?? null;
+const activeContest = pickContest(detail, contestKind);
+const titleIndex = buildElectionTitleIndex(catalogue.elections, locale);
+
+const bars = activeContest ? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, true) : [];
+const foldedCount = bars.filter((item) => item.folded).length;
+const placesModel = activeContest ? buildPlacesTable(detail, activeContest, catalogue.parties, locale) : null;
+const fallbackCsv = activeContest && !placesModel ? buildOverallResultsCsv(detail, activeContest, locale) : null;
+
+const prevTitle = detail.previous ? (titleIndex.get(detail.previous) ?? detail.previous) : null;
+const nextTitle = detail.next ? (titleIndex.get(detail.next) ?? detail.next) : null;
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: t.nav.elections, href: electionsPath(locale) },
+	{ label: detail.election.title[locale], href: electionPath(locale, detail.election.slug) },
+];
+
+const failedChecks = detail.checks.filter((c) => !c.passed);
+const checksSummary =
+	failedChecks.length === 0
+		? fill(t.election.checksPassed, { count: detail.checks.length })
+		: fill(t.election.checksFailed, { failed: failedChecks.length, count: detail.checks.length });
+
+const turnout = activeContest?.turnout ?? null;
+const hasBallotBoxYardstick = detail.ballot_box_result.length > 0;
+---
+
+<section class="section" data-election-detail={detail.election.slug}>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<header class="election-header">
+			<div class="header-main">
+				<p class="eyebrow">
+					{fill(t.election.subtitle, { municipality: detail.area.name })} ·
+					{formatIsoDate(detail.election.date, locale)}
+				</p>
+				<h1 class="display-xl">{detail.election.title[locale]}</h1>
+				<div class="header-badges">
+					<span class="badge badge-accent">
+						{t.status[detail.election.result_status] ?? detail.election.result_status}
+					</span>
+					<span class="badge">{t.coverage[detail.election.coverage] ?? detail.election.coverage}</span>
+					{detail.election.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
+				</div>
+			</div>
+
+			<nav class="election-nav" aria-label={t.election.navLabel} data-election-nav>
+				{detail.previous && prevTitle && (
+					<a class="nav-pill" href={electionPath(locale, detail.previous)}>
+						<span aria-hidden="true">‹</span> {fill(t.election.previousLink, { title: prevTitle })}
+					</a>
+				)}
+				{detail.next && nextTitle && (
+					<a class="nav-pill" href={electionPath(locale, detail.next)}>
+						{fill(t.election.nextLink, { title: nextTitle })} <span aria-hidden="true">›</span>
+					</a>
+				)}
+				<a class="nav-pill" href={electionsPath(locale)}>
+					{t.election.allLink} <span aria-hidden="true">›</span>
+				</a>
+			</nav>
+		</header>
+
+		{detail.result.length > 1 && activeContest && (
+			<nav class="contest-switch" aria-label={t.election.contestSwitchLabel} data-contest-switch>
+				{detail.result.map((contest) => {
+					const isLeading = leadingContest ? contest.kind === leadingContest.kind : false;
+					const href = electionPath(locale, detail.election.slug, contest.kind, isLeading);
+					const isCurrent = contest.kind === activeContest.kind;
+					return (
+						<a class="contest-link" href={href} aria-current={isCurrent ? "page" : undefined}>
+							{t.contests[contest.kind] ?? contest.kind}
+						</a>
+					);
+				})}
+			</nav>
+		)}
+
+		{activeContest && (
+			<div class="results-card arbo-surface">
+				{activeContest.question && <p class="contest-question">{activeContest.question}</p>}
+				<p class="basis-note">
+					{t.election.basisPrefix} <strong>{t.basis[activeContest.turnout.basis]}</strong>
+					{activeContest.votes_per_voter !== null && activeContest.votes_per_voter > 1 && (
+						<span> · {fill(t.election.votesPerVoterNote, { count: activeContest.votes_per_voter })}</span>
+					)}
+				</p>
+
+				<ResultBars
+					items={bars}
+					otherToggleLabel={fill(t.election.otherToggle, { count: foldedCount })}
+					otherAriaLabel={t.election.otherAriaLabel}
+					dataLang={dataLang}
+				/>
+			</div>
+		)}
+
+		{turnout && (
+			<section class="turnout-card arbo-surface" aria-labelledby="turnout-heading" data-turnout-strip>
+				<h2 id="turnout-heading" class="sr-only">
+					{t.election.turnoutHeading}
+				</h2>
+				<dl class="turnout-grid tnum">
+					{turnout.turnout_percent !== null ? (
+						<div class="turnout-item">
+							<dt>{t.election.turnoutPercentLabel}</dt>
+							<dd class="turnout-val">{formatPercent(turnout.turnout_percent, locale)}</dd>
+							{turnout.voters !== null && turnout.entitled !== null && (
+								<dd class="turnout-sub">
+									{fill(t.election.turnoutVotersOf, {
+										voters: formatCount(turnout.voters, locale),
+										entitled: formatCount(turnout.entitled, locale),
+									})}
+								</dd>
+							)}
+						</div>
+					) : turnout.ballot_box_percent !== null ? (
+						<div class="turnout-item">
+							<dt>{t.election.turnoutBallotBoxLabel}</dt>
+							<dd class="turnout-val">{formatPercent(turnout.ballot_box_percent, locale)}</dd>
+							{turnout.voters !== null && turnout.entitled !== null && (
+								<dd class="turnout-sub">
+									{fill(t.election.turnoutVotersOf, {
+										voters: formatCount(turnout.voters, locale),
+										entitled: formatCount(turnout.entitled, locale),
+									})}
+								</dd>
+							)}
+						</div>
+					) : turnout.voters !== null ? (
+						<div class="turnout-item">
+							<dt>{t.election.turnoutPercentLabel}</dt>
+							<dd class="turnout-val">
+								{fill(t.election.turnoutVotersOnly, { voters: formatCount(turnout.voters, locale) })}
+							</dd>
+							<dd class="turnout-sub">{t.basisShort[turnout.basis]}</dd>
+						</div>
+					) : null}
+
+					{(turnout.with_card_percent !== null || turnout.with_card !== null) && (
+						<div class="turnout-item">
+							<dt>{t.election.turnoutWithCardLabel}</dt>
+							<dd class="turnout-val">
+								{turnout.with_card_percent !== null
+									? formatPercent(turnout.with_card_percent, locale)
+									: formatCount(turnout.with_card, locale)}
+							</dd>
+							{turnout.with_card !== null && turnout.with_card_percent !== null && (
+								<dd class="turnout-sub">
+									{fill(t.election.turnoutWithCardDetail, { count: formatCount(turnout.with_card, locale) })}
+								</dd>
+							)}
+						</div>
+					)}
+
+					{turnout.valid !== null && (
+						<div class="turnout-item">
+							<dt>{t.election.turnoutValidLabel}</dt>
+							<dd class="turnout-val">{formatCount(turnout.valid, locale)}</dd>
+						</div>
+					)}
+
+					{turnout.invalid !== null && (
+						<div class="turnout-item">
+							<dt>{t.election.turnoutInvalidLabel}</dt>
+							<dd class="turnout-val">{formatCount(turnout.invalid, locale)}</dd>
+						</div>
+					)}
+				</dl>
+				{turnout.basis === "without_postal" && <p class="turnout-note">{t.election.turnoutWithoutPostalNote}</p>}
+			</section>
+		)}
+	</div>
+</section>
+
+<section class="section rule-top" data-places-section>
+	<div class="wrap section-stack">
+		{placesModel ? (
+			<PlacesTable
+				model={placesModel}
+				heading={t.election.placesHeading}
+				colPlace={t.election.colPlace}
+				yardstickBadge={t.election.yardstickBadge}
+				districtsToggleTemplate={t.election.districtsToggle}
+				districtsToggleAriaTemplate={t.election.districtsToggleAria}
+				phonePartyLegend={t.election.phonePartyLegend}
+				csvLabel={t.election.csvDownloadPlaces}
+				csvMeta={t.election.csvMeta}
+				dataLang={dataLang}
+			/>
+		) : (
+			<div class="places-empty-block">
+				<h2 class="display-md">{t.election.placesHeading}</h2>
+				<p class="lead" data-places-empty>
+					{t.election.placesEmpty}
+				</p>
+				{fallbackCsv && (
+					<p class="csv-bar">
+						<a class="text-link" href={fallbackCsv.csvHref} download={fallbackCsv.csvFileName} data-csv-download>
+							{t.election.csvDownloadResults}
+						</a>
+						<span class="csv-meta">{t.election.csvMeta}</span>
+					</p>
+				)}
+			</div>
+		)}
+	</div>
+</section>
+
+{detail.seats && (
+	<section class="section rule-top" data-seats-section>
+		<div class="wrap">
+			<SeatsSummary
+				seats={detail.seats}
+				parties={catalogue.parties}
+				heading={t.election.seatsHeading}
+				summaryLine={fill(t.election.seatsSummary, {
+					total: detail.seats.total,
+					majority: detail.seats.majority,
+				})}
+				municipalNote={detail.election.kind === "municipal_council" ? t.election.seatsMunicipalNote : null}
+				colGroup={t.election.colGroup}
+				colSeats={t.election.colSeats}
+				colDirectSeats={t.election.colDirectSeats}
+				dataLang={dataLang}
+			/>
+		</div>
+	</section>
+)}
+
+<section class="section rule-top" aria-labelledby="method-heading" data-method-note>
+	<div class="wrap section-stack">
+		<div class="method-card arbo-surface">
+			<h2 id="method-heading" class="display-md">{t.election.methodHeading}</h2>
+			<p>
+				{hasBallotBoxYardstick
+					? t.election.methodBallotBoxNote
+					: activeContest?.turnout.basis === "without_postal"
+						? t.election.methodWithoutPostalNote
+						: t.election.methodAllNote}
+			</p>
+			<p>{t.election.methodComparisonNote}</p>
+			{detail.checks.length > 0 && <p class="method-checks">{checksSummary}</p>}
+		</div>
+
+		<SourceNotice sources={detail.sources} locale={locale} />
+	</div>
+</section>
+
+<style>
+.election-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.85rem 1.5rem;
+}
+
+.header-main {
+	display: grid;
+	gap: 0.45rem;
+}
+
+.header-badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
+
+.election-nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.nav-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	min-height: var(--arbo-target);
+	padding: 0 0.75rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--blue);
+	font-size: 0.88rem;
+	font-weight: 560;
+	text-decoration: none;
+}
+
+.nav-pill:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
+}
+
+.contest-switch {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+	padding: 0.25rem;
+	width: fit-content;
+	border: 1px solid var(--arbo-border);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+}
+
+.contest-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0 0.9rem;
+	border-radius: calc(var(--radius) - 2px);
+	color: var(--muted);
+	font-size: 0.92rem;
+	font-weight: 580;
+	text-decoration: none;
+}
+
+.contest-link:hover {
+	color: var(--ink);
+	background: var(--surface);
+}
+
+.contest-link[aria-current="page"] {
+	background: var(--surface);
+	color: var(--area-text);
+	font-weight: 660;
+	box-shadow: var(--arbo-shadow-soft);
+}
+
+.results-card,
+.turnout-card,
+.method-card {
+	padding: clamp(1rem, 2.8vw, 1.65rem);
+	display: grid;
+	gap: 0.9rem;
+}
+
+.contest-question {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.basis-note {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.basis-note strong {
+	color: var(--ink);
+	font-weight: 580;
+}
+
+.turnout-grid {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	gap: 0.85rem 1.25rem;
+}
+
+.turnout-item {
+	display: grid;
+	gap: 0.12rem;
+	align-content: start;
+}
+
+.turnout-item dt {
+	font-size: 0.84rem;
+	color: var(--muted);
+	font-weight: 540;
+}
+
+.turnout-val {
+	margin: 0;
+	font-size: 1.35rem;
+	font-weight: 660;
+	color: var(--ink);
+	line-height: 1.2;
+}
+
+.turnout-sub {
+	margin: 0;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.turnout-note {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.places-empty-block {
+	display: grid;
+	gap: 0.65rem;
+}
+
+.csv-bar {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.65rem;
+}
+
+.csv-meta {
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.method-card p {
+	margin: 0;
+	color: var(--muted);
+	max-width: 72ch;
+	font-size: 0.92rem;
+}
+
+.method-checks {
+	color: var(--ink);
+	font-weight: 560;
+}
+</style>
