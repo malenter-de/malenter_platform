@@ -152,11 +152,13 @@ def test_load_helpers_hash_dates_and_core_upserts(tmp_path: Path) -> None:
     class _Cur:
         def __init__(self) -> None:
             self.queries: list[str] = []
+            self.params: list[Any] = []
             self._one: Any = None
 
         def execute(self, query: str, params: Any = None) -> _Cur:
             q = " ".join(query.split())
             self.queries.append(q)
+            self.params.append(params)
             if q.startswith("SELECT id FROM core.area"):
                 self._one = None
             elif q.startswith("INSERT INTO core.area"):
@@ -174,6 +176,13 @@ def test_load_helpers_hash_dates_and_core_upserts(tmp_path: Path) -> None:
 
     cur: Any = _Cur()
     assert ensure_area(cur, AreaConfig("990550028028", "Musterstadt", "municipality")) == 7
+    assert (
+        "municipality",
+        "ars",
+        "990550028028",
+        "990550028028",
+        "Musterstadt",
+    ) in cur.params
     assert ensure_source(cur, _Src()) == "src1"
     assert (
         ensure_document(
