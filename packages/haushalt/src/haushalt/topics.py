@@ -26,7 +26,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from budget_pdf.account_chart import format_account_label
 from haushalt.caveats import figure_kind_for_column
 from haushalt.income import (
     _find_col_index,
@@ -37,6 +36,7 @@ from haushalt.income import (
     resolve_tax_overview_row_fallback,
 )
 from haushalt.instance import QuestionSlotConfig, TopicConfig
+from haushaltsrecht.account_chart import format_account_label
 
 if TYPE_CHECKING:
     from haushalt.answers import PublishedQuestionSlotRow, PublishedRelease, PublishedTopicRow

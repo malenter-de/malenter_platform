@@ -92,6 +92,7 @@ def _write_synthetic_instance(tmp_path: Path, topics_toml: str) -> tuple[Path, P
     sources_dir.mkdir(parents=True)
     (inst_dir / "instance.toml").write_text(
         f"""
+state = "SH"
 root_levels = ["Gesamtbudget"]
 
 [area]

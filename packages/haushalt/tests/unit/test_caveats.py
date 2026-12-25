@@ -27,12 +27,6 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.state_forms import (
-    OVERALL_FINANCIAL_FORM,
-    OVERALL_RESULT_FORM,
-    PARTIAL_FINANCIAL_FORM,
-    PARTIAL_RESULT_FORM,
-)
 from haushalt.answers import (
     AmountRow,
     CorrectionRow,
@@ -66,6 +60,12 @@ from haushalt.series import (
     compute_result_checks,
 )
 from haushalt.supplements_api import compute_supplement_checks
+from haushaltsrecht.state_forms import (
+    OVERALL_FINANCIAL_FORM,
+    OVERALL_RESULT_FORM,
+    PARTIAL_FINANCIAL_FORM,
+    PARTIAL_RESULT_FORM,
+)
 from malenter.freeze import ProblemError
 
 pytestmark = pytest.mark.unit

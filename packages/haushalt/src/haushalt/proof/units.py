@@ -11,14 +11,6 @@ import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from budget_pdf.state_forms import (
-    FRAMEWORK_HEADING_CODE_PATTERN,
-    OUTFLOW_ACCOUNT_CLASS,
-    PARTIAL_FINANCIAL_FORM,
-    PROOF_PARTIAL_OUTFLOW_ROWS,
-    PROOF_PARTIAL_TOTAL_ROWS,
-    financing_group_and_sign,
-)
 from haushalt.instance import Amend, Assign, HoldBack
 from haushalt.proof.leaves import (
     amend_applies,
@@ -30,6 +22,14 @@ from haushalt.proof.outcome import Outcome
 from haushalt.proof.partial import Figures, UnitPage, partial_plan_pages, read_unit_page
 from haushalt.proof.release import COMMITMENT, Release, Statement, Unit, account_of
 from haushalt.proof.text import euros
+from haushaltsrecht.state_forms import (
+    FRAMEWORK_HEADING_CODE_PATTERN,
+    OUTFLOW_ACCOUNT_CLASS,
+    PARTIAL_FINANCIAL_FORM,
+    PROOF_PARTIAL_OUTFLOW_ROWS,
+    PROOF_PARTIAL_TOTAL_ROWS,
+    financing_group_and_sign,
+)
 
 CHECK = "unit tables"
 _CODE = FRAMEWORK_HEADING_CODE_PATTERN

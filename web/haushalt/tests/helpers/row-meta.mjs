@@ -2,7 +2,7 @@
 // plain_de, plain_en, slug_de, slug_en) to synthetic kinds, table lines,
 // corrections, and temporary API fixture directories.
 // Reads the generated ./row-meta.json produced from
-// packages/budget_pdf/src/budget_pdf/state_forms.py by
+// packages/haushaltsrecht/src/haushaltsrecht/state_forms.py by
 // web/haushalt/scripts/gen-row-meta.py (verified by the Form Rows gate stage).
 
 import { execFileSync } from "node:child_process";

@@ -20,8 +20,12 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
 
 - **Built so far:** `malenter` (`discover`, `db` with its
   migrations, and shared instance, load, release, freeze and CLI mechanics);
+  [`haushaltsrecht`](packages/haushaltsrecht/README.md) (state municipal budget
+  law — model forms, row semantics, product framework, chart of accounts, code
+  rules, one profile per state);
   [`budget_pdf`](packages/budget_pdf/README.md) (reads plans,
-  supplementary budgets and pages drawn as outlines; checks every total);
+  supplementary budgets and pages drawn as outlines using the state profile it
+  is given; checks every total);
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
   and `finanzstatistik` (load, release, freeze, answers); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen

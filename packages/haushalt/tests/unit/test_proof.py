@@ -411,13 +411,9 @@ def test_the_proof_reads_the_documents_without_budget_pdf() -> None:
     }
 
     assert imported
-    # Only the pure statutory form catalogue (`budget_pdf.state_forms`) is shared;
-    # no PDF reader module of `budget_pdf` and nothing from `haushalt.load` may be imported.
-    forbidden = {
-        name
-        for name in imported
-        if name.startswith(("budget_pdf", "haushalt.load")) and name != "budget_pdf.state_forms"
-    }
+    # Statutory rules live in `haushaltsrecht`; `haushalt.proof` may import
+    # nothing from `budget_pdf` and nothing from `haushalt.load`.
+    forbidden = {name for name in imported if name.startswith(("budget_pdf", "haushalt.load"))}
     assert not forbidden
 
 
@@ -1463,7 +1459,7 @@ def test_proof_cli_exit_codes_0_1_2(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     inst = tmp_path / "inst"
     inst.mkdir()
     (inst / "instance.toml").write_text(
-        'root_levels = ["Gesamtbudget"]\n\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n\n'
         '[area]\nars = "010550028028"\nname = "Musterstadt"\nlevel = "municipality"\n'
         '[project]\nname = "muster.de"\n',
         encoding="utf-8",
@@ -1579,7 +1575,7 @@ def test_supplemented_release_without_api_raises_proof_error_and_exits_2(
     inst_dir = tmp_path / "inst"
     inst_dir.mkdir()
     (inst_dir / "instance.toml").write_text(
-        'root_levels = ["Gesamtbudget"]\n\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n\n'
         '[area]\nars = "010550028028"\nname = "Musterstadt"\nlevel = "municipality"\n'
         '[project]\nname = "muster.de"\n',
         encoding="utf-8",

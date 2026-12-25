@@ -11,13 +11,6 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from itertools import zip_longest
 
-from budget_pdf.state_forms import (
-    PROOF_OVERVIEW_COLUMNS,
-    PROOF_STATUTE_TERMS,
-    PROOF_SUMMABLE_ROWS,
-    PROOF_WHOLE_ONLY_TERMS,
-    framework_code_in_area,
-)
 from haushalt.instance import Amend, Assign, HoldBack
 from haushalt.proof.explanations import Explanations, Known
 from haushalt.proof.leaves import Leaves, amend_applies, amend_name, read_leaves
@@ -34,6 +27,13 @@ from haushalt.proof.release import COMMITMENT, Release, Statement
 from haushalt.proof.tables import Table
 from haushalt.proof.text import euros
 from haushalt.proof.units import Unconfirmed, UnitCheck
+from haushaltsrecht.state_forms import (
+    PROOF_OVERVIEW_COLUMNS,
+    PROOF_STATUTE_TERMS,
+    PROOF_SUMMABLE_ROWS,
+    PROOF_WHOLE_ONLY_TERMS,
+    framework_code_in_area,
+)
 
 _SUMMABLE = PROOF_SUMMABLE_ROWS
 _WHOLE_ONLY_TERMS = PROOF_WHOLE_ONLY_TERMS

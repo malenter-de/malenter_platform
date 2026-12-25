@@ -12,6 +12,7 @@ members = [
     "budget-pdf",
     "finanzstatistik",
     "haushalt",
+    "haushaltsrecht",
     "malenter-platform",
 ]
 
@@ -206,11 +207,15 @@ name = "budget-pdf"
 version = "0.2.0"
 source = { editable = "packages/budget_pdf" }
 dependencies = [
+    { name = "haushaltsrecht" },
     { name = "pdfminer-six" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pdfminer-six", specifier = ">=20250506" }]
+requires-dist = [
+    { name = "haushaltsrecht", editable = "packages/haushaltsrecht" },
+    { name = "pdfminer-six", specifier = ">=20250506" },
+]
 
 [[package]]
 name = "certifi"
@@ -585,6 +590,7 @@ version = "0.1.0"
 source = { editable = "packages/haushalt" }
 dependencies = [
     { name = "budget-pdf" },
+    { name = "haushaltsrecht" },
     { name = "malenter-platform" },
     { name = "psycopg", extra = ["binary"] },
 ]
@@ -592,9 +598,15 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "budget-pdf", editable = "packages/budget_pdf" },
+    { name = "haushaltsrecht", editable = "packages/haushaltsrecht" },
     { name = "malenter-platform", editable = "packages/malenter" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
 ]
+
+[[package]]
+name = "haushaltsrecht"
+version = "0.1.0"
+source = { editable = "packages/haushaltsrecht" }
 
 [[package]]
 name = "httpcore"

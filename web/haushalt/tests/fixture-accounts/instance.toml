@@ -1,4 +1,5 @@
 # Synthetic test fixture instance configuration (ARS 999990000000, Musterstadt).
+state = "SH"
 root_levels = ["Gesamtbudget"]
 
 [area]

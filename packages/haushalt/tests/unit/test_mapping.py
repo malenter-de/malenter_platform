@@ -8,7 +8,6 @@ from datetime import UTC, date, datetime
 import pytest
 
 from budget_pdf.export import amount_lines
-from budget_pdf.forms import RULES, totals
 from budget_pdf.plans import Column, Item, Reading, Row, SubRow, Table, Unit
 from haushalt.load import (
     LoadError,
@@ -17,6 +16,7 @@ from haushalt.load import (
     parse_fetched_at,
     unit_base_slug,
 )
+from haushaltsrecht.forms import RULES, totals
 
 pytestmark = pytest.mark.unit
 
@@ -456,7 +456,7 @@ def test_read_pdf_accepts_supplementary_budget_and_refuses_mixed_supplements(
     reading = Reading(pages=2)
     reading.tables.append(t1)
     monkeypatch.setattr(load, "read_pages", lambda _path: [])
-    monkeypatch.setattr(load, "read_tables", lambda _pages: reading)
+    monkeypatch.setattr(load, "read_tables", lambda _pages, **_kwargs: reading)
 
     out_reading, digest, file_bytes = load.read_pdf(pdf)
     assert out_reading is reading
@@ -534,7 +534,7 @@ def test_read_pdf_refuses_an_empty_read(tmp_path, monkeypatch) -> None:
     pdf = tmp_path / "empty.pdf"
     pdf.write_bytes(b"%PDF-1.4\n")
     monkeypatch.setattr(load, "read_pages", lambda _path: [])
-    monkeypatch.setattr(load, "read_tables", lambda _pages: Reading(pages=3))
+    monkeypatch.setattr(load, "read_tables", lambda _pages, **_kwargs: Reading(pages=3))
 
     with pytest.raises(load.LoadError, match="no tables"):
         load.read_pdf(pdf)

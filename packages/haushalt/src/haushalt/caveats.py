@@ -27,7 +27,8 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Any
 
-from budget_pdf.state_forms import (
+from haushaltsrecht import load_product_areas
+from haushaltsrecht.state_forms import (
     FINANCING_ACCOUNT_GROUPS,
     OVERALL_FINANCIAL_FORM,
     OVERALL_RESULT_FORM,
@@ -181,7 +182,7 @@ def _summary_row_to_measure(
     is_overall: bool,
     is_extended_partial: bool,
 ) -> str | None:
-    """Map a summary row number to its ``CaveatMeasure`` name using ``budget_pdf.state_forms``."""
+    """Map a summary row number to its ``CaveatMeasure`` name using ``haushaltsrecht.state_forms``."""
     if row_no is None:
         return None
     if statement == "result":
@@ -3073,7 +3074,6 @@ def compute_caveat_checks(
         get_plan,
         get_unit,
         list_documents,
-        load_product_areas,
     )
     from haushalt.series import ReleaseSeriesContext, build_series_answer
 
@@ -3215,7 +3215,6 @@ def build_caveats_answer(
         get_plan,
         get_unit,
         list_documents,
-        load_product_areas,
     )
     from haushalt.series import ReleaseSeriesContext, build_series_answer
 

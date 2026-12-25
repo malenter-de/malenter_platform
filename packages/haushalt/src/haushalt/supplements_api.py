@@ -12,13 +12,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from budget_pdf.state_forms import (
-    OVERALL_RESULT_FORM,
-    PARTIAL_FINANCIAL_FORM,
-    PARTIAL_RESULT_27_FORM,
-    PARTIAL_RESULT_FORM,
-    financing_row_for_account,
-)
 from haushalt.caveats import figure_kind_for_column
 from haushalt.income import (
     available_income_years,
@@ -31,6 +24,14 @@ from haushalt.series import (
     ReleaseSeriesContext,
     build_series_answer,
     build_series_answer_from_loaders,
+)
+from haushaltsrecht import load_product_areas
+from haushaltsrecht.state_forms import (
+    OVERALL_RESULT_FORM,
+    PARTIAL_FINANCIAL_FORM,
+    PARTIAL_RESULT_27_FORM,
+    PARTIAL_RESULT_FORM,
+    financing_row_for_account,
 )
 
 if TYPE_CHECKING:
@@ -2360,7 +2361,6 @@ def _collect_release_inputs(
         get_plan,
         get_tax_overview,
         get_unit,
-        load_product_areas,
     )
 
     areas_table = load_product_areas() if product_areas is None else product_areas

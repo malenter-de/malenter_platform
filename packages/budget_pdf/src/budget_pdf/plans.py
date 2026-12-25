@@ -54,13 +54,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
-from budget_pdf.forms import expense_rows, place_unnumbered_total, totals
 from budget_pdf.tax_overview import (
     TaxOverviewTable,
     _page_has_tax_overview_heading,
     parse_tax_overview_page,
 )
 from budget_pdf.text import UNKNOWN, Line, Page, Word
+from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
 
 TITLES = {"Teilergebnisplan": "result", "Teilfinanzplan": "financial"}
 OVERALL_TITLES = {"Ergebnisplan": "result", "Finanzplan": "financial"}
@@ -1016,7 +1016,14 @@ def _fills_gap(number: int, previous: int, table: Table, below: list[Parsed]) ->
     return number == previous and number + 1 not in table.rows and following == number + 2
 
 
-def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None:
+def read_rows(
+    table: Table,
+    page: Page,
+    lines: list[Line],
+    layout: Grid,
+    *,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+) -> None:
     """Read the rows below the column-number line into the table.
 
     A line with a row number starts a row, one with an item number an item
@@ -1040,7 +1047,7 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
     pending_twice: list[int] = []
     pending_unknown: list[str] = []
     pending_y: float | None = None
-    form_totals = totals(
+    form_totals = profile.totals(
         table.statement, overall=table.overall, accounts=table.accounts, rows=table.rows
     )
     if table.accounts:
@@ -1082,7 +1089,7 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
             and not table.accounts
         ):
             following = next((p.row for p in parsed_lines[index + 1 :] if p.row is not None), None)
-            placed = place_unnumbered_total(
+            placed = profile.place_unnumbered_total(
                 table.statement,
                 " ".join(parsed.words),
                 previous,
@@ -1412,13 +1419,29 @@ def _check_decoded_units(table: Table, page: Page, found: list[Unit]) -> None:
             table.notes.append(f"page {page.number}: unknown shape in unit ({unit.name})")
 
 
-def _normalize_negative_expenses(table: Table) -> None:
+def _normalize_negative_expenses(
+    table: Table,
+    *,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+) -> None:
     """Flip expenses and outflows printed negative to the positive sign the model forms expect."""
     if not table.bare_plan or table.accounts or table.supplement is not None:
         return
-    exp_rows = expense_rows(table.statement, overall=table.overall, rows=table.rows)
+    exp_rows = profile.expense_rows(table.statement, overall=table.overall, rows=table.rows)
     commitment_cols = {c.number for c in table.columns if c.kind == "commitment"}
-    total_exp_rows = ({17} if table.overall else {18}) if table.statement == "result" else {16, 34}
+    if table.statement == "result":
+        if table.overall:
+            total_exp_rows = {profile.overall_result.expenses}
+        else:
+            partial_form = profile.partial_result_form(
+                extended=profile.is_extended_partial_result(table.rows)
+            )
+            total_exp_rows = {partial_form.expenses}
+    else:
+        total_exp_rows = {
+            profile.partial_financial.operating_out,
+            profile.partial_financial.investing_out,
+        }
     total_vals = [
         v
         for rno in total_exp_rows
@@ -1465,7 +1488,11 @@ def _normalize_negative_expenses(table: Table) -> None:
                     item.amounts[cno] = -item.amounts[cno]
 
 
-def read_tables(pages: Iterable[Page]) -> Reading:
+def read_tables(
+    pages: Iterable[Page],
+    *,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+) -> Reading:
     """Read every yearly partial plan and supplementary plan from a document's pages.
 
     A page continues a table of the last three with the same identity
@@ -1504,7 +1531,7 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         if named is None:
             has_tax_heading, _ = _page_has_tax_overview_heading(page)
             if has_tax_heading:
-                tax_table = parse_tax_overview_page(page)
+                tax_table = parse_tax_overview_page(page, profile=profile)
                 if tax_table is None:
                     reading.tax_overview_unreadable.append(
                         (
@@ -1598,7 +1625,7 @@ def read_tables(pages: Iterable[Page]) -> Reading:
                 )
         _check_decoded_units(table, page, found)
         table.pages.append(page.number)
-        read_rows(table, page, body, columns)
+        read_rows(table, page, body, columns, profile=profile)
     if dated_overall:
         if has_bare_partial:
             included_overall = dated_overall
@@ -1624,7 +1651,7 @@ def read_tables(pages: Iterable[Page]) -> Reading:
                 missing = [col for col in required if col not in row.amounts]
                 if missing:
                     table.problems.append(f"row {row.number}: no amount in column {missing}")
-            _normalize_negative_expenses(table)
+            _normalize_negative_expenses(table, profile=profile)
             if not table.overall and table.pages:
                 key = (table.identity, table.detailed)
                 first_page = seen_bare.get(key)

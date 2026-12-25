@@ -11,8 +11,8 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from statistics import median
 
-from budget_pdf.state_forms import INTERNAL_MEMO_ACCOUNT_GROUPS, MAX_FORM_ROW
 from haushalt.proof.text import NUMBER, to_cents, tokens
+from haushaltsrecht.state_forms import INTERNAL_MEMO_ACCOUNT_GROUPS, MAX_FORM_ROW
 
 _TABLE_HEADING = re.compile(
     r"^\s*(?:\d\s+)?(?:Gesamt)?(Ergebnisplan|Finanzplan|Ergebnisrechnung|Finanzrechnung)\b"

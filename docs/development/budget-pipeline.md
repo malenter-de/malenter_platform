@@ -154,7 +154,7 @@ to `published.haushalt_unit.code` and recorded in `manifest.json` under
 | `slug` | unless `level` is set | Unit slug (e.g. `"produktbudget-810101"`) to target a unit directly or disambiguate when two units share `level` and `key`. |
 | `level` | unless `slug` is set | Printed unit level word (e.g. `"Produktbudget"`, `"Budgetgruppe"`). |
 | `key` | no | Printed unit key; omit (without `slug`) to match a unit that prints no key. |
-| `code` | yes | Dot-separated product-framework code (`1` to 4 numeric parts whose first digit is a known product area from `frameworks/product_areas.toml`, e.g. `"1.2.6.00"`). |
+| `code` | yes | Dot-separated product-framework code matching the instance state's product framework (`haushaltsrecht`, e.g. `"1.2.6.00"` under Schleswig-Holstein's `frameworks/product_areas.toml`). |
 | `reason` | yes | Human-readable evidence (framework name, the unit's code in another plan, the products it contains) shown in the release summary and `manifest.json`. |
 | `note_en` | when `[portal] languages` includes English | English explanation of why the framework code was assigned; carried in `manifest.json`, not currently displayed by the portal. |
 
@@ -575,7 +575,7 @@ uv run --locked python -m haushalt.freeze \
   `investing_in`, `investing_out`, `financing`, `third_party_funds` for
   financial sub-rows `35a`–`35c` (third-party funds) and `35d`–`35f` (member
   municipalities of an Amt)) and `total` flag derived from
-  `budget_pdf.state_forms`, and every kind and table line carries its plain
+  `haushaltsrecht.state_forms`, and every kind and table line carries its plain
   names (`plain_de`, `plain_en`) and address parts (`slug_de`, `slug_en`).
   Every fiscal year in `Budget.years` is also frozen under `getIncome`
   (`/v1/budget/{ars}/income/{fiscal_year}.json`), answering income by kind and
@@ -593,11 +593,11 @@ uv run --locked python -m haushalt.freeze \
   updated-plan totals (`updated_plan_row_eur`,
   `updated_plan_accounts_sum_eur`), `"Paid on to district and state"`
   (`levies`, identifying the district levy strictly by statutory account number
-  `5372*` from `budget_pdf.account_chart`), release-time row-sum check results
+  `5372*` from `haushaltsrecht.account_chart`), release-time row-sum check results
   from `published.haushalt_income_check` (covering `default`, `planned`,
   `plan_actual`, and `original_plan`), and state chart-of-accounts annotations
   (`display_label`, `label_truncated`, `cash_effect`, `cash_effect_code`,
-  `chart_source` from `budget_pdf.account_chart`, also attached to `Line` and
+  `chart_source` from `haushaltsrecht.account_chart`, also attached to `Line` and
   `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
   stored rows in `published.haushalt_income_check`,
   `published.haushalt_topic_release`, `published.haushalt_flow_check`,
@@ -657,14 +657,14 @@ answers are frozen in Step 4), **before the release is published** to the
 portal build. No release goes out until the proof exits `0`.
 
 The proof compares every released total against the printed documents using a
-second PDF reader of its own (`pdftotext` from poppler, never `budget_pdf`'s
-reader modules or `haushalt.load`). The tax overview reader, the release and the
-proof do share the static statutory model-form table in
-[packages/budget_pdf/src/budget_pdf/state_forms.py](../../packages/budget_pdf/src/budget_pdf/state_forms.py),
+second PDF reader of its own (`pdftotext` from poppler, never `budget_pdf`
+or `haushalt.load`). The tax overview reader, the release and the proof share
+the static statutory model-form table in
+[packages/haushaltsrecht/src/haushaltsrecht/state_forms.py](../../packages/haushaltsrecht/src/haushaltsrecht/state_forms.py),
 so a wrong row number in that table would not be caught by the proof alone and
-is pinned by unit tests instead. The plan reader keeps its reading rules in
-`forms.py` beside it; `test_state_forms.py` compares the totals and outflow rows
-of both.
+is pinned by unit tests instead. The form total rules live in
+[forms.py](../../packages/haushaltsrecht/src/haushaltsrecht/forms.py) beside
+it; `test_state_forms.py` compares the totals and outflow rows of both.
 
 ```sh
 just budget-proof \
@@ -785,8 +785,8 @@ order, keeping commitment columns with `fiscal_year: null` and
 form, with `amounts` in the order of `financial`).
 
 Each field of `FinancialFigures` corresponds to one row of the financial model
-form ([packages/budget_pdf/src/budget_pdf/state_forms.py](../../packages/budget_pdf/src/budget_pdf/state_forms.py),
-beside [forms.py](../../packages/budget_pdf/src/budget_pdf/forms.py)):
+form ([packages/haushaltsrecht/src/haushaltsrecht/state_forms.py](../../packages/haushaltsrecht/src/haushaltsrecht/state_forms.py),
+beside [forms.py](../../packages/haushaltsrecht/src/haushaltsrecht/forms.py)):
 
 | Field | Row | Meaning |
 |---|---|---|

@@ -2,7 +2,7 @@
 
 Pure functions with no database dependency. Which rows of a statement are kinds,
 how each enters the form's totals (``sign``), and which total row it is summed
-into first (``feeds``) are derived directly from :data:`budget_pdf.forms.RULES`.
+into first (``feeds``) are derived directly from :data:`haushaltsrecht.forms.RULES`.
 """
 
 from __future__ import annotations
@@ -12,13 +12,13 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-from budget_pdf.forms import (
+from haushaltsrecht.forms import (
     OVERALL_RESULT_BASE,
     PARTIAL_RESULT_27,
     RULES,
     Rule,
 )
-from budget_pdf.state_forms import (
+from haushaltsrecht.state_forms import (
     FINANCING_ROW_LABELS,
     PARTIAL_FINANCIAL_FORM,
     VALID_ROW_BLOCKS,
@@ -89,7 +89,7 @@ class KindSpec:
         row: Row number in the model form.
         sign: Contribution to the form's last total (``1`` raises it, ``-1`` lowers it).
         feeds: First total row number this row is summed into.
-        block: Named statement block derived from :mod:`budget_pdf.state_forms`.
+        block: Named statement block derived from :mod:`haushaltsrecht.state_forms`.
         total: Whether the row is a statutory total or balance line (always False for kinds).
         plain_de: Plain-language German display name.
         plain_en: Plain-language English display name.
@@ -233,12 +233,12 @@ def form_kinds(
     plan) recursively: a row subtracted once has ``sign = -1``, subtracted twice
     ``sign = 1``, and ``feeds`` is the total row whose rule directly adds or
     subtracts the row. Each row's ``block``, ``total``, plain German/English
-    names and URL slugs are taken from :mod:`budget_pdf.state_forms`; a row
+    names and URL slugs are taken from :mod:`haushaltsrecht.state_forms`; a row
     without a statutory block raises :class:`ValueError`. Total rows themselves
     and rows not named by any rule (such as "of which" rows) are excluded.
 
     Args:
-        rules: Sequence of form rules overriding ``budget_pdf.forms.RULES[statement]``.
+        rules: Sequence of form rules overriding ``haushaltsrecht.forms.RULES[statement]``.
         statement: Statement whose model form to read when ``rules`` is ``None``
             (``"result"`` or ``"financial"``).
         overall: True for Muster 1/2 overall plans and §§ 45/46 annual accounts;
@@ -368,10 +368,10 @@ def supplemental_financing_rows(
        returns those missing cells keyed by ``(kind, fiscal_year)``.
     2. Otherwise, if any part lists six-to-eight-digit statutory financing account
        items directly below row 36 (``row_no == 36``, ``breakdown is False``,
-       account group in ``budget_pdf.state_forms.FINANCING_ACCOUNT_GROUPS``), sums those
+       account group in ``haushaltsrecht.state_forms.FINANCING_ACCOUNT_GROUPS``), sums those
        items per mapped row (37..42) and ``(kind, fiscal_year)`` from the first
        such part for columns not already explicit on part 1, labelled with
-       ``budget_pdf.state_forms.FINANCING_ROW_LABELS``.
+       ``haushaltsrecht.state_forms.FINANCING_ROW_LABELS``.
     """
     by_part: dict[int, list[AmountLike]] = defaultdict(list)
     for row in unit_rows:
@@ -559,7 +559,7 @@ def unit_kinds(
         unit_rows: Amount rows for one unit (either all its rows or already
             filtered to its first table of ``statement``).
         statement: Statement to extract (``"result"`` or ``"financial"``).
-        rules: Optional form rules overriding ``budget_pdf.forms.RULES[statement]``.
+        rules: Optional form rules overriding ``haushaltsrecht.forms.RULES[statement]``.
 
     Returns:
         List of ``KindFigures`` dictionaries matching the OpenAPI contract.
@@ -856,7 +856,7 @@ def attach_kinds(
         statement: Statement to attach: ``"result"`` attaches ``kinds`` aligned
             to ``figures``; ``"financial"`` attaches ``financial_kinds`` aligned
             to ``financial``.
-        rules: Optional form rules overriding ``budget_pdf.forms.RULES[statement]``.
+        rules: Optional form rules overriding ``haushaltsrecht.forms.RULES[statement]``.
         leaf_units: Optional explicit set of plan-wide leaf unit slugs for
             ``statement`` (passed through to :func:`resolve_statement_leaves`).
         extra_leaves: Optional mapping from host node id to off-tree leaf unit

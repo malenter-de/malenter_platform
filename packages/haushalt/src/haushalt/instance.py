@@ -17,13 +17,13 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from functools import cache
-from importlib import resources
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from budget_pdf.state_forms import FRAMEWORK_CODE_PATTERN
+from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile, UnknownStateError, get_state_profile
+from haushaltsrecht.state_forms import FRAMEWORK_CODE_PATTERN
 from malenter.instance import (
     AREA_LEVELS,
     ARS_PATTERN,
@@ -204,7 +204,6 @@ __all__ = [
     "TaxOverviewColumn",
     "UnitsConfig",
     "compile_moved_note_template",
-    "framework_area_codes",
     "load_corrections",
     "load_instance",
     "load_source",
@@ -442,6 +441,8 @@ class InstanceConfig:
     root: Path
     area: AreaConfig
     root_levels: tuple[str, ...]
+    state: str = SCHLESWIG_HOLSTEIN.code
+    profile: StateProfile = SCHLESWIG_HOLSTEIN
     framework: FrameworkConfig = FrameworkConfig()
     project_name: str | None = None
     datasets: tuple[DatasetConfig, ...] = ()
@@ -770,25 +771,6 @@ class SourceConfig:
         return matches[0]
 
 
-@cache
-def framework_area_codes() -> frozenset[str]:
-    """Return the valid product-area digits declared in ``frameworks/product_areas.toml``."""
-    raw_text = (
-        resources.files("haushalt")
-        .joinpath("frameworks", "product_areas.toml")
-        .read_text(encoding="utf-8")
-    )
-    parsed = tomllib.loads(raw_text)
-    areas = parsed.get("areas", parsed)
-    if not isinstance(areas, Mapping):
-        return frozenset()
-    return frozenset(
-        key.strip()
-        for key, value in areas.items()
-        if isinstance(key, str) and key.strip() and isinstance(value, str) and value.strip()
-    )
-
-
 def _require_str(mapping: Mapping[str, Any], key: str, path: Path, field: str) -> str:
     if key not in mapping:
         raise _field_error(path, field, "is missing")
@@ -959,6 +941,11 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     """
     path = instance_dir / "instance.toml"
     raw = _read_toml(path)
+    state_raw = _require_non_empty_str(raw, "state", path, "state")
+    try:
+        profile = get_state_profile(state_raw)
+    except UnknownStateError as exc:
+        raise InstanceConfigError(f"{path}: {exc}") from exc
     area = parse_area(raw, path)
 
     key_levels: tuple[str, ...] = ()
@@ -1359,6 +1346,8 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     return InstanceConfig(
         root=instance_dir,
         area=area,
+        state=profile.code,
+        profile=profile,
         framework=FrameworkConfig(
             key_levels=key_levels,
             areas_en=areas_en,
@@ -1491,6 +1480,7 @@ def parse_corrections(
     path: Path,
     *,
     portal_languages: Collection[str] = (),
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
 ) -> tuple[Correction, ...]:
     """Validate a parsed ``corrections.toml`` mapping into correction entries.
 
@@ -2054,15 +2044,15 @@ def parse_corrections(
             if not isinstance(code_raw, str) or not code_raw.strip():
                 raise _corrections_error(path, f"{prefix}.code", "must be a non-empty string")
             code = code_raw.strip()
-            if not FRAMEWORK_CODE_PATTERN.fullmatch(code):
+            if not profile.product_framework.code_pattern.fullmatch(code):
                 raise _corrections_error(
                     path,
                     f"{prefix}.code",
                     f"must be a dot-separated product framework code (e.g. '1.2.6'), got {code!r}",
                 )
-            valid_areas = framework_area_codes()
+            valid_areas = profile.product_area_codes
             area = code.split(".", 1)[0]
-            if valid_areas and area not in valid_areas:
+            if area not in valid_areas:
                 allowed_areas = ", ".join(sorted(valid_areas))
                 raise _corrections_error(
                     path,
@@ -2544,11 +2534,15 @@ def load_corrections(
         raise CorrectionsError(msg)
     if instance is not None:
         portal_languages: Collection[str] = instance.portal.languages
+        profile = instance.profile
     elif (instance_dir / "instance.toml").is_file():
-        portal_languages = load_instance(instance_dir).portal.languages
+        loaded_inst = load_instance(instance_dir)
+        portal_languages = loaded_inst.portal.languages
+        profile = loaded_inst.profile
     else:
         portal_languages = ()
-    return parse_corrections(data, path, portal_languages=portal_languages)
+        profile = SCHLESWIG_HOLSTEIN
+    return parse_corrections(data, path, portal_languages=portal_languages, profile=profile)
 
 
 def load_source(instance_dir: Path, source_id: str) -> SourceConfig:

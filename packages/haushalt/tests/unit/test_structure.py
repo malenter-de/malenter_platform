@@ -364,11 +364,11 @@ def test_build_plan_tree_rejects_duplicate_slugs_missing_parent_and_cycles() -> 
         # Level not in key_levels -> stays None.
         ("Budgetgruppe", "1203", None, ("Produktgruppe", "Produkt"), None),
         ("Produktgruppe", "111", None, (), None),
-        # Missing, too short, or non-digit keys -> stays None.
+        # Missing or empty keys -> stays None.
         ("Produkt", None, None, ("Produkt",), None),
-        ("Produkt", "12", None, ("Produkt",), None),
-        ("Produkt", "11A", None, ("Produkt",), None),
         ("Produkt", "", None, ("Produkt",), None),
+        # Area ranges on container units stay valid when printed.
+        ("Produktbereich", "21-24", "2.1-2.4", ("Produktgruppe", "Produkt"), "2.1-2.4"),
     ],
 )
 def test_derive_framework_code_rules(
@@ -387,6 +387,41 @@ def test_derive_framework_code_rules(
         )
         == expected
     )
+
+
+@pytest.mark.parametrize(
+    ("level", "key", "printed_code"),
+    [
+        ("Produkt", "11240201", None),
+        ("Produkt", "010101", None),
+        ("Produkt", "12", None),
+        ("Produkt", "11A", None),
+        ("Produkt", "711", None),
+        ("Produktbudget", "120101", "1.1.2.40201"),
+        ("Produktbudget", "120101", "0.1.0.101"),
+        ("Produktbudget", "120101", "1.26.0"),
+        ("Produktbudget", "120101", "9.1.1"),
+    ],
+)
+def test_derive_framework_code_rejects_foreign_or_invalid_codes_with_code_and_unit(
+    level: str,
+    key: str | None,
+    printed_code: str | None,
+) -> None:
+    from haushaltsrecht import InvalidFrameworkCodeError
+
+    bad_value = printed_code if printed_code is not None else (key or "")
+    with pytest.raises(InvalidFrameworkCodeError) as exc_info:
+        derive_framework_code(
+            level=level,
+            key=key,
+            printed_code=printed_code,
+            key_levels=("Produktgruppe", "Produkt"),
+            unit="produkt-foreign-1",
+        )
+    message = str(exc_info.value)
+    assert repr(bad_value) in message
+    assert "produkt-foreign-1" in message
 
 
 def test_match_hold_backs_matches_specific_and_all_statements_and_rejects_unknowns() -> None:

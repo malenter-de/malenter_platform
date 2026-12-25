@@ -27,7 +27,7 @@ def _create_budget_instance(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     (root / "instance.toml").write_text(
         (
-            'root_levels = ["Gesamtbudget"]\n\n'
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n\n'
             "[area]\n"
             'ars = "999990000000"\n'
             'name = "Musterstadt"\n'

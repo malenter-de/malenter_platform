@@ -20,9 +20,23 @@ dependency on PDF parsing or the database.
 from __future__ import annotations
 
 import re
+import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from functools import cache
+from importlib import resources
+from pathlib import Path
+from typing import Any, Literal
+
+
+class InvalidFrameworkCodeError(ValueError):
+    """Raised when a unit's product-framework code or key does not fit the state's framework."""
+
+    def __init__(self, code: str, message: str, *, unit: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.unit = unit
+
 
 # ---------------------------------------------------------------------------
 # Model-form data entries (one entry per statutory form, each with its source)
@@ -213,6 +227,7 @@ class ProductFrameworkSpec:
     heading_code_pattern: re.Pattern[str]
     numeric_key_pattern: re.Pattern[str]
     group_part_count: int
+    area_range_pattern: re.Pattern[str] | None = None
 
 
 PARTIAL_RESULT_FORM = PartialResultForm(
@@ -841,6 +856,16 @@ PROOF_PARTIAL_OUTFLOW_ROWS: Mapping[str, frozenset[str]] = {
 }
 
 
+# Third-party funds sub-row arithmetic triplets `(in_code, out_code, net_code, signed_out)`.
+FINANCIAL_SUBROW_TRIPLETS_PLAN: tuple[tuple[str, str, str, bool], ...] = (
+    ("35a", "35b", "35c", False),
+    ("35d", "35f", "35e", False),
+)
+FINANCIAL_SUBROW_TRIPLETS_ACCOUNTS: tuple[tuple[str, str, str, bool], ...] = (
+    ("35a", "35b", "35c", True),
+)
+
+
 # ---------------------------------------------------------------------------
 # Product framework pattern & helpers (VV-Produktrahmen SH)
 # ---------------------------------------------------------------------------
@@ -848,20 +873,122 @@ PROOF_PARTIAL_OUTFLOW_ROWS: Mapping[str, frozenset[str]] = {
 PRODUCT_FRAMEWORK = ProductFrameworkSpec(
     name="product_framework",
     source="VV-Produktrahmen SH (Schleswig-Holstein municipal product framework)",
-    code_pattern=re.compile(r"^[1-9](?:\.[0-9]+){0,3}$"),
-    heading_code_pattern=re.compile(r"(?<![\d.,])[1-9]\.\d(?:\.\d{1,2}){0,2}(?=\.?(?![\d,.]))"),
-    numeric_key_pattern=re.compile(r"^[0-9]{3,}$"),
+    code_pattern=re.compile(r"^[1-9](?:\.[0-9]){0,2}(?:\.[0-9]{1,2})?$"),
+    heading_code_pattern=re.compile(r"(?<![\d.,])[1-6]\.\d(?:\.\d{1,2}){0,2}(?=\.?(?![\d,.]))"),
+    numeric_key_pattern=re.compile(r"^[1-6][0-9]{2,4}$"),
     group_part_count=3,
+    area_range_pattern=re.compile(r"^[1-6]\.[0-9]-[1-6]\.[0-9]$"),
 )
 
 FRAMEWORK_CODE_PATTERN: re.Pattern[str] = PRODUCT_FRAMEWORK.code_pattern
 FRAMEWORK_HEADING_CODE_PATTERN: re.Pattern[str] = PRODUCT_FRAMEWORK.heading_code_pattern
-_FRAMEWORK_PART_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9]+$")
 
 # Statutory general-finance product groups under VV-Produktrahmen SH:
 # 6.1.1 = taxes, general grants and levies; 6.1.2 = general financial management.
 GENERAL_FINANCE_TAX_TRANSFER_PREFIX = "6.1.1"
 GENERAL_FINANCE_MANAGEMENT_PREFIX = "6.1.2"
+
+
+def load_product_areas(path: Path | None = None) -> dict[str, str]:
+    """Load the product-area digit-to-name table from ``product_areas.toml``.
+
+    Args:
+        path: Optional explicit TOML file path; defaults to the packaged
+            ``haushaltsrecht/frameworks/product_areas.toml``.
+
+    Returns:
+        Mapping from product-area digit string (for example ``"1"``) to its
+        German display name.
+    """
+    if path is None:
+        raw_text = (
+            resources.files("haushaltsrecht")
+            .joinpath("frameworks", "product_areas.toml")
+            .read_text(encoding="utf-8")
+        )
+    else:
+        raw_text = path.read_text(encoding="utf-8")
+    parsed = tomllib.loads(raw_text)
+    if not isinstance(parsed, dict):
+        msg = "product_areas.toml must contain a TOML table"
+        raise ValueError(msg)
+
+    raw_table: Any
+    if "areas" in parsed and isinstance(parsed["areas"], dict):
+        raw_table = parsed["areas"]
+    else:
+        raw_table = parsed
+
+    result: dict[str, str] = {}
+    for key, value in raw_table.items():
+        if not isinstance(key, str) or not isinstance(value, str):
+            msg = f"Invalid product_areas.toml entry {key!r}: expected string -> string"
+            raise ValueError(msg)
+        cleaned = value.strip()
+        if cleaned:
+            result[key.strip()] = cleaned
+    return result
+
+
+@cache
+def framework_area_codes() -> frozenset[str]:
+    """Return the valid product-area digits declared in ``frameworks/product_areas.toml``."""
+    return frozenset(load_product_areas())
+
+
+def _invalid_code_error(
+    code: str,
+    spec: ProductFrameworkSpec,
+    *,
+    unit: str | None = None,
+    detail: str | None = None,
+) -> InvalidFrameworkCodeError:
+    unit_part = f" for unit {unit!r}" if unit else ""
+    detail_part = f" ({detail})" if detail else ""
+    msg = f"Framework code {code!r}{unit_part} does not fit {spec.source}{detail_part}"
+    return InvalidFrameworkCodeError(code, msg, unit=unit)
+
+
+def validate_framework_code(
+    code: str,
+    *,
+    unit: str | None = None,
+    allow_area_range: bool = False,
+    spec: ProductFrameworkSpec | None = None,
+    valid_areas: Collection[str] | None = None,
+) -> str:
+    """Validate that dotted ``code`` fits ``spec`` and a known product area, and return it trimmed.
+
+    Raises:
+        InvalidFrameworkCodeError: Naming ``code`` and ``unit`` when ``code``
+            does not fit the state's product framework or names an unknown
+            product area.
+    """
+    active = PRODUCT_FRAMEWORK if spec is None else spec
+    areas = framework_area_codes() if valid_areas is None else frozenset(valid_areas)
+    cleaned = code.strip()
+    if active.code_pattern.fullmatch(cleaned):
+        area = cleaned.split(".", 1)[0]
+        if area not in areas:
+            allowed = ", ".join(sorted(areas))
+            raise _invalid_code_error(
+                cleaned,
+                active,
+                unit=unit,
+                detail=f"unknown product area {area!r}; allowed: {allowed}",
+            )
+        return cleaned
+    if (
+        allow_area_range
+        and active.area_range_pattern is not None
+        and active.area_range_pattern.fullmatch(cleaned)
+    ):
+        left, _, right = cleaned.partition("-")
+        left_area = left.split(".", 1)[0]
+        right_area = right.split(".", 1)[0]
+        if left <= right and left_area in areas and right_area in areas:
+            return cleaned
+    raise _invalid_code_error(cleaned, active, unit=unit)
 
 
 def is_code_under_prefix(code: str | None, prefix: str) -> bool:
@@ -872,13 +999,22 @@ def is_code_under_prefix(code: str | None, prefix: str) -> bool:
     return trimmed == prefix or trimmed.startswith(f"{prefix}.")
 
 
-def parse_framework_code(code: str | None) -> tuple[str, str | None] | None:
+def parse_framework_code(
+    code: str | None,
+    *,
+    unit: str | None = None,
+    spec: ProductFrameworkSpec | None = None,
+    valid_areas: Collection[str] | None = None,
+) -> tuple[str, str | None] | None:
     """Return ``(area_code, group_code)`` from a product framework code, or ``None``.
 
-    A valid framework code has dot-separated alphanumeric parts:
-    - At least ``PRODUCT_FRAMEWORK.group_part_count`` parts (for example
-      ``"1.1.1"`` or ``"1.1.1.20"``) return the product area (``"1"``) and the
-      product group of that depth (``"1.1.1"``).
+    An absent or blank code returns ``None`` (unassigned unit). Any non-empty
+    code that does not fit the state's product framework raises
+    :class:`InvalidFrameworkCodeError` naming the code and unit.
+
+    - At least ``spec.group_part_count`` parts (for example ``"1.1.1"`` or
+      ``"1.1.1.20"``) return the product area (``"1"``) and the product group
+      of that depth (``"1.1.1"``).
     - Fewer parts (for example ``"1"`` or ``"1.2"``) return the product area
       and ``None`` so a leaf attaches directly under its area rather than
       ``unassigned``.
@@ -888,26 +1024,48 @@ def parse_framework_code(code: str | None) -> tuple[str, str | None] | None:
     cleaned = code.strip()
     if not cleaned:
         return None
-    depth = PRODUCT_FRAMEWORK.group_part_count
-    parts = [part.strip() for part in cleaned.split(".")]
-    head = parts[:depth]
-    if any(not _FRAMEWORK_PART_PATTERN.fullmatch(part.lower()) for part in head):
-        return None
+    active = PRODUCT_FRAMEWORK if spec is None else spec
+    validated = validate_framework_code(
+        cleaned,
+        unit=unit,
+        spec=active,
+        valid_areas=valid_areas,
+    )
+    depth = active.group_part_count
+    parts = validated.split(".")
     if len(parts) < depth:
-        return head[0], None
-    return head[0], ".".join(head)
+        return parts[0], None
+    return parts[0], ".".join(parts[:depth])
 
 
-def format_framework_code(key: str) -> str | None:
-    """Format a purely numeric unit key (3+ digits) into a dotted product-framework code.
+def format_framework_code(
+    key: str,
+    *,
+    unit: str | None = None,
+    spec: ProductFrameworkSpec | None = None,
+    valid_areas: Collection[str] | None = None,
+) -> str:
+    """Format a dotless numeric unit key into a dotted product-framework code.
 
-    Under VV-Produktrahmen SH, the first three digits denote product main area,
-    product area and product group (``111`` -> ``1.1.1``), and any further
-    digits form the fourth product part (``61100`` -> ``6.1.1.00``).
+    Under VV-Produktrahmen SH, valid keys are 3 to 5 digits starting with a
+    valid product area ``1``–``6``: the first three digits denote product main
+    area, product area and product group (``111`` -> ``1.1.1``), and one or two
+    further digits form the fourth product part (``1110`` -> ``1.1.1.0``,
+    ``61100`` -> ``6.1.1.00``). Any other key (such as an 8-digit code
+    ``11240201`` or a 0-prefixed code ``010101``) raises
+    :class:`InvalidFrameworkCodeError` naming the code and unit instead of
+    silently cutting it.
     """
+    active = PRODUCT_FRAMEWORK if spec is None else spec
+    areas = framework_area_codes() if valid_areas is None else frozenset(valid_areas)
     cleaned = key.strip()
-    if not PRODUCT_FRAMEWORK.numeric_key_pattern.fullmatch(cleaned):
-        return None
+    if not active.numeric_key_pattern.fullmatch(cleaned) or cleaned[0] not in areas:
+        raise _invalid_code_error(
+            cleaned,
+            active,
+            unit=unit,
+            detail="expected 3 to 5 digits starting with product area 1-6",
+        )
     head = f"{cleaned[0]}.{cleaned[1]}.{cleaned[2]}"
     tail = cleaned[3:]
     return f"{head}.{tail}" if tail else head
@@ -921,9 +1079,14 @@ def normalize_framework_code(code: str | None) -> str | None:
     return cleaned if cleaned else None
 
 
-def is_product_group_code(code: str) -> bool:
+def is_product_group_code(
+    code: str,
+    *,
+    spec: ProductFrameworkSpec | None = None,
+) -> bool:
     """Return whether ``code`` has the 3-part depth of a product group (``d.d.d``)."""
-    return len(code.split(".")) == PRODUCT_FRAMEWORK.group_part_count
+    active = PRODUCT_FRAMEWORK if spec is None else spec
+    return len(code.split(".")) == active.group_part_count
 
 
 def framework_code_in_area(code: str, area: str) -> bool:

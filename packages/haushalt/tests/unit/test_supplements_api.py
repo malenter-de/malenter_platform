@@ -2514,8 +2514,8 @@ def test_preliminary_report_covers_transfers_in_tax_overview_verdicts() -> None:
 
 def test_extract_unit_metric_pages_picks_lower_page_when_row_spans_two_pages() -> None:
     """Requirement 8b: a metric row printed on two pages is answered with the lower page."""
-    from budget_pdf.state_forms import PARTIAL_RESULT_FORM
     from haushalt.supplements_api import _extract_unit_metric_pages
+    from haushaltsrecht.state_forms import PARTIAL_RESULT_FORM
 
     cols = [{"fiscal_year": 2026, "role": "plan"}]
     unit_detail: dict[str, Any] = {
@@ -2554,7 +2554,7 @@ def test_extract_unit_metric_pages_picks_lower_page_when_row_spans_two_pages() -
 
 def test_overall_plan_form_decides_whole_budget_unit_pages() -> None:
     """Requirement 8c: overall plan's statutory form (Muster 1 vs partial) decides whole-budget pages."""
-    from budget_pdf.state_forms import OVERALL_RESULT_FORM, PARTIAL_RESULT_FORM
+    from haushaltsrecht.state_forms import OVERALL_RESULT_FORM, PARTIAL_RESULT_FORM
 
     orig_sha, supp_sha = "1" * 64, "2" * 64
     doc = {"plan_year": 2026, "sha256": orig_sha, "title": "P", "official_url": "x", "pages": 90}
@@ -2727,8 +2727,8 @@ def test_overall_plan_form_decides_whole_budget_unit_pages() -> None:
 
 def test_review2_l3_changed_unit_with_overall_form_level_uses_overall_rows() -> None:
     """Review 2 L3: a second Gesamthaushalt-level unit in changed_units reads overall-form rows 17/22."""
-    from budget_pdf.state_forms import OVERALL_RESULT_FORM, PARTIAL_RESULT_FORM
     from haushalt.supplements_api import build_supplements_answer_from_loaders
+    from haushaltsrecht.state_forms import OVERALL_RESULT_FORM, PARTIAL_RESULT_FORM
 
     # First whole-budget unit is `gesamtbudget` (is_whole_budget=True, level="Gesamtbudget"),
     # so overall_unit_slug="gesamtbudget". A second unit in dept_tree has level="Gesamthaushalt"

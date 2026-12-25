@@ -1,6 +1,6 @@
 """Annotate frozen test API fixtures with chart-of-accounts fields, ``income/{year}.json`` and ``topics.json``.
 
-Uses the real backend implementation (:mod:`budget_pdf.account_chart`,
+Uses the real backend implementation (:mod:`haushaltsrecht.account_chart`,
 :mod:`haushalt.income` and :mod:`haushalt.topics`) so committed fixtures and
 synthetic test API directories match real frozen releases without duplicating
 domain logic in JavaScript.
@@ -17,7 +17,6 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from budget_pdf.account_chart import format_account_label
 from haushalt.answers import (
     LensUnitCheckRow,
     correction_figure_kind,
@@ -41,6 +40,7 @@ from haushalt.series import (
 )
 from haushalt.supplements_api import build_supplements_answer_from_loaders
 from haushalt.topics import build_topics_answer_from_loaders
+from haushaltsrecht.account_chart import format_account_label
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 OPENAPI_SPEC = REPO_ROOT / "spec/api/haushalt.openapi.yaml"

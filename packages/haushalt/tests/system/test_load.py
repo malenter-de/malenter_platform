@@ -17,10 +17,10 @@ import pytest
 from psycopg import sql
 
 from budget_pdf.export import amount_lines
-from budget_pdf.forms import totals
 from haushalt import load as load_mod
 from haushalt.instance import DocumentNotInStateError, load_instance, load_source
 from haushalt.load import budget_pdf_version, load_reading, read_pdf
+from haushaltsrecht.forms import totals
 from malenter import db
 
 
@@ -568,9 +568,9 @@ def test_load_supplementary_budget_requires_base_plan_and_stores_supplement_colu
     from dataclasses import replace
     from datetime import date
 
-    from budget_pdf.forms import RULES
     from budget_pdf.plans import Column, Reading, Row, Table, Unit
     from haushalt.instance import StateDocument
+    from haushaltsrecht.forms import RULES
 
     db.upgrade(database_url, "head")
     instance = load_instance(musterstadt_dir)

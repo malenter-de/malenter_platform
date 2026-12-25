@@ -1118,3 +1118,33 @@ def test_plan_and_accounts_name_shared_kinds_identically(
         assert {k: plan_by_row[plan_row][k] for k in shared_keys} == {
             k: acc_by_row[acc_row][k] for k in shared_keys
         }
+
+
+def test_freeze_cli_exits_1_with_sentence_on_unknown_state(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = main(["--release", "latest", "--out", str(tmp_path / "out"), "--state", "BW"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.out == ""
+    assert captured.err.startswith("error:")
+    assert "'BW'" in captured.err
+    assert "SH" in captured.err
+
+    inst_dir = tmp_path / "inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(
+        'state = "BY"\n'
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    code_inst = main(
+        ["--release", "latest", "--out", str(tmp_path / "out"), "--instance", str(inst_dir)]
+    )
+    captured_inst = capsys.readouterr()
+    assert code_inst == 1
+    assert captured_inst.out == ""
+    assert "'BY'" in captured_inst.err
+    assert "SH" in captured_inst.err

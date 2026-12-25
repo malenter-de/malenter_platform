@@ -225,7 +225,7 @@ def test_cli_exits_1_when_reader_reads_no_tables(
     pdf.write_bytes(b"%PDF-1.7\n")
     monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://u:p@127.0.0.1:5433/malenter")
     monkeypatch.setattr(load, "read_pages", lambda _path: [])
-    monkeypatch.setattr(load, "read_tables", lambda _pages: Reading(pages=4))
+    monkeypatch.setattr(load, "read_tables", lambda _pages, **_kwargs: Reading(pages=4))
 
     code = main(
         [
@@ -247,3 +247,41 @@ def test_cli_exits_1_when_reader_reads_no_tables(
     assert captured.out == ""
     assert captured.err.startswith("error:")
     assert "no tables" in captured.err
+
+
+def test_cli_exits_1_with_sentence_on_unknown_state_in_instance_toml(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    inst_dir = tmp_path / "inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(
+        'state = "BW"\n'
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    pdf = tmp_path / "Haushaltsplan_2026.pdf"
+    pdf.write_bytes(b"%PDF-1.7\n")
+
+    code = main(
+        [
+            "load",
+            "--instance",
+            str(inst_dir),
+            "--source",
+            "budget_documents",
+            "--plan-year",
+            "2026",
+            "--fetched-at",
+            "2026-12-16",
+            str(pdf),
+        ]
+    )
+    captured = capsys.readouterr()
+
+    assert code == 1
+    assert captured.out == ""
+    assert captured.err.startswith("error:")
+    assert "'BW'" in captured.err
+    assert "SH" in captured.err

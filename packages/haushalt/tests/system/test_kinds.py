@@ -17,9 +17,9 @@ from typing import Any
 import psycopg
 import pytest
 
-from budget_pdf.forms import RULES
 from haushalt.answers import PublishedRelease, get_lens
 from haushalt.freeze import freeze_release, load_contract_validator
+from haushaltsrecht.forms import RULES
 from malenter import db
 
 pytestmark = pytest.mark.system

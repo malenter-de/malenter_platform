@@ -11,8 +11,6 @@ from typing import Any
 
 import pytest
 
-from budget_pdf.forms import RULES, Rule
-from budget_pdf.state_forms import require_row_spec
 from haushalt.answers import (
     AmountRow,
     DocumentRow,
@@ -28,6 +26,8 @@ from haushalt.answers import (
 )
 from haushalt.freeze import build_frozen_answers, load_contract_validator
 from haushalt.kinds import KindSpec, attach_kinds, form_kinds, sum_kinds, unit_kinds
+from haushaltsrecht.forms import RULES, Rule
+from haushaltsrecht.state_forms import require_row_spec
 
 pytestmark = pytest.mark.unit
 

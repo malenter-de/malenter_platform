@@ -49,8 +49,9 @@ from pathlib import Path
 from common import PROJECT_ROOT
 
 # Packages under packages/ that are not dataset application packages:
-# malenter owns the shared mechanics; budget_pdf is a pure document reader.
-_NON_APPLICATION_PACKAGES = frozenset({"malenter", "budget_pdf"})
+# malenter owns the shared mechanics; haushaltsrecht owns state budget law;
+# budget_pdf is a pure document reader.
+_NON_APPLICATION_PACKAGES = frozenset({"malenter", "budget_pdf", "haushaltsrecht"})
 
 # Similarity threshold matching the review's AST duplication audit (kiss_dup.py).
 _AST_SIMILARITY_THRESHOLD = 0.80
@@ -614,7 +615,7 @@ ALLOWED_WEB_FORM_ROW_EXCEPTIONS: dict[tuple[str, str], str] = {
 
 # Patterns forbidden under web/*/src/** so model-form row numbers, feeds
 # constants, row-keyed maps, and printed-label row regexes stay in the API
-# (backed by budget_pdf.state_forms) and never return to the portal.
+# (backed by haushaltsrecht.state_forms) and never return to the portal.
 _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "feeds-const",
@@ -869,8 +870,8 @@ def _scan_web_form_row_violations(
 
 
 def _expected_row_meta_payload() -> dict[str, object]:
-    """Load canonical row-spec metadata from ``packages/budget_pdf/src/budget_pdf/state_forms.py``."""
-    state_forms_path = PROJECT_ROOT / "packages/budget_pdf/src/budget_pdf/state_forms.py"
+    """Load canonical row-spec metadata from ``packages/haushaltsrecht/src/haushaltsrecht/state_forms.py``."""
+    state_forms_path = PROJECT_ROOT / "packages/haushaltsrecht/src/haushaltsrecht/state_forms.py"
     spec = importlib.util.spec_from_file_location("_gate_state_forms", state_forms_path)
     if spec is None or spec.loader is None:
         msg = f"Unable to load {state_forms_path}"
@@ -886,7 +887,7 @@ def _expected_row_meta_payload() -> dict[str, object]:
 
 
 def _check_web_row_meta_sync(root: Path) -> list[str]:
-    """Verify ``web/haushalt/tests/helpers/row-meta.json`` matches ``budget_pdf.state_forms``."""
+    """Verify ``web/haushalt/tests/helpers/row-meta.json`` matches ``haushaltsrecht.state_forms``."""
     meta_path = root / "web/haushalt/tests/helpers/row-meta.json"
     if not meta_path.is_file():
         return []
@@ -898,7 +899,7 @@ def _check_web_row_meta_sync(root: Path) -> list[str]:
     if actual != expected:
         return [
             "web/haushalt/tests/helpers/row-meta.json: out of sync with "
-            "packages/budget_pdf/src/budget_pdf/state_forms.py; regenerate with "
+            "packages/haushaltsrecht/src/haushaltsrecht/state_forms.py; regenerate with "
             "`uv run python web/haushalt/scripts/gen-row-meta.py`"
         ]
     return []
@@ -913,7 +914,7 @@ def find_form_row_violations(
     """Return every hardcoded model-form row violation under backend and web sources.
 
     Model-form row numbers, totals, mappings, financing accounts and word
-    catalogues belong in ``packages/budget_pdf/src/budget_pdf/state_forms.py``
+    catalogues belong in ``packages/haushaltsrecht/src/haushaltsrecht/state_forms.py``
     and reach the portal via the read API's ``block``, ``total``, plain names
     and slugs. Neither ``packages/haushalt/src`` nor ``web/*/src/**`` may
     hardcode model-form row numbers, ``FEEDS_*`` constants, row-keyed maps, or
@@ -1143,7 +1144,7 @@ def find_form_row_violations(
                 seen_hits.add((lineno, detail))
                 violations.append(
                     f"{rel_path}:{lineno}: {detail}; take rows by meaning from "
-                    "budget_pdf.state_forms"
+                    "haushaltsrecht.state_forms"
                 )
 
     violations.extend(
@@ -1175,7 +1176,7 @@ def check_form_rows() -> None:
     """Gate stage refusing hardcoded model-form row numbers in backend and web sources."""
     violations = find_form_row_violations(PROJECT_ROOT)
     if violations:
-        print("model-form row numbers hardcoded outside budget_pdf.state_forms:")
+        print("model-form row numbers hardcoded outside haushaltsrecht.state_forms:")
         for violation in violations:
             print(f"  {violation}")
         sys.exit(1)
@@ -1921,7 +1922,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
     ],
     "Form Rows": [
         "scripts/project_checks.py",
-        "packages/budget_pdf/src/budget_pdf/state_forms.py",
+        "packages/haushaltsrecht/src/haushaltsrecht/state_forms.py",
         "packages/haushalt/src/**/*.py",
         "web/*/src/**",
         "web/haushalt/tests/helpers/row-meta.json",

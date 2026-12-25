@@ -13,21 +13,29 @@ from __future__ import annotations
 
 import json
 import logging
-import tomllib
 import weakref
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from importlib import resources
-from pathlib import Path
 from typing import Any
 
 import psycopg
 
-from budget_pdf.account_chart import format_account_label
-from budget_pdf.forms import OVERALL_RESULT_BASE, RULES
-from budget_pdf.state_forms import (
+from haushalt.caveats import figure_kind_for_column
+from haushalt.kinds import (
+    attach_kinds,
+    form_kinds,
+    resolve_statement_leaves,
+    supplemental_financing_rows,
+)
+from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
+from haushalt.tax_overview import TaxOverviewSourceRef, parse_calculated_sources
+from haushalt.years import fiscal_years
+from haushaltsrecht import load_product_areas
+from haushaltsrecht.account_chart import format_account_label
+from haushaltsrecht.forms import OVERALL_RESULT_BASE, RULES
+from haushaltsrecht.state_forms import (
     ACCOUNTS_FINANCIAL_FORM,
     ACCOUNTS_RESULT_FORM,
     CATALOGUE_BY_CODE,
@@ -43,16 +51,6 @@ from budget_pdf.state_forms import (
     partial_to_overall_result_kind_row,
     require_row_spec,
 )
-from haushalt.caveats import figure_kind_for_column
-from haushalt.kinds import (
-    attach_kinds,
-    form_kinds,
-    resolve_statement_leaves,
-    supplemental_financing_rows,
-)
-from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
-from haushalt.tax_overview import TaxOverviewSourceRef, parse_calculated_sources
-from haushalt.years import fiscal_years
 from malenter.freeze import (
     ProblemError,
     ReleaseRow,
@@ -654,47 +652,6 @@ def _get_release_index(data: PublishedRelease) -> _ReleaseIndex:
     _RELEASE_INDEX_CACHE[obj_id] = (weakref.ref(data), index)
     weakref.finalize(data, _RELEASE_INDEX_CACHE.pop, obj_id, None)
     return index
-
-
-def load_product_areas(path: Path | None = None) -> dict[str, str]:
-    """Load the product-area digit-to-name table from ``product_areas.toml``.
-
-    Args:
-        path: Optional explicit TOML file path; defaults to the packaged
-            ``haushalt/frameworks/product_areas.toml``.
-
-    Returns:
-        Mapping from product-area digit string (for example ``"1"``) to its
-        German display name.
-    """
-    if path is None:
-        raw_text = (
-            resources.files("haushalt")
-            .joinpath("frameworks", "product_areas.toml")
-            .read_text(encoding="utf-8")
-        )
-    else:
-        raw_text = path.read_text(encoding="utf-8")
-    parsed = tomllib.loads(raw_text)
-    if not isinstance(parsed, dict):
-        msg = "product_areas.toml must contain a TOML table"
-        raise ValueError(msg)
-
-    raw_table: Any
-    if "areas" in parsed and isinstance(parsed["areas"], dict):
-        raw_table = parsed["areas"]
-    else:
-        raw_table = parsed
-
-    result: dict[str, str] = {}
-    for key, value in raw_table.items():
-        if not isinstance(key, str) or not isinstance(value, str):
-            msg = f"Invalid product_areas.toml entry {key!r}: expected string -> string"
-            raise ValueError(msg)
-        cleaned = value.strip()
-        if cleaned:
-            result[key.strip()] = cleaned
-    return result
 
 
 def _load_release_scoped(
@@ -2408,7 +2365,7 @@ def extra_financial_leaves_by_node(
         if ancestor_host is not None:
             extra_by_node[ancestor_host].append(slug)
             continue
-        parsed = parse_framework_code(unit_code_by_slug.get(slug))
+        parsed = parse_framework_code(unit_code_by_slug.get(slug), unit=slug)
         if parsed is not None:
             area_code, group_code = parsed
             if group_code is not None and _group_node_id(group_code) in nodes_by_id:
@@ -3154,7 +3111,7 @@ def _build_task_nodes(
         if not leaf:
             continue
         unit = ctx.units_by_slug[slug]
-        parsed = parse_framework_code(unit.code)
+        parsed = parse_framework_code(unit.code, unit=unit.slug)
         if parsed is None:
             unassigned_leaves.append(unit)
         else:
@@ -4644,7 +4601,7 @@ def get_unit(
     # Task trail: root -> area -> group -> unit (or root -> unassigned -> unit) for leaves;
     # root -> unit for non-leaf units.
     if ctx.is_leaf[unit.slug]:
-        parsed = parse_framework_code(unit.code)
+        parsed = parse_framework_code(unit.code, unit=unit.slug)
         if parsed is None:
             task_trail = [
                 root_ref,

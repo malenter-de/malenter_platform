@@ -44,7 +44,6 @@ from typing import Any
 import jsonschema
 import pytest
 
-from budget_pdf.state_forms import overall_result_closing_role
 from haushalt.answers import (
     AmountRow,
     CaveatCheckRow,
@@ -69,6 +68,7 @@ from haushalt.instance import SupplementUnit, load_corrections, load_instance
 from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import release
 from haushalt.structure import ResultTotals
+from haushaltsrecht.state_forms import overall_result_closing_role
 from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.integration

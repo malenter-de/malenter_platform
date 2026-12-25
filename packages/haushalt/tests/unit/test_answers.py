@@ -22,10 +22,10 @@ from haushalt.answers import (
     get_unit,
     list_budgets,
     list_documents,
-    load_product_areas,
     load_release,
 )
 from haushalt.freeze import load_contract_validator
+from haushaltsrecht import load_product_areas
 
 pytestmark = pytest.mark.unit
 
@@ -1361,7 +1361,9 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
     for idx in range(1, unit_count + 1):
         slug = f"produktbudget-{idx:05d}"
         area_digit = ((idx - 1) % 6) + 1
-        code = f"{area_digit}.1.1.{idx:02d}"
+        group_digit = ((idx - 1) // 60) + 1
+        prod_num = (idx - 1) % 60
+        code = f"{area_digit}.1.{group_digit}.{prod_num:02d}"
         units.append(
             UnitRow(2026, slug, "Produktbudget", f"{idx:05d}", code, f"Einheit {idx}", None)
         )
@@ -1566,8 +1568,8 @@ def test_task_lens_uses_state_forms_product_framework_group_depth(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Task-lens grouping follows ``PRODUCT_FRAMEWORK.group_part_count`` via ``state_forms``."""
-    from budget_pdf import state_forms
-    from budget_pdf.state_forms import parse_framework_code
+    from haushaltsrecht import state_forms
+    from haushaltsrecht.state_forms import parse_framework_code
 
     assert parse_framework_code("1.1.1.20") == ("1", "1.1.1")
     assert parse_framework_code("1.2") == ("1", None)

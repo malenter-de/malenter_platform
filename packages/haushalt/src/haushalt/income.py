@@ -2,15 +2,15 @@
 
 Pure functions over an in-memory :class:`haushalt.answers.PublishedRelease`:
 - Locates general-finance units under the state product framework
-  (``6.1.1`` and ``6.1.2`` from :mod:`budget_pdf.state_forms`).
+  (``6.1.1`` and ``6.1.2`` from :mod:`haushaltsrecht.state_forms`).
 - Extracts single accounts per unit by ``(block, slug_en)`` independently in
   each unit (never applying a row number found in one unit to another unit's
   26- or 27-row form; Review 3 L1).
 - Annotates every account with written-out labels, 50-character truncation
   flags, and non-cash / internal-charge marks from
-  :mod:`budget_pdf.account_chart`.
+  :mod:`haushaltsrecht.account_chart`.
 - Identifies the district levy strictly by statutory account number
-  (Kontenart ``5372`` via :func:`budget_pdf.account_chart.is_district_levy_account`),
+  (Kontenart ``5372`` via :func:`haushaltsrecht.account_chart.is_district_levy_account`),
   never by words in a printed label.
 - Resolves supplementary-budget dropped items and preliminary-report tax
   overview fallbacks (§ 6 Abs. 1 Nr. 1 GemHVO).
@@ -27,16 +27,16 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from budget_pdf.account_chart import (
+from haushalt.caveats import figure_kind_for_column
+from haushaltsrecht.account_chart import (
     format_account_label,
     is_district_levy_account,
 )
-from budget_pdf.state_forms import (
+from haushaltsrecht.state_forms import (
     GENERAL_FINANCE_MANAGEMENT_PREFIX,
     GENERAL_FINANCE_TAX_TRANSFER_PREFIX,
     is_code_under_prefix,
 )
-from haushalt.caveats import figure_kind_for_column
 
 if TYPE_CHECKING:
     from haushalt.answers import IncomeCheckRow, PublishedRelease

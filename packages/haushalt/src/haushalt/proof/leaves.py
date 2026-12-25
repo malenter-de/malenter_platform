@@ -5,15 +5,15 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from budget_pdf.state_forms import (
+from haushalt.instance import Amend
+from haushalt.proof.printed import Period
+from haushalt.proof.release import Release, Statement, Value, account_of
+from haushaltsrecht.state_forms import (
     PARTIAL_FINANCIAL_FORM,
     PARTIAL_RESULT_FORM,
     financing_group_and_sign,
     partial_to_overall_result_row_key,
 )
-from haushalt.instance import Amend
-from haushalt.proof.printed import Period
-from haushalt.proof.release import Release, Statement, Value, account_of
 
 _FINANCING_BALANCE_KEY = str(PARTIAL_FINANCIAL_FORM.financing_balance)
 

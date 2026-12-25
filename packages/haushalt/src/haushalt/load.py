@@ -21,12 +21,11 @@ from typing import Any
 import psycopg
 
 from budget_pdf.checks import Verdict, check
-from budget_pdf.forms import totals
 from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit, read_tables
-from budget_pdf.state_forms import is_total_subrow
 from budget_pdf.text import read_pages
 from haushalt.instance import InstanceConfig, SourceConfig
 from haushalt.tax_overview import MappedTaxOverviewTable, map_tax_overviews
+from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
 from malenter.load import (
     SHA256_PATTERN,
     LoadError,
@@ -220,11 +219,16 @@ def resolve_reading_supplement(reading: Reading, *, label: str = "document") -> 
     return only
 
 
-def read_pdf(path: Path) -> tuple[Reading, str, int]:
+def read_pdf(
+    path: Path,
+    *,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+) -> tuple[Reading, str, int]:
     """Read a budget PDF with ``budget_pdf`` and return ``(reading, sha256, bytes)``.
 
     Args:
         path: Path to the PDF file on disk.
+        profile: Statutory state budget profile to pass to the reader.
 
     Returns:
         A tuple of the parsed :class:`Reading`, the file's lower-case SHA-256,
@@ -240,7 +244,7 @@ def read_pdf(path: Path) -> tuple[Reading, str, int]:
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
     try:
-        reading = read_tables(read_pages(path))
+        reading = read_tables(read_pages(path), profile=profile)
     except Exception as exc:
         msg = f"Failed to read PDF {path}: {exc}"
         raise LoadError(msg) from exc
@@ -363,13 +367,17 @@ def format_check_notes(
     return "; ".join(parts) if parts else None
 
 
-def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, ...]]:
+def _map_table_lines(
+    table: Table,
+    *,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+) -> tuple[tuple[MappedLine, ...], tuple[int, ...]]:
     if table.statement not in ALLOWED_STATEMENTS:
         allowed = ", ".join(sorted(ALLOWED_STATEMENTS))
         msg = f"Unsupported table statement {table.statement!r}; expected one of ({allowed})"
         raise LoadError(msg)
 
-    form_totals = totals(
+    form_totals = profile.totals(
         table.statement, overall=table.overall, accounts=table.accounts, rows=table.rows
     )
     lines: list[MappedLine] = []
@@ -453,7 +461,7 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
                     row_no=parent_no,
                     item_no=subrow.code,
                     breakdown=False,
-                    is_total=is_total_subrow(table.statement, subrow.code)
+                    is_total=profile.is_total_subrow(table.statement, subrow.code)
                     or subrow.operator == "=",
                 )
             )
@@ -497,7 +505,11 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
     return tuple(lines), tuple(sorted(unknown_kind_columns))
 
 
-def map_reading(reading: Reading) -> MappedReading:
+def map_reading(
+    reading: Reading,
+    *,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+) -> MappedReading:
     """Convert a ``budget_pdf`` :class:`Reading` into database-ready rows.
 
     Registers every unit and parent chain, assigns unique slugs, numbers
@@ -565,8 +577,8 @@ def map_reading(reading: Reading) -> MappedReading:
     for table_idx, table in enumerate(reading.tables):
         unit_idx = unit_index_by_path[_unit_chain(table)]
         # Check exact cent arithmetic BEFORE rounding to whole euros in _map_table_lines.
-        verdict = check(table)
-        lines, unknown_kind_columns = _map_table_lines(table)
+        verdict = check(table, profile=profile)
+        lines, unknown_kind_columns = _map_table_lines(table, profile=profile)
         extra_notes = [
             f"column {col_no}: unknown kind (amounts skipped)" for col_no in unknown_kind_columns
         ]
@@ -584,7 +596,7 @@ def map_reading(reading: Reading) -> MappedReading:
             )
         )
 
-    mapped_tax_overviews = map_tax_overviews(reading)
+    mapped_tax_overviews = map_tax_overviews(reading, profile=profile)
     return MappedReading(
         units=mapped_units,
         tables=tuple(mapped_tables),
@@ -888,7 +900,7 @@ def load_reading(
         )
         raise LoadError(msg)
     version = budget_pdf_version() if parser_version is None else parser_version
-    mapped = map_reading(reading)
+    mapped = map_reading(reading, profile=instance.profile)
     if mapped.supplement is not None and state_doc.kind == "annual_accounts":
         msg = (
             f"{filename} reads as supplementary budget {mapped.supplement}, "

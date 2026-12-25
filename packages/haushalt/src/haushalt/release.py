@@ -24,12 +24,6 @@ from typing import Any
 
 import psycopg
 
-from budget_pdf.state_forms import (
-    ACCOUNTS_RESULT_FORM,
-    OVERALL_RESULT_FORM,
-    PARTIAL_RESULT_FORM,
-    all_result_summary_rows,
-)
 from haushalt.answers import (
     AmountRow,
     CaveatCheckRow,
@@ -139,6 +133,12 @@ from haushalt.tax_overview import (
     serialize_calculated_sources,
 )
 from haushalt.topics import TopicsValidationError, validate_topics_against_release
+from haushaltsrecht.state_forms import (
+    ACCOUNTS_RESULT_FORM,
+    OVERALL_RESULT_FORM,
+    PARTIAL_RESULT_FORM,
+    all_result_summary_rows,
+)
 from malenter import config, db
 from malenter.export import file_digest_and_size, write_csv
 from malenter.release import (
@@ -1712,6 +1712,7 @@ def _evaluate_plans(
         all_unit_refs,
         assigns,
         key_levels=instance.framework.key_levels,
+        profile=instance.profile,
     )
     matched_moves_res = match_unit_moves(
         all_unit_refs,
@@ -1798,6 +1799,8 @@ def _evaluate_plans(
                             key=from_unit.key,
                             printed_code=from_unit.code,
                             key_levels=instance.framework.key_levels,
+                            unit=from_unit.slug,
+                            profile=instance.profile,
                         ),
                         group_id=refile_entry.group,
                         group_title=refile_entry.group_title,
@@ -1936,6 +1939,7 @@ def _evaluate_plans(
                     lines=lines_by_table_id.get(table.table_id, ()),
                     amends=table_amends,
                     refiled=(table.table_id in refiled_table_ids),
+                    profile=instance.profile,
                 )
                 updated_table = _LoadedTable(
                     table_id=table.table_id,
@@ -2499,6 +2503,8 @@ def resolve_unit_code(
         key=unit.key,
         printed_code=unit.code,
         key_levels=instance.framework.key_levels,
+        unit=unit.slug,
+        profile=instance.profile,
     )
 
 

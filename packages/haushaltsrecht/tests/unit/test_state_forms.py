@@ -1,4 +1,4 @@
-"""Unit tests for Schleswig-Holstein statutory form definitions in ``budget_pdf.state_forms``."""
+"""Unit tests for Schleswig-Holstein statutory form definitions in ``haushaltsrecht.state_forms``."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from dataclasses import asdict
 
 import pytest
 
-from budget_pdf.forms import (
+from haushaltsrecht.forms import (
     ACCOUNTS_FINANCIAL,
     ACCOUNTS_RESULT_BASE,
     OVERALL_FINANCIAL,
@@ -15,7 +15,7 @@ from budget_pdf.forms import (
     RULES,
     expense_rows,
 )
-from budget_pdf.state_forms import (
+from haushaltsrecht.state_forms import (
     ACCOUNTS_FINANCIAL_FORM,
     ACCOUNTS_RESULT_FORM,
     CATALOGUE_BY_CODE,
@@ -585,8 +585,11 @@ def test_product_framework_helpers() -> None:
     assert FRAMEWORK_HEADING_CODE_PATTERN.findall("1.2.3,45 EUR") == []
     assert format_framework_code("111") == "1.1.1"
     assert format_framework_code("61100") == "6.1.1.00"
-    assert format_framework_code("11") is None
-    assert format_framework_code("abc") is None
+    from haushaltsrecht import InvalidFrameworkCodeError
+
+    for bad_key in ("11", "abc", "11240201", "010101", "711"):
+        with pytest.raises(InvalidFrameworkCodeError, match=bad_key):
+            format_framework_code(bad_key, unit="produkt-test")
     assert normalize_framework_code("1.1.1.20") == "11120"
     assert normalize_framework_code("  ") is None
     assert normalize_framework_code(None) is None
@@ -596,7 +599,9 @@ def test_product_framework_helpers() -> None:
     assert parse_framework_code("3") == ("3", None)
     assert parse_framework_code("  ") is None
     assert parse_framework_code(None) is None
-    assert parse_framework_code("1.a.!") is None
+    for bad_code in ("1.a.!", "1.1.2.40201", "0.1.0.101", "1.26.0", "9.9.9"):
+        with pytest.raises(InvalidFrameworkCodeError):
+            parse_framework_code(bad_code, unit="unit-test")
     assert is_product_group_code("1.1.1")
     assert not is_product_group_code("1.1.1.00")
     assert framework_code_in_area("2.3.1.00", "21-24")
@@ -703,7 +708,7 @@ def test_tax_overview_catalogue_and_proof_constants() -> None:
 def test_row_specs_cover_every_form_and_align_plans_with_accounts() -> None:
     import re
 
-    from budget_pdf.state_forms import (
+    from haushaltsrecht.state_forms import (
         FINANCIAL_ROW_SPECS,
         OVERALL_RESULT_ROW_SPECS,
         PARTIAL_RESULT_27_ROW_SPECS,
@@ -790,7 +795,7 @@ def test_row_specs_cover_every_form_and_align_plans_with_accounts() -> None:
 
 def test_row_spec_classifies_financial_closing_cash_credit_labels() -> None:
     """Review 1 L1: overall financial cash rows 46/47 follow printed Kassenkredite labels."""
-    from budget_pdf.state_forms import require_row_spec
+    from haushaltsrecht.state_forms import require_row_spec
 
     open_cc = require_row_spec(
         "financial",
@@ -831,7 +836,7 @@ def test_row_spec_classifies_financial_closing_cash_credit_labels() -> None:
 
 def test_row_specs_pin_literal_blocks_plain_names_and_slugs() -> None:
     """Review 1 M1: pin every literal block, total, plain name and live URL slug in state_forms."""
-    from budget_pdf.state_forms import (
+    from haushaltsrecht.state_forms import (
         CLOSING_ROLE_ROW_SPECS,
         FINANCIAL_CASH_CREDIT_CLOSING_SPECS,
         FINANCIAL_ROW_SPECS,
@@ -1553,7 +1558,7 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
     import json
     from pathlib import Path
 
-    from budget_pdf.state_forms import (
+    from haushaltsrecht.state_forms import (
         FINANCIAL_ROW_SPECS,
         OVERALL_RESULT_ROW_SPECS,
         PARTIAL_RESULT_27_ROW_SPECS,
@@ -1563,7 +1568,9 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
 
     repo_root = Path(__file__).resolve().parents[4]
     meta_json_path = repo_root / "web/haushalt/tests/helpers/row-meta.json"
-    assert meta_json_path.is_file(), "row-meta.json must be generated from budget_pdf.state_forms"
+    assert meta_json_path.is_file(), (
+        "row-meta.json must be generated from haushaltsrecht.state_forms"
+    )
 
     def _dump(specs: object) -> dict[str, dict[str, object]]:
         return {
@@ -1578,7 +1585,7 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
             for r, s in sorted(specs.items())  # type: ignore[union-attr]
         }
 
-    from budget_pdf.state_forms import CLOSING_ROLE_ROW_SPECS, FINANCIAL_SUBROW_SPECS
+    from haushaltsrecht.state_forms import CLOSING_ROLE_ROW_SPECS, FINANCIAL_SUBROW_SPECS
 
     expected_json = {
         "partial_result": _dump(PARTIAL_RESULT_ROW_SPECS),
@@ -1694,7 +1701,7 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
 
 def test_financial_subrows_35a_to_35c_and_general_finance_prefixes() -> None:
     """L4: sub-rows 35a..35c map to third_party_funds with distinct names and slugs."""
-    from budget_pdf.state_forms import (
+    from haushaltsrecht.state_forms import (
         FINANCIAL_SUBROW_SPECS,
         GENERAL_FINANCE_MANAGEMENT_PREFIX,
         GENERAL_FINANCE_TAX_TRANSFER_PREFIX,
@@ -1724,7 +1731,7 @@ def test_financial_subrows_35a_to_35c_and_general_finance_prefixes() -> None:
 
 def test_financial_subrows_35d_to_35f_match_amt_member_municipalities_model_form() -> None:
     """L4: sub-rows 35d..35f name member municipalities of an Amt, matching Muster 2."""
-    from budget_pdf.state_forms import FINANCIAL_SUBROW_SPECS, require_row_spec
+    from haushaltsrecht.state_forms import FINANCIAL_SUBROW_SPECS, require_row_spec
 
     expected = {
         "35d": (False, "amtsangehörige Gemeinden", "member municipalities"),

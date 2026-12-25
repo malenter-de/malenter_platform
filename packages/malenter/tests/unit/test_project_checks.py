@@ -311,7 +311,7 @@ def test_form_rows_stage_allows_positivity_checks_tuple_indexing_and_state_forms
     mod = _load_project_checks()
     src_dir = tmp_path / "packages/haushalt/src/haushalt"
     src_dir.mkdir(parents=True)
-    state_dir = tmp_path / "packages/budget_pdf/src/budget_pdf"
+    state_dir = tmp_path / "packages/haushaltsrecht/src/haushaltsrecht"
     state_dir.mkdir(parents=True)
 
     # Generic positivity validation, DB tuple indexing and length checks stay allowed.

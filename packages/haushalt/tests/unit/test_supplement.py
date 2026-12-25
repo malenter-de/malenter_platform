@@ -16,7 +16,6 @@ from typing import Any
 import jsonschema
 import pytest
 
-from budget_pdf.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE, PARTIAL_RESULT_27, RULES
 from budget_pdf.plans import Column, Item, Reading, Row, Table, Unit
 from haushalt.instance import (
     AreaConfig,
@@ -28,6 +27,7 @@ from haushalt.instance import (
 )
 from haushalt.load import MappedReading, map_reading
 from haushalt.release import format_release_summary, release
+from haushaltsrecht.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE, PARTIAL_RESULT_27, RULES
 
 pytestmark = pytest.mark.unit
 

@@ -21,7 +21,6 @@ from typing import Any
 
 import psycopg
 
-from budget_pdf.state_forms import VALID_ROW_BLOCKS
 from haushalt.answers import (
     ACCOUNTS_UNIT_SLUG,
     AccountsItemsMismatch,
@@ -37,11 +36,11 @@ from haushalt.answers import (
     get_unit,
     list_budgets,
     list_documents,
-    load_product_areas,
     load_release,
 )
 from haushalt.caveats import build_caveats_answer
 from haushalt.income import available_income_years, build_income_answer
+from haushalt.instance import InstanceConfigError, load_instance
 from haushalt.series import (
     ReleaseSeriesContext,
     build_comparisons_answer,
@@ -51,6 +50,8 @@ from haushalt.series import (
 )
 from haushalt.supplements_api import build_supplements_answer
 from haushalt.topics import build_topics_answer
+from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile, UnknownStateError, get_state_profile
+from haushaltsrecht.state_forms import VALID_ROW_BLOCKS
 from malenter import config, db
 from malenter.freeze import (
     JSON_SCHEMA_2020_12,
@@ -250,20 +251,22 @@ def build_frozen_answers(
     *,
     product_areas: Mapping[str, str] | None = None,
     warnings: list[AccountsItemsMismatch] | None = None,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
 ) -> list[tuple[str, str, dict[str, Any]]]:
     """Build every frozen operation answer for ``data``.
 
     Args:
         data: In-memory release snapshot read from ``published.*``.
         product_areas: Optional product-area digit-to-name table; defaults to
-            ``haushalt/frameworks/product_areas.toml``.
+            ``profile.product_areas``.
         warnings: Optional list receiving any annual-accounts item-sum
             mismatches; when omitted, mismatches are logged as warnings.
+        profile: Statutory state budget profile.
 
     Returns:
         Ordered list of ``(operation_id, address, payload)`` tuples.
     """
-    areas_table = load_product_areas() if product_areas is None else product_areas
+    areas_table = dict(profile.product_areas) if product_areas is None else product_areas
     answers: list[tuple[str, str, dict[str, Any]]] = []
     found_warnings: list[AccountsItemsMismatch] = []
 
@@ -555,6 +558,7 @@ def freeze_release(
     spec_path: Path = DEFAULT_SPEC_PATH,
     product_areas: Mapping[str, str] | None = None,
     warnings: list[AccountsItemsMismatch] | None = None,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
 ) -> list[Path]:
     """Validate and write every frozen answer of a release to ``out_dir``.
 
@@ -572,6 +576,7 @@ def freeze_release(
         spec_path: Path to the OpenAPI 3.1 contract YAML file.
         product_areas: Optional product-area digit-to-name mapping.
         warnings: Optional list receiving any annual-accounts item-sum mismatches.
+        profile: Statutory state budget profile.
 
     Returns:
         List of written JSON file paths in deterministic order.
@@ -583,6 +588,7 @@ def freeze_release(
         data,
         product_areas=product_areas,
         warnings=found_warnings,
+        profile=profile,
     )
     _verify_answer_blocks(answers)
     written = write_frozen_answers(
@@ -624,6 +630,18 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"Path to the OpenAPI contract (default: {DEFAULT_SPEC_PATH}).",
     )
+    state_group = parser.add_mutually_exclusive_group()
+    state_group.add_argument(
+        "--instance",
+        type=Path,
+        default=None,
+        help="Optional instance directory whose instance.toml selects the state profile.",
+    )
+    state_group.add_argument(
+        "--state",
+        default=None,
+        help="Optional federal state code selecting the budget-law profile (default: SH).",
+    )
     return parser
 
 
@@ -638,6 +656,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     args = _build_parser().parse_args(argv)
     try:
+        if args.instance is not None:
+            profile = load_instance(args.instance).profile
+        elif args.state is not None:
+            profile = get_state_profile(args.state)
+        else:
+            profile = SCHLESWIG_HOLSTEIN
         spec_path = _resolve_default_spec(args.spec)
         # Validate the spec path early before opening a database connection.
         load_contract_validator(spec_path)
@@ -650,9 +674,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.out,
                 release=args.release,
                 spec_path=spec_path,
+                profile=profile,
             )
     except (
         config.ConfigError,
+        InstanceConfigError,
+        UnknownStateError,
         ProblemError,
         ContractValidationError,
         psycopg.Error,

@@ -9,7 +9,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from budget_pdf.state_forms import proof_result_closing_key
+from haushaltsrecht.state_forms import proof_result_closing_key
 
 ACCOUNTS_KIND = "annual_accounts"
 SUPPLEMENT_KIND = "supplementary_budget"

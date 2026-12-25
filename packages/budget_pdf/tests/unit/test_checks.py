@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from budget_pdf.checks import check
-from budget_pdf.forms import RULES, totals
 from budget_pdf.plans import Column, Row, Table, Unit
+from haushaltsrecht.forms import RULES, totals
 
 pytestmark = pytest.mark.unit
 

@@ -4,7 +4,7 @@
 //
 // The Schleswig-Holstein chart-of-accounts table and correction-pair netting
 // / cash-effect dominance calculations live in the backend
-// (`packages/budget_pdf/src/budget_pdf/account_chart.py`,
+// (`packages/haushaltsrecht/src/haushaltsrecht/account_chart.py`,
 // `packages/haushalt/src/haushalt/income.py`), never in the portal.
 // This module only maps the API's machine-readable `cash_effect_code` and
 // `cash_effect_dominance` values to localized prose in `src/copy/de.ts` and

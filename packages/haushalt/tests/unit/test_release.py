@@ -1371,8 +1371,8 @@ def test_system_test_synthetic_readings_match_map_reading_and_structure() -> Non
         ("budgetgruppe-21", None, "gesamtbudget"),
         ("gesamtbudget", None, None),
         ("produkt-21100", "2.1.1.99", "budgetgruppe-21"),
+        ("produkt-51100", "5.1.1.00", "gesamtbudget"),
         ("produkt-61100", "6.1.1.00", "gesamtbudget"),
-        ("produkt-71100", "7.1.1.00", "gesamtbudget"),
         ("produktgruppe-111", "1.1.1", "budgetgruppe-11"),
     ]
     assert check_structure(tree, 2026) == ()
@@ -3679,7 +3679,7 @@ def test_release_applies_amends_before_checks_and_records_in_db_and_manifest(
                 self._all = [
                     (1, "sachbereich-1", "Sachbereich", "1", None, "Buergerservice", None),
                     (2, "produktgruppe-546", "Produktgruppe", "546", "5.4.6", "Parken", 1),
-                    (3, "produktgruppe-999", "Produktgruppe", "999", "9.9.9", "Sonstiges", 1),
+                    (3, "produktgruppe-547", "Produktgruppe", "547", "5.4.7", "Sonstiges", 1),
                 ]
             elif "INSERT INTO published.haushalt_amount" in q and "WHERE pt.id = ANY" in q:
                 self.bulk_amount_table_ids = list(params[-1])
@@ -3829,7 +3829,7 @@ def test_release_applies_amends_before_checks_and_records_in_db_and_manifest(
     assert plan.structure_mismatches == ()
     assert plan.tables_released == 2
     assert [(h.unit_slug, h.statement) for h in plan.held_back_tables] == [
-        ("produktgruppe-999", "financial")
+        ("produktgruppe-547", "financial")
     ]
     assert len(plan.amended_cells) == 1
     assert plan.amended_cells[0].to_manifest_dict() == {
@@ -6073,7 +6073,7 @@ def test_multi_plan_release_carries_printed_moves_and_building_relations_forward
     from haushalt.release import _evaluate_plans, _LoadedPlan
 
     (tmp_path / "instance.toml").write_text(
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
         '[framework]\nkey_levels = ["Produktgruppe", "Produkt"]\n'
         'moved_note = "ab {year}: {key}"\n\n'

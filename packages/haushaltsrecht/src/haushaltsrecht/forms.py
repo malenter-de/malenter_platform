@@ -1,8 +1,8 @@
-"""The model forms of Schleswig-Holstein's partial plans: which rows are totals.
+"""Statutory model-form total rules for Schleswig-Holstein municipal budgets.
 
 Every total row is a sum or a difference of other rows, the same in every
-column. The reader needs to know which rows are totals, because a total is
-never broken down into items; the check recomputes them.
+column. Readers need to know which rows are totals because a total is never
+broken down into items; checks recompute every total from these rules.
 """
 
 from __future__ import annotations
@@ -217,6 +217,7 @@ def place_unnumbered_total(
         return None
     low = " ".join(label.lower().split())
     if statement == "result":
+        # German model-form total labels stay German because they match printed SH forms.
         candidates: tuple[tuple[int, int, bool], ...] = (
             (10, 0, low == "erträge" or low.startswith("erträge (")),
             (18, 11, low == "aufwendungen" or low.startswith("aufwendungen (")),

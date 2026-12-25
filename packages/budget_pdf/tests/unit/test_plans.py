@@ -6,8 +6,8 @@ import pytest
 
 from budget_pdf.checks import check
 from budget_pdf.plans import Unit, read_tables
-from budget_pdf.state_forms import FINANCING_ROW_LABELS, financing_row_for_account
 from budget_pdf.text import UNKNOWN
+from haushaltsrecht.state_forms import FINANCING_ROW_LABELS, financing_row_for_account
 
 pytestmark = pytest.mark.unit
 

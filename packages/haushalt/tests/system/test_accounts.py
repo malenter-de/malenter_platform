@@ -304,6 +304,7 @@ def _setup_synthetic_instance(base: Path) -> tuple[Path, dict[str, tuple[str, in
     sources.mkdir(parents=True)
     (inst / "instance.toml").write_text(
         f"""
+state = "SH"
 root_levels = ["Gesamtbudget"]
 
 [area]

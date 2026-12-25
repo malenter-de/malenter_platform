@@ -25,16 +25,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from budget_pdf.plans import Reading
-from budget_pdf.state_forms import (
-    CATALOGUE_BY_CODE,
-    CATALOGUE_ORDER,
-    TAX_OVERVIEW_FORM,
-)
 from budget_pdf.tax_overview import (
     TaxOverviewTable,
     check_tax_overview,
 )
 from haushalt.instance import CorrectionsError, TaxOverviewCell, TaxOverviewColumn
+from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
+from haushaltsrecht.state_forms import (
+    CATALOGUE_BY_CODE,
+    CATALOGUE_ORDER,
+    TAX_OVERVIEW_FORM,
+)
 
 ALLOWED_SECTIONS = frozenset({"revenue", "levy", "balance"})
 ALLOWED_KINDS = frozenset({"result", "plan"})
@@ -85,11 +86,15 @@ class MappedTaxOverviewTable:
     amounts: tuple[MappedTaxOverviewAmount, ...]
 
 
-def map_tax_overviews(reading: Reading) -> tuple[MappedTaxOverviewTable, ...]:
+def map_tax_overviews(
+    reading: Reading,
+    *,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+) -> tuple[MappedTaxOverviewTable, ...]:
     """Convert all tax-overview tables in ``reading`` into validated DB row bundles."""
     mapped: list[MappedTaxOverviewTable] = []
     for table in reading.tax_overviews:
-        verdict = check_tax_overview(table)
+        verdict = check_tax_overview(table, profile=profile)
         finding_notes = [
             f"line {f.line_code} ({f.fiscal_year}): printed {f.printed_teur} TEUR, "
             f"computed {f.computed_teur} TEUR"

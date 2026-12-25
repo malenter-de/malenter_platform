@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from budget_pdf.state_forms import (
-    PROOF_OVERALL_OUTFLOW_ROWS,
-    PROOF_OVERALL_OUTFLOW_TOTAL_ROW,
-)
 from haushalt.proof.release import COMMITMENT, result_row_key
 from haushalt.proof.tables import Table
 from haushalt.proof.text import euros
+from haushaltsrecht.state_forms import (
+    PROOF_OVERALL_OUTFLOW_ROWS,
+    PROOF_OVERALL_OUTFLOW_TOTAL_ROW,
+)
 
 Period = int | str
 

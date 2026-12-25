@@ -1,4 +1,4 @@
-"""Generate or verify ``web/haushalt/tests/helpers/row-meta.json`` from ``budget_pdf.state_forms``.
+"""Generate or verify ``web/haushalt/tests/helpers/row-meta.json`` from ``haushaltsrecht.state_forms``.
 
 Usage:
     uv run python web/haushalt/scripts/gen-row-meta.py
@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from budget_pdf.state_forms import row_specs_payload
+from haushaltsrecht.state_forms import row_specs_payload
 
 TARGET = Path(__file__).resolve().parents[1] / "tests/helpers/row-meta.json"
 

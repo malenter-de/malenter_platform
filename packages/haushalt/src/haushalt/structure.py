@@ -12,13 +12,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from budget_pdf.checks import check as check_table
-from budget_pdf.forms import RULES
 from budget_pdf.plans import OVERALL_UNIT, SUBROW, Column, Item, Row, SubRow, Table
-from budget_pdf.state_forms import (
-    FRAMEWORK_CODE_PATTERN,
-    format_framework_code,
-    is_product_group_code,
-)
 from haushalt.instance import (
     Amend,
     Assign,
@@ -28,10 +22,10 @@ from haushalt.instance import (
     InstanceConfigError,
     MovedUnit,
     Refile,
-    framework_area_codes,
     parse_moved_note,
     resembles_moved_note,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
 
 _DUPLICATE_TABLE_PROBLEM = re.compile(
     r"^page \d+: duplicate (?:result|financial) table for .+ \(already on page \d+\)$"
@@ -446,29 +440,41 @@ def derive_framework_code(
     key: str | None,
     printed_code: str | None,
     key_levels: Collection[str],
+    unit: str | None = None,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
 ) -> str | None:
-    """Derive a product-framework code from a unit's key when none was printed.
+    """Derive and validate a product-framework code from a unit's code or key.
 
-    Printed codes are returned unchanged. When ``printed_code`` is absent and
-    ``level`` is listed in ``key_levels``, a purely numeric ``key`` of at least
-    three digits becomes its first three digits joined by dots (``111`` ->
-    ``1.1.1``) with any further digits appended as a fourth part (``61100`` ->
-    ``6.1.1.00``).
+    A printed code is validated against ``profile`` (allowing area ranges such
+    as ``2.1-2.4`` on container units) and returned unchanged. When
+    ``printed_code`` is absent and ``level`` is listed in ``key_levels``, a
+    non-empty ``key`` is formatted via ``profile.format_framework_code``. Any
+    code or key that does not fit the state's framework raises
+    :class:`haushaltsrecht.InvalidFrameworkCodeError` naming both the code and
+    the unit, never silently cutting it.
 
     Args:
         level: Printed level word of the unit.
         key: Printed key of the unit, or ``None``.
         printed_code: Printed product-framework code, or ``None``.
         key_levels: Levels configured under ``[framework] key_levels``.
+        unit: Optional human-readable unit identifier (for example slug) named
+            in error messages.
+        profile: Statutory state budget profile.
 
     Returns:
-        The existing printed code, the derived framework code, or ``None``.
+        The validated printed code, the derived framework code, or ``None``.
     """
-    if printed_code:
-        return printed_code
-    if level not in key_levels or key is None:
+    unit_label = unit or (f"{level} {key}" if key else level)
+    if printed_code is not None and printed_code.strip():
+        return profile.validate_framework_code(
+            printed_code,
+            unit=unit_label,
+            allow_area_range=True,
+        )
+    if level not in key_levels or key is None or not key.strip():
         return None
-    return format_framework_code(key)
+    return profile.format_framework_code(key, unit=unit_label)
 
 
 def match_hold_backs(
@@ -613,6 +619,7 @@ def match_assigns(
     assigns: Sequence[Assign],
     *,
     key_levels: Collection[str] = (),
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
 ) -> dict[int, Assign]:
     """Match reviewed ``[[assign]]`` entries against loaded budget-plan units.
 
@@ -627,6 +634,7 @@ def match_assigns(
         assigns: Validated :class:`Assign` entries from ``corrections.toml``.
         key_levels: Levels configured under ``[framework] key_levels`` whose
             keys already derive a framework code automatically.
+        profile: Statutory state budget profile.
 
     Returns:
         Mapping from unit index (into ``units``) to its matching :class:`Assign`.
@@ -638,7 +646,7 @@ def match_assigns(
     if not assigns:
         return {}
 
-    valid_areas = framework_area_codes()
+    valid_areas = profile.product_area_codes
     printed_group_names: dict[str, set[str]] = {}
     for unit in units:
         if unit.kind == "annual_accounts":
@@ -648,13 +656,15 @@ def match_assigns(
             key=unit.key,
             printed_code=unit.code,
             key_levels=key_levels,
+            unit=unit.slug,
+            profile=profile,
         )
-        if eff_code and is_product_group_code(eff_code) and unit.name.strip():
+        if eff_code and profile.is_product_group_code(eff_code) and unit.name.strip():
             printed_group_names.setdefault(eff_code, set()).add(unit.name.strip())
 
     matched: dict[int, Assign] = {}
     for entry in assigns:
-        if not FRAMEWORK_CODE_PATTERN.fullmatch(entry.code):
+        if not profile.product_framework.code_pattern.fullmatch(entry.code):
             msg = (
                 "Invalid assign entry in corrections.toml "
                 f"(code {entry.code!r} is not a valid product framework code): "
@@ -662,7 +672,7 @@ def match_assigns(
             )
             raise CorrectionsError(msg)
         area = entry.code.split(".", 1)[0]
-        if valid_areas and area not in valid_areas:
+        if area not in valid_areas:
             allowed_areas = ", ".join(sorted(valid_areas))
             msg = (
                 "Invalid assign entry in corrections.toml "
@@ -723,6 +733,8 @@ def match_assigns(
             key=target.key,
             printed_code=None,
             key_levels=key_levels,
+            unit=target.slug,
+            profile=profile,
         )
         if derived is not None:
             msg = (
@@ -732,7 +744,7 @@ def match_assigns(
             )
             raise CorrectionsError(msg)
 
-        if is_product_group_code(entry.code):
+        if profile.is_product_group_code(entry.code):
             existing_names = printed_group_names.get(entry.code)
             if existing_names and target.name.strip() not in existing_names:
                 names_str = ", ".join(repr(name) for name in sorted(existing_names))
@@ -1001,7 +1013,7 @@ def resolve_refiled_check_status(
         return check_status
 
     remaining = [part for part in parts if not _DUPLICATE_TABLE_PROBLEM.fullmatch(part)]
-    rules_by_total = {rule.total: rule for rule in RULES.get(statement, ())}
+    rules_by_total = {rule.total: rule for rule in SCHLESWIG_HOLSTEIN.form_rules.get(statement, ())}
     has_rounding_finding = False
 
     for part in remaining:
@@ -1212,6 +1224,7 @@ def apply_amends_to_table(
     lines: Sequence[TableLine],
     amends: Sequence[Amend],
     refiled: bool = False,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
 ) -> AmendedTableResult:
     """Validate and apply ``[[amend]]`` entries to one table and re-check its totals.
 
@@ -1424,7 +1437,7 @@ def apply_amends_to_table(
         bare_plan=True,
         subrows=pdf_subrows,
     )
-    verdict = check_table(pdf_table)
+    verdict = check_table(pdf_table, profile=profile)
     if verdict.status not in ("exact", "rounding"):
         details: list[str] = [*unresolved_problems, *verdict.missing]
         details.extend(
