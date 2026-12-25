@@ -1,0 +1,56 @@
+table: wahlen.turnout
+description: >-
+  Who was entitled and who voted, per unit and contest. What the source does
+  not print is null, never 0 and never worked out.
+primary_key: [unit_id, contest_id]
+columns:
+  - name: unit_id
+    type: integer
+    description: The unit.
+    references: wahlen.unit.id
+  - name: contest_id
+    type: integer
+    description: The contest; the invalid ballots differ between them.
+    references: wahlen.contest.id
+  - name: entitled
+    type: integer
+    nullable: true
+    description: "Entitled voters (A)."
+    unit: person
+  - name: entitled_without_card
+    type: integer
+    nullable: true
+    description: "Of them without a polling card (A1)."
+    unit: person
+  - name: entitled_with_card
+    type: integer
+    nullable: true
+    description: >-
+      Of them with a polling card (Wahlschein, A2), nearly all of whom vote
+      by post.
+    unit: person
+  - name: entitled_added
+    type: integer
+    nullable: true
+    description: "Entitled outside the register (A3)."
+    unit: person
+  - name: voters
+    type: integer
+    nullable: true
+    description: "Voters (B)."
+    unit: person
+  - name: voters_with_card
+    type: integer
+    nullable: true
+    description: "Of them with a polling card (B1)."
+    unit: person
+  - name: invalid
+    type: integer
+    nullable: true
+    description: "Invalid ballots or votes (C)."
+    unit: vote
+  - name: valid
+    type: integer
+    nullable: true
+    description: "Valid ballots or votes (D)."
+    unit: vote

@@ -1,0 +1,35 @@
+table: wahlen.option
+description: What could be marked in a contest - a list, a candidate, yes or no.
+primary_key: [id]
+unique: [[contest_id, position]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: contest_id
+    type: integer
+    description: The contest.
+    references: wahlen.contest.id
+  - name: position
+    type: smallint
+    description: Its place on the ballot, or in the file where the ballot is unknown.
+  - name: kind
+    type: text
+    description: >-
+      What it is; `group` for a sum the source prints instead of its parts
+      (`Wählergruppen`, `Sonstige`).
+    codes: [list, candidate, answer, group]
+  - name: printed_name
+    type: text
+    description: The name as the source prints it.
+  - name: printed_short
+    type: text
+    nullable: true
+    description: The short name as printed.
+  - name: party_key
+    type: text
+    nullable: true
+    description: >-
+      The identity behind it; null for an independent candidate, an answer
+      and a group. Every null is named in the check `options_mapped`.
+    references: wahlen.party.key

@@ -1,0 +1,28 @@
+table: termine.organiser
+description: >-
+  Who holds events: a body, a club, a parish, a business. Never a private
+  person, and no contact details but the public website.
+primary_key: [id]
+unique: [[slug]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: slug
+    type: text
+    description: Stable key.
+  - name: name
+    type: text
+    description: The name shown.
+  - name: kind
+    type: text
+    description: What it is; `party` covers voter groups as well.
+    codes: [public_body, club, church, party, business, other]
+  - name: website
+    type: text
+    nullable: true
+    description: Its public website.
+  - name: organisation_id
+    type: integer
+    nullable: true
+    description: Its row in the core's organisations, once they exist and where it has one.

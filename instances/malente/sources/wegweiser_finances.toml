@@ -18,7 +18,7 @@ title = "Wegweiser Kommune – Finanzen"
 publisher = "Bertelsmann Stiftung"
 address = "https://www.wegweiser-kommune.de"
 base = "https://www.wegweiser-kommune.de"
-user_agent = "malenter.de source watcher (+https://malenter.de)"
+user_agent = "Mozilla/5.0 (compatible; source-watcher/1.0)"
 delay_seconds = 1.0
 licence = "CC0-1.0"
 # Expected municipality header line in the CSV export (which carries no regional key).

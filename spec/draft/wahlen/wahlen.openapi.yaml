@@ -1,0 +1,574 @@
+openapi: 3.1.0
+info:
+  title: Elections, read API (draft)
+  version: 0.0.1
+  summary: The released official election results of a municipality and its places.
+  description: |
+    Draft of 2026-12-25, followed by no code (see `README.md` beside it).
+
+    Every answer comes from one release of the dataset `wahlen` and names
+    it. Operations marked `x-frozen: true` take no query parameters; a
+    release writes each of their answers as a file.
+
+    Two kinds of answer: **data**, the released rows as they are
+    (`/results`), and **views** worked out from them. A client does no
+    arithmetic: shares, changes and what may be compared are in the views,
+    each with its basis.
+
+    Every figure carries a `basis`: what was counted. Figures of different
+    bases are never compared by this API; where a comparison is refused,
+    `comparison.reason` says why, in German and English.
+
+    Null means that the source does not say. It never means zero.
+  license: {name: MIT, identifier: MIT}
+servers:
+  - url: /daten/wahlen/{release}/api
+    description: Frozen answers as static JSON files.
+    variables:
+      release: {default: "YYYY-MM-DD.N", description: Release label.}
+tags:
+  - {name: views, description: Answers for a page.}
+  - {name: data, description: The released rows.}
+paths:
+  /v1/elections:
+    get:
+      operationId: listElectionAreas
+      tags: [views]
+      summary: The municipalities the release holds results for.
+      x-frozen: true
+      responses:
+        "200": {description: The areas., content: {application/json: {schema: {$ref: "#/components/schemas/AreaList"}}}}
+  /v1/elections/{ars}:
+    get:
+      operationId: getElections
+      tags: [views]
+      summary: Every election, newest first, with what is known about it, and every gap.
+      x-frozen: true
+      parameters: [{$ref: "#/components/parameters/Ars"}]
+      responses:
+        "200": {description: The catalogue., content: {application/json: {schema: {$ref: "#/components/schemas/Catalogue"}}}}
+  /v1/elections/{ars}/elections/{election}:
+    get:
+      operationId: getElection
+      tags: [views]
+      summary: One election - result, change, turnout, places, seats, sources.
+      x-frozen: true
+      parameters: [{$ref: "#/components/parameters/Ars"}, {$ref: "#/components/parameters/Election"}]
+      responses:
+        "200": {description: The election., content: {application/json: {schema: {$ref: "#/components/schemas/ElectionDetail"}}}}
+        "404": {description: The release holds no such election.}
+  /v1/elections/{ars}/history/{kind}:
+    get:
+      operationId: getHistory
+      tags: [views]
+      summary: One kind of election over the years, for the municipality.
+      x-frozen: true
+      parameters: [{$ref: "#/components/parameters/Ars"}, {$ref: "#/components/parameters/Kind"}]
+      responses:
+        "200": {description: The series., content: {application/json: {schema: {$ref: "#/components/schemas/History"}}}}
+  /v1/elections/{ars}/turnout:
+    get:
+      operationId: getTurnoutHistory
+      tags: [views]
+      summary: Turnout of every kind of election over the years.
+      x-frozen: true
+      parameters: [{$ref: "#/components/parameters/Ars"}]
+      responses:
+        "200": {description: One series per kind., content: {application/json: {schema: {$ref: "#/components/schemas/TurnoutHistory"}}}}
+  /v1/elections/{ars}/places:
+    get:
+      operationId: listPlaces
+      tags: [views]
+      summary: The places, and which districts each was in which election.
+      x-frozen: true
+      parameters: [{$ref: "#/components/parameters/Ars"}]
+      responses:
+        "200": {description: The places., content: {application/json: {schema: {$ref: "#/components/schemas/PlaceList"}}}}
+  /v1/elections/{ars}/places/{place}:
+    get:
+      operationId: getPlace
+      tags: [views]
+      summary: One place over all elections.
+      x-frozen: true
+      parameters: [{$ref: "#/components/parameters/Ars"}, {$ref: "#/components/parameters/Place"}]
+      responses:
+        "200": {description: One series per kind., content: {application/json: {schema: {$ref: "#/components/schemas/PlaceDetail"}}}}
+        "404": {description: The release holds no such place.}
+  /v1/elections/{ars}/coming:
+    get:
+      operationId: getComingElections
+      tags: [views]
+      summary: Elections to come, soonest first.
+      x-frozen: true
+      parameters: [{$ref: "#/components/parameters/Ars"}]
+      responses:
+        "200": {description: The dates., content: {application/json: {schema: {$ref: "#/components/schemas/ComingList"}}}}
+  /v1/elections/{ars}/council:
+    get:
+      operationId: getCouncil
+      tags: [views]
+      summary: The council today, what changed since its election, and earlier councils.
+      x-frozen: true
+      parameters: [{$ref: "#/components/parameters/Ars"}]
+      responses:
+        "200": {description: The council., content: {application/json: {schema: {$ref: "#/components/schemas/Council"}}}}
+  /v1/elections/{ars}/results:
+    get:
+      operationId: listResults
+      tags: [data]
+      summary: The released rows, one per unit, contest and option. Running API only.
+      parameters:
+        - {$ref: "#/components/parameters/Ars"}
+        - {name: election, in: query, schema: {type: string}}
+        - {name: kind, in: query, schema: {$ref: "#/components/schemas/ElectionKind"}}
+        - {name: place, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 5000, default: 1000}}
+        - {name: after, in: query, description: Cursor of the page before., schema: {type: string}}
+      responses:
+        "200": {description: A page of rows., content: {application/json: {schema: {$ref: "#/components/schemas/ResultPage"}}}}
+components:
+  parameters:
+    Ars: {name: ars, in: path, required: true, description: The municipality's 12-digit regional key., schema: {type: string, pattern: "^[0-9]{12}$"}}
+    Election: {name: election, in: path, required: true, description: "The election's slug, `bundestagswahl-2025`.", schema: {type: string}}
+    Kind: {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/ElectionKind"}}
+    Place: {name: place, in: path, required: true, description: The place's slug., schema: {type: string}}
+  schemas:
+    ElectionKind:
+      type: string
+      enum: [federal, european, state, district_council, municipal_council, mayor, district_administrator, state_referendum, municipal_referendum]
+    Text:
+      type: object
+      description: A sentence for the reader, in every language of the portal.
+      additionalProperties: false
+      required: [de, en]
+      properties: {de: {type: string}, en: {type: string}}
+    Release:
+      type: object
+      additionalProperties: false
+      required: [label, released_at, licence]
+      properties:
+        label: {type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+$"}
+        released_at: {type: string, format: date-time}
+        licence: {type: string, description: SPDX id.}
+    Area:
+      type: object
+      additionalProperties: false
+      required: [ars, name]
+      properties: {ars: {type: string}, name: {type: string}}
+    Source:
+      type: object
+      description: One official file the answer rests on.
+      additionalProperties: false
+      required: [id, publisher, title, official_url, sha256, retrieved_on, licence, channel, role]
+      properties:
+        id: {type: string}
+        publisher: {type: string}
+        title: {type: string}
+        official_url: {type: string, format: uri}
+        sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        retrieved_on: {type: string, format: date}
+        licence: {type: [string, "null"], description: "As the publisher names it; null when none is named."}
+        channel: {type: string, enum: [official, archived, mirror, transcribed]}
+        role: {type: string, enum: [primary, second_source]}
+    Basis:
+      type: string
+      description: |
+        What a figure counts. `all`: everything. `ballot_box`: at the
+        ballot box only, postal votes counted elsewhere. `postal`: by post
+        only. `without_postal`: the municipality, postal votes missing from
+        the source.
+      enum: [all, ballot_box, postal, without_postal]
+    ElectionRef:
+      type: object
+      additionalProperties: false
+      required: [slug, kind, date, round, title, result_status, coverage]
+      properties:
+        slug: {type: string}
+        kind: {$ref: "#/components/schemas/ElectionKind"}
+        date: {type: string, format: date}
+        round: {type: integer, enum: [1, 2]}
+        title: {$ref: "#/components/schemas/Text"}
+        result_status: {type: string, enum: [preliminary, final, corrected, unstated]}
+        coverage: {type: string, enum: [districts, municipality, seats_only, share_only, none]}
+    Gap:
+      type: object
+      additionalProperties: false
+      required: [kind, from, to, missing, note]
+      properties:
+        kind: {$ref: "#/components/schemas/ElectionKind"}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        missing: {type: string, enum: [everything, votes, districts, places]}
+        note: {$ref: "#/components/schemas/Text"}
+    Party:
+      type: object
+      description: The identity over the years, not the name on a ballot.
+      additionalProperties: false
+      required: [key, short_name, name, kind]
+      properties:
+        key: {type: string}
+        short_name: {type: string}
+        name: {type: string}
+        kind: {type: string, enum: [party, voter_group]}
+    Turnout:
+      type: object
+      additionalProperties: false
+      required: [basis, entitled, voters, turnout_percent, with_card, with_card_percent, invalid, valid]
+      properties:
+        basis: {$ref: "#/components/schemas/Basis"}
+        entitled: {type: [integer, "null"]}
+        voters: {type: [integer, "null"]}
+        turnout_percent:
+          type: [number, "null"]
+          description: >-
+            Voters by entitled, only where `basis` is `all`. Null elsewhere,
+            because the postal voters are entitled here and counted there.
+        ballot_box_percent:
+          type: [number, "null"]
+          description: Voters at the ballot box by entitled, where `basis` is `ballot_box`.
+        with_card: {type: [integer, "null"], description: Entitled voters with a polling card.}
+        with_card_percent: {type: [number, "null"]}
+        invalid: {type: [integer, "null"]}
+        valid: {type: [integer, "null"]}
+    Comparison:
+      type: object
+      description: The change against the election before, or why there is none.
+      additionalProperties: false
+      required: [with, points, votes, reason]
+      properties:
+        with: {type: [string, "null"], description: Slug of the election compared with.}
+        points: {type: [number, "null"], description: Change of the share in percentage points.}
+        votes: {type: [integer, "null"], description: Change in votes.}
+        reason:
+          description: Why it is not compared; null where it is.
+          oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
+    OptionResult:
+      type: object
+      additionalProperties: false
+      required: [printed_name, printed_short, kind, party_key, votes, share_percent, comparison, folded]
+      properties:
+        printed_name: {type: string}
+        printed_short: {type: [string, "null"]}
+        kind: {type: string, enum: [list, candidate, answer, group]}
+        party_key: {type: [string, "null"]}
+        votes: {type: [integer, "null"]}
+        share_percent: {type: [number, "null"], description: Of the valid votes of the same basis.}
+        comparison: {$ref: "#/components/schemas/Comparison"}
+        folded: {type: boolean, description: "Whether it stands under `Übrige` at first. One rule for all, decided here."}
+    ContestResult:
+      type: object
+      additionalProperties: false
+      required: [kind, leads, question, votes_per_voter, turnout, options]
+      properties:
+        kind: {type: string, enum: [first_vote, second_vote, single, question]}
+        leads: {type: boolean}
+        question: {type: [string, "null"]}
+        votes_per_voter: {type: [integer, "null"]}
+        turnout: {$ref: "#/components/schemas/Turnout"}
+        options: {type: array, description: "By votes, most first.", items: {$ref: "#/components/schemas/OptionResult"}}
+    UnitResult:
+      type: object
+      description: One polling or postal district as it was counted.
+      additionalProperties: false
+      required: [number, printed_name, basis, contests]
+      properties:
+        number: {type: string}
+        printed_name: {type: [string, "null"]}
+        basis: {$ref: "#/components/schemas/Basis"}
+        contests: {type: array, items: {$ref: "#/components/schemas/ContestResult"}}
+    PlaceResult:
+      type: object
+      additionalProperties: false
+      required: [slug, name, basis, unit_numbers, contests]
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        basis: {$ref: "#/components/schemas/Basis"}
+        unit_numbers: {type: array, items: {type: string}}
+        contests: {type: array, items: {$ref: "#/components/schemas/ContestResult"}}
+    Seats:
+      type: object
+      additionalProperties: false
+      required: [total, majority, groups]
+      properties:
+        total: {type: integer}
+        majority: {type: integer}
+        groups:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, party_key, seats, direct_seats]
+            properties:
+              name: {type: string}
+              party_key: {type: [string, "null"]}
+              seats: {type: integer}
+              direct_seats: {type: [integer, "null"]}
+    AreaList:
+      type: object
+      additionalProperties: false
+      required: [release, areas]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        areas: {type: array, items: {$ref: "#/components/schemas/Area"}}
+    Catalogue:
+      type: object
+      additionalProperties: false
+      required: [release, area, elections, parties, gaps]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        elections: {type: array, items: {$ref: "#/components/schemas/ElectionRef"}}
+        parties: {type: array, items: {$ref: "#/components/schemas/Party"}}
+        gaps: {type: array, items: {$ref: "#/components/schemas/Gap"}}
+    ElectionDetail:
+      type: object
+      additionalProperties: false
+      required: [release, area, election, previous, next, result, ballot_box_result, places, units, seats, checks, sources]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        election: {$ref: "#/components/schemas/ElectionRef"}
+        previous: {type: [string, "null"]}
+        next: {type: [string, "null"]}
+        result:
+          type: array
+          description: The municipality with everything counted, one entry per contest. Empty where only seats are known.
+          items: {$ref: "#/components/schemas/ContestResult"}
+        ballot_box_result:
+          type: array
+          description: >-
+            The municipality at the ballot box only, the yardstick of a
+            place; empty where the places hold their postal votes.
+          items: {$ref: "#/components/schemas/ContestResult"}
+        places: {type: array, items: {$ref: "#/components/schemas/PlaceResult"}}
+        units: {type: array, description: Postal districts included., items: {$ref: "#/components/schemas/UnitResult"}}
+        seats: {oneOf: [{$ref: "#/components/schemas/Seats"}, {type: "null"}]}
+        checks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, passed, note]
+            properties: {name: {type: string}, passed: {type: boolean}, note: {type: [string, "null"]}}
+        sources: {type: array, minItems: 1, items: {$ref: "#/components/schemas/Source"}}
+    SeriesPoint:
+      type: object
+      additionalProperties: false
+      required: [election, date, basis, votes, share_percent, joined, break_reason]
+      properties:
+        election: {type: string}
+        date: {type: string, format: date}
+        basis: {$ref: "#/components/schemas/Basis"}
+        votes: {type: [integer, "null"]}
+        share_percent: {type: [number, "null"]}
+        joined: {type: boolean, description: Whether a line may join it to the point before.}
+        break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
+    PartySeries:
+      type: object
+      additionalProperties: false
+      required: [party, contest, folded, points]
+      properties:
+        party: {$ref: "#/components/schemas/Party"}
+        contest: {type: string, enum: [first_vote, second_vote, single]}
+        folded: {type: boolean}
+        points: {type: array, description: Oldest first., items: {$ref: "#/components/schemas/SeriesPoint"}}
+    TurnoutSeries:
+      type: object
+      additionalProperties: false
+      required: [kind, points]
+      properties:
+        kind: {$ref: "#/components/schemas/ElectionKind"}
+        points:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [election, date, turnout, joined, break_reason]
+            properties:
+              election: {type: string}
+              date: {type: string, format: date}
+              turnout: {$ref: "#/components/schemas/Turnout"}
+              joined: {type: boolean}
+              break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
+    History:
+      type: object
+      additionalProperties: false
+      required: [release, area, kind, series, turnout, seats, gaps, sources]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        kind: {$ref: "#/components/schemas/ElectionKind"}
+        series: {type: array, items: {$ref: "#/components/schemas/PartySeries"}}
+        turnout: {$ref: "#/components/schemas/TurnoutSeries"}
+        seats:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [election, seats]
+            properties: {election: {type: string}, seats: {$ref: "#/components/schemas/Seats"}}
+        gaps: {type: array, items: {$ref: "#/components/schemas/Gap"}}
+        sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
+    TurnoutHistory:
+      type: object
+      additionalProperties: false
+      required: [release, area, series, sources]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        series: {type: array, items: {$ref: "#/components/schemas/TurnoutSeries"}}
+        sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
+    PlaceMembership:
+      type: object
+      description: Which districts the place was, in one election.
+      additionalProperties: false
+      required: [election, unit_numbers, comparable, break_reason, evidence]
+      properties:
+        election: {type: string}
+        unit_numbers: {type: array, items: {type: string}}
+        comparable: {type: boolean}
+        break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
+        evidence: {type: string}
+    PlaceList:
+      type: object
+      additionalProperties: false
+      required: [release, area, places, unresolved]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        places:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [slug, name, entitled, entitled_in, membership]
+            properties:
+              slug: {type: string}
+              name: {type: string}
+              entitled: {type: integer, description: Entitled voters in the newest election.}
+              entitled_in: {type: string, description: That election's slug.}
+              membership: {type: array, items: {$ref: "#/components/schemas/PlaceMembership"}}
+        unresolved:
+          type: array
+          description: Elections whose districts cannot be told apart.
+          items:
+            type: object
+            additionalProperties: false
+            required: [election, reason]
+            properties: {election: {type: string}, reason: {$ref: "#/components/schemas/Text"}}
+    PlaceDetail:
+      type: object
+      additionalProperties: false
+      required: [release, area, slug, name, membership, kinds, sources]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        slug: {type: string}
+        name: {type: string}
+        membership: {type: array, items: {$ref: "#/components/schemas/PlaceMembership"}}
+        kinds:
+          type: array
+          description: One entry per kind of election.
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, series, municipality_series, turnout]
+            properties:
+              kind: {$ref: "#/components/schemas/ElectionKind"}
+              series: {type: array, items: {$ref: "#/components/schemas/PartySeries"}}
+              municipality_series:
+                type: array
+                description: The municipality on the same basis as the place, point by point.
+                items: {$ref: "#/components/schemas/PartySeries"}
+              turnout: {$ref: "#/components/schemas/TurnoutSeries"}
+        sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
+    ComingList:
+      type: object
+      additionalProperties: false
+      required: [release, area, coming]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        coming:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, title, certainty, from, to, source_url, checked_on]
+            properties:
+              kind: {$ref: "#/components/schemas/ElectionKind"}
+              title: {$ref: "#/components/schemas/Text"}
+              certainty: {type: string, enum: [fixed, window, calculated]}
+              from: {type: string, format: date}
+              to: {type: string, format: date}
+              source_url: {type: string, format: uri}
+              checked_on: {type: string, format: date}
+    Council:
+      type: object
+      additionalProperties: false
+      required: [release, area, election, as_of, seats, members, changes, earlier, elsewhere]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        election: {type: string}
+        as_of: {type: string, format: date, description: When a person last checked it against the notices.}
+        seats: {$ref: "#/components/schemas/Seats"}
+        members:
+          type: array
+          description: Who sits in the council today. No contact data; `profile_url` leads to the official page that has it.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, group, role, since, profile_url]
+            properties: {name: {type: string}, group: {type: string}, role: {type: [string, "null"]}, since: {type: string, format: date}, profile_url: {type: [string, "null"], format: uri}}
+        changes:
+          type: array
+          description: Seats that changed hands since the election, newest first.
+          items:
+            type: object
+            additionalProperties: false
+            required: [date, group, source_url]
+            properties: {date: {type: string, format: date}, group: {type: string}, source_url: {type: string, format: uri}}
+        earlier:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [election, seats]
+            properties: {election: {type: string}, seats: {$ref: "#/components/schemas/Seats"}}
+        elsewhere:
+          type: array
+          description: The official pages of the other levels.
+          items:
+            type: object
+            additionalProperties: false
+            required: [level, title, url]
+            properties:
+              level: {type: string, enum: [district, state, federal, european]}
+              title: {$ref: "#/components/schemas/Text"}
+              url: {type: string, format: uri}
+    ResultRow:
+      type: object
+      additionalProperties: false
+      required: [election, unit_kind, unit_number, postal_mode, place, contest, option, party_key, votes, source_id, source_ref]
+      properties:
+        election: {type: string}
+        unit_kind: {type: string, enum: [ballot_box, postal, total]}
+        unit_number: {type: string}
+        postal_mode: {type: [string, "null"], enum: [included, separate, excluded, null]}
+        place: {type: [string, "null"]}
+        contest: {type: string}
+        option: {type: string}
+        party_key: {type: [string, "null"]}
+        votes: {type: [integer, "null"]}
+        source_id: {type: string}
+        source_ref: {type: string}
+    ResultPage:
+      type: object
+      additionalProperties: false
+      required: [release, rows, next]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        rows: {type: array, items: {$ref: "#/components/schemas/ResultRow"}}
+        next: {type: [string, "null"]}

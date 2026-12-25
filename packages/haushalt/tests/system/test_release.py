@@ -603,9 +603,9 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
             ("budgetgruppe-11", "result", "exact"),
             ("gesamtbudget", "result", "exact"),
             ("produkt-21100", "result", "exact"),
+            ("produkt-51100", "financial", "exact"),
             ("produkt-61100", "financial", "exact"),
             ("produkt-61100", "result", "rounding"),
-            ("produkt-51100", "financial", "exact"),
             ("produktgruppe-111", "result", "exact"),
         ]
 

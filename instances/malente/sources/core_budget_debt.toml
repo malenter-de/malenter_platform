@@ -27,7 +27,7 @@ title = "Schulden der kommunalen Kernhaushalte in Schleswig-Holstein (Gemeindeta
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
 address = "https://opendata.schleswig-holstein.de"
 base = "https://www.statistik-nord.de"
-user_agent = "malenter.de source watcher (+https://malenter.de)"
+user_agent = "Mozilla/5.0 (compatible; source-watcher/1.0)"
 delay_seconds = 1.0
 licence = "DL-DE-BY-2.0"
 # 2-digit federal state code (Schleswig-Holstein); required because the table's

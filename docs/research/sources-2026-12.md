@@ -22,7 +22,7 @@ that covers it.
 
 | Source | Address | Format | Notes |
 |---|---|---|---|
-| Council meetings, subscription *(verified)* | `https://www.malente.sitzung-online.de/public/ics/SiKalAbo.ics` | iCalendar | ALLRIS net 4.1.7 (CC e-gov); 10 meetings ahead; `X-PUBLISHED-TTL` one hour |
+| Council meetings, subscription *(verified)* | `https://www.malente.sitzung-online.de/public/ics/SiKalAbo.ics` | iCalendar | ALLRIS net 4.1.7 (CC e-gov); 17 meetings ahead on 2026-12-25; `X-PUBLISHED-TTL` one hour ([calendar-2026-12.md](calendar-2026-12.md)) |
 | Coming meetings *(verified)* | `https://www.malente.sitzung-online.de/public/rss/sifuture` | RSS 2.0 | Room, time, link to the agenda |
 | Agenda, item, document *(verified)* | `/public/to010?SILFDNR=<id>`, `/public/vo020?VOLFDNR=<id>`, `/public/wicket/resource/org.apache.wicket.Application/doc<id>.pdf` | HTML, PDF | Stable numeric ids; a PDF loads without a session |
 | Council OParl | `/public/oparl/system` | — | HTTP 500, not 404: the module seems installed but not running. Asking the municipality to have CC e-gov enable it is the cleanest route to the council data |
@@ -312,7 +312,7 @@ Schierensee are in the master list as closed gauges without data.
 | Real time *(verified)* | `https://realtime.gtfs.de/realtime-free.pb` | GTFS-RT, Malente trips unconfirmed | CC BY-SA 4.0 |
 | Charging points, BNetzA *(verified)* | `https://data.bundesnetzagentur.de/…/Ladesaeulenregister_BNetzA_<date>.csv` | 43 points in 23714 | CC BY 4.0 |
 | Road works, LBV.SH *(verified)* | `https://dienste.gdi-sh.de/WFS_SH_Baustelleninformationen` (`Baustelleninformationen:Baustellenpunkte_SH`) | GML; e.g. "Malente, Dorfstr. (L55)" | CC BY 4.0 |
-| Election results *(verified)* | `https://www.wahlen-sh.de/grw/ergebnis-download-gemeindewahl.csv`, `/ergebnis-download-kreiswahl.csv`, `/btw25/ergebnis-download-bundestagswahl_2025_sh.csv`, `/ew24_sh/ergebnis-download-europawahl_2024_sh.csv`; column keys in the `feldbezeichner` XLSX beside them | 16–17 polling-district rows each, key `010550028028` | None stated |
+| Election results *(verified)*, all of them in [elections-2026-12.md](elections-2026-12.md) | `https://www.wahlen-sh.de/grw/ergebnis-download-gemeindewahl.csv`, `/ergebnis-download-kreiswahl.csv`, `/btw25/ergebnis-download-bundestagswahl_2025_sh.csv`, `/ew24_sh/ergebnis-download-europawahl_2024_sh.csv`; column keys in the `feldbezeichner` XLSX beside them | 16–17 polling-district rows each; key `010550028028` in the municipal and the European file, others elsewhere | Statistikamt Nord's terms, with the source; GovData names dl-de/by-2.0 for 2022 and 2025 |
 | Services, offices, opening hours (PVOG) *(verified)* | `https://pvog.fitko.net/suchdienst/api/v8beta1/servicedescriptions?ars=010550028028&q=<term>&page=0&size=5&useArsHierarchy=true`; `/v6beta1/organisationunits/<id>/detail` | The source of malente.de's "Was erledige ich wo"; `q` required, `size` ≥ 5 | None stated for third parties |
 | EU tenders, TED *(verified)* | `POST https://api.ted.europa.eu/v3/notices/search`, `buyer-name~"Malente"` | 18 notices 2017–2026 (Gemeinde, Gemeindewerke) | EU reuse |
 | Day-care centres *(verified)* | `https://www.kitaportal-sh.de/api/einrichtungen` | 10 in Malente with hours and fees | The portal's internal API, no terms |

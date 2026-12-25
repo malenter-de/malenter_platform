@@ -1,0 +1,19 @@
+table: core.area_level
+description: >-
+  The kinds of area the platform knows (ARCHITECTURE.md, "Areas and
+  levels"). A code list, filled by the migration; an instance adds none.
+primary_key: [code]
+columns:
+  - name: code
+    type: text
+    description: >-
+      `country`, `state`, `district`, `amt`, `municipality`, `locality`,
+      `federal_constituency`, `state_constituency`, `district_constituency`,
+      `municipal_ward`, `polling_district`, `postal_district`.
+  - name: hierarchy
+    type: text
+    description: The hierarchy the kind belongs to.
+    codes: [administrative, electoral]
+  - name: description
+    type: text
+    description: What an area of this kind is, in one sentence.

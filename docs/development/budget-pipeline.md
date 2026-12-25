@@ -24,7 +24,7 @@ municipality:
 | `[datasets.<id>]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title, description, SPDX licence identifier (e.g. `CC-BY-4.0`), and cadence (`yearly`, `daily`, `hourly`, `realtime`). |
 | `[project]` `name` | no | Attribution name credited as reader/checker in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
 | `root_levels` | yes | Non-empty list of level names identifying the whole-budget root unit (e.g. `["Gesamtbudget"]`). May be placed at top level or inside `[framework]`, never both. Units of these levels — together with the overall plan unit (`Gesamthaushalt`) and annual accounts (`Jahresabschluss`) — carry `is_whole_budget = true` in `published.haushalt_unit`, `published.haushalt_correction`, and the read API. After applying migration `0018`, run a new release (`haushalt release`) before freezing (`haushalt freeze`) so the new columns are populated rather than left at their defaults; portal builds fail if a frozen answer carries corrections without `unit.is_whole_budget`. |
-| `[framework]` `key_levels` | no | Levels whose numeric key (3 to 5 digits starting with a product area of the instance's state, e.g. `1`–`6` in Schleswig-Holstein) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). Also derives dotted `printed_code` on refiled headings. Any key in these levels or any printed framework code that does not fit the state's framework aborts the release naming both the code and the unit, unless repaired by a reviewed `[[assign]]` entry in `corrections.toml`. |
+| `[framework]` `key_levels` | no | Levels whose numeric key (3 to 5 digits starting with a product area of the instance's state, e.g. `1`–`6` in Schleswig-Holstein) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). Also derives dotted `printed_code` on refiled headings. Any key in these levels or any printed framework code that does not fit the state's framework aborts the release naming both the code and the unit, unless repaired by a reviewed `[[assign]]` entry in `corrections.toml` (today only for a released unit without units below it; the rest comes with `hh-core-handover`). |
 | `[framework]` `moved_note` | no | Strict plain-text template naming how the municipality prints a forwarding note in a unit's name, carrying `{year}` and `{key}` once each (e.g. `"ab {year}: {key}"`, no regex). The release derives `moved_to` automatically for every plan year; a printed note whose target key matches no released unit of its named year emits a release warning rather than aborting. |
 | `[framework.level_names.<lang>]` | for portal build and every `<lang>` in `[portal] languages` | Map of printed unit level words (e.g. `Produktbudget`, `Budgetgruppe`, `Sachbereich`) to plain-language labels shown on portal unit and directory views. |
 | `[framework.department_heading.<lang>]` | for portal build and every `<lang>` in `[portal] languages` | `actual` and `planned` heading templates (each carrying `{year}`) for the department lens root page using the municipality's own organisational level word. |
@@ -139,6 +139,11 @@ not match the current load, that duplicates another entry for the same cell, or
 that leaves the table failing or incomplete under `budget_pdf.checks.check`
 aborts the release naming the offending entries. Annual accounts are never
 amended.
+
+The archive-gated test
+`packages/haushalt/tests/integration/test_correction_evidence.py` recomputes the
+evidence from the PDFs with a reader of its own: an `[[amend]]` that no printed
+figure proves fails it.
 
 #### `[[assign]]`
 

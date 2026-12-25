@@ -1,0 +1,41 @@
+table: wahlen.unit
+description: >-
+  What was counted together in one reading: a polling district, a postal
+  district, or a total the source prints.
+primary_key: [id]
+unique: [[load_id, kind, number, postal_mode]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: load_id
+    type: integer
+    description: The reading.
+    references: wahlen.load.id
+  - name: area_id
+    type: integer
+    description: >-
+      The area counted: the district as it was in this election, or the
+      municipality for a total.
+    references: core.area.id
+  - name: kind
+    type: text
+    description: What the unit is.
+    codes: [ballot_box, postal, total]
+  - name: postal_mode
+    type: text
+    nullable: true
+    description: >-
+      Where the postal votes of the people of this unit are: in its figures,
+      in postal units, or missing from the source. Null for a postal unit.
+    codes: [included, separate, excluded]
+  - name: number
+    type: text
+    description: "The number as printed; empty for a total."
+  - name: printed_name
+    type: text
+    nullable: true
+    description: The name as printed, often the room. Never a key.
+  - name: source_ref
+    type: text
+    description: "Where in the file: `line 1204`, `p. 44`, `row 7`."

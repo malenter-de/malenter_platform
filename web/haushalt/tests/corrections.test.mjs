@@ -784,9 +784,18 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const plain = stripTags(html);
-			assert.ok(
-				plain.includes(locale === "de" ? "Korrekturen bei Druckfehlern" : "Corrections for printing errors"),
-				`${route}: must include corrections explanation section`,
+			const corrections = catalogue.pages.method.sections.find((section) => section.id === "corrections");
+			const rendered =
+				html.match(/<section\b[^>]*data-method-section="corrections"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			const [, headingHtml = "", textHtml = ""] =
+				rendered.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>\s*<p\b[^>]*>([\s\S]*?)<\/p>/i) ?? [];
+			assert.ok(corrections.heading.trim() && corrections.body.trim(), `${locale}: corrections section must have text`);
+			assert.equal(stripTags(headingHtml).trim(), corrections.heading, `${route}: must head the corrections section`);
+			assert.equal(stripTags(textHtml).trim(), corrections.body, `${route}: must explain the corrections`);
+			assert.doesNotMatch(
+				`${corrections.heading} ${corrections.body}`,
+				/Druckfehler|printing error|misprint/i,
+				`${locale}: not every correction is a misprint`,
 			);
 			const contradictedClaim =
 				locale === "de"

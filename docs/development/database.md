@@ -45,6 +45,13 @@ contracts live in [spec/tables/](../../spec/tables/).
    `uv run python -m malenter db current` prints the revision currently
    applied.
 
+### Numbering a migration
+
+Several sessions write into one linear chain. A migration gets its number when
+its branch is merged into `main`, not when it is begun; whoever comes second
+sets theirs on the new head and renumbers. A database that serves (sapling's)
+is migrated from `main` only.
+
 ### Who runs migrations
 
 - **Every migration is run by a database superuser** (such as `malenter` in

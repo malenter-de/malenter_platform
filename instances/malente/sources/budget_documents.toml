@@ -12,9 +12,9 @@ title = "Haushaltsdokumente der Gemeinde Malente"
 publisher = "Gemeinde Malente"
 address = "https://www.malente.de/buergerservice-politik/rathaus/finanzen"
 base = "https://www.malente.de"
-# Names the project and where to reach it; malente.de has no robots.txt
-# (checked 2026-12-16).
-user_agent = "malenter.de source watcher (+https://malenter.de)"
+# Says that a program reads, not whose: no name, address or project goes to a
+# source. malente.de has no robots.txt (checked 2026-12-16).
+user_agent = "Mozilla/5.0 (compatible; source-watcher/1.0)"
 delay_seconds = 1.0
 
 # The finance page links the plans, statutes and annual accounts of every year

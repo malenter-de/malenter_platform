@@ -1,0 +1,32 @@
+table: wahlen.place_unit
+description: >-
+  Which units make up a place in one election, and whether that may be
+  compared with the election before.
+primary_key: [place_id, unit_id]
+columns:
+  - name: place_id
+    type: integer
+    description: The place.
+    references: wahlen.place.id
+  - name: unit_id
+    type: integer
+    description: A polling district counted for it. Postal units have no place.
+    references: wahlen.unit.id
+  - name: comparable
+    type: boolean
+    description: >-
+      Whether the place's figures of this election and of the one before
+      count the same people in the same way.
+  - name: break_reason_de
+    type: text
+    nullable: true
+    description: Why not, for the reader; null where comparable.
+  - name: break_reason_en
+    type: text
+    nullable: true
+    description: The same in English.
+  - name: evidence
+    type: text
+    description: >-
+      What the assignment rests on: a list of streets, the municipality's
+      word, or continuity of name and size.

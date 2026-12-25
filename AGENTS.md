@@ -62,6 +62,11 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   **Why:** the project may lack the right to redistribute an original,
   and the download traffic belongs to the official way (Kyell,
   2026-12-16).
+  **One exception** (Kyell, 2026-12-25): the original meeting calendars of the
+  municipality and the district may lie in this public repository's GitHub
+  storage, once checked to name no person. **Why:** a GitHub job fetches them,
+  and what it keeps is public; without the exception it would have to throw the
+  original away. Minutes, papers and other calendars stay out.
 - **Licences:** code MIT (`LICENSE`), as in every repository of the
   project; data CC BY 4.0 (Kyell, 2026-12-16).
 - **Text in German on public pages writes both forms out**

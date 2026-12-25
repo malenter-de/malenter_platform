@@ -1,0 +1,43 @@
+table: wahlen.election
+description: >-
+  One election or vote on one day in one area. Two elections on the same
+  day are two rows; a run-off is a row of its own.
+primary_key: [id]
+unique: [[slug, area_id], [kind, election_date, round, area_id]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: slug
+    type: text
+    description: "Its name in addresses, `bundestagswahl-2025`."
+  - name: kind
+    type: text
+    description: What was elected or decided.
+    codes: [federal, european, state, district_council, municipal_council, mayor, district_administrator, state_referendum, municipal_referendum]
+  - name: election_date
+    type: date
+    description: The day of the vote.
+  - name: round
+    type: smallint
+    description: "1, or 2 for a run-off."
+  - name: area_id
+    type: integer
+    description: >-
+      The municipality the instance is about. The whole area that voted is
+      the parent in the election's hierarchy.
+    references: core.area.id
+  - name: title
+    type: text
+    description: The official German name.
+  - name: coverage
+    type: text
+    description: The finest thing known about it.
+    codes: [districts, municipality, seats_only, share_only, none]
+  - name: runs_after_id
+    type: integer
+    nullable: true
+    description: >-
+      The election of the same kind its changes are measured against; null
+      for the first, and where the one between is missing.
+    references: wahlen.election.id
