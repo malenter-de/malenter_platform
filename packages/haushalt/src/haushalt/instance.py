@@ -22,8 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile, UnknownStateError, get_state_profile
-from haushaltsrecht.state_forms import FRAMEWORK_CODE_PATTERN
+from haushaltsrecht import StateProfile, UnknownStateError, get_state_profile
 from malenter.instance import (
     AREA_LEVELS,
     ARS_PATTERN,
@@ -177,7 +176,6 @@ __all__ = [
     "AREA_LEVELS",
     "ARS_PATTERN",
     "DATASET_CADENCES",
-    "FRAMEWORK_CODE_PATTERN",
     "PORTAL_LANGUAGE_PATTERN",
     "SPDX_LICENCE_PATTERN",
     "UNIT_SLUG_PATTERN",
@@ -441,8 +439,8 @@ class InstanceConfig:
     root: Path
     area: AreaConfig
     root_levels: tuple[str, ...]
-    state: str = SCHLESWIG_HOLSTEIN.code
-    profile: StateProfile = SCHLESWIG_HOLSTEIN
+    state: str
+    profile: StateProfile
     framework: FrameworkConfig = FrameworkConfig()
     project_name: str | None = None
     datasets: tuple[DatasetConfig, ...] = ()
@@ -1480,7 +1478,7 @@ def parse_corrections(
     path: Path,
     *,
     portal_languages: Collection[str] = (),
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> tuple[Correction, ...]:
     """Validate a parsed ``corrections.toml`` mapping into correction entries.
 
@@ -2497,6 +2495,7 @@ def load_corrections(
     instance_dir: Path,
     *,
     instance: InstanceConfig | None = None,
+    profile: StateProfile | None = None,
 ) -> tuple[Correction, ...]:
     """Read and validate ``<instance_dir>/corrections.toml`` if it exists.
 
@@ -2534,15 +2533,20 @@ def load_corrections(
         raise CorrectionsError(msg)
     if instance is not None:
         portal_languages: Collection[str] = instance.portal.languages
-        profile = instance.profile
+        resolved_profile = instance.profile if profile is None else profile
     elif (instance_dir / "instance.toml").is_file():
         loaded_inst = load_instance(instance_dir)
         portal_languages = loaded_inst.portal.languages
-        profile = loaded_inst.profile
-    else:
+        resolved_profile = loaded_inst.profile if profile is None else profile
+    elif profile is not None:
         portal_languages = ()
-        profile = SCHLESWIG_HOLSTEIN
-    return parse_corrections(data, path, portal_languages=portal_languages, profile=profile)
+        resolved_profile = profile
+    else:
+        msg = f"{path}: instance.toml (or an explicit state profile) is required to validate corrections"
+        raise CorrectionsError(msg)
+    return parse_corrections(
+        data, path, portal_languages=portal_languages, profile=resolved_profile
+    )
 
 
 def load_source(instance_dir: Path, source_id: str) -> SourceConfig:

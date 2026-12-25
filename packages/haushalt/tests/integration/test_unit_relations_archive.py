@@ -18,6 +18,7 @@ import pytest
 from haushalt.instance import MovedUnit, load_instance
 from haushalt.load import map_reading, read_pdf
 from haushalt.structure import UnitRef, match_unit_buildings, match_unit_moves
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.integration
 
@@ -54,8 +55,8 @@ def test_archived_plans_moved_note_matches_explicit_moves_and_buildings_resolve(
     units: list[UnitRef] = []
     for load_id, year in enumerate(range(2020, 2027), start=1):
         assert year in pdfs_by_year, f"Missing archived plan PDF for {year}"
-        reading, _digest, _size = read_pdf(pdfs_by_year[year])
-        mapped = map_reading(reading)
+        reading, _digest, _size = read_pdf(pdfs_by_year[year], profile=SCHLESWIG_HOLSTEIN)
+        mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
         for u in mapped.units:
             units.append(
                 UnitRef(

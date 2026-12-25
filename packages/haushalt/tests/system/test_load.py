@@ -20,6 +20,7 @@ from budget_pdf.export import amount_lines
 from haushalt import load as load_mod
 from haushalt.instance import DocumentNotInStateError, load_instance, load_source
 from haushalt.load import budget_pdf_version, load_reading, read_pdf
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import totals
 from malenter import db
 
@@ -111,7 +112,7 @@ def test_load_reading_end_to_end_under_loader_role_and_roundtrip_exact(
     """Requirements 3-5: full load under ``SET ROLE malenter_loader``, nothing lost or invented."""
     db.upgrade(database_url, "head")
     pdf_path = _build_synthetic_plan_pdf(tmp_path, sheet, table_rows, plan_pdf)
-    reading, digest, file_bytes = read_pdf(pdf_path)
+    reading, digest, file_bytes = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
     instance = load_instance(musterstadt_dir)
     source = load_source(musterstadt_dir, "budget_documents")
     fetched_at = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
@@ -350,7 +351,7 @@ def test_second_load_leaves_first_untouched_and_advances_current_load(
     """Loading the same document twice keeps both loads and points current_load at the second."""
     db.upgrade(database_url, "head")
     pdf_path = _build_synthetic_plan_pdf(tmp_path, sheet, table_rows, plan_pdf)
-    reading, digest, file_bytes = read_pdf(pdf_path)
+    reading, digest, file_bytes = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
     instance = load_instance(musterstadt_dir)
     source = load_source(musterstadt_dir, "budget_documents")
 
@@ -428,7 +429,7 @@ def test_rolled_back_load_leaves_nothing_behind(
     """An error mid-load rolls back every insert in core.* and haushalt.*."""
     db.upgrade(database_url, "head")
     pdf_path = _build_synthetic_plan_pdf(tmp_path, sheet, table_rows, plan_pdf)
-    reading, digest, file_bytes = read_pdf(pdf_path)
+    reading, digest, file_bytes = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
     instance = load_instance(musterstadt_dir)
     source = load_source(musterstadt_dir, "budget_documents")
 
@@ -501,7 +502,7 @@ def test_load_updates_core_source_when_source_declaration_changes(
 
     db.upgrade(database_url, "head")
     pdf_path = _build_synthetic_plan_pdf(tmp_path, sheet, table_rows, plan_pdf)
-    reading, digest, file_bytes = read_pdf(pdf_path)
+    reading, digest, file_bytes = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
     instance = load_instance(musterstadt_dir)
     source = load_source(musterstadt_dir, "budget_documents")
     updated_source = replace(
@@ -655,7 +656,7 @@ def test_load_supplementary_budget_requires_base_plan_and_stores_supplement_colu
 
         # Load the base plan 2026 first.
         pdf_path = _build_synthetic_plan_pdf(tmp_path, sheet, table_rows, plan_pdf)
-        plan_reading, plan_digest, plan_bytes = read_pdf(pdf_path)
+        plan_reading, plan_digest, plan_bytes = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
         plan_res = load_reading(
             conn,
             plan_reading,

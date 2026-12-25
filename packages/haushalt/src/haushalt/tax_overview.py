@@ -30,12 +30,7 @@ from budget_pdf.tax_overview import (
     check_tax_overview,
 )
 from haushalt.instance import CorrectionsError, TaxOverviewCell, TaxOverviewColumn
-from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
-from haushaltsrecht.state_forms import (
-    CATALOGUE_BY_CODE,
-    CATALOGUE_ORDER,
-    TAX_OVERVIEW_FORM,
-)
+from haushaltsrecht import StateProfile
 
 ALLOWED_SECTIONS = frozenset({"revenue", "levy", "balance"})
 ALLOWED_KINDS = frozenset({"result", "plan"})
@@ -89,7 +84,7 @@ class MappedTaxOverviewTable:
 def map_tax_overviews(
     reading: Reading,
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> tuple[MappedTaxOverviewTable, ...]:
     """Convert all tax-overview tables in ``reading`` into validated DB row bundles."""
     mapped: list[MappedTaxOverviewTable] = []
@@ -359,7 +354,9 @@ _FINDING_NOTE_RE = re.compile(
 )
 
 
-def _is_rounding_finding_note(table: LoadedTaxOverviewTable, note: str) -> bool:
+def _is_rounding_finding_note(
+    table: LoadedTaxOverviewTable, note: str, *, profile: StateProfile
+) -> bool:
     """Return True when ``note`` is a subtotal/balance finding within rounding tolerance."""
     match = _FINDING_NOTE_RE.fullmatch(note)
     if match is None:
@@ -367,11 +364,11 @@ def _is_rounding_finding_note(table: LoadedTaxOverviewTable, note: str) -> bool:
     line_code, fy_str, printed_str, computed_str = match.groups()
     fiscal_year = int(fy_str)
     diff = abs(int(printed_str) - int(computed_str))
-    if line_code == TAX_OVERVIEW_FORM.balance_code:
+    if line_code == profile.tax_overview_form.balance_code:
         return diff <= 1
-    if line_code == TAX_OVERVIEW_FORM.revenue_total_code:
+    if line_code == profile.tax_overview_form.revenue_total_code:
         section = "revenue"
-    elif line_code == TAX_OVERVIEW_FORM.levy_total_code:
+    elif line_code == profile.tax_overview_form.levy_total_code:
         section = "levy"
     else:
         return False
@@ -386,6 +383,8 @@ def _is_rounding_finding_note(table: LoadedTaxOverviewTable, note: str) -> bool:
 def _table_passes_after_head_fixes(
     table: LoadedTaxOverviewTable,
     fixed_raw_heads: Mapping[int, str],
+    *,
+    profile: StateProfile,
 ) -> bool:
     """Return True when a table's check passes after resolving reviewed column-head typos."""
     if table.check_status in ALLOWED_CHECK_STATUSES:
@@ -402,7 +401,7 @@ def _table_passes_after_head_fixes(
             continue
         if "non-sequential column numbers" in note or note == "columns read by headers":
             continue
-        if _is_rounding_finding_note(table, note):
+        if _is_rounding_finding_note(table, note, profile=profile):
             continue
         matched_fix = False
         for fy, raw_head in fixed_raw_heads.items():
@@ -427,6 +426,8 @@ def _resolve_footnote_text(
 def _compare_column_against_accounts(
     col_cells: Sequence[LoadedTaxOverviewAmount],
     accounts_year: Mapping[str, AccountsSingleAccount],
+    *,
+    profile: StateProfile,
 ) -> tuple[int, list[tuple[LoadedTaxOverviewAmount, AccountsSingleAccount]]]:
     """Compare single-account lines in one column against annual accounts.
 
@@ -436,7 +437,7 @@ def _compare_column_against_accounts(
     checked = 0
     diffs: list[tuple[LoadedTaxOverviewAmount, AccountsSingleAccount]] = []
     for cell in col_cells:
-        spec = CATALOGUE_BY_CODE.get(cell.line_code)
+        spec = profile.catalogue_by_code.get(cell.line_code)
         if spec is None or spec.account is None:
             continue
         acct = accounts_year.get(spec.account)
@@ -455,13 +456,14 @@ def _classify_unlabeled_column(
     footnote_text: str | None,
     col_cells: Sequence[LoadedTaxOverviewAmount],
     accounts_by_year: Mapping[int, Mapping[str, AccountsSingleAccount]],
+    profile: StateProfile,
 ) -> str:
     """Classify an unlabeled column (from older plan layouts) as ``result`` or ``plan``."""
     if fiscal_year >= source_plan_year:
         return "plan"
     accounts_year = accounts_by_year.get(fiscal_year)
     if accounts_year:
-        checked, diffs = _compare_column_against_accounts(col_cells, accounts_year)
+        checked, diffs = _compare_column_against_accounts(col_cells, accounts_year, profile=profile)
         if checked > 0:
             if not diffs:
                 return "result"
@@ -498,6 +500,7 @@ def reconcile_tax_overviews(
     column_corrections: Sequence[TaxOverviewColumn],
     ars: str,
     cell_corrections: Sequence[TaxOverviewCell] = (),
+    profile: StateProfile,
 ) -> TaxOverviewReconciliation:
     """Reconcile all loaded tax-overview tables against annual accounts and corrections.
 
@@ -608,7 +611,7 @@ def reconcile_tax_overviews(
                 f"annual accounts {cell_corr.fiscal_year} not loaded)"
             )
             continue
-        spec = CATALOGUE_BY_CODE.get(cell_corr.line_code)
+        spec = profile.catalogue_by_code.get(cell_corr.line_code)
         acct = accounts_year.get(spec.account) if spec is not None and spec.account else None
         if acct is None:
             msg = (
@@ -662,7 +665,9 @@ def reconcile_tax_overviews(
         key=lambda t: (t.source_plan_year, t.source_supplement or 0, t.page, t.document_sha256),
     ):
         tkey = (tbl.source_plan_year, tbl.source_supplement, tbl.page)
-        if not _table_passes_after_head_fixes(tbl, fixed_heads_by_table.get(tkey, {})):
+        if not _table_passes_after_head_fixes(
+            tbl, fixed_heads_by_table.get(tkey, {}), profile=profile
+        ):
             skipped_tables.append(
                 (
                     tbl.source_plan_year,
@@ -712,6 +717,7 @@ def reconcile_tax_overviews(
                     footnote_text=footnote_text,
                     col_cells=col_cells,
                     accounts_by_year=accounts_by_year,
+                    profile=profile,
                 )
                 classified_unlabeled.append(
                     (
@@ -732,7 +738,7 @@ def reconcile_tax_overviews(
                     for cell in col_cells:
                         if cell.is_total:
                             continue
-                        spec = CATALOGUE_BY_CODE.get(cell.line_code)
+                        spec = profile.catalogue_by_code.get(cell.line_code)
                         if spec is None or spec.account is None:
                             uncompared_by_key.setdefault(
                                 (fiscal_year, cell.line_code),
@@ -754,7 +760,9 @@ def reconcile_tax_overviews(
                                 ),
                             )
 
-                _checked, diffs = _compare_column_against_accounts(col_cells, accounts_year)
+                _checked, diffs = _compare_column_against_accounts(
+                    col_cells, accounts_year, profile=profile
+                )
                 for cell, acct in diffs:
                     accounts_eur = _round_cents_half_away_from_zero(acct.amount_cents)
                     diff_line_codes.add(cell.line_code)
@@ -804,7 +812,7 @@ def reconcile_tax_overviews(
                             )
                         )
                     if resolved_kind == "result":
-                        spec = CATALOGUE_BY_CODE[cell.line_code]
+                        spec = profile.catalogue_by_code[cell.line_code]
                         acct_row = ReleasedTaxOverviewRow(
                             ars=ars,
                             line_code=cell.line_code,
@@ -843,7 +851,7 @@ def reconcile_tax_overviews(
                 if pk in seen_pk:
                     continue
                 seen_pk.add(pk)
-                spec = CATALOGUE_BY_CODE.get(cell.line_code)
+                spec = profile.catalogue_by_code.get(cell.line_code)
                 canonical_label = spec.label_de if spec is not None else cell.label
                 row_differs = resolved_kind == "result" and (
                     cell.line_code in diff_line_codes or (cell.is_total and bool(diff_line_codes))
@@ -879,7 +887,7 @@ def reconcile_tax_overviews(
     released_rows: list[ReleasedTaxOverviewRow] = []
     for (line_code, fiscal_year), obs_list in sorted(
         candidates.items(),
-        key=lambda item: (CATALOGUE_ORDER.get(item[0][0], 999), item[0][0], item[0][1]),
+        key=lambda item: (profile.catalogue_order.get(item[0][0], 999), item[0][0], item[0][1]),
     ):
         results = [(row, differs) for row, differs in obs_list if row.kind == "result"]
         final_obs = list(obs_list)
@@ -934,7 +942,7 @@ def reconcile_tax_overviews(
                             reason=rec_old.reason,
                         )
                 for tbl_ref, cell_ref, accounts_eur, raw_head in auto_note_entries:
-                    spec = CATALOGUE_BY_CODE[cell_ref.line_code]
+                    spec = profile.catalogue_by_code[cell_ref.line_code]
                     supp_de = (
                         f" ({tbl_ref.source_supplement}. Nachtrag {tbl_ref.source_plan_year})"
                         if tbl_ref.source_supplement is not None
@@ -1057,10 +1065,10 @@ def reconcile_tax_overviews(
         total_codes_recomputed: set[tuple[int, str]] = set()
         for fy, sections in overridden_sections_by_year.items():
             if "revenue" in sections:
-                total_codes_recomputed.add((fy, TAX_OVERVIEW_FORM.revenue_total_code))
+                total_codes_recomputed.add((fy, profile.tax_overview_form.revenue_total_code))
             if "levy" in sections:
-                total_codes_recomputed.add((fy, TAX_OVERVIEW_FORM.levy_total_code))
-            total_codes_recomputed.add((fy, TAX_OVERVIEW_FORM.balance_code))
+                total_codes_recomputed.add((fy, profile.tax_overview_form.levy_total_code))
+            total_codes_recomputed.add((fy, profile.tax_overview_form.balance_code))
 
         existing_total_by_key: dict[tuple[int, str], ReleasedTaxOverviewRow] = {}
         for r in released_rows:
@@ -1097,8 +1105,8 @@ def reconcile_tax_overviews(
 
         for fy, sections in sorted(overridden_sections_by_year.items()):
             for sec, total_code in (
-                ("revenue", TAX_OVERVIEW_FORM.revenue_total_code),
-                ("levy", TAX_OVERVIEW_FORM.levy_total_code),
+                ("revenue", profile.tax_overview_form.revenue_total_code),
+                ("levy", profile.tax_overview_form.levy_total_code),
             ):
                 if sec in sections and (fy, total_code) in existing_total_by_key:
                     recomputed_sum = selected_non_total_sums[(fy, sec)]
@@ -1126,14 +1134,14 @@ def reconcile_tax_overviews(
                             calculated_sources=sec_sources,
                         )
                     )
-            if (fy, TAX_OVERVIEW_FORM.balance_code) in existing_total_by_key:
+            if (fy, profile.tax_overview_form.balance_code) in existing_total_by_key:
                 rev_tot = selected_section_total.get(
                     (fy, "revenue"), selected_non_total_sums.get((fy, "revenue"), 0)
                 )
                 lev_tot = selected_section_total.get(
                     (fy, "levy"), selected_non_total_sums.get((fy, "levy"), 0)
                 )
-                orig = existing_total_by_key[(fy, TAX_OVERVIEW_FORM.balance_code)]
+                orig = existing_total_by_key[(fy, profile.tax_overview_form.balance_code)]
                 diff_sources = _sorted_source_refs(
                     selected_sources_by_year_section[(fy, "revenue")]
                     | selected_sources_by_year_section[(fy, "levy")]
@@ -1163,7 +1171,7 @@ def reconcile_tax_overviews(
 
     released_rows.sort(
         key=lambda r: (
-            CATALOGUE_ORDER.get(r.line_code, 999),
+            profile.catalogue_order.get(r.line_code, 999),
             r.line_code,
             r.fiscal_year,
             not r.selected,
@@ -1190,14 +1198,18 @@ def reconcile_tax_overviews(
             d.source_plan_year,
             d.source_supplement or 0,
             d.page,
-            CATALOGUE_ORDER.get(d.line_code, 999),
+            profile.catalogue_order.get(d.line_code, 999),
             d.line_code,
         )
     )
     uncompared_sorted = tuple(
         sorted(
             uncompared_by_key.values(),
-            key=lambda u: (u.fiscal_year, CATALOGUE_ORDER.get(u.line_code, 999), u.line_code),
+            key=lambda u: (
+                u.fiscal_year,
+                profile.catalogue_order.get(u.line_code, 999),
+                u.line_code,
+            ),
         )
     )
 

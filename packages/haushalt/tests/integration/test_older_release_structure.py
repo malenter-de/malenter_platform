@@ -27,6 +27,7 @@ from haushalt.instance import (
 from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import _evaluate_plans, _LoadedPlan, blocks_release
 from haushalt.structure import ResultTotals
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.integration
 
@@ -47,10 +48,10 @@ def test_older_plans_2020_and_2022_through_release_structure_check(
     assert pdf_2020.is_file(), f"Missing archived 2020 plan at {pdf_2020}"
     assert pdf_2022.is_file(), f"Missing archived 2022 plan at {pdf_2022}"
 
-    reading_2020, digest_2020, _ = read_pdf(pdf_2020)
-    reading_2022, digest_2022, _ = read_pdf(pdf_2022)
-    mapped_2020 = map_reading(reading_2020)
-    mapped_2022 = map_reading(reading_2022)
+    reading_2020, digest_2020, _ = read_pdf(pdf_2020, profile=SCHLESWIG_HOLSTEIN)
+    reading_2022, digest_2022, _ = read_pdf(pdf_2022, profile=SCHLESWIG_HOLSTEIN)
+    mapped_2020 = map_reading(reading_2020, profile=SCHLESWIG_HOLSTEIN)
+    mapped_2022 = map_reading(reading_2022, profile=SCHLESWIG_HOLSTEIN)
 
     loaded_years = {2020, 2022}
     hold_backs = tuple(

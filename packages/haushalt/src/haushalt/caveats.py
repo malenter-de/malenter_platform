@@ -27,23 +27,22 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Any
 
-from haushaltsrecht import load_product_areas
-from haushaltsrecht.state_forms import (
-    FINANCING_ACCOUNT_GROUPS,
-    OVERALL_FINANCIAL_FORM,
-    OVERALL_RESULT_FORM,
-    PARTIAL_FINANCIAL_FORM,
-    PARTIAL_RESULT_27_FORM,
-    PARTIAL_RESULT_FORM,
-    require_row_spec,
-)
+from haushaltsrecht import StateProfile
 
 # Blocks and memo rows that no summary or kind figure uses (answered with document & unit only).
 _UNUSED_ROW_BLOCKS: frozenset[str] = frozenset({"cash", "closing"})
 
-RESULT_MEASURES: tuple[str, ...] = tuple(name for name, _ in PARTIAL_RESULT_FORM.summary_fields)
-FINANCIAL_MEASURES: tuple[str, ...] = tuple(
-    name for name, _ in PARTIAL_FINANCIAL_FORM.summary_fields
+RESULT_MEASURES: tuple[str, ...] = ("income", "expenses", "result")
+FINANCIAL_MEASURES: tuple[str, ...] = (
+    "operating_in",
+    "operating_out",
+    "operating",
+    "investing_in",
+    "investing_out",
+    "investing",
+    "balance",
+    "borrowing",
+    "repayment",
 )
 ALL_MEASURES: tuple[str, ...] = RESULT_MEASURES + FINANCIAL_MEASURES
 
@@ -119,7 +118,7 @@ def changes_short_form(printed_eur: int | None, shown_eur: int | None) -> bool:
     return short_form_bucket(printed_eur) != short_form_bucket(shown_eur)
 
 
-def is_unused_row_correction(corr: Mapping[str, Any]) -> bool:
+def is_unused_row_correction(corr: Mapping[str, Any], *, profile: StateProfile) -> bool:
     """Return True when an ``amend`` targets a row that no summary or kind figure uses."""
     if corr.get("kind") != "amend":
         return False
@@ -132,7 +131,7 @@ def is_unused_row_correction(corr: Mapping[str, Any]) -> bool:
         row_no = corr.get("row")
         if (
             not is_whole
-            and row_no == PARTIAL_RESULT_FORM.of_which_discretionary
+            and row_no == profile.partial_result.of_which_discretionary
             and corr.get("total") is not True
         ):
             return True
@@ -181,23 +180,24 @@ def _summary_row_to_measure(
     *,
     is_overall: bool,
     is_extended_partial: bool,
+    profile: StateProfile,
 ) -> str | None:
-    """Map a summary row number to its ``CaveatMeasure`` name using ``haushaltsrecht.state_forms``."""
+    """Map a summary row number to its ``CaveatMeasure`` name using ``profile``."""
     if row_no is None:
         return None
     if statement == "result":
         if is_overall:
-            form = OVERALL_RESULT_FORM
+            form = profile.overall_result
         elif is_extended_partial:
-            form = PARTIAL_RESULT_27_FORM
+            form = profile.partial_result_27
         else:
-            form = PARTIAL_RESULT_FORM
+            form = profile.partial_result
         for field_name, form_row in form.summary_fields:
             if row_no == form_row:
                 return field_name
         return None
     if statement == "financial":
-        fin_form = OVERALL_FINANCIAL_FORM if is_overall else PARTIAL_FINANCIAL_FORM
+        fin_form = profile.overall_financial if is_overall else profile.partial_financial
         for field_name, form_row in fin_form.summary_fields:
             if row_no == form_row:
                 return field_name
@@ -205,16 +205,16 @@ def _summary_row_to_measure(
     return None
 
 
-def _financing_item_measure(item_no: str | None) -> str | None:
+def _financing_item_measure(item_no: str | None, *, profile: StateProfile) -> str | None:
     """Return ``borrowing`` or ``repayment`` when ``item_no`` belongs to a financing account group."""
     if not item_no:
         return None
     cleaned = item_no.strip()
-    for group_prefix, target_row in FINANCING_ACCOUNT_GROUPS.items():
+    for group_prefix, target_row in profile.financing_account_groups.items():
         if cleaned.startswith(group_prefix):
-            if target_row == PARTIAL_FINANCIAL_FORM.borrowing:
+            if target_row == profile.partial_financial.borrowing:
                 return "borrowing"
-            if target_row == PARTIAL_FINANCIAL_FORM.repayment:
+            if target_row == profile.partial_financial.repayment:
                 return "repayment"
     return None
 
@@ -361,6 +361,7 @@ def scope_node_result_corrections(
     total: str | None = None,
     include_moved_away_refile_on_unit: bool = False,
     units_with_own_result: AbstractSet[str] | None = None,
+    profile: StateProfile,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """Single source of truth for scoping result corrections to a lens node and column.
 
@@ -390,7 +391,7 @@ def scope_node_result_corrections(
         (idx, dict(c))
         for idx, c in enumerate(corrs)
         if c.get("statement") == "result"
-        and not is_unused_row_correction(c)
+        and not is_unused_row_correction(c, profile=profile)
         and correction_touches_column(c, fiscal_year, role)
         and (total is None or correction_affects_total(c, total))
     ]
@@ -500,6 +501,7 @@ def scope_node_financial_corrections(
     is_whole_node: bool,
     units_meta: Mapping[str, Mapping[str, Any]] | None = None,
     refile_from_by_pos: Mapping[int, str | None] | None = None,
+    profile: StateProfile,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """Single source of truth for scoping financial corrections to a lens node and column.
 
@@ -529,7 +531,7 @@ def scope_node_financial_corrections(
         (idx, dict(c))
         for idx, c in enumerate(corrs)
         if c.get("statement") == "financial"
-        and not is_unused_row_correction(c)
+        and not is_unused_row_correction(c, profile=profile)
         and correction_touches_column(c, fiscal_year, role)
     ]
     if not matching:
@@ -658,7 +660,7 @@ def refile_cancels_in_node_tree(
     return _is_under(str(to_node["id"])) and _is_under(str(from_node["id"]))
 
 
-def _auto_group_english_row_label(rep: Mapping[str, Any]) -> str | None:
+def _auto_group_english_row_label(rep: Mapping[str, Any], *, profile: StateProfile) -> str | None:
     """Build an English row description for an auto- or singleton-grouped amend."""
     row_no = rep.get("row")
     if row_no is None:
@@ -668,7 +670,7 @@ def _auto_group_english_row_label(rep: Mapping[str, Any]) -> str | None:
     is_overall = bool(u_obj.get("is_whole_budget")) or _is_overall_form_level(u_obj.get("level"))
     item_no = None if rep.get("item") is None else str(rep["item"])
     try:
-        spec = require_row_spec(
+        spec = profile.require_row_spec(
             stmt,
             int(row_no),
             overall=is_overall,
@@ -678,7 +680,7 @@ def _auto_group_english_row_label(rep: Mapping[str, Any]) -> str | None:
         return spec.plain_en
     except KeyError, ValueError:
         try:
-            spec = require_row_spec(
+            spec = profile.require_row_spec(
                 stmt,
                 int(row_no),
                 overall=is_overall,
@@ -694,6 +696,7 @@ def _assign_document_groups(
     corrections: Sequence[Mapping[str, Any]],
     *,
     doc_sha256: str,
+    profile: StateProfile,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Group one document's corrections into ``CorrectionGroupSummary`` objects.
 
@@ -783,7 +786,7 @@ def _assign_document_groups(
             else:
                 lbl = str(rep.get("label") or "").strip()
                 title_de = f"{unit_name}: {lbl}" if lbl else unit_name
-                row_en = _auto_group_english_row_label(rep)
+                row_en = _auto_group_english_row_label(rep, profile=profile)
                 if row_en and unit_name:
                     title_en = f"{unit_name}: {row_en}"
                 elif row_en:
@@ -806,7 +809,9 @@ def _assign_document_groups(
                 "reason_en": reason_en,
                 "explicit": is_explicit,
                 "changes_any_total": False,
-                "unused_rows_only": all(is_unused_row_correction(m) for m in members),
+                "unused_rows_only": all(
+                    is_unused_row_correction(m, profile=profile) for m in members
+                ),
                 "corrections": members,
             }
         )
@@ -816,6 +821,8 @@ def _assign_document_groups(
 def _extract_unit_shown_figures(
     unit_detail: Mapping[str, Any] | None,
     node: Mapping[str, Any] | None,
+    *,
+    profile: StateProfile,
 ) -> tuple[
     dict[tuple[int | None, str], dict[str, int | None]],
     dict[tuple[int | None, str], dict[str, int | None]],
@@ -905,7 +912,7 @@ def _extract_unit_shown_figures(
                 stmt == "result"
                 and not is_overall
                 and any(
-                    ln.get("item") is None and ln.get("row") == PARTIAL_RESULT_27_FORM.last_row
+                    ln.get("item") is None and ln.get("row") == profile.partial_result_27.last_row
                     for ln in lines
                 )
             ):
@@ -936,6 +943,7 @@ def _extract_unit_shown_figures(
                         row_no,
                         is_overall=is_overall,
                         is_extended_partial=is_extended_partial,
+                        profile=profile,
                     )
                     if m_name is None:
                         continue
@@ -1258,12 +1266,13 @@ def _build_plan_caveats(
     prebuilt_financial_leaves: Collection[str] | None = None,
     prebuilt_own_financial_slugs: Collection[str] | None = None,
     prebuilt_unit_parent_by_slug: Mapping[str, str | None] | None = None,
+    profile: StateProfile,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Build ``(caveat_plan, caveat_doc, caveat_check_dict)`` for one released budget plan."""
     doc = plan_payload.get("document") or {}
     doc_sha = str(doc.get("sha256") or "")
     raw_corrs = [c for c in (doc.get("corrections") or ()) if isinstance(c, Mapping)]
-    enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=doc_sha)
+    enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=doc_sha, profile=profile)
     group_by_id = {g["id"]: g for g in groups}
 
     task_graph = build_lens_graph(task_tree)
@@ -1347,7 +1356,7 @@ def _build_plan_caveats(
     unit_supp_replaced: dict[str, set[tuple[tuple[int | None, str], str]]] = {}
     for slug in sorted(loaded_unit_slugs):
         r_map, f_map, ext_p, first_parts, exp_fin, supp_rep = _extract_unit_shown_figures(
-            unit_details.get(slug), unit_nodes.get(slug)
+            unit_details.get(slug), unit_nodes.get(slug), profile=profile
         )
         unit_res_shown[slug] = r_map
         unit_fin_shown[slug] = f_map
@@ -1440,7 +1449,7 @@ def _build_plan_caveats(
     summary_amend_corrs: dict[tuple[str, tuple[int | None, str], str], list[dict[str, Any]]] = {}
 
     for c in enriched_corrs:
-        if c.get("kind") != "amend" or is_unused_row_correction(c):
+        if c.get("kind") != "amend" or is_unused_row_correction(c, profile=profile):
             continue
         u_obj = c.get("unit") or {}
         u_slug = str(u_obj.get("slug") or "")
@@ -1462,11 +1471,12 @@ def _build_plan_caveats(
                 row_no,
                 is_overall=is_overall,
                 is_extended_partial=unit_ext_partial.get(u_slug, False),
+                profile=profile,
             )
-        elif stmt == "financial" and row_no == PARTIAL_FINANCIAL_FORM.balance:
+        elif stmt == "financial" and row_no == profile.partial_financial.balance:
             # Review 1 M1: account-line amends only feed borrowing/repayment when part 1 omits
             # the explicit financing row (mirroring haushalt.kinds.supplemental_financing_rows).
-            measure = _financing_item_measure(item_no)
+            measure = _financing_item_measure(item_no, profile=profile)
         else:
             measure = None
         if measure is None:
@@ -1927,7 +1937,9 @@ def _build_plan_caveats(
                 "statement": stmt,
                 "part": part,
                 "corrections": corrs_list,
-                "unused_row_corrections": [c for c in corrs_list if is_unused_row_correction(c)],
+                "unused_row_corrections": [
+                    c for c in corrs_list if is_unused_row_correction(c, profile=profile)
+                ],
             }
             for (stmt, part), corrs_list in sorted(by_table.items())
         ]
@@ -1971,7 +1983,7 @@ def _build_plan_caveats(
                 if str((c.get("unit") or {}).get("slug") or "") == slug
                 and c.get("statement") == "result"
                 and correction_touches_column(c, fy, role)
-                and not is_unused_row_correction(c)
+                and not is_unused_row_correction(c, profile=profile)
             ]
             fin_corrs = [
                 c
@@ -1979,7 +1991,7 @@ def _build_plan_caveats(
                 if str((c.get("unit") or {}).get("slug") or "") == slug
                 and c.get("statement") == "financial"
                 and correction_touches_column(c, fy, role)
-                and not is_unused_row_correction(c)
+                and not is_unused_row_correction(c, profile=profile)
             ]
             col_gids: list[str] = []
             seen_g: set[str] = set()
@@ -2106,6 +2118,7 @@ def _build_plan_caveats(
                 unit_code_by_slug=unit_code_by_slug,
                 children_slugs_by_parent=children_slugs_by_parent,
                 financial_leaves=plan_financial_leaves,
+                profile=profile,
             )
             if lens_name == "task" and hier_graph is not None
             else None
@@ -2208,6 +2221,7 @@ def _build_plan_caveats(
                     units_with_own_result={
                         s for s, stmts in unit_existing_stmts.items() if "result" in stmts
                     },
+                    profile=profile,
                 )
                 fin_direct_corrs, fin_desc_corrs, fin_desc_slugs = scope_node_financial_corrections(
                     enriched_corrs,
@@ -2220,6 +2234,7 @@ def _build_plan_caveats(
                     is_whole_node=is_whole_node,
                     units_meta=units_meta,
                     refile_from_by_pos=refile_from_by_pos,
+                    profile=profile,
                 )
 
                 hb_raw = (
@@ -2323,7 +2338,7 @@ def _build_plan_caveats(
                 )
         lenses_out[lens_name] = lens_nodes_out
 
-    unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c)]
+    unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c, profile=profile)]
     status = "checked" if (enriched_corrs or hb_summary["total_count"] > 0) else "none"
     check_dict = {
         "sha256": doc_sha,
@@ -2370,12 +2385,13 @@ def _build_accounts_caveats(
     task_tree: Mapping[str, Any] | None,
     dept_tree: Mapping[str, Any] | None = None,
     unit_parent_by_slug: Mapping[str, str | None] | None = None,
+    profile: StateProfile,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Build ``(caveat_accounts, caveat_doc, caveat_check_dict)`` for one annual accounts doc."""
     doc = accounts_payload.get("document") or {}
     doc_sha = str(doc.get("sha256") or "")
     raw_corrs = [c for c in (doc.get("corrections") or ()) if isinstance(c, Mapping)]
-    enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=doc_sha)
+    enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=doc_sha, profile=profile)
     group_by_id = {g["id"]: g for g in groups}
     hb_summary = _held_back_summary_for_doc(doc)
 
@@ -2401,8 +2417,8 @@ def _build_accounts_caveats(
     )
     if actual_idx is not None:
         for stmt, form in (
-            ("result", OVERALL_RESULT_FORM),
-            ("financial", OVERALL_FINANCIAL_FORM),
+            ("result", profile.overall_result),
+            ("financial", profile.overall_financial),
         ):
             for entry in accounts_payload.get(stmt) or ():
                 if not isinstance(entry, Mapping):
@@ -2431,7 +2447,7 @@ def _build_accounts_caveats(
     amend_exact_count: dict[str, int] = {}
     amend_gids: dict[str, list[str]] = {}
     for c in enriched_corrs:
-        if c.get("kind") != "amend" or is_unused_row_correction(c):
+        if c.get("kind") != "amend" or is_unused_row_correction(c, profile=profile):
             continue
         if not _is_whole_accounts_corr(c):
             continue
@@ -2441,7 +2457,9 @@ def _build_accounts_caveats(
             continue
         stmt = str(c.get("statement") or "")
         row_no = None if c.get("row") is None else int(c["row"])
-        measure = _summary_row_to_measure(stmt, row_no, is_overall=True, is_extended_partial=False)
+        measure = _summary_row_to_measure(
+            stmt, row_no, is_overall=True, is_extended_partial=False, profile=profile
+        )
         if measure is None:
             continue
         p_eur = c.get("printed_eur")
@@ -2486,7 +2504,7 @@ def _build_accounts_caveats(
     direct_corrs: list[dict[str, Any]] = []
     by_unit: dict[str, list[dict[str, Any]]] = {}
     for c in enriched_corrs:
-        if c.get("statement") != "result" or is_unused_row_correction(c):
+        if c.get("statement") != "result" or is_unused_row_correction(c, profile=profile):
             continue
         if not correction_touches_column(c, fiscal_year, "actual"):
             continue
@@ -2573,7 +2591,7 @@ def _build_accounts_caveats(
 
     hb_res = [t for t in hb_summary["tables"] if t.get("statement") == "result"]
     hb_fin = [t for t in hb_summary["tables"] if t.get("statement") == "financial"]
-    unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c)]
+    unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c, profile=profile)]
 
     res_aff = sum(1 for i in impacts if i["measure"] in RESULT_MEASURES)
     res_short = sum(
@@ -2646,6 +2664,7 @@ def _build_series_caveats(
     series_payload: Mapping[str, Any],
     caveat_plans_by_year: Mapping[int, Mapping[str, Any]],
     caveat_accounts_by_year: Mapping[int, Mapping[str, Any]],
+    profile: StateProfile,
 ) -> list[dict[str, Any]]:
     """Build per-node, per-year ``CaveatSeriesNode`` entries aligned with ``getSeries``."""
     # Index plan task-lens node columns by (plan_year, node_id, fiscal_year, role).
@@ -2764,7 +2783,7 @@ def _build_series_caveats(
                 c.get("group_id") in wanted_gids
                 and c.get("statement") == "result"
                 and correction_touches_column(c, fy, role)
-                and not is_unused_row_correction(c)
+                and not is_unused_row_correction(c, profile=profile)
                 and id(c) not in seen_c_ids
             ):
                 seen_c_ids.add(id(c))
@@ -2898,6 +2917,7 @@ def build_caveats_answer_from_loaders(
     unit_parent_by_plan_year: Mapping[int, Mapping[str, str | None]] | None = None,
     financial_leaves_by_plan_year: Mapping[int, Collection[str]] | None = None,
     own_financial_slugs_by_plan_year: Mapping[int, Collection[str]] | None = None,
+    profile: StateProfile,
 ) -> dict[str, Any]:
     """Assemble ``GET /v1/budget/{ars}/caveats`` from prebuilt answers and loaders."""
     caveat_plans: list[dict[str, Any]] = []
@@ -2927,6 +2947,7 @@ def build_caveats_answer_from_loaders(
             prebuilt_unit_parent_by_slug=(
                 unit_parent_by_plan_year.get(py) if unit_parent_by_plan_year is not None else None
             ),
+            profile=profile,
         )
         sha = c_doc["sha256"]
         chk_dict = _resolve_stored_check(
@@ -2967,6 +2988,7 @@ def build_caveats_answer_from_loaders(
                 if unit_parent_by_plan_year is not None and best_py is not None
                 else None
             ),
+            profile=profile,
         )
         sha = c_doc["sha256"]
         chk_dict = _resolve_stored_check(
@@ -2996,9 +3018,9 @@ def build_caveats_answer_from_loaders(
         py = int(raw_doc.get("plan_year") or 0)
         supp_num = raw_doc.get("supplement")
         raw_corrs = [c for c in (raw_doc.get("corrections") or ()) if isinstance(c, Mapping)]
-        enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=sha)
+        enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=sha, profile=profile)
         hb_summary = _held_back_summary_for_doc(raw_doc)
-        unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c)]
+        unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c, profile=profile)]
         status = "checked" if (enriched_corrs or hb_summary["total_count"] > 0) else "none"
         computed_chk = {
             "sha256": sha,
@@ -3045,6 +3067,7 @@ def build_caveats_answer_from_loaders(
         series_payload=series_payload,
         caveat_plans_by_year=caveat_plans_by_year,
         caveat_accounts_by_year=caveat_accounts_by_year,
+        profile=profile,
     )
 
     return {
@@ -3078,7 +3101,7 @@ def compute_caveat_checks(
     from haushalt.series import ReleaseSeriesContext, build_series_answer
 
     ars = data.release.ars
-    areas_table = load_product_areas() if product_areas is None else product_areas
+    areas_table = dict(data.profile.product_areas) if product_areas is None else product_areas
     if context is not None:
         budget = context.budget
         plans_by_year = context.plans_by_year
@@ -3167,6 +3190,7 @@ def compute_caveat_checks(
         unit_parent_by_plan_year=unit_parent_by_py,
         financial_leaves_by_plan_year=fin_leaves_by_py,
         own_financial_slugs_by_plan_year=own_fin_by_py,
+        profile=data.profile,
     )
 
     rows: list[Any] = []
@@ -3219,7 +3243,7 @@ def build_caveats_answer(
     from haushalt.series import ReleaseSeriesContext, build_series_answer
 
     _require_area(data, ars)
-    areas_table = load_product_areas() if product_areas is None else product_areas
+    areas_table = dict(data.profile.product_areas) if product_areas is None else product_areas
     if context is not None:
         budget = context.budget
         plans_by_year = context.plans_by_year
@@ -3315,4 +3339,5 @@ def build_caveats_answer(
         unit_parent_by_plan_year=unit_parent_by_py,
         financial_leaves_by_plan_year=fin_leaves_by_py,
         own_financial_slugs_by_plan_year=own_fin_by_py,
+        profile=data.profile,
     )

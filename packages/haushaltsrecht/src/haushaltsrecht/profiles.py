@@ -30,10 +30,7 @@ from haushaltsrecht.forms import (
     PARTIAL_RESULT_27,
     RULES,
     Rule,
-    expense_rows,
     place_unnumbered_total,
-    rules,
-    totals,
 )
 from haushaltsrecht.state_forms import (
     ACCOUNTS_FINANCIAL_FORM,
@@ -58,11 +55,14 @@ from haushaltsrecht.state_forms import (
     OVERALL_FINANCIAL_FORM,
     OVERALL_RESULT_FORM,
     OVERALL_RESULT_ROW_SPECS,
+    OVERALL_TO_PARTIAL_RESULT_ROWS_26,
+    OVERALL_TO_PARTIAL_RESULT_ROWS_27,
     PARTIAL_FINANCIAL_FORM,
     PARTIAL_RESULT_27_FORM,
     PARTIAL_RESULT_27_ROW_SPECS,
     PARTIAL_RESULT_FORM,
     PARTIAL_RESULT_ROW_SPECS,
+    PARTIAL_TO_OVERALL_RESULT_KIND_ROWS,
     PRODUCT_FRAMEWORK,
     PROOF_OVERALL_OUTFLOW_ROWS,
     PROOF_OVERALL_OUTFLOW_TOTAL_ROW,
@@ -85,39 +85,31 @@ from haushaltsrecht.state_forms import (
     ProductFrameworkSpec,
     TaxOverviewForm,
     TaxOverviewLineSpec,
-    accounts_negated_rows,
-    all_result_summary_rows,
     classify_result_closing_label,
-    compute_financing_balance,
-    compute_overall_cash_closing,
-    financing_group_and_sign,
-    financing_row_for_account,
     format_framework_code,
     framework_code_in_area,
-    has_extended_overall_result_closing,
     is_code_under_prefix,
-    is_extended_partial_result,
-    is_overall_financial_cash_row,
-    is_overall_result_closing_row,
     is_product_group_code,
     is_tax_overview_percent_line,
-    is_total_subrow,
     load_product_areas,
-    map_partial_result_row,
     match_line_label,
     normalize_framework_code,
-    overall_result_closing_role,
-    overall_to_partial_result_row,
     parse_framework_code,
-    partial_result_form,
-    partial_to_overall_result_kind_row,
-    partial_to_overall_result_row_key,
-    proof_result_closing_key,
-    require_row_spec,
-    row_spec,
-    row_specs_payload,
     validate_framework_code,
 )
+
+_PROOF_CLOSING_KEY_BY_ROLE: Mapping[str, str] = MappingProxyType(
+    {
+        "result_after_reserve": "after_reserve",
+        "reserve_drawdown": "reserve_use",
+        "global_expense_reduction": "global_cut",
+    }
+)
+# German statutory wording fragments identifying Muster 2 cash-credit closing
+# rows (kept in German because they match printed German budget plans).
+_CASH_CREDIT_FRAGMENT = "kassenkredit"
+_CASH_OPENING_FRAGMENT = "anfangsbestand"
+_CASH_CLOSING_FRAGMENT = "endbestand"
 
 
 class UnknownStateError(ValueError):
@@ -126,6 +118,23 @@ class UnknownStateError(ValueError):
     def __init__(self, state: str, message: str) -> None:
         super().__init__(message)
         self.state = state
+
+
+def _expand_subtracted_rows(active_rules: Sequence[Rule]) -> set[int]:
+    """Return every subtracted row and all rows feeding into a subtracted total."""
+    by_total = {rule.total: rule for rule in active_rules}
+    subtracted: set[int] = {row for rule in active_rules for row in rule.minus}
+    frontier = list(subtracted)
+    while frontier:
+        current = frontier.pop()
+        rule = by_total.get(current)
+        if rule is None:
+            continue
+        for term in rule.terms:
+            if term not in subtracted:
+                subtracted.add(term)
+                frontier.append(term)
+    return subtracted
 
 
 @dataclass(frozen=True)
@@ -157,12 +166,21 @@ class StateProfile:
     # Total rules
     form_rules: Mapping[str, tuple[Rule, ...]]
     partial_result_27_rules: tuple[Rule, ...]
+    partial_financial_cash_change_rule: Rule | None
     overall_result_base_rules: tuple[Rule, ...]
+    overall_result_closing_standard_rule: Rule | None
+    overall_result_closing_extended_rule: Rule | None
     overall_financial_rules: tuple[Rule, ...]
     accounts_result_base_rules: tuple[Rule, ...]
+    accounts_result_closing_standard_rule: Rule | None
+    accounts_result_closing_extended_rule: Rule | None
     accounts_financial_rules: tuple[Rule, ...]
     financial_subrow_triplets_plan: tuple[tuple[str, str, str, bool], ...]
     financial_subrow_triplets_accounts: tuple[tuple[str, str, str, bool], ...]
+    # Row mappings between overall and partial forms
+    overall_to_partial_result_rows_26: Mapping[int, int]
+    overall_to_partial_result_rows_27: Mapping[int, int]
+    partial_to_overall_result_kind_rows: Mapping[int, int]
     # Row semantics
     valid_row_blocks: frozenset[str]
     partial_result_row_specs: Mapping[int, FormRowSpec]
@@ -218,7 +236,54 @@ class StateProfile:
         rows: Collection[int] | None = None,
     ) -> tuple[Rule, ...]:
         """Return the total rules for a partial, overall or annual-accounts statement."""
-        return rules(statement, overall=overall, accounts=accounts, rows=rows)
+        if statement not in {"result", "financial"}:
+            raise KeyError(statement)
+        if accounts:
+            if statement == "financial":
+                return self.accounts_financial_rules
+            if not self.accounts_result_base_rules:
+                return ()
+            closing = (
+                self.accounts_result_closing_extended_rule
+                if rows is not None and self.accounts_result.extended_closing_last_row in rows
+                else self.accounts_result_closing_standard_rule
+            )
+            return (
+                (*self.accounts_result_base_rules, closing)
+                if closing is not None
+                else self.accounts_result_base_rules
+            )
+        if not overall:
+            if (
+                statement == "result"
+                and rows is not None
+                and self.partial_result_27.last_row in rows
+            ):
+                return self.partial_result_27_rules
+            base = self.form_rules.get(statement, ())
+            if (
+                statement == "financial"
+                and base
+                and rows is not None
+                and self.partial_financial_cash_change_rule is not None
+                and self.partial_financial_cash_change_rule.total in rows
+            ):
+                return (*base, self.partial_financial_cash_change_rule)
+            return base
+        if statement == "financial":
+            return self.overall_financial_rules
+        if not self.overall_result_base_rules:
+            return ()
+        closing = (
+            self.overall_result_closing_extended_rule
+            if rows is not None and self.overall_result.extended_closing_last_row in rows
+            else self.overall_result_closing_standard_rule
+        )
+        return (
+            (*self.overall_result_base_rules, closing)
+            if closing is not None
+            else self.overall_result_base_rules
+        )
 
     def totals(
         self,
@@ -229,7 +294,10 @@ class StateProfile:
         rows: Collection[int] | None = None,
     ) -> set[int]:
         """Return the numbers of the total rows of a statement's form."""
-        return totals(statement, overall=overall, accounts=accounts, rows=rows)
+        return {
+            rule.total
+            for rule in self.rules(statement, overall=overall, accounts=accounts, rows=rows)
+        }
 
     def expense_rows(
         self,
@@ -239,7 +307,23 @@ class StateProfile:
         rows: Collection[int] | None = None,
     ) -> set[int]:
         """Return the expense or outflow row numbers that some layouts print negative."""
-        return expense_rows(statement, overall=overall, rows=rows)
+        if statement == "financial":
+            active = (
+                self.overall_financial_rules
+                if self.overall_financial_rules
+                else self.rules(statement, overall=overall, rows=rows)
+            )
+            return _expand_subtracted_rows(active)
+        if statement == "result":
+            active = self.rules(statement, overall=overall, rows=rows)
+            subtracted = _expand_subtracted_rows(active)
+            if not overall and subtracted:
+                extended = rows is not None and self.partial_result_27.last_row in rows
+                form = self.partial_result_27 if extended else self.partial_result
+                if form.expenses in subtracted:
+                    subtracted.add(form.of_which_discretionary)
+            return subtracted
+        raise KeyError(statement)
 
     def place_unnumbered_total(
         self,
@@ -252,7 +336,10 @@ class StateProfile:
         overall: bool = False,
     ) -> int | None:
         """Place a total row printed without a row number using its label and position."""
-        return place_unnumbered_total(
+        valid_totals = self.totals(statement, overall=overall)
+        if not valid_totals:
+            return None
+        candidate = place_unnumbered_total(
             statement,
             label,
             previous,
@@ -260,6 +347,7 @@ class StateProfile:
             existing,
             overall=overall,
         )
+        return candidate if candidate in valid_totals else None
 
     def financial_subrow_triplets(
         self, *, accounts: bool = False
@@ -273,31 +361,40 @@ class StateProfile:
 
     def partial_result_form(self, *, extended: bool = False) -> PartialResultForm:
         """Return the 27-row or standard 26-row partial result form entry."""
-        return partial_result_form(extended=extended)
+        return self.partial_result_27 if extended else self.partial_result
 
     def is_extended_partial_result(self, row_nos: Collection[int]) -> bool:
         """Return whether a partial result table uses the extended variant."""
-        return is_extended_partial_result(row_nos)
+        return self.partial_result_27.last_row in row_nos
 
     def all_result_summary_rows(self) -> tuple[int, ...]:
         """Return the sorted union of overall and partial result summary rows."""
-        return all_result_summary_rows()
+        return tuple(sorted({*self.overall_result.summary_rows, *self.partial_result.summary_rows}))
 
     def is_total_subrow(self, statement: str, subrow_code: str) -> bool:
         """Return whether ``subrow_code`` is a statutory balance sub-row."""
-        return is_total_subrow(statement, subrow_code)
+        return statement == "financial" and subrow_code in self.overall_financial.total_subrows
 
     def accounts_negated_rows(self, statement: str) -> frozenset[int]:
         """Return annual-accounts rows printed negative whose API views expose positive magnitudes."""
-        return accounts_negated_rows(statement)
+        if statement == "result":
+            return self.accounts_result.negated_rows
+        if statement == "financial":
+            return self.accounts_financial.negated_rows
+        return frozenset()
 
     def overall_to_partial_result_row(self, row_no: int, *, extended: bool = False) -> int | None:
         """Map an overall result row to its partial-plan row."""
-        return overall_to_partial_result_row(row_no, extended=extended)
+        mapping = (
+            self.overall_to_partial_result_rows_27
+            if extended
+            else self.overall_to_partial_result_rows_26
+        )
+        return mapping.get(row_no)
 
     def partial_to_overall_result_kind_row(self, row_no: int) -> int | None:
         """Map a partial result kind row to its overall/accounts row."""
-        return partial_to_overall_result_kind_row(row_no)
+        return self.partial_to_overall_result_kind_rows.get(row_no)
 
     def map_partial_result_row(
         self,
@@ -307,27 +404,42 @@ class StateProfile:
         target_extended: bool,
     ) -> int | None:
         """Translate a partial result row between standard and extended variants."""
-        return map_partial_result_row(
-            row_no,
-            source_extended=source_extended,
-            target_extended=target_extended,
-        )
+        inserted = self.partial_result_27.global_expense_reduction
+        if inserted is None:
+            return row_no
+        if source_extended and not target_extended:
+            if row_no == inserted:
+                return None
+            return row_no - 1 if row_no > inserted else row_no
+        if not source_extended and target_extended:
+            return row_no + 1 if row_no >= inserted else row_no
+        return row_no
 
     def partial_to_overall_result_row_key(self, row_no: int, *, has_of_which: bool) -> str | None:
         """Map a partial result plan row number to the proof's overall-plan row key."""
-        return partial_to_overall_result_row_key(row_no, has_of_which=has_of_which)
+        form = self.partial_result
+        if not has_of_which or row_no < form.of_which_discretionary:
+            return str(row_no)
+        if row_no == form.internal_income:
+            return "internal_in"
+        if row_no == form.internal_expenses:
+            return "internal_out"
+        if form.of_which_discretionary < row_no < form.internal_income:
+            return str(row_no - 1)
+        return None
 
     def has_extended_overall_result_closing(self, row_nos: Collection[int]) -> bool:
         """Return whether an overall result table prints the extended closing layout."""
-        return has_extended_overall_result_closing(row_nos)
+        return self.overall_result.extended_closing_last_row in row_nos
 
     def is_overall_result_closing_row(self, row_no: int) -> bool:
         """Return whether ``row_no`` lies in the closing block below annual result."""
-        return is_overall_result_closing_row(row_no)
+        return row_no > self.overall_result.result
 
     def is_overall_financial_cash_row(self, row_no: int) -> bool:
         """Return whether ``row_no`` lies in the overall financial cash block."""
-        return is_overall_financial_cash_row(row_no)
+        cash_change = self.overall_financial.cash_change
+        return cash_change is not None and row_no >= cash_change
 
     def classify_result_closing_label(
         self,
@@ -346,16 +458,38 @@ class StateProfile:
         has_extended_closing: bool = False,
     ) -> str | None:
         """Classify a statutory closing row of an overall result plan."""
-        return overall_result_closing_role(
-            row_no,
-            label,
-            account_groups,
-            has_extended_closing=has_extended_closing,
+        if not self.is_overall_result_closing_row(row_no):
+            return None
+        by_label = self.classify_result_closing_label(label, account_groups)
+        if by_label is not None:
+            return by_label
+        positions = (
+            self.overall_result.closing_roles_extended
+            if has_extended_closing
+            else self.overall_result.closing_roles_standard
         )
+        return positions.get(row_no)
 
     def proof_result_closing_key(self, row_no: int, label: str) -> str:
         """Return the proof's row key for a result row."""
-        return proof_result_closing_key(row_no, label)
+        if row_no >= self.overall_result.closing_start_row:
+            role = self.classify_result_closing_label(label)
+            if role is not None:
+                return _PROOF_CLOSING_KEY_BY_ROLE[role]
+        return str(row_no)
+
+    def classify_financial_closing_label(self, row_no: int, label: str) -> str | None:
+        """Classify an overall financial cash closing row when the printed label names cash credits."""
+        if not self.is_overall_financial_cash_row(row_no) or not label:
+            return None
+        norm = " ".join(label.lower().split())
+        if _CASH_CREDIT_FRAGMENT not in norm:
+            return None
+        if _CASH_OPENING_FRAGMENT in norm:
+            return "opening_cash_credits"
+        if _CASH_CLOSING_FRAGMENT in norm:
+            return "closing_cash_credits"
+        return None
 
     # --- Row semantics ------------------------------------------------------
 
@@ -371,15 +505,30 @@ class StateProfile:
         item: str | None = None,
     ) -> FormRowSpec | None:
         """Return the statutory :class:`FormRowSpec` for ``(statement, row_no)``."""
-        return row_spec(
-            statement,
-            row_no,
-            overall=overall,
-            extended=extended,
-            label=label,
-            account_groups=account_groups,
-            item=item,
-        )
+        if statement == "financial":
+            if item is not None and row_no == self.overall_financial.investing:
+                sub_spec = self.financial_subrow_specs.get(item.strip().lower())
+                if sub_spec is not None:
+                    return sub_spec
+            closing_role = self.classify_financial_closing_label(row_no, label)
+            if closing_role is not None:
+                return self.financial_cash_credit_closing_specs.get(closing_role)
+            return self.financial_row_specs.get(row_no)
+        if statement == "result":
+            if overall:
+                direct = self.overall_result_row_specs.get(row_no)
+                if direct is not None:
+                    return direct
+                role = self.overall_result_closing_role(
+                    row_no,
+                    label,
+                    account_groups,
+                    has_extended_closing=extended,
+                )
+                return self.closing_role_row_specs.get(role) if role is not None else None
+            table = self.partial_result_27_row_specs if extended else self.partial_result_row_specs
+            return table.get(row_no)
+        return None
 
     def require_row_spec(
         self,
@@ -393,7 +542,7 @@ class StateProfile:
         item: str | None = None,
     ) -> FormRowSpec:
         """Return the statutory :class:`FormRowSpec` or raise :class:`ValueError`."""
-        return require_row_spec(
+        spec = self.row_spec(
             statement,
             row_no,
             overall=overall,
@@ -402,42 +551,105 @@ class StateProfile:
             account_groups=account_groups,
             item=item,
         )
+        if spec is None:
+            form_kind = "overall" if overall else ("partial_27" if extended else "partial")
+            msg = f"No statutory block defined for {statement} ({form_kind}) row {row_no}" + (
+                f" ({label!r})" if label else ""
+            )
+            raise ValueError(msg)
+        return spec
 
     def row_specs_payload(self) -> dict[str, dict[str, dict[str, object]]]:
         """Return the deterministic JSON-serialisable snapshot of statutory row metadata."""
-        return row_specs_payload()
+
+        def _encode_int(specs: Mapping[int, FormRowSpec]) -> dict[str, dict[str, object]]:
+            return {
+                str(row_no): {
+                    "block": spec.block,
+                    "total": spec.is_total,
+                    "plain_de": spec.plain_de,
+                    "plain_en": spec.plain_en,
+                    "slug_de": spec.slug_de,
+                    "slug_en": spec.slug_en,
+                }
+                for row_no, spec in sorted(specs.items())
+            }
+
+        def _encode_str(specs: Mapping[str, FormRowSpec]) -> dict[str, dict[str, object]]:
+            return {
+                key: {
+                    "block": spec.block,
+                    "total": spec.is_total,
+                    "plain_de": spec.plain_de,
+                    "plain_en": spec.plain_en,
+                    "slug_de": spec.slug_de,
+                    "slug_en": spec.slug_en,
+                }
+                for key, spec in sorted(specs.items())
+            }
+
+        return {
+            "partial_result": _encode_int(self.partial_result_row_specs),
+            "partial_result_27": _encode_int(self.partial_result_27_row_specs),
+            "overall_result": _encode_int(self.overall_result_row_specs),
+            "overall_result_closing": _encode_str(self.closing_role_row_specs),
+            "financial": _encode_int(self.financial_row_specs),
+            "financial_subrows": _encode_str(self.financial_subrow_specs),
+        }
 
     # --- Financing & chart of accounts --------------------------------------
 
     def financing_row_for_account(self, item_no: str | None) -> int | None:
         """Return the financial-plan row for a financing account number, or None."""
-        return financing_row_for_account(item_no)
+        if not item_no:
+            return None
+        cleaned = item_no.strip()
+        for prefix, row_no in self.financing_account_groups.items():
+            if cleaned.startswith(prefix):
+                return row_no
+        return None
 
     def financing_group_and_sign(self, account: str) -> tuple[int, int] | None:
         """Return ``(row_no, sign)`` for a 7-digit statutory financing account, or None."""
-        return financing_group_and_sign(account)
+        if len(account) != 7 or not account.isdigit():
+            return None
+        return self.financing_account_signs.get(account[:3])
 
     def compute_financing_balance(self, amounts_by_row: Mapping[int, int]) -> int:
         """Compute the financing balance row from financing rows."""
-        return compute_financing_balance(amounts_by_row)
+        inflows = sum(amounts_by_row.get(r, 0) for r in self.overall_financial.financing_in_rows)
+        outflows = sum(amounts_by_row.get(r, 0) for r in self.overall_financial.financing_out_rows)
+        return inflows - outflows
 
     def compute_overall_cash_closing(self, amounts_by_row: Mapping[int, int]) -> int:
         """Compute the overall financial plan's closing cash row."""
-        return compute_overall_cash_closing(amounts_by_row)
+        fin = self.overall_financial
+        assert (
+            fin.cash_change is not None
+            and fin.cash_opening is not None
+            and fin.cash_other_out is not None
+            and fin.cash_other_in is not None
+        )
+        return (
+            amounts_by_row.get(fin.cash_change, 0)
+            + amounts_by_row.get(fin.cash_opening, 0)
+            - amounts_by_row.get(fin.cash_other_out, 0)
+            + amounts_by_row.get(fin.cash_other_in, 0)
+        )
 
     def is_district_levy_account(self, item_code: str | None) -> bool:
         """Return whether ``item_code`` belongs to the statutory district levy account group."""
-        return is_district_levy_account(item_code)
+        return is_district_levy_account(item_code, prefix=self.district_levy_account_prefix)
 
     def lookup_account_chart(self, item_code: str | None) -> AccountChartInfo:
         """Look up cash-effect classification and citation by account number."""
-        return lookup_account_chart(item_code)
+        return lookup_account_chart(item_code, entries=self.account_chart_entries)
 
     def format_account_label(
         self, item_code: str | None, printed_label: str
     ) -> FormattedAccountLabel:
         """Format an account or table line's display label and resolve chart metadata."""
-        return format_account_label(item_code, printed_label)
+        return format_account_label(item_code, printed_label, entries=self.account_chart_entries)
 
     # --- Product framework & code rules -------------------------------------
 
@@ -502,11 +714,11 @@ class StateProfile:
 
     def match_tax_overview_label(self, label: str) -> TaxOverviewLineSpec | None:
         """Return the canonical tax-overview line specification matching ``label``, or None."""
-        return match_line_label(label)
+        return match_line_label(label, catalogue=self.tax_overview_catalogue)
 
     def is_tax_overview_percent_line(self, label: str) -> bool:
         """Return whether ``label`` is a percentage-change line skipped by the reader."""
-        return is_tax_overview_percent_line(label)
+        return is_tax_overview_percent_line(label, prefixes=self.tax_overview_percent_line_prefixes)
 
 
 SCHLESWIG_HOLSTEIN = StateProfile(
@@ -526,12 +738,20 @@ SCHLESWIG_HOLSTEIN = StateProfile(
     state_forms=MappingProxyType(dict(STATE_FORMS)),
     form_rules=MappingProxyType(dict(RULES)),
     partial_result_27_rules=PARTIAL_RESULT_27,
+    partial_financial_cash_change_rule=Rule(44, (36, 43), optional=True),
     overall_result_base_rules=OVERALL_RESULT_BASE,
+    overall_result_closing_standard_rule=Rule(24, (22, 23), optional=True),
+    overall_result_closing_extended_rule=Rule(25, (22, 24), (23,)),
     overall_financial_rules=OVERALL_FINANCIAL,
     accounts_result_base_rules=ACCOUNTS_RESULT_BASE,
+    accounts_result_closing_standard_rule=Rule(24, (22, 23), optional=True),
+    accounts_result_closing_extended_rule=Rule(25, (22, 24), (23,)),
     accounts_financial_rules=ACCOUNTS_FINANCIAL,
     financial_subrow_triplets_plan=FINANCIAL_SUBROW_TRIPLETS_PLAN,
     financial_subrow_triplets_accounts=FINANCIAL_SUBROW_TRIPLETS_ACCOUNTS,
+    overall_to_partial_result_rows_26=MappingProxyType(dict(OVERALL_TO_PARTIAL_RESULT_ROWS_26)),
+    overall_to_partial_result_rows_27=MappingProxyType(dict(OVERALL_TO_PARTIAL_RESULT_ROWS_27)),
+    partial_to_overall_result_kind_rows=MappingProxyType(dict(PARTIAL_TO_OVERALL_RESULT_KIND_ROWS)),
     valid_row_blocks=VALID_ROW_BLOCKS,
     partial_result_row_specs=MappingProxyType(dict(PARTIAL_RESULT_ROW_SPECS)),
     partial_result_27_row_specs=MappingProxyType(dict(PARTIAL_RESULT_27_ROW_SPECS)),

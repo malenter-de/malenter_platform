@@ -31,6 +31,7 @@ from haushalt.answers import (
     get_lens,
 )
 from haushalt.freeze import freeze_release, load_contract_validator
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import RULES
 from malenter import db
 
@@ -206,6 +207,7 @@ def _build_db_financial_release() -> PublishedRelease:
         ),
         units=units,
         amounts=tuple(amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
 
@@ -327,12 +329,15 @@ def test_lens_answers_carry_financial_and_validate_under_malenter_api(
         conn.commit()
 
         for lens in ("task", "department"):
-            tree = get_lens(conn, ars, 2026, lens)
+            tree = get_lens(conn, ars, 2026, lens, profile=SCHLESWIG_HOLSTEIN)
             assert tree == get_lens(sample, ars, 2026, lens)
             validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/{lens}", tree)
             _assert_exact_financial_identity(tree["nodes"], sample)
 
-        task_by_id = {n["id"]: n for n in get_lens(conn, ars, 2026, "task")["nodes"]}
+        task_by_id = {
+            n["id"]: n
+            for n in get_lens(conn, ars, 2026, "task", profile=SCHLESWIG_HOLSTEIN)["nodes"]
+        }
         assert [(f["fiscal_year"], f["role"]) for f in task_by_id["root"]["financial"]] == (
             expected_cols
         )
@@ -346,7 +351,13 @@ def test_lens_answers_carry_financial_and_validate_under_malenter_api(
         assert task_by_id["root"]["financial"][2]["repayment"] == 50 * 40 + 6
 
         out_dir = tmp_path / "frozen_api"
-        freeze_release(conn, out_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            out_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
         for lens in ("task", "department"):
             lens_path = out_dir / f"v1/budget/{ars}/plans/2026/lenses/{lens}.json"
@@ -442,8 +453,10 @@ def test_archived_plans_carry_borrowing_and_repayment_in_answers(
         want_borrowing,
         want_repayment,
     ) in _ARCHIVED_FINANCING_PINS:
-        reading = read_tables(read_pages(folder / filename, numbers=page_range))
-        mapped = map_reading(reading)
+        reading = read_tables(
+            read_pages(folder / filename, numbers=page_range), profile=SCHLESWIG_HOLSTEIN
+        )
+        mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
         assert mapped.status_counts["failed"] == 0, year
         assert mapped.status_counts["incomplete"] == 0, year
 
@@ -517,6 +530,7 @@ def test_archived_plans_carry_borrowing_and_repayment_in_answers(
             ),
             units=unit_rows,
             amounts=amount_rows,
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
         for lens in ("department", "task"):

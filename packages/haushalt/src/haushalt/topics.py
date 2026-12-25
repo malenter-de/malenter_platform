@@ -36,7 +36,7 @@ from haushalt.income import (
     resolve_tax_overview_row_fallback,
 )
 from haushalt.instance import QuestionSlotConfig, TopicConfig
-from haushaltsrecht.account_chart import format_account_label
+from haushaltsrecht import StateProfile
 
 if TYPE_CHECKING:
     from haushalt.answers import PublishedQuestionSlotRow, PublishedRelease, PublishedTopicRow
@@ -863,6 +863,7 @@ def _extract_topic_account_parts(
     role: str,
     plan_year: int,
     tax_overview: Mapping[str, Any] | None,
+    profile: StateProfile,
 ) -> dict[str, Any] | None:
     patterns = topic.items
     if not patterns:
@@ -950,7 +951,7 @@ def _extract_topic_account_parts(
         if matched:
             _record_covered_row(row_no, row_meta_line)
             disp_lbl, is_trunc = chart_format_for_account_line(
-                item_code, label, display_label, label_truncated
+                item_code, label, display_label, label_truncated, profile=profile
             )
             norm_lbl = normalize_printed_label(label)
             key = f"item:{item_code}" if item_code else f"lbl:{normalize_search_text(norm_lbl)}"
@@ -1299,6 +1300,7 @@ def _extract_topic_account_parts(
                                 ln_label,
                                 ln.get("display_label"),
                                 ln.get("label_truncated"),
+                                profile=profile,
                             )
                             norm_lbl = normalize_printed_label(ln_label)
                             unit_meta = detail["unit"]
@@ -1454,6 +1456,7 @@ def _extract_topic_account_parts(
                                 ln_label,
                                 ln.get("display_label"),
                                 ln.get("label_truncated"),
+                                profile=profile,
                             )
                             norm_lbl = normalize_printed_label(ln_label)
                             key = (
@@ -1744,6 +1747,7 @@ def _build_parts_supplement(
     plan_year: int,
     supplements: Sequence[Mapping[str, Any]],
     tax_overview: Mapping[str, Any] | None,
+    profile: StateProfile,
 ) -> dict[str, Any] | None:
     if role == "actual" or not supplements:
         return None
@@ -1881,6 +1885,7 @@ def _build_parts_supplement(
             block_slug_filter=block_slug_filter or None,
             row_filter=covered_rows or None,
             item_filter=_item_matches,
+            profile=profile,
         )
 
     # Regular children-based topic (expenses / income).
@@ -2023,6 +2028,7 @@ def _build_items_course(
     plan_years_desc: Sequence[int],
     load_plan_details: Callable[[int, Sequence[str]], Mapping[str, Mapping[str, Any]]],
     tax_overview: Mapping[str, Any] | None,
+    profile: StateProfile,
 ) -> dict[str, Any] | None:
     if not topic.items:
         return None
@@ -2049,6 +2055,7 @@ def _build_items_course(
             role=role,
             plan_year=plan_year,
             tax_overview=tax_overview,
+            profile=profile,
         )
         if extracted is None:
             return None
@@ -2243,7 +2250,7 @@ def _build_items_course(
         disp_lbl = meta["display_label"]
         is_trunc = bool(meta["label_truncated"])
         if not str(meta["label"]).strip() and meta["item"] and disp_lbl is None:
-            fmt = format_account_label(str(meta["item"]), "")
+            fmt = profile.format_account_label(str(meta["item"]), "")
             disp_lbl = fmt.display_label
             is_trunc = fmt.label_truncated
         series.append(
@@ -2270,6 +2277,7 @@ def _compute_topic_payload(
     accounts_by_year: Mapping[int, Mapping[str, Any]],
     tax_overview: Mapping[str, Any] | None,
     load_plan_details: Callable[[int, Sequence[str]], Mapping[str, Mapping[str, Any]]],
+    profile: StateProfile,
 ) -> dict[str, Any]:
     measure = topic.measure
     is_interest = measure == "interest"
@@ -2322,6 +2330,7 @@ def _compute_topic_payload(
             role=role,
             plan_year=plan_year,
             tax_overview=tax_overview,
+            profile=profile,
         )
         items_cache[key] = extracted
         return extracted
@@ -2419,6 +2428,7 @@ def _compute_topic_payload(
                 plan_year=best_py,
                 supplements=supplements,
                 tax_overview=tax_overview,
+                profile=profile,
             )
 
         # Year-level supplement change entry (for multi-year course notice).
@@ -3146,6 +3156,7 @@ def _compute_topic_payload(
         plan_years_desc=plan_years_desc,
         load_plan_details=load_plan_details,
         tax_overview=tax_overview,
+        profile=profile,
     )
 
     return {
@@ -3491,6 +3502,7 @@ def build_topics_answer_from_loaders(
     tax_overview: Mapping[str, Any] | None,
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
     question_slots: Sequence[QuestionSlotConfig] = (),
+    profile: StateProfile,
 ) -> dict[str, Any]:
     """Build ``GET /v1/budget/{ars}/topics`` from plain loaders (shared by backend and fixture generator)."""
     task_indexes: dict[int, _LensIndex] = {}
@@ -3520,6 +3532,7 @@ def build_topics_answer_from_loaders(
             accounts_by_year=accounts_by_year,
             tax_overview=tax_overview,
             load_plan_details=_load_plan_details,
+            profile=profile,
         )
         for topic in topics
     ]
@@ -3627,4 +3640,5 @@ def build_topics_answer(
         tax_overview=tax_overview,
         load_unit=_load_unit,
         question_slots=question_slots,
+        profile=data.profile,
     )

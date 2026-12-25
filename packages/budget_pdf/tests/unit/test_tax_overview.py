@@ -13,6 +13,7 @@ from budget_pdf.tax_overview import (
     read_tax_overviews,
 )
 from budget_pdf.text import Line, Page, Word
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.state_forms import CATALOGUE_BY_CODE, match_line_label
 
 pytestmark = pytest.mark.unit
@@ -259,9 +260,9 @@ def test_reads_wrapped_labels_misprinted_col_numbers_and_split_digits_exact() ->
         col_numbers=["1", "3", "4", "5", "6", "6"],
         split_digit_cell=True,
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "exact"
     assert table.problems == []
@@ -290,9 +291,9 @@ def test_captures_column_footnotes_and_cameral_note() -> None:
         year_footnotes={2016: "1)", 2017: "1)", 2018: "1)"},
         footnotes_below=["1) Zahlen gem. kameralistischem Haushalt"],
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "exact"
     assert [c.footnote_marks for c in table.columns] == [("1)",), ("1)",), ("1)",), (), ()]
@@ -304,9 +305,9 @@ def test_unknown_column_head_is_an_error_not_a_guess() -> None:
     page = _make_tax_page(
         heads=["Ergebnis", "Ergebinis", "Ergebnis", "Plan", "Plan"],
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "incomplete"
     assert table.columns[1].raw_kind == "Ergebinis"
@@ -319,9 +320,9 @@ def test_unknown_line_label_is_an_error_not_a_guess() -> None:
         heads=["Ergebnis", "Ergebnis", "Ergebnis", "Plan", "Plan"],
         extra_body=[("Unbekannte Sonderabgabe", ["10", "10", "10", "10", "10"])],
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "incomplete"
     assert any("unknown line label 'Unbekannte Sonderabgabe'" in p for p in table.problems)
@@ -332,9 +333,9 @@ def test_unknown_unit_header_is_an_error() -> None:
         heads=["Ergebnis", "Ergebnis", "Ergebnis", "Plan", "Plan"],
         unit_token="EUR",
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "incomplete"
     assert any("unknown unit header" in p for p in table.problems)
@@ -345,7 +346,7 @@ def test_rounding_within_1000_per_line_passes_as_rounding_and_beyond_fails() -> 
     page_rounding = _make_tax_page(
         heads=["Ergebnis", "Ergebnis", "Ergebnis", "Plan", "Plan"],
     )
-    base_table = parse_tax_overview_page(page_rounding)
+    base_table = parse_tax_overview_page(page_rounding, profile=SCHLESWIG_HOLSTEIN)
     assert base_table is not None
     base_rev = [
         line.amounts_teur[i]
@@ -369,10 +370,11 @@ def test_rounding_within_1000_per_line_passes_as_rounding_and_beyond_fails() -> 
                 "summe_allgemeine_deckungsmittel": rev_plus_3,
                 "differenz": diff_plus_3,
             },
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert t_round is not None
-    v_round = check_tax_overview(t_round)
+    v_round = check_tax_overview(t_round, profile=SCHLESWIG_HOLSTEIN)
     assert v_round.status == "rounding"
     assert len(v_round.findings) == 1
     assert v_round.findings[0].rounding is True
@@ -387,10 +389,11 @@ def test_rounding_within_1000_per_line_passes_as_rounding_and_beyond_fails() -> 
                 "summe_allgemeine_deckungsmittel": rev_plus_50,
                 "differenz": diff_plus_50,
             },
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert t_fail is not None
-    v_fail = check_tax_overview(t_fail)
+    v_fail = check_tax_overview(t_fail, profile=SCHLESWIG_HOLSTEIN)
     assert v_fail.status == "failed"
     assert v_fail.findings[0].rounding is False
 
@@ -404,13 +407,13 @@ def test_scan_only_section_heading_page_is_reported_unreadable() -> None:
             _line([_word(280.0, "Vorbericht 9", 20.0)]),
         ],
     )
-    reading = read_tax_overviews([scan_page])
+    reading = read_tax_overviews([scan_page], profile=SCHLESWIG_HOLSTEIN)
     assert reading.tables == []
     assert len(reading.unreadable_pages) == 1
     assert reading.unreadable_pages[0][0] == 15
 
     # Also captured in read_tables single-pass Reading.
-    full = read_tables([scan_page])
+    full = read_tables([scan_page], profile=SCHLESWIG_HOLSTEIN)
     assert full.tax_overviews == []
     assert len(full.tax_overview_unreadable) == 1
     assert full.tax_overview_unreadable[0][0] == 15

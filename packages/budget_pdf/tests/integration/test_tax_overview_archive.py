@@ -27,6 +27,7 @@ import pytest
 
 from budget_pdf.tax_overview import check_tax_overview, read_tax_overviews
 from budget_pdf.text import read_pages
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.state_forms import CATALOGUE_BY_CODE
 
 pytestmark = pytest.mark.integration
@@ -61,11 +62,13 @@ def test_all_archived_plans_and_supplements_tax_overview(archive: Path) -> None:
 
     # Yearly plans 2020, 2021, 2023, 2024, 2026 must read exact.
     for year in (2020, 2021, 2023, 2024, 2026):
-        reading = read_tax_overviews(read_pages(plans[year], range(1, 40)))
+        reading = read_tax_overviews(
+            read_pages(plans[year], range(1, 40)), profile=SCHLESWIG_HOLSTEIN
+        )
         assert reading.unreadable_pages == [], f"plan {year}: unexpected unreadable pages"
         assert len(reading.tables) == 1, f"plan {year}: expected 1 table"
         table = reading.tables[0]
-        verdict = check_tax_overview(table)
+        verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
         assert verdict.status == "exact", (
             f"plan {year}: expected exact, got {verdict.status} "
             f"(problems={table.problems}, findings={verdict.findings}, missing={verdict.missing})"
@@ -81,16 +84,20 @@ def test_all_archived_plans_and_supplements_tax_overview(archive: Path) -> None:
             assert "kameral" in table.footnotes.get("1)", "").lower()
 
     # Plan 2022 embeds the § 6 Abs. 1 Nr. 1 table as a raster scan on page 15.
-    reading_2022 = read_tax_overviews(read_pages(plans[2022], range(1, 25)))
+    reading_2022 = read_tax_overviews(
+        read_pages(plans[2022], range(1, 25)), profile=SCHLESWIG_HOLSTEIN
+    )
     assert reading_2022.tables == []
     assert len(reading_2022.unreadable_pages) == 1
     assert reading_2022.unreadable_pages[0][0] == 15
 
     # Plan 2025 misprints the 2022 column head as `Ergebinis` -> incomplete (no guess!), sums exact.
-    reading_2025 = read_tax_overviews(read_pages(plans[2025], range(1, 35)))
+    reading_2025 = read_tax_overviews(
+        read_pages(plans[2025], range(1, 35)), profile=SCHLESWIG_HOLSTEIN
+    )
     assert len(reading_2025.tables) == 1
     table_2025 = reading_2025.tables[0]
-    verdict_2025 = check_tax_overview(table_2025)
+    verdict_2025 = check_tax_overview(table_2025, profile=SCHLESWIG_HOLSTEIN)
     assert verdict_2025.status == "incomplete"
     assert verdict_2025.findings == []
     assert verdict_2025.missing == []
@@ -101,16 +108,20 @@ def test_all_archived_plans_and_supplements_tax_overview(archive: Path) -> None:
 
     # 1st supplement 2025 carries no § 6 Abs. 1 Nr. 1 table.
     if supp_2025 is not None:
-        reading_s25 = read_tax_overviews(read_pages(supp_2025, range(1, 25)))
+        reading_s25 = read_tax_overviews(
+            read_pages(supp_2025, range(1, 25)), profile=SCHLESWIG_HOLSTEIN
+        )
         assert reading_s25.tables == []
         assert reading_s25.unreadable_pages == []
 
     # 1st supplement 2026 carries the in-force 2026 figures on page 12 and checks exact.
-    reading_s26 = read_tax_overviews(read_pages(supp_2026, range(1, 20)))
+    reading_s26 = read_tax_overviews(
+        read_pages(supp_2026, range(1, 20)), profile=SCHLESWIG_HOLSTEIN
+    )
     assert reading_s26.unreadable_pages == []
     assert len(reading_s26.tables) == 1
     table_s26 = reading_s26.tables[0]
-    verdict_s26 = check_tax_overview(table_s26)
+    verdict_s26 = check_tax_overview(table_s26, profile=SCHLESWIG_HOLSTEIN)
     assert verdict_s26.status == "exact"
     assert table_s26.page == 12
 

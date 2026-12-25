@@ -6,6 +6,7 @@ import pytest
 
 from budget_pdf.checks import check
 from budget_pdf.plans import Column, Row, Table, Unit
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import RULES, totals
 
 pytestmark = pytest.mark.unit
@@ -24,7 +25,7 @@ def table(statement: str, rows: dict[int, list[int]]) -> Table:
 
 def test_a_table_whose_totals_hold_is_exact(table_rows) -> None:
     for statement in RULES:
-        verdict = check(table(statement, table_rows(statement)))
+        verdict = check(table(statement, table_rows(statement)), profile=SCHLESWIG_HOLSTEIN)
         assert (verdict.status, verdict.findings, verdict.missing) == ("exact", [], [])
 
 
@@ -32,7 +33,7 @@ def test_a_euro_off_in_a_sum_of_nine_is_rounding(table_rows) -> None:
     rows = table_rows("result")
     rows[3][0] += 1
 
-    verdict = check(table("result", rows))
+    verdict = check(table("result", rows), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "rounding"
     [finding] = verdict.findings
@@ -44,7 +45,7 @@ def test_rounding_has_a_limit(table_rows) -> None:
     rows = table_rows("result")
     rows[19][2] -= 2  # a difference of two rows: at most a euro of rounding
 
-    verdict = check(table("result", rows))
+    verdict = check(table("result", rows), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "failed"
     # Row 19 is printed two euros short, so row 23, which adds it, no longer holds.
@@ -58,7 +59,7 @@ def test_a_missing_row_makes_the_table_incomplete(table_rows) -> None:
     rows = table_rows("financial")
     del rows[12]
 
-    verdict = check(table("financial", rows))
+    verdict = check(table("financial", rows), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "incomplete"
     assert verdict.missing == ["rows [12] for row 16"]
@@ -68,20 +69,20 @@ def test_a_problem_found_while_reading_makes_the_table_incomplete(table_rows) ->
     read = table("result", table_rows("result"))
     read.problems.append("row 4: no amount in column [5]")
 
-    assert check(read).status == "incomplete"
+    assert check(read, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_the_financing_rows_are_checked_where_they_are_printed(table_rows) -> None:
     rows = table_rows("financial")
     rows.update({37: [500] * 7, 38: [20] * 7, 39: [0] * 7})
     rows.update({40: [100] * 7, 41: [0] * 7, 42: [20] * 7, 43: [400] * 7})
-    assert check(table("financial", rows)).status == "exact"
+    assert check(table("financial", rows), profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
     rows[43] = [410] * 7
-    assert check(table("financial", rows)).status == "failed"
+    assert check(table("financial", rows), profile=SCHLESWIG_HOLSTEIN).status == "failed"
 
     del rows[39]
-    assert check(table("financial", rows)).status == "incomplete"
+    assert check(table("financial", rows), profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_every_total_is_a_row_of_its_form() -> None:
@@ -122,7 +123,7 @@ def test_four_column_horizontal_mismatch_fails_and_names_row_and_column(four_col
     assert rows[1][1] is not None
     rows[1][1] += 500
 
-    verdict = check(four_column_table("result", rows))
+    verdict = check(four_column_table("result", rows), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "failed"
     assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
@@ -138,7 +139,7 @@ def test_four_column_vertical_mismatch_on_previous_or_new_fails(four_column_rows
     rows[25][1] = diff if diff > 0 else None
     rows[25][2] = -diff if diff < 0 else None
 
-    verdict = check(four_column_table("result", rows, overall=True))
+    verdict = check(four_column_table("result", rows, overall=True), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "failed"
     assert [(f.row, f.column, f.source) for f in verdict.findings] == [(25, 7, "rows")]
@@ -149,7 +150,10 @@ def test_overall_result_row_25_subtracts_row_23_and_adds_row_24(four_column_rows
     # Verify non-zero row 23 (account group 59, subtracted) and row 24 (account group 49, added).
     assert rows[23][0] != 0 and rows[24][0] != 0
     assert rows[25][0] == (rows[22][0] or 0) - (rows[23][0] or 0) + (rows[24][0] or 0)
-    assert check(four_column_table("result", rows, overall=True)).status == "exact"
+    assert (
+        check(four_column_table("result", rows, overall=True), profile=SCHLESWIG_HOLSTEIN).status
+        == "exact"
+    )
 
 
 def test_four_column_unchanged_row_off_by_one_fails(four_column_rows) -> None:
@@ -164,7 +168,7 @@ def test_four_column_unchanged_row_off_by_one_fails(four_column_rows) -> None:
         rows[total_row][1] = diff if diff > 0 else None
         rows[total_row][2] = -diff if diff < 0 else None
 
-    verdict = check(four_column_table("result", rows))
+    verdict = check(four_column_table("result", rows), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "failed"
     assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
@@ -207,7 +211,7 @@ def test_three_line_horizontal_mismatch_fails_and_names_row_and_column(three_lin
     assert change is not None
     rows[29][1] = (prev, change + 500, new)
 
-    verdict = check(three_line_table(rows))
+    verdict = check(three_line_table(rows), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "failed"
     assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
@@ -219,7 +223,7 @@ def test_three_line_missing_change_passes_when_equal_and_fails_when_different(
     three_line_rows,
 ) -> None:
     rows = three_line_rows(omit_unchanged=True)
-    assert check(three_line_table(rows)).status == "exact"
+    assert check(three_line_table(rows), profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
     # With `change` absent, a 1-euro difference between previous and new fails.
     prev, change, new = rows[12][0]
@@ -229,7 +233,7 @@ def test_three_line_missing_change_passes_when_equal_and_fails_when_different(
         p, c, n = rows[total_row][0]
         rows[total_row][0] = (p, (c or 0) + delta, n + delta)
 
-    verdict = check(three_line_table(rows))
+    verdict = check(three_line_table(rows), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "failed"
     assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
@@ -243,7 +247,7 @@ def test_three_line_change_off_by_one_is_rounding(three_line_rows) -> None:
     assert change is not None
     rows[29][0] = (prev, change + 1, new)
 
-    verdict = check(three_line_table(rows))
+    verdict = check(three_line_table(rows), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "rounding"
     assert [(f.row, f.column, f.source, f.rounding) for f in verdict.findings] == [
@@ -254,13 +258,16 @@ def test_three_line_change_off_by_one_is_rounding(three_line_rows) -> None:
 def test_partial_result_plan_27_row_variant_subtracts_row_18(four_column_rows) -> None:
     rows = four_column_rows("result", overall=False, variant=27)
     assert rows[18][0] is not None and rows[18][0] != 0
-    assert check(four_column_table("result", rows, overall=False)).status == "exact"
+    assert (
+        check(four_column_table("result", rows, overall=False), profile=SCHLESWIG_HOLSTEIN).status
+        == "exact"
+    )
 
     rows[19][3] = (rows[19][3] or 0) + 500
     diff = (rows[19][3] or 0) - (rows[19][0] or 0)
     rows[19][1] = diff if diff > 0 else None
     rows[19][2] = -diff if diff < 0 else None
-    verdict = check(four_column_table("result", rows, overall=False))
+    verdict = check(four_column_table("result", rows, overall=False), profile=SCHLESWIG_HOLSTEIN)
     assert verdict.status == "failed"
     assert any(f.row == 19 and f.column == 7 and f.source == "rows" for f in verdict.findings)
 
@@ -270,7 +277,7 @@ def test_missing_total_and_component_row_lists_both_rows(table_rows) -> None:
     del rows[3]
     del rows[10]
 
-    verdict = check(table("result", rows))
+    verdict = check(table("result", rows), profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "incomplete"
     assert "rows [10, 3] for row 10" in verdict.missing

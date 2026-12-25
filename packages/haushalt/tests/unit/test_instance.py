@@ -23,6 +23,7 @@ from haushalt.instance import (
     load_source,
     validate_corrections,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -457,7 +458,7 @@ def test_load_instance_optional_section_errors(
 
 
 def test_load_corrections_absent_and_valid(tmp_path: Path) -> None:
-    assert load_corrections(tmp_path) == ()
+    assert load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN) == ()
 
     corrections_path = tmp_path / "corrections.toml"
     corrections_path.write_text(
@@ -476,7 +477,7 @@ def test_load_corrections_absent_and_valid(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2026,
@@ -550,7 +551,7 @@ def test_load_corrections_rejects_invalid_entries(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     if expected_fragment == "failed to parse TOML":
@@ -571,7 +572,7 @@ def test_load_corrections_allows_omitting_key_for_keyless_unit(tmp_path: Path) -
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2026,
@@ -601,7 +602,7 @@ def test_load_corrections_accepts_slug_alone_or_alongside_level_and_key(tmp_path
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2026,
@@ -623,7 +624,7 @@ def test_load_corrections_accepts_slug_alone_or_alongside_level_and_key(tmp_path
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert "field 'hold_back[0].slug'" in str(exc_info.value)
 
 
@@ -689,7 +690,7 @@ def test_load_corrections_parses_refile_alongside_hold_back(tmp_path: Path) -> N
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2025,
@@ -840,7 +841,7 @@ def test_load_corrections_rejects_invalid_refile_entries(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_fragment}'" in message
@@ -949,7 +950,7 @@ def test_load_corrections_rejects_invalid_amend_entries(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_fragment}'" in message
@@ -985,7 +986,7 @@ def test_load_corrections_rejects_duplicate_amend_for_same_cell(tmp_path: Path) 
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert "duplicate amend" in message
     assert "row=24" in message
@@ -1022,7 +1023,7 @@ def test_load_corrections_reads_valid_assign_entries(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         Assign(
             plan_year=2026,
@@ -1155,7 +1156,7 @@ def test_load_corrections_rejects_invalid_assign_entries(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_fragment}'" in message
@@ -1179,7 +1180,7 @@ def test_load_corrections_rejects_duplicate_assign_for_same_unit(tmp_path: Path)
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert "duplicate assign" in message
     assert "slug='unit-a'" in message
@@ -1383,7 +1384,7 @@ def test_load_corrections_accepts_optional_note_en_on_every_entry_kind(tmp_path:
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2025,
@@ -1457,7 +1458,7 @@ def test_load_corrections_rejects_blank_or_non_string_note_en(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_field}'" in message
@@ -1527,7 +1528,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     corr_path.write_text(toml_text, encoding="utf-8")
 
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(corr_path) in message
     assert f"field '{expected_field}'" in message
@@ -1541,7 +1542,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
         + framework_de
         + '\n[portal]\nlanguages = ["de"]\n',
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert len(entries) == 1
     assert entries[0].note_en is None
 
@@ -1599,7 +1600,7 @@ def test_parse_supplement_unit_entries_and_source_date(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         SupplementUnit(
             plan_year=2026,
@@ -1680,7 +1681,7 @@ def test_supplement_unit_unamended_rows_parsing_and_validation(tmp_path: Path) -
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         SupplementUnit(
             plan_year=2026,
@@ -1726,7 +1727,7 @@ def test_supplement_unit_unamended_rows_parsing_and_validation(tmp_path: Path) -
     ):
         (tmp_path / "corrections.toml").write_text(bad_toml, encoding="utf-8")
         with pytest.raises(CorrectionsError) as exc_info:
-            load_corrections(tmp_path)
+            load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
         assert f"field '{expected}'" in str(exc_info.value)
 
 
@@ -1981,7 +1982,7 @@ group = "plan-2024-overall-50000"
 """,
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     groups = [e for e in entries if isinstance(e, CorrectionGroup)]
     amends = [e for e in entries if isinstance(e, Amend)]
     assert len(groups) == 1
@@ -2010,7 +2011,7 @@ group = "missing-group"
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError, match="unknown correction_group"):
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
 
     # Plan year mismatch between group and amend is rejected.
     (tmp_path / "corrections.toml").write_text(
@@ -2036,7 +2037,7 @@ group = "other-year"
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError, match="plan_year 2023, not 2024"):
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
 
     # Unreferenced group is rejected.
     (tmp_path / "corrections.toml").write_text(
@@ -2050,7 +2051,7 @@ reason = "Grund"
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError, match="unreferenced group"):
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
 
     # Missing title_en / reason_en is rejected when English portal is declared.
     import tomllib
@@ -2082,6 +2083,7 @@ group = "g1"
             tomllib.loads(missing_en_toml),
             tmp_path / "corrections.toml",
             portal_languages=("de", "en"),
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
 

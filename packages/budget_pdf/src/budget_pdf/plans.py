@@ -60,7 +60,7 @@ from budget_pdf.tax_overview import (
     parse_tax_overview_page,
 )
 from budget_pdf.text import UNKNOWN, Line, Page, Word
-from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
+from haushaltsrecht import StateProfile
 
 TITLES = {"Teilergebnisplan": "result", "Teilfinanzplan": "financial"}
 OVERALL_TITLES = {"Ergebnisplan": "result", "Finanzplan": "financial"}
@@ -469,7 +469,7 @@ def units(
     lines: list[Line],
     *,
     bare: bool = False,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> list[Unit]:
     """Read the budget units named between the title and the column headings.
 
@@ -784,7 +784,7 @@ def grid(
     bare: bool = False,
     overall: bool = False,
     statement: str | None = None,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> tuple[int, Grid] | None:
     """Find the column-number line and the headings above it.
 
@@ -1029,7 +1029,7 @@ def read_rows(
     lines: list[Line],
     layout: Grid,
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> None:
     """Read the rows below the column-number line into the table.
 
@@ -1429,7 +1429,7 @@ def _check_decoded_units(table: Table, page: Page, found: list[Unit]) -> None:
 def _normalize_negative_expenses(
     table: Table,
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> None:
     """Flip expenses and outflows printed negative to the positive sign the model forms expect."""
     if not table.bare_plan or table.accounts or table.supplement is not None:
@@ -1498,7 +1498,7 @@ def _normalize_negative_expenses(
 def read_tables(
     pages: Iterable[Page],
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> Reading:
     """Read every yearly partial plan and supplementary plan from a document's pages.
 

@@ -20,6 +20,7 @@ from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.instance import load_instance, load_source
 from haushalt.load import load_reading
 from haushalt.release import release
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter import db
 
 pytestmark = pytest.mark.system
@@ -534,7 +535,11 @@ def test_accounts_load_release_and_freeze_as_malenter_api(
     with psycopg.connect(database_url) as api_conn, api_conn.transaction():
         api_conn.execute("SET LOCAL ROLE malenter_api")
         written = freeze_release(
-            api_conn, api_dir, release="latest", spec_path=haushalt_openapi_spec
+            api_conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
     rel_paths = {p.relative_to(api_dir).as_posix() for p in written}

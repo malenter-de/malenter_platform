@@ -12,7 +12,7 @@ from itertools import pairwise
 from statistics import median
 
 from haushalt.proof.text import NUMBER, to_cents, tokens
-from haushaltsrecht.state_forms import INTERNAL_MEMO_ACCOUNT_GROUPS, MAX_FORM_ROW
+from haushaltsrecht import StateProfile
 
 _TABLE_HEADING = re.compile(
     r"^\s*(?:\d\s+)?(?:Gesamt)?(Ergebnisplan|Finanzplan|Ergebnisrechnung|Finanzrechnung)\b"
@@ -25,7 +25,6 @@ _LEAD = re.compile(r"\d[\d.,…+]*[a-f]?\.*|C|#+")
 _ACCOUNT_GROUP = re.compile(r"\d{3},?")
 _PAGE_NUMBER = re.compile(r"\s*\d{1,3}(?:\s*/\s*\d+)?\s*")
 HEADING_LINES = 8
-_LAST_ROW = MAX_FORM_ROW
 
 
 @dataclass(frozen=True)
@@ -80,7 +79,7 @@ def column_header(line: str) -> tuple[tuple[int, ...], tuple[float, ...]] | None
     return None
 
 
-def row_key(label: Sequence[str], *, row_first: bool = False) -> str | None:
+def row_key(label: Sequence[str], *, row_first: bool = False, profile: StateProfile) -> str | None:
     """Return the row or account key a line's words before its first value name.
 
     Most tables print the account group before the row number; ``row_first``
@@ -113,15 +112,15 @@ def row_key(label: Sequence[str], *, row_first: bool = False) -> str | None:
     if lead[0].startswith("#"):
         return "####"
     match = _ROW_NUMBER.fullmatch(last)
-    if match and 0 < int(match[1]) <= _LAST_ROW:
+    if match and 0 < int(match[1]) <= profile.max_form_row:
         return last
     return None
 
 
-def _memo_key(label: Sequence[str]) -> str | None:
+def _memo_key(label: Sequence[str], *, profile: StateProfile) -> str | None:
     if not label:
         return None
-    return INTERNAL_MEMO_ACCOUNT_GROUPS.get(label[0])
+    return profile.internal_memo_account_groups.get(label[0])
 
 
 def _is_total_line(label: Sequence[str]) -> bool:
@@ -133,22 +132,29 @@ def _is_total_line(label: Sequence[str]) -> bool:
     )
 
 
-def prints_row_first(lines: Sequence[str]) -> bool:
+def prints_row_first(lines: Sequence[str], *, profile: StateProfile) -> bool:
     """Say whether a table prints the row number before the account group."""
+    last_row = profile.max_form_row
     votes = 0
     for line in lines:
         words = line.split()[:2]
         if len(words) == 2 and all(word.isdigit() for word in words):
             first, second = int(words[0]), int(words[1])
             if max(first, second) < 1000:  # not an account line
-                votes += (first <= _LAST_ROW < second) - (second <= _LAST_ROW < first)
+                votes += (first <= last_row < second) - (second <= last_row < first)
     return votes > 0
 
 
 def page_lines(
-    lines: Sequence[str], threshold: float, state: dict[str, bool], *, row_first: bool = False
+    lines: Sequence[str],
+    threshold: float,
+    state: dict[str, bool],
+    *,
+    row_first: bool = False,
+    profile: StateProfile,
 ) -> list[Line]:
     """Return the rows of one page below its header line."""
+    last_row = profile.max_form_row
     found: list[Line] = []
     pending: Line | None = None
     bare: str | None = None  # a row number standing alone above its text
@@ -176,11 +182,15 @@ def page_lines(
             len(parts),
         )
         label = [token for token, _, _ in parts[:first_value]]
-        key = _memo_key(label) if state["memo"] else row_key(label, row_first=row_first)
+        key = (
+            _memo_key(label, profile=profile)
+            if state["memo"]
+            else row_key(label, row_first=row_first, profile=profile)
+        )
         if key is None and bare and values and label and label[0] == "=":
             key = bare
         if not values and len(label) == len(parts) and all(word.isdigit() for word in label):
-            if label and len(label[0]) <= 2 and 0 < int(label[0]) <= _LAST_ROW:
+            if label and len(label[0]) <= 2 and 0 < int(label[0]) <= last_row:
                 bare = label[0]
         elif values:
             bare = None
@@ -278,7 +288,12 @@ def _year_columns(line: str, columns: Sequence[int], centres: Sequence[float]) -
     return found
 
 
-def find_tables(pages: Sequence[str], root_levels: Iterable[str] = ()) -> list[Table]:
+def find_tables(
+    pages: Sequence[str],
+    root_levels: Iterable[str] = (),
+    *,
+    profile: StateProfile,
+) -> list[Table]:
     """Return every whole-budget plan or account table of a document.
 
     A table is a page whose heading names a result or financial plan or
@@ -323,7 +338,7 @@ def find_tables(pages: Sequence[str], root_levels: Iterable[str] = ()) -> list[T
         if not continues:
             state["memo"] = False
             current_row = ["0"]
-        entries = page_lines(lines[header_index + 1 :], centres[0] - 4, state)
+        entries = page_lines(lines[header_index + 1 :], centres[0] - 4, state, profile=profile)
         if continues and previous is not None:
             table = previous
         elif entries:

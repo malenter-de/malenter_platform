@@ -10,6 +10,7 @@ from budget_pdf.__main__ import main
 from budget_pdf.checks import check
 from budget_pdf.plans import read_tables
 from budget_pdf.text import Line, Page, Word, read_pages
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.integration
 
@@ -78,7 +79,7 @@ def test_outlined_four_column_partial_plan_is_read_and_checked(
         borders=True,
     )
 
-    reading = read_tables(read_pages(path))
+    reading = read_tables(read_pages(path), profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     assert reading.outlined == []
@@ -94,7 +95,7 @@ def test_outlined_four_column_partial_plan_is_read_and_checked(
     assert partial.unit.name == "Gebäude Plan"
     assert partial.pages == [2]
     assert partial.problems == []
-    assert check(partial).status == "exact"
+    assert check(partial, profile=SCHLESWIG_HOLSTEIN).status == "exact"
     for row_no, expected in partial_rows.items():
         got = partial.rows[row_no].amounts
         assert got[4] == expected[0]
@@ -123,9 +124,9 @@ def test_alphabet_is_learned_per_document_and_not_reused(
     second_pdf = outlined_pdf(tmp_path / "doc_b.pdf", [(written, False), (drawn, True)], seed=2)
 
     for path in (first_pdf, second_pdf):
-        reading = read_tables(read_pages(path))
+        reading = read_tables(read_pages(path), profile=SCHLESWIG_HOLSTEIN)
         assert len(reading.tables) == 2
-        assert check(reading.tables[1]).status == "exact"
+        assert check(reading.tables[1], profile=SCHLESWIG_HOLSTEIN).status == "exact"
         assert reading.tables[1].rows[1].amounts[4] == partial_rows[1][0]
 
 
@@ -150,11 +151,11 @@ def test_a_conflicting_shape_is_dropped_and_reported(
         overrides={"8": "9"},
     )
 
-    reading = read_tables(read_pages(path))
+    reading = read_tables(read_pages(path), profile=SCHLESWIG_HOLSTEIN)
 
     assert any({"8", "9"} <= set(group) for group in reading.dropped_shapes)
     assert len(reading.tables) == 2
-    assert check(reading.tables[1]).status == "incomplete"
+    assert check(reading.tables[1], profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_unknown_shape_in_outlined_amount_makes_table_incomplete(
@@ -180,10 +181,10 @@ def test_unknown_shape_in_outlined_amount_makes_table_incomplete(
         unknown_marker="Q",
     )
 
-    reading = read_tables(read_pages(path))
+    reading = read_tables(read_pages(path), profile=SCHLESWIG_HOLSTEIN)
 
     assert len(reading.tables) == 2
-    verdict = check(reading.tables[1])
+    verdict = check(reading.tables[1], profile=SCHLESWIG_HOLSTEIN)
     assert verdict.status == "incomplete"
     assert any("row 3" in p and "unknown shape" in p for p in reading.tables[1].problems)
 
@@ -277,7 +278,7 @@ def test_outlined_six_column_partial_financial_plan_is_read_and_checked(
         borders=True,
     )
 
-    reading = read_tables(read_pages(path))
+    reading = read_tables(read_pages(path), profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     assert reading.outlined == []
@@ -291,7 +292,7 @@ def test_outlined_six_column_partial_financial_plan_is_read_and_checked(
     )
     assert partial.pages == [2, 3]
     assert partial.problems == []
-    assert check(partial).status == "exact"
+    assert check(partial, profile=SCHLESWIG_HOLSTEIN).status == "exact"
     assert [col.part for col in partial.columns] == [
         "previous",
         "change",
@@ -387,7 +388,7 @@ def test_outlined_pdf_learns_unit_glyphs_from_non_table_written_page_and_notes_u
         unknown_marker="Q",
     )
 
-    reading = read_tables(read_pages(path))
+    reading = read_tables(read_pages(path), profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     assert reading.outlined == []
@@ -396,9 +397,9 @@ def test_outlined_pdf_learns_unit_glyphs_from_non_table_written_page_and_notes_u
     assert table_a.unit.name == "Asylunterkünfte Wohnungslose"
     assert table_a.problems == []
     assert table_a.notes == []
-    assert check(table_a).status == "exact"
+    assert check(table_a, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
     assert table_b.unit.name == "Wasser \ufffdrdnung"
     assert table_b.problems == []
     assert table_b.notes == ["page 4: unknown shape in unit (Wasser \ufffdrdnung)"]
-    assert check(table_b).status == "exact"
+    assert check(table_b, profile=SCHLESWIG_HOLSTEIN).status == "exact"

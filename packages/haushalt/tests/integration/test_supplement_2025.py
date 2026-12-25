@@ -50,6 +50,7 @@ from haushalt.instance import load_corrections, load_instance
 from haushalt.load import map_reading, read_pdf
 from haushalt.release import release
 from haushalt.structure import ResultTotals
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 from .test_supplement_2026 import _InMemoryReleaseDB
 
@@ -106,15 +107,15 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
 
     pdf_2025, pdf_2026, pdf_supp_2025, pdf_supp_2026 = _find_archived_pdfs(archive)
 
-    reading_2025, sha_2025, _ = read_pdf(pdf_2025)
-    reading_2026, sha_2026, _ = read_pdf(pdf_2026)
-    reading_s25, sha_s25, _ = read_pdf(pdf_supp_2025)
-    reading_s26, sha_s26, _ = read_pdf(pdf_supp_2026)
+    reading_2025, sha_2025, _ = read_pdf(pdf_2025, profile=SCHLESWIG_HOLSTEIN)
+    reading_2026, sha_2026, _ = read_pdf(pdf_2026, profile=SCHLESWIG_HOLSTEIN)
+    reading_s25, sha_s25, _ = read_pdf(pdf_supp_2025, profile=SCHLESWIG_HOLSTEIN)
+    reading_s26, sha_s26, _ = read_pdf(pdf_supp_2026, profile=SCHLESWIG_HOLSTEIN)
 
-    mapped_2025 = map_reading(reading_2025)
-    mapped_2026 = map_reading(reading_2026)
-    mapped_s25 = map_reading(reading_s25)
-    mapped_s26 = map_reading(reading_s26)
+    mapped_2025 = map_reading(reading_2025, profile=SCHLESWIG_HOLSTEIN)
+    mapped_2026 = map_reading(reading_2026, profile=SCHLESWIG_HOLSTEIN)
+    mapped_s25 = map_reading(reading_s25, profile=SCHLESWIG_HOLSTEIN)
+    mapped_s26 = map_reading(reading_s26, profile=SCHLESWIG_HOLSTEIN)
 
     # All 14 tables of the 1st supplementary budget 2025 read exact, with commitment columns 7/8/9.
     assert len(mapped_s25.tables) == 14

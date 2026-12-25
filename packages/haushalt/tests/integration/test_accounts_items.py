@@ -39,6 +39,7 @@ from haushalt.caveats import compute_caveat_checks
 from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.income import compute_income_checks
 from haushalt.load import map_reading, read_pdf
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.integration
@@ -69,8 +70,8 @@ def _published_release_for_accounts(
 
     for year in sorted(pdfs_by_year):
         pdf = pdfs_by_year[year]
-        reading, digest, _ = read_pdf(pdf)
-        mapped = map_reading(reading)
+        reading, digest, _ = read_pdf(pdf, profile=SCHLESWIG_HOLSTEIN)
+        mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
         passing = [t for t in mapped.tables if t.check_status in ("exact", "rounding")]
         held_back = len(mapped.tables) - len(passing)
         docs.append(
@@ -141,6 +142,7 @@ def _published_release_for_accounts(
         documents=tuple(docs),
         units=tuple(units),
         amounts=tuple(all_amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     release = replace(release, income_checks=compute_income_checks(release))
     release = replace(release, caveat_checks=compute_caveat_checks(release))

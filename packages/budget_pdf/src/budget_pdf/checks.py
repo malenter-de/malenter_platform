@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from budget_pdf.plans import Column, Item, Row, SubRow, Table
-from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
+from haushaltsrecht import StateProfile
 
 
 @dataclass(frozen=True)
@@ -134,7 +134,7 @@ def _check_financial_subrows(
     findings: list[Finding],
     missing: list[str],
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> None:
     """Check third-party funds sub-row arithmetic (e.g. ``35a +/- 35b = 35c``) where printed."""
     triplets = profile.financial_subrow_triplets(accounts=table.accounts)
@@ -174,7 +174,7 @@ def _check_comparison(
     findings: list[Finding],
     missing: list[str],
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> None:
     """Check the printed comparison column of an annual accounts table in cents.
 
@@ -239,7 +239,7 @@ def _check_comparison(
             )
 
 
-def check(table: Table, *, profile: StateProfile = SCHLESWIG_HOLSTEIN) -> Verdict:
+def check(table: Table, *, profile: StateProfile) -> Verdict:
     """Recompute every total of a table using ``profile`` and compare it with the printed one."""
     findings: list[Finding] = []
     missing: list[str] = []

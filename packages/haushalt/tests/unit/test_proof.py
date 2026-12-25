@@ -27,6 +27,7 @@ from haushalt.proof.release import load_release
 from haushalt.proof.report import markdown, summary
 from haushalt.proof.tables import find_tables
 from haushalt.proof.text import decode_line, euros, to_cents
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -76,7 +77,7 @@ def test_a_line_of_a_font_without_character_map_is_decoded() -> None:
 
 
 def test_a_table_keeps_blank_cells_blank_and_dates_its_columns() -> None:
-    table = find_tables([overall_page()])[0]
+    table = find_tables([overall_page()], profile=SCHLESWIG_HOLSTEIN)[0]
 
     assert table.statement == "result"
     assert table.columns == (4, 5, 6)
@@ -94,7 +95,9 @@ def test_outflows_printed_negative_are_turned_positive() -> None:
         line("       18   = Ergebnis", "-10", "-20", "-30"),
     )
 
-    printed = printed_table(find_tables([page])[0])
+    printed = printed_table(
+        find_tables([page], profile=SCHLESWIG_HOLSTEIN)[0], profile=SCHLESWIG_HOLSTEIN
+    )
 
     assert printed.cell("11", 2026) == 400
     assert printed.cell("17", 2024) == 300
@@ -104,8 +107,16 @@ def test_outflows_printed_negative_are_turned_positive() -> None:
 def test_a_partial_plan_is_no_whole_table() -> None:
     page = overall_page().replace("Ergebnisplan 2026", "Teilergebnisplan 2026")
 
-    assert find_tables([page]) == []
-    assert len(find_tables([page.replace("Teilergebnisplan 2026", "Teilergebnisplan Amt X")])) == 0
+    assert find_tables([page], profile=SCHLESWIG_HOLSTEIN) == []
+    assert (
+        len(
+            find_tables(
+                [page.replace("Teilergebnisplan 2026", "Teilergebnisplan Amt X")],
+                profile=SCHLESWIG_HOLSTEIN,
+            )
+        )
+        == 0
+    )
 
 
 def test_figures_on_the_account_codes_belong_to_the_row_below_them() -> None:
@@ -121,7 +132,7 @@ def test_figures_on_the_account_codes_belong_to_the_row_below_them() -> None:
         ]
     )
 
-    found = read_unit_page(page)
+    found = read_unit_page(page, profile=SCHLESWIG_HOLSTEIN)
 
     assert found is not None
     assert "4" not in found.rows
@@ -280,8 +291,14 @@ def check(
         overall_page(unit_taxes).replace("Ergebnisplan 2026", UNIT_TITLE),
     ]
     explanations = explanations or Explanations((), {})
-    checker = Checker(load_release(folder), amends, explanations, ("Gesamtbudget",))
-    tables = find_tables(pages)
+    checker = Checker(
+        load_release(folder, profile=SCHLESWIG_HOLSTEIN),
+        amends,
+        explanations,
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    tables = find_tables(pages, profile=SCHLESWIG_HOLSTEIN)
     checker.units(2026, pages, [])
     for table in tables:
         checker.overall_plan(2026, table)
@@ -361,14 +378,22 @@ def test_a_finding_explains_exactly_its_figures_and_goes_stale(tmp_path: Path) -
 
 def test_one_finding_cell_explains_one_difference(tmp_path: Path) -> None:
     finding = Known(2026, "result plan", "1", "6: 2026", 1250, 1200, "document", "gedruckt falsch")
-    release = load_release(make_release(tmp_path))
+    release = load_release(make_release(tmp_path), profile=SCHLESWIG_HOLSTEIN)
 
-    twice = Checker(release, (), Explanations((finding, finding), {}), ("Gesamtbudget",))
+    twice = Checker(
+        release,
+        (),
+        Explanations((finding, finding), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     twice.outcome.add(2026, "result plan", "1", "6: 2026", 1, 1250, 1200)
     twice.explain()
     assert twice.outcome.stale == [finding]
 
-    once = Checker(release, (), Explanations((finding,), {}), ("Gesamtbudget",))
+    once = Checker(
+        release, (), Explanations((finding,), {}), ("Gesamtbudget",), profile=SCHLESWIG_HOLSTEIN
+    )
     once.outcome.add(2026, "result plan", "1", "6: 2026", 1, 1250, 1200)
     once.outcome.add(2026, "result plan", "1", "6: 2026", 2, 1250, 1200)
     once.explain()
@@ -482,7 +507,13 @@ def check_outflows(
     if commitment:  # a commitment column names no year
         unit = unit.replace(line("", "2024", "2025", "2026"), line("", "2024", "2025"))
     pages = [overall_page(), unit]
-    checker = Checker(load_release(folder), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(folder, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     checker.units(2026, pages, [])
     return checker
 
@@ -603,7 +634,7 @@ def test_a_row_a_supplement_leaves_blank_is_nothing_in_the_units_either(tmp_path
         supplement_row("       17   = Aufwendungen", "400", "400"),
     )
 
-    checker.supplement(2026, find_tables([page])[0])
+    checker.supplement(2026, find_tables([page], profile=SCHLESWIG_HOLSTEIN)[0])
 
     assert [
         (item.row, item.column, item.printed, item.released)
@@ -627,12 +658,18 @@ def test_a_side_a_supplement_leaves_blank_is_compared_with_the_whole(
             | {"column_no": "6", "fiscal_year": "2026", "amount_eur": "100"},
         ],
     )
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     page = supplement_page(
         supplement_row("       23   Inanspruchnahme der Ausgleichsrücklage", previous, new)
     )
 
-    checker.supplement(2026, find_tables([page])[0])
+    checker.supplement(2026, find_tables([page], profile=SCHLESWIG_HOLSTEIN)[0])
 
     assert [
         (item.column, item.printed, item.released)
@@ -661,7 +698,13 @@ def test_a_unit_figure_that_differs_is_shown_in_the_releases_sign(tmp_path: Path
             line("       17   = Aufwendungen", "-300", "0", "-400"),
         ),
     ]
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
 
     checker.units(2026, pages, [])
 
@@ -775,7 +818,13 @@ def test_only_a_supplement_takes_the_budget_year_from_an_account_line(
         + "\n"
         + line("    4012000 Grundsteuer", "10", "11", "12"),
     ]
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
 
     checker.units(2026, pages, [])
 
@@ -817,7 +866,13 @@ def test_only_a_supplements_financing_row_may_leave_out_years_of_the_account_lin
         "Teilfinanzplan 2026\n     Produkt   11100 1.1.1.00 Name",
         line("    6927000 Kredite", "300", "400", "500"),
     )
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
 
     checker.units(2026, [page], [])
 
@@ -859,9 +914,15 @@ def check_accounts(folder: Path, released: Mapping[int, tuple[int, int]]) -> Che
     row = line("40     1      Steuern", "950,00", "1.000,00", "1.100,00", "100,00", "7", ends=ends)
     # The title's year stands over the columns and is none of theirs.
     page = "\n".join(["     Ergebnisrechnung 2026", columns, row])
-    checker = Checker(load_release(folder), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(folder, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
 
-    checker.accounts(2026, find_tables([page]))
+    checker.accounts(2026, find_tables([page], profile=SCHLESWIG_HOLSTEIN))
     return checker
 
 
@@ -912,9 +973,15 @@ def test_a_budget_units_column_dated_to_another_year_is_ours(tmp_path: Path) -> 
         ),
     )
     page = overall_page().replace("Ergebnisplan 2026", "Teilergebnisplan Gesamtbudget")
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
 
-    checker.budget_unit(2026, find_tables([page], ("Gesamtbudget",))[0])
+    checker.budget_unit(2026, find_tables([page], ("Gesamtbudget",), profile=SCHLESWIG_HOLSTEIN)[0])
 
     assert [
         (i.column, i.printed, i.released) for i in checker.outcome.unexplained if i.row == "1"
@@ -1022,10 +1089,16 @@ def test_accounts_flags_unmatched_released_account_part(tmp_path: Path) -> None:
         columns = columns.ljust(end - 6) + number
     row = line("40     1      Steuern", "950,00", "1.000,00", "1.100,00", "100,00", "7", ends=ends)
     page = "\n".join(["     Ergebnisrechnung 2026", columns, row])
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
 
     # Pass only part 1 while the release holds both part 1 and part 2.
-    checker.accounts(2026, find_tables([page]))
+    checker.accounts(2026, find_tables([page], profile=SCHLESWIG_HOLSTEIN))
 
     assert any(
         i.check == "accounts result" and i.printed is None and i.released == 1100
@@ -1227,7 +1300,13 @@ def test_empty_commitment_skip_reason_distinguished_from_budget_year(tmp_path: P
         ),
         encoding="utf-8",
     )
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
 
     checker.units(2026, [page], [])
 
@@ -1403,7 +1482,13 @@ def test_dropped_item_known_from_release_api_list_across_parts(tmp_path: Path) -
         line("    6927000 Kredite", "300", "400", "500"),
         line("    7927000 Tilgung", "10", "20", "30"),
     )
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     checker.units(2026, [page], [])
     assert checker.outcome.differences == []
     assert sum(checker.outcome.skipped.values()) == 1
@@ -1414,7 +1499,13 @@ def test_dropped_item_known_from_release_api_list_across_parts(tmp_path: Path) -
         line("    6927000 Kredite", "300", "400", "501"),
         line("    7927000 Tilgung", "10", "20", "30"),
     )
-    bad_checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    bad_checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     bad_checker.units(2026, [bad_page], [])
     assert any(
         "6927000" in i.row and i.printed == 501 and i.released is None
@@ -1438,7 +1529,13 @@ def test_hold_back_by_key_and_statement_only_skips_that_statement(tmp_path: Path
     hb = HoldBack(
         plan_year=2026, level="Produkt", key="11100", statement="financial", reason="duplicate"
     )
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     checker.units(2026, pages, [hb])
     assert checker.outcome.differences == []
 
@@ -1446,7 +1543,13 @@ def test_hold_back_by_key_and_statement_only_skips_that_statement(tmp_path: Path
     hb_res = HoldBack(
         plan_year=2026, level="Produkt", key="11100", statement="result", reason="other"
     )
-    checker_miss = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker_miss = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     checker_miss.units(2026, pages, [hb_res])
     assert any("financial page not released" in i.row for i in checker_miss.outcome.unexplained)
 
@@ -1556,7 +1659,13 @@ def test_supplemented_two_part_unit_without_api_flags_missing_account_cell(tmp_p
         line("    7517000 Zinsen", "100", "200", "422.900"),
         line("    7927000 Tilgung", "10", "20", "30"),
     )
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Explanations((), {}),
+        ("Gesamtbudget",),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     checker.units(2026, [page], [])
     assert any(
         "7517000" in item.row and item.printed == 422_900 and item.released is None
@@ -1616,7 +1725,14 @@ def test_codeless_unit_distrusts_heading_with_area_7_to_9_code(tmp_path: Path) -
     from haushalt.proof.units import UnitCheck
 
     make_release(tmp_path)
-    check_obj = UnitCheck(load_release(tmp_path), (), Outcome(), 2026, [])
+    check_obj = UnitCheck(
+        load_release(tmp_path, profile=SCHLESWIG_HOLSTEIN),
+        (),
+        Outcome(),
+        2026,
+        [],
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     codeless_unit = Unit(
         plan_year=2026,
         slug="u-8101",

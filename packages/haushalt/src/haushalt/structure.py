@@ -25,7 +25,7 @@ from haushalt.instance import (
     parse_moved_note,
     resembles_moved_note,
 )
-from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
+from haushaltsrecht import StateProfile
 
 _DUPLICATE_TABLE_PROBLEM = re.compile(
     r"^page \d+: duplicate (?:result|financial) table for .+ \(already on page \d+\)$"
@@ -441,7 +441,7 @@ def derive_framework_code(
     printed_code: str | None,
     key_levels: Collection[str],
     unit: str | None = None,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> str | None:
     """Derive and validate a product-framework code from a unit's code or key.
 
@@ -619,7 +619,7 @@ def match_assigns(
     assigns: Sequence[Assign],
     *,
     key_levels: Collection[str] = (),
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> dict[int, Assign]:
     """Match reviewed ``[[assign]]`` entries against loaded budget-plan units.
 
@@ -995,6 +995,7 @@ def resolve_refiled_check_status(
     check_notes: str | None,
     *,
     cents: bool = False,
+    profile: StateProfile,
 ) -> str:
     """Resolve the effective check status of a table after refiling clears a duplicate flag.
 
@@ -1013,7 +1014,7 @@ def resolve_refiled_check_status(
         return check_status
 
     remaining = [part for part in parts if not _DUPLICATE_TABLE_PROBLEM.fullmatch(part)]
-    rules_by_total = {rule.total: rule for rule in SCHLESWIG_HOLSTEIN.form_rules.get(statement, ())}
+    rules_by_total = {rule.total: rule for rule in profile.form_rules.get(statement, ())}
     has_rounding_finding = False
 
     for part in remaining:
@@ -1224,7 +1225,7 @@ def apply_amends_to_table(
     lines: Sequence[TableLine],
     amends: Sequence[Amend],
     refiled: bool = False,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> AmendedTableResult:
     """Validate and apply ``[[amend]]`` entries to one table and re-check its totals.
 

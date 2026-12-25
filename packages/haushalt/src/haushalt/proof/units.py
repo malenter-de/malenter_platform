@@ -22,22 +22,9 @@ from haushalt.proof.outcome import Outcome
 from haushalt.proof.partial import Figures, UnitPage, partial_plan_pages, read_unit_page
 from haushalt.proof.release import COMMITMENT, Release, Statement, Unit, account_of
 from haushalt.proof.text import euros
-from haushaltsrecht.state_forms import (
-    FRAMEWORK_HEADING_CODE_PATTERN,
-    OUTFLOW_ACCOUNT_CLASS,
-    PARTIAL_FINANCIAL_FORM,
-    PROOF_PARTIAL_OUTFLOW_ROWS,
-    PROOF_PARTIAL_TOTAL_ROWS,
-    financing_group_and_sign,
-)
+from haushaltsrecht import StateProfile
 
 CHECK = "unit tables"
-_CODE = FRAMEWORK_HEADING_CODE_PATTERN
-_TOTALS = PROOF_PARTIAL_TOTAL_ROWS
-_OUTFLOWS = PROOF_PARTIAL_OUTFLOW_ROWS
-_OUTFLOW_ACCOUNTS = OUTFLOW_ACCOUNT_CLASS
-_FINANCING_ROWS = frozenset(str(r) for r in PARTIAL_FINANCIAL_FORM.financing_rows)
-_FINANCING_BALANCE_KEY = str(PARTIAL_FINANCIAL_FORM.financing_balance)
 
 # (year, statement) -> (unit, overall row) pairs a unit's page does not confirm
 Unconfirmed = dict[tuple[int, str], set[tuple[str, str]]]
@@ -65,11 +52,13 @@ class UnitCheck:
         year: int,
         pages: Sequence[str],
         *,
+        profile: StateProfile,
         assigns: Sequence[Assign] = (),
         key_levels: Collection[str] = (),
     ) -> None:
         self.release = release
         self.amends = amends
+        self.profile = profile
         self.assigns = assigns
         self.key_levels = key_levels
         self.outcome = outcome
@@ -80,7 +69,7 @@ class UnitCheck:
 
     def _page(self, number: int) -> UnitPage | None:
         if number not in self._read:
-            self._read[number] = read_unit_page(self.pages[number - 1])
+            self._read[number] = read_unit_page(self.pages[number - 1], profile=self.profile)
         return self._read[number]
 
     def run(self, roots: Collection[str], held_back: Iterable[str | HoldBack]) -> Unconfirmed:
@@ -145,7 +134,7 @@ class UnitCheck:
             for number in numbers
             if (text := self._page(number)) is not None
             for key, lines in text.rows.items()
-            if _is_outflow(statement, key)
+            if _is_outflow(statement, key, profile=self.profile)
             for line in lines
             for value in line.values()
             if value
@@ -157,7 +146,7 @@ class UnitCheck:
     ) -> None:
         """Compare one unit's released table with the pages it cites."""
         unconfirmed = self.unconfirmed.setdefault((self.year, statement), set())
-        of_which = has_of_which(statement, parts.values())
+        of_which = has_of_which(statement, parts.values(), profile=self.profile)
 
         unit_supplemented = any(
             value.supplement
@@ -171,7 +160,7 @@ class UnitCheck:
             for row in table.rows
         ]
         if not self._columns(slug, statement, parts):
-            unconfirmed |= _fed_by(slug, parts, of_which)
+            unconfirmed |= _fed_by(slug, parts, of_which, profile=self.profile)
         numbers: set[int] = set()
         for row, result in found:
             numbers |= result.pages
@@ -188,7 +177,9 @@ class UnitCheck:
                     detail=detail,
                 )
             if not result.ok:
-                unconfirmed |= {(slug, name) for name in overall_rows(row, of_which)}
+                unconfirmed |= {
+                    (slug, name) for name in overall_rows(row, of_which, profile=self.profile)
+                }
         # A figure the page prints in a row the release leaves out is missing,
         # unless every non-zero cell of that account line is in the release's dropped list.
         released_rows = {account_of(row) for table in parts.values() for row in table.rows}
@@ -211,7 +202,9 @@ class UnitCheck:
                     euros(value),
                     None,
                 )
-                unconfirmed |= {(slug, name) for name in overall_rows(key, of_which)}
+                unconfirmed |= {
+                    (slug, name) for name in overall_rows(key, of_which, profile=self.profile)
+                }
 
     def _all_dropped(
         self,
@@ -223,7 +216,7 @@ class UnitCheck:
         negative: bool,
     ) -> bool:
         """Say whether every non-zero printed cell of an absent account line is listed as dropped."""
-        sign = -1 if negative and _is_outflow(statement, account) else 1
+        sign = -1 if negative and _is_outflow(statement, account, profile=self.profile) else 1
         matched = 0
         for line in lines:
             for column, cents in line.items():
@@ -362,6 +355,7 @@ class UnitCheck:
             for assign in self.assigns
         ):
             return True
+        code_re = self.profile.product_framework.heading_code_pattern
         key = re.compile(rf"(?<![\d.]){re.escape(unit.key)}(?![\d.])")
         keyed = [line for line in head if unit.key and key.search(line)]
         if unit.level in self.key_levels:
@@ -369,17 +363,17 @@ class UnitCheck:
             if named:
                 printed = any(key.search(line) for line in named)
             else:
-                codes = (code for line in head for code in _CODE.findall(line))
+                codes = (code for line in head for code in code_re.findall(line))
                 printed = any(code.replace(".", "") == unit.key for code in codes)
             return printed and unit.code.replace(".", "").startswith(unit.key)
         if unit.code:
-            return any(unit.code in _CODE.findall(line) for line in keyed)
+            return any(unit.code in code_re.findall(line) for line in keyed)
         parent_of_others = any(
             other.parent == unit.slug
             for (plan_year, _), other in self.release.units.items()
             if plan_year == self.year
         )
-        return parent_of_others or not any(_CODE.search(line) for line in keyed)
+        return parent_of_others or not any(code_re.search(line) for line in keyed)
 
     def _distrust(
         self, slug: str, units: Mapping[tuple[str, str], Mapping[int, Statement]]
@@ -388,9 +382,9 @@ class UnitCheck:
         for (holder, statement), parts in units.items():
             if holder != slug:
                 continue
-            of_which = has_of_which(statement, parts.values())
+            of_which = has_of_which(statement, parts.values(), profile=self.profile)
             self.unconfirmed.setdefault((self.year, statement), set()).update(
-                _fed_by(slug, parts, of_which)
+                _fed_by(slug, parts, of_which, profile=self.profile)
             )
 
     def _lines(self, numbers: Iterable[int], key: str) -> list[Figures]:
@@ -409,14 +403,26 @@ class UnitCheck:
         The flag says that the page does not print the row: it is the sum of
         account lines.
         """
+        financing_rows = frozenset(str(r) for r in self.profile.partial_financial.financing_rows)
         found = self._lines(numbers, account_of(row))
-        if not found and row.isdigit() and row not in _TOTALS[statement]:
+        if (
+            not found
+            and row.isdigit()
+            and row not in self.profile.proof_partial_total_rows[statement]
+        ):
             # A row printed with the number of the row above it: that number
             # then stands twice. Or its number did not fit its column.
             previous = self._lines(numbers, str(int(row) - 1))
             found = previous if len(previous) > 1 else self._lines(numbers, "####")
-        if not found and row in _FINANCING_ROWS:
-            return _account_sum(row, [self._page(number) for number in sorted(numbers)]), True
+        if not found and row in financing_rows:
+            return (
+                _account_sum(
+                    row,
+                    [self._page(number) for number in sorted(numbers)],
+                    profile=self.profile,
+                ),
+                True,
+            )
         return found, False
 
     def _row(
@@ -454,7 +460,7 @@ class UnitCheck:
                 False, {v.original_page for _, v in cells if v.original_page}, compared_missing
             )
         numbers = {value.original_page for _, value in cells if value.original_page}
-        outflow = _is_outflow(statement, row)
+        outflow = _is_outflow(statement, row, profile=self.profile)
         info = self.release.units[(self.year, slug)]
         amends = {
             amend.column: amend
@@ -528,7 +534,7 @@ class UnitCheck:
             return all(agrees(line, column) for column in expected) and not extra(line)
 
         ok = any(map(matches, candidates)) or (not expected and not candidates)
-        if not ok and not candidates and row in _TOTALS[statement]:
+        if not ok and not candidates and row in self.profile.proof_partial_total_rows[statement]:
             # A total may be printed without its row number.
             ok = any(
                 matches(_euros(line))
@@ -602,21 +608,23 @@ def _pages(table: Statement) -> set[int]:
     }
 
 
-def _fed_by(slug: str, parts: Mapping[int, Statement], of_which: bool) -> set[tuple[str, str]]:
+def _fed_by(
+    slug: str, parts: Mapping[int, Statement], of_which: bool, *, profile: StateProfile
+) -> set[tuple[str, str]]:
     """Return ``(unit, overall row)`` of every row a unit's table feeds."""
     return {
         (slug, name)
         for table in parts.values()
         for row in table.rows
-        for name in overall_rows(row, of_which)
+        for name in overall_rows(row, of_which, profile=profile)
     }
 
 
-def _is_outflow(statement: str, key: str) -> bool:
+def _is_outflow(statement: str, key: str, *, profile: StateProfile) -> bool:
     """Say whether a partial plan's row or account line holds what goes out."""
     account = account_of(key)
-    return key in _OUTFLOWS[statement] or (
-        len(account) == 7 and account.startswith(_OUTFLOW_ACCOUNTS[statement])
+    return key in profile.proof_partial_outflow_rows[statement] or (
+        len(account) == 7 and account.startswith(profile.outflow_account_class[statement])
     )
 
 
@@ -624,16 +632,19 @@ def _euros(line: Figures) -> Figures:
     return {column: euros(cents) for column, cents in line.items()}
 
 
-def _account_sum(row: str, texts: Sequence[UnitPage | None]) -> list[Figures]:
+def _account_sum(
+    row: str, texts: Sequence[UnitPage | None], *, profile: StateProfile
+) -> list[Figures]:
     """Return financing rows as the account lines of these pages add up to them."""
+    financing_balance_key = str(profile.partial_financial.financing_balance)
     total: Figures = {}
     for text in texts:
         for account, lines in (text.rows if text else {}).items():
-            group_info = financing_group_and_sign(account)
+            group_info = profile.financing_group_and_sign(account)
             if group_info is None:
                 continue
             group_key, sign = str(group_info[0]), group_info[1]
-            factor = 1 if group_key == row else sign if row == _FINANCING_BALANCE_KEY else 0
+            factor = 1 if group_key == row else sign if row == financing_balance_key else 0
             for line in lines if factor else []:
                 for column, cents in line.items():
                     total[column] = total.get(column, 0) + factor * euros(cents)

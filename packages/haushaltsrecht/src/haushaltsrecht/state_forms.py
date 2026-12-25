@@ -1440,15 +1440,30 @@ _ALIAS_TO_SPEC: Mapping[str, TaxOverviewLineSpec] = {
 }
 
 
-def match_line_label(label: str) -> TaxOverviewLineSpec | None:
+def match_line_label(
+    label: str,
+    *,
+    catalogue: Sequence[TaxOverviewLineSpec] | None = None,
+) -> TaxOverviewLineSpec | None:
     """Return the canonical § 6 (1) no. 1 line specification matching ``label``, or None."""
-    return _ALIAS_TO_SPEC.get(normalize_label(label))
+    norm = normalize_label(label)
+    if catalogue is None:
+        return _ALIAS_TO_SPEC.get(norm)
+    for spec in catalogue:
+        for alias in spec.aliases:
+            if normalize_label(alias) == norm:
+                return spec
+    return None
 
 
-def is_tax_overview_percent_line(label: str) -> bool:
+def is_tax_overview_percent_line(
+    label: str,
+    *,
+    prefixes: Sequence[str] = TAX_OVERVIEW_PERCENT_LINE_PREFIXES,
+) -> bool:
     """Return whether ``label`` is a percentage-change line skipped by the TEUR reader."""
     norm = normalize_label(label)
-    return any(norm.startswith(prefix) for prefix in TAX_OVERVIEW_PERCENT_LINE_PREFIXES)
+    return any(norm.startswith(prefix) for prefix in prefixes)
 
 
 # ---------------------------------------------------------------------------

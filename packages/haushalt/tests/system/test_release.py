@@ -32,6 +32,7 @@ from haushalt.release import (
     UNITS_COLUMNS,
     release,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import RULES
 from malenter import db
 
@@ -1395,7 +1396,13 @@ def test_release_and_freeze_roundtrip_note_en_for_all_four_correction_kinds(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     docs_json = json.loads(
         (api_dir / f"v1/budget/{instance.area.ars}/documents.json").read_text("utf-8")
@@ -1665,7 +1672,13 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = instance.area.ars
     plan_json = json.loads((api_dir / f"v1/budget/{ars}/plans/2026.json").read_text("utf-8"))
@@ -1786,9 +1799,9 @@ def test_archived_2026_supplementary_budget_in_postgres(
         if c.plan_year == 2026
     )
 
-    reading_2026, sha_2026, bytes_2026 = read_pdf(pdf_2026)
-    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp)
-    mapped_supp = map_reading(reading_supp)
+    reading_2026, sha_2026, bytes_2026 = read_pdf(pdf_2026, profile=SCHLESWIG_HOLSTEIN)
+    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp, profile=SCHLESWIG_HOLSTEIN)
+    mapped_supp = map_reading(reading_supp, profile=SCHLESWIG_HOLSTEIN)
     assert len(mapped_supp.tables) == 71
     assert all(t.check_status == "exact" for t in mapped_supp.tables)
 
@@ -1843,7 +1856,13 @@ def test_archived_2026_supplementary_budget_in_postgres(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = instance.area.ars
     dept_lens = json.loads(
@@ -2251,7 +2270,13 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = instance.area.ars
     dept_lens = json.loads(
@@ -2319,9 +2344,9 @@ def test_archived_2025_supplementary_budget_in_postgres(
         if c.plan_year == 2025
     )
 
-    reading_2025, sha_2025, bytes_2025 = read_pdf(pdf_2025)
-    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp)
-    mapped_supp = map_reading(reading_supp)
+    reading_2025, sha_2025, bytes_2025 = read_pdf(pdf_2025, profile=SCHLESWIG_HOLSTEIN)
+    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp, profile=SCHLESWIG_HOLSTEIN)
+    mapped_supp = map_reading(reading_supp, profile=SCHLESWIG_HOLSTEIN)
     assert len(mapped_supp.tables) == 14
     assert all(t.check_status == "exact" for t in mapped_supp.tables)
 
@@ -2374,7 +2399,13 @@ def test_archived_2025_supplementary_budget_in_postgres(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = instance.area.ars
     dept_lens = json.loads(
@@ -2528,7 +2559,13 @@ def test_release_persists_unit_relations_and_rejects_unmatched_instance_entry(
         assert db_units[second_slug] == (False, None, None, None)
 
         api_dir = tmp_path / "api_good"
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = good_instance.area.ars
     unit_json = json.loads(

@@ -9,7 +9,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from haushaltsrecht.state_forms import proof_result_closing_key
+from haushaltsrecht import StateProfile
 
 ACCOUNTS_KIND = "annual_accounts"
 SUPPLEMENT_KIND = "supplementary_budget"
@@ -152,12 +152,12 @@ class Release:
         return sorted(holders - above)
 
 
-def result_row_key(row_no: int, label: str) -> str:
+def result_row_key(row_no: int, label: str, *, profile: StateProfile) -> str:
     """Return the key of a result-statement row, by role below the annual result."""
-    return proof_result_closing_key(row_no, label)
+    return profile.proof_result_closing_key(row_no, label)
 
 
-def _row_key(statement: str, line: Mapping[str, str]) -> str:
+def _row_key(statement: str, line: Mapping[str, str], *, profile: StateProfile) -> str:
     item = line["item_no"]
     if item:
         if line["breakdown"] != "false":
@@ -167,7 +167,7 @@ def _row_key(statement: str, line: Mapping[str, str]) -> str:
         # Memo and product lines repeat a number below one row.
         return f"{line['row_no']}/{item}:{line['position']}"
     if statement == "result":
-        return result_row_key(int(line["row_no"]), line["label"])
+        return result_row_key(int(line["row_no"]), line["label"], profile=profile)
     return line["row_no"]
 
 
@@ -232,7 +232,7 @@ def _rows(path: Path) -> Iterable[dict[str, str]]:
         yield from csv.DictReader(handle)
 
 
-def load_release(folder: Path) -> Release:
+def load_release(folder: Path, *, profile: StateProfile) -> Release:
     """Read ``documents.csv``, ``units.csv`` and ``amounts.csv`` of a release folder."""
     documents = [
         Document(int(line["plan_year"]), line["kind"], line["sha256"], line["title"])
@@ -263,7 +263,7 @@ def load_release(folder: Path) -> Release:
         table = statements.setdefault(key, {}).setdefault(int(line["part"]), Statement())
         column = int(line["column_no"])
         table.periods[column] = int(line["fiscal_year"]) if line["fiscal_year"] else COMMITMENT
-        row = _row_key(statement, line)
+        row = _row_key(statement, line, profile=profile)
         table.labels.setdefault(row, line["label"])
         table.rows.setdefault(row, {})[column] = _value(line, supplements)
     dropped, has_dropped_list = _load_dropped_items(folder)

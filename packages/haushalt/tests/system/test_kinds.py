@@ -19,6 +19,7 @@ import pytest
 
 from haushalt.answers import PublishedRelease, get_lens
 from haushalt.freeze import freeze_release, load_contract_validator
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import RULES
 from malenter import db
 
@@ -81,7 +82,7 @@ def test_lens_answers_carry_kinds_and_validate_under_malenter_api(
 
         for plan_year in (2026, 2025):
             for lens in ("task", "department"):
-                tree = get_lens(conn, ars, plan_year, lens)
+                tree = get_lens(conn, ars, plan_year, lens, profile=SCHLESWIG_HOLSTEIN)
                 validator.validate(
                     "getLens",
                     f"/v1/budget/{ars}/plans/{plan_year}/lenses/{lens}",
@@ -89,13 +90,19 @@ def test_lens_answers_carry_kinds_and_validate_under_malenter_api(
                 )
                 _assert_exact_node_identity(tree["nodes"])
 
-        dept_2026 = get_lens(conn, ars, 2026, "department")
+        dept_2026 = get_lens(conn, ars, 2026, "department", profile=SCHLESWIG_HOLSTEIN)
         dept_by_id = {node["id"]: node for node in dept_2026["nodes"]}
         assert dept_by_id["finanz-55199"]["kinds"] == []
         assert dept_by_id["budgetgruppe-100"]["kinds"]
 
         out_dir = tmp_path / "frozen_api"
-        freeze_release(conn, out_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            out_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
         for plan_year in (2026, 2025):
             for lens in ("task", "department"):

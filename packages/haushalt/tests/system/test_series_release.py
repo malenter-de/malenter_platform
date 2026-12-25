@@ -26,6 +26,7 @@ from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.instance import load_instance, load_source
 from haushalt.load import load_reading
 from haushalt.release import format_release_summary, release
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter import db
 
 pytestmark = pytest.mark.system
@@ -350,6 +351,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
             api_dir,
             release=rel_res.label or "latest",
             spec_path=OPENAPI_SPEC,
+            profile=SCHLESWIG_HOLSTEIN,
         )
         rel_paths = {p.relative_to(api_dir).as_posix() for p in written}
         assert f"v1/budget/{SYNTHETIC_ARS}/series.json" in rel_paths
@@ -391,6 +393,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
                 tmp_path / "api_missing_caveats",
                 release=rel_res.label or "latest",
                 spec_path=OPENAPI_SPEC,
+                profile=SCHLESWIG_HOLSTEIN,
             )
 
         # Removing supplement checks simulates a pre-0024 release -> freeze must abort.
@@ -405,6 +408,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
                 tmp_path / "api_missing_supp",
                 release=rel_res.label or "latest",
                 spec_path=OPENAPI_SPEC,
+                profile=SCHLESWIG_HOLSTEIN,
             )
 
         # Removing result checks simulates a pre-0022 release -> freeze must abort.
@@ -419,6 +423,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
                 tmp_path / "api_missing_result",
                 release=rel_res.label or "latest",
                 spec_path=OPENAPI_SPEC,
+                profile=SCHLESWIG_HOLSTEIN,
             )
 
         # Removing flow checks simulates a pre-0021 release -> freeze must abort.
@@ -433,4 +438,5 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
                 tmp_path / "api_missing_flow",
                 release=rel_res.label or "latest",
                 spec_path=OPENAPI_SPEC,
+                profile=SCHLESWIG_HOLSTEIN,
             )

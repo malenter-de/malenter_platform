@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 
 from budget_pdf.text import UNKNOWN, Line, Page, Word
-from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
+from haushaltsrecht import StateProfile
 
 YEAR_RE = re.compile(r"^(?:19|20)\d{2}$")
 FOOTNOTE_MARK_RE = re.compile(r"^\d+\)$")
@@ -160,7 +160,7 @@ def _parse_columns(
     unit_line_idx: int,
     problems: list[str],
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> tuple[list[TaxOverviewColumn], int, float]:
     """Parse fiscal-year columns strictly from the header band above ``unit_line_idx``."""
     unit_line = page.lines[unit_line_idx]
@@ -375,7 +375,7 @@ def _parse_footnotes(lines_after_table: Sequence[Line]) -> dict[str, str]:
 def parse_tax_overview_page(
     page: Page,
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> TaxOverviewTable | None:
     """Parse a § 6 (1) no. 1 GemHVO table from ``page``, or return None if absent.
 
@@ -540,7 +540,7 @@ def parse_tax_overview_page(
 def read_tax_overviews(
     pages: Iterable[Page],
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> TaxOverviewReading:
     """Scan ``pages`` and extract every § 6 (1) no. 1 GemHVO tax-overview table.
 
@@ -565,7 +565,7 @@ def read_tax_overviews(
 def check_tax_overview(
     table: TaxOverviewTable,
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> TaxOverviewVerdict:
     """Check every printed subtotal and balance of a :class:`TaxOverviewTable`.
 

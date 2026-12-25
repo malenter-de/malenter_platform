@@ -18,6 +18,7 @@ from haushalt.freeze import (
     load_contract_validator,
     main,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -158,9 +159,19 @@ def test_freeze_cli_errors_without_database_url_or_missing_spec(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.delenv("MALENTER_DATABASE_URL", raising=False)
+    inst_dir = tmp_path / "inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(
+        'state = "SH"\n'
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "010550028028"\nname = "Gemeinde Malente"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
 
     code_missing_url = main(
         [
+            "--instance",
+            str(inst_dir),
             "--release",
             "latest",
             "--out",
@@ -176,6 +187,8 @@ def test_freeze_cli_errors_without_database_url_or_missing_spec(
 
     code_missing_spec = main(
         [
+            "--instance",
+            str(inst_dir),
             "--release",
             "latest",
             "--out",
@@ -478,11 +491,19 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
         def cursor(self) -> _FakeCursor:
             return _FakeCursor(responses)
 
+    from haushaltsrecht import SCHLESWIG_HOLSTEIN
+
     mem_dir = tmp_path / "mem"
     db_dir = tmp_path / "db"
     freeze_release(sample_release, mem_dir, spec_path=haushalt_openapi_spec)
     conn: Any = _FakeConn()
-    freeze_release(conn, db_dir, release="latest", spec_path=haushalt_openapi_spec)
+    freeze_release(
+        conn,
+        db_dir,
+        release="latest",
+        spec_path=haushalt_openapi_spec,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
 
     mem_files = sorted(p.relative_to(mem_dir).as_posix() for p in mem_dir.rglob("*.json"))
     db_files = sorted(p.relative_to(db_dir).as_posix() for p in db_dir.rglob("*.json"))
@@ -944,7 +965,8 @@ def test_freeze_rejects_row_without_block_and_leaves_out_dir_untouched(
                     "/v1/budget/999990000000/plans/2026/lenses/task",
                     {"nodes": [{"id": "root", "kinds": [{"row": 1, "label": "Steuern"}]}]},
                 )
-            ]
+            ],
+            profile=SCHLESWIG_HOLSTEIN,
         )
     with pytest.raises(ValueError, match="missing a valid statutory block"):
         _verify_answer_blocks(
@@ -954,7 +976,8 @@ def test_freeze_rejects_row_without_block_and_leaves_out_dir_untouched(
                     "/v1/budget/999990000000/plans/2026",
                     {"document": {"corrections": [{"kind": "amend", "row": 1}]}},
                 )
-            ]
+            ],
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
 

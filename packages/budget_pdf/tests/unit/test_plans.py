@@ -7,6 +7,7 @@ import pytest
 from budget_pdf.checks import check
 from budget_pdf.plans import Unit, read_tables
 from budget_pdf.text import UNKNOWN
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.state_forms import FINANCING_ROW_LABELS, financing_row_for_account
 
 pytestmark = pytest.mark.unit
@@ -16,7 +17,7 @@ def test_a_result_plan_on_one_page_is_read_whole(sheet, table_rows) -> None:
     rows = table_rows("result")
     page = sheet("result", 2026).rows(rows).page()
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -34,19 +35,19 @@ def test_a_result_plan_on_one_page_is_read_whole(sheet, table_rows) -> None:
     assert table.rows[5].groups == ["441", "442", "446"]
     assert table.rows[12].label == "Zeile 12"
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_the_commitment_column_has_no_year(sheet, table_rows) -> None:
     page = sheet("financial", 2026).rows(table_rows("financial")).page()
 
-    [table] = read_tables([page]).tables
+    [table] = read_tables([page], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert [(c.number, c.kind, c.year) for c in table.columns][2:4] == [
         (6, "plan", 2026),
         (7, "commitment", None),
     ]
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_a_label_wraps_onto_the_next_page(sheet, table_rows) -> None:
@@ -58,11 +59,11 @@ def test_a_label_wraps_onto_the_next_page(sheet, table_rows) -> None:
     plan.rows({n: v for n, v in rows.items() if n > 15}, groups=False)
     second = plan.page(2)
 
-    [table] = read_tables([first, second]).tables
+    [table] = read_tables([first, second], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.pages == [1, 2]
     assert table.rows[15].label == "Zeile 15 und Gebühren"
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_pages_printed_out_of_order_find_their_table(sheet, table_rows) -> None:
@@ -71,11 +72,11 @@ def test_pages_printed_out_of_order_find_their_table(sheet, table_rows) -> None:
     first = plan.rows({n: v for n, v in rows.items() if n <= 12}).page(7)
     second = plan.rows({n: v for n, v in rows.items() if n > 12}, groups=False).page(6)
 
-    [table] = read_tables([second, first]).tables
+    [table] = read_tables([second, first], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.pages == [6, 7]
     assert list(table.rows) == list(range(1, 27))
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_a_page_starting_again_at_row_one_is_a_table_of_its_own(sheet, table_rows) -> None:
@@ -84,7 +85,7 @@ def test_a_page_starting_again_at_row_one_is_a_table_of_its_own(sheet, table_row
     summary = plan.rows(rows).page(1)
     detail = plan.rows(rows).page(2)
 
-    reading = read_tables([summary, detail])
+    reading = read_tables([summary, detail], profile=SCHLESWIG_HOLSTEIN)
 
     assert [t.pages for t in reading.tables] == [[1], [2]]
     assert all(t.problems == [] for t in reading.tables)
@@ -97,7 +98,7 @@ def test_units_are_read_from_general_to_specific(sheet, table_rows) -> None:
     )
     page = sheet("result", 2021, units).rows(table_rows("result")).page()
 
-    [table] = read_tables([page]).tables
+    [table] = read_tables([page], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.parents == [Unit("Sachgebietsbudget", "12", None, "Hauptamt")]
     assert table.unit == Unit("Produktgruppe", "111", None, "Verwaltungssteuerung")
@@ -113,7 +114,7 @@ def test_a_wrapped_level_and_a_wrapped_name_are_joined(sheet, table_rows) -> Non
     )
     page = sheet("result", 2023, units).rows(table_rows("result")).page()
 
-    [table] = read_tables([page]).tables
+    [table] = read_tables([page], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.parents == [Unit("Sachbereichs- / Sonderbudget", "3", None, "Soziales")]
     assert table.unit == Unit(
@@ -134,13 +135,13 @@ def test_items_below_a_row_are_its_breakdown(sheet, table_rows) -> None:
             plan.item("4011000", "Grundsteuer A", first)
             plan.wrap("und B")
             plan.item("4013000", "Gewerbesteuer", [100] * 6)
-    [table] = read_tables([plan.page()]).tables
+    [table] = read_tables([plan.page()], profile=SCHLESWIG_HOLSTEIN).tables
 
     [a, b] = table.rows[1].items
     assert (a.number, a.label, a.row) == ("4011000", "Grundsteuer A und B", 1)
     assert b.amounts == dict.fromkeys(range(4, 10), 100)
     assert table.detailed
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_items_that_do_not_add_up_fail_the_check(sheet, table_rows) -> None:
@@ -150,9 +151,9 @@ def test_items_that_do_not_add_up_fail_the_check(sheet, table_rows) -> None:
         plan.row(number, f"Zeile {number}", list(values))
         if number == 2:
             plan.item("4021000", "Hundesteuer", [values[0] - 5000, *values[1:]])
-    [table] = read_tables([plan.page()]).tables
+    [table] = read_tables([plan.page()], profile=SCHLESWIG_HOLSTEIN).tables
 
-    verdict = check(table)
+    verdict = check(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "failed"
     [finding] = verdict.findings
@@ -167,32 +168,32 @@ def test_a_blank_cell_of_an_item_counts_as_zero(sheet, table_rows) -> None:
         if number == 3:
             plan.item("4110000", "Zuweisungen", [values[0], values[1], None, *values[3:]])
             plan.item("4120000", "Zuschüsse", [0, 0, values[2], 0, 0, 0])
-    [table] = read_tables([plan.page()]).tables
+    [table] = read_tables([plan.page()], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert 6 not in table.rows[3].items[0].amounts
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_items_below_a_total_row_are_kept_apart(sheet, table_rows) -> None:
     rows = table_rows("financial")
     plan = sheet("financial").rows(rows)
     plan.item("6927000", "Kreditaufnahme für Investitionen", [3, 4, 5, 0, 6, 7, 8])
-    [table] = read_tables([plan.page()]).tables
+    [table] = read_tables([plan.page()], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.rows[36].items == []
     [extra] = table.extra
     assert (extra.number, extra.row) == ("6927000", 36)
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_a_missing_amount_makes_the_table_incomplete(sheet, table_rows) -> None:
     rows = table_rows("result")
     rows[4] = [rows[4][0], None, *rows[4][2:]]
-    [table] = read_tables([sheet("result").rows(rows).page()]).tables
+    [table] = read_tables([sheet("result").rows(rows).page()], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.problems == ["row 4: no amount in column [5]"]
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_a_row_number_printed_twice_is_reported(sheet, table_rows) -> None:
@@ -203,14 +204,14 @@ def test_a_row_number_printed_twice_is_reported(sheet, table_rows) -> None:
         if number == 20:
             plan.row(20, "Zeile 20 noch einmal", list(values))
             plan.item("6937000", "Kassenkredite", list(values))
-    [table] = read_tables([plan.page(3)]).tables
+    [table] = read_tables([plan.page(3)], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.problems == [
         "page 3: row number 20 again after 20",
         "page 3: item 6937000 below no row",
     ]
     assert table.rows[20].items == []
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def financing_rows(rows: dict[int, list[int]]) -> dict[int, list[int]]:
@@ -231,14 +232,14 @@ def test_a_row_numbered_like_the_one_above_it_fills_the_gap_below(sheet, table_r
         plan.row(printed, f"Zeile {number}", list(values))
         if number == 39:
             plan.item("6937000", "Kassenkredite", list(values))
-    [table] = read_tables([plan.page(305)]).tables
+    [table] = read_tables([plan.page(305)], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.problems == []
     assert table.notes == ["page 305: row 39 printed as 38"]
     assert table.rows[39].label == "Zeile 39"
     assert [item.number for item in table.rows[39].items] == ["6937000"]
     assert table.rows[38].items == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_a_repeated_row_number_with_no_row_below_it_on_the_page_is_reported(
@@ -251,11 +252,11 @@ def test_a_repeated_row_number_with_no_row_below_it_on_the_page_is_reported(
             first = plan.page(304)
         plan.row(38 if number == 39 else number, f"Zeile {number}", list(values))
     second = plan.page(305)
-    [table] = read_tables([first, second]).tables
+    [table] = read_tables([first, second], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.problems == ["page 304: row number 38 again after 38"]
     assert table.notes == []
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_financing_rows_37_to_43_and_their_items_are_read_and_checked(sheet, table_rows) -> None:
@@ -272,18 +273,18 @@ def test_financing_rows_37_to_43_and_their_items_are_read_and_checked(sheet, tab
             plan.item("7922000", "Tilgung Kreis/Gem.", part_a)
             plan.item("7926000", "Tilgung sonst. öff. Bereich", part_b)
             plan.item("7927000", "Tilgung Kreditinstitute", part_c)
-    [table] = read_tables([plan.page(373)]).tables
+    [table] = read_tables([plan.page(373)], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.problems == []
     assert table.extra == []
     assert [item.number for item in table.rows[37].items] == ["6927000"]
     assert [item.number for item in table.rows[40].items] == ["7922000", "7926000", "7927000"]
     assert all(item.row == 40 for item in table.rows[40].items)
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
     # A wrong row 43 total fails the form check.
     table.rows[43].amounts[6] += 100
-    verdict = check(table)
+    verdict = check(table, profile=SCHLESWIG_HOLSTEIN)
     assert verdict.status == "failed"
     assert [(f.row, f.column, f.source) for f in verdict.findings] == [(43, 6, "rows")]
 
@@ -310,17 +311,17 @@ def test_a_page_footer_is_no_row(sheet, table_rows) -> None:
     plan = sheet("result").rows(table_rows("result"))
     page_counter = plan.amounts([None, None, 93], 0) + plan.amounts([None, None, 621], 0)
     plan.line(page_counter)
-    [table] = read_tables([plan.page()]).tables
+    [table] = read_tables([plan.page()], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_a_page_without_column_numbers_is_skipped_with_its_reason(sheet, table_rows) -> None:
     page = sheet("result").rows(table_rows("result")).page(9)
     page.lines = [line for line in page.lines if line.text != "1 2 3 4 5 6 7 8 9"]
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.tables == []
     assert reading.skipped == [(9, "no column-number line")]
@@ -329,7 +330,7 @@ def test_a_page_without_column_numbers_is_skipped_with_its_reason(sheet, table_r
 def test_a_page_without_a_unit_is_skipped_with_its_reason(sheet, table_rows) -> None:
     page = sheet("result", units=()).rows(table_rows("result")).page(4)
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == [(4, "no budget unit")]
 
@@ -338,7 +339,7 @@ def test_pages_that_are_no_partial_plan_are_passed_over(sheet) -> None:
     page = sheet("result").page(1)
     page.lines = page.lines[1:]
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert (reading.pages, reading.tables, reading.skipped) == (1, [], [])
 
@@ -352,7 +353,7 @@ def test_outlined_pages_are_counted_and_listed_by_number(sheet, table_rows) -> N
     outlined_b.lines = []
     outlined_b.curves = 120
 
-    reading = read_tables([normal, outlined_a, outlined_b])
+    reading = read_tables([normal, outlined_a, outlined_b], profile=SCHLESWIG_HOLSTEIN)
 
     assert len(reading.tables) == 1
     assert reading.outlined == [2, 5]
@@ -373,7 +374,7 @@ def test_a_supplementary_four_column_partial_plan_is_read(
     rows = four_column_rows("result", overall=False)
     page = four_column_sheet("result", 2025, title_text=title_text).rows(rows).page(24)
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -393,7 +394,7 @@ def test_a_supplementary_four_column_partial_plan_is_read(
     # Unchanged rows (row 3) carry no amount in columns 5 and 6.
     assert set(table.rows[3].amounts) == {4, 7}
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 @pytest.mark.parametrize("variant", [24, 25])
@@ -403,7 +404,7 @@ def test_an_overall_supplementary_result_plan_is_read(
     rows = four_column_rows("result", overall=True, variant=variant)
     page = four_column_sheet("result", 2026, overall=True).rows(rows).page(26)
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -416,7 +417,7 @@ def test_an_overall_supplementary_result_plan_is_read(
     assert table.unit == Unit("", None, None, "")
     assert table.parents == []
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_an_overall_supplementary_financial_plan_spans_pages(
@@ -427,7 +428,7 @@ def test_an_overall_supplementary_financial_plan_spans_pages(
     first = plan.rows({n: v for n, v in rows.items() if n <= 35}).page(29)
     second = plan.rows({n: v for n, v in rows.items() if n > 35}).page(30)
 
-    reading = read_tables([first, second])
+    reading = read_tables([first, second], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -440,14 +441,14 @@ def test_an_overall_supplementary_financial_plan_spans_pages(
     )
     assert table.unit == Unit("", None, None, "")
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_yearly_overall_plans_stay_unread(sheet, table_rows) -> None:
     page = sheet("result", 2026, units=()).rows(table_rows("result")).page(10)
     page.lines[0].words[0].text = "Ergebnisplan"
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.tables == []
     assert reading.skipped == []
@@ -458,10 +459,12 @@ def test_a_four_column_row_missing_previous_or_new_is_incomplete(
 ) -> None:
     rows = four_column_rows("result", overall=False)
     rows[1] = [rows[1][0], rows[1][1], rows[1][2], None]
-    [table] = read_tables([four_column_sheet("result", 2025).rows(rows).page()]).tables
+    [table] = read_tables(
+        [four_column_sheet("result", 2025).rows(rows).page()], profile=SCHLESWIG_HOLSTEIN
+    ).tables
 
     assert table.problems == ["row 1: no amount in column [7]"]
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_a_three_line_supplementary_financial_plan_is_read_across_pages(
@@ -473,7 +476,7 @@ def test_a_three_line_supplementary_financial_plan_is_read_across_pages(
     p2 = plan.rows({n: v for n, v in rows.items() if 18 <= n <= 34}).page(30)
     p3 = plan.rows({n: v for n, v in rows.items() if n >= 35}).page(31)
 
-    reading = read_tables([p1, p2, p3])
+    reading = read_tables([p1, p2, p3], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -502,7 +505,7 @@ def test_a_three_line_supplementary_financial_plan_is_read_across_pages(
     assert table.rows[5].groups == ["641", "642", "646"]
     assert table.rows[27].label == "Zeile 27 für Investitionen und Förderung"
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_a_three_line_row_without_a_b_line_gives_no_change_amounts(
@@ -511,12 +514,12 @@ def test_a_three_line_row_without_a_b_line_gives_no_change_amounts(
     rows = three_line_rows(omit_unchanged=True)
     page = three_line_sheet(2025).rows(rows, wrap=False).page(29)
 
-    [table] = read_tables([page]).tables
+    [table] = read_tables([page], profile=SCHLESWIG_HOLSTEIN).tables
 
     # Row 12 is unchanged and had its b) line omitted: no amounts in change columns 5, 8, 11, 14, 17.
     assert all(col not in table.rows[12].amounts for col in (5, 8, 11, 14, 17))
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_a_three_line_row_missing_c_line_is_incomplete(three_line_sheet, three_line_rows) -> None:
@@ -524,10 +527,10 @@ def test_a_three_line_row_missing_c_line_is_incomplete(three_line_sheet, three_l
     plan = three_line_sheet(2025)
     for number, triples in rows.items():
         plan.row(number, f"Zeile {number}", triples, skip_c=(number == 10))
-    [table] = read_tables([plan.page(29)]).tables
+    [table] = read_tables([plan.page(29)], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.problems == ["row 10: no amount in column [6, 9, 12, 15, 18]"]
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 @pytest.mark.parametrize(
@@ -545,7 +548,7 @@ def test_investment_measures_page_of_a_yearly_plan_is_passed_over(sheet, heading
         page.lines[1],
     ]
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.tables == []
     assert reading.skipped == []
@@ -563,10 +566,10 @@ def test_a_stray_word_in_the_three_line_amount_area_is_reported(
     centre = plan.slot_centre(0)
     row1_b.words.insert(1, plan.word(centre - 15.0, "-", row1_b.y0))
 
-    [table] = read_tables([page]).tables
+    [table] = read_tables([page], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert any("unexpected text" in problem and "row 1" in problem for problem in table.problems)
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_a_six_column_supplementary_financial_plan_is_read_across_pages(
@@ -577,7 +580,7 @@ def test_a_six_column_supplementary_financial_plan_is_read_across_pages(
     p1 = plan.rows({n: v for n, v in rows.items() if n <= 34}).page(66)
     p2 = plan.rows({n: v for n, v in rows.items() if n >= 35}).page(67)
 
-    reading = read_tables([p1, p2])
+    reading = read_tables([p1, p2], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -597,7 +600,7 @@ def test_a_six_column_supplementary_financial_plan_is_read_across_pages(
         (9, "commitment", 2026, "new"),
     ]
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_an_unknown_shape_in_an_optional_amount_column_makes_the_table_incomplete(
@@ -611,10 +614,10 @@ def test_an_unknown_shape_in_an_optional_amount_column_makes_the_table_incomplet
     col5_x = plan.centre(5) + 10.0
     row3.words.insert(-1, plan.word(col5_x, f"1{UNKNOWN}0", row3.y0))
 
-    [table] = read_tables([page]).tables
+    [table] = read_tables([page], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert any("row 3" in problem and "unknown shape" in problem for problem in table.problems)
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_an_unknown_shape_in_an_outlined_unit_name_is_noted_and_status_follows_arithmetic(
@@ -630,16 +633,16 @@ def test_an_unknown_shape_in_an_outlined_unit_name_is_noted_and_status_follows_a
     )
     page.decoded = True
 
-    [table] = read_tables([page]).tables
+    [table] = read_tables([page], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.unit.name == f"{UNKNOWN}ffentliche Ordnung"
     assert table.problems == []
     assert table.notes == [f"page 44: unknown shape in unit ({UNKNOWN}ffentliche Ordnung)"]
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
     # When arithmetic also fails, the verdict is failed (not hidden by the note).
     table.rows[10].amounts[7] += 500
-    assert check(table).status == "failed"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "failed"
 
 
 def test_an_unknown_shape_in_an_outlined_unit_level_keeps_the_table_incomplete(
@@ -653,12 +656,12 @@ def test_an_unknown_shape_in_an_outlined_unit_level_keeps_the_table_incomplete(
     )
     page.decoded = True
 
-    [table] = read_tables([page]).tables
+    [table] = read_tables([page], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert any(
         "page 44" in problem and "unknown shape in unit" in problem for problem in table.problems
     )
-    assert check(table).status == "incomplete"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "incomplete"
 
 
 def test_an_unknown_shape_in_an_outlined_row_label_is_noted_and_stays_exact(
@@ -674,7 +677,7 @@ def test_an_unknown_shape_in_an_outlined_row_label_is_noted_and_stays_exact(
     page = plan.page(137)
     page.decoded = True
 
-    [table] = read_tables([page]).tables
+    [table] = read_tables([page], profile=SCHLESWIG_HOLSTEIN).tables
 
     assert table.problems == []
     assert table.rows[2].label == f"As{UNKNOWN}l"
@@ -683,7 +686,7 @@ def test_an_unknown_shape_in_an_outlined_row_label_is_noted_and_stays_exact(
         f"page 137: row 2: unknown shape in label (As{UNKNOWN}l)",
         f"page 137: row 3: unknown shape in label (Kontokorrent{UNKNOWN})",
     ]
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_a_written_table_page_with_many_vector_curves_is_still_read(
@@ -694,10 +697,10 @@ def test_a_written_table_page_with_many_vector_curves_is_still_read(
     page.curves = 10_000
 
     assert not page.outlined
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
     assert reading.outlined == []
     assert len(reading.tables) == 1
-    assert check(reading.tables[0]).status == "exact"
+    assert check(reading.tables[0], profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def _overall_result_rows(base: int = 100) -> dict[int, list[int]]:
@@ -745,7 +748,7 @@ def test_dated_overall_result_plan_is_read_when_no_gesamtbudget_partial_exists(
         .page(20)
     )
 
-    reading = read_tables([ov_res_page, ov_fin_page, part_page])
+    reading = read_tables([ov_res_page, ov_fin_page, part_page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     assert len(reading.tables) == 2
@@ -757,7 +760,7 @@ def test_dated_overall_result_plan_is_read_when_no_gesamtbudget_partial_exists(
         Unit("", None, None, ""),
         [10],
     )
-    assert check(ov_table).status == "exact"
+    assert check(ov_table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
     assert (part_table.statement, part_table.overall, part_table.unit.key) == (
         "result",
         False,
@@ -783,7 +786,7 @@ def test_dated_overall_result_plan_is_read_even_when_whole_budget_partial_exists
         .page(20)
     )
 
-    reading = read_tables([ov_res_page, root_page, part_page])
+    reading = read_tables([ov_res_page, root_page, part_page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     assert len(reading.tables) == 3
@@ -795,7 +798,7 @@ def test_dated_overall_result_plan_is_read_even_when_whole_budget_partial_exists
         Unit("", None, None, ""),
         [10],
     )
-    assert check(ov_table).status == "exact"
+    assert check(ov_table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
     assert (root_table.overall, root_table.unit.level) == (False, root_level)
     assert (part_table.overall, part_table.unit.level) == (False, "Budgetgruppe")
 

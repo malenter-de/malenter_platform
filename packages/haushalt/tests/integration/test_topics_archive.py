@@ -30,6 +30,7 @@ from haushalt.instance import load_corrections, load_instance, load_topics_confi
 from haushalt.load import map_reading, read_pdf
 from haushalt.release import format_release_summary, release
 from haushalt.topics import TopicsValidationError
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 from .test_supplement_2026 import _InMemoryReleaseDB
 
@@ -78,9 +79,9 @@ def test_malente_archive_topics_release_and_freeze(
     corrections_23_26 = tuple(c for c in all_corrections if c.plan_year in (2023, 2026))
 
     p23, p26, s26 = _find_archived_pdfs(archive)
-    r23, sha23, _ = read_pdf(p23)
-    r26, sha26, _ = read_pdf(p26)
-    rs26, shas26, _ = read_pdf(s26)
+    r23, sha23, _ = read_pdf(p23, profile=SCHLESWIG_HOLSTEIN)
+    r26, sha26, _ = read_pdf(p26, profile=SCHLESWIG_HOLSTEIN)
+    rs26, shas26, _ = read_pdf(s26, profile=SCHLESWIG_HOLSTEIN)
 
     loads = [
         (
@@ -93,7 +94,7 @@ def test_malente_archive_topics_release_and_freeze(
             date(2023, 3, 24),
             None,
             None,
-            map_reading(r23),
+            map_reading(r23, profile=SCHLESWIG_HOLSTEIN),
         ),
         (
             2,
@@ -105,7 +106,7 @@ def test_malente_archive_topics_release_and_freeze(
             date(2026, 2, 18),
             None,
             None,
-            map_reading(r26),
+            map_reading(r26, profile=SCHLESWIG_HOLSTEIN),
         ),
         (
             3,
@@ -117,7 +118,7 @@ def test_malente_archive_topics_release_and_freeze(
             date(2026, 12, 2),
             1,
             2,
-            map_reading(rs26),
+            map_reading(rs26, profile=SCHLESWIG_HOLSTEIN),
         ),
     ]
 

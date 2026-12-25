@@ -68,6 +68,7 @@ from haushalt.instance import SupplementUnit, load_corrections, load_instance
 from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import release
 from haushalt.structure import ResultTotals
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.state_forms import overall_result_closing_role
 from malenter.freeze import ReleaseRow
 
@@ -737,6 +738,7 @@ class _InMemoryReleaseDB:
             topics=published_topics,
             question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
 
@@ -760,13 +762,13 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
 
     pdf_2025, pdf_2026, pdf_supp_2026 = _find_archived_pdfs(archive)
 
-    reading_2025, sha_2025, _ = read_pdf(pdf_2025)
-    reading_2026, sha_2026, _ = read_pdf(pdf_2026)
-    reading_supp, sha_supp, _ = read_pdf(pdf_supp_2026)
+    reading_2025, sha_2025, _ = read_pdf(pdf_2025, profile=SCHLESWIG_HOLSTEIN)
+    reading_2026, sha_2026, _ = read_pdf(pdf_2026, profile=SCHLESWIG_HOLSTEIN)
+    reading_supp, sha_supp, _ = read_pdf(pdf_supp_2026, profile=SCHLESWIG_HOLSTEIN)
 
-    mapped_2025 = map_reading(reading_2025)
-    mapped_2026 = map_reading(reading_2026)
-    mapped_supp = map_reading(reading_supp)
+    mapped_2025 = map_reading(reading_2025, profile=SCHLESWIG_HOLSTEIN)
+    mapped_2026 = map_reading(reading_2026, profile=SCHLESWIG_HOLSTEIN)
+    mapped_supp = map_reading(reading_supp, profile=SCHLESWIG_HOLSTEIN)
 
     # With hh-supp-glyphs merged, all 71 tables of the 1st supplementary budget 2026 read exact.
     assert len(mapped_supp.tables) == 71

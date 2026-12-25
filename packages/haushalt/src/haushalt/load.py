@@ -25,7 +25,7 @@ from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit, re
 from budget_pdf.text import read_pages
 from haushalt.instance import InstanceConfig, SourceConfig
 from haushalt.tax_overview import MappedTaxOverviewTable, map_tax_overviews
-from haushaltsrecht import SCHLESWIG_HOLSTEIN, StateProfile
+from haushaltsrecht import StateProfile
 from malenter.load import (
     SHA256_PATTERN,
     LoadError,
@@ -222,7 +222,7 @@ def resolve_reading_supplement(reading: Reading, *, label: str = "document") -> 
 def read_pdf(
     path: Path,
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> tuple[Reading, str, int]:
     """Read a budget PDF with ``budget_pdf`` and return ``(reading, sha256, bytes)``.
 
@@ -370,7 +370,7 @@ def format_check_notes(
 def _map_table_lines(
     table: Table,
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> tuple[tuple[MappedLine, ...], tuple[int, ...]]:
     if table.statement not in ALLOWED_STATEMENTS:
         allowed = ", ".join(sorted(ALLOWED_STATEMENTS))
@@ -508,7 +508,7 @@ def _map_table_lines(
 def map_reading(
     reading: Reading,
     *,
-    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+    profile: StateProfile,
 ) -> MappedReading:
     """Convert a ``budget_pdf`` :class:`Reading` into database-ready rows.
 

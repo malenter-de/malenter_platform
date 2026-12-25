@@ -60,6 +60,7 @@ from haushalt.series import (
     compute_result_checks,
 )
 from haushalt.supplements_api import compute_supplement_checks
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.state_forms import (
     OVERALL_FINANCIAL_FORM,
     OVERALL_RESULT_FORM,
@@ -484,7 +485,13 @@ def test_figure_kind_depends_strictly_on_source_never_on_fiscal_year(
         ),
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=docs, units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=docs,
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
 
@@ -832,7 +839,13 @@ def test_plan_2022_over_root_has_no_correction_changing_total(
         )
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
 
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -1188,7 +1201,13 @@ def test_explicit_group_unused_rows_and_all_financial_measures(
         )
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
 
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -1205,7 +1224,10 @@ def test_explicit_group_unused_rows_and_all_financial_measures(
     assert g_50k["changes_any_total"] is True
     assert g_50k["unused_rows_only"] is False
     assert len(doc_caveat["unused_row_corrections"]) == 2
-    assert all(is_unused_row_correction(c) for c in doc_caveat["unused_row_corrections"])
+    assert all(
+        is_unused_row_correction(c, profile=SCHLESWIG_HOLSTEIN)
+        for c in doc_caveat["unused_row_corrections"]
+    )
 
     # Root result impacts: income and expenses differ by -50,000 (changes_short_form=False);
     # result itself is unchanged; unused rows NEVER appear on root!
@@ -1355,7 +1377,11 @@ def test_withheld_tables_named_and_cleared_at_root_when_confirmed_complete(
     )
     rel = _with_all_checks(
         PublishedRelease(
-            release=release, documents=(doc_2025, doc_2024), units=units, amounts=amounts
+            release=release,
+            documents=(doc_2025, doc_2024),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
 
@@ -1557,7 +1583,13 @@ def test_review2_c1_printed_eur_repeats_only_own_document_cell(
         )
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
     caveats = get_caveats(rel, ARS, require_stored_checks=True)
@@ -1708,7 +1740,13 @@ def test_review2_c1_overall_financial_amend_uses_own_printed_cell(
         )
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
     caveats = get_caveats(rel, ARS, require_stored_checks=True)
@@ -1870,7 +1908,13 @@ def test_review2_h1_parent_unit_without_own_table_aggregates_children_like_group
         )
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
     caveats = get_caveats(rel, ARS, require_stored_checks=True)
@@ -1997,7 +2041,13 @@ def test_review2_h1_parent_unit_includes_commitment_column_financial_measures(
         )
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
     caveats = get_caveats(rel, ARS, require_stored_checks=True)
@@ -2139,7 +2189,13 @@ def test_review2_m1_and_l1_document_order_and_english_auto_group_titles(
         )
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
     caveats = get_caveats(rel, ARS, require_stored_checks=True)
@@ -2505,7 +2561,11 @@ def test_review1_h2_supplement_replaced_figure_not_blamed_on_base_misprint(
     )
     rel = _with_all_checks(
         PublishedRelease(
-            release=release, documents=(doc_base, doc_supp), units=units, amounts=amounts
+            release=release,
+            documents=(doc_base, doc_supp),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -2720,7 +2780,13 @@ def test_review1_m1_financing_item_amend_does_not_double_count_or_fake_total(
         ]
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
     caveats = get_caveats(rel, ARS, require_stored_checks=True)
@@ -2858,7 +2924,13 @@ def test_review1_m2_series_comparisons_and_caveats_agree_on_scoped_units(
         )
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
     caveats = get_caveats(rel, ARS, require_stored_checks=True)
@@ -2960,7 +3032,13 @@ def test_review1_m3_withheld_only_unit_absent_from_lens_named_on_ancestors(
         )
     )
     rel = _with_all_checks(
-        PublishedRelease(release=release, documents=(doc,), units=units, amounts=amounts)
+        PublishedRelease(
+            release=release,
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
     caveats = get_caveats(rel, ARS, require_stored_checks=True)
@@ -3243,7 +3321,11 @@ def test_review1_l3_correction_carries_figure_kind(
     )
     rel = _with_all_checks(
         PublishedRelease(
-            release=release, documents=(doc_plan, doc_acc), units=units, amounts=amounts
+            release=release,
+            documents=(doc_plan, doc_acc),
+            units=units,
+            amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -3503,6 +3585,7 @@ def test_m1_financial_measures_walk_off_tree_units_and_reverse_case(
             documents=(doc,),
             units=units,
             amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -3621,6 +3704,7 @@ def test_m2_root_financial_total_names_part_corrections_with_empty_measures(
             documents=(doc,),
             units=units,
             amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -3772,6 +3856,7 @@ def test_l1_accounts_unit_amend_scoped_only_to_holding_nodes_and_clean_root_meas
             documents=(doc_plan, doc_acc),
             units=units,
             amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -3902,6 +3987,7 @@ def test_l3_series_total_changing_corrections_scoped_to_node_in_cross_area_group
             documents=(doc,),
             units=units,
             amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -4098,6 +4184,7 @@ def test_review1_m1_accounts_container_and_off_tree_unit_corrections_reach_holdi
             documents=(doc_plan, doc_acc),
             units=units,
             amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -4269,6 +4356,7 @@ def test_review1_l4_part2_financial_table_leaves_match_answers_and_surface_in_ca
             documents=(doc,),
             units=units,
             amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
     ctx = _get_plan_context(rel, 2026)
