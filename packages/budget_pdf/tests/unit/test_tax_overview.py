@@ -437,3 +437,41 @@ def test_label_normalisation_and_catalogue_lookup() -> None:
         is CATALOGUE_BY_CODE["familienleistungsausgleich"]
     )
     assert match_line_label("Völlig unbekannte Zeile") is None
+
+
+def test_tax_overview_heading_uses_handed_state_profile() -> None:
+    """L4: tax overview heading citation and title words come from StateProfile, not tax_overview.py."""
+    import re
+    from dataclasses import replace
+
+    sh_heading_page = Page(
+        number=15,
+        lines=[
+            _line([_word(50.0, "§ 6 Abs. 1 Nr. 1 GemHVO-Doppik", 700.0)]),
+        ],
+    )
+    other_heading_page = Page(
+        number=16,
+        lines=[
+            _line([_word(50.0, "§ 99 Abs. 2 GemHVO-Test", 700.0)]),
+        ],
+    )
+    custom_form = replace(
+        SCHLESWIG_HOLSTEIN.tax_overview_form,
+        heading_section_pattern=re.compile(r"§\s*99\s*Abs\.\s*2\s*GemHVO-Test", re.IGNORECASE),
+        heading_title_prefix="steuerübersicht musterland",
+        heading_required_words=("zuweisungen", "abgaben"),
+    )
+    custom_profile = replace(SCHLESWIG_HOLSTEIN, tax_overview_form=custom_form)
+
+    # Custom profile recognises its own statutory citation and ignores SH's § 6 Abs. 1 Nr. 1 GemHVO.
+    custom_reading = read_tax_overviews(
+        [sh_heading_page, other_heading_page], profile=custom_profile
+    )
+    assert [p for p, _ in custom_reading.unreadable_pages] == [16]
+
+    # SH profile recognises SH's citation and ignores the custom state's citation.
+    sh_reading = read_tax_overviews(
+        [sh_heading_page, other_heading_page], profile=SCHLESWIG_HOLSTEIN
+    )
+    assert [p for p, _ in sh_reading.unreadable_pages] == [15]
