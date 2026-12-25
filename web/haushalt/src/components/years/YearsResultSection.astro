@@ -1,0 +1,261 @@
+---
+import { copy } from "../../copy/index.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import { glossaryAnchor, routes, urlHost } from "../../i18n/routes.ts";
+import type { Document } from "../../lib/api/index.ts";
+import type { PreparedTrendPage } from "../../lib/compare.ts";
+import { formatSupplementShortTag, type SupplementNoticeData } from "../../lib/supplements.ts";
+import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } from "../../lib/terms.ts";
+import { fill, tokenize } from "../../lib/text.ts";
+import { annotateTrendSupplementOnly, type ResultAnswerText } from "../../lib/years-overview.ts";
+import CorrectionDisclosure from "../CorrectionDisclosure.astro";
+import PerCapitaNote from "../PerCapitaNote.astro";
+import PerResidentAmount from "../PerResidentAmount.svelte";
+import SupplementNotice from "../SupplementNotice.astro";
+import TermText from "../TermText.astro";
+import YearsOverviewChart from "../YearsOverviewChart.svelte";
+import YearsResultTable from "./YearsResultTable.astro";
+
+interface Props {
+	locale: Locale;
+	trend: PreparedTrendPage;
+	distributionLink: { href: string; label: string };
+	resultAnswerSentence: ResultAnswerText | null;
+	leadTemplate: string | null;
+	trendSupplementNotice: SupplementNoticeData | null;
+	trendPageSupplementNotice: SupplementNoticeData | null;
+	newestPlanDoc: Document | null;
+	displayNodeName: string;
+	tableRegionLabel: string;
+	yearsTermTracker: SectionTermTracker;
+	trendSuppTracker: SectionTermTracker;
+	newestYearNoteSegments?: TermTextSegment[];
+	planningSummarySegments?: TermTextSegment[];
+	planningNoteSegments?: TermTextSegment[];
+	planningPopLegendSegments?: TermTextSegment[];
+}
+
+const {
+	locale,
+	trend,
+	distributionLink,
+	resultAnswerSentence,
+	leadTemplate,
+	trendSupplementNotice,
+	trendPageSupplementNotice,
+	newestPlanDoc,
+	displayNodeName,
+	tableRegionLabel,
+	yearsTermTracker,
+	trendSuppTracker,
+	newestYearNoteSegments,
+	planningSummarySegments,
+	planningNoteSegments,
+	planningPopLegendSegments,
+} = Astro.props;
+
+const t = copy[locale];
+const ov = t.overview;
+const tr = t.trend;
+const { meta, newestActual, newestPlan } = trend;
+const leadPcActual = newestActual?.perCapita ? { year: newestActual.year, pc: newestActual.perCapita } : null;
+const leadPcPlan = newestPlan?.perCapita ? { year: newestPlan.year, pc: newestPlan.perCapita } : null;
+const leadPcMode: "both" | "actual" | "plan" | null =
+	leadPcActual && leadPcPlan ? "both" : leadPcActual ? "actual" : leadPcPlan ? "plan" : null;
+---
+
+<section id="ergebnis" class="section rule-top" aria-labelledby="trend-years-heading" data-years-section="result">
+	<div id="bild" class="wrap section-stack">
+		<div class="picture-head">
+			<h2 id="trend-years-heading" class="display-md">
+				{tr.resultHeading}
+				{trendSupplementNotice && (
+					<span class="section-supp-tag" data-section-supplement-tag>
+						{" · "}
+						<TermText
+							segments={annotateTrendSupplementOnly(
+								formatSupplementShortTag(trendSupplementNotice.supplementNumber, locale),
+								trendSuppTracker,
+							)}
+						/>
+					</span>
+				)}
+			</h2>
+			<a class="picture-view-link" href={distributionLink.href} data-picture-distribution-link>
+				{distributionLink.label}
+				<span aria-hidden="true"> →</span>
+			</a>
+		</div>
+
+		{resultAnswerSentence && (
+			<p
+				class="question-sentence tnum"
+				title={resultAnswerSentence.exact}
+				data-result-answer
+				data-headline-figure
+				data-question-sentence="result"
+			>
+				<span aria-hidden="true">{resultAnswerSentence.short}</span>
+				<span class="sr-only">{resultAnswerSentence.exact}</span>
+			</p>
+		)}
+
+		{leadTemplate && (
+			<p
+				class={resultAnswerSentence ? "trend-expenses-lead tnum" : "question-sentence tnum"}
+				data-trend-lead
+				data-question-sentence={resultAnswerSentence ? undefined : "result"}
+			>
+				{tokenize(leadTemplate).map((part) => {
+					if (part.kind === "text") {
+						return <TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />;
+					}
+					if (part.key === "actualYear" && newestActual) return newestActual.year;
+					if (part.key === "actualAmount" && newestActual) {
+						// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+						return [<strong title={newestActual.amountExact}><span aria-hidden="true">{newestActual.amountShort}</span><span class="sr-only">{newestActual.amountExact}</span></strong>, newestActual.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestActual.heldBackAlt}</span></span> : null];
+					}
+					if (part.key === "planYear" && newestPlan) return newestPlan.year;
+					if (part.key === "planAmount" && newestPlan) {
+						// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+						return [<strong title={newestPlan.amountExact}><span aria-hidden="true">{newestPlan.amountShort}</span><span class="sr-only">{newestPlan.amountExact}</span></strong>, newestPlan.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestPlan.heldBackAlt}</span></span> : null];
+					}
+					return null;
+				})}
+			</p>
+		)}
+
+		{leadPcMode === "both" && leadPcActual && leadPcPlan && (
+			<p class="trend-per-capita tnum" data-trend-per-capita-lead>
+				{tokenize(tr.leadPerCapitaBoth).map((part) =>
+					part.kind === "text" ? (
+						part.value
+					) : part.key === "actualYear" ? (
+						leadPcActual.year
+					) : part.key === "actualPerCapita" ? (
+						<PerResidentAmount
+							tag="span"
+							class="trend-per-capita-value"
+							roundedLabel={leadPcActual.pc.roundedLabel}
+							exactLabel={leadPcActual.pc.exactLabel}
+						/>
+					) : part.key === "planYear" ? (
+						leadPcPlan.year
+					) : part.key === "planPerCapita" ? (
+						<PerResidentAmount
+							tag="span"
+							class="trend-per-capita-value"
+							roundedLabel={leadPcPlan.pc.roundedLabel}
+							exactLabel={leadPcPlan.pc.exactLabel}
+						/>
+					) : null,
+				)}
+			</p>
+		)}
+		{(leadPcMode === "actual" || leadPcMode === "plan") && (leadPcActual ?? leadPcPlan) && (
+			<p class="trend-per-capita tnum" data-trend-per-capita-lead>
+				{tokenize(tr.leadPerCapitaOne).map((part) => {
+					const only = leadPcActual ?? leadPcPlan;
+					if (!only) return null;
+					return part.kind === "text" ? (
+						part.value
+					) : part.key === "year" ? (
+						only.year
+					) : part.key === "perCapita" ? (
+						<PerResidentAmount
+							tag="span"
+							class="trend-per-capita-value"
+							roundedLabel={only.pc.roundedLabel}
+							exactLabel={only.pc.exactLabel}
+						/>
+					) : null;
+				})}
+			</p>
+		)}
+
+		{trend.newestYearNote && (
+			<p class="trend-newest-note" data-trend-newest-note={trend.newestYearNote.kind}>
+				{newestYearNoteSegments ? <TermText segments={newestYearNoteSegments} /> : trend.newestYearNote.text}
+			</p>
+		)}
+
+		{trend.planningSummarySentence && (
+			<p class="planning-summary tnum" data-trend-planning-summary>
+				{planningSummarySegments ? <TermText segments={planningSummarySegments} /> : trend.planningSummarySentence}
+			</p>
+		)}
+
+		{trend.corrections.above && <CorrectionDisclosure disclosure={trend.corrections.above} scope="trend-above" />}
+
+		{trend.showChart && (
+			<YearsOverviewChart
+				idPrefix={`trend-years-${locale}-root`}
+				captionTitle={trend.showIncomeAndResult ? tr.chartCaptionWithResult : tr.chartCaptionTitle}
+				altSentence={trend.chartAltSentence}
+				legendActual={trend.actualLegendLabel}
+				legendPlanned={t.chartTextures.plan}
+				legendPlanning={t.chartTextures.planning}
+				hasAnyPlanning={trend.hasAnyPlanning}
+				legendHeldBack={ov.chartLegendHeldBack}
+				hasAnyHeldBack={trend.hasAnyHeldBack}
+				colorSlot={meta.colorSlot}
+				showIncomeAndResult={trend.showIncomeAndResult}
+				panelIncomeExpensesLabel={tr.chartPanelIncomeExpenses}
+				panelResultLabel={tr.chartPanelResult}
+				legendIncome={tr.chartLegendIncome}
+				legendExpenses={tr.chartLegendExpenses}
+				legendSurplus={tr.chartLegendSurplus}
+				legendDeficit={tr.chartLegendDeficit}
+				slots={trend.slots}
+			/>
+		)}
+
+		{trend.hasAnyPlanning && (
+			<p class="planning-note" data-planning-note>
+				{planningNoteSegments ? <TermText segments={planningNoteSegments} /> : ov.planningNote}{" "}
+				<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
+					{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
+				</a>
+			</p>
+		)}
+
+		{trendPageSupplementNotice && (
+			<SupplementNotice notice={trendPageSupplementNotice} scope="trend-years" fold={true} />
+		)}
+
+		{trend.perCapitaNote && (
+			<PerCapitaNote
+				fallbackDateLine={trend.perCapitaNote.fallbackDateLine}
+				censusBreak={trend.perCapitaNote.censusBreak}
+			/>
+		)}
+
+		<p class="section-source-line" data-section-source="result">
+			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+			{trend.sourcePlanNames.join(", ")}
+			{newestPlanDoc && (
+				<>
+					{" · "}
+					<a class="source-link" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
+						{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+					</a>{" "}
+					<span>{`(${t.source.leavingNotice})`}</span>
+				</>
+			)}
+			{" · "}
+			<a class="source-link" href={routes.data[locale]}>{t.nav.data}</a>
+		</p>
+
+		<YearsResultTable
+			locale={locale}
+			trend={trend}
+			displayNodeName={displayNodeName}
+			tableRegionLabel={tableRegionLabel}
+			yearsTermTracker={yearsTermTracker}
+			trendSuppTracker={trendSuppTracker}
+			planningPopLegendSegments={planningPopLegendSegments}
+		/>
+
+		{trend.corrections.below && <CorrectionDisclosure disclosure={trend.corrections.below} scope="trend-years" />}
+	</div>
+</section>

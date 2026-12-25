@@ -1,0 +1,338 @@
+---
+import { copy } from "../../copy/index.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import type { TaxHistorySection, TaxRatesHistorySection } from "../../lib/development.ts";
+import type { FinanceStatsSourceCard } from "../../lib/finance-stats.ts";
+import { fill } from "../../lib/text.ts";
+import HistoryChart from "../HistoryChart.svelte";
+import StepSeriesChart from "../StepSeriesChart.svelte";
+
+interface Props {
+	locale: Locale;
+	heading: string;
+	taxes: TaxHistorySection | null;
+	taxRates: TaxRatesHistorySection | null;
+	chartWidth: number;
+	chartPadLeft: number;
+	chartPadRight: number;
+	taxesSources: readonly FinanceStatsSourceCard[];
+	taxRatesSources: readonly FinanceStatsSourceCard[];
+	statsHref: string;
+}
+
+const {
+	locale,
+	heading,
+	taxes,
+	taxRates,
+	chartWidth,
+	chartPadLeft,
+	chartPadRight,
+	taxesSources,
+	taxRatesSources,
+	statsHref,
+} = Astro.props;
+const t = copy[locale];
+const tr = t.trend;
+const dev = t.development;
+const fs = t.financeStats;
+const dataLang = locale === "de" ? undefined : "de";
+---
+
+<section id="steuern" class="section rule-top" aria-labelledby="dev-taxes-heading" data-years-section="taxes">
+	<div class="wrap section-stack">
+		<h2 id="dev-taxes-heading" class="display-md">
+			{heading}
+		</h2>
+
+		{taxes && (
+			<div class="section-subblock" data-dev-section="taxes">
+				<p class="question-sentence" data-question-sentence="taxes">
+					{taxes.sentence}
+				</p>
+
+				<div class="dev-chart-frame">
+					<HistoryChart
+						idPrefix={`dev-taxes-${locale}`}
+						model={taxes.chart}
+						fixedWidth={chartWidth}
+						fixedPadLeft={chartPadLeft}
+						fixedPadRight={chartPadRight}
+						breakLegendLabel={dev.breakLegend}
+						planLegendLabel={dev.planLegend}
+						accountsLegendLabel={dev.accountsLegend}
+						accountsPlanLegendLabel={dev.accountsPlanLegend}
+						accountsShortLabel={dev.accountsShortLabel}
+						planShortLabel={dev.planShortLabel}
+						missingGapWord={dev.missingGapWord}
+					/>
+				</div>
+
+				{(taxes.incomeTaxesHref || taxes.incomeOverviewHref) && taxes.incomeLinkYear && (
+					<p class="cross-link-row" data-dev-taxes-income-links>
+						{fill(dev.q2IncomeLinkIntro, { budgetFirstYear: taxes.budgetFirstYear })}{" "}
+						{taxes.incomeTaxesHref && (
+							<a class="source-link" href={taxes.incomeTaxesHref}>
+								{fill(dev.q2IncomeLinkTaxes, { year: taxes.incomeLinkYear })}
+							</a>
+						)}
+						{taxes.incomeTaxesHref && taxes.incomeOverviewHref && " · "}
+						{taxes.incomeOverviewHref && (
+							<a class="source-link" href={taxes.incomeOverviewHref}>
+								{fill(dev.q2IncomeLinkOverview, { year: taxes.incomeLinkYear })}
+							</a>
+						)}
+					</p>
+				)}
+
+				<p class="section-source-line" data-section-source="taxes">
+					<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+					{[
+						...taxesSources.flatMap((src, idx) => [
+							idx > 0 ? ", " : null,
+							dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
+						]),
+						taxesSources.length > 0 ? ", " : null,
+						`${dev.kindAccounts} / ${dev.kindPlan}`,
+					]}
+					{" · "}
+					{tr.sectionSourceStatsAppendix}{" "}
+					<a class="source-link" href={statsHref}>
+						{t.nav.statistics}
+					</a>
+				</p>
+
+				<details class="dev-table-details arbo-surface" data-print-expand data-dev-table="taxes">
+					<summary class="dev-table-summary">{fill(dev.tableSummary, { title: taxes.tableTitle })}</summary>
+					<div class="dev-table-body">
+						<p class="table-caption" aria-hidden="true">
+							{taxes.tableCaption}
+						</p>
+						{taxes.sharedYearDiffNote && (
+							<p class="series-diff-note" data-shared-year-diff="taxes">
+								{taxes.sharedYearDiffNote}
+							</p>
+						)}
+						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+						<section class="dev-table-wrap" tabindex="0" aria-label={taxes.tableRegionLabel}>
+							<table class="dev-table tnum">
+								<caption class="sr-only">{taxes.tableCaption}</caption>
+								<thead>
+									<tr>
+										<th scope="col">{dev.colYear}</th>
+										<th scope="col">{dev.colSource}</th>
+										<th scope="col">{dev.colKind}</th>
+										{taxes.taxColumnLabels.map((lbl) => (
+											<th scope="col" class="num">
+												{lbl}
+											</th>
+										))}
+										{taxes.sharedCombinedColLabel && (
+											<th scope="col" class="num">
+												{taxes.sharedCombinedColLabel}
+											</th>
+										)}
+										{taxes.hasAnyBreaks && <th scope="col">{dev.colBreak}</th>}
+									</tr>
+								</thead>
+								<tbody>
+									{taxes.tableRows.map((row) => (
+										<tr data-dev-tax-year={row.year} data-dev-tax-source={row.sourceKind}>
+											<th scope="row">{row.year}</th>
+											<td class="source-col" lang={dataLang}>
+												{row.sourceLabel}
+											</td>
+											<td class="kind-col">{row.kindLabel}</td>
+											{row.values.map((cell) => (
+												<td class={`num${cell.state === "value" ? "" : " muted-cell"}`}>
+													{cell.state === "value" ? (
+														<span title={cell.formatted.exact}>{cell.formatted.display}</span>
+													) : cell.state === "missing" ? (
+														<span class="gap-word" data-gap-cell>
+															{dev.missingGapWord}
+														</span>
+													) : (
+														<>
+															<span aria-hidden="true">{dev.notCollectedWord}</span>
+															<span class="sr-only">{dev.notCollectedAlt}</span>
+														</>
+													)}
+												</td>
+											))}
+											{taxes.sharedCombinedColLabel && (
+												<td class={`num${row.sharedCombined.state === "value" ? "" : " muted-cell"}`}>
+													{row.sharedCombined.state === "value" ? (
+														<span title={row.sharedCombined.formatted.exact}>
+															{row.sharedCombined.formatted.display}
+														</span>
+													) : row.sharedCombined.state === "missing" ? (
+														<span class="gap-word" data-gap-cell>
+															{dev.missingGapWord}
+														</span>
+													) : (
+														<>
+															<span aria-hidden="true">{dev.notCollectedWord}</span>
+															<span class="sr-only">{dev.notCollectedAlt}</span>
+														</>
+													)}
+												</td>
+											)}
+											{taxes.hasAnyBreaks && (
+												<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
+													{row.breakNotes.length > 0 ? (
+														row.breakNotes.join(" · ")
+													) : (
+														<>
+															<span aria-hidden="true">{dev.notCollectedWord}</span>
+															<span class="sr-only">{dev.noBreakAlt}</span>
+														</>
+													)}
+												</td>
+											)}
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</section>
+						<p class="csv-row">
+							<a class="csv-link" href={taxes.csvHref} download={taxes.csvFileName} data-dev-csv="taxes">
+								{fill(dev.csvDownloadLabel, { title: taxes.tableTitle })}
+							</a>
+							<span class="csv-meta">{fs.csvMeta}</span>
+						</p>
+					</div>
+				</details>
+			</div>
+		)}
+
+		{taxRates && (
+			<div id="steuersaetze" class="section-subblock" data-dev-section="tax-rates">
+				{taxes && (
+					<h3 id="dev-tax-rates-heading" class="sub-heading">
+						{taxRates.heading}
+					</h3>
+				)}
+				{taxRates.leadBreakSentence ? (
+					<p
+						class="lead-break-callout"
+						data-question-sentence="tax-rates"
+						data-tax-rates-lead-break
+						data-break-note-year={taxRates.chart.breaks[0]?.year}
+					>
+						{taxRates.leadBreakSentence}
+					</p>
+				) : (
+					<p class="question-sentence" data-question-sentence="tax-rates">
+						{taxRates.sentence}
+					</p>
+				)}
+
+				<div class="dev-chart-frame">
+					<StepSeriesChart
+						idPrefix={`dev-rates-${locale}`}
+						captionTitle={taxRates.chart.captionTitle}
+						description=""
+						altSentence={taxRates.chart.altSentence}
+						years={taxRates.chart.years}
+						yTicks={taxRates.chart.yTicks}
+						series={taxRates.chart.series}
+						breaks={taxRates.chart.breaks}
+						breakNotes={taxRates.chart.breakNotes}
+						omitLeadBreakText={taxRates.leadBreakSentence}
+						hideSourceNote={true}
+						breakLegendLabel={fs.taxRatesBreakLegendLabel}
+						sourceTransition={taxRates.chart.sourceTransition}
+						fixedWidth={chartWidth}
+						fixedPadLeft={chartPadLeft}
+						fixedPadRight={chartPadRight}
+					/>
+				</div>
+
+				<p class="section-source-line" data-section-source="tax-rates">
+					<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+					{taxRatesSources.map((src, idx) => [
+						idx > 0 ? ", " : null,
+						dataLang ? <span lang={dataLang}>{src.publisher}</span> : src.publisher,
+					])}
+					{" · "}
+					{tr.sectionSourceStatsAppendix}{" "}
+					<a class="source-link" href={statsHref}>
+						{t.nav.statistics}
+					</a>
+				</p>
+
+				<details class="dev-table-details arbo-surface" data-print-expand data-dev-table="tax-rates">
+					<summary class="dev-table-summary">{fill(dev.tableSummary, { title: taxRates.tableTitle })}</summary>
+					<div class="dev-table-body">
+						<p class="table-caption" aria-hidden="true">
+							{taxRates.tableCaption}
+						</p>
+						{taxRates.chart.sourceTransition && (
+							<p class="series-diff-note" data-source-transition-note>
+								{taxRates.chart.sourceTransition.note}
+							</p>
+						)}
+						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+						<section class="dev-table-wrap" tabindex="0" aria-label={taxRates.tableRegionLabel}>
+							<table class="dev-table tnum">
+								<caption class="sr-only">{taxRates.tableCaption}</caption>
+								<thead>
+									<tr>
+										<th scope="col">{dev.colYear}</th>
+										{taxRates.chart.series.map((s) => (
+											<th scope="col" class="num">
+												{s.label}
+											</th>
+										))}
+										<th scope="col">{dev.colSource}</th>
+										{taxRates.chart.breakNotes.length > 0 && <th scope="col">{dev.colBreak}</th>}
+									</tr>
+								</thead>
+								<tbody>
+									{taxRates.chart.tableRows.map((row) => (
+										<tr data-dev-rate-year={row.year} data-dev-rate-source={row.sourceKind}>
+											<th scope="row">{row.year}</th>
+											{row.values.map((val) => (
+												<td class={`num${val ? "" : " muted-cell"}`}>
+													{val ? (
+														<span title={val.exact}>{val.display}</span>
+													) : (
+														<>
+															<span aria-hidden="true">{dev.notCollectedWord}</span>
+															<span class="sr-only">{dev.notCollectedAlt}</span>
+														</>
+													)}
+												</td>
+											))}
+											<td class="source-col" lang={dataLang}>
+												{row.sourceLabel}
+											</td>
+											{taxRates.chart.breakNotes.length > 0 && (
+												<td class={`break-col${row.breakNotes.length > 0 ? "" : " muted-cell"}`}>
+													{row.breakNotes.length > 0 ? (
+														row.breakNotes.join(" · ")
+													) : (
+														<>
+															<span aria-hidden="true">{dev.notCollectedWord}</span>
+															<span class="sr-only">{dev.noBreakAlt}</span>
+														</>
+													)}
+												</td>
+											)}
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</section>
+						<p class="csv-row">
+							<a class="csv-link" href={taxRates.csvHref} download={taxRates.csvFileName} data-dev-csv="tax-rates">
+								{fill(dev.csvDownloadLabel, { title: taxRates.tableTitle })}
+							</a>
+							<span class="csv-meta">{fs.csvMeta}</span>
+						</p>
+					</div>
+				</details>
+			</div>
+		)}
+	</div>
+</section>
