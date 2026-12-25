@@ -12,9 +12,10 @@ set -euo pipefail
 
 echo "REQUIRE_AXE=1" >>"$GITHUB_ENV"
 
-if ! command -v bwrap >/dev/null 2>&1; then
+# The readers run in bwrap, and the proof reads the documents with pdftotext.
+if ! command -v bwrap >/dev/null 2>&1 || ! command -v pdftotext >/dev/null 2>&1; then
     sudo apt-get update -qq
-    sudo apt-get install -y --no-install-recommends bubblewrap
+    sudo apt-get install -y --no-install-recommends bubblewrap poppler-utils
 fi
 
 # Ubuntu refuses a user namespace to a program without an AppArmor profile, and
