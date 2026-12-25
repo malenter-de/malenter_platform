@@ -343,11 +343,10 @@ def test_bounded_runner_enforces_output_limit_timeout_and_memory_limit(tmp_path:
 
 
 def test_bounded_runner_blocks_fork_and_enforces_cpu_and_fsize_limits(tmp_path: Path) -> None:
-    import time
-
     fake_mod = tmp_path / "fake_rlimits_reader.py"
     fake_mod.write_text(
         "import os\n"
+        "import resource\n"
         "from pathlib import Path\n"
         "def try_fork(_path: Path) -> str:\n"
         "    pid = os.fork()\n"
@@ -355,10 +354,12 @@ def test_bounded_runner_blocks_fork_and_enforces_cpu_and_fsize_limits(tmp_path: 
         "        os._exit(0)\n"
         "    os.waitpid(pid, 0)\n"
         "    return 'forked'\n"
-        "def cpu_spin(_path: Path) -> str:\n"
-        "    x = 0\n"
-        "    while True:\n"
-        "        x += 1\n"
+        "def read_rlimits(_path: Path) -> dict[str, list[int]]:\n"
+        "    return {\n"
+        "        'cpu': list(resource.getrlimit(resource.RLIMIT_CPU)),\n"
+        "        'fsize': list(resource.getrlimit(resource.RLIMIT_FSIZE)),\n"
+        "        'nproc': list(resource.getrlimit(resource.RLIMIT_NPROC)),\n"
+        "    }\n"
         "def big_file(path: Path) -> str:\n"
         "    out = path.parent / 'too_big.bin'\n"
         "    with out.open('wb') as handle:\n"
@@ -393,30 +394,31 @@ def test_bounded_runner_blocks_fork_and_enforces_cpu_and_fsize_limits(tmp_path: 
     assert rc_fork == sandbox.READER_ERROR_EXIT_CODE
     assert "BlockingIOError" in stderr_fork.decode("utf-8", errors="replace")
 
-    # F7: RLIMIT_CPU kills a spinning worker well before the wall-clock timeout.
-    req_cpu = json.dumps(
+    # F4/F7: RLIMIT_CPU, RLIMIT_FSIZE and RLIMIT_NPROC are applied before the reader runs.
+    req_check = json.dumps(
         {
             "mode": "reader",
-            "target": "fake_rlimits_reader:cpu_spin",
+            "target": "fake_rlimits_reader:read_rlimits",
             "input_path": str(dummy),
             "extra_sys_path": [str(tmp_path)],
             "limits": {
                 "memory_bytes": 512 * 1024 * 1024,
-                "cpu_seconds": 1,
-                "max_fsize_bytes": 1024 * 1024,
+                "cpu_seconds": 7,
+                "max_fsize_bytes": 512 * 1024,
             },
         }
     ).encode("utf-8")
-    started = time.monotonic()
-    rc_cpu, _stdout_cpu, _stderr_cpu = sandbox._run_bounded(
+    rc_chk, stdout_chk, _stderr_chk = sandbox._run_bounded(
         worker_argv,
-        stdin_bytes=req_cpu,
+        stdin_bytes=req_check,
         input_name=dummy.name,
-        limits=SandboxLimits(timeout_seconds=10.0, max_output_bytes=1024 * 1024),
+        limits=SandboxLimits(timeout_seconds=5.0, max_output_bytes=1024 * 1024),
     )
-    elapsed_cpu = time.monotonic() - started
-    assert rc_cpu < 0
-    assert elapsed_cpu < 8.0
+    assert rc_chk == 0
+    applied = json.loads(stdout_chk)
+    assert applied["cpu"] == [7, 7]
+    assert applied["fsize"] == [512 * 1024, 512 * 1024]
+    assert applied["nproc"] == [0, 0]
 
     # F7: RLIMIT_FSIZE refuses writes past max_fsize_bytes.
     req_fsize = json.dumps(

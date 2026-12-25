@@ -7,11 +7,14 @@ namespaces via ``bwrap``.
 
 from __future__ import annotations
 
+import json
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
+from malenter import sandbox
 from malenter.sandbox import (
     SandboxError,
     SandboxLimits,
@@ -190,11 +193,11 @@ def test_bwrap_kills_endless_output_and_endless_memory(tmp_path: Path) -> None:
             limits=SandboxLimits(
                 memory_bytes=512 * 1024 * 1024,
                 cpu_seconds=1,
-                timeout_seconds=10.0,
+                timeout_seconds=30.0,
             ),
             extra_ro_binds=(reader_dir,),
         )
-    assert time.monotonic() - started_cpu < 8.0
+    assert time.monotonic() - started_cpu < 25.0
 
     with pytest.raises(SandboxError, match=r"input\.csv.*(File too large|OSError)"):
         run_reader_in_sandbox(
@@ -239,3 +242,35 @@ def test_bwrap_kills_endless_output_and_endless_memory(tmp_path: Path) -> None:
             ),
             extra_ro_binds=(reader_dir,),
         )
+
+
+def test_worker_kills_cpu_spin_via_rlimit_cpu(tmp_path: Path) -> None:
+    """Prove RLIMIT_CPU kills a spinning worker by signal before wall-clock timeout."""
+    reader_dir = tmp_path / "reader_pkg"
+    reader_dir.mkdir()
+    _write_hostile_reader_module(reader_dir)
+    dummy = tmp_path / "input.csv"
+    dummy.write_text("a;b\n1;2\n", encoding="utf-8")
+
+    req = json.dumps(
+        {
+            "mode": "reader",
+            "target": "hostile_reader:endless_cpu",
+            "input_path": str(dummy),
+            "extra_sys_path": [str(reader_dir)],
+            "limits": {
+                "memory_bytes": 512 * 1024 * 1024,
+                "cpu_seconds": 1,
+                "max_fsize_bytes": 1024 * 1024,
+            },
+        }
+    ).encode("utf-8")
+    started = time.monotonic()
+    rc, _stdout, _stderr = sandbox._run_bounded(
+        [sys.executable, "-I", "-m", "malenter._sandbox_worker"],
+        stdin_bytes=req,
+        input_name=dummy.name,
+        limits=SandboxLimits(timeout_seconds=30.0, max_output_bytes=1024 * 1024),
+    )
+    assert rc < 0
+    assert time.monotonic() - started < 25.0

@@ -9,9 +9,11 @@ reader inside a Bubblewrap sandbox with:
 - an empty home directory (``--tmpfs /sandbox-home``);
 - ``/usr``, the Python interpreter, and installed packages read-only;
 - **only** the one input file bound read-only at ``/input/<filename>``;
-- a private ``/tmp``;
-- explicit limits for memory (``RLIMIT_AS``), CPU time (``RLIMIT_CPU``),
-  wall-clock timeout, file writes (``RLIMIT_FSIZE``) and stdout output size.
+- size-bounded private ``/tmp`` and ``/sandbox-home`` tmpfs mounts (``--size``);
+- explicit limits for memory (``RLIMIT_AS``), process count (``RLIMIT_NPROC=0``,
+  forbidding child processes so ``RLIMIT_AS`` bounds the whole sandbox), CPU
+  time (``RLIMIT_CPU``), wall-clock timeout, per-file writes (``RLIMIT_FSIZE``)
+  and stdout output size.
 
 Results come back as UTF-8 JSON and are validated strictly against the reader's
 declared Python type via :mod:`malenter._sandbox_codec` (never ``pickle``,
@@ -37,7 +39,7 @@ from typing import Any
 
 from malenter._sandbox_codec import CodecError, loads_typed
 from malenter._sandbox_worker import READER_ERROR_EXIT_CODE
-from malenter.intake import IntakeException, check_file
+from malenter.intake import IntakeException, IntakeResult, check_file
 
 SANDBOX_INPUT_PLACEHOLDER = "__MALENTER_SANDBOX_INPUT__"
 _SANDBOX_HOME = "/sandbox-home"
@@ -57,11 +59,14 @@ class SandboxUnavailableError(SandboxError):
 class SandboxLimits:
     """Resource limits enforced on every sandboxed reader invocation."""
 
-    memory_bytes: int = 2 * 1024 * 1024 * 1024  # 2 GiB virtual address space
+    memory_bytes: int = 2 * 1024 * 1024 * 1024  # 2 GiB virtual address space (single process)
     cpu_seconds: int = 900  # 15 min processor time (full 700+ page budget plans need ~6 min)
     timeout_seconds: float = 900.0  # 15 min wall-clock timeout
     max_output_bytes: int = 128 * 1024 * 1024  # 128 MiB stdout JSON/text cap
-    max_fsize_bytes: int = 64 * 1024 * 1024  # 64 MiB private /tmp write cap
+    max_fsize_bytes: int = 64 * 1024 * 1024  # 64 MiB per-file write cap (RLIMIT_FSIZE)
+    max_tmpfs_bytes: int = 64 * 1024 * 1024  # 64 MiB total tmpfs cap for /tmp (--size)
+    max_home_tmpfs_bytes: int = 4 * 1024 * 1024  # 4 MiB total tmpfs cap for /sandbox-home (--size)
+    max_procs: int = 0  # RLIMIT_NPROC (0, 0): forbid child processes and extra threads
 
 
 DEFAULT_LIMITS = SandboxLimits()
@@ -153,6 +158,10 @@ def _collect_python_ro_binds(
 
     # Mount editable package source directories referenced on sys.path (skip cwd, /tmp, $HOME).
     cwd_resolved = Path.cwd().resolve()
+    try:
+        home_resolved: Path | None = Path.home().resolve()
+    except RuntimeError:
+        home_resolved = None
     for raw_entry in sys.path:
         if not raw_entry:
             continue
@@ -161,6 +170,10 @@ def _collect_python_ro_binds(
             continue
         resolved = entry.resolve()
         if resolved in (cwd_resolved, Path("/"), Path("/tmp"), Path("/var/tmp")):
+            continue
+        if home_resolved is not None and (
+            resolved == home_resolved or home_resolved.is_relative_to(resolved)
+        ):
             continue
         if resolved in (resolved_prefix, resolved_base):
             continue
@@ -183,6 +196,7 @@ def build_bwrap_command(
     *,
     bwrap_path: str = "bwrap",
     extra_ro_binds: Sequence[Path] = (),
+    limits: SandboxLimits = DEFAULT_LIMITS,
 ) -> tuple[list[str], str]:
     """Construct the ``bwrap`` command line and sandbox input path for one file."""
     resolved_input = input_path.resolve()
@@ -240,8 +254,12 @@ def build_bwrap_command(
             "/dev",
             "--proc",
             "/proc",
+            "--size",
+            str(limits.max_tmpfs_bytes),
             "--tmpfs",
             "/tmp",
+            "--size",
+            str(limits.max_home_tmpfs_bytes),
             "--tmpfs",
             _SANDBOX_HOME,
             "--chdir",
@@ -466,6 +484,14 @@ def _reraise_domain_error(
     raise SandboxError(msg)
 
 
+def _log_intake_exception(intake_result: IntakeResult) -> None:
+    if intake_result.excepted_reason is not None:
+        sys.stderr.write(
+            f"note: intake exception applied for {intake_result.path.name} "
+            f"({intake_result.sha256[:12]}): {intake_result.excepted_reason}\n"
+        )
+
+
 def run_reader_in_sandbox[T](
     path: Path,
     target: str,
@@ -501,7 +527,7 @@ def run_reader_in_sandbox[T](
         SandboxError: If the reader times out, is killed, exceeds output/memory limits,
             or emits invalid JSON.
     """
-    check_file(path, kind=kind, exceptions=exceptions)
+    _log_intake_exception(check_file(path, kind=kind, exceptions=exceptions))
     bwrap = _require_bwrap(path.name)
 
     inner_cmd = [sys.executable, "-I", "-m", "malenter._sandbox_worker"]
@@ -510,6 +536,7 @@ def run_reader_in_sandbox[T](
         inner_cmd,
         bwrap_path=bwrap,
         extra_ro_binds=extra_ro_binds,
+        limits=limits,
     )
     request = {
         "mode": "reader",
@@ -521,6 +548,7 @@ def run_reader_in_sandbox[T](
             "memory_bytes": limits.memory_bytes,
             "cpu_seconds": limits.cpu_seconds,
             "max_fsize_bytes": limits.max_fsize_bytes,
+            "max_procs": limits.max_procs,
         },
     }
     stdin_bytes = json.dumps(request, separators=(",", ":")).encode("utf-8")
@@ -569,7 +597,7 @@ def run_command_in_sandbox(
     isolation and ``RLIMIT_AS`` / ``RLIMIT_CPU`` / ``RLIMIT_FSIZE`` / output
     caps as Python readers.
     """
-    check_file(path, kind=kind, exceptions=exceptions)
+    _log_intake_exception(check_file(path, kind=kind, exceptions=exceptions))
     bwrap = _require_bwrap(path.name)
 
     inner_cmd = [sys.executable, "-I", "-m", "malenter._sandbox_worker"]
@@ -577,6 +605,7 @@ def run_command_in_sandbox(
         path,
         inner_cmd,
         bwrap_path=bwrap,
+        limits=limits,
     )
     resolved_argv = [
         sandbox_input if token == SANDBOX_INPUT_PLACEHOLDER else token for token in command_template
@@ -588,6 +617,7 @@ def run_command_in_sandbox(
             "memory_bytes": limits.memory_bytes,
             "cpu_seconds": limits.cpu_seconds,
             "max_fsize_bytes": limits.max_fsize_bytes,
+            "max_procs": limits.max_procs,
         },
     }
     stdin_bytes = json.dumps(request, separators=(",", ":")).encode("utf-8")

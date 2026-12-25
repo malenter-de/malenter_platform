@@ -22,8 +22,8 @@ from malenter._sandbox_codec import dumps_typed
 READER_ERROR_EXIT_CODE = 42
 
 
-def _set_limit(res: int, limit_value: int) -> None:
-    if limit_value <= 0:
+def _set_limit(res: int, limit_value: int, *, allow_zero: bool = False) -> None:
+    if limit_value < 0 or (limit_value == 0 and not allow_zero):
         return
     _soft, hard = resource.getrlimit(res)
     capped = limit_value if hard == resource.RLIM_INFINITY else min(limit_value, hard)
@@ -34,12 +34,18 @@ def _apply_limits(limits: dict[str, Any]) -> None:
     memory_bytes = int(limits.get("memory_bytes", 0))
     cpu_seconds = int(limits.get("cpu_seconds", 0))
     max_fsize_bytes = int(limits.get("max_fsize_bytes", 0))
+    max_procs = limits.get("max_procs")
     if memory_bytes > 0:
         _set_limit(resource.RLIMIT_AS, memory_bytes)
     if cpu_seconds > 0:
         _set_limit(resource.RLIMIT_CPU, cpu_seconds)
     if max_fsize_bytes > 0:
         _set_limit(resource.RLIMIT_FSIZE, max_fsize_bytes)
+    _set_limit(
+        resource.RLIMIT_NPROC,
+        int(max_procs) if max_procs is not None else 0,
+        allow_zero=True,
+    )
 
 
 def _resolve_target(target: str) -> Any:
