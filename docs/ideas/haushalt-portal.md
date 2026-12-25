@@ -409,7 +409,11 @@ first screen is simple, and nothing is hidden behind it.
    *"Für Fachleute"*, not in brackets beside the everyday name.
 9. **Every number shows where it comes from:** the source stands as
    **one visible line** — document, page, state of the figure, and link
-   to the publisher's own file with the notice that it leaves malenter.de —
+   to the publisher's own file with the notice that it leaves malenter.de
+   (multi-document overview and trend source lines on `/` and
+   `/verlauf/aufgabe/` list the documents read with the publisher link
+   and omit a single page number and single-year state by design because
+   their figures span multiple documents and years) —
    while specialist details (frozen API addresses, unit metadata, method
    and data links, check and held-back notes) open under *"Für
    Fachleute"* (*"For specialists"*, `<details data-print-expand>`),
@@ -434,16 +438,20 @@ first screen is simple, and nothing is hidden behind it.
    links such as *"Investitionen"* and *"nach Aufgabe"* and amounts such
    as *"dazu interne Verrechnungen"*). Where the
    release corrected a proven printing error in the original document
-   (`getCaveats`, `amend` or `refile`, grouped by cause), **one
-   always-visible foldable line** carrying *"berichtigt"* (*"corrected"*,
-   never a `*` mark beside a number) stands **below** the picture or
-   table, and **above** the picture at the headline figure only when the
-   API reports that the rounded headline figure changes (Kyell,
+   (`getCaveats`, `amend` or `refile`, grouped by cause `group_id`), each
+   cause is collected **once per page** in one foldable form carrying
+   *"berichtigt"* (*"corrected"*, never a `*` mark beside a number): at
+   most one disclosure **above** the picture/chart when the API reports
+   that the rounded headline short form changed, and at most one
+   disclosure **below** for all other causes on the page (Kyell,
    2026-12-24). Opened (and expanded automatically when printed), it says
    in two or three sentences what was wrong and what that changes,
-   followed by a four-column table (row, printed, shown, PDF page link)
-   and the link to the full list on `/daten/`, where every correction of
-   a document stands open beside its held-back tables and their reasons. Where an applied supplementary budget
+   followed by a four-column table (row, printed, shown, PDF page link —
+   stacked vertically on narrow screens so nothing clips) and the link to
+   the full list on `/daten/`, where every correction of a document
+   stands open beside its held-back tables and their reasons;
+   non-correction printed-total discrepancies use a separate disclosure
+   (`data-whole-diff-disclosure`). Where an applied supplementary budget
    (*Nachtragshaushalt*, `Plan.supplements`) changes figures of a plan
    year, every standard view shows the figures in force; headline figures
    on `/` (result, income and expenses) and `/{year}/` (result, income,

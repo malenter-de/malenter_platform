@@ -90,10 +90,10 @@ const { entries } = Astro.props;
 						{entry.sourceLabel && (
 							<span class="cmp-source" data-compare-source>
 								{[
-									" (",
+									" (\u2060",
 									// biome-ignore format: single-line <a> avoids spurious JSX whitespace inside parentheses
 									entry.sourceHref ? <a class="cmp-source-link" href={entry.sourceHref}>{entry.sourceLabel}</a> : entry.sourceLabel,
-									")",
+									"\u2060)",
 								]}
 							</span>
 						)}
@@ -158,10 +158,8 @@ const { entries } = Astro.props;
 }
 
 .cmp-source-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: 1.5rem;
-	padding-block: 0.15rem;
+	display: inline;
+	padding-block: 0.28rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;

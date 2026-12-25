@@ -488,7 +488,19 @@ const distributionLink = {
 
 			{trend.rows.length > 0 && (
 				<p id="trend-years-table-caption" class="table-caption" data-table-caption>
-					{tokenize(trend.showIncomeAndResult ? tr.tableCaptionRootWithResult : tr.tableCaption).map((part) =>
+					{tokenize(
+						trend.showIncomeAndResult
+							? trend.actualColHeader === ov.tableColProvisional
+								? tr.tableCaptionRootWithResultProvisional
+								: trend.actualColHeader === ov.tableColActualMixed
+									? tr.tableCaptionRootWithResultMixed
+									: tr.tableCaptionRootWithResult
+							: trend.actualColHeader === ov.tableColProvisional
+								? tr.tableCaptionProvisional
+								: trend.actualColHeader === ov.tableColActualMixed
+									? tr.tableCaptionMixed
+									: tr.tableCaption,
+					).map((part) =>
 						part.kind === "text" ? (
 							<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
 						) : part.key === "nodeName" ? (
@@ -1261,20 +1273,6 @@ const distributionLink = {
 
 .trend-source strong {
 	color: var(--ink);
-}
-
-.trend-source a {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	color: var(--blue);
-	font-weight: 560;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.trend-source a:hover {
-	color: var(--blue-hover);
 }
 
 .planning-note,

@@ -48,12 +48,6 @@ function stripTags(html) {
 		.trim();
 }
 
-function countWords(text) {
-	const cleaned = text.trim();
-	if (!cleaned) return 0;
-	return cleaned.split(/\s+/).length;
-}
-
 test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chrome)", async () => {
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-notices-"));

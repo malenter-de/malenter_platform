@@ -592,8 +592,8 @@ export const de = {
 		subComparePlanned: "geplant {amount}",
 		subCompareActual: "tatsächlich {amount}",
 		subCompareProvisional: "vorläufiges Ergebnis {amount}",
-		subCompareYear: "{year}: {amount}",
-		subCompareYearWithBasis: "{year} ({basis}): {amount}",
+		subCompareYear: "{year}:\u00A0{amount}",
+		subCompareYearWithBasis: "{year} ({basis}):\u00A0{amount}",
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
 		sumPrefix: "Zusammen:",
 		exactSumToggleLabel: "Genauer Betrag",
@@ -1046,8 +1046,16 @@ export const de = {
 		chartPointResult: "Ergebnis {amount}",
 		tableCaption:
 			"Ausgaben von {nodeName} je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableCaptionProvisional:
+			"Ausgaben von {nodeName} je Haushaltsjahr: vorläufige Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableCaptionMixed:
+			"Ausgaben von {nodeName} je Haushaltsjahr: Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Dokumente (nicht preisbereinigt).",
 		tableCaptionRootWithResult:
 			"Einnahmen, Ausgaben und Ergebnis von {nodeName} je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Finanzplanung und gelesene Dokumente (nicht preisbereinigt).",
+		tableCaptionRootWithResultProvisional:
+			"Einnahmen, Ausgaben und Ergebnis von {nodeName} je Haushaltsjahr: vorläufige Ergebnisse, geplante Ansätze, Finanzplanung und gelesene Dokumente (nicht preisbereinigt).",
+		tableCaptionRootWithResultMixed:
+			"Einnahmen, Ausgaben und Ergebnis von {nodeName} je Haushaltsjahr: Ergebnisse, geplante Ansätze, Finanzplanung und gelesene Dokumente (nicht preisbereinigt).",
 		tableRegionLabel: "Tabelle der Haushaltsjahre für {nodeName}",
 		tableColIncome: "Einnahmen",
 		tableColResult: "Ergebnis",
@@ -1367,11 +1375,19 @@ export const de = {
 			"Laufende Ausgaben, eigene Einnahmen und Zuschuss für „{topicName}“ je Haushaltsjahr (nicht preisbereinigt).",
 		yearsTableCaptionIncome:
 			"Laufende Einnahmen aus „{topicName}“ je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
+		yearsTableCaptionIncomeProvisional:
+			"Laufende Einnahmen aus „{topicName}“ je Haushaltsjahr: vorläufige Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
+		yearsTableCaptionIncomeMixed:
+			"Laufende Einnahmen aus „{topicName}“ je Haushaltsjahr: Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
 		yearsTableCaptionInterest:
 			"Gezahlte Zinsen (brutto), Zinserträge und Netto-Zinsen des gesamten Haushalts je Jahr (genaue Beträge in Euro, nicht preisbereinigt).",
 		yearsColBasis: "Grundlage",
 		yearsTableBasisNote:
 			"Die Spalten ab „Grundlage“ folgen je Zeile der dort genannten Spalte (tatsächlich vor geplant vor Finanzplanung).",
+		yearsTableBasisNoteProvisional:
+			"Die Spalten ab „Grundlage“ folgen je Zeile der dort genannten Spalte (vorläufiges Ergebnis vor geplant vor Finanzplanung).",
+		yearsTableBasisNoteMixed:
+			"Die Spalten ab „Grundlage“ folgen je Zeile der dort genannten Spalte (Ergebnis vor geplant vor Finanzplanung).",
 		yearsNegativeSubsidyNote:
 			"Hinweis: Ein negativer Zuschuss bedeutet einen Überschuss – die eigenen Einnahmen übersteigen die laufenden Ausgaben.",
 		yearsColOwnIncome: "Eigene Einnahmen",
@@ -1955,6 +1971,10 @@ export const de = {
 		tableRegionLabel: "Tabelle der Haushaltsjahre",
 		tableCaption:
 			"Ausgaben je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableCaptionProvisional:
+			"Ausgaben je Haushaltsjahr: vorläufige Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableCaptionMixed:
+			"Ausgaben je Haushaltsjahr: Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Dokumente (nicht preisbereinigt).",
 		tableColYear: "Jahr",
 		tableColActual: "tatsächlich",
 		tableColProvisional: "vorläufiges Ergebnis",
@@ -1962,6 +1982,8 @@ export const de = {
 		tableCellProvisionalTag: "vorläufig",
 		tableColPlanned: "geplant",
 		tableColPerCapita: "je Einwohnerin und Einwohner (Ist, sonst Plan)",
+		tableColPerCapitaProvisional: "je Einwohnerin und Einwohner (vorl. Ergebnis, sonst Plan)",
+		tableColPerCapitaMixed: "je Einwohnerin und Einwohner (Ergebnis, sonst Plan)",
 		tableColDiff: "Abweichung",
 		tableColSources: "gelesen aus",
 		tableDecadeSummary: "{decade}er ({count})",
@@ -3165,7 +3187,11 @@ export const de = {
 		otherFilesHeading: "Weitere Dateien",
 		sec4Heading: "Alle Haushaltsjahre im Überblick",
 		sec4Intro:
-			"Ergebnisplan/Abschluss, ältestes Jahr zuerst. Ist = tatsächlich, Plan = geplant, Finanzplanung = nicht beschlossen; Beträge nach Nachtrag.",
+			"Ergebnisplan/Abschluss, ältestes Jahr zuerst. Ist = Jahresabschluss, Plan = geplant, Finanzplanung = nicht beschlossen; Beträge nach Nachtrag.",
+		sec4IntroProvisional:
+			"Ergebnisplan, ältestes Jahr zuerst. Ist (vorl.) = vorläufiges Ergebnis aus einem späteren Plan, Plan = geplant, Finanzplanung = nicht beschlossen; Beträge nach Nachtrag.",
+		sec4IntroMixed:
+			"Ergebnisplan/Abschluss, ältestes Jahr zuerst. Ist (Abschluss) = Jahresabschluss, Ist (vorl.) = vorläufiges Ergebnis aus Plan, Plan = geplant, Finanzplanung = nicht beschlossen; Beträge nach Nachtrag.",
 		sec4ColYear: "Jahr",
 		sec4ColStatus: "Status",
 		sec4ColIncome: "Einnahmen",

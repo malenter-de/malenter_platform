@@ -521,8 +521,8 @@ export const en: Copy = {
 		subComparePlanned: "planned {amount}",
 		subCompareActual: "actual {amount}",
 		subCompareProvisional: "provisional result {amount}",
-		subCompareYear: "{year}: {amount}",
-		subCompareYearWithBasis: "{year} ({basis}): {amount}",
+		subCompareYear: "{year}:\u00A0{amount}",
+		subCompareYearWithBasis: "{year} ({basis}):\u00A0{amount}",
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
 		sumPrefix: "Total:",
 		exactSumToggleLabel: "Exact figure",
@@ -970,8 +970,16 @@ export const en: Copy = {
 		chartPointResult: "result {amount}",
 		tableCaption:
 			"Expenses for {nodeName} per fiscal year: actual results, planned estimates, same-year difference and budget plans read (not adjusted for inflation).",
+		tableCaptionProvisional:
+			"Expenses for {nodeName} per fiscal year: provisional results, planned estimates, same-year difference and budget plans read (not adjusted for inflation).",
+		tableCaptionMixed:
+			"Expenses for {nodeName} per fiscal year: results, planned estimates, same-year difference and documents read (not adjusted for inflation).",
 		tableCaptionRootWithResult:
 			"Income, expenses and result for {nodeName} per fiscal year: actual results, planned estimates, financial planning and documents read (not adjusted for inflation).",
+		tableCaptionRootWithResultProvisional:
+			"Income, expenses and result for {nodeName} per fiscal year: provisional results, planned estimates, financial planning and documents read (not adjusted for inflation).",
+		tableCaptionRootWithResultMixed:
+			"Income, expenses and result for {nodeName} per fiscal year: results, planned estimates, financial planning and documents read (not adjusted for inflation).",
 		tableRegionLabel: "Fiscal years table for {nodeName}",
 		tableColIncome: "Income",
 		tableColResult: "Result",
@@ -1270,11 +1278,19 @@ export const en: Copy = {
 			"Operating expenses, own income and subsidy for “{topicName}” by fiscal year (not adjusted for inflation).",
 		yearsTableCaptionIncome:
 			"Operating income from “{topicName}” by fiscal year: actual results, planned estimates and number of combined entries (not adjusted for inflation).",
+		yearsTableCaptionIncomeProvisional:
+			"Operating income from “{topicName}” by fiscal year: provisional results, planned estimates and number of combined entries (not adjusted for inflation).",
+		yearsTableCaptionIncomeMixed:
+			"Operating income from “{topicName}” by fiscal year: results, planned estimates and number of combined entries (not adjusted for inflation).",
 		yearsTableCaptionInterest:
 			"Gross interest paid, interest income and net interest across the whole budget by year (exact amounts in euros, not adjusted for inflation).",
 		yearsColBasis: "Data basis",
 		yearsTableBasisNote:
 			"Columns from “Data basis” onward follow the basis named on each row (actual before planned before financial planning).",
+		yearsTableBasisNoteProvisional:
+			"Columns from “Data basis” onward follow the basis named on each row (provisional result before planned before financial planning).",
+		yearsTableBasisNoteMixed:
+			"Columns from “Data basis” onward follow the basis named on each row (result before planned before financial planning).",
 		yearsNegativeSubsidyNote: "Note: A negative subsidy means a surplus – own income exceeds running expenses.",
 		yearsColOwnIncome: "Own income",
 		yearsColSubsidy: "Subsidy",
@@ -1855,6 +1871,10 @@ export const en: Copy = {
 		tableRegionLabel: "Fiscal years table",
 		tableCaption:
 			"Expenses per fiscal year: actual results, planned estimates, difference within the same year and budget plans read (not adjusted for inflation).",
+		tableCaptionProvisional:
+			"Expenses per fiscal year: provisional results, planned estimates, difference within the same year and budget plans read (not adjusted for inflation).",
+		tableCaptionMixed:
+			"Expenses per fiscal year: results, planned estimates, difference within the same year and documents read (not adjusted for inflation).",
 		tableColYear: "Year",
 		tableColActual: "actual",
 		tableColProvisional: "provisional result",
@@ -1862,6 +1882,8 @@ export const en: Copy = {
 		tableCellProvisionalTag: "provisional",
 		tableColPlanned: "planned",
 		tableColPerCapita: "per resident (actual, else plan)",
+		tableColPerCapitaProvisional: "per resident (provisional, else plan)",
+		tableColPerCapitaMixed: "per resident (result, else plan)",
 		tableColDiff: "Difference",
 		tableColSources: "Read from",
 		tableDecadeSummary: "{decade}s ({count})",
@@ -3045,7 +3067,11 @@ export const en: Copy = {
 		otherFilesHeading: "Further files",
 		sec4Heading: "All fiscal years at a glance",
 		sec4Intro:
-			"Result plan/accounts, oldest first. actual = actual, plan = planned, planning = not adopted; figures in force after supplements.",
+			"Result plan/accounts, oldest first. actual = annual accounts, plan = planned, planning = not adopted; figures in force after supplements.",
+		sec4IntroProvisional:
+			"Result plan, oldest first. actual (prov.) = provisional result from a later plan, plan = planned, planning = not adopted; figures in force after supplements.",
+		sec4IntroMixed:
+			"Result plan/accounts, oldest first. actual (accounts) = annual accounts, actual (prov.) = provisional result from plan, plan = planned, planning = not adopted; figures in force after supplements.",
 		sec4ColYear: "Year",
 		sec4ColStatus: "Status",
 		sec4ColIncome: "Income",

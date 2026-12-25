@@ -583,10 +583,18 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 			page,
 		];
 	});
+	const hasAnyAccountsYear = allYearsAsc.some((fy) => hasAccountsResult(fy));
+	const hasAnyProvisionalYear = allYearsAsc.some((fy) => fy.status === "actual" && !hasAccountsResult(fy));
+	const sec4Intro =
+		hasAnyAccountsYear && hasAnyProvisionalYear
+			? cb.sec4IntroMixed
+			: hasAnyAccountsYear
+				? cb.sec4Intro
+				: cb.sec4IntroProvisional;
 	const yearsBlockLines: string[] = [
 		`## ${cb.sec4Heading}`,
 		"",
-		cb.sec4Intro,
+		sec4Intro,
 		"",
 		...renderTable(yearHeaders, yearRows, dash),
 		"",

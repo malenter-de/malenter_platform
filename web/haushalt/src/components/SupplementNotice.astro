@@ -50,6 +50,9 @@ const foldSummaryText = fold && notice ? (oneLineLead ?? notice.entryLead ?? not
 			<span class="supplement-disclosure-label">{foldSummaryText}</span>
 		</summary>
 		<div class="supplement-fold-body">
+			<p class="supplement-lead" data-supplement-fold-lead>
+				{notice.leadSegments ? <TermText segments={notice.leadSegments} /> : notice.lead}
+			</p>
 			{notice.originallySummary && (
 				<p class="supplement-originally tnum" data-supplement-originally>
 					{notice.originallySummary}

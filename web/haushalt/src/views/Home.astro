@@ -1479,7 +1479,11 @@ const homePerCapitaNote =
 											)}
 											{overviewYears.hasPerCapita && (
 												<th scope="col" class="num">
-													{ov.tableColPerCapita}
+													{overviewYears.actualColHeader === ov.tableColProvisional
+														? ov.tableColPerCapitaProvisional
+														: overviewYears.actualColHeader === ov.tableColActualMixed
+															? ov.tableColPerCapitaMixed
+															: ov.tableColPerCapita}
 												</th>
 											)}
 										</tr>
@@ -2212,20 +2216,6 @@ const homePerCapitaNote =
 
 .overview-source strong {
 	color: var(--ink);
-}
-
-.overview-source a {
-	display: inline-flex;
-	align-items: center;
-	min-height: 1.5rem;
-	padding-block: 0.15rem;
-	color: var(--blue);
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.overview-source a:hover {
-	color: var(--blue-hover);
 }
 
 .picture-prompts {

@@ -585,8 +585,18 @@ const yearsChartCaptionTpl = isInterestTopic
 const yearsTableCaptionTpl = isInterestTopic
 	? tp.yearsTableCaptionInterest
 	: isIncomeTopic
-		? tp.yearsTableCaptionIncome
+		? yearsModel.actualColHeader === ov.tableColProvisional
+			? tp.yearsTableCaptionIncomeProvisional
+			: yearsModel.actualColHeader === ov.tableColActualMixed
+				? tp.yearsTableCaptionIncomeMixed
+				: tp.yearsTableCaptionIncome
 		: tp.yearsTableCaption;
+const yearsTableBasisNoteText =
+	yearsModel.actualColHeader === ov.tableColProvisional
+		? tp.yearsTableBasisNoteProvisional
+		: yearsModel.actualColHeader === ov.tableColActualMixed
+			? tp.yearsTableBasisNoteMixed
+			: tp.yearsTableBasisNote;
 const yearsTableRegionTpl = isInterestTopic
 	? tp.yearsTableRegionLabelInterest
 	: isIncomeTopic
@@ -935,7 +945,7 @@ const showBestBasisCol =
 						</p>
 						{showBestBasisCol && (
 							<p class="topic-table-basis-note" data-topic-table-basis-note>
-								{tp.yearsTableBasisNote}
+								{yearsTableBasisNoteText}
 							</p>
 						)}
 						{yearsModel.hasNegativeSubsidy && (

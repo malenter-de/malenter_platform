@@ -402,21 +402,26 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 
 			<p class="eyebrow mono">{inc.eyebrowRoot}</p>
 
-			<h1 class="display-lg">
-				{tokenize(inc.rootHeading[heroMode]).map((part) =>
-					part.kind === "text" ? (
-						part.value
-					) : part.key === "municipality" ? (
-						dataLang ? (
-							<span lang={dataLang}>{plan.area.name}</span>
-						) : (
-							plan.area.name
-						)
-					) : part.key === "year" ? (
-						fiscalYear
-					) : null,
-				)}
-			</h1>
+			<div class="hero-title-row">
+				<h1 class="display-lg">
+					{tokenize(inc.rootHeading[heroMode]).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "municipality" ? (
+							dataLang ? (
+								<span lang={dataLang}>{plan.area.name}</span>
+							) : (
+								plan.area.name
+							)
+						) : part.key === "year" ? (
+							fiscalYear
+						) : null,
+					)}
+				</h1>
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</div>
 
 			{hasColFigures && <TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />}
 			{hasColFigures && pageCorrections.above && (
@@ -427,8 +432,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				ariaLabel={t.ui.controlBarLabel}
 				groups={controlBarGroups}
 				note={controlBarNote}
-				sourceJumpLabel={t.source.jumpLabel}
-				sourceJumpAriaLabel={t.source.jumpAriaLabel}
+				showSourceJump={false}
 			/>
 		</div>
 	</section>
