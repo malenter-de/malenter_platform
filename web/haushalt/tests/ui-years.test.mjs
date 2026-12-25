@@ -1535,7 +1535,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 			debtTotal.values = [
 				{ fiscal_year: 2009, value: 4000000 },
 				{ fiscal_year: 2010, value: 5300000 },
-				{ fiscal_year: 2015, value: 8100000 },
+				{ fiscal_year: 2014, value: 7600000 },
 				{ fiscal_year: 2016, value: 9400000 },
 				{ fiscal_year: 2018, value: 11200000 },
 				{ fiscal_year: 2019, value: 9600000 },
@@ -1672,6 +1672,19 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 					`L1 distRich (${route}): [data-section-source="${statsSrcKey}"] must link ${expectedStatsHref}`,
 				);
 			}
+			// Review 2 L3: in the narrow debt SVG, two 1-year gaps two years apart (2015 and 2017) both have ticks and are covered by rendered gap labels
+			const debtSec = richHtml.match(/<section\b[^>]*id="schulden"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			const narrowDebtSvg =
+				debtSec.match(/<svg\b[^>]*class="[^"]*history-svg-narrow[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			assert.ok(narrowDebtSvg.includes('data-series-gap-year="2015"'), `L3 (${route}): missing 2015 gap tick`);
+			assert.ok(narrowDebtSvg.includes('data-series-gap-year="2017"'), `L3 (${route}): missing 2017 gap tick`);
+			const labelledYears = [...narrowDebtSvg.matchAll(/data-gap-years="([^"]+)"/g)]
+				.flatMap((gm) => gm[1].split(",").map(Number))
+				.filter((n) => Number.isFinite(n));
+			assert.ok(
+				labelledYears.includes(2015) && labelledYears.includes(2017),
+				`L3 (${route}): narrow debt SVG must cover both 2015 and 2017 with rendered gap labels (never silently dropped), got [${labelledYears.join(",")}]`,
+			);
 		}
 
 		// Review 1 D5: also crawl distRich (multi-year + tax-overview) for 0 redirect links & 0 broken anchors

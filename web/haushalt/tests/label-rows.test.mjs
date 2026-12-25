@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { placeInRow } from "../src/lib/label-rows.ts";
+import * as labelRows from "../src/lib/label-rows.ts";
+
+const { placeInRow } = labelRows;
 
 test("labels share the first row with room and otherwise open or pick the row with least overlap", () => {
 	const rows = [[], []];
@@ -22,4 +24,33 @@ test("three mutually overlapping break labels take three distinct rows without c
 	assert.equal(rows[2].length, 1);
 	// A fourth label far to the right reuses row 0.
 	assert.equal(placeInRow(rows, { left: 260, right: 360 }), 0);
+});
+
+test("Review 2 L3: two one-year gaps two years apart are never silently dropped at narrow width", () => {
+	assert.equal(
+		typeof labelRows.buildGapLabelGroups,
+		"function",
+		"L3: buildGapLabelGroups must be exported from label-rows.ts",
+	);
+	// 2004..2024 on a 390-unit narrow SVG (padLeft 84, padRight 24 -> 282 units over 20 years = 14.1 u/yr)
+	const narrowX = (yr) => 84 + ((yr - 2004) / 20) * 282;
+	const narrowGroups = labelRows.buildGapLabelGroups([2010, 2012], narrowX, 42, 84 + 42, 390 - 24 - 42);
+	const coveredNarrow = narrowGroups.flatMap((g) => g.years).sort((a, b) => a - b);
+	assert.deepEqual(
+		coveredNarrow,
+		[2010, 2012],
+		"L3 narrow: every missing year must belong to a rendered gap label group (never silently skipped)",
+	);
+	assert.equal(narrowGroups.length, 1, "L3 narrow: adjacent colliding gaps merge into one shared 'fehlt' label");
+	assert.equal(narrowGroups[0].isMultiTick, true, "L3 narrow: merged group marks multi-tick connector");
+	assert.ok(narrowGroups[0].spanLeft < narrowGroups[0].spanRight, "L3 narrow: shared label spans both ticks");
+
+	// On desktop width (760 units, padLeft 66, padRight 22 -> 672 units over 20 years = 33.6 u/yr), they fit separately
+	const deskX = (yr) => 66 + ((yr - 2004) / 20) * 672;
+	const deskGroups = labelRows.buildGapLabelGroups([2010, 2012], deskX, 24, 66 + 24, 760 - 22 - 24);
+	assert.equal(deskGroups.length, 2, "L3 desktop: two separated gaps keep separate labels when there is room");
+	assert.deepEqual(
+		deskGroups.flatMap((g) => g.years),
+		[2010, 2012],
+	);
 });
