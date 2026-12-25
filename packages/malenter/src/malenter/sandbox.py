@@ -66,6 +66,7 @@ class SandboxLimits:
     max_fsize_bytes: int = 64 * 1024 * 1024  # 64 MiB per-file write cap (RLIMIT_FSIZE)
     max_tmpfs_bytes: int = 64 * 1024 * 1024  # 64 MiB total tmpfs cap for /tmp (--size)
     max_home_tmpfs_bytes: int = 4 * 1024 * 1024  # 4 MiB total tmpfs cap for /sandbox-home (--size)
+    max_shm_bytes: int = 1 * 1024 * 1024  # 1 MiB total tmpfs cap for /dev/shm (--size)
     max_procs: int = 0  # RLIMIT_NPROC (0, 0): forbid child processes and extra threads
 
 
@@ -252,6 +253,12 @@ def build_bwrap_command(
         [
             "--dev",
             "/dev",
+            "--size",
+            str(limits.max_shm_bytes),
+            "--tmpfs",
+            "/dev/shm",
+            "--remount-ro",
+            "/dev",
             "--proc",
             "/proc",
             "--size",
@@ -270,7 +277,7 @@ def build_bwrap_command(
     for src, dst in _collect_python_ro_binds(extra_ro_binds=extra_ro_binds):
         cmd.extend(["--ro-bind", str(src), str(dst)])
 
-    cmd.extend(["--ro-bind", str(resolved_input), sandbox_input])
+    cmd.extend(["--ro-bind", str(resolved_input), sandbox_input, "--remount-ro", "/"])
     cmd.append("--")
     cmd.extend(inner_command)
     return cmd, sandbox_input
