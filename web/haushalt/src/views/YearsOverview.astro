@@ -483,13 +483,8 @@ const primaryApiUrl = financeStats
 						) : null,
 					)}
 				</h1>
-				<p class="lead" data-dev-lead>{devModel ? tr.unifiedLead : tr.unifiedLeadBudgetOnly}</p>
+				<p class="lead hero-lead" data-dev-lead>{devModel ? tr.unifiedLead : tr.unifiedLeadBudgetOnly}</p>
 				<p class="inflation-notice" data-inflation-notice>{dev.inflationNotice}</p>
-				{breaksIntroSegments && (
-					<p class="breaks-intro">
-						<TermText segments={breaksIntroSegments} />
-					</p>
-				)}
 
 				<nav class="dev-jump-nav" aria-label={dev.jumpNavLabel} data-years-jump-nav data-dev-jump-nav>
 					<ul class="dev-jump-list">
@@ -567,6 +562,7 @@ const primaryApiUrl = financeStats
 						class="question-sentence tnum"
 						title={resultAnswerSentence.exact}
 						data-result-answer
+						data-headline-figure
 						data-question-sentence="result"
 					>
 						<span aria-hidden="true">{resultAnswerSentence.short}</span>
@@ -1060,6 +1056,11 @@ const primaryApiUrl = financeStats
 					<p class="question-sentence" data-question-sentence="debt">
 						{devModel.debt.sentence}
 					</p>
+					{breaksIntroSegments && (
+						<p class="breaks-intro">
+							<TermText segments={breaksIntroSegments} />
+						</p>
+					)}
 
 					<div class="dev-chart-frame">
 						<HistoryChart
