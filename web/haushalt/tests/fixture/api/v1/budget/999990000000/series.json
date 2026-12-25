@@ -36,8 +36,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -49,6 +51,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 15160000,
 					"best_expenses_eur": 14700000,
 					"best_result_eur": 460000,
@@ -72,73 +75,15 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
-						"corrected_count": 1,
+						"held_back_tables": [],
+						"corrected_count": 0,
 						"doc_total_corrections": 4,
-						"corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"expenses_corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"descendant_corrected_unit_slugs": ["produktbudget-11201"],
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
 					},
@@ -149,8 +94,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -161,12 +108,13 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 19000000,
 					"best_expenses_eur": 18400000,
 					"best_result_eur": 600000,
 					"diff_eur": 3100000,
 					"has_held_back": true,
-					"has_corrected": true,
+					"has_corrected": false,
 					"level_target": {
 						"fiscal_year": 2024,
 						"view": "default",
@@ -185,8 +133,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -197,6 +147,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 16200000,
 					"best_expenses_eur": 16000000,
 					"best_result_eur": 200000,
@@ -221,40 +172,13 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
-						"corrected_count": 3,
+						"held_back_tables": [],
+						"corrected_count": 1,
 						"doc_total_corrections": 4,
 						"corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							},
 							{
 								"kind": "amend",
 								"unit": {
@@ -278,71 +202,18 @@
 								"corrected_eur": 0,
 								"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 								"block": "internal",
-								"total": false
-							},
-							{
-								"kind": "amend",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 2,
-								"page": 25,
-								"printed_unit": null,
-								"row": 4,
-								"item": "4311000",
-								"label": "Verwaltungsgebühren Meldewesen",
-								"column": 3,
-								"fiscal_year": 2026,
-								"column_kind": "plan",
-								"printed_eur": null,
-								"corrected_eur": 300000,
-								"note": "Im Druck fehlt der Betrag für Position 4311000; Zeile 4 (400.000 EUR) abzüglich Position 4312000 (100.000 EUR) ergibt 300.000 EUR.",
-								"block": "ordinary_income",
-								"total": false
+								"total": false,
+								"figure_kind": "planned"
 							}
 						],
-						"expenses_corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"descendant_corrected_unit_slugs": ["produktbudget-11201", "produktbudget-11101"],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"supplement_changed": true,
 						"supplement_number": 1
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 20500000,
 					"best_expenses_eur": 20000000,
 					"best_result_eur": 500000,
@@ -368,83 +239,26 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
-						"corrected_count": 1,
+						"held_back_tables": [],
+						"corrected_count": 0,
 						"doc_total_corrections": 4,
-						"corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"expenses_corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
+						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 20900000,
 					"best_expenses_eur": 20800000,
 					"best_result_eur": 100000,
 					"diff_eur": null,
 					"has_held_back": true,
-					"has_corrected": true,
+					"has_corrected": false,
 					"level_target": null
 				}
 			],
@@ -484,12 +298,14 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 18400000,
+				"figure_kind": "preliminary_result",
 				"held_back": true,
-				"corrected": true
+				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 20000000,
+				"figure_kind": "planned",
 				"held_back": true,
 				"corrected": true
 			},
@@ -497,11 +313,13 @@
 			"planning_trajectory": [
 				{
 					"fiscal_year": 2026,
-					"result_eur": 500000
+					"result_eur": 500000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
-					"result_eur": 100000
+					"result_eur": 100000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"has_any_planning": true,
@@ -517,33 +335,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 9200000,
+						"figure_kind": "preliminary_result",
 						"held_back": true
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 10000000,
+						"figure_kind": "planned",
 						"held_back": true
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 8950000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 9200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 9700000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 10000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				},
@@ -557,33 +381,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 6400000,
+						"figure_kind": "preliminary_result",
 						"held_back": true
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 7000000,
+						"figure_kind": "planned",
 						"held_back": true
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 5750000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 6400000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 6300000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 7000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -623,8 +453,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -636,6 +468,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1060000,
 					"best_expenses_eur": 5750000,
 					"best_result_eur": -4690000,
@@ -659,73 +492,15 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
-						"corrected_count": 1,
-						"doc_total_corrections": 1,
-						"corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"expenses_corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"descendant_corrected_unit_slugs": ["produktbudget-11201"],
+						"held_back_tables": [],
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
 					},
@@ -736,8 +511,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -748,12 +525,13 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1200000,
 					"best_expenses_eur": 6400000,
 					"best_result_eur": -5200000,
 					"diff_eur": 400000,
 					"has_held_back": true,
-					"has_corrected": true,
+					"has_corrected": false,
 					"level_target": {
 						"fiscal_year": 2024,
 						"view": "default",
@@ -772,8 +550,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -784,6 +564,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 1100000,
 					"best_expenses_eur": 6300000,
 					"best_result_eur": -5200000,
@@ -808,84 +589,27 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
-						"corrected_count": 1,
-						"doc_total_corrections": 1,
-						"corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"expenses_corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"descendant_corrected_unit_slugs": ["produktbudget-11201", "produktbudget-11101"],
+						"held_back_tables": [],
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"supplement_changed": true,
 						"supplement_number": 1
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 1400000,
 					"best_expenses_eur": 7000000,
 					"best_result_eur": -5600000,
 					"diff_eur": null,
 					"has_held_back": true,
-					"has_corrected": true,
+					"has_corrected": false,
 					"level_target": {
 						"fiscal_year": 2026,
 						"view": "default",
@@ -905,83 +629,26 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
-						"corrected_count": 1,
-						"doc_total_corrections": 1,
-						"corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"expenses_corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
+						"held_back_tables": [],
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 1400000,
 					"best_expenses_eur": 7300000,
 					"best_result_eur": -5900000,
 					"diff_eur": null,
 					"has_held_back": true,
-					"has_corrected": true,
+					"has_corrected": false,
 					"level_target": null
 				}
 			],
@@ -1021,14 +688,16 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 6400000,
+				"figure_kind": "preliminary_result",
 				"held_back": true,
-				"corrected": true
+				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 7000000,
+				"figure_kind": "planned",
 				"held_back": true,
-				"corrected": true
+				"corrected": false
 			},
 			"newest_year_status": null,
 			"planning_trajectory": [],
@@ -1045,33 +714,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 4200000,
+						"figure_kind": "preliminary_result",
 						"held_back": true
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 4500000,
+						"figure_kind": "planned",
 						"held_back": true
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 3550000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 4200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 3900000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 4500000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				},
@@ -1085,33 +760,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 2200000,
+						"figure_kind": "preliminary_result",
 						"held_back": true
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 2500000,
+						"figure_kind": "planned",
 						"held_back": true
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 2200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 2200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 2400000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 2500000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -1157,8 +838,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1170,6 +853,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 760000,
 					"best_expenses_eur": 3550000,
 					"best_result_eur": -2790000,
@@ -1193,73 +877,15 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
-						"corrected_count": 1,
-						"doc_total_corrections": 1,
-						"corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"expenses_corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"descendant_corrected_unit_slugs": ["produktbudget-11201"],
+						"held_back_tables": [],
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
 					},
@@ -1270,8 +896,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1282,12 +910,13 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 900000,
 					"best_expenses_eur": 4200000,
 					"best_result_eur": -3300000,
 					"diff_eur": 500000,
 					"has_held_back": true,
-					"has_corrected": true,
+					"has_corrected": false,
 					"level_target": {
 						"fiscal_year": 2024,
 						"view": "default",
@@ -1306,8 +935,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1318,6 +949,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 800000,
 					"best_expenses_eur": 3900000,
 					"best_result_eur": -3100000,
@@ -1342,84 +974,27 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
-						"corrected_count": 1,
-						"doc_total_corrections": 1,
-						"corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"expenses_corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"descendant_corrected_unit_slugs": ["produktbudget-11201", "produktbudget-11101"],
+						"held_back_tables": [],
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
+						"descendant_corrected_unit_slugs": ["produktbudget-11101"],
 						"supplement_changed": true,
 						"supplement_number": 1
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 1000000,
 					"best_expenses_eur": 4500000,
 					"best_result_eur": -3500000,
 					"diff_eur": null,
 					"has_held_back": true,
-					"has_corrected": true,
+					"has_corrected": false,
 					"level_target": {
 						"fiscal_year": 2026,
 						"view": "default",
@@ -1439,83 +1014,26 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
-						"corrected_count": 1,
-						"doc_total_corrections": 1,
-						"corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
-						"expenses_corrections": [
-							{
-								"kind": "refile",
-								"unit": {
-									"slug": "produktbudget-11201",
-									"level": "Produktbudget",
-									"key": "11201",
-									"name": "Bürgerbüro und Wahlen",
-									"is_whole_budget": false
-								},
-								"statement": "result",
-								"part": 1,
-								"page": 42,
-								"printed_unit": {
-									"level": "Produktbudget",
-									"key": "11101",
-									"name": "Gremien und Verwaltung"
-								},
-								"row": null,
-								"item": null,
-								"label": null,
-								"column": null,
-								"fiscal_year": null,
-								"column_kind": null,
-								"printed_eur": null,
-								"corrected_eur": null,
-								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
-								"block": null,
-								"total": null
-							}
-						],
+						"held_back_tables": [],
+						"corrected_count": 0,
+						"doc_total_corrections": 0,
+						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 1000000,
 					"best_expenses_eur": 4700000,
 					"best_result_eur": -3700000,
 					"diff_eur": null,
 					"has_held_back": true,
-					"has_corrected": true,
+					"has_corrected": false,
 					"level_target": null
 				}
 			],
@@ -1555,14 +1073,16 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 4200000,
+				"figure_kind": "preliminary_result",
 				"held_back": true,
-				"corrected": true
+				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 4500000,
+				"figure_kind": "planned",
 				"held_back": true,
-				"corrected": true
+				"corrected": false
 			},
 			"newest_year_status": null,
 			"planning_trajectory": [],
@@ -1610,8 +1130,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1623,6 +1145,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 300000,
 					"best_expenses_eur": 2200000,
 					"best_result_eur": -1900000,
@@ -1646,8 +1169,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1663,8 +1188,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1675,6 +1202,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 300000,
 					"best_expenses_eur": 2200000,
 					"best_result_eur": -1900000,
@@ -1699,8 +1227,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1711,6 +1241,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 300000,
 					"best_expenses_eur": 2400000,
 					"best_result_eur": -2100000,
@@ -1735,8 +1266,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1747,6 +1280,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 400000,
 					"best_expenses_eur": 2500000,
 					"best_result_eur": -2100000,
@@ -1772,8 +1306,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1783,6 +1319,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 400000,
 					"best_expenses_eur": 2600000,
 					"best_result_eur": -2200000,
@@ -1823,12 +1360,14 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 2200000,
+				"figure_kind": "preliminary_result",
 				"held_back": true,
 				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 2500000,
+				"figure_kind": "planned",
 				"held_back": true,
 				"corrected": false
 			},
@@ -1872,8 +1411,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1885,6 +1426,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 14100000,
 					"best_expenses_eur": 8950000,
 					"best_result_eur": 5150000,
@@ -1908,8 +1450,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1925,8 +1469,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1937,6 +1483,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1800000,
 					"best_expenses_eur": 9200000,
 					"best_result_eur": -7400000,
@@ -1961,8 +1508,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1973,6 +1522,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 15100000,
 					"best_expenses_eur": 9700000,
 					"best_result_eur": 5400000,
@@ -1997,8 +1547,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -2009,6 +1561,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 10000000,
 					"best_result_eur": -8000000,
@@ -2034,8 +1587,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -2045,6 +1600,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 10400000,
 					"best_result_eur": -8400000,
@@ -2090,12 +1646,14 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 9200000,
+				"figure_kind": "preliminary_result",
 				"held_back": true,
 				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 10000000,
+				"figure_kind": "planned",
 				"held_back": true,
 				"corrected": false
 			},
@@ -2114,33 +1672,39 @@
 					"newest_actual": {
 						"fiscal_year": 2024,
 						"amount_eur": 9200000,
+						"figure_kind": "preliminary_result",
 						"held_back": true
 					},
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 10000000,
+						"figure_kind": "planned",
 						"held_back": true
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2023,
 							"amount_eur": 8950000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2024,
 							"amount_eur": 9200000,
-							"is_actual": true
+							"is_actual": true,
+							"figure_kind": "preliminary_result"
 						},
 						{
 							"fiscal_year": 2025,
 							"amount_eur": 9700000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						},
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 10000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -2186,8 +1750,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -2199,6 +1765,7 @@
 					"planned": null,
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 14100000,
 					"best_expenses_eur": 8950000,
 					"best_result_eur": 5150000,
@@ -2222,8 +1789,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -2239,8 +1808,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -2251,6 +1822,7 @@
 					},
 					"planning": null,
 					"best_basis": "actual",
+					"figure_kind": "preliminary_result",
 					"best_income_eur": 1800000,
 					"best_expenses_eur": 9200000,
 					"best_result_eur": -7400000,
@@ -2275,8 +1847,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -2287,6 +1861,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 15100000,
 					"best_expenses_eur": 9700000,
 					"best_result_eur": 5400000,
@@ -2311,8 +1886,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -2323,6 +1900,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 10000000,
 					"best_result_eur": -8000000,
@@ -2348,8 +1926,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 1,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -2359,6 +1939,7 @@
 						"supplement_number": null
 					},
 					"best_basis": "planning",
+					"figure_kind": "financial_planning",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 10400000,
 					"best_result_eur": -8400000,
@@ -2404,12 +1985,14 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 9200000,
+				"figure_kind": "preliminary_result",
 				"held_back": true,
 				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 10000000,
+				"figure_kind": "planned",
 				"held_back": true,
 				"corrected": false
 			},
@@ -2428,6 +2011,7 @@
 			"source_kind": "plan",
 			"source_plan_year": 2025,
 			"column_role": "actual",
+			"figure_kind": "preliminary_result",
 			"is_actual": true,
 			"source_sha256": null,
 			"supplement_number": null,
@@ -2439,6 +2023,7 @@
 			"source_kind": "plan",
 			"source_plan_year": 2026,
 			"column_role": "actual",
+			"figure_kind": "preliminary_result",
 			"is_actual": true,
 			"source_sha256": null,
 			"supplement_number": null,
@@ -2453,7 +2038,8 @@
 				"investing": -150000,
 				"balance": 450000,
 				"borrowing": 150000,
-				"repayment": 50000
+				"repayment": 50000,
+				"figure_kind": "preliminary_result"
 			}
 		},
 		{
@@ -2462,6 +2048,7 @@
 			"source_kind": "plan",
 			"source_plan_year": 2025,
 			"column_role": "plan",
+			"figure_kind": "planned",
 			"is_actual": false,
 			"source_sha256": null,
 			"supplement_number": null,
@@ -2473,6 +2060,7 @@
 			"source_kind": "plan",
 			"source_plan_year": 2026,
 			"column_role": "plan",
+			"figure_kind": "planned",
 			"is_actual": false,
 			"source_sha256": null,
 			"supplement_number": 1,
@@ -2503,7 +2091,8 @@
 					"supplement": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"supplement_page": 6
-				}
+				},
+				"figure_kind": "planned"
 			}
 		},
 		{
@@ -2512,6 +2101,7 @@
 			"source_kind": "plan",
 			"source_plan_year": 2026,
 			"column_role": "planning",
+			"figure_kind": "financial_planning",
 			"is_actual": false,
 			"source_sha256": null,
 			"supplement_number": null,
@@ -2526,7 +2116,8 @@
 				"investing": -100000,
 				"balance": 0,
 				"borrowing": 100000,
-				"repayment": 50000
+				"repayment": 50000,
+				"figure_kind": "financial_planning"
 			}
 		}
 	],

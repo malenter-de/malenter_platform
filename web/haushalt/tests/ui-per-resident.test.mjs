@@ -199,8 +199,26 @@ featured = true
 		await writeFile(dept2026Path, JSON.stringify(dept2026, null, 2), "utf8");
 	}
 
+	// A group that spends less than 1 EUR per resident in every year it has.
+	const plansDir = path.join(apiDir, "v1/budget/999990000000/plans");
+	for (const year of (await readdir(plansDir, { withFileTypes: true })).filter((e) => e.isDirectory())) {
+		const lensPath = path.join(plansDir, year.name, "lenses/task.json");
+		const lens = JSON.parse(await readFile(lensPath, "utf8"));
+		for (const node of lens.nodes.filter((n) => n.id === "group-1-2")) {
+			for (const fig of node.figures) Object.assign(fig, { income: 0, expenses: 6000, result: -6000 });
+		}
+		await writeFile(lensPath, JSON.stringify(lens, null, 2), "utf8");
+	}
+
 	await enrichApiDir(apiDir);
 	return apiDir;
+}
+
+/** The amount in euros a title such as "3.000.000 €", "−€1,234" or "291,26 € je …" states. */
+function eurosOf(title, locale) {
+	const digits = title.match(/\d[\d.,]*/)[0].replace(/[.,]$/, "");
+	const value = Number(locale === "de" ? digits.replaceAll(".", "").replace(",", ".") : digits.replaceAll(",", ""));
+	return /^[\u2212-]/.test(title.trim()) ? -value : value;
 }
 
 test("Req 1, 2, 3, L3 (unit): MIN_PER_CAPITA_EUR constant, < 1 EUR screen omission, CSV preserves 0 and rounded values, one Svelte component, no switch", async () => {
@@ -681,13 +699,43 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 			}
 		}
 
+		// A years page whose every amount is below the limit keeps its column, its note and the
+		// attribution, because its CSV carries the residents (review 2 M1).
+		for (const [route, below] of [
+			["/verlauf/aufgabe/group-1-2/", popMod.formatPerCapitaBelowThreshold("de")],
+			["/en/trend/task/group-1-2/", popMod.formatPerCapitaBelowThreshold("en")],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(html, /\bdata-per-capita(?!-)/, `${route}: no line for amounts below the limit`);
+			assert.ok(html.includes(below), `${route}: the column says why a year shows no amount`);
+			assert.equal((html.match(/\bdata-per-capita-note\b/g) ?? []).length, 1, `${route}: the note names the residents`);
+			assert.match(html, /data-footer-population-attribution/, `${route}: the footer names publisher and licence`);
+		}
+
 		// 4. L4 + Req 3: Scan EVERY HTML file in the entire built site:
 		//    - Zero switch/query markup anywhere
 		//    - Every single [data-per-capita] carries [data-per-resident-component] (exact count match!)
 		const allHtmlFiles = await collectHtmlFiles(distDir);
 		assert.ok(allHtmlFiles.length > 50, `expected built site pages, got ${allHtmlFiles.length}`);
+		const populations = popJson.figures.map((f) => f.residents);
+		let comparedCards = 0;
 		for (const rel of allHtmlFiles) {
 			const html = await readFile(path.join(distDir, rel), "utf8");
+			// Each card's line belongs to that card's own amount (review 2 M2).
+			const locale = rel.startsWith("en/") ? "en" : "de";
+			for (const [card, item] of html.matchAll(
+				/<div class="(?:fig-card|card-fig)\b[^>]*data-(?:totals|card)-item="(\w+)"[\s\S]*?<\/div>/g,
+			)) {
+				const line = card.match(/<dd[^>]*title="([^"]+)"[^>]*data-per-capita(?!-)/);
+				if (!line) continue;
+				const amount = eurosOf(card.match(/<dd class="(?:fig|card)-amount\b[^>]*title="([^"]+)"/)[1], locale);
+				const perResident = eurosOf(line[1], locale);
+				assert.ok(
+					populations.some((residents) => Math.abs(amount / residents - perResident) < 0.006),
+					`${rel}: ${item} of ${amount} EUR shows "${line[1]}", which is no share of it`,
+				);
+				comparedCards++;
+			}
 			assert.doesNotMatch(html, /data-per-capita-switch/, `${rel}: overview switch must be removed`);
 			assert.doesNotMatch(html, /je=einwohner|per=resident/, `${rel}: switch query parameter must be removed`);
 			assert.doesNotMatch(
@@ -703,6 +751,8 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 				`L4 ${rel}: every [data-per-capita] (${pcHits}) must come from PerResidentAmount.svelte (${compHits} data-per-resident-component)`,
 			);
 		}
+
+		assert.ok(comparedCards > 200, `expected the cards of every page to be compared, got ${comparedCards}`);
 
 		// Start page overview year chart shows totals (1 chart), folded table keeps per-resident column.
 		for (const [locale, route] of [
@@ -852,8 +902,10 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 								const amtFs = [...document.querySelectorAll(".fig-strip .fig-amount")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize));
 								const dtFs = [...document.querySelectorAll(".fig-strip dt")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize));
 								const pcFs = [...document.querySelectorAll(".fig-strip .fig-per-capita:not(.fig-per-capita-empty)")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize));
-								return { hasOriginal, minAmt: Math.min(...amtFs), minDt: Math.min(...dtFs), minPc: Math.min(...pcFs) };
+								const lines = [...document.querySelectorAll(".fig-strip .fig-per-capita:not(.fig-per-capita-empty)")].map((el) => Math.round(el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight)));
+								return { hasOriginal, maxLines: Math.max(...lines), minAmt: Math.min(...amtFs), minDt: Math.min(...dtFs), minPc: Math.min(...pcFs) };
 							})()`);
+							assert.equal(sizes.maxLines, 1, `${width}px ${stripRoute}: the per-resident line does not wrap`);
 							assert.ok(
 								sizes.minAmt >= 15.99,
 								`M1 ${width}px ${stripRoute}: .fig-strip .fig-amount font-size ${sizes.minAmt}px must be >= 16px`,

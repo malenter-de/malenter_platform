@@ -12,30 +12,35 @@
 	"whole_budget_interest": [
 		{
 			"fiscal_year": 2023,
+			"figure_kind": "preliminary_result",
 			"paid_eur": null,
 			"received_eur": null,
 			"net_eur": null
 		},
 		{
 			"fiscal_year": 2024,
+			"figure_kind": "annual_accounts",
 			"paid_eur": 40800,
 			"received_eur": 42000,
 			"net_eur": 1200
 		},
 		{
 			"fiscal_year": 2025,
+			"figure_kind": "annual_accounts",
 			"paid_eur": 45000,
 			"received_eur": 35000,
 			"net_eur": -10000
 		},
 		{
 			"fiscal_year": 2026,
+			"figure_kind": "planned",
 			"paid_eur": 200000,
 			"received_eur": 120000,
 			"net_eur": -80000
 		},
 		{
 			"fiscal_year": 2027,
+			"figure_kind": "financial_planning",
 			"paid_eur": 200000,
 			"received_eur": 120000,
 			"net_eur": -80000

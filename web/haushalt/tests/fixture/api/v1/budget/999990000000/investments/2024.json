@@ -13,6 +13,8 @@
 		"source_kind": "plan",
 		"source_plan_year": 2026,
 		"column_role": "actual",
+		"figure_kind": "preliminary_result",
+		"units_figure_kind": "preliminary_result",
 		"is_actual": true,
 		"is_accounts_fallback": false,
 		"is_provisional_plan": true,
@@ -27,7 +29,8 @@
 			"investing": -150000,
 			"balance": 450000,
 			"borrowing": 150000,
-			"repayment": 50000
+			"repayment": 50000,
+			"figure_kind": "preliminary_result"
 		},
 		"has_units_breakdown": true,
 		"units": [
@@ -58,6 +61,8 @@
 		"source_kind": "plan",
 		"source_plan_year": 2025,
 		"column_role": "previous_plan",
+		"figure_kind": "planned",
+		"units_figure_kind": "planned",
 		"is_actual": false,
 		"is_accounts_fallback": false,
 		"is_provisional_plan": false,

@@ -40,6 +40,7 @@ from haushalt.answers import (
     load_product_areas,
     load_release,
 )
+from haushalt.caveats import build_caveats_answer
 from haushalt.income import available_income_years, build_income_answer
 from haushalt.series import (
     ReleaseSeriesContext,
@@ -208,6 +209,16 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                             address=address,
                             context=f"{view_name} {list_name} row {item.get('row')}",
                         )
+        elif op_id == "getCaveats":
+            for doc in payload.get("documents") or ():
+                for grp in doc.get("groups") or ():
+                    for idx, corr in enumerate(grp.get("corrections") or ()):
+                        if corr.get("kind") == "amend" and corr.get("row") is not None:
+                            _require_valid_block(
+                                corr.get("block"),
+                                address=address,
+                                context=f"doc {doc.get('plan_year')} group {grp.get('id')!r} [{idx}]",
+                            )
         elif op_id == "getSupplements":
             for plan_entry in payload.get("plans") or ():
                 py = plan_entry.get("plan_year")
@@ -442,6 +453,21 @@ def build_frozen_answers(
                     prebuilt_orig_plans=orig_plans,
                     prebuilt_orig_task_trees=orig_task_trees,
                     prebuilt_orig_dept_trees=orig_dept_trees,
+                    prebuilt_series=series_payload,
+                ),
+            )
+        )
+        answers.append(
+            (
+                "getCaveats",
+                f"/v1/budget/{ars}/caveats",
+                build_caveats_answer(
+                    data,
+                    ars,
+                    product_areas=areas_table,
+                    require_stored_checks=True,
+                    context=series_ctx,
+                    prebuilt_units=units_by_year_slug,
                     prebuilt_series=series_payload,
                 ),
             )

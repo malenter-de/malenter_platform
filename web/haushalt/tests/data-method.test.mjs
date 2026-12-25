@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import astroConfig from "../astro.config.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -200,17 +201,22 @@ test("Requirement 6: frozen API links resolve on every page, data page shows ARS
 			}
 		}
 
-		// 4. F12: held-back notice on level & unit pages when plan has held_back > 0, absent when held_back === 0.
-		for (const rel of ["2026/index.html", "2026/einheit/produktbudget-11101/index.html", "en/2026/index.html"]) {
+		// 4. F12: held-back notice on level & withheld unit pages when plan has held_back > 0, absent when held_back === 0.
+		for (const rel of ["2026/index.html", "2026/einheit/produktbudget-11203/index.html", "en/2026/index.html"]) {
 			const html = await readFile(path.join(distDir, rel), "utf8");
 			assert.match(html, /data-source-held-back/, `${rel}: F12 — plan 2026 (held_back=1) must show held-back notice`);
 		}
-		for (const rel of ["2025/index.html", "2025/einheit/produktbudget-11101/index.html", "en/2025/index.html"]) {
+		for (const rel of [
+			"2026/einheit/produktbudget-11101/index.html",
+			"2025/index.html",
+			"2025/einheit/produktbudget-11101/index.html",
+			"en/2025/index.html",
+		]) {
 			const html = await readFile(path.join(distDir, rel), "utf8");
 			assert.doesNotMatch(
 				html,
 				/data-source-held-back/,
-				`${rel}: F12 — plan 2025 (held_back=0) must not show held-back notice`,
+				`${rel}: F12 — non-withheld unit or plan 2025 (held_back=0) must not show held-back notice`,
 			);
 		}
 	} finally {
@@ -434,6 +440,7 @@ test("Req 2: /daten/ and /methode/ use HeldBackTable.note_en on EN pages and rea
 		doc2026.held_back_tables[0].note_en = "Partial financial plan printed incompletely in the source PDF.";
 		await writeFile(docsPath, JSON.stringify(docsJson, null, 2), "utf8");
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir);
 
 		for (const rel of ["daten/index.html", "methode/index.html"]) {

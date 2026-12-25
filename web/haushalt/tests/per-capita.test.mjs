@@ -210,7 +210,7 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 			"/en/2026/task/group-1-1/",
 		]) {
 			const html = await readFile(routeToDistFile(distDir, levelRoute), "utf8");
-			const perCapCount = [...html.matchAll(/data-per-capita\b/g)].length;
+			const perCapCount = [...html.matchAll(/data-per-capita(?!-)/g)].length;
 			assert.ok(
 				perCapCount >= 3,
 				`${levelRoute}: expected per-capita lines on income, expenses, result (got ${perCapCount})`,
@@ -235,7 +235,11 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 		for (const relFile of unitCheckFiles) {
 			const html = await readFile(path.join(distDir, relFile), "utf8");
 			if (html.includes('http-equiv="refresh"')) continue;
-			assert.match(html, /data-per-capita\b/, `${relFile}: unit page with >= 1 EUR/resident must show per-capita line`);
+			assert.match(
+				html,
+				/data-per-capita(?!-)/,
+				`${relFile}: unit page with >= 1 EUR/resident must show per-capita line`,
+			);
 			assert.match(html, /data-per-capita-note/, `${relFile}: unit page must carry per-capita attribution once`);
 		}
 

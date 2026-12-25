@@ -19,6 +19,7 @@ from budget_pdf.state_forms import (
     PARTIAL_RESULT_FORM,
     financing_row_for_account,
 )
+from haushalt.caveats import figure_kind_for_column
 from haushalt.income import (
     available_income_years,
     build_income_answer,
@@ -541,6 +542,8 @@ def _build_unit_detail_supplements(
         if not isinstance(rep, Mapping):
             continue
         fy = int(fig["fiscal_year"])
+        fig_role = str(fig.get("role") or "plan")
+        fig_fk = figure_kind_for_column("budget_plan", fig_role)
         is_der = bool(rep.get("derived"))
         supp_page = (
             None if is_der or rep.get("supplement_page") is None else int(rep["supplement_page"])
@@ -568,6 +571,7 @@ def _build_unit_detail_supplements(
                 {
                     "measure_key": key,
                     "fiscal_year": fy,
+                    "figure_kind": fig_fk,
                     "original_eur": orig_v,
                     "in_force_eur": cur_v,
                     "diff_eur": diff_v,
@@ -740,6 +744,7 @@ def _build_unit_detail_supplements(
                                 "label_truncated": is_trunc,
                                 "fiscal_year": col_fy,
                                 "role": col_role,
+                                "figure_kind": figure_kind_for_column("budget_plan", col_role),
                                 "original_eur": orig_val,
                                 "original_page": orig_page,
                                 "supplement_number": supp_num,
@@ -783,6 +788,7 @@ def _build_unit_detail_supplements(
                             "signed": is_signed,
                             "fiscal_year": col_fy,
                             "role": col_role,
+                            "figure_kind": figure_kind_for_column("budget_plan", col_role),
                             "original_eur": orig_val,
                             "in_force_eur": in_force_val,
                             "diff_eur": diff_val,
@@ -1066,6 +1072,7 @@ def _build_node_column_changes(
                         "node_id": nid,
                         "fiscal_year": fy,
                         "role": role,
+                        "figure_kind": figure_kind_for_column("budget_plan", role),
                         "result_totals": result_totals,
                         "financial_totals": financial_totals,
                         "children_expenses": children_expenses,
@@ -1084,6 +1091,7 @@ def _make_multi_year_entry(
     *,
     fiscal_year: int,
     plan_year: int,
+    figure_kind: str,
     rep: Mapping[str, Any],
     measure_key: str | None,
     original_eur: int | None,
@@ -1102,6 +1110,7 @@ def _make_multi_year_entry(
     return {
         "fiscal_year": fiscal_year,
         "plan_year": plan_year,
+        "figure_kind": figure_kind,
         "supplement_number": int(rep["supplement"]),
         "supplement_document_sha256": (
             None
@@ -1305,6 +1314,7 @@ def _compute_plan_supplement_summary(
         )
 
     result_totals = {
+        "figure_kind": figure_kind_for_column("budget_plan", "plan"),
         "derived": res_derived,
         "supplement_number": int(res_supp_ref["number"]),
         "supplement_document_sha256": str(res_supp_ref["sha256"]),
@@ -1383,6 +1393,7 @@ def _compute_plan_supplement_summary(
     financial_totals: dict[str, Any] | None = None
     if financial_rows:
         financial_totals = {
+            "figure_kind": figure_kind_for_column("budget_plan", "plan"),
             "derived": fin_derived,
             "supplement_number": int(fin_supp_ref["number"]),
             "supplement_document_sha256": str(fin_supp_ref["sha256"]),
@@ -1447,6 +1458,7 @@ def _compute_plan_supplement_summary(
             section_supp_page=comm_section_supp_page,
         )
         commitment = {
+            "figure_kind": figure_kind_for_column("budget_plan", "commitment"),
             "derived": comm_derived,
             "supplement_number": int(comm_supp_ref["number"]),
             "supplement_document_sha256": str(comm_supp_ref["sha256"]),
@@ -1789,6 +1801,7 @@ def _compute_plan_supplement_summary(
 
     plan_summary = {
         "plan_year": plan_year,
+        "figure_kind": figure_kind_for_column("budget_plan", "plan"),
         "original_document": dict(plan["document"]),
         "supplements": raw_supps,
         "latest_supplement": latest_supp,
@@ -1803,7 +1816,12 @@ def _compute_plan_supplement_summary(
         "commitment": commitment,
         "changed_units": changed_units,
         "result_changed_columns": [
-            {"fiscal_year": fy, "role": role} for fy, role in sorted(result_changed_cols)
+            {
+                "fiscal_year": fy,
+                "role": role,
+                "figure_kind": figure_kind_for_column("budget_plan", role),
+            }
+            for fy, role in sorted(result_changed_cols)
         ],
         "units": unit_details_out,
         "node_changes": node_changes,
@@ -1859,6 +1877,7 @@ def _compute_multi_year_sections(
             _make_multi_year_entry(
                 fiscal_year=int(fy_entry["fiscal_year"]),
                 plan_year=py,
+                figure_kind=figure_kind_for_column("budget_plan", str(best.get("role") or "plan")),
                 rep=rep,
                 measure_key=None,
                 original_eur=orig_exp,
@@ -1931,6 +1950,7 @@ def _compute_multi_year_sections(
                                 _make_multi_year_entry(
                                     fiscal_year=fy,
                                     plan_year=src_py,
+                                    figure_kind=figure_kind_for_column("budget_plan", src_role),
                                     rep=rep,
                                     measure_key=m_key,
                                     original_eur=orig_v,
@@ -1946,6 +1966,7 @@ def _compute_multi_year_sections(
                             _make_multi_year_entry(
                                 fiscal_year=fy,
                                 plan_year=src_py,
+                                figure_kind=figure_kind_for_column("budget_plan", src_role),
                                 rep=rep,
                                 measure_key=None,
                                 original_eur=orig_e,
@@ -1971,6 +1992,17 @@ def _compute_multi_year_sections(
                     )
                     frep = fin.get("replaced") if isinstance(fin, Mapping) else None
                     if isinstance(fin, Mapping) and isinstance(frep, Mapping):
+                        inv_fk = (
+                            str(inv_entry["figure_kind"])
+                            if isinstance(inv_entry, Mapping) and inv_entry.get("figure_kind")
+                            else figure_kind_for_column(
+                                "budget_plan",
+                                "planning"
+                                if isinstance(inv_entry, Mapping)
+                                and inv_entry.get("status") == "planning"
+                                else "plan",
+                            )
+                        )
                         for m_key in ("investing_out", "borrowing"):
                             cur_v = None if fin.get(m_key) is None else int(fin[m_key])
                             orig_v = None if frep.get(m_key) is None else int(frep[m_key])
@@ -1979,6 +2011,7 @@ def _compute_multi_year_sections(
                                     _make_multi_year_entry(
                                         fiscal_year=fy,
                                         plan_year=best_py,
+                                        figure_kind=inv_fk,
                                         rep=frep,
                                         measure_key=m_key,
                                         original_eur=orig_v,
@@ -2142,6 +2175,7 @@ def _compute_multi_year_sections(
                                 _make_multi_year_entry(
                                     fiscal_year=fy,
                                     plan_year=py,
+                                    figure_kind=figure_kind_for_column("budget_plan", "plan"),
                                     rep=rep,
                                     measure_key=None,
                                     original_eur=orig_val,

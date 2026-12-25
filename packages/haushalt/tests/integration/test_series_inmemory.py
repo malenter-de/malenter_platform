@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 import pytest
 
 from haushalt.freeze import freeze_release
-from haushalt.instance import AreaConfig, DatasetConfig, InstanceConfig
+from haushalt.instance import Amend, AreaConfig, DatasetConfig, HoldBack, InstanceConfig
 from haushalt.load import MappedAmount, MappedLine, MappedReading, MappedTable, MappedUnit
 from haushalt.release import format_release_summary, release
+from malenter.freeze import ProblemError
 
 from .test_supplement_2026 import _InMemoryReleaseDB
 
@@ -211,6 +213,7 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
     assert f"v1/budget/{inst.area.ars}/comparisons/2026.json" in rels
     assert f"v1/budget/{inst.area.ars}/flow/2026.json" in rels
     assert f"v1/budget/{inst.area.ars}/investments/2026.json" in rels
+    assert f"v1/budget/{inst.area.ars}/caveats.json" in rels
 
     # Removing published.haushalt_flow_check rows aborts freeze with re-release/re-freeze sentence.
     saved_flow = list(db.published_flow_checks)
@@ -240,11 +243,20 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
 
     # Removing published.haushalt_supplement_check rows also aborts freeze.
     db.published_result_checks.extend(saved_res)
+    saved_supp = list(db.published_supplement_checks)
     db.published_supplement_checks.clear()
     pub_no_supp = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
     with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
         freeze_release(pub_no_supp, tmp_path / "api_no_supp")
     assert not (tmp_path / "api_no_supp").exists()
+
+    # Removing published.haushalt_caveat_check rows also aborts freeze.
+    db.published_supplement_checks.extend(saved_supp)
+    db.published_caveat_checks.clear()
+    pub_no_cav = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
+    with pytest.raises(ProblemError, match=r"published\.haushalt_caveat_check"):
+        freeze_release(pub_no_cav, tmp_path / "api_no_cav")
+    assert not (tmp_path / "api_no_cav").exists()
 
 
 def test_release_and_summary_record_whole_budget_result_and_financial_diffs(
@@ -457,3 +469,105 @@ def test_release_and_summary_record_whole_budget_result_and_financial_diffs(
         d["field"] == "borrowing" and d["diff_eur"] == 20_000
         for d in inv_2026_json["default"]["whole_budget_financial_diffs"]
     )
+
+
+def test_release_with_correction_and_withheld_table_freezes_from_published_rows(
+    tmp_path: Path,
+) -> None:
+    """The caveat counts the release stored are found again in the published rows alone."""
+    inst = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000012", name="Musterdorf", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        datasets=(
+            DatasetConfig(
+                id="haushalt",
+                title="Haushalt",
+                description="Test",
+                licence="CC-BY-4.0",
+                cadence="yearly",
+            ),
+        ),
+    )
+    mapped = _plan_with_financial(2026)
+    # An amended table is checked again as a whole, so the leaf prints every row of the form.
+    leaf_result = mapped.tables[1]
+    printed = {line.row_no: line for line in leaf_result.lines}
+    template = leaf_result.lines[0]
+    lines = tuple(
+        replace(
+            printed.get(row_no, replace(template, account_groups=(), label=f"Zeile {row_no}")),
+            position=row_no - 1,
+            row_no=row_no,
+            amounts=(
+                replace(
+                    template.amounts[0],
+                    amount_eur=90_000
+                    if row_no == 11
+                    else printed[row_no].amounts[0].amount_eur
+                    if row_no in printed
+                    else 20_000
+                    if row_no == 23
+                    else 0,
+                ),
+            ),
+        )
+        for row_no in range(1, 27)
+    )
+    mapped = replace(
+        mapped,
+        tables=(
+            mapped.tables[0],
+            replace(leaf_result, lines=lines, check_status="incomplete"),
+            *mapped.tables[2:],
+        ),
+    )
+    loads = [
+        (
+            1,
+            2026,
+            "budget_plan",
+            "Haushaltsplan 2026",
+            "a" * 64,
+            30,
+            date(2026, 1, 15),
+            None,
+            None,
+            mapped,
+        )
+    ]
+    db = _InMemoryReleaseDB(area_name=inst.area.name, loads=loads)
+    res = release(
+        db,  # type: ignore[arg-type]
+        inst,
+        released_by="test",
+        out_dir=tmp_path / "rel",
+        topics=(),
+        corrections=(
+            Amend(
+                plan_year=2026,
+                statement="result",
+                level="Produktbudget",
+                key="11101",
+                page=20,
+                row=11,
+                column=1,
+                printed=90_000,
+                corrected=80_000,
+                note="Druckfehler",
+            ),
+            HoldBack(
+                plan_year=2026,
+                reason="Test",
+                level="Produktbudget",
+                key="11101",
+                statement="financial",
+            ),
+        ),
+    )
+    assert res.released, format_release_summary(res)
+    assert res.caveat_checks[0].total_corrections_count == 1
+    assert res.caveat_checks[0].held_back_financial_count == 1
+
+    pub = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
+    freeze_release(pub, tmp_path / "api")

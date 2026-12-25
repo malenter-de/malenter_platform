@@ -37,6 +37,7 @@ import Layout from "../layouts/Layout.astro";
 import {
 	getAccounts,
 	getBudget,
+	getCaveats,
 	getComparisons,
 	getFinanceStats,
 	getIncome,
@@ -54,12 +55,14 @@ import {
 	indexLensTree,
 	resolveYearContext,
 } from "../lib/budget.ts";
-import { findNodeComparison, selectComparisonView } from "../lib/compare.ts";
+import { selectComparisonView } from "../lib/compare.ts";
 import {
 	buildCorrectionDataLink,
+	findCaveatAccounts,
+	findCaveatNode,
+	findCaveatNodeColumn,
 	formatCorrectionLine,
 	formatWholeBudgetResultDiffNotice,
-	overallResultCorrectionsForColumn,
 } from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
 import {
@@ -97,9 +100,10 @@ const inc = t.income;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, supplementsPayload, population, financeStats, income] = await Promise.all([
+const [budget, supplementsPayload, caveatsPayload, population, financeStats, income] = await Promise.all([
 	getBudget(selected.area.ars),
 	getSupplements(selected.area.ars),
+	getCaveats(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	getIncome(selected.area.ars, fiscalYear),
@@ -118,7 +122,6 @@ const [plan, tree, comparisonsPayload] = await Promise.all([
 ]);
 const index = indexLensTree(tree);
 const compView = selectComparisonView(comparisonsPayload, ctx.view);
-const rootComp = findNodeComparison(compView, "task", "root");
 
 const useAccountsAtHero = ctx.hasAccounts && ctx.entry.accounts != null;
 const accounts = useAccountsAtHero ? await getAccounts(selected.area.ars, fiscalYear) : null;
@@ -193,10 +196,14 @@ const directHeroDoc = useAccountsAtHero && accounts ? accounts.document : plan.d
 const incomeWholeDiffLine = !useAccountsAtHero
 	? formatWholeBudgetResultDiffNotice(compView.whole_budget_result_diffs, "income", plan.document, fiscalYear, locale)
 	: null;
+const rootPlanCaveatCol = findCaveatNodeColumn(
+	findCaveatNode(caveatsPayload, sourcePlanYear, "task", "root"),
+	ctx.column,
+);
 const directRawHeroCorrections =
 	useAccountsAtHero && accounts
-		? (rootComp?.current_accounts_all_result_corrections ?? [])
-		: overallResultCorrectionsForColumn(plan.document, ctx.column);
+		? (findCaveatAccounts(caveatsPayload, fiscalYear)?.direct_corrections ?? [])
+		: (rootPlanCaveatCol?.direct_corrections ?? []);
 const directHeroCorrections = [
 	...directRawHeroCorrections.map((entry) =>
 		formatCorrectionLine(entry, directHeroDoc, locale, { unitNodes: index.unitNodeBySlug.values() }),

@@ -338,7 +338,7 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 			assert.match(stripHtml, /data-totals-item="result"/, `${spec.route}: strip missing result`);
 			assert.ok(stripHtml.includes(spec.resultWord), `${spec.route}: strip missing result word "${spec.resultWord}"`);
 			assert.equal(
-				[...stripHtml.matchAll(/data-per-capita\b/g)].length,
+				[...stripHtml.matchAll(/data-per-capita(?!-)/g)].length,
 				3,
 				`${spec.route}: strip must carry 3 per-resident figures`,
 			);

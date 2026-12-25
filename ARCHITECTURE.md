@@ -158,7 +158,7 @@ chain runs one way; nothing reaches back or around.
 |---|---|---|
 | **Reader** (`budget_pdf`, later one per layout or format) | Turns a document into tables and checks them | Its documented output: tables, lines and amounts with their page |
 | **Loader** (in the application package) | Writes a reading into the internal schema as a new version | `spec/tables/<domain>.*.yaml` |
-| **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next | The same tables, with the result of each check beside the data |
+| **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next, and per-document release checks of correction counts, withheld-table counts, root-total impacts and confirmed-complete columns (`published.haushalt_caveat_check`) | The same tables, with the result of each check beside the data |
 | **Release** (core, with the application's export) | Copies what a person released into `published` and writes the data files | `spec/tables/published.*.yaml`, `spec/release/<dataset>/` |
 | **Read API** (in the application package) | Answers from `published` and nothing else | The application's OpenAPI document, committed and checked against the code |
 | **MCP server** | Serves agents | A client of the read API |

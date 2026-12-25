@@ -26,7 +26,8 @@
 			"column": 1,
 			"kind": "plan",
 			"role": "plan",
-			"fiscal_year": 2026
+			"fiscal_year": 2026,
+			"figure_kind": "planned"
 		}
 	],
 	"totals": [
@@ -35,7 +36,8 @@
 			"role": "plan",
 			"income": 5200000,
 			"expenses": 5000000,
-			"result": 200000
+			"result": 200000,
+			"figure_kind": "planned"
 		}
 	],
 	"lenses": ["task", "department"]

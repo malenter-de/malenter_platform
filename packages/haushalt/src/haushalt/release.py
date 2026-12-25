@@ -32,9 +32,12 @@ from budget_pdf.state_forms import (
 )
 from haushalt.answers import (
     AmountRow,
+    CaveatCheckRow,
+    CorrectionRow,
     DocumentRow,
     DroppedItemRow,
     FlowCheckRow,
+    HeldBackRow,
     IncomeCheckRow,
     InvestmentCheckRow,
     PublishedRelease,
@@ -45,6 +48,7 @@ from haushalt.answers import (
     TaxOverviewRow,
     UnitRow,
 )
+from haushalt.caveats import compute_caveat_checks
 from haushalt.export import (
     PUBLISHED_TABLES,
     TableSpec,
@@ -363,6 +367,11 @@ class RefiledTable:
     part: int = 1
     note_en: str | None = None
     from_code: str | None = None
+    group_id: str | None = None
+    group_title: str | None = None
+    group_title_en: str | None = None
+    group_reason: str | None = None
+    group_reason_en: str | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied refile entry for ``manifest.json``."""
@@ -413,6 +422,11 @@ class AmendedCell:
     corrected: int
     note: str
     note_en: str | None = None
+    group_id: str | None = None
+    group_title: str | None = None
+    group_title_en: str | None = None
+    group_reason: str | None = None
+    group_reason_en: str | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied amend entry for ``manifest.json``."""
@@ -555,6 +569,7 @@ class ReleaseResult:
     investment_checks: tuple[InvestmentCheckRow, ...] = ()
     result_checks: tuple[ResultCheckRow, ...] = ()
     supplement_checks: tuple[SupplementCheckRow, ...] = ()
+    caveat_checks: tuple[CaveatCheckRow, ...] = ()
     topics_count: int = 0
     topics_validated: bool = True
     tax_overview_rows: int = 0
@@ -1781,6 +1796,11 @@ def _evaluate_plans(
                             printed_code=from_unit.code,
                             key_levels=instance.framework.key_levels,
                         ),
+                        group_id=refile_entry.group,
+                        group_title=refile_entry.group_title,
+                        group_title_en=refile_entry.group_title_en,
+                        group_reason=refile_entry.group_reason,
+                        group_reason_en=refile_entry.group_reason_en,
                     ),
                 )
             )
@@ -1846,6 +1866,11 @@ def _evaluate_plans(
                     part=reparted_by_id[tid].part,
                     note_en=rec.note_en,
                     from_code=rec.from_code,
+                    group_id=rec.group_id,
+                    group_title=rec.group_title,
+                    group_title_en=rec.group_title_en,
+                    group_reason=rec.group_reason,
+                    group_reason_en=rec.group_reason_en,
                 )
                 for tid, rec in refiled_drafts
             ]
@@ -1948,6 +1973,11 @@ def _evaluate_plans(
                             corrected=app.amend.corrected,
                             note=app.amend.note,
                             note_en=app.amend.note_en,
+                            group_id=app.amend.group,
+                            group_title=app.amend.group_title,
+                            group_title_en=app.amend.group_title_en,
+                            group_reason=app.amend.group_reason,
+                            group_reason_en=app.amend.group_reason_en,
                         )
                     )
             effective_tables_by_load[plan.load_id] = updated_plan_tables
@@ -2614,6 +2644,11 @@ def _insert_published_plan(
                 ref.to_level in whole_budget_levels,
                 ref.from_code,
                 ref.from_unit_slug,
+                ref.group_id,
+                ref.group_title,
+                ref.group_title_en,
+                ref.group_reason,
+                ref.group_reason_en,
             )
         )
     for am in ordered_amends:
@@ -2647,6 +2682,11 @@ def _insert_published_plan(
                 am.unit_level in whole_budget_levels,
                 None,
                 None,
+                am.group_id,
+                am.group_title,
+                am.group_title_en,
+                am.group_reason,
+                am.group_reason_en,
             )
         )
     if correction_rows:
@@ -2659,7 +2699,8 @@ def _insert_published_plan(
                 printed_level, printed_key, printed_name,
                 row_no, item_no, label, column_no, fiscal_year, column_kind,
                 printed_eur, corrected_eur, note, note_en,
-                unit_is_whole_budget, printed_code, printed_unit_slug
+                unit_is_whole_budget, printed_code, printed_unit_slug,
+                group_id, group_title, group_title_en, group_reason, group_reason_en
             )
             VALUES (
                 %s, %s, %s, %s,
@@ -2668,7 +2709,8 @@ def _insert_published_plan(
                 %s, %s, %s,
                 %s, %s, %s, %s, %s, %s,
                 %s, %s, %s, %s,
-                %s, %s, %s
+                %s, %s, %s,
+                %s, %s, %s, %s, %s
             )
             """,
             correction_rows,
@@ -3158,10 +3200,15 @@ def _build_snapshot_for_income_checks(
     documents_rows: Sequence[Sequence[Any]],
     tax_rows: Sequence[Any],
     tax_corrections: Sequence[Any],
+    held_back_by_sha: Mapping[str, Sequence[HeldBackRow]] | None = None,
+    corrections_by_sha: Mapping[str, Sequence[CorrectionRow]] | None = None,
 ) -> PublishedRelease | None:
     if not documents_rows or not amounts_rows:
         return None
     from malenter.freeze import ReleaseRow
+
+    held_map: Mapping[str, Sequence[HeldBackRow]] = held_back_by_sha or {}
+    corr_map: Mapping[str, Sequence[CorrectionRow]] = corrections_by_sha or {}
 
     has_supplements = any(len(r) > 9 and r[9] is not None for r in documents_rows)
     dropped_rows_raw = (
@@ -3216,6 +3263,8 @@ def _build_snapshot_for_income_checks(
             fetched_at=r[6],
             tables=int(r[7]),
             held_back=int(r[8]),
+            held_back_tables=tuple(held_map.get(str(r[4]).strip(), ())),
+            corrections=tuple(corr_map.get(str(r[4]).strip(), ())),
             supplement=None if len(r) <= 9 or r[9] is None else int(r[9]),
             source_date=None if len(r) <= 10 else r[10],
         )
@@ -3625,6 +3674,51 @@ def _insert_supplement_checks(
                 c.tax_overview_changed_count,
                 c.tax_overview_unchanged_count,
                 json.dumps(list(c.tax_overview_verdicts), ensure_ascii=False),
+            )
+            for c in checks
+        ],
+    )
+
+
+def _insert_caveat_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    checks: Sequence[CaveatCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_caveat_check (
+            release_id, ars, sha256, doc_kind, plan_year, status,
+            total_corrections_count, group_count,
+            root_result_affected_count, root_result_short_changed_count,
+            root_financial_affected_count, root_financial_short_changed_count,
+            unused_row_corrections_count,
+            held_back_result_count, held_back_financial_count,
+            confirmed_complete_columns
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+        """,
+        [
+            (
+                release_id,
+                c.ars,
+                c.sha256,
+                c.doc_kind,
+                c.plan_year,
+                c.status,
+                c.total_corrections_count,
+                c.group_count,
+                c.root_result_affected_count,
+                c.root_result_short_changed_count,
+                c.root_financial_affected_count,
+                c.root_financial_short_changed_count,
+                c.unused_row_corrections_count,
+                c.held_back_result_count,
+                c.held_back_financial_count,
+                json.dumps(list(c.confirmed_complete_columns), ensure_ascii=False),
             )
             for c in checks
         ],
@@ -4073,6 +4167,115 @@ def release(
                 corrections=tax_reconciled.corrections,
             )
             amounts_rows, units_rows, documents_rows = _fetch_published_export_rows(cur, release_id)
+            whole_budget_levels = frozenset(
+                (OVERALL_PLAN_UNIT.level, ACCOUNTS_UNIT.level, *instance.root_levels)
+            )
+            snapshot_held_by_sha: dict[str, list[HeldBackRow]] = {}
+            snapshot_corr_by_sha: dict[str, list[CorrectionRow]] = {}
+            for item in passing:
+                sha = item.loaded.sha256.strip()
+                if item.summary.held_back_tables:
+                    snapshot_held_by_sha[sha] = [
+                        HeldBackRow(
+                            unit_slug=h.unit_slug,
+                            level=h.level,
+                            key=h.key,
+                            unit_name=h.unit_name,
+                            statement=h.statement,
+                            part=h.part,
+                            reason=h.reason,
+                            note_en=h.note_en,
+                        )
+                        for h in sorted(
+                            item.summary.held_back_tables,
+                            key=lambda h: (h.unit_slug, h.statement, h.part),
+                        )
+                    ]
+                corr_list: list[CorrectionRow] = []
+                for ref in sorted(
+                    item.summary.refiled_tables,
+                    key=lambda r: (r.page, r.statement, r.to_unit_slug, r.part),
+                ):
+                    corr_list.append(
+                        CorrectionRow(
+                            kind="refile",
+                            unit_slug=ref.to_unit_slug,
+                            unit_level=ref.to_level,
+                            unit_key=ref.to_key,
+                            unit_name=ref.to_unit_name,
+                            statement=ref.statement,
+                            part=ref.part,
+                            page=ref.page,
+                            printed_level=ref.from_level,
+                            printed_key=ref.from_key,
+                            printed_name=ref.from_unit_name,
+                            row_no=None,
+                            item_no=None,
+                            label=None,
+                            column_no=None,
+                            fiscal_year=None,
+                            column_kind=None,
+                            printed_eur=None,
+                            corrected_eur=None,
+                            note=ref.note,
+                            note_en=ref.note_en,
+                            unit_is_whole_budget=ref.to_level in whole_budget_levels,
+                            printed_code=ref.from_code,
+                            printed_unit_slug=ref.from_unit_slug,
+                            group_id=ref.group_id,
+                            group_title=ref.group_title,
+                            group_title_en=ref.group_title_en,
+                            group_reason=ref.group_reason,
+                            group_reason_en=ref.group_reason_en,
+                        )
+                    )
+                for am in sorted(
+                    item.summary.amended_cells,
+                    key=lambda a: (
+                        a.page,
+                        a.statement,
+                        a.unit_slug,
+                        a.part,
+                        a.row,
+                        a.item or "",
+                        a.column,
+                    ),
+                ):
+                    corr_list.append(
+                        CorrectionRow(
+                            kind="amend",
+                            unit_slug=am.unit_slug,
+                            unit_level=am.unit_level,
+                            unit_key=am.unit_key,
+                            unit_name=am.unit_name,
+                            statement=am.statement,
+                            part=am.part,
+                            page=am.page,
+                            printed_level=None,
+                            printed_key=None,
+                            printed_name=None,
+                            row_no=am.row,
+                            item_no=am.item,
+                            label=am.label,
+                            column_no=am.column,
+                            fiscal_year=am.fiscal_year,
+                            column_kind=am.column_kind,
+                            printed_eur=am.printed,
+                            corrected_eur=am.corrected,
+                            note=am.note,
+                            note_en=am.note_en,
+                            unit_is_whole_budget=am.unit_level in whole_budget_levels,
+                            printed_code=None,
+                            printed_unit_slug=None,
+                            group_id=am.group_id,
+                            group_title=am.group_title,
+                            group_title_en=am.group_title_en,
+                            group_reason=am.group_reason,
+                            group_reason_en=am.group_reason_en,
+                        )
+                    )
+                if corr_list:
+                    snapshot_corr_by_sha[sha] = corr_list
             snapshot = _build_snapshot_for_income_checks(
                 cur,
                 release_id=release_id,
@@ -4087,6 +4290,8 @@ def release(
                 documents_rows=documents_rows,
                 tax_rows=tax_reconciled.rows,
                 tax_corrections=tax_reconciled.corrections,
+                held_back_by_sha=snapshot_held_by_sha,
+                corrections_by_sha=snapshot_corr_by_sha,
             )
             income_checks = compute_income_checks(snapshot) if snapshot is not None else ()
             _insert_income_checks(cur, release_id=release_id, checks=income_checks)
@@ -4115,6 +4320,10 @@ def release(
                 else ()
             )
             _insert_supplement_checks(cur, release_id=release_id, checks=supplement_checks)
+            caveat_checks = (
+                compute_caveat_checks(snapshot, context=series_ctx) if snapshot is not None else ()
+            )
+            _insert_caveat_checks(cur, release_id=release_id, checks=caveat_checks)
             topics_validated = True
             if all_topics or instance.questions:
                 topics_validated = (
@@ -4231,6 +4440,7 @@ def release(
         investment_checks=investment_checks,
         result_checks=result_checks,
         supplement_checks=supplement_checks,
+        caveat_checks=caveat_checks,
         topics_count=len(all_topics),
         topics_validated=topics_validated,
         tax_overview_rows=len(tax_reconciled.rows),
@@ -4539,6 +4749,27 @@ def format_release_summary(result: ReleaseResult) -> str:
                 f"({sc.tax_overview_changed_count} tax-overview changed, "
                 f"{sc.tax_overview_unchanged_count} within rounding)"
             )
+
+    if result.caveat_checks:
+        total_corr = sum(c.total_corrections_count for c in result.caveat_checks)
+        total_groups = sum(c.group_count for c in result.caveat_checks)
+        root_imp = sum(
+            c.root_result_affected_count + c.root_financial_affected_count
+            for c in result.caveat_checks
+        )
+        root_sf = sum(
+            c.root_result_short_changed_count + c.root_financial_short_changed_count
+            for c in result.caveat_checks
+        )
+        hb_tot = sum(
+            c.held_back_result_count + c.held_back_financial_count for c in result.caveat_checks
+        )
+        lines.append(
+            f"caveat checks: {len(result.caveat_checks)} documents "
+            f"({total_corr} corrections in {total_groups} groups, "
+            f"{root_imp} root impacts / {root_sf} changing short form, "
+            f"{hb_tot} held-back tables)"
+        )
 
     if result.topics_count:
         status = "validated" if result.topics_validated else "not checked"

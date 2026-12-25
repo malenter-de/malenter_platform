@@ -13,6 +13,8 @@
 		"source_kind": "plan",
 		"source_plan_year": 2026,
 		"column_role": "plan",
+		"figure_kind": "planned",
+		"units_figure_kind": "planned",
 		"is_actual": false,
 		"is_accounts_fallback": false,
 		"is_provisional_plan": false,
@@ -43,7 +45,8 @@
 				"supplement": 1,
 				"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 				"supplement_page": 6
-			}
+			},
+			"figure_kind": "planned"
 		},
 		"has_units_breakdown": true,
 		"units": [

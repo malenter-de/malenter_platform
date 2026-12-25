@@ -24,7 +24,8 @@
 					"role": "plan",
 					"income": 5200000,
 					"expenses": 5000000,
-					"result": 200000
+					"result": 200000,
+					"figure_kind": "planned"
 				}
 			]
 		},
@@ -47,7 +48,8 @@
 					"role": "plan",
 					"income": 3200000,
 					"expenses": 2000000,
-					"result": 1200000
+					"result": 1200000,
+					"figure_kind": "planned"
 				}
 			]
 		},
@@ -70,7 +72,8 @@
 					"role": "plan",
 					"income": 2000000,
 					"expenses": 3000000,
-					"result": -1000000
+					"result": -1000000,
+					"figure_kind": "planned"
 				}
 			]
 		}

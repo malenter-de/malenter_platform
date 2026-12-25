@@ -113,6 +113,9 @@ into `scripts/project_checks.py`, its CI runner setup into `scripts/ci-setup.sh`
   matching directory under its package's `tests/` — `unit` (no network, local I/O under 1 MB,
   under a second), `integration` (real files or checked-in data, never the
   network), `system` (the full pipeline, end to end).
+  The portal's tests sort themselves (`web/haushalt/scripts/run-tests.mjs`):
+  a file that builds the site or opens a browser runs with the integration
+  tier, every other one with `unit`.
 - **Configuration** is read and validated at the entry point — `config.py`,
   `cli.py`, `__main__.py` — and passed down as arguments; ruff refuses
   `os.environ` anywhere else (TID251).

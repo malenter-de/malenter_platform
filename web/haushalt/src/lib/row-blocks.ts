@@ -8,7 +8,11 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import type {
 	AccountsKindFigures,
+	CaveatCheckStatus,
+	CaveatCheckSummary,
+	Caveats,
 	Correction,
+	FigureKind,
 	FlowCheckStatus,
 	Income,
 	IncomeView,
@@ -96,6 +100,18 @@ export const INVESTMENTS_REFREEZE_HINT =
 
 export const SUPPLEMENTS_REFREEZE_HINT =
 	"This data release predates `getSupplements` answers or `published.haushalt_supplement_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const CAVEATS_REFREEZE_HINT =
+	"This data release predates `getCaveats` answers or `published.haushalt_caveat_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+const VALID_CAVEAT_CHECK_STATUSES: ReadonlySet<CaveatCheckStatus> = new Set<CaveatCheckStatus>(["none", "checked"]);
+
+const VALID_FIGURE_KINDS: ReadonlySet<FigureKind> = new Set<FigureKind>([
+	"planned",
+	"preliminary_result",
+	"annual_accounts",
+	"financial_planning",
+]);
 
 const VALID_SUPPLEMENT_CHECK_STATUSES: ReadonlySet<SupplementCheckStatus> = new Set<SupplementCheckStatus>([
 	"none",
@@ -475,6 +491,94 @@ export function validateSupplementsPayload(payload: Supplements | null | undefin
 	}
 }
 
+function validateCaveatCheckSummary(chk: CaveatCheckSummary | null | undefined, context: string): void {
+	if (
+		!chk ||
+		typeof chk !== "object" ||
+		typeof chk.sha256 !== "string" ||
+		chk.sha256.length !== 64 ||
+		(chk.doc_kind !== "budget_plan" && chk.doc_kind !== "supplementary_budget" && chk.doc_kind !== "annual_accounts") ||
+		typeof chk.plan_year !== "number" ||
+		!VALID_CAVEAT_CHECK_STATUSES.has(chk.status) ||
+		typeof chk.total_corrections_count !== "number" ||
+		typeof chk.group_count !== "number" ||
+		typeof chk.root_result_affected_count !== "number" ||
+		typeof chk.root_result_short_changed_count !== "number" ||
+		typeof chk.root_financial_affected_count !== "number" ||
+		typeof chk.root_financial_short_changed_count !== "number" ||
+		typeof chk.unused_row_corrections_count !== "number" ||
+		typeof chk.held_back_result_count !== "number" ||
+		typeof chk.held_back_financial_count !== "number" ||
+		!Array.isArray(chk.confirmed_complete_columns)
+	) {
+		throw new Error(`Missing or invalid caveat check summary on ${context}. ${CAVEATS_REFREEZE_HINT}`);
+	}
+}
+
+/** Validate a frozen `getCaveats` answer, failing loudly if it predates `getCaveats` or lacks stored checks. */
+export function validateCaveatsPayload(payload: Caveats | null | undefined, context: string): void {
+	if (
+		!payload ||
+		typeof payload !== "object" ||
+		!Array.isArray(payload.checks) ||
+		payload.checks.length === 0 ||
+		!Array.isArray(payload.documents) ||
+		!Array.isArray(payload.plans) ||
+		!Array.isArray(payload.accounts) ||
+		!Array.isArray(payload.series)
+	) {
+		throw new Error(`Missing or invalid caveats answer on ${context}. ${CAVEATS_REFREEZE_HINT}`);
+	}
+	for (const chk of payload.checks) {
+		validateCaveatCheckSummary(chk, `${context} checks`);
+	}
+	for (const doc of payload.documents) {
+		if (
+			!doc ||
+			typeof doc !== "object" ||
+			typeof doc.sha256 !== "string" ||
+			!Array.isArray(doc.groups) ||
+			!Array.isArray(doc.unused_row_corrections) ||
+			!doc.held_back ||
+			typeof doc.held_back !== "object" ||
+			!Array.isArray(doc.held_back.tables)
+		) {
+			throw new Error(`Missing or invalid caveat document entry on ${context}. ${CAVEATS_REFREEZE_HINT}`);
+		}
+		validateCaveatCheckSummary(doc.check, `${context} document ${doc.sha256} check`);
+		for (const grp of doc.groups) {
+			validateDocumentCorrections(grp.corrections, `${context} document ${doc.sha256} group ${grp.id}`);
+		}
+	}
+	for (const plan of payload.plans) {
+		if (
+			!plan ||
+			typeof plan !== "object" ||
+			typeof plan.plan_year !== "number" ||
+			!Array.isArray(plan.columns) ||
+			!plan.lenses ||
+			typeof plan.lenses !== "object" ||
+			(plan.lenses.task !== undefined && !Array.isArray(plan.lenses.task)) ||
+			(plan.lenses.department !== undefined && !Array.isArray(plan.lenses.department)) ||
+			!Array.isArray(plan.units)
+		) {
+			throw new Error(`Missing or invalid caveat plan entry on ${context}. ${CAVEATS_REFREEZE_HINT}`);
+		}
+		for (const col of plan.columns) {
+			if (!VALID_FIGURE_KINDS.has(col.figure_kind)) {
+				throw new Error(
+					`Invalid figure_kind "${String(col.figure_kind)}" on ${context} plan ${plan.plan_year}. ${CAVEATS_REFREEZE_HINT}`,
+				);
+			}
+		}
+	}
+	for (const acc of payload.accounts) {
+		if (!acc || typeof acc !== "object" || !VALID_FIGURE_KINDS.has(acc.figure_kind)) {
+			throw new Error(`Missing or invalid caveat accounts entry on ${context}. ${CAVEATS_REFREEZE_HINT}`);
+		}
+	}
+}
+
 /** Validate that every kind in a frozen API answer carries a valid `block`, `total`, plain names and slugs. */
 export function validateKindEntries(
 	entries: readonly (KindFigures | AccountsKindFigures)[] | undefined | null,
@@ -512,6 +616,11 @@ export function validateDocumentCorrections(
 ): void {
 	if (!corrections) return;
 	for (const corr of corrections) {
+		if (typeof corr.unit?.is_whole_budget !== "boolean") {
+			throw new Error(
+				`Missing required boolean field \`unit.is_whole_budget\` on ${context} correction for unit "${corr.unit?.slug ?? ""}". ${REFREEZE_HINT}`,
+			);
+		}
 		if (corr.kind === "amend" && corr.row !== null) {
 			assertValidRowBlock(corr.block, `${context} correction row ${corr.row}`);
 			if (typeof corr.total !== "boolean") {

@@ -1,6 +1,8 @@
 // Unit tests for German (de-DE) and English (en-GB) euro, share, signed change and date formatting.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -150,5 +152,55 @@ test("short-number unit words live only in src/copy/ catalogues (L4)", async () 
 			false,
 			`Short-number unit word literal found outside src/copy/ in ${rel}`,
 		);
+	}
+});
+
+test("hh-arch-caveats Req 1: formatEuroShort agrees with Python haushalt.caveats.changes_short_form on boundary pairs", () => {
+	const repoRoot = path.resolve(pkgRoot, "../..");
+	const pyBin = path.join(repoRoot, ".venv/bin/python");
+	const python = existsSync(pyBin) ? pyBin : "python3";
+	const pairs = [
+		// Plan 2024 4x50k example: both round to "27,2 Mio. €" -> changes_short_form is false.
+		[27_211_900, 27_161_900],
+		// Crossing a 0.1 Mio. boundary -> changes_short_form is true.
+		[27_250_000, 27_149_999],
+		// Below 10,000 exact boundary.
+		[9_999, 9_998],
+		[9_999, 10_000],
+		[10_000, 10_499],
+		[10_000, 10_500],
+		// Thousand-to-million boundary (999,500 rounds to 1.0 Mio.).
+		[999_499, 999_500],
+		[999_500, 1_049_999],
+		[999_500, 1_050_000],
+		// Million-to-billion boundary.
+		[999_949_999, 999_950_000],
+		// Negative and zero symmetries.
+		[0, 0],
+		[-27_211_900, -27_161_900],
+		[-999_499, -999_500],
+		[-10_499, -10_500],
+	];
+	const pyResults = JSON.parse(
+		execFileSync(
+			python,
+			[
+				"-c",
+				"import json, sys; from haushalt.caveats import changes_short_form; print(json.dumps([changes_short_form(a, b) for a, b in json.loads(sys.argv[1])]))",
+				JSON.stringify(pairs),
+			],
+			{ cwd: repoRoot, encoding: "utf8" },
+		),
+	);
+	for (let i = 0; i < pairs.length; i++) {
+		const [a, b] = pairs[i];
+		for (const locale of ["de", "en"]) {
+			const jsChanged = formatEuroShort(a, locale) !== formatEuroShort(b, locale);
+			assert.equal(
+				jsChanged,
+				pyResults[i],
+				`short-form mismatch for (${a}, ${b}) in ${locale}: JS=${formatEuroShort(a, locale)} vs ${formatEuroShort(b, locale)}, Python=${pyResults[i]}`,
+			);
+		}
 	}
 });

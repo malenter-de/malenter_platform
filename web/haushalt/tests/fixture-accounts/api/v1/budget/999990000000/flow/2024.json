@@ -13,7 +13,9 @@
 		"source_kind": "accounts",
 		"source_plan_year": 2024,
 		"column_role": "actual",
+		"figure_kind": "annual_accounts",
 		"held_back_count": 0,
+		"held_back_tables": [],
 		"available": true,
 		"check": {
 			"status": "ok",
@@ -181,7 +183,21 @@
 		"source_kind": "plan",
 		"source_plan_year": 2025,
 		"column_role": "previous_plan",
+		"figure_kind": "planned",
 		"held_back_count": 1,
+		"held_back_tables": [
+			{
+				"unit": {
+					"slug": "produktbudget-11202",
+					"level": "Produktbudget",
+					"key": "11202",
+					"name": "Meldewesen"
+				},
+				"statement": "result",
+				"part": 1,
+				"reason": "sum mismatch in partial result plan"
+			}
+		],
 		"available": false,
 		"check": {
 			"status": "no_kinds",

@@ -28,6 +28,7 @@ from haushalt.answers import (
     list_budgets,
     list_documents,
 )
+from haushalt.caveats import compute_caveat_checks
 from haushalt.freeze import (
     build_frozen_answers,
     freeze_release,
@@ -247,6 +248,10 @@ def test_freeze_roundtrips_note_en_through_published_tables(
             ),
             *sample_release.documents[1:],
         ),
+    )
+    # The sample's stored counts belong to its own documents; a release counts what it publishes.
+    enriched = replace(
+        enriched, caveat_checks=compute_caveat_checks(replace(enriched, caveat_checks=()))
     )
     with psycopg.connect(database_url) as conn:
         seed_published_release(conn, enriched)

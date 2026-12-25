@@ -41,6 +41,7 @@
 	"plans": [
 		{
 			"plan_year": 2026,
+			"figure_kind": "planned",
 			"original_document": {
 				"plan_year": 2026,
 				"kind": "budget_plan",
@@ -79,7 +80,8 @@
 						"corrected_eur": null,
 						"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 						"block": null,
-						"total": null
+						"total": null,
+						"figure_kind": null
 					},
 					{
 						"kind": "amend",
@@ -104,7 +106,8 @@
 						"corrected_eur": 0,
 						"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 						"block": "internal",
-						"total": false
+						"total": false,
+						"figure_kind": "planned"
 					},
 					{
 						"kind": "amend",
@@ -129,7 +132,8 @@
 						"corrected_eur": 50000,
 						"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
 						"block": "investing_in",
-						"total": true
+						"total": true,
+						"figure_kind": "planned"
 					},
 					{
 						"kind": "amend",
@@ -154,7 +158,8 @@
 						"corrected_eur": 300000,
 						"note": "Im Druck fehlt der Betrag für Position 4311000; Zeile 4 (400.000 EUR) abzüglich Position 4312000 (100.000 EUR) ergibt 300.000 EUR.",
 						"block": "ordinary_income",
-						"total": false
+						"total": false,
+						"figure_kind": "planned"
 					}
 				]
 			},
@@ -196,6 +201,7 @@
 			"loans_changed": true,
 			"commitments_changed": false,
 			"result_totals": {
+				"figure_kind": "planned",
 				"derived": false,
 				"supplement_number": 1,
 				"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -241,6 +247,7 @@
 				]
 			},
 			"financial_totals": {
+				"figure_kind": "planned",
 				"derived": false,
 				"supplement_number": 1,
 				"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -481,7 +488,8 @@
 			"result_changed_columns": [
 				{
 					"fiscal_year": 2026,
-					"role": "plan"
+					"role": "plan",
+					"figure_kind": "planned"
 				}
 			],
 			"units": [
@@ -500,6 +508,7 @@
 							{
 								"measure_key": "income",
 								"fiscal_year": 2026,
+								"figure_kind": "planned",
 								"original_eur": 500000,
 								"in_force_eur": 600000,
 								"diff_eur": 100000,
@@ -513,6 +522,7 @@
 							{
 								"measure_key": "expenses",
 								"fiscal_year": 2026,
+								"figure_kind": "planned",
 								"original_eur": 2800000,
 								"in_force_eur": 3000000,
 								"diff_eur": 200000,
@@ -547,6 +557,7 @@
 									"signed": false,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": 500000,
 									"in_force_eur": 600000,
 									"diff_eur": 100000,
@@ -570,6 +581,7 @@
 									"signed": false,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": 500000,
 									"in_force_eur": 600000,
 									"diff_eur": 100000,
@@ -593,6 +605,7 @@
 									"signed": false,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": 2100000,
 									"in_force_eur": 2200000,
 									"diff_eur": 100000,
@@ -616,6 +629,7 @@
 									"signed": false,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": 700000,
 									"in_force_eur": 800000,
 									"diff_eur": 100000,
@@ -639,6 +653,7 @@
 									"signed": false,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": 2800000,
 									"in_force_eur": 3000000,
 									"diff_eur": 200000,
@@ -662,6 +677,7 @@
 									"signed": true,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": -2300000,
 									"in_force_eur": -2400000,
 									"diff_eur": -100000,
@@ -698,6 +714,7 @@
 									"signed": false,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": 100000,
 									"in_force_eur": 150000,
 									"diff_eur": 50000,
@@ -721,6 +738,7 @@
 									"signed": false,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": 450000,
 									"in_force_eur": 300000,
 									"diff_eur": -150000,
@@ -744,6 +762,7 @@
 									"signed": true,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": -350000,
 									"in_force_eur": -150000,
 									"diff_eur": 200000,
@@ -776,6 +795,7 @@
 							{
 								"measure_key": "income",
 								"fiscal_year": 2026,
+								"figure_kind": "planned",
 								"original_eur": 500000,
 								"in_force_eur": 600000,
 								"diff_eur": 100000,
@@ -789,6 +809,7 @@
 							{
 								"measure_key": "expenses",
 								"fiscal_year": 2026,
+								"figure_kind": "planned",
 								"original_eur": 3600000,
 								"in_force_eur": 3000000,
 								"diff_eur": -600000,
@@ -823,6 +844,7 @@
 									"signed": false,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": 500000,
 									"in_force_eur": 600000,
 									"diff_eur": 100000,
@@ -846,6 +868,7 @@
 									"signed": false,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": 3600000,
 									"in_force_eur": 3000000,
 									"diff_eur": -600000,
@@ -869,6 +892,7 @@
 									"signed": true,
 									"fiscal_year": 2026,
 									"role": "plan",
+									"figure_kind": "planned",
 									"original_eur": -3140000,
 									"in_force_eur": -2440000,
 									"diff_eur": 700000,
@@ -893,6 +917,7 @@
 					"node_id": "root",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -1294,6 +1319,7 @@
 					"node_id": "area-1",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -1614,6 +1640,7 @@
 					"node_id": "group-1-1",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -1934,6 +1961,7 @@
 					"node_id": "unit-produktbudget-11101",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -2227,6 +2255,7 @@
 					"node_id": "area-2",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -2466,6 +2495,7 @@
 					"node_id": "group-2-1",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -2705,6 +2735,7 @@
 					"node_id": "unit-produktbudget-21101",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -2917,6 +2948,7 @@
 					"node_id": "root",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -3291,6 +3323,7 @@
 					"node_id": "unit-produktbudget-11101",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -3584,6 +3617,7 @@
 					"node_id": "unit-produktbudget-21101",
 					"fiscal_year": 2026,
 					"role": "plan",
+					"figure_kind": "planned",
 					"result_totals": {
 						"supplement_number": 1,
 						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
@@ -3798,6 +3832,7 @@
 		{
 			"fiscal_year": 2026,
 			"plan_year": 2026,
+			"figure_kind": "planned",
 			"supplement_number": 1,
 			"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 			"measure_key": null,
@@ -3822,6 +3857,7 @@
 				{
 					"fiscal_year": 2026,
 					"plan_year": 2026,
+					"figure_kind": "planned",
 					"supplement_number": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"measure_key": "income",
@@ -3841,6 +3877,7 @@
 				{
 					"fiscal_year": 2026,
 					"plan_year": 2026,
+					"figure_kind": "planned",
 					"supplement_number": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"measure_key": "expenses",
@@ -3860,6 +3897,7 @@
 				{
 					"fiscal_year": 2026,
 					"plan_year": 2026,
+					"figure_kind": "planned",
 					"supplement_number": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"measure_key": "result",
@@ -3881,6 +3919,7 @@
 				{
 					"fiscal_year": 2026,
 					"plan_year": 2026,
+					"figure_kind": "planned",
 					"supplement_number": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"measure_key": "investing_out",
@@ -3900,6 +3939,7 @@
 				{
 					"fiscal_year": 2026,
 					"plan_year": 2026,
+					"figure_kind": "planned",
 					"supplement_number": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"measure_key": "borrowing",
@@ -3924,6 +3964,7 @@
 				{
 					"fiscal_year": 2026,
 					"plan_year": 2026,
+					"figure_kind": "planned",
 					"supplement_number": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"measure_key": null,
@@ -3949,6 +3990,7 @@
 				{
 					"fiscal_year": 2026,
 					"plan_year": 2026,
+					"figure_kind": "planned",
 					"supplement_number": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"measure_key": null,
@@ -3974,6 +4016,7 @@
 				{
 					"fiscal_year": 2026,
 					"plan_year": 2026,
+					"figure_kind": "planned",
 					"supplement_number": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"measure_key": null,
@@ -3999,6 +4042,7 @@
 				{
 					"fiscal_year": 2026,
 					"plan_year": 2026,
+					"figure_kind": "planned",
 					"supplement_number": 1,
 					"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
 					"measure_key": null,

@@ -13,7 +13,9 @@
 		"source_kind": "plan",
 		"source_plan_year": 2025,
 		"column_role": "plan",
+		"figure_kind": "planned",
 		"held_back_count": 0,
+		"held_back_tables": [],
 		"available": false,
 		"check": {
 			"status": "no_kinds",

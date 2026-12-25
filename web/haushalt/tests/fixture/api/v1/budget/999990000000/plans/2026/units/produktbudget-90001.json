@@ -47,7 +47,8 @@
 				"corrected_eur": null,
 				"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
 				"block": null,
-				"total": null
+				"total": null,
+				"figure_kind": null
 			},
 			{
 				"kind": "amend",
@@ -72,7 +73,8 @@
 				"corrected_eur": 0,
 				"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
 				"block": "internal",
-				"total": false
+				"total": false,
+				"figure_kind": "planned"
 			},
 			{
 				"kind": "amend",
@@ -97,7 +99,8 @@
 				"corrected_eur": 50000,
 				"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
 				"block": "investing_in",
-				"total": true
+				"total": true,
+				"figure_kind": "planned"
 			},
 			{
 				"kind": "amend",
@@ -122,7 +125,8 @@
 				"corrected_eur": 300000,
 				"note": "Im Druck fehlt der Betrag für Position 4311000; Zeile 4 (400.000 EUR) abzüglich Position 4312000 (100.000 EUR) ergibt 300.000 EUR.",
 				"block": "ordinary_income",
-				"total": false
+				"total": false,
+				"figure_kind": "planned"
 			}
 		]
 	},
@@ -177,25 +181,29 @@
 					"column": 1,
 					"kind": "result",
 					"role": "actual",
-					"fiscal_year": 2024
+					"fiscal_year": 2024,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"column": 2,
 					"kind": "plan",
 					"role": "previous_plan",
-					"fiscal_year": 2025
+					"fiscal_year": 2025,
+					"figure_kind": "planned"
 				},
 				{
 					"column": 3,
 					"kind": "plan",
 					"role": "plan",
-					"fiscal_year": 2026
+					"fiscal_year": 2026,
+					"figure_kind": "planned"
 				},
 				{
 					"column": 4,
 					"kind": "plan",
 					"role": "planning",
-					"fiscal_year": 2027
+					"fiscal_year": 2027,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"lines": [

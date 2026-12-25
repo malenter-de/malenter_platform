@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from budget_pdf.account_chart import format_account_label
-from haushalt.answers import enrich_accounts_kind_figures
+from haushalt.answers import correction_figure_kind, enrich_accounts_kind_figures
+from haushalt.caveats import build_caveats_answer_from_loaders, figure_kind_for_column
 from haushalt.freeze import load_contract_validator
 from haushalt.income import build_income_answer_from_loaders
 from haushalt.instance import (
@@ -38,6 +39,57 @@ from haushalt.topics import build_topics_answer_from_loaders
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 OPENAPI_SPEC = REPO_ROOT / "spec/api/haushalt.openapi.yaml"
+
+
+def _annotate_figure_kind_entries(entries: Any, doc_kind: str) -> bool:
+    """Attach canonical ``figure_kind`` on every column/totals/figure entry dict."""
+    if not isinstance(entries, list):
+        return False
+    changed = False
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        role = entry.get("role")
+        if not isinstance(role, str) or not role:
+            continue
+        fk = figure_kind_for_column(doc_kind, role)
+        if entry.get("figure_kind") != fk:
+            entry["figure_kind"] = fk
+            changed = True
+    return changed
+
+
+def _annotate_document_corrections(doc: Any) -> bool:
+    """Attach canonical ``figure_kind`` on every ``Correction`` in a ``Document`` dict."""
+    if not isinstance(doc, dict):
+        return False
+    corrs = doc.get("corrections")
+    if not isinstance(corrs, list):
+        return False
+    doc_kind = str(doc.get("kind") or "budget_plan")
+    raw_py = doc.get("plan_year")
+    plan_year = int(raw_py) if isinstance(raw_py, int) else None
+    changed = False
+    for corr in corrs:
+        if not isinstance(corr, dict):
+            continue
+        col_kind = corr.get("column_kind")
+        raw_fy = corr.get("fiscal_year")
+        fy = int(raw_fy) if isinstance(raw_fy, int) else None
+        fk = (
+            correction_figure_kind(
+                doc_kind,
+                str(col_kind) if isinstance(col_kind, str) else None,
+                fy,
+                plan_year,
+            )
+            if corr.get("kind") == "amend"
+            else None
+        )
+        if "figure_kind" not in corr or corr.get("figure_kind") != fk:
+            corr["figure_kind"] = fk
+            changed = True
+    return changed
 
 
 def _annotate_line_or_item(entry: dict[str, Any]) -> bool:
@@ -81,20 +133,67 @@ def enrich_api_dir(
     if not budget_root.is_dir():
         return
 
-    # 1. Annotate every unit table line and annual-accounts item with chart metadata.
+    # 1. Annotate every document, unit table line, plan/lens/budget figure_kind, and annual-accounts item.
+    for docs_file in sorted(budget_root.glob("*/documents.json")):
+        payload = _read_json(docs_file)
+        changed = False
+        for doc_entry in payload.get("documents") or ():
+            if _annotate_document_corrections(doc_entry):
+                changed = True
+        if changed:
+            _write_json(docs_file, payload)
+
     for unit_file in sorted(budget_root.glob("*/plans/*/units/*.json")):
         payload = _read_json(unit_file)
-        changed = False
+        changed = _annotate_document_corrections(payload.get("document"))
         for table in payload.get("tables") or ():
+            if _annotate_figure_kind_entries(table.get("columns"), "budget_plan"):
+                changed = True
             for line in table.get("lines") or ():
                 if _annotate_line_or_item(line):
                     changed = True
         if changed:
             _write_json(unit_file, payload)
 
+    for plan_file in sorted(budget_root.glob("*/plans/*.json")):
+        payload = _read_json(plan_file)
+        changed = _annotate_document_corrections(payload.get("document"))
+        if _annotate_figure_kind_entries(payload.get("columns"), "budget_plan"):
+            changed = True
+        if _annotate_figure_kind_entries(payload.get("totals"), "budget_plan"):
+            changed = True
+        if changed:
+            _write_json(plan_file, payload)
+
+    for orig_plan_file in sorted(budget_root.glob("*/plans/*/original.json")):
+        payload = _read_json(orig_plan_file)
+        changed = _annotate_document_corrections(payload.get("document"))
+        if _annotate_figure_kind_entries(payload.get("columns"), "budget_plan"):
+            changed = True
+        if _annotate_figure_kind_entries(payload.get("totals"), "budget_plan"):
+            changed = True
+        if changed:
+            _write_json(orig_plan_file, payload)
+
+    for lens_file in (
+        *sorted(budget_root.glob("*/plans/*/lenses/*.json")),
+        *sorted(budget_root.glob("*/plans/*/original/lenses/*.json")),
+    ):
+        payload = _read_json(lens_file)
+        changed = False
+        for node in payload.get("nodes") or ():
+            if _annotate_figure_kind_entries(node.get("figures"), "budget_plan"):
+                changed = True
+            if _annotate_figure_kind_entries(node.get("financial"), "budget_plan"):
+                changed = True
+        if changed:
+            _write_json(lens_file, payload)
+
     for acc_file in sorted(budget_root.glob("*/accounts/*.json")):
         payload = _read_json(acc_file)
-        changed = False
+        changed = _annotate_document_corrections(payload.get("document"))
+        if _annotate_figure_kind_entries(payload.get("columns"), "annual_accounts"):
+            changed = True
         cols = payload.get("columns") or ()
         closing_year = payload.get("fiscal_year")
         actual_idx = next(
@@ -157,6 +256,67 @@ def enrich_api_dir(
         area = budget.get("area")
         if not isinstance(release, dict) or not isinstance(area, dict):
             continue
+        budget_changed = False
+        for p_summary in budget.get("plans") or ():
+            if _annotate_document_corrections(p_summary.get("document")):
+                budget_changed = True
+            if _annotate_figure_kind_entries(p_summary.get("totals"), "budget_plan"):
+                budget_changed = True
+        for fy_item in budget.get("years") or ():
+            if not isinstance(fy_item, dict):
+                continue
+            best_src = fy_item.get("best")
+            if isinstance(best_src, dict) and isinstance(best_src.get("role"), str):
+                best_fk = figure_kind_for_column("budget_plan", best_src["role"])
+                if best_src.get("figure_kind") != best_fk:
+                    best_src["figure_kind"] = best_fk
+                    budget_changed = True
+                if isinstance(best_src.get("totals"), dict) and _annotate_figure_kind_entries(
+                    [best_src["totals"]], "budget_plan"
+                ):
+                    budget_changed = True
+            planned_src = fy_item.get("planned")
+            if isinstance(planned_src, dict) and isinstance(planned_src.get("role"), str):
+                planned_fk = figure_kind_for_column("budget_plan", planned_src["role"])
+                if planned_src.get("figure_kind") != planned_fk:
+                    planned_src["figure_kind"] = planned_fk
+                    budget_changed = True
+                if isinstance(planned_src.get("totals"), dict) and _annotate_figure_kind_entries(
+                    [planned_src["totals"]], "budget_plan"
+                ):
+                    budget_changed = True
+            acc_sum = fy_item.get("accounts")
+            has_acc_tot = False
+            if isinstance(acc_sum, dict):
+                acc_tot = acc_sum.get("totals")
+                if isinstance(acc_tot, dict):
+                    if _annotate_figure_kind_entries([acc_tot], "annual_accounts"):
+                        budget_changed = True
+                    has_acc_tot = any(
+                        acc_tot.get(k) is not None for k in ("income", "expenses", "result")
+                    )
+                acc_upd = acc_sum.get("updated_plan")
+                if isinstance(acc_upd, dict) and _annotate_figure_kind_entries(
+                    [acc_upd], "annual_accounts"
+                ):
+                    budget_changed = True
+                acc_fin = acc_sum.get("financial")
+                if isinstance(acc_fin, dict) and _annotate_figure_kind_entries(
+                    [acc_fin], "annual_accounts"
+                ):
+                    budget_changed = True
+            parts_fk = best_src.get("figure_kind") if isinstance(best_src, dict) else None
+            root_fk = "annual_accounts" if has_acc_tot else parts_fk
+            if root_fk is not None and fy_item.get("figure_kind") != root_fk:
+                fy_item["figure_kind"] = root_fk
+                budget_changed = True
+            if parts_fk is not None and fy_item.get("parts_figure_kind") != parts_fk:
+                fy_item["parts_figure_kind"] = parts_fk
+                budget_changed = True
+        if budget_changed:
+            _write_json(budget_file, budget)
+        if validator is not None:
+            validator.validate("getBudget", f"/v1/budget/{ars}", budget)
         ars_dir = budget_root / ars
         tax_overview_path = ars_dir / "tax-overview.json"
         tax_overview = _read_json(tax_overview_path) if tax_overview_path.is_file() else None
@@ -363,6 +523,19 @@ def enrich_api_dir(
         _write_json(ars_dir / "topics.json", topics_answer)
 
         # 4. Generate series.json, comparisons/{y}.json, flow/{y}.json, investments/{y}.json.
+        units_with_own_result_by_py: dict[int, frozenset[str]] = {}
+        for py in plans_by_year:
+            units_dir = ars_dir / "plans" / str(py) / "units"
+            own_res: set[str] = set()
+            if units_dir.is_dir():
+                for uf in units_dir.glob("*.json"):
+                    u_det = _load_unit(py, uf.stem)
+                    if u_det is not None and any(
+                        isinstance(t, dict) and t.get("statement") == "result"
+                        for t in u_det.get("tables") or ()
+                    ):
+                        own_res.add(uf.stem)
+            units_with_own_result_by_py[py] = frozenset(own_res)
         accounts_docs_by_year: dict[int, dict[str, Any]] = {
             fy_y: dict(acc["document"])
             for fy_y, acc in acc_by_year.items()
@@ -375,6 +548,7 @@ def enrich_api_dir(
             plans_by_year=plans_by_year,
             task_trees_by_plan_year=task_trees,
             accounts_docs_by_year=accounts_docs_by_year,
+            units_with_own_result_by_plan_year=units_with_own_result_by_py,
         )
         if validator is not None:
             validator.validate("getSeries", f"/v1/budget/{ars}/series", series_answer)
@@ -403,6 +577,66 @@ def enrich_api_dir(
             )
         _write_json(ars_dir / "supplements.json", supplements_answer)
 
+        # Merge document-level `held_back_tables` from `documents.json` into plan/budget
+        # copies for `build_caveats_answer_from_loaders` when synthetic fixtures only
+        # recorded `held_back_tables` on `documents.json`.
+        doclist_path = ars_dir / "documents.json"
+        doclist_by_sha: dict[str, dict[str, Any]] = {}
+        if doclist_path.is_file():
+            for d_entry in _read_json(doclist_path).get("documents") or ():
+                if isinstance(d_entry, dict) and isinstance(d_entry.get("sha256"), str):
+                    doclist_by_sha[d_entry["sha256"]] = d_entry
+
+        def _merge_doc_metadata(
+            doc_obj: Any,
+            *,
+            ref_by_sha: dict[str, dict[str, Any]] = doclist_by_sha,
+        ) -> Any:
+            if not isinstance(doc_obj, dict):
+                return doc_obj
+            ref = ref_by_sha.get(str(doc_obj.get("sha256") or ""))
+            if ref is None:
+                return doc_obj
+            merged = dict(doc_obj)
+            if merged.get("held_back_tables") is None and ref.get("held_back_tables") is not None:
+                merged["held_back_tables"] = ref["held_back_tables"]
+            if not merged.get("corrections") and ref.get("corrections"):
+                merged["corrections"] = ref["corrections"]
+            return merged
+
+        caveats_budget = {
+            **budget,
+            "plans": [
+                {**p, "document": _merge_doc_metadata(p.get("document"))}
+                for p in budget.get("plans") or ()
+            ],
+        }
+        caveats_plans_by_year = {
+            py: {**p, "document": _merge_doc_metadata(p.get("document"))}
+            for py, p in plans_by_year.items()
+        }
+        caveats_acc_by_year = {
+            fy: {**a, "document": _merge_doc_metadata(a.get("document"))}
+            for fy, a in acc_by_year.items()
+        }
+        caveats_answer = build_caveats_answer_from_loaders(
+            release=release,
+            area=area,
+            budget=caveats_budget,
+            plans_by_year=caveats_plans_by_year,
+            task_trees_by_plan_year=task_trees,
+            dept_trees_by_plan_year=dept_trees,
+            accounts_by_year=caveats_acc_by_year,
+            load_unit=_load_unit,
+            series_payload=series_answer,
+            extra_documents=list(doclist_by_sha.values()),
+            stored_checks=None,
+            require_stored_checks=False,
+        )
+        if validator is not None:
+            validator.validate("getCaveats", f"/v1/budget/{ars}/caveats", caveats_answer)
+        _write_json(ars_dir / "caveats.json", caveats_answer)
+
         navigable_years = sorted(
             fy for fy, entry in fy_by_year.items() if entry.get("status") in ("actual", "plan")
         )
@@ -417,6 +651,7 @@ def enrich_api_dir(
                 task_trees_by_plan_year=task_trees,
                 dept_trees_by_plan_year=dept_trees,
                 accounts_docs_by_year=accounts_docs_by_year,
+                units_with_own_result_by_plan_year=units_with_own_result_by_py,
             )
             if validator is not None:
                 validator.validate(

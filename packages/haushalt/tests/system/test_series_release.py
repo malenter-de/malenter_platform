@@ -252,6 +252,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         assert len(rel_res.investment_checks) == 2
         assert len(rel_res.result_checks) == 2
         assert len(rel_res.supplement_checks) == 1
+        assert len(rel_res.caveat_checks) == 1
 
         summary = format_release_summary(rel_res)
         assert "whole-budget financial diffs: 2" in summary
@@ -352,6 +353,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         rel_paths = {p.relative_to(api_dir).as_posix() for p in written}
         assert f"v1/budget/{SYNTHETIC_ARS}/series.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/supplements.json" in rel_paths
+        assert f"v1/budget/{SYNTHETIC_ARS}/caveats.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/comparisons/2026.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/flow/2026.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json" in rel_paths
@@ -360,6 +362,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         for op_id, path_rel in (
             ("getSeries", f"v1/budget/{SYNTHETIC_ARS}/series.json"),
             ("getSupplements", f"v1/budget/{SYNTHETIC_ARS}/supplements.json"),
+            ("getCaveats", f"v1/budget/{SYNTHETIC_ARS}/caveats.json"),
             ("getComparisons", f"v1/budget/{SYNTHETIC_ARS}/comparisons/2026.json"),
             ("getFlow", f"v1/budget/{SYNTHETIC_ARS}/flow/2026.json"),
             ("getInvestments", f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json"),
@@ -374,6 +377,20 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
             (api_dir / f"v1/budget/{SYNTHETIC_ARS}/comparisons/2024.json").read_text("utf-8")
         )
         assert comparisons_2024["default"]["whole_budget_result_diffs"] == res_diffs_2024
+
+        # Removing caveat checks simulates a pre-0025 release -> freeze must abort.
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM published.haushalt_caveat_check WHERE ars = %s",
+                (SYNTHETIC_ARS,),
+            )
+        with pytest.raises(Exception, match=r"budget-release.*budget-freeze|haushalt_caveat_check"):
+            freeze_release(
+                conn,
+                tmp_path / "api_missing_caveats",
+                release=rel_res.label or "latest",
+                spec_path=OPENAPI_SPEC,
+            )
 
         # Removing supplement checks simulates a pre-0024 release -> freeze must abort.
         with conn.transaction(), conn.cursor() as cur:

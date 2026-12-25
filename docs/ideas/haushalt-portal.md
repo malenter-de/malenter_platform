@@ -348,8 +348,8 @@ first screen is simple, and nothing is hidden behind it.
    ring's centre without a strip (`/` start page ring, income-kind and
    expense-kind pages) place one quiet line directly below the ring
    above the list (*"Das sind … je Einwohnerin und Einwohner."* /
-   *"That is … per resident."*, with the basis word when a page shows
-   both a plan and a result); Over the years places one quiet line
+   *"That is … per resident."*, on the start page with the basis word,
+   because it shows both a plan and a result); Over the years places one quiet line
    below its lead sentence for the same two years (without extra
    cards); Investments places one quiet line directly below the chart
    for investing payments out only (nothing for borrowing or

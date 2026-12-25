@@ -21,6 +21,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from haushalt.caveats import figure_kind_for_column
+
 _BEST_PRIORITY: Mapping[str, int] = {
     "actual": 0,
     "plan": 1,
@@ -52,9 +54,11 @@ class _YearCandidate:
 
 def _year_source_dict(candidate: _YearCandidate) -> dict[str, Any]:
     totals = candidate.totals
+    fk = figure_kind_for_column("budget_plan", candidate.role)
     totals_dict: dict[str, Any] = {
         "fiscal_year": candidate.fiscal_year,
         "role": candidate.role,
+        "figure_kind": fk,
         "income": None if totals["income"] is None else int(totals["income"]),
         "expenses": None if totals["expenses"] is None else int(totals["expenses"]),
         "result": None if totals["result"] is None else int(totals["result"]),
@@ -65,6 +69,7 @@ def _year_source_dict(candidate: _YearCandidate) -> dict[str, Any]:
     out: dict[str, Any] = {
         "plan_year": candidate.plan_year,
         "role": candidate.role,
+        "figure_kind": fk,
         "totals": totals_dict,
     }
     if candidate.supplement is not None:
@@ -176,10 +181,14 @@ def fiscal_years(
             acc_totals.get(key) is not None for key in ("income", "expenses", "result")
         )
         status = "actual" if has_accounts_result else _STATUS_BY_ROLE[best.role]
+        parts_fk = figure_kind_for_column("budget_plan", best.role)
+        best_fk = "annual_accounts" if has_accounts_result else parts_fk
         result.append(
             {
                 "fiscal_year": fy,
                 "status": status,
+                "figure_kind": best_fk,
+                "parts_figure_kind": parts_fk,
                 "best": _year_source_dict(best),
                 "planned": None if planned is None else _year_source_dict(planned),
                 "accounts": None if acc_summary is None else dict(acc_summary),

@@ -40,6 +40,7 @@ import Layout from "../layouts/Layout.astro";
 import {
 	getAccounts,
 	getBudget,
+	getCaveats,
 	getComparisons,
 	getFinanceStats,
 	getLens,
@@ -74,9 +75,10 @@ import {
 	buildCompactCorrectionNotices,
 	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
+	findCaveatDocument,
+	findCaveatNode,
+	findCaveatNodeColumn,
 	formatCompactCorrectionNotice,
-	isOverallBudgetCorrection,
-	overallResultCorrectionsForColumn,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
@@ -89,6 +91,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "../lib/format.ts";
+import { findDocumentHeldBack } from "../lib/held-back.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
@@ -122,17 +125,27 @@ const ts = t.totalsStrip;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, supplementsPayload, population, financeStats, topicsList, seriesPayload, areasEn, accountingSwitch] =
-	await Promise.all([
-		getBudget(selected.area.ars),
-		getSupplements(selected.area.ars),
-		getPopulation(selected.area.ars, selected.area.name),
-		getFinanceStats(selected.area.ars, selected.area.name),
-		getTopics(selected.area.ars),
-		getSeries(selected.area.ars),
-		loadAreaEnglishNames(selected.area.ars),
-		loadAccountingSwitch(selected.area.ars),
-	]);
+const [
+	budget,
+	supplementsPayload,
+	caveatsPayload,
+	population,
+	financeStats,
+	topicsList,
+	seriesPayload,
+	areasEn,
+	accountingSwitch,
+] = await Promise.all([
+	getBudget(selected.area.ars),
+	getSupplements(selected.area.ars),
+	getCaveats(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
+	getFinanceStats(selected.area.ars, selected.area.name),
+	getTopics(selected.area.ars),
+	getSeries(selected.area.ars),
+	loadAreaEnglishNames(selected.area.ars),
+	loadAccountingSwitch(selected.area.ars),
+]);
 const configuredTopics = topicsList.topics;
 const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
 const financeStatsYears = financeStats
@@ -166,6 +179,7 @@ const overviewYears = prepareOverviewYears(
 	population,
 	taskIndicesByPlanYear,
 	accountsDocsByYear,
+	caveatsPayload,
 );
 
 const planSummaryByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan]));
@@ -204,7 +218,13 @@ const planHeldBackCount = planRootComp?.current_held_back_count ?? 0;
 const planHeldBack = planHeldBackCount > 0;
 const planHeldBackDetail =
 	newestPlan && planHeldBack
-		? formatHeldBackDetail(newestPlan.best.plan_year, planHeldBackCount, locale, planDoc)
+		? formatHeldBackDetail(
+				newestPlan.best.plan_year,
+				planHeldBackCount,
+				locale,
+				planDoc,
+				planDoc ? findDocumentHeldBack(caveatsPayload, planDoc.sha256) : null,
+			)
 		: null;
 const planCorrections = planRootComp?.current_plan_all_result_corrections ?? [];
 const planIncomeCorrected = planRootComp?.current_income_corrected ?? false;
@@ -373,7 +393,13 @@ const actualPlannedHeldBack = actualPlannedHeldBackCount > 0;
 const actualHeldBackParts: string[] = [];
 if (!actualFromAccounts && newestActual && actualBestHeldBackCount > 0) {
 	actualHeldBackParts.push(
-		formatHeldBackDetail(newestActual.best.plan_year, actualBestHeldBackCount, locale, actualBestPlanDoc),
+		formatHeldBackDetail(
+			newestActual.best.plan_year,
+			actualBestHeldBackCount,
+			locale,
+			actualBestPlanDoc,
+			actualBestPlanDoc ? findDocumentHeldBack(caveatsPayload, actualBestPlanDoc.sha256) : null,
+		),
 	);
 }
 if (
@@ -382,7 +408,13 @@ if (
 	(actualFromAccounts || newestActual.planned.plan_year !== newestActual.best.plan_year)
 ) {
 	actualHeldBackParts.push(
-		formatHeldBackDetail(newestActual.planned.plan_year, actualPlannedHeldBackCount, locale, actualPlannedPlanDoc),
+		formatHeldBackDetail(
+			newestActual.planned.plan_year,
+			actualPlannedHeldBackCount,
+			locale,
+			actualPlannedPlanDoc,
+			actualPlannedPlanDoc ? findDocumentHeldBack(caveatsPayload, actualPlannedPlanDoc.sha256) : null,
+		),
 	);
 }
 const actualHeldBackDetail = actualHeldBackParts.length > 0 ? actualHeldBackParts.join("; ") : null;
@@ -454,6 +486,7 @@ const overviewCardsNotices = buildCompactCorrectionNotices(
 						doc: planDoc,
 						corrections: planCorrections,
 						year: newestPlan.fiscal_year,
+						docTotalCount: findCaveatDocument(caveatsPayload, planDoc.sha256)?.correction_count,
 						unitNodes: taskIndicesByPlanYear.get(newestPlan.best.plan_year)?.unitNodeBySlug.values(),
 					},
 				]
@@ -464,6 +497,7 @@ const overviewCardsNotices = buildCompactCorrectionNotices(
 						doc: actualBestDoc,
 						corrections: actualBestCorrections,
 						year: newestActual.fiscal_year,
+						docTotalCount: findCaveatDocument(caveatsPayload, actualBestDoc.sha256)?.correction_count,
 						unitNodes: !actualFromAccounts
 							? taskIndicesByPlanYear.get(newestActual.best.plan_year)?.unitNodeBySlug.values()
 							: undefined,
@@ -476,6 +510,7 @@ const overviewCardsNotices = buildCompactCorrectionNotices(
 						doc: actualPlannedDoc,
 						corrections: actualPlannedExpensesCorrections,
 						year: newestActual.fiscal_year,
+						docTotalCount: findCaveatDocument(caveatsPayload, actualPlannedDoc.sha256)?.correction_count,
 						unitNodes: taskIndicesByPlanYear.get(newestActual.planned.plan_year)?.unitNodeBySlug.values(),
 					},
 				]
@@ -532,7 +567,11 @@ const overviewYearsSupplementNotice = formatMultiYearSupplementEntries(
 	supplementsPayload,
 	locale,
 );
-const featuredOverallCorrections = featuredDoc ? overallResultCorrectionsForColumn(featuredDoc, featuredCol) : [];
+const featuredRootCaveatCol = findCaveatNodeColumn(
+	findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", "root"),
+	featuredCol,
+);
+const featuredOverallCorrections = featuredRootCaveatCol?.direct_corrections ?? [];
 const featuredOverallNotices =
 	featuredDoc && featuredOverallCorrections.length > 0
 		? buildCompactCorrectionNotices(
@@ -546,14 +585,8 @@ const featuredOverallNotices =
 				locale,
 			)
 		: [];
-const featuredRootComp = findNodeComparison(comparisonsByYear.get(featuredYear.fiscal_year)!.default, "task", "root");
-const featuredCorrectedUnits = resolveUnitNodesBySlugs(
-	featuredTaskIndex,
-	featuredRootComp?.current_plan_descendant_corrected_unit_slugs,
-);
-const featuredDescendantCorrections = (featuredRootComp?.current_plan_all_result_corrections ?? []).filter(
-	(entry) => !isOverallBudgetCorrection(entry),
-);
+const featuredCorrectedUnits = resolveUnitNodesBySlugs(featuredTaskIndex, featuredRootCaveatCol?.descendant_unit_slugs);
+const featuredDescendantCorrections = featuredRootCaveatCol?.descendant_corrections ?? [];
 const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	featuredCorrectedUnits,
 	featuredTaskIndex,
@@ -662,6 +695,15 @@ for (const id of collectCorrectionGlossaryIds([
 	...featuredDescendantCorrections,
 ])) {
 	if (!overviewTermIds.includes(id)) overviewTermIds.push(id);
+}
+if (planHeldBack || actualBestHeldBack || actualPlannedHeldBack || overviewYears.hasAnyHeldBack) {
+	const hbDocs = caveatsPayload?.documents ?? [];
+	if (hbDocs.some((d) => d.held_back.result_count > 0) && !overviewTermIds.includes("ergebnisplan")) {
+		overviewTermIds.push("ergebnisplan");
+	}
+	if (hbDocs.some((d) => d.held_back.financial_count > 0) && !overviewTermIds.includes("finanzplan")) {
+		overviewTermIds.push("finanzplan");
+	}
 }
 const overviewTermNotes = buildTermNotes(overviewTermIds, locale);
 

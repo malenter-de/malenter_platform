@@ -1085,12 +1085,12 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
         ),
         (
             "web/haushalt/src/views/Supplement.astro",
-            "supplements-client-aggregation",
+            "supplements-deprecated-original-api",
             "---\nconst orig = await getOriginalPlan(ars, 2026);\n---\n",
         ),
         (
             "web/haushalt/src/lib/compact-brief.ts",
-            "supplements-client-aggregation",
+            "supplements-deprecated-original-api",
             "const tree = await getOriginalLens(ars, 2026, 'task');\n",
         ),
         (
@@ -1124,6 +1124,49 @@ def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(
     violations = mod.find_unit_heuristics_violations(tmp_path, allowed_exceptions={})
     assert any(rel_path in v and expected_rule in v for v in violations), (
         f"expected {expected_rule} violation for {rel_path}, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "snippet"),
+    [
+        (
+            "web/haushalt/src/views/Home.astro",
+            "---\nconst orig = await getOriginalPlan(ars, 2026);\n---\n",
+        ),
+        (
+            "web/haushalt/src/lib/view-helpers.ts",
+            "export const t = (ars: string) => getOriginalLens(ars, 2026, 'task');\n",
+        ),
+        (
+            "web/haushalt/src/lib/investments.ts",
+            "export const p = (ars: string) => getOriginalPlan(ars, 2026);\n",
+        ),
+        (
+            "web/haushalt/src/lib/questions.ts",
+            "export const q = (ars: string) => getOriginalLens(ars, 2026, 'department');\n",
+        ),
+    ],
+)
+def test_deprecated_original_api_call_is_red_even_in_allowlisted_files(
+    tmp_path: Path,
+    rel_path: str,
+    snippet: str,
+) -> None:
+    """Requirement 8: getOriginalPlan/getOriginalLens has its own rule and fails in EVERY file."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    # Even when the production allowlist (which allows supplements-client-aggregation on these
+    # files) is active, calling getOriginalPlan/getOriginalLens MUST be red.
+    violations = mod.find_unit_heuristics_violations(
+        tmp_path,
+        allowed_exceptions=mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS,
+    )
+    assert any(rel_path in v and "supplements-deprecated-original-api" in v for v in violations), (
+        f"Expected supplements-deprecated-original-api violation on {rel_path}, got: {violations}"
     )
 
 
@@ -1683,6 +1726,62 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "\tfor (let i = 0; i < v.units.length; i++) { s += v.units[i].amount_eur; }\n"
             "\treturn s;\n"
             "};\n",
+        ),
+        # hh-arch-caveats: removed client-side scoping/counting helpers and structural patterns.
+        (
+            "hh_arch_caveats_removed_getDocumentCorrections",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const c = (doc: any) => getDocumentCorrections(doc);\n",
+        ),
+        (
+            "hh_arch_caveats_removed_unitResultCorrectionsForColumn",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const c = (doc: any, s: string, col: any) => unitResultCorrectionsForColumn(doc, s, col);\n",
+        ),
+        (
+            "hh_arch_caveats_removed_unitMovedAwayRefiles",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const c = (doc: any, u: any, st: any) => unitMovedAwayRefiles(doc, u, st);\n",
+        ),
+        (
+            "hh_arch_caveats_removed_countHeldBackBreakdown",
+            "web/haushalt/src/lib/held-back.ts",
+            "export const b = (doc: any) => countHeldBackBreakdown(doc);\n",
+        ),
+        (
+            "hh_arch_caveats_removed_wholeResultHeldBackCount",
+            "web/haushalt/src/lib/held-back.ts",
+            "export const n = (doc: any) => wholeResultHeldBackCount(doc);\n",
+        ),
+        (
+            "hh_arch_caveats_client_held_back_tables_filter",
+            "web/haushalt/src/lib/held-back.ts",
+            'export const r = (doc: any) => (doc.held_back_tables ?? []).filter((t: any) => t.statement === "result");\n',
+        ),
+        (
+            "hh_arch_caveats_client_doc_corrections_filter",
+            "web/haushalt/src/lib/corrections.ts",
+            'export const r = (planDoc: any) => planDoc.corrections.filter((c: any) => c.statement === "result");\n',
+        ),
+        (
+            "hh_arch_caveats_client_doc_corrections_loop",
+            "web/haushalt/src/views/LensNode.astro",
+            "---\nfor (const c of plan.document.corrections) { console.log(c); }\n---\n",
+        ),
+        (
+            "hh_arch_caveats_client_is_whole_budget_filter",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const w = (items: any[]) => items.filter((c) => c.unit.is_whole_budget === true);\n",
+        ),
+        (
+            "hh_arch_caveats_client_column_kind_match",
+            "web/haushalt/src/lib/corrections.ts",
+            'export const m = (c: any) => c.column_kind === "result";\n',
+        ),
+        (
+            "hh_arch_caveats_client_year_guess_preliminary",
+            "web/haushalt/src/lib/view-helpers.ts",
+            "export const isPreliminary = (fiscalYear: number) => fiscalYear < 2026;\n",
         ),
     ],
 )

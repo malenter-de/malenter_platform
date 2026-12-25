@@ -124,12 +124,11 @@ The platform's lane:
 
 | Step | Package | What changes |
 |---|---|---|
-| 1 | `hh-arch-caveats` | So do corrections and "preliminary": per figure, with their effect on it. `hh-ui-notices` needs it |
-| 2 | `hh-arch-history` | So does the choice among the long official series. `hh-ui-years` needs it |
-| 3 | `hh-core-law` | The state's rules leave `budget_pdf` for a package of their own, one profile per state; a gate stage keeps the imports apart |
-| 4 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
-| 5 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
-| 6 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. No page and no real municipality: a second one is still not built |
+| 1 | `hh-arch-history` | So does the choice among the long official series. `hh-ui-years` needs it |
+| 2 | `hh-core-law` | The state's rules leave `budget_pdf` for a package of their own, one profile per state; a gate stage keeps the imports apart |
+| 3 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
+| 4 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
+| 5 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. No page and no real municipality: a second one is still not built |
 
 **Later**, none before the packages above:
 

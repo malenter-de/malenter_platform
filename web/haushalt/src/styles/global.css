@@ -2,6 +2,10 @@
 @import "./arbo/site.css";
 @import "./chart-colours.css";
 
+/* Tests and scripts name classes no page uses; words in them must not become style rules. */
+@source not "../../tests";
+@source not "../../scripts";
+
 /* Arbo editorial base layer — strictly token-driven, zero raw colours. */
 
 html {
