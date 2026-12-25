@@ -258,6 +258,42 @@ def test_state_archive_all_municipalities_add_up_to_valid_votes(
         assert not zero_entitled_bb, (
             f"{label}: ballot_box with entitled=0 and voters>0: {zero_entitled_bb[:5]}"
         )
+        expected_collectors = {
+            "state-2005": 91,
+            "state-2009": 111,
+            "state-2017": 8,
+            "state-2022": 4,
+            "county-2008": 141,
+            "county-2018": 37,
+        }
+        if label in expected_collectors:
+            coll_notes = [n for n in reading.notes if n.code == "collects_other_postal_votes"]
+            assert len(coll_notes) == expected_collectors[label], (
+                f"{label}: expected {expected_collectors[label]} collects_other_postal_votes notes, "
+                f"got {len(coll_notes)}"
+            )
+            bad_inc = [
+                (u.area_key, u.number)
+                for u in reading.units
+                if u.kind == "ballot_box"
+                and u.postal_mode == "included"
+                and (
+                    (
+                        u.contests[0].turnout.entitled is not None
+                        and u.contests[0].turnout.voters is not None
+                        and u.contests[0].turnout.voters > u.contests[0].turnout.entitled
+                    )
+                    or (
+                        u.contests[0].turnout.entitled_with_card is not None
+                        and (u.contests[0].turnout.voters_postal or 0)
+                        > u.contests[0].turnout.entitled_with_card
+                        + (u.contests[0].turnout.entitled_added or 0)
+                    )
+                )
+            ]
+            assert not bad_inc, (
+                f"{label}: included ballot_box contradicts own postal: {bad_inc[:5]}"
+            )
         mismatches = 0
         for unit in (*reading.units, *reading.printed_totals):
             for uc in unit.contests:

@@ -251,3 +251,77 @@ def test_independent_city_900_postal_key_in_headed_workbook(tmp_path: Path) -> N
         (CITY_KEY, "postal", None, "001"),
     ]
     assert any(n.code == "duplicate_unit_number_across_kinds" for n in reading.notes)
+
+
+def test_collecting_district_is_not_silently_included(tmp_path: Path) -> None:
+    """Reproduce M1: district with B2b > A2+A3 or B > A gets null + collects_other_postal_votes."""
+    rows = [
+        ["Endgültige Ergebnisse der Landtagswahl 2017 in Testland"],
+        [
+            "Statistische Kennziffer",
+            "Kreisname",
+            "Gemeindename",
+            "Wahlberechtigte ohne Sperrvermerk",
+            "Wahlberechtigte mit Sperrvermerk",
+            "Wahlberechtigte nach § 16",
+            "Wahlberechtigte insgesamt",
+            "Wähler ohne Wahlschein",
+            "Wähler mit Wahlschein Urne",
+            "Briefwähler",
+            "Wähler insgesamt",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "ALP",
+        ],
+        ["", "", "", "A1", "A2", "A3", "A", "B1", "B2a", "B2b", "B", "C", "D", "D1"],
+        # Sole collecting district 001 in TARGET: entitled=280, A2=60, B2b=350, B=500 (> A!).
+        [
+            "77042001",
+            "Seelandkreis",
+            "Neuburg am See",
+            220,
+            60,
+            0,
+            280,
+            150,
+            0,
+            350,
+            500,
+            5,
+            495,
+            495,
+        ],
+        # Sister district 002 in TARGET: B2b=0, A2=50 -> null + note naming sole collector 001.
+        [
+            "77042002",
+            "Seelandkreis",
+            "Neuburg am See",
+            200,
+            50,
+            0,
+            250,
+            120,
+            0,
+            0,
+            120,
+            2,
+            118,
+            118,
+        ],
+    ]
+    wb_path = write_minimal_xlsx(tmp_path / "collecting_m1.xlsx", [("2017", rows, None, None)])
+    reading = read_election_file(wb_path, key=TARGET_ARS, state_prefix="990")
+    u1, u2 = reading.units
+    assert u1.postal_mode is None
+    assert u2.postal_mode is None
+    coll_notes = [n for n in reading.notes if n.code == "collects_other_postal_votes"]
+    assert len(coll_notes) == 1
+    assert coll_notes[0].source_ref == u1.source_ref
+    assert "350" in coll_notes[0].message and "60" in coll_notes[0].message
+    sister_notes = [
+        n
+        for n in reading.notes
+        if n.code == "postal_mode_unstated" and n.source_ref == u2.source_ref
+    ]
+    assert len(sister_notes) == 1
+    assert "001" in sister_notes[0].message
