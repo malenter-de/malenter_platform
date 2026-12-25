@@ -35,6 +35,7 @@ from haushalt.answers import (
     UnitRow,
     accounts_column_role,
 )
+from haushalt.caveats import compute_caveat_checks
 from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.income import compute_income_checks
 from haushalt.load import map_reading, read_pdf
@@ -142,6 +143,7 @@ def _published_release_for_accounts(
         amounts=tuple(all_amounts),
     )
     release = replace(release, income_checks=compute_income_checks(release))
+    release = replace(release, caveat_checks=compute_caveat_checks(release))
     return release, amounts_by_year
 
 

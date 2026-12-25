@@ -47,6 +47,7 @@ import { collectAccountsDrilldownRows } from "../lib/accounts-items.ts";
 import {
 	getAccounts,
 	getBudget,
+	getCaveats,
 	getComparisons,
 	getFinanceStats,
 	getFlow,
@@ -92,23 +93,21 @@ import {
 	buildAncestorSummaryLinks,
 	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
-	correctionTouchesColumn,
+	findCaveatAccounts,
+	findCaveatNode,
+	findCaveatNodeColumn,
 	formatCompactCorrectionNotice,
 	formatCorrectionLine,
 	formatMovedRefileLine,
 	formatWholeBudgetFinancialDiffNotice,
 	formatWholeBudgetResultDiffNotice,
-	getDocumentCorrections,
-	isOverallBudgetCorrection,
-	overallResultCorrectionsForColumn,
-	unitMovedAwayRefiles,
-	unitResultCorrectionsForColumn,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
 import { selectDebtPerResidentForYear } from "../lib/finance-stats.ts";
 import { prepareAccountsFlowModel, prepareFlowModel, selectFlowView } from "../lib/flow.ts";
 import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
+import { findDocumentHeldBack } from "../lib/held-back.ts";
 import { buildIncomeBandHrefs, hasReportedIncomeKinds, selectIncomeView } from "../lib/income.ts";
 import {
 	prepareInvestmentsSummaryModel,
@@ -154,9 +153,10 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, supplementsPayload, population, financeStats, areasEn, levelConfig] = await Promise.all([
+const [budget, supplementsPayload, caveatsPayload, population, financeStats, areasEn, levelConfig] = await Promise.all([
 	getBudget(selected.area.ars),
 	getSupplements(selected.area.ars),
+	getCaveats(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadAreaEnglishNames(selected.area.ars),
@@ -346,6 +346,7 @@ const currentNodeComparison = findNodeComparison(compView, lens, currentNode.id)
 const leadCompareEntries = prepareLeadCompare(currentNodeComparison, fiscalYear, sourcePlanYear, snapshots, locale, {
 	pageIndex: index,
 	accountsDocsByYear,
+	caveats: caveatsPayload,
 });
 const partsCompare = preparePartsCompare(
 	compView,
@@ -357,6 +358,7 @@ const partsCompare = preparePartsCompare(
 	locale,
 	accountsDocsByYear,
 	areasEn,
+	caveatsPayload,
 	taskIndexForDept,
 );
 const explorer = prepareLevelExplorer(
@@ -445,6 +447,7 @@ const rawFlowModel =
 					incomeBandHrefs,
 					plan.document,
 					areasEn,
+					findDocumentHeldBack(caveatsPayload, plan.document.sha256),
 				)
 		: null;
 const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);
@@ -655,21 +658,14 @@ const nodeHeldBackCount = useAccountsAtHero ? 0 : (currentNodeComparison?.curren
 // Full notice directly above TotalsStrip for a unit's own lens node, overall-budget
 // (`Gesamthaushalt`) plan corrections at root, or whole-budget accounts corrections
 // with no unit node; quiet summary with printed/shown values + /daten/ link for
-// ancestor nodes above corrected descendant units.
-const accountsHeroCol = { fiscalYear, role: "actual" as const };
+// ancestor nodes above corrected descendant units — all precomputed by `getCaveats`.
+const currentNodeCaveat = findCaveatNode(caveatsPayload, sourcePlanYear, lens, currentNode.id);
+const currentNodeCaveatCol = findCaveatNodeColumn(currentNodeCaveat, ctx.column);
+const accountsCaveat = useAccountsAtHero ? findCaveatAccounts(caveatsPayload, fiscalYear) : null;
 const directRawHeroCorrections =
-	useAccountsAtHero && accounts
-		? getDocumentCorrections(accounts.document).filter(
-				(entry) =>
-					entry.statement === "result" &&
-					correctionTouchesColumn(entry, accountsHeroCol) &&
-					!index.unitNodeBySlug.has(entry.unit.slug),
-			)
-		: currentNode.kind === "unit" && currentNode.unit
-			? unitResultCorrectionsForColumn(plan.document, currentNode.unit.slug, ctx.column)
-			: isRoot
-				? overallResultCorrectionsForColumn(plan.document, ctx.column)
-				: [];
+	useAccountsAtHero && accountsCaveat
+		? accountsCaveat.direct_corrections
+		: (currentNodeCaveatCol?.direct_corrections ?? []);
 const directHeroDoc = useAccountsAtHero && accounts ? accounts.document : plan.document;
 const heroWholeDiffLine =
 	isRoot && !useAccountsAtHero
@@ -690,18 +686,13 @@ const directHeroCorrections = [
 ];
 const directHeroDataLink = directRawHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
 const movedRefilesHero =
-	!hasColFigures && currentNode.kind === "unit" && currentNode.unit
-		? unitMovedAwayRefiles(plan.document, currentNode.unit, new Set()).map((entry) =>
+	!hasColFigures && currentNodeCaveat
+		? currentNodeCaveat.moved_away_refiles.map((entry) =>
 				formatMovedRefileLine(entry, plan.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
 			)
 		: [];
-const planDescendantUnits = resolveUnitNodesBySlugs(
-	index,
-	currentNodeComparison?.current_plan_descendant_corrected_unit_slugs,
-);
-const planDescendantCorrections = (currentNodeComparison?.current_plan_all_result_corrections ?? []).filter(
-	(entry) => !isOverallBudgetCorrection(entry),
-);
+const planDescendantUnits = resolveUnitNodesBySlugs(index, currentNodeCaveatCol?.descendant_unit_slugs);
+const planDescendantCorrections = currentNodeCaveatCol?.descendant_corrections ?? [];
 const ancestorSummaryLinks = buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view, {
 	deptRedirect,
 });
@@ -714,15 +705,14 @@ const planAncestorNotice =
 			})
 		: null;
 const accountsDescendantUnits =
-	useAccountsAtHero && accounts
-		? resolveUnitNodesBySlugs(index, currentNodeComparison?.current_accounts_descendant_corrected_unit_slugs)
-		: [];
-const accountsDescendantCorrections =
-	useAccountsAtHero && accounts
-		? (currentNodeComparison?.current_accounts_all_result_corrections ?? []).filter(
-				(entry) => !isOverallBudgetCorrection(entry),
+	useAccountsAtHero && accountsCaveat
+		? resolveUnitNodesBySlugs(
+				index,
+				accountsCaveat.unit_corrections.map((entry) => entry.unit_slug),
 			)
 		: [];
+const accountsDescendantCorrections =
+	useAccountsAtHero && accountsCaveat ? accountsCaveat.unit_corrections.flatMap((entry) => entry.corrections) : [];
 const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 	accountsDescendantUnits,
 	index,
@@ -751,7 +741,7 @@ const breakdownAncestorNotice = useAccountsAtHero ? planAncestorNotice : null;
 const breakdownAncestorDataLink =
 	breakdownAncestorSummaryLinks.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
 const breakdownOverallRawCorrections =
-	useAccountsAtHero && isRoot ? overallResultCorrectionsForColumn(plan.document, ctx.column) : [];
+	useAccountsAtHero && isRoot ? (currentNodeCaveatCol?.direct_corrections ?? []) : [];
 const breakdownWholeDiffLine =
 	useAccountsAtHero && isRoot && !ctx.isAccountsOnlyActual
 		? formatWholeBudgetResultDiffNotice(
@@ -1341,7 +1331,12 @@ const primaryApiPath =
 					methodLabel={t.source.methodLinkLabel}
 					extraNote={sourceExtraNote}
 					extraNoteSegments={sourceExtraNoteSegments}
-					heldBackNote={formatSourceHeldBackNote(plan.document, nodeHeldBackCount, locale)}
+					heldBackNote={formatSourceHeldBackNote(
+						plan.document,
+						nodeHeldBackCount,
+						locale,
+						findDocumentHeldBack(caveatsPayload, plan.document.sha256),
+					)}
 					heldBackHref={nodeHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
 					heldBackLinkLabel={nodeHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}

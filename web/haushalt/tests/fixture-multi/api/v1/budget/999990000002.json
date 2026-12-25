@@ -29,7 +29,8 @@
 					"role": "plan",
 					"income": 5200000,
 					"expenses": 5000000,
-					"result": 200000
+					"result": 200000,
+					"figure_kind": "planned"
 				}
 			]
 		}
@@ -46,8 +47,10 @@
 					"role": "plan",
 					"income": 5200000,
 					"expenses": 5000000,
-					"result": 200000
-				}
+					"result": 200000,
+					"figure_kind": "planned"
+				},
+				"figure_kind": "planned"
 			},
 			"planned": {
 				"plan_year": 2026,
@@ -57,9 +60,13 @@
 					"role": "plan",
 					"income": 5200000,
 					"expenses": 5000000,
-					"result": 200000
-				}
-			}
+					"result": 200000,
+					"figure_kind": "planned"
+				},
+				"figure_kind": "planned"
+			},
+			"figure_kind": "planned",
+			"parts_figure_kind": "planned"
 		}
 	]
 }

@@ -81,7 +81,18 @@ _HOLD_BACK_FIELDS = frozenset(
     {"plan_year", "level", "key", "slug", "statement", "reason", "note_en"}
 )
 _REFILE_FIELDS = frozenset(
-    {"plan_year", "page", "statement", "level", "key", "slug", "reason", "note", "note_en"}
+    {
+        "plan_year",
+        "page",
+        "statement",
+        "level",
+        "key",
+        "slug",
+        "reason",
+        "note",
+        "note_en",
+        "group",
+    }
 )
 _AMEND_FIELDS = frozenset(
     {
@@ -98,7 +109,11 @@ _AMEND_FIELDS = frozenset(
         "corrected",
         "note",
         "note_en",
+        "group",
     }
+)
+_CORRECTION_GROUP_FIELDS = frozenset(
+    {"id", "plan_year", "title", "title_en", "reason", "reason_en"}
 )
 _ASSIGN_FIELDS = frozenset({"plan_year", "level", "key", "slug", "code", "reason", "note_en"})
 _SUPPLEMENT_UNIT_FIELDS = frozenset(
@@ -146,6 +161,7 @@ _TAX_OVERVIEW_CELL_FIELDS = frozenset(
 )
 _CORRECTION_SECTIONS = frozenset(
     {
+        "correction_group",
         "hold_back",
         "refile",
         "amend",
@@ -170,6 +186,7 @@ __all__ = [
     "Assign",
     "BuildingUnit",
     "Correction",
+    "CorrectionGroup",
     "CorrectionsError",
     "DatasetConfig",
     "DocumentNotInStateError",
@@ -460,6 +477,22 @@ class HoldBack:
 
 
 @dataclass(frozen=True)
+class CorrectionGroup:
+    """One reviewed ``[[correction_group]]`` entry from ``corrections.toml``."""
+
+    id: str
+    plan_year: int
+    title: str
+    reason: str
+    title_en: str | None = None
+    reason_en: str | None = None
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error and status output."""
+        return f"plan_year={self.plan_year}, id={self.id!r}"
+
+
+@dataclass(frozen=True)
 class Refile:
     """One reviewed ``[[refile]]`` entry from ``corrections.toml``."""
 
@@ -472,6 +505,11 @@ class Refile:
     note: str
     slug: str | None = None
     note_en: str | None = None
+    group: str | None = None
+    group_title: str | None = None
+    group_title_en: str | None = None
+    group_reason: str | None = None
+    group_reason_en: str | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error and status output."""
@@ -504,6 +542,11 @@ class Amend:
     item: str | None = None
     printed: int | None = None
     note_en: str | None = None
+    group: str | None = None
+    group_title: str | None = None
+    group_title_en: str | None = None
+    group_reason: str | None = None
+    group_reason_en: str | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error and status output."""
@@ -642,7 +685,14 @@ class TaxOverviewCell:
 
 
 type Correction = (
-    HoldBack | Refile | Amend | Assign | SupplementUnit | TaxOverviewColumn | TaxOverviewCell
+    CorrectionGroup
+    | HoldBack
+    | Refile
+    | Amend
+    | Assign
+    | SupplementUnit
+    | TaxOverviewColumn
+    | TaxOverviewCell
 )
 
 
@@ -1355,6 +1405,22 @@ def _require_note_en_if_needed(
     prefix: str,
     require_note_en: bool,
 ) -> None:
+    if isinstance(entry, CorrectionGroup):
+        if require_note_en and (entry.title_en is None or not entry.title_en.strip()):
+            raise _corrections_error(
+                path,
+                f"{prefix}.title_en",
+                "is required because the instance declares English ('en') as a portal language "
+                f"({entry.describe()})",
+            )
+        if require_note_en and (entry.reason_en is None or not entry.reason_en.strip()):
+            raise _corrections_error(
+                path,
+                f"{prefix}.reason_en",
+                "is required because the instance declares English ('en') as a portal language "
+                f"({entry.describe()})",
+            )
+        return
     if require_note_en and (entry.note_en is None or not entry.note_en.strip()):
         raise _corrections_error(
             path,
@@ -1394,7 +1460,9 @@ def validate_corrections(
     source_path = instance.root / "corrections.toml" if path is None else path
     counts: dict[str, int] = {}
     for entry in corrections:
-        if isinstance(entry, HoldBack):
+        if isinstance(entry, CorrectionGroup):
+            section = "correction_group"
+        elif isinstance(entry, HoldBack):
             section = "hold_back"
         elif isinstance(entry, Refile):
             section = "refile"
@@ -1454,6 +1522,116 @@ def parse_corrections(
         )
 
     entries: list[Correction] = []
+    groups_by_id: dict[str, CorrectionGroup] = {}
+    referenced_groups: set[str] = set()
+    if "correction_group" in raw:
+        groups_raw = raw["correction_group"]
+        if not isinstance(groups_raw, list):
+            raise _corrections_error(
+                path, "correction_group", "must be a list of tables ([[correction_group]])"
+            )
+        for index, entry in enumerate(groups_raw):
+            prefix = f"correction_group[{index}]"
+            if not isinstance(entry, Mapping):
+                raise _corrections_error(path, prefix, "must be a table")
+            unknown_fields = sorted(set(entry) - _CORRECTION_GROUP_FIELDS)
+            if unknown_fields:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.{unknown_fields[0]}",
+                    f"is unknown (allowed: {', '.join(sorted(_CORRECTION_GROUP_FIELDS))})",
+                )
+            if "id" not in entry:
+                raise _corrections_error(path, f"{prefix}.id", "is missing")
+            gid_raw = entry["id"]
+            if not isinstance(gid_raw, str) or not UNIT_SLUG_PATTERN.fullmatch(gid_raw.strip()):
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.id",
+                    "must be a lowercase slug (letters, digits, hyphens)",
+                )
+            gid = gid_raw.strip()
+            if gid in groups_by_id:
+                raise _corrections_error(path, f"{prefix}.id", f"duplicate group id {gid!r}")
+            if "plan_year" not in entry:
+                raise _corrections_error(path, f"{prefix}.plan_year", "is missing")
+            g_plan_year = entry["plan_year"]
+            if (
+                isinstance(g_plan_year, bool)
+                or not isinstance(g_plan_year, int)
+                or g_plan_year <= 0
+            ):
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.plan_year",
+                    f"must be a positive integer, got {g_plan_year!r}",
+                )
+            if "title" not in entry:
+                raise _corrections_error(path, f"{prefix}.title", "is missing")
+            title_raw = entry["title"]
+            if not isinstance(title_raw, str) or not title_raw.strip():
+                raise _corrections_error(path, f"{prefix}.title", "must be a non-empty string")
+            if "reason" not in entry:
+                raise _corrections_error(path, f"{prefix}.reason", "is missing")
+            g_reason_raw = entry["reason"]
+            if not isinstance(g_reason_raw, str) or not g_reason_raw.strip():
+                raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
+            title_en: str | None = None
+            if "title_en" in entry:
+                title_en_raw = entry["title_en"]
+                if not isinstance(title_en_raw, str) or not title_en_raw.strip():
+                    raise _corrections_error(
+                        path, f"{prefix}.title_en", "must be a non-empty string"
+                    )
+                title_en = title_en_raw.strip()
+            reason_en: str | None = None
+            if "reason_en" in entry:
+                reason_en_raw = entry["reason_en"]
+                if not isinstance(reason_en_raw, str) or not reason_en_raw.strip():
+                    raise _corrections_error(
+                        path, f"{prefix}.reason_en", "must be a non-empty string"
+                    )
+                reason_en = reason_en_raw.strip()
+            group = CorrectionGroup(
+                id=gid,
+                plan_year=g_plan_year,
+                title=title_raw.strip(),
+                reason=g_reason_raw.strip(),
+                title_en=title_en,
+                reason_en=reason_en,
+            )
+            _require_note_en_if_needed(
+                group, path=path, prefix=prefix, require_note_en=require_note_en
+            )
+            groups_by_id[gid] = group
+            entries.append(group)
+
+    def _resolve_group(
+        entry: Mapping[str, Any], *, prefix: str, plan_year: int
+    ) -> CorrectionGroup | None:
+        if "group" not in entry:
+            return None
+        g_raw = entry["group"]
+        if not isinstance(g_raw, str) or not g_raw.strip():
+            raise _corrections_error(path, f"{prefix}.group", "must be a non-empty string")
+        gid = g_raw.strip()
+        grp = groups_by_id.get(gid)
+        if grp is None:
+            raise _corrections_error(
+                path,
+                f"{prefix}.group",
+                f"references unknown correction_group {gid!r}",
+            )
+        if grp.plan_year != plan_year:
+            raise _corrections_error(
+                path,
+                f"{prefix}.group",
+                f"references correction_group {gid!r} of plan_year {grp.plan_year}, "
+                f"not {plan_year}",
+            )
+        referenced_groups.add(gid)
+        return grp
+
     if "hold_back" in raw:
         entries_raw = raw["hold_back"]
         if not isinstance(entries_raw, list):
@@ -1622,6 +1800,7 @@ def parse_corrections(
             note = note_raw.strip()
 
             note_en = _optional_correction_note_en(entry, path, prefix)
+            grp = _resolve_group(entry, prefix=prefix, plan_year=plan_year)
             refile = Refile(
                 plan_year=plan_year,
                 page=page,
@@ -1632,6 +1811,11 @@ def parse_corrections(
                 reason=reason,
                 note=note,
                 note_en=note_en,
+                group=None if grp is None else grp.id,
+                group_title=None if grp is None else grp.title,
+                group_title_en=None if grp is None else grp.title_en,
+                group_reason=None if grp is None else grp.reason,
+                group_reason_en=None if grp is None else grp.reason_en,
             )
             _require_note_en_if_needed(
                 refile, path=path, prefix=prefix, require_note_en=require_note_en
@@ -1772,6 +1956,7 @@ def parse_corrections(
             note = note_raw.strip()
 
             note_en = _optional_correction_note_en(entry, path, prefix)
+            grp = _resolve_group(entry, prefix=prefix, plan_year=plan_year)
             amend = Amend(
                 plan_year=plan_year,
                 statement=stmt_raw,
@@ -1786,6 +1971,11 @@ def parse_corrections(
                 corrected=corrected,
                 note=note,
                 note_en=note_en,
+                group=None if grp is None else grp.id,
+                group_title=None if grp is None else grp.title,
+                group_title_en=None if grp is None else grp.title_en,
+                group_reason=None if grp is None else grp.reason,
+                group_reason_en=None if grp is None else grp.reason_en,
             )
             _require_note_en_if_needed(
                 amend, path=path, prefix=prefix, require_note_en=require_note_en
@@ -2301,6 +2491,14 @@ def parse_corrections(
                 raise CorrectionsError(msg)
             seen_cell_targets.add(cell_key)
             entries.append(cell)
+
+    unreferenced = sorted(set(groups_by_id) - referenced_groups)
+    if unreferenced:
+        raise _corrections_error(
+            path,
+            "correction_group",
+            f"declares unreferenced group(s): {', '.join(repr(g) for g in unreferenced)}",
+        )
 
     return tuple(entries)
 

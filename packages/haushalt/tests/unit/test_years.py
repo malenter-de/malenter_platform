@@ -56,6 +56,8 @@ def _without_held_back_tables(value: Any) -> Any:
                 "cash_effect",
                 "cash_effect_code",
                 "chart_source",
+                "figure_kind",
+                "parts_figure_kind",
             )
             and not (is_kind and k == "total")
         }
@@ -177,15 +179,22 @@ def test_fiscal_years_year_with_actual_and_own_plan() -> None:
         {
             "fiscal_year": 2023,
             "status": "actual",
+            "figure_kind": "preliminary_result",
+            "parts_figure_kind": "preliminary_result",
             "best": {
                 "plan_year": 2025,
                 "role": "actual",
-                "totals": _fig(2023, "actual", 520, 490, 30),
+                "figure_kind": "preliminary_result",
+                "totals": {
+                    **_fig(2023, "actual", 520, 490, 30),
+                    "figure_kind": "preliminary_result",
+                },
             },
             "planned": {
                 "plan_year": 2023,
                 "role": "plan",
-                "totals": _fig(2023, "plan", 500, 480, 20),
+                "figure_kind": "planned",
+                "totals": {**_fig(2023, "plan", 500, 480, 20), "figure_kind": "planned"},
             },
             "accounts": None,
         }
@@ -208,15 +217,19 @@ def test_fiscal_years_previous_plan_when_own_plan_not_released() -> None:
         {
             "fiscal_year": 2020,
             "status": "plan",
+            "figure_kind": "planned",
+            "parts_figure_kind": "planned",
             "best": {
                 "plan_year": 2022,
                 "role": "previous_plan",
-                "totals": _fig(2020, "previous_plan", 205, 215, -10),
+                "figure_kind": "planned",
+                "totals": {**_fig(2020, "previous_plan", 205, 215, -10), "figure_kind": "planned"},
             },
             "planned": {
                 "plan_year": 2022,
                 "role": "previous_plan",
-                "totals": _fig(2020, "previous_plan", 205, 215, -10),
+                "figure_kind": "planned",
+                "totals": {**_fig(2020, "previous_plan", 205, 215, -10), "figure_kind": "planned"},
             },
             "accounts": None,
         }
@@ -238,15 +251,22 @@ def test_fiscal_years_previous_plan_when_own_plan_not_released() -> None:
         {
             "fiscal_year": 2022,
             "status": "actual",
+            "figure_kind": "preliminary_result",
+            "parts_figure_kind": "preliminary_result",
             "best": {
                 "plan_year": 2024,
                 "role": "actual",
-                "totals": _fig(2022, "actual", 330, 320, 10),
+                "figure_kind": "preliminary_result",
+                "totals": {
+                    **_fig(2022, "actual", 330, 320, 10),
+                    "figure_kind": "preliminary_result",
+                },
             },
             "planned": {
                 "plan_year": 2023,
                 "role": "previous_plan",
-                "totals": _fig(2022, "previous_plan", 300, 310, -10),
+                "figure_kind": "planned",
+                "totals": {**_fig(2022, "previous_plan", 300, 310, -10), "figure_kind": "planned"},
             },
             "accounts": None,
         }
@@ -269,10 +289,16 @@ def test_fiscal_years_planning_only_has_null_planned_and_newest_plan_wins() -> N
         {
             "fiscal_year": 2027,
             "status": "planning",
+            "figure_kind": "financial_planning",
+            "parts_figure_kind": "financial_planning",
             "best": {
                 "plan_year": 2026,
                 "role": "planning",
-                "totals": _fig(2027, "planning", 710, 740, -30),
+                "figure_kind": "financial_planning",
+                "totals": {
+                    **_fig(2027, "planning", 710, 740, -30),
+                    "figure_kind": "financial_planning",
+                },
             },
             "planned": None,
             "accounts": None,
@@ -298,10 +324,16 @@ def test_fiscal_years_two_plans_with_actual_result_newer_wins() -> None:
             {
                 "fiscal_year": 2022,
                 "status": "actual",
+                "figure_kind": "preliminary_result",
+                "parts_figure_kind": "preliminary_result",
                 "best": {
                     "plan_year": 2025,
                     "role": "actual",
-                    "totals": _fig(2022, "actual", 405, 395, 10),
+                    "figure_kind": "preliminary_result",
+                    "totals": {
+                        **_fig(2022, "actual", 405, 395, 10),
+                        "figure_kind": "preliminary_result",
+                    },
                 },
                 "planned": None,
                 "accounts": None,
@@ -403,10 +435,14 @@ def test_fiscal_years_five_plan_gap_scenario_matches_contract_order(
     for entry in years:
         fy = entry["fiscal_year"]
         best = entry["best"]
-        assert best["totals"] == expected_totals[(best["plan_year"], fy, best["role"])]
+        assert {k: v for k, v in best["totals"].items() if k != "figure_kind"} == expected_totals[
+            (best["plan_year"], fy, best["role"])
+        ]
         if entry["planned"] is not None:
             planned = entry["planned"]
-            assert planned["totals"] == expected_totals[(planned["plan_year"], fy, planned["role"])]
+            assert {
+                k: v for k, v in planned["totals"].items() if k != "figure_kind"
+            } == expected_totals[(planned["plan_year"], fy, planned["role"])]
         validator.validate_component("FiscalYear", "/test/fiscal_years", entry)
 
 
@@ -540,6 +576,7 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
     supplements_rel = f"v1/budget/{ars}/supplements.json"
+    caveats_rel = f"v1/budget/{ars}/caveats.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     series_year_rels = {
         f"v1/budget/{ars}/{kind}/{y}.json"
@@ -547,7 +584,9 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
         for y in (2023, 2024, 2025, 2026)
     }
     additive_rels = (
-        {tax_overview_rel, topics_rel, series_rel, supplements_rel} | income_rels | series_year_rels
+        {tax_overview_rel, topics_rel, series_rel, supplements_rel, caveats_rel}
+        | income_rels
+        | series_year_rels
     )
     assert actual_paths == set(_BASELINE_FROZEN_SHA256) | additive_rels
 
@@ -725,12 +764,16 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
         {
             "fiscal_year": 2026,
             "status": "plan",
+            "figure_kind": "planned",
+            "parts_figure_kind": "planned",
             "best": {
                 "plan_year": 2026,
                 "role": "plan",
+                "figure_kind": "planned",
                 "totals": {
                     "fiscal_year": 2026,
                     "role": "plan",
+                    "figure_kind": "planned",
                     "income": None,
                     "expenses": 250,
                     "result": None,
@@ -739,9 +782,11 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
             "planned": {
                 "plan_year": 2026,
                 "role": "plan",
+                "figure_kind": "planned",
                 "totals": {
                     "fiscal_year": 2026,
                     "role": "plan",
+                    "figure_kind": "planned",
                     "income": None,
                     "expenses": 250,
                     "result": None,
@@ -752,6 +797,7 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
     ]
     from dataclasses import replace
 
+    from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
         compute_flow_checks,
@@ -768,6 +814,7 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
         investment_checks=compute_investment_checks(release),
         result_checks=compute_result_checks(release),
         supplement_checks=compute_supplement_checks(release),
+        caveat_checks=compute_caveat_checks(release),
     )
     for op_id, addr, payload in build_frozen_answers(checked):
         validator.validate(op_id, addr, payload)

@@ -13,6 +13,8 @@
 		"source_kind": "plan",
 		"source_plan_year": 2026,
 		"column_role": "actual",
+		"figure_kind": "preliminary_result",
+		"units_figure_kind": "preliminary_result",
 		"is_actual": true,
 		"is_accounts_fallback": false,
 		"is_provisional_plan": true,

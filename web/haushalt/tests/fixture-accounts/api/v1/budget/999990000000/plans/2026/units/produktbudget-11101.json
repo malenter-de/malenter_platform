@@ -89,25 +89,29 @@
 					"column": 1,
 					"kind": "result",
 					"role": "actual",
-					"fiscal_year": 2024
+					"fiscal_year": 2024,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"column": 2,
 					"kind": "plan",
 					"role": "previous_plan",
-					"fiscal_year": 2025
+					"fiscal_year": 2025,
+					"figure_kind": "planned"
 				},
 				{
 					"column": 3,
 					"kind": "plan",
 					"role": "plan",
-					"fiscal_year": 2026
+					"fiscal_year": 2026,
+					"figure_kind": "planned"
 				},
 				{
 					"column": 4,
 					"kind": "plan",
 					"role": "planning",
-					"fiscal_year": 2027
+					"fiscal_year": 2027,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"lines": [
@@ -244,31 +248,36 @@
 					"column": 1,
 					"kind": "result",
 					"role": "actual",
-					"fiscal_year": 2024
+					"fiscal_year": 2024,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"column": 2,
 					"kind": "plan",
 					"role": "previous_plan",
-					"fiscal_year": 2025
+					"fiscal_year": 2025,
+					"figure_kind": "planned"
 				},
 				{
 					"column": 3,
 					"kind": "plan",
 					"role": "plan",
-					"fiscal_year": 2026
+					"fiscal_year": 2026,
+					"figure_kind": "planned"
 				},
 				{
 					"column": 4,
 					"kind": "plan",
 					"role": "planning",
-					"fiscal_year": 2027
+					"fiscal_year": 2027,
+					"figure_kind": "financial_planning"
 				},
 				{
 					"column": 5,
 					"kind": "commitment",
 					"role": "commitment",
-					"fiscal_year": null
+					"fiscal_year": null,
+					"figure_kind": "planned"
 				}
 			],
 			"lines": [

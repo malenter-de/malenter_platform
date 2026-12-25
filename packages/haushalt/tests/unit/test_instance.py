@@ -10,6 +10,7 @@ import pytest
 from haushalt.instance import (
     Amend,
     Assign,
+    CorrectionGroup,
     CorrectionsError,
     DatasetConfig,
     DocumentNotInStateError,
@@ -1564,7 +1565,11 @@ def test_checked_in_instances_validate_corrections_against_portal_languages() ->
         if "en" in cfg.portal.languages:
             assert corrections, f"{inst_dir}: expected corrections entries"
             for entry in corrections:
-                assert entry.note_en is not None and entry.note_en.strip()
+                if isinstance(entry, CorrectionGroup):
+                    assert entry.title_en is not None and entry.title_en.strip()
+                    assert entry.reason_en is not None and entry.reason_en.strip()
+                else:
+                    assert entry.note_en is not None and entry.note_en.strip()
 
 
 def test_parse_supplement_unit_entries_and_source_date(tmp_path: Path) -> None:
@@ -1941,3 +1946,179 @@ def test_load_instance_requires_level_names_and_department_heading_for_portal_la
     (tmp_path / "instance.toml").write_text(with_en_names, encoding="utf-8")
     with pytest.raises(InstanceConfigError, match=r"framework\.department_heading\.en"):
         load_instance(tmp_path)
+
+
+def test_load_corrections_parses_and_validates_correction_groups(tmp_path: Path) -> None:
+    """Explicit ``[[correction_group]]`` entries attach DE/EN title and reason to amends/refiles."""
+    (tmp_path / "corrections.toml").write_text(
+        """
+[[correction_group]]
+id = "plan-2024-overall-50000"
+plan_year = 2024
+title = "Ein Druckfehler im Gesamtplan (50.000 €)"
+title_en = "One misprint in the overall plan (€50,000)"
+reason = "Einnahmen und Ausgaben sind je 50.000 € zu hoch."
+reason_en = "Income and expenses are €50,000 too high each."
+
+[[amend]]
+plan_year = 2024
+statement = "result"
+level = "Gesamthaushalt"
+page = 85
+row = 10
+column = 6
+printed = 27211900
+corrected = 27161900
+note = "Erträge um 50.000 € zu hoch."
+note_en = "Income €50,000 too high."
+group = "plan-2024-overall-50000"
+""",
+        encoding="utf-8",
+    )
+    entries = load_corrections(tmp_path)
+    groups = [e for e in entries if isinstance(e, CorrectionGroup)]
+    amends = [e for e in entries if isinstance(e, Amend)]
+    assert len(groups) == 1
+    assert groups[0].id == "plan-2024-overall-50000"
+    assert groups[0].title_en == "One misprint in the overall plan (€50,000)"
+    assert len(amends) == 1
+    assert amends[0].group == "plan-2024-overall-50000"
+    assert amends[0].group_title == groups[0].title
+    assert amends[0].group_reason_en == groups[0].reason_en
+
+    # Unknown group id is rejected.
+    (tmp_path / "corrections.toml").write_text(
+        """
+[[amend]]
+plan_year = 2024
+statement = "result"
+level = "Gesamthaushalt"
+page = 85
+row = 10
+column = 6
+printed = 27211900
+corrected = 27161900
+note = "Erträge um 50.000 € zu hoch."
+group = "missing-group"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError, match="unknown correction_group"):
+        load_corrections(tmp_path)
+
+    # Plan year mismatch between group and amend is rejected.
+    (tmp_path / "corrections.toml").write_text(
+        """
+[[correction_group]]
+id = "other-year"
+plan_year = 2023
+title = "Titel"
+reason = "Grund"
+
+[[amend]]
+plan_year = 2024
+statement = "result"
+level = "Gesamthaushalt"
+page = 85
+row = 10
+column = 6
+printed = 27211900
+corrected = 27161900
+note = "Erträge um 50.000 € zu hoch."
+group = "other-year"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError, match="plan_year 2023, not 2024"):
+        load_corrections(tmp_path)
+
+    # Unreferenced group is rejected.
+    (tmp_path / "corrections.toml").write_text(
+        """
+[[correction_group]]
+id = "unused-group"
+plan_year = 2024
+title = "Titel"
+reason = "Grund"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(CorrectionsError, match="unreferenced group"):
+        load_corrections(tmp_path)
+
+    # Missing title_en / reason_en is rejected when English portal is declared.
+    import tomllib
+
+    from haushalt.instance import parse_corrections
+
+    missing_en_toml = """
+[[correction_group]]
+id = "g1"
+plan_year = 2024
+title = "Titel"
+reason = "Grund"
+
+[[amend]]
+plan_year = 2024
+statement = "result"
+level = "Gesamthaushalt"
+page = 85
+row = 10
+column = 6
+printed = 27211900
+corrected = 27161900
+note = "Hinweis"
+note_en = "Note"
+group = "g1"
+"""
+    with pytest.raises(CorrectionsError, match=r"correction_group\[0\]\.title_en"):
+        parse_corrections(
+            tomllib.loads(missing_en_toml),
+            tmp_path / "corrections.toml",
+            portal_languages=("de", "en"),
+        )
+
+
+def test_review1_h1_malente_financial_sign_group_matches_members_and_column() -> None:
+    """Review 1 H1: plan-2020-financial-sign holds only Gesamthaushalt sign-inversion commitment amends."""
+    repo_root = Path(__file__).resolve().parents[4]
+    inst_dir = repo_root / "instances" / "malente"
+    inst = load_instance(inst_dir)
+    entries = load_corrections(inst_dir, instance=inst)
+    groups = [e for e in entries if isinstance(e, CorrectionGroup)]
+    amends = [e for e in entries if isinstance(e, Amend)]
+
+    grp = next(g for g in groups if g.id == "plan-2020-financial-sign")
+    members = [a for a in amends if a.group == "plan-2020-financial-sign"]
+    assert members, "plan-2020-financial-sign must have member amends"
+
+    # All members must be Gesamthaushalt column-7 sign-inversion amends (corrected == -printed).
+    assert all(a.level == "Gesamthaushalt" for a in members), (
+        f"Unrelated unit grouped into plan-2020-financial-sign: "
+        f"{[(a.level, a.key, a.row, a.printed, a.corrected) for a in members if a.level != 'Gesamthaushalt']}"
+    )
+    assert all(a.column == 7 for a in members)
+    assert all(a.printed is not None and a.corrected == -a.printed for a in members)
+
+    # Produktgruppe 612 row 44 (19,785,000 -> 0) is a separate fault and must stand outside this group.
+    pg612_r44 = next(
+        a
+        for a in amends
+        if a.plan_year == 2020
+        and a.statement == "financial"
+        and a.level == "Produktgruppe"
+        and a.key == "612"
+        and a.row == 44
+    )
+    assert pg612_r44.group != "plan-2020-financial-sign"
+
+    # Group metadata must not falsely attribute column-7 commitment authorisations to 2021.
+    for field_name, text in (
+        ("title", grp.title),
+        ("title_en", grp.title_en or ""),
+        ("reason", grp.reason),
+        ("reason_en", grp.reason_en or ""),
+    ):
+        assert "2021" not in text, (
+            f"plan-2020-financial-sign.{field_name} falsely names 2021 for commitment column 7: {text!r}"
+        )

@@ -33,11 +33,14 @@ import { formatApiAccountLabel } from "./accounts-chart.ts";
 import {
 	type AnnualAccounts,
 	type Budget,
+	type Caveats,
 	type Document,
+	type DocumentHeldBackSummary,
 	type FinanceStats,
 	type FiscalYear,
 	getAccounts,
 	getBudget,
+	getCaveats,
 	getFinanceStats,
 	getInvestments,
 	getPopulation,
@@ -80,7 +83,7 @@ import {
 	formatPercentValue,
 	formatSignedChangeExact,
 } from "./format.ts";
-import { countHeldBackBreakdown } from "./held-back.ts";
+import { findDocumentHeldBack, heldBackBreakdownFromSummary } from "./held-back.ts";
 import { findIncomeKindBySlug, loadIncomeByYear, positiveIncomeKinds } from "./income.ts";
 import { prepareInvestmentUnits } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
@@ -114,6 +117,7 @@ export interface CompactBriefInputs {
 	series?: SeriesList | null;
 	planTargetInvestments?: Investments | null;
 	supplements?: Supplements | null;
+	caveats?: Caveats | null;
 	population: Population | null;
 	financeStats: FinanceStats | null;
 	topics: readonly Topic[];
@@ -283,10 +287,10 @@ function yearInterest(
 	return { paid: row.paid_eur, received: row.received_eur, net: row.net_eur };
 }
 
-function formatHeldBack(doc: Document, locale: Locale): string {
+function formatHeldBack(doc: Document, locale: Locale, summary: DocumentHeldBackSummary | null | undefined): string {
 	const t = copy[locale];
 	const ov = t.overview;
-	const bd = countHeldBackBreakdown(doc);
+	const bd = heldBackBreakdownFromSummary(summary, doc.held_back);
 	const total = bd.total === 1 ? ov.heldBackTableOne : fill(ov.heldBackTableMany, { count: bd.total });
 	const parts = [
 		...(bd.result > 0
@@ -298,7 +302,7 @@ function formatHeldBack(doc: Document, locale: Locale): string {
 	];
 	const countText =
 		bd.hasBreakdown && parts.length ? fill(ov.heldBackCountWithParts, { total, parts: parts.join(", ") }) : total;
-	const tables = doc.held_back_tables ?? [];
+	const tables = summary?.tables ?? [];
 	if (!tables.length) return countText;
 
 	const byReason = new Map<string, Map<string, Set<string>>>();
@@ -670,8 +674,9 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 	if (heldBackDocs.length) {
 		lines.push(`### ${cb.sec12HeldBackHeading}`, "");
 		for (const doc of heldBackDocs) {
+			const hbSummary = findDocumentHeldBack(ctx.inp.caveats, doc.sha256);
 			lines.push(
-				`- ${fill(cb.sec12HeldBackDocLine, { docLabel: formatSupplementAwareDocLabel(doc.kind, doc.plan_year, locale, doc.supplement), detail: formatHeldBack(doc, locale) })}`,
+				`- ${fill(cb.sec12HeldBackDocLine, { docLabel: formatSupplementAwareDocLabel(doc.kind, doc.plan_year, locale, doc.supplement), detail: formatHeldBack(doc, locale, hbSummary) })}`,
 			);
 		}
 		lines.push("");
@@ -1930,11 +1935,12 @@ export async function loadAndRenderCompactBriefs(
 	if (cached) return cached;
 
 	const promise = (async () => {
-		const [budget, docList, series, supplements] = await Promise.all([
+		const [budget, docList, series, supplements, caveats] = await Promise.all([
 			getBudget(ars),
 			listDocuments(ars),
 			getSeries(ars),
 			getSupplements(ars),
+			getCaveats(ars),
 		]);
 		const snapshots = await loadPlanSnapshots(ars, budget);
 		const highlights = selectOverviewHighlights(budget);
@@ -1966,6 +1972,7 @@ export async function loadAndRenderCompactBriefs(
 			series,
 			planTargetInvestments,
 			supplements,
+			caveats,
 			population,
 			financeStats,
 			topics,

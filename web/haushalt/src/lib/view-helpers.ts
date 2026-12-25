@@ -82,9 +82,11 @@ import {
 } from "../i18n/routes.ts";
 import type {
 	Budget,
+	Caveats,
 	Column,
 	Correction,
 	Document,
+	DocumentHeldBackSummary,
 	KindFigures,
 	LensId,
 	Node,
@@ -121,8 +123,8 @@ import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from ".
 import {
 	buildCompactCorrectionNotices,
 	type CompactCorrectionNotice,
+	findCaveatDocument,
 	formatCorrectionDetail,
-	getDocumentCorrections,
 } from "./corrections.ts";
 import { explainNode } from "./explain.ts";
 import {
@@ -135,7 +137,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "./format.ts";
-import { countHeldBackBreakdown, wholeResultHeldBackCount } from "./held-back.ts";
+import { findDocumentHeldBack, heldBackBreakdownFromSummary } from "./held-back.ts";
 import { formatNodeIdentifier } from "./page-meta.ts";
 import {
 	buildPerCapitaMultiYearNote,
@@ -1682,15 +1684,19 @@ export function formatDocumentKindYear(
 
 /**
  * Format the held-back table count of one document identically everywhere
- * (e.g. "4 Tabellen: 2 Teilergebnispläne, 2 Teilfinanzpläne"), counted directly
- * from `doc.held_back_tables`. Falls back to the plain count when the release
- * omits the per-table breakdown.
+ * (e.g. "4 Tabellen: 2 Teilergebnispläne, 2 Teilfinanzpläne"), reading the
+ * precomputed `DocumentHeldBackSummary` from `getCaveats`. Falls back to
+ * `fallbackCount` when no caveat summary is passed.
  */
-export function formatHeldBackCount(doc: Document, locale: Locale): string {
+export function formatHeldBackCount(
+	summary: DocumentHeldBackSummary | null | undefined,
+	fallbackCount: number,
+	locale: Locale,
+): string {
 	const ov = copy[locale].overview;
-	const { total, result, financial } = countHeldBackBreakdown(doc);
+	const { total, result, financial, hasBreakdown } = heldBackBreakdownFromSummary(summary, fallbackCount);
 	const totalText = total === 1 ? ov.heldBackTableOne : fill(ov.heldBackTableMany, { count: total });
-	if (doc.held_back_tables === undefined || total === 0) {
+	if (!hasBreakdown || total === 0) {
 		return totalText;
 	}
 	const parts: string[] = [];
@@ -1712,15 +1718,18 @@ export interface HeldBackUnitDisplay {
 }
 
 /**
- * Group a document's `held_back_tables` by normalized unit name and resolved
- * reason so `/daten/` and `/methode/` both display every held-back table's
- * reason in the active locale (`note_en` on EN pages, falling back to `reason`
- * tagged with `lang="de"` when `note_en` is absent).
+ * Group a document's held-back tables (from `getCaveats`) by normalized unit
+ * name and resolved reason so `/daten/` and `/methode/` both display every
+ * held-back table's reason in the active locale (`note_en` on EN pages, falling
+ * back to `reason` tagged with `lang="de"` when `note_en` is absent).
  */
-export function formatHeldBackUnits(doc: Document, locale: Locale): HeldBackUnitDisplay[] {
+export function formatHeldBackUnits(
+	summary: DocumentHeldBackSummary | null | undefined,
+	locale: Locale,
+): HeldBackUnitDisplay[] {
 	const t = copy[locale];
 	const units: HeldBackUnitDisplay[] = [];
-	for (const held of doc.held_back_tables ?? []) {
+	for (const held of summary?.tables ?? []) {
 		const heldUnitName = normalizePrintedLabel(held.unit.name);
 		const enNote = held.note_en?.trim() ?? "";
 		const deReason = held.reason?.trim() ?? "";
@@ -1747,12 +1756,21 @@ export function formatHeldBackUnits(doc: Document, locale: Locale): HeldBackUnit
 	return units;
 }
 
-/** Format the held-back count description for one plan document. */
-export function formatHeldBackDetail(planYear: number, count: number, locale: Locale, doc?: Document | null): string {
+/** Format the held-back count description for one plan document using precomputed caveat data. */
+export function formatHeldBackDetail(
+	planYear: number,
+	count: number,
+	locale: Locale,
+	doc?: Document | null,
+	heldBackSummary?: DocumentHeldBackSummary | null,
+): string {
 	const t = copy[locale].overview;
-	if (doc && doc.held_back_tables !== undefined && doc.held_back > 0) {
+	if (doc && heldBackSummary && heldBackSummary.tables.length > 0) {
 		const docLabel = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
-		return fill(t.heldBackDetailDoc, { docLabel, detail: formatHeldBackCount(doc, locale) });
+		return fill(t.heldBackDetailDoc, {
+			docLabel,
+			detail: formatHeldBackCount(heldBackSummary, heldBackSummary.total_count, locale),
+		});
 	}
 	return count === 1 ? fill(t.heldBackDetailOne, { planYear }) : fill(t.heldBackDetailMany, { planYear, count });
 }
@@ -1762,12 +1780,13 @@ export function formatSourceHeldBackNote(
 	doc: Document | null | undefined,
 	heldBackCount: number,
 	locale: Locale,
+	heldBackSummary?: DocumentHeldBackSummary | null,
 ): string | undefined {
 	if (heldBackCount <= 0) return undefined;
 	const src = copy[locale].source;
-	if (doc && doc.held_back_tables !== undefined && doc.held_back > 0) {
-		const detail = formatHeldBackCount(doc, locale);
-		return fill(doc.held_back === 1 ? src.heldBackDocOne : src.heldBackDocMany, { detail });
+	if (doc && heldBackSummary && heldBackSummary.tables.length > 0) {
+		const detail = formatHeldBackCount(heldBackSummary, heldBackSummary.total_count, locale);
+		return fill(heldBackSummary.total_count === 1 ? src.heldBackDocOne : src.heldBackDocMany, { detail });
 	}
 	return fill(heldBackCount === 1 ? src.heldBackOne : src.heldBackMany, { count: heldBackCount });
 }
@@ -1776,7 +1795,8 @@ export function formatSourceHeldBackNote(
  * Prepare all pre-formatted view models for the `/` overview page's years
  * chart, years table (with decade folding above 8 years), held-back flags,
  * source plan list, and RFC 4180 CSV download, rendering pre-computed series
- * values, diffs, held-back counts and expenses corrections from `getSeries`.
+ * values, diffs, held-back counts and expenses corrections from `getSeries`
+ * and `getCaveats`.
  */
 export function prepareOverviewYears(
 	budget: Budget,
@@ -1785,6 +1805,7 @@ export function prepareOverviewYears(
 	population: Population | null = null,
 	taskIndicesByPlanYear?: ReadonlyMap<number, LensIndex | null>,
 	accountsDocsByYear?: ReadonlyMap<number, Document>,
+	caveats?: Caveats | null,
 ): PreparedOverviewYears {
 	const t = copy[locale];
 	const ov = t.overview;
@@ -1799,13 +1820,17 @@ export function prepareOverviewYears(
 	const hasAnyPlanning = rootSeries.has_any_planning;
 	const planDocByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan.document]));
 	const heldBackByPlanYear = new Map<number, number>(
-		budget.plans.map((plan) => [plan.plan_year, wholeResultHeldBackCount(plan.document)]),
+		budget.plans.map((plan) => [
+			plan.plan_year,
+			findDocumentHeldBack(caveats, plan.document.sha256)?.result_count ?? plan.document.held_back,
+		]),
 	);
 
 	const noticeGroups: {
 		doc: Document;
 		corrections: readonly Correction[];
 		year: number;
+		docTotalCount?: number;
 		unitNodes?: Iterable<Node>;
 	}[] = [];
 
@@ -1847,6 +1872,7 @@ export function prepareOverviewYears(
 					doc,
 					corrections: actualCorr,
 					year: yr.fiscal_year,
+					docTotalCount: findCaveatDocument(caveats, doc.sha256)?.correction_count ?? act?.doc_total_corrections,
 					unitNodes: idx?.unitNodeBySlug.values(),
 				});
 			}
@@ -1859,6 +1885,7 @@ export function prepareOverviewYears(
 					doc,
 					corrections: plannedCorr,
 					year: yr.fiscal_year,
+					docTotalCount: findCaveatDocument(caveats, doc.sha256)?.correction_count ?? pln?.doc_total_corrections,
 					unitNodes: idx?.unitNodeBySlug.values(),
 				});
 			}
@@ -1876,6 +1903,9 @@ export function prepareOverviewYears(
 		const sources: OverviewSourceEntry[] = [];
 		const seenPlanYears = new Set<number>();
 		if (accountsActual && act?.source_sha256) {
+			const accDocCorrCount = actualAccountsDoc
+				? (findCaveatDocument(caveats, actualAccountsDoc.sha256)?.correction_count ?? act.doc_total_corrections)
+				: act.doc_total_corrections;
 			sources.push({
 				planYear: yr.fiscal_year,
 				label: fill(ov.sourceAccounts, { year: yr.fiscal_year }),
@@ -1885,52 +1915,50 @@ export function prepareOverviewYears(
 				correctedCount: actualCorrectedCount,
 				correctedDetail:
 					actualCorrectedCount > 0 && actualAccountsDoc
-						? formatCorrectionDetail(
-								actualAccountsDoc,
-								Math.max(actualCorrectedCount, getDocumentCorrections(actualAccountsDoc).length),
-								locale,
-							)
+						? formatCorrectionDetail(actualAccountsDoc, Math.max(actualCorrectedCount, accDocCorrCount), locale)
 						: null,
 			});
 		} else if (actualPlanYear !== null) {
 			seenPlanYears.add(actualPlanYear);
 			const actualDoc = planDocByYear.get(actualPlanYear);
+			const actualDocHb = actualDoc ? findDocumentHeldBack(caveats, actualDoc.sha256) : null;
+			const actualDocCorrCount = actualDoc
+				? (findCaveatDocument(caveats, actualDoc.sha256)?.correction_count ?? act?.doc_total_corrections ?? 0)
+				: (act?.doc_total_corrections ?? 0);
 			sources.push({
 				planYear: actualPlanYear,
 				label: fill(ov.sourcePlanActual, { planYear: actualPlanYear }),
 				heldBackCount: actualHeldBackCount,
 				heldBackDetail:
-					actualHeldBackCount > 0 ? formatHeldBackDetail(actualPlanYear, actualHeldBackCount, locale, actualDoc) : null,
+					actualHeldBackCount > 0
+						? formatHeldBackDetail(actualPlanYear, actualHeldBackCount, locale, actualDoc, actualDocHb)
+						: null,
 				correctedCount: actualCorrectedCount,
 				correctedDetail:
 					actualCorrectedCount > 0 && actualDoc
-						? formatCorrectionDetail(
-								actualDoc,
-								Math.max(actualCorrectedCount, getDocumentCorrections(actualDoc).length),
-								locale,
-							)
+						? formatCorrectionDetail(actualDoc, Math.max(actualCorrectedCount, actualDocCorrCount), locale)
 						: null,
 			});
 		}
 		if (plannedPlanYear !== null && !seenPlanYears.has(plannedPlanYear)) {
 			seenPlanYears.add(plannedPlanYear);
 			const plannedDoc = planDocByYear.get(plannedPlanYear);
+			const plannedDocHb = plannedDoc ? findDocumentHeldBack(caveats, plannedDoc.sha256) : null;
+			const plannedDocCorrCount = plannedDoc
+				? (findCaveatDocument(caveats, plannedDoc.sha256)?.correction_count ?? pln?.doc_total_corrections ?? 0)
+				: (pln?.doc_total_corrections ?? 0);
 			sources.push({
 				planYear: plannedPlanYear,
 				label: fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear }),
 				heldBackCount: plannedHeldBackCount,
 				heldBackDetail:
 					plannedHeldBackCount > 0
-						? formatHeldBackDetail(plannedPlanYear, plannedHeldBackCount, locale, plannedDoc)
+						? formatHeldBackDetail(plannedPlanYear, plannedHeldBackCount, locale, plannedDoc, plannedDocHb)
 						: null,
 				correctedCount: plannedCorrectedCount,
 				correctedDetail:
 					plannedCorrectedCount > 0 && plannedDoc
-						? formatCorrectionDetail(
-								plannedDoc,
-								Math.max(plannedCorrectedCount, getDocumentCorrections(plannedDoc).length),
-								locale,
-							)
+						? formatCorrectionDetail(plannedDoc, Math.max(plannedCorrectedCount, plannedDocCorrCount), locale)
 						: null,
 			});
 		}
@@ -2111,20 +2139,23 @@ export function prepareOverviewYears(
 		const hasCorrected = correctedCount > 0;
 		if (hasHeldBack) planningHasAnyHeldBack = true;
 		if (hasCorrected) planningHasAnyCorrected = true;
+		const docHb = doc ? findDocumentHeldBack(caveats, doc.sha256) : null;
+		const docCorrCount = doc
+			? (findCaveatDocument(caveats, doc.sha256)?.correction_count ?? planning.doc_total_corrections)
+			: planning.doc_total_corrections;
 		if (hasCorrected && doc) {
 			noticeGroups.push({
 				doc,
 				corrections: planningCorr,
 				year: yr.fiscal_year,
+				docTotalCount: docCorrCount,
 				unitNodes: taskIndicesByPlanYear?.get(planYear)?.unitNodeBySlug.values(),
 			});
 		}
 
-		const heldBackText = hasHeldBack ? formatHeldBackDetail(planYear, heldBackCount, locale, doc) : null;
+		const heldBackText = hasHeldBack ? formatHeldBackDetail(planYear, heldBackCount, locale, doc, docHb) : null;
 		const correctedText =
-			hasCorrected && doc
-				? formatCorrectionDetail(doc, Math.max(correctedCount, getDocumentCorrections(doc).length), locale)
-				: null;
+			hasCorrected && doc ? formatCorrectionDetail(doc, Math.max(correctedCount, docCorrCount), locale) : null;
 		const sourceLabel = fill(ov.sourcePlanPlanning, { planYear });
 
 		const markParts: string[] = [];

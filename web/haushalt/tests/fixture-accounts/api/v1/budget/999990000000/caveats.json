@@ -1,0 +1,3103 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"checks": [
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+			"doc_kind": "budget_plan",
+			"plan_year": 2026,
+			"status": "checked",
+			"total_corrections_count": 0,
+			"group_count": 0,
+			"root_result_affected_count": 0,
+			"root_result_short_changed_count": 0,
+			"root_financial_affected_count": 0,
+			"root_financial_short_changed_count": 0,
+			"unused_row_corrections_count": 0,
+			"held_back_result_count": 0,
+			"held_back_financial_count": 1,
+			"confirmed_complete_columns": []
+		},
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+			"doc_kind": "budget_plan",
+			"plan_year": 2025,
+			"status": "checked",
+			"total_corrections_count": 0,
+			"group_count": 0,
+			"root_result_affected_count": 0,
+			"root_result_short_changed_count": 0,
+			"root_financial_affected_count": 0,
+			"root_financial_short_changed_count": 0,
+			"unused_row_corrections_count": 0,
+			"held_back_result_count": 1,
+			"held_back_financial_count": 0,
+			"confirmed_complete_columns": []
+		},
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000025",
+			"doc_kind": "annual_accounts",
+			"plan_year": 2025,
+			"status": "none",
+			"total_corrections_count": 0,
+			"group_count": 0,
+			"root_result_affected_count": 0,
+			"root_result_short_changed_count": 0,
+			"root_financial_affected_count": 0,
+			"root_financial_short_changed_count": 0,
+			"unused_row_corrections_count": 0,
+			"held_back_result_count": 0,
+			"held_back_financial_count": 0,
+			"confirmed_complete_columns": []
+		},
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+			"doc_kind": "annual_accounts",
+			"plan_year": 2024,
+			"status": "none",
+			"total_corrections_count": 0,
+			"group_count": 0,
+			"root_result_affected_count": 0,
+			"root_result_short_changed_count": 0,
+			"root_financial_affected_count": 0,
+			"root_financial_short_changed_count": 0,
+			"unused_row_corrections_count": 0,
+			"held_back_result_count": 0,
+			"held_back_financial_count": 0,
+			"confirmed_complete_columns": []
+		}
+	],
+	"documents": [
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+			"plan_year": 2026,
+			"kind": "budget_plan",
+			"supplement": null,
+			"correction_count": 0,
+			"corrections": [],
+			"groups": [],
+			"unused_row_corrections": [],
+			"held_back": {
+				"total_count": 1,
+				"result_count": 0,
+				"financial_count": 1,
+				"tables": [
+					{
+						"unit": {
+							"slug": "produktbudget-11203",
+							"level": "Produktbudget",
+							"key": "11203",
+							"name": "Wahlen und Statistik"
+						},
+						"statement": "financial",
+						"part": 1,
+						"reason": "check incomplete (row 43 could not be checked)"
+					}
+				]
+			},
+			"check": {
+				"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+				"doc_kind": "budget_plan",
+				"plan_year": 2026,
+				"status": "checked",
+				"total_corrections_count": 0,
+				"group_count": 0,
+				"root_result_affected_count": 0,
+				"root_result_short_changed_count": 0,
+				"root_financial_affected_count": 0,
+				"root_financial_short_changed_count": 0,
+				"unused_row_corrections_count": 0,
+				"held_back_result_count": 0,
+				"held_back_financial_count": 1,
+				"confirmed_complete_columns": []
+			}
+		},
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+			"plan_year": 2025,
+			"kind": "budget_plan",
+			"supplement": null,
+			"correction_count": 0,
+			"corrections": [],
+			"groups": [],
+			"unused_row_corrections": [],
+			"held_back": {
+				"total_count": 1,
+				"result_count": 1,
+				"financial_count": 0,
+				"tables": [
+					{
+						"unit": {
+							"slug": "produktbudget-11202",
+							"level": "Produktbudget",
+							"key": "11202",
+							"name": "Meldewesen"
+						},
+						"statement": "result",
+						"part": 1,
+						"reason": "sum mismatch in partial result plan"
+					}
+				]
+			},
+			"check": {
+				"sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+				"doc_kind": "budget_plan",
+				"plan_year": 2025,
+				"status": "checked",
+				"total_corrections_count": 0,
+				"group_count": 0,
+				"root_result_affected_count": 0,
+				"root_result_short_changed_count": 0,
+				"root_financial_affected_count": 0,
+				"root_financial_short_changed_count": 0,
+				"unused_row_corrections_count": 0,
+				"held_back_result_count": 1,
+				"held_back_financial_count": 0,
+				"confirmed_complete_columns": []
+			}
+		},
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000025",
+			"plan_year": 2025,
+			"kind": "annual_accounts",
+			"supplement": null,
+			"correction_count": 0,
+			"corrections": [],
+			"groups": [],
+			"unused_row_corrections": [],
+			"held_back": {
+				"total_count": 0,
+				"result_count": 0,
+				"financial_count": 0,
+				"tables": []
+			},
+			"check": {
+				"sha256": "0000000000000000000000000000000000000000000000000000000000000025",
+				"doc_kind": "annual_accounts",
+				"plan_year": 2025,
+				"status": "none",
+				"total_corrections_count": 0,
+				"group_count": 0,
+				"root_result_affected_count": 0,
+				"root_result_short_changed_count": 0,
+				"root_financial_affected_count": 0,
+				"root_financial_short_changed_count": 0,
+				"unused_row_corrections_count": 0,
+				"held_back_result_count": 0,
+				"held_back_financial_count": 0,
+				"confirmed_complete_columns": []
+			}
+		},
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+			"plan_year": 2024,
+			"kind": "annual_accounts",
+			"supplement": null,
+			"correction_count": 0,
+			"corrections": [],
+			"groups": [],
+			"unused_row_corrections": [],
+			"held_back": {
+				"total_count": 0,
+				"result_count": 0,
+				"financial_count": 0,
+				"tables": []
+			},
+			"check": {
+				"sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+				"doc_kind": "annual_accounts",
+				"plan_year": 2024,
+				"status": "none",
+				"total_corrections_count": 0,
+				"group_count": 0,
+				"root_result_affected_count": 0,
+				"root_result_short_changed_count": 0,
+				"root_financial_affected_count": 0,
+				"root_financial_short_changed_count": 0,
+				"unused_row_corrections_count": 0,
+				"held_back_result_count": 0,
+				"held_back_financial_count": 0,
+				"confirmed_complete_columns": []
+			}
+		}
+	],
+	"plans": [
+		{
+			"plan_year": 2026,
+			"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+			"columns": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2027,
+					"role": "planning",
+					"figure_kind": "financial_planning"
+				}
+			],
+			"lenses": {
+				"task": [
+					{
+						"id": "root",
+						"kind": "root",
+						"unit_slug": null,
+						"columns": [
+							{
+								"fiscal_year": 2024,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2027,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "area-1",
+						"kind": "area",
+						"unit_slug": null,
+						"columns": [
+							{
+								"fiscal_year": 2024,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2027,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "group-1-1",
+						"kind": "group",
+						"unit_slug": null,
+						"columns": [
+							{
+								"fiscal_year": 2024,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2027,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "unit-produktbudget-11201",
+						"kind": "unit",
+						"unit_slug": "produktbudget-11201",
+						"columns": [
+							{
+								"fiscal_year": 2024,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2027,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "unit-produktbudget-11203",
+						"kind": "unit",
+						"unit_slug": "produktbudget-11203",
+						"columns": [
+							{
+								"fiscal_year": 2024,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2027,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					}
+				],
+				"department": [
+					{
+						"id": "root",
+						"kind": "root",
+						"unit_slug": null,
+						"columns": [
+							{
+								"fiscal_year": 2024,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2027,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "unit-produktbudget-11201",
+						"kind": "unit",
+						"unit_slug": "produktbudget-11201",
+						"columns": [
+							{
+								"fiscal_year": 2024,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2027,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "unit-produktbudget-11203",
+						"kind": "unit",
+						"unit_slug": "produktbudget-11203",
+						"columns": [
+							{
+								"fiscal_year": 2024,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2027,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [],
+									"financial_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11203",
+												"level": "Produktbudget",
+												"key": "11203",
+												"name": "Wahlen und Statistik"
+											},
+											"statement": "financial",
+											"part": 1,
+											"reason": "check incomplete (row 43 could not be checked)"
+										}
+									],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					}
+				]
+			},
+			"units": [
+				{
+					"slug": "produktbudget-11203",
+					"is_whole_budget": false,
+					"tables": [],
+					"columns": [],
+					"moved_away_refiles": [],
+					"held_back_result_tables": [],
+					"held_back_financial_tables": [
+						{
+							"unit": {
+								"slug": "produktbudget-11203",
+								"level": "Produktbudget",
+								"key": "11203",
+								"name": "Wahlen und Statistik"
+							},
+							"statement": "financial",
+							"part": 1,
+							"reason": "check incomplete (row 43 could not be checked)"
+						}
+					]
+				}
+			]
+		},
+		{
+			"plan_year": 2025,
+			"document_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+			"columns": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "previous_plan",
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "plan",
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "planning",
+					"figure_kind": "financial_planning"
+				}
+			],
+			"lenses": {
+				"task": [
+					{
+						"id": "root",
+						"kind": "root",
+						"unit_slug": null,
+						"columns": [
+							{
+								"fiscal_year": 2023,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2024,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "area-1",
+						"kind": "area",
+						"unit_slug": null,
+						"columns": [
+							{
+								"fiscal_year": 2023,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2024,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "group-1-1",
+						"kind": "group",
+						"unit_slug": null,
+						"columns": [
+							{
+								"fiscal_year": 2023,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2024,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "unit-produktbudget-11201",
+						"kind": "unit",
+						"unit_slug": "produktbudget-11201",
+						"columns": [
+							{
+								"fiscal_year": 2023,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2024,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "unit-produktbudget-11202",
+						"kind": "unit",
+						"unit_slug": "produktbudget-11202",
+						"columns": [
+							{
+								"fiscal_year": 2023,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2024,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					}
+				],
+				"department": [
+					{
+						"id": "root",
+						"kind": "root",
+						"unit_slug": null,
+						"columns": [
+							{
+								"fiscal_year": 2023,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2024,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "unit-produktbudget-11201",
+						"kind": "unit",
+						"unit_slug": "produktbudget-11201",
+						"columns": [
+							{
+								"fiscal_year": 2023,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2024,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					},
+					{
+						"id": "unit-produktbudget-11202",
+						"kind": "unit",
+						"unit_slug": "produktbudget-11202",
+						"columns": [
+							{
+								"fiscal_year": 2023,
+								"role": "actual",
+								"figure_kind": "preliminary_result",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2024,
+								"role": "previous_plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2025,
+								"role": "plan",
+								"figure_kind": "planned",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							},
+							{
+								"fiscal_year": 2026,
+								"role": "planning",
+								"figure_kind": "financial_planning",
+								"measures": [],
+								"any_short_form_changed": false,
+								"group_ids": [],
+								"direct_corrections": [],
+								"descendant_corrections": [],
+								"descendant_unit_slugs": [],
+								"held_back": {
+									"result_tables": [
+										{
+											"unit": {
+												"slug": "produktbudget-11202",
+												"level": "Produktbudget",
+												"key": "11202",
+												"name": "Meldewesen"
+											},
+											"statement": "result",
+											"part": 1,
+											"reason": "sum mismatch in partial result plan"
+										}
+									],
+									"financial_tables": [],
+									"result_confirmed_complete": false
+								}
+							}
+						],
+						"moved_away_refiles": []
+					}
+				]
+			},
+			"units": [
+				{
+					"slug": "produktbudget-11202",
+					"is_whole_budget": false,
+					"tables": [],
+					"columns": [],
+					"moved_away_refiles": [],
+					"held_back_result_tables": [
+						{
+							"unit": {
+								"slug": "produktbudget-11202",
+								"level": "Produktbudget",
+								"key": "11202",
+								"name": "Meldewesen"
+							},
+							"statement": "result",
+							"part": 1,
+							"reason": "sum mismatch in partial result plan"
+						}
+					],
+					"held_back_financial_tables": []
+				}
+			]
+		}
+	],
+	"accounts": [
+		{
+			"fiscal_year": 2025,
+			"document_sha256": "0000000000000000000000000000000000000000000000000000000000000025",
+			"figure_kind": "annual_accounts",
+			"columns": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"figure_kind": "annual_accounts"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "updated_plan",
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "actual",
+					"figure_kind": "annual_accounts"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "carryover",
+					"figure_kind": "planned"
+				}
+			],
+			"measures": [],
+			"any_short_form_changed": false,
+			"group_ids": [],
+			"direct_corrections": [],
+			"unit_corrections": [],
+			"held_back_result_tables": [],
+			"held_back_financial_tables": []
+		},
+		{
+			"fiscal_year": 2024,
+			"document_sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+			"figure_kind": "annual_accounts",
+			"columns": [
+				{
+					"fiscal_year": 2023,
+					"role": "actual",
+					"figure_kind": "annual_accounts"
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "updated_plan",
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"figure_kind": "annual_accounts"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "carryover",
+					"figure_kind": "planned"
+				}
+			],
+			"measures": [],
+			"any_short_form_changed": false,
+			"group_ids": [],
+			"direct_corrections": [],
+			"unit_corrections": [],
+			"held_back_result_tables": [],
+			"held_back_financial_tables": []
+		}
+	],
+	"series": [
+		{
+			"id": "root",
+			"kind": "root",
+			"years": [
+				{
+					"fiscal_year": 2023,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "annual_accounts",
+						"source_kind": "accounts",
+						"source_plan_year": 2024,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": {
+						"figure_kind": "annual_accounts",
+						"source_kind": "accounts",
+						"source_plan_year": 2025,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000025",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2027,
+					"actual": null,
+					"planned": null,
+					"planning": {
+						"figure_kind": "financial_planning",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "planning",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					}
+				}
+			]
+		},
+		{
+			"id": "area-1",
+			"kind": "area",
+			"years": [
+				{
+					"fiscal_year": 2023,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2027,
+					"actual": null,
+					"planned": null,
+					"planning": {
+						"figure_kind": "financial_planning",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "planning",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					}
+				}
+			]
+		},
+		{
+			"id": "group-1-1",
+			"kind": "group",
+			"years": [
+				{
+					"fiscal_year": 2023,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2027,
+					"actual": null,
+					"planned": null,
+					"planning": {
+						"figure_kind": "financial_planning",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "planning",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					}
+				}
+			]
+		},
+		{
+			"id": "group-1-2",
+			"kind": "group",
+			"years": [
+				{
+					"fiscal_year": 2023,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2027,
+					"actual": null,
+					"planned": null,
+					"planning": {
+						"figure_kind": "financial_planning",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "planning",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					}
+				}
+			]
+		},
+		{
+			"id": "area-2",
+			"kind": "area",
+			"years": [
+				{
+					"fiscal_year": 2023,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2027,
+					"actual": null,
+					"planned": null,
+					"planning": {
+						"figure_kind": "financial_planning",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "planning",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					}
+				}
+			]
+		},
+		{
+			"id": "group-2-1",
+			"kind": "group",
+			"years": [
+				{
+					"fiscal_year": 2023,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2025,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2027,
+					"actual": null,
+					"planned": null,
+					"planning": {
+						"figure_kind": "financial_planning",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "planning",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					}
+				}
+			]
+		}
+	]
+}

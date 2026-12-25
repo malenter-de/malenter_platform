@@ -26,25 +26,29 @@
 			"column": 1,
 			"kind": "result",
 			"role": "actual",
-			"fiscal_year": 2023
+			"fiscal_year": 2023,
+			"figure_kind": "annual_accounts"
 		},
 		{
 			"column": 2,
 			"kind": "plan",
 			"role": "updated_plan",
-			"fiscal_year": 2024
+			"fiscal_year": 2024,
+			"figure_kind": "planned"
 		},
 		{
 			"column": 3,
 			"kind": "result",
 			"role": "actual",
-			"fiscal_year": 2024
+			"fiscal_year": 2024,
+			"figure_kind": "annual_accounts"
 		},
 		{
 			"column": 4,
 			"kind": "carryover",
 			"role": "carryover",
-			"fiscal_year": 2025
+			"fiscal_year": 2025,
+			"figure_kind": "planned"
 		}
 	],
 	"result": [

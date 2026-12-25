@@ -39,25 +39,29 @@
 			"column": 1,
 			"kind": "result",
 			"role": "actual",
-			"fiscal_year": 2024
+			"fiscal_year": 2024,
+			"figure_kind": "preliminary_result"
 		},
 		{
 			"column": 2,
 			"kind": "plan",
 			"role": "previous_plan",
-			"fiscal_year": 2025
+			"fiscal_year": 2025,
+			"figure_kind": "planned"
 		},
 		{
 			"column": 3,
 			"kind": "plan",
 			"role": "plan",
-			"fiscal_year": 2026
+			"fiscal_year": 2026,
+			"figure_kind": "planned"
 		},
 		{
 			"column": 4,
 			"kind": "plan",
 			"role": "planning",
-			"fiscal_year": 2027
+			"fiscal_year": 2027,
+			"figure_kind": "financial_planning"
 		}
 	],
 	"totals": [
@@ -66,28 +70,32 @@
 			"role": "actual",
 			"income": 19000000,
 			"expenses": 18400000,
-			"result": 600000
+			"result": 600000,
+			"figure_kind": "preliminary_result"
 		},
 		{
 			"fiscal_year": 2025,
 			"role": "previous_plan",
 			"income": 19600000,
 			"expenses": 19300000,
-			"result": 300000
+			"result": 300000,
+			"figure_kind": "planned"
 		},
 		{
 			"fiscal_year": 2026,
 			"role": "plan",
 			"income": 20500000,
 			"expenses": 20000000,
-			"result": 500000
+			"result": 500000,
+			"figure_kind": "planned"
 		},
 		{
 			"fiscal_year": 2027,
 			"role": "planning",
 			"income": 20900000,
 			"expenses": 20800000,
-			"result": 100000
+			"result": 100000,
+			"figure_kind": "financial_planning"
 		}
 	],
 	"lenses": ["task", "department"]

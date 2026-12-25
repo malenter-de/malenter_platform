@@ -601,8 +601,9 @@ uv run --locked python -m haushalt.freeze \
   `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
   stored rows in `published.haushalt_income_check`,
   `published.haushalt_topic_release`, `published.haushalt_flow_check`,
-  `published.haushalt_investment_check`, `published.haushalt_result_check`, or
-  `published.haushalt_supplement_check`:
+  `published.haushalt_investment_check`, `published.haushalt_result_check`,
+  `published.haushalt_supplement_check`, or
+  `published.haushalt_caveat_check`:
   run `haushalt release` again before `haushalt freeze`.
   Curated everyday topics are frozen under `getTopics`
   (`/v1/budget/{ars}/topics.json`) from the validated definitions in
@@ -629,13 +630,22 @@ uv run --locked python -m haushalt.freeze \
   (`/v1/budget/{ars}/supplements.json`), backed by the release-time
   verification checks stored in `published.haushalt_supplement_check`
   (migration `0024`) and reported in the release summary.
+  Per-measure correction impacts (printed amount, shown amount, euro delta,
+  and whether the canonical short form changes), correction groups
+  (`[[correction_group]]` in `corrections.toml` plus same-delta auto-grouping),
+  refile cancellation within shared ancestors, unused-row isolation,
+  source-based `figure_kind` (`planned`, `preliminary_result`,
+  `annual_accounts`, `financial_planning`), and named withheld tables are
+  frozen under `getCaveats` (`/v1/budget/{ars}/caveats.json`), backed by
+  release-time verification checks stored in `published.haushalt_caveat_check`
+  (migration `0025`).
   Any row lacking a valid `block` aborts `haushalt.freeze` before writing
   `--out`, and aborts the portal build. An older data release frozen before
   these fields, `income/{fiscal_year}.json`, `topics.json`, `series.json`,
   `comparisons/{fiscal_year}.json`, `flow/{fiscal_year}.json`,
-  `investments/{fiscal_year}.json`, or `supplements.json` were added aborts
-  the portal build: run `haushalt release` and `haushalt freeze` again before
-  building the portal.
+  `investments/{fiscal_year}.json`, `supplements.json`, or `caveats.json` were
+  added aborts the portal build: run `haushalt release` and `haushalt freeze`
+  again before building the portal.
 - **Person decides:** choose the release label to publish and hand the release
   folder (`_workspace/release/haushalt/<label>/`, containing the CSVs,
   `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.

@@ -13,6 +13,8 @@
 		"source_kind": "accounts",
 		"source_plan_year": null,
 		"column_role": null,
+		"figure_kind": "annual_accounts",
+		"units_figure_kind": null,
 		"is_actual": true,
 		"is_accounts_fallback": false,
 		"is_provisional_plan": false,
@@ -27,7 +29,8 @@
 			"investing": -900000,
 			"balance": -250000,
 			"borrowing": 500000,
-			"repayment": 250000
+			"repayment": 250000,
+			"figure_kind": "annual_accounts"
 		},
 		"has_units_breakdown": false,
 		"units": [],
@@ -46,6 +49,8 @@
 		"source_kind": "plan",
 		"source_plan_year": 2025,
 		"column_role": "plan",
+		"figure_kind": "planned",
+		"units_figure_kind": "planned",
 		"is_actual": false,
 		"is_accounts_fallback": false,
 		"is_provisional_plan": false,

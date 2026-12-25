@@ -8,7 +8,15 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import type { YearViewMode } from "../i18n/routes.ts";
 import { type PreparedAccountsKinds, prepareAccountsKindsModel, preparePlanKindsModel } from "./accounts-kinds.ts";
-import type { AccountsSummary, AnnualAccounts, Document, MoneyFlow, MoneyFlowView, RowBlock } from "./api/index.ts";
+import type {
+	AccountsSummary,
+	AnnualAccounts,
+	Document,
+	DocumentHeldBackSummary,
+	MoneyFlow,
+	MoneyFlowView,
+	RowBlock,
+} from "./api/index.ts";
 import { getChildTargetHref, type LensIndex, type YearContext } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "./format.ts";
@@ -300,13 +308,14 @@ export function prepareFlowModel(
 	incomeBandHrefs?: ReadonlyMap<number, string>,
 	sourceDoc?: Document | null,
 	areasEn?: AreaEnglishNames | null,
+	heldBackSummary?: DocumentHeldBackSummary | null,
 ): PreparedFlowSection {
 	const t = copy[locale];
 	const fl = t.flow;
 	const ov = t.overview;
 	const dataLang = locale === "de" ? undefined : "de";
 	const heldBackDetail =
-		heldBackCount > 0 ? formatHeldBackDetail(sourcePlanYear, heldBackCount, locale, sourceDoc) : null;
+		heldBackCount > 0 ? formatHeldBackDetail(sourcePlanYear, heldBackCount, locale, sourceDoc, heldBackSummary) : null;
 
 	const statementTable = preparePlanKindsModel(index.root, ctx.column, ctx.fiscalYear, locale);
 	if (

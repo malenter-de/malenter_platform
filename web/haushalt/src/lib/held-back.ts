@@ -1,11 +1,9 @@
-// Pure document-level and unit-level held-back table helpers.
-// Cross-plan confirmation and per-node ancestor rollup live in the backend
-// (`haushalt.series`: `getSeries`, `getComparisons`, `getFlow`); the portal
-// keeps only single-document/unit breakdown helpers for `/daten/`, `/methode/`,
-// unit detail pages and the compact brief.
+// Thin lookup helpers for precomputed withheld-table answers delivered by `getCaveats`.
+// All filtering, statement counting, ancestor rollup, and root confirmed-complete
+// resolution happen in the backend (`packages/haushalt/src/haushalt/caveats.py`).
 // Imports no catalogue and touches no filesystem.
 
-import type { Document, HeldBackTable } from "./api/index.ts";
+import type { CaveatDocument, Caveats, CaveatUnit, DocumentHeldBackSummary } from "./api/index.ts";
 
 export interface HeldBackBreakdown {
 	total: number;
@@ -14,55 +12,55 @@ export interface HeldBackBreakdown {
 	hasBreakdown: boolean;
 }
 
-/** Return the held-back `result` tables named by `doc`, or null for legacy documents lacking `held_back_tables`. */
-export function getResultHeldBackTables(doc: Document): readonly HeldBackTable[] | null {
-	if (doc.held_back <= 0) return [];
-	if (doc.held_back_tables === undefined) return null;
-	return doc.held_back_tables.filter((table) => table.statement === "result");
+/** Find one released document's precomputed caveat summary by SHA-256. */
+export function findCaveatDocumentBySha(caveats: Caveats | null | undefined, sha256: string): CaveatDocument | null {
+	if (!caveats) return null;
+	return caveats.documents.find((entry) => entry.sha256 === sha256) ?? null;
 }
 
-/** Return the held-back `financial` tables named by `doc` (empty for legacy documents without `held_back_tables`). */
-export function getFinancialHeldBackTables(doc: Document): readonly HeldBackTable[] {
-	if (doc.held_back <= 0 || doc.held_back_tables === undefined) return [];
-	return doc.held_back_tables.filter((table) => table.statement === "financial");
+/** Find one released document's precomputed held-back breakdown by SHA-256. */
+export function findDocumentHeldBack(
+	caveats: Caveats | null | undefined,
+	sha256: string,
+): DocumentHeldBackSummary | null {
+	return findCaveatDocumentBySha(caveats, sha256)?.held_back ?? null;
 }
 
-/** Count held-back tables by statement kind from `Document.held_back_tables` (or legacy total). */
-export function countHeldBackBreakdown(doc: Document | undefined | null): HeldBackBreakdown {
-	if (!doc || doc.held_back <= 0) {
-		return { total: 0, result: 0, financial: 0, hasBreakdown: doc?.held_back_tables !== undefined };
+/** Convert a backend `DocumentHeldBackSummary` into the display breakdown shape. */
+export function heldBackBreakdownFromSummary(
+	summary: DocumentHeldBackSummary | null | undefined,
+	fallbackTotal = 0,
+): HeldBackBreakdown {
+	if (!summary) {
+		return { total: fallbackTotal, result: fallbackTotal, financial: 0, hasBreakdown: false };
 	}
-	if (doc.held_back_tables === undefined) {
-		return { total: doc.held_back, result: doc.held_back, financial: 0, hasBreakdown: false };
-	}
-	let result = 0;
-	let financial = 0;
-	for (const table of doc.held_back_tables) {
-		if (table.statement === "result") result += 1;
-		else if (table.statement === "financial") financial += 1;
-	}
-	const total = doc.held_back_tables.length || doc.held_back;
-	return { total, result, financial, hasBreakdown: true };
+	return {
+		total: summary.total_count,
+		result: summary.result_count,
+		financial: summary.financial_count,
+		hasBreakdown: summary.tables.length > 0,
+	};
 }
 
-/**
- * Count of held-back tables that feed the whole budget's result total built
- * from partial plans. A financial-only hold-back returns 0.
- */
-export function wholeResultHeldBackCount(doc: Document): number {
-	const resultTables = getResultHeldBackTables(doc);
-	if (resultTables === null) return doc.held_back;
-	return resultTables.length;
+/** Find one unit's precomputed caveat entry for `(planYear, slug)`. */
+export function findCaveatUnitEntry(
+	caveats: Caveats | null | undefined,
+	planYear: number,
+	unitSlug: string,
+): CaveatUnit | null {
+	if (!caveats) return null;
+	const plan = caveats.plans.find((p) => p.plan_year === planYear);
+	if (!plan) return null;
+	return plan.units.find((u) => u.slug === unitSlug) ?? null;
 }
 
-/** Count of held-back `result` tables belonging directly to `unitSlug` (or legacy fallback). */
-export function unitResultHeldBackCount(doc: Document, unitSlug: string): number {
-	const resultTables = getResultHeldBackTables(doc);
-	if (resultTables === null) return doc.held_back;
-	return resultTables.filter((table) => table.unit.slug === unitSlug).length;
-}
-
-/** Count of held-back `financial` tables belonging directly to `unitSlug`. */
-export function unitFinancialHeldBackCount(doc: Document, unitSlug: string): number {
-	return getFinancialHeldBackTables(doc).filter((table) => table.unit.slug === unitSlug).length;
+/** Count held-back tables belonging to one unit directly from `getCaveats`. */
+export function unitHeldBackCountFromCaveats(
+	caveats: Caveats | null | undefined,
+	planYear: number,
+	unitSlug: string,
+): number {
+	const unit = findCaveatUnitEntry(caveats, planYear, unitSlug);
+	if (!unit) return 0;
+	return unit.held_back_result_tables.length + unit.held_back_financial_tables.length;
 }

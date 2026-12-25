@@ -9,6 +9,7 @@ import Layout from "../layouts/Layout.astro";
 import {
 	getAccounts,
 	getBudget,
+	getCaveats,
 	getFinanceStats,
 	getPopulation,
 	listDocuments,
@@ -17,6 +18,7 @@ import {
 import { buildDataGaps } from "../lib/data-gaps.ts";
 import { buildFinanceStatsMethodBody } from "../lib/finance-stats.ts";
 import { formatEuroExact, formatOrdinal } from "../lib/format.ts";
+import { findDocumentHeldBack } from "../lib/held-back.ts";
 import { buildPerCapitaMethodBody } from "../lib/population.ts";
 import { fill } from "../lib/text.ts";
 import {
@@ -33,9 +35,10 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
-const [budget, docList, population, financeStats] = await Promise.all([
+const [budget, docList, caveatsPayload, population, financeStats] = await Promise.all([
 	getBudget(selected.area.ars),
 	listDocuments(selected.area.ars),
+	getCaveats(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 ]);
@@ -58,14 +61,18 @@ const supplementPageLinks = budget.plans
 
 // Count held-back and released tables per document, never merging an accounts
 // document with a budget plan of the same year (Requirement 6).
-const docHeldBackRows = docList.documents.map((doc) => ({
-	doc,
-	sha256: doc.sha256,
-	docLabel: formatDocumentKindYear(doc.kind, doc.plan_year, locale, doc.supplement),
-	heldBack: doc.held_back,
-	tables: doc.tables,
-	units: formatHeldBackUnits(doc, locale),
-}));
+const docHeldBackRows = docList.documents.map((doc) => {
+	const heldBackSummary = findDocumentHeldBack(caveatsPayload, doc.sha256);
+	return {
+		doc,
+		heldBackSummary,
+		sha256: doc.sha256,
+		docLabel: formatDocumentKindYear(doc.kind, doc.plan_year, locale, doc.supplement),
+		heldBack: doc.held_back,
+		tables: doc.tables,
+		units: formatHeldBackUnits(heldBackSummary, locale),
+	};
+});
 
 // When the release carries annual accounts, update the method prose from
 // build-time check figures and drop accounts from "What is still missing" (Req 8).
@@ -255,10 +262,10 @@ const methodTrail = [
 					<li>
 						{row.heldBack === 0
 							? fill(t.pages.method.heldBackDocZero, { docLabel: row.docLabel, tables: row.tables })
-							: row.doc.held_back_tables !== undefined
+							: row.heldBackSummary !== null
 								? fill(t.pages.method.heldBackDocWithDetail, {
 										docLabel: row.docLabel,
-										detail: formatHeldBackCount(row.doc, locale),
+										detail: formatHeldBackCount(row.heldBackSummary, row.heldBack, locale),
 										tables: row.tables,
 									})
 								: fill(row.heldBack === 1 ? t.pages.method.heldBackDocOne : t.pages.method.heldBackDocMany, {

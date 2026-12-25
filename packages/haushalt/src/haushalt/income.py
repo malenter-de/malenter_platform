@@ -36,6 +36,7 @@ from budget_pdf.state_forms import (
     GENERAL_FINANCE_TAX_TRANSFER_PREFIX,
     is_code_under_prefix,
 )
+from haushalt.caveats import figure_kind_for_column
 
 if TYPE_CHECKING:
     from haushalt.answers import IncomeCheckRow, PublishedRelease
@@ -2142,6 +2143,7 @@ def _build_plan_income_view(
             "source_basis": "plan",
             "source_plan_year": plan_year,
             "column_role": role,
+            "figure_kind": figure_kind_for_column("budget_plan", role),
             "is_accounts_only": False,
             "printed_total_eur": None,
             "total_reported_eur": None,
@@ -2309,6 +2311,7 @@ def _build_plan_income_view(
         "source_basis": "plan",
         "source_plan_year": plan_year,
         "column_role": role,
+        "figure_kind": figure_kind_for_column("budget_plan", role),
         "is_accounts_only": False,
         "printed_total_eur": None if printed_total is None else int(printed_total),
         "total_reported_eur": sum(reported_amounts) if reported_amounts else None,
@@ -2634,6 +2637,7 @@ def _build_accounts_income_view(
         "source_basis": "accounts",
         "source_plan_year": plan_actual_year,
         "column_role": "actual",
+        "figure_kind": "annual_accounts",
         "is_accounts_only": is_accounts_only,
         "printed_total_eur": None if printed_total is None else int(printed_total),
         "total_reported_eur": sum(reported_amounts) if reported_amounts else None,

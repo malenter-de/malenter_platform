@@ -46,6 +46,7 @@ const ROUTE_SCHEMAS = [
 	{ pattern: /^v1\/budget\/[0-9]{12}\/topics\.json$/, schema: "TopicList" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/series\.json$/, schema: "SeriesList" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/supplements\.json$/, schema: "Supplements" },
+	{ pattern: /^v1\/budget\/[0-9]{12}\/caveats\.json$/, schema: "Caveats" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/comparisons\/[0-9]{4}\.json$/, schema: "YearComparisons" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/flow\/[0-9]{4}\.json$/, schema: "MoneyFlow" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/investments\/[0-9]{4}\.json$/, schema: "Investments" },
@@ -483,4 +484,61 @@ test("gen-fixture-accounts.mjs generates schema-valid accounts JSON carrying ite
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
+});
+
+test("review_2 M2: every amount carrying a year across all frozen fixture answers carries figure_kind", async () => {
+	const VALID_FIGURE_KINDS = new Set(["annual_accounts", "preliminary_result", "planned", "financial_planning"]);
+	const AMOUNT_KEYS = new Set([
+		"income",
+		"expenses",
+		"result",
+		"investing_in",
+		"investing_out",
+		"investing",
+		"borrowing",
+		"repayment",
+	]);
+
+	function carriesAmount(obj) {
+		for (const [k, v] of Object.entries(obj)) {
+			if (k.endsWith("_eur") && typeof v === "number") return true;
+			if (AMOUNT_KEYS.has(k) && typeof v === "number") return true;
+		}
+		return false;
+	}
+
+	const missing = [];
+	const invalid = [];
+
+	for (const root of [fixtureRoot, multiFixtureRoot, accountsFixtureRoot, taxesFixtureRoot]) {
+		const fixtureName = path.basename(path.dirname(root));
+		const files = await collectJsonFiles(root);
+		for (const relPath of files) {
+			const payload = JSON.parse(await readFile(path.join(root, relPath), "utf8"));
+			const visit = (val, jsonPath) => {
+				if (Array.isArray(val)) {
+					for (let i = 0; i < val.length; i++) {
+						visit(val[i], `${jsonPath}[${i}]`);
+					}
+					return;
+				}
+				if (!val || typeof val !== "object") return;
+				const hasYear = typeof val.fiscal_year === "number" || typeof val.year === "number";
+				if (hasYear && carriesAmount(val)) {
+					if (!("figure_kind" in val)) {
+						missing.push(`${fixtureName}/${relPath} :: ${jsonPath}`);
+					} else if (val.figure_kind === null || !VALID_FIGURE_KINDS.has(val.figure_kind)) {
+						invalid.push(`${fixtureName}/${relPath} :: ${jsonPath} = ${JSON.stringify(val.figure_kind)}`);
+					}
+				}
+				for (const [k, v] of Object.entries(val)) {
+					visit(v, jsonPath ? `${jsonPath}.${k}` : k);
+				}
+			};
+			visit(payload, "$");
+		}
+	}
+
+	assert.deepEqual(missing, [], `Objects carrying a year and an amount without figure_kind:\n${missing.join("\n")}`);
+	assert.deepEqual(invalid, [], `Objects carrying an invalid figure_kind:\n${invalid.join("\n")}`);
 });

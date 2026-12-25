@@ -107,3 +107,23 @@ columns:
     type: text
     nullable: true
     description: "For a refile, the slug of the unit in the same plan from which the table was moved (RefiledTable.from_unit_slug), even when that unit is not published; null for an amend or older releases."
+  - name: group_id
+    type: text
+    nullable: true
+    description: "Explicit correction-group identifier from `corrections.toml` grouping corrections that share one cause; null when ungrouped."
+  - name: group_title
+    type: text
+    nullable: true
+    description: "Short German title of the correction group when `group_id` is set; null when ungrouped."
+  - name: group_title_en
+    type: text
+    nullable: true
+    description: "Short English title of the correction group when `group_id` is set; null when absent or ungrouped."
+  - name: group_reason
+    type: text
+    nullable: true
+    description: "Plain-language German reason explaining the shared cause of the correction group; null when ungrouped."
+  - name: group_reason_en
+    type: text
+    nullable: true
+    description: "Plain-language English reason explaining the shared cause of the correction group; null when absent or ungrouped."

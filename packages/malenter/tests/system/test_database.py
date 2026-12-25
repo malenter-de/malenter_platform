@@ -1081,6 +1081,44 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_caveat_check", "doc_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_caveat_check (
+                        release_id, ars, sha256, doc_kind, plan_year, status,
+                        total_corrections_count, group_count,
+                        root_result_affected_count, root_result_short_changed_count,
+                        root_financial_affected_count, root_financial_short_changed_count,
+                        unused_row_corrections_count,
+                        held_back_result_count, held_back_financial_count
+                    ) VALUES (
+                        %s, '999990000001', %s, %s, 2024, 'checked',
+                        4, 1, 2, 0, 0, 0, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], "a" * 64, val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_caveat_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_caveat_check (
+                        release_id, ars, sha256, doc_kind, plan_year, status,
+                        total_corrections_count, group_count,
+                        root_result_affected_count, root_result_short_changed_count,
+                        root_financial_affected_count, root_financial_short_changed_count,
+                        unused_row_corrections_count,
+                        held_back_result_count, held_back_financial_count
+                    ) VALUES (
+                        %s, '999990000001', %s, 'budget_plan', 2024, %s,
+                        4, 1, 2, 0, 0, 0, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], "b" * 64, val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_correction", "kind"): lambda c, val: (
                 c.execute(
                     """
@@ -2157,3 +2195,57 @@ def test_migration_0024_supplement_check_tax_overview_verdicts_jsonb(
                 (rel_id,),
             )
         conn.rollback()
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0025_caveat_check_and_group_columns(database_url: str) -> None:
+    """Revision 0025 stores caveat checks with JSONB confirmed_complete_columns and group columns."""
+    import json
+
+    db.upgrade(database_url, "head")
+    confirmed = [{"fiscal_year": 2024, "role": "previous_plan"}]
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            """
+            INSERT INTO core.dataset (id, title, description, licence, cadence)
+            VALUES ('haushalt', 'Haushalt', 'Test', 'CC-BY-4.0', 'yearly')
+            ON CONFLICT (id) DO NOTHING
+            """
+        )
+        rel_row = conn.execute(
+            """
+            INSERT INTO core.release (dataset_id, label, released_at, released_by)
+            VALUES ('haushalt', '2026-12-24.2', now(), 'test')
+            RETURNING id
+            """
+        ).fetchone()
+        assert rel_row is not None
+        rel_id = int(rel_row[0])
+        conn.execute(
+            """
+            INSERT INTO published.haushalt_caveat_check (
+                release_id, ars, sha256, doc_kind, plan_year, status,
+                total_corrections_count, group_count,
+                root_result_affected_count, root_result_short_changed_count,
+                root_financial_affected_count, root_financial_short_changed_count,
+                unused_row_corrections_count,
+                held_back_result_count, held_back_financial_count,
+                confirmed_complete_columns
+            ) VALUES (
+                %s, '999990000001', %s, 'budget_plan', 2025, 'checked',
+                0, 0, 0, 0, 0, 0, 0, 2, 2, %s::jsonb
+            )
+            """,
+            (rel_id, "c" * 64, json.dumps(confirmed)),
+        )
+        conn.commit()
+        row = conn.execute(
+            """
+            SELECT plan_year, confirmed_complete_columns
+            FROM published.haushalt_caveat_check
+            WHERE release_id = %s
+            """,
+            (rel_id,),
+        ).fetchone()
+        assert row == (2025, confirmed)

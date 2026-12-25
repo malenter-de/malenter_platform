@@ -26,6 +26,16 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from haushalt.caveats import (
+    _LensGraph,
+    build_lens_graph,
+    correction_affects_total,
+    correction_touches_column,
+    figure_kind_for_column,
+    is_unused_row_correction,
+    node_held_back_tables,
+    scope_node_result_corrections,
+)
 from haushalt.income import normalize_printed_label
 from malenter.freeze import ProblemError
 
@@ -92,39 +102,32 @@ class _LensIndex:
     by_id: Mapping[str, Mapping[str, Any]]
     children_by_parent: Mapping[str, tuple[Mapping[str, Any], ...]]
     unit_node_by_slug: Mapping[str, Mapping[str, Any]]
+    graph: _LensGraph
+    units_by_slug: Mapping[str, Any] | None = None
+    units_with_own_result: frozenset[str] | None = None
 
 
-def _index_lens_tree(tree: Mapping[str, Any] | None) -> _LensIndex | None:
-    if not isinstance(tree, Mapping):
+def _index_lens_tree(
+    tree: Mapping[str, Any] | None,
+    *,
+    units_by_slug: Mapping[str, Any] | None = None,
+    units_with_own_result: frozenset[str] | None = None,
+) -> _LensIndex | None:
+    graph = build_lens_graph(tree)
+    if graph is None:
         return None
-    nodes = tree.get("nodes")
-    if not isinstance(nodes, Sequence) or not nodes:
-        return None
-    by_id: dict[str, Mapping[str, Any]] = {}
-    children_tmp: dict[str, list[Mapping[str, Any]]] = {}
-    unit_by_slug: dict[str, Mapping[str, Any]] = {}
-    root: Mapping[str, Any] | None = None
-    for node in nodes:
-        if not isinstance(node, Mapping):
-            continue
-        nid = str(node["id"])
-        by_id[nid] = node
-        if node.get("kind") == "root":
-            root = node
-        parent = node.get("parent")
-        if parent is not None:
-            children_tmp.setdefault(str(parent), []).append(node)
-        unit = node.get("unit")
-        if isinstance(unit, Mapping) and unit.get("slug"):
-            unit_by_slug[str(unit["slug"])] = node
+    root = graph.by_id.get("root")
     if root is None:
         return None
     return _LensIndex(
-        lens=str(tree.get("lens") or "task"),
+        lens=graph.lens,
         root=root,
-        by_id=by_id,
-        children_by_parent={k: tuple(v) for k, v in children_tmp.items()},
-        unit_node_by_slug=unit_by_slug,
+        by_id=graph.by_id,
+        children_by_parent={k: tuple(v) for k, v in graph.children_by_parent.items()},
+        unit_node_by_slug=graph.unit_node_by_slug,
+        graph=graph,
+        units_by_slug=units_by_slug,
+        units_with_own_result=units_with_own_result,
     )
 
 
@@ -272,94 +275,26 @@ def _latest_supplement_number(supplements: Sequence[Mapping[str, Any]] | None) -
     return best
 
 
-def _roles_match_basis(a: str, b: str) -> bool:
-    if a == "actual" or b == "actual":
-        return a == "actual" and b == "actual"
-    a_plan = a in ("plan", "previous_plan")
-    b_plan = b in ("plan", "previous_plan")
-    if a_plan or b_plan:
-        return a_plan and b_plan
-    return a == b
-
-
-def _whole_result_held_back_count(doc: Mapping[str, Any] | None) -> int:
-    if not isinstance(doc, Mapping):
-        return 0
-    hb = int(doc.get("held_back") or 0)
-    if hb <= 0:
-        return 0
-    tables = doc.get("held_back_tables")
-    if tables is None:
-        return hb
-    return sum(1 for t in tables if isinstance(t, Mapping) and t.get("statement") == "result")
-
-
-def _is_plan_column_confirmed_complete(
-    budget: Mapping[str, Any], plan_year: int, fiscal_year: int, role: str
-) -> bool:
-    plans = [p for p in (budget.get("plans") or ()) if isinstance(p, Mapping)]
-    plan = next((p for p in plans if int(p["plan_year"]) == plan_year), None)
-    if plan is None:
-        return False
-    if _whole_result_held_back_count(plan.get("document")) == 0:
-        return True
-    col_totals = _get_col_figure(plan.get("totals"), fiscal_year, role)
-    if col_totals is None or col_totals.get("expenses") is None:
-        return False
-    for other in plans:
-        if int(other["plan_year"]) == plan_year:
-            continue
-        if _whole_result_held_back_count(other.get("document")) > 0:
-            continue
-        for t in other.get("totals") or ():
-            if (
-                t.get("fiscal_year") == fiscal_year
-                and _roles_match_basis(str(t.get("role") or ""), role)
-                and t.get("income") == col_totals.get("income")
-                and t.get("expenses") == col_totals.get("expenses")
-                and t.get("result") == col_totals.get("result")
-            ):
-                return True
-    if role == "actual":
-        fy = next(
-            (y for y in (budget.get("years") or ()) if int(y["fiscal_year"]) == fiscal_year), None
-        )
-        acc = (fy.get("accounts") or {}).get("totals") if isinstance(fy, Mapping) else None
-        if (
-            isinstance(acc, Mapping)
-            and acc.get("income") == col_totals.get("income")
-            and acc.get("expenses") == col_totals.get("expenses")
-            and acc.get("result") == col_totals.get("result")
-        ):
-            return True
-    return False
-
-
-def _node_result_held_back_count(
-    doc: Mapping[str, Any] | None, index: _LensIndex | None, node_id: str
-) -> int:
-    if not isinstance(doc, Mapping):
-        return 0
-    hb = int(doc.get("held_back") or 0)
-    if hb <= 0:
-        return 0
-    tables = doc.get("held_back_tables")
-    if tables is None:
-        return hb
-    result_tables = [t for t in tables if isinstance(t, Mapping) and t.get("statement") == "result"]
-    if not result_tables:
-        return 0
-    if node_id == "root" or index is None:
-        return len(result_tables)
-    count = 0
-    for tbl in result_tables:
-        slug = str((tbl.get("unit") or {}).get("slug") or "")
-        unit_node = index.unit_node_by_slug.get(slug)
-        if unit_node is None:
-            continue
-        if any(str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))):
-            count += 1
-    return count
+def _node_column_result_held_back_tables(
+    doc: Mapping[str, Any] | None,
+    index: _LensIndex | None,
+    node_id: str,
+    budget: Mapping[str, Any],
+    plan_year: int,
+    fiscal_year: int,
+    role: str,
+) -> list[dict[str, Any]]:
+    hb = node_held_back_tables(
+        doc,
+        None if index is None else index.graph,
+        node_id,
+        budget=budget,
+        plan_year=plan_year,
+        fiscal_year=fiscal_year,
+        role=role,
+        units_by_slug=None if index is None else index.units_by_slug,
+    )
+    return list(hb["result_tables"])
 
 
 def _node_column_result_held_back_count(
@@ -371,56 +306,17 @@ def _node_column_result_held_back_count(
     fiscal_year: int,
     role: str,
 ) -> int:
-    if node_id == "root":
-        raw = _whole_result_held_back_count(doc)
-        if raw == 0:
-            return 0
-        if _is_plan_column_confirmed_complete(budget, plan_year, fiscal_year, role):
-            return 0
-        return raw
-    return _node_result_held_back_count(doc, index, node_id)
-
-
-def _column_kind_matches_role(column_kind: str | None, role: str) -> bool:
-    if column_kind == "result":
-        return role == "actual"
-    if column_kind == "plan":
-        return role in ("previous_plan", "plan", "planning", "updated_plan")
-    if column_kind == "commitment":
-        return role == "commitment"
-    return False
-
-
-def _correction_touches_column(corr: Mapping[str, Any], fiscal_year: int, role: str) -> bool:
-    if corr.get("kind") == "refile":
-        return True
-    return corr.get("fiscal_year") == fiscal_year and _column_kind_matches_role(
-        corr.get("column_kind"), role
+    hb = node_held_back_tables(
+        doc,
+        None if index is None else index.graph,
+        node_id,
+        budget=budget,
+        plan_year=plan_year,
+        fiscal_year=fiscal_year,
+        role=role,
+        units_by_slug=None if index is None else index.units_by_slug,
     )
-
-
-def _correction_affects_total(corr: Mapping[str, Any], total: str) -> bool:
-    if corr.get("statement") != "result":
-        return False
-    if corr.get("kind") == "refile" or corr.get("row") is None:
-        return True
-    block = corr.get("block")
-    if block == "ordinary_income":
-        return total in ("income", "result")
-    if block == "ordinary_expenses":
-        return total in ("expenses", "result")
-    return total == "result"
-
-
-def _is_overall_budget_correction(corr: Mapping[str, Any]) -> bool:
-    unit = corr.get("unit")
-    return isinstance(unit, Mapping) and unit.get("is_whole_budget") is True
-
-
-def _feeds_ancestor_sum(index: _LensIndex, unit_node: Mapping[str, Any]) -> bool:
-    if index.lens == "department":
-        return not _has_children(index, str(unit_node["id"]))
-    return True
+    return int(hb["result_count"])
 
 
 def _doc_corrections(doc: Mapping[str, Any] | None) -> list[dict[str, Any]]:
@@ -440,41 +336,17 @@ def _node_result_corrections(
     role: str,
     total: str | None = None,
 ) -> list[dict[str, Any]]:
-    matching = [
-        c
-        for c in _doc_corrections(doc)
-        if c.get("statement") == "result"
-        and _correction_touches_column(c, fiscal_year, role)
-        and (total is None or _correction_affects_total(c, total))
-    ]
-    if not matching:
-        return []
-    if index is None:
-        return matching if node_id == "root" else []
-    cur = index.by_id.get(node_id)
-    if cur is not None and cur.get("kind") == "unit":
-        return [
-            c
-            for c in matching
-            if (
-                index.unit_node_by_slug.get(str((c.get("unit") or {}).get("slug") or "")) or {}
-            ).get("id")
-            == node_id
-        ]
-    out: list[dict[str, Any]] = []
-    for c in matching:
-        if node_id == "root" and _is_overall_budget_correction(c):
-            out.append(c)
-            continue
-        slug = str((c.get("unit") or {}).get("slug") or "")
-        unit_node = index.unit_node_by_slug.get(slug)
-        if unit_node is None or not _feeds_ancestor_sum(index, unit_node):
-            continue
-        if node_id == "root" or any(
-            str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))
-        ):
-            out.append(c)
-    return out
+    direct, desc, _ = scope_node_result_corrections(
+        _doc_corrections(doc),
+        None if index is None else index.graph,
+        node_id,
+        fiscal_year=fiscal_year,
+        role=role,
+        total=total,
+        include_moved_away_refile_on_unit=True,
+        units_with_own_result=None if index is None else index.units_with_own_result,
+    )
+    return [*direct, *desc]
 
 
 def _accounts_result_corrections(
@@ -484,8 +356,10 @@ def _accounts_result_corrections(
         c
         for c in _doc_corrections(doc)
         if c.get("statement") == "result"
-        and _correction_touches_column(c, fiscal_year, "actual")
-        and (total is None or _correction_affects_total(c, total))
+        and not is_unused_row_correction(c)
+        and c.get("kind") != "refile"
+        and correction_touches_column(c, fiscal_year, "actual")
+        and (total is None or correction_affects_total(c, total))
     ]
 
 
@@ -498,31 +372,14 @@ def _descendant_corrected_unit_slugs(
 ) -> list[str]:
     if index is None:
         return []
-    cur = index.by_id.get(node_id)
-    if cur is None or cur.get("kind") == "unit":
-        return []
-    matching = [
-        c
-        for c in _doc_corrections(doc)
-        if c.get("statement") == "result" and _correction_touches_column(c, fiscal_year, role)
-    ]
-    seen: set[str] = set()
-    slugs: list[str] = []
-    for c in matching:
-        slug = str((c.get("unit") or {}).get("slug") or "")
-        unit_node = index.unit_node_by_slug.get(slug)
-        if (
-            unit_node is None
-            or str(unit_node["id"]) == node_id
-            or str(unit_node["id"]) in seen
-            or not _feeds_ancestor_sum(index, unit_node)
-        ):
-            continue
-        if node_id == "root" or any(
-            str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))
-        ):
-            seen.add(str(unit_node["id"]))
-            slugs.append(slug)
+    _, _, slugs = scope_node_result_corrections(
+        _doc_corrections(doc),
+        index.graph,
+        node_id,
+        fiscal_year=fiscal_year,
+        role=role,
+        units_with_own_result=index.units_with_own_result,
+    )
     return slugs
 
 
@@ -720,8 +577,11 @@ def _evaluate_plan_flow(
     source_plan_year: int,
     role: str,
     held_back_count: int = 0,
+    held_back_tables: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """Extract and strictly reconcile a plan's money flow to the euro."""
+    fig_kind = figure_kind_for_column("budget_plan", role)
+    hb_tables = [dict(t) for t in held_back_tables]
 
     def _fail(
         status: str,
@@ -735,7 +595,9 @@ def _evaluate_plan_flow(
             "source_kind": "plan",
             "source_plan_year": source_plan_year,
             "column_role": role,
+            "figure_kind": fig_kind,
             "held_back_count": held_back_count,
+            "held_back_tables": hb_tables,
             "available": False,
             "check": {
                 "status": status,
@@ -891,7 +753,9 @@ def _evaluate_plan_flow(
         "source_kind": "plan",
         "source_plan_year": source_plan_year,
         "column_role": role,
+        "figure_kind": fig_kind,
         "held_back_count": held_back_count,
+        "held_back_tables": hb_tables,
         "available": True,
         "check": {
             "status": "ok",
@@ -946,7 +810,9 @@ def _evaluate_accounts_flow(
             "source_kind": "accounts",
             "source_plan_year": fiscal_year,
             "column_role": "actual",
+            "figure_kind": "annual_accounts",
             "held_back_count": 0,
+            "held_back_tables": [],
             "available": False,
             "check": {
                 "status": status,
@@ -1132,7 +998,9 @@ def _evaluate_accounts_flow(
         "source_kind": "accounts",
         "source_plan_year": fiscal_year,
         "column_role": "actual",
+        "figure_kind": "annual_accounts",
         "held_back_count": 0,
+        "held_back_tables": [],
         "available": True,
         "check": {
             "status": "ok",
@@ -1216,6 +1084,22 @@ def _plan_flow_held_back_count(
     )
 
 
+def _plan_flow_held_back_tables(
+    budget: Mapping[str, Any] | None,
+    plans_by_year: Mapping[int, Mapping[str, Any]] | None,
+    plan_year: int,
+    fiscal_year: int,
+    role: str,
+) -> list[dict[str, Any]]:
+    if budget is None or plans_by_year is None:
+        return []
+    plan = plans_by_year.get(plan_year)
+    doc = plan.get("document") if isinstance(plan, Mapping) else None
+    return _node_column_result_held_back_tables(
+        doc, None, "root", budget, plan_year, fiscal_year, role
+    )
+
+
 def build_flow_answer_from_loaders(
     *,
     release: Mapping[str, Any],
@@ -1249,6 +1133,9 @@ def build_flow_answer_from_loaders(
             held_back_count=_plan_flow_held_back_count(
                 budget, plans_by_year, best_py, fiscal_year, best_role
             ),
+            held_back_tables=_plan_flow_held_back_tables(
+                budget, plans_by_year, best_py, fiscal_year, best_role
+            ),
         )
     default_view = _apply_stored_flow_check(
         default_view,
@@ -1270,6 +1157,9 @@ def build_flow_answer_from_loaders(
             source_plan_year=p_py,
             role=p_role,
             held_back_count=_plan_flow_held_back_count(
+                budget, plans_by_year, p_py, fiscal_year, p_role
+            ),
+            held_back_tables=_plan_flow_held_back_tables(
                 budget, plans_by_year, p_py, fiscal_year, p_role
             ),
         )
@@ -1406,11 +1296,22 @@ def _evaluate_investments_view(
         units_plan_year = None
         units_role = None
 
+    view_figure_kind = (
+        "annual_accounts"
+        if source_kind in ("accounts", "accounts_held_back")
+        else figure_kind_for_column("budget_plan", src_role)
+    )
+    units_figure_kind = (
+        None if units_role is None else figure_kind_for_column("budget_plan", units_role)
+    )
+
     if not has_units or index is None or units_role is None:
         return {
             "source_kind": source_kind,
             "source_plan_year": units_plan_year,
             "column_role": units_role,
+            "figure_kind": view_figure_kind,
+            "units_figure_kind": units_figure_kind,
             "is_actual": is_actual,
             "is_accounts_fallback": is_accounts_fallback,
             "is_provisional_plan": is_provisional_plan,
@@ -1530,6 +1431,8 @@ def _evaluate_investments_view(
         "source_kind": source_kind,
         "source_plan_year": units_plan_year,
         "column_role": units_role,
+        "figure_kind": view_figure_kind,
+        "units_figure_kind": units_figure_kind,
         "is_actual": is_actual,
         "is_accounts_fallback": is_accounts_fallback,
         "is_provisional_plan": is_provisional_plan,
@@ -1656,8 +1559,10 @@ def _incomparable(reason: str, *, same_basis: bool = True) -> dict[str, Any]:
         "source_kind": None,
         "source_plan_year": None,
         "column_role": None,
+        "figure_kind": None,
         "source_sha256": None,
         "held_back_count": 0,
+        "held_back_tables": [],
         "corrected_count": 0,
         "corrected_doc_sha256": None,
         "corrections": [],
@@ -1709,12 +1614,14 @@ def _resolve_node_figure(
                     "source_kind": "accounts",
                     "source_plan_year": target_year,
                     "column_role": "actual",
+                    "figure_kind": "annual_accounts",
                     "source_sha256": (
                         str(acc["sha256"])
                         if isinstance(acc, Mapping) and acc.get("sha256")
                         else None
                     ),
                     "held_back_count": 0,
+                    "held_back_tables": [],
                     "corrected_count": len(acc_corr),
                     "corrected_doc_sha256": (
                         str(acc_doc["sha256"])
@@ -1754,8 +1661,12 @@ def _resolve_node_figure(
                 "source_kind": "plan",
                 "source_plan_year": page_plan_year,
                 "column_role": own_role,
+                "figure_kind": figure_kind_for_column("budget_plan", own_role),
                 "source_sha256": None,
                 "held_back_count": _node_column_result_held_back_count(
+                    page_doc, page_index, node_id, budget, page_plan_year, target_year, own_role
+                ),
+                "held_back_tables": _node_column_result_held_back_tables(
                     page_doc, page_index, node_id, budget, page_plan_year, target_year, own_role
                 ),
                 "corrected_count": len(own_corr),
@@ -1824,8 +1735,12 @@ def _resolve_node_figure(
             "source_kind": "plan",
             "source_plan_year": target_py,
             "column_role": target_role,
+            "figure_kind": figure_kind_for_column("budget_plan", target_role),
             "source_sha256": None,
             "held_back_count": _node_column_result_held_back_count(
+                target_doc, target_index, node_id, budget, target_py, target_year, target_role
+            ),
+            "held_back_tables": _node_column_result_held_back_tables(
                 target_doc, target_index, node_id, budget, target_py, target_year, target_role
             ),
             "corrected_count": len(target_corr),
@@ -1969,9 +1884,11 @@ def _build_comparison_view(
             if use_acc_hero:
                 acc = fy_entry["accounts"]
                 cur_basis = "actual"
+                cur_figure_kind = "annual_accounts"
                 cur_exp_raw = (acc.get("totals") or {}).get("expenses")
                 cur_exp = int(cur_exp_raw) if cur_exp_raw is not None else None
                 cur_hb = 0
+                cur_hb_tables: list[dict[str, Any]] = []
                 acc_doc = accounts_docs_by_year.get(fiscal_year)
                 cur_corr = _accounts_result_corrections(acc_doc, fiscal_year, "expenses")
                 cur_corr_sha = (
@@ -1981,6 +1898,7 @@ def _build_comparison_view(
                 )
             else:
                 cur_basis = "actual" if parts_actual else "plan"
+                cur_figure_kind = figure_kind_for_column("budget_plan", src_role)
                 cur_fig = _get_col_figure(node.get("figures"), fiscal_year, src_role)
                 cur_exp = (
                     int(cur_fig["expenses"])
@@ -1988,6 +1906,9 @@ def _build_comparison_view(
                     else None
                 )
                 cur_hb = _node_column_result_held_back_count(
+                    page_doc, page_index, nid, budget, src_py, fiscal_year, src_role
+                )
+                cur_hb_tables = _node_column_result_held_back_tables(
                     page_doc, page_index, nid, budget, src_py, fiscal_year, src_role
                 )
                 cur_corr = _node_result_corrections(
@@ -2054,8 +1975,10 @@ def _build_comparison_view(
                     "id": nid,
                     "kind": nkind,
                     "current_basis": cur_basis,
+                    "current_figure_kind": cur_figure_kind,
                     "current_expenses_eur": cur_exp,
                     "current_held_back_count": cur_hb,
+                    "current_held_back_tables": cur_hb_tables,
                     "current_corrected_count": len(cur_corr),
                     "current_corrected_doc_sha256": cur_corr_sha,
                     "current_corrections": cur_corr,
@@ -2064,13 +1987,13 @@ def _build_comparison_view(
                     "current_accounts_all_result_corrections": cur_acc_all_corr,
                     "current_accounts_descendant_corrected_unit_slugs": cur_acc_desc_slugs,
                     "current_income_corrected": any(
-                        _correction_affects_total(c, "income") for c in active_all_corr
+                        correction_affects_total(c, "income") for c in active_all_corr
                     ),
                     "current_expenses_corrected": any(
-                        _correction_affects_total(c, "expenses") for c in active_all_corr
+                        correction_affects_total(c, "expenses") for c in active_all_corr
                     ),
                     "current_result_corrected": any(
-                        _correction_affects_total(c, "result") for c in active_all_corr
+                        correction_affects_total(c, "result") for c in active_all_corr
                     ),
                     "same_year_other_basis": same_year_other,
                     "prev_year": prev_match,
@@ -2081,10 +2004,18 @@ def _build_comparison_view(
     whole_budget_result_diffs = _compute_whole_budget_result_diffs(
         dept_indexes.get(src_py), fiscal_year, src_role
     )
+    parts_figure_kind = figure_kind_for_column("budget_plan", src_role)
+    root_figure_kind = (
+        "annual_accounts"
+        if has_accounts and fy_entry.get("accounts") is not None
+        else parts_figure_kind
+    )
     return {
         "source_plan_year": src_py,
         "column_role": src_role,
         "parts_basis": parts_basis,
+        "root_figure_kind": root_figure_kind,
+        "parts_figure_kind": parts_figure_kind,
         "show_other_basis_col": show_other_basis_col,
         "prev_header_basis": prev_header_basis,
         "has_comparison_target_in_release": has_target_in_release,
@@ -2129,6 +2060,8 @@ def build_comparisons_answer_from_loaders(
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
     stored_checks: Mapping[tuple[int, str], ResultCheckRow] | None = None,
     require_stored_checks: bool = False,
+    units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
+    units_with_own_result_by_plan_year: Mapping[int, frozenset[str]] | None = None,
 ) -> dict[str, Any]:
     """Build ``YearComparisons`` payload for ``GET /v1/budget/{ars}/comparisons/{fiscal_year}``."""
     fy_entry = next(
@@ -2147,12 +2080,34 @@ def build_comparisons_answer_from_loaders(
     task_indexes = {
         py: idx
         for py, tree in task_trees_by_plan_year.items()
-        if (idx := _index_lens_tree(tree)) is not None
+        if (
+            idx := _index_lens_tree(
+                tree,
+                units_by_slug=None if units_by_plan_year is None else units_by_plan_year.get(py),
+                units_with_own_result=(
+                    None
+                    if units_with_own_result_by_plan_year is None
+                    else units_with_own_result_by_plan_year.get(py)
+                ),
+            )
+        )
+        is not None
     }
     dept_indexes = {
         py: idx
         for py, tree in dept_trees_by_plan_year.items()
-        if (idx := _index_lens_tree(tree)) is not None
+        if (
+            idx := _index_lens_tree(
+                tree,
+                units_by_slug=None if units_by_plan_year is None else units_by_plan_year.get(py),
+                units_with_own_result=(
+                    None
+                    if units_with_own_result_by_plan_year is None
+                    else units_with_own_result_by_plan_year.get(py)
+                ),
+            )
+        )
+        is not None
     }
 
     checks_map = stored_checks or {}
@@ -2719,6 +2674,11 @@ def _build_investments_trend_years(
                 "source_kind": source_kind,
                 "source_plan_year": fy_year if source_kind != "plan" else best_py,
                 "column_role": "actual" if source_kind != "plan" else best_role,
+                "figure_kind": (
+                    "annual_accounts"
+                    if source_kind in ("accounts", "accounts_held_back")
+                    else figure_kind_for_column("budget_plan", best_role)
+                ),
                 "is_actual": is_actual,
                 "source_sha256": source_sha,
                 "supplement_number": supp_num,
@@ -2745,6 +2705,7 @@ def _build_investments_trend_years(
                 "source_kind": "plan",
                 "source_plan_year": best_py,
                 "column_role": best_role,
+                "figure_kind": figure_kind_for_column("budget_plan", best_role),
                 "is_actual": False,
                 "source_sha256": None,
                 "supplement_number": None,
@@ -2765,12 +2726,25 @@ def build_series_answer_from_loaders(
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
     refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
+    units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
+    units_with_own_result_by_plan_year: Mapping[int, frozenset[str]] | None = None,
 ) -> dict[str, Any]:
     """Build ``SeriesList`` payload for ``GET /v1/budget/{ars}/series``."""
     task_indexes = {
         py: idx
         for py, tree in task_trees_by_plan_year.items()
-        if (idx := _index_lens_tree(tree)) is not None
+        if (
+            idx := _index_lens_tree(
+                tree,
+                units_by_slug=None if units_by_plan_year is None else units_by_plan_year.get(py),
+                units_with_own_result=(
+                    None
+                    if units_with_own_result_by_plan_year is None
+                    else units_with_own_result_by_plan_year.get(py)
+                ),
+            )
+        )
+        is not None
     }
     plan_years_desc = sorted(
         {int(p["plan_year"]) for p in (budget.get("plans") or ())}, reverse=True
@@ -2914,17 +2888,19 @@ def build_series_answer_from_loaders(
                         "source_kind": "accounts",
                         "source_plan_year": fy_year,
                         "column_role": "actual",
+                        "figure_kind": "annual_accounts",
                         "source_sha256": (
                             str(acc["sha256"])
                             if isinstance(acc, Mapping) and acc.get("sha256")
                             else None
                         ),
                         "held_back_count": 0,
+                        "held_back_tables": [],
                         "corrected_count": len(acc_corr),
                         "doc_total_corrections": doc_tot,
                         "corrections": acc_corr,
                         "expenses_corrections": [
-                            c for c in acc_corr if _correction_affects_total(c, "expenses")
+                            c for c in acc_corr if correction_affects_total(c, "expenses")
                         ],
                         "descendant_corrected_unit_slugs": desc_slugs,
                         "supplement_changed": False,
@@ -2937,6 +2913,9 @@ def build_series_answer_from_loaders(
                     act_doc = act_plan.get("document") if isinstance(act_plan, Mapping) else None
                     act_idx = task_indexes.get(act_py)
                     act_hb = _node_column_result_held_back_count(
+                        act_doc, act_idx, nid, budget, act_py, fy_year, act_role
+                    )
+                    act_hb_tables = _node_column_result_held_back_tables(
                         act_doc, act_idx, nid, budget, act_py, fy_year, act_role
                     )
                     act_corr = _node_result_corrections(
@@ -2972,15 +2951,17 @@ def build_series_answer_from_loaders(
                         "source_kind": "plan",
                         "source_plan_year": act_py,
                         "column_role": act_role,
+                        "figure_kind": figure_kind_for_column("budget_plan", act_role),
                         "source_sha256": str(act_doc["sha256"])
                         if isinstance(act_doc, Mapping) and act_doc.get("sha256")
                         else None,
                         "held_back_count": act_hb,
+                        "held_back_tables": act_hb_tables,
                         "corrected_count": len(act_corr),
                         "doc_total_corrections": doc_tot,
                         "corrections": act_corr,
                         "expenses_corrections": [
-                            c for c in act_corr if _correction_affects_total(c, "expenses")
+                            c for c in act_corr if correction_affects_total(c, "expenses")
                         ],
                         "descendant_corrected_unit_slugs": desc_slugs,
                         "supplement_changed": False,
@@ -2995,6 +2976,9 @@ def build_series_answer_from_loaders(
                 p_doc = p_plan.get("document") if isinstance(p_plan, Mapping) else None
                 p_idx = task_indexes.get(p_py)
                 p_hb = _node_column_result_held_back_count(
+                    p_doc, p_idx, nid, budget, p_py, fy_year, p_role
+                )
+                p_hb_tables = _node_column_result_held_back_tables(
                     p_doc, p_idx, nid, budget, p_py, fy_year, p_role
                 )
                 p_corr = _node_result_corrections(
@@ -3047,15 +3031,17 @@ def build_series_answer_from_loaders(
                     "source_kind": "plan",
                     "source_plan_year": p_py,
                     "column_role": p_role,
+                    "figure_kind": figure_kind_for_column("budget_plan", p_role),
                     "source_sha256": str(p_doc["sha256"])
                     if isinstance(p_doc, Mapping) and p_doc.get("sha256")
                     else None,
                     "held_back_count": p_hb,
+                    "held_back_tables": p_hb_tables,
                     "corrected_count": len(p_corr),
                     "doc_total_corrections": doc_tot,
                     "corrections": p_corr,
                     "expenses_corrections": [
-                        c for c in p_corr if _correction_affects_total(c, "expenses")
+                        c for c in p_corr if correction_affects_total(c, "expenses")
                     ],
                     "descendant_corrected_unit_slugs": desc_slugs,
                     "supplement_changed": supp_changed,
@@ -3085,6 +3071,7 @@ def build_series_answer_from_loaders(
                     "planned": planned_measure,
                     "planning": None,
                     "best_basis": "actual" if best_is_actual else "plan",
+                    "figure_kind": best_m["figure_kind"],
                     "best_income_eur": best_m["income_eur"],
                     "best_expenses_eur": best_m["expenses_eur"],
                     "best_result_eur": best_m["result_eur"],
@@ -3126,6 +3113,9 @@ def build_series_answer_from_loaders(
             p_hb = _node_column_result_held_back_count(
                 p_doc, p_idx, nid, budget, p_py, fy_year, p_role
             )
+            p_hb_tables = _node_column_result_held_back_tables(
+                p_doc, p_idx, nid, budget, p_py, fy_year, p_role
+            )
             p_corr = _node_result_corrections(
                 p_doc,
                 p_idx,
@@ -3146,15 +3136,17 @@ def build_series_answer_from_loaders(
                 "source_kind": "plan",
                 "source_plan_year": p_py,
                 "column_role": p_role,
+                "figure_kind": figure_kind_for_column("budget_plan", p_role),
                 "source_sha256": str(p_doc["sha256"])
                 if isinstance(p_doc, Mapping) and p_doc.get("sha256")
                 else None,
                 "held_back_count": p_hb,
+                "held_back_tables": p_hb_tables,
                 "corrected_count": len(p_corr),
                 "doc_total_corrections": doc_tot,
                 "corrections": p_corr,
                 "expenses_corrections": [
-                    c for c in p_corr if _correction_affects_total(c, "expenses")
+                    c for c in p_corr if correction_affects_total(c, "expenses")
                 ],
                 "descendant_corrected_unit_slugs": [],
                 "supplement_changed": False,
@@ -3169,6 +3161,7 @@ def build_series_answer_from_loaders(
                     "planned": None,
                     "planning": planning_measure,
                     "best_basis": "planning",
+                    "figure_kind": planning_measure["figure_kind"],
                     "best_income_eur": planning_measure["income_eur"],
                     "best_expenses_eur": p_exp,
                     "best_result_eur": planning_measure["result_eur"],
@@ -3198,6 +3191,7 @@ def build_series_answer_from_loaders(
             {
                 "fiscal_year": int(newest_act_row["fiscal_year"]),
                 "amount_eur": int(newest_act_row["actual"]["expenses_eur"]),
+                "figure_kind": newest_act_row["actual"]["figure_kind"],
                 "held_back": int(newest_act_row["actual"]["held_back_count"]) > 0,
                 "corrected": int(newest_act_row["actual"]["corrected_count"]) > 0,
             }
@@ -3208,6 +3202,7 @@ def build_series_answer_from_loaders(
             {
                 "fiscal_year": int(newest_pln_row["fiscal_year"]),
                 "amount_eur": int(newest_pln_row["planned"]["expenses_eur"]),
+                "figure_kind": newest_pln_row["planned"]["figure_kind"],
                 "held_back": int(newest_pln_row["planned"]["held_back_count"]) > 0,
                 "corrected": int(newest_pln_row["planned"]["corrected_count"]) > 0,
             }
@@ -3217,15 +3212,23 @@ def build_series_answer_from_loaders(
 
         planning_trajectory: list[dict[str, Any]] = []
         if show_income_and_result and planning_rows:
-            traj_by_year: dict[int, int] = {}
+            traj_by_year: dict[int, tuple[int, str]] = {}
             src_py = int(planning_rows[0]["planning"]["source_plan_year"])
             if src_py in planned_result_by_year:
-                traj_by_year[src_py] = planned_result_by_year[src_py]
+                traj_by_year[src_py] = (planned_result_by_year[src_py], "planned")
             for pr in planning_rows:
                 if pr["best_result_eur"] is not None:
-                    traj_by_year[int(pr["fiscal_year"])] = int(pr["best_result_eur"])
+                    traj_by_year[int(pr["fiscal_year"])] = (
+                        int(pr["best_result_eur"]),
+                        "financial_planning",
+                    )
             planning_trajectory = [
-                {"fiscal_year": y, "result_eur": traj_by_year[y]} for y in sorted(traj_by_year)
+                {
+                    "fiscal_year": y,
+                    "result_eur": traj_by_year[y][0],
+                    "figure_kind": traj_by_year[y][1],
+                }
+                for y in sorted(traj_by_year)
             ]
 
         newest_year_status = _compute_newest_year_status(
@@ -3286,30 +3289,34 @@ def build_series_answer_from_loaders(
                 fy_year = int(fy["fiscal_year"])
                 if p_newest_act is None and _has_plan_actual_column(fy):
                     b_py = int(fy["best"]["plan_year"])
-                    fig = _read_task_fig(b_py, pid, pkind, fy_year, str(fy["best"]["role"]))
+                    b_role = str(fy["best"]["role"])
+                    fig = _read_task_fig(b_py, pid, pkind, fy_year, b_role)
                     if fig is not None and fig.get("expenses") is not None:
                         b_plan = plans_by_year.get(b_py)
                         b_doc = b_plan.get("document") if isinstance(b_plan, Mapping) else None
                         p_newest_act = {
                             "fiscal_year": fy_year,
                             "amount_eur": int(fig["expenses"]),
-                            "held_back": _node_result_held_back_count(
-                                b_doc, task_indexes.get(b_py), pid
+                            "figure_kind": figure_kind_for_column("budget_plan", b_role),
+                            "held_back": _node_column_result_held_back_count(
+                                b_doc, task_indexes.get(b_py), pid, budget, b_py, fy_year, b_role
                             )
                             > 0,
                         }
                 if p_newest_pln is None and isinstance(fy.get("planned"), Mapping):
                     pl = fy["planned"]
                     p_py = int(pl["plan_year"])
-                    fig = _read_task_fig(p_py, pid, pkind, fy_year, str(pl["role"]))
+                    p_role = str(pl["role"])
+                    fig = _read_task_fig(p_py, pid, pkind, fy_year, p_role)
                     if fig is not None and fig.get("expenses") is not None:
                         p_plan = plans_by_year.get(p_py)
                         p_doc = p_plan.get("document") if isinstance(p_plan, Mapping) else None
                         p_newest_pln = {
                             "fiscal_year": fy_year,
                             "amount_eur": int(fig["expenses"]),
-                            "held_back": _node_result_held_back_count(
-                                p_doc, task_indexes.get(p_py), pid
+                            "figure_kind": figure_kind_for_column("budget_plan", p_role),
+                            "held_back": _node_column_result_held_back_count(
+                                p_doc, task_indexes.get(p_py), pid, budget, p_py, fy_year, p_role
                             )
                             > 0,
                         }
@@ -3318,33 +3325,41 @@ def build_series_answer_from_loaders(
 
             def _read_best_for_part(
                 fy_obj: Mapping[str, Any], _pid: str = pid, _pkind: str = pkind
-            ) -> tuple[int | None, bool]:
+            ) -> tuple[int | None, bool, str | None]:
                 y_num = int(fy_obj["fiscal_year"])
                 if _has_plan_actual_column(fy_obj):
+                    b_role = str(fy_obj["best"]["role"])
                     f = _read_task_fig(
                         int(fy_obj["best"]["plan_year"]),
                         _pid,
                         _pkind,
                         y_num,
-                        str(fy_obj["best"]["role"]),
+                        b_role,
                     )
                     if f is not None and f.get("expenses") is not None:
-                        return (int(f["expenses"]), True)
+                        return (
+                            int(f["expenses"]),
+                            True,
+                            figure_kind_for_column("budget_plan", b_role),
+                        )
                 pl_obj = fy_obj.get("planned")
                 if isinstance(pl_obj, Mapping):
-                    f = _read_task_fig(
-                        int(pl_obj["plan_year"]), _pid, _pkind, y_num, str(pl_obj["role"])
-                    )
+                    p_role = str(pl_obj["role"])
+                    f = _read_task_fig(int(pl_obj["plan_year"]), _pid, _pkind, y_num, p_role)
                     if f is not None and f.get("expenses") is not None:
-                        return (int(f["expenses"]), False)
-                return (None, _has_plan_actual_column(fy_obj))
+                        return (
+                            int(f["expenses"]),
+                            False,
+                            figure_kind_for_column("budget_plan", p_role),
+                        )
+                return (None, _has_plan_actual_column(fy_obj), None)
 
             window_pts = [(fy, *_read_best_for_part(fy)) for fy in window_ten]
-            if all(val is None for _, val, _ in window_pts):
+            if all(val is None for _, val, _, _ in window_pts):
                 own_present = [
-                    (fy, val, is_act)
+                    (fy, val, is_act, fk)
                     for fy in navigable_asc
-                    for val, is_act in (_read_best_for_part(fy),)
+                    for val, is_act, fk in (_read_best_for_part(fy),)
                     if val is not None
                 ][-TREND_PART_SPARKLINE_MAX_YEARS:]
                 spark_pts = own_present
@@ -3361,8 +3376,9 @@ def build_series_answer_from_loaders(
                             "fiscal_year": int(fy["fiscal_year"]),
                             "amount_eur": val,
                             "is_actual": is_act,
+                            "figure_kind": fk,
                         }
-                        for fy, val, is_act in spark_pts
+                        for fy, val, is_act, fk in spark_pts
                     ],
                 }
             )
@@ -3622,6 +3638,21 @@ def compute_result_checks(
     return tuple(rows)
 
 
+def _units_by_plan_year(data: PublishedRelease) -> dict[int, dict[str, Any]]:
+    by_py: dict[int, dict[str, Any]] = {}
+    for u in data.units:
+        by_py.setdefault(int(u.plan_year), {})[u.slug] = u
+    return by_py
+
+
+def _units_with_own_result_by_plan_year(data: PublishedRelease) -> dict[int, frozenset[str]]:
+    by_py: dict[int, set[str]] = {}
+    for row in data.amounts:
+        if row.statement == "result":
+            by_py.setdefault(int(row.plan_year), set()).add(row.unit_slug)
+    return {py: frozenset(slugs) for py, slugs in by_py.items()}
+
+
 def build_series_answer(
     data: PublishedRelease,
     ars: str,
@@ -3654,6 +3685,8 @@ def build_series_answer(
         task_trees_by_plan_year=ctx.task_trees,
         accounts_docs_by_year=ctx.accounts_docs_by_year,
         refile_source_slugs=refile_source_slugs,
+        units_by_plan_year=_units_by_plan_year(data),
+        units_with_own_result_by_plan_year=_units_with_own_result_by_plan_year(data),
     )
 
 
@@ -3689,6 +3722,8 @@ def build_comparisons_answer(
         accounts_docs_by_year=ctx.accounts_docs_by_year,
         stored_checks=stored,
         require_stored_checks=require_stored_checks and use_stored_checks,
+        units_by_plan_year=_units_by_plan_year(data),
+        units_with_own_result_by_plan_year=_units_with_own_result_by_plan_year(data),
     )
 
 

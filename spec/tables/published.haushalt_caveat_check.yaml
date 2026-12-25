@@ -1,0 +1,59 @@
+table: published.haushalt_caveat_check
+description: >-
+  Release-time caveat verification checks per released base document (budget
+  plan or annual accounts): correction group counts, whole-budget total and
+  short-form impact counts, unused-row correction counts, held-back table
+  counts, and confirmed-complete columns.
+primary_key: [release_id, ars, sha256]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: sha256
+    type: char(64)
+    description: SHA-256 of the released base document (budget plan or annual accounts) checked during release.
+  - name: doc_kind
+    type: text
+    description: "Document kind checked: `budget_plan`, `supplementary_budget`, or `annual_accounts`."
+    codes: [budget_plan, supplementary_budget, annual_accounts]
+  - name: plan_year
+    type: integer
+    description: The plan year (for `budget_plan`) or closing fiscal year (for `annual_accounts`).
+  - name: status
+    type: text
+    description: "Overall caveat check status: `none` when no corrections or held-back tables apply, else `checked`."
+    codes: [none, checked]
+  - name: total_corrections_count
+    type: integer
+    description: Total number of applied `amend` and `refile` corrections on this document.
+  - name: group_count
+    type: integer
+    description: Number of distinct correction groups formed for this document (explicit, auto-grouped, or singleton).
+  - name: root_result_affected_count
+    type: integer
+    description: Number of whole-budget result measures across the document's columns whose printed and shown totals differ.
+  - name: root_result_short_changed_count
+    type: integer
+    description: Number of whole-budget result measures across the document's columns whose short-form rounded value changes.
+  - name: root_financial_affected_count
+    type: integer
+    description: Number of whole-budget financial measures across the document's columns whose printed and shown totals differ.
+  - name: root_financial_short_changed_count
+    type: integer
+    description: Number of whole-budget financial measures across the document's columns whose short-form rounded value changes.
+  - name: unused_row_corrections_count
+    type: integer
+    description: Number of corrections targeting a model-form row that no summary or kind figure uses (answered with document and unit only).
+  - name: held_back_result_count
+    type: integer
+    description: Number of held-back result tables in this document.
+  - name: held_back_financial_count
+    type: integer
+    description: Number of held-back financial tables in this document.
+  - name: confirmed_complete_columns
+    type: jsonb
+    description: Columns (`fiscal_year`, `role`) where the whole-budget result total is confirmed complete by another plan or annual accounts despite held-back tables.

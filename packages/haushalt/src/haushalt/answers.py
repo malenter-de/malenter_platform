@@ -43,6 +43,7 @@ from budget_pdf.state_forms import (
     partial_to_overall_result_kind_row,
     require_row_spec,
 )
+from haushalt.caveats import figure_kind_for_column
 from haushalt.kinds import (
     attach_kinds,
     form_kinds,
@@ -163,6 +164,11 @@ class CorrectionRow:
     unit_is_whole_budget: bool = False
     printed_code: str | None = None
     printed_unit_slug: str | None = None
+    group_id: str | None = None
+    group_title: str | None = None
+    group_title_en: str | None = None
+    group_reason: str | None = None
+    group_reason_en: str | None = None
 
 
 @dataclass(frozen=True)
@@ -424,6 +430,27 @@ class SupplementCheckRow:
 
 
 @dataclass(frozen=True)
+class CaveatCheckRow:
+    """One row of ``published.haushalt_caveat_check``."""
+
+    ars: str
+    sha256: str
+    doc_kind: str
+    plan_year: int
+    status: str
+    total_corrections_count: int
+    group_count: int
+    root_result_affected_count: int
+    root_result_short_changed_count: int
+    root_financial_affected_count: int
+    root_financial_short_changed_count: int
+    unused_row_corrections_count: int
+    held_back_result_count: int
+    held_back_financial_count: int
+    confirmed_complete_columns: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
 class PublishedTopicRow:
     """One row of ``published.haushalt_topic``."""
 
@@ -473,6 +500,7 @@ class PublishedRelease:
     investment_checks: tuple[InvestmentCheckRow, ...] = ()
     result_checks: tuple[ResultCheckRow, ...] = ()
     supplement_checks: tuple[SupplementCheckRow, ...] = ()
+    caveat_checks: tuple[CaveatCheckRow, ...] = ()
     topics: tuple[PublishedTopicRow, ...] = ()
     question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
     topics_released: bool = True
@@ -491,11 +519,12 @@ class _ColumnSpec:
     fiscal_year: int | None
     role: str
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, *, doc_kind: str = "budget_plan") -> dict[str, Any]:
         return {
             "column": self.column_no,
             "kind": self.kind,
             "role": self.role,
+            "figure_kind": figure_kind_for_column(doc_kind, self.role),
             "fiscal_year": self.fiscal_year,
         }
 
@@ -515,10 +544,11 @@ class _StatementFigures:
                 return value
         return None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, *, doc_kind: str = "budget_plan") -> dict[str, Any]:
         out: dict[str, Any] = {
             "fiscal_year": self.fiscal_year,
             "role": self.role,
+            "figure_kind": figure_kind_for_column(doc_kind, self.role),
         }
         for name, value in self.values:
             out[name] = value
@@ -658,6 +688,7 @@ def _load_release_scoped(
     include_investment_checks: bool = False,
     include_result_checks: bool = False,
     include_supplement_checks: bool = False,
+    include_caveat_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -705,7 +736,8 @@ def _load_release_scoped(
                    printed_level, printed_key, printed_name,
                    row_no, item_no, label, column_no, fiscal_year, column_kind,
                    printed_eur, corrected_eur, note, note_en,
-                   unit_is_whole_budget, printed_code, printed_unit_slug
+                   unit_is_whole_budget, printed_code, printed_unit_slug,
+                   group_id, group_title, group_title_en, group_reason, group_reason_en
             FROM published.haushalt_correction
             WHERE release_id = %s
             ORDER BY sha256 ASC, position ASC
@@ -740,6 +772,11 @@ def _load_release_scoped(
                     unit_is_whole_budget=bool(c[22]),
                     printed_code=None if c[23] is None else str(c[23]),
                     printed_unit_slug=(None if len(c) <= 24 or c[24] is None else str(c[24])),
+                    group_id=(None if len(c) <= 25 or c[25] is None else str(c[25])),
+                    group_title=(None if len(c) <= 26 or c[26] is None else str(c[26])),
+                    group_title_en=(None if len(c) <= 27 or c[27] is None else str(c[27])),
+                    group_reason=(None if len(c) <= 28 or c[28] is None else str(c[28])),
+                    group_reason_en=(None if len(c) <= 29 or c[29] is None else str(c[29])),
                 )
             )
         documents = tuple(
@@ -1298,6 +1335,49 @@ def _load_release_scoped(
                 )
             supplement_checks = tuple(parsed_supp)
 
+        caveat_checks: tuple[CaveatCheckRow, ...] = ()
+        if include_caveat_checks:
+            cav_rows = cur.execute(
+                """
+                SELECT ars, sha256, doc_kind, plan_year, status,
+                       total_corrections_count, group_count,
+                       root_result_affected_count, root_result_short_changed_count,
+                       root_financial_affected_count, root_financial_short_changed_count,
+                       unused_row_corrections_count,
+                       held_back_result_count, held_back_financial_count,
+                       confirmed_complete_columns
+                FROM published.haushalt_caveat_check
+                WHERE release_id = %s
+                ORDER BY doc_kind ASC, plan_year DESC, sha256 ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            parsed_cav: list[CaveatCheckRow] = []
+            for r in cav_rows:
+                raw_cols = r[14] if len(r) > 14 and r[14] is not None else ()
+                if isinstance(raw_cols, str):
+                    raw_cols = json.loads(raw_cols)
+                parsed_cav.append(
+                    CaveatCheckRow(
+                        ars=str(r[0]).strip(),
+                        sha256=str(r[1]).strip(),
+                        doc_kind=str(r[2]),
+                        plan_year=int(r[3]),
+                        status=str(r[4]),
+                        total_corrections_count=int(r[5]),
+                        group_count=int(r[6]),
+                        root_result_affected_count=int(r[7]),
+                        root_result_short_changed_count=int(r[8]),
+                        root_financial_affected_count=int(r[9]),
+                        root_financial_short_changed_count=int(r[10]),
+                        unused_row_corrections_count=int(r[11]),
+                        held_back_result_count=int(r[12]),
+                        held_back_financial_count=int(r[13]),
+                        confirmed_complete_columns=tuple(dict(c) for c in raw_cols),
+                    )
+                )
+            caveat_checks = tuple(parsed_cav)
+
         topics: tuple[PublishedTopicRow, ...] = ()
         question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
         topics_released = True
@@ -1380,6 +1460,7 @@ def _load_release_scoped(
         investment_checks=investment_checks,
         result_checks=result_checks,
         supplement_checks=supplement_checks,
+        caveat_checks=caveat_checks,
         topics=topics,
         question_slots=question_slots,
         topics_released=topics_released,
@@ -1425,6 +1506,7 @@ def load_release(
         include_investment_checks=True,
         include_result_checks=True,
         include_supplement_checks=True,
+        include_caveat_checks=True,
         include_topics=True,
         plan_year=None,
     )
@@ -1494,6 +1576,7 @@ def _resolve_release(
     include_investment_checks: bool = False,
     include_result_checks: bool = False,
     include_supplement_checks: bool = False,
+    include_caveat_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1590,9 +1673,35 @@ def _table_uses_overall_form(unit_level: str) -> bool:
     return unit_level in _DEFAULT_WHOLE_BUDGET_LEVELS
 
 
+def correction_figure_kind(
+    doc_kind: str,
+    column_kind: str | None,
+    fiscal_year: int | None,
+    plan_year: int | None,
+) -> str | None:
+    """Return canonical ``FigureKind`` for a ``Correction`` from doc kind and column kind."""
+    if column_kind is None:
+        return None
+    if column_kind == "result":
+        role = "actual"
+    elif column_kind == "commitment":
+        role = "commitment"
+    elif column_kind == "plan":
+        if doc_kind == "annual_accounts":
+            role = "updated_plan"
+        elif plan_year is not None and fiscal_year is not None and fiscal_year > plan_year:
+            role = "planning"
+        else:
+            role = "plan"
+    else:
+        return None
+    return figure_kind_for_column(doc_kind, role)
+
+
 def _correction_dict(
     corr: CorrectionRow,
     *,
+    doc_kind: str = "budget_plan",
     plan_year: int | None = None,
     layout: _TableLayoutInfo | None = None,
 ) -> dict[str, Any]:
@@ -1680,12 +1789,27 @@ def _correction_dict(
         "column": corr.column_no,
         "fiscal_year": corr.fiscal_year,
         "column_kind": corr.column_kind,
+        "figure_kind": (
+            correction_figure_kind(doc_kind, corr.column_kind, corr.fiscal_year, plan_year)
+            if corr.kind == "amend"
+            else None
+        ),
         "printed_eur": corr.printed_eur,
         "corrected_eur": corr.corrected_eur,
         "note": corr.note,
     }
     if corr.note_en is not None:
         out["note_en"] = corr.note_en
+    if corr.group_id is not None:
+        out["group_id"] = corr.group_id
+    if corr.group_title is not None:
+        out["group_title"] = corr.group_title
+    if corr.group_title_en is not None:
+        out["group_title_en"] = corr.group_title_en
+    if corr.group_reason is not None:
+        out["group_reason"] = corr.group_reason
+    if corr.group_reason_en is not None:
+        out["group_reason_en"] = corr.group_reason_en
     return out
 
 
@@ -1734,7 +1858,7 @@ def _document_dict(
         "held_back": doc.held_back,
         "held_back_tables": [_held_back_dict(held) for held in doc.held_back_tables],
         "corrections": [
-            _correction_dict(corr, plan_year=doc.plan_year, layout=layout)
+            _correction_dict(corr, doc_kind=doc.kind, plan_year=doc.plan_year, layout=layout)
             for corr in doc.corrections
         ],
     }
@@ -3308,6 +3432,7 @@ def _accounts_summary_for_doc(data: PublishedRelease, doc: DocumentRow) -> dict[
         return {
             "fiscal_year": closing_year,
             "role": role,
+            "figure_kind": figure_kind_for_column("annual_accounts", role),
             "income": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_FORM.income)),
             "expenses": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_FORM.expenses)),
             "result": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_FORM.result)),
@@ -3321,6 +3446,7 @@ def _accounts_summary_for_doc(data: PublishedRelease, doc: DocumentRow) -> dict[
         financial_summary = {
             "fiscal_year": closing_year,
             "role": "actual",
+            "figure_kind": figure_kind_for_column("annual_accounts", "actual"),
             "operating_in": fin_by_key.get(
                 ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.operating_in)
             ),
@@ -3811,7 +3937,7 @@ def get_accounts(
         "area": _area_dict(data.release),
         "fiscal_year": fiscal_year,
         "document": _document_dict(doc, layout=layout),
-        "columns": [col.to_dict() for col in unified_columns],
+        "columns": [col.to_dict(doc_kind="annual_accounts") for col in unified_columns],
         "result": result_kinds,
         "financial": financial_kinds,
         "checks": {
@@ -4620,6 +4746,33 @@ def get_supplements(
     )
     _require_area(data, ars)
     return build_supplements_answer(
+        data,
+        ars,
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
+    )
+
+
+def get_caveats(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Answer ``getCaveats`` (``GET /v1/budget/{ars}/caveats``)."""
+    from haushalt.caveats import build_caveats_answer
+
+    data = _resolve_release(
+        source,
+        release,
+        include_units=True,
+        include_amounts=True,
+        include_caveat_checks=True,
+    )
+    _require_area(data, ars)
+    return build_caveats_answer(
         data,
         ars,
         product_areas=product_areas,

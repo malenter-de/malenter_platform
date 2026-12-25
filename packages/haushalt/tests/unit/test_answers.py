@@ -175,18 +175,34 @@ def test_plan_totals_and_figures_rules(sample_release: PublishedRelease) -> None
     # Sum of the 5 leaves only (budgetgruppe-500 has its own result table above leaf 55101
     # and must not be double-counted; extra item on row 26 of 11110 must not overwrite row 26).
     assert plan["totals"] == [
-        {"fiscal_year": 2024, "role": "actual", "income": 1390, "expenses": 1050, "result": 340},
+        {
+            "fiscal_year": 2024,
+            "role": "actual",
+            "figure_kind": "preliminary_result",
+            "income": 1390,
+            "expenses": 1050,
+            "result": 340,
+        },
         {
             "fiscal_year": 2025,
             "role": "previous_plan",
+            "figure_kind": "planned",
             "income": 1470,
             "expenses": 1120,
             "result": 350,
         },
-        {"fiscal_year": 2026, "role": "plan", "income": 1550, "expenses": 1670, "result": -120},
+        {
+            "fiscal_year": 2026,
+            "role": "plan",
+            "figure_kind": "planned",
+            "income": 1550,
+            "expenses": 1670,
+            "result": -120,
+        },
         {
             "fiscal_year": 2027,
             "role": "planning",
+            "figure_kind": "financial_planning",
             "income": 1630,
             "expenses": 1730,
             "result": -100,
@@ -224,6 +240,7 @@ def test_department_lens_structure_ordering_and_sums(sample_release: PublishedRe
     assert by_id["budgetgruppe-100"]["figures"][2] == {
         "fiscal_year": 2026,
         "role": "plan",
+        "figure_kind": "planned",
         "income": 400,
         "expenses": 950,
         "result": -550,
@@ -756,6 +773,26 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                 )
                 for c in sample_release.supplement_checks
             ],
+            [
+                (
+                    f"{c.ars} ",
+                    f"{c.sha256} ",
+                    c.doc_kind,
+                    c.plan_year,
+                    c.status,
+                    c.total_corrections_count,
+                    c.group_count,
+                    c.root_result_affected_count,
+                    c.root_result_short_changed_count,
+                    c.root_financial_affected_count,
+                    c.root_financial_short_changed_count,
+                    c.unused_row_corrections_count,
+                    c.held_back_result_count,
+                    c.held_back_financial_count,
+                    list(c.confirmed_complete_columns),
+                )
+                for c in sample_release.caveat_checks
+            ],
             (0,),
             [],
             [],
@@ -763,7 +800,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
     )
     loaded = load_release(conn_ok, release="latest")
     assert loaded == sample_release
-    assert len(executed_sql) == 16
+    assert len(executed_sql) == 17
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query
@@ -951,7 +988,7 @@ def test_build_frozen_answers_reuses_plan_context_once_per_plan_year(
     monkeypatch.setattr(answers_mod, "_build_plan_context", counting_build)
     answers = build_frozen_answers(sample_release)
 
-    assert len(answers) == 40
+    assert len(answers) == 41
     assert sorted(calls) == [2025, 2026]
 
 
@@ -1305,6 +1342,7 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
                     )
                 )
 
+    from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
         compute_flow_checks,
@@ -1326,17 +1364,19 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
         investment_checks=compute_investment_checks(large),
         result_checks=compute_result_checks(large),
         supplement_checks=compute_supplement_checks(large),
+        caveat_checks=compute_caveat_checks(large),
     )
     answers = build_frozen_answers(large)
     # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview + 1 getTopics + 1 getSeries
-    # + 1 getSupplements + 1 getPlan + 2 getLens + 300 getUnit + 4 getIncome (2024..2027)
-    # + 3*3 comparisons/flow/investments (2024..2026) = 323
-    assert len(answers) == 23 + unit_count
+    # + 1 getSupplements + 1 getCaveats + 1 getPlan + 2 getLens + 300 getUnit + 4 getIncome (2024..2027)
+    # + 3*3 comparisons/flow/investments (2024..2026) = 324
+    assert len(answers) == 24 + unit_count
     plan_payload = next(payload for op, _addr, payload in answers if op == "getPlan")
     plan_2026 = next(t for t in plan_payload["totals"] if t["fiscal_year"] == 2026)
     assert plan_2026 == {
         "fiscal_year": 2026,
         "role": "plan",
+        "figure_kind": "planned",
         "income": 200 * unit_count,
         "expenses": 250 * unit_count,
         "result": -50 * unit_count,
@@ -1425,7 +1465,14 @@ def test_get_lens_department_reads_overall_gesamthaushalt_figures_and_kinds(
 
     by_id = {n["id"]: n for n in dept["nodes"]}
     assert by_id["gesamthaushalt"]["figures"] == [
-        {"fiscal_year": 2026, "role": "plan", "income": 1000, "expenses": 700, "result": 250}
+        {
+            "fiscal_year": 2026,
+            "role": "plan",
+            "figure_kind": "planned",
+            "income": 1000,
+            "expenses": 700,
+            "result": 250,
+        }
     ]
     overall_kinds = by_id["gesamthaushalt"]["kinds"]
     assert overall_kinds, "Gesamthaushalt must carry non-empty leaf-derived kinds"

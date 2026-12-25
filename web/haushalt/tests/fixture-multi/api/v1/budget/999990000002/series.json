@@ -37,8 +37,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -49,6 +51,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 5200000,
 					"best_expenses_eur": 5000000,
 					"best_result_eur": 200000,
@@ -68,6 +71,7 @@
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 5000000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -87,13 +91,15 @@
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 3000000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 3000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				},
@@ -108,13 +114,15 @@
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 2000000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 2000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -155,8 +163,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -167,6 +177,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 3200000,
 					"best_expenses_eur": 2000000,
 					"best_result_eur": 1200000,
@@ -186,6 +197,7 @@
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 2000000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -205,13 +217,15 @@
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 2000000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 2000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -258,8 +272,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -270,6 +286,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 3200000,
 					"best_expenses_eur": 2000000,
 					"best_result_eur": 1200000,
@@ -289,6 +306,7 @@
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 2000000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -333,8 +351,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -345,6 +365,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 3000000,
 					"best_result_eur": -1000000,
@@ -364,6 +385,7 @@
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 3000000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -383,13 +405,15 @@
 					"newest_plan": {
 						"fiscal_year": 2026,
 						"amount_eur": 3000000,
+						"figure_kind": "planned",
 						"held_back": false
 					},
 					"sparkline_points": [
 						{
 							"fiscal_year": 2026,
 							"amount_eur": 3000000,
-							"is_actual": false
+							"is_actual": false,
+							"figure_kind": "planned"
 						}
 					]
 				}
@@ -436,8 +460,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -448,6 +474,7 @@
 					},
 					"planning": null,
 					"best_basis": "plan",
+					"figure_kind": "planned",
 					"best_income_eur": 2000000,
 					"best_expenses_eur": 3000000,
 					"best_result_eur": -1000000,
@@ -467,6 +494,7 @@
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 3000000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -485,6 +513,7 @@
 			"source_kind": "plan",
 			"source_plan_year": 2026,
 			"column_role": "plan",
+			"figure_kind": "planned",
 			"is_actual": false,
 			"source_sha256": null,
 			"supplement_number": null,
