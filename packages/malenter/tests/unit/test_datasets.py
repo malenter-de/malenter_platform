@@ -1,0 +1,336 @@
+"""Unit tests for ``malenter.datasets`` manifest discovery and validation."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+from types import SimpleNamespace
+
+import jsonschema
+import pytest
+
+from malenter import datasets
+
+pytestmark = pytest.mark.unit
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+SCHEMA_PATH = REPO_ROOT / "spec" / "dataset.schema.json"
+
+
+def _minimal_manifest_toml(
+    *,
+    dataset_id: str = "sample",
+    order: int = 10,
+    extra_top: str = "",
+    source_block: str = "",
+    load_args: str = '["--instance", "{instance}", "--source", "{source}", "--fetched-at", "{fetched_at}", "{file}"]',
+    release_args: str = '["--instance", "{instance}", "--out", "{out}", "--released-by", "{released_by}"]',
+    extra_commands: str = "",
+    compare_block: str = 'required = ["items.csv"]',
+    test_archives_block: str = "",
+) -> str:
+    return (
+        f'id = "{dataset_id}"\n'
+        f"order = {order}\n"
+        f"{extra_top}\n"
+        f"{source_block}\n"
+        "[commands.load]\n"
+        f'module = "{dataset_id}"\n'
+        'subcommand = ["load"]\n'
+        f"args = {load_args}\n\n"
+        "[commands.release]\n"
+        f'module = "{dataset_id}"\n'
+        'subcommand = ["release"]\n'
+        f"args = {release_args}\n"
+        'note_args = ["--note", "{note}"]\n'
+        f"{extra_commands}\n"
+        "[compare]\n"
+        f"{compare_block}\n"
+        f"{test_archives_block}\n"
+    )
+
+
+def test_installed_manifests_match_schema_and_discover_in_order() -> None:
+    """Every installed dataset.toml validates against spec/dataset.schema.json and loads in order."""
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+
+    registry = datasets.discover_datasets()
+    assert registry.ids() == ("haushalt", "bevoelkerung", "finanzstatistik")
+
+    for entry in registry.entries:
+        raw = tomllib.loads(entry.manifest_path.read_text(encoding="utf-8"))
+        errors = list(validator.iter_errors(raw))
+        assert errors == [], f"{entry.manifest_path} failed schema validation: {errors}"
+
+    assert registry.test_archive_env_keys() == (
+        ("BUDGET_PDF_ARCHIVE", ("budget_pdf_archive", "budget")),
+        ("POPULATION_ARCHIVE", ("population",)),
+        ("POPULATION_HISTORY_ARCHIVE", ("population_history",)),
+        ("FINANZSTATISTIK_ARCHIVE", ("datasets",)),
+    )
+    assert registry.archive_fixtures() == frozenset(
+        {
+            "archive",
+            "population_archive",
+            "population_history_archive",
+            "finanzstatistik_archive",
+        }
+    )
+    assert registry.workspace_package_dirs(REPO_ROOT) == (
+        Path("packages/haushalt"),
+        Path("packages/bevoelkerung"),
+        Path("packages/finanzstatistik"),
+    )
+
+
+def test_discovery_imports_no_application_and_no_reader() -> None:
+    """Discovering dataset manifests in a fresh interpreter imports no application or reader."""
+    script = (
+        "import json, sys\n"
+        "from malenter import datasets\n"
+        "reg = datasets.discover_datasets()\n"
+        "fixtures = datasets.archive_fixtures(reg)\n"
+        "env_keys = datasets.test_archive_env_keys(reg)\n"
+        "forbidden = {'haushalt', 'bevoelkerung', 'finanzstatistik', "
+        "'budget_pdf', 'haushaltsrecht', 'election_files'}\n"
+        "imported = sorted(m for m in sys.modules if m.split('.', 1)[0] in forbidden)\n"
+        "print(json.dumps({'ids': list(reg.ids()), 'imported': imported, "
+        "'fixtures': sorted(fixtures), 'env_count': len(env_keys)}))\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(proc.stdout)
+    assert payload["ids"] == ["haushalt", "bevoelkerung", "finanzstatistik"]
+    assert payload["imported"] == []
+    assert payload["env_count"] == 4
+
+
+def test_duplicate_dataset_id_rejected_naming_both_files(tmp_path: Path) -> None:
+    """Two entries sharing one id raise DatasetRegistryError naming both manifest files."""
+    first = tmp_path / "pkg_a" / "dataset.toml"
+    second = tmp_path / "pkg_b" / "dataset.toml"
+    first.parent.mkdir(parents=True)
+    second.parent.mkdir(parents=True)
+    first.write_text(_minimal_manifest_toml(dataset_id="dup", order=10), encoding="utf-8")
+    second.write_text(_minimal_manifest_toml(dataset_id="dup", order=20), encoding="utf-8")
+
+    entry_a = datasets.load_dataset_manifest(first)
+    entry_b = datasets.load_dataset_manifest(second)
+    with pytest.raises(datasets.DatasetRegistryError) as exc_info:
+        datasets.build_registry([entry_a, entry_b])
+
+    message = str(exc_info.value)
+    assert str(first.resolve()) in message
+    assert str(second.resolve()) in message
+    assert "dup" in message
+
+
+def test_duplicate_test_archive_env_and_fixture_rejected_naming_files(tmp_path: Path) -> None:
+    """Duplicate test_archives env or fixture across entries fails naming both manifests."""
+    first = tmp_path / "a" / "dataset.toml"
+    second = tmp_path / "b" / "dataset.toml"
+    first.parent.mkdir(parents=True)
+    second.parent.mkdir(parents=True)
+    ta_env = '[[test_archives]]\nenv = "SHARED_ARCHIVE"\narchive_keys = ["a"]\nfixture = "fix_a"\n'
+    ta_dup_env = (
+        '[[test_archives]]\nenv = "SHARED_ARCHIVE"\narchive_keys = ["b"]\nfixture = "fix_b"\n'
+    )
+    first.write_text(
+        _minimal_manifest_toml(dataset_id="alpha", order=10, test_archives_block=ta_env),
+        encoding="utf-8",
+    )
+    second.write_text(
+        _minimal_manifest_toml(dataset_id="beta", order=20, test_archives_block=ta_dup_env),
+        encoding="utf-8",
+    )
+    with pytest.raises(datasets.DatasetRegistryError, match="SHARED_ARCHIVE") as exc_env:
+        datasets.build_registry(
+            [datasets.load_dataset_manifest(first), datasets.load_dataset_manifest(second)]
+        )
+    assert str(first.resolve()) in str(exc_env.value)
+    assert str(second.resolve()) in str(exc_env.value)
+
+    ta_dup_fix = (
+        '[[test_archives]]\nenv = "BETA_ARCHIVE"\narchive_keys = ["b"]\nfixture = "fix_a"\n'
+    )
+    second.write_text(
+        _minimal_manifest_toml(dataset_id="beta", order=20, test_archives_block=ta_dup_fix),
+        encoding="utf-8",
+    )
+    with pytest.raises(datasets.DatasetRegistryError, match="fix_a") as exc_fix:
+        datasets.build_registry(
+            [datasets.load_dataset_manifest(first), datasets.load_dataset_manifest(second)]
+        )
+    assert str(first.resolve()) in str(exc_fix.value)
+    assert str(second.resolve()) in str(exc_fix.value)
+
+
+@pytest.mark.parametrize(
+    ("case_name", "toml_kwargs", "expected_fragment"),
+    [
+        (
+            "unknown_top_field",
+            {"extra_top": 'mystery = "value"'},
+            "unknown field 'mystery'",
+        ),
+        (
+            "unknown_source_field",
+            {"source_block": "[source]\nrequire_year = false\nbogus = 1"},
+            "unknown field 'source.bogus'",
+        ),
+        (
+            "unknown_command_step",
+            {
+                "extra_commands": (
+                    '\n[commands.publish]\nmodule = "sample"\nargs = ["--instance", "{instance}"]\n'
+                )
+            },
+            "unknown field 'commands.publish'",
+        ),
+        (
+            "unknown_command_field",
+            {
+                "extra_commands": (
+                    '\n[commands.freeze]\nmodule = "sample"\nargs = []\nextra = true\n'
+                )
+            },
+            "unknown field 'commands.freeze.extra'",
+        ),
+        (
+            "unknown_compare_field",
+            {"compare_block": 'required = ["items.csv"]\nunknown_group = ["x.csv"]'},
+            "unknown field 'compare.unknown_group'",
+        ),
+        (
+            "unknown_test_archive_field",
+            {
+                "test_archives_block": (
+                    '[[test_archives]]\nenv = "SAMPLE_ARCHIVE"\n'
+                    'archive_keys = ["sample"]\nfixture = "sample_archive"\nextra = 1\n'
+                )
+            },
+            "unknown field 'test_archives[0].extra'",
+        ),
+        (
+            "unknown_placeholder",
+            {"load_args": '["--instance", "{instance}", "--who", "{nobody_fills_this}"]'},
+            "{nobody_fills_this}",
+        ),
+        (
+            "wrong_step_placeholder",
+            {"release_args": '["--instance", "{instance}", "--archive", "{archive}"]'},
+            "{archive}",
+        ),
+        (
+            "note_placeholder_in_release_args",
+            {"release_args": '["--instance", "{instance}", "--note", "{note}"]'},
+            "{note}",
+        ),
+        (
+            "year_placeholder_without_require_year",
+            {
+                "source_block": "[source]\nrequire_year = false",
+                "load_args": '["--year", "{year}", "{file}"]',
+            },
+            "{year}",
+        ),
+        (
+            "year_flag_placeholder_without_flag_config",
+            {
+                "source_block": "[source]\nrequire_year = true",
+                "load_args": '["{year_flag}", "{year}", "{file}"]',
+            },
+            "{year_flag}",
+        ),
+        (
+            "malformed_placeholder_syntax",
+            {"load_args": '["--instance", "{unclosed"]'},
+            "malformed placeholder",
+        ),
+        (
+            "empty_placeholder_syntax",
+            {"load_args": '["--instance", "{}"]'},
+            "unsupported placeholder",
+        ),
+        (
+            "overlapping_compare_files",
+            {"compare_block": 'required = ["items.csv"]\noptional = ["items.csv"]'},
+            "items.csv",
+        ),
+    ],
+)
+def test_invalid_manifest_reports_file_name_and_reason(
+    tmp_path: Path,
+    case_name: str,
+    toml_kwargs: dict[str, str],
+    expected_fragment: str,
+) -> None:
+    """Every unknown field or unfillable placeholder fails with a sentence naming the file."""
+    manifest = tmp_path / case_name / "dataset.toml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(_minimal_manifest_toml(**toml_kwargs), encoding="utf-8")
+
+    with pytest.raises(datasets.DatasetRegistryError) as exc_info:
+        datasets.load_dataset_manifest(manifest)
+
+    message = str(exc_info.value)
+    assert str(manifest) in message
+    assert expected_fragment in message
+
+
+def test_missing_manifest_for_entry_point_names_expected_file(tmp_path: Path) -> None:
+    """An entry point whose package lacks dataset.toml fails with the expected file path."""
+    ep = SimpleNamespace(name="ghost", value="nonexistent_pkg_xyz", dist=None)
+    with pytest.raises(datasets.DatasetRegistryError) as exc_info:
+        datasets.discover_datasets(entry_points=[ep])
+    message = str(exc_info.value)
+    assert "dataset.toml" in message
+    assert "ghost" in message
+
+
+def test_command_spec_builds_default_and_named_repeat_commands(tmp_path: Path) -> None:
+    """Omitted recipe defaults to 'just dataset <id> <step>'; named recipe uses 'just <recipe>'."""
+    manifest = tmp_path / "dataset.toml"
+    manifest.write_text(_minimal_manifest_toml(dataset_id="sample", order=10), encoding="utf-8")
+    entry = datasets.load_dataset_manifest(manifest)
+
+    values = {
+        "instance": "instances/demo",
+        "source": "readings",
+        "fetched_at": "2026-12-25",
+        "file": "/data/a.csv",
+    }
+    assert entry.load.build_command("PY", values) == (
+        "PY",
+        "-m",
+        "sample",
+        "load",
+        "--instance",
+        "instances/demo",
+        "--source",
+        "readings",
+        "--fetched-at",
+        "2026-12-25",
+        "/data/a.csv",
+    )
+    assert entry.load.build_repeat_command("sample", values) == (
+        "just",
+        "dataset",
+        "sample",
+        "load",
+        "--instance",
+        "instances/demo",
+        "--source",
+        "readings",
+        "--fetched-at",
+        "2026-12-25",
+        "/data/a.csv",
+    )

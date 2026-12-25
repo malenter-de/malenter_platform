@@ -1,0 +1,59 @@
+# Dataset pipeline manifest for the municipal population application.
+# Schema: spec/dataset.schema.json
+id = "bevoelkerung"
+order = 20
+
+[source]
+require_year = false
+
+[commands.load]
+module = "bevoelkerung"
+subcommand = ["load"]
+recipe = "population-load"
+args = [
+  "--instance",
+  "{instance}",
+  "--source",
+  "{source}",
+  "--fetched-at",
+  "{fetched_at}",
+  "{file}",
+]
+
+[commands.release]
+module = "bevoelkerung"
+subcommand = ["release"]
+recipe = "population-release"
+args = [
+  "--instance",
+  "{instance}",
+  "--out",
+  "{out}",
+  "--released-by",
+  "{released_by}",
+]
+note_args = ["--note", "{note}"]
+
+[commands.freeze]
+module = "bevoelkerung"
+subcommand = ["freeze"]
+recipe = "population-freeze"
+args = [
+  "--release",
+  "{release}",
+  "--out",
+  "{api_out}",
+]
+
+[compare]
+required = ["population.csv"]
+
+[[test_archives]]
+env = "POPULATION_ARCHIVE"
+archive_keys = ["population"]
+fixture = "population_archive"
+
+[[test_archives]]
+env = "POPULATION_HISTORY_ARCHIVE"
+archive_keys = ["population_history"]
+fixture = "population_history_archive"

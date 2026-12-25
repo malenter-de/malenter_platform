@@ -1,0 +1,82 @@
+# Dataset pipeline manifest for the municipal budget application.
+# Schema: spec/dataset.schema.json
+id = "haushalt"
+order = 10
+
+[source]
+require_year = true
+year_flag = "--plan-year"
+
+[source.kind_year_flags]
+annual_accounts = "--fiscal-year"
+
+[commands.register]
+module = "haushalt.register"
+recipe = "budget-register"
+args = ["--instance", "{instance}"]
+
+[commands.load]
+module = "haushalt"
+subcommand = ["load"]
+recipe = "budget-load"
+args = [
+  "--instance",
+  "{instance}",
+  "--source",
+  "{source}",
+  "{year_flag}",
+  "{year}",
+  "--fetched-at",
+  "{fetched_at}",
+  "{file}",
+]
+
+[commands.release]
+module = "haushalt.release"
+recipe = "budget-release"
+args = [
+  "--instance",
+  "{instance}",
+  "--out",
+  "{out}",
+  "--released-by",
+  "{released_by}",
+  "--require-complete",
+]
+note_args = ["--note", "{note}"]
+
+[commands.freeze]
+module = "haushalt.freeze"
+recipe = "budget-freeze"
+args = [
+  "--instance",
+  "{instance}",
+  "--release",
+  "{release}",
+  "--out",
+  "{api_out}",
+]
+
+[commands.proof]
+module = "haushalt.proof"
+recipe = "budget-proof"
+args = [
+  "--release",
+  "{release_dir}",
+  "--archive",
+  "{archive}",
+  "--instance",
+  "{instance}",
+  "--report",
+  "{report}",
+]
+
+[compare]
+required = ["amounts.csv"]
+optional = ["units.csv"]
+when_in_baseline = ["tax_overview.csv"]
+
+[[test_archives]]
+env = "BUDGET_PDF_ARCHIVE"
+archive_keys = ["budget_pdf_archive", "budget"]
+fixture = "archive"
