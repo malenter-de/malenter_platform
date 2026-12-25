@@ -1889,7 +1889,8 @@ def test_archived_2026_supplementary_budget_in_postgres(
         1_467_700,
     )
     assert 29 <= fin_2026["replaced"]["supplement_page"] <= 31
-    assert fin_2026["replaced"]["page"] is None
+    # The plan's own overall financial plan is released, so the replaced figure has its page.
+    assert fin_2026["replaced"]["page"] == 100
     assert "derived" not in fin_2026["replaced"]
 
     # Review 3 H1: overall result closing row 24 and carried 0-EUR row 23 (Glob. Minderaufw.)
