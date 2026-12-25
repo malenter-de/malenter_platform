@@ -1209,11 +1209,9 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 			glossEn.includes('id="ordentlicher-haushalt"') &&
 				glossEn.includes("Ordinary budget (ordinary income and expenses)"),
 		);
-		assert.match(
-			year2026De,
-			/data-term-trigger="ordentlicher-haushalt"/,
-			"/2026/: inline Term popover for ordentlicher-haushalt",
-		);
+		// hh-ui-notices Req 13 removed bracketed official accounting names ("ordentliche Erträge") from main-path
+		// TotalsStrip/cards; the glossary keeps #ordentlicher-haushalt and /2026/ keeps inline Term popovers such as
+		// fehlbetrag-ueberschuss and nachtragshaushalt.
 		assert.match(
 			year2026De,
 			/data-term-trigger="fehlbetrag-ueberschuss"/,

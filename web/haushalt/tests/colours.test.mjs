@@ -964,7 +964,10 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 				}
 			}
 			assert.doesNotMatch(unitHtml, /hatch/i, `${slug}: UnitColumnsChart must contain no hatch pattern id`);
-			assert.ok(unitHtml.includes(de.chartTextures.actual), `${slug}: missing unified actual texture legend`);
+			assert.ok(
+				unitHtml.includes(de.chartTextures.provisional) || unitHtml.includes(de.chartTextures.actual),
+				`${slug}: missing unified actual/provisional texture legend`,
+			);
 			assert.ok(unitHtml.includes(de.chartTextures.plan), `${slug}: missing unified plan texture legend`);
 			assert.ok(unitHtml.includes(de.chartTextures.planning), `${slug}: missing unified planning texture legend`);
 			assert.match(unitHtml, /class="bar-exp is-actual\b/);

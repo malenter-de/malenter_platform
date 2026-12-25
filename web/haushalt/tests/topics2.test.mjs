@@ -1784,14 +1784,14 @@ unit_names = []
 	const topic = buildSyntheticTopicsList({ topicsToml, budget, taskTreesByPlanYear }).topics[0];
 	const de = prepareTopicYears(topic, "de", "1");
 	assert.equal(de.rows.find((r) => r.year === 2024)?.bestBasis, "actual");
-	assert.equal(de.rows.find((r) => r.year === 2024)?.bestBasisLabel, "tatsächlich");
+	assert.equal(de.rows.find((r) => r.year === 2024)?.bestBasisLabel, "vorl. Ergebnis");
 	assert.equal(de.rows.find((r) => r.year === 2026)?.bestBasis, "plan");
 	assert.equal(de.rows.find((r) => r.year === 2026)?.bestBasisLabel, "geplant");
 	assert.equal(de.rows.find((r) => r.year === 2027)?.bestBasis, "planning");
 	assert.equal(de.rows.find((r) => r.year === 2027)?.bestBasisLabel, "Finanzplanung");
 
 	const en = prepareTopicYears(topic, "en", "1");
-	assert.equal(en.rows.find((r) => r.year === 2024)?.bestBasisLabel, "actual");
+	assert.equal(en.rows.find((r) => r.year === 2024)?.bestBasisLabel, "prov. result");
 	assert.equal(en.rows.find((r) => r.year === 2026)?.bestBasisLabel, "planned");
 	assert.equal(en.rows.find((r) => r.year === 2027)?.bestBasisLabel, "financial planning");
 });

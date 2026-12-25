@@ -849,7 +849,7 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			/Still the plan:[^\n]*2020/,
 			"docs/ideas/haushalt-portal.md must not list plan 2020 as still planned",
 		);
-		assert.match(ideaDoc, /Document\.corrections/, "docs/ideas/haushalt-portal.md must document Document.corrections");
+		assert.match(ideaDoc, /getCaveats/, "docs/ideas/haushalt-portal.md must document getCaveats");
 	} finally {
 		await rm(distDir, { recursive: true, force: true });
 	}
