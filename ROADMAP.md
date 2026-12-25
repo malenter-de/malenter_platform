@@ -255,7 +255,8 @@ wording and tests.
 | `hh-release-files` | `amounts.parquet` and `datapackage.json` in every release folder | `hh-harden-pipeline` | default | A release folder holds every file its specification names |
 | `hh-stats-history` | Long official finance-statistics histories with document-proven series breaks: core-budget debt PDFs 2009–2020 beside XLSX 2021–2024, Realsteuervergleich L II 7 2004–2024 (checked transcription 2004–2011 + XLSX 2012–2024), `published.finanzstatistik_break` (migration `0015`), additive OpenAPI `breaks` and web types, cross-source comparison check | `finanzstatistik` | default | All archived years (2004–2024) parse and validate, breaks carry document evidence, and cross-source differences above rounding are reported |
 | `hh-tax-rates` | Municipal budget bylaw real-tax rates (`bylaw_table`, 2020–2026) as a separate source in `finanzstatistik` with document SHA-256 and nullable PDF `page` (migration `0016`), exact 2020–2024 overlap verification against Realsteuervergleich, documented 2025 property tax rate-increase and reform break, and dataset scoping on instance source files | `hh-stats-history` | default | All seven enacted bylaw PDFs (2020–2026) parse with page and SHA-256, 2020–2024 agree exactly with Realsteuervergleich, and the 2025 break names only what the archived documents state |
-| `hh-expose` | The API behind the public reverse proxy | milestone 3, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
+| `platform-host` | Loader, release and jobs as services of the compose file; the archive pulled from its mirror; a release token of the host's own ([ARCHITECTURE.md](ARCHITECTURE.md), "What still needs the workstation") | | deep | On an empty VM, with no file and no login from the workstation, the compose file, the pulled archive and one command rebuild every released dataset, and its frozen answers equal the published ones byte for byte |
+| `hh-expose` | The API behind the public reverse proxy | milestone 3, `platform-host`, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
 | `hh-mcp` | The MCP server on the read API | `hh-api` | default | An agent finds a product and its numbers through the tools alone |
 
 In the directing session, not a package, because they are decisions:
@@ -419,8 +420,8 @@ adds:
   keyboard alone. The automatic checks find nothing; the accessibility
   statement says that this test is missing.
 - A hosting place for the internal database, which runs on the
-  workstation today ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it
-  runs"). Every released figure is in the GitHub releases, and the
+  workstation today: the home server first, one large VM in the end
+  ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it runs"). Every released figure is in the GitHub releases, and the
   backup of the internal database is now the reproducible rebuild from
   the archived originals (`just pipeline`,
   [docs/development/database.md](docs/development/database.md)).

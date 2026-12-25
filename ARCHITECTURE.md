@@ -606,6 +606,15 @@ smaller or differently. **Why:** a design bent to a small machine has
 to be bent back before it can grow, and the prototype would then prove
 a platform that is not the one to be run.
 
+**In the end no one's own machine is part of it** (Kyell, 2026-12-25).
+`malenter.de` and every application beside it are to run on one large VM
+alone. The home server is an interim stage that saves the cost of that VM,
+and the workstation is where code is written, not where the platform lives.
+So nothing is built that works only there: no service of the home network,
+no path of a home directory, no login that exists on one laptop, no step
+that needs someone's desktop. A person decides from anywhere; the work runs
+on the platform host.
+
 What keeps the move to one large VM a dump and a restart:
 
 - **Every service is a container, and one compose file describes all of
@@ -628,8 +637,8 @@ What keeps the move to one large VM a dump and a restart:
 
 | Stage | Raw store, Postgres, loader, release | API and MCP | Public door |
 |---|---|---|---|
-| **Prototype, now** | Containers on the development workstation | The same containers, reached locally only | None: the static portal and its files at All-Inkl are all that is public |
-| **With the home server** (planned, not built) | A VM on the home server | A VM of their own beside it, with a database role that reads `published` only and no way into the home network | sapling, the small Hetzner VM (`~/code/infra/linux_sapling`): the reverse proxy, forwarding over the tailnet, with no data and no application code of its own |
+| **Prototype, now** | Containers on the development workstation; the calendar's, once built, on sapling | The same containers, reached locally only | None: the static portal and its files at All-Inkl are all that is public |
+| **With the home server** (planned, not built) | A VM on the home server, always on; the workstation's database and the calendar's on sapling are brought together here ("The data store") | A VM of their own beside it, with a database role that reads `published` only and no way into the home network | sapling, the small Hetzner VM (`~/code/infra/linux_sapling`): the reverse proxy, forwarding over the tailnet, with no data and no application code of its own |
 | **One large VM** | All containers on it | On it | Its own reverse proxy |
 
 In the middle stage the API hangs on the house's line and the home
@@ -638,6 +647,17 @@ it has cached while the home server is away, and only a question nobody
 asked before fails; the portals notice nothing. The tailnet's policy
 (`~/code/infra/tailscale`) lets sapling reach the API's one port and
 nothing else.
+
+**What still needs the workstation**, and what takes its place:
+
+| Today | On the platform host |
+|---|---|
+| Only Postgres is a service of the compose file; loading and releasing are commands typed on the workstation | A container that runs the same commands as jobs, started over the tailnet or by a schedule |
+| The original files lie in the workstation's dataset archive | The raw store holds a copy, pulled from the archive's mirror and checked against its SHA-256 lists; the folder is a setting (`[archives]` in the instance, `--archive-root`) |
+| A release reaches GitHub by `gh release create` with a person's login | A token of the platform host, limited to this repository's releases |
+| The backup is the rebuild from the archive | The same, and a nightly dump off the machine for what cannot be rebuilt: decisions and corrections |
+
+The move is proved by a rebuild, not by a list: ROADMAP.md, `platform-host`.
 
 ## Patterns to take from arbosphere
 
@@ -668,7 +688,8 @@ Decided on 2026-12-17 (Kyell), in "Where it runs": the architecture is
 that of one large VM and is not bent to today's machines; the prototype
 runs in containers on the workstation; Postgres and the API go to the
 home server once it stands, with sapling as the public reverse proxy
-over the tailnet.
+over the tailnet. On 2026-12-25 the goal behind it: one large VM, and no
+machine of a person needed for anything that belongs to `malenter.de`.
 
 Deferred, not open: **the participation platform**, and whether it is
 hosted by the project or by a provider (Kyell, 2026-12-16).
