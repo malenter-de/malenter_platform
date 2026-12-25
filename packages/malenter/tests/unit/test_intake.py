@@ -1,0 +1,435 @@
+"""Unit tests for ``malenter.intake`` and ``[[intake.exceptions]]`` parsing."""
+
+from __future__ import annotations
+
+import hashlib
+import struct
+import zipfile
+import zlib
+from pathlib import Path
+
+import pytest
+
+from malenter import intake
+from malenter.instance import InstanceConfigError, load_instance
+from malenter.intake import (
+    FILE_KINDS,
+    MAX_FILE_BYTES,
+    IntakeError,
+    IntakeException,
+    check_file,
+)
+
+pytestmark = pytest.mark.unit
+
+
+# ---------------------------------------------------------------------------
+# Small synthetic file builders
+# ---------------------------------------------------------------------------
+
+
+def _minimal_pdf(extra_objects: bytes = b"") -> bytes:
+    return (
+        b"%PDF-1.7\n"
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj\n"
+        + extra_objects
+        + b"%%EOF\n"
+    )
+
+
+def _pdf_with_objstm(obj_num: int, obj_body: bytes, *, disguise_type: bool = False) -> bytes:
+    header = f"{obj_num} 0 ".encode("ascii")
+    payload = header + obj_body
+    compressed = zlib.compress(payload)
+    type_token = b"/#4fbjStm" if disguise_type else b"/ObjStm"
+    objstm = (
+        (
+            f"10 0 obj << /Type {type_token.decode('ascii')} /N 1 /First {len(header)} "
+            f"/Filter /FlateDecode /Length {len(compressed)} >>\nstream\n"
+        ).encode("ascii")
+        + compressed
+        + b"\nendstream\nendobj\n"
+    )
+    return _minimal_pdf(objstm)
+
+
+def _write_xlsx(
+    path: Path,
+    *,
+    extra_entries: dict[str, bytes] | None = None,
+    content_types: bytes | None = None,
+    workbook_xml: bytes | None = None,
+) -> Path:
+    default_ct = (
+        b'<?xml version="1.0" encoding="UTF-8"?>'
+        b'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        b'<Default Extension="xml" ContentType="application/xml"/>'
+        b'<Override PartName="/xl/workbook.xml" '
+        b'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        b"</Types>"
+    )
+    default_wb = (
+        b'<?xml version="1.0" encoding="UTF-8"?>'
+        b'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>'
+    )
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types or default_ct)
+        zf.writestr("xl/workbook.xml", workbook_xml or default_wb)
+        for name, data in (extra_entries or {}).items():
+            zf.writestr(name, data)
+    return path
+
+
+def _build_minimal_ole2(entry_names: list[str]) -> bytes:
+    """Build a minimal valid 512-byte-sector OLE2 CFBF container with given directory names."""
+    sector_size = 512
+    # Header (512 bytes) + sector 0 (FAT) + sector 1 (Directory)
+    header = bytearray(sector_size)
+    header[0:8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    struct.pack_into("<H", header, 24, 0x003E)  # minor version
+    struct.pack_into("<H", header, 26, 0x0003)  # major version (v3, 512-byte sectors)
+    struct.pack_into("<H", header, 28, 0xFFFE)  # little-endian byte order
+    struct.pack_into("<H", header, 30, 9)  # sector shift (2^9 = 512)
+    struct.pack_into("<H", header, 32, 6)  # mini sector shift
+    struct.pack_into("<I", header, 44, 1)  # num FAT sectors
+    struct.pack_into("<I", header, 48, 1)  # first directory sector = 1
+    struct.pack_into("<I", header, 56, 4096)  # mini stream cutoff
+    struct.pack_into("<I", header, 60, 0xFFFFFFFE)  # first mini FAT = ENDOFCHAIN
+    struct.pack_into("<I", header, 68, 0xFFFFFFFE)  # first DIFAT = ENDOFCHAIN
+    struct.pack_into("<I", header, 72, 0)  # num DIFAT sectors
+    # Header DIFAT: slot 0 -> sector 0 (FAT), rest FREESECT
+    difat = [0] + [0xFFFFFFFF] * 108
+    struct.pack_into("<109I", header, 76, *difat)
+
+    # Sector 0: FAT (sector 0 = FATSECT, sector 1 = ENDOFCHAIN, rest FREESECT)
+    fat = [0xFFFFFFFD, 0xFFFFFFFE] + [0xFFFFFFFF] * 126
+    fat_bytes = struct.pack("<128I", *fat)
+
+    # Sector 1: Directory (up to 4 entries of 128 bytes each)
+    dir_bytes = bytearray(sector_size)
+    entries = [("Root Entry", 5), *((name, 2) for name in entry_names)]
+    for idx, (name, obj_type) in enumerate(entries[:4]):
+        off = idx * 128
+        encoded = (name + "\x00").encode("utf-16-le")
+        dir_bytes[off : off + len(encoded)] = encoded
+        struct.pack_into("<H", dir_bytes, off + 64, len(encoded))
+        dir_bytes[off + 66] = obj_type
+
+    return bytes(header) + fat_bytes + bytes(dir_bytes)
+
+
+# ---------------------------------------------------------------------------
+# Registry, docstring, and size limits
+# ---------------------------------------------------------------------------
+
+
+def test_registry_has_one_entry_per_kind_and_docstring_disclaims_virus_scanner() -> None:
+    assert set(FILE_KINDS) == {"pdf", "xlsx", "xls", "csv", "zip"}
+    assert "not a virus scanner" in (intake.__doc__ or "").lower()
+    assert "not a virus scanner" in (check_file.__doc__ or "").lower()
+
+
+def test_refuses_missing_file_and_file_over_500_mb(tmp_path: Path) -> None:
+    missing = tmp_path / "absent.pdf"
+    with pytest.raises(IntakeError, match=r"absent\.pdf.*not found"):
+        check_file(missing)
+
+    huge = tmp_path / "huge.csv"
+    with huge.open("wb") as fh:
+        fh.truncate(MAX_FILE_BYTES + 1)
+    with pytest.raises(IntakeError, match=r"huge\.csv.*500 MB"):
+        check_file(huge)
+
+
+# ---------------------------------------------------------------------------
+# PDF checks
+# ---------------------------------------------------------------------------
+
+
+def test_pdf_accepts_clean_file_page_openaction_and_joboptions_attachment(tmp_path: Path) -> None:
+    clean = tmp_path / "clean.pdf"
+    clean.write_bytes(_minimal_pdf())
+    res = check_file(clean)
+    assert res.kind == "pdf"
+    assert res.sha256 == hashlib.sha256(clean.read_bytes()).hexdigest()
+
+    # OpenAction going to a page (destination array and /GoTo dict) is allowed.
+    dest_pdf = tmp_path / "goto_dest.pdf"
+    dest_pdf.write_bytes(
+        b"%PDF-1.7\n"
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction [3 0 R /XYZ null null null] >> endobj\n"
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+        b"3 0 obj << /Type /Page /Parent 2 0 R >> endobj\n"
+        b"%%EOF\n"
+    )
+    check_file(dest_pdf)
+
+    goto_pdf = tmp_path / "goto_action.pdf"
+    goto_pdf.write_bytes(
+        b"%PDF-1.7\n"
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >> endobj\n"
+        b"4 0 obj << /Type /Action /S /GoTo /D [3 0 R /Fit] >> endobj\n"
+        b"%%EOF\n"
+    )
+    check_file(goto_pdf)
+
+    # Embedded .joboptions file (like Adobe Distiller outputs) is allowed.
+    jobopt = tmp_path / "distiller.pdf"
+    jobopt.write_bytes(
+        _minimal_pdf(
+            b"4 0 obj << /EmbeddedFiles 5 0 R >> endobj\n"
+            b"5 0 obj << /Names [(DTP.joboptions) 6 0 R] >> endobj\n"
+            b"6 0 obj << /Type /Filespec /F (DTP.joboptions) /EF << /F 7 0 R >> >> endobj\n"
+            b"7 0 obj << /Type /EmbeddedFile /Length 4 >>\nstream\ntest\nendstream\nendobj\n"
+        )
+    )
+    check_file(jobopt)
+
+
+def test_pdf_refuses_javascript_in_object_stream(tmp_path: Path) -> None:
+    pdf = tmp_path / "js_in_objstm.pdf"
+    pdf.write_bytes(_pdf_with_objstm(4, b"<< /Type /Action /S /JavaScript /JS (app.alert(1)) >>"))
+    with pytest.raises(IntakeError, match=r"js_in_objstm\.pdf.*JavaScript"):
+        check_file(pdf)
+
+
+@pytest.mark.parametrize(
+    ("name", "body", "pattern"),
+    [
+        ("disguised_js.pdf", b"4 0 obj << /S /#4aavaScript >> endobj\n", "JavaScript"),
+        ("disguised_js_short.pdf", b"4 0 obj << /J#53 (x) >> endobj\n", "JavaScript"),
+        ("launch.pdf", b"4 0 obj << /S /#4caunch /F (cmd) >> endobj\n", "launch"),
+        ("submit.pdf", b"4 0 obj << /S /Submit#46orm /F (http://x) >> endobj\n", "form submission"),
+        ("xfa.pdf", b"4 0 obj << /AcroForm << /#58FA 5 0 R >> >> endobj\n", "XFA"),
+        ("richmedia.pdf", b"4 0 obj << /Subtype /Rich#4dedia >> endobj\n", "rich media"),
+    ],
+)
+def test_pdf_refuses_active_and_disguised_features(
+    tmp_path: Path, name: str, body: bytes, pattern: str
+) -> None:
+    pdf = tmp_path / name
+    pdf.write_bytes(_minimal_pdf(body))
+    with pytest.raises(IntakeError, match=rf"{name}.*{pattern}"):
+        check_file(pdf)
+
+
+def test_pdf_refuses_disguised_name_inside_disguised_object_stream(tmp_path: Path) -> None:
+    pdf = tmp_path / "double_obfuscated.pdf"
+    pdf.write_bytes(_pdf_with_objstm(4, b"<< /S /#4a#61vaScript >>", disguise_type=True))
+    with pytest.raises(IntakeError, match=r"double_obfuscated\.pdf.*JavaScript"):
+        check_file(pdf)
+
+
+def test_pdf_refuses_non_goto_openaction_and_aa(tmp_path: Path) -> None:
+    oa = tmp_path / "bad_openaction.pdf"
+    oa.write_bytes(
+        b"%PDF-1.7\n"
+        b"1 0 obj << /Type /Catalog /Open#41ction << /S /URI /URI (https://evil.example) >> >> endobj\n"
+        b"%%EOF\n"
+    )
+    with pytest.raises(IntakeError, match=r"bad_openaction\.pdf.*OpenAction"):
+        check_file(oa)
+
+    aa = tmp_path / "bad_aa.pdf"
+    aa.write_bytes(
+        b"%PDF-1.7\n"
+        b"1 0 obj << /Type /Catalog /AA << /O << /S /Named /N /NextPage >> >> >> endobj\n"
+        b"%%EOF\n"
+    )
+    with pytest.raises(IntakeError, match=r"bad_aa\.pdf.*/AA"):
+        check_file(aa)
+
+
+def test_pdf_refuses_non_joboptions_embedded_file(tmp_path: Path) -> None:
+    pdf = tmp_path / "attached_exe.pdf"
+    pdf.write_bytes(
+        _minimal_pdf(
+            b"4 0 obj << /Type /Filespec /F (payload.sh) /EF << /F 5 0 R >> >> endobj\n"
+            b"5 0 obj << /Type /EmbeddedFile /Length 2 >>\nstream\nhi\nendstream\nendobj\n"
+        )
+    )
+    with pytest.raises(IntakeError, match=r"attached_exe\.pdf.*joboptions.*payload\.sh"):
+        check_file(pdf)
+
+
+# ---------------------------------------------------------------------------
+# Workbook (XLSX / XLS), ZIP bomb, CSV and wrong ending checks
+# ---------------------------------------------------------------------------
+
+
+def test_xlsx_accepts_clean_and_external_link_refuses_macro_activex_embedded_dtd(
+    tmp_path: Path,
+) -> None:
+    clean = _write_xlsx(
+        tmp_path / "ok.xlsx",
+        extra_entries={
+            "xl/externalLinks/externalLink1.xml": b"<externalLink/>",
+            "xl/printerSettings/printerSettings1.bin": b"\x00\x01",
+        },
+    )
+    assert check_file(clean).kind == "xlsx"
+
+    macro = _write_xlsx(tmp_path / "macro.xlsx", extra_entries={"xl/vbaProject.bin": b"VBA"})
+    with pytest.raises(IntakeError, match=r"macro\.xlsx.*macro"):
+        check_file(macro)
+
+    activex = _write_xlsx(
+        tmp_path / "activex.xlsx",
+        extra_entries={"xl/activeX/activeX1.xml": b"<ocx/>"},
+    )
+    with pytest.raises(IntakeError, match=r"activex\.xlsx.*ActiveX"):
+        check_file(activex)
+
+    embedded = _write_xlsx(
+        tmp_path / "embedded.xlsx",
+        extra_entries={"xl/embeddings/oleObject1.bin": b"OLE"},
+    )
+    with pytest.raises(IntakeError, match=r"embedded\.xlsx.*embedded object"):
+        check_file(embedded)
+
+    dtd = _write_xlsx(
+        tmp_path / "dtd.xlsx",
+        workbook_xml=b'<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe "boom">]><workbook/>',
+    )
+    with pytest.raises(IntakeError, match=r"dtd\.xlsx.*DTD"):
+        check_file(dtd)
+
+
+def test_xls_accepts_clean_ole2_and_refuses_macros_activex_embedded_and_wrong_ole2(
+    tmp_path: Path,
+) -> None:
+    clean = tmp_path / "clean.xls"
+    clean.write_bytes(_build_minimal_ole2(["Workbook"]))
+    assert check_file(clean).kind == "xls"
+
+    macro = tmp_path / "macro.xls"
+    macro.write_bytes(_build_minimal_ole2(["Workbook", "_VBA_PROJECT_CUR"]))
+    with pytest.raises(IntakeError, match=r"macro\.xls.*macro"):
+        check_file(macro)
+
+    activex = tmp_path / "activex.xls"
+    activex.write_bytes(_build_minimal_ole2(["Workbook", "Ctls"]))
+    with pytest.raises(IntakeError, match=r"activex\.xls.*ActiveX"):
+        check_file(activex)
+
+    embedded = tmp_path / "embedded.xls"
+    embedded.write_bytes(_build_minimal_ole2(["Workbook", "MBD00012345"]))
+    with pytest.raises(IntakeError, match=r"embedded\.xls.*embedded object"):
+        check_file(embedded)
+
+    word_doc = tmp_path / "not_excel.xls"
+    word_doc.write_bytes(_build_minimal_ole2(["WordDocument"]))
+    with pytest.raises(IntakeError, match=r"not_excel\.xls.*Workbook/Book"):
+        check_file(word_doc)
+
+
+def test_zip_bomb_refused_for_zip_and_xlsx(tmp_path: Path) -> None:
+    # 1 MiB of zeros compresses to ~1.2 KiB -> ratio ~850x (> 200x).
+    bomb = tmp_path / "bomb.zip"
+    with zipfile.ZipFile(bomb, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("zeros.txt", b"\x00" * (1024 * 1024))
+    with pytest.raises(IntakeError, match=r"bomb\.zip.*200x"):
+        check_file(bomb)
+
+    # Normal ZIP passes cleanly.
+    good_zip = tmp_path / "election.zip"
+    with zipfile.ZipFile(good_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("data.csv", b"col1;col2\n1;2\n3;4\n")
+    assert check_file(good_zip).kind == "zip"
+
+
+def test_wrong_ending_and_binary_csv_refused(tmp_path: Path) -> None:
+    # CSV disguised as PDF
+    fake_pdf = tmp_path / "fake.pdf"
+    fake_pdf.write_text("a;b\n1;2\n", encoding="utf-8")
+    with pytest.raises(IntakeError, match=r"fake\.pdf.*does not match \.pdf"):
+        check_file(fake_pdf)
+
+    # PDF disguised as CSV
+    fake_csv = tmp_path / "fake.csv"
+    fake_csv.write_bytes(_minimal_pdf())
+    with pytest.raises(IntakeError, match=r"fake\.csv.*looks like PDF"):
+        check_file(fake_csv)
+
+    # Plain ZIP disguised as XLSX
+    fake_xlsx = tmp_path / "plain.xlsx"
+    with zipfile.ZipFile(fake_xlsx, "w") as zf:
+        zf.writestr("hello.txt", b"not a workbook")
+    with pytest.raises(IntakeError, match=r"plain\.xlsx.*does not match \.xlsx"):
+        check_file(fake_xlsx)
+
+    # Expected kind mismatch against extension
+    real_pdf = tmp_path / "report.pdf"
+    real_pdf.write_bytes(_minimal_pdf())
+    with pytest.raises(IntakeError, match=r"report\.pdf.*does not match expected kind 'xlsx'"):
+        check_file(real_pdf, kind="xlsx")
+
+    # Suffixless CSV allowed only when caller declares kind="csv"
+    suffixless = tmp_path / "770"
+    suffixless.write_text("Jahr;Einwohner\n2024;10500\n", encoding="utf-8")
+    assert check_file(suffixless, kind="csv").kind == "csv"
+    with pytest.raises(IntakeError, match=r"770.*unsupported file ending"):
+        check_file(suffixless)
+
+
+# ---------------------------------------------------------------------------
+# SHA-256 exceptions in instance.toml
+# ---------------------------------------------------------------------------
+
+
+def test_sha256_exception_allows_exact_file_and_instance_toml_validates_entries(
+    tmp_path: Path,
+) -> None:
+    pdf = tmp_path / "reviewed.pdf"
+    pdf.write_bytes(_minimal_pdf(b"4 0 obj << /S /JavaScript >> endobj\n"))
+    digest = hashlib.sha256(pdf.read_bytes()).hexdigest()
+
+    # Refused without exception
+    with pytest.raises(IntakeError, match="JavaScript"):
+        check_file(pdf)
+
+    # Accepted with matching SHA-256 and reason
+    exc = IntakeException(sha256=digest, reason="Manually audited print-dialog helper")
+    res = check_file(pdf, exceptions=(exc,))
+    assert res.excepted_reason == "Manually audited print-dialog helper"
+    assert res.sha256 == digest
+
+    # Refused for a different hash
+    other = IntakeException(sha256="0" * 64, reason="Different file")
+    with pytest.raises(IntakeError, match="JavaScript"):
+        check_file(pdf, exceptions=(other,))
+
+    # instance.toml parses [[intake.exceptions]] and refuses switches or empty reasons
+    inst_dir = tmp_path / "inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(
+        '[area]\nars = "990550028028"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+        "[[intake.exceptions]]\n"
+        f'sha256 = "{digest}"\n'
+        'reason = "Reviewed by hand"\n',
+        encoding="utf-8",
+    )
+    cfg = load_instance(inst_dir)
+    assert cfg.intake_exceptions == (IntakeException(sha256=digest, reason="Reviewed by hand"),)
+
+    # A boolean switch under [intake] is refused.
+    (inst_dir / "instance.toml").write_text(
+        '[area]\nars = "990550028028"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+        "[intake]\ndisable = true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"intake\.disable"):
+        load_instance(inst_dir)
+
+    # Empty reason is refused.
+    (inst_dir / "instance.toml").write_text(
+        '[area]\nars = "990550028028"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+        "[[intake.exceptions]]\n"
+        f'sha256 = "{digest}"\n'
+        'reason = "   "\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"intake\.exceptions\[0\]\.reason"):
+        load_instance(inst_dir)
