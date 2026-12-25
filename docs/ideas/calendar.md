@@ -281,6 +281,8 @@ and minutes are the council part's.
 
 ## Reading by a model
 
+- **Not built for now** ([ROADMAP.md](../../ROADMAP.md), "Without a model for
+  now"): lane 1 runs without it.
 - **One call, no tools, a fixed form:** title, start, end, place, organiser,
   category, and for each of them the passage it was read from.
 - **The program checks the model.** A passage that does not stand in the

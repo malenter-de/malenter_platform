@@ -1,0 +1,33 @@
+# Elections application for the open data platform: places, party identities,
+# data checks, read-API answers and deterministic frozen JSON export from
+# neutral election_files readings. Knows no municipality and imports no other
+# application (docs/monorepo.md).
+[project]
+name = "wahlen"
+version = "0.1.0"
+description = "Build checked election answers and frozen JSON views from neutral election_files readings"
+readme = "README.md"
+authors = [
+    { name = "Kyell Jensen" },
+]
+requires-python = ">=3.15"
+license = "MIT"
+dependencies = [
+    "election_files",
+    "malenter_platform",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wahlen"]
+
+[tool.uv.sources]
+election_files = { workspace = true }
+malenter_platform = { workspace = true }
+
+[tool.deptry.package_module_name_map]
+# The core workspace member's distribution name is malenter_platform while its import package is malenter.
+malenter_platform = "malenter"

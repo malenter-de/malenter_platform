@@ -25,20 +25,19 @@ import psycopg
 
 from finanzstatistik.bylaw_reader import (
     BylawTaxRates,
-    read_bylaw_pdf,
-    read_bylaw_transcription,
+    BylawTaxRatesError,
+    TranscribedBylawTaxRates,
 )
-from finanzstatistik.debt_pdf_reader import read_debt_pdf
-from finanzstatistik.debt_reader import DebtWorkbook, MunicipalityDebt, read_debt_workbook
+from finanzstatistik.debt_reader import DebtWorkbook, DebtWorkbookError, MunicipalityDebt
 from finanzstatistik.indicators import require_indicator
 from finanzstatistik.instance import InstanceConfig, SourceConfig, ars_to_ags
 from finanzstatistik.realsteuer_reader import (
     MunicipalityRealTax,
+    RealTaxError,
     RealTaxWorkbook,
-    read_real_tax_transcription,
-    read_real_tax_workbook,
+    TranscribedRealTaxRow,
 )
-from finanzstatistik.wegweiser_reader import WegweiserExport, read_wegweiser_csv
+from finanzstatistik.wegweiser_reader import WegweiserError, WegweiserExport
 from malenter.load import (
     ISO_DATE_PATTERN,
     SHA256_PATTERN,
@@ -49,6 +48,7 @@ from malenter.load import (
     parse_fetched_at,
     sha256_file,
 )
+from malenter.sandbox import run_reader_in_sandbox
 
 __all__ = [
     "DOCUMENT_KIND",
@@ -294,7 +294,14 @@ def _prepare_debt_xlsx_file(
 ) -> _PreparedFile:
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
-    workbook = read_debt_workbook(path)
+    workbook = run_reader_in_sandbox(
+        path,
+        "finanzstatistik.debt_reader:read_debt_workbook",
+        DebtWorkbook,
+        kind="xlsx",
+        exceptions=instance.intake_exceptions,
+        error_types=(DebtWorkbookError,),
+    )
     record = match_debt_record(
         workbook,
         ars=instance.area.ars,
@@ -322,7 +329,14 @@ def _prepare_debt_pdf_file(
 ) -> _PreparedFile:
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
-    workbooks = read_debt_pdf(path)
+    workbooks: tuple[DebtWorkbook, ...] = run_reader_in_sandbox(
+        path,
+        "finanzstatistik.debt_pdf_reader:read_debt_pdf",
+        tuple[DebtWorkbook, ...],
+        kind="pdf",
+        exceptions=instance.intake_exceptions,
+        error_types=(DebtWorkbookError,),
+    )
 
     prepared_years: list[_PreparedYear] = []
     official_urls: set[str] = set()
@@ -375,7 +389,14 @@ def _prepare_real_tax_xlsx_file(
 ) -> _PreparedFile:
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
-    workbook = read_real_tax_workbook(path)
+    workbook = run_reader_in_sandbox(
+        path,
+        "finanzstatistik.realsteuer_reader:read_real_tax_workbook",
+        RealTaxWorkbook,
+        kind="xlsx",
+        exceptions=instance.intake_exceptions,
+        error_types=(RealTaxError,),
+    )
     record = match_real_tax_record(
         workbook,
         ars=instance.area.ars,
@@ -401,7 +422,14 @@ def _prepare_real_tax_transcription_file(
     instance: InstanceConfig,
     source: SourceConfig,
 ) -> tuple[_PreparedFile, ...]:
-    rows = read_real_tax_transcription(path)
+    rows: tuple[TranscribedRealTaxRow, ...] = run_reader_in_sandbox(
+        path,
+        "finanzstatistik.realsteuer_reader:read_real_tax_transcription",
+        tuple[TranscribedRealTaxRow, ...],
+        kind="csv",
+        exceptions=instance.intake_exceptions,
+        error_types=(RealTaxError,),
+    )
     prepared: list[_PreparedFile] = []
     for row in rows:
         if row.ars != instance.area.ars:
@@ -434,7 +462,14 @@ def _prepare_bylaw_pdf_file(
 ) -> _PreparedFile:
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
-    rates = read_bylaw_pdf(path)
+    rates = run_reader_in_sandbox(
+        path,
+        "finanzstatistik.bylaw_reader:read_bylaw_pdf",
+        BylawTaxRates,
+        kind="pdf",
+        exceptions=instance.intake_exceptions,
+        error_types=(BylawTaxRatesError,),
+    )
     expected_name = source.area_name or instance.area.name
     match_bylaw_area(rates, expected_area_name=expected_name, filename=path.name)
     official_url = source.url_for_year(rates.fiscal_year)
@@ -458,7 +493,14 @@ def _prepare_bylaw_transcription_file(
     instance: InstanceConfig,
     source: SourceConfig,
 ) -> tuple[_PreparedFile, ...]:
-    rows = read_bylaw_transcription(path)
+    rows: tuple[TranscribedBylawTaxRates, ...] = run_reader_in_sandbox(
+        path,
+        "finanzstatistik.bylaw_reader:read_bylaw_transcription",
+        tuple[TranscribedBylawTaxRates, ...],
+        kind="csv",
+        exceptions=instance.intake_exceptions,
+        error_types=(BylawTaxRatesError,),
+    )
     expected_name = source.area_name or instance.area.name
     prepared: list[_PreparedFile] = []
     for row in rows:
@@ -494,6 +536,7 @@ def _prepare_bylaw_transcription_file(
 def _prepare_wegweiser_file(
     path: Path,
     *,
+    instance: InstanceConfig,
     source: SourceConfig,
 ) -> _PreparedFile:
     if source.area_name is None:
@@ -502,7 +545,14 @@ def _prepare_wegweiser_file(
 
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
-    export = read_wegweiser_csv(path)
+    export = run_reader_in_sandbox(
+        path,
+        "finanzstatistik.wegweiser_reader:read_wegweiser_csv",
+        WegweiserExport,
+        kind="csv",
+        exceptions=instance.intake_exceptions,
+        error_types=(WegweiserError,),
+    )
     match_wegweiser_area(export, expected_area_name=source.area_name, filename=path.name)
     official_url = source.url_for_export()
 
@@ -579,7 +629,7 @@ def _prepare_one_path(
             "(expected '.pdf' or '.csv')"
         )
         raise LoadError(msg)
-    return (_prepare_wegweiser_file(path, source=source),)
+    return (_prepare_wegweiser_file(path, instance=instance, source=source),)
 
 
 def prepare_files(

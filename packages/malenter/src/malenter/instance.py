@@ -18,11 +18,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from malenter.intake import IntakeException
 from malenter.register import DatasetConfig, parse_datasets
 
 AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+SHA256_HEX_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 URL_PREFIXES = ("https://", "http://")
 
 
@@ -47,6 +49,7 @@ class InstanceConfig:
     area: AreaConfig
     project_name: str | None = None
     datasets: tuple[DatasetConfig, ...] = ()
+    intake_exceptions: tuple[IntakeException, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -206,6 +209,55 @@ def parse_project_name(raw: Mapping[str, Any], path: Path) -> str | None:
     return optional_non_empty_str(project_raw, "name", path, "project.name")
 
 
+def parse_intake_exceptions(raw: Mapping[str, Any], path: Path) -> tuple[IntakeException, ...]:
+    """Validate optional ``[[intake.exceptions]]`` entries in a parsed ``instance.toml``.
+
+    Each exception names a single file by its 64-character lower-case SHA-256
+    hex digest and a non-empty reason; no boolean bypass switch is permitted.
+    """
+    if "intake" not in raw:
+        return ()
+    intake_raw = raw["intake"]
+    if not isinstance(intake_raw, Mapping):
+        raise field_error(path, "intake", "must be a table")
+    unknown_top = sorted(k for k in intake_raw if k != "exceptions")
+    if unknown_top:
+        raise field_error(
+            path,
+            f"intake.{unknown_top[0]}",
+            "is not supported (only [[intake.exceptions]] entries by sha256 and reason are allowed)",
+        )
+    if "exceptions" not in intake_raw:
+        return ()
+    entries_raw = intake_raw["exceptions"]
+    if not isinstance(entries_raw, list):
+        raise field_error(path, "intake.exceptions", "must be a list of tables")
+
+    parsed: list[IntakeException] = []
+    seen_hashes: set[str] = set()
+    allowed_fields = frozenset({"sha256", "reason"})
+    for index, entry in enumerate(entries_raw):
+        prefix = f"intake.exceptions[{index}]"
+        if not isinstance(entry, Mapping):
+            raise field_error(path, prefix, "must be a table")
+        unknown = sorted(k for k in entry if k not in allowed_fields)
+        if unknown:
+            raise field_error(path, f"{prefix}.{unknown[0]}", "is not a supported field")
+        digest = require_non_empty_str(entry, "sha256", path, f"{prefix}.sha256")
+        if not SHA256_HEX_PATTERN.fullmatch(digest):
+            raise field_error(
+                path,
+                f"{prefix}.sha256",
+                f"must be 64 lower-case hex characters, got {digest!r}",
+            )
+        if digest in seen_hashes:
+            raise field_error(path, f"{prefix}.sha256", f"duplicates an earlier entry ({digest})")
+        reason = require_non_empty_str(entry, "reason", path, f"{prefix}.reason")
+        seen_hashes.add(digest)
+        parsed.append(IntakeException(sha256=digest, reason=reason))
+    return tuple(parsed)
+
+
 def load_instance(instance_dir: Path) -> InstanceConfig:
     """Read and validate ``<instance_dir>/instance.toml``.
 
@@ -223,11 +275,13 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     area = parse_area(raw, path)
     project_name = parse_project_name(raw, path)
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
+    intake_exceptions = parse_intake_exceptions(raw, path)
     return InstanceConfig(
         root=instance_dir,
         area=area,
         project_name=project_name,
         datasets=datasets,
+        intake_exceptions=intake_exceptions,
     )
 
 

@@ -29,6 +29,10 @@ from bevoelkerung.reader import (
     TimelineFigure,
 )
 
+# Every read starts a sandbox with a fresh interpreter; five seconds are too
+# short for several of them on a busy machine.
+pytestmark = pytest.mark.timeout(60)
+
 
 @pytest.mark.unit
 def test_match_area_record_matches_unique_and_refuses_zero_or_multiple() -> None:
@@ -1150,6 +1154,8 @@ def test_review2_l3_guards_for_stored_workbook_check_wrong_source_and_basis_only
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_cli_verify_timeline_option_reads_csv_and_passes_filename(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -1157,8 +1163,10 @@ def test_cli_verify_timeline_option_reads_csv_and_passes_filename(
     build_timeline_csv: Any,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    sandbox_worker_without_bwrap: None,
 ) -> None:
     """Review 2 L3: ``python -m bevoelkerung load --verify-timeline`` wires CSV parsing and filename."""
+    _ = sandbox_worker_without_bwrap
     wb_2025 = build_workbook(
         tmp_path / "pop_2025_korr.xlsx",
         quarter_label="4. Quartal 2025",

@@ -60,10 +60,10 @@ sources:
 
 # === Budget ===
 
-# Read budget PDFs and check every printed total; CSV files go to _workspace/budget_pdf
+# Read budget PDFs inside the safe-intake sandbox and check every printed total; CSV files go to _workspace/budget_pdf
 [group('data')]
 budget-pdf +pdfs:
-    uv run --locked python -m budget_pdf {{pdfs}} --out _workspace/budget_pdf
+    uv run --locked python -m haushalt read {{pdfs}} --out _workspace/budget_pdf
 
 # Read a budget PDF and load it into the database (reads MALENTER_DATABASE_URL)
 [group('data')]
@@ -146,6 +146,14 @@ finance-stats-freeze *args:
 finance-stats-compare *args:
     uv run --locked python -m finanzstatistik compare "$@"
 
+# === Elections ===
+
+# Read archived election files and write frozen read-API answers as JSON files
+[group('data')]
+[positional-arguments]
+elections-freeze *args:
+    uv run --locked python -m wahlen freeze "$@"
+
 # === Database ===
 
 # Start the local Postgres + PostGIS container (reads deploy/.env)
@@ -211,6 +219,18 @@ test-db:
     fi
     mapfile -t dataset_pkgs <<< "$raw_pkgs"
     MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter "${dataset_pkgs[@]}"
+
+# Verify host prerequisites not managed by uv/pnpm (checked at the end of `just setup`).
+[private]
+setup-local:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if command -v bwrap >/dev/null 2>&1; then
+        echo "✅ bwrap → $(command -v bwrap)"
+    else
+        echo "⚠️  'bwrap' (bubblewrap) not found on PATH — required to read or load downloaded files."
+        echo "   Install with 'sudo dnf install bubblewrap' (Fedora) or 'sudo apt install bubblewrap' (Debian/Ubuntu)."
+    fi
 
 # The web tests that build the site or open a browser: the integration tier's own step.
 # They take minutes, so CI runs them in its second job, not in the fast one.

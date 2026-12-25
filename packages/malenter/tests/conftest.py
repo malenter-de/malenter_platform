@@ -552,3 +552,36 @@ def cli_database_env(database_url: str) -> dict[str, str]:
     env = dict(os.environ)
     env[DATABASE_URL_ENV] = database_url
     return env
+
+
+def install_worker_without_bwrap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the real ``malenter._sandbox_worker`` subprocess without ``bwrap`` namespaces.
+
+    Preserves parent preflight, worker ``RLIMIT_*`` enforcement, in-worker
+    intake checks, JSON error-envelope re-raising (``IntakeError`` and domain
+    ``error_types``), and strict typed JSON codec validation in environments
+    where nested user namespaces are unavailable.
+    """
+    from malenter import sandbox
+
+    monkeypatch.setattr(sandbox, "_find_bwrap", lambda: "bwrap")
+    monkeypatch.setattr(
+        sandbox,
+        "build_bwrap_command",
+        lambda path, inner_command, **_kw: (list(inner_command), str(path.resolve())),
+    )
+
+
+@pytest.fixture
+def sandbox_worker_if_no_bwrap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use real ``bwrap`` when namespaces work; otherwise run the real worker directly."""
+    from malenter.sandbox import bwrap_available
+
+    if not bwrap_available()[0]:
+        install_worker_without_bwrap(monkeypatch)
+
+
+@pytest.fixture
+def sandbox_worker_without_bwrap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Always run the real worker subprocess without ``bwrap`` (for fast unit tests)."""
+    install_worker_without_bwrap(monkeypatch)

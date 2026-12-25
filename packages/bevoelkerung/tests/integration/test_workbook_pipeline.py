@@ -11,8 +11,25 @@ from typing import Any
 import pytest
 
 from bevoelkerung.instance import load_instance, load_source
-from bevoelkerung.load import LoadError, prepare_files, verify_overlap
+from bevoelkerung.load import (
+    LoadError,
+    prepare_files,
+    read_population_file,
+    read_timeline_file,
+    verify_overlap,
+)
 from bevoelkerung.reader import read_timeline_csv, read_workbook
+from malenter.sandbox import bwrap_available
+
+# Every read starts a sandbox with a fresh interpreter; five seconds are too
+# short for several of them on a busy machine.
+pytestmark = pytest.mark.timeout(60)
+
+
+def _require_bwrap() -> None:
+    ok, reason = bwrap_available()
+    if not ok:
+        pytest.skip(f"bwrap user namespaces unavailable in this environment: {reason}")
 
 
 @pytest.mark.integration
@@ -20,6 +37,7 @@ def test_reader_handles_both_census_eras_and_shifted_headers(
     tmp_path: Path,
     musterstadt_dir: Path,
     build_workbook: Any,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Synthetic workbooks covering 2018-2021 (7-digit int AGS, shifted header) and 2022-2025."""
     early = build_workbook(
@@ -64,6 +82,9 @@ def test_reader_handles_both_census_eras_and_shifted_headers(
 
     instance = load_instance(musterstadt_dir)
     source = load_source(musterstadt_dir, "population")
+    _ = sandbox_worker_if_no_bwrap
+    assert read_population_file(early)[0] == r_early
+    assert read_population_file(late)[0] == r_late
     prepared = prepare_files([early, late], instance=instance, source=source)
     assert [(p.workbook.reference_date, p.record.total, p.official_url) for p in prepared] == [
         (date(2021, 12, 31), 5300, "https://stats.example.invalid/pop_2021.xlsx"),
@@ -72,6 +93,8 @@ def test_reader_handles_both_census_eras_and_shifted_headers(
 
 
 @pytest.mark.integration
+# Two fresh interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_cli_reports_missing_database_url_in_fresh_interpreter(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -112,6 +135,7 @@ def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
     musterstadt_dir: Path,
     build_workbook: Any,
     build_timeline_csv: Any,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Synthetic workbooks and timeline CSV agree on overlapping years and prepare cleanly."""
     wb_2021 = build_workbook(
@@ -155,6 +179,8 @@ def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
     verified = verify_overlap(wbs, tl, ars=instance.area.ars, expected_area_name=instance.area.name)
     assert verified == (date(2021, 12, 31), date(2022, 12, 31))
 
+    _ = sandbox_worker_if_no_bwrap
+    assert read_timeline_file(csv_path)[0] == tl
     prepared = prepare_files([csv_path], instance=instance, source=hist_source)
     assert len(prepared) == 13
     assert all(p.male is None and p.female is None for p in prepared)
@@ -171,3 +197,24 @@ def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
     )
     with pytest.raises(LoadError, match=r"2021-12-31.*5300.*5301"):
         verify_overlap(wbs, read_timeline_csv(bad_csv), ars=instance.area.ars)
+
+
+@pytest.mark.integration
+def test_sandbox_population_and_timeline_parity(
+    tmp_path: Path,
+    build_workbook: Any,
+    build_timeline_csv: Any,
+) -> None:
+    """Real bwrap parity: sandboxed population workbook and timeline CSV match direct reads."""
+    _require_bwrap()
+    wb = build_workbook(
+        tmp_path / "pop_2025.xlsx",
+        rows=[("99055028", "Musterstadt", 500, 550, 1050)],
+    )
+    csv_path = build_timeline_csv(
+        tmp_path / "770",
+        area_name="Musterstadt",
+        rows=[(2025, [150, 100, 100, 300, 200, 200], 1050)],
+    )
+    assert read_population_file(wb)[0] == read_workbook(wb)
+    assert read_timeline_file(csv_path)[0] == read_timeline_csv(csv_path)
