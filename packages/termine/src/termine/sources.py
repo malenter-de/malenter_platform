@@ -9,7 +9,7 @@ the file path and the offending field. Knows no municipality.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -457,3 +457,19 @@ def load_all_calendar_sources(instance_dir: Path) -> dict[str, CalendarSource]:
             raise InstanceConfigError(msg)
         loaded[source.id] = source
     return loaded
+
+
+def find_unexpected_public_originals(
+    sources: Mapping[str, CalendarSource],
+    *,
+    allowed_ids: Collection[str],
+) -> tuple[str, ...]:
+    """Return sorted source ids setting ``original.public = true`` outside ``allowed_ids``.
+
+    Used by source-directory audits and tests to ensure no source enables
+    public archiving of raw originals beyond the explicitly authorised set.
+    """
+    allowed = frozenset(allowed_ids)
+    return tuple(
+        sorted(src.id for src in sources.values() if src.original.public and src.id not in allowed)
+    )

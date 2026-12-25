@@ -12,7 +12,7 @@ import pytest
 from event_feeds import read_bytes, reading_to_json
 from malenter.register import load_instance_datasets
 from termine.load import load_readings_folder
-from termine.sources import load_all_calendar_sources
+from termine.sources import find_unexpected_public_originals, load_all_calendar_sources
 from termine.status import get_sources_status
 
 pytestmark = pytest.mark.integration
@@ -53,10 +53,14 @@ class TestMalenteCalendarDeclarations:
         assert set(sources) == EXPECTED_MALENTE_SOURCES
 
         # Strictly the two council sources allow public archiving of originals (Req 12).
-        public_originals = {src.id for src in sources.values() if src.original.public}
-        assert public_originals == EXPECTED_PUBLIC_ORIGINAL_SOURCES, (
-            f"Only the two council sources may set original.public = true; found {public_originals}"
+        unexpected = find_unexpected_public_originals(
+            sources, allowed_ids=EXPECTED_PUBLIC_ORIGINAL_SOURCES
         )
+        assert unexpected == (), (
+            f"Only the two council sources may set original.public = true; unexpected {unexpected}"
+        )
+        public_originals = {src.id for src in sources.values() if src.original.public}
+        assert public_originals == EXPECTED_PUBLIC_ORIGINAL_SOURCES
 
         # Both council sources carry the rate-limit refusal text and default-end quirk.
         for council_id in ("gemeinde_rat", "kreis_oh_rat"):
