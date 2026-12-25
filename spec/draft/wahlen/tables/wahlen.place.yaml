@@ -1,0 +1,23 @@
+table: wahlen.place
+description: >-
+  A place as residents know it, stable over the elections. Comes from the
+  instance.
+primary_key: [id]
+unique: [[municipality_id, slug]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: municipality_id
+    type: integer
+    description: The municipality it is part of.
+    references: core.area.id
+  - name: slug
+    type: text
+    description: "Its name in addresses, `timmdorf`."
+  - name: name
+    type: text
+    description: Its name.
+  - name: position
+    type: smallint
+    description: Order in lists.

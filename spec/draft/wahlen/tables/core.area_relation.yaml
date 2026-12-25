@@ -1,0 +1,28 @@
+table: core.area_relation
+description: >-
+  One area lies in another within one named hierarchy and for a time. A
+  polling district lies in the municipality, a municipality in its
+  constituency. What merely overlaps has no row.
+primary_key: [parent_id, child_id, hierarchy]
+columns:
+  - name: parent_id
+    type: integer
+    description: The larger area.
+    references: core.area.id
+  - name: child_id
+    type: integer
+    description: The area within it.
+    references: core.area.id
+  - name: hierarchy
+    type: text
+    description: >-
+      `administrative`, or the kind of election whose division it is.
+    codes: [administrative, federal, european, state, district, municipal]
+  - name: valid_from
+    type: date
+    nullable: true
+    description: First day; null when unknown or since ever.
+  - name: valid_to
+    type: date
+    nullable: true
+    description: Last day; null while it holds.

@@ -653,4 +653,11 @@ over the tailnet.
 Deferred, not open: **the participation platform**, and whether it is
 hosted by the project or by a provider (Kyell, 2026-12-16).
 
+**Open since 2026-12-25, the elections portal:** nine questions with a
+proposal each, in [wahlen-portal.md](docs/ideas/wahlen-portal.md), "What
+Kyell decides", and a [draft contract](spec/draft/wahlen/README.md). Two
+parts of the plan would change this document once agreed: a table of
+datasets in place of the pipeline's branches, and a shared package for the
+portals in `web/`.
+
 Nothing else is open at the moment; a new question goes here.

@@ -1,0 +1,27 @@
+table: wahlen.vote
+description: The votes for one option in one unit.
+primary_key: [unit_id, option_id]
+columns:
+  - name: unit_id
+    type: integer
+    description: The unit.
+    references: wahlen.unit.id
+  - name: option_id
+    type: integer
+    description: >-
+      The option. One that did not stand in this unit has no row; one that
+      stood and got nothing has 0.
+    references: wahlen.option.id
+  - name: votes
+    type: integer
+    nullable: true
+    description: >-
+      Votes as printed; null where the source gives a share only.
+    unit: vote
+  - name: printed_share
+    type: numeric(5,2)
+    nullable: true
+    description: >-
+      The share as printed, only where there are no votes. Every other share
+      is worked out in the answer.
+    unit: percent
