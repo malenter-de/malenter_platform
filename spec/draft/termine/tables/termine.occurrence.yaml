@@ -1,0 +1,53 @@
+table: termine.occurrence
+description: >-
+  One single date of an event. Two dates without a time on one day are the
+  same date: the unique key treats nulls as equal (`NULLS NOT DISTINCT`).
+primary_key: [id]
+unique: [[event_id, original_starts_on, original_start_time]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: event_id
+    type: integer
+    description: The event.
+    references: termine.event.id
+  - name: original_starts_on
+    type: date
+    description: The day first announced; stays when the date is moved.
+  - name: original_start_time
+    type: time
+    nullable: true
+    description: The time first announced; null for a date without a time.
+  - name: starts_on
+    type: date
+    description: The day, local.
+  - name: starts_at
+    type: timestamptz
+    nullable: true
+    description: The moment it begins; null for a date without a time.
+  - name: ends_at
+    type: timestamptz
+    nullable: true
+    description: The moment it ends; null when unknown or only a default of the source.
+  - name: ends_on
+    type: date
+    nullable: true
+    description: Last day, included, of a date without times that takes several days.
+  - name: place_id
+    type: integer
+    nullable: true
+    description: The place of this date where it differs from the event's.
+    references: termine.place.id
+  - name: status
+    type: text
+    description: "`withdrawn`: the source no longer lists it and does not say why."
+    codes: [confirmed, tentative, cancelled, withdrawn]
+  - name: changed_at
+    type: timestamptz
+    nullable: true
+    description: Last change of time or place; null when it never changed.
+  - name: changed_from
+    type: jsonb
+    nullable: true
+    description: The values before that change.

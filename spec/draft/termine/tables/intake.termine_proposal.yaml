@@ -1,0 +1,51 @@
+table: intake.termine_proposal
+description: >-
+  A date read by a model or sent in, waiting for a person. Never published;
+  accepting it makes rows in `termine`.
+primary_key: [id]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: source_id
+    type: text
+    nullable: true
+    description: The page it was read from; null for one that was sent in.
+    references: core.source.id
+  - name: channel
+    type: text
+    description: How it arrived.
+    codes: [page, form, link, picture]
+  - name: evidence_sha256
+    type: char(64)
+    description: Hash of the text or picture it was read from, kept in the raw store until decided.
+  - name: fields
+    type: jsonb
+    description: The proposed values.
+  - name: passages
+    type: jsonb
+    description: For each value, the passage of the source it rests on.
+  - name: findings
+    type: jsonb
+    description: "What the program's checks found: passage missing, weekday wrong, date past, likely duplicate."
+  - name: model
+    type: text
+    nullable: true
+    description: The model that read it; null when a person filled in the form.
+  - name: created_at
+    type: timestamptz
+    description: When it was written.
+  - name: decision
+    type: text
+    nullable: true
+    description: What the person decided; null while it waits.
+    codes: [accepted, corrected, rejected, duplicate]
+  - name: decided_at
+    type: timestamptz
+    nullable: true
+    description: When it was decided.
+  - name: event_id
+    type: integer
+    nullable: true
+    description: The event it became or belongs to.
+    references: termine.event.id

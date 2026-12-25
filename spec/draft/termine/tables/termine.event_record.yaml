@@ -1,0 +1,22 @@
+table: termine.event_record
+description: Which records of which sources stand behind an event.
+primary_key: [event_id, record_id]
+unique: [[record_id]]
+columns:
+  - name: event_id
+    type: integer
+    description: The event.
+    references: termine.event.id
+  - name: record_id
+    type: integer
+    description: The record.
+    references: termine.source_record.id
+  - name: leads
+    type: boolean
+    description: True for the one record whose values are shown.
+  - name: matched_by
+    type: text
+    description: >-
+      `founder`: the event was made from it. `rule`: same start, same place,
+      same normalised title. `person`: joined in the review.
+    codes: [founder, rule, person]

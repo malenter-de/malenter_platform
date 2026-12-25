@@ -660,4 +660,11 @@ parts of the plan would change this document once agreed: a table of
 datasets in place of the pipeline's branches, and a shared package for the
 portals in `web/`.
 
+**Open since 2026-12-25, the calendar:** nine questions with a proposal
+each, in [calendar.md](docs/ideas/calendar.md), "What Kyell decides", and a
+[draft contract](spec/draft/termine/README.md). Two answers would change this
+document: the calendar's reader and its database on sapling before the home
+server stands ("Where it runs"), and released feeds as streams, without a
+click per date ("Release", "Loading and jobs").
+
 Nothing else is open at the moment; a new question goes here.
