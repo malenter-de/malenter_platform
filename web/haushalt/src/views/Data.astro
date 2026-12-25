@@ -80,6 +80,7 @@ import {
 	buildPerCapitaMultiYearNote,
 	collectPopulationSourceFiles,
 	computePerCapitaAmount,
+	formatPerCapitaBelowThreshold,
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "../lib/population.ts";
@@ -187,11 +188,19 @@ const fiscalYearPopRows = fiscalYears.map((fy) => {
 	const bestExpenses = fromAccounts ? (fy.accounts?.totals.expenses ?? null) : fy.best.totals.expenses;
 	const denom = resolvePopulationDenominator(population, fy.fiscal_year, fy.status);
 	const pcAmount = computePerCapitaAmount(bestExpenses, denom, locale, false);
+	const pcAbsentLabel = !denom
+		? t.perCapita.noPopulationForYear
+		: bestExpenses === null
+			? t.lensView.notReported
+			: !pcAmount
+				? formatPerCapitaBelowThreshold(locale)
+				: null;
 	return {
 		fy,
 		fromAccounts,
 		denom,
 		pcAmount,
+		pcAbsentLabel,
 		dateFormatted: denom ? formatDate(denom.referenceDate, locale) : null,
 		residentsFormatted: denom ? formatInteger(denom.residents, locale) : null,
 	};
@@ -727,84 +736,86 @@ if (supplementedPlanYears.length > 0) {
 							</tr>
 						</thead>
 						<tbody>
-							{fiscalYearPopRows.map(({ fy, fromAccounts, denom, pcAmount, dateFormatted, residentsFormatted }) => (
-								<tr data-fiscal-year={fy.fiscal_year} data-fiscal-status={fy.status}>
-									<th scope="row">
-										{fy.status === "actual" || fy.status === "plan" ? (
-											<a class="year-link" href={yearRoute(locale, fy.fiscal_year, "default")}>
-												{fy.fiscal_year}
-											</a>
-										) : (
-											<span>{fy.fiscal_year}</span>
-										)}
-									</th>
-									<td>{fromAccounts ? t.roles.actual : t.roles[fy.best.role]}</td>
-									<td>
-										{fromAccounts && fy.accounts ? (
-											<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
-												{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
-											</a>
-										) : (
+							{fiscalYearPopRows.map(
+								({ fy, fromAccounts, denom, pcAmount, pcAbsentLabel, dateFormatted, residentsFormatted }) => (
+									<tr data-fiscal-year={fy.fiscal_year} data-fiscal-status={fy.status}>
+										<th scope="row">
+											{fy.status === "actual" || fy.status === "plan" ? (
+												<a class="year-link" href={yearRoute(locale, fy.fiscal_year, "default")}>
+													{fy.fiscal_year}
+												</a>
+											) : (
+												<span>{fy.fiscal_year}</span>
+											)}
+										</th>
+										<td>{fromAccounts ? t.roles.actual : t.roles[fy.best.role]}</td>
+										<td>
+											{fromAccounts && fy.accounts ? (
+												<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
+													{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
+												</a>
+											) : (
+												<>
+													{fill(
+														fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan,
+														{
+															planYear: fy.best.plan_year,
+														},
+													)}
+													{fy.best.supplement != null && fy.best.supplement >= 1 && (
+														<>
+															{" · "}
+															<a class="source-doc-link" href={supplementRoute(locale, fy.best.plan_year)}>
+																{fill(t.supplements.shortTag, { ordinal: formatOrdinal(fy.best.supplement, locale) })}
+															</a>
+														</>
+													)}
+												</>
+											)}
+										</td>
+										{hasDataPerCapita && (
 											<>
-												{fill(
-													fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan,
-													{
-														planYear: fy.best.plan_year,
-													},
-												)}
-												{fy.best.supplement != null && fy.best.supplement >= 1 && (
-													<>
-														{" · "}
-														<a class="source-doc-link" href={supplementRoute(locale, fy.best.plan_year)}>
-															{fill(t.supplements.shortTag, { ordinal: formatOrdinal(fy.best.supplement, locale) })}
-														</a>
-													</>
-												)}
+												<td class="num">
+													{pcAmount ? (
+														<>
+															<span title={pcAmount.exactLabel}>
+																<span aria-hidden="true">{pcAmount.roundedFormatted}</span>
+																<span class="sr-only">{pcAmount.exactLabel}</span>
+															</span>
+															{denom?.isPlanning && dateFormatted && (
+																<span class="planning-pop-mark" data-planning-pop-mark>
+																	<span aria-hidden="true">*</span>
+																	<span class="sr-only">
+																		{" "}
+																		({fill(t.perCapita.planningMarkAlt, { date: dateFormatted })})
+																	</span>
+																</span>
+															)}
+														</>
+													) : (
+														<>
+															<span class="muted-cell" aria-hidden="true">
+																–
+															</span>
+															<span class="sr-only">{pcAbsentLabel ?? t.perCapita.noPopulationForYear}</span>
+														</>
+													)}
+												</td>
+												<td>
+													{residentsFormatted && dateFormatted ? (
+														fill(t.perCapita.residentsWithDate, {
+															residents: residentsFormatted,
+															date: dateFormatted,
+														})
+													) : (
+														<span class="muted-cell">–</span>
+													)}
+												</td>
 											</>
 										)}
-									</td>
-									{hasDataPerCapita && (
-										<>
-											<td class="num">
-												{pcAmount ? (
-													<>
-														<span title={pcAmount.exactLabel}>
-															<span aria-hidden="true">{pcAmount.roundedFormatted}</span>
-															<span class="sr-only">{pcAmount.exactLabel}</span>
-														</span>
-														{denom?.isPlanning && dateFormatted && (
-															<span class="planning-pop-mark" data-planning-pop-mark>
-																<span aria-hidden="true">*</span>
-																<span class="sr-only">
-																	{" "}
-																	({fill(t.perCapita.planningMarkAlt, { date: dateFormatted })})
-																</span>
-															</span>
-														)}
-													</>
-												) : (
-													<>
-														<span class="muted-cell" aria-hidden="true">
-															–
-														</span>
-														<span class="sr-only">{t.perCapita.noPopulationForYear}</span>
-													</>
-												)}
-											</td>
-											<td>
-												{residentsFormatted && dateFormatted ? (
-													fill(t.perCapita.residentsWithDate, {
-														residents: residentsFormatted,
-														date: dateFormatted,
-													})
-												) : (
-													<span class="muted-cell">–</span>
-												)}
-											</td>
-										</>
-									)}
-								</tr>
-							))}
+									</tr>
+								),
+							)}
 						</tbody>
 					</table>
 				</section>

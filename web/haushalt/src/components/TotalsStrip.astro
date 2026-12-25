@@ -1,9 +1,10 @@
 ---
-// Shared totals strip for level pages (LensNode) and unit pages (Unit):
-// Einnahmen, Ausgaben, Ergebnis (with "Überschuss" / "Fehlbetrag" / "ausgeglichen"),
-// each carrying its short amount, the exact amount in title + sr-only, and an
-// optional per-resident line on level pages. Imports no catalogue or formatter.
+// Shared totals strip for level pages (LensNode), unit pages (Unit), topic pages (Topic),
+// and income overview (IncomeOverview): each item carries its short amount, the exact
+// amount in title + sr-only, and a per-resident line via PerResidentAmount wherever
+// >= 1 EUR/resident. Imports no catalogue or formatter.
 import type { TotalsStripItem } from "../lib/view-helpers.ts";
+import PerResidentAmount from "./PerResidentAmount.svelte";
 import TermText from "./TermText.astro";
 
 interface Props {
@@ -73,11 +74,17 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 							{item.originalLabel ?? ""}
 						</dd>
 					)}
-					{item.perCapita && (
-						<dd class="fig-per-capita" title={item.perCapita.exactLabel} data-per-capita>
-							{item.perCapita.roundedLabel}
-						</dd>
-					)}
+					{hasPerCapita &&
+						(item.perCapita ? (
+							<PerResidentAmount
+								tag="dd"
+								class="fig-per-capita"
+								roundedLabel={item.perCapita.roundedLabel}
+								exactLabel={item.perCapita.exactLabel}
+							/>
+						) : (
+							<dd class="fig-per-capita fig-per-capita-empty" aria-hidden="true"></dd>
+						))}
 					{item.bridge && (
 						<dd
 							class="fig-bridge"
@@ -104,25 +111,25 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	</p>
 )}
 
-<style>
+<style is:global>
 .fig-strip {
 	margin: 0;
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	grid-template-rows: auto auto;
+	grid-template-rows: repeat(2, auto);
 	gap: 0.15rem 0.7rem;
 }
 
 .fig-strip[data-row-span="3"] {
-	grid-template-rows: auto auto auto;
+	grid-template-rows: repeat(3, auto);
 }
 
 .fig-strip[data-row-span="4"] {
-	grid-template-rows: auto auto auto auto;
+	grid-template-rows: repeat(4, auto);
 }
 
 .fig-strip[data-row-span="5"] {
-	grid-template-rows: auto auto auto auto auto;
+	grid-template-rows: repeat(5, auto);
 }
 
 .fig-strip[data-count="1"] {
@@ -160,22 +167,28 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	color: var(--ink);
 }
 
+.fig-strip dt,
+.fig-original,
+.fig-result-word,
+.fig-bridge,
+.fig-missing {
+	color: var(--muted);
+}
+
 .fig-original {
 	font-size: 0.78rem;
 	font-weight: 480;
 	line-height: 1.25;
-	color: var(--muted);
 }
 
-dt {
+.fig-strip dt {
 	align-self: start;
 	font-size: 0.82rem;
 	line-height: 1.25;
-	color: var(--muted);
 	overflow-wrap: break-word;
 }
 
-dd {
+.fig-strip dd {
 	margin: 0;
 	min-width: 0;
 }
@@ -195,45 +208,45 @@ dd {
 	font-weight: 560;
 	line-height: 1.25;
 	letter-spacing: 0;
-	color: var(--muted);
 	white-space: nowrap;
 }
 
-.fig-result-word :global(.term-trigger) {
+.fig-strip dt .term-trigger,
+.fig-result-word .term-trigger {
 	padding: 0.35rem 0;
 	margin: -0.35rem 0;
 }
 
-.fig-per-capita {
-	font-size: 0.78rem;
-	font-weight: 500;
-	line-height: 1.2;
-	letter-spacing: 0;
-	color: var(--muted);
+.fig-card .fig-per-capita {
 	padding-top: 0.12rem;
 	border-top: 1px solid var(--arbo-hairline);
+}
+
+.fig-card .fig-per-capita-empty {
+	padding-top: 0;
+	border-top: 0;
 }
 
 .fig-bridge {
 	font-size: 0.76rem;
 	font-weight: 480;
 	line-height: 1.25;
-	color: var(--muted);
 }
 
 .fig-missing {
 	font-size: 0.96rem;
 	font-weight: 500;
-	color: var(--muted);
 }
 
 /* On a phone, each total is one compact row (label left, amount right) with any
    per-resident figure directly beneath, keeping all three totals above the ring. */
 @media (max-width: 47.99rem) {
-	.fig-strip {
+	.fig-strip,
+	.fig-strip[data-count="1"] {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto;
-		gap: 0.18rem;
+		max-width: none;
+		gap: 0.25rem;
 	}
 
 	.fig-source-jump {
@@ -249,7 +262,7 @@ dd {
 		padding: 0.5rem 0.7rem;
 	}
 
-	dt {
+	.fig-strip dt {
 		flex: 1 1 9.5rem;
 		min-width: 0;
 		font-size: 0.78rem;
@@ -280,12 +293,16 @@ dd {
 		line-height: 1.2;
 	}
 
-	.fig-per-capita {
+	.fig-card .fig-per-capita {
 		flex: 1 0 100%;
 		padding-top: 0;
 		border-top: 0;
 		font-size: 0.75rem;
 		line-height: 1.18;
+	}
+
+	.fig-card .fig-per-capita-empty {
+		display: none;
 	}
 
 	.fig-bridge {
@@ -296,29 +313,29 @@ dd {
 
 	/* On supplemented mobile pages, flex rows lay out headline + amount independently
 	   from original + per-resident while keeping at least 0.5 rem above and below each card. */
-	[data-has-original] .fig-card {
+	.fig-strip[data-has-original] .fig-card {
 		gap: 0.06rem 0.45rem;
 		padding: 0.5rem 0.7rem;
 	}
 
-	[data-has-original] dt {
+	.fig-strip[data-has-original] dt {
 		flex: 1 1 13rem;
 		min-width: 0;
 		font-size: 0.78rem;
 		line-height: 1.18;
 	}
 
-	[data-has-original] dd {
+	.fig-strip[data-has-original] dd {
 		flex: 0 0 auto;
 	}
 
-	[data-has-original] .fig-original {
+	.fig-strip[data-has-original] .fig-original {
 		flex: 1 1 auto;
 		font-size: 0.72rem;
 		line-height: 1.14;
 	}
 
-	[data-has-original] .fig-per-capita {
+	.fig-strip[data-has-original] .fig-card .fig-per-capita {
 		flex: 0 1 auto;
 		padding-top: 0;
 		border-top: 0;
@@ -327,10 +344,58 @@ dd {
 		line-height: 1.14;
 	}
 
-	[data-has-original] .fig-bridge {
+	.fig-strip[data-has-original] .fig-bridge {
 		flex: 1 1 100%;
 		font-size: 0.72rem;
 		line-height: 1.18;
+	}
+}
+
+/* From 360 px up to tablet width the English line ("€291 per resident") is short
+   enough to stand under the amount, beside the label, which keeps the ring high on
+   the page. The German line is twice as long and keeps the card's full width: beside
+   the label it would break into three lines. */
+@media (min-width: 22.5rem) and (max-width: 47.99rem) {
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card:not([data-totals-item="result"]) {
+		display: grid;
+		grid-template-columns: minmax(11.5rem, 1fr) minmax(0, auto);
+		grid-template-rows: auto auto;
+		align-items: baseline;
+		gap: 0.02rem 0.45rem;
+	}
+
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card:not([data-totals-item="result"]) dt {
+		grid-column: 1;
+		grid-row: 1 / span 2;
+		align-self: start;
+	}
+
+	:lang(en)
+		.fig-strip[data-has-per-capita]:not([data-has-original])
+		.fig-card:not([data-totals-item="result"])
+		.fig-amount,
+	:lang(en)
+		.fig-strip[data-has-per-capita]:not([data-has-original])
+		.fig-card:not([data-totals-item="result"])
+		.fig-missing {
+		grid-column: 2;
+		grid-row: 1;
+		margin-inline-start: 0;
+		justify-self: end;
+	}
+
+	:lang(en)
+		.fig-strip[data-has-per-capita]:not([data-has-original])
+		.fig-card:not([data-totals-item="result"])
+		.fig-per-capita {
+		grid-column: 2;
+		grid-row: 2;
+		justify-self: end;
+		text-align: right;
+	}
+
+	:lang(en) .fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card[data-totals-item="result"] dt {
+		flex: 1 1 7rem;
 	}
 }
 </style>

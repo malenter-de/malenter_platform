@@ -187,3 +187,9 @@ test-db:
         exit 1
     fi
     MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter packages/haushalt packages/bevoelkerung packages/finanzstatistik
+
+# The web tests that build the site or open a browser: the integration tier's own step.
+# They take minutes, so CI runs them in its second job, not in the fast one.
+[private]
+test-int-local:
+    pnpm --dir web run test:built

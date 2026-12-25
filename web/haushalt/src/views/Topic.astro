@@ -203,13 +203,11 @@ const latestPlanSupp = getLatestSupplement(plan.supplements);
 const showOwnIncomeAndSubsidy = measure === "expenses" && !isItemsTopic;
 let totalsStrip: { ariaLabel: string; items: TotalsStripItem[] };
 let heroExplanatorySentence: string | null = null;
-let hasAnyFigures = false;
 
 if (isInterestTopic) {
 	const paid = yearData.interest_paid_eur;
 	const received = yearData.interest_income_eur;
 	const net = yearData.net_interest_eur;
-	hasAnyFigures = paid !== null;
 	const paidPc = computePerCapitaAmount(paid, popDenom, locale, false);
 	const recPc = computePerCapitaAmount(received, popDenom, locale, false);
 	const netPc = computePerCapitaAmount(net, popDenom, locale, true);
@@ -255,7 +253,6 @@ if (isInterestTopic) {
 	const expAmt = yearData.amount_eur;
 	const incAmt = yearData.own_income_eur;
 	const subsidy = yearData.subsidy_eur;
-	hasAnyFigures = expAmt !== null || incAmt !== null;
 	const expPc = computePerCapitaAmount(expAmt, popDenom, locale, false);
 	const incPc = computePerCapitaAmount(incAmt, popDenom, locale, false);
 	const subPc = computePerCapitaAmount(subsidy !== null ? Math.abs(subsidy) : null, popDenom, locale, false);
@@ -329,7 +326,6 @@ if (isInterestTopic) {
 } else {
 	const effectiveIncome = isIncomeTopic ? yearData.amount_eur : null;
 	const effectiveExpenses = !isIncomeTopic ? yearData.amount_eur : null;
-	hasAnyFigures = yearData.amount_eur !== null;
 	const incomePerCapita = computePerCapitaAmount(effectiveIncome, popDenom, locale, false);
 	const expensesPerCapita = computePerCapitaAmount(effectiveExpenses, popDenom, locale, false);
 	const itemsSuppNum =
@@ -394,8 +390,9 @@ assertTopicHeadlineNotZeroWhenUnitNonZero({
 	allowCutToZeroBySupplement: Boolean(accountParts?.cut_to_zero_by_supplement),
 });
 
+const hasPerCapita = totalsStrip.items.some((item) => Boolean(item.perCapita));
 const perCapitaNote =
-	population && popDenom && hasAnyFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
+	population && popDenom && hasPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;

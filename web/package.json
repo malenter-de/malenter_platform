@@ -8,6 +8,7 @@
 		"check": "pnpm -r check",
 		"fix": "pnpm -r fix",
 		"test:unit": "pnpm -r test:unit",
+		"test:built": "pnpm -r test:built",
 		"build": "pnpm -r build"
 	}
 }

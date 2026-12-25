@@ -388,7 +388,9 @@ test("Req 1: footer links data licence text + keeps LICENSE.txt, and pages with 
 		["/2026/", "/daten/#population", "de"],
 		["/en/2026/", "/en/data/#population", "en"],
 		["/2026/aufgabe/area-1/", "/daten/#population", "de"],
+		["/2026/einheit/produktbudget-11101/", "/daten/#population", "de"],
 		["/2026/einnahmen/", "/daten/#population", "de"],
+		["/2026/investitionen/", "/daten/#population", "de"],
 		["/verlauf/aufgabe/", "/daten/#population", "de"],
 		["/en/trend/task/", "/en/data/#population", "en"],
 		["/daten/", "/daten/#population", "de"],
@@ -423,7 +425,7 @@ test("Req 1: footer links data licence text + keeps LICENSE.txt, and pages with 
 	}
 
 	// Pages without per-resident amounts must NOT carry the footer population line.
-	for (const route of ["/2026/einheit/produktbudget-11101/", "/methode/", "/glossar/", "/2026/verzeichnis/"]) {
+	for (const route of ["/methode/", "/glossar/", "/2026/verzeichnis/"]) {
 		const html = await readFile(routeToDistFile(distDir, route), "utf8");
 		assert.doesNotMatch(
 			html,

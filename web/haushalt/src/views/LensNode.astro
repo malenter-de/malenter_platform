@@ -234,8 +234,7 @@ const nodeIncome = useAccountsAtHero && accountsSummary ? accountsSummary.totals
 const nodeResult = useAccountsAtHero && accountsSummary ? accountsSummary.totals.result : (nodeFigures?.result ?? null);
 const hasColFigures = nodeIncome !== null || nodeExpenses !== null || nodeResult !== null;
 
-const popDenom =
-	currentNode.kind !== "unit" ? resolvePopulationDenominator(population, fiscalYear, ctx.entry.status) : null;
+const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
 const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
 const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
@@ -315,8 +314,9 @@ const totalsStrip = buildTotalsStripItems({
 	supplementNumber: heroSupplementNumber,
 	replaced: !useAccountsAtHero && !heroIsActual ? (nodeFigures?.replaced ?? null) : null,
 });
+const hasPerCapita = totalsStrip.items.some((item) => Boolean(item.perCapita));
 const perCapitaNote =
-	population && popDenom && hasColFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
+	population && popDenom && hasPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;

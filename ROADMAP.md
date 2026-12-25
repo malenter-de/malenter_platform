@@ -110,15 +110,15 @@ questions, each answered do, later or no. The rule a package changes in
 own commits, not before.)*
 
 **Do**, in two lanes that run side by side; built and off the list on
-2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`. The
+2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
+`hh-ui-per-resident`. The
 portal's lane:
 
 | Step | Package | What a resident gets |
 |---|---|---|
 | 1 | `hh-ui-notices` | Corrections and supplements as one line that opens, below the picture; above it only what changes the figure shown. "Preliminary" stands at the figure itself. General remarks once, on the method page; the source in one line; everyday words on the main paths |
 | 2 | `hh-ui-years` | One page "Über die Jahre" for result, debt, taxes and tasks; `/statistik/` stays as its data appendix |
-| 3 | `hh-ui-per-resident` | The amount per resident below every large amount, no switch |
-| 4 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
+| 3 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
 
 The platform's lane:
 

@@ -163,9 +163,8 @@ export const de = {
 	},
 	perCapita: {
 		amountLine: "{amount} je Einwohnerin und Einwohner",
-		unitSwitchLabel: "Beträge gesamt oder je Einwohnerin und Einwohner",
-		choiceTotal: "gesamt",
-		choicePerCapita: "je Einwohnerin und Einwohner",
+		belowRingSentence: "Das sind {amountLine}.",
+		belowRingSentenceWithBasis: "Das sind {amountLine} ({basis}).",
 		tableColPerCapita: "je Einwohnerin und Einwohner",
 		dataTableColExpensesPerCapita: "Ausgaben je Einwohnerin und Einwohner",
 		tableColResidents: "Einwohnerinnen und Einwohner (Stichtag)",
@@ -181,17 +180,11 @@ export const de = {
 			"Hinweis: Die Einwohnerzahlen wechseln die Zensus-Grundlage ({bases}) und bilden über diesen Bruch hinweg keine durchgängige Reihe.",
 		fallbackDateTag: "Stand {date}",
 		noPopulationForYear: "für dieses Jahr liegt keine amtliche Einwohnerzahl vor Jahresbeginn vor",
+		belowThreshold: "unter {limit} je Einwohnerin und Einwohner, weggelassen",
 		planningMarkAlt: "Vorausgeplantes Jahr: beruht auf der neuesten amtlichen Einwohnerzahl vom {date}",
 		planningMarkLegend:
 			"* Vorausgeplante Jahre (Finanzplanung) beruhen auf der neuesten amtlichen Einwohnerzahl vom {date} ({residents} Einwohnerinnen und Einwohner).",
 		residentsWithDate: "{residents} ({date})",
-		overviewChartCaptionTitle: "Ausgaben je Einwohnerin und Einwohner nach Haushaltsjahr (nicht preisbereinigt)",
-		overviewChartAltPrefix:
-			"Säulendiagramm der Ausgaben je Einwohnerin und Einwohner nach Haushaltsjahr, nicht preisbereinigt:",
-		overviewTableRegionLabel: "Tabelle der Haushaltsjahre je Einwohnerin und Einwohner",
-		overviewTableCaption:
-			"Ausgaben je Einwohnerin und Einwohner je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
-		overviewTableDecadeCaption: "Haushaltsjahre der {decade}er je Einwohnerin und Einwohner",
 		trendCellTitle: "{exact} ({basis}, Stand {date})",
 		trendCellPlannedTag: "geplant",
 		csvColActualPerCapita: "Tatsächlich je Einwohnerin und Einwohner (EUR)",
@@ -968,6 +961,8 @@ export const de = {
 			"{actualYear} waren es tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadPlanOnly:
 			"Für {planYear} sind {planAmount} geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
+		leadPerCapitaBoth: "Das sind {actualPerCapita} für {actualYear} und {planPerCapita} für {planYear}.",
+		leadPerCapitaOne: "Das sind {perCapita} für {year}.",
 		chartCaptionTitle: "Ausgaben über alle Jahre (nicht preisbereinigt)",
 		chartCaptionWithResult: "Einnahmen, Ausgaben und Ergebnis über alle Jahre (nicht preisbereinigt)",
 		chartPanelIncomeExpenses: "Einnahmen und Ausgaben",
@@ -1402,6 +1397,7 @@ export const de = {
 		labelInvestingBalance: "Saldo aus Investitionstätigkeit",
 		labelBorrowing: "Kreditaufnahme",
 		labelRepayment: "Kredittilgung",
+		perResidentOutflows: "Das sind {amountLine} für Investitionen (Auszahlungen).",
 		shortInvestingIn: "Einzahlungen",
 		shortInvestingOut: "Auszahlungen",
 		shortBorrowing: "Aufnahme",
@@ -1858,6 +1854,7 @@ export const de = {
 		tableColYear: "Jahr",
 		tableColActual: "tatsächlich",
 		tableColPlanned: "geplant",
+		tableColPerCapita: "je Einwohnerin und Einwohner (Ist, sonst Plan)",
 		tableColDiff: "Abweichung",
 		tableColSources: "gelesen aus",
 		tableDecadeSummary: "{decade}er ({count})",
@@ -2241,7 +2238,7 @@ export const de = {
 			perCapitaSection: {
 				id: "per-capita" as MethodSectionId,
 				heading: "Beträge je Einwohnerin und Einwohner",
-				body: "Für die Beträge je Einwohnerin und Einwohner teilen wir durch die amtliche Einwohnerzahl mit Hauptwohnsitz. Sie stammt vom Statistischen Amt, nicht aus dem eigenen Melderegister der Gemeinde. Für jedes Haushaltsjahr nehmen wir die Zahl vom 31. Dezember des Vorjahres, also den Stand zu Beginn des Jahres. Fehlt für diesen Tag noch eine amtliche Zahl, nehmen wir die neueste frühere Zahl und nennen den Stichtag auf der Seite. Für vorausgeplante Jahre ohne Beschluss nutzen wir die neueste amtliche Zahl und kennzeichnen sie. Zahlen aus späteren Tagen nutzen wir nicht, und wir schätzen nichts.",
+				body: "Für die Beträge je Einwohnerin und Einwohner teilen wir durch die amtliche Einwohnerzahl mit Hauptwohnsitz. Sie stammt vom Statistischen Amt, nicht aus dem eigenen Melderegister der Gemeinde. Für jedes Haushaltsjahr nehmen wir die Zahl vom 31. Dezember des Vorjahres, also den Stand zu Beginn des Jahres. Fehlt für diesen Tag noch eine amtliche Zahl, nehmen wir die neueste frühere Zahl und nennen den Stichtag auf der Seite. Für vorausgeplante Jahre ohne Beschluss nutzen wir die neueste amtliche Zahl und kennzeichnen sie. Zahlen aus späteren Tagen nutzen wir nicht, und wir schätzen nichts. Unter {limit} je Einwohnerin und Einwohner lassen wir den Wert weg.",
 				censusBreakClause:
 					"Die Einwohnerzahlen wechseln die Grundlage ({bases}). Werte vor und ab {years} bilden deshalb keine durchgängige Reihe; ein Sprung dazwischen kann allein vom Zensus stammen.",
 				spaNote:

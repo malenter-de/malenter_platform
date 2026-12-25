@@ -2541,6 +2541,13 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 				/data-correction-data-link/,
 				`${route}: whole-budget-only notice must not link to a nonexistent note on /daten/ (M2)`,
 			);
+			if (scope === "investments-summary") {
+				assert.doesNotMatch(
+					html,
+					/data-totals-strip/,
+					`${route}: investments page must not render cards above the investments-summary notice (Review 2 F1)`,
+				);
+			}
 		}
 
 		// L3 + M2: /2026/einnahmen/ and /en/2026/income/ show the 15,000 EUR income diff notice without a dead /daten/ link.
