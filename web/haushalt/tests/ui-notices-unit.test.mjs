@@ -1465,3 +1465,111 @@ test("Review 5 M2 & M3: collectPageSupplements deduplicates by API measure acros
 		`M3: row label must not be bare year+ordinal, got "${rowLabel}"`,
 	);
 });
+
+test("Review 5 L1 & L4 (unit): collectPageCorrections separates table-only causes into belowByTag and directory picks provisional deviation description", async () => {
+	const { collectPageCorrections } = await import("../src/lib/corrections.ts");
+	const dirMod = await import("../src/lib/directory.ts");
+	const doc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: `${"0".repeat(63)}9`,
+		pages: 100,
+		fetched_at: "2026-01-10T00:00:00Z",
+		tables: 10,
+		held_back: 0,
+	};
+	const unitRef = { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Gremien und Verwaltung" };
+	const heroCorr = {
+		kind: "amend",
+		group_id: "g-hero",
+		unit: unitRef,
+		statement: "result",
+		part: 1,
+		page: 38,
+		printed_unit: null,
+		row: 24,
+		item: null,
+		label: "Interne Leistungsbeziehungen",
+		column: "Ansatz 2026",
+		fiscal_year: 2026,
+		column_kind: "plan",
+		printed_eur: -300,
+		corrected_eur: 0,
+		note: "Interne Verrechnung berichtigt.",
+	};
+	const finTableCorr = {
+		kind: "amend",
+		group_id: "g-fin",
+		unit: unitRef,
+		statement: "financial",
+		part: 1,
+		page: 13,
+		printed_unit: null,
+		row: 26,
+		item: null,
+		label: "Verpflichtungsermächtigungen",
+		column: "VE",
+		fiscal_year: null,
+		column_kind: "commitment",
+		printed_eur: 500000,
+		corrected_eur: 50000,
+		note: "Verpflichtungsermächtigung berichtigt.",
+	};
+	const collected = collectPageCorrections({
+		sources: [
+			{ doc, corrections: [heroCorr], year: 2026, tag: "hero", anyShortFormChanged: false },
+			{ doc, corrections: [heroCorr], year: 2026, tag: "table-result-1", anyShortFormChanged: false },
+			{ doc, corrections: [finTableCorr], year: 2026, tag: "table-financial-1", anyShortFormChanged: false },
+		],
+		exclusiveBelowTagPrefix: "table-",
+		locale: "de",
+	});
+	assert.ok(collected.below, "L1: shared hero/result-table cause stays in page below");
+	assert.deepEqual(
+		collected.below.groups.map((g) => g.id),
+		["g-hero"],
+		"L1: only hero cause stays in page below",
+	);
+	assert.ok(collected.belowByTag instanceof Map, "L1: collectPageCorrections must expose belowByTag Map");
+	const finBelow = collected.belowByTag.get("table-financial-1");
+	assert.ok(finBelow, "L1: table-only financial cause must land in belowByTag.get('table-financial-1')");
+	assert.deepEqual(
+		finBelow.groups.map((g) => g.id),
+		["g-fin"],
+		"L1: table-financial-1 carries only g-fin",
+	);
+	assert.equal(
+		collected.belowByTag.get("table-result-1"),
+		undefined,
+		"L1: cause already shown in hero below must not duplicate under table-result-1",
+	);
+
+	const provDir = dirMod.prepareDirectory({
+		taskIndex: null,
+		deptIndex: null,
+		col: { fiscalYear: 2026, role: "plan" },
+		fiscalYear: 2026,
+		locale: "de",
+		hasAnyAccounts: false,
+		hasAnyProvisional: true,
+	});
+	const provHint = provDir.hints.find((h) => h.id === "shortcut-deviation");
+	assert.ok(provHint);
+	assert.match(provHint.description, /vorläufigen Ergebnissen/, `L4: got "${provHint.description}"`);
+	assert.doesNotMatch(provHint.description, /tatsächlichen Ergebnissen/, `L4: got "${provHint.description}"`);
+
+	const acctDir = dirMod.prepareDirectory({
+		taskIndex: null,
+		deptIndex: null,
+		col: { fiscalYear: 2026, role: "plan" },
+		fiscalYear: 2026,
+		locale: "en",
+		hasAnyAccounts: true,
+		hasAnyProvisional: false,
+	});
+	const acctHint = acctDir.hints.find((h) => h.id === "shortcut-deviation");
+	assert.ok(acctHint);
+	assert.match(acctHint.description, /\bactual results\b/, `L4: got "${acctHint.description}"`);
+});

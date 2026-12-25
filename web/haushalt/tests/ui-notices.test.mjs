@@ -124,12 +124,26 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				...mainHtml.matchAll(/<details\b([^>]*data-correction-disclosure[^>]*)>([\s\S]*?)<\/details>/gi),
 			];
 			let aboveCount = 0;
-			let belowCount = 0;
+			let belowNonTableCount = 0;
+			const belowTableScopes = new Set();
 			for (const dm of corrDisclosures) {
 				const attrs = dm[1];
 				const body = dm[2];
-				if (/data-correction-placement="above"/i.test(attrs)) aboveCount += 1;
-				else belowCount += 1;
+				if (/data-correction-placement="above"/i.test(attrs)) {
+					aboveCount += 1;
+				} else {
+					const scopeMatch = attrs.match(/data-correction-scope="([^"]+)"/i);
+					const scope = scopeMatch?.[1] ?? "";
+					if (scope.startsWith("unit-table-")) {
+						assert.ok(
+							!belowTableScopes.has(scope),
+							`${rel}: Review 5 L1 — duplicate below disclosure for table scope ${scope}`,
+						);
+						belowTableScopes.add(scope);
+					} else {
+						belowNonTableCount += 1;
+					}
+				}
 				assert.match(body, /<table\b/i, `${rel}: Review 2 H1 — every correction disclosure must contain a <table>`);
 				assert.match(
 					body,
@@ -138,7 +152,10 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				);
 			}
 			assert.ok(aboveCount <= 1, `${rel}: Review 2 H1 — at most 1 correction disclosure above, got ${aboveCount}`);
-			assert.ok(belowCount <= 1, `${rel}: Review 2 H1 — at most 1 correction disclosure below, got ${belowCount}`);
+			assert.ok(
+				belowNonTableCount <= 1,
+				`${rel}: Review 2 H1 — at most 1 non-table correction disclosure below, got ${belowNonTableCount}`,
+			);
 
 			// L2 / H1: each correction cause (group_id) AND each (pageHref, printed, shown) row appears at most once per page.
 			const pageGroupIds = [...mainHtml.matchAll(/\bdata-correction-group="([^"]+)"/gi)].map((m) => m[1]);
@@ -197,7 +214,10 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					/Sachbereiche sind über die Jahre noch nicht verknüpft/i,
 					/über Haushaltspläne hinweg noch nicht verknüpft/i,
 					/lassen sich mit Plan und Vorjahr noch nicht vergleichen, weil/i,
+					/Jedes Jahr wird durch die amtliche Einwohnerzahl/i,
+					/Each year is divided by the official population/i,
 					/data-per-capita-note\b/i,
+					/data-population-denominator-note\b/i,
 					/data-explain-footnote\b/i,
 					/data-bridge-internal-note\b/i,
 					/data-bridge-investments-note\b/i,
@@ -649,6 +669,52 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				`${heading} | ${caption}`,
 				expectedTag,
 				`${route}: Review 5 L2 — trend years heading or caption must carry supplement tag (heading="${heading}", caption="${caption}")`,
+			);
+		}
+
+		// Review 5 L1: table-only correction (unit 11101 Teilfinanzplan 500,000 -> 50,000) stands directly below
+		// its table inside .unit-table-group, not under the hero ring; zero duplicate group_ids.
+		for (const [route, wordRe, printedRe, shownRe] of [
+			["/2026/einheit/produktbudget-11101/", /berichtigt/i, /500\.000/, /50\.000/],
+			["/en/2026/unit/produktbudget-11101/", /corrected/i, /500,000/, /50,000/],
+		]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			const finTableIdx = html.indexOf('id="table-financial-1"');
+			assert.ok(finTableIdx >= 0, `${route}: expected table-financial-1`);
+			const afterFin = html.slice(finTableIdx);
+			const nextSectionIdx = afterFin.indexOf("</section>");
+			const finSlice = nextSectionIdx >= 0 ? afterFin.slice(0, nextSectionIdx) : afterFin;
+			const finDisc =
+				finSlice.match(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.ok(finDisc, `${route}: Review 5 L1 — table-only financial correction must appear below table-financial-1`);
+			assert.match(finDisc, wordRe, `${route}: L1 — table-financial-1 disclosure must say berichtigt/corrected`);
+			assert.match(finDisc, printedRe, `${route}: L1 — table-financial-1 disclosure must show printed 500,000`);
+			assert.match(finDisc, shownRe, `${route}: L1 — table-financial-1 disclosure must show shown 50,000`);
+			const heroDisc =
+				html.match(/<details\b[^>]*data-correction-scope="unit-hero"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				heroDisc,
+				printedRe,
+				`${route}: L1 — table-only financial correction must not be placed under hero ring`,
+			);
+		}
+
+		// Review 5 L4: directory shortcut description names provisional results when no annual accounts exist.
+		for (const [route, forbiddenRe, expectedRe] of [
+			["/2026/verzeichnis/", /tatsächlichen Ergebnissen/i, /vorläufigen Ergebnissen/i],
+			["/en/2026/directory/", /\bactual results\b/i, /\bprovisional results\b/i],
+		]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			const main = extractMain(html);
+			assert.doesNotMatch(
+				main,
+				forbiddenRe,
+				`${route}: Review 5 L4 — directory must not describe provisional results as actual`,
+			);
+			assert.match(
+				main,
+				expectedRe,
+				`${route}: Review 5 L4 — directory deviation shortcut must say provisional results`,
 			);
 		}
 
