@@ -578,7 +578,8 @@ const ringData = $derived.by(() => {
 		let nameLines: string[] = [];
 		let boxH: number;
 		if (showFullLabel) {
-			nameLines = datum.data.shortLabel ? wrapRingLabel(datum.data.shortLabel, 22) : [];
+			const labelSource = datum.data.shortLabel || datum.data.label;
+			nameLines = labelSource ? wrapRingLabel(labelSource, 22) : [];
 			boxH = nameLines.length > 0 ? 24 + nameLines.length * 19 : 24;
 		} else {
 			smallNumber = rowPositionBySegKey.get(datum.data.key) ?? segIdx + 1;
@@ -1602,7 +1603,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	display: none;
 }
 
-@media (max-width: 959px) {
+@media screen and (max-width: 959px) {
 	.ring-box {
 		width: min(100%, 420px);
 	}
@@ -1616,7 +1617,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	}
 }
 
-@media (max-width: 699px) {
+@media screen and (max-width: 699px) {
 	.level-explorer {
 		gap: 0.25rem;
 	}
@@ -1644,15 +1645,15 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 
 @media print {
 	.ring-box {
-		width: min(100%, 380px);
+		width: min(100%, 720px);
 	}
 
 	.ring-svg-desktop {
-		display: none;
+		display: block;
 	}
 
 	.ring-svg-narrow {
-		display: block;
+		display: none;
 	}
 }
 
@@ -1871,7 +1872,7 @@ a.ring-rest-slice:hover .ring-rest {
 	display: inline;
 }
 
-@media (max-width: 959px), print {
+@media screen and (max-width: 959px) {
 	.ring-centre {
 		width: min(162px, 39cqi);
 		max-height: min(132px, 31.5cqi);
@@ -1903,7 +1904,7 @@ a.ring-rest-slice:hover .ring-rest {
 	}
 }
 
-@media (max-width: 699px) {
+@media screen and (max-width: 699px) {
 	.ring-centre {
 		width: min(140px, 41.5cqi);
 		max-height: min(114px, 33.5cqi);

@@ -101,16 +101,12 @@ for (const entry of entries) {
 						{!entry.diffText && entry.noDiffNote && <span class="cmp-note"> ({entry.noDiffNote})</span>}
 						{entry.sourceLabel && (
 							<span class="cmp-source" data-compare-source>
-								{" "}
-								(
-								{entry.sourceHref ? (
-									<a class="cmp-source-link" href={entry.sourceHref}>
-										{entry.sourceLabel}
-									</a>
-								) : (
-									entry.sourceLabel
-								)}
-								)
+								{[
+									" (",
+									// biome-ignore format: single-line <a> avoids spurious JSX whitespace inside parentheses
+									entry.sourceHref ? <a class="cmp-source-link" href={entry.sourceHref}>{entry.sourceLabel}</a> : entry.sourceLabel,
+									")",
+								]}
 							</span>
 						)}
 						{entry.heldBackNote && <span class="cmp-held-note"> ({entry.heldBackNote})</span>}

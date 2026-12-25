@@ -310,41 +310,23 @@ const distributionLink = {
 			{leadTemplate && (
 				<p class="lead tnum" data-trend-lead>
 					{tokenize(leadTemplate).map((part) =>
-						part.kind === "text" ? (
-							part.value
-						) : part.key === "actualYear" && newestActual ? (
-							newestActual.year
-						) : part.key === "actualAmount" && newestActual ? (
-							<>
-								<strong title={newestActual.amountExact}>
-									<span aria-hidden="true">{newestActual.amountShort}</span>
-									<span class="sr-only">{newestActual.amountExact}</span>
-								</strong>
-								{newestActual.heldBack && (
-									<span class="held-back-mark" data-held-back-mark>
-										{" "}
-										<span aria-hidden="true">⚠</span>
-										<span class="sr-only"> {newestActual.heldBackAlt}</span>
-									</span>
-								)}
-							</>
-						) : part.key === "planYear" && newestPlan ? (
-							newestPlan.year
-						) : part.key === "planAmount" && newestPlan ? (
-							<>
-								<strong title={newestPlan.amountExact}>
-									<span aria-hidden="true">{newestPlan.amountShort}</span>
-									<span class="sr-only">{newestPlan.amountExact}</span>
-								</strong>
-								{newestPlan.heldBack && (
-									<span class="held-back-mark" data-held-back-mark>
-										{" "}
-										<span aria-hidden="true">⚠</span>
-										<span class="sr-only"> {newestPlan.heldBackAlt}</span>
-									</span>
-								)}
-							</>
-						) : null,
+						part.kind === "text"
+							? part.value
+							: part.key === "actualYear" && newestActual
+								? newestActual.year
+								: part.key === "actualAmount" && newestActual
+									? (
+							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+							[<strong title={newestActual.amountExact}><span aria-hidden="true">{newestActual.amountShort}</span><span class="sr-only">{newestActual.amountExact}</span></strong>, newestActual.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestActual.heldBackAlt}</span></span> : null]
+						)
+									: part.key === "planYear" && newestPlan
+										? newestPlan.year
+										: part.key === "planAmount" && newestPlan
+											? (
+							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+							[<strong title={newestPlan.amountExact}><span aria-hidden="true">{newestPlan.amountShort}</span><span class="sr-only">{newestPlan.amountExact}</span></strong>, newestPlan.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestPlan.heldBackAlt}</span></span> : null]
+						)
+											: null,
 					)}
 				</p>
 			)}
