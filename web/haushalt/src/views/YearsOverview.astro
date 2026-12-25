@@ -257,14 +257,15 @@ const tasksCsvHref = (() => {
 })();
 const tasksCsvFileName = trendTasksCsvFileName(locale);
 
-// Investments section answer sentence built strictly from `trendInvestments.rows`.
+// Investments section answer sentence built strictly from `trendInvestments.rows` (newest non-planning year first).
 const invAnswerSentence = (() => {
+	const rowsNewestFirst = [...trendInvestments.rows].reverse();
 	const newestInv =
-		trendInvestments.rows.find((r) => !r.isPlanning && r.investingOutExact !== null) ??
-		trendInvestments.rows.find((r) => r.investingOutExact !== null) ??
+		rowsNewestFirst.find((r) => !r.isPlanning && r.investingOutExact !== null) ??
+		rowsNewestFirst.find((r) => r.investingOutExact !== null) ??
 		null;
 	if (!newestInv || !newestInv.investingOutExact) return null;
-	const status = newestInv.statusLabel ?? t.totalsStrip.basisPlanned;
+	const status = newestInv.statusText;
 	if (newestInv.borrowingExact) {
 		return fill(tr.investmentsSentenceBoth, {
 			year: newestInv.year,

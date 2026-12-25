@@ -329,7 +329,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				"fixture EN",
 				distFixture,
 				"/en/trend/",
-				"For 2026 (planned), 300,000 € are listed for investments and 150,000 € in new loans.",
+				"For 2026 (planned), €300,000 in investment outflows and €150,000 in new borrowing are reported.",
 			],
 			[
 				"fixture-accounts DE",
@@ -341,7 +341,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				"fixture-accounts EN",
 				distAccounts,
 				"/en/trend/",
-				"For 2025 (actual), 1,200,000 € are listed for investments and 500,000 € in new loans.",
+				"For 2025 (actual), €1,200,000 in investment outflows and €500,000 in new borrowing are reported.",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
