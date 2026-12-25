@@ -2347,3 +2347,39 @@ def test_review1_l5_gen_fixture_income_writes_schema_valid_lens_unit_check_when_
 
     validator = load_contract_validator(haushalt_openapi_spec)
     validator.validate("getLens", "/v1/budget/999990000000/plans/2026/lenses/task", rebuilt_task)
+
+
+def test_published_area_range_code_freezes_as_unassigned_without_raising(
+    sample_release: PublishedRelease,
+) -> None:
+    """L1: an area-range code accepted at release (e.g. 2.1-2.4) must not crash answers/freeze."""
+    from haushalt.structure import derive_framework_code
+
+    ars = sample_release.release.ars
+    # Confirm release accepts the area range via derive_framework_code.
+    derived = derive_framework_code(
+        level="Produktbereich",
+        key="21-24",
+        printed_code="2.1-2.4",
+        key_levels=(),
+    )
+    assert derived == "2.1-2.4"
+
+    # Give one leaf unit of plan 2026 that published range code.
+    target_slug = "produktbudget-11110"
+    patched_units = tuple(
+        replace(u, code="2.1-2.4") if u.plan_year == 2026 and u.slug == target_slug else u
+        for u in sample_release.units
+    )
+    rel = replace(sample_release, units=patched_units)
+
+    lens = get_lens(rel, ars, 2026, "task")
+    by_id = {node["id"]: node for node in lens["nodes"]}
+    assert by_id[target_slug]["parent"] == "unassigned"
+
+    unit_doc = get_unit(rel, ars, 2026, target_slug)
+    assert [step["id"] for step in unit_doc["trails"]["task"]] == [
+        "root",
+        "unassigned",
+        target_slug,
+    ]
