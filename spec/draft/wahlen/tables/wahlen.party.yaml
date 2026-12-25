@@ -1,0 +1,31 @@
+table: wahlen.party
+description: >-
+  A party or voter group as one identity over time, whatever name stood on
+  the ballot. Parties known across the country come with the package, local
+  voter groups from the instance.
+primary_key: [key]
+columns:
+  - name: key
+    type: text
+    description: "Stable key, `gruene`, `freie-waehler-malente`."
+  - name: name
+    type: text
+    description: The name in use today, or the last one.
+  - name: short_name
+    type: text
+    description: The short name in use today, or the last one.
+  - name: kind
+    type: text
+    description: What it is.
+    codes: [party, voter_group]
+  - name: successor_of
+    type: text
+    nullable: true
+    description: >-
+      The identity it continues, where the predecessor is kept apart; a line
+      over the years never joins the two by itself.
+    references: wahlen.party.key
+  - name: evidence
+    type: text
+    description: >-
+      Why several printed names are one identity, or that there was only one.

@@ -1,0 +1,83 @@
+table: intake.proposal
+description: >-
+  A value read by a model or sent in, waiting to be released, for any
+  dataset. Never published itself; releasing it makes rows in the dataset's
+  own schema.
+primary_key: [id]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: dataset
+    type: text
+    description: The dataset it is for (`termine`).
+    references: core.dataset.id
+  - name: kind
+    type: text
+    description: "What is proposed, in the dataset's own list; `date` for the calendar."
+  - name: subject_key
+    type: text
+    nullable: true
+    description: >-
+      The natural key of what it is about, where that exists already (an
+      event, a decision, a bylaw); null when it proposes something new.
+  - name: source_id
+    type: text
+    nullable: true
+    description: The source it was read from; null for one that was sent in.
+    references: core.source.id
+  - name: channel
+    type: text
+    description: How it arrived.
+    codes: [page, file, form, link, picture]
+  - name: evidence_sha256
+    type: char(64)
+    description: Hash of the text, file or picture it was read from, kept in the raw store until decided.
+  - name: evidence_page
+    type: integer
+    nullable: true
+    description: The page of the file; null where there are no pages.
+  - name: fields
+    type: jsonb
+    description: The proposed values.
+  - name: passages
+    type: jsonb
+    description: For each value, the passage of the source it rests on.
+  - name: findings
+    type: jsonb
+    description: "What the program's checks found: passage missing, weekday wrong, date past, likely duplicate."
+  - name: model
+    type: text
+    nullable: true
+    description: The model that read it; null when a person filled in the form.
+  - name: instruction_version
+    type: text
+    nullable: true
+    description: Version of the instruction the model was given; null without a model.
+  - name: created_at
+    type: timestamptz
+    description: When it was written.
+  - name: decision
+    type: text
+    nullable: true
+    description: What was decided; null while it waits.
+    codes: [accepted, corrected, rejected, duplicate]
+  - name: decided_by
+    type: text
+    nullable: true
+    description: Who decided, as a kind and never as a name; null while it waits.
+    codes: [person, agent]
+  - name: decided_at
+    type: timestamptz
+    nullable: true
+    description: When it was decided.
+  - name: undone_at
+    type: timestamptz
+    nullable: true
+    description: When the decision was taken back; the proposal then waits again as a new row.
+  - name: result_key
+    type: text
+    nullable: true
+    description: >-
+      The natural key of what it became or belongs to; for the calendar the
+      event's `public_id`. A text, because each dataset has a key of its own.

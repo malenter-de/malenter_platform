@@ -1,0 +1,46 @@
+table: wahlen.load
+description: >-
+  One reading of one document written to the database. A corrected file or a
+  better reader gives a new row; the one before stays.
+primary_key: [id]
+unique: [[election_id, document_id, version]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: election_id
+    type: integer
+    description: The election the file is about.
+    references: wahlen.election.id
+  - name: document_id
+    type: integer
+    description: The file.
+    references: core.document.id
+  - name: version
+    type: integer
+    description: "1 for the first reading of the file, then counted up."
+  - name: reader
+    type: text
+    description: "The reader and its version, `federal_csv 1`."
+  - name: role
+    type: text
+    description: >-
+      Whether its figures are released or serve to check the released ones.
+    codes: [primary, second_source]
+  - name: result_status
+    type: text
+    description: What the file says about itself.
+    codes: [preliminary, final, corrected, unstated]
+  - name: channel
+    type: text
+    description: >-
+      `official` for the publisher's own address, `archived` for a copy of
+      the publisher's page in a web archive, `mirror` for the publisher's
+      file on another's site, `transcribed` for a scan copied by hand.
+    codes: [official, archived, mirror, transcribed]
+  - name: is_current
+    type: boolean
+    description: Whether it is the reading in use. One primary per election.
+  - name: loaded_at
+    type: timestamptz
+    description: "When the row was written (`default now()`)."

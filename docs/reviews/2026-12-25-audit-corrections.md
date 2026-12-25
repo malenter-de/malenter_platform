@@ -17,7 +17,7 @@ evidence, by Kyell's order. **No person has checked the entries or this report.*
 - The trade tax levy of 275,000 EUR was the figure of the time, not an error.
 - Proof of the 140 amends: 22 inside their own table, the other 118 by another table
   of the same document; 35 of all by another document too. None by inference (d).
-- Never listed: 5,091 row amounts of the plans 2020 and 2022 lose a printed minus sign,
+- Never listed: about 5,100 row amounts of the plans 2020 and 2022 lose a printed minus sign,
   and the annual accounts are rounded from cents. Both right; the method page now says so.
 
 ## How it was checked
@@ -33,7 +33,8 @@ evidence, by Kyell's order. **No person has checked the entries or this report.*
   exception there: the supplement 2026 draws its partial plans as shapes, so that
   test takes three pages from `budget_pdf`. They were compared with the picture.
 - **Every amount of a plan's rows** (not the accounts below them) in the live
-  release 2026-12-25.2 was compared with that reading, plans 2020 to 2026.
+  release 2026-12-25.2 was compared with that reading, plans 2020 to 2026. The
+  reading has gaps of its own, see "Where it ends".
 - **Strength of a proof:** (a) arithmetic inside the same table, (b) another
   table of the same document, (c) another official document, (d) inference only.
 
@@ -207,8 +208,9 @@ difference exactly.
 
 | What we do | Where | Right? | Is the reader told? |
 |---|---|---|---|
-| Expenses printed with a minus sign are shown without it | plans 2020 and 2022, 5,091 row amounts and the accounts below them | yes, every one equals the print but for the sign | no; one sentence added to the method page |
+| Expenses printed with a minus sign are shown without it | plans 2020 and 2022, about 5,100 row amounts and the accounts below them | yes, every one equals the print but for the sign | no; one sentence added to the method page |
 | Cents rounded to euros | annual accounts 2019 to 2025, 1,217 row amounts and 2,241 accounts with cents; plan 2020, 9 row amounts | yes, half a euro away from zero | it was told wrongly: the method page said that these documents print whole euros; corrected |
+| A row whose number is printed as `####` is filed as 13 | P22 233 | yes: its position between 12 and 14 and the total prove it | no; the name of the row is right |
 | A row numbered 38 for the second time is filed as 39 | P21 305, P23 373, S26 137 | yes: name and total prove it | no; the name of the row is right |
 | Characters of a font without a character map are decoded | plan 2026 | yes, all 52,183 row amounts read again | not needed |
 | Columns of the tax overviews without a heading are read as result or plan | plans 2020, 2021, 2023 and 2024, 20 columns (P20 12, P21 15, P23 24, P24 22) | yes, by comparison with the annual accounts; a test holds each one | no |
@@ -255,7 +257,18 @@ so no entry had to be excepted.
 
 **Where it ends.** The test proves the entries that exist and finds a wrong or an
 unproven one. It is no defence against a set of entries built to deceive it. For
-commitments it asks for no second document.
+commitments it asks for no second document. The third review (Gemini) named gaps that
+the directing session left open on purpose, because no entry of today rests on them:
+
+- its reader misses the totals of the partial financial plans of 2022, which are
+  printed without a number, and shifts columns on some of those pages; `budget_pdf`
+  reads and checks them, and `just budget-proof` compares them;
+- it splits one table of the plan 2024 whose two pages are bound in the wrong
+  order (233, 234), and drops the row printed as `####`;
+- for a refile and an assigned code it does not test the `slug`, the statement and
+  the level of the entry.
+
+Whoever adds an entry of one of these kinds closes the gap first.
 
 The tax-overview entries were already tested in `test_tax_overview_archive.py`.
 

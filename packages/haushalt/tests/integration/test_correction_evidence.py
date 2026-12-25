@@ -21,7 +21,10 @@ of an earlier year are never amended to match a sum.
 
 Where this ends: the test proves the entries that exist and finds a wrong or an
 unproven one. It is no defence against a set of entries built to deceive it. For
-commitments it asks for no second document.
+commitments it asks for no second document. The gaps known today, among them the
+partial financial plans of 2022, are listed in
+``docs/reviews/2026-12-25-audit-corrections.md``, "Where it ends": whoever adds an
+entry there closes the gap first.
 
 Skipped cleanly when ``BUDGET_PDF_ARCHIVE`` is unset.
 """
@@ -944,7 +947,11 @@ def _not_contained(plan: Plan) -> tuple[int, list[str]]:
         ]
         # The other unit with this product; without one, the plan of the whole budget.
         product = _product(table)
-        twins = [other for other in financial if not other.overall and _product(other) == product]
+        twins = [
+            other
+            for other in financial
+            if product is not None and not other.overall and _product(other) == product
+        ]
         [other] = twins or [other for other in financial if other.overall]
         for amend in amends:
             row, column = str(amend["row"]), amend["column"]

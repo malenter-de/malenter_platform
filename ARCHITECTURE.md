@@ -207,6 +207,23 @@ platform connects to it:
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
 | `published` | The released versions and their sources (`published.source`; a release written before that table existed has no rows in it), written by the release and nothing else; the one schema the API reads |
 
+**One definition, for now in two places** (2026-12-25). Until one machine
+carries everything, the database stands on the workstation, with what is
+loaded and released by hand from the archive, and on sapling, with what has
+to run round the clock: the calendar and its proposals.
+
+- **The same compose file, the same chain of migrations, the same `core`,**
+  filled at both places from the same commit of the instance. sapling
+  migrates from `main` only.
+- **Every dataset has one home** and is copied to no other place.
+- **Across datasets and places only natural keys,** never a row's number: an
+  area by its scheme, key and first day, a release by its dataset and label,
+  a source and a dataset by their id, a council meeting by its source and
+  number, a date by its lasting identifier. A page need not know where a
+  dataset lies.
+- **Bringing them together** is a dump and a restore per schema, and one step
+  that translates the numbers of areas and releases through those keys.
+
 **The joins come from shared keys, not from the shared database.** The
 `core` tables are the most important decision of the platform:
 
@@ -296,6 +313,58 @@ polling district follows streets, not village boundaries.
   administrative areas, the constituencies of the returning officers),
   the polling districts from the municipality; each seed is a source
   like any other.
+
+## Organisations
+
+*(TO-BE, decided by Kyell on 2026-12-25; not built. Packages:
+[ROADMAP.md](ROADMAP.md), `core-organisations`, `bt-data`, `bt-ui`.)*
+
+A utility, a tourism company or a special-purpose association is no area
+and no part of the budget: it keeps accounts of its own, may belong to
+several municipalities, and other domains will name it too (a council
+decision, a tender). So the core knows organisations as it knows areas:
+
+| Table | Holds |
+|---|---|
+| `core.organisation` | One row per organisation and period of validity: its official key where it has one (register court and number) and a stable key of the instance, its kind, its name, its purpose, the area of its seat |
+| `core.organisation_relation` | Holder, held, kind (`share`, `membership`, `successor`), share in percent, capital, period of validity, and the document that says so |
+
+- **The municipality is an organisation as well**, tied to its area. A
+  holder is an organisation like any other, so a company of the
+  municipality's company, or an association of forty municipalities, needs
+  no case of its own. The relations are a network, not a tree.
+- **The kinds are what an organisation is, in a list that fits every
+  state** (municipality, municipal enterprise without legal personality,
+  institution under public law, company, cooperative, special-purpose
+  association, special fund). The name a state's law gives a kind is a
+  label in the state's profile.
+- **Validity, not overwriting:** an enterprise that is dissolved, changes
+  its legal form or goes back into the budget keeps its years; `successor`
+  leads to what followed.
+- **Every accounting dataset names whose accounts they are.** The budget
+  keeps the area as its key; the enterprises' statements are a dataset of
+  their own (`beteiligungen`), keyed by organisation. Payments between the
+  two are a link (organisation, budget unit, account, direction), never a
+  copied amount, and nothing adds the two up. **Why:** the municipality's
+  grant is the company's income and would be counted twice.
+- **No person.** Bodies, their members and what a single person is paid
+  are never read into any schema.
+
+**Readers of statements** are readers like the others: one per layout,
+handed the form it looks for (rows of the commercial code or of a state's
+rules for enterprises), returning the core's neutral format with a page or
+a line as evidence. They know no organisation, no municipality and no
+database. Which file holds whose statement on which pages is
+configuration of the instance. What two readers need alike (words with
+their position, columns, decoding) is one package both import.
+
+**The portal knows statements, not enterprises.** A page takes a statement
+in one neutral shape (whose, which year, planned or actual, parts with
+amounts, sources); one adapter per dataset fills that shape from the read
+API. The same pictures, tables, notices and source lines serve the budget
+and an enterprise. Which organisations exist, their names and addresses
+come from the answers: an instance without enterprises has neither pages
+nor links for them, without a switch in the code.
 
 ## Release
 
@@ -414,8 +483,11 @@ The rules that make contributions from strangers and their agents safe:
   queue. Fetches run on the schedule in `source.toml`.
 - **AI extraction proposes, a person decides.** Where a language model
   reads unstructured input (the calendar), its output lands in `intake`
-  with the source beside it and reaches a public table only by a person's
-  click. The site names where AI is used.
+  with the source beside it and reaches a public table only once it is
+  released: by a person, or in clear cases by an agent a person has set to
+  it, through the same operations (Kyell, 2026-12-25; what is clear:
+  [calendar.md](docs/ideas/calendar.md), "Releasing"). The site names where
+  AI is used.
 
 ## Interfaces
 
@@ -534,6 +606,26 @@ smaller or differently. **Why:** a design bent to a small machine has
 to be bent back before it can grow, and the prototype would then prove
 a platform that is not the one to be run.
 
+**In the end no one's own machine is part of it** (Kyell, 2026-12-25).
+`malenter.de` and every application beside it are to run on one large VM
+alone. The home server is an interim stage that saves the cost of that VM,
+and the workstation is where code is written, not where the platform lives.
+So nothing is built that works only there: no service of the home network,
+no path of a home directory, no login that exists on one laptop, no step
+that needs someone's desktop. A person decides from anywhere; the work runs
+on the platform host.
+
+**One repository, and it is public** (Kyell, 2026-12-25). No second one
+holds data, schedules or fetched files of the platform. **Why:** the
+software is free and invites others to work on it, and jobs of a public
+repository run without a limit of minutes. What follows: whatever a job
+uploads or logs can be read by anyone. A job that fetches a foreign source
+therefore reads it in the same run and stores the neutral reading only,
+with the file's SHA-256 and the time; an original is neither uploaded nor
+quoted in a log. The meeting calendars of the municipality and the district
+are the exception: checked to name no person, their originals are kept there
+(`AGENTS.md`, "Originals are archived, never served").
+
 What keeps the move to one large VM a dump and a restart:
 
 - **Every service is a container, and one compose file describes all of
@@ -556,8 +648,8 @@ What keeps the move to one large VM a dump and a restart:
 
 | Stage | Raw store, Postgres, loader, release | API and MCP | Public door |
 |---|---|---|---|
-| **Prototype, now** | Containers on the development workstation | The same containers, reached locally only | None: the static portal and its files at All-Inkl are all that is public |
-| **With the home server** (planned, not built) | A VM on the home server | A VM of their own beside it, with a database role that reads `published` only and no way into the home network | sapling, the small Hetzner VM (`~/code/infra/linux_sapling`): the reverse proxy, forwarding over the tailnet, with no data and no application code of its own |
+| **Prototype, now** | Containers on the development workstation; the calendar's, once built, on sapling | The same containers, reached locally only | None: the static portal and its files at All-Inkl are all that is public |
+| **With the home server** (planned, not built) | A VM on the home server, always on; the workstation's database and the calendar's on sapling are brought together here ("The data store") | A VM of their own beside it, with a database role that reads `published` only and no way into the home network | sapling, the small Hetzner VM (`~/code/infra/linux_sapling`): the reverse proxy, forwarding over the tailnet, with no data and no application code of its own |
 | **One large VM** | All containers on it | On it | Its own reverse proxy |
 
 In the middle stage the API hangs on the house's line and the home
@@ -566,6 +658,27 @@ it has cached while the home server is away, and only a question nobody
 asked before fails; the portals notice nothing. The tailnet's policy
 (`~/code/infra/tailscale`) lets sapling reach the API's one port and
 nothing else.
+
+**What still needs the workstation**, and what takes its place:
+
+| Today | On the platform host |
+|---|---|
+| Only Postgres is a service of the compose file; loading and releasing run in the workstation's own Python | The same image as on the workstation, started over the tailnet or by a schedule |
+| The original files lie in the workstation's dataset archive | The raw store holds a copy, pulled from the archive's mirror and checked against its SHA-256 lists; the folder is a setting (`[archives]` in the instance, `--archive-root`) |
+| A release reaches GitHub by `gh release create` with a person's login | A token of the platform host, limited to this repository's releases |
+| The backup is the rebuild from the archive | The same, and a nightly dump off the machine for what cannot be rebuilt: decisions and corrections |
+
+**The containers come first, on the workstation** (Kyell, 2026-12-25). It
+runs Podman, so loader, release and API become services of the compose file
+there, before any server stands; a person starts them when they are needed,
+and they run as long as the machine does. The archive is mounted read-only,
+the image holds neither data nor a login. **Why:** what the platform host
+will run is then what is used every day, and the move changes a machine, not
+a way of working. While writing code the same commands still run without a
+container; a release comes from the image.
+
+Both steps are proved by a rebuild, not by a list: ROADMAP.md,
+`platform-containers` and `platform-host`.
 
 ## Patterns to take from arbosphere
 
@@ -596,9 +709,28 @@ Decided on 2026-12-17 (Kyell), in "Where it runs": the architecture is
 that of one large VM and is not bent to today's machines; the prototype
 runs in containers on the workstation; Postgres and the API go to the
 home server once it stands, with sapling as the public reverse proxy
-over the tailnet.
+over the tailnet. On 2026-12-25 the goal behind it: one large VM, and no
+machine of a person needed for anything that belongs to `malenter.de`.
 
 Deferred, not open: **the participation platform**, and whether it is
 hosted by the project or by a provider (Kyell, 2026-12-16).
+
+**Open since 2026-12-25, the elections portal:** nine questions with a
+proposal each, in [wahlen-portal.md](docs/ideas/wahlen-portal.md), "What
+Kyell decides", and a [draft contract](spec/draft/wahlen/README.md). Two
+parts of the plan would change this document once agreed: a table of
+datasets in place of the pipeline's branches, and a shared package for the
+portals in `web/`.
+
+Decided on 2026-12-25 (Kyell), the calendar: its reader runs on sapling
+before the home server stands; a calendar kept by an official body, a club or
+a party is a stream, checked once and without a click per date; proposals are
+released in a console or through its API. The plan:
+[calendar.md](docs/ideas/calendar.md), the
+[draft contract](spec/draft/termine/README.md).
+
+Decided on 2026-12-25, between the elections part and the calendar: one
+definition of the database in two places until one machine carries it ("The
+data store"), and one table of proposals for every dataset.
 
 Nothing else is open at the moment; a new question goes here.

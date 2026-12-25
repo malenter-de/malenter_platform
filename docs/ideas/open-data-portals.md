@@ -11,7 +11,7 @@
 |---|---|
 | `haushalt.malenter.de` | The municipality's budget across every year: income and spending, by area and by year, today published only as PDF |
 | `umwelt.malenter.de` | Environmental data that matters locally: waters and lake levels, drinking water, biodiversity, climate, and more as it is found |
-| `wahlen.malenter.de` | Election results for Malente from 2020 on, every election at every level: municipal, district, state, federal, European; down to the polling district where published |
+| `wahlen.malenter.de` | Election results for Malente as far back as official ones reach, every election at every level: municipal, district, state, federal, European; down to the polling district where published. Planned in [wahlen-portal.md](wahlen-portal.md) |
 
 All three are the same kind of thing, and are built alike:
 
@@ -21,7 +21,7 @@ All three are the same kind of thing, and are built alike:
    dataset where it comes from, what it measures and how to read it. A
    number without context helps no one.
 
-The data is CC BY 4.0, the code AGPL-3.0 (see [VISION.md](../../VISION.md), "Open").
+The data is CC BY 4.0, the code MIT (see [VISION.md](../../VISION.md), "Open").
 
 ## Interfaces
 
@@ -62,9 +62,9 @@ are recorded like any dataset in `~/code/infra/datasets`.
   municipality would publish machine-readable data itself (then
   `haushalt` links there and retires, [VISION.md](../../VISION.md),
   "Close a gap, then make way").
-- The elections: the official results come from the municipality, the
-  district's and the state's returning officers (Statistikamt Nord); which
-  of them publish machine-readable files, and from which year on.
+- The elections: answered in
+  [elections-2026-12.md](../research/elections-2026-12.md); what is open is
+  in [wahlen-portal.md](wahlen-portal.md), "What Kyell decides".
 - The environment: which sources (the state's environment agency,
   water suppliers, the district, citizen science) and under which
   licences.

@@ -16,9 +16,9 @@ Each part is an application with a subdomain of its own
 |---|---|---|---|
 | Landing page | `malenter.de` | `~/code/web/malenter.de` | Online |
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
-| Council meetings and minutes | to be named | the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea |
-| Calendar | to be named | [calendar.md](docs/ideas/calendar.md) | Idea |
-| Election results | `wahlen.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
+| Council meetings and minutes | to be named | [council-data.md](docs/ideas/council-data.md): meetings, papers, decisions and bylaws as data; the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea, the data planned |
+| Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | Planned, not begun: "The calendar" below |
+| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | Planned, not begun: "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
 | Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
 | Participation | to be named | an existing participation platform ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Deferred |
@@ -132,7 +132,56 @@ The platform's lane:
 | 1 | `hh-core-law` | The state's rules leave `budget_pdf` for a package of their own, one profile per state; a gate stage keeps the imports apart |
 | 2 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
 | 3 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
-| 4 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. No page and no real municipality: a second one is still not built |
+| 4 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
+
+Between its first and second row runs `hh-safe-intake` (Kyell, 2026-12-25): a
+downloaded file is checked for active content and then read in a sandbox
+without network, keys or database. **Why:** the readers open files from the
+web with the user's own rights, and a PDF library has had a flaw that let a
+crafted file run code.
+
+Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
+be shown, and the corrections must be right), both done:
+
+- [the corrections](docs/reviews/2026-12-25-audit-corrections.md): every one is
+  right; about half were badly explained and are rewritten;
+- [the coverage](docs/reviews/2026-12-25-coverage.md), its section 5.3 wins:
+  which printed tables the portal does not show.
+
+The second is cut into these packages, in this order, `hh-all-statements`
+between the first and the second row of the platform's lane, the rest behind
+`hh-core-handover`:
+
+| Package | Holds |
+|---|---|
+| `hh-all-statements` | The five overall financial plans (2021, 2023 to 2026) that the reader dropped; the four held-back tables of 2025, released as the proven 0; what cannot be read is named |
+| `hh-ui-cash` | Cash at the end of each year, funds carried over, the year before as the accounts print it, and the whole budget's own tables: released or about to be, but on no page. Never the column for 2018, which was left empty |
+| `core-organisations` | Organisations and who holds them, in the core beside the areas; shares, results and debts of the holdings from the overviews in plans and accounts ([ARCHITECTURE.md](ARCHITECTURE.md), "Organisations") |
+| `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
+| `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |
+| `hh-projects` | The single investments with their amounts per year |
+| `hh-debt` | Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
+| `hh-grants` | Grants to associations and memberships by recipient, and which tax pays for what |
+| `hh-balance` | Balance sheets since 2019, first the fixed assets by class over the years |
+| `hh-staffing` | Posts by department and pay grade, summaries only: a single post is a single person |
+| `hh-bylaw-caps` | What the council asked for and the supervisory authority allowed: loans, commitments, and the cap on cash loans beside the planned cash |
+
+**Enterprises.** The annexes of the plans and supplements hold business plans
+and annual accounts of the utility (`Gemeindewerke Malente AöR`), the energy
+company (`Gemeindewerke Malente GmbH`), the tourism company (`MaTS GmbH`) and
+the former `Kurverwaltung`, which went back into the budget at the end of 2023.
+The budget holds one line for each payment, so no detail can come from it. Three
+rules:
+
+- A dataset stands alone ([ARCHITECTURE.md](ARCHITECTURE.md)): no figure of an
+  enterprise enters a table, a total or the ring of the budget. **Why:** the
+  grant to the tourism company is an expense of the budget and an income of the
+  company, and would be counted twice. A page joins the two and says so.
+- Released are the statements: income and expense, balance sheet, plan, debt.
+  **Never a name, never one person's pay or fee,** although the accounts print
+  both.
+- Of holdings below 20 % (the `Zweckverband Ostholstein` and four small ones) only share, result and
+  link are shown: their accounts are about a whole district, not Malente.
 
 **Later**, none before the packages above:
 
@@ -159,7 +208,9 @@ Beside these, in the order they become possible:
    [ARCHITECTURE.md](ARCHITECTURE.md), "Release"), put off on purpose
    (Kyell, 2026-12-22).
 4. **The next part of the platform**, after the budget stands: council
-   meetings or elections. A running API and the MCP server come with
+   meetings or elections. The elections are planned ("The elections
+   portal" below); whether they begin beside the budget is Kyell's
+   decision. A running API and the MCP server come with
    the first part that needs a server.
 
 Open low findings of the package reviews, none visible to a resident:
@@ -216,7 +267,9 @@ wording and tests.
 | `hh-release-files` | `amounts.parquet` and `datapackage.json` in every release folder | `hh-harden-pipeline` | default | A release folder holds every file its specification names |
 | `hh-stats-history` | Long official finance-statistics histories with document-proven series breaks: core-budget debt PDFs 2009–2020 beside XLSX 2021–2024, Realsteuervergleich L II 7 2004–2024 (checked transcription 2004–2011 + XLSX 2012–2024), `published.finanzstatistik_break` (migration `0015`), additive OpenAPI `breaks` and web types, cross-source comparison check | `finanzstatistik` | default | All archived years (2004–2024) parse and validate, breaks carry document evidence, and cross-source differences above rounding are reported |
 | `hh-tax-rates` | Municipal budget bylaw real-tax rates (`bylaw_table`, 2020–2026) as a separate source in `finanzstatistik` with document SHA-256 and nullable PDF `page` (migration `0016`), exact 2020–2024 overlap verification against Realsteuervergleich, documented 2025 property tax rate-increase and reform break, and dataset scoping on instance source files | `hh-stats-history` | default | All seven enacted bylaw PDFs (2020–2026) parse with page and SHA-256, 2020–2024 agree exactly with Realsteuervergleich, and the 2025 break names only what the archived documents state |
-| `hh-expose` | The API behind the public reverse proxy | milestone 3, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
+| `platform-containers` | One image for loader, release and API, with every tool they call, as services of `deploy/compose.yml` beside the database; recipes that run them on the workstation; the archive mounted read-only ([ARCHITECTURE.md](ARCHITECTURE.md), "What still needs the workstation") | | default | Under Podman on the workstation, one command rebuilds every released dataset in the container, and its frozen answers equal byte for byte those built without one; the image holds no data and no login |
+| `platform-host` | The same compose file on another machine: the archive pulled from its mirror, a release token of the host's own, a schedule for the jobs, the nightly dump | `platform-containers` | deep | On an empty VM, with no file and no login from the workstation, the compose file, the pulled archive and one command rebuild every released dataset, and its frozen answers equal the published ones byte for byte |
+| `hh-expose` | The API behind the public reverse proxy | milestone 3, `platform-host`, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
 | `hh-mcp` | The MCP server on the read API | `hh-api` | default | An agent finds a product and its numbers through the tools alone |
 
 In the directing session, not a package, because they are decisions:
@@ -380,8 +433,8 @@ adds:
   keyboard alone. The automatic checks find nothing; the accessibility
   statement says that this test is missing.
 - A hosting place for the internal database, which runs on the
-  workstation today ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it
-  runs"). Every released figure is in the GitHub releases, and the
+  workstation today: the home server first, one large VM in the end
+  ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it runs"). Every released figure is in the GitHub releases, and the
   backup of the internal database is now the reproducible rebuild from
   the archived originals (`just pipeline`,
   [docs/development/database.md](docs/development/database.md)).
@@ -391,3 +444,125 @@ adds:
 - Handing both sitemaps to Google Search Console and Bing.
 - Switching on Dependabot alerts and private vulnerability reports in
   the two GitHub repositories; both are off.
+
+## The elections portal
+
+*(TO-BE, planned 2026-12-25 on Kyell's order; nothing begun. What it is:
+[wahlen-portal.md](docs/ideas/wahlen-portal.md). Of its nine questions three
+are decided (2026-12-25): from 2000 on first, council members by name, beside
+the budget. The packages below assume the proposals for the other six.)*
+
+### Milestones
+
+| | Milestone | Done when |
+|---|---|---|
+| **W1** | **Every election since 2000 in the database** | Every official result since 2000, per polling district where one exists, is loaded, passes the checks of the [draft contract](spec/draft/wahlen/README.md) and equals a second official source where there is one |
+| **W2** | **Online as a prototype**, before the state election on 18 April 2027 | A resident finds the last result, their own village over the years, the next date and the council, and downloads the data |
+| **W3** | **The first election added** | The state election of 2027 stands on the portal the day after its final result is published, by documented commands and without a change to code |
+| **W4** | **The long history**, if wanted | The district files from 1983 on are loaded, the printed reports back to 1972 are transcribed twice and released; what the municipality still holds is in, or named as missing |
+| **W5** | **Transitions: go or no** | The study has reproduced the official split of first and second votes, or has failed to; Kyell decides on it |
+
+### Before any package
+
+| Step | Who | Why first |
+|---|---|---|
+| Archive the originals in the dataset catalogue (`~/code/infra/datasets`): the federal files, the office's sheets, the two counties' pages, the municipality's tables | a session there, on Kyell's word | Files of this kind have disappeared before: the state election of 2012 is gone from the office's site |
+| Ask the municipality, the statistical office and the two counties ([whom for what](docs/research/elections-2026-12.md)) | Kyell, from drafts | Answers take weeks, and nobody else has the missing years |
+| Move the contract out of `spec/draft/`; the nine questions are answered (2026-12-25) | each package its part | Every package is built against it |
+| A clickable draft of start, election and place with real figures | the directing session | Judged before the first portal package, not after the last |
+
+### Packages
+
+One contract, one concern, no two at the same time on the same files. *Shares
+files with* names what must not run beside it.
+
+Every reader here and in the calendar opens its files the way `hh-safe-intake`
+sets out for the budget; neither has a standard of its own (Kyell, 2026-12-25).
+Until it is built, papers of the council are archived and not opened.
+**Why:** a ZIP, a spreadsheet or a web page is as foreign as a PDF.
+
+**The base**, useful to the enterprises' dataset (`bt-data`) as well, and taken
+before the budget's next packages on the core (Kyell, 2026-12-25). The directing
+session of the elections tests and reads each itself before it goes to `main`:
+
+| Package | Builds | Needs | Shares files with | Profile | Done when |
+|---|---|---|---|---|---|
+| `core-datasets` | Each application describes its dataset in a file of its own; the pipeline reads that and names none | `hh-core-law` | `hh-core-handover`, `hh-api-complete`, `bt-data` | deep | The plan of the real instance is the same text before and after; an unknown source stops only itself |
+| `core-release` | A release of several declared tables; frozen answers with more than one path parameter | | `hh-core-handover`, `bt-data` | deep | Population and finance statistics release byte for byte what they did; three tables succeed or fail together |
+| `core-areas` | Levels, relations, areas without a regional key | | `core-organisations`, any migration | deep | Every existing row and answer is unchanged; a polling district and its municipality can be stored and joined |
+| `web-shared` | `web/_shared`: tokens, theme, header, footer, languages, terms, source notice, client, test tools, out of `web/haushalt` | | every portal package of the budget | default | The budget portal builds the same pages as before, asset names aside, and nothing shared knows a budget |
+
+**The data:**
+
+| Package | Builds | Needs | Shares files with | Profile | Done when |
+|---|---|---|---|---|---|
+| `wa-reader-federal` | `packages/election_files`: the neutral reading, and the federal files 1980 to 2025 | the archive | | default | Every file gives the totals of the research note; three key schemes and two numbering faults are covered by tests |
+| `wa-reader-state` | The statistical office's sheets 2005 to 2021 and the CSV of `wahlen-sh.de` | `wa-reader-federal` | | default | State, county and municipal elections as in the note; equal to the federal files where both exist |
+| `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-reader-federal` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
+| `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, `core-release`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
+| `wa-release` | `published.wahlen_*`, the files, the manifest | `wa-load` | | default | The folder matches the contract; a second release leaves the first untouched |
+| `wa-records` | Coming elections with a calendar feed, council, gaps, links, from the instance | `wa-load` | | default | Every record names its official page and the day it was checked; one that is overdue is reported by the weekly source check |
+| `wa-api` | The answers: shares, changes, what may be compared and why not | `wa-release`, `wa-records` | | default | Code and contract agree; no figure is compared across bases, shown by a test that tries |
+| `wa-proof` | Every released figure against its original, by a model that wrote no reader | `wa-release` | | proof | A dated report under `docs/reviews/` |
+
+**The portal:**
+
+| Package | Builds | Needs | Shares files with | Profile | Done when |
+|---|---|---|---|---|---|
+| `wa-web-base` | `web/wahlen`: frame, both languages from one list of pages, legal pages, gate stages | `web-shared`, the contract | | ux | Builds from the invented municipality; axe, 320 px and no script pass |
+| `wa-web-election` | All elections, one election | `wa-web-base` | | ux | From any result to its official file in two steps |
+| `wa-web-places` | The places, one place | `wa-web-base` | | ux | Every break and gap is named on the page; a village stands beside the municipality on the same basis |
+| `wa-web-history` | One kind over the years, turnout | `wa-web-base` | | ux | No line joins what may not be compared |
+| `wa-web-home` | Start, dates, council, direct votes | `wa-web-election`, `wa-web-places` | | ux | The four questions of the start page are answered on the first screen of a phone, or one step below it |
+| `wa-web-data` | Data, method, glossary, `llms.txt`, OpenAPI | `wa-api` | | ux | A program finds every figure without reading a page |
+| `wa-deploy` | One deploy workflow for every portal, the subdomain, live checks | `wa-web-base` | `.github/workflows/`, `scripts/check-live.sh` | deep | Both portals deploy by it; no secret is readable by a pull request |
+
+The subdomain, its certificate, its FTP user and its DNS record are set in
+`~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud`, before `wa-deploy`.
+
+**After W2:** `wa-scans` (the printed reports, each table transcribed twice),
+`wa-municipality` (what the municipality sends), `wa-transitions-study` (a
+report, no page), and only on a yes `wa-transitions`.
+
+What can begin at once without touching the budget: the archive, the letters,
+the draft of the design, and `wa-reader-federal`.
+
+## The calendar
+
+*(TO-BE, planned 2026-12-25 on Kyell's order; nothing begun. What it is:
+[calendar.md](docs/ideas/calendar.md). Kyell answered its questions the same
+day; what is still open stands there, "What is decided".)*
+
+### Milestones
+
+| | Milestone | Done when |
+|---|---|---|
+| **K1** | **The dates flow** | Every feed of the [research note](docs/research/calendar-2026-12.md) is read on its schedule for two weeks; a date moved, one withdrawn and one broken source were each handled as the [draft contract](spec/draft/termine/README.md) says |
+| **K2** | **To subscribe to** | The fixed calendars lie at their final address and have been subscribed to on an iPhone, an Android phone, in Google, Outlook and Thunderbird; a change arrives in each |
+| **K3** | **The page** | A resident finds what is on this weekend in their village on the first screen of a phone, subscribes, and reaches the source of any date |
+| **K4** | **Proposals** | Pages without a feed and sent-in dates wait in the console with their source beside them and can be released there or through its API; the error rate of the model that reads and of the agent that releases is known and written down |
+| **K5** | **Organisers** | Decided on what K4 has shown: whether anyone needs an account |
+
+### Before any package
+
+| Step | Who | Why first |
+|---|---|---|
+| One mail each to the tourist office, to clubs without a calendar and to the parties and groups without one | Kyell, from drafts, later | Answers take weeks; nothing waits for them |
+| The subdomain, its certificate, its FTP user limited to its directory, its DNS record | a session in `~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud` | The address of a subscription cannot change later |
+
+### Packages
+
+| Package | Builds | Needs | Shares files with | Profile | Done when |
+|---|---|---|---|---|---|
+| `te-feeds-reader` | `packages/event_feeds`: the reading, one module per format | | | default | Recorded answers of every source give the counts of the research note; each trait named there has a test |
+| `te-store` | Schema `termine`, loader, comparison with the last reading, checks; an invented municipality in every test | `core-areas`, `te-feeds-reader` | any migration | deep | A second load of the same answer changes nothing; the database rebuilt from the sources gives the same identifiers |
+| `te-match` | Places, villages, categories, and joining the same event from two sources | `te-store` | | default | Church services that stand in two sources appear once; a doubtful pair stays two and is listed |
+| `te-publish` | `published.termine_*`, the `.ics`, RSS and JSON files, the second parser, the upload of what changed | `te-match` | any migration | deep | K2's files pass both parsers; an unchanged hour uploads nothing |
+| `te-run` | The reader as a container with its schedule, health and nightly dump; its part in `~/code/infra/linux_sapling` | `te-publish` | `deploy/` | deep | K1; the machine restarts and nothing has to be done by hand |
+| `te-web` | `web/termine`: list, month, search, filters, a page per date, subscribing, sources, legal pages | `web-shared`, `te-publish` | | ux | K3; axe, 320 px and no script pass |
+| `te-review` | The proposals in `intake`, the console and its API ([draft](spec/draft/termine/console.openapi.yaml)), in the tailnet, without a password | `te-match` | any migration | ux | A proposal is decided with one key, its source in view; an agent releases a clear one through the API and is refused the others; every decision can be undone |
+| `te-extract` | The labelled set, the model's call, the program's checks | `te-review` | | deep | Both models are measured on the set; a page that addresses the model yields at most a marked proposal |
+| `te-submit` | Form, link, picture, confirmation by mail, privacy statement | `te-extract` | | deep | A stranger's date reaches the review and nothing else |
+
+What can begin at once without touching the budget or the elections: the
+subdomain and `te-feeds-reader`.

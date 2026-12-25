@@ -6,11 +6,15 @@
 - Ideas, one per part:
   [the open data portals](ideas/open-data-portals.md),
   [the budget portal](ideas/haushalt-portal.md),
-  [the calendar](ideas/calendar.md)
+  [the elections portal](ideas/wahlen-portal.md),
+  [the calendar](ideas/calendar.md),
+  [the council's meetings, decisions and bylaws as data](ideas/council-data.md)
 - [spec/](../spec/README.md): the contracts between the components
 - Research: [the budget PDFs, December 2026](research/budget-2026-12.md),
   [budget data model and presentation](research/budget-data-model-2026-12.md),
   [open sources for Malente and its villages](research/sources-2026-12.md),
+  [election results: sources and coverage](research/elections-2026-12.md),
+  [the calendar: sources, tools and hosting](research/calendar-2026-12.md),
   [how budget portals present their data](research/budget-portals-2026-12.md),
   [charting libraries](research/chart-libraries-2026-12.md)
 - Reviews:

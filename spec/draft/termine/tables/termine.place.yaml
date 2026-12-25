@@ -1,0 +1,33 @@
+table: termine.place
+description: A place where events are held, loaded from the instance's `places.toml`.
+primary_key: [id]
+unique: [[slug]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: slug
+    type: text
+    description: Stable key in the instance's file.
+  - name: name
+    type: text
+    description: The name shown.
+  - name: aliases
+    type: "text[]"
+    description: Other ways the sources write it, compared after normalising.
+  - name: address
+    type: text
+    nullable: true
+    description: Street and town.
+  - name: area_id
+    type: integer
+    nullable: true
+    description: The village or part of town; null for a place outside the municipality.
+    references: core.area.id
+  - name: outside
+    type: boolean
+    description: True when it lies outside the municipality, which is then said.
+  - name: geom
+    type: "geometry(Point, 4326)"
+    nullable: true
+    description: Its position, where known.
