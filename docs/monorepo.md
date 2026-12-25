@@ -98,9 +98,10 @@ clients outside `frozen.ts`.
 |---|---|---|
 | Instance & source config | [`malenter.instance`](../packages/malenter/src/malenter/instance.py) | `AreaConfig`, `InstanceConfig`, `InstanceConfigError`, `load_instance`, `ars_to_ags`, `open_source_toml`, `parse_source_header`, `validate_url`, `read_toml`, field validators |
 | Core database upserts & file helpers | [`malenter.load`](../packages/malenter/src/malenter/load.py) | `LoadError`, `sha256_file`, `parse_fetched_at`, `validate_file_meta`, `ensure_area`, `ensure_source`, `ensure_document` |
+| Area keys, lookup & relations | [`malenter.areas`](../packages/malenter/src/malenter/areas.py) | `AreaError`, `AreaRecord`, `build_constituency_key`, `build_unit_key`, `build_local_key`, `is_allowed_relation_pair`, `find_area`, `store_area`, `store_area_relation`, `store_area_with_parent` |
 | Dataset registration | [`malenter.register`](../packages/malenter/src/malenter/register.py) | `python -m malenter.register --instance <dir>` reads `[datasets.<name>]` from `instance.toml` into `core.dataset` |
-| Transactional release & file export | [`malenter.release`](../packages/malenter/src/malenter/release.py) and [`malenter.export`](../packages/malenter/src/malenter/export.py) | `TableExportSpec`, `TableReleaseSpec` (`.release()`), `write_table_release_files`, `validate_source_row`, `format_table_release_summary` — handles `SET LOCAL ROLE malenter_release`, label numbering, `core.release` / `published.release` / `published.source`, CSV + Parquet + `datapackage.json` + `LICENSE.txt` + `manifest.json`, and atomic staging |
-| Published answers & OpenAPI freeze | [`malenter.freeze`](../packages/malenter/src/malenter/freeze.py) | `ProblemError`, `ReleaseRow`, `load_published_release_row`, `load_validated_published_sources`, `resolve_published_release`, `group_rows_by_area`, `AreaFreezeSpec` (`.load_contract_validator()`, `.resolve_spec_path()`, `.build_frozen_answers()`, `.freeze_release()`) |
+| Transactional release & file export | [`malenter.release`](../packages/malenter/src/malenter/release.py) and [`malenter.export`](../packages/malenter/src/malenter/export.py) | `TableReference`, `ReleaseTableExport`, `ReleaseTableSpec`, `PreparedDatasetRelease`, `DatasetReleaseSpec` (`.release()`), `write_dataset_release_files`, `validate_source_row`, `format_dataset_release_summary` — handles `SET LOCAL ROLE malenter_release`, label numbering, `core.release` / `published.release` / `published.source`, ordered multi-table insert, total row order, intra-release reference checks, CSV + optional Parquet + `datapackage.json` + `LICENSE.txt` + `manifest.json`, undeclared-file guards, and atomic staging |
+| Published answers & OpenAPI freeze | [`malenter.freeze`](../packages/malenter/src/malenter/freeze.py) | `ProblemError`, `FreezeError`, `ReleaseRow`, `load_published_release_row`, `load_validated_published_sources`, `resolve_published_release`, `group_rows_by_area`, `FrozenOperation`, `FreezeSpec` (`.load_contract_validator()`, `.resolve_spec_path()`, `.build_frozen_answers()`, `.freeze_release()`) — derives addresses from the OpenAPI paths, enforces safe `[a-z0-9_-]+` + contract-pattern parameter values, rejects missing/extra handlers or duplicate addresses, and prunes strictly inside the dataset folder after validation and write |
 | Command line | [`malenter.cli`](../packages/malenter/src/malenter/cli.py) | `DatasetCliSpec` (`.main()`) wires `load`, `release`, `freeze`, optional `extra_commands`, `MALENTER_DATABASE_URL`, error handling and exit codes |
 | Web frozen-API client | [`web/haushalt/src/lib/api/frozen.ts`](../web/haushalt/src/lib/api/frozen.ts) | `createOptionalAreaClient`, `assertArs`, `readFrozenJsonAt`, `readOptionalReleaseManifest`, `orderReleaseFileList` |
 
@@ -118,11 +119,14 @@ clients outside `frozen.ts`.
      `malenter.instance` for `instance.toml` and source header validation).
    - `load.py`: area matching, file preparation and domain-table upsert (reusing
      `malenter.load` for hashes, dates and `core.*`).
-   - `release.py`: `TableExportSpec` + `TableReleaseSpec` (SQL, row conversion,
-     domain validation, `LICENSE.txt` attribution text) and `release = _RELEASE_SPEC.release`.
+   - `release.py`: `ReleaseTableExport` + `ReleaseTableSpec` + `DatasetReleaseSpec`
+     (SQL, row conversion, keys, total sort order, intra-release references,
+     domain validation, `LICENSE.txt` attribution text) and
+     `release = _RELEASE_SPEC.release`.
    - `answers.py`: read rows from `published.<name>_*` and shape the OpenAPI
      payloads (reusing `malenter.freeze` for release/source loading and area grouping).
-   - `freeze.py` & `__main__.py`: declarative `AreaFreezeSpec` and `DatasetCliSpec`.
+   - `freeze.py` & `__main__.py`: declarative `FreezeSpec` (with one
+     `FrozenOperation` per `x-frozen` contract operation) and `DatasetCliSpec`.
 3. **Configuration, recipes & tests** — `[datasets.<name>]` in
    `instances/<instance>/instance.toml`, source file under
    `instances/<instance>/sources/`, `local.just` load/release/freeze recipes,

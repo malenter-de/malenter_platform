@@ -311,6 +311,13 @@ hourly and later near real time.
 
 ## Areas and levels
 
+*(Built: `core.area_level` seeded with all twelve administrative and electoral
+levels, `core.area` with multi-scheme keys, database constraints and `UNIQUE
+NULLS NOT DISTINCT`, `core.area_relation` with narrow loader grants, and the
+key, lookup and relation helpers in `malenter.areas`. Not yet built: official
+geometries, derived PostGIS overlap views, filling districts of real elections,
+and seeding the areas of the administrative levels above the municipality.)*
+
 The platform knows from the first table that areas nest and overlap:
 Germany, the federal state, the district, the Amt, the municipality, its
 villages, and beside that the constituencies of every kind of election,
@@ -327,14 +334,22 @@ polling district follows streets, not village boundaries.
 - **Several hierarchies, each a tree of its own**, side by side over the
   same areas. "Everything in the district of Ostholstein" follows the
   administrative hierarchy; "every polling district of a constituency"
-  the electoral one.
+  the electoral one. In `administrative`, administrative areas nest by rank
+  (`country` → `state` → `district` → `amt` → `municipality` → `locality`) and
+  a `locality` may lie in a `locality`; in every hierarchy, a circle is refused
+  whatever its validity periods are.
 - **Overlap that is not containment is computed from the geometry**
   (PostGIS), as a derived view with the shared area, never kept by hand.
 - **Official keys:** the 12-digit regional key (ARS) for administrative
   areas, because it carries the Amt between district and municipality,
   which Schleswig-Holstein has and the 8-digit AGS leaves out; the AGS
-  is derived from it. Electoral areas carry the number their election
-  gives them, together with the election.
+  is derived from it. Composed keys carry the 12-digit regional key in
+  front ([`core.area`](spec/tables/core.area.yaml)):
+  `<ars>:<election>:<polling|postal>:<number>` (with `:2`, `:3` when one
+  file prints a number twice) for `unit`,
+  `<ars>:<election>:<number>` for `constituency` (the `ars` of the country,
+  state, district or municipality that elects),
+  and `<ars>:<slug>` for `local`.
 - **Validity, not overwriting:** a polling district redrawn in 2023, a
   merger of municipalities, a renamed village each become new rows; the
   old ones stay valid for their years, so a result of 2020 still sits on
@@ -439,7 +454,8 @@ migrations and the platform schemas' (`core`, `haushalt`, `bevoelkerung`,
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
 the domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, `intake`) as well as
 `core.source` and `core.document`, and may `INSERT` new rows into `core.area`
-(with `core.area_id_seq`, no `UPDATE` or `DELETE`) to seed an instance's area on
+(with `core.area_id_seq`) and `core.area_relation` (no `UPDATE` or `DELETE` on
+either, read-only on `core.area_level`) to seed areas and hierarchy links on
 load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
 domain schemas (`haushalt`, `bevoelkerung`, `finanzstatistik`, plus `public` for PostGIS) and writes

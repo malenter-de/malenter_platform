@@ -2,9 +2,10 @@
 
 Invoked as ``python -I -m malenter._sandbox_worker``. Reads one JSON request
 from ``stdin``, applies OS memory, CPU and file-size resource limits via
-:mod:`resource` before importing any reader or touching the input file, and
-then either runs the requested Python reader (emitting typed JSON on
-``stdout``) or ``exec``s an external read-only tool such as ``pdftotext``.
+:mod:`resource` before importing any reader, forbids new processes and threads
+before the input file is touched, and then either runs the requested Python
+reader (emitting typed JSON on ``stdout``) or ``exec``s an external
+read-only tool such as ``pdftotext``.
 """
 
 from __future__ import annotations
@@ -34,13 +35,21 @@ def _apply_limits(limits: dict[str, Any]) -> None:
     memory_bytes = int(limits.get("memory_bytes", 0))
     cpu_seconds = int(limits.get("cpu_seconds", 0))
     max_fsize_bytes = int(limits.get("max_fsize_bytes", 0))
-    max_procs = limits.get("max_procs")
     if memory_bytes > 0:
         _set_limit(resource.RLIMIT_AS, memory_bytes)
     if cpu_seconds > 0:
         _set_limit(resource.RLIMIT_CPU, cpu_seconds)
     if max_fsize_bytes > 0:
         _set_limit(resource.RLIMIT_FSIZE, max_fsize_bytes)
+
+
+def _forbid_new_processes(limits: dict[str, Any]) -> None:
+    """Allow no further process or thread, so the memory limit binds the whole sandbox.
+
+    Called after the reader's own package is imported, because a library such as
+    Polars starts its threads at import, and before a byte of the input is read.
+    """
+    max_procs = limits.get("max_procs")
     _set_limit(
         resource.RLIMIT_NPROC,
         int(max_procs) if max_procs is not None else 0,
@@ -79,6 +88,7 @@ def main() -> int:
         if not isinstance(argv, list) or not argv or not all(isinstance(a, str) for a in argv):
             sys.stderr.write("error: exec mode requires non-empty string argv\n")
             return 2
+        _forbid_new_processes(limits)
         os.execvp(argv[0], argv)
 
     if mode != "reader":
@@ -91,6 +101,7 @@ def main() -> int:
 
     try:
         reader_fn = _resolve_target(target)
+        _forbid_new_processes(limits)
         result = reader_fn(input_path, **kwargs)
     except Exception as exc:
         envelope = {

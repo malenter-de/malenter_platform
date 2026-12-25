@@ -492,6 +492,13 @@ def _log_intake_exception(intake_result: IntakeResult) -> None:
         )
 
 
+def _ending_signal(returncode: int) -> int | None:
+    """The signal that ended the sandbox: its own, or its child's, which ``bwrap`` reports as 128 + n."""
+    if returncode < 0:
+        return -returncode
+    return returncode - 128 if returncode > 128 else None
+
+
 def run_reader_in_sandbox[T](
     path: Path,
     target: str,
@@ -563,8 +570,8 @@ def run_reader_in_sandbox[T](
     if returncode == READER_ERROR_EXIT_CODE:
         _reraise_domain_error(stderr_bytes, input_name=path.name, error_types=error_types)
 
-    if returncode < 0:
-        msg = f"{path.name}: sandboxed reader was killed by signal {-returncode}"
+    if (ending_signal := _ending_signal(returncode)) is not None:
+        msg = f"{path.name}: sandboxed reader was killed by signal {ending_signal}"
         raise SandboxError(msg)
 
     if returncode != 0:
@@ -629,8 +636,8 @@ def run_command_in_sandbox(
         limits=limits,
     )
 
-    if returncode < 0:
-        msg = f"{path.name}: sandboxed command {resolved_argv[0]!r} was killed by signal {-returncode}"
+    if (ending_signal := _ending_signal(returncode)) is not None:
+        msg = f"{path.name}: sandboxed command {resolved_argv[0]!r} was killed by signal {ending_signal}"
         raise SandboxError(msg)
 
     if returncode != 0:

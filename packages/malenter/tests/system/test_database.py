@@ -25,6 +25,7 @@ from psycopg import sql
 from sqlalchemy.engine import make_url
 
 from malenter import config, db
+from malenter.areas import build_local_key
 
 PLATFORM_SCHEMAS = ("core", "haushalt", "bevoelkerung", "finanzstatistik", "intake", "published")
 PLATFORM_ROLES = ("malenter_loader", "malenter_release", "malenter_api")
@@ -194,8 +195,13 @@ def test_upgrade_head_matches_every_table_declaration(
                 """,
                 (schema, table),
             ).fetchone()
-            assert pk_row is not None
-            assert list(pk_row[0]) == spec["primary_key"], f"{spec['table']}: primary key mismatch"
+            if "primary_key" in spec:
+                assert pk_row is not None
+                assert list(pk_row[0]) == spec["primary_key"], (
+                    f"{spec['table']}: primary key mismatch"
+                )
+            else:
+                assert pk_row is None, f"{spec['table']}: unexpected primary key {pk_row}"
 
             unique_rows = conn.execute(
                 """
@@ -245,7 +251,8 @@ def test_current_load_view_returns_latest_load_per_document(database_url: str) -
 
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
-            "INSERT INTO core.area (level, ars, name) VALUES ('municipality', '999990000001', 'Test') RETURNING id"
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000001', '999990000001', 'Test') RETURNING id"
         ).fetchone()
         assert area_row is not None
         area_id = area_row[0]
@@ -335,10 +342,19 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
     with psycopg.connect(database_url) as conn:
         # Seed minimal parent rows for foreign keys.
         area_id = conn.execute(
-            "INSERT INTO core.area (level, ars, name) "
-            "VALUES ('municipality', '999990000001', 'Seed Area') RETURNING id"
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000001', '999990000001', 'Seed Area') "
+            "RETURNING id"
         ).fetchone()
         assert area_id is not None
+
+        child_area_id = conn.execute(
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('locality', 'local', %s, NULL, 'Probe Locality') "
+            "RETURNING id",
+            (build_local_key("999990000001", "probe-locality"),),
+        ).fetchone()
+        assert child_area_id is not None
 
         conn.execute(
             "INSERT INTO core.dataset (id, title, description, licence, cadence) "
@@ -420,10 +436,31 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         assert line_id is not None
 
         probes: dict[tuple[str, str], Callable[[psycopg.Connection[Any], str], None]] = {
-            ("core.area", "level"): lambda c, val: (
+            ("core.area_level", "hierarchy"): lambda c, val: (
                 c.execute(
-                    "INSERT INTO core.area (level, ars, name) VALUES (%s, '999999999999', 'Probe')",
+                    "INSERT INTO core.area_level (code, hierarchy, description) "
+                    "VALUES ('probe_level', %s, 'Probe level.')",
                     (val,),
+                ),
+                None,
+            )[1],
+            ("core.area", "key_scheme"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+                    "VALUES (%s, %s, %s, %s, 'Probe')",
+                    (
+                        ("municipality", val, "999999999999", "999999999999")
+                        if val == "ars"
+                        else ("locality", val, "probe-key", None)
+                    ),
+                ),
+                None,
+            )[1],
+            ("core.area_relation", "hierarchy"): lambda c, val: (
+                c.execute(
+                    "INSERT INTO core.area_relation (parent_id, child_id, hierarchy) "
+                    "VALUES (%s, %s, %s)",
+                    (area_id[0], child_area_id[0], val),
                 ),
                 None,
             )[1],
@@ -1294,6 +1331,15 @@ def test_malenter_api_role_privileges(
             conn.execute("SELECT count(*) FROM core.document")
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM core.area_level")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM core.area")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT count(*) FROM core.area_relation")
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute(
                 """
                 INSERT INTO published.release
@@ -1348,8 +1394,9 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
 
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
-            "INSERT INTO core.area (level, ars, name) "
-            "VALUES ('municipality', '999990000001', 'Test Area') RETURNING id"
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000001', '999990000001', 'Test Area') "
+            "RETURNING id"
         ).fetchone()
         conn.execute(
             "INSERT INTO core.dataset (id, title, description, licence, cadence) "
@@ -1418,8 +1465,78 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
         )
         assert conn.execute("SELECT count(*) FROM finanzstatistik.indicator").fetchone() == (1,)
 
+        # Loader reads all three core area tables, inserts into core.area and core.area_relation,
+        # and cannot update or delete any of them or insert into core.area_level.
+        assert conn.execute("SELECT count(*) FROM core.area_level").fetchone() == (12,)
+        assert conn.execute("SELECT count(*) FROM core.area").fetchone() == (1,)
+        assert conn.execute("SELECT count(*) FROM core.area_relation").fetchone() == (0,)
+        child_row = conn.execute(
+            """
+            INSERT INTO core.area (level, key_scheme, key, ars, name)
+            VALUES ('locality', 'local', %s, NULL, 'Village A')
+            RETURNING id
+            """,
+            (build_local_key("999990000001", "village-a"),),
+        ).fetchone()
+        assert child_row is not None
+        child_area_id = int(child_row[0])
+        conn.execute(
+            """
+            INSERT INTO core.area_relation (parent_id, child_id, hierarchy)
+            VALUES (%s, %s, 'administrative')
+            """,
+            (area_id, child_area_id),
+        )
+        assert conn.execute("SELECT count(*) FROM core.area_relation").fetchone() == (1,)
+
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                "INSERT INTO core.area_level (code, hierarchy, description) "
+                "VALUES ('custom', 'administrative', 'Disallowed')"
+            )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("UPDATE core.area_level SET description = 'x' WHERE code = 'municipality'")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("DELETE FROM core.area_level WHERE code = 'municipality'")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("UPDATE core.area SET name = 'Mutated' WHERE id = %s", (child_area_id,))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("DELETE FROM core.area WHERE id = %s", (child_area_id,))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                "UPDATE core.area_relation SET valid_from = '2025-01-01' WHERE child_id = %s",
+                (child_area_id,),
+            )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("DELETE FROM core.area_relation WHERE child_id = %s", (child_area_id,))
+
         conn.execute("RESET ROLE")
         conn.execute("SET ROLE malenter_release")
+
+        assert conn.execute("SELECT count(*) FROM core.area_level").fetchone() == (12,)
+        assert conn.execute("SELECT count(*) FROM core.area").fetchone() == (2,)
+        assert conn.execute("SELECT count(*) FROM core.area_relation").fetchone() == (1,)
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                "INSERT INTO core.area_level (code, hierarchy, description) "
+                "VALUES ('custom', 'administrative', 'Disallowed')"
+            )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+                "VALUES ('locality', 'local', %s, NULL, 'Village B')",
+                (build_local_key("999990000001", "village-b"),),
+            )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(
+                "INSERT INTO core.area_relation (parent_id, child_id, hierarchy) "
+                "VALUES (%s, %s, 'federal')",
+                (area_id, child_area_id),
+            )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("UPDATE core.area SET name = 'Mutated' WHERE id = %s", (child_area_id,))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("DELETE FROM core.area_relation WHERE child_id = %s", (child_area_id,))
 
         assert conn.execute("SELECT count(*) FROM haushalt.current_load").fetchone() == (1,)
         assert conn.execute("SELECT count(*) FROM bevoelkerung.population").fetchone() == (1,)
@@ -2098,8 +2215,9 @@ def test_migration_0011_downgrade_refuses_when_supplement_exists(
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
-            "INSERT INTO core.area (level, ars, name) "
-            "VALUES ('municipality', '999990000001', 'Musterstadt') RETURNING id"
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('municipality', 'ars', '999990000001', '999990000001', 'Musterstadt') "
+            "RETURNING id"
         ).fetchone()
         assert area_row is not None
         area_id = int(area_row[0])
