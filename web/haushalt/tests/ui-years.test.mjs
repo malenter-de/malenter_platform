@@ -1443,6 +1443,26 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 					`Point 4: tax-rates answer must have no callout left border, got ${taxRatesStyle.borderLeftWidth}`,
 				);
 
+				// Point 6 (browser): every <details> > summary inside <main> on /verlauf/ and /statistik/ carries the ▸ disclosure marker
+				for (const checkRoute of ["/verlauf/", "/statistik/"]) {
+					await browser.goto(`${srv.origin}${checkRoute}`);
+					const summaries = await browser.eval(`(() => {
+						return [...document.querySelectorAll("main details > summary")].map((el) => ({
+							cls: el.className,
+							text: el.textContent?.trim().slice(0, 40) ?? "",
+							beforeContent: getComputedStyle(el, "::before").content,
+						}));
+					})()`);
+					assert.ok(summaries.length >= 3, `Point 6 (${checkRoute}): expected multiple disclosures inside <main>`);
+					const missingMarker = summaries.filter((s) => s.beforeContent !== '"▸"');
+					assert.deepEqual(
+						missingMarker,
+						[],
+						`Point 6 (${checkRoute}): every disclosure summary inside <main> must show the ▸ marker`,
+					);
+				}
+				await browser.goto(`${srv.origin}/verlauf/#schulden`);
+
 				// Redirect hash preservation for all four retired entry addresses
 				for (const [fromUrl, expectedPath, expectedHash] of [
 					["/entwicklung/#schulden", "/verlauf/", "#schulden"],
