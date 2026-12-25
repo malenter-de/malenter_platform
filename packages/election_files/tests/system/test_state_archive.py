@@ -574,12 +574,13 @@ def test_second_source_bwl_vs_wsh_unit_by_unit(
                 for v in wc.votes:
                     wv[w_opts[(ckind, v.option_position)]] += v.votes or 0
                 for party in set(bv) | set(wv):
-                    if bv[party] != wv[party]:
+                    b_val, w_val = bv.get(party, 0), wv.get(party, 0)
+                    if b_val != w_val:
                         p_diffs += 1
                     elif bu.kind == "ballot_box":
-                        if party in bv and party not in wv and bv[party] == 0:
+                        if party in bv and party not in wv and b_val == 0:
                             bb_bwl_zero_wsh_absent += 1
-                        elif party in wv and party not in bv and wv[party] == 0:
+                        elif party in wv and party not in bv and w_val == 0:
                             bb_wsh_zero_bwl_absent += 1
         assert t_diffs == expected_t_diffs, (
             f"{label}: turnout diffs {t_diffs} != {expected_t_diffs}"
