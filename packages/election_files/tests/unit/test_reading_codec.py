@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from election_files import (
+    SCHEMA_VERSION,
     AreaRef,
     Contest,
     DocumentMeta,
@@ -269,6 +270,11 @@ def test_strict_type_validation_rejects_bool_as_int_and_bad_values() -> None:
 
 def test_json_decoder_rejects_unknown_keys_bad_types_and_dangling_refs() -> None:
     payload = reading_to_dict(_sample_reading())
+    assert SCHEMA_VERSION == 2
+    assert payload["schema_version"] == 2
+    old_ver = dict(payload, schema_version=1)
+    with pytest.raises(ReadingValidationError, match="Unsupported schema_version"):
+        reading_from_dict(old_ver)
 
     extra = dict(payload, unexpected=123)
     with pytest.raises(ReadingValidationError, match="unknown key"):
