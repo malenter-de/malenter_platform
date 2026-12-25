@@ -22,7 +22,10 @@ import { trendAlternates, trendRoute } from "../src/i18n/routes.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
 import { prepareIncomeKindExplorer } from "../src/lib/income.ts";
-import { buildResultAnswerSentence } from "../src/lib/years-overview.ts";
+import * as yearsOverview from "../src/lib/years-overview.ts";
+
+const { buildResultAnswerSentence } = yearsOverview;
+
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -393,6 +396,81 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 			`Point 2: en.trend.${key} must explicitly name expenses, got "${en.trend[key]}"`,
 		);
 	}
+
+	// Session Point 5: join consecutive budget document runs by kind, splitting on year gaps
+	assert.equal(
+		typeof yearsOverview.formatGroupedBudgetSources,
+		"function",
+		"Point 5: formatGroupedBudgetSources helper must be exported from years-overview.ts",
+	);
+	const fourteenDe = [
+		"Haushaltsplan 2020",
+		"Haushaltsplan 2021",
+		"Haushaltsplan 2022",
+		"Haushaltsplan 2023",
+		"Haushaltsplan 2024",
+		"Haushaltsplan 2025",
+		"Plan 2026 (inkl. 1. Nachtrag)",
+		"Jahresabschluss 2019",
+		"Jahresabschluss 2020",
+		"Jahresabschluss 2021",
+		"Jahresabschluss 2022",
+		"Jahresabschluss 2023",
+		"Jahresabschluss 2024",
+		"Jahresabschluss 2025",
+	];
+	assert.equal(
+		yearsOverview.formatGroupedBudgetSources(fourteenDe, "de"),
+		"Haushaltspläne 2020 bis 2026 (2026 mit 1. Nachtrag), Jahresabschlüsse 2019 bis 2025",
+		"Point 5 (DE): 14 consecutive documents collapse into two joined runs with supplement note",
+	);
+	const fourteenEn = [
+		"Budget plan 2020",
+		"Budget plan 2021",
+		"Budget plan 2022",
+		"Budget plan 2023",
+		"Budget plan 2024",
+		"Budget plan 2025",
+		"Plan 2026 (incl. 1st supplement)",
+		"Annual accounts 2019",
+		"Annual accounts 2020",
+		"Annual accounts 2021",
+		"Annual accounts 2022",
+		"Annual accounts 2023",
+		"Annual accounts 2024",
+		"Annual accounts 2025",
+	];
+	assert.equal(
+		yearsOverview.formatGroupedBudgetSources(fourteenEn, "en"),
+		"Budget plans 2020 to 2026 (2026 incl. 1st supplement), Annual accounts 2019 to 2025",
+		"Point 5 (EN): 14 consecutive documents collapse into two joined runs with supplement note",
+	);
+	assert.equal(
+		yearsOverview.formatGroupedBudgetSources(
+			[
+				"Haushaltsplan 2020",
+				"Haushaltsplan 2021",
+				"Haushaltsplan 2023",
+				"Haushaltsplan 2024",
+				"Jahresabschluss 2019",
+				"Jahresabschluss 2021",
+				"Jahresabschluss 2022",
+			],
+			"de",
+		),
+		"Haushaltspläne 2020 bis 2021, Haushaltspläne 2023 bis 2024, Jahresabschluss 2019, Jahresabschlüsse 2021 bis 2022",
+		"Point 5 (DE): year gap splits the run and single year keeps singular noun",
+	);
+	assert.equal(
+		yearsOverview.formatGroupedBudgetSources(["Plan 2026 (inkl. 1. Nachtrag)"], "de"),
+		"Haushaltsplan 2026 (mit 1. Nachtrag)",
+		"Point 5 (DE): single supplemented plan uses singular noun",
+	);
+	assert.equal(
+		yearsOverview.formatGroupedBudgetSources(["Plan 2026 (incl. 1st supplement)"], "en"),
+		"Budget plan 2026 (incl. 1st supplement)",
+		"Point 5 (EN): single supplemented plan uses singular noun",
+	);
 });
 
 test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async () => {
@@ -1019,6 +1097,19 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				/\blead-break-callout\b/,
 				`Point 4 (${route}): tax-rates answer must not be styled in a grey lead-break-callout box`,
 			);
+
+			// Point 5: result, tasks, and investments source lines join consecutive budget documents into runs
+			const expectedGroupedRun = locale === "de" ? "Haushaltspläne 2025 bis 2026" : "Budget plans 2025 to 2026";
+			const forbiddenUngrouped =
+				locale === "de" ? "Haushaltsplan 2025, Haushaltsplan 2026" : "Budget plan 2025, Budget plan 2026";
+			for (const srcKey of ["result", "tasks", "investments"]) {
+				const srcRe = new RegExp(`<p\\b[^>]*data-section-source="${srcKey}"[^>]*>([\\s\\S]*?)<\\/p>`, "i");
+				const srcText = stripVisibleInlineText(html.match(srcRe)?.[1] ?? "");
+				assert.ok(
+					srcText.includes(expectedGroupedRun) && !srcText.includes(forbiddenUngrouped),
+					`Point 5 (${route} ${srcKey}): expected grouped budget source run "${expectedGroupedRun}", got "${srcText}"`,
+				);
+			}
 
 			// F7: levies section answer sentence is never empty on the fixture
 			const leviesSentenceText = (
