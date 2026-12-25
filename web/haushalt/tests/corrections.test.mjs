@@ -745,6 +745,11 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				/data-year-slot="2025"[^>]*data-corrected="true"/,
 				`${route}: 2025 overview chart slot must not be flagged`,
 			);
+			assert.match(
+				html,
+				/data-correction-summary/,
+				`${route}: featured areas section must carry a quiet correction summary line`,
+			);
 			const expectedDataHref = locale === "de" ? "/daten/#doc-" : "/en/data/#doc-";
 			assert.ok(html.includes(expectedDataHref), `${route}: correction notices must link to ${expectedDataHref}`);
 		}

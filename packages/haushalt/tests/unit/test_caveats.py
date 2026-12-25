@@ -3275,3 +3275,14 @@ def test_review1_l3_correction_carries_figure_kind(
         "planned",
         None,
     ]
+
+
+@pytest.mark.parametrize(("printed", "shown"), [(0, None), (None, 0), (None, None), (5, 5)])
+def test_measure_without_a_difference_is_no_measure(printed: int | None, shown: int | None) -> None:
+    """The contract calls ``diff_eur`` always non-zero: nothing to subtract is no measure."""
+    from haushalt.caveats import _compute_measure_impact
+
+    assert (
+        _compute_measure_impact("income", printed_eur=printed, shown_eur=shown, group_ids=("g",))
+        is None
+    )

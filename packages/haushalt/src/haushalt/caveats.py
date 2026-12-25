@@ -149,9 +149,6 @@ def column_kind_matches_role(column_kind: str | None, role: str) -> bool:
     return False
 
 
-_column_kind_matches_role = column_kind_matches_role
-
-
 def correction_touches_column(corr: Mapping[str, Any], fiscal_year: int | None, role: str) -> bool:
     """Return True when a correction applies to ``(fiscal_year, role)``."""
     if corr.get("kind") == "refile":
@@ -161,9 +158,6 @@ def correction_touches_column(corr: Mapping[str, Any], fiscal_year: int | None, 
     return corr.get("fiscal_year") == fiscal_year and column_kind_matches_role(
         corr.get("column_kind"), role
     )
-
-
-_correction_touches_column = correction_touches_column
 
 
 def correction_affects_total(corr: Mapping[str, Any], total: str) -> bool:
@@ -272,7 +266,7 @@ class _LensGraph:
     contributing_leaves: Mapping[str, frozenset[str]]
 
 
-def _build_lens_graph(tree: Mapping[str, Any] | None) -> _LensGraph | None:
+def build_lens_graph(tree: Mapping[str, Any] | None) -> _LensGraph | None:
     if not isinstance(tree, Mapping):
         return None
     nodes_raw = tree.get("nodes") or ()
@@ -352,9 +346,6 @@ def _node_is_descendant_of(graph: _LensGraph, node_id: str, ancestor_id: str) ->
         parent = node.get("parent")
         cur = None if parent is None else str(parent)
     return False
-
-
-build_lens_graph = _build_lens_graph
 
 
 def scope_node_result_corrections(
@@ -940,9 +931,6 @@ def is_plan_column_confirmed_complete(
     return False
 
 
-_is_plan_column_confirmed_complete = is_plan_column_confirmed_complete
-
-
 def _held_back_unit_belongs_under_node(
     slug: str,
     graph: _LensGraph,
@@ -1094,9 +1082,6 @@ def node_held_back_tables(
     }
 
 
-_node_held_back_tables = node_held_back_tables
-
-
 def _compute_measure_impact(
     measure: str,
     *,
@@ -1109,7 +1094,7 @@ def _compute_measure_impact(
     if baseline == shown_eur:
         return None
     diff_eur = (shown_eur or 0) - (baseline or 0)
-    if diff_eur == 0 and (baseline is not None and shown_eur is not None):
+    if diff_eur == 0:
         return None
     unique_gids: list[str] = []
     seen: set[str] = set()
@@ -1144,8 +1129,8 @@ def _build_plan_caveats(
     enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=doc_sha)
     group_by_id = {g["id"]: g for g in groups}
 
-    task_graph = _build_lens_graph(task_tree)
-    dept_graph = _build_lens_graph(dept_tree)
+    task_graph = build_lens_graph(task_tree)
+    dept_graph = build_lens_graph(dept_tree)
     graphs: dict[str, _LensGraph] = {}
     if task_graph is not None:
         graphs["task"] = task_graph
@@ -1300,35 +1285,13 @@ def _build_plan_caveats(
         for fy, role in plan_columns_raw
     ]
 
-    # Per-unit, per-column, per-measure delta computation:
-    # For each unit u, measure m, column col:
-    #   shown_contribution[u][col][m]  = unit's released figure (if present)
-    #   printed_contribution[u][col][m] = figure before amends and refiles
-    #   delta[u][col][m] = shown - printed (tracks exact non-zero change and contributing group_ids)
-    # Track both unit-own delta (shown_eur, printed_eur, group_ids) and contribution delta for ancestors.
-    # For a table T = (to_slug, stmt, part=1) refiled from from_slug -> to_slug:
-    #   - to_slug gains +v_shown(T, m), printed had no T (printed_contrib -= v_shown? No: printed_contrib = 0 for T)
-    #   - from_slug had v_printed(T, m) in print, shown has 0 for T
-    # Using a table-level model:
-    #   Every unit u has:
-    #     amend_delta[(u, col, m)] = sum of (corrected - printed) for summary-row amends on u's part-1 table
-    #     amend_groups[(u, col, m)] = list of group_ids
-    #     amend_printed_override[(u, col, m)] = printed_eur (when printed_eur was None -> explicit None)
-    #   And each part-1 refile (from_slug -> to_slug, stmt) has table values:
-    #     v_shown(m) = to_slug's shown value for m in col
-    #     v_printed(m) = v_shown(m) - amend_delta[(to_slug, col, m)]
-    #   So for any set of units S:
-    #     delta_S(col, m) = sum_{u in S} amend_delta(u, col, m)
-    #                     + sum_{refile: to in S, from not in S} v_printed(refile, col, m)  [plus amend already in to!]
-    #                     - sum_{refile: from in S, to not in S} v_printed(refile, col, m)
-    #   CHECK THIS ALGEBRA!
-    #     - If to in S and from in S: +v_printed - v_printed = 0; ONLY amend_delta(to) remains!
-    #     - If to in S and from not in S: amend_delta(to) + v_printed(refile) = v_shown(refile)!
-    #       (Because to had 0 in print and v_shown in shown!)
-    #     - If from in S and to not in S: -v_printed(refile)!
-    #       (Because from had v_printed in print and 0 in shown!)
-    #   THAT ALGEBRA IS EXACT IN EVERY SINGLE CASE!!
-
+    # What the corrections change in a set of units S, per column and measure:
+    #   amend_delta(u) = corrected - printed, over the summary-row amends of u's part-1 table
+    #   a part-1 refile moves v_shown = v_printed + amend_delta(to) from `from_slug` to `to_slug`
+    #   delta(S) = sum of amend_delta(u) for u in S
+    #            + v_printed of each refile into S from outside
+    #            - v_printed of each refile out of S
+    # A refile inside S cancels and leaves only the amend of the moved table.
     amend_delta: dict[tuple[str, tuple[int | None, str], str], int] = {}
     amend_exact_printed: dict[tuple[str, tuple[int | None, str], str], int | None] = {}
     amend_exact_corrected: dict[tuple[str, tuple[int | None, str], str], int | None] = {}
@@ -1374,7 +1337,7 @@ def _build_plan_caveats(
             continue
         delta = (0 if c_eur is None else int(c_eur)) - (0 if p_eur is None else int(p_eur))
         for col in plan_columns_raw:
-            if not _correction_touches_column(c, col[0], col[1]):
+            if not correction_touches_column(c, col[0], col[1]):
                 continue
             # Review 1 M1: if part 1 prints an explicit financing row for this column, never add item delta.
             if item_no is not None and (col, measure) in unit_explicit_fin_measures.get(
@@ -1835,7 +1798,7 @@ def _build_plan_caveats(
                 for c in enriched_corrs
                 if str((c.get("unit") or {}).get("slug") or "") == slug
                 and c.get("statement") == "result"
-                and _correction_touches_column(c, fy, role)
+                and correction_touches_column(c, fy, role)
                 and not is_unused_row_correction(c)
             ]
             col_gids: list[str] = []
@@ -2182,7 +2145,7 @@ def _build_accounts_caveats(
     for c in enriched_corrs:
         if c.get("kind") != "amend" or is_unused_row_correction(c):
             continue
-        if not _correction_touches_column(c, fiscal_year, "actual"):
+        if not correction_touches_column(c, fiscal_year, "actual"):
             continue
         if c.get("item") is not None:
             continue
@@ -2242,7 +2205,7 @@ def _build_accounts_caveats(
     for c in enriched_corrs:
         if c.get("statement") != "result" or is_unused_row_correction(c):
             continue
-        if not _correction_touches_column(c, fiscal_year, "actual"):
+        if not correction_touches_column(c, fiscal_year, "actual"):
             continue
         c_slug = str((c.get("unit") or {}).get("slug") or "")
         if (
@@ -2404,7 +2367,7 @@ def _build_series_caveats(
             changing_corrs = [
                 c
                 for c in _group_corrs_for_ids(acc.get("document_sha256"), m_gids)
-                if c.get("statement") == "result" and _correction_touches_column(c, fy, "actual")
+                if c.get("statement") == "result" and correction_touches_column(c, fy, "actual")
             ]
             return {
                 "figure_kind": fk,
@@ -2452,7 +2415,7 @@ def _build_series_caveats(
             c
             for c in _group_corrs_for_ids(plan_sha, m_gids)
             if c.get("statement") == "result"
-            and _correction_touches_column(c, fy, role)
+            and correction_touches_column(c, fy, role)
             and not is_unused_row_correction(c)
         ]
         hb_obj = col_obj.get("held_back") or {}

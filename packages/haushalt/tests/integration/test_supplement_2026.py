@@ -48,9 +48,11 @@ from budget_pdf.state_forms import overall_result_closing_role
 from haushalt.answers import (
     AmountRow,
     CaveatCheckRow,
+    CorrectionRow,
     DocumentRow,
     DroppedItemRow,
     FlowCheckRow,
+    HeldBackRow,
     IncomeCheckRow,
     InvestmentCheckRow,
     PublishedQuestionSlotRow,
@@ -444,6 +446,14 @@ class _InMemoryReleaseDB:
                 held_back=int(r[9]),
                 supplement=r[10],
                 source_date=r[11],
+                held_back_tables=tuple(
+                    HeldBackRow(*h[2:]) for h in self.published_held_back if str(h[1]) == str(r[5])
+                ),
+                corrections=tuple(
+                    CorrectionRow(*c[3:])
+                    for c in sorted(self.published_corrections, key=lambda row: int(row[2]))
+                    if str(c[1]) == str(r[5])
+                ),
             )
             for r in self.published_documents
         )

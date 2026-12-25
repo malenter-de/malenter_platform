@@ -383,9 +383,6 @@ def _descendant_corrected_unit_slugs(
     return slugs
 
 
-_correction_affects_total = correction_affects_total
-
-
 def _find_plan_basis_column(
     columns: Sequence[Mapping[str, Any]], target_year: int, basis: str
 ) -> Mapping[str, Any] | None:
@@ -1990,13 +1987,13 @@ def _build_comparison_view(
                     "current_accounts_all_result_corrections": cur_acc_all_corr,
                     "current_accounts_descendant_corrected_unit_slugs": cur_acc_desc_slugs,
                     "current_income_corrected": any(
-                        _correction_affects_total(c, "income") for c in active_all_corr
+                        correction_affects_total(c, "income") for c in active_all_corr
                     ),
                     "current_expenses_corrected": any(
-                        _correction_affects_total(c, "expenses") for c in active_all_corr
+                        correction_affects_total(c, "expenses") for c in active_all_corr
                     ),
                     "current_result_corrected": any(
-                        _correction_affects_total(c, "result") for c in active_all_corr
+                        correction_affects_total(c, "result") for c in active_all_corr
                     ),
                     "same_year_other_basis": same_year_other,
                     "prev_year": prev_match,
@@ -2903,7 +2900,7 @@ def build_series_answer_from_loaders(
                         "doc_total_corrections": doc_tot,
                         "corrections": acc_corr,
                         "expenses_corrections": [
-                            c for c in acc_corr if _correction_affects_total(c, "expenses")
+                            c for c in acc_corr if correction_affects_total(c, "expenses")
                         ],
                         "descendant_corrected_unit_slugs": desc_slugs,
                         "supplement_changed": False,
@@ -2964,7 +2961,7 @@ def build_series_answer_from_loaders(
                         "doc_total_corrections": doc_tot,
                         "corrections": act_corr,
                         "expenses_corrections": [
-                            c for c in act_corr if _correction_affects_total(c, "expenses")
+                            c for c in act_corr if correction_affects_total(c, "expenses")
                         ],
                         "descendant_corrected_unit_slugs": desc_slugs,
                         "supplement_changed": False,
@@ -3044,7 +3041,7 @@ def build_series_answer_from_loaders(
                     "doc_total_corrections": doc_tot,
                     "corrections": p_corr,
                     "expenses_corrections": [
-                        c for c in p_corr if _correction_affects_total(c, "expenses")
+                        c for c in p_corr if correction_affects_total(c, "expenses")
                     ],
                     "descendant_corrected_unit_slugs": desc_slugs,
                     "supplement_changed": supp_changed,
@@ -3149,7 +3146,7 @@ def build_series_answer_from_loaders(
                 "doc_total_corrections": doc_tot,
                 "corrections": p_corr,
                 "expenses_corrections": [
-                    c for c in p_corr if _correction_affects_total(c, "expenses")
+                    c for c in p_corr if correction_affects_total(c, "expenses")
                 ],
                 "descendant_corrected_unit_slugs": [],
                 "supplement_changed": False,
