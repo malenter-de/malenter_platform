@@ -1006,6 +1006,20 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				);
 			}
 
+			// Point 4: tax-rates answer uses plain question-sentence styling (not grey lead-break-callout box)
+			const taxRatesP = html.match(/<p\b([^>]*data-question-sentence="tax-rates"[^>]*)>/i)?.[1] ?? "";
+			assert.ok(taxRatesP.length > 0, `Point 4 (${route}): missing tax-rates answer sentence`);
+			assert.match(
+				taxRatesP,
+				/\bclass="[^"]*\bquestion-sentence\b[^"]*"/,
+				`Point 4 (${route}): tax-rates answer must use question-sentence class, got <p ${taxRatesP}>`,
+			);
+			assert.doesNotMatch(
+				taxRatesP,
+				/\blead-break-callout\b/,
+				`Point 4 (${route}): tax-rates answer must not be styled in a grey lead-break-callout box`,
+			);
+
 			// F7: levies section answer sentence is never empty on the fixture
 			const leviesSentenceText = (
 				html.match(/<p\b[^>]*data-question-sentence="district-state"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? ""
@@ -1317,6 +1331,25 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				assert.ok(
 					landedDebt.sentence.includes("2019"),
 					`expected 2019 reference in debt answer: ${landedDebt.sentence}`,
+				);
+
+				// Point 4 (browser): tax-rates answer has plain text styling (transparent background, no left border box)
+				const taxRatesStyle = await browser.eval(`(() => {
+					const el = document.querySelector('[data-question-sentence="tax-rates"]');
+					if (!el) return null;
+					const cs = getComputedStyle(el);
+					return { bg: cs.backgroundColor, borderLeftWidth: cs.borderLeftWidth };
+				})()`);
+				assert.ok(taxRatesStyle, "Point 4: tax-rates answer element missing in Chromium");
+				assert.equal(
+					taxRatesStyle.bg,
+					"rgba(0, 0, 0, 0)",
+					`Point 4: tax-rates answer must have plain transparent background, got ${taxRatesStyle.bg}`,
+				);
+				assert.equal(
+					taxRatesStyle.borderLeftWidth,
+					"0px",
+					`Point 4: tax-rates answer must have no callout left border, got ${taxRatesStyle.borderLeftWidth}`,
 				);
 
 				// Redirect hash preservation for all four retired entry addresses
