@@ -409,6 +409,8 @@ const distributionLink = {
 				</p>
 			)}
 
+			{trend.corrections.above && <CorrectionDisclosure disclosure={trend.corrections.above} scope="trend-above" />}
+
 			<p class="source-jump-row">
 				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
 					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
@@ -797,9 +799,7 @@ const distributionLink = {
 				</p>
 			)}
 
-			{trend.correctionDisclosure && (
-				<CorrectionDisclosure disclosure={trend.correctionDisclosure} scope="trend-years" />
-			)}
+			{trend.corrections.below && <CorrectionDisclosure disclosure={trend.corrections.below} scope="trend-years" />}
 
 			{trendSupplementNotice && <SupplementNotice notice={trendSupplementNotice} scope="trend-years" fold={true} />}
 

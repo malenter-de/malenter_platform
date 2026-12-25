@@ -7,12 +7,12 @@ import BudgetFlowScript from "../components/BudgetFlowScript.astro";
 import CompareTable from "../components/CompareTable.svelte";
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
-import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import Explain from "../components/Explain.svelte";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
+import MovedRefileNotice from "../components/MovedRefileNotice.astro";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -94,6 +94,7 @@ import {
 	buildAncestorSummaryLinks,
 	buildFoldableCorrectionDisclosure,
 	collectCorrectionGlossaryIds,
+	collectPageCorrections,
 	findCaveatAccounts,
 	findCaveatNode,
 	findCaveatNodeColumn,
@@ -732,26 +733,6 @@ const heroAllRawCorrections = useAccountsAtHero
 	? [...directRawHeroCorrections, ...accountsDescendantCorrections]
 	: [...directRawHeroCorrections, ...planDescendantCorrections];
 const heroUnitLinks = useAccountsAtHero ? accountsAncestorSummaryLinks : ancestorSummaryLinks;
-const heroCorrectionDisclosure = buildFoldableCorrectionDisclosure({
-	entries:
-		heroAllRawCorrections.length > 0
-			? [
-					{
-						doc: directHeroDoc,
-						corrections: heroAllRawCorrections,
-						unitLinks: heroUnitLinks,
-						unitNodes: lensUnitNodes,
-					},
-				]
-			: [],
-	caveats: caveatsPayload,
-	measures: useAccountsAtHero ? accountsCaveat?.measures : currentNodeCaveatCol?.measures,
-	anyShortFormChanged: Boolean(
-		useAccountsAtHero ? accountsCaveat?.any_short_form_changed : currentNodeCaveatCol?.any_short_form_changed,
-	),
-	plainNotes: heroWholeDiffLine ? [heroWholeDiffLine.note] : [],
-	locale,
-});
 const breakdownOverallRawCorrections =
 	useAccountsAtHero && isRoot ? (currentNodeCaveatCol?.direct_corrections ?? []) : [];
 const breakdownWholeDiffLine =
@@ -767,23 +748,55 @@ const breakdownWholeDiffLine =
 const breakdownAllRawCorrections = useAccountsAtHero
 	? [...breakdownOverallRawCorrections, ...planDescendantCorrections]
 	: [];
-const breakdownCorrectionDisclosure = useAccountsAtHero
+const pageCorrections = collectPageCorrections({
+	sources: [
+		...(heroAllRawCorrections.length > 0
+			? [
+					{
+						doc: directHeroDoc,
+						corrections: heroAllRawCorrections,
+						year: fiscalYear,
+						unitLinks: heroUnitLinks,
+						unitNodes: lensUnitNodes,
+						measures: useAccountsAtHero ? accountsCaveat?.measures : currentNodeCaveatCol?.measures,
+						anyShortFormChanged: Boolean(
+							useAccountsAtHero ? accountsCaveat?.any_short_form_changed : currentNodeCaveatCol?.any_short_form_changed,
+						),
+					},
+				]
+			: []),
+		...(useAccountsAtHero && breakdownAllRawCorrections.length > 0
+			? [
+					{
+						doc: plan.document,
+						corrections: breakdownAllRawCorrections,
+						year: fiscalYear,
+						unitLinks: ancestorSummaryLinks,
+						unitNodes: lensUnitNodes,
+						measures: currentNodeCaveatCol?.measures,
+						anyShortFormChanged: Boolean(currentNodeCaveatCol?.any_short_form_changed),
+					},
+				]
+			: []),
+		...leadCompareEntries.flatMap((entry) => entry.correctionSources ?? []),
+		...partsCompare.correctionSources,
+	],
+	caveats: caveatsPayload,
+	locale,
+});
+const heroWholeDiffDisclosure = heroWholeDiffLine
 	? buildFoldableCorrectionDisclosure({
-			entries:
-				breakdownAllRawCorrections.length > 0
-					? [
-							{
-								doc: plan.document,
-								corrections: breakdownAllRawCorrections,
-								unitLinks: ancestorSummaryLinks,
-								unitNodes: lensUnitNodes,
-							},
-						]
-					: [],
-			caveats: caveatsPayload,
-			measures: currentNodeCaveatCol?.measures,
-			anyShortFormChanged: Boolean(currentNodeCaveatCol?.any_short_form_changed),
-			plainNotes: breakdownWholeDiffLine ? [breakdownWholeDiffLine.note] : [],
+			entries: [],
+			anyShortFormChanged: false,
+			plainNotes: [heroWholeDiffLine.note],
+			locale,
+		})
+	: null;
+const breakdownWholeDiffDisclosure = breakdownWholeDiffLine
+	? buildFoldableCorrectionDisclosure({
+			entries: [],
+			anyShortFormChanged: false,
+			plainNotes: [breakdownWholeDiffLine.note],
 			locale,
 		})
 	: null;
@@ -981,8 +994,8 @@ const primaryApiPath =
 			{hasColFigures ? (
 				<>
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
-					{heroCorrectionDisclosure && heroCorrectionDisclosure.placement === "above" && (
-						<CorrectionDisclosure disclosure={heroCorrectionDisclosure} scope={isRoot ? "lens-overall" : "lens-unit"} />
+					{pageCorrections.above && (
+						<CorrectionDisclosure disclosure={pageCorrections.above} scope={isRoot ? "lens-overall" : "lens-unit"} />
 					)}
 					{(districtLevyLink || interestKeyLink) && (
 						<div class="key-figure-links tnum" data-key-figure-links>
@@ -1019,10 +1032,13 @@ const primaryApiPath =
 				</>
 			) : (
 				<>
-					{movedRefilesHero.length > 0 && <CorrectionSummaryLine movedRefiles={movedRefilesHero} />}
+					{movedRefilesHero.length > 0 && <MovedRefileNotice movedRefiles={movedRefilesHero} />}
 					<p class="no-result-note">
 						<TermText segments={noResultNoteSegments} />
 					</p>
+					{pageCorrections.above && (
+						<CorrectionDisclosure disclosure={pageCorrections.above} scope={isRoot ? "lens-overall" : "lens-unit"} />
+					)}
 				</>
 			)}
 
@@ -1085,10 +1101,6 @@ const primaryApiPath =
 				</p>
 			)}
 
-			{breakdownCorrectionDisclosure && breakdownCorrectionDisclosure.placement === "above" && (
-				<CorrectionDisclosure disclosure={breakdownCorrectionDisclosure} scope="breakdown-overall" />
-			)}
-
 			<LevelExplorer
 				showPictureSwitch={true}
 				radioName={`picture-${locale}-${fiscalYear}-${lens}-${currentNode.id}`}
@@ -1123,11 +1135,14 @@ const primaryApiPath =
 
 			{entrySupplementNotice && <SupplementNotice notice={entrySupplementNotice} scope="lens-picture" fold={true} />}
 
-			{hasColFigures && heroCorrectionDisclosure && heroCorrectionDisclosure.placement === "below" && (
-				<CorrectionDisclosure disclosure={heroCorrectionDisclosure} scope={isRoot ? "lens-overall" : "lens-unit"} />
+			{pageCorrections.below && (
+				<CorrectionDisclosure disclosure={pageCorrections.below} scope={isRoot ? "lens-overall" : "lens-unit"} />
 			)}
-			{breakdownCorrectionDisclosure && breakdownCorrectionDisclosure.placement === "below" && (
-				<CorrectionDisclosure disclosure={breakdownCorrectionDisclosure} scope="breakdown-overall" />
+			{heroWholeDiffDisclosure && (
+				<CorrectionDisclosure disclosure={heroWholeDiffDisclosure} scope={isRoot ? "lens-overall" : "lens-unit"} />
+			)}
+			{breakdownWholeDiffDisclosure && (
+				<CorrectionDisclosure disclosure={breakdownWholeDiffDisclosure} scope="breakdown-overall" />
 			)}
 
 			{topicBacklinks.length > 0 && (
@@ -1186,7 +1201,6 @@ const primaryApiPath =
 					heldBackNotes={partsCompare.heldBackNotes}
 					correctedAlt={partsCompare.correctedAlt}
 					correctedNotes={partsCompare.correctedNotes}
-					correctedNotices={partsCompare.correctedNotices}
 					supplementTag={
 						pictureSupplementNotice ? formatSupplementShortTag(pictureSupplementNotice.supplementNumber, locale) : null
 					}

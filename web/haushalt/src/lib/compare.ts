@@ -64,18 +64,16 @@ import {
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import {
 	buildAncestorSummaryLinks,
-	buildCompactCorrectionNotices,
-	buildFoldableCorrectionDisclosure,
-	type CompactCorrectionNotice,
 	collectCorrectionGlossaryIds,
+	collectPageCorrections,
 	type FoldableCorrectionDisclosure,
 	findCaveatAccounts,
 	findCaveatSeriesNode,
 	findCaveatSeriesPoint,
-	formatCompactCorrectionNotice,
 	formatCorrectionDetail,
+	type PageCorrectionDisclosures,
+	type PageCorrectionSource,
 	type SummaryUnitLink,
-	type TrendCorrectionNoticeRow,
 } from "./corrections.ts";
 import {
 	formatDate,
@@ -139,7 +137,7 @@ export interface LeadCompareEntry {
 	noDiffNote: string | null;
 	heldBackNote: string | null;
 	correctedNote?: string | null;
-	correctionNotices?: readonly CompactCorrectionNotice[];
+	correctionSources?: readonly PageCorrectionSource[];
 	sourceLabel?: string | null;
 	sourceHref?: string | null;
 }
@@ -159,7 +157,7 @@ export interface PreparedPartsCompare {
 	heldBackNotes: string[];
 	correctedAlt: string;
 	correctedNotes: string[];
-	correctedNotices: CompactCorrectionNotice[];
+	correctionSources: PageCorrectionSource[];
 	rows: CompareRow[];
 	unavailableSentence: string;
 	csvHref: string;
@@ -270,7 +268,7 @@ export interface PreparedTrendPage {
 	perCapitaNote: PerCapitaNoteProps | null;
 	planningPopLegend: string | null;
 	hasAnyCorrected: boolean;
-	correctionRows: TrendCorrectionNoticeRow[];
+	corrections: PageCorrectionDisclosures;
 	correctionDisclosure: FoldableCorrectionDisclosure | null;
 	correctionGlossaryIds: GlossaryTermId[];
 	slots: OverviewChartSlotInput[];
@@ -486,23 +484,26 @@ export function prepareLeadCompare(
 			locale,
 		);
 
-		const noticeGroups: { doc: Document; corrections: readonly Correction[]; unitNodes?: Iterable<Node> }[] = [];
+		const correctionSources: PageCorrectionSource[] = [];
 		if (matchCorrectedDoc && match.corrections.length > 0) {
 			const matchSnap = matchPlanYear !== null ? plansByYear.get(matchPlanYear) : undefined;
-			noticeGroups.push({
+			correctionSources.push({
 				doc: matchCorrectedDoc,
 				corrections: match.corrections,
+				year: targetYear,
 				unitNodes: matchSnap?.taskIndex?.unitNodeBySlug.values(),
+				anyShortFormChanged: false,
 			});
 		}
 		if (diff !== null && currentCorrectedDoc && currentCorrections.length > 0) {
-			noticeGroups.push({
+			correctionSources.push({
 				doc: currentCorrectedDoc,
 				corrections: currentCorrections,
+				year: fiscalYear,
 				unitNodes: (options?.pageIndex ?? pagePlan?.taskIndex)?.unitNodeBySlug.values(),
+				anyShortFormChanged: false,
 			});
 		}
-		const correctionNotices = buildCompactCorrectionNotices(noticeGroups, locale);
 		const sourceMeta = leadCompareSource(match, targetYear, locale);
 
 		return {
@@ -523,7 +524,7 @@ export function prepareLeadCompare(
 			noDiffNote: kind === "prev-year" && !match.same_basis ? cmp.leadNoDiffOtherBasis : null,
 			heldBackNote,
 			correctedNote,
-			correctionNotices,
+			correctionSources,
 			sourceLabel: sourceMeta.sourceLabel,
 			sourceHref: sourceMeta.sourceHref,
 		};
@@ -955,18 +956,16 @@ export function preparePartsCompare(
 	const allUnitNodes = [...plansByYear.values()].flatMap((s) =>
 		s?.taskIndex ? [...s.taskIndex.unitNodeBySlug.values()] : [],
 	);
-	const correctedNotices = buildCompactCorrectionNotices(
-		correctedTracker
-			.filter((item): item is { doc: Document; count: number; corrections: readonly Correction[] } =>
-				Boolean(item.corrections && item.corrections.length > 0),
-			)
-			.map((item) => ({
-				doc: item.doc,
-				corrections: item.corrections,
-				unitNodes: allUnitNodes,
-			})),
-		locale,
-	);
+	const correctionSources: PageCorrectionSource[] = correctedTracker
+		.filter((item): item is { doc: Document; count: number; corrections: readonly Correction[] } =>
+			Boolean(item.corrections && item.corrections.length > 0),
+		)
+		.map((item) => ({
+			doc: item.doc,
+			corrections: item.corrections,
+			unitNodes: allUnitNodes,
+			anyShortFormChanged: false,
+		}));
 
 	const unavailableSentence = !compView.has_comparison_target_in_release
 		? cmp.unavailableNoData
@@ -997,7 +996,7 @@ export function preparePartsCompare(
 		heldBackNotes,
 		correctedAlt: t.corrections.markAlt,
 		correctedNotes,
-		correctedNotices,
+		correctionSources,
 		rows,
 		unavailableSentence,
 		csvHref: tableCsvDataHref(csvText),
@@ -1222,14 +1221,9 @@ export function prepareTrendPage(
 	const supplementedResultPlanYears = new Set<number>(nodeSeries.supplemented_result_plan_years);
 
 	const rows: TrendYearRow[] = [];
-	const correctionRows: TrendCorrectionNoticeRow[] = [];
-	const disclosureEntries: {
-		doc: Document;
-		corrections: readonly Correction[];
-		year: number;
-		unitLinks?: readonly SummaryUnitLink[];
-		unitNodes?: Iterable<Node>;
-	}[] = [];
+	const disclosureSources: PageCorrectionSource[] = [];
+	const leadActualYear = nodeSeries.newest_actual?.fiscal_year ?? null;
+	const leadPlanYear = nodeSeries.newest_plan?.fiscal_year ?? null;
 	const navShownCorrectionsByYear: { year: number; corrections: Correction[] }[] = [];
 	const planningShownCorrections: Correction[] = [];
 	const csvRows: OverviewYearCsvRow[] = [];
@@ -1352,113 +1346,57 @@ export function prepareTrendPage(
 				if (yearShown.length > 0) {
 					navShownCorrectionsByYear.push({ year: yr.fiscal_year, corrections: yearShown });
 				}
-				const pushYearDocNotice = (
-					doc: Document,
-					corrections: readonly Correction[],
-					unitLinks: readonly SummaryUnitLink[],
-					unitNodes?: Iterable<Node>,
-				) => {
-					disclosureEntries.push({
-						doc,
-						corrections,
-						year: yr.fiscal_year,
-						unitLinks,
-						unitNodes,
-					});
-					const notice = formatCompactCorrectionNotice(doc, corrections, locale, {
-						prefixOverride: unitLinks.length > 0 ? t.corrections.ancestorPrefix : undefined,
-						includeDocTotalCount: false,
-						unitLinks,
-						unitNodes,
-					});
-					if (!notice) return;
-					correctionRows.push({
-						year: yr.fiscal_year,
-						prefix: notice.prefix,
-						links: notice.unitLinks ?? [],
-						changes: notice.changes,
-						moreText: notice.moreText,
-						dataHref: notice.dataHref,
-						dataLinkLabel: notice.dataLinkLabel,
-						dataLinkAriaLabel: notice.dataLinkAriaLabel,
-					});
-				};
+				const isLeadActualYear = leadActualYear !== null && yr.fiscal_year === leadActualYear;
+				const isLeadPlanYear = leadPlanYear !== null && yr.fiscal_year === leadPlanYear;
+				const accCaveat =
+					meta.kind === "root" && act?.source_kind === "accounts" && caveats
+						? findCaveatAccounts(caveats, yr.fiscal_year)
+						: null;
 
-				const seenDocShas = new Set<string>();
 				if (actualCorrected && act && actDoc) {
-					seenDocShas.add(actDoc.sha256);
 					const bestPlanYear =
 						act.source_kind === "accounts"
 							? (navigable.find((f) => f.fiscal_year === yr.fiscal_year)?.best.plan_year ?? act.source_plan_year)
 							: act.source_plan_year;
 					const bestIndex = plansByYear.get(bestPlanYear)?.taskIndex ?? actSnap?.taskIndex ?? null;
 					const units = resolveUnitNodesBySlugs(bestIndex, act.descendant_corrected_unit_slugs);
-					const links =
+					const links: SummaryUnitLink[] =
 						units.length > 0 && bestIndex
 							? buildAncestorSummaryLinks(units, bestIndex, locale, yr.fiscal_year, "task", "default", {
 									includeYearInAria: true,
 								})
 							: [];
-					pushYearDocNotice(actDoc, actCorr, links, bestIndex?.unitNodeBySlug.values());
+					const actMeasures = [...(actPoint?.measures ?? []), ...(accCaveat?.measures ?? [])];
+					disclosureSources.push({
+						doc: actDoc,
+						corrections: actCorr,
+						year: yr.fiscal_year,
+						unitLinks: links,
+						unitNodes: bestIndex?.unitNodeBySlug.values(),
+						measures: actMeasures.length > 0 ? actMeasures : undefined,
+						anyShortFormChanged:
+							isLeadActualYear && Boolean(actPoint?.any_short_form_changed || accCaveat?.any_short_form_changed),
+					});
 				}
 				if (plannedCorrected && pln && plnDoc) {
-					const combinedCorr =
-						seenDocShas.has(plnDoc.sha256) && act && actDoc?.sha256 === plnDoc.sha256
-							? [...actCorr, ...plnCorr]
-							: plnCorr;
 					const units = resolveUnitNodesBySlugs(plnSnap?.taskIndex, pln.descendant_corrected_unit_slugs);
 					const fyEntry = navigable.find((f) => f.fiscal_year === yr.fiscal_year);
 					const viewForPlanned: YearViewMode = fyEntry ? canonicalYearView(fyEntry, "plan", "subpage") : "default";
-					const links =
+					const links: SummaryUnitLink[] =
 						units.length > 0 && plnSnap?.taskIndex
 							? buildAncestorSummaryLinks(units, plnSnap.taskIndex, locale, yr.fiscal_year, "task", viewForPlanned, {
 									includeYearInAria: true,
 								})
 							: [];
-					if (seenDocShas.has(plnDoc.sha256)) {
-						disclosureEntries.push({
-							doc: plnDoc,
-							corrections: plnCorr,
-							year: yr.fiscal_year,
-							unitLinks: links,
-							unitNodes: plnSnap?.taskIndex?.unitNodeBySlug.values(),
-						});
-						const existingIdx = correctionRows.findIndex(
-							(r) => r.year === yr.fiscal_year && r.dataHref === dataDocumentRoute(locale, plnDoc.sha256),
-						);
-						if (existingIdx >= 0) {
-							const prev = correctionRows[existingIdx];
-							const mergedLinks = [...prev.links];
-							const seenHrefs = new Set(mergedLinks.map((l) => l.href));
-							for (const l of links) {
-								if (!seenHrefs.has(l.href)) {
-									seenHrefs.add(l.href);
-									mergedLinks.push(l);
-								}
-							}
-							const mergedNotice = formatCompactCorrectionNotice(plnDoc, combinedCorr, locale, {
-								prefixOverride: mergedLinks.length > 0 ? t.corrections.ancestorPrefix : undefined,
-								includeDocTotalCount: false,
-								unitLinks: mergedLinks,
-								unitNodes: plnSnap?.taskIndex?.unitNodeBySlug.values(),
-							});
-							if (mergedNotice) {
-								correctionRows[existingIdx] = {
-									year: yr.fiscal_year,
-									prefix: mergedNotice.prefix,
-									links: mergedNotice.unitLinks ?? [],
-									changes: mergedNotice.changes,
-									moreText: mergedNotice.moreText,
-									dataHref: mergedNotice.dataHref,
-									dataLinkLabel: mergedNotice.dataLinkLabel,
-									dataLinkAriaLabel: mergedNotice.dataLinkAriaLabel,
-								};
-							}
-						}
-					} else {
-						seenDocShas.add(plnDoc.sha256);
-						pushYearDocNotice(plnDoc, plnCorr, links, plnSnap?.taskIndex?.unitNodeBySlug.values());
-					}
+					disclosureSources.push({
+						doc: plnDoc,
+						corrections: plnCorr,
+						year: yr.fiscal_year,
+						unitLinks: links,
+						unitNodes: plnSnap?.taskIndex?.unitNodeBySlug.values(),
+						measures: plnPoint?.measures,
+						anyShortFormChanged: isLeadPlanYear && Boolean(plnPoint?.any_short_form_changed),
+					});
 				}
 			}
 
@@ -1642,28 +1580,14 @@ export function prepareTrendPage(
 
 			if (planningCorrected && planDoc) {
 				planningShownCorrections.push(...planningCorr);
-				disclosureEntries.push({
+				disclosureSources.push({
 					doc: planDoc,
 					corrections: planningCorr,
 					year: yr.fiscal_year,
 					unitNodes: snap?.taskIndex?.unitNodeBySlug.values(),
+					measures: planningPoint?.measures,
+					anyShortFormChanged: false,
 				});
-				const notice = formatCompactCorrectionNotice(planDoc, planningCorr, locale, {
-					includeDocTotalCount: false,
-					unitNodes: snap?.taskIndex?.unitNodeBySlug.values(),
-				});
-				if (notice) {
-					correctionRows.push({
-						year: yr.fiscal_year,
-						prefix: notice.prefix,
-						links: [],
-						changes: notice.changes,
-						moreText: notice.moreText,
-						dataHref: notice.dataHref,
-						dataLinkLabel: notice.dataLinkLabel,
-						dataLinkAriaLabel: notice.dataLinkAriaLabel,
-					});
-				}
 			}
 
 			const heldBackDetail =
@@ -1815,7 +1739,6 @@ export function prepareTrendPage(
 
 	rows.sort((a, b) => a.year - b.year);
 	csvRows.sort((a, b) => a.year - b.year);
-	correctionRows.sort((a, b) => a.year - b.year);
 
 	const navigableRowCount = rows.filter((r) => !r.isPlanning).length;
 	const showChart = navigableRowCount >= OVERVIEW_CHART_MIN_YEARS;
@@ -2042,18 +1965,13 @@ export function prepareTrendPage(
 			? ov.tableColActualMixed
 			: ov.tableColActual;
 
-	const correctedYears = [...new Set(disclosureEntries.map((e) => e.year))].sort((a, b) => a - b);
-	disclosureEntries.sort((a, b) => a.year - b.year);
-	const correctionDisclosure = buildFoldableCorrectionDisclosure({
-		entries: disclosureEntries,
+	disclosureSources.sort((a, b) => (a.year ?? 0) - (b.year ?? 0));
+	const corrections = collectPageCorrections({
+		sources: disclosureSources,
 		caveats,
-		anyShortFormChanged: false,
 		locale,
-		summaryOverride:
-			correctedYears.length > 0
-				? fill(t.corrections.foldYearsSummary, { years: correctedYears.join(", ") })
-				: undefined,
 	});
+	const correctionDisclosure = corrections.above ?? corrections.below;
 
 	return {
 		meta,
@@ -2075,7 +1993,7 @@ export function prepareTrendPage(
 		perCapitaNote,
 		planningPopLegend,
 		hasAnyCorrected: rows.some((row) => row.hasCorrected),
-		correctionRows,
+		corrections,
 		correctionDisclosure,
 		correctionGlossaryIds: collectCorrectionGlossaryIds(allShownCorrections),
 		slots,

@@ -58,6 +58,7 @@ import {
 import { selectComparisonView } from "../lib/compare.ts";
 import {
 	buildFoldableCorrectionDisclosure,
+	collectPageCorrections,
 	findCaveatAccounts,
 	findCaveatNode,
 	findCaveatNodeColumn,
@@ -202,25 +203,33 @@ const directRawHeroCorrections =
 	useAccountsAtHero && accounts
 		? (accountsCaveat?.direct_corrections ?? [])
 		: (rootPlanCaveatCol?.direct_corrections ?? []);
-const heroCorrectionDisclosure = buildFoldableCorrectionDisclosure({
-	entries:
+const pageCorrections = collectPageCorrections({
+	sources:
 		directRawHeroCorrections.length > 0
 			? [
 					{
 						doc: directHeroDoc,
 						corrections: directRawHeroCorrections,
+						year: fiscalYear,
 						unitNodes: index.unitNodeBySlug.values(),
+						measures: useAccountsAtHero ? accountsCaveat?.measures : rootPlanCaveatCol?.measures,
+						anyShortFormChanged: Boolean(
+							useAccountsAtHero ? accountsCaveat?.any_short_form_changed : rootPlanCaveatCol?.any_short_form_changed,
+						),
 					},
 				]
 			: [],
 	caveats: caveatsPayload,
-	measures: useAccountsAtHero ? accountsCaveat?.measures : rootPlanCaveatCol?.measures,
-	anyShortFormChanged: Boolean(
-		useAccountsAtHero ? accountsCaveat?.any_short_form_changed : rootPlanCaveatCol?.any_short_form_changed,
-	),
-	plainNotes: incomeWholeDiffLine ? [incomeWholeDiffLine.note] : [],
 	locale,
 });
+const incomeWholeDiffDisclosure = incomeWholeDiffLine
+	? buildFoldableCorrectionDisclosure({
+			entries: [],
+			anyShortFormChanged: false,
+			plainNotes: [incomeWholeDiffLine.note],
+			locale,
+		})
+	: null;
 
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
@@ -410,8 +419,8 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			</h1>
 
 			{hasColFigures && <TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />}
-			{hasColFigures && heroCorrectionDisclosure && heroCorrectionDisclosure.placement === "above" && (
-				<CorrectionDisclosure disclosure={heroCorrectionDisclosure} scope="income-overall" />
+			{hasColFigures && pageCorrections.above && (
+				<CorrectionDisclosure disclosure={pageCorrections.above} scope="income-overall" />
 			)}
 
 			<ControlBar
@@ -457,8 +466,11 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 
 			{incomeEntrySuppNotice && <SupplementNotice notice={incomeEntrySuppNotice} scope="income-kinds" fold={true} />}
 
-			{hasColFigures && heroCorrectionDisclosure && heroCorrectionDisclosure.placement === "below" && (
-				<CorrectionDisclosure disclosure={heroCorrectionDisclosure} scope="income-overall" />
+			{hasColFigures && pageCorrections.below && (
+				<CorrectionDisclosure disclosure={pageCorrections.below} scope="income-overall" />
+			)}
+			{hasColFigures && incomeWholeDiffDisclosure && (
+				<CorrectionDisclosure disclosure={incomeWholeDiffDisclosure} scope="income-overall" />
 			)}
 
 			<DirectoryLink

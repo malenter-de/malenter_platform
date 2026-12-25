@@ -22,7 +22,7 @@ import {
 import { indexLensTree } from "../src/lib/budget.ts";
 import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import { loadPlanSnapshots } from "../src/lib/compare.ts";
-import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
+import { collectPageCorrections } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../src/lib/explain-props.ts";
 import { isOtherIncomeKind } from "../src/lib/flow.ts";
@@ -402,7 +402,7 @@ test("Review 1 M3: formatUnitTableSupplementNotice signs balance blocks (result 
 	assert.equal(finByLabel.get("Summe der investiven Auszahlungen")?.originalText, "233.500\u00a0€");
 });
 
-test("Review 1 L2: formatCompactCorrectionNotice prioritizes API total=true rows across result and financial statements", () => {
+test("Review 2 H1: collectPageCorrections merges result and financial rows of a cause into one disclosure table", () => {
 	const doc = {
 		plan_year: 2026,
 		kind: "budget_plan",
@@ -418,6 +418,7 @@ test("Review 1 L2: formatCompactCorrectionNotice prioritizes API total=true rows
 	const makeAmend = (statement, row, label, printed, corrected) =>
 		enrichCorrection({
 			kind: "amend",
+			group_id: "grp-mixed",
 			unit: {
 				slug: "produktbudget-11101",
 				level: "Produktbudget",
@@ -441,24 +442,21 @@ test("Review 1 L2: formatCompactCorrectionNotice prioritizes API total=true rows
 			note: `Korrektur ${label}.`,
 		});
 
-	// Place three non-total rows (including financial row 10 staff, previously misclassified as a total)
-	// before three genuine total rows (financial rows 9 & 36, result row 26).
 	const corrections = [
 		makeAmend("financial", 10, "Personalauszahlungen", 100_000, 900_000),
 		makeAmend("result", 11, "Personalaufwendungen", 200_000, 800_000),
-		makeAmend("result", 1, "Steuern und ähnliche Abgaben", 300_000, 700_000),
 		makeAmend("financial", 9, "Summe laufende Einzahlungen", 500_000, 510_000),
-		makeAmend("financial", 36, "Finanzmittelsaldo", 50_000, 55_000),
 		makeAmend("result", 26, "Jahresergebnis", 10_000, 12_000),
 	];
 
-	const notice = formatCompactCorrectionNotice(doc, corrections, "de", { maxChanges: 4 });
-	assert.ok(notice);
-	assert.deepEqual(
-		notice.changes.map((c) => c.label),
-		["Summe laufende Einzahlungen", "Finanzmittelsaldo", "Jahresergebnis", "Personalauszahlungen"],
-	);
-	assert.ok(notice.moreText, "remaining 2 non-total corrections must be folded into moreText");
+	const collected = collectPageCorrections({
+		sources: [{ doc, corrections, year: 2026, anyShortFormChanged: false }],
+		locale: "de",
+	});
+	assert.equal(collected.above, null);
+	assert.ok(collected.below);
+	assert.equal(collected.below.groups.length, 1);
+	assert.equal(collected.below.groups[0].rows.length, 4);
 });
 
 test("Review 1 L2 (built site): Unit.astro detects internal table lines strictly from block='internal', not printed label text", async () => {

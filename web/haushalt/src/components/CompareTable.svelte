@@ -3,12 +3,10 @@
 // Shows per part: the page's figure, the same year's other basis (when the year
 // has both), and the year before. Every rounded amount carries its exact euro
 // value in `title` and `.sr-only`; held-back figures and differences carry the
-// warning mark (and no percent on affected diffs); corrected comparison tables
-// carry a calm notice directly above the table (never a '*' mark at a number).
+// warning mark (and no percent on affected diffs); any corrections are
+// collected at page level into the unified CorrectionDisclosure.
 // Below 48 rem, rows and cells switch to `display: block`, and no rule sets a
 // width above 20 rem. Imports no catalogue or formatter.
-
-import type { CompactCorrectionNotice } from "../lib/corrections.ts";
 
 export type CompareCell =
 	| {
@@ -65,7 +63,6 @@ interface Props {
 	heldBackNotes: readonly string[];
 	correctedAlt?: string;
 	correctedNotes?: readonly string[];
-	correctedNotices?: readonly CompactCorrectionNotice[];
 	supplementTag?: string | null;
 	rows: readonly CompareRow[];
 	csvHref?: string;
@@ -86,7 +83,6 @@ const {
 	heldBackShortAlt,
 	heldBackDiffAlt,
 	heldBackNotes,
-	correctedNotices = [],
 	supplementTag = null,
 	rows,
 	csvHref,
@@ -268,67 +264,6 @@ const {
 				</table>
 			</section>
 
-			{#if correctedNotices.length > 0}
-				<details
-					class="compare-correction-disclosure"
-					data-correction-disclosure
-					data-correction-compact
-					data-correction-scope="compare-table"
-					data-print-expand
-				>
-					<summary class="compare-correction-summary">
-						{correctedNotices[0].prefix.replace(/:$/, "")}
-					</summary>
-					<div class="compare-correction-notice">
-						{#if correctedNotices.length === 1}
-							<p class="compare-correction-line">
-								<strong class="tnum">{correctedNotices[0].prefix}</strong>{#if correctedNotices[0].changes.length > 0}
-									{" "}{#each correctedNotices[0].changes as ch, idx (idx)}
-										{#if idx > 0}
-											;
-										{/if}{#if ch.label}
-											<span lang={ch.labelLang}>{ch.label}</span>:
-										{/if}{ch.text}
-									{/each}{#if correctedNotices[0].moreText}
-										; {correctedNotices[0].moreText}
-									{/if}
-								{/if}{" · "}<a
-									class="compare-correction-link"
-									href={correctedNotices[0].dataHref}
-									aria-label={correctedNotices[0].dataLinkAriaLabel}
-									data-correction-data-link
-									>{correctedNotices[0].dataLinkLabel}</a
-								>
-							</p>
-						{:else}
-							<ul class="compare-correction-list">
-								{#each correctedNotices as notice (notice.dataHref + notice.prefix)}
-									<li class="compare-correction-line">
-										<strong class="tnum">{notice.prefix}</strong>{#if notice.changes.length > 0}
-											{" "}{#each notice.changes as ch, idx (idx)}
-												{#if idx > 0}
-													;
-												{/if}{#if ch.label}
-													<span lang={ch.labelLang}>{ch.label}</span>:
-												{/if}{ch.text}
-											{/each}{#if notice.moreText}
-												; {notice.moreText}
-											{/if}
-										{/if}{" · "}<a
-											class="compare-correction-link"
-											href={notice.dataHref}
-											aria-label={notice.dataLinkAriaLabel}
-											data-correction-data-link
-											>{notice.dataLinkLabel}</a
-										>
-									</li>
-								{/each}
-							</ul>
-						{/if}
-					</div>
-				</details>
-			{/if}
-
 			{#if csvHref && csvFileName && csvLabel}
 				<p class="cmp-csv-row">
 					<a class="cmp-csv-link" href={csvHref} download={csvFileName} data-compare-csv>{csvLabel}</a>
@@ -428,150 +363,6 @@ const {
 .cap-held-back {
 	color: var(--hh-held-back);
 	font-weight: 600;
-}
-
-.compare-correction-notice,
-.compare-supplement-notice {
-	min-width: 0;
-	max-width: 100%;
-	box-sizing: border-box;
-	padding: 0.65rem 0.9rem;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 0.35rem;
-	background: var(--surface);
-	border: 1px solid var(--arbo-hairline);
-	border-inline-start: 3px solid var(--arbo-info);
-	border-radius: var(--radius);
-	font-size: 0.86rem;
-	line-height: 1.48;
-	color: var(--muted);
-	overflow-wrap: break-word;
-	hyphens: auto;
-}
-
-.compare-correction-list,
-.compare-supplement-changes {
-	margin: 0;
-	padding-inline-start: 1.15rem;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 0.3rem;
-}
-
-.compare-correction-line,
-.compare-supplement-lead,
-.compare-supplement-derived,
-.compare-supplement-links {
-	margin: 0;
-	min-width: 0;
-}
-
-.compare-supplement-lead {
-	color: var(--ink);
-}
-
-.compare-supplement-originally {
-	color: var(--muted);
-	font-weight: 450;
-}
-
-.compare-supplement-change-item {
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
-
-.compare-supplement-all-details {
-	min-width: 0;
-}
-
-.compare-supplement-all-summary {
-	display: inline-flex;
-	align-items: center;
-	min-height: 2rem;
-	padding-block: 0.2rem;
-	font-size: 0.85rem;
-	font-weight: 600;
-	color: var(--blue);
-	cursor: pointer;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.compare-supplement-all-list {
-	margin-top: 0.35rem;
-}
-
-.compare-supplement-derived {
-	font-size: 0.82rem;
-	color: var(--muted);
-}
-
-.compare-supplement-links {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.15rem 1rem;
-}
-
-.compare-correction-disclosure {
-	margin-top: 0.65rem;
-	background: var(--surface);
-	border: 1px solid var(--arbo-hairline);
-	border-inline-start: 3px solid var(--arbo-info);
-	border-radius: var(--radius);
-	font-size: 0.86rem;
-}
-
-.compare-correction-summary {
-	display: flex;
-	align-items: center;
-	gap: 0.4rem;
-	min-height: 2.75rem;
-	padding: 0.4rem 0.85rem;
-	cursor: pointer;
-	font-weight: 560;
-	color: var(--ink);
-	list-style: none;
-}
-
-.compare-correction-summary::-webkit-details-marker {
-	display: none;
-}
-
-.compare-correction-summary::before {
-	content: "▸";
-	color: var(--muted);
-}
-
-.compare-correction-disclosure[open] > .compare-correction-summary::before {
-	content: "▾";
-}
-
-.compare-correction-line strong {
-	color: var(--ink);
-	font-weight: 600;
-}
-
-.compare-correction-link,
-.compare-supplement-link {
-	padding-block: 0.2rem;
-	color: var(--blue);
-	font-weight: 600;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.compare-supplement-link {
-	display: inline-block;
-	min-height: 1.5rem;
-	padding-block: 0.25rem;
-}
-
-.compare-correction-link:hover,
-.compare-supplement-link:hover,
-.compare-supplement-all-summary:hover {
-	color: var(--blue-hover);
 }
 
 .compare-table th,

@@ -6,11 +6,11 @@ import BudgetTable from "../components/BudgetTable.svelte";
 import CompareTable from "../components/CompareTable.svelte";
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
-import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import Explain from "../components/Explain.svelte";
 import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
+import MovedRefileNotice from "../components/MovedRefileNotice.astro";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -85,14 +85,15 @@ import {
 } from "../lib/compare.ts";
 import {
 	buildAncestorSummaryLinks,
-	buildFoldableCorrectionDisclosure,
 	collectCorrectionGlossaryIds,
+	collectPageCorrections,
 	findCaveatNode,
 	findCaveatNodeColumn,
 	findCaveatUnit,
 	findCaveatUnitColumn,
 	findCaveatUnitTable,
 	formatMovedRefileLine,
+	type PageCorrectionSource,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
@@ -587,51 +588,58 @@ const topicBacklinks = findTopicBacklinks({
 	taskIndex,
 });
 
-const existingStatements = new Set(detail.tables.map((tbl) => tbl.statement));
 const unitMovedRefiles = (unitCaveat?.moved_away_refiles ?? []).map((entry) =>
 	formatMovedRefileLine(entry, detail.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
 );
 const unitCaveatCol = findCaveatUnitColumn(unitCaveat, ctx.column);
-const unitAnyShortChanged = Boolean(unitCaveatCol?.any_short_form_changed || deptNodeCaveatCol?.any_short_form_changed);
-const unitShortChangedGroupIds = new Set(
-	(unitCaveatCol?.measures ?? []).filter((m) => m.changes_short_form).flatMap((m) => m.group_ids),
-);
-const unitHeroResultCorrections = !existingStatements.has("result")
-	? (unitCaveatCol?.result_corrections ?? [])
-	: unitCaveatCol?.any_short_form_changed
-		? unitShortChangedGroupIds.size > 0
-			? (unitCaveatCol.result_corrections ?? []).filter((c) =>
-					Boolean(c.group_id && unitShortChangedGroupIds.has(c.group_id)),
-				)
-			: (unitCaveatCol.result_corrections ?? [])
-		: [];
-const unitHeroRawCorrections = [...unitHeroResultCorrections, ...deptDescendantCorrections];
-const unitHeroDisclosure = buildFoldableCorrectionDisclosure({
-	entries:
-		unitHeroRawCorrections.length > 0
+const unitPageCorrectionSources: PageCorrectionSource[] = [
+	...(unitCaveatCol && unitCaveatCol.result_corrections.length > 0
+		? [
+				{
+					doc: detail.document,
+					corrections: unitCaveatCol.result_corrections,
+					year: fiscalYear,
+					unitNodes: planUnitNodes,
+					measures: unitCaveatCol.measures,
+					anyShortFormChanged: Boolean(unitCaveatCol.any_short_form_changed),
+				},
+			]
+		: []),
+	...(deptDescendantCorrections.length > 0
+		? [
+				{
+					doc: detail.document,
+					corrections: deptDescendantCorrections,
+					year: fiscalYear,
+					unitLinks: deptAncestorSummaryLinks,
+					unitNodes: planUnitNodes,
+					measures: deptNodeCaveatCol?.measures,
+					anyShortFormChanged: Boolean(deptNodeCaveatCol?.any_short_form_changed),
+				},
+			]
+		: []),
+	...detail.tables.flatMap((table) => {
+		const rawTableCorrections = findCaveatUnitTable(unitCaveat, table.statement, table.part)?.corrections ?? [];
+		return rawTableCorrections.length > 0
 			? [
 					{
 						doc: detail.document,
-						corrections: unitHeroRawCorrections,
-						unitLinks: deptAncestorSummaryLinks,
+						corrections: rawTableCorrections,
+						year: fiscalYear,
 						unitNodes: planUnitNodes,
+						anyShortFormChanged: false,
 					},
 				]
-			: [],
+			: [];
+	}),
+	...leadCompareEntries.flatMap((entry) => entry.correctionSources ?? []),
+	...(deptPartsCompare?.correctionSources ?? []),
+];
+const pageCorrections = collectPageCorrections({
+	sources: unitPageCorrectionSources,
 	caveats: caveatsPayload,
-	measures: [...(unitCaveatCol?.measures ?? []), ...(deptNodeCaveatCol?.measures ?? [])],
-	anyShortFormChanged: unitAnyShortChanged,
 	locale,
 });
-const heroShownGroupIds = new Set(
-	unitHeroDisclosure?.groups.map((g) => g.id).filter((id) => !id.startsWith("single-")) ?? [],
-);
-const heroShownCorrSignatures = new Set(
-	unitHeroRawCorrections.map(
-		(c) =>
-			`${c.kind}\0${c.unit.slug}\0${c.statement}\0${c.part}\0${c.page}\0${c.row ?? ""}\0${c.item ?? ""}\0${c.column ?? ""}`,
-	),
-);
 
 // Build table view models, marking the view's column.
 const preparedTables = detail.tables.map((table) => {
@@ -680,22 +688,6 @@ const preparedTables = detail.tables.map((table) => {
 		};
 	});
 
-	const rawTableCorrections = findCaveatUnitTable(unitCaveat, table.statement, table.part)?.corrections ?? [];
-	const tableCorrections = rawTableCorrections.filter((c) => {
-		if (c.group_id && heroShownGroupIds.has(c.group_id)) return false;
-		const sig = `${c.kind}\0${c.unit.slug}\0${c.statement}\0${c.part}\0${c.page}\0${c.row ?? ""}\0${c.item ?? ""}\0${c.column ?? ""}`;
-		return !heroShownCorrSignatures.has(sig);
-	});
-	const correctionDisclosure = buildFoldableCorrectionDisclosure({
-		entries:
-			tableCorrections.length > 0
-				? [{ doc: detail.document, corrections: tableCorrections, unitNodes: planUnitNodes }]
-				: [],
-		caveats: caveatsPayload,
-		anyShortFormChanged: false,
-		locale,
-	});
-
 	const tableSuppNotice = formatUnitTableSupplementNotice({
 		planSummary: unitSuppPlan,
 		tableChanges: tableSuppChanges,
@@ -708,7 +700,6 @@ const preparedTables = detail.tables.map((table) => {
 		id: `table-${table.statement}-${table.part}`,
 		statement: table.statement,
 		part: table.part,
-		correctionDisclosure,
 		supplementNotice: tableSuppNotice,
 		captionTitle,
 		captionExplainer: t.statementExplainers[table.statement],
@@ -921,7 +912,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 				</a>
 			</div>
 
-			{unitMovedRefiles.length > 0 && <CorrectionSummaryLine movedRefiles={unitMovedRefiles} />}
+			{unitMovedRefiles.length > 0 && <MovedRefileNotice movedRefiles={unitMovedRefiles} />}
 
 			{hasColFigures ? (
 				<>
@@ -929,8 +920,9 @@ const unitChartSuppTag = unitChartSupplementNotice
 					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
 						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
 					)}
-					{unitHeroDisclosure && (unitHeroDisclosure.placement === "above" || !hasPrimaryPictureSection) && (
-						<CorrectionDisclosure disclosure={unitHeroDisclosure} scope="unit-hero" />
+					{pageCorrections.above && <CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" />}
+					{!hasPrimaryPictureSection && preparedTables.length === 0 && pageCorrections.below && (
+						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" />
 					)}
 				</>
 			) : (
@@ -940,6 +932,10 @@ const unitChartSuppTag = unitChartSupplementNotice
 					</p>
 					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
 						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
+					)}
+					{pageCorrections.above && <CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" />}
+					{!hasPrimaryPictureSection && preparedTables.length === 0 && pageCorrections.below && (
+						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" />
 					)}
 				</>
 			)}
@@ -1070,9 +1066,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 				{unitPageSupplementNotice && (
 					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-parts" fold={true} />
 				)}
-				{unitHeroDisclosure && unitHeroDisclosure.placement === "below" && (
-					<CorrectionDisclosure disclosure={unitHeroDisclosure} scope="unit-hero" />
-				)}
+				{pageCorrections.below && <CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" />}
 				{topicBacklinks.length > 0 && (
 					<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
 						{topicBacklinks.map((item) => (
@@ -1144,7 +1138,6 @@ const unitChartSuppTag = unitChartSupplementNotice
 						heldBackNotes={deptPartsCompare.heldBackNotes}
 						correctedAlt={deptPartsCompare.correctedAlt}
 						correctedNotes={deptPartsCompare.correctedNotes}
-						correctedNotices={deptPartsCompare.correctedNotices}
 						supplementTag={
 							deptChildrenSupplementNotice
 								? formatSupplementShortTag(deptChildrenSupplementNotice.supplementNumber, locale)
@@ -1235,8 +1228,8 @@ const unitChartSuppTag = unitChartSupplementNotice
 				{!hasUnitPartsSection && unitPageSupplementNotice && (
 					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-picture" fold={true} />
 				)}
-				{!hasUnitPartsSection && unitHeroDisclosure && unitHeroDisclosure.placement === "below" && (
-					<CorrectionDisclosure disclosure={unitHeroDisclosure} scope="unit-hero" />
+				{!hasUnitPartsSection && pageCorrections.below && (
+					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" />
 				)}
 				{explainProps.composition.zeroOmittedNote && (
 					<details class="unit-zero-details" data-explain-zero-note data-print-expand>
@@ -1495,15 +1488,11 @@ const unitChartSuppTag = unitChartSupplementNotice
 							csvLabel={tbl.csvLabel}
 							csvMeta={t.unitView.csvMeta}
 						/>
-						{tbl.correctionDisclosure && (
-							<CorrectionDisclosure
-								disclosure={tbl.correctionDisclosure}
-								scope={`${tbl.statement}-${tbl.part}`}
-								tableCaptionContext={tbl.captionTitle}
-							/>
-						)}
 					</div>
 				))}
+				{!hasPrimaryPictureSection && preparedTables.length > 0 && pageCorrections.below && (
+					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-tables" />
+				)}
 			</div>
 
 			<div class="source-col">

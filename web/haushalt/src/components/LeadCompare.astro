@@ -3,11 +3,10 @@
 // (requirements 3, 5, 6): up to two entries — same year's other basis and
 // the year before — each with rounded amount, exact amount in title & sr-only,
 // basis word, euro and percent difference where rule 1 & 2 allow, and held-back
-// warning marks where Document.held_back > 0. Corrected comparison figures carry
-// a calm notice directly above the list (never a '*' mark at the number).
+// warning marks where Document.held_back > 0. Any corrections on comparison
+// figures are collected at page level into the unified CorrectionDisclosure.
 // Imports no catalogue or formatter.
-import type { CompactCorrectionNotice } from "../lib/corrections.ts";
-import CorrectionSummaryLine from "./CorrectionSummaryLine.astro";
+import type { PageCorrectionSource } from "../lib/corrections.ts";
 
 export interface LeadCompareEntryProp {
 	kind: "other-basis" | "prev-year";
@@ -27,7 +26,7 @@ export interface LeadCompareEntryProp {
 	noDiffNote: string | null;
 	heldBackNote: string | null;
 	correctedNote?: string | null;
-	correctionNotices?: readonly CompactCorrectionNotice[];
+	correctionSources?: readonly PageCorrectionSource[];
 	sourceLabel?: string | null;
 	sourceHref?: string | null;
 }
@@ -37,16 +36,6 @@ interface Props {
 }
 
 const { entries } = Astro.props;
-const seenNoticeKeys = new Set<string>();
-const leadNotices: CompactCorrectionNotice[] = [];
-for (const entry of entries) {
-	for (const notice of entry.correctionNotices ?? []) {
-		const key = `${notice.prefix}\0${notice.dataHref}`;
-		if (seenNoticeKeys.has(key)) continue;
-		seenNoticeKeys.add(key);
-		leadNotices.push(notice);
-	}
-}
 ---
 
 {entries.length > 0 && (
@@ -113,19 +102,6 @@ for (const entry of entries) {
 				</div>
 			))}
 		</dl>
-		{leadNotices.length > 0 && (
-			<details
-				class="lead-compare-corrections"
-				data-correction-disclosure
-				data-correction-scope="lead-compare"
-				data-print-expand
-			>
-				<summary class="lead-compare-corrections-summary">{leadNotices[0].prefix.replace(/:$/, "")}</summary>
-				<div class="lead-compare-corrections-body">
-					<CorrectionSummaryLine notices={leadNotices} scope="lead-compare" compact={true} />
-				</div>
-			</details>
-		)}
 	</div>
 )}
 
@@ -205,42 +181,5 @@ for (const entry of entries) {
 	color: var(--hh-held-back);
 	font-weight: 600;
 	font-size: 0.88rem;
-}
-
-.lead-compare-corrections {
-	background: var(--surface);
-	border: 1px solid var(--arbo-hairline);
-	border-inline-start: 3px solid var(--arbo-info);
-	border-radius: var(--radius);
-	font-size: 0.86rem;
-}
-
-.lead-compare-corrections-summary {
-	display: flex;
-	align-items: center;
-	gap: 0.4rem;
-	min-height: 2.75rem;
-	padding: 0.4rem 0.85rem;
-	cursor: pointer;
-	font-weight: 560;
-	color: var(--ink);
-	list-style: none;
-}
-
-.lead-compare-corrections-summary::-webkit-details-marker {
-	display: none;
-}
-
-.lead-compare-corrections-summary::before {
-	content: "▸";
-	color: var(--muted);
-}
-
-.lead-compare-corrections[open] > .lead-compare-corrections-summary::before {
-	content: "▾";
-}
-
-.lead-compare-corrections-body {
-	padding: 0 0.85rem 0.75rem;
 }
 </style>

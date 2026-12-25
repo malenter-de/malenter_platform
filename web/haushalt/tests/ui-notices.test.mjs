@@ -645,18 +645,19 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 						};
 					});
 				})()`);
-				assert.ok(printUnit.length >= 2, "/2026/einheit/produktbudget-11101/ print: expected correction disclosures");
+				assert.ok(
+					printUnit.length >= 1 && printUnit.length <= 2,
+					"/2026/einheit/produktbudget-11101/ print: expected 1–2 unified correction disclosures",
+				);
 				for (const item of printUnit) {
 					assert.ok(
 						item.bodyHeight > 0,
 						`/2026/einheit/produktbudget-11101/ print: ${item.scope} body must expand visibly`,
 					);
-					if (item.scope === "result-1" || item.scope === "financial-1") {
-						assert.ok(
-							item.tableHeight !== null && item.tableHeight > 0,
-							`/2026/einheit/produktbudget-11101/ print: ${item.scope} correction table must be visible`,
-						);
-					}
+					assert.ok(
+						item.tableHeight !== null && item.tableHeight > 0,
+						`/2026/einheit/produktbudget-11101/ print: ${item.scope} correction table must be visible`,
+					);
 				}
 			} finally {
 				await browser.close();

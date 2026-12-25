@@ -85,7 +85,6 @@ import type {
 	Budget,
 	Caveats,
 	Column,
-	Correction,
 	Document,
 	DocumentHeldBackSummary,
 	KindFigures,
@@ -122,13 +121,10 @@ import {
 } from "./budget.ts";
 import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
 import {
-	buildCompactCorrectionNotices,
-	buildFoldableCorrectionDisclosure,
-	type CompactCorrectionNotice,
-	type FoldableCorrectionDisclosure,
 	findCaveatAccounts,
 	findCaveatSeriesNode,
 	findCaveatSeriesPoint,
+	type PageCorrectionSource,
 } from "./corrections.ts";
 import { explainNode } from "./explain.ts";
 import {
@@ -1681,8 +1677,7 @@ export interface PreparedOverviewYears {
 	hasAnyProvisionalActual: boolean;
 	actualLegendLabel: string;
 	actualColHeader: string;
-	correctionNotices: CompactCorrectionNotice[];
-	correctionDisclosure: FoldableCorrectionDisclosure | null;
+	correctionSources: PageCorrectionSource[];
 	slots: OverviewChartSlot[];
 	chartAltSentence: string;
 	allRows: OverviewYearTableRow[];
@@ -1863,12 +1858,7 @@ export function prepareOverviewYears(
 	);
 
 	const rootSeriesCaveat = findCaveatSeriesNode(caveats, "root");
-	const noticeGroups: {
-		doc: Document;
-		corrections: readonly Correction[];
-		year: number;
-		unitNodes?: Iterable<Node>;
-	}[] = [];
+	const noticeGroups: PageCorrectionSource[] = [];
 
 	const usedDenominators: ResolvedDenominator[] = [];
 
@@ -1926,6 +1916,8 @@ export function prepareOverviewYears(
 					corrections: actualCorr,
 					year: yr.fiscal_year,
 					unitNodes: idx?.unitNodeBySlug.values(),
+					measures: actSeriesPoint?.measures,
+					anyShortFormChanged: false,
 				});
 			}
 		}
@@ -1938,6 +1930,8 @@ export function prepareOverviewYears(
 					corrections: plannedCorr,
 					year: yr.fiscal_year,
 					unitNodes: idx?.unitNodeBySlug.values(),
+					measures: plnSeriesPoint?.measures,
+					anyShortFormChanged: false,
 				});
 			}
 		}
@@ -2158,6 +2152,8 @@ export function prepareOverviewYears(
 				corrections: planningCorr,
 				year: yr.fiscal_year,
 				unitNodes: taskIndicesByPlanYear?.get(planYear)?.unitNodeBySlug.values(),
+				measures: planningPoint?.measures,
+				anyShortFormChanged: false,
 			});
 		}
 
@@ -2329,22 +2325,7 @@ export function prepareOverviewYears(
 		...sourceAccountsNames,
 	];
 
-	noticeGroups.sort((a, b) => a.year - b.year);
-	const correctionNotices = buildCompactCorrectionNotices(noticeGroups, locale, {
-		maxChanges: 2,
-		includeDocTotalCount: false,
-	});
-	const correctedYearsList = [...new Set(noticeGroups.map((g) => g.year))].sort((a, b) => a - b);
-	const correctionDisclosure = buildFoldableCorrectionDisclosure({
-		entries: noticeGroups,
-		caveats,
-		anyShortFormChanged: false,
-		locale,
-		summaryOverride:
-			correctedYearsList.length > 1
-				? fill(t.corrections.foldYearsSummary, { years: correctedYearsList.join(", ") })
-				: undefined,
-	});
+	noticeGroups.sort((a, b) => (a.year ?? 0) - (b.year ?? 0));
 
 	const actualSlotsWithVal = allRows.filter((r) => r.actualShort !== null);
 	const hasAnyProvisionalActual = actualSlotsWithVal.some((r) => r.actualIsProvisional);
@@ -2370,8 +2351,7 @@ export function prepareOverviewYears(
 		hasAnyProvisionalActual,
 		actualLegendLabel,
 		actualColHeader,
-		correctionNotices,
-		correctionDisclosure,
+		correctionSources: noticeGroups,
 		slots,
 		chartAltSentence,
 		allRows,

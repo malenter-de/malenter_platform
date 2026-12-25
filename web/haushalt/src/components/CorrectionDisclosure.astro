@@ -17,92 +17,105 @@ interface Props {
 }
 
 const { disclosure, scope, tableCaptionContext } = Astro.props;
-const showGroupHead = disclosure.groups.length > 1;
+const isWholeDiff = Boolean(disclosure.isWholeDiff);
+const showGroupHead = disclosure.groups.length > 1 || disclosure.groups.some((g) => (g.years?.length ?? 0) > 1);
 ---
 
 <details
 	class="correction-disclosure"
-	data-correction-disclosure
-	data-correction-notice
-	data-correction-scope={scope}
-	data-correction-placement={disclosure.placement}
+	data-correction-disclosure={isWholeDiff ? undefined : ""}
+	data-correction-notice={isWholeDiff ? undefined : ""}
+	data-correction-scope={isWholeDiff ? undefined : scope}
+	data-correction-placement={isWholeDiff ? undefined : disclosure.placement}
+	data-whole-diff-disclosure={isWholeDiff ? "" : undefined}
+	data-whole-diff-scope={isWholeDiff ? scope : undefined}
 	data-print-expand
 >
 	<summary class="correction-disclosure-summary">
 		<span class="correction-disclosure-label">{disclosure.summary}</span>
 	</summary>
 	<div class="correction-disclosure-body">
-		{disclosure.groups.map((group) => (
-			<div class="correction-group" data-correction-group={group.id}>
-				{showGroupHead && (group.year !== undefined || group.title) && (
-					<p class="correction-group-head">
-						{group.year !== undefined && <strong class="tnum">{group.year}</strong>}
-						{group.year !== undefined && group.title ? " · " : null}
-						{group.title && (group.titleLang ? <span lang={group.titleLang}>{group.title}</span> : group.title)}
+		{disclosure.groups.map((group) => {
+			const yearText =
+				group.years && group.years.length > 0
+					? group.years.join(", ")
+					: group.year !== undefined
+						? String(group.year)
+						: "";
+			return (
+				<div class="correction-group" data-correction-group={group.domKey ?? group.id}>
+					{showGroupHead && (yearText || group.title) && (
+						<p class="correction-group-head">
+							{yearText && <strong class="tnum">{yearText}</strong>}
+							{yearText && group.title ? " · " : null}
+							{group.title && (group.titleLang ? <span lang={group.titleLang}>{group.title}</span> : group.title)}
+						</p>
+					)}
+					<p class="correction-explanation" lang={group.explanationLang}>
+						{group.explanation}
 					</p>
-				)}
-				<p class="correction-explanation" lang={group.explanationLang}>
-					{group.explanation}
-				</p>
-				{group.unitLinks && group.unitLinks.length > 0 && (
-					<p class="correction-unit-links">
-						{disclosure.affectedUnitsPrefix}{" "}
-						{group.unitLinks.map((link, idx) => [
-							idx > 0 ? ", " : null,
-							// biome-ignore format: single-line <a> avoids spurious JSX whitespace around punctuation
-							<a class="correction-link" href={link.href} lang={link.labelLang} aria-label={link.ariaLabel}>{link.label}</a>,
-						])}
-					</p>
-				)}
-				{group.rows.length > 0 && (
-					/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
-					<div class="correction-table-wrap" tabindex="0">
-						<table class="correction-table tnum">
-							<caption class="sr-only">
-								{[
-									tableCaptionContext
-										? `${disclosure.tableAriaLabel} – ${tableCaptionContext}`
-										: disclosure.tableAriaLabel,
-									`(${group.docLabel})`,
-									group.title || group.rows.map((r) => r.rowLabel).join("; "),
-								]
-									.filter(Boolean)
-									.join(" ")}
-							</caption>
-							<thead>
-								<tr>
-									<th scope="col">{disclosure.tableHeaders.row}</th>
-									<th scope="col" class="num">
-										{disclosure.tableHeaders.printed}
-									</th>
-									<th scope="col" class="num">
-										{disclosure.tableHeaders.shown}
-									</th>
-									<th scope="col">{disclosure.tableHeaders.page}</th>
-								</tr>
-							</thead>
-							<tbody>
-								{group.rows.map((row) => (
-									<tr data-correction-kind={row.kind}>
-										<td lang={row.rowLabelLang}>{row.rowLabel}</td>
-										<td class="num" lang={row.printedLang}>
-											{row.printedText}
-										</td>
-										<td class="num" lang={row.shownLang}>
-											{row.shownText}
-										</td>
-										<td>
-											{/* biome-ignore format: single-line <a> avoids spurious JSX whitespace */}
-											<a class="correction-link" href={row.pageHref} rel="noopener noreferrer external" aria-label={row.pageAriaLabel}>{row.pageLabel}</a>
-										</td>
+					{group.unitLinks && group.unitLinks.length > 0 && (
+						<p class="correction-unit-links">
+							{disclosure.affectedUnitsPrefix}{" "}
+							{group.unitLinks.map((link, idx) => [
+								idx > 0 ? ", " : null,
+								// biome-ignore format: single-line <a> avoids spurious JSX whitespace around punctuation
+								<a class="correction-link" href={link.href} lang={link.labelLang} aria-label={link.ariaLabel}>{link.label}</a>,
+							])}
+						</p>
+					)}
+					{group.rows.length > 0 && (
+						/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
+						<div class="correction-table-wrap" tabindex="0">
+							<table class="correction-table tnum">
+								<caption class="sr-only">
+									{[
+										tableCaptionContext
+											? `${disclosure.tableAriaLabel} – ${tableCaptionContext}`
+											: disclosure.tableAriaLabel,
+										`(${group.docLabel})`,
+										group.title || group.rows.map((r) => r.rowLabel).join("; "),
+									]
+										.filter(Boolean)
+										.join(" ")}
+								</caption>
+								<thead>
+									<tr>
+										<th scope="col">{disclosure.tableHeaders.row}</th>
+										<th scope="col" class="num">
+											{disclosure.tableHeaders.printed}
+										</th>
+										<th scope="col" class="num">
+											{disclosure.tableHeaders.shown}
+										</th>
+										<th scope="col">{disclosure.tableHeaders.page}</th>
 									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				)}
-			</div>
-		))}
+								</thead>
+								<tbody>
+									{group.rows.map((row) => (
+										<tr data-correction-kind={row.kind}>
+											<td data-label={disclosure.tableHeaders.row} lang={row.rowLabelLang}>
+												{row.rowLabel}
+											</td>
+											<td data-label={disclosure.tableHeaders.printed} class="num" lang={row.printedLang}>
+												{row.printedText}
+											</td>
+											<td data-label={disclosure.tableHeaders.shown} class="num" lang={row.shownLang}>
+												{row.shownText}
+											</td>
+											<td data-label={disclosure.tableHeaders.page}>
+												{/* biome-ignore format: single-line <a> avoids spurious JSX whitespace */}
+												<a class="correction-link" href={row.pageHref} rel="noopener noreferrer external" aria-label={row.pageAriaLabel}>{row.pageLabel}</a>
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					)}
+				</div>
+			);
+		})}
 
 		{disclosure.plainNotes.map((note) => <p class="correction-explanation">{note}</p>)}
 

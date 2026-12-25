@@ -507,51 +507,39 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 	try {
 		runAstroBuild(fixtureApiRoot, distDir);
 
-		// 1. Unit page 11101: foldable correction disclosures below table-result-1 and table-financial-1, no refile notice.
+		// 1. Unit page 11101: unified foldable correction disclosure merges result-1 and financial-1 rows, no refile notice.
 		for (const [locale, route] of [
 			["de", "/2026/einheit/produktbudget-11101/"],
 			["en", "/en/2026/unit/produktbudget-11101/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const resultNotice =
-				html.match(/<details\b[^>]*data-correction-scope="result-1"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
-			const finNotice =
-				html.match(/<details\b[^>]*data-correction-scope="financial-1"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
-			assert.ok(resultNotice.length > 0, `${route}: missing result-1 correction disclosure`);
-			assert.ok(finNotice.length > 0, `${route}: missing financial-1 correction disclosure`);
-			// Req 1 (2026-12-24): foldable one-line disclosure stands below its table, carries "berichtigt"/"corrected" and data-print-expand.
-			assert.ok(
-				html.indexOf('id="table-result-1"') < html.indexOf('data-correction-scope="result-1"'),
-				`${route}: result-1 disclosure must stand below table-result-1`,
-			);
-			assert.ok(
-				html.indexOf('id="table-financial-1"') < html.indexOf('data-correction-scope="financial-1"'),
-				`${route}: financial-1 disclosure must stand below table-financial-1`,
-			);
-			assert.ok(
-				resultNotice.toLowerCase().includes(locale === "de" ? "berichtigt" : "corrected"),
-				`${route}: result disclosure summary must contain berichtigt/corrected`,
-			);
-			assert.ok(resultNotice.includes("#page=38"), `${route}: result notice must link to #page=38`);
-			assert.ok(finNotice.includes("#page=13"), `${route}: financial notice must link to #page=13`);
+			const disclosures = [...html.matchAll(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/gi)];
+			assert.equal(disclosures.length, 1, `${route}: Review 2 H1 — expected one unified below correction disclosure`);
+			const combinedNotice = disclosures[0][0];
 			assert.match(
-				resultNotice,
-				/data-correction-data-link/,
-				`${route}: result notice must link to the full note on /daten/`,
+				combinedNotice,
+				/data-correction-placement="below"/,
+				`${route}: non-headline-changing unit corrections must stand below`,
 			);
+			assert.ok(
+				combinedNotice.toLowerCase().includes(locale === "de" ? "berichtigt" : "corrected"),
+				`${route}: correction disclosure summary must contain berichtigt/corrected`,
+			);
+			assert.ok(combinedNotice.includes("#page=38"), `${route}: disclosure must link to #page=38`);
+			assert.ok(combinedNotice.includes("#page=13"), `${route}: disclosure must link to #page=13`);
 			assert.match(
-				finNotice,
+				combinedNotice,
 				/data-correction-data-link/,
-				`${route}: financial notice must link to the full note on /daten/`,
+				`${route}: disclosure must link to the full note on /daten/`,
 			);
 			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: must never render '*' marks at numbers`);
 			assert.ok(
-				finNotice.includes(
+				combinedNotice.includes(
 					locale === "de"
 						? "in der Spalte der Verpflichtungsermächtigungen"
 						: "in the commitment authorisations column",
 				),
-				`${route}: financial notice must name commitment column`,
+				`${route}: financial row must name commitment column`,
 			);
 			assert.doesNotMatch(
 				html,
@@ -560,26 +548,26 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			);
 			if (locale === "en") {
 				assert.match(
-					resultNotice,
+					combinedNotice,
 					/<td\b[^>]*lang="de"[^>]*>[^<]*Erträge/,
 					`${route}: German label must carry lang="de"`,
 				);
 				assert.match(
-					resultNotice,
+					combinedNotice,
 					/<p\b[^>]*class="correction-explanation[^"]*"[^>]*lang="de"/,
 					`${route}: German explanation must carry lang="de"`,
 				);
 			}
 		}
 
-		// 2. Unit page 11201: refile disclosure once at unit-hero (changes headline, no duplicate below table-result-1), item amend below table-result-2.
+		// 2. Unit page 11201: refile disclosure once above (changes headline), item amend once below (no per-table duplicate).
 		for (const [locale, route] of [
 			["de", "/2026/einheit/produktbudget-11201/"],
 			["en", "/en/2026/unit/produktbudget-11201/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const r1 = html.match(/<details\b[^>]*data-correction-scope="unit-hero"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
-			const r2 = html.match(/<details\b[^>]*data-correction-scope="result-2"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			const r1 = html.match(/<details\b[^>]*data-correction-placement="above"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			const r2 = html.match(/<details\b[^>]*data-correction-placement="below"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			assert.doesNotMatch(
 				html,
 				/data-correction-scope="result-1"/,
@@ -596,23 +584,26 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			);
 		}
 
-		// 3. Unit's own lens node (unit-produktbudget-11201): ONE foldable disclosure with 2 table rows, placed above picture because headline changes.
+		// 3. Unit's own lens node (unit-produktbudget-11201): headline-changing refile above, non-headline item amend below (Review 2 H1).
 		for (const route of ["/2026/aufgabe/unit-produktbudget-11201/", "/en/2026/task/unit-produktbudget-11201/"]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const disclosures = [...html.matchAll(/data-correction-scope="lens-unit"/g)];
-			assert.equal(disclosures.length, 1, `${route}: several corrections must render as one foldable disclosure`);
+			const disclosures = [
+				...html.matchAll(/<details\b[^>]*data-correction-scope="lens-unit"[^>]*>([\s\S]*?)<\/details>/gi),
+			];
+			assert.ok(
+				disclosures.length >= 1 && disclosures.length <= 2,
+				`${route}: Review 2 H1 — at most 1 above and 1 below disclosure`,
+			);
 			assert.match(
 				html,
 				/<details\b[^>]*data-correction-scope="lens-unit"[^>]*data-correction-placement="above"[^>]*>/i,
-				`${route}: disclosure must be placed above when headline short form changes`,
+				`${route}: headline-changing cause must be placed above`,
 			);
-			const noticeBlock =
-				html.match(/<details\b[^>]*data-correction-scope="lens-unit"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
-			assert.equal(
-				[...noticeBlock.matchAll(/<tr\b[^>]*data-correction-kind=/g)].length,
-				2,
-				`${route}: one disclosure must list both result corrections in its table`,
-			);
+			const combinedHtml = disclosures.map((m) => m[1]).join("\n");
+			const totalRows = [...combinedHtml.matchAll(/<tr\b[^>]*data-correction-kind=/g)].length;
+			assert.ok(totalRows >= 2, `${route}: disclosures must list both result corrections in their tables`);
+			assert.ok(combinedHtml.includes("#page=42"), `${route}: must include refile on #page=42`);
+			assert.ok(combinedHtml.includes("#page=25"), `${route}: must include item amend on #page=25`);
 		}
 
 		// 4. Nodes above in lens (group-1-1, area-1, root): foldable disclosure below the picture linking to corrected units.
@@ -633,9 +624,15 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			);
 			assert.ok(disc.includes("Gremien und Verwaltung"), `${route}: ancestor disclosure must link 11101`);
 			assert.ok(
-				!disc.includes("Bürgerbüro und Wahlen"),
-				`${route}: ancestor disclosure must not link 11201 for cancelling refile / non-leaf item amend`,
+				!disc.includes("4311000") && !disc.includes("#page=25"),
+				`${route}: ancestor disclosure must never include 11201 non-leaf item amend`,
 			);
+			if (!route.includes("group-1-1")) {
+				assert.ok(
+					!disc.includes("Bürgerbüro und Wahlen"),
+					`${route}: higher ancestor disclosure must not link 11201 for cancelling refile`,
+				);
+			}
 			assert.ok(
 				disc.includes(`300${NBSP}€`) || disc.includes("€300"),
 				`${route}: ancestor disclosure must name printed/shown value`,
@@ -790,20 +787,24 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			...(await Promise.all(cssFiles.map((f) => readFile(path.join(distDir, f), "utf8")))),
 			...(await Promise.all(samplePages.map((f) => readFile(path.join(distDir, f), "utf8")))),
 		].join("\n");
-		for (const cls of [".correction-notice", ".correction-summary", ".correction-trend-notice"]) {
+		for (const cls of [".correction-notice", ".correction-disclosure"]) {
 			const escaped = cls.replace(".", "\\.");
 			const ruleMatch = allCss.match(new RegExp(`${escaped}[^{]*\\{([^}]*)\\}`, "i"));
 			assert.ok(ruleMatch, `Expected built CSS rule for ${cls}`);
 			const body = ruleMatch[1];
 			assert.match(body, /min-width\s*:\s*0/i, `${cls}: must allow shrinking below intrinsic width (375px safe)`);
-			assert.match(body, /overflow-wrap\s*:\s*(?:break-word|anywhere)/i, `${cls}: must wrap long tokens at 375px`);
 			assert.doesNotMatch(body, /white-space\s*:\s*nowrap/i, `${cls}: must not prevent wrapping at 375px`);
 		}
+		assert.match(
+			allCss,
+			/\.correction-disclosure-label[^{]*\{[^}]*overflow-wrap\s*:\s*(?:break-word|anywhere)/i,
+			".correction-disclosure-label: must wrap long tokens at 375px",
+		);
 		for (const gridCls of [
 			".correction-notice",
 			".correction-list",
-			".correction-trend-notice",
-			".correction-trend-list",
+			".correction-disclosure-body",
+			".correction-group",
 		]) {
 			const escaped = gridCls.replace(".", "\\.");
 			const ruleMatch = allCss.match(new RegExp(`${escaped}[^{]*\\{([^}]*)\\}`, "i"));
@@ -1265,7 +1266,7 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 				`${homeRoute}: actual diff must be flagged when actual expenses amended`,
 			);
 
-			// Overview chart slot 2025 carries data-corrected="true" and foldable disclosure sits below the chart.
+			// Overview chart slot 2025 carries data-corrected="true", and the unified page disclosure covers 2025 once (H1).
 			const figHtml = homeHtml.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
 			assert.match(figHtml, /data-year-slot="2025"[^>]*data-corrected="true"/, `${homeRoute}: 2025 chart slot flagged`);
 			assert.doesNotMatch(
@@ -1273,17 +1274,25 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 				/data-year-slot="2024"[^>]*data-corrected="true"/,
 				`${homeRoute}: 2024 slot unflagged`,
 			);
-			assert.ok(
-				homeHtml.indexOf("data-years-chart") < homeHtml.indexOf('data-correction-scope="overview-years"'),
-				`${homeRoute}: overview chart must carry foldable correction disclosure below it`,
-			);
+			const homeDisclosures = [
+				...homeHtml.matchAll(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/gi),
+			];
+			assert.equal(homeDisclosures.length, 1, `${homeRoute}: Review 2 H1 — 2025 cause rendered once on /`);
 
-			// /2025/plan/ LeadCompare shows foldable disclosure below lead-compare (2025 actual from corrected annual accounts).
+			// /2025/plan/ shows unified foldable disclosure (merging 2025 accounts LeadCompare cause into one disclosure).
 			const y25Html = await readFile(routeToDistFile(distScoped, plan2025Route), "utf8");
 			assert.doesNotMatch(y25Html, /data-corrected-mark/, `${plan2025Route}: must never render '*' marks`);
+			const y25Disclosures = [
+				...y25Html.matchAll(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/gi),
+			];
+			assert.equal(
+				y25Disclosures.length,
+				1,
+				`${plan2025Route}: Review 2 H1 — corrected 2025 accounts comparison appears in the unified disclosure`,
+			);
 			assert.ok(
-				y25Html.indexOf("data-lead-compare") < y25Html.indexOf('data-correction-scope="lead-compare"'),
-				`${plan2025Route}: LeadCompare (from corrected 2025 accounts) must show foldable disclosure below list`,
+				y25Disclosures[0][0].includes("<table") && y25Disclosures[0][0].includes("#page="),
+				`${plan2025Route}: unified disclosure must carry table and #page= link`,
 			);
 
 			// /verlauf/aufgabe/ row 2025 carries data-corrected="true" and foldable disclosure below trend table.
@@ -1535,26 +1544,26 @@ test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall
 		assert.ok(de11101.includes("In Zeile 24 steht versehentlich -300 EUR"), "/de/ unit 11101 must keep German note");
 		assert.ok(!de11101.includes(enNotesByPage.get(38)), "/de/ unit 11101 must not show English note_en");
 
-		// EN unit 11201: page 42 has note_en (no lang="de") at unit-hero, page 25 omits note_en (German fallback WITH lang="de") at result-2.
+		// EN unit 11201: page 42 has note_en (no lang="de") above, page 25 omits note_en (German fallback WITH lang="de") below.
 		const en11201 = await readFile(routeToDistFile(distDir, "/en/2026/unit/produktbudget-11201/"), "utf8");
 		const en11201R1 =
-			en11201.match(/<details\b[^>]*data-correction-scope="unit-hero"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			en11201.match(/<details\b[^>]*data-correction-placement="above"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 		const en11201R2 =
-			en11201.match(/<details\b[^>]*data-correction-scope="result-2"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
-		assert.ok(en11201R1.includes(enNotesByPage.get(42)), "/en/ unit 11201 unit-hero must show refile note_en");
+			en11201.match(/<details\b[^>]*data-correction-placement="below"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+		assert.ok(en11201R1.includes(enNotesByPage.get(42)), "/en/ unit 11201 above disclosure must show refile note_en");
 		assert.doesNotMatch(
 			en11201R1,
 			/<p\b[^>]*class="correction-explanation[^"]*"[^>]*lang="de"/,
-			"/en/ unit 11201 unit-hero English note_en must not have lang='de'",
+			"/en/ unit 11201 above English note_en must not have lang='de'",
 		);
 		assert.ok(
 			en11201R2.includes("Im Druck fehlt der Betrag für Position 4311000"),
-			"/en/ unit 11201 result-2 must fall back to German note when note_en is absent",
+			"/en/ unit 11201 below disclosure must fall back to German note when note_en is absent",
 		);
 		assert.match(
 			en11201R2,
 			/<p\b[^>]*class="correction-explanation[^"]*"[^>]*lang="de"/,
-			"/en/ unit 11201 result-2 German fallback note must carry lang='de'",
+			"/en/ unit 11201 below German fallback note must carry lang='de'",
 		);
 
 		// EN data page: shows all 3 note_en entries without lang="de" and 1 fallback with lang="de".
@@ -1840,22 +1849,19 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 			}
 
 			// 2) /2024/ (actual from annual accounts, planned 2024 from corrected Plan 2024):
-			//    foldable disclosure below LeadCompare naming printed & shown values and linking /daten/.
+			//    unified foldable disclosure (H1) naming printed & shown values, #page=85 and linking /daten/.
 			const actualHtml = await readFile(routeToDistFile(distDir, actualRoute), "utf8");
 			assert.doesNotMatch(actualHtml, /data-corrected-mark/, `${actualRoute}: must never render '*' mark`);
-			assert.ok(
-				actualHtml.indexOf("data-lead-compare") < actualHtml.indexOf('data-correction-scope="lead-compare"'),
-				`${actualRoute}: disclosure must stand below LeadCompare for planned 2024`,
-			);
 			const leadNotice =
-				actualHtml.match(/<details\b[^>]*data-correction-scope="lead-compare"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+				actualHtml.match(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			assert.ok(
 				leadNotice.includes(printedExp) && leadNotice.includes(shownExp),
-				`${actualRoute}: LeadCompare disclosure must name printed & shown expenses`,
+				`${actualRoute}: unified disclosure must name printed & shown expenses`,
 			);
+			assert.ok(leadNotice.includes("#page=85"), `${actualRoute}: unified disclosure must link #page=85`);
 			assert.ok(
 				leadNotice.includes(`href="${expectedDataLink}"`),
-				`${actualRoute}: LeadCompare disclosure must link ${expectedDataLink}`,
+				`${actualRoute}: unified disclosure must link ${expectedDataLink}`,
 			);
 
 			// 3) Start page (/ and /en/): foldable disclosure below overview years chart naming 2024 printed & shown values + /daten/ link.
@@ -2496,7 +2502,7 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 		await enrichApiDir(apiDir);
 		await buildSiteToOutDir(apiDir, distDir, "whole-diff");
 
-		// D6: /2025/plan/ and /2025/plan/investitionen/ (plus EN) show the missing loans disclosure without a dead /daten/ link (M2).
+		// D6: /2025/plan/ and /2025/plan/investitionen/ (plus EN) show the missing loans disclosure under data-whole-diff-disclosure (H1) without a dead /daten/ link (M2).
 		for (const [route, scope, amt1, amt2] of [
 			["/2025/plan/", "lens-investments", "4.001.200", "1.528.900"],
 			["/2025/plan/investitionen/", "investments-summary", "4.001.200", "1.528.900"],
@@ -2506,11 +2512,11 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const match = html.match(
 				new RegExp(
-					`<details\\b[^>]*data-correction-disclosure[^>]*data-correction-scope="${scope}"[^>]*>([\\s\\S]*?)<\\/details>`,
+					`<details\\b[^>]*data-whole-diff-disclosure[^>]*data-whole-diff-scope="${scope}"[^>]*>([\\s\\S]*?)<\\/details>`,
 					"i",
 				),
 			);
-			assert.ok(match, `${route}: expected CorrectionDisclosure with scope=${scope}`);
+			assert.ok(match, `${route}: expected whole-diff disclosure with scope=${scope}`);
 			assert.ok(
 				match[1].includes(amt1) && match[1].includes(amt2),
 				`${route}: disclosure must name ${amt1} and ${amt2}`,
@@ -2529,16 +2535,16 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			}
 		}
 
-		// L3 + M2: /2026/einnahmen/ and /en/2026/income/ show the 15,000 EUR income diff disclosure without a dead /daten/ link.
+		// L3 + M2: /2026/einnahmen/ and /en/2026/income/ show the 15,000 EUR income diff disclosure under data-whole-diff-disclosure without a dead /daten/ link.
 		for (const [route, diffText] of [
 			["/2026/einnahmen/", "15.000"],
 			["/en/2026/income/", "€15,000"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const match = html.match(
-				/<details\b[^>]*data-correction-disclosure[^>]*data-correction-scope="income-overall"[^>]*>([\s\S]*?)<\/details>/i,
+				/<details\b[^>]*data-whole-diff-disclosure[^>]*data-whole-diff-scope="income-overall"[^>]*>([\s\S]*?)<\/details>/i,
 			);
-			assert.ok(match, `${route}: expected income-overall CorrectionDisclosure for income diff (L3)`);
+			assert.ok(match, `${route}: expected income-overall whole-diff disclosure for income diff (L3)`);
 			assert.ok(match[1].includes(diffText), `${route}: income disclosure must name ${diffText}`);
 			assert.doesNotMatch(
 				match[1],
@@ -2552,17 +2558,17 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.doesNotMatch(
 				html,
-				/data-correction-scope="(?:lens-investments|investments-summary)"/,
+				/data-whole-diff-scope="(?:lens-investments|investments-summary)"/,
 				`${route}: accounts financial view must not show plan missing-loans disclosure`,
 			);
 		}
 
-		// D7 + M2: /2024/ (default actual view whose breakdown reads plan 2026 actual col 2024) shows 42.234 EUR disclosure without a dead /daten/ link.
+		// D7 + M2: /2024/ (default actual view whose breakdown reads plan 2026 actual col 2024) shows 42.234 EUR disclosure under data-whole-diff-disclosure without a dead /daten/ link.
 		const html2024 = await readFile(routeToDistFile(distDir, "/2024/"), "utf8");
 		const brkMatch = html2024.match(
-			/<details\b[^>]*data-correction-disclosure[^>]*data-correction-scope="breakdown-overall"[^>]*>([\s\S]*?)<\/details>/i,
+			/<details\b[^>]*data-whole-diff-disclosure[^>]*data-whole-diff-scope="breakdown-overall"[^>]*>([\s\S]*?)<\/details>/i,
 		);
-		assert.ok(brkMatch, "/2024/: expected breakdown-overall CorrectionDisclosure for D7 result diff");
+		assert.ok(brkMatch, "/2024/: expected breakdown-overall whole-diff disclosure for D7 result diff");
 		assert.ok(brkMatch[1].includes("42.234"), "/2024/: disclosure must name the 42.234 EUR difference");
 		assert.doesNotMatch(
 			brkMatch[1],
