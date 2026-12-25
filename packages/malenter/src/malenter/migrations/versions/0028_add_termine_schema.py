@@ -305,6 +305,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         ),
         changed_at timestamptz,
         changed_from jsonb,
+        missing_since timestamptz,
         PRIMARY KEY (id),
         CONSTRAINT uq_termine_occurrence_event_original
             UNIQUE NULLS NOT DISTINCT (event_id, original_starts_on, original_start_time)
@@ -351,6 +352,10 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "'Last change of time or place; null when it never changed.'"
     ),
     "COMMENT ON COLUMN termine.occurrence.changed_from IS 'The values before that change.'",
+    (
+        "COMMENT ON COLUMN termine.occurrence.missing_since IS "
+        "'First good reading without this date; null while the source lists it.'"
+    ),
     # termine.event_record
     """
     CREATE TABLE termine.event_record (

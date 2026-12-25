@@ -11,96 +11,12 @@
 | `tables/intake.proposal.yaml` | Proposals that wait to be released, for any dataset (the `termine.*` tables moved to [spec/tables/](../../tables/)) |
 | `termine.openapi.yaml` | What is public: the files the page and other programs read |
 | `console.openapi.yaml` | What releases proposals: for the console and for an agent, in the tailnet only |
-| this file | A source's declaration, identity, changes, the feeds, the files (the reading moved to [spec/readings/event_feeds.md](../../readings/event_feeds.md)) |
+| this file | Releasing a proposal and the feeds (the reading moved to [spec/readings/event_feeds.md](../../readings/event_feeds.md); source declarations, identity, changes and council-meeting keys moved to [spec/termine.md](../../termine.md)) |
 
-## The reading
+## Moved contracts
 
-Moved to **[spec/readings/event_feeds.md](../../readings/event_feeds.md)**.
-
-## A source's declaration
-
-`instances/<instance>/calendar/sources/<id>.toml`:
-
-```toml
-id = "kirche"
-name = "Ev.-Luth. Kirchengemeinde Malente"
-homepage = "https://kirche-malente.de/"
-format = "ical"                  # ical | rss | tribe | destination_one | jsonld | page
-address = "https://kirche-malente.de/events/?ical=1"
-lane = "direct"                  # direct | proposal
-every = "6h"
-rank = 1                         # 1 organiser, 2 municipality, 3 tourist office, 4 collector
-feeds = ["kirche"]
-default_category = "kirche"
-
-[terms]
-licence = "none stated"
-read_on = 2026-12-25
-note = "..."
-asked_on = 2027-01-04            # optional; the answer goes beside it
-
-[release]                        # the one check when a source is added; its
-by = "..."                       # dates need none (lane "direct")
-on = 2027-01-05
-
-[quirks]                         # each with the reason in a comment
-utc_is_local = false             # times labelled UTC that are local
-ignore_end = false               # end times that are defaults
-empty_page_text = ""             # a page with this text means: no dates now
-refusal_texts = []               # a page with one of these means: refused
-skip_titles = []
-cancelled_prefixes = []          # "ENTFÄLLT - ": off, though the source states no status
-
-[original]                       # may the file itself be kept in public storage?
-public = false                   # true only for the exception in AGENTS.md
-checked_by_hand_on = 2026-12-25  # by a person or the directing session
-known_fields = []                # a field not listed here: look again first
-allowed_contacts = []            # functional addresses, spelled exactly
-```
-
-A quirk is a fact about one source and stands here, never in code.
-
-## Identity
-
-- `record.event_key` is the source's own identity of the event, identical
-  across all records of that event (`id` in destination.one, `UID` in
-  iCalendar, equal to `record.key` in other formats). `record.key` identifies
-  one record uniquely within the file (`<id>#<start>` in destination.one,
-  `<UID>#<recurrence_id>` for a moved iCalendar occurrence). Where there is no
-  source id, both are made of the normalised cleaned title and the start date;
-  moving such an event makes a new one, and that is accepted.
-- `event.public_id` is a version 5 UUID of the source's id and `record.event_key`
-  of the event that founded it, so adding or moving a date never changes the
-  event. It never changes, also when a better source takes the lead.
-- In a feed, `UID` is `<public_id>@<the portal's domain>`, and a single date
-  moved out of a series carries `RECURRENCE-ID`.
-
-## Changes
-
-Compared with the last good reading of the same source. A field that
-differs on every fetch (`DTSTAMP`) is not compared.
-
-| Seen | Then |
-|---|---|
-| New record | event and occurrences are made; out at once in lane `direct`, a proposal in lane `proposal` |
-| Title, time or place differ | occurrence is updated; old value kept in `changed_from`, shown for 14 days |
-| Source says cancelled | `cancelled` |
-| Coming date missing in two good readings in a row, the later at least 6 hours after the first | `withdrawn`; `STATUS:CANCELLED` in the feed, with the note that the source no longer lists it |
-| It comes back | `confirmed` again, same identity |
-| Past date missing | nothing |
-| Reading not `ok`, or more than half of the coming dates missing | the reading is held, nothing changes, a report is written |
-
-## A council meeting
-
-The council system's `UID` is `ALLRIS-Sitzung-<n>`, and `<n>` is the number
-its agenda has (`SILFDNR`). The meeting's key is that number **together with
-the source** that gives it, never the number alone, because municipality and
-district count separately. This pair is the only thing the calendar and the
-council's dataset share: the calendar says when a meeting is, the council's
-dataset what it dealt with, and neither reads the other.
-
-An agenda has a page only once it is public. Until then the event links to
-the day in the council system's own calendar, which the feed names.
+- **The reading:** moved to [spec/readings/event_feeds.md](../../readings/event_feeds.md).
+- **A source's declaration, Identity, Changes, A council meeting:** moved to [spec/termine.md](../../termine.md).
 
 ## Releasing a proposal
 

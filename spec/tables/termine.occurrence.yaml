@@ -51,3 +51,7 @@ columns:
     type: jsonb
     nullable: true
     description: The values before that change.
+  - name: missing_since
+    type: timestamptz
+    nullable: true
+    description: First good reading without this date; null while the source lists it.
