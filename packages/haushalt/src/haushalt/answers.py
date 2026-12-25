@@ -17,7 +17,7 @@ import tomllib
 import weakref
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
@@ -459,6 +459,7 @@ class LensUnitCheckRow:
     status: str
     shared_unit_count: int
     financial_unit_count: int
+    view: str = "in_force"
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise for the read-API ``LensUnitCheck`` schema."""
@@ -1405,20 +1406,20 @@ def _load_release_scoped(
             if plan_year is None:
                 lu_rows = cur.execute(
                     """
-                    SELECT ars, plan_year, status, shared_unit_count, financial_unit_count
+                    SELECT ars, plan_year, view, status, shared_unit_count, financial_unit_count
                     FROM published.haushalt_lens_unit_check
                     WHERE release_id = %s
-                    ORDER BY plan_year DESC
+                    ORDER BY plan_year DESC, view ASC
                     """,
                     (release_obj.release_id,),
                 ).fetchall()
             else:
                 lu_rows = cur.execute(
                     """
-                    SELECT ars, plan_year, status, shared_unit_count, financial_unit_count
+                    SELECT ars, plan_year, view, status, shared_unit_count, financial_unit_count
                     FROM published.haushalt_lens_unit_check
                     WHERE release_id = %s AND plan_year = %s
-                    ORDER BY plan_year DESC
+                    ORDER BY plan_year DESC, view ASC
                     """,
                     (release_obj.release_id, plan_year),
                 ).fetchall()
@@ -1426,9 +1427,10 @@ def _load_release_scoped(
                 LensUnitCheckRow(
                     ars=str(r[0]).strip(),
                     plan_year=int(r[1]),
-                    status=str(r[2]),
-                    shared_unit_count=int(r[3]),
-                    financial_unit_count=int(r[4]),
+                    view=str(r[2]),
+                    status=str(r[3]),
+                    shared_unit_count=int(r[4]),
+                    financial_unit_count=int(r[5]),
                 )
                 for r in lu_rows
             )
@@ -4280,6 +4282,7 @@ def _original_release_view(
         units=data.units,
         amounts=tuple(reverted_amounts),
         accounts_checks=data.accounts_checks,
+        lens_unit_checks=data.lens_unit_checks,
         supplement_overall=tuple(
             row for row in data.supplement_overall if row.plan_year != plan_year
         ),
@@ -4308,27 +4311,28 @@ def get_original_lens(
     *,
     release: str = "latest",
     product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Answer ``getOriginalLens`` (``GET /v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}``)."""
     data = _resolve_release(source, release, plan_year=plan_year, include_lens_unit_checks=True)
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
-    orig = _original_release_view(data, plan_year)
-    if any(c.ars == ars and c.plan_year == plan_year for c in data.lens_unit_checks):
-        areas_table = load_product_areas() if product_areas is None else product_areas
-        orig_check = verify_plan_lens_unit_agreement(
-            _build_lens_nodes_raw(orig, plan_year, "task", product_areas=areas_table),
-            _build_lens_nodes_raw(orig, plan_year, "department", product_areas=areas_table),
-            ars=ars,
-            plan_year=plan_year,
+    if lens not in LENSES:
+        raise ProblemError(
+            code="unknown_lens",
+            title="Unknown lens",
+            detail=f"Lens {lens!r} is not supported for this plan.",
+            allowed=LENSES,
         )
-        orig = replace(orig, lens_unit_checks=(orig_check,))
-    return get_lens(
+    orig = _original_release_view(data, plan_year)
+    return _get_lens_for_view(
         orig,
         ars,
         plan_year,
         lens,
+        view="original",
         product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
     )
 
 
@@ -4344,6 +4348,7 @@ def verify_plan_lens_unit_agreement(
     *,
     ars: str,
     plan_year: int,
+    view: str = "in_force",
 ) -> LensUnitCheckRow:
     """Verify every unit node shared by ``task`` and ``department`` lenses carries identical figures.
 
@@ -4375,14 +4380,16 @@ def verify_plan_lens_unit_agreement(
     if mismatches:
         joined = ", ".join(mismatches[:10])
         suffix = f" (+{len(mismatches) - 10} more)" if len(mismatches) > 10 else ""
+        view_note = " (original view)" if view == "original" else ""
         msg = (
-            f"Plan {plan_year}: task and department lenses disagree on shared unit "
+            f"Plan {plan_year}{view_note}: task and department lenses disagree on shared unit "
             f"figures/kinds ({joined}{suffix})."
         )
         raise ValueError(msg)
     return LensUnitCheckRow(
         ars=ars,
         plan_year=plan_year,
+        view=view,
         status="ok",
         shared_unit_count=len(shared_slugs),
         financial_unit_count=financial_count,
@@ -4448,7 +4455,12 @@ def compute_lens_unit_checks(
     *,
     product_areas: Mapping[str, str] | None = None,
 ) -> tuple[LensUnitCheckRow, ...]:
-    """Verify cross-lens unit agreement for every released budget plan year in ``data``."""
+    """Verify cross-lens unit agreement for every released budget plan year in ``data``.
+
+    For every supplemented plan year, verifies both the ``in_force`` view and the
+    ``original`` ("as first decided") view so release refuses any cross-lens
+    disagreement in either view before commit.
+    """
     ars = data.release.ars
     plan_years = sorted(
         {
@@ -4458,6 +4470,11 @@ def compute_lens_unit_checks(
         },
         reverse=True,
     )
+    supplemented_years = {
+        doc.plan_year
+        for doc in data.documents
+        if doc.kind != "annual_accounts" and doc.supplement is not None
+    }
     areas_table = load_product_areas() if product_areas is None else product_areas
     checks: list[LensUnitCheckRow] = []
     for py in plan_years:
@@ -4469,9 +4486,86 @@ def compute_lens_unit_checks(
                 dept_nodes,
                 ars=ars,
                 plan_year=py,
+                view="in_force",
             )
         )
+        if py in supplemented_years:
+            orig = _original_release_view(data, py)
+            orig_task_nodes = _build_lens_nodes_raw(orig, py, "task", product_areas=areas_table)
+            orig_dept_nodes = _build_lens_nodes_raw(
+                orig, py, "department", product_areas=areas_table
+            )
+            checks.append(
+                verify_plan_lens_unit_agreement(
+                    orig_task_nodes,
+                    orig_dept_nodes,
+                    ars=ars,
+                    plan_year=py,
+                    view="original",
+                )
+            )
     return tuple(checks)
+
+
+def _get_lens_for_view(
+    data: PublishedRelease,
+    ars: str,
+    plan_year: int,
+    lens: str,
+    *,
+    view: str,
+    product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    areas_table = load_product_areas() if product_areas is None else product_areas
+    nodes = _build_lens_nodes_raw(data, plan_year, lens, product_areas=areas_table)
+
+    stored = next(
+        (
+            c
+            for c in data.lens_unit_checks
+            if c.ars == ars and c.plan_year == plan_year and c.view == view
+        ),
+        None,
+    )
+    if require_stored_checks:
+        if stored is None:
+            raise ProblemError(
+                code="missing_lens_unit_checks",
+                title="Missing cross-lens unit checks",
+                detail=(
+                    f"Release {data.release.label!r} lacks published.haushalt_lens_unit_check "
+                    f"for plan {plan_year} ({view}). {_LENS_UNIT_REFREEZE_HINT}"
+                ),
+            )
+        other_lens = "department" if lens == "task" else "task"
+        other_nodes = _build_lens_nodes_raw(data, plan_year, other_lens, product_areas=areas_table)
+        task_nodes = nodes if lens == "task" else other_nodes
+        dept_nodes = nodes if lens == "department" else other_nodes
+        computed = verify_plan_lens_unit_agreement(
+            task_nodes, dept_nodes, ars=ars, plan_year=plan_year, view=view
+        )
+        if stored != computed:
+            raise ProblemError(
+                code="stale_lens_unit_checks",
+                title="Stale cross-lens unit checks",
+                detail=(
+                    f"Release {data.release.label!r} stored published.haushalt_lens_unit_check "
+                    f"for plan {plan_year} ({view}) differs from current lens answers. "
+                    f"{_LENS_UNIT_REFREEZE_HINT}"
+                ),
+            )
+
+    payload: dict[str, Any] = {
+        "release": _release_dict(data.release),
+        "area": _area_dict(data.release),
+        "plan_year": plan_year,
+        "lens": lens,
+        "nodes": nodes,
+    }
+    if stored is not None:
+        payload["unit_agreement_check"] = stored.to_dict()
+    return payload
 
 
 def get_lens(
@@ -4500,51 +4594,15 @@ def get_lens(
             detail=f"Lens {lens!r} is not supported for this plan.",
             allowed=LENSES,
         )
-
-    areas_table = load_product_areas() if product_areas is None else product_areas
-    nodes = _build_lens_nodes_raw(data, plan_year, lens, product_areas=areas_table)
-
-    stored = next(
-        (c for c in data.lens_unit_checks if c.ars == ars and c.plan_year == plan_year),
-        None,
+    return _get_lens_for_view(
+        data,
+        ars,
+        plan_year,
+        lens,
+        view="in_force",
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
     )
-    if require_stored_checks:
-        if stored is None:
-            raise ProblemError(
-                code="missing_lens_unit_checks",
-                title="Missing cross-lens unit checks",
-                detail=(
-                    f"Release {data.release.label!r} lacks published.haushalt_lens_unit_check "
-                    f"for plan {plan_year}. {_LENS_UNIT_REFREEZE_HINT}"
-                ),
-            )
-        other_lens = "department" if lens == "task" else "task"
-        other_nodes = _build_lens_nodes_raw(data, plan_year, other_lens, product_areas=areas_table)
-        task_nodes = nodes if lens == "task" else other_nodes
-        dept_nodes = nodes if lens == "department" else other_nodes
-        computed = verify_plan_lens_unit_agreement(
-            task_nodes, dept_nodes, ars=ars, plan_year=plan_year
-        )
-        if stored != computed:
-            raise ProblemError(
-                code="stale_lens_unit_checks",
-                title="Stale cross-lens unit checks",
-                detail=(
-                    f"Release {data.release.label!r} stored published.haushalt_lens_unit_check "
-                    f"for plan {plan_year} differs from current lens answers. {_LENS_UNIT_REFREEZE_HINT}"
-                ),
-            )
-
-    payload: dict[str, Any] = {
-        "release": _release_dict(data.release),
-        "area": _area_dict(data.release),
-        "plan_year": plan_year,
-        "lens": lens,
-        "nodes": nodes,
-    }
-    if stored is not None:
-        payload["unit_agreement_check"] = stored.to_dict()
-    return payload
 
 
 def get_unit(

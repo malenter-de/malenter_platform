@@ -790,6 +790,7 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                     (
                         f"{c.ars} ",
                         c.plan_year,
+                        c.view,
                         c.status,
                         c.shared_unit_count,
                         c.financial_unit_count,

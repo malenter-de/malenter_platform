@@ -797,6 +797,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                 (
                     f"{c.ars} ",
                     c.plan_year,
+                    c.view,
                     c.status,
                     c.shared_unit_count,
                     c.financial_unit_count,
@@ -1103,13 +1104,27 @@ def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_
                 if "plan_year = %s" in compact:
                     target_year = int(params[1])
                     self._all = [
-                        (c.ars, c.plan_year, c.status, c.shared_unit_count, c.financial_unit_count)
+                        (
+                            c.ars,
+                            c.plan_year,
+                            c.view,
+                            c.status,
+                            c.shared_unit_count,
+                            c.financial_unit_count,
+                        )
                         for c in sample_release.lens_unit_checks
                         if c.plan_year == target_year
                     ]
                 else:
                     self._all = [
-                        (c.ars, c.plan_year, c.status, c.shared_unit_count, c.financial_unit_count)
+                        (
+                            c.ars,
+                            c.plan_year,
+                            c.view,
+                            c.status,
+                            c.shared_unit_count,
+                            c.financial_unit_count,
+                        )
                         for c in sample_release.lens_unit_checks
                     ]
             elif "FROM published.haushalt_amount" in compact:
@@ -1272,13 +1287,27 @@ def test_scoped_connection_queries_match_in_memory_and_borrow_cross_year_group_n
                 if "plan_year = %s" in compact:
                     target_year = int(params[1])
                     self._all = [
-                        (c.ars, c.plan_year, c.status, c.shared_unit_count, c.financial_unit_count)
+                        (
+                            c.ars,
+                            c.plan_year,
+                            c.view,
+                            c.status,
+                            c.shared_unit_count,
+                            c.financial_unit_count,
+                        )
                         for c in sample_release.lens_unit_checks
                         if c.plan_year == target_year
                     ]
                 else:
                     self._all = [
-                        (c.ars, c.plan_year, c.status, c.shared_unit_count, c.financial_unit_count)
+                        (
+                            c.ars,
+                            c.plan_year,
+                            c.view,
+                            c.status,
+                            c.shared_unit_count,
+                            c.financial_unit_count,
+                        )
                         for c in sample_release.lens_unit_checks
                     ]
             elif "FROM published.haushalt_amount" in compact:

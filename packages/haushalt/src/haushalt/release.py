@@ -3739,15 +3739,16 @@ def _insert_lens_unit_checks(
     cur.executemany(
         """
         INSERT INTO published.haushalt_lens_unit_check (
-            release_id, ars, plan_year, status, shared_unit_count, financial_unit_count
+            release_id, ars, plan_year, view, status, shared_unit_count, financial_unit_count
         )
-        VALUES (%s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
         """,
         [
             (
                 release_id,
                 c.ars,
                 c.plan_year,
+                c.view,
                 c.status,
                 c.shared_unit_count,
                 c.financial_unit_count,

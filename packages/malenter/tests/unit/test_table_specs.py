@@ -1908,6 +1908,7 @@ def test_migration_0026_creates_history_and_lens_unit_checks(
     lens_cols = {
         col["name"]: col for col in specs_by_table["published.haushalt_lens_unit_check"]["columns"]
     }
+    assert lens_cols["view"]["codes"] == ["in_force", "original"]
     assert lens_cols["status"]["codes"] == ["ok"]
     assert lens_cols["shared_unit_count"]["type"] == "integer"
 

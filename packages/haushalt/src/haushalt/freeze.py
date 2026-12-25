@@ -342,7 +342,12 @@ def build_frozen_answers(
                 for lens in plan_payload["lenses"]:
                     lens_id = str(lens)
                     orig_lens_payload = get_original_lens(
-                        data, ars, year, lens_id, product_areas=areas_table
+                        data,
+                        ars,
+                        year,
+                        lens_id,
+                        product_areas=areas_table,
+                        require_stored_checks=True,
                     )
                     if lens_id == "task":
                         orig_task_trees[year] = orig_lens_payload

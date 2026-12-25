@@ -109,6 +109,9 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         release_id integer NOT NULL REFERENCES core.release (id),
         ars char(12) NOT NULL,
         plan_year integer NOT NULL,
+        view text NOT NULL DEFAULT 'in_force' CONSTRAINT ck_pub_lens_unit_check_view CHECK (
+            view IN ('in_force', 'original')
+        ),
         status text NOT NULL CONSTRAINT ck_pub_lens_unit_check_status CHECK (
             status IN ('ok')
         ),
@@ -118,15 +121,17 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         financial_unit_count integer NOT NULL CONSTRAINT ck_pub_lens_unit_check_fin CHECK (
             financial_unit_count >= 0
         ),
-        PRIMARY KEY (release_id, ars, plan_year)
+        PRIMARY KEY (release_id, ars, plan_year, view)
     )
     """,
     (
         "COMMENT ON TABLE published.haushalt_lens_unit_check IS "
         "'Release-time cross-lens unit agreement check per released budget "
-        "plan year: verifies that every unit node appearing in both the `task` "
-        "and `department` lenses carries identical result and financial "
-        "figures and kinds. Release refuses any disagreement before commit.'"
+        "plan year and view (`in_force` for every plan, plus `original` for "
+        "every supplemented plan): verifies that every unit node appearing in "
+        "both the `task` and `department` lenses carries identical result and "
+        "financial figures and kinds. Release refuses any disagreement before "
+        "commit.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_lens_unit_check.release_id IS "
@@ -139,6 +144,12 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     (
         "COMMENT ON COLUMN published.haushalt_lens_unit_check.plan_year IS "
         "'Budget plan year checked across both lenses.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_lens_unit_check.view IS "
+        "'Plan view checked across both lenses: `in_force` for the released "
+        "plan (including supplements) or `original` for the plan as first "
+        "decided before supplements.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_lens_unit_check.status IS "
