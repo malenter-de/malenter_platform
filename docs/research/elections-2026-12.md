@@ -178,8 +178,8 @@ Newspapers and Wikipedia supply no figure.
 **A host that refuses.** `regionalstatistik.de` answers this project's
 address with 403. It is not read by a program, nor through a copy
 elsewhere, and would add little: its municipality tables leave the postal
-votes out. The council's information system is read since Kyell decided so
-on 2026-12-25; how: [council-data.md](../ideas/council-data.md).
+votes out. The council's information system is a subject of its own:
+[council-data.md](../ideas/council-data.md).
 
 ## The archive
 
@@ -237,6 +237,8 @@ in the regional database against 6,265).
 4. **Keys and columns differ per file.** Malente is `010550028028`,
    `01055002802816`, `55028…` or just its name; the parties stand in
    numbered columns whose meaning changes with every election.
+   In the state portal's files a district of Kreis Plön ends in `55028`
+   too (`010575755028`), so Malente is matched by its whole key.
 5. **Results get corrected and files vanish.** Preliminary, final and
    corrected are different states, and a hashed copy of each file is part
    of the source.

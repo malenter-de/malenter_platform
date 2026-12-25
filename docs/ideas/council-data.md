@@ -24,9 +24,12 @@ term), the calendar (what is on the next agenda).
 | Bylaws, `malente.de`, "Ortsrecht" | 61 in force and 42 repealed, by subject | PDF |
 
 - The council's system is ALLRIS; its public pages carry stable numbers and
-  open without a session. Meetings reach back to 2016 at least.
+  open without a session. Meetings reach back to 2013 at least.
 - Minutes are text, not scans: who was present, the wording of each
   decision, votes for, against and abstained.
+- **Bylaws are PDFs, and 16 of the 98 archived ones are scans** without
+  text, the bylaw on second homes of 2024 among them. They need OCR, and a
+  figure read that way is checked against the page.
 - **Votes are counted, not named.** Who voted how is not in the minutes,
   save where a member asked for it. No figure may suggest otherwise.
 - What the system marks as not available is not public. It is noted as a
