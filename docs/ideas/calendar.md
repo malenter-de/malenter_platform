@@ -21,7 +21,7 @@ and the page says who that is.
 
 | Question | Answer |
 |---|---|
-| Is there enough to subscribe to? | **Yes.** About ninety dates and sixteen weekly series on the first day, without reading one web page: council, tourist office, parish, two clubs. The villages are the thin part: only Timmdorf has a calendar |
+| Is there enough to subscribe to? | **Yes.** About ninety dates and sixteen weekly series on the first day, without reading one web page: council, tourist office, parish, two clubs. The villages are the thin part: their council meetings stand in the council's calendar, and beyond that only Timmdorf has one |
 | Does it need a real service? | **A small one, always on, that nobody visits.** It reads the sources every hour and writes files. The files are served by the webspace, like the budget portal |
 | Is sapling big enough? | **Yes** for the reader and the calendar's own data; measured, not guessed |
 | How fast are updates? | **Our page within the hour; the reader's calendar when their app next looks,** which for Google is several hours. No server can change that |
@@ -168,7 +168,7 @@ the question "what is on?"; the month is the second one.
 | Part | Holds | Never |
 |---|---|---|
 | `packages/event_feeds` | One module per format: iCalendar, RSS with dates, The Events Calendar, destination.one, `schema.org` in a page. Each returns the same reading | the database, a municipality's name, a guess |
-| `packages/termine` | Loader, comparison with the last reading, places, matching, checks, feeds, answers, the proposals' operations | another application |
+| `packages/termine` | Loader, comparison with the last reading, places, matching, checks, feeds, answers, the console and its API | another application |
 | `packages/termine`, module `extract` | Page, mail or picture in, proposals out | a tool, a decision, a way to publish |
 | `instances/malente/calendar/` | `sources/*.toml`, `places.toml`, `categories.toml`, `feeds.toml` | dates |
 | `web/termine` | The portal | arithmetic, a rule about dates |
@@ -183,7 +183,7 @@ watch of documents reads everything there and expects something else.
 | Schema | Holds |
 |---|---|
 | `termine` | What each source said at each reading (`source_record`), the event we make of it (`event`), its single dates (`occurrence`), which record stands behind which event (`event_record`), places, organisers, the log of readings |
-| `intake` | Proposals with their source, the passage they rest on, and the decision |
+| `intake` | Proposals with their source, the passage they rest on, and the decision, in one table for every dataset |
 | `published` | What the feeds and the page are made from |
 
 Kept apart on purpose: **what the source says** is never edited; **what we
@@ -221,24 +221,22 @@ flowchart LR
 - **Backup:** the sources can be read again; decisions cannot. A nightly
   dump goes off the machine.
 
-**The database has to fit those of the budget and the elections** (Kyell,
-2026-12-25). How, is proposed to the elections part and waits for its
-answer:
+**The database is one definition in, for now, two places** (agreed with the
+elections part, 2026-12-25; the rule stands in
+[ARCHITECTURE.md](../../ARCHITECTURE.md), "The data store"). The workstation
+holds what is loaded and released by hand from the archive; sapling holds
+what has to run round the clock, the calendar and its proposals. The
+calendar shares two keys with other datasets:
 
-- **One definition, for now in two places.** The same compose file, the same
-  chain of migrations, the same `core`, filled from the same instance. The
-  workstation holds what is loaded and released by hand from the archive:
-  budget, population, finance statistics, elections, council papers. sapling
-  holds what has to run round the clock: the calendar and its proposals.
-- **Every dataset has one home.** Only `core` stands in both. Budget and
-  elections are not copied to sapling, and the calendar is not copied back.
-- **Across datasets only natural keys**, never a row's number: an area by its
-  key and scheme, a source and a dataset by its id, a council meeting by the
-  council system's number, a date by its `public_id`. So it makes no
-  difference to a page in which of the two places a dataset lies.
-- **One machine later:** the calendar's schemas are dumped and restored into
-  the platform's database, and one step translates the areas' row numbers
-  through their keys.
+- **A council meeting** is named by its source and the number that source
+  gives it. The calendar says when a meeting is, the council's dataset what
+  it dealt with ([council-data.md](council-data.md)).
+- **Elections to come** are kept by the elections part alone. The calendar
+  reads their published answer like any other source, and has no election
+  dates until there is one.
+
+**The reader's outgoing address** is a setting of the deployment, settled
+before the reader first runs there.
 
 ### Pace
 
@@ -317,6 +315,10 @@ how often it is wrong.
 A second way in, for a club or the municipality, comes with organisers'
 accounts and not before.
 
+The table of proposals is made for every dataset; the console is built for
+the calendar and moves into the core package on the day the council's dataset
+uses it. Whether an agent may release there, too, is that dataset's question.
+
 ## Dates from people, in steps
 
 | Step | Who | What it needs |
@@ -365,8 +367,7 @@ Three proposals stand without an objection and hold until there is one:
 | 8 | How far around? | Malente and its villages; the district council as its own calendar; Eutin and Plön not |
 | 9 | In what order? | The reader first, since it touches nothing of the budget or the elections; the page after `web-shared` |
 
-**Open:** what the database's two places need from the elections part, and
-whether an agent may release by itself after each reading. The second would
+**Open:** the reader's outgoing address ("Where it runs"), and whether an agent may release by itself after each reading. The second would
 change a principle of [VISION.md](../../VISION.md), "AI suggests, a person
 decides".
 

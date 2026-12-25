@@ -9,7 +9,7 @@
 | Path | Holds |
 |---|---|
 | `tables/termine.*.yaml` | The internal schema |
-| `tables/intake.termine_proposal.yaml` | Proposals that wait to be released |
+| `tables/intake.proposal.yaml` | Proposals that wait to be released, for any dataset |
 | `termine.openapi.yaml` | What is public: the files the page and other programs read |
 | `console.openapi.yaml` | What releases proposals: for the console and for an agent, in the tailnet only |
 | this file | The reading a reader hands over, a source's declaration, identity, changes, the feeds, the files |
@@ -70,6 +70,7 @@ utc_is_local = false             # times labelled UTC that are local
 ignore_end = false               # end times that are defaults
 not_a_calendar_means_empty = false
 skip_titles = []
+cancelled_prefixes = []          # "ENTFÄLLT - ": off, though the source states no status
 ```
 
 A quirk is a fact about one source and stands here, never in code.
@@ -103,11 +104,14 @@ differs on every fetch (`DTSTAMP`) is not compared.
 ## A council meeting
 
 The council system's `UID` is `ALLRIS-Sitzung-<n>`, and `<n>` is the number
-its agenda has (`SILFDNR`). An event read from there carries it as
-`council_meeting`, with the source that numbers it, because municipality and
-district count separately. That number is the only thing the calendar and the
+its agenda has (`SILFDNR`). The meeting's key is that number **together with
+the source** that gives it, never the number alone, because municipality and
+district count separately. This pair is the only thing the calendar and the
 council's dataset share: the calendar says when a meeting is, the council's
 dataset what it dealt with, and neither reads the other.
+
+An agenda has a page only once it is public. Until then the event links to
+the day in the council system's own calendar, which the feed names.
 
 ## Releasing a proposal
 

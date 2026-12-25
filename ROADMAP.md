@@ -525,7 +525,7 @@ day; what is still open stands there, "What is decided".)*
 
 | Step | Who | Why first |
 |---|---|---|
-| Settle with the elections part how the database stands in two places, and whether one console serves both | the two directing sessions | `te-store` and the elections' `core-areas` write into the same chain of migrations |
+| Settle the reader's outgoing address | the directing session | A setting of the deployment; needed before `te-run` |
 | One mail each to the tourist office, to clubs without a calendar and to the parties and groups without one | Kyell, from drafts, later | Answers take weeks; nothing waits for them |
 | The subdomain, its certificate, its FTP user limited to its directory, its DNS record | a session in `~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud` | The address of a subscription cannot change later |
 

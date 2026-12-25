@@ -15,8 +15,8 @@ Each feed was fetched once *(verified)*. "Ahead" counts dates after
 
 | Source | Ahead | Reaches | What a reader has to know |
 |---|---|---|---|
-| Council, `SiKalAbo.ics` | 17 | 2027-12-16 | `UID` is `ALLRIS-Sitzung-<n>`, and `<n>` is the agenda's `SILFDNR` (checked on one meeting, 1000160): the link to the agenda needs no crawling. `DTSTAMP` is the time of the export, so the file differs on every fetch. End times look like defaults (18:00 to 22:00 or 24:00) |
-| District council, `SiKalAbo.ics` | 66 | 2027-12-15 | Same software, same traits |
+| Council, `SiKalAbo.ics` | 17 | 2027-12-16 | `UID` is `ALLRIS-Sitzung-<n>`, and `<n>` is the agenda's `SILFDNR`: where an agenda is public, date and committee agreed for every one opened (7 here, 8 of the district's). Without a public agenda that address says "Keine Information verfügbar" (5 opened), so the link is given only once there is one. Holds the villages' meetings, too (8 past ones). `DTSTAMP` is the time of the export, so the file differs on every fetch. End times look like defaults (18:00 to 22:00 or 24:00) |
+| District council, `SiKalAbo.ics` | 66 | 2027-12-15 | Same software, same traits, numbers of its own. A meeting that is off stays in, with "ENTFÄLLT - " before its title and no `STATUS` (3) |
 | Tourist office, destination.one | 22 events: 50 single dates and 16 weekly or fortnightly series | 2027-10-21 | One event carries many intervals, past ones included; series have `freq`, `interval`, `weekdays` and mostly `repeatUntil`. Licence per event: 27 CC BY-SA, 1 CC BY-NC-ND, 1 without |
 | Protestant parish, `?ical=1` | 21 | 2027-03-05 | Some services end when they begin; some take place in Bosau, outside the municipality |
 | CDU Malente, `.ics` | 2 | 2027-01-16 | No `UID`; times are true UTC (compared with the page) |

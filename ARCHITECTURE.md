@@ -207,6 +207,23 @@ platform connects to it:
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
 | `published` | The released versions and their sources (`published.source`; a release written before that table existed has no rows in it), written by the release and nothing else; the one schema the API reads |
 
+**One definition, for now in two places** (2026-12-25). Until one machine
+carries everything, the database stands on the workstation, with what is
+loaded and released by hand from the archive, and on sapling, with what has
+to run round the clock: the calendar and its proposals.
+
+- **The same compose file, the same chain of migrations, the same `core`,**
+  filled at both places from the same commit of the instance. sapling
+  migrates from `main` only.
+- **Every dataset has one home** and is copied to no other place.
+- **Across datasets and places only natural keys,** never a row's number: an
+  area by its scheme, key and first day, a release by its dataset and label,
+  a source and a dataset by their id, a council meeting by its source and
+  number, a date by its lasting identifier. A page need not know where a
+  dataset lies.
+- **Bringing them together** is a dump and a restore per schema, and one step
+  that translates the numbers of areas and releases through those keys.
+
 **The joins come from shared keys, not from the shared database.** The
 `core` tables are the most important decision of the platform:
 
@@ -670,11 +687,8 @@ released in a console or through its API. The plan:
 [calendar.md](docs/ideas/calendar.md), the
 [draft contract](spec/draft/termine/README.md).
 
-**Open since 2026-12-25, one database in two places:** how the calendar's
-data on sapling fits the database of the budget and the elections. The
-proposal (one definition, every dataset in one place, natural keys across
-them) stands in [calendar.md](docs/ideas/calendar.md), "Where it runs"; it
-changes "The data store" and "Where it runs" here once the elections part
-has agreed.
+Decided on 2026-12-25, between the elections part and the calendar: one
+definition of the database in two places until one machine carries it ("The
+data store"), and one table of proposals for every dataset.
 
 Nothing else is open at the moment; a new question goes here.
