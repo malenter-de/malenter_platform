@@ -315,7 +315,9 @@ def loads_typed(raw: bytes | str, target_type: Any) -> Any:
     """Parse JSON ``raw`` and validate it strictly against ``target_type``."""
     try:
         parsed = json.loads(raw)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return from_json_data(parsed, target_type)
+    except CodecError:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
         msg = f"Invalid JSON payload from sandboxed reader: {exc}"
         raise CodecError(msg) from exc
-    return from_json_data(parsed, target_type)

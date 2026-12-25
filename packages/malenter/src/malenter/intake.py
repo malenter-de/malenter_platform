@@ -23,8 +23,10 @@ changing callers.
 from __future__ import annotations
 
 import hashlib
+import lzma
 import re
 import struct
+import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 from collections.abc import Callable, Mapping, Sequence
@@ -34,6 +36,9 @@ from pathlib import Path
 MAX_FILE_BYTES: int = 500 * 1024 * 1024  # 500 MiB
 MAX_UNPACKED_BYTES: int = 1024 * 1024 * 1024  # 1 GiB
 MAX_COMPRESSION_RATIO: int = 200
+MAX_PDF_OBJSTM_BYTES: int = 16 * 1024 * 1024  # 16 MiB total unpacked /ObjStm
+MAX_PDF_TOKENS: int = 2_000_000
+MAX_PDF_NESTING_DEPTH: int = 128
 
 _HASH_CHUNK_BYTES = 1 << 20
 _DECOMPRESS_CHUNK_BYTES = 1 << 16
@@ -161,7 +166,7 @@ _PDF_PAGE_DEST_OPERATORS = frozenset(
 _PDF_FILENAME_KEYS = frozenset({"/UF", "/F", "/DOS", "/Mac", "/Unix"})
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class _PdfTok:
     kind: str  # "NAME", "STR", "HEX", "DICT_START", "DICT_END", "ARR_START", "ARR_END", "WORD"
     value: object
@@ -269,8 +274,16 @@ _PDF_TOKEN_RE = re.compile(
 )
 
 
-def _tokenize_pdf_bytes(data: bytes) -> list[_PdfTok]:
-    """Tokenize non-stream PDF object bytes into names, strings, dicts, arrays and words."""
+def _tokenize_pdf_bytes(
+    data: bytes,
+    *,
+    path: Path,
+    max_tokens: int = MAX_PDF_TOKENS,
+) -> list[_PdfTok]:
+    """Tokenize non-stream PDF object bytes into names, strings, dicts, arrays and words.
+
+    Fails closed on unterminated literal strings or excessive token counts.
+    """
     tokens: list[_PdfTok] = []
     pos = 0
     length = len(data)
@@ -284,6 +297,8 @@ def _tokenize_pdf_bytes(data: bytes) -> list[_PdfTok]:
         if b0 == 0x25:  # '%' comment
             pos = match.end()
             continue
+        if len(tokens) >= max_tokens:
+            raise _refuse(path, f"PDF exceeds structural token limit ({max_tokens})")
         if b0 == 0x2F:  # '/' name
             name_bytes = raw[1:]
             decoded = (
@@ -310,6 +325,8 @@ def _tokenize_pdf_bytes(data: bytes) -> list[_PdfTok]:
                     if depth == 0:
                         break
                 idx += 1
+            if depth != 0:
+                raise _refuse(path, "PDF contains an unterminated literal string")
             tokens.append(_PdfTok("STR", _decode_pdf_literal_string(data[start:idx])))
             pos = idx + 1
             continue
@@ -341,66 +358,156 @@ def _tokenize_pdf_bytes(data: bytes) -> list[_PdfTok]:
     return tokens
 
 
-def _parse_pdf_value(tokens: Sequence[_PdfTok], pos: int) -> tuple[object, int]:
-    """Parse one PDF value (dict, array, ref, primitive) starting at ``pos``."""
-    if pos >= len(tokens):
+def _parse_pdf_value(
+    tokens: Sequence[_PdfTok],
+    pos: int,
+    *,
+    path: Path,
+) -> tuple[object, int]:
+    """Iteratively parse one PDF value (dict, array, ref, primitive) starting at ``pos``."""
+    n_toks = len(tokens)
+    if pos >= n_toks:
         return None, pos
-    tok = tokens[pos]
-    if tok.kind == "DICT_START":
-        mapping: dict[str, object] = {}
-        pos += 1
-        while pos < len(tokens) and tokens[pos].kind != "DICT_END":
-            if tokens[pos].kind != "NAME":
+
+    # Stack entries: ["DICT", dict_obj, pending_key_or_none] | ["ARR", list_obj]
+    stack: list[list[object]] = []
+
+    def _attach(val: object) -> tuple[bool, object]:
+        if not stack:
+            return True, val
+        top = stack[-1]
+        if top[0] == "ARR":
+            arr = top[1]
+            assert isinstance(arr, list)
+            arr.append(val)
+            return False, None
+        mapping = top[1]
+        assert isinstance(mapping, dict)
+        key = top[2]
+        assert isinstance(key, str)
+        mapping[key] = val
+        top[2] = None
+        return False, None
+
+    while pos < n_toks:
+        if stack:
+            top = stack[-1]
+            if top[0] == "DICT" and top[2] is None:
+                tok = tokens[pos]
+                if tok.kind == "DICT_END":
+                    completed = top[1]
+                    stack.pop()
+                    pos += 1
+                    done, result = _attach(completed)
+                    if done:
+                        return result, pos
+                    continue
+                if tok.kind == "NAME":
+                    top[2] = str(tok.value)
+                    pos += 1
+                    continue
                 pos += 1
                 continue
-            key = str(tokens[pos].value)
+            if top[0] == "ARR" and tokens[pos].kind == "ARR_END":
+                completed = top[1]
+                stack.pop()
+                pos += 1
+                done, result = _attach(completed)
+                if done:
+                    return result, pos
+                continue
+
+        tok = tokens[pos]
+        if tok.kind == "DICT_START":
+            if len(stack) >= MAX_PDF_NESTING_DEPTH:
+                raise _refuse(
+                    path, f"PDF container nesting depth exceeds limit ({MAX_PDF_NESTING_DEPTH})"
+                )
+            stack.append(["DICT", {}, None])
             pos += 1
-            if pos >= len(tokens) or tokens[pos].kind == "DICT_END":
-                break
-            val, pos = _parse_pdf_value(tokens, pos)
-            mapping[key] = val
-        if pos < len(tokens) and tokens[pos].kind == "DICT_END":
+            continue
+        if tok.kind == "ARR_START":
+            if len(stack) >= MAX_PDF_NESTING_DEPTH:
+                raise _refuse(
+                    path, f"PDF container nesting depth exceeds limit ({MAX_PDF_NESTING_DEPTH})"
+                )
+            stack.append(["ARR", []])
             pos += 1
-        return mapping, pos
-    if tok.kind == "ARR_START":
-        items: list[object] = []
-        pos += 1
-        while pos < len(tokens) and tokens[pos].kind != "ARR_END":
-            val, pos = _parse_pdf_value(tokens, pos)
-            items.append(val)
-        if pos < len(tokens) and tokens[pos].kind == "ARR_END":
+            continue
+        if stack and stack[-1][0] == "DICT" and tok.kind == "DICT_END":
+            completed = stack.pop()[1]
             pos += 1
-        return items, pos
-    if (
-        tok.kind == "WORD"
-        and pos + 2 < len(tokens)
-        and tokens[pos + 1].kind == "WORD"
-        and tokens[pos + 2].kind == "WORD"
-        and tokens[pos + 2].value == "R"
-        and str(tok.value).isdigit()
-        and str(tokens[pos + 1].value).isdigit()
-    ):
-        return ("REF", int(str(tok.value)), int(str(tokens[pos + 1].value))), pos + 3
-    if tok.kind in ("NAME", "STR", "HEX"):
-        return tok, pos + 1
-    return tok, pos + 1
+            done, result = _attach(completed)
+            if done:
+                return result, pos
+            continue
+        if (
+            tok.kind == "WORD"
+            and pos + 2 < n_toks
+            and tokens[pos + 1].kind == "WORD"
+            and tokens[pos + 2].kind == "WORD"
+            and tokens[pos + 2].value == "R"
+            and str(tok.value).isdigit()
+            and str(tokens[pos + 1].value).isdigit()
+        ):
+            val: object = ("REF", int(str(tok.value)), int(str(tokens[pos + 1].value)))
+            pos += 3
+        else:
+            val = tok
+            pos += 1
+        done, result = _attach(val)
+        if done:
+            return result, pos
+
+    while len(stack) > 1:
+        completed = stack.pop()[1]
+        _attach(completed)
+    return (stack[0][1] if stack else None), pos
 
 
-def _extract_dict_before_stream(prefix: bytes) -> dict[str, object]:
-    """Parse the stream dictionary immediately preceding a ``stream`` keyword."""
-    trimmed = prefix.rstrip()
+def _strip_trailing_pdf_ws_and_comments(prefix: bytes) -> bytes:
+    """Trim trailing PDF whitespace and ``%...`` comment lines before ``stream``."""
+    end = len(prefix)
+    while end > 0:
+        while end > 0 and prefix[end - 1] in _PDF_WS:
+            end -= 1
+        if end == 0:
+            break
+        line_start = max(prefix.rfind(b"\n", 0, end), prefix.rfind(b"\r", 0, end)) + 1
+        line = prefix[line_start:end]
+        pct = line.find(b"%")
+        if pct != -1 and b"(" not in line[:pct]:
+            end = line_start + pct
+            continue
+        break
+    return prefix[:end]
+
+
+def _extract_dict_before_stream(
+    prefix: bytes,
+    *,
+    path: Path,
+) -> tuple[dict[str, object], bool]:
+    """Parse the stream dictionary immediately preceding a ``stream`` keyword.
+
+    Returns ``(parsed_dict, True)`` when ``>>`` precedes ``stream`` (failing
+    closed if the dictionary cannot be parsed) and ``({}, False)`` when
+    ``stream`` is not preceded by a dictionary delimiter.
+    """
+    trimmed = _strip_trailing_pdf_ws_and_comments(prefix)
     if not trimmed.endswith(b">>"):
-        return {}
-    # Narrow the slice to the current indirect object header when present so we
-    # never re-tokenize unrelated earlier objects; fall back to a wider window
-    # if a comment or string inside the dictionary contained "obj".
+        return {}, False
+    # Narrow to the current indirect object header when present, falling back to
+    # the full non-stream segment so padded dictionaries of any size are read.
     obj_pos = trimmed.rfind(b"obj")
     windows = [trimmed[obj_pos + 3 :]] if obj_pos != -1 else []
-    fallback = trimmed[-16384:] if len(trimmed) > 16384 else trimmed
-    if not windows or len(windows[0]) < len(fallback):
-        windows.append(fallback)
+    if not windows or len(windows[0]) < len(trimmed):
+        windows.append(trimmed)
     for window in windows:
-        tokens = _tokenize_pdf_bytes(window)
+        try:
+            tokens = _tokenize_pdf_bytes(window, path=path)
+        except IntakeError:
+            continue
         if not tokens or tokens[-1].kind != "DICT_END":
             continue
         depth = 0
@@ -414,10 +521,10 @@ def _extract_dict_before_stream(prefix: bytes) -> dict[str, object]:
                     start_idx = idx
                     break
         if start_idx is not None:
-            parsed, _ = _parse_pdf_value(tokens, start_idx)
+            parsed, _ = _parse_pdf_value(tokens, start_idx, path=path)
             if isinstance(parsed, dict):
-                return parsed
-    return {}
+                return parsed, True
+    raise _refuse(path, "PDF contains a stream whose dictionary could not be parsed")
 
 
 def _extract_obj_num_before_stream(prefix: bytes) -> int | None:
@@ -577,7 +684,12 @@ def _decode_objstm_bytes(
             cleaned = bytes(b for b in data.split(b">", 1)[0] if b in _HEX_BYTES)
             if len(cleaned) % 2 == 1:
                 cleaned += b"0"
-            data = bytes.fromhex(cleaned.decode("ascii"))
+            try:
+                data = bytes.fromhex(cleaned.decode("ascii"))
+            except ValueError as exc:
+                raise _refuse(
+                    path, f"PDF contains unreadable ASCIIHex object stream: {exc}"
+                ) from exc
         elif flt in ("/ASCII85Decode", "/A85"):
             try:
                 data = _decode_ascii85(data)
@@ -607,10 +719,14 @@ def _extract_pdf_syntax_and_objstms(
     non_stream = bytearray()
     objstms: list[tuple[bytes, int]] = []
     embedded_file_obj_nums: set[int] = set()
-    max_total_decompressed = min(MAX_UNPACKED_BYTES, max(file_size, 1) * MAX_COMPRESSION_RATIO)
+    max_total_decompressed = min(
+        MAX_PDF_OBJSTM_BYTES,
+        MAX_UNPACKED_BYTES,
+        max(file_size, 1) * MAX_COMPRESSION_RATIO,
+    )
     decompressed_so_far = 0
 
-    stream_re = re.compile(rb"(?<=[\s>\]])stream(?:\r\n|\n|\r)")
+    stream_re = re.compile(rb"(?<=[\s>\]])stream[ \t]*(?:\r\n|\n|\r)")
     pos = 0
     length = len(data)
     while pos < length:
@@ -621,10 +737,8 @@ def _extract_pdf_syntax_and_objstms(
         stream_kw_start = match.start()
         body_start = match.end()
         prefix = data[pos:stream_kw_start]
-        stream_dict = _extract_dict_before_stream(
-            data[max(0, stream_kw_start - 16384) : stream_kw_start]
-        )
-        if not stream_dict:
+        stream_dict, found_dict = _extract_dict_before_stream(prefix, path=path)
+        if not found_dict:
             # False match of "stream" inside a literal string or text; keep scanning.
             non_stream.extend(data[pos:body_start])
             pos = body_start
@@ -633,10 +747,10 @@ def _extract_pdf_syntax_and_objstms(
         non_stream.extend(prefix)
         non_stream.extend(b" ")
 
-        # Find endstream; stop at the earliest endstream so inflated /Length cannot hide objects.
+        # Fail closed when a stream has no matching endstream so trailing objects cannot be hidden.
         end_idx = data.find(b"endstream", body_start)
         if end_idx == -1:
-            break
+            raise _refuse(path, "PDF contains a stream without a matching endstream")
         raw_body = data[body_start:end_idx]
         if raw_body.endswith(b"\r\n"):
             raw_body = raw_body[:-2]
@@ -651,9 +765,7 @@ def _extract_pdf_syntax_and_objstms(
         )
         is_objstm = type_name == "/ObjStm" or ("/First" in stream_dict and "/N" in stream_dict)
         if type_name == "/EmbeddedFile":
-            obj_num = _extract_obj_num_before_stream(
-                data[max(0, stream_kw_start - 16384) : stream_kw_start]
-            )
+            obj_num = _extract_obj_num_before_stream(prefix)
             if obj_num is not None:
                 embedded_file_obj_nums.add(obj_num)
             else:
@@ -683,7 +795,7 @@ def _extract_pdf_syntax_and_objstms(
     return bytes(non_stream), objstms, embedded_file_obj_nums
 
 
-def _parse_top_level_objects(tokens: Sequence[_PdfTok]) -> dict[int, object]:
+def _parse_top_level_objects(tokens: Sequence[_PdfTok], *, path: Path) -> dict[int, object]:
     """Index ``N G obj <value> endobj`` indirect objects by object number."""
     objects: dict[int, object] = {}
     idx = 0
@@ -699,7 +811,7 @@ def _parse_top_level_objects(tokens: Sequence[_PdfTok]) -> dict[int, object]:
             and str(tokens[idx + 1].value).isdigit()
         ):
             obj_num = int(str(tokens[idx].value))
-            val, next_pos = _parse_pdf_value(tokens, idx + 3)
+            val, next_pos = _parse_pdf_value(tokens, idx + 3, path=path)
             objects[obj_num] = val
             idx = next_pos
             continue
@@ -708,10 +820,14 @@ def _parse_top_level_objects(tokens: Sequence[_PdfTok]) -> dict[int, object]:
 
 
 def _parse_objstm_objects(
-    decoded: bytes, first_offset: int
+    decoded: bytes,
+    first_offset: int,
+    *,
+    path: Path,
+    token_budget: int,
 ) -> tuple[dict[int, object], list[_PdfTok]]:
     """Parse indirect objects packed inside a decompressed ``/ObjStm`` buffer."""
-    all_tokens = _tokenize_pdf_bytes(decoded)
+    all_tokens = _tokenize_pdf_bytes(decoded, path=path, max_tokens=token_budget)
     objects: dict[int, object] = {}
     if 0 < first_offset <= len(decoded):
         header_words = decoded[:first_offset].decode("latin-1").split()
@@ -723,9 +839,11 @@ def _parse_objstm_objects(
         for idx, (obj_num, rel_off) in enumerate(pairs):
             end_off = pairs[idx + 1][1] if idx + 1 < len(pairs) else len(body)
             if 0 <= rel_off <= end_off <= len(body):
-                obj_toks = _tokenize_pdf_bytes(body[rel_off:end_off])
+                obj_toks = _tokenize_pdf_bytes(
+                    body[rel_off:end_off], path=path, max_tokens=token_budget
+                )
                 if obj_toks:
-                    val, _ = _parse_pdf_value(obj_toks, 0)
+                    val, _ = _parse_pdf_value(obj_toks, 0, path=path)
                     objects[obj_num] = val
     return objects, all_tokens
 
@@ -796,13 +914,14 @@ def _is_page_destination(value: object, objects: Mapping[int, object]) -> bool:
 
 def _walk_pdf_dicts(value: object) -> list[dict[str, object]]:
     found: list[dict[str, object]] = []
-    if isinstance(value, dict):
-        found.append(value)
-        for child in value.values():
-            found.extend(_walk_pdf_dicts(child))
-    elif isinstance(value, list):
-        for child in value:
-            found.extend(_walk_pdf_dicts(child))
+    worklist: list[object] = [value]
+    while worklist:
+        cur = worklist.pop()
+        if isinstance(cur, dict):
+            found.append(cur)
+            worklist.extend(cur.values())
+        elif isinstance(cur, list):
+            worklist.extend(cur)
     return found
 
 
@@ -862,12 +981,18 @@ def _check_pdf(path: Path, file_size: int) -> None:
     non_stream, objstms, embedded_file_obj_nums = _extract_pdf_syntax_and_objstms(
         data, file_size=file_size, path=path
     )
-    top_tokens = _tokenize_pdf_bytes(non_stream)
-    objects = _parse_top_level_objects(top_tokens)
+    top_tokens = _tokenize_pdf_bytes(non_stream, path=path, max_tokens=MAX_PDF_TOKENS)
+    objects = _parse_top_level_objects(top_tokens, path=path)
+    remaining_tokens = MAX_PDF_TOKENS - len(top_tokens)
 
     all_token_lists: list[list[_PdfTok]] = [top_tokens]
     for decoded, first_offset in objstms:
-        stm_objects, stm_tokens = _parse_objstm_objects(decoded, first_offset)
+        if remaining_tokens <= 0:
+            raise _refuse(path, f"PDF exceeds structural token limit ({MAX_PDF_TOKENS})")
+        stm_objects, stm_tokens = _parse_objstm_objects(
+            decoded, first_offset, path=path, token_budget=remaining_tokens
+        )
+        remaining_tokens -= len(stm_tokens)
         objects.update(stm_objects)
         all_token_lists.append(stm_tokens)
 
@@ -892,10 +1017,22 @@ def _check_pdf(path: Path, file_size: int) -> None:
     idx = 0
     while idx < len(top_tokens):
         if top_tokens[idx].kind == "WORD" and top_tokens[idx].value == "trailer":
-            val, idx = _parse_pdf_value(top_tokens, idx + 1)
+            val, idx = _parse_pdf_value(top_tokens, idx + 1, path=path)
             all_dicts.extend(_walk_pdf_dicts(val))
         else:
             idx += 1
+
+    # Fail closed if a /Root catalog reference cannot be resolved.
+    for d in all_dicts:
+        if "/Root" in d:
+            root_ref = d["/Root"]
+            if (
+                isinstance(root_ref, tuple)
+                and len(root_ref) == 3
+                and root_ref[0] == "REF"
+                and _resolve_pdf_obj(root_ref, objects) is None
+            ):
+                raise _refuse(path, "PDF catalog (/Root) reference could not be resolved")
 
     approved_ef_obj_nums: set[int] = set()
     approved_filespec_objs: set[int] = set()
@@ -1051,7 +1188,14 @@ def _check_zip_bomb(zf: zipfile.ZipFile, *, path: Path, file_size: int) -> None:
                             f"archive unpacks to more than {MAX_COMPRESSION_RATIO}x its size "
                             f"({actual_total} bytes from {file_size} bytes)",
                         )
-        except (zipfile.BadZipFile, zlib.error, RuntimeError) as exc:
+        except (
+            zipfile.BadZipFile,
+            zlib.error,
+            lzma.LZMAError,
+            EOFError,
+            OSError,
+            RuntimeError,
+        ) as exc:
             raise _refuse(
                 path, f"archive member {info.filename!r} is corrupt or encrypted: {exc}"
             ) from exc
@@ -1109,23 +1253,45 @@ def _check_xlsx(path: Path, file_size: int) -> None:
                 if low.startswith("xl/embeddings/") or "/embeddings/" in low:
                     raise _refuse(path, f"workbook contains embedded objects ({name})")
 
-            for name in names:
-                low = name.lower()
-                if not (low.endswith(".xml") or low.endswith(".rels")):
+            for info in zf.infolist():
+                if info.is_dir():
                     continue
+                name = info.filename
+                low = name.lower()
                 raw = zf.read(name)
                 if _has_xml_dtd(raw):
                     raise _refuse(
                         path,
                         f"workbook contains an XML document type declaration (DTD) in {name}",
                     )
-                if low == "[content_types].xml" or low.endswith(".rels"):
+                is_meta_xml = (
+                    low == "[content_types].xml"
+                    or low.endswith(".rels")
+                    or b"<Relationships" in raw
+                    or b"<Types" in raw
+                )
+                if is_meta_xml:
                     if _XLSX_MACRO_CONTENT_RE.search(raw):
                         raise _refuse(path, f"workbook declares macro content in {name}")
                     if _XLSX_ACTIVEX_CONTENT_RE.search(raw):
                         raise _refuse(path, f"workbook declares ActiveX content in {name}")
                     if _XLSX_EMBEDDED_CONTENT_RE.search(raw):
                         raise _refuse(path, f"workbook declares embedded objects in {name}")
+                    try:
+                        root_el = ET.fromstring(raw)
+                    except ET.ParseError as exc:
+                        raise _refuse(
+                            path, f"workbook contains malformed XML in {name}: {exc}"
+                        ) from exc
+                    for elem in root_el.iter():
+                        for attr_val in elem.attrib.values():
+                            attr_bytes = attr_val.encode("utf-8", errors="ignore")
+                            if _XLSX_MACRO_CONTENT_RE.search(attr_bytes):
+                                raise _refuse(path, f"workbook declares macro content in {name}")
+                            if _XLSX_ACTIVEX_CONTENT_RE.search(attr_bytes):
+                                raise _refuse(path, f"workbook declares ActiveX content in {name}")
+                            if _XLSX_EMBEDDED_CONTENT_RE.search(attr_bytes):
+                                raise _refuse(path, f"workbook declares embedded objects in {name}")
     except zipfile.BadZipFile as exc:
         raise _refuse(path, f"content is not a valid .xlsx OOXML archive: {exc}") from exc
 

@@ -98,7 +98,7 @@ def test_typed_json_codec_round_trips_nested_dataclasses_and_rejects_bad_data() 
     with pytest.raises(CodecError, match="Invalid JSON"):
         loads_typed("9" * 5000, int)
     with pytest.raises(CodecError, match="Invalid JSON"):
-        loads_typed("[" * 5000 + "]" * 5000, list[object])
+        loads_typed("[" * 200000, list[int])
 
 
 def test_build_bwrap_command_isolates_network_env_home_tmp_and_single_input(tmp_path: Path) -> None:
