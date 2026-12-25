@@ -38,6 +38,7 @@ Inside this repository, a uv workspace under `packages/`:
 | `malenter` | The core: configuration, discovery (`malenter.discover`), the database's one migration history (every schema, so the shared database has one owner), versions, shared release/export/freeze/pipeline mechanics |
 | `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules); knows no PDF, no database and no municipality |
 | `election_files` | Reads official election files into one neutral form ([`spec/readings/election_files.md`](spec/readings/election_files.md)); knows no database and no municipality |
+| `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
 | one per application (`haushalt`, `bevoelkerung`, `finanzstatistik`; later `rat`, `termine`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
 | one per kind of document (`budget_pdf`) | A reader: documents in, tables out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
@@ -57,6 +58,7 @@ functions, and static dynamic imports):
 | `haushaltsrecht` | *(none)* |
 | `budget_pdf` | `haushaltsrecht` |
 | `election_files` | *(none)* |
+| `event_feeds` | *(none)* |
 | `haushalt` | `malenter`, `haushaltsrecht` |
 | `bevoelkerung` | `malenter` |
 | `finanzstatistik` | `malenter` |

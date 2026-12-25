@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Kulturkreis Neubach – Termine</title>
+    <link>https://kultur.neubach.example/termine</link>
+    <item>
+      <title>Filmabend im Bürgerhaus</title>
+      <link>https://kultur.neubach.example/termine/filmabend</link>
+      <guid isPermaLink="true">https://kultur.neubach.example/termine/filmabend</guid>
+      <description><![CDATA[Anmeldung bei Erika Muster, Tel. +49 555 123456, erika@neubach.example]]></description>
+      <category>Veranstaltungen</category>
+      <pubDate>Mon, 18 Jan 2027 18:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Lesung am See</title>
+      <link>https://kultur.neubach.example/termine/lesung</link>
+      <guid isPermaLink="true">https://kultur.neubach.example/termine/lesung</guid>
+      <description><![CDATA[Eintritt frei. Kontakt: info@neubach.example]]></description>
+      <category>Literatur</category>
+      <pubDate>Fri, 29 Jan 2027 17:15:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,43 @@
+{
+  "total": 12,
+  "total_pages": 3,
+  "next_rest_url": "https://kirche.neubach.example/wp-json/tribe/events/v1/events?page=2",
+  "events": [
+    {
+      "id": 501,
+      "global_id": "kirche.neubach.example?id=501",
+      "status": "publish",
+      "title": "Orgelmusik zur Marktzeit",
+      "description": "Beschreibung mit Kontakt buero@neubach.example",
+      "url": "https://kirche.neubach.example/event/orgelmusik/",
+      "all_day": false,
+      "start_date": "2027-02-04 11:00:00",
+      "end_date": "2027-02-04 11:45:00",
+      "timezone": "Europe/Berlin",
+      "categories": [{"name": "Kirchenmusik"}],
+      "venue": {
+        "venue": "St.-Marien-Kirche",
+        "address": "Kirchweg 1",
+        "zip": "12345",
+        "city": "Neubach",
+        "phone": "+49 555 443322"
+      },
+      "organizer": [
+        {"organizer": "Kantorat Neubach", "email": "kantor@neubach.example"}
+      ]
+    },
+    {
+      "id": 502,
+      "global_id": "kirche.neubach.example?id=502",
+      "status": "publish",
+      "title": "Gemeindefest",
+      "url": "https://kirche.neubach.example/event/gemeindefest/",
+      "all_day": true,
+      "start_date": "2027-06-20 00:00:00",
+      "end_date": "2027-06-20 23:59:59",
+      "timezone": "Europe/Berlin",
+      "categories": [],
+      "venue": []
+    }
+  ]
+}

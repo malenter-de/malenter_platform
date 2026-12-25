@@ -51,9 +51,9 @@ from common import PROJECT_ROOT
 
 # Packages under packages/ that are not dataset application packages:
 # malenter owns the shared mechanics; haushaltsrecht owns state budget law;
-# budget_pdf and election_files are pure readers.
+# budget_pdf, election_files and event_feeds are pure readers.
 _NON_APPLICATION_PACKAGES = frozenset(
-    {"malenter", "budget_pdf", "haushaltsrecht", "election_files"}
+    {"malenter", "budget_pdf", "haushaltsrecht", "election_files", "event_feeds"}
 )
 
 # Similarity threshold matching the review's AST duplication audit (kiss_dup.py).
@@ -1972,6 +1972,7 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "haushaltsrecht": frozenset(),
     "budget_pdf": frozenset({"haushaltsrecht"}),
     "election_files": frozenset(),
+    "event_feeds": frozenset(),
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
     "bevoelkerung": frozenset({"malenter"}),
     "finanzstatistik": frozenset({"malenter"}),
