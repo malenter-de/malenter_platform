@@ -36,6 +36,37 @@ const {
 
 const firstPostalId = $derived(model.rows.find((r) => r.kind === "postal")?.id ?? null);
 
+interface RowGroup {
+	id: string;
+	isPlaceGroup: boolean;
+	rows: typeof model.rows;
+}
+
+const rowGroups = $derived.by((): RowGroup[] => {
+	const groups: RowGroup[] = [];
+	const postalRows: typeof model.rows = [];
+	let currentPlaceGroup: RowGroup | null = null;
+
+	for (const row of model.rows) {
+		if (row.kind === "yardstick") {
+			groups.push({ id: "group-yardstick", isPlaceGroup: false, rows: [row] });
+			currentPlaceGroup = null;
+		} else if (row.kind === "place") {
+			currentPlaceGroup = { id: `group-${row.id}`, isPlaceGroup: true, rows: [row] };
+			groups.push(currentPlaceGroup);
+		} else if (row.kind === "district" && currentPlaceGroup) {
+			currentPlaceGroup.rows.push(row);
+		} else if (row.kind === "postal") {
+			postalRows.push(row);
+			currentPlaceGroup = null;
+		}
+	}
+	if (postalRows.length > 0) {
+		groups.push({ id: "group-postal", isPlaceGroup: false, rows: postalRows });
+	}
+	return groups;
+});
+
 function fillCount(tpl: string, count: number): string {
 	return tpl.replace("{count}", String(count));
 }
@@ -90,66 +121,68 @@ function fillPlace(tpl: string, place: string): string {
 					{/if}
 				</tr>
 			</thead>
-			<tbody>
-				{#each model.rows as row (row.id)}
-					<tr
-						class:is-yardstick={row.kind === "yardstick"}
-						class:is-district={row.kind === "district"}
-						class:is-postal={row.kind === "postal"}
-						class:is-postal-first={row.id === firstPostalId}
-						data-row-kind={row.kind}
-						data-parent-place={row.parentToggleIndex}
-					>
-						<th scope="row" class="cell-place">
-							<span class="place-name-wrap">
-								<span lang={row.kind === "yardstick" ? undefined : dataLang}>{row.label}</span>
-								{#if row.kind === "yardstick"}
-									<span class="yardstick-tag">{yardstickBadge}</span>
-								{/if}
-								{#if row.basisBadge}
-									<span class="row-basis-tag">{row.basisBadge}</span>
-								{/if}
-							</span>
-							{#if row.postalVotersText}
-								<span class="postal-voters-meta">{row.postalVotersText}</span>
-							{/if}
-							{#if row.toggleIndex !== undefined && row.districtCount !== undefined}
-								<span class="district-toggle-wrap" data-district-toggle>
-									<input
-										type="checkbox"
-										id={`pd-${row.toggleIndex}`}
-										class="sr-only district-checkbox"
-										aria-label={fillPlace(districtsToggleAriaTemplate, row.label)}
-									>
-									<label for={`pd-${row.toggleIndex}`} class="district-toggle-label">
-										{fillCount(districtsToggleTemplate, row.districtCount)}
-									</label>
+			{#each rowGroups as group (group.id)}
+				<tbody class:place-group={group.isPlaceGroup}>
+					{#each group.rows as row (row.id)}
+						<tr
+							class:is-yardstick={row.kind === "yardstick"}
+							class:is-district={row.kind === "district"}
+							class:is-postal={row.kind === "postal"}
+							class:is-postal-first={row.id === firstPostalId}
+							data-row-kind={row.kind}
+							data-parent-place={row.parentToggleIndex}
+						>
+							<th scope="row" class="cell-place">
+								<span class="place-name-wrap">
+									<span lang={row.kind === "yardstick" ? undefined : dataLang}>{row.label}</span>
+									{#if row.kind === "yardstick"}
+										<span class="yardstick-tag">{yardstickBadge}</span>
+									{/if}
+									{#if row.basisBadge}
+										<span class="row-basis-tag">{row.basisBadge}</span>
+									{/if}
 								</span>
-							{/if}
-						</th>
-						{#each row.cells as cell, idx (idx)}
-							<td class="cell-num" data-party-col={idx}>
-								<span class="cell-share">{cell.shareText}</span>
-								<span class="cell-votes">{cell.votesText}</span>
+								{#if row.postalVotersText}
+									<span class="postal-voters-meta">{row.postalVotersText}</span>
+								{/if}
+								{#if row.toggleIndex !== undefined && row.districtCount !== undefined}
+									<span class="district-toggle-wrap" data-district-toggle>
+										<input
+											type="checkbox"
+											id={`pd-${row.toggleIndex}`}
+											class="sr-only district-checkbox"
+											aria-label={fillPlace(districtsToggleAriaTemplate, row.label)}
+										>
+										<label for={`pd-${row.toggleIndex}`} class="district-toggle-label">
+											{fillCount(districtsToggleTemplate, row.districtCount)}
+										</label>
+									</span>
+								{/if}
+							</th>
+							{#each row.cells as cell, idx (idx)}
+								<td class="cell-num" data-party-col={idx}>
+									<span class="cell-share">{cell.shareText}</span>
+									<span class="cell-votes">{cell.votesText}</span>
+								</td>
+							{/each}
+							<td class="cell-num cell-turnout">
+								{#if row.primaryTurnoutText}
+									<span class="cell-share">{row.primaryTurnoutText}</span>
+								{/if}
+								{#if row.primaryVotersText}
+									<span class="cell-votes">{row.primaryVotersText}</span>
+								{/if}
 							</td>
-						{/each}
-						<td class="cell-num cell-turnout">
-							{#if row.primaryTurnoutText}
-								<span class="cell-share">{row.primaryTurnoutText}</span>
+							{#if model.hasSecondaryTurnout}
+								<td class="cell-num cell-secondary">
+									<span class="cell-share">{row.secondaryTurnoutText}</span>
+									<span class="cell-votes">{row.secondaryCountText}</span>
+								</td>
 							{/if}
-							{#if row.primaryVotersText}
-								<span class="cell-votes">{row.primaryVotersText}</span>
-							{/if}
-						</td>
-						{#if model.hasSecondaryTurnout}
-							<td class="cell-num cell-secondary">
-								<span class="cell-share">{row.secondaryTurnoutText}</span>
-								<span class="cell-votes">{row.secondaryCountText}</span>
-							</td>
-						{/if}
-					</tr>
-				{/each}
-			</tbody>
+						</tr>
+					{/each}
+				</tbody>
+			{/each}
 		</table>
 	</section>
 
@@ -357,14 +390,7 @@ tr.is-district {
 	display: none;
 }
 
-.places-block:has(#pd-0:checked) tr[data-parent-place="0"],
-.places-block:has(#pd-1:checked) tr[data-parent-place="1"],
-.places-block:has(#pd-2:checked) tr[data-parent-place="2"],
-.places-block:has(#pd-3:checked) tr[data-parent-place="3"],
-.places-block:has(#pd-4:checked) tr[data-parent-place="4"],
-.places-block:has(#pd-5:checked) tr[data-parent-place="5"],
-.places-block:has(#pd-6:checked) tr[data-parent-place="6"],
-.places-block:has(#pd-7:checked) tr[data-parent-place="7"] {
+tbody.place-group:has(.district-checkbox:checked) tr.is-district {
 	display: table-row;
 }
 

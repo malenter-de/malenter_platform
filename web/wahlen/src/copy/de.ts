@@ -111,6 +111,7 @@ export const de = {
 		earlierEmpty: "Weitere Wahlen sind in dieser Veröffentlichung noch nicht enthalten.",
 		allElectionsLink: "Alle Wahlen und Lücken ansehen",
 		noElections: "In dieser Veröffentlichung sind noch keine Wahlergebnisse enthalten.",
+		latestNoVotes: "Für diese Wahl liegen in dieser Veröffentlichung keine Stimmenzahlen vor.",
 		turnoutAll: "{percent} haben gewählt: {voters} von {entitled} Wahlberechtigten.",
 		turnoutWithoutPostal: "{voters} Wählerinnen und Wähler gezählt ({basis}); Gesamtbeteiligung nicht ausweisbar.",
 		turnoutBallotBox: "{percent} an der Urne gewählt ({voters} von {entitled} Wahlberechtigten).",
@@ -186,6 +187,7 @@ export const de = {
 		phonePartyLegend: "Partei für die Ortstabelle wählen",
 		csvDownloadPlaces: "Ortstabelle als CSV herunterladen",
 		csvDownloadResults: "Ergebnistabelle als CSV herunterladen",
+		csvDownloadSeats: "Sitzverteilung als CSV herunterladen",
 		csvMeta: "UTF-8, RFC 4180 – exakt die Zahlen dieser Seite",
 		seatsHeading: "Sitzverteilung",
 		seatsSummary: "{total} Sitze insgesamt · Mehrheit ab {majority} Sitzen",
@@ -199,6 +201,12 @@ export const de = {
 			"Die Briefwahl wurde in eigenen Briefwahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis und stehen neben dem Urnenergebnis der ganzen Gemeinde – nie neben dem Gesamtergebnis mit Briefwahl.",
 		methodAllNote:
 			"Die Briefwahlstimmen wurden in den Wahlbezirken mitgezählt. Die Ortsteile stehen daher neben dem Gesamtergebnis der Gemeinde.",
+		methodMixedPlacesNote:
+			"Einige Ortsteile weisen Urnenergebnisse bei gesonderter Briefwahl aus, andere zählen Urne und Brief zusammen. Jede Zeile nennt daher ihre eigene Zählgrundlage.",
+		methodMunicipalityAllNote:
+			"Für diese Wahl liegt das amtliche Gesamtergebnis der Gemeinde einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken oder Orten enthält diese Veröffentlichung nicht.",
+		methodSeatsOnlyNote:
+			"Für diese Wahl liegt in dieser Veröffentlichung nur die amtliche Sitzverteilung vor – keine Stimmenzahlen nach Gemeinde, Wahlbezirken oder Orten.",
 		methodWithoutPostalNote:
 			"Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen. Ein Vergleich mit einer Gesamtzahl mit Briefwahl wäre irreführend und unterbleibt.",
 		methodComparisonNote:

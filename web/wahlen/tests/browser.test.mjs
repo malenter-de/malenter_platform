@@ -102,19 +102,18 @@ test("portal works completely without JavaScript: Übrige fold, kind filter, con
 	}
 
 	// Serve pages with every <script> tag stripped so zero page JavaScript executes.
-	// 1. Start page without JS: theme toggle hidden, Übrige unfolds via <details>.
+	// 1. Start page without JS: stays light (matching web/haushalt), Übrige unfolds via <details>.
 	await browser.setViewport(375, 900);
 	await browser.goto(`${server.origin}/?noscript=1`);
 	const startState = await browser.eval(`(() => {
-		const toggle = document.querySelector(".theme-toggle");
-		const toggleHidden = !toggle || getComputedStyle(toggle).display === "none";
+		const themeAttr = document.documentElement.dataset.theme ?? null;
 		const details = document.querySelector("[data-folded-options]");
 		const initiallyClosed = details ? !details.open : false;
 		if (details) details.querySelector("summary").click();
 		const openedRows = details ? details.querySelectorAll("[data-folded-row]").length : 0;
-		return { toggleHidden, initiallyClosed, isOpen: details?.open ?? false, openedRows };
+		return { themeAttr, initiallyClosed, isOpen: details?.open ?? false, openedRows };
 	})()`);
-	assert.equal(startState.toggleHidden, true, "Theme toggle must be hidden when JS is disabled");
+	assert.equal(startState.themeAttr, "light", 'Static <html> must carry data-theme="light" without JS');
 	assert.equal(startState.initiallyClosed, true, "Übrige must start collapsed");
 	assert.equal(startState.isOpen, true, "Übrige <details> must open on summary click without JS");
 	assert.ok(startState.openedRows >= 4, `Expected folded rows inside Übrige, got ${startState.openedRows}`);
@@ -271,14 +270,17 @@ test("L3: without script on a dark device, the portal stays light like the budge
 		const result = await browser.eval(`(() => {
 			const themeAttr = document.documentElement.dataset.theme ?? null;
 			const bg = getComputedStyle(document.body).backgroundColor;
-			const rgb = (bg.match(/\\d+/g) ?? []).map(Number);
-			return { themeAttr, bg, rgb };
+			const oklch = bg.match(/oklch\\(\\s*([0-9.]+)/);
+			const rgb = bg.match(/rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)/);
+			const isLight = oklch
+				? Number(oklch[1]) > 0.9
+				: rgb
+					? Number(rgb[1]) > 200 && Number(rgb[2]) > 200 && Number(rgb[3]) > 200
+					: false;
+			return { themeAttr, bg, isLight };
 		})()`);
 		assert.equal(result.themeAttr, "light", 'Static <html> must carry data-theme="light"');
-		assert.ok(
-			result.rgb.length >= 3 && result.rgb[0] > 200 && result.rgb[1] > 200 && result.rgb[2] > 200,
-			`Expected light body background on dark device without JS, got ${result.bg}`,
-		);
+		assert.equal(result.isLight, true, `Expected light body background on dark device without JS, got ${result.bg}`);
 	} finally {
 		await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
 	}

@@ -14,6 +14,11 @@ interface Props {
 	colGroup: string;
 	colSeats: string;
 	colDirectSeats: string;
+	subHeading?: boolean;
+	csvHref?: string | null;
+	csvFileName?: string | null;
+	csvLabel?: string | null;
+	csvMeta?: string | null;
 	dataLang?: string;
 }
 
@@ -26,6 +31,11 @@ const {
 	colGroup,
 	colSeats,
 	colDirectSeats,
+	subHeading = false,
+	csvHref = null,
+	csvFileName = null,
+	csvLabel = null,
+	csvMeta = null,
 	dataLang,
 }: Props = $props();
 
@@ -35,7 +45,11 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 
 <div class="seats-block" data-seats-summary>
 	<div class="seats-head">
-		<h2 class="display-md">{heading}</h2>
+		{#if subHeading}
+			<h3 class="display-md">{heading}</h3>
+		{:else}
+			<h2 class="display-md">{heading}</h2>
+		{/if}
 		<p class="seats-meta tnum">{summaryLine}</p>
 	</div>
 
@@ -85,6 +99,15 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 
 	{#if municipalNote}
 		<p class="seats-note">{municipalNote}</p>
+	{/if}
+
+	{#if csvHref && csvFileName && csvLabel}
+		<p class="csv-bar">
+			<a class="text-link" href={csvHref} download={csvFileName} data-csv-download>{csvLabel}</a>
+			{#if csvMeta}
+				<span class="csv-meta">{csvMeta}</span>
+			{/if}
+		</p>
 	{/if}
 </div>
 
@@ -188,5 +211,19 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 	font-size: 0.88rem;
 	color: var(--muted);
 	max-width: 68ch;
+}
+
+.csv-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.65rem;
+	margin: 0;
+	font-size: 0.9rem;
+}
+
+.csv-meta {
+	font-size: 0.82rem;
+	color: var(--muted);
 }
 </style>

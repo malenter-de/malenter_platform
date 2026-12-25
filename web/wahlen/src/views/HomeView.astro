@@ -5,6 +5,7 @@
 // strongest three) and official sources. Unfrozen parts (places, dates, council,
 // turnout history) are omitted rather than rendered empty.
 import ResultBars from "../components/ResultBars.svelte";
+import SeatsSummary from "../components/SeatsSummary.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ElectionDetail } from "../lib/api/client.ts";
@@ -79,7 +80,7 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 			<p class="lead">{t.home.subtitle}</p>
 		</div>
 
-		{latestRef && latestDetail && latestContest ? (
+		{latestRef && latestDetail ? (
 			<article class="latest-card arbo-surface" data-latest-election={latestRef.slug}>
 				<div class="latest-head">
 					<div>
@@ -92,22 +93,44 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 					</div>
 					<div class="latest-badges">
 						<span class="badge badge-accent">{t.status[latestRef.result_status] ?? latestRef.result_status}</span>
-						{latestDetail.result.length > 1 && (
+						{latestContest && latestDetail.result.length > 1 && (
 							<span class="badge">{t.contests[latestContest.kind] ?? latestContest.kind}</span>
 						)}
+						{!latestContest && <span class="badge">{t.coverage[latestRef.coverage] ?? latestRef.coverage}</span>}
 					</div>
 				</div>
 
-				<p class="basis-line">
-					{t.election.basisPrefix} <strong>{t.basis[latestContest.turnout.basis]}</strong>
-				</p>
+				{latestContest ? (
+					<>
+						<p class="basis-line">
+							{t.election.basisPrefix} <strong>{t.basis[latestContest.turnout.basis]}</strong>
+						</p>
 
-				<ResultBars
-					items={latestBars}
-					otherToggleLabel={fill(t.election.otherToggle, { count: foldedCount })}
-					otherAriaLabel={t.election.otherAriaLabel}
-					dataLang={dataLang}
-				/>
+						<ResultBars
+							items={latestBars}
+							otherToggleLabel={fill(t.election.otherToggle, { count: foldedCount })}
+							otherAriaLabel={t.election.otherAriaLabel}
+							dataLang={dataLang}
+						/>
+					</>
+				) : latestDetail.seats ? (
+					<SeatsSummary
+						seats={latestDetail.seats}
+						parties={catalogue.parties}
+						heading={t.election.seatsHeading}
+						summaryLine={fill(t.election.seatsSummary, {
+							total: latestDetail.seats.total,
+							majority: latestDetail.seats.majority,
+						})}
+						colGroup={t.election.colGroup}
+						colSeats={t.election.colSeats}
+						colDirectSeats={t.election.colDirectSeats}
+						subHeading={true}
+						dataLang={dataLang}
+					/>
+				) : (
+					<p class="basis-line">{t.home.latestNoVotes}</p>
+				)}
 
 				<div class="latest-foot">
 					{latestTurnoutLine && (

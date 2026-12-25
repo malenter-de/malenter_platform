@@ -108,6 +108,7 @@ export const en: Copy = {
 		earlierEmpty: "No earlier elections are included in this release yet.",
 		allElectionsLink: "View all elections and gaps",
 		noElections: "No election results are included in this release yet.",
+		latestNoVotes: "No vote counts are included in this release for this election.",
 		turnoutAll: "{percent} voted: {voters} of {entitled} entitled voters.",
 		turnoutWithoutPostal: "{voters} voters counted ({basis}); overall turnout cannot be stated.",
 		turnoutBallotBox: "{percent} voted at the ballot box ({voters} of {entitled} entitled voters).",
@@ -182,6 +183,7 @@ export const en: Copy = {
 		phonePartyLegend: "Choose a party for the places table",
 		csvDownloadPlaces: "Download places table as CSV",
 		csvDownloadResults: "Download results table as CSV",
+		csvDownloadSeats: "Download seat distribution as CSV",
 		csvMeta: "UTF-8, RFC 4180 – exact figures shown on this page",
 		seatsHeading: "Seats",
 		seatsSummary: "{total} seats in total · majority from {majority} seats",
@@ -195,6 +197,12 @@ export const en: Copy = {
 			"Postal votes were counted in separate postal districts. Each place therefore shows its ballot-box result alongside the municipality's ballot-box yardstick – never against the municipality total including post.",
 		methodAllNote:
 			"Postal votes were counted inside the polling districts. Each place therefore stands alongside the municipality total.",
+		methodMixedPlacesNote:
+			"Some places report ballot-box figures with pooled postal votes, while others count ballot box and post together. Each row states its own counting basis.",
+		methodMunicipalityAllNote:
+			"This release holds the official municipality total including postal votes; polling-district or place figures are not included.",
+		methodSeatsOnlyNote:
+			"Only the official seat distribution is included in this release for this election – no vote counts by municipality, polling district or place.",
 		methodWithoutPostalNote:
 			"The official source for this election omits postal votes. Comparing it against a full total with postal votes would mislead and is omitted.",
 		methodComparisonNote:

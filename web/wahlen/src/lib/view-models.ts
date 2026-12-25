@@ -434,6 +434,18 @@ export function buildOverallResultsCsv(
 	};
 }
 
+/** Build a CSV download for the seat distribution table (used on seats_only elections). */
+export function buildSeatsCsv(detail: ElectionDetail, locale: Locale): { csvHref: string; csvFileName: string } | null {
+	if (!detail.seats) return null;
+	const t = copy[locale];
+	const headers = [t.election.colGroup, "party_key", t.election.colSeats, t.election.colDirectSeats];
+	const rows = detail.seats.groups.map((g) => [g.name, g.party_key, g.seats, g.direct_seats]);
+	return {
+		csvHref: csvDataHref(serializeCsv({ headers, rows })),
+		csvFileName: electionCsvFileName(locale, detail.election.slug, "seats"),
+	};
+}
+
 export function buildElectionTitleIndex(elections: readonly ElectionRef[], locale: Locale): Map<string, string> {
 	return new Map(elections.map((ref) => [ref.slug, ref.title[locale]]));
 }
