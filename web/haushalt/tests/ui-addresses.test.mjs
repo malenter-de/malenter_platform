@@ -466,10 +466,17 @@ test("Req 1 (mutated fixture): enriched branch unit page renders CompareTable, c
 			source_plan_year: 2025,
 			column_role: "actual",
 		};
-		const parent11201 = deptNodes.find((n) => n.id === "unit-produktbudget-11201");
-		assert.ok(parent11201, "comparisons/2024.json must hold unit-produktbudget-11201 in department lens");
-		parent11201.current_plan_descendant_corrected_unit_slugs = ["produktbudget-11202"];
-		parent11201.current_plan_all_result_corrections = [
+		await writeFile(cmp2024Path, JSON.stringify(cmp2024, null, 2), "utf8");
+
+		const caveatsPath = path.join(stagedRoot, "api/v1/budget/999990000000/caveats.json");
+		const caveats = JSON.parse(await readFile(caveatsPath, "utf8"));
+		const column2024 = caveats.plans
+			.find((p) => p.plan_year === 2026)
+			.lenses.department.find((n) => n.id === "unit-produktbudget-11201")
+			.columns.find((c) => c.fiscal_year === 2024 && c.role === "actual");
+		column2024.direct_corrections = [];
+		column2024.descendant_unit_slugs = ["produktbudget-11202"];
+		column2024.descendant_corrections = [
 			{
 				kind: "amend",
 				unit: {
@@ -496,7 +503,7 @@ test("Req 1 (mutated fixture): enriched branch unit page renders CompareTable, c
 				total: true,
 			},
 		];
-		await writeFile(cmp2024Path, JSON.stringify(cmp2024, null, 2), "utf8");
+		await writeFile(caveatsPath, JSON.stringify(caveats, null, 2), "utf8");
 
 		// 2. Attach a department children_expenses supplement entry for unit-produktbudget-11201 in 2026.
 		const suppPath = path.join(stagedRoot, "api/v1/budget/999990000000/supplements.json");
