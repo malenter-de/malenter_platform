@@ -115,15 +115,23 @@ export function buildResultAnswerSentence(trend: PreparedTrendPage, locale: Loca
 
 	const clauses: ResultAnswerClause[] = [];
 
-	if (
-		newestActual &&
-		newestActualResultRow &&
-		newestActualResultRow.bestResult !== null &&
-		newestActualResultRow.bestResultShort
-	) {
-		const val = newestActualResultRow.bestResult;
-		const absShort = stripLeadingSign(newestActualResultRow.bestResultShort);
-		const absExact = stripLeadingSign(newestActualResultRow.bestResultExact ?? newestActualResultRow.bestResultShort);
+	const actualRes =
+		newestActualResultRow?.actualResult !== undefined
+			? newestActualResultRow.actualResult
+			: (newestActualResultRow?.bestResult ?? null);
+	const actualResShort =
+		newestActualResultRow?.actualResult !== undefined
+			? (newestActualResultRow.actualResultShort ?? null)
+			: (newestActualResultRow?.bestResultShort ?? null);
+	const actualResExact =
+		newestActualResultRow?.actualResult !== undefined
+			? (newestActualResultRow.actualResultExact ?? actualResShort)
+			: (newestActualResultRow?.bestResultExact ?? actualResShort);
+
+	if (newestActual && newestActualResultRow && actualRes !== null && actualResShort) {
+		const val = actualRes;
+		const absShort = stripLeadingSign(actualResShort);
+		const absExact = stripLeadingSign(actualResExact ?? actualResShort);
 		const tpl =
 			val > 0
 				? newestActual.isProvisional
@@ -139,20 +147,35 @@ export function buildResultAnswerSentence(trend: PreparedTrendPage, locale: Loca
 		clauses.push({
 			short: fill(tpl, { year: newestActual.year, amount: absShort }),
 			exact: fill(tpl, { year: newestActual.year, amount: absExact }),
-			heldBack: Boolean(newestActualResultRow.hasHeldBack || newestActual.heldBack),
+			heldBack: Boolean(newestActualResultRow.actualHeldBack || newestActual.heldBack),
 			heldBackAlt: ov.heldBackShortAlt,
 		});
 	}
 
-	if (
-		newestPlan &&
-		newestPlanResultRow &&
-		newestPlanResultRow.bestResult !== null &&
-		newestPlanResultRow.bestResultShort
-	) {
-		const val = newestPlanResultRow.bestResult;
-		const absShort = stripLeadingSign(newestPlanResultRow.bestResultShort);
-		const absExact = stripLeadingSign(newestPlanResultRow.bestResultExact ?? newestPlanResultRow.bestResultShort);
+	const sameYearAsActual = newestPlan !== null && newestActual !== null && newestPlan.year === newestActual.year;
+	const planRes =
+		newestPlanResultRow?.plannedResult !== undefined
+			? newestPlanResultRow.plannedResult
+			: sameYearAsActual
+				? null
+				: (newestPlanResultRow?.bestResult ?? null);
+	const planResShort =
+		newestPlanResultRow?.plannedResult !== undefined
+			? (newestPlanResultRow.plannedResultShort ?? null)
+			: sameYearAsActual
+				? null
+				: (newestPlanResultRow?.bestResultShort ?? null);
+	const planResExact =
+		newestPlanResultRow?.plannedResult !== undefined
+			? (newestPlanResultRow.plannedResultExact ?? planResShort)
+			: sameYearAsActual
+				? null
+				: (newestPlanResultRow?.bestResultExact ?? planResShort);
+
+	if (newestPlan && newestPlanResultRow && planRes !== null && planResShort) {
+		const val = planRes;
+		const absShort = stripLeadingSign(planResShort);
+		const absExact = stripLeadingSign(planResExact ?? planResShort);
 		const hasActual = clauses.length > 0;
 		const tpl = hasActual
 			? val > 0
@@ -168,7 +191,7 @@ export function buildResultAnswerSentence(trend: PreparedTrendPage, locale: Loca
 		clauses.push({
 			short: fill(tpl, { year: newestPlan.year, amount: absShort }),
 			exact: fill(tpl, { year: newestPlan.year, amount: absExact }),
-			heldBack: Boolean(newestPlanResultRow.hasHeldBack || newestPlan.heldBack),
+			heldBack: Boolean(newestPlanResultRow.plannedHeldBack || newestPlan.heldBack),
 			heldBackAlt: ov.heldBackShortAlt,
 		});
 	}
