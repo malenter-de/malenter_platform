@@ -274,3 +274,24 @@ def test_missing_total_and_component_row_lists_both_rows(table_rows) -> None:
 
     assert verdict.status == "incomplete"
     assert "rows [10, 3] for row 10" in verdict.missing
+
+
+def test_check_verdict_follows_handed_profile_rules_when_rule_differs(table_rows) -> None:
+    """M1: checking a table with a profile whose total rule differs yields the differing verdict."""
+    from dataclasses import replace
+
+    from haushaltsrecht import SCHLESWIG_HOLSTEIN
+    from haushaltsrecht.forms import Rule
+
+    rows = table_rows("result")
+    tbl = table("result", rows)
+    assert check(tbl, profile=SCHLESWIG_HOLSTEIN).status == "exact"
+
+    # Under this custom profile, row 10 must equal only row 1 (not rows 1..9).
+    custom_profile = replace(
+        SCHLESWIG_HOLSTEIN,
+        form_rules={"result": (Rule(10, (1,)),), "financial": ()},
+    )
+    verdict = check(tbl, profile=custom_profile)
+    assert verdict.status == "failed"
+    assert any(f.row == 10 and f.source == "rows" for f in verdict.findings)

@@ -1490,3 +1490,14 @@ def test_match_unit_buildings_honors_to_plan_year_and_later_superseding_entry() 
         5 not in res.by_index
     )  # Ended after to_plan_year=2027 -> no match and no warning in 2028.
     assert res.warnings == ()
+
+
+def test_resolve_refiled_check_status_accepts_profile_parameter() -> None:
+    """M1: resolve_refiled_check_status must take a StateProfile instead of hardcoding SH."""
+    import inspect
+
+    from haushalt.structure import resolve_refiled_check_status
+
+    params = inspect.signature(resolve_refiled_check_status).parameters
+    assert "profile" in params
+    assert params["profile"].default is inspect.Parameter.empty

@@ -2383,3 +2383,30 @@ def test_published_area_range_code_freezes_as_unassigned_without_raising(
         "unassigned",
         target_slug,
     ]
+
+
+def test_answers_receives_profile_on_published_release_without_sh_module_globals() -> None:
+    """M1: PublishedRelease carries profile and answers.py imports no SH module constants."""
+    import ast
+    from dataclasses import fields
+
+    from haushalt import answers
+
+    assert any(f.name == "profile" for f in fields(PublishedRelease))
+
+    tree = ast.parse(Path(answers.__file__).read_text(encoding="utf-8"), filename=answers.__file__)
+    imported_from_state_modules = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        and node.module
+        in {
+            "haushaltsrecht.state_forms",
+            "haushaltsrecht.forms",
+            "haushaltsrecht.account_chart",
+        }
+        for alias in node.names
+    }
+    assert "PARTIAL_RESULT_FORM" not in imported_from_state_modules
+    assert "RULES" not in imported_from_state_modules
+    assert "parse_framework_code" not in imported_from_state_modules

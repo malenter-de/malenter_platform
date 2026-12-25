@@ -1124,14 +1124,7 @@ def test_freeze_cli_exits_1_with_sentence_on_unknown_state(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code = main(["--release", "latest", "--out", str(tmp_path / "out"), "--state", "BW"])
-    captured = capsys.readouterr()
-    assert code == 1
-    assert captured.out == ""
-    assert captured.err.startswith("error:")
-    assert "'BW'" in captured.err
-    assert "SH" in captured.err
-
+    """M1: haushalt.freeze selects the state exclusively via --instance (no --state bypass)."""
     inst_dir = tmp_path / "inst"
     inst_dir.mkdir()
     (inst_dir / "instance.toml").write_text(
@@ -1146,5 +1139,14 @@ def test_freeze_cli_exits_1_with_sentence_on_unknown_state(
     captured_inst = capsys.readouterr()
     assert code_inst == 1
     assert captured_inst.out == ""
+    assert captured_inst.err.startswith("error:")
     assert "'BY'" in captured_inst.err
     assert "SH" in captured_inst.err
+
+    # --state is not a second way to name the state beside instance.toml, and --instance is required.
+    with pytest.raises(SystemExit) as state_exit:
+        main(["--release", "latest", "--out", str(tmp_path / "out"), "--state", "BW"])
+    assert state_exit.value.code == 2
+    with pytest.raises(SystemExit) as missing_exit:
+        main(["--release", "latest", "--out", str(tmp_path / "out")])
+    assert missing_exit.value.code == 2

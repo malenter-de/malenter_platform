@@ -131,3 +131,48 @@ def test_load_product_areas_ships_the_six_areas_and_reads_tables(tmp_path: Path)
     flat = tmp_path / "flat.toml"
     flat.write_text('"5" = "Gestaltung der Umwelt"\n', encoding="utf-8")
     assert load_product_areas(flat) == {"5": "Gestaltung der Umwelt"}
+
+
+def test_state_profile_methods_read_own_fields_never_sh_module_globals() -> None:
+    """M1: every StateProfile method must consult self's fields, not SH module constants."""
+    from dataclasses import replace
+
+    empty_rules = replace(
+        SCHLESWIG_HOLSTEIN,
+        form_rules={},
+        partial_result_27_rules=(),
+        overall_result_base_rules=(),
+        overall_financial_rules=(),
+        accounts_result_base_rules=(),
+        accounts_financial_rules=(),
+    )
+    assert empty_rules.rules("result") == ()
+    assert empty_rules.totals("result") == set()
+    assert empty_rules.expense_rows("result") == set()
+    assert empty_rules.totals("financial", overall=True) == set()
+
+    empty_tax = replace(
+        SCHLESWIG_HOLSTEIN,
+        tax_overview_catalogue=(),
+        catalogue_by_code={},
+        catalogue_order={},
+        tax_overview_percent_line_prefixes=(),
+    )
+    assert empty_tax.match_tax_overview_label("Grundsteuer A") is None
+    assert empty_tax.is_tax_overview_percent_line("Veränderung Vorjahr") is False
+
+    empty_chart = replace(
+        SCHLESWIG_HOLSTEIN,
+        account_chart_entries=(),
+        district_levy_account_prefix="9999",
+        financing_account_groups={},
+        financing_account_signs={},
+        partial_result_row_specs={},
+        financial_subrow_specs={},
+    )
+    assert empty_chart.lookup_account_chart("4160000").cash_effect is None
+    assert empty_chart.is_district_levy_account("5372000") is False
+    assert empty_chart.financing_row_for_account("6927000") is None
+    assert empty_chart.financing_group_and_sign("6927000") is None
+    assert empty_chart.row_spec("result", 1) is None
+    assert empty_chart.row_specs_payload()["partial_result"] == {}

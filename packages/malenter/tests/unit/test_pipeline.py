@@ -1138,11 +1138,14 @@ def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
     assert by_name["freeze:haushalt"].command[1:] == (
         "-m",
         "haushalt.freeze",
+        "--instance",
+        inst,
         "--release",
         "2026-12-23.2",
         "--out",
         str(setup.out_dir / "haushalt" / "2026-12-23.2" / "api"),
     )
+    assert "--instance" in by_name["freeze:haushalt"].repeat_command
     assert by_name["proof:haushalt"].command[1:] == (
         "-m",
         "haushalt.proof",
