@@ -1887,3 +1887,55 @@ def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
     assert any(rel_path in v for v in violations), (
         f"expected Unit Heuristics violation for {name} in {rel_path}, got {violations}"
     )
+
+
+def test_wahlen_shared_imports_stage_passes_on_repository_and_catches_escape(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    assert mod.find_wahlen_shared_import_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Wahlen Shared Imports" in stage_names
+    assert "Wahlen Shared Imports" in mod.STAGE_INPUTS
+
+    # An import inside web/wahlen/src/shared/ pointing into web/haushalt/src/ is allowed.
+    shared_file = tmp_path / "web/wahlen/src/shared/locales.ts"
+    shared_file.parent.mkdir(parents=True)
+    (tmp_path / "web/haushalt/src/i18n").mkdir(parents=True)
+    shared_file.write_text(
+        'export { locales } from "../../../haushalt/src/i18n/locales.ts";\n',
+        encoding="utf-8",
+    )
+    assert mod.find_wahlen_shared_import_violations(tmp_path) == []
+
+    # A direct import into web/haushalt/src/ outside shared/ must fail.
+    view_file = tmp_path / "web/wahlen/src/views/Bad.astro"
+    view_file.parent.mkdir(parents=True)
+    view_file.write_text(
+        '---\nimport BrandMark from "../../../haushalt/src/components/BrandMark.astro";\n---\n',
+        encoding="utf-8",
+    )
+    violations = mod.find_wahlen_shared_import_violations(tmp_path)
+    assert any("web/wahlen/src/views/Bad.astro" in v for v in violations)
+
+
+def test_wahlen_no_arithmetic_stage_passes_on_repository_and_catches_math(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    assert mod.find_wahlen_arithmetic_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Wahlen No Arithmetic" in stage_names
+    assert "Wahlen No Arithmetic" in mod.STAGE_INPUTS
+
+    bad = tmp_path / "web/wahlen/src/lib/bad.ts"
+    bad.parent.mkdir(parents=True)
+    bad.write_text(
+        "export const total = items.reduce((a, b) => a + b.votes, 0);\n"
+        "export const share = opt.votes / turnout.valid;\n"
+        "export const diff = curr.share_percent - prev.share_percent;\n",
+        encoding="utf-8",
+    )
+    violations = mod.find_wahlen_arithmetic_violations(tmp_path)
+    assert any("reduce" in v for v in violations)
+    assert any("field-binary-arithmetic" in v for v in violations)

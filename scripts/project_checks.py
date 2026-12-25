@@ -307,11 +307,14 @@ _PORTAL_DOMAIN_RE = re.compile(r"malenter\.de", re.IGNORECASE)
 _PORTAL_DOMAIN_SCAN_DIRS: tuple[str, ...] = (
     "web/haushalt/src",
     "web/haushalt/scripts",
+    "web/wahlen/src",
+    "web/wahlen/scripts",
     "packages",
     ".github/workflows",
 )
 _PORTAL_DOMAIN_SCAN_FILES: tuple[str, ...] = (
     "web/haushalt/astro.config.mjs",
+    "web/wahlen/astro.config.mjs",
     "scripts/check-live.sh",
 )
 _PORTAL_DOMAIN_SKIP_DIR_NAMES = frozenset({"__pycache__", "node_modules", ".astro", "dist"})
@@ -1892,17 +1895,148 @@ def check_unit_heuristics() -> None:
         sys.exit(1)
 
 
+_WAHLEN_SHARED_IMPORT_RE = re.compile(
+    r"""(?:\bfrom\s+["']([^"']+)["']|\bimport\s+["']([^"']+)["']|@import\s+["']([^"']+)["']|///\s*<reference\s+path=["']([^"']+)["'])"""
+)
+_WAHLEN_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
+_WAHLEN_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
+
+# Election API numeric fields that web/wahlen/src/** must never compute with.
+_WAHLEN_NUMERIC_FIELDS = (
+    r"(?:votes|share_percent|sharePercent|turnout_percent|ballot_box_percent|"
+    r"with_card|with_card_percent|entitled|voters|invalid|valid|points|seats|"
+    r"direct_seats|majority)"
+)
+_WAHLEN_ARITHMETIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("reduce", re.compile(r"\.reduce\s*\(")),
+    ("d3-sum", re.compile(r"\b(?:d3\.sum|sumAmounts)\s*\(")),
+    ("compound-assignment", re.compile(r"(?:\+=|-=|\*=|/=)")),
+    (
+        "field-binary-arithmetic",
+        re.compile(
+            rf"(?:\.{_WAHLEN_NUMERIC_FIELDS}\b\s*(?:\+|-|\*|/)\s*(?![=>])"
+            rf"|(?:^|[^\w$./])(?:\+|-|\*|/)\s*[A-Za-z_$][\w$.?]*\.{_WAHLEN_NUMERIC_FIELDS}\b)"
+        ),
+    ),
+    (
+        "numeric-sort",
+        re.compile(rf"\.sort\s*\([\s\S]{{0,120}}?\.{_WAHLEN_NUMERIC_FIELDS}\b"),
+    ),
+)
+_STYLE_BLOCK_RE = re.compile(r"<style\b[^>]*>[\s\S]*?</style>", re.IGNORECASE)
+
+
+def _strip_style_blocks_preserving_lines(text: str) -> str:
+    return _STYLE_BLOCK_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+
+
+def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Refuse cross-package imports into web/haushalt outside web/wahlen/src/shared/."""
+    violations: list[str] = []
+    wahlen_src = root / "web/wahlen/src"
+    if not wahlen_src.is_dir():
+        return violations
+    wahlen_root = (root / "web/wahlen").resolve()
+    haushalt_src = (root / "web/haushalt/src").resolve()
+    shared_dir = (wahlen_src / "shared").resolve()
+
+    for file_path in sorted(wahlen_src.rglob("*")):
+        if not file_path.is_file() or file_path.suffix not in _WAHLEN_CODE_SUFFIXES:
+            continue
+        if any(part in _WAHLEN_SKIP_DIRS for part in file_path.relative_to(root).parts):
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        in_shared = shared_dir in file_path.resolve().parents
+        try:
+            text = _strip_js_comments_preserving_lines(file_path.read_text(encoding="utf-8"))
+        except UnicodeDecodeError:
+            continue
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for match in _WAHLEN_SHARED_IMPORT_RE.finditer(line):
+                spec = next(g for g in match.groups() if g is not None)
+                if not spec.startswith("."):
+                    continue
+                resolved = (file_path.parent / spec).resolve()
+                inside_wahlen = resolved == wahlen_root or wahlen_root in resolved.parents
+                if inside_wahlen:
+                    continue
+                if not in_shared:
+                    violations.append(
+                        f"{rel_path}:{lineno}: cross-package import {spec!r} must go through web/wahlen/src/shared/"
+                    )
+                elif not (resolved == haushalt_src or haushalt_src in resolved.parents):
+                    violations.append(
+                        f"{rel_path}:{lineno}: shared boundary import {spec!r} must target web/haushalt/src/"
+                    )
+    return violations
+
+
+def check_wahlen_shared_imports() -> None:
+    """Gate stage refusing imports from web/haushalt outside web/wahlen/src/shared/."""
+    violations = find_wahlen_shared_import_violations(PROJECT_ROOT)
+    if violations:
+        print("shared-boundary violations in web/wahlen/src/:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
+def find_wahlen_arithmetic_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Refuse client-side arithmetic (sums, shares, changes, numeric sorts) in web/wahlen/src/."""
+    violations: list[str] = []
+    wahlen_src = root / "web/wahlen/src"
+    if not wahlen_src.is_dir():
+        return violations
+    for file_path in sorted(wahlen_src.rglob("*")):
+        if not file_path.is_file() or file_path.suffix not in _WEB_UNIT_SCAN_SUFFIXES:
+            continue
+        if file_path.name.endswith(".d.ts"):
+            continue
+        if any(part in _WAHLEN_SKIP_DIRS for part in file_path.relative_to(root).parts):
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        try:
+            raw_text = file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        code_text = _strip_js_comments_preserving_lines(
+            _strip_style_blocks_preserving_lines(raw_text)
+        )
+        for rule_name, pattern in _WAHLEN_ARITHMETIC_PATTERNS:
+            for match in pattern.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                violations.append(
+                    f"{rel_path}:{lineno}: forbidden arithmetic ({rule_name}: {match.group(0).strip()!r}); "
+                    "every share, sum, change and comparison comes from the read API"
+                )
+    return violations
+
+
+def check_wahlen_no_arithmetic() -> None:
+    """Gate stage refusing arithmetic on election figures in web/wahlen/src/."""
+    violations = find_wahlen_arithmetic_violations(PROJECT_ROOT)
+    if violations:
+        print("client-side arithmetic found in web/wahlen/src/:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
     ("Form Rows", check_form_rows),
     ("Unit Heuristics", check_unit_heuristics),
+    ("Wahlen Shared Imports", check_wahlen_shared_imports),
+    ("Wahlen No Arithmetic", check_wahlen_no_arithmetic),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
     "Portal Domain": "repo",
     "Form Rows": "repo",
     "Unit Heuristics": "repo",
+    "Wahlen Shared Imports": "repo",
+    "Wahlen No Arithmetic": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -1915,6 +2049,9 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "web/haushalt/src/**",
         "web/haushalt/scripts/**",
         "web/haushalt/astro.config.mjs",
+        "web/wahlen/src/**",
+        "web/wahlen/scripts/**",
+        "web/wahlen/astro.config.mjs",
         "packages/**",
         "scripts/check-live.sh",
         ".github/workflows/**",
@@ -1929,6 +2066,14 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Unit Heuristics": [
         "scripts/project_checks.py",
         "web/*/src/**",
+    ],
+    "Wahlen Shared Imports": [
+        "scripts/project_checks.py",
+        "web/wahlen/src/**",
+    ],
+    "Wahlen No Arithmetic": [
+        "scripts/project_checks.py",
+        "web/wahlen/src/**",
     ],
 }
 TYPE_TARGETS: list[Path] = []
