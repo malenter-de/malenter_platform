@@ -2353,3 +2353,92 @@ def test_package_imports_stage_refuses_reader_reexport_via_excepted_module(tmp_p
     assert any("answers.py" in v and "Table" in v and "budget_pdf" in v for v in violations), (
         f"expected transitive re-export violation in answers.py, got {violations}"
     )
+
+
+def test_statement_coverage_stage_passes_on_repository() -> None:
+    """The Statement Coverage gate stage passes on the repository with an empty hold-back list."""
+    mod = _load_project_checks()
+    assert mod.ALLOWED_HOLD_BACKS == {}
+    assert any(name == "Statement Coverage" for name, _ in mod.STAGES)
+    assert mod.STAGE_GROUPS["Statement Coverage"] == "repo"
+    assert "Statement Coverage" in mod.STAGE_INPUTS
+    assert mod.find_statement_coverage_violations(REPO_ROOT) == []
+
+
+@pytest.mark.parametrize("symbol", ["dated_overall", "has_bare_partial"])
+def test_statement_coverage_stage_catches_overall_drop_regression(
+    tmp_path: Path, symbol: str
+) -> None:
+    """Re-introducing the dated-overall drop heuristic in budget_pdf.plans fails the gate."""
+    mod = _load_project_checks()
+    plans_py = tmp_path / "packages/budget_pdf/src/budget_pdf/plans.py"
+    plans_py.parent.mkdir(parents=True)
+    plans_py.write_text(f"def read_tables():\n    {symbol} = True\n    return {symbol}\n")
+
+    violations = mod.find_statement_coverage_violations(tmp_path, allowed_hold_backs={})
+    assert any("plans.py" in v and symbol in v for v in violations), (
+        f"expected overall-drop violation for {symbol}, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    "missing_field", ["skipped_pages", "outlined_pages", "tax_overview_unreadable"]
+)
+def test_statement_coverage_stage_catches_missing_load_diagnostic(
+    tmp_path: Path, missing_field: str
+) -> None:
+    """Dropping persistence of any load diagnostic field from haushalt.load fails the gate."""
+    mod = _load_project_checks()
+    load_py = tmp_path / "packages/haushalt/src/haushalt/load.py"
+    load_py.parent.mkdir(parents=True)
+    kept = [
+        f
+        for f in ("skipped_pages", "outlined_pages", "tax_overview_unreadable")
+        if f != missing_field
+    ]
+    load_py.write_text(
+        "def map_reading():\n    return {" + ", ".join(f"{f!r}: []" for f in kept) + "}\n"
+    )
+
+    violations = mod.find_statement_coverage_violations(tmp_path, allowed_hold_backs={})
+    assert any("load.py" in v and missing_field in v for v in violations), (
+        f"expected missing load diagnostic violation for {missing_field}, got {violations}"
+    )
+
+
+def test_statement_coverage_stage_enforces_shrink_only_hold_backs(tmp_path: Path) -> None:
+    """Unallowlisted [[hold_back]] entries fail; allowlisted ones pass; stale entries fail."""
+    mod = _load_project_checks()
+    corr_toml = tmp_path / "instances/demo/corrections.toml"
+    corr_toml.parent.mkdir(parents=True)
+    corr_toml.write_text(
+        '[[hold_back]]\nplan_year = 2025\nlevel = "Budgetgruppe"\nkey = "3103"\n'
+        'statement = "result"\nreason = "unprovable"\n',
+        encoding="utf-8",
+    )
+
+    # Red without allowlist entry.
+    violations = mod.find_statement_coverage_violations(tmp_path, allowed_hold_backs={})
+    assert any("corrections.toml" in v and "3103" in v for v in violations), violations
+
+    # Green with justified allowlist entry.
+    key = ("instances/demo/corrections.toml", 2025, "Budgetgruppe:3103", "result")
+    assert (
+        mod.find_statement_coverage_violations(
+            tmp_path, allowed_hold_backs={key: "genuinely unprovable defect"}
+        )
+        == []
+    )
+
+    # Red if allowlist entry has empty reason or becomes stale.
+    empty_reason = mod.find_statement_coverage_violations(tmp_path, allowed_hold_backs={key: "   "})
+    assert any("empty reason" in v for v in empty_reason), empty_reason
+
+    stale_key = ("instances/demo/corrections.toml", 2024, "Budgetgruppe:9999", "both")
+    stale_violations = mod.find_statement_coverage_violations(
+        tmp_path,
+        allowed_hold_backs={key: "justified", stale_key: "old entry"},
+    )
+    assert any("stale ALLOWED_HOLD_BACKS" in v and "9999" in v for v in stale_violations), (
+        stale_violations
+    )

@@ -63,11 +63,12 @@ document requires:
 ### `corrections.toml` (optional)
 
 Lists reviewed corrections for defects and omissions printed in the official
-PDFs themselves. Seven kinds exist; pick the narrowest one the evidence supports:
+PDFs themselves. Eight kinds exist; pick the narrowest one the evidence supports:
 
 | Kind | When to use | Effect |
 |---|---|---|
 | `[[hold_back]]` | A table is wrong and the right figures cannot be proven from the document or another published document. | Omits the table from the release and records it under `held_back` and `published.haushalt_held_back`. |
+| `[[zero_table]]` | A unit's printed table erroneously prints another unit's (for example the overall budget's) figures and the document's own arithmetic and overviews prove that the unit's own figures are `0` in every cell. | Replaces every cell with `0`, proves both halves during release (printed table equals the overall plan on shared rows; parent minus other children equals `0` on plan/commitment columns and `overview_pages` confirm historical columns), records one entry per table in `published.haushalt_correction` (`kind = 'zero_table'`, keeping `printed_totals` reachable) and `manifest.json["zeroed_tables"]`, and releases the unit like any 0-EUR unit. |
 | `[[refile]]` | Only the printed unit heading is wrong; the table's figures belong to another unit of the same budget plan. | Files the table under the target unit before arithmetic and structure checks, and records it under `refiled` and `published.haushalt_correction`. |
 | `[[amend]]` | A specific printed amount is wrong (or blank) and the right figure is proven from the document's own arithmetic or another published document. | Replaces that cell before re-running `budget_pdf.checks.check` and the structure check, publishes the corrected amount, and records it under `amended` and `published.haushalt_correction`. |
 | `[[assign]]` | A budget-plan unit prints no valid product-framework code (and does not derive a valid one via `[framework] key_levels`, including when a misprinted code or key does not fit the state's framework), and the evidence proves which framework code it belongs to. | Writes the reviewed code to `published.haushalt_unit` so the task lens and multi-year series group the unit under its code instead of `unassigned`, and records it under `assigned` in `manifest.json`. |
@@ -90,6 +91,38 @@ PDFs themselves. Seven kinds exist; pick the narrowest one the evidence supports
 
 Every `[[hold_back]]` entry must match at least one loaded table; an unmatched
 entry aborts the release so stale corrections are caught.
+
+#### `[[zero_table]]`
+
+Replaces an entire misprinted unit table with `0` in every cell when the
+document itself proves both halves: (1) every printed cell of the table equals
+the overall plan's cell on shared rows (with partial financial row 36 compared
+against overall row 36 minus sub-rows `35c` and `35f`), and (2) the unit's
+parent minus its other children equals `0` on every plan and commitment column
+(and historical columns that the parent cannot prove alone because of retired
+sibling units are covered by declared `overview_pages` printed in the same
+document). Recorded once per table in `published.haushalt_correction`
+(`kind = 'zero_table'`, `printed_pages`, `evidence_pages`, `printed_source`,
+`printed_totals`) and `manifest.json["zeroed_tables"]`:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `plan_year` | yes | Positive budget year of the plan. |
+| `statement` | yes | `"result"` or `"financial"`. |
+| `level` | unless `slug` is set | Printed unit level word (e.g. `"Budgetgruppe"`). |
+| `key` | no | Printed unit key (e.g. `"3103"`). |
+| `slug` | unless `level` is set | Unit slug to target or disambiguate a unit directly. |
+| `printed_pages` | yes | 1-based PDF pages on which the erroneous table is printed. |
+| `evidence_pages` | yes | 1-based PDF pages carrying the proof (overviews, parent tables, target unit pages). |
+| `printed_source` | yes | What the erroneous table actually printed (currently `"overall"`). |
+| `overview_pages` | when a historical column cannot be proven by parent minus siblings alone | 1-based PDF pages of the preliminary-report overviews printing `0` for the unit in those historical columns. |
+| `group` | no | Optional `[[correction_group]]` id so result and financial zeroed tables fold into one portal notice per page. |
+| `reason` | yes | Technical evidence explaining both halves of the proof. |
+| `note` | yes | Plain-language German one-sentence reader note for German portal pages. |
+| `note_en` | when `[portal] languages` includes English | Faithful English rendering of `note` for English portal pages. |
+
+If either half of the proof fails, or `printed_pages` does not match the loaded
+table, the release aborts naming the offending entry and mismatch.
 
 #### `[[refile]]`
 
@@ -367,7 +400,9 @@ uv run --locked python -m haushalt load \
   annual accounts document attach to one overall unit (`slug = jahresabschluss`).
 - **Prints / exits:** one summary line with the new load id, unit count, table
   count broken down across `exact`, `rounding`, `failed` and `incomplete`, line
-  count and amount count. Exits `0` when committed, `1` with `error: <reason>`
+  count, amount count, and load diagnostics (`skipped_pages`, `outlined_pages`,
+  and `tax_overview_unreadable`, persisted on `haushalt.load` since migration
+  `0027`). Exits `0` when committed, `1` with `error: <reason>`
   on stderr otherwise (leaving the database unchanged).
 - **Person decides:** inspect the `failed` and `incomplete` counts. Re-loading
   a PDF after a reader fix or correction creates a new load without overwriting
@@ -435,7 +470,9 @@ uv run --locked python -m haushalt.release \
     omitted, carrying zero-EUR supplement-only rows with supplement provenance
     and holding back non-zero unplaceable rows; overall financial cash rows
     44–48 take the supplement's printed `new` where printed or keep the plan's
-    cash balance, verifying row 44 = 36 + 43 and row 48 = 44 + 45 - 46 + 47).
+    cash balance — never letting an unpopulated opening-cash row
+    (`previous = 0, new = 0`) overwrite a non-zero printed opening cash balance —
+    verifying row 44 = 36 + 43 and row 48 = 44 + 45 - 46 + 47).
     Any failure holds back the whole supplement under
     `manifest.json["held_back"]` with its reason and releases the plan as first
     decided (or through earlier passing supplements); supplements loaded for an
@@ -490,6 +527,19 @@ uv run --locked python -m haushalt.release \
     check outcomes in `published.haushalt_income_check` (read back by
     `getIncome`), and reports the counts and any `mismatch` rows (year, view,
     section, slug, accounts sum, printed row, and gap) in the release summary;
+  - for cash roll-forward and annual-accounts column-fill checks (migration
+    `0027`): `haushalt.release` checks every released document's overall
+    financial cash rows (`44`–`48`) for year-to-year roll-forward continuity
+    (`closing[t] == opening[t+1]` within 1 EUR rounding) and post-supplement
+    original-plan basis (`ok`, `not_comparable`, `partial_original_basis`,
+    `absent`), storing the result in `published.haushalt_cash_check`, and checks
+    every non-closing `actual` column of released annual accounts for an
+    unpopulated all-zero column beside a non-zero closing result (storing
+    `filled = false` in `published.haushalt_accounts_column_check` so frozen
+    `getAccounts` marks that column `unfilled: true` and never treats it as a
+    0-EUR prior-year figure). It also carries `skipped_pages`, `outlined_pages`,
+    `tax_overview_unreadable`, `zeroed_tables`, and any omitted `failed` or
+    `incomplete` tables into `published.haushalt_document` and `manifest.json`.
   - for curated everyday topics (migration `0020`): reads
     `instances/<name>/topics.toml` (empty list when absent), validates every
     `codes`, `unit_names`, and `items` selector against the released plan trees
@@ -612,8 +662,9 @@ uv run --locked python -m haushalt.freeze \
   stored rows in `published.haushalt_income_check`,
   `published.haushalt_topic_release`, `published.haushalt_flow_check`,
   `published.haushalt_investment_check`, `published.haushalt_result_check`,
-  `published.haushalt_supplement_check`, or
-  `published.haushalt_caveat_check`:
+  `published.haushalt_supplement_check`, `published.haushalt_caveat_check`,
+  `published.haushalt_cash_check`, or (when annual accounts are released)
+  `published.haushalt_accounts_column_check`:
   run `haushalt release` again before `haushalt freeze`.
   Curated everyday topics are frozen under `getTopics`
   (`/v1/budget/{ars}/topics.json`) from the validated definitions in
