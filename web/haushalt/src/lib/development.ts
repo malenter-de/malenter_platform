@@ -758,10 +758,37 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					})
 				: null;
 
-		// Sentence strictly from `sentenceSeries.summary.unbroken_tail` (never comparing across a break).
+		// Sentence strictly from `sentenceSeries.summary.unbroken_tail`, further bounded
+		// by cross-dataset `population.censuses` breaks marked on the per-resident chart
+		// so the lead sentence never compares across a break shown on the chart.
 		const sentenceSeries = debtHist.sentence_series_code ? (byCode.get(debtHist.sentence_series_code) ?? null) : null;
 		const primaryUnit = sentenceSeries?.unit === "EUR" ? "EUR" : "EUR_per_resident";
 		const tail = sentenceSeries?.summary?.unbroken_tail ?? null;
+		let sentenceFrom: { fiscal_year: number; value_exact: string; value_cents?: number | null } | null =
+			tail?.from ?? null;
+		const sentenceTo = tail?.to ?? null;
+		let sentenceHasSpan = Boolean(tail?.has_span);
+		if (tail && sentenceSeries && primaryUnit === "EUR_per_resident" && drawnPerResBreaks.length > 0) {
+			const crossingBreaks = drawnPerResBreaks
+				.map((b) => b.year)
+				.filter((y) => y > tail.from.fiscal_year && y <= tail.to.fiscal_year);
+			if (crossingBreaks.length > 0) {
+				const latestBreak = Math.max(...crossingBreaks);
+				const afterBreak = [...sentenceSeries.values]
+					.sort((a, b) => a.fiscal_year - b.fiscal_year)
+					.find((pt) => pt.fiscal_year >= latestBreak);
+				if (afterBreak && afterBreak.fiscal_year < tail.to.fiscal_year) {
+					sentenceFrom = {
+						fiscal_year: afterBreak.fiscal_year,
+						value_exact: afterBreak.value_exact ?? String(readPointExactNumber(afterBreak)),
+						value_cents: afterBreak.value_cents,
+					};
+					sentenceHasSpan = true;
+				} else {
+					sentenceHasSpan = false;
+				}
+			}
+		}
 		const perResDisplay =
 			debtHist.sentence_per_resident_exact !== null
 				? formatStatValue(
@@ -772,44 +799,54 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				: null;
 
 		let sentence = "";
-		if (tail && tail.has_span) {
+		if (sentenceHasSpan && sentenceFrom && sentenceTo) {
 			const fromAmt = formatStatValue(
-				parseExactDecimal(tail.from.value_exact, tail.from.value_cents),
+				parseExactDecimal(sentenceFrom.value_exact, sentenceFrom.value_cents),
 				primaryUnit,
 				locale,
 				{ shortEur: primaryUnit === "EUR" },
 			).display;
-			const toAmt = formatStatValue(parseExactDecimal(tail.to.value_exact, tail.to.value_cents), primaryUnit, locale, {
-				shortEur: primaryUnit === "EUR",
-			}).display;
+			const toAmt = formatStatValue(
+				parseExactDecimal(sentenceTo.value_exact, sentenceTo.value_cents),
+				primaryUnit,
+				locale,
+				{
+					shortEur: primaryUnit === "EUR",
+				},
+			).display;
 			sentence = perResDisplay
 				? fill(dev.q1SentenceWithPerRes, {
 						municipality,
-						toYear: tail.to.fiscal_year,
+						toYear: sentenceTo.fiscal_year,
 						toAmount: toAmt,
 						perResAmount: perResDisplay,
-						fromYear: tail.from.fiscal_year,
+						fromYear: sentenceFrom.fiscal_year,
 						fromAmount: fromAmt,
 					})
 				: fill(dev.q1SentenceSpanOnly, {
 						municipality,
-						toYear: tail.to.fiscal_year,
+						toYear: sentenceTo.fiscal_year,
 						toAmount: toAmt,
-						fromYear: tail.from.fiscal_year,
+						fromYear: sentenceFrom.fiscal_year,
 						fromAmount: fromAmt,
 					});
-		} else if (tail) {
-			const toAmt = formatStatValue(parseExactDecimal(tail.to.value_exact, tail.to.value_cents), primaryUnit, locale, {
-				shortEur: primaryUnit === "EUR",
-			}).display;
+		} else if (sentenceTo) {
+			const toAmt = formatStatValue(
+				parseExactDecimal(sentenceTo.value_exact, sentenceTo.value_cents),
+				primaryUnit,
+				locale,
+				{
+					shortEur: primaryUnit === "EUR",
+				},
+			).display;
 			sentence = perResDisplay
 				? fill(dev.q1SentenceLatestWithPerRes, {
 						municipality,
-						toYear: tail.to.fiscal_year,
+						toYear: sentenceTo.fiscal_year,
 						toAmount: toAmt,
 						perResAmount: perResDisplay,
 					})
-				: fill(dev.q1SentenceLatestOnly, { municipality, toYear: tail.to.fiscal_year, toAmount: toAmt });
+				: fill(dev.q1SentenceLatestOnly, { municipality, toYear: sentenceTo.fiscal_year, toAmount: toAmt });
 		}
 
 		// Table + CSV spanning only years with any debt data.
