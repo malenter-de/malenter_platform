@@ -6,8 +6,10 @@
 // - Theme switch with JS, print media emulation, and forced-colors emulation.
 
 import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { after, before, test } from "node:test";
-import { ensureFixtureDist } from "./helpers/build.mjs";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startStaticServer } from "./helpers/chrome.mjs";
 
 const PAGES_TO_AUDIT = [
@@ -192,4 +194,92 @@ test("theme toggle with JS, print media, and forced-colors mode work cleanly", a
 	});
 	await runAxe("/wahl/bundestagswahl-2025/ (forced-colors)");
 	await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+});
+
+test("H2: multi-district place from the ninth place onward opens its child district rows without JS", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-nine-places-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let nineServer;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+
+		const detailPath = path.join(apiDir, "v1/elections/039990001001/elections/bundestagswahl-2025.json");
+		const detail = JSON.parse(await readFile(detailPath, "utf8"));
+		const singleTemplate = detail.places[0];
+		const mergedPlace = detail.places.find((p) => p.unit_numbers.length > 1);
+		assert.ok(mergedPlace, "Expected a multi-district place in fixture");
+
+		// Build 8 single-district places followed by the multi-district place at index 8 (9th place).
+		const ninePlaces = [];
+		for (let i = 0; i < 8; i++) {
+			ninePlaces.push({
+				...structuredClone(singleTemplate),
+				slug: `ort-${i + 1}`,
+				name: `Ortsteil ${i + 1}`,
+			});
+		}
+		ninePlaces.push(mergedPlace);
+		detail.places = ninePlaces;
+		await writeFile(detailPath, JSON.stringify(detail, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `9-place build failed:\n${res.stdout}\n${res.stderr}`);
+
+		nineServer = await startStaticServer(outDir);
+		await browser.setViewport(1280, 900);
+		await browser.goto(`${nineServer.origin}/wahl/bundestagswahl-2025/?noscript=1`);
+
+		const state = await browser.eval(`(() => {
+			const toggleLabel = document.querySelector("[data-district-toggle] label");
+			const rows = [...document.querySelectorAll("tr.is-district")];
+			const before = rows.map(r => getComputedStyle(r).display);
+			toggleLabel.click();
+			const after = rows.map(r => getComputedStyle(r).display);
+			return { count: rows.length, before, after };
+		})()`);
+		assert.equal(state.count, 2, "Expected 2 child districts for 9th place");
+		assert.deepEqual(state.before, ["none", "none"], "Child districts must start hidden");
+		assert.deepEqual(state.after, ["table-row", "table-row"], "9th place child districts must open without JS");
+	} finally {
+		if (nineServer) await nineServer.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("L3: without script on a dark device, the portal stays light like the budget portal", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await browser.setViewport(1280, 900);
+	await browser.send("Emulation.setEmulatedMedia", {
+		media: "screen",
+		features: [{ name: "prefers-color-scheme", value: "dark" }],
+	});
+	try {
+		await browser.goto(`${server.origin}/?noscript=1`);
+		const result = await browser.eval(`(() => {
+			const themeAttr = document.documentElement.dataset.theme ?? null;
+			const bg = getComputedStyle(document.body).backgroundColor;
+			const rgb = (bg.match(/\\d+/g) ?? []).map(Number);
+			return { themeAttr, bg, rgb };
+		})()`);
+		assert.equal(result.themeAttr, "light", 'Static <html> must carry data-theme="light"');
+		assert.ok(
+			result.rgb.length >= 3 && result.rgb[0] > 200 && result.rgb[1] > 200 && result.rgb[2] > 200,
+			`Expected light body background on dark device without JS, got ${result.bg}`,
+		);
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+	}
 });

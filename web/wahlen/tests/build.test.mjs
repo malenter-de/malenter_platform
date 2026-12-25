@@ -237,3 +237,93 @@ test("H1: building with a real repository instance.toml uses the elections host,
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("M1 & L1: seats-only newest election and no-places elections omit false claims and offer seats CSV", async () => {
+	// 1. Default fixture europawahl-2024 has no places (basis: all): must not claim districts/places exist.
+	const defaultDist = ensureFixtureDist();
+	const eu24Html = await readFile(path.join(defaultDist, "wahl/europawahl-2024/index.html"), "utf8");
+	assert.doesNotMatch(
+		eu24Html,
+		/in den Wahlbezirken mitgezählt|Die Ortsteile stehen daher/,
+		"europawahl-2024 (no places) must not claim districts or places are shown",
+	);
+
+	// 2. Temp fixture with a seats_only municipal election as the newest election (tests M1 and L1).
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-seats-only-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+
+		const catPath = path.join(apiDir, "v1/elections/039990001001.json");
+		const cat = JSON.parse(await readFile(catPath, "utf8"));
+		const seatsRef = {
+			slug: "gemeindewahl-2026",
+			kind: "municipal_council",
+			date: "2026-05-10",
+			round: 1,
+			title: { de: "Gemeindewahl 2026", en: "Municipal council election 2026" },
+			result_status: "final",
+			coverage: "seats_only",
+		};
+		cat.elections.unshift(seatsRef);
+		await writeFile(catPath, JSON.stringify(cat, null, 2), "utf8");
+
+		const baseDetail = JSON.parse(
+			await readFile(path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2023.json"), "utf8"),
+		);
+		const seatsOnlyDetail = {
+			...baseDetail,
+			election: seatsRef,
+			previous: "bundestagswahl-2025",
+			next: null,
+			result: [],
+			ballot_box_result: [],
+			places: [],
+			units: [],
+		};
+		await writeFile(
+			path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2026.json"),
+			JSON.stringify(seatsOnlyDetail, null, 2),
+			"utf8",
+		);
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Build with seats_only election failed:\n${res.stdout}\n${res.stderr}`);
+
+		// L1: Start page must link the newest seats-only election and must not say no results exist.
+		const startHtml = await readFile(path.join(outDir, "index.html"), "utf8");
+		assert.doesNotMatch(
+			startHtml,
+			/noch keine Wahlergebnisse enthalten/,
+			"Start page must not say no election results exist when newest election is seats_only",
+		);
+		assert.match(
+			startHtml,
+			/href="\/wahl\/gemeindewahl-2026\/"/,
+			"Start page must link to the newest seats_only election",
+		);
+
+		// M1: Seats-only election page must not make false claims and must offer a seats CSV download.
+		const seatsHtml = await readFile(path.join(outDir, "wahl/gemeindewahl-2026/index.html"), "utf8");
+		assert.doesNotMatch(
+			seatsHtml,
+			/nur das Gesamtergebnis der Gemeinde/,
+			"seats_only page must not claim a municipality vote total is shown",
+		);
+		assert.doesNotMatch(
+			seatsHtml,
+			/in den Wahlbezirken mitgezählt|Die Ortsteile stehen daher/,
+			"seats_only page must not claim postal votes were counted in polling districts",
+		);
+		const csvHref = seatsHtml.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1];
+		assert.ok(csvHref, "seats_only page must offer a CSV download of the seats table");
+		const csvText = decodeURIComponent(csvHref.slice("data:text/csv;charset=utf-8,".length));
+		assert.match(csvText, /CDU/, "Seats CSV must contain party seat rows");
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
