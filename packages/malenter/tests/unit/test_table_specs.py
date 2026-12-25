@@ -2050,3 +2050,35 @@ def test_migration_0027_adds_area_levels_relations_and_preserves_privileges(
     assert "DROP TABLE IF EXISTS core.area_relation" in downgrade_sql
     assert "DROP TABLE IF EXISTS core.area_level" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_migration_0027_matches_corrected_draft_c565d469_and_hardening(
+    spec_tables_dir: Path,
+) -> None:
+    """Findings 1 and 5: specs and 0027 match c565d469, reject tab-only keys and guard short ARS."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    area_cols = {col["name"]: col for col in specs_by_table["core.area"]["columns"]}
+    assert area_cols["key_scheme"]["codes"] == ["ars", "constituency", "unit", "local"]
+
+    rel_spec = specs_by_table["core.area_relation"]
+    assert "primary_key" not in rel_spec
+    assert rel_spec["unique"] == [["parent_id", "child_id", "hierarchy", "valid_from"]]
+    rel_cols = {col["name"]: col for col in rel_spec["columns"]}
+    assert rel_cols["hierarchy"]["codes"] == [
+        "administrative",
+        "federal",
+        "state",
+        "district",
+        "municipal",
+    ]
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0026:0027", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "UNIQUE NULLS NOT DISTINCT (parent_id, child_id, hierarchy, valid_from)" in step_sql
+    assert "'ags'" not in step_sql
+    assert "'european'" not in step_sql
+    assert "key ~ '\\S'" in step_sql
+    assert "char_length(ars::text) <> 12" in step_sql
