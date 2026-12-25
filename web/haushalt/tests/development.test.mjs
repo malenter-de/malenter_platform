@@ -24,7 +24,7 @@ import { buildCombinedTaxRates, prepareFinanceStatsPageModel } from "../src/lib/
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
-import { buildSyntheticFinanceStats } from "./helpers/finance-stats.mjs";
+import { buildSyntheticFinanceStats, buildSyntheticPopulation } from "./helpers/finance-stats.mjs";
 import { buildSyntheticSeries } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -2127,4 +2127,113 @@ test("Review 3 F2: a shared-year note states the difference and no cause the dat
 		assert.match(note, /\{diff\}/);
 		assert.doesNotMatch(note, /\b(weil|wegen|due to|because)\b/i);
 	}
+});
+
+test("Review 1 L-1: debt lead sentence never compares across a population.censuses break marked on the chart", async () => {
+	const baseStats = JSON.parse(await readFile(statsFixturePath, "utf8"));
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const popRaw = JSON.parse(await readFile(popFixturePath, "utf8"));
+	const popWith2022 = buildSyntheticPopulation({
+		...popRaw,
+		figures: [
+			{
+				fiscal_year: 2019,
+				reference_date: "2019-12-31",
+				residents: 10000,
+				basis: "Fortschreibung auf Grundlage des Zensus 2011",
+				document_sha256: "a".repeat(64),
+			},
+			{
+				fiscal_year: 2022,
+				reference_date: "2022-12-31",
+				residents: 9800,
+				basis: "Fortschreibung auf Grundlage des Zensus 2022",
+				document_sha256: "b".repeat(64),
+			},
+			{
+				fiscal_year: 2024,
+				reference_date: "2024-12-31",
+				residents: 9900,
+				basis: "Fortschreibung auf Grundlage des Zensus 2022",
+				document_sha256: "c".repeat(64),
+			},
+		],
+	});
+
+	const wegSrc = baseStats.sources.find((s) => s.key === "wegweiser_finances");
+	const perResNoBreaks = buildSyntheticFinanceStats({
+		...baseStats,
+		sources: [wegSrc],
+		indicators: [
+			{
+				code: "wegweiser_debt_core_per_resident",
+				label_de: "Schulden Kernhaushalt je Einwohner",
+				label_en: "Core-budget debt per resident",
+				unit: "EUR_per_resident",
+				source_key: wegSrc.key,
+				values: [
+					{ fiscal_year: 2019, value: 100, value_exact: "100.00" },
+					{ fiscal_year: 2022, value: 130, value_exact: "130.00" },
+					{ fiscal_year: 2024, value: 150, value_exact: "150.00" },
+				],
+				breaks: [],
+			},
+		],
+	});
+
+	const model = prepareDevelopmentPageModel({
+		financeStats: perResNoBreaks,
+		population: popWith2022,
+		budget,
+		series: null,
+		accountingSwitch: null,
+		locale: "de",
+	});
+	assert.ok(model.debt !== null);
+	assert.ok(
+		model.debt.chart.breakNotes.some((b) => b.year === 2022),
+		"chart must mark the 2022 census break from population.censuses",
+	);
+	assert.doesNotMatch(
+		model.debt.sentence,
+		/\b2019\b/,
+		`debt lead sentence must not compare across the 2022 census break: ${model.debt.sentence}`,
+	);
+	assert.match(model.debt.sentence, /\b2022\b/);
+	assert.match(model.debt.sentence, /\b2024\b/);
+
+	// When the census break falls on the latest year itself, emit a single-year latest sentence.
+	const perResEndsAtBreak = buildSyntheticFinanceStats({
+		...baseStats,
+		sources: [wegSrc],
+		indicators: [
+			{
+				code: "wegweiser_debt_core_per_resident",
+				label_de: "Schulden Kernhaushalt je Einwohner",
+				label_en: "Core-budget debt per resident",
+				unit: "EUR_per_resident",
+				source_key: wegSrc.key,
+				values: [
+					{ fiscal_year: 2019, value: 100, value_exact: "100.00" },
+					{ fiscal_year: 2022, value: 130, value_exact: "130.00" },
+				],
+				breaks: [],
+			},
+		],
+	});
+	const modelBreakAtEnd = prepareDevelopmentPageModel({
+		financeStats: perResEndsAtBreak,
+		population: popWith2022,
+		budget,
+		series: null,
+		accountingSwitch: null,
+		locale: "de",
+	});
+	assert.ok(modelBreakAtEnd.debt !== null);
+	assert.doesNotMatch(
+		modelBreakAtEnd.debt.sentence,
+		/\b2019\b/,
+		`single-year latest sentence must not compare across 2022 break: ${modelBreakAtEnd.debt.sentence}`,
+	);
+	assert.match(modelBreakAtEnd.debt.sentence, /\b2022\b/);
 });
