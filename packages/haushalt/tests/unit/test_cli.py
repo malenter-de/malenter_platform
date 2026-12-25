@@ -284,3 +284,57 @@ def test_cli_exits_1_with_sentence_on_unknown_state_in_instance_toml(
     assert captured.err.startswith("error:")
     assert "'BW'" in captured.err
     assert "SH" in captured.err
+
+
+def test_f5_budget_pdf_recipe_and_haushalt_read_subcommand_use_sandbox(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """F5: just budget-pdf routes through sandboxed ``python -m haushalt read``."""
+    from haushalt import __main__ as haushalt_cli
+
+    repo_root = Path(__file__).resolve().parents[4]
+    local_just = (repo_root / "local.just").read_text(encoding="utf-8")
+    assert "python -m haushalt read" in local_just
+    assert "python -m budget_pdf" not in local_just
+
+    pdf = tmp_path / "plan_2026.pdf"
+    pdf.write_bytes(b"%PDF-1.7\n%%EOF\n")
+    out_dir = tmp_path / "out"
+
+    seen: list[tuple[Path, str, str | None]] = []
+
+    def _fake_sandbox(
+        path: Path,
+        target: str,
+        return_type: object,
+        *,
+        kind: str | None = None,
+        **_kwargs: object,
+    ) -> object:
+        seen.append((path, target, kind))
+        assert callable(return_type)
+        return return_type(
+            sha256="a" * 64,
+            table_fields=("table", "status"),
+            table_rows=({"table": 1, "status": "exact"},),
+            amount_fields=("table", "amount"),
+            amount_rows=({"table": 1, "amount": 100},),
+            outlined_fields=("document_sha256", "page"),
+            outlined_rows=(),
+            header_prefix="plan_2026.pdf: [plan 2026] 1 pages, 1 tables (1 exact, 0 rounding, 0 failed, 0 incomplete); 0 characters repaired, 0 unknown, 0 outlined",
+            detail_lines=(),
+            attention=False,
+        )
+
+    monkeypatch.setattr(haushalt_cli, "run_reader_in_sandbox", _fake_sandbox)
+    code = main(["read", "--out", str(out_dir), str(pdf)])
+    captured = capsys.readouterr()
+
+    assert code == 0
+    assert seen == [(pdf, "budget_pdf.__main__:inspect_document", "pdf")]
+    assert (out_dir / "plan_2026.tables.csv").is_file()
+    assert (out_dir / "plan_2026.amounts.csv").is_file()
+    assert (out_dir / "plan_2026.outlined.csv").is_file()
+    assert "plan_2026.tables.csv" in captured.out

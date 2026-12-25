@@ -2477,3 +2477,15 @@ def test_f2_safe_intake_stage_catches_variable_built_pdftotext_and_indirect_read
     assert any("proof/text.py" in v and "pdftotext" in v for v in violations), violations
     assert any("map_call.py" in v and "read_workbook" in v for v in violations), violations
     assert any("alias_call.py" in v and "read_workbook" in v for v in violations), violations
+
+
+def test_f5_safe_intake_uses_single_exception_list_and_flags_budget_pdf_cli() -> None:
+    """F5: no second allowlist; budget_pdf/__main__.py is flagged unless explicitly excepted."""
+    mod = _load_project_checks()
+    assert not hasattr(mod, "SAFE_INTAKE_INTERNAL_READER_CALLERS")
+    key = ("packages/budget_pdf/src/budget_pdf/__main__.py", "budget_pdf.text.read_pages")
+    assert key in mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS
+    assert mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS[key].strip()
+
+    violations = mod.find_safe_intake_violations(REPO_ROOT, allowed_exceptions={})
+    assert any("budget_pdf/__main__.py" in v and "read_pages" in v for v in violations), violations
