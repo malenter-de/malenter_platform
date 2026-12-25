@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import zipfile
 from pathlib import Path
 
 import pytest
 
-from election_files import read_election_file
+from election_files import ElectionFileError, read_election_file
 
 from ._xlsx_helper import write_minimal_xlsx
 
@@ -128,3 +129,22 @@ def test_same_county_municipality_mismatch_keeps_area_key_with_note(tmp_path: Pa
     assert len(mm_notes) == 1
     assert mm_notes[0].source_ref == u.source_ref
     assert "990787807091" in mm_notes[0].message and "78101001" in mm_notes[0].message
+
+
+@pytest.mark.parametrize("encoding", ["shift_jis", "utf-7", "big5"])
+def test_multibyte_xml_encoding_is_an_election_file_error(tmp_path: Path, encoding: str) -> None:
+    """Reproduce L1: multi-byte XML encodings in workbook XML must raise ElectionFileError."""
+    base = write_minimal_xlsx(
+        tmp_path / f"base_{encoding}.xlsx",
+        [("S1", [["a", "b"], [1, 2]], None, None)],
+    )
+    bad = tmp_path / f"multibyte_{encoding}.xlsx"
+    with zipfile.ZipFile(base, "r") as zin, zipfile.ZipFile(bad, "w") as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if info.filename == "xl/workbook.xml":
+                data = f'<?xml version="1.0" encoding="{encoding}"?><workbook/>'.encode("ascii")
+            zout.writestr(info, data)
+
+    with pytest.raises(ElectionFileError, match=r"multibyte_.*xl/workbook\.xml"):
+        read_election_file(bad)
