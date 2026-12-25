@@ -17,13 +17,10 @@ licence = "none stated"
 read_on = 2026-12-25
 note = "Public RSS feed for blood donation dates within 10 km of 23714; start and end stand in the item title. Refuses some datacentre IPs (HTTP 403)."
 
-[release]
-by = "Kyell"
-on = 2026-12-25
+# [release] is added once Kyell signs off this source individually.
 
-[rss]
-# Item titles encode place, date, start time and end time (e.g. "23714 Malente am 19.02.2027, 15:00 Uhr bis 19:00 Uhr").
-title_pattern = '^(?P<location>.+?)\s+am\s+(?P<date>\d{2}\.\d{2}\.\d{4}),\s+(?P<start_time>\d{2}:\d{2})\s+Uhr\s+bis\s+(?P<end_time>\d{2}:\d{2})\s+Uhr$'
+# [rss] title_pattern is added once the live feed's exact title wording is captured
+# (research notes record only that start and end stand in the title text, not the exact pattern).
 
 [quirks]
 utc_is_local = false
@@ -35,6 +32,5 @@ cancelled_prefixes = []
 
 [original]
 public = false
-checked_by_hand_on = 2026-12-25
 known_fields = []
 allowed_contacts = []

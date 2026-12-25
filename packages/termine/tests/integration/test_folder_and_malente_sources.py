@@ -89,9 +89,18 @@ class TestMalenteCalendarDeclarations:
         assert sources["tourismus_hs"].format == "destination_one"
         assert sources["cdu_malente"].quirks.utc_is_local is False
         assert sources["landfrauen"].quirks.utc_is_local is True
-        assert sources["blutspende"].rss_title_pattern is not None
-        assert sources["dorfverein_timmdorf"].quirks.empty_page_text != ""
+        assert sources["blutspende"].rss_title_pattern is None
+        assert sources["dorfverein_timmdorf"].quirks.empty_page_text == ""
         assert "Strecke gesperrt" in sources["motor_club_malente"].quirks.skip_titles
+
+        # Only facts recorded in the research notes are attested in the declarations.
+        for sid, src in sources.items():
+            assert src.release is None, f"{sid}: [release] must not be pre-filled"
+            if sid in EXPECTED_PUBLIC_ORIGINAL_SOURCES:
+                assert src.original.checked_by_hand_on is not None
+                assert src.original.known_fields == ()
+            else:
+                assert src.original.checked_by_hand_on is None
 
 
 class TestNeubachEndToEndFolderLoad:

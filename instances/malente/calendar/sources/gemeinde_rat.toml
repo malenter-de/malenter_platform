@@ -17,9 +17,7 @@ licence = "none stated"
 read_on = 2026-12-25
 note = "Public meeting calendar offered for subscription (X-PUBLISHED-TTL 1h); facts only (title, time, room, link), no descriptions or contacts copied."
 
-[release]
-by = "Kyell"
-on = 2026-12-25
+# [release] is added once Kyell signs off this source individually.
 
 [quirks]
 # Times carry valid Europe/Berlin zone; not mislabelled UTC.
@@ -38,18 +36,8 @@ cancelled_prefixes = ["ENTFÄLLT - "]
 # in public GitHub storage once verified to contain no personal data (31 events read by hand).
 public = true
 checked_by_hand_on = 2026-12-25
-known_fields = [
-    "UID",
-    "DTSTAMP",
-    "DTSTART",
-    "DTEND",
-    "SUMMARY",
-    "LOCATION",
-    "DESCRIPTION",
-    "URL",
-    "STATUS",
-    "RRULE",
-    "EXDATE",
-    "RECURRENCE-ID",
-]
+# Exact VEVENT property list is recorded when inspecting the live file for te-run so no unread
+# field is approved in advance (research notes name no full field inventory).
+known_fields = []
+# Maker's functional address in the file head awaits explicit approval before public archiving.
 allowed_contacts = []

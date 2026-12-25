@@ -17,9 +17,7 @@ licence = "none stated"
 read_on = 2026-12-25
 note = "Public municipal events feed (no robots.txt, no reuse terms on imprint); empty on 2026-12-25. Facts only."
 
-[release]
-by = "Kyell"
-on = 2026-12-25
+# [release] is added once Kyell signs off this source individually.
 
 [quirks]
 utc_is_local = false
@@ -31,6 +29,5 @@ cancelled_prefixes = []
 
 [original]
 public = false
-checked_by_hand_on = 2026-12-25
 known_fields = []
 allowed_contacts = []

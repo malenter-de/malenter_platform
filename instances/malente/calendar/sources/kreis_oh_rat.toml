@@ -17,9 +17,7 @@ licence = "none stated"
 read_on = 2026-12-25
 note = "Public district meeting calendar offered for subscription (X-PUBLISHED-TTL 1h); facts only, no descriptions or contacts copied."
 
-[release]
-by = "Kyell"
-on = 2026-12-25
+# [release] is added once Kyell signs off this source individually.
 
 [quirks]
 utc_is_local = false
@@ -38,18 +36,8 @@ cancelled_prefixes = ["ENTFÄLLT - "]
 # by hand (84 events) to contain no personal data.
 public = true
 checked_by_hand_on = 2026-12-25
-known_fields = [
-    "UID",
-    "DTSTAMP",
-    "DTSTART",
-    "DTEND",
-    "SUMMARY",
-    "LOCATION",
-    "DESCRIPTION",
-    "URL",
-    "STATUS",
-    "RRULE",
-    "EXDATE",
-    "RECURRENCE-ID",
-]
+# Exact VEVENT property list is recorded when inspecting the live file for te-run so no unread
+# field is approved in advance (research notes note no STATUS and name no full field inventory).
+known_fields = []
+# Maker's functional address in the file head awaits explicit approval before public archiving.
 allowed_contacts = []

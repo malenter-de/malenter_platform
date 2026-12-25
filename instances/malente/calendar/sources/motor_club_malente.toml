@@ -17,9 +17,7 @@ licence = "none stated"
 read_on = 2026-12-25
 note = "Public club iCalendar feed; facts only, no descriptions or contacts copied."
 
-[release]
-by = "Kyell"
-on = 2026-12-25
+# [release] is added once Kyell signs off this source individually.
 
 [quirks]
 utc_is_local = false
@@ -32,6 +30,5 @@ cancelled_prefixes = []
 
 [original]
 public = false
-checked_by_hand_on = 2026-12-25
 known_fields = []
 allowed_contacts = []

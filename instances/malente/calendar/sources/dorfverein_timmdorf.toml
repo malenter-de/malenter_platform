@@ -17,21 +17,19 @@ licence = "none stated"
 read_on = 2026-12-25
 note = "Public village association calendar; facts only. End times over 30 days (wrong year or multi-month entries) are dropped by single-date checks."
 
-[release]
-by = "Kyell"
-on = 2026-12-25
+# [release] is added once Kyell signs off this source individually.
 
 [quirks]
 utc_is_local = false
 ignore_end = false
-# The Events Calendar serves an HTML page with this notice whenever no upcoming event exists.
-empty_page_text = "Es wurden keine bevorstehenden Veranstaltungen gefunden."
+# Research notes record that The Events Calendar serves HTML instead of iCalendar when nothing is
+# ahead; capture the exact notice string from a live empty response before filling this field.
+empty_page_text = ""
 refusal_texts = []
 skip_titles = []
 cancelled_prefixes = []
 
 [original]
 public = false
-checked_by_hand_on = 2026-12-25
 known_fields = []
 allowed_contacts = []
