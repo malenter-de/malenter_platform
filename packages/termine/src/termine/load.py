@@ -26,6 +26,7 @@ from termine._store import (
     count_missing_coming,
     insert_run,
     load_existing_records,
+    load_last_applied_fetched_at,
     upsert_source_record,
 )
 from termine.checks import CheckFinding, UnfoldedOccurrence, is_coming_occurrence
@@ -144,8 +145,7 @@ def load_reading(
 
         unfolded_by_ek: dict[str, list[UnfoldedOccurrence]] = {}
         excluded_by_ek: dict[str, set[tuple[date, time | None]]] = {}
-        present_slots_by_pub: dict[uuid.UUID, set[tuple[date, time | None]]] = {}
-        present_single_pubs: set[uuid.UUID] = set()
+        incoming_coming_by_pub: dict[uuid.UUID, int] = {}
         incoming_ahead = 0
 
         for event_key, grp_records in grouped.items():
@@ -159,20 +159,58 @@ def load_reading(
             unfolded_by_ek[event_key] = occs
             excluded_by_ek[event_key] = excluded
             pub_id = compute_public_id(source.id, event_key)
-            present_slots_by_pub[pub_id] = {o.slot_key for o in occs}
-            if (
-                len(grp_records) == 1
-                and grp_records[0].rule is None
-                and not grp_records[0].dates
-                and grp_records[0].recurrence_id is None
-                and len(occs) == 1
-            ):
-                present_single_pubs.add(pub_id)
+            group_coming = 0
             for occ in occs:
-                if occ.status in ("confirmed", "tentative") and is_coming_occurrence(
+                if is_coming_occurrence(
                     occ.starts_on, occ.starts_at, as_of=reading.fetched_at, zone=zone
                 ):
-                    incoming_ahead += 1
+                    group_coming += 1
+                    if occ.status in ("confirmed", "tentative"):
+                        incoming_ahead += 1
+            incoming_coming_by_pub[pub_id] = group_coming
+
+        last_applied_at = load_last_applied_fetched_at(cur, source.id)
+        if last_applied_at is not None and reading.fetched_at < last_applied_at:
+            reason = (
+                f"reading fetched_at ({reading.fetched_at.isoformat()}) is older than "
+                f"last applied reading ({last_applied_at.isoformat()})"
+            )
+            run_id = insert_run(
+                cur,
+                source_id=source.id,
+                fetched_at=reading.fetched_at,
+                state=reading.state,
+                http_status=http_status,
+                records=len(reading.records),
+                ahead=incoming_ahead,
+                held=True,
+                held_reason=reason,
+                raw_sha256=reading.sha256,
+            )
+            findings.append(
+                CheckFinding(
+                    code="older_than_last_applied",
+                    source_id=source.id,
+                    record_key=None,
+                    message=f"reading held: {reason}",
+                )
+            )
+            return LoadReport(
+                run_id=run_id,
+                source_id=source.id,
+                fetched_at=reading.fetched_at,
+                state=reading.state,
+                held=True,
+                held_reason=reason,
+                records_in_reading=len(reading.records),
+                ahead=incoming_ahead,
+                events_created=0,
+                events_updated=0,
+                occurrences_created=0,
+                occurrences_updated=0,
+                occurrences_withdrawn=0,
+                findings=tuple(findings),
+            )
 
         if reading.complete and source.lane == "direct":
             missing_coming, previous_coming = count_missing_coming(
@@ -180,8 +218,7 @@ def load_reading(
                 source_id=source.id,
                 as_of=reading.fetched_at,
                 zone=zone,
-                present_slots_by_public_id=present_slots_by_pub,
-                present_single_public_ids=present_single_pubs,
+                incoming_coming_by_public_id=incoming_coming_by_pub,
             )
             if previous_coming > 0 and missing_coming * 2 > previous_coming:
                 reason = (
@@ -282,6 +319,7 @@ def load_reading(
                     run_id=run_id,
                     fetched_at=reading.fetched_at,
                     zone=zone,
+                    complete=reading.complete,
                     counters=counters,
                 )
                 if event_id is not None:

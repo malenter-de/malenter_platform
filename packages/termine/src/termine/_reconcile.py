@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -16,11 +16,27 @@ from termine._store import (
     ExistingRecord,
     LoadCounters,
     load_event_occurrences,
+    update_record_missing_slots,
     upsert_source_record,
 )
 from termine.checks import WITHDRAW_AFTER_HOURS, UnfoldedOccurrence, is_coming_occurrence
-from termine.identity import compute_public_id, extract_council_meeting
+from termine.identity import build_starts_payload, compute_public_id, extract_council_meeting
 from termine.sources import CalendarSource
+
+_MAX_SERIES_SHIFT_DAYS = 14
+
+
+def _slot_token(orig_date: date, orig_time: time | None) -> str:
+    if orig_time is None:
+        return orig_date.isoformat()
+    return f"{orig_date.isoformat()}T{orig_time.isoformat()}"
+
+
+def _current_slot_key(occ: ExistingOccurrence, tz: ZoneInfo) -> tuple[date, time | None]:
+    if occ.starts_at is None:
+        return (occ.starts_on, None)
+    local = occ.starts_at.astimezone(tz)
+    return (occ.starts_on, local.time().replace(tzinfo=None))
 
 
 def build_changed_from(
@@ -69,6 +85,124 @@ def build_changed_from(
     return payload
 
 
+def _pair_occurrences(
+    existing_occs: list[ExistingOccurrence],
+    unfolded: list[UnfoldedOccurrence],
+    *,
+    tz: ZoneInfo,
+    fetched_at: datetime,
+    zone: str,
+    excluded_slots: set[tuple[date, time | None]],
+    is_single_date_event: bool,
+    has_series_rule: bool,
+) -> tuple[list[tuple[ExistingOccurrence | None, UnfoldedOccurrence]], set[int]]:
+    """Pair incoming unfolded occurrences against stored occurrences without duplicating series moves."""
+    paired: list[tuple[ExistingOccurrence | None, UnfoldedOccurrence]] = []
+    used_ex_ids: set[int] = set()
+    used_inc_indices: set[int] = set()
+
+    by_orig_slot = {(occ.original_starts_on, occ.original_start_time): occ for occ in existing_occs}
+
+    # Pass 1: exact match on immutable (original_starts_on, original_start_time).
+    for idx, inc in enumerate(unfolded):
+        ex = by_orig_slot.get(inc.slot_key)
+        if ex is not None and ex.id not in used_ex_ids:
+            paired.append((ex, inc))
+            used_ex_ids.add(ex.id)
+            used_inc_indices.add(idx)
+
+    # Pass 2: match on current (starts_on, local start time) so moved series stay idempotent.
+    by_curr_slot: dict[tuple[date, time | None], ExistingOccurrence] = {}
+    for ex in existing_occs:
+        if ex.id not in used_ex_ids:
+            by_curr_slot.setdefault(_current_slot_key(ex, tz), ex)
+    for idx, inc in enumerate(unfolded):
+        if idx in used_inc_indices:
+            continue
+        ex = by_curr_slot.get(inc.slot_key)
+        if ex is not None and ex.id not in used_ex_ids:
+            paired.append((ex, inc))
+            used_ex_ids.add(ex.id)
+            used_inc_indices.add(idx)
+
+    rem_inc = [(idx, inc) for idx, inc in enumerate(unfolded) if idx not in used_inc_indices]
+    rem_ex = [ex for ex in existing_occs if ex.id not in used_ex_ids]
+
+    # Pass 3a: single non-recurring event moved to a new day/time.
+    if is_single_date_event and len(rem_inc) == 1 and len(rem_ex) == 1:
+        idx, inc = rem_inc[0]
+        ex = rem_ex[0]
+        paired.append((ex, inc))
+        used_ex_ids.add(ex.id)
+        used_inc_indices.add(idx)
+        rem_inc = []
+        rem_ex = []
+
+    # Pass 3b: series rule time or weekday shift (pair same-day first, then within 14 days).
+    if has_series_rule and rem_inc and rem_ex:
+        movable_ex = sorted(
+            [
+                ex
+                for ex in rem_ex
+                if (ex.original_starts_on, ex.original_start_time) not in excluded_slots
+                and ex.status in ("confirmed", "tentative")
+                and is_coming_occurrence(ex.starts_on, ex.starts_at, as_of=fetched_at, zone=zone)
+            ],
+            key=lambda e: (e.starts_on, e.starts_at or datetime.min.replace(tzinfo=UTC), e.id),
+        )
+        movable_inc = sorted(
+            rem_inc,
+            key=lambda pair: (
+                pair[1].starts_on,
+                pair[1].starts_at or datetime.min.replace(tzinfo=UTC),
+                pair[0],
+            ),
+        )
+
+        # Same-day time change (e.g. 18:00 -> 19:00 on the same dates).
+        for idx, inc in list(movable_inc):
+            same_day = next(
+                (
+                    ex
+                    for ex in movable_ex
+                    if ex.id not in used_ex_ids and ex.starts_on == inc.starts_on
+                ),
+                None,
+            )
+            if same_day is not None:
+                paired.append((same_day, inc))
+                used_ex_ids.add(same_day.id)
+                used_inc_indices.add(idx)
+
+        # Nearby day/weekday shift (e.g. Thursday -> Friday, <= 14 days apart).
+        left_ex = [ex for ex in movable_ex if ex.id not in used_ex_ids]
+        left_inc = [(idx, inc) for idx, inc in movable_inc if idx not in used_inc_indices]
+        ex_cursor = 0
+        for idx, inc in left_inc:
+            best_pos: int | None = None
+            best_dist = _MAX_SERIES_SHIFT_DAYS + 1
+            for pos in range(ex_cursor, len(left_ex)):
+                dist = abs((inc.starts_on - left_ex[pos].starts_on).days)
+                if dist <= _MAX_SERIES_SHIFT_DAYS and dist < best_dist:
+                    best_dist = dist
+                    best_pos = pos
+                elif left_ex[pos].starts_on > inc.starts_on and dist > _MAX_SERIES_SHIFT_DAYS:
+                    break
+            if best_pos is not None:
+                ex = left_ex[best_pos]
+                paired.append((ex, inc))
+                used_ex_ids.add(ex.id)
+                used_inc_indices.add(idx)
+                ex_cursor = best_pos + 1
+
+    # Any remaining incoming occurrences are genuinely new.
+    for idx, inc in enumerate(unfolded):
+        if idx not in used_inc_indices:
+            paired.append((None, inc))
+
+    return (paired, used_ex_ids)
+
+
 def reconcile_event_group(
     cur: psycopg.Cursor[Any],
     *,
@@ -81,6 +215,7 @@ def reconcile_event_group(
     run_id: int,
     fetched_at: datetime,
     zone: str,
+    complete: bool,
     counters: LoadCounters,
 ) -> tuple[int | None, set[tuple[date, time | None]]]:
     """Persist one ``event_key`` group across source_record, event, event_record and occurrence."""
@@ -98,7 +233,12 @@ def reconcile_event_group(
     if event_row is None and not unfolded:
         return (None, set())
 
+    lead_rec = next((r for r in records if r.recurrence_id is None), records[0])
+    lead_existing = existing_records.get(lead_rec.key)
+    master_prev_loc = lead_existing.location_text if lead_existing is not None else None
+
     rec_ids: list[int] = []
+    rec_id_by_key: dict[str, int] = {}
     prev_place_by_key: dict[str, tuple[bool, str | None]] = {}
     for rec in records:
         prev = existing_records.get(rec.key)
@@ -111,9 +251,15 @@ def reconcile_event_group(
             existing=prev,
         )
         rec_ids.append(rec_id)
-        prev_place_by_key[rec.key] = (prev is not None and prev_loc != rec.location_text, prev_loc)
+        rec_id_by_key[rec.key] = rec_id
+        if prev is not None:
+            prev_place_by_key[rec.key] = (prev_loc != rec.location_text, prev_loc)
+        elif rec.recurrence_id is not None and lead_existing is not None:
+            # New RECURRENCE-ID override inherits the master record's previous place for comparison.
+            prev_place_by_key[rec.key] = (master_prev_loc != rec.location_text, master_prev_loc)
+        else:
+            prev_place_by_key[rec.key] = (False, None)
 
-    lead_rec = next((r for r in records if r.recurrence_id is None), records[0])
     council_meeting = extract_council_meeting(event_key)
     origin = "page" if source.format == "page" else "feed"
 
@@ -209,14 +355,22 @@ def reconcile_event_group(
         and len(unfolded) == 1
         and len(existing_occs) == 1
     )
+    has_series_rule = any(r.rule is not None or bool(r.dates) for r in records)
+
+    paired, matched_ex_ids = _pair_occurrences(
+        existing_occs,
+        unfolded,
+        tz=tz,
+        fetched_at=fetched_at,
+        zone=zone,
+        excluded_slots=excluded_slots,
+        is_single_date_event=is_single_date_event,
+        has_series_rule=has_series_rule,
+    )
 
     occ_mutated = False
     present_slots: set[tuple[date, time | None]] = set()
-    for occ in unfolded:
-        existing_occ = by_slot.get(occ.slot_key)
-        if existing_occ is None and is_single_date_event:
-            existing_occ = existing_occs[0]
-
+    for existing_occ, occ in paired:
         if existing_occ is None:
             cur.execute(
                 """
@@ -306,6 +460,48 @@ def reconcile_event_group(
             )
             counters.occurrences_updated += 1
             occ_mutated = True
+
+    # Two-reading / 6-hour withdrawal for coming dates dropped when a series rule shrinks.
+    if complete and event_row is not None and has_series_rule:
+        withdraw_delta = timedelta(hours=WITHDRAW_AFTER_HOURS)
+        raw_prev_missing = lead_existing.starts.get("_missing_slots") if lead_existing else None
+        prev_missing_slots: dict[str, str] = (
+            {str(k): str(v) for k, v in raw_prev_missing.items()}
+            if isinstance(raw_prev_missing, Mapping)
+            else {}
+        )
+        next_missing_slots: dict[str, str] = {}
+
+        for ex in existing_occs:
+            slot = (ex.original_starts_on, ex.original_start_time)
+            if ex.id in matched_ex_ids or slot in excluded_slots:
+                continue
+            if ex.status not in ("confirmed", "tentative"):
+                continue
+            if not is_coming_occurrence(ex.starts_on, ex.starts_at, as_of=fetched_at, zone=zone):
+                continue
+
+            token = _slot_token(ex.original_starts_on, ex.original_start_time)
+            first_missing_iso = prev_missing_slots.get(token)
+            if first_missing_iso is None:
+                next_missing_slots[token] = fetched_at.isoformat()
+            elif fetched_at - datetime.fromisoformat(first_missing_iso) >= withdraw_delta:
+                cur.execute(
+                    "UPDATE termine.occurrence SET status = 'withdrawn' WHERE id = %s",
+                    (ex.id,),
+                )
+                counters.occurrences_withdrawn += 1
+                occ_mutated = True
+            else:
+                next_missing_slots[token] = first_missing_iso
+
+        if next_missing_slots != prev_missing_slots:
+            update_record_missing_slots(
+                cur,
+                record_id=rec_id_by_key[lead_rec.key],
+                base_starts=build_starts_payload(lead_rec),
+                missing_slots=next_missing_slots,
+            )
 
     if event_row is not None and (event_changed or occ_mutated):
         if not event_changed:

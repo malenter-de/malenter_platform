@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -24,6 +25,7 @@ class ExistingRecord:
     key: str
     title: str
     location_text: str | None
+    starts: dict[str, Any]
     content_sha256: str
     last_seen_run_id: int
     last_seen_fetched_at: datetime | None
@@ -98,6 +100,21 @@ def insert_run(
     return int(row[0])
 
 
+def load_last_applied_fetched_at(cur: psycopg.Cursor[Any], source_id: str) -> datetime | None:
+    """Return ``fetched_at`` of the newest applied (non-held ``ok``) run for ``source_id``."""
+    row = cur.execute(
+        """
+        SELECT fetched_at
+        FROM termine.run
+        WHERE source_id = %s AND state = 'ok' AND held = false
+        ORDER BY fetched_at DESC, id DESC
+        LIMIT 1
+        """,
+        (source_id,),
+    ).fetchone()
+    return row[0] if row is not None else None
+
+
 def load_existing_records(cur: psycopg.Cursor[Any], source_id: str) -> dict[str, ExistingRecord]:
     """Fetch all existing ``termine.source_record`` rows for ``source_id`` keyed by ``key``."""
     rows = cur.execute(
@@ -107,6 +124,7 @@ def load_existing_records(cur: psycopg.Cursor[Any], source_id: str) -> dict[str,
             sr.key,
             sr.title,
             sr.location_text,
+            sr.starts,
             sr.content_sha256,
             sr.last_seen_run_id,
             r.fetched_at,
@@ -123,10 +141,11 @@ def load_existing_records(cur: psycopg.Cursor[Any], source_id: str) -> dict[str,
             key=str(row[1]),
             title=str(row[2]),
             location_text=str(row[3]) if row[3] is not None else None,
-            content_sha256=str(row[4]),
-            last_seen_run_id=int(row[5]),
-            last_seen_fetched_at=row[6],
-            missing_since=row[7],
+            starts=dict(row[4]) if isinstance(row[4], Mapping) else {},
+            content_sha256=str(row[5]),
+            last_seen_run_id=int(row[6]),
+            last_seen_fetched_at=row[7],
+            missing_since=row[8],
         )
         for row in rows
     }
@@ -138,17 +157,20 @@ def count_missing_coming(
     source_id: str,
     as_of: datetime,
     zone: str,
-    present_slots_by_public_id: Mapping[uuid.UUID, set[tuple[date, time | None]]],
-    present_single_public_ids: set[uuid.UUID],
+    incoming_coming_by_public_id: Mapping[uuid.UUID, int],
 ) -> tuple[int, int]:
-    """Return ``(missing_coming, previous_coming)`` for active coming dates of ``source_id``."""
+    """Return ``(missing_coming, previous_coming)`` for active coming dates of ``source_id``.
+
+    Counts vanished dates per ``event.public_id`` so a single event moving its
+    time or a series changing its time/weekday on the same ``event_key`` is not
+    treated as missing, while lost events or severely shortened series still
+    trigger the >50% missing guard.
+    """
     rows = cur.execute(
         """
         SELECT DISTINCT
             o.id,
             e.public_id,
-            o.original_starts_on,
-            o.original_start_time,
             o.starts_on,
             o.starts_at
         FROM termine.occurrence o
@@ -160,22 +182,20 @@ def count_missing_coming(
         """,
         (source_id,),
     ).fetchall()
-    previous_coming = 0
-    missing_coming = 0
+    prev_by_pub: dict[uuid.UUID, int] = defaultdict(int)
     for row in rows:
         public_id = row[1] if isinstance(row[1], uuid.UUID) else uuid.UUID(str(row[1]))
-        orig_on: date = row[2]
-        orig_time: time | None = row[3]
-        starts_on: date = row[4]
-        starts_at: datetime | None = row[5]
+        starts_on: date = row[2]
+        starts_at: datetime | None = row[3]
         if not is_coming_occurrence(starts_on, starts_at, as_of=as_of, zone=zone):
             continue
-        previous_coming += 1
-        if (orig_on, orig_time) in present_slots_by_public_id.get(public_id, ()):
-            continue
-        if public_id in present_single_public_ids:
-            continue
-        missing_coming += 1
+        prev_by_pub[public_id] += 1
+
+    previous_coming = sum(prev_by_pub.values())
+    missing_coming = sum(
+        max(0, prev_count - incoming_coming_by_public_id.get(pub_id, 0))
+        for pub_id, prev_count in prev_by_pub.items()
+    )
     return (missing_coming, previous_coming)
 
 
@@ -230,6 +250,8 @@ def upsert_source_record(
     )
 
     if content_changed:
+        if "_missing_slots" in existing.starts:
+            starts_payload["_missing_slots"] = existing.starts["_missing_slots"]
         cur.execute(
             """
             UPDATE termine.source_record
@@ -269,6 +291,23 @@ def upsert_source_record(
             (run_id, existing.id),
         )
     return (existing.id, content_changed, existing.title, existing.location_text)
+
+
+def update_record_missing_slots(
+    cur: psycopg.Cursor[Any],
+    *,
+    record_id: int,
+    base_starts: dict[str, Any],
+    missing_slots: Mapping[str, str],
+) -> None:
+    """Persist or clear per-slot ``_missing_slots`` tracking on a series ``source_record``."""
+    payload = {k: v for k, v in base_starts.items() if k != "_missing_slots"}
+    if missing_slots:
+        payload["_missing_slots"] = dict(sorted(missing_slots.items()))
+    cur.execute(
+        "UPDATE termine.source_record SET starts = %s WHERE id = %s",
+        (Jsonb(payload), record_id),
+    )
 
 
 def load_event_occurrences(cur: psycopg.Cursor[Any], event_id: int) -> list[ExistingOccurrence]:
