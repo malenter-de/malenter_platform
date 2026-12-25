@@ -1874,7 +1874,7 @@ test("Build (Reqs 1–7): split files match pages, head links, llms.txt, sitemap
 		const enTopics = enTexts.get("/en/budget-topics.txt");
 		assert.ok(
 			deTopics.includes("### Schulen") &&
-				deTopics.includes("2024 (Ist): 9.200.000 €") &&
+				deTopics.includes("2024 (vorl. Ergebnis): 9.200.000 €") &&
 				deTopics.includes("2026 (Plan): 10.000.000 €"),
 		);
 		assert.ok(enTopics.includes("### Schools") && enTopics.includes("primary school, education"));

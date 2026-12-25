@@ -2846,7 +2846,7 @@ export const en: Copy = {
 			"Without JavaScript, select the text in the box directly and copy it (Ctrl+C or Cmd+C), then type your question right after it.",
 		promptLabel: "Prepared text for your AI app",
 		prompt:
-			'I would like to ask a question about the budget of {municipality}. Please open only the one or two files that fit the question:\n{fileList}\n\nIf an address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from these files in plain, short language, with year and status (plan, actual result, financial planning) for every figure and the page address at the end. If missing, say "that is not in the data".\n\nMy question:',
+			'I would like to ask a question about the budget of {municipality}. Please open only the one or two files that fit:\n{fileList}\n\nIf an address fails, tell me which address failed – do not answer from memory.\n\nAnswer briefly from these files only, with year and status for each figure and the page address at the end; if missing, say "not in the data".\n\nMy question:',
 		questionPromptSingle:
 			'I would like to ask a question about the budget of {municipality}. Please open this file:\n{fileList}\n\nIf the address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from this file in plain, short language, with year and status (plan, actual result, financial planning) for every figure and the page address at the end. If missing, say "that is not in the data".\n\nMy question:',
 		questionPromptMulti:
@@ -2945,22 +2945,22 @@ export const en: Copy = {
 	},
 	compactBrief: {
 		headTitle: "Budget {municipality}: {title}",
-		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Base address: {baseUrl}",
+		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Base: {baseUrl}",
 		headContent: "Contents: {description}",
 		headRulesHeading: "Rules:",
 		headRules: [
-			'Answer only from these files; if missing, say "that is not in the data".',
-			"State year and status (plan, prov. result, annual accounts, financial planning) with every figure.",
-			"Expenses are not net cost: name both or the result where shown.",
-			"Use figures in force after supplementary budgets.",
-			"End every answer with the page address (base address + path starting with /) for the cited year.",
+			'Answer only from these files; if missing, say "not in the data".',
+			"Name year and status (plan, prov. result, accounts, planning) with each figure.",
+			"Expenses ≠ net cost: name both or the result.",
+			"Use figures in force after supplements.",
+			"End with the page address (base + path from /) for the cited year.",
 		],
-		headTruncatedWarning: 'If the last line "End of file" is missing, this file was cut off and is incomplete.',
+		headTruncatedWarning: 'Without "End of file" at the bottom, this file is truncated.',
 		endOfFile: "End of file",
 		files: {
 			overview: {
 				title: "Overview, years and debt",
-				description: "All fiscal years, debt, loans, interest, data gaps and links to the other files.",
+				description: "All fiscal years, debt, loans, interest, gaps and other files.",
 				promptLabel: "Overview, all years, debt, loans",
 			},
 			taxes: {
@@ -2981,18 +2981,17 @@ export const en: Copy = {
 			},
 			units: {
 				title: "Single facilities and units",
-				description:
-					"All individual budget units and facilities of the newest plan with expenses, income and net cost.",
+				description: "All units and facilities of the newest plan (expenses, income, net).",
 				promptLabel: "Single facilities and units",
 			},
 			investments: {
 				title: "Investments",
-				description: "Investments, borrowing, repayment and individual investment projects in the newest budget plan.",
+				description: "Investments, loans, repayment and projects in the newest budget plan.",
 				promptLabel: "Investments and projects",
 			},
 			supplements: {
 				title: "Supplementary budgets",
-				description: "What supplementary budgets changed: overall totals and largest changes by unit (before/after).",
+				description: "What supplementary budgets changed: totals and largest unit changes (before/after).",
 				promptLabel: "Supplementary budgets (before and after)",
 			},
 			terms: {
@@ -3008,22 +3007,32 @@ export const en: Copy = {
 		splitIndexHeading: "Parts by main area",
 		splitIndexIntro:
 			"This list is divided into {count} files by main area so each file stays within {limit} characters:",
+		sectionSplitDescription: "Sections: {sections}.",
+		sectionSplitPromptLabel: "Overview part {partNum} ({sections})",
+		sectionSplitIndexHeading: "Parts of this overview",
+		sectionSplitIndexIntro: "This overview is split into {count} files (each within {limit} characters):",
+		overviewSections: {
+			years: "years",
+			loans: "loans/interest",
+			debt: "debt",
+			gaps: "gaps",
+			sources: "sources",
+		},
 		unassignedAreaLabel: "Unassigned",
 		sourcesHeading: "Sources, licence and glossary",
 		metaStatus: "Notice",
-		metaStatusText:
-			"Independent project – not an official site of {municipality}. Official originals at {documentsUrl} are binding.",
+		metaStatusText: "Independent project, not {municipality}; official originals ({documentsUrl}) are binding.",
 		metaLicence: "Data licence",
-		metaLicenceLine: "{licence} ({url}); attribution: Open budget {municipality} (release {releaseLabel}).",
+		metaLicenceLine: "{licence} ({url}) · Open budget {municipality}",
 		metaPopulationAttribution: "Population figures",
-		metaPopulationAttributionLine: "{publisher}, licence {licence} ({url}), release {releaseLabel}.",
+		metaPopulationAttributionLine: "{publisher}, {licence} ({url}), {releaseLabel}",
 		metaFinanceStatsAttribution: "Official finance statistics",
-		metaFinanceStatsAttributionLine: "{sources}; release {releaseLabel}.",
+		metaFinanceStatsAttributionLine: "{sources} ({releaseLabel})",
 		metaGlossary: "Terms (glossary)",
 		otherFilesHeading: "Further files",
 		sec4Heading: "All fiscal years at a glance",
 		sec4Intro:
-			"Running budget (result plan / annual accounts) across all fiscal years in this release, oldest first. actual = actual result, plan = planned, planning = financial planning (not adopted). All amounts in euros; supplemented plan years show figures in force.",
+			"Result plan/accounts, oldest first. actual = actual, plan = planned, planning = not adopted; figures in force after supplements.",
 		sec4ColYear: "Year",
 		sec4ColStatus: "Status",
 		sec4ColIncome: "Income",
@@ -3034,7 +3043,7 @@ export const en: Copy = {
 		sec4ColResidents: "Residents (date)",
 		sec4ColPage: "Path",
 		sec4PopulationNote:
-			"Per-resident rule: each fiscal year is divided by the official resident count on 31 December of the year before (or the newest earlier official count where 31 December is absent; planning years use the newest official count). Source: {publisher} ({licence}).",
+			"Per resident: divided by official count on 31 Dec of prior year (else newest earlier; planning: newest).",
 		sec4NoPopulationNote:
 			"Official resident counts are not included in this release; per-resident figures are omitted.",
 		sec4StatusActualAccounts: "actual (accounts)",
@@ -3096,7 +3105,7 @@ export const en: Copy = {
 		sec6ColPage: "Path",
 		sec6DebtHeading: "Debt level from official finance statistics (core budget)",
 		sec6DebtIntro:
-			"Separate dataset from external official sources (“–” = no value published); the two per-resident series differ slightly because the publishers use different population bases and rounding.",
+			"External official sources (“–” = unreported); small per-resident differences reflect population basis/rounding.",
 		sec6DebtBreaksNote: "Breaks (never compare values across a break): {breaks}",
 		sec6BreakShort: {
 			censusYear: "{year} census population basis",
@@ -3156,8 +3165,7 @@ export const en: Copy = {
 		sec8PagePatternNoPlanning: "Page path per year: {pattern} (available for {years})",
 		sec8NoTopicsNote: "No curated everyday topics are configured for this release.",
 		sec9Heading: "All budget units of the newest plan ({year}, {status})",
-		sec9Intro:
-			"One line per unit in the newest plan, sorted by expenses descending. Net = expenses minus income. Page path for each unit: {pathPattern}",
+		sec9Intro: "Newest plan, sorted by expenses; net = expenses minus income. Page path for each unit: {pathPattern}",
 		sec9ColName: "Unit",
 		sec9ColCode: "Code",
 		sec9ColExpenses: "Expenses",
@@ -3194,20 +3202,17 @@ export const en: Copy = {
 		sec12Heading: "What is not in the data – and whom to ask",
 		sec12HeldBackHeading: "Held-back tables in this release",
 		sec12HeldBackDocLine: "{docLabel}: {detail}",
-		sec12HeldBackNone: "No tables were held back in the documents of this release.",
-		sec12NoAccountsYears:
-			"Fiscal years without released annual accounts (plan only or provisional result from a later plan): {years}.",
-		sec12PlanningYears: "Non-binding financial planning years (not yet adopted by the council): {years}.",
-		sec12MissingPopulation: "Official resident counts and per-resident figures are not included in this release.",
-		sec12MissingFinanceStats: "External official finance and debt statistics are not included in this release.",
+		sec12HeldBackNone: "No tables held back.",
+		sec12NoAccountsYears: "No annual accounts yet (plan or prov. result): {years}.",
+		sec12PlanningYears: "Financial planning (not adopted): {years}.",
+		sec12MissingPopulation: "Official resident counts are not included.",
+		sec12MissingFinanceStats: "External official finance and debt statistics are not included.",
 		sec12FixedLimits: [
-			"No single invoices, receipts, contracts or payments to individual companies.",
-			"No salaries, pay or personal data of individual persons.",
-			"No reasons, debates or minutes behind political decisions.",
-			"No figures for other municipalities unless the portal publishes them itself.",
+			"No single invoices, contracts, salaries or personal data.",
+			"No political reasons, debates or council minutes.",
+			"No figures for other municipalities outside this portal.",
 		],
-		sec12WhomToAsk:
-			"For information not covered here, please contact the municipal administration of {municipality} directly or check the official documents ({documentsUrl}).",
+		sec12WhomToAsk: "Further questions: {municipality} administration or originals ({documentsUrl}).",
 		yearPlaceholder: "<year>",
 		slugPlaceholder: "<slug>",
 		notReported: "not reported",

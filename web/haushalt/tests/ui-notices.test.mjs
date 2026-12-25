@@ -8,16 +8,19 @@
 //   and `/{year}/einnahmen/` at 1280 px has positive spacing above `LevelExplorer`.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { MAX_BRIEF_FILE_CHARS } from "../src/lib/compact-brief.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
 const fixtureApiRoot = path.join(here, "fixture/api");
+const popFixtureApiDir = path.join(here, "fixture/population/api");
+const fsFixtureApiDir = path.join(here, "fixture/finanzstatistik/api");
 const astroCache = path.join(pkgRoot, ".astro");
 
 async function walkHtmlFiles(dir) {
@@ -429,6 +432,166 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				await server.close();
 			}
 		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+/** Shift every fixture year/SHA/URL inside a cloned 2026 JSON structure forward by `delta` years. */
+function shiftFixtureJson(val, delta, origSha, suppSha) {
+	if (Array.isArray(val)) return val.map((item) => shiftFixtureJson(item, delta, origSha, suppSha));
+	if (val && typeof val === "object") {
+		const out = {};
+		for (const [k, v] of Object.entries(val)) {
+			if (
+				(k === "plan_year" || k === "fiscal_year" || k === "source_plan_year" || k === "year") &&
+				typeof v === "number" &&
+				v >= 2020 &&
+				v <= 2035
+			) {
+				out[k] = v + delta;
+			} else {
+				out[k] = shiftFixtureJson(v, delta, origSha, suppSha);
+			}
+		}
+		return out;
+	}
+	if (typeof val === "string") {
+		if (val === "0000000000000000000000000000000000000000000000000000000000000001") return origSha;
+		if (val === "0000000000000000000000000000000000000000000000000000000000000003") return suppSha;
+		return val.replace(/2026/g, String(2026 + delta));
+	}
+	return val;
+}
+
+test("hh-ui-notices Req 16: full site build with two more years (2027, 2028) and two more supplements keeps every brief under 9,000 chars with headroom", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-notices-req16-"));
+	try {
+		const extApi = path.join(tmpBase, "api");
+		await cp(fixtureApiRoot, extApi, { recursive: true });
+		const ars = "999990000000";
+		const arsDir = path.join(extApi, "v1/budget", ars);
+
+		const readJson = async (rel) => JSON.parse(await readFile(path.join(extApi, rel), "utf8"));
+		const writeJson = async (rel, data) => writeFile(path.join(extApi, rel), JSON.stringify(data), "utf8");
+
+		const budgetRoot = await readJson("v1/budget.json");
+		const budget = await readJson(`v1/budget/${ars}.json`);
+		const docs = await readJson(`v1/budget/${ars}/documents.json`);
+		const supps = await readJson(`v1/budget/${ars}/supplements.json`);
+		const series = await readJson(`v1/budget/${ars}/series.json`);
+		const caveats = await readJson(`v1/budget/${ars}/caveats.json`);
+
+		const plan2026Entry = budget.plans.find((p) => p.plan_year === 2026);
+		const year2026Entry = budget.years.find((y) => y.fiscal_year === 2026);
+		const plan2026Json = await readJson(`v1/budget/${ars}/plans/2026.json`);
+		const supp2026Plan = supps.plans.find((p) => p.plan_year === 2026);
+		const supp2026Check = supps.checks.find((c) => c.plan_year === 2026);
+		const flow2026 = await readJson(`v1/budget/${ars}/flow/2026.json`);
+		const inc2026 = await readJson(`v1/budget/${ars}/income/2026.json`);
+		const inv2026 = await readJson(`v1/budget/${ars}/investments/2026.json`);
+		const cmp2026 = await readJson(`v1/budget/${ars}/comparisons/2026.json`);
+
+		// Replace 2027 planning year with full supplemented plan years 2027 and 2028 (+ planning 2029).
+		budget.years = budget.years.filter((y) => y.fiscal_year <= 2026);
+		const extraYears = [2027, 2028];
+		for (const yr of extraYears) {
+			const delta = yr - 2026;
+			const origSha = `${yr}01`.padStart(64, "0");
+			const suppSha = `${yr}03`.padStart(64, "0");
+			budgetRoot.budgets[0].plan_years.push(yr);
+			budget.plans.unshift(shiftFixtureJson(plan2026Entry, delta, origSha, suppSha));
+			budget.years.push(shiftFixtureJson(year2026Entry, delta, origSha, suppSha));
+			docs.documents.unshift(shiftFixtureJson(plan2026Entry.document, delta, origSha, suppSha), {
+				...shiftFixtureJson(plan2026Entry.supplements[0], delta, origSha, suppSha),
+				plan_year: yr,
+				kind: "budget_plan",
+				supplement: 1,
+				fetched_at: `${yr}-07-16T08:00:00Z`,
+				tables: 3,
+				held_back: 0,
+				corrections: [],
+			});
+			supps.plans.unshift(shiftFixtureJson(supp2026Plan, delta, origSha, suppSha));
+			supps.checks.unshift(shiftFixtureJson(supp2026Check, delta, origSha, suppSha));
+			await writeJson(`v1/budget/${ars}/plans/${yr}.json`, shiftFixtureJson(plan2026Json, delta, origSha, suppSha));
+			await writeJson(`v1/budget/${ars}/flow/${yr}.json`, shiftFixtureJson(flow2026, delta, origSha, suppSha));
+			await writeJson(`v1/budget/${ars}/income/${yr}.json`, shiftFixtureJson(inc2026, delta, origSha, suppSha));
+			await writeJson(`v1/budget/${ars}/investments/${yr}.json`, shiftFixtureJson(inv2026, delta, origSha, suppSha));
+			await writeJson(`v1/budget/${ars}/comparisons/${yr}.json`, shiftFixtureJson(cmp2026, delta, origSha, suppSha));
+
+			// Copy and shift plans/2026/ directory tree (lenses, original, units).
+			const srcPlanDir = path.join(arsDir, "plans/2026");
+			const dstPlanDir = path.join(arsDir, `plans/${yr}`);
+			await cp(srcPlanDir, dstPlanDir, { recursive: true });
+			const shiftDirJson = async (dir) => {
+				for (const entry of await readdir(dir, { withFileTypes: true })) {
+					const full = path.join(dir, entry.name);
+					if (entry.isDirectory()) await shiftDirJson(full);
+					else if (entry.name.endsWith(".json")) {
+						const parsed = JSON.parse(await readFile(full, "utf8"));
+						await writeFile(full, JSON.stringify(shiftFixtureJson(parsed, delta, origSha, suppSha)), "utf8");
+					}
+				}
+			};
+			await shiftDirJson(dstPlanDir);
+
+			// Extend series & caveats with the added year.
+			for (const level of Object.values(series.levels ?? {})) {
+				const row2026 = level.years?.find((r) => r.fiscal_year === 2026);
+				if (row2026) level.years.push(shiftFixtureJson(row2026, delta, origSha, suppSha));
+			}
+			const invRow2026 = series.investments_years?.find((r) => r.fiscal_year === 2026);
+			if (invRow2026) series.investments_years.push(shiftFixtureJson(invRow2026, delta, origSha, suppSha));
+			for (const docCaveat of caveats.documents ?? []) {
+				if (docCaveat.plan_year === 2026) {
+					caveats.documents.push(shiftFixtureJson(docCaveat, delta, origSha, suppSha));
+					break;
+				}
+			}
+		}
+
+		await writeJson("v1/budget.json", budgetRoot);
+		await writeJson(`v1/budget/${ars}.json`, budget);
+		await writeJson(`v1/budget/${ars}/documents.json`, docs);
+		await writeJson(`v1/budget/${ars}/supplements.json`, supps);
+		await writeJson(`v1/budget/${ars}/series.json`, series);
+		await writeJson(`v1/budget/${ars}/caveats.json`, caveats);
+
+		const distExt = path.join(tmpBase, "dist");
+		buildSiteToOutDir(extApi, distExt, {
+			BEVOELKERUNG_API_DIR: popFixtureApiDir,
+			FINANZSTATISTIK_API_DIR: fsFixtureApiDir,
+		});
+
+		const briefFiles = [
+			...(await readdir(distExt)).filter((f) => f.startsWith("haushalt-") && f.endsWith(".txt")),
+			...(await readdir(path.join(distExt, "en")))
+				.filter((f) => f.startsWith("budget-") && f.endsWith(".txt"))
+				.map((f) => `en/${f}`),
+		];
+		assert.ok(briefFiles.length >= 16, `expected >= 16 DE+EN brief files, got ${briefFiles.length}`);
+		for (const rel of briefFiles) {
+			const text = await readFile(path.join(distExt, rel), "utf8");
+			assert.ok(
+				text.length <= MAX_BRIEF_FILE_CHARS,
+				`expanded fixture ${rel} exceeds ${MAX_BRIEF_FILE_CHARS} chars: ${text.length}`,
+			);
+			const expectedEnd = rel.startsWith("en/") ? "End of file" : "Ende der Datei";
+			assert.equal(text.trimEnd().split("\n").at(-1), expectedEnd, `${rel} missing end marker`);
+		}
+
+		const deOverview = await readFile(path.join(distExt, "haushalt-kompakt.txt"), "utf8");
+		const deSupps = await readFile(path.join(distExt, "haushalt-nachtrag.txt"), "utf8");
+		assert.ok(
+			deOverview.includes("|2027|") && deOverview.includes("|2028|"),
+			"overview must include added years 2027 and 2028",
+		);
+		assert.ok(
+			deSupps.includes("/2026/nachtrag/") && deSupps.includes("/2027/nachtrag/") && deSupps.includes("/2028/nachtrag/"),
+			"supplements brief must include all three supplemented years (2026, 2027, 2028)",
+		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

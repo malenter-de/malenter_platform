@@ -2966,7 +2966,7 @@ export const de = {
 			"Ohne JavaScript können Sie den Text im Kasten direkt markieren und kopieren (Strg+C oder Cmd+C) und Ihre Frage einfach dahinter schreiben.",
 		promptLabel: "Vorbereiteter Text für Ihre KI-App",
 		prompt:
-			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie nur die ein oder zwei Dateien, die zur Frage passen:\n{fileList}\n\nFalls sich eine Adresse nicht öffnen lässt, nennen Sie mir bitte genau diese Adresse – antworten Sie nicht aus dem Gedächtnis.\n\nAntworten Sie bitte nur aus diesen Dateien, kurz und verständlich, mit Jahr und Stand (Plan, Ergebnis, Finanzplanung) bei jeder Zahl und der Seitenadresse am Ende. Fehlt etwas, sagen Sie „das steht nicht in den Daten“.\n\nMeine Frage:",
+			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie nur die ein oder zwei Dateien, die passen:\n{fileList}\n\nLässt sich eine Adresse nicht öffnen, nennen Sie bitte genau diese Adresse – antworten Sie nicht aus dem Gedächtnis.\n\nAntworten Sie kurz nur aus diesen Dateien, mit Jahr und Stand bei jeder Zahl und der Seitenadresse am Ende; fehlt etwas: „steht nicht in den Daten“.\n\nMeine Frage:",
 		questionPromptSingle:
 			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie diese Datei:\n{fileList}\n\nFalls sich die Adresse nicht öffnen lässt, nennen Sie mir bitte genau diese Adresse – antworten Sie nicht aus dem Gedächtnis.\n\nAntworten Sie bitte nur aus dieser Datei, kurz und verständlich, mit Jahr und Stand (Plan, Ergebnis, Finanzplanung) bei jeder Zahl und der Seitenadresse am Ende. Fehlt etwas, sagen Sie „das steht nicht in den Daten“.\n\nMeine Frage:",
 		questionPromptMulti:
@@ -3066,23 +3066,22 @@ export const de = {
 	},
 	compactBrief: {
 		headTitle: "Haushalt {municipality}: {title}",
-		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Basisadresse: {baseUrl}",
+		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Basis: {baseUrl}",
 		headContent: "Inhalt: {description}",
 		headRulesHeading: "Regeln:",
 		headRules: [
-			"Antworte nur aus diesen Dateien; fehlt etwas, sage „das steht nicht in den Daten“.",
-			"Nenne zu jeder Zahl Jahr und Stand (Plan, vorl. Ergebnis, Jahresabschluss, Finanzplanung).",
-			"Ausgaben sind nicht Netto-Kosten: nenne beide oder das Ergebnis, wo angegeben.",
-			"Nutze gültige Zahlen nach Nachtragshaushalten.",
-			"Beende jede Antwort mit der Seitenadresse (Basisadresse + Pfad ab /) des genannten Jahres.",
+			"Nur aus diesen Dateien antworten; fehlt etwas: „steht nicht in den Daten“.",
+			"Zu jeder Zahl Jahr und Stand nennen (Plan, vorl. Ergebnis, Abschluss, Finanzplanung).",
+			"Ausgaben ≠ Netto-Kosten: beide oder das Ergebnis nennen.",
+			"Gültige Zahlen nach Nachtrag nutzen.",
+			"Am Schluss die Seitenadresse (Basis + Pfad ab /) des Jahres nennen.",
 		],
-		headTruncatedWarning:
-			"Fehlt am Schluss die Zeile „Ende der Datei“, ist diese Datei abgeschnitten und unvollständig.",
+		headTruncatedWarning: "Ohne „Ende der Datei“ am Schluss ist diese Datei abgeschnitten.",
 		endOfFile: "Ende der Datei",
 		files: {
 			overview: {
 				title: "Überblick, Jahre und Schulden",
-				description: "Alle Haushaltsjahre, Schulden, Kredite, Zinsen, Datenlücken und Links zu den weiteren Dateien.",
+				description: "Alle Haushaltsjahre, Schulden, Kredite, Zinsen, Lücken und weitere Dateien.",
 				promptLabel: "Überblick, alle Jahre, Schulden, Kredite",
 			},
 			taxes: {
@@ -3103,19 +3102,17 @@ export const de = {
 			},
 			units: {
 				title: "Einzelne Einrichtungen und Produkte",
-				description:
-					"Alle einzelnen Einheiten und Produkte des neuesten Plans mit Ausgaben, Einnahmen und Netto-Kosten.",
+				description: "Alle Einheiten und Produkte des neuesten Plans (Ausgaben, Einnahmen, Netto).",
 				promptLabel: "Einzelne Einrichtungen und Produkte",
 			},
 			investments: {
 				title: "Investitionen",
-				description: "Investitionen, Kredite, Tilgung und einzelne Investitionsvorhaben im neuesten Haushaltsplan.",
+				description: "Investitionen, Kredite, Tilgung und einzelne Vorhaben im neuesten Plan.",
 				promptLabel: "Investitionen und Vorhaben",
 			},
 			supplements: {
 				title: "Nachtragshaushalte",
-				description:
-					"Änderungen durch Nachtragshaushalte: Gesamtwerte und größte Änderungen nach Einheiten (vorher/nachher).",
+				description: "Änderungen durch Nachtragshaushalte: Gesamtwerte und größte Änderungen (vorher/nachher).",
 				promptLabel: "Nachtragshaushalte (vorher und nachher)",
 			},
 			terms: {
@@ -3131,22 +3128,32 @@ export const de = {
 		splitIndexHeading: "Teile nach Aufgabenbereichen",
 		splitIndexIntro:
 			"Diese Liste ist auf {count} Dateien nach Aufgabenbereichen aufgeteilt, damit jede Datei unter {limit} Zeichen bleibt:",
+		sectionSplitDescription: "Abschnitte: {sections}.",
+		sectionSplitPromptLabel: "Überblick Teil {partNum} ({sections})",
+		sectionSplitIndexHeading: "Teile dieser Übersicht",
+		sectionSplitIndexIntro: "Diese Übersicht ist auf {count} Dateien aufgeteilt (je unter {limit} Zeichen):",
+		overviewSections: {
+			years: "Jahre",
+			loans: "Kredite/Zinsen",
+			debt: "Schulden",
+			gaps: "Lücken",
+			sources: "Quellen",
+		},
 		unassignedAreaLabel: "Ohne Zuordnung",
 		sourcesHeading: "Quellen, Lizenz und Begriffe",
 		metaStatus: "Hinweis",
-		metaStatusText:
-			"Unabhängiges Projekt – keine offizielle Seite von {municipality}. Verbindlich sind die Originale unter {documentsUrl}.",
+		metaStatusText: "Unabhängiges Projekt, keine Stelle von {municipality}; verbindlich: Originale ({documentsUrl}).",
 		metaLicence: "Datenlizenz",
-		metaLicenceLine: "{licence} ({url}); Namensnennung: Offener Haushalt {municipality} (Release {releaseLabel}).",
+		metaLicenceLine: "{licence} ({url}) · Offener Haushalt {municipality}",
 		metaPopulationAttribution: "Einwohnerzahlen",
-		metaPopulationAttributionLine: "{publisher}, Lizenz {licence} ({url}), Release {releaseLabel}.",
+		metaPopulationAttributionLine: "{publisher}, {licence} ({url}), {releaseLabel}",
 		metaFinanceStatsAttribution: "Amtliche Finanzstatistik",
-		metaFinanceStatsAttributionLine: "{sources}; Release {releaseLabel}.",
+		metaFinanceStatsAttributionLine: "{sources} ({releaseLabel})",
 		metaGlossary: "Begriffe (Glossar)",
 		otherFilesHeading: "Weitere Dateien",
 		sec4Heading: "Alle Haushaltsjahre im Überblick",
 		sec4Intro:
-			"Laufender Haushalt (Ergebnisplan / Jahresabschluss) über alle Jahre im Datensatz; ältestes Jahr zuerst. Ist = Ergebnis (tatsächlich), Plan = geplant, Finanzplanung = nicht beschlossen. Alle Beträge in Euro; bei Jahren mit Nachtragshaushalt gelten die aktuellen Beträge.",
+			"Ergebnisplan/Abschluss, ältestes Jahr zuerst. Ist = tatsächlich, Plan = geplant, Finanzplanung = nicht beschlossen; Beträge nach Nachtrag.",
 		sec4ColYear: "Jahr",
 		sec4ColStatus: "Status",
 		sec4ColIncome: "Einnahmen",
@@ -3157,7 +3164,7 @@ export const de = {
 		sec4ColResidents: "Einwohner (Stichtag)",
 		sec4ColPage: "Pfad",
 		sec4PopulationNote:
-			"Pro-Kopf-Regel: Jedes Haushaltsjahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt (bei fehlendem 31.12. durch die neueste frühere Zahl; bei Finanzplanungsjahren durch die neueste amtliche Zahl). Quelle: {publisher} ({licence}).",
+			"Je Einwohnerin/Einwohner: geteilt durch amtliche Einwohnerzahl am 31.12. des Vorjahres (sonst neueste frühere; Finanzplanung: neueste).",
 		sec4NoPopulationNote:
 			"Amtliche Einwohnerzahlen sind in dieser Veröffentlichung nicht enthalten; Pro-Kopf-Beträge werden daher nicht ausgewiesen.",
 		sec4StatusActualAccounts: "Ist (Abschluss)",
@@ -3219,7 +3226,7 @@ export const de = {
 		sec6ColPage: "Pfad",
 		sec6DebtHeading: "Schuldenstand laut amtlicher Finanzstatistik (Kernhaushalt)",
 		sec6DebtIntro:
-			"Getrennter Datensatz aus externen amtlichen Quellen („–“ = kein Wert veröffentlicht); die beiden Pro-Kopf-Reihen weichen leicht ab, weil die Herausgeber unterschiedliche Einwohnerbasen und Rundungen verwenden.",
+			"Externe amtliche Quellen („–“ = kein Wert); leichte Abweichungen je Einw. durch unterschiedliche Einwohnerbasis/Rundung.",
 		sec6DebtBreaksNote: "Brüche (Werte davor und danach nicht vergleichen): {breaks}",
 		sec6BreakShort: {
 			censusYear: "Einwohnerbasis Zensus {year}",
@@ -3280,7 +3287,7 @@ export const de = {
 		sec8NoTopicsNote: "Für diese Veröffentlichung sind keine kuratierten Alltagsthemen hinterlegt.",
 		sec9Heading: "Alle Einheiten des neuesten Plans ({year}, {status})",
 		sec9Intro:
-			"Eine Zeile je Einheit im neuesten Plan, nach Ausgaben absteigend sortiert. Netto = Ausgaben minus Einnahmen. Seitenpfad jeder Einheit: {pathPattern}",
+			"Neuester Plan, nach Ausgaben sortiert; Netto = Ausgaben minus Einnahmen. Seitenpfad jeder Einheit: {pathPattern}",
 		sec9ColName: "Einheit",
 		sec9ColCode: "Code",
 		sec9ColExpenses: "Ausgaben",
@@ -3318,23 +3325,17 @@ export const de = {
 		sec12Heading: "Was nicht in den Daten steht – und wen man dann fragt",
 		sec12HeldBackHeading: "Zurückgehaltene Tabellen in dieser Veröffentlichung",
 		sec12HeldBackDocLine: "{docLabel}: {detail}",
-		sec12HeldBackNone: "In den Dokumenten dieser Veröffentlichung wurden keine Tabellen zurückgehalten.",
-		sec12NoAccountsYears:
-			"Haushaltsjahre ohne veröffentlichten Jahresabschluss (nur Plan oder vorläufiges Ergebnis aus einem späteren Plan): {years}.",
-		sec12PlanningYears:
-			"Unverbindliche Finanzplanungsjahre (noch nicht von der Gemeindevertretung beschlossen): {years}.",
-		sec12MissingPopulation:
-			"Amtliche Einwohnerzahlen und Pro-Kopf-Beträge sind in dieser Veröffentlichung nicht enthalten.",
-		sec12MissingFinanceStats:
-			"Externe amtliche Finanz- und Schuldenstatistiken sind in dieser Veröffentlichung nicht enthalten.",
+		sec12HeldBackNone: "Keine zurückgehaltenen Tabellen.",
+		sec12NoAccountsYears: "Ohne Jahresabschluss (Plan oder vorl. Ergebnis): {years}.",
+		sec12PlanningYears: "Finanzplanung (nicht beschlossen): {years}.",
+		sec12MissingPopulation: "Keine amtlichen Einwohnerzahlen enthalten.",
+		sec12MissingFinanceStats: "Keine externe amtliche Finanz- und Schuldenstatistik enthalten.",
 		sec12FixedLimits: [
-			"Keine Einzelrechnungen, Quittungen, Aufträge oder Zahlungen an einzelne Firmen.",
-			"Keine Gehälter, Bezüge oder persönlichen Daten einzelner Personen.",
-			"Keine Begründungen, Debatten oder Protokolle politischer Beschlüsse.",
-			"Keine Vergleichszahlen anderer Gemeinden, soweit das Portal sie nicht selbst veröffentlicht.",
+			"Keine Einzelrechnungen, Aufträge, Gehälter oder persönlichen Daten.",
+			"Keine politischen Begründungen, Debatten oder Protokolle.",
+			"Keine Vergleichszahlen anderer Gemeinden außerhalb dieses Portals.",
 		],
-		sec12WhomToAsk:
-			"Für Angaben, die hier nicht stehen, wenden Sie sich direkt an die Gemeindeverwaltung von {municipality} oder sehen Sie in den Originaldokumenten nach ({documentsUrl}).",
+		sec12WhomToAsk: "Weitere Auskünfte: Verwaltung {municipality} oder Originale ({documentsUrl}).",
 		yearPlaceholder: "<Jahr>",
 		slugPlaceholder: "<Slug>",
 		notReported: "nicht ausgewiesen",

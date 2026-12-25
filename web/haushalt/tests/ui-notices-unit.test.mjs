@@ -8,6 +8,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
+import { buildAskAiPrompt, buildExampleQuestionPrompt } from "../src/lib/ask-ai.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
+import { MAX_BRIEF_FILE_CHARS, MAX_BRIEF_HEAD_CHARS, renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
 import { sumSentence } from "../src/lib/sum-sentence.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
@@ -390,4 +393,221 @@ test("Req 12 & 13: Nachtrag maps to glossary term, Saldo becomes Differenz, and 
 	assert.doesNotMatch(copy.en.totalsStrip.expensesLabel, /ordinary expenses/i);
 	assert.doesNotMatch(copy.en.overview.planCardIncomeLabel, /ordinary income/i);
 	assert.doesNotMatch(copy.en.overview.planCardExpensesLabel, /ordinary expenses/i);
+});
+
+test("Req 16: overview splits cleanly into numbered parts + base index when growing past limit, keeps headroom, and keeps Q5/Q10 prompts within 1–2 files", () => {
+	const ars = "999990000016";
+	const area = { ars, name: "Musterstadt" };
+	const release = { label: "2026-12-24.1", released_at: "2026-12-24T10:00:00Z", licence: "CC-BY-4.0" };
+	const site = new URL("https://haushalt.example.invalid/");
+	const years = [];
+	const plans = [];
+	const documents = [];
+	const snapshots = new Map();
+	const allYears = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031];
+	for (const fy of allYears) {
+		const isPlanning = fy >= 2029;
+		const isPlan = fy >= 2026 && fy <= 2028;
+		const exp = 20_000_000 + (fy - 2019) * 800_000;
+		const inc = exp - 400_000;
+		const tot = {
+			fiscal_year: fy,
+			role: isPlanning ? "planning" : isPlan ? "plan" : "actual",
+			income: inc,
+			expenses: exp,
+			result: inc - exp,
+		};
+		if (fy >= 2020 && fy <= 2028) {
+			const doc = {
+				plan_year: fy,
+				kind: "budget_plan",
+				supplement: null,
+				title: `Haushaltsplan ${fy}`,
+				official_url: `https://example.invalid/plan-${fy}.pdf`,
+				sha256: `${fy}`.padEnd(64, "a"),
+				pages: 320,
+				fetched_at: `${fy}-01-10T08:00:00Z`,
+				tables: 20,
+				held_back: 0,
+				held_back_tables: [],
+			};
+			documents.push(doc);
+			const hasSupp = fy >= 2026;
+			const supplements = hasSupp
+				? [
+						{
+							number: 1,
+							title: `1. Nachtragshaushalt ${fy}`,
+							official_url: `https://example.invalid/n1-${fy}.pdf`,
+							sha256: `${fy}`.padEnd(64, "b"),
+							pages: 120,
+							source_date: `${fy}-09-01`,
+						},
+					]
+				: undefined;
+			if (hasSupp) {
+				documents.push({ ...doc, supplement: 1, title: `1. Nachtragshaushalt ${fy}`, sha256: `${fy}`.padEnd(64, "b") });
+			}
+			const nodes = [
+				{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [tot] },
+				{
+					id: "area-1",
+					parent: "root",
+					kind: "area",
+					label: "Innere Verwaltung",
+					code: "1",
+					unit: null,
+					figures: [tot],
+				},
+				{
+					id: "group-1-1",
+					parent: "area-1",
+					kind: "group",
+					label: "Verwaltung",
+					code: "1.1",
+					unit: null,
+					figures: [tot],
+				},
+				{
+					id: "unit-11101",
+					parent: "group-1-1",
+					kind: "unit",
+					label: "Rathaus",
+					code: "1.1.1",
+					unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", code: "1.1.1", name: "Rathaus" },
+					figures: [tot],
+				},
+			];
+			snapshots.set(fy, {
+				planYear: fy,
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: fy }],
+				heldBack: 0,
+				document: doc,
+				taskIndex: indexLensTree({ release, area, plan_year: fy, lens: "task", nodes }),
+			});
+			plans.push({ plan_year: fy, document: doc, supplements, units: 1, totals: [tot] });
+		}
+		years.push({
+			fiscal_year: fy,
+			status: isPlanning ? "planning" : isPlan ? "plan" : "actual",
+			best: { plan_year: isPlanning ? 2028 : fy, role: tot.role, ...(isPlan ? { supplement: 1 } : {}), totals: tot },
+			planned: !isPlanning ? { plan_year: fy, role: "plan", totals: tot } : null,
+			accounts: null,
+		});
+	}
+	const population = {
+		release: { label: "2026-12-17.1", released_at: "2026-12-17T10:00:00Z", licence: "DL-DE-BY-2.0" },
+		area,
+		source: {
+			publisher: "Statistisches Amt",
+			title: "Bevölkerung",
+			licence: "DL-DE-BY-2.0",
+			official_url: "https://example.invalid/pop",
+		},
+		figures: Array.from({ length: 18 }, (_, i) => ({
+			reference_date: `${2011 + i}-12-31`,
+			residents: 10_500 + i * 25,
+			census_basis: null,
+		})),
+	};
+	const financeStats = {
+		release: { label: "2026-12-18.1", released_at: "2026-12-18T10:00:00Z", licence: "CC-BY-4.0" },
+		area,
+		sources: [
+			{
+				key: "stat",
+				publisher: "Statistisches Amt",
+				title: "Schulden Kernhaushalte",
+				licence: "DL-DE-BY-2.0",
+				official_url: "https://example.invalid/debt",
+			},
+			{
+				key: "wk",
+				publisher: "Bertelsmann Stiftung",
+				title: "Wegweiser Kommune",
+				licence: "CC-BY-4.0",
+				official_url: "https://example.invalid/wk",
+			},
+		],
+		indicators: [
+			{
+				code: "wegweiser_debt_core_per_resident",
+				label_de: "Schulden Kernhaushalt je Einwohner",
+				label_en: "Core budget debt per resident",
+				unit: "EUR_per_resident",
+				source_key: "wk",
+				values: Array.from({ length: 22 }, (_, i) => ({ fiscal_year: 2006 + i, value: 400 + i * 75 })),
+			},
+			{
+				code: "debt_core_total",
+				label_de: "Schulden Kernhaushalt gesamt",
+				label_en: "Total core budget debt",
+				unit: "EUR",
+				source_key: "stat",
+				values: Array.from({ length: 10 }, (_, i) => ({ fiscal_year: 2018 + i, value: 12_000_000 + i * 700_000 })),
+			},
+		],
+	};
+
+	const baseInput = {
+		site,
+		budget: { release, area, plans, years },
+		documents,
+		snapshots,
+		accountsByYear: new Map(),
+		detailsByPlanYear: new Map(),
+		supplements: null,
+		population,
+		financeStats,
+		topics: [],
+	};
+
+	for (const locale of ["de", "en"]) {
+		// 1. With tight maxChars (5,000), overview must split cleanly into numbered parts + short base index instead of throwing.
+		const splitFiles = renderCompactBriefs({ ...baseInput, locale, maxChars: 5_000 });
+		const ovData = splitFiles.filter((f) => f.topic === "overview" && !f.isIndex);
+		const ovIndex = splitFiles.find((f) => f.topic === "overview" && f.isIndex);
+		assert.ok(ovData.length >= 2, `${locale}: expected overview to split into >= 2 data parts, got ${ovData.length}`);
+		assert.ok(ovIndex, `${locale}: split overview must keep a stable base index file (isIndex: true)`);
+		for (const f of splitFiles) {
+			assert.ok(f.chars <= 5_000, `${locale} ${f.path}: exceeded 5,000 chars (${f.chars})`);
+			assert.ok(f.headChars <= MAX_BRIEF_HEAD_CHARS, `${locale} ${f.path}: head exceeded ${MAX_BRIEF_HEAD_CHARS}`);
+		}
+		for (const chunk of ovData) {
+			assert.ok(
+				ovIndex.text.includes(`${site.origin}${chunk.path}`),
+				`${locale}: overview index must link ${chunk.path}`,
+			);
+		}
+
+		// Zero figures lost compared with unsplit overview.
+		const whole = renderCompactBriefs({ ...baseInput, locale, maxChars: 500_000 }).find((f) => f.topic === "overview");
+		const figsWhole = new Set(whole.text.match(/(?:[+−-])?(?:€\s?\d[\d.,]*|\d[\d.,]*\s?€)/g) ?? []);
+		const combinedSplit = ovData.map((f) => f.text).join("\n");
+		for (const fig of figsWhole) {
+			assert.ok(combinedSplit.includes(fig), `${locale}: overview figure "${fig}" lost during split`);
+		}
+
+		// Main prompt stays <= 1,500 chars and Q10 (["overview", "supplements"]) keeps BOTH overview-1 AND supplements!
+		const mainPrompt = buildAskAiPrompt(locale, "Musterstadt", site, splitFiles);
+		assert.ok(mainPrompt.length <= 1_500, `${locale}: main prompt with split overview exceeded 1,500 chars`);
+		const q10 = copy[locale].askAi.questionGroups.flatMap((g) => g.questions).at(-1);
+		const q10Prompt = buildExampleQuestionPrompt(locale, "Musterstadt", site, splitFiles, q10.files, q10.text);
+		const q10Urls = [...q10Prompt.matchAll(/https:\/\/[^\s]+/g)].map((m) => m[0]);
+		assert.equal(
+			q10Urls.length,
+			2,
+			`${locale}: Q10 must pick 2 files even when overview splits: ${q10Urls.join(", ")}`,
+		);
+		assert.ok(
+			q10Urls.some((u) => u.includes(locale === "de" ? "nachtrag" : "supplements")),
+			`${locale}: Q10 must still include the supplements brief when overview splits: ${q10Urls.join(", ")}`,
+		);
+
+		// 2. Under standard 9,000-char cap, all files fit cleanly with room to spare.
+		const stdFiles = renderCompactBriefs({ ...baseInput, locale });
+		for (const f of stdFiles) {
+			assert.ok(f.chars <= MAX_BRIEF_FILE_CHARS, `${locale} ${f.path}: exceeded ${MAX_BRIEF_FILE_CHARS} (${f.chars})`);
+		}
+	}
 });
