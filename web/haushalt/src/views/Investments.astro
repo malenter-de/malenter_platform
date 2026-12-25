@@ -263,8 +263,8 @@ if (basisControl.kind === "switch") {
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 
 const alternates = investmentsAlternates(fiscalYear, ctx.view);
-const pageTitle = fill(inv.metaTitle[heroMode], { year: fiscalYear });
-const description = fill(inv.metaDescription[heroMode], {
+const pageTitle = fill(heroIsProvisional ? inv.metaTitleProvisional : inv.metaTitle[heroMode], { year: fiscalYear });
+const description = fill(heroIsProvisional ? inv.metaDescriptionProvisional : inv.metaDescription[heroMode], {
 	year: fiscalYear,
 	municipality: plan.area.name,
 });

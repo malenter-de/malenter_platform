@@ -1457,11 +1457,14 @@ export const de = {
 			actual: "Investitionen und Kredite {year} (tatsächlich)",
 			planned: "Investitionen und Kredite {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
+		metaTitleProvisional: "Investitionen und Kredite {year} (vorläufiges Ergebnis)",
 		metaDescription: {
 			actual:
 				"Investitionen, Kreditaufnahmen und Tilgungen {year} von {municipality} laut Finanzrechnung (tatsächlich).",
 			planned: "Geplante Investitionen, Kreditaufnahmen und Tilgungen {year} von {municipality} laut Finanzplan.",
 		} satisfies Record<FigureMode, string>,
+		metaDescriptionProvisional:
+			"Vorläufige Investitionen, Kreditaufnahmen und Tilgungen {year} von {municipality} laut Haushaltsplan.",
 		pageHeading: {
 			actual: "Wie viel investierte {municipality} {year} – und welche Kredite kamen dazu?",
 			planned: "Was plant {municipality} {year} an Investitionen und Krediten?",

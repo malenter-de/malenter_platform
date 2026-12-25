@@ -1359,11 +1359,14 @@ export const en: Copy = {
 			actual: "Investments and loans {year} (actual)",
 			planned: "Investments and loans {year} (planned)",
 		},
+		metaTitleProvisional: "Investments and loans {year} (provisional result)",
 		metaDescription: {
 			actual:
 				"Investments, borrowing and repayments in {year} for {municipality} from the financial statement (actual).",
 			planned: "Planned investments, borrowing and repayments in {year} for {municipality} from the financial plan.",
 		},
+		metaDescriptionProvisional:
+			"Provisional investments, borrowing and repayments in {year} for {municipality} from the budget plan.",
 		pageHeading: {
 			actual: "How much did {municipality} invest in {year} – and what loans were taken?",
 			planned: "What investments and loans does {municipality} plan for {year}?",
