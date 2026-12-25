@@ -28,6 +28,7 @@ import { enrichApiDir } from "./helpers/row-meta.mjs";
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const taxesFixtureApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+const plainFixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const NBSP = "\u00A0";
 
@@ -224,7 +225,7 @@ test("Req 1, 2, 3 (unit): MIN_PER_CAPITA_EUR constant with reason, < 1 EUR omiss
 	assert.equal("overviewUnitHref" in routesMod, false, "overviewUnitHref must be removed from routes.ts");
 });
 
-test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching answers, small amounts omit it, no switch anywhere, population named once", async () => {
+test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching answers, small amounts omit it, no switch anywhere, population named once", async (t) => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-per-resident-"));
@@ -464,51 +465,107 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 		assert.doesNotMatch(rule7, /\?je=einwohner|\?per=resident/, "rule 7 must remove old switch query parameters");
 		assert.doesNotMatch(rule7, /never on unit pages/i, "rule 7 must remove old unit-page exclusion");
 
-		// 6. Browser checks (Chromium CDP): old query links show page as-is, and layout/contrast/a11y/print hold.
-		const chromeBin = findHeadlessChrome();
-		const axeBundle = await loadAxeCoreSource();
-		if (chromeBin) {
-			const srv = await startDistServer(distDir);
-			const browser = await launchCdpBrowser(chromeBin);
-			try {
-				// Old links with ?je=einwohner / ?per=resident load cleanly with HTTP 200 and show totals chart + per-resident lines.
-				for (const oldPath of [
-					"/?je=einwohner",
-					"/en/?per=resident",
-					"/?je=einwohner#je-einwohner",
-					"/en/?per=resident#per-resident",
-				]) {
-					await browser.setViewport(1280, 900);
-					const resp = await fetch(`${srv.origin}${oldPath}`);
-					assert.equal(resp.status, 200, `${oldPath}: old link must return HTTP 200`);
-					await browser.goto(`${srv.origin}${oldPath}`);
-					const state = await browser.eval(`(() => ({
+		// 6. Browser checks (Chromium CDP): old query links, open years table at 320/375 px (Review 1 F1),
+		//    WCAG 1.4.12 text spacing, forced-colors, print, and axe-core in light/dark (Review 1 F3).
+		await t.test(
+			"Browser checks (Chromium CDP): old links, open years table, 320/375/1280, WCAG 1.4.12, forced-colors, print, axe",
+			async (st) => {
+				const chromeBin = findHeadlessChrome();
+				if (!chromeBin) {
+					st.skip("headless Chromium not installed");
+					return;
+				}
+				const axeBundle = await loadAxeCoreSource();
+				const srv = await startDistServer(distDir);
+				const browser = await launchCdpBrowser(chromeBin);
+				try {
+					// Old links with ?je=einwohner / ?per=resident load cleanly with HTTP 200 and show totals chart + per-resident lines.
+					for (const oldPath of [
+						"/?je=einwohner",
+						"/en/?per=resident",
+						"/?je=einwohner#je-einwohner",
+						"/en/?per=resident#per-resident",
+					]) {
+						await browser.setViewport(1280, 900);
+						const resp = await fetch(`${srv.origin}${oldPath}`);
+						assert.equal(resp.status, 200, `${oldPath}: old link must return HTTP 200`);
+						await browser.goto(`${srv.origin}${oldPath}`);
+						const state = await browser.eval(`(() => ({
 						charts: document.querySelectorAll("[data-years-chart]").length,
 						switches: document.querySelectorAll("[data-per-capita-switch]").length,
 						perCap: document.querySelectorAll("[data-per-capita]").length,
 						sw: document.documentElement.scrollWidth,
 						vw: document.documentElement.clientWidth,
 					}))()`);
-					assert.equal(state.charts, 1, `${oldPath}: must show one totals chart`);
-					assert.equal(state.switches, 0, `${oldPath}: must show no switch`);
-					assert.ok(state.perCap >= 6, `${oldPath}: must show per-resident lines on cards`);
-					assert.ok(state.sw <= state.vw, `${oldPath}: zero horizontal overflow`);
-				}
+						assert.equal(state.charts, 1, `${oldPath}: must show one totals chart`);
+						assert.equal(state.switches, 0, `${oldPath}: must show no switch`);
+						assert.ok(state.perCap >= 6, `${oldPath}: must show per-resident lines on cards`);
+						assert.ok(state.sw <= state.vw, `${oldPath}: zero horizontal overflow`);
+					}
 
-				// Inspect key changed page kinds at 320, 375 and 1280 px in light + dark + axe-core + WCAG 1.4.12 spacing.
-				const visualRoutes = [
-					"/",
-					"/2026/einheit/produktbudget-11101/",
-					"/2026/einnahmen/steuern/",
-					"/2025/ausgaben/personal/",
-					"/2026/investitionen/",
-					"/verlauf/aufgabe/",
-				];
-				for (const route of visualRoutes) {
-					for (const width of [320, 375, 1280]) {
-						await browser.setViewport(width, 900);
-						await browser.goto(`${srv.origin}${route}`);
-						const check = await browser.eval(`(() => {
+					// Review 1 Finding 1: opening the start-page years table fold on 320 px and 375 px
+					// must NOT make the document scroll sideways (normal, WCAG 1.4.12 spacing, and forced colours).
+					for (const homeRoute of ["/", "/en/"]) {
+						for (const width of [320, 375]) {
+							await browser.setViewport(width, 900);
+							await browser.goto(`${srv.origin}${homeRoute}`);
+							await browser.eval(`(() => {
+							const d = document.querySelector('[data-overview-years-details="total"]');
+							if (d) d.open = true;
+						})()`);
+							const openNormal = await browser.eval(
+								`({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth })`,
+							);
+							assert.ok(
+								openNormal.sw <= openNormal.vw,
+								`Review 1 F1 ${width}px ${homeRoute} (open years table): overflow ${openNormal.sw} > ${openNormal.vw}`,
+							);
+
+							await browser.eval(`(() => {
+							const st = document.createElement("style");
+							st.id = "wcag-spacing-test";
+							st.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+							document.head.appendChild(st);
+						})()`);
+							const openSpacing = await browser.eval(
+								`({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth })`,
+							);
+							assert.ok(
+								openSpacing.sw <= openSpacing.vw,
+								`Review 1 F1 ${width}px ${homeRoute} (open years table + WCAG 1.4.12): overflow ${openSpacing.sw} > ${openSpacing.vw}`,
+							);
+							await browser.eval(`document.getElementById("wcag-spacing-test")?.remove()`);
+
+							await browser.send("Emulation.setEmulatedMedia", {
+								media: "screen",
+								features: [{ name: "forced-colors", value: "active" }],
+							});
+							const openForced = await browser.eval(
+								`({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth })`,
+							);
+							assert.ok(
+								openForced.sw <= openForced.vw,
+								`Review 1 F1 ${width}px ${homeRoute} (open years table + forced-colors): overflow ${openForced.sw} > ${openForced.vw}`,
+							);
+							await browser.send("Emulation.setEmulatedMedia", { media: "screen", features: [] });
+						}
+					}
+
+					// Inspect key changed page kinds at 320, 375 and 1280 px in light + dark, WCAG 1.4.12 spacing,
+					// forced-colors, print, and axe-core.
+					const visualRoutes = [
+						"/",
+						"/2026/einheit/produktbudget-11101/",
+						"/2026/einnahmen/steuern/",
+						"/2025/ausgaben/personal/",
+						"/2026/investitionen/",
+						"/verlauf/aufgabe/",
+					];
+					for (const route of visualRoutes) {
+						for (const width of [320, 375, 1280]) {
+							await browser.setViewport(width, 900);
+							await browser.goto(`${srv.origin}${route}`);
+							const check = await browser.eval(`(() => {
 							const sw = document.documentElement.scrollWidth;
 							const vw = document.documentElement.clientWidth;
 							const pcs = [...document.querySelectorAll("[data-per-capita]")].map((el) => {
@@ -517,13 +574,68 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 							});
 							return { sw, vw, pcs };
 						})()`);
-						assert.ok(check.sw <= check.vw, `${width}px ${route}: overflow ${check.sw} > ${check.vw}`);
-						assert.ok(check.pcs.length >= 1, `${width}px ${route}: expected visible per-capita lines`);
-						for (const pc of check.pcs) {
-							assert.ok(pc.h > 0 && pc.right <= check.vw + 1, `${width}px ${route}: clipped per-capita "${pc.text}"`);
+							assert.ok(check.sw <= check.vw, `${width}px ${route}: overflow ${check.sw} > ${check.vw}`);
+							assert.ok(check.pcs.length >= 1, `${width}px ${route}: expected visible per-capita lines`);
+							for (const pc of check.pcs) {
+								assert.ok(pc.h > 0 && pc.right <= check.vw + 1, `${width}px ${route}: clipped per-capita "${pc.text}"`);
+							}
+							if (width === 320) {
+								await browser.eval(`(() => {
+								const st = document.createElement("style");
+								st.id = "wcag-spacing-test";
+								st.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+								document.head.appendChild(st);
+							})()`);
+								const spaced = await browser.eval(`(() => {
+								const sw = document.documentElement.scrollWidth;
+								const vw = document.documentElement.clientWidth;
+								const cardOverlaps = [];
+								for (const card of document.querySelectorAll(".fig-card, .card-fig")) {
+									const kids = [...card.children].filter((c) => {
+										const r = c.getBoundingClientRect();
+										return r.width > 0 && r.height > 0 && getComputedStyle(c).display !== "none";
+									});
+									for (let i = 0; i < kids.length; i++) {
+										for (let j = i + 1; j < kids.length; j++) {
+											const a = kids[i].getBoundingClientRect();
+											const b = kids[j].getBoundingClientRect();
+											if (!(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)) {
+												cardOverlaps.push([kids[i].className, kids[j].className]);
+											}
+										}
+									}
+								}
+								return { sw, vw, cardOverlaps };
+							})()`);
+								assert.ok(spaced.sw <= spaced.vw, `320px WCAG 1.4.12 ${route}: overflow ${spaced.sw} > ${spaced.vw}`);
+								assert.deepEqual(spaced.cardOverlaps, [], `320px WCAG 1.4.12 ${route}: card overlaps`);
+								await browser.eval(`document.getElementById("wcag-spacing-test")?.remove()`);
+							}
 						}
-					}
-					if (axeBundle) {
+
+						// Forced-colors and print checks at desktop width.
+						await browser.setViewport(1280, 900);
+						await browser.goto(`${srv.origin}${route}`);
+						await browser.send("Emulation.setEmulatedMedia", {
+							media: "screen",
+							features: [{ name: "forced-colors", value: "active" }],
+						});
+						const forced = await browser.eval(
+							`({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth, pcs: document.querySelectorAll("[data-per-capita]").length })`,
+						);
+						assert.ok(forced.sw <= forced.vw, `forced-colors ${route}: overflow ${forced.sw} > ${forced.vw}`);
+						assert.ok(forced.pcs >= 1, `forced-colors ${route}: per-capita lines must remain visible`);
+
+						await browser.setViewport(1024, 900);
+						await browser.send("Emulation.setEmulatedMedia", { media: "print", features: [] });
+						const printed = await browser.eval(
+							`({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth, pcs: [...document.querySelectorAll("[data-per-capita]")].filter((e) => e.getBoundingClientRect().height > 0).length })`,
+						);
+						assert.ok(printed.sw <= printed.vw, `print ${route}: overflow ${printed.sw} > ${printed.vw}`);
+						assert.ok(printed.pcs >= 1, `print ${route}: per-capita lines must remain visible in print`);
+						await browser.send("Emulation.setEmulatedMedia", { media: "screen", features: [] });
+
+						assert.ok(axeBundle, "axe-core bundle must be available in test environment");
 						await browser.setViewport(1280, 900);
 						await browser.goto(`${srv.origin}${route}`);
 						await browser.eval(axeBundle.source);
@@ -539,11 +651,143 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 							);
 						}
 					}
+				} finally {
+					await browser.close();
+					await srv.close();
 				}
-			} finally {
-				await browser.close();
-				await srv.close();
+			},
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 1 findings 2, 4, 6, 7: below-1-EUR table sr-only label, supplemented trend strip, unified trend labels, and start-page column header", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-per-resident-r1-"));
+
+	try {
+		const apiDir = path.join(tmpBase, "api");
+		await cp(plainFixtureApiRoot, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		await cp(path.join(pkgRoot, "tests/fixture/manifest.json"), path.join(tmpBase, "manifest.json"));
+
+		// Seed group-1-2 with 0 EUR in 2024 (actual) and 5,000 EUR in 2026 (plan), both reported but < 1 EUR/resident.
+		for (const planYear of [2025, 2026]) {
+			const taskPath = path.join(apiDir, `v1/budget/999990000000/plans/${planYear}/lenses/task.json`);
+			const task = JSON.parse(await readFile(taskPath, "utf8"));
+			const g = task.nodes.find((n) => n.id === "group-1-2");
+			if (g) {
+				for (const fig of g.figures) {
+					if (fig.fiscal_year === 2024 && fig.role === "actual") {
+						fig.expenses = 0;
+						fig.income = 0;
+						fig.result = 0;
+					}
+					if (fig.fiscal_year === 2026 && fig.role === "plan") {
+						fig.expenses = 5_000;
+						fig.income = 0;
+						fig.result = -5_000;
+					}
+				}
 			}
+			await writeFile(taskPath, JSON.stringify(task, null, 2), "utf8");
+		}
+		await enrichApiDir(apiDir);
+
+		const distDir = path.join(tmpBase, "dist");
+		const res = buildSiteToOutDir(apiDir, distDir, { BEVOELKERUNG_API_DIR: popFixtureApiRoot }, { allowFailure: true });
+		assert.equal(res.status, 0, `review-1 fixture build failed:\n${res.stdout}\n${res.stderr}`);
+
+		// Finding 2: reported amounts below 1 EUR/resident (0 EUR and 5,000 EUR) must NOT be announced
+		// as "nicht ausgewiesen" / "not reported" in TrendNode table cells; they must carry the below-1-EUR label.
+		for (const [locale, route, forbidden, expectedRe] of [
+			[
+				"de",
+				"/verlauf/aufgabe/group-1-2/",
+				"nicht ausgewiesen",
+				/unter\s+1[\s\u00A0]€\s+je Einwohnerin und Einwohner/i,
+			],
+			["en", "/en/trend/task/group-1-2/", "not reported", /below\s+€1\s+per resident/i],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			for (const yr of ["2024", "2026"]) {
+				const rowMatch = html.match(new RegExp(`<tr\\b[^>]*data-trend-year="${yr}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i"));
+				assert.ok(rowMatch, `${route}: missing row for ${yr}`);
+				const cellMatch = rowMatch[1].match(/<td\b[^>]*data-trend-per-capita[^>]*>([\s\S]*?)<\/td>/i);
+				assert.ok(cellMatch, `${route} (${yr}): missing per-capita cell`);
+				const srText = cellMatch[1].match(/<span\b[^>]*class="sr-only"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "";
+				assert.equal(
+					srText.toLowerCase().includes(forbidden),
+					false,
+					`Review 1 F2 ${route} (${yr}, ${locale}): reported sub-euro cell must not announce "${forbidden}" (got "${srText}")`,
+				);
+				assert.match(
+					srText,
+					expectedRe,
+					`Review 1 F2 ${route} (${yr}, ${locale}): expected below-1-EUR sr-only text, got "${srText}"`,
+				);
+			}
+		}
+
+		// Finding 4 & 6: TrendNode strip marks supplemented 2026 plan figure with supplement tag + original amount,
+		// and uses the same "Label · {year}, {basis}" label style as all other TotalsStrips.
+		for (const [locale, route, expectedTag, expectedOrig, expectedActualLbl, expectedPlanLbl] of [
+			[
+				"de",
+				"/verlauf/aufgabe/",
+				"inkl. 1. Nachtrag",
+				"ursprünglich 20.400.000",
+				"Ausgaben · 2024, tatsächlich",
+				"Ausgaben · 2026, geplant",
+			],
+			[
+				"en",
+				"/en/trend/task/",
+				"incl. 1st supplement",
+				"originally €20,400,000",
+				"Expenses · 2024, actual",
+				"Expenses · 2026, planned",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const stripMatch = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i);
+			assert.ok(stripMatch, `${route}: missing TotalsStrip`);
+			const stripHtml = stripMatch[1];
+			assert.ok(
+				stripHtml.includes(expectedActualLbl),
+				`Review 1 F6 ${route} (${locale}): expected unified actual label "${expectedActualLbl}"`,
+			);
+			assert.ok(
+				stripHtml.includes(expectedPlanLbl),
+				`Review 1 F6 ${route} (${locale}): expected unified plan label "${expectedPlanLbl}"`,
+			);
+			assert.match(stripHtml, /data-supplement-tag/, `Review 1 F4 ${route}: plan card must carry data-supplement-tag`);
+			assert.ok(stripHtml.includes(expectedTag), `Review 1 F4 ${route}: plan card must show "${expectedTag}"`);
+			assert.match(
+				stripHtml,
+				/data-supplement-original/,
+				`Review 1 F4 ${route}: plan card must carry data-supplement-original`,
+			);
+			assert.ok(stripHtml.includes(expectedOrig), `Review 1 F4 ${route}: plan card must show "${expectedOrig}"`);
+		}
+
+		// Finding 7: start-page folded years table per-resident column header states which figure it divides.
+		for (const [route, expectedHeaderRe] of [
+			["/", /je Einwohnerin und Einwohner\s*\(Ist,\s*sonst\s*Plan\)/i],
+			["/en/", /per resident\s*\(actual,\s*else\s*plan\)/i],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const thead =
+				html.match(
+					/<details\b[^>]*data-overview-years-details="total"[^>]*>[\s\S]*?<thead[^>]*>([\s\S]*?)<\/thead>/i,
+				)?.[1] ?? "";
+			assert.match(
+				thead,
+				expectedHeaderRe,
+				`Review 1 F7 ${route}: start-page per-resident column header must clarify which figure is divided`,
+			);
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
