@@ -38,6 +38,7 @@ from election_files.state_keys import (
     build_state_areas,
     resolve_ballot_box_postal_mode,
     resolve_reading_election_kind,
+    split_constituency_ref,
     unit_election_kind_for_area,
 )
 from election_files.wahlen_sh_companion import read_companion_xlsx
@@ -283,6 +284,9 @@ def read_wahlen_sh_csv(
         assoc_key = (
             ident.area_key[:9] if ident.association and ident.association.strip("0") else None
         )
+        wk_key, wk_name = split_constituency_ref(
+            ident.constituency, election_kind=el_kind, state_code=ident.ags[:2]
+        )
         areas = build_state_areas(
             ags=ident.ags,
             area_key=ident.area_key,
@@ -291,7 +295,8 @@ def read_wahlen_sh_csv(
             association_key=assoc_key,
             association_name=ident.association_name,
             municipality_name=ident.municipality_name,
-            constituency_key=ident.constituency,
+            constituency_key=wk_key,
+            constituency_name=wk_name,
             ward_key=ident.ward,
         )
         u_el_kind = unit_election_kind_for_area(

@@ -47,6 +47,7 @@ from election_files.state_keys import (
     ags_matches_query,
     build_state_areas,
     clean_wrapped_heading,
+    normalize_stat_association_key,
 )
 from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES, sha256_file
 
@@ -481,7 +482,7 @@ def read_municipal_table(
         areas = build_state_areas(
             ags=ags,
             area_key=ags,
-            association_key=assoc_code,
+            association_key=normalize_stat_association_key(assoc_code, ags=ags),
             association_name=assoc_name if assoc_name != muni_name else None,
             municipality_name=muni_name,
         )

@@ -26,6 +26,47 @@ _STAT_KEY_RE = re.compile(r"^(\d{2})(\d{3})(.+)$")
 _HYPHEN_LOWER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[a-zäöüß])")
 _HYPHEN_UPPER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[A-ZÄÖÜ])")
 _WHITESPACE_RE = re.compile(r"\s+")
+_WK_LABEL_RE = re.compile(r"^\s*(\d+)\s*[-–]\s*(.+?)\s*$")
+
+
+def split_constituency_ref(
+    raw: str | None,
+    *,
+    election_kind: ElectionKind | None,
+    state_code: str,
+) -> tuple[str | None, str | None]:
+    """Normalize a constituency field into ``(canonical_key, optional_name)``."""
+    if not raw:
+        return None, None
+    text = raw.strip()
+    if not text:
+        return None, None
+    match = _WK_LABEL_RE.fullmatch(text)
+    if match:
+        num, name = match.group(1), match.group(2).strip()
+        key = num.zfill(3) if election_kind == "federal" else str(int(num))
+        return key, name or None
+    if text.isascii() and text.isdigit():
+        if election_kind == "state" and len(text) == 4 and text.startswith(state_code):
+            return str(int(text[2:])), None
+        if election_kind == "federal":
+            return text.zfill(3), None
+        return text, None
+    return text, None
+
+
+def normalize_stat_association_key(raw: str | None, *, ags: str) -> str | None:
+    """Normalize a statistical ``Ämterschlüssel`` (2-digit ``AA`` or 4-digit ``KKAA``) to ``SS0KKAA``."""
+    if not raw:
+        return None
+    cleaned = raw.strip()
+    if not cleaned.isascii() or not cleaned.isdigit() or not cleaned.strip("0"):
+        return None
+    if len(cleaned) <= 2:
+        return f"{ags[:5]}{cleaned.zfill(2)}"
+    if len(cleaned) == 4 and cleaned[:2] == ags[3:5]:
+        return f"{ags[:3]}{cleaned}"
+    return cleaned
 
 
 @dataclass(frozen=True)
