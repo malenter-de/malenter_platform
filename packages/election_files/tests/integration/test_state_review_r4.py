@@ -459,3 +459,83 @@ def test_malformed_district_key_error_names_file(tmp_path: Path) -> None:
     )
     with pytest.raises(ElectionFileError, match=r"bad_muni_key\.xlsx.*Tabelle1:row 6"):
         read_election_file(bad_muni)
+
+
+def test_municipal_table_notes_skipped_state_total_row(tmp_path: Path) -> None:
+    """Reproduce L6: skipped summary 'gesamt' row must be recorded in notes with its name."""
+    xlsx = write_minimal_xlsx(
+        tmp_path / "muni_with_total.xlsx",
+        [
+            (
+                "Tabelle1",
+                [
+                    ["Kommunalwahl am 6. Mai 2018"],
+                    ["Endgültige Ergebnisse der Gemeindewahlen"],
+                    [],
+                    [
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        1,
+                        "CDU",
+                        "Partei",
+                        2,
+                        "SPD",
+                        "Partei",
+                    ],
+                    [
+                        "Lfd. Nr",
+                        "Gemeindekennziffer",
+                        "Gemeindename",
+                        "Regulär zu vergebende Sitze",
+                        "Tatsächlich vergebene Sitze",
+                        "Wahlberechtigte",
+                        "Wähler insgesamt",
+                        "darunter Briefwähler",
+                        "Ungültige Stimmen",
+                        "Gültige Stimmen",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                    ],
+                    [1, 99077042, "Neuburg", 4, 4, 200, 120, 20, 2, 118, 70, 1, 1, 48, 1, 1],
+                    [
+                        "Testland gesamt",
+                        "",
+                        "",
+                        4,
+                        4,
+                        200,
+                        120,
+                        20,
+                        2,
+                        118,
+                        70,
+                        1,
+                        1,
+                        48,
+                        1,
+                        1,
+                    ],
+                ],
+                None,
+                {(7, 5): "SUM(F6:F6)"},
+            )
+        ],
+    )
+    reading = read_election_file(xlsx, key=None)
+    assert len(reading.printed_totals) == 1
+    skip_notes = [n for n in reading.notes if n.code == "skipped_formula_total"]
+    assert len(skip_notes) == 1
+    assert "Testland gesamt" in skip_notes[0].message
+    assert skip_notes[0].source_ref == "Tabelle1:row 7"

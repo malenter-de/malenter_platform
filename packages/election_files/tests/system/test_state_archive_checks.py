@@ -190,6 +190,9 @@ def test_archive_municipal_2018_association_keys_match_contract(
             ), f"Malformed association key {ak!r} for {ags}"
     assert by_ags["01055007"]["association"] == "0105739"
     assert by_ags["01062076"]["association"] == "0106034"
+    skip_notes = [n for n in reading.notes if n.code == "skipped_formula_total"]
+    assert len(skip_notes) == 1
+    assert "Schleswig-Holstein gesamt" in skip_notes[0].message
 
 
 @pytest.mark.timeout(120)
