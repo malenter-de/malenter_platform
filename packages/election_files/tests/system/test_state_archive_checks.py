@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from election_files import cli, reading_from_json
+from election_files import cli, read_election_file, reading_from_json
 
 pytestmark = pytest.mark.system
 
@@ -100,3 +100,73 @@ def test_cli_reads_all_archive_files_with_documented_default(
         assert rc == 0, f"{label}: CLI exited {rc}: {err.getvalue()}"
         reading = reading_from_json(out.getvalue())
         assert reading.units or reading.printed_totals, f"{label}: empty CLI output"
+
+
+@pytest.mark.timeout(120)
+def test_archive_ballot_box_keys_agree_with_district_numbers_or_carry_note(
+    wahlen_sh_archive: Path,
+) -> None:
+    """Reproduce H2 on real archives: Bosau is not filed under county 57, mismatches carry notes."""
+    import csv
+
+    from election_files.state_keys import parse_statistical_key
+
+    # 1. State 2022: Bosau (01055007) has 4 districts (2,937 entitled), Blekendorf (01057007) has 3 (1,443).
+    ltw22_csv = wahlen_sh_archive / "landtag-2022/ergebnis-download.csv"
+    ltw22_comp = wahlen_sh_archive / "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx"
+
+    r_bosau = read_election_file(ltw22_csv, key="01055007", companion=ltw22_comp)
+    assert len(r_bosau.units) == 4
+    assert sum(u.contests[0].turnout.entitled or 0 for u in r_bosau.units) == 2937
+    assert all(u.area_key == "01055007" for u in r_bosau.units)
+    assert all(u.postal_mode == "separate" for u in r_bosau.units)
+    bosau_mm = [n for n in r_bosau.notes if n.code == "area_key_district_mismatch"]
+    assert {n.source_ref for n in bosau_mm} == {u.source_ref for u in r_bosau.units}
+
+    r_blekendorf = read_election_file(ltw22_csv, key="01057007", companion=ltw22_comp)
+    assert len(r_blekendorf.units) == 3
+    assert sum(u.contests[0].turnout.entitled or 0 for u in r_blekendorf.units) == 1443
+    assert not any(n.code == "area_key_district_mismatch" for n in r_blekendorf.notes)
+
+    # 2. Municipal 2023: 010625207091 has 4 pre-merger district numbers noted on each row.
+    gw23_csv = wahlen_sh_archive / "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv"
+    gw23_comp = (
+        wahlen_sh_archive / "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx"
+    )
+    r_gw_mm = read_election_file(gw23_csv, key="01062091", companion=gw23_comp)
+    assert len(r_gw_mm.units) == 4
+    gw_mm_notes = [n for n in r_gw_mm.notes if n.code == "area_key_district_mismatch"]
+    assert {n.source_ref for n in gw_mm_notes} == {u.source_ref for u in r_gw_mm.units}
+
+    # 3. Across State 2022 and Europe 2024 statewide readings: every ballot box's district number
+    #    agrees with its resolved AGS, or that exact row carries an area_key_district_mismatch note.
+    for csv_path, comp_path in [
+        (ltw22_csv, ltw22_comp),
+        (
+            wahlen_sh_archive / "europa-2024/ergebnis-download-europawahl_2024_sh.csv",
+            wahlen_sh_archive
+            / "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx",
+        ),
+    ]:
+        reading = read_election_file(csv_path, key=None, companion=comp_path)
+        noted_refs = {n.source_ref for n in reading.notes if n.code == "area_key_district_mismatch"}
+        with csv_path.open(encoding="utf-8-sig", newline="") as handle:
+            raw_rows = list(csv.reader(handle, delimiter=";"))
+        hdr = [c.strip().lower() for c in raw_rows[0]]
+        uk_col = next(
+            i
+            for i, h in enumerate(hdr)
+            if h in {"wahlbezirk", "wahlbezirk nr.", "erfassungsgebietsnummer"}
+        )
+        uk_by_ref = {
+            f"{csv_path.name}:line {ln}": r[uk_col].strip() for ln, r in enumerate(raw_rows[1:], 2)
+        }
+        for u in reading.units:
+            if u.kind != "ballot_box":
+                continue
+            sk = parse_statistical_key(uk_by_ref[u.source_ref], source_ref=u.source_ref)
+            ags = u.area_key[:5] + u.area_key[9:12] if len(u.area_key) == 12 else u.area_key
+            agrees = ags[3:5] == sk.county and ags[5:8] == sk.municipality
+            assert agrees or u.source_ref in noted_refs, (
+                f"{csv_path.name} {u.source_ref}: ags={ags} vs district={uk_by_ref[u.source_ref]}"
+            )

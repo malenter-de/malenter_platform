@@ -1,0 +1,130 @@
+"""Regression tests for independent review round 3 findings (H2, L1-L5)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from election_files import read_election_file
+
+from ._xlsx_helper import write_minimal_xlsx
+
+pytestmark = pytest.mark.integration
+
+
+def test_foreign_county_association_does_not_move_a_municipality(tmp_path: Path) -> None:
+    """Reproduce H2: foreign-county association must not file votes under another county's AGS."""
+    comp_path = write_minimal_xlsx(
+        tmp_path / "comp_ltw.xlsx",
+        [
+            (
+                "Feldbezeichnungen",
+                [
+                    ["Landtagswahl 2022"],
+                    ["CDU", "SPD", "CDU", "SPD"],
+                    ["D1", "D2", "F1", "F2"],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_path = tmp_path / "ltw_foreign_assoc.csv"
+    csv_path.write_text(
+        "\n".join(
+            [
+                "Wahlkreis;Wahlbezirk Nr.;Erfassungsgebietsart;Gemeinde/Amt Nr.;"
+                "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+                "Wahlberechtigte mit Wahlschein (A2);Wahlberechtigte nicht im Waehlerverzeichnis (A3);"
+                "Waehlende gesamt (B);Urnenwaehlende laut Stimmabgabevermerk im Waehlerverzeichnis (B1);"
+                "Urnenwaehlende mit Wahlschein (B2a);Briefwaehlende (B2b);"
+                "Direktstimmen ungueltige (C);Direktstimmen gueltige (D);D1;D2;"
+                "Listenstimmen ungueltige (E);Listenstimmen gueltige (F);F1;F2",
+                # Pooled postal district for association 7839 (county 78)
+                "9916;78939001;BRIEFWAHLBEZIRK;99078783900016;0;0;0;0;120;0;0;0;2;118;60;58;1;119;61;58",
+                # Native municipality 99078007 (county 78, association 7827)
+                "9915;78007001;STIMMBEZIRK;99078782700715;400;320;80;0;200;190;10;0;2;198;100;98;2;198;99;99",
+                # Municipality 99077007 (county 77) administered by county 78's association 7839
+                "9916;77007001;STIMMBEZIRK;99078783900716;600;480;120;0;300;295;5;0;3;297;150;147;3;297;148;149",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # Native county-78 municipality must receive ONLY its own 1 district (400 entitled), not county 77's.
+    r_native = read_election_file(csv_path, key="99078007", companion=comp_path)
+    assert len(r_native.units) == 1
+    assert r_native.units[0].contests[0].turnout.entitled == 400
+    assert not any(n.code == "area_key_district_mismatch" for n in r_native.notes)
+
+    # County-77 municipality must be found under 99077007, keep association 990787839 and pooled postal.
+    r_foreign = read_election_file(csv_path, key="99077007", companion=comp_path)
+    assert len(r_foreign.units) == 1
+    u = r_foreign.units[0]
+    assert u.area_key == "99077007"
+    assert u.contests[0].turnout.entitled == 600
+    assert u.postal_mode == "separate"
+    areas_by_level = {a.level: a.key for a in u.areas}
+    assert areas_by_level["district"] == "99077"
+    assert areas_by_level["association"] == "990787839"
+    assert areas_by_level["municipality"] == "99077007"
+    mm_notes = [n for n in r_foreign.notes if n.code == "area_key_district_mismatch"]
+    assert len(mm_notes) == 1
+    assert mm_notes[0].source_ref == u.source_ref
+    assert "990787839007" in mm_notes[0].message and "77007001" in mm_notes[0].message
+    assert any(n.code == "joint_postal_district" for n in r_foreign.notes)
+
+    # Statewide reading must place the foreign-administered municipality in district 99077.
+    r_all = read_election_file(csv_path, key=None, companion=comp_path)
+    by_area = {unit.area_key: unit for unit in r_all.units if unit.kind == "ballot_box"}
+    assert set(by_area) == {"990787827007", "99077007"}
+
+
+def test_same_county_municipality_mismatch_keeps_area_key_with_note(tmp_path: Path) -> None:
+    """Reproduce H2: same-county municipality-part mismatch keeps area_key and emits a note."""
+    comp_path = write_minimal_xlsx(
+        tmp_path / "comp_gw.xlsx",
+        [
+            (
+                "Kreis",
+                [
+                    [
+                        "Gemeinde",
+                        "Regionalschlüssel",
+                        "Feld",
+                        "Wahlvorschlag Kurzbezeichnung",
+                        "Wahlvorschlag Langbezeichnung",
+                    ],
+                    ["Neudorf", "990787807091", "D1", "CDU", "CDU"],
+                    ["Neudorf", "990787807091", "D2", "SPD", "SPD"],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_path = tmp_path / "gw_premerger.csv"
+    csv_path.write_text(
+        "\n".join(
+            [
+                "Gemeinde;Wahlkreisnummer;Erfassungsgebietsnummer;Erfassungsgebietsart;"
+                "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+                "Wahlberechtigte mit Wahlschein (A2);Waehlende gesamt (B);"
+                "Briefwaehlende (B2b);Stimmen ungueltige (C);Stimmen gueltige (D);D1;D2",
+                "990787807091;99078780709101;78101001;STIMMBEZIRK;250;200;50;150;20;3;147;80;67",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    reading = read_election_file(csv_path, key="99078091", companion=comp_path)
+    assert len(reading.units) == 1
+    u = reading.units[0]
+    assert u.area_key == "990787807091"
+    mm_notes = [n for n in reading.notes if n.code == "area_key_district_mismatch"]
+    assert len(mm_notes) == 1
+    assert mm_notes[0].source_ref == u.source_ref
+    assert "990787807091" in mm_notes[0].message and "78101001" in mm_notes[0].message
