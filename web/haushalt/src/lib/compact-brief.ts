@@ -581,12 +581,18 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 		return sb.definition;
 	};
 	const flatLabel = (s: string) => s.replace(/[()]/g, "").replace(/\s+/g, " ").trim();
-	const debtSeriesNames: Record<string, string> = {
-		debt_core_total: flatLabel(cb.sec6DebtColTotal),
-		debt_non_public_total: flatLabel(cb.sec6DebtColNonPublic),
-		wegweiser_debt_core_per_resident: flatLabel(cb.sec6DebtColPerResPrimary),
-		debt_core_per_resident: flatLabel(cb.sec6DebtColPerResStat),
-	};
+	const debtHist = financeStats?.history?.debt ?? null;
+	const debtSeriesNames: Record<string, string> = {};
+	if (debtHist?.total_code) debtSeriesNames[debtHist.total_code] = flatLabel(cb.sec6DebtColTotal);
+	if (debtHist?.non_public_total_code) {
+		debtSeriesNames[debtHist.non_public_total_code] = flatLabel(cb.sec6DebtColNonPublic);
+	}
+	if (debtHist?.per_resident_code) {
+		debtSeriesNames[debtHist.per_resident_code] = flatLabel(cb.sec6DebtColPerResPrimary);
+	}
+	if (debtHist?.secondary_per_resident_code) {
+		debtSeriesNames[debtHist.secondary_per_resident_code] = flatLabel(cb.sec6DebtColPerResStat);
+	}
 	const debtCodes = new Set(Object.keys(debtSeriesNames));
 	// Never drop a single year of debt data: keep all rows and name breaks concisely in our own short words.
 	const buildDebtBlock = (opts: { shortSources?: boolean; compactIntro?: boolean }): string[] => {
@@ -634,7 +640,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 				: fsModel.debtChart.tableBreakNotes
 						.map(
 							(bn) =>
-								`${bn.year} (${debtSeriesNames.wegweiser_debt_core_per_resident}): ${summarizeCompactBreak(bn.kind, bn.text)}`,
+								`${bn.year} (${flatLabel(cb.sec6DebtColPerResPrimary)}): ${summarizeCompactBreak(bn.kind, bn.text)}`,
 						)
 						.join(" | ");
 		const srcList = (debtSources.length > 0 ? debtSources : financeStats.sources)
