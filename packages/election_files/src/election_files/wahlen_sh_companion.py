@@ -62,6 +62,33 @@ class CompanionOption:
     printed_name: str
     printed_short: str | None
     kind: OptionKind
+    shared_names: tuple[str, ...] = ()
+
+
+def _merge_repeated_option(
+    prev: CompanionOption,
+    new: CompanionOption,
+    *,
+    code: str,
+    scope_label: str,
+    filename: str,
+    location: str,
+) -> CompanionOption:
+    """Combine multiple independent candidates sharing one code, or refuse conflicts."""
+    prev_is_candidate_group = prev.kind == "candidate" or bool(prev.shared_names)
+    if prev_is_candidate_group and new.kind == "candidate":
+        names = (prev.shared_names or (prev.printed_name,)) + (new.printed_name,)
+        return CompanionOption(
+            printed_name="; ".join(names),
+            printed_short=None,
+            kind="group",
+            shared_names=names,
+        )
+    raise ElectionFileError(
+        f"Companion {filename} ({location}) repeats code {code!r} for {scope_label} "
+        f"with incompatible or duplicate entries ({prev.printed_name!r} [{prev.kind}] vs "
+        f"{new.printed_name!r} [{new.kind}])"
+    )
 
 
 @dataclass
@@ -358,7 +385,17 @@ def _parse_vertical_companion(
                     printed_short=short_val or printed_name,
                     kind=opt_kind,
                 )
-            cmap.scoped_codes.setdefault(cur_key, {})[code] = opt
+            bucket = cmap.scoped_codes.setdefault(cur_key, {})
+            if code in bucket:
+                opt = _merge_repeated_option(
+                    bucket[code],
+                    opt,
+                    code=code,
+                    scope_label=cur_key,
+                    filename=filename,
+                    location=f"{sheet.name}:row {row_no}",
+                )
+            bucket[code] = opt
             if cur_ags and cur_ags != cur_key:
                 cmap.scoped_codes.setdefault(cur_ags, {})[code] = opt
     return cmap

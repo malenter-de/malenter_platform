@@ -450,6 +450,18 @@ def resolve_contest_options_and_votes(
                         source_column=code,
                     )
                 )
+                if resolved.shared_names:
+                    notes.append(
+                        ReadingNote(
+                            code="shared_option_code",
+                            message=(
+                                f"Code {code!r} is shared by {len(resolved.shared_names)} "
+                                f"independent candidates in {companion.filename}: "
+                                f"{resolved.printed_name}"
+                            ),
+                            source_ref=filename,
+                        )
+                    )
             if val < 0:
                 notes.append(
                     ReadingNote(
