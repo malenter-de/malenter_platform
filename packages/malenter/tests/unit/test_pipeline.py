@@ -1976,3 +1976,117 @@ def test_malenter_datasets_and_dataset_cli_subcommands(
     err = capsys.readouterr().err
     assert "dataset.toml" in err
     assert "commands.proof" in err
+
+
+def test_h1_skipped_dataset_sharing_archive_with_known_dataset_still_runs_known(
+    tmp_path: Path,
+) -> None:
+    """H1: a skipped dataset sharing an archive folder with a known one must not abort the run."""
+    shared_dir = tmp_path / "shared_archive"
+    (shared_dir / "pop_2025.xlsx").parent.mkdir(parents=True)
+    (shared_dir / "pop_2025.xlsx").write_bytes(b"pop\n")
+    (shared_dir / "election_2025.csv").write_bytes(b"votes\n")
+
+    inst_dir = tmp_path / "instances" / "shared_demo"
+    sources_dir = inst_dir / "sources"
+    sources_dir.mkdir(parents=True)
+    (inst_dir / "instance.toml").write_text(
+        '[area]\nars = "990550028028"\nname = "Muster"\nlevel = "municipality"\n\n'
+        f'[archives]\ndatasets = "{tmp_path}"\nshared = "{shared_dir}"\n\n'
+        '[datasets.bevoelkerung]\ntitle = "Pop"\ndescription = "Pop."\n'
+        'licence = "DL-DE-BY-2.0"\ncadence = "yearly"\n',
+        encoding="utf-8",
+    )
+    (sources_dir / "population.toml").write_text(
+        'id = "demo_pop"\ndataset = "bevoelkerung"\ntitle = "Pop"\n'
+        'publisher = "Office"\naddress = "https://example.invalid"\n\n'
+        '[load]\narchive = "shared"\norder = 10\n\n'
+        '[[load.documents]]\npath = "pop_2025.xlsx"\nfetched_at = "2026-12-25"\n',
+        encoding="utf-8",
+    )
+    wahlen_toml = sources_dir / "elections.toml"
+    wahlen_toml.write_text(
+        'id = "demo_wahlen"\ndataset = "wahlen"\ntitle = "Elections"\n'
+        'publisher = "Office"\naddress = "https://example.invalid"\n\n'
+        '[load]\narchive = "shared"\norder = 20\n\n'
+        '[[load.documents]]\npath = "election_2025.csv"\nfetched_at = "2026-12-25"\n',
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "out"
+    plan_buf = io.StringIO()
+    plan_res = pipeline.run_pipeline(inst_dir, out_dir=out_dir, plan_only=True, stream=plan_buf)
+    assert [s.dataset for s in plan_res.skipped_datasets] == ["wahlen"]
+    assert plan_res.skipped_datasets[0].toml_path == wahlen_toml
+    assert "release:bevoelkerung" in [s.name for s in plan_res.steps]
+
+    # A genuinely unlisted stray file in the shared archive is still caught when the skipped
+    # source's document list is readable.
+    stray = shared_dir / "stray_unlisted.csv"
+    stray.write_bytes(b"stray\n")
+    with pytest.raises(pipeline.ArchiveError, match=r"stray_unlisted\.csv"):
+        pipeline.run_pipeline(inst_dir, out_dir=out_dir, plan_only=True, stream=io.StringIO())
+    stray.unlink()
+
+    # Even if a future skipped source uses an unfamiliar [load] shape without [[load.documents]],
+    # sharing the archive still lets the known dataset run to completion.
+    wahlen_toml.write_text(
+        'id = "demo_wahlen"\ndataset = "wahlen"\ntitle = "Elections"\n'
+        'publisher = "Office"\naddress = "https://example.invalid"\n\n'
+        '[load]\narchive = "shared"\norder = 20\n',
+        encoding="utf-8",
+    )
+    recorded, runner = _make_standin_runner(out_dir)
+    run_buf = io.StringIO()
+    run_res = pipeline.run_pipeline(
+        inst_dir,
+        out_dir=out_dir,
+        released_by="Test Operator",
+        runner=runner,
+        stream=run_buf,
+        err_stream=io.StringIO(),
+    )
+    assert [s.dataset for s in run_res.skipped_datasets] == ["wahlen"]
+    assert "release:bevoelkerung" in [s.name for s in recorded]
+    assert run_res.release_labels == {"bevoelkerung": "2026-12-23.2"}
+
+
+def test_h1_missing_state_dataset_sharing_budget_archive_lets_other_datasets_run(
+    tmp_path: Path,
+) -> None:
+    """H1: mirrors real instances/malente when haushalt is uninstalled while finanzstatistik shares archive='budget'."""
+    setup = _build_synthetic_instance(tmp_path)
+    # Add a finanzstatistik source sharing archive = "budget" (like budget_bylaw_tax_rates.toml).
+    bylaw_pdf = setup.budget_dir / "Notices" / "notice_only.pdf"
+    assert bylaw_pdf.is_file()
+    (setup.instance_dir / "sources" / "budget_bylaws.toml").write_text(
+        'id = "demo_bylaws"\ndataset = "finanzstatistik"\ntitle = "Bylaws"\n'
+        'publisher = "Stadt"\naddress = "https://example.invalid"\n\n'
+        '[load]\narchive = "budget"\norder = 50\n\n'
+        '[[load.documents]]\npath = "2026-12-16/Notices/notice_only.pdf"\n'
+        'fetched_at = "2026-12-16"\n',
+        encoding="utf-8",
+    )
+
+    full_reg = datasets.discover_datasets()
+    without_haushalt = datasets.build_registry(
+        [entry for entry in full_reg.entries if entry.id != "haushalt"]
+    )
+    recorded, runner = _make_standin_runner(setup.out_dir)
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+    result = pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+        runner=runner,
+        stream=out_buf,
+        err_stream=err_buf,
+        registry=without_haushalt,
+    )
+    assert [s.dataset for s in result.skipped_datasets] == ["haushalt"]
+    assert result.skipped_datasets[0].toml_path.name == "budget_documents.toml"
+    step_names = [s.name for s in recorded]
+    assert "release:bevoelkerung" in step_names
+    assert "release:finanzstatistik" in step_names
+    assert not any(s.dataset == "haushalt" for s in recorded)
