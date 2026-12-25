@@ -2166,3 +2166,84 @@ def test_l1_test_db_recipe_fails_when_dataset_discovery_fails(tmp_path: Path) ->
     assert not just_calls.is_file(), (
         f"just test-system must not run after discovery failure: {just_calls.read_text('utf-8')}"
     )
+
+
+def test_l2_generic_register_stays_when_custom_register_does_not_cover_other_datasets(
+    tmp_path: Path,
+) -> None:
+    """L2: a dataset with its own register command must not drop malenter.register for peers without one."""
+    pegel_manifest = tmp_path / "pegel" / "dataset.toml"
+    pegel_manifest.parent.mkdir(parents=True)
+    pegel_manifest.write_text(
+        'id = "pegel"\n'
+        "order = 40\n\n"
+        "[commands.register]\n"
+        'module = "pegel"\n'
+        'subcommand = ["register"]\n'
+        'args = ["--instance", "{instance}"]\n\n'
+        "[commands.load]\n"
+        'module = "pegel"\n'
+        'subcommand = ["load"]\n'
+        'args = ["--instance", "{instance}", "--source", "{source}", "--fetched-at", "{fetched_at}", "{file}"]\n\n'
+        "[commands.release]\n"
+        'module = "pegel"\n'
+        'subcommand = ["release"]\n'
+        'args = ["--instance", "{instance}", "--out", "{out}", "--released-by", "{released_by}"]\n\n'
+        "[compare]\n"
+        'required = ["readings.csv"]\n',
+        encoding="utf-8",
+    )
+    pegel_entry = datasets.load_dataset_manifest(pegel_manifest)
+    bev_entry = datasets.discover_datasets().require("bevoelkerung")
+    registry = datasets.build_registry([bev_entry, pegel_entry])
+
+    arch_dir = tmp_path / "archives"
+    (arch_dir / "pop").mkdir(parents=True)
+    (arch_dir / "pop" / "pop_2025.xlsx").write_bytes(b"p\n")
+    (arch_dir / "pegel").mkdir(parents=True)
+    (arch_dir / "pegel" / "daily.csv").write_bytes(b"g\n")
+
+    inst_dir = tmp_path / "instances" / "mixed"
+    sources_dir = inst_dir / "sources"
+    sources_dir.mkdir(parents=True)
+    (inst_dir / "instance.toml").write_text(
+        '[area]\nars = "990550028028"\nname = "Muster"\nlevel = "municipality"\n\n'
+        f'[archives]\ndatasets = "{arch_dir}"\npop = "{arch_dir / "pop"}"\n'
+        f'pegel = "{arch_dir / "pegel"}"\n\n'
+        '[datasets.bevoelkerung]\ntitle = "Pop"\ndescription = "Pop."\n'
+        'licence = "DL-DE-BY-2.0"\ncadence = "yearly"\n\n'
+        '[datasets.pegel]\ntitle = "Pegel"\ndescription = "Pegel."\n'
+        'licence = "CC-BY-4.0"\ncadence = "daily"\n',
+        encoding="utf-8",
+    )
+    (sources_dir / "pop.toml").write_text(
+        'id = "s_pop"\ndataset = "bevoelkerung"\ntitle = "Pop"\n'
+        'publisher = "Office"\naddress = "https://example.invalid"\n'
+        '[load]\narchive = "pop"\norder = 10\n'
+        '[[load.documents]]\npath = "pop_2025.xlsx"\nfetched_at = "2026-12-25"\n',
+        encoding="utf-8",
+    )
+    (sources_dir / "pegel.toml").write_text(
+        'id = "s_pegel"\ndataset = "pegel"\ntitle = "Pegel"\n'
+        'publisher = "Office"\naddress = "https://example.invalid"\n'
+        '[load]\narchive = "pegel"\norder = 20\n'
+        '[[load.documents]]\npath = "daily.csv"\nfetched_at = "2026-12-25"\n',
+        encoding="utf-8",
+    )
+
+    archives = pipeline.load_instance_archives(inst_dir)
+    sources = pipeline.load_pipeline_sources(inst_dir, archives, registry=registry)
+    steps = pipeline.build_steps(
+        inst_dir,
+        sources,
+        archives,
+        out_dir=tmp_path / "out",
+        released_by="Test Operator",
+        registry=registry,
+    )
+    register_steps = [step for step in steps if step.kind == "register"]
+    register_modules = [step.command[2] for step in register_steps]
+    assert "malenter.register" in register_modules, (
+        f"expected malenter.register for bevoelkerung alongside pegel's register, got {register_steps}"
+    )
+    assert "pegel" in register_modules
