@@ -88,10 +88,6 @@ KINDS = {
 }
 SECTION_SUBTITLES = {"laufende Verwaltungstätigkeit", "Investitionstätigkeit"}
 TOP_LEVEL_WORDS = {"Sachbereich", "Budget"}
-FRAMEWORK_TOP = re.compile(r"^\d{1,2}$")
-FRAMEWORK_AREA = re.compile(r"^\d\.\d\.?(?:-\d\.\d\.?)?$")
-FRAMEWORK_GROUP = re.compile(r"^\d\.\d\.\d\.?$")
-FRAMEWORK_PRODUCT = re.compile(r"^\d\.\d\.\d\.\d{1,2}\.?$")
 FOUR_COLUMN_PARTS = {
     "bisheriger": "previous",
     "mehr": "more",
@@ -102,9 +98,6 @@ FOUR_COLUMN_PARTS = {
 THREE_LINE_MARKS = {"a)": "previous", "b)": "change", "c)": "new"}
 THREE_LINE_PARTS = ("previous", "change", "new")
 YEAR = re.compile(r"^(19|20)\d{2}$")
-# A product or budget-group code of the state's product framework, 1.1.1.20
-# or 3.6.6.; never an amount such as 1.200.436.
-CODE = re.compile(r"^\d(\.\d{1,2})+\.?$")
 AMOUNT = re.compile(r"^-?\d{1,3}(\.\d{3})*$")
 CENT_AMOUNT = re.compile(r"^-?\d{1,3}(?:\.\d{3})*,\d{2}-?$")
 GROUP = re.compile(r"^\d{2,4},?$")
@@ -413,21 +406,23 @@ def title(
     return None
 
 
-def _is_framework_unit_line(line: Line) -> bool:
+def _is_framework_unit_line(line: Line, profile: StateProfile) -> bool:
     """Whether a header line opens with a framework unit number or department key."""
     if not line.words or len(line.words) < 2:
         return False
     first = line.words[0].text
+    fw = profile.product_framework
     return bool(
-        FRAMEWORK_TOP.match(first)
-        or FRAMEWORK_AREA.match(first)
-        or FRAMEWORK_GROUP.match(first)
-        or FRAMEWORK_PRODUCT.match(first)
+        fw.top_code_pattern.match(first)
+        or fw.area_code_pattern.match(first)
+        or fw.group_code_pattern.match(first)
+        or fw.product_code_pattern.match(first)
     )
 
 
-def _bare_units(lines: list[Line]) -> list[Unit]:
+def _bare_units(lines: list[Line], profile: StateProfile) -> list[Unit]:
     """Read framework-numbered unit lines (`1 Sachbereich ...`, `1.1 ...`, `1.1.1 ...`)."""
+    fw = profile.product_framework
     found: list[Unit] = []
     last_y: float | None = None
     last_h: float = 0.0
@@ -441,22 +436,22 @@ def _bare_units(lines: list[Line]) -> list[Unit]:
             continue
         first = line.words[0].text
         rest = " ".join(w.text for w in line.words[1:])
-        if rest and FRAMEWORK_TOP.match(first):
+        if rest and fw.top_code_pattern.match(first):
             parts = rest.split(maxsplit=1)
             if len(parts) == 2 and parts[0] in TOP_LEVEL_WORDS:
                 found.append(Unit(parts[0], first, None, parts[1]))
             else:
                 found.append(Unit("Budget", first, None, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
-        elif rest and FRAMEWORK_AREA.match(first):
+        elif rest and fw.area_code_pattern.match(first):
             code = "-".join(part.rstrip(".") for part in first.split("-"))
             found.append(Unit("Produktbereich", code.replace(".", ""), code, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
-        elif rest and FRAMEWORK_GROUP.match(first):
+        elif rest and fw.group_code_pattern.match(first):
             code = first.rstrip(".")
             found.append(Unit("Produktgruppe", code.replace(".", ""), code, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
-        elif rest and FRAMEWORK_PRODUCT.match(first):
+        elif rest and fw.product_code_pattern.match(first):
             code = first.rstrip(".")
             found.append(Unit("Produkt", code.replace(".", ""), code, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
@@ -470,7 +465,12 @@ def _bare_units(lines: list[Line]) -> list[Unit]:
     return found
 
 
-def units(lines: list[Line], *, bare: bool = False) -> list[Unit]:
+def units(
+    lines: list[Line],
+    *,
+    bare: bool = False,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
+) -> list[Unit]:
     """Read the budget units named between the title and the column headings.
 
     On standard plans (`bare=False`), unit lines have two columns: the level on
@@ -479,7 +479,8 @@ def units(lines: list[Line], *, bare: bool = False) -> list[Unit]:
     open with their department or product-framework number and name.
     """
     if bare:
-        return _bare_units(lines)
+        return _bare_units(lines, profile)
+    code_pattern = profile.product_framework.printed_code_pattern
     heading = []
     for line in lines:
         if any(
@@ -487,7 +488,9 @@ def units(lines: list[Line], *, bare: bool = False) -> list[Unit]:
         ):
             break
         heading.append(line.words)
-    starts = [w.x0 for words in heading for w in words if w.text.isdigit() or CODE.match(w.text)]
+    starts = [
+        w.x0 for words in heading for w in words if w.text.isdigit() or code_pattern.match(w.text)
+    ]
     if not starts:
         return []
     boundary = min(starts) - 2
@@ -497,7 +500,7 @@ def units(lines: list[Line], *, bare: bool = False) -> list[Unit]:
         right = [w.text for w in words if w.x0 >= boundary]
         if left and right:
             key = right.pop(0) if right[0].isdigit() else None
-            code = right.pop(0).rstrip(".") if right and CODE.match(right[0]) else None
+            code = right.pop(0).rstrip(".") if right and code_pattern.match(right[0]) else None
             found.append(Unit(" ".join(left), key, code, " ".join(right)))
         elif left and found and found[-1].level.endswith(("-", "/")):
             found[-1] = replace(found[-1], level=f"{found[-1].level} {' '.join(left)}")
@@ -645,6 +648,7 @@ def _yearly_grid(
     bare: bool,
     overall: bool,
     statement: str | None,
+    profile: StateProfile,
 ) -> tuple[int, Grid] | None:
     """Parse a yearly plan column-number line (`1..9`, `1..10`, `1 2 3 5..9/10`, or split `1 2 3` / `4..9`)."""
     line = lines[index]
@@ -677,7 +681,7 @@ def _yearly_grid(
     limit = max(start + 1 if bare else 0, index - (7 if bare else 4))
     for back in range(index - 1, limit - 1, -1):
         above = lines[back]
-        if bare and (_is_framework_unit_line(above) or above.text in SECTION_SUBTITLES):
+        if bare and (_is_framework_unit_line(above, profile) or above.text in SECTION_SUBTITLES):
             break
         heading_lines.append(above)
     heads = [w for above in reversed(heading_lines) for w in above.words]
@@ -740,14 +744,15 @@ def _yearly_grid(
                     c1_num = val
                 elif mid_12 < w.centre <= col2_edge and c2_num is None:
                     c2_num = val
+        max_row = profile.max_form_row
         if c1_num is not None and c2_num is not None:
-            if 1 <= c1_num <= 48 and c2_num >= 40 and c1_num < c2_num:
+            if 1 <= c1_num <= max_row and c2_num >= 40 and c1_num < c2_num:
                 swapped_votes += 1
-            elif 1 <= c2_num <= 48 and c1_num >= 40 and c2_num < c1_num:
+            elif 1 <= c2_num <= max_row and c1_num >= 40 and c2_num < c1_num:
                 normal_votes += 1
-        elif c1_num is not None and 1 <= c1_num <= 48:
+        elif c1_num is not None and 1 <= c1_num <= max_row:
             c1_small.append(c1_num)
-        elif c2_num is not None and 1 <= c2_num <= 48:
+        elif c2_num is not None and 1 <= c2_num <= max_row:
             c2_small.append(c2_num)
     if swapped_votes != normal_votes:
         swapped = swapped_votes > normal_votes
@@ -779,6 +784,7 @@ def grid(
     bare: bool = False,
     overall: bool = False,
     statement: str | None = None,
+    profile: StateProfile = SCHLESWIG_HOLSTEIN,
 ) -> tuple[int, Grid] | None:
     """Find the column-number line and the headings above it.
 
@@ -805,6 +811,7 @@ def grid(
                 bare=bare,
                 overall=overall,
                 statement=statement,
+                profile=profile,
             )
             if yearly is not None:
                 return yearly
@@ -1554,6 +1561,7 @@ def read_tables(
             bare=bare,
             overall=overall,
             statement=statement,
+            profile=profile,
         )
         if accounts:
             header_end = layout[0] if layout is not None else min(len(page.lines), start + 15)
@@ -1566,7 +1574,11 @@ def read_tables(
             # Section divider, TOC entry, or blank overflow page carrying only the overall title.
             continue
         if layout is None:
-            found = [OVERALL_UNIT] if overall else units(page.lines[start + 1 :], bare=bare)
+            found = (
+                [OVERALL_UNIT]
+                if overall
+                else units(page.lines[start + 1 :], bare=bare, profile=profile)
+            )
             reason = "no budget unit" if not found else "no column-number line"
             reading.skipped.append((page.number, reason))
             continue
@@ -1580,7 +1592,11 @@ def read_tables(
         if overall and not accounts and body and body[0].text.lower().startswith("nachrichtlich"):
             continue
         header_end = index
-        found = [OVERALL_UNIT] if overall else units(page.lines[start + 1 : header_end], bare=bare)
+        found = (
+            [OVERALL_UNIT]
+            if overall
+            else units(page.lines[start + 1 : header_end], bare=bare, profile=profile)
+        )
         if not found:
             reading.skipped.append((page.number, "no budget unit"))
             continue

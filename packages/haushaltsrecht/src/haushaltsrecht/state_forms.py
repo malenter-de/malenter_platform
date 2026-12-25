@@ -227,6 +227,11 @@ class ProductFrameworkSpec:
     heading_code_pattern: re.Pattern[str]
     numeric_key_pattern: re.Pattern[str]
     group_part_count: int
+    top_code_pattern: re.Pattern[str]
+    area_code_pattern: re.Pattern[str]
+    group_code_pattern: re.Pattern[str]
+    product_code_pattern: re.Pattern[str]
+    printed_code_pattern: re.Pattern[str]
     area_range_pattern: re.Pattern[str] | None = None
 
 
@@ -877,6 +882,11 @@ PRODUCT_FRAMEWORK = ProductFrameworkSpec(
     heading_code_pattern=re.compile(r"(?<![\d.,])[1-9]\.\d(?:\.\d{1,2}){0,2}(?=\.?(?![\d,.]))"),
     numeric_key_pattern=re.compile(r"^[1-6][0-9]{2,4}$"),
     group_part_count=3,
+    top_code_pattern=re.compile(r"^\d{1,2}$"),
+    area_code_pattern=re.compile(r"^\d\.\d\.?(?:-\d\.\d\.?)?$"),
+    group_code_pattern=re.compile(r"^\d\.\d\.\d\.?$"),
+    product_code_pattern=re.compile(r"^\d\.\d\.\d\.\d{1,2}\.?$"),
+    printed_code_pattern=re.compile(r"^\d(\.\d{1,2})+\.?$"),
     area_range_pattern=re.compile(r"^[1-6]\.[0-9]-[1-6]\.[0-9]$"),
 )
 
