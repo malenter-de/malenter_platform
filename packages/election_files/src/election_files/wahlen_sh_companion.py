@@ -37,6 +37,16 @@ _CODE_RE = re.compile(r"^[DF]\d+$")
 _CANDIDATE_PARTY_RE = re.compile(r"^(.+?)\s*\(([^()]+)\)\s*$")
 _WK_FOOTNOTE_RE = re.compile(r"^(.+?)\s+im?\s+WK\s*(\d+)\s*$", re.IGNORECASE)
 _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
+_STAND_DATE_RE = re.compile(
+    r"\b(?:stand|ausdruck\s+vom|erstellt\s+am)\s*:?\s*"
+    r"(?:\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}|\d{8}|(?:19|20)\d{2})\b",
+    re.IGNORECASE,
+)
+_ELECTION_YEAR_RE = re.compile(
+    r"(?:bundestags|europa|eu|landtags|kreis|gemeinde|kommunal)wahl\w*[^0-9]{0,24}"
+    r"\b(19\d{2}|20\d{2})\b",
+    re.IGNORECASE,
+)
 _STATE_PREFIX_BY_NAME: tuple[tuple[str, str], ...] = (
     ("schleswig-holstein", "010"),
     ("schleswig-holstien", "010"),
@@ -137,14 +147,19 @@ def _infer_meta_from_texts(
     elif "gemeindewahl" in low:
         el_kind = "municipal_council"
 
+    cleaned_for_year = _STAND_DATE_RE.sub(" ", joined)
     year: int | None = None
-    ym = _YEAR_RE.search(joined)
-    if ym:
-        year = int(ym.group(1))
+    eym = _ELECTION_YEAR_RE.search(cleaned_for_year)
+    if eym:
+        year = int(eym.group(1))
     else:
-        short = re.search(r"\b(?:btw|ew|ltw|kw|gw)(\d{2})\b", low)
-        if short:
-            year = 2000 + int(short.group(1))
+        ym = _YEAR_RE.search(cleaned_for_year)
+        if ym:
+            year = int(ym.group(1))
+        else:
+            short = re.search(r"\b(?:btw|ew|ltw|kw|gw)(\d{2})\b", cleaned_for_year.lower())
+            if short:
+                year = 2000 + int(short.group(1))
 
     state_prefix: str | None = None
     for name, prefix in _STATE_PREFIX_BY_NAME:
