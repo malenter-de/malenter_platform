@@ -615,6 +615,15 @@ no path of a home directory, no login that exists on one laptop, no step
 that needs someone's desktop. A person decides from anywhere; the work runs
 on the platform host.
 
+**One repository, and it is public** (Kyell, 2026-12-25). No second one
+holds data, schedules or fetched files of the platform. **Why:** the
+software is free and invites others to work on it, and jobs of a public
+repository run without a limit of minutes. What follows: whatever a job
+uploads or logs can be read by anyone. A job that fetches a foreign source
+therefore reads it in the same run and stores the neutral reading only,
+with the file's SHA-256 and the time; an original that names people beyond
+their office is neither uploaded nor quoted in a log.
+
 What keeps the move to one large VM a dump and a restart:
 
 - **Every service is a container, and one compose file describes all of
