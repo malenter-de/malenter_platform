@@ -346,7 +346,30 @@ def supplemental_financing_rows(
     *,
     profile: StateProfile,
 ) -> dict[int, tuple[str, dict[tuple[str, int | None], int]]]:
-    """Extract financing rows 37..42 from a unit's financial tables where part 1 omits them."""
+    """Extract financing rows 37..42 from a unit's financial tables where part 1 omits them.
+
+    Inspects the unit's financial parts in ascending ``part`` order and fills any
+    ``(row_no, (kind, fiscal_year))`` cell in rows 37..42 that part 1 does not
+    print explicitly (for example, when a supplementary budget prints explicit
+    rows 37..42 for the budget year while earlier/later columns remain listed
+    only as extra items below row 36):
+
+    1. If a later part prints explicit financing rows (37..42, ``item_no is None``),
+       returns those missing cells keyed by ``(kind, fiscal_year)``.
+    2. Otherwise, if any part lists six-to-eight-digit statutory financing account
+       items directly below row 36 (``row_no == profile.partial_financial.balance``,
+       ``breakdown is False``, matched by ``profile.financing_row_for_account``),
+       sums those items per mapped row (37..42) and ``(kind, fiscal_year)`` from
+       the first such part for columns not already explicit on part 1, labelled
+       with ``profile.financing_row_labels``.
+
+    Args:
+        unit_rows: Amount rows for one unit across all parts.
+        profile: Statutory state budget profile.
+
+    Returns:
+        Mapping from financing row number to ``(label, {(kind, fiscal_year): amount})``.
+    """
     by_part: dict[int, list[AmountLike]] = defaultdict(list)
     for row in unit_rows:
         if row.statement == "financial":
@@ -521,7 +544,26 @@ def unit_kinds(
     rules: Sequence[Rule] | None = None,
     profile: StateProfile,
 ) -> list[dict[str, Any]]:
-    """Build ``KindFigures`` entries for a single unit from its first table of ``statement``."""
+    """Build ``KindFigures`` entries for a single unit from its first table of ``statement``.
+
+    Selects the unit's first table (smallest ``part`` matching ``statement``),
+    ignores item lines, skips commitment columns without a ``fiscal_year`` for
+    ``"result"`` (keeping them in printed order for ``"financial"``), and returns
+    one entry per printed kind row in the model form's order. For ``"financial"``
+    tables that omit rows 37..43, supplements rows 37..42 from any explicit later
+    part or unheaded statutory financing account items printed below row 36.
+    Returns an empty list for a unit without a table of ``statement``.
+
+    Args:
+        unit_rows: Amount rows for one unit (either all its rows or already
+            filtered to its first table of ``statement``).
+        statement: Statement to extract (``"result"`` or ``"financial"``).
+        rules: Optional form rules overriding ``profile.form_rules[statement]``.
+        profile: Statutory state budget profile.
+
+    Returns:
+        List of ``KindFigures`` dictionaries matching the OpenAPI contract.
+    """
     valid_statement = _require_statement(statement)
     first_rows = _select_first_statement_rows(unit_rows, valid_statement)
     if not first_rows:
@@ -550,7 +592,31 @@ def sum_kinds(
     target_columns: Sequence[ColumnKey] | None = None,
     profile: StateProfile,
 ) -> list[dict[str, Any]]:
-    """Aggregate ``KindFigures`` across the leaves below a tree node."""
+    """Aggregate ``KindFigures`` across the leaves below a tree node.
+
+    Sums each kind row's amounts column by column across the leaves, yielding
+    ``None`` in a column where no leaf prints that row. Where leaves print
+    different labels for the same row, chooses the most frequent label (breaking
+    ties alphabetically for determinism).
+
+    Args:
+        leaf_kinds: One sequence of ``KindFigures`` dictionaries per leaf.
+        leaf_columns: Optional sequence of ``(fiscal_year, role)`` column keys
+            per leaf, aligned with each leaf's figures (``fiscal_year`` may be
+            ``None`` for a commitment column). When omitted, all non-empty
+            leaves must share the same positional columns.
+        target_columns: Optional ``(fiscal_year, role)`` column keys for the
+            returned node, aligned with the node's figures. Required when
+            ``leaf_columns`` is provided.
+        profile: Statutory state budget profile.
+
+    Returns:
+        List of aggregated ``KindFigures`` dictionaries in ascending row order.
+
+    Raises:
+        ValueError: If column metadata is inconsistent or two leaves disagree
+            on ``(sign, feeds)`` for the same row.
+    """
     if (leaf_columns is None) != (target_columns is None):
         msg = "leaf_columns and target_columns must either both be provided or both be omitted"
         raise ValueError(msg)
@@ -786,7 +852,38 @@ def attach_kinds(
     overall_levels: Collection[str] = (),
     profile: StateProfile,
 ) -> list[dict[str, Any]]:
-    """Return a copy of a lens tree with ``kinds`` or ``financial_kinds`` attached."""
+    """Return a copy of a lens tree with ``kinds`` or ``financial_kinds`` attached.
+
+    Pure function: leaves the input ``nodes`` sequence and its node mappings
+    untouched. A unit node with its own table of ``statement`` carries the kinds
+    of its first table. A node above units (root, area, group, unassigned, or a
+    container unit without its own table) sums the kinds of the exact leaves
+    below it that its figures sum. A unit without a table and without descendant
+    leaves carries an empty list.
+
+    Args:
+        nodes: Lens-tree node mappings produced by ``get_lens``.
+        amounts: Released amount rows (typically ``PublishedRelease.amounts``).
+        ars: Municipality regional key of the release.
+        plan_year: Plan year of the lens tree.
+        statement: Statement to attach: ``"result"`` attaches ``kinds`` aligned
+            to ``figures``; ``"financial"`` attaches ``financial_kinds`` aligned
+            to ``financial``.
+        rules: Optional form rules overriding ``profile.form_rules[statement]``.
+        leaf_units: Optional explicit set of plan-wide leaf unit slugs for
+            ``statement`` (passed through to :func:`resolve_statement_leaves`).
+        extra_leaves: Optional mapping from host node id to off-tree leaf unit
+            slugs attributed to that node (and its ancestors).
+        extra_leaf_columns: Optional ``(fiscal_year, role)`` column keys per
+            off-tree leaf unit slug referenced in ``extra_leaves``.
+        overall_levels: Unit level words whose own result tables use the overall
+            result form rather than the partial result form.
+        profile: Statutory state budget profile.
+
+    Returns:
+        New list of node dictionaries in the same order as ``nodes``, each
+        carrying a ``kinds`` (or ``financial_kinds``) entry.
+    """
     valid_statement = _require_statement(statement)
     specs = form_kinds(rules, statement=valid_statement, profile=profile)
     extended_specs = (

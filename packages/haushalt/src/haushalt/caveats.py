@@ -32,20 +32,6 @@ from haushaltsrecht import StateProfile
 # Blocks and memo rows that no summary or kind figure uses (answered with document & unit only).
 _UNUSED_ROW_BLOCKS: frozenset[str] = frozenset({"cash", "closing"})
 
-RESULT_MEASURES: tuple[str, ...] = ("income", "expenses", "result")
-FINANCIAL_MEASURES: tuple[str, ...] = (
-    "operating_in",
-    "operating_out",
-    "operating",
-    "investing_in",
-    "investing_out",
-    "investing",
-    "balance",
-    "borrowing",
-    "repayment",
-)
-ALL_MEASURES: tuple[str, ...] = RESULT_MEASURES + FINANCIAL_MEASURES
-
 CAVEATS_REFREEZE_HINT = (
     "This release predates published.haushalt_caveat_check. "
     "Re-run `just budget-release` and `just budget-freeze` before freezing or building."
@@ -845,6 +831,8 @@ def _extract_unit_shown_figures(
     explicit_fin_measures: set[tuple[tuple[int | None, str], str]] = set()
     supp_replaced_measures: set[tuple[tuple[int | None, str], str]] = set()
     is_extended_partial = False
+    result_measures = profile.result_summary_field_names
+    financial_measures = profile.financial_summary_field_names
 
     if isinstance(node, Mapping):
         for fig in node.get("figures") or ():
@@ -855,12 +843,12 @@ def _extract_unit_shown_figures(
                 str(fig["role"]),
             )
             res_by_col[key] = {
-                m: (None if fig.get(m) is None else int(fig[m])) for m in RESULT_MEASURES
+                m: (None if fig.get(m) is None else int(fig[m])) for m in result_measures
             }
             first_part_by_stmt.setdefault("result", 1)
             rep = fig.get("replaced")
             if isinstance(rep, Mapping):
-                for m in RESULT_MEASURES:
+                for m in result_measures:
                     cur_v = res_by_col[key][m]
                     orig_v = None if rep.get(m) is None else int(rep[m])
                     if orig_v != cur_v:
@@ -873,12 +861,12 @@ def _extract_unit_shown_figures(
                 str(fin["role"]),
             )
             fin_by_col[key] = {
-                m: (None if fin.get(m) is None else int(fin[m])) for m in FINANCIAL_MEASURES
+                m: (None if fin.get(m) is None else int(fin[m])) for m in financial_measures
             }
             first_part_by_stmt.setdefault("financial", 1)
             rep = fin.get("replaced")
             if isinstance(rep, Mapping):
-                for m in FINANCIAL_MEASURES:
+                for m in financial_measures:
                     cur_v = fin_by_col[key][m]
                     orig_v = None if rep.get(m) is None else int(rep[m])
                     if orig_v != cur_v:
@@ -926,7 +914,7 @@ def _extract_unit_shown_figures(
             target_map = res_by_col if stmt == "result" else fin_by_col
             cols = [c for c in (tbl.get("columns") or ()) if isinstance(c, Mapping)]
             lines = [ln for ln in (tbl.get("lines") or ()) if isinstance(ln, Mapping)]
-            measures = RESULT_MEASURES if stmt == "result" else FINANCIAL_MEASURES
+            measures = result_measures if stmt == "result" else financial_measures
             for col_idx, col in enumerate(cols):
                 role = str(col["role"])
                 if stmt == "result" and role == "commitment":
@@ -1269,6 +1257,9 @@ def _build_plan_caveats(
     profile: StateProfile,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Build ``(caveat_plan, caveat_doc, caveat_check_dict)`` for one released budget plan."""
+    result_measures = profile.result_summary_field_names
+    financial_measures = profile.financial_summary_field_names
+    all_measures = profile.all_summary_field_names
     doc = plan_payload.get("document") or {}
     doc_sha = str(doc.get("sha256") or "")
     raw_corrs = [c for c in (doc.get("corrections") or ()) if isinstance(c, Mapping)]
@@ -1378,7 +1369,7 @@ def _build_plan_caveats(
             None if tot.get("fiscal_year") is None else int(tot["fiscal_year"]),
             str(tot["role"]),
         )
-        for m in RESULT_MEASURES:
+        for m in result_measures:
             cur_v = None if tot.get(m) is None else int(tot[m])
             orig_v = None if rep.get(m) is None else int(rep[m])
             if orig_v != cur_v:
@@ -1387,7 +1378,7 @@ def _build_plan_caveats(
         root_node = g.by_id.get("root")
         if not isinstance(root_node, Mapping):
             continue
-        for fig_key, m_list in (("figures", RESULT_MEASURES), ("financial", FINANCIAL_MEASURES)):
+        for fig_key, m_list in (("figures", result_measures), ("financial", financial_measures)):
             for entry in root_node.get(fig_key) or ():
                 if not isinstance(entry, Mapping):
                     continue
@@ -1523,7 +1514,7 @@ def _build_plan_caveats(
             part1_refiles.append((c, to_slug, from_slug, stmt))
 
     def _unit_shown_val(u_slug: str, col: tuple[int | None, str], measure: str) -> int | None:
-        if measure in RESULT_MEASURES:
+        if measure in result_measures:
             return unit_res_shown.get(u_slug, {}).get(col, {}).get(measure)
         return unit_fin_shown.get(u_slug, {}).get(col, {}).get(measure)
 
@@ -1548,7 +1539,7 @@ def _build_plan_caveats(
         node_id: str | None,
     ) -> tuple[int, list[str], list[dict[str, Any]]]:
         """Compute delta, group_ids, and corrections summed over contributing leaves and boundary refiles."""
-        stmt = "result" if measure in RESULT_MEASURES else "financial"
+        stmt = "result" if measure in result_measures else "financial"
         delta = 0
         gids: list[str] = []
         local_corrs: list[dict[str, Any]] = []
@@ -1612,7 +1603,7 @@ def _build_plan_caveats(
         shown_val: int | None,
     ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         """Compute impact for a single unit whose own table (or sole refiled table) defines ``measure``."""
-        stmt = "result" if measure in RESULT_MEASURES else "financial"
+        stmt = "result" if measure in result_measures else "financial"
         k = (u_slug, col, measure)
         gids: list[str] = []
         local_corrs: list[dict[str, Any]] = []
@@ -1729,7 +1720,7 @@ def _build_plan_caveats(
         node_id: str | None,
     ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         """Compute C1-compliant impact for the whole budget (``root`` or overall-plan unit node)."""
-        stmt = "result" if measure in RESULT_MEASURES else "financial"
+        stmt = "result" if measure in result_measures else "financial"
 
         # 1. Own correction on an overall-budget unit (e.g. Gesamtergebnisplan or Gesamtfinanzplan row amend).
         if (col, measure) in root_supp_replaced:
@@ -1841,10 +1832,10 @@ def _build_plan_caveats(
                 seen_corr_ids.add(oid)
                 changing_corrs.append(c_obj)
 
-        for measure in ALL_MEASURES:
-            if col[1] == "commitment" and measure in RESULT_MEASURES:
+        for measure in all_measures:
+            if col[1] == "commitment" and measure in result_measures:
                 continue
-            stmt = "result" if measure in RESULT_MEASURES else "financial"
+            stmt = "result" if measure in result_measures else "financial"
             stmt_contributing = contributing if stmt == "result" else eff_fin_contributing
             shown_val = shown_by_measure.get(measure)
             impact: dict[str, Any] | None = None
@@ -1963,9 +1954,9 @@ def _build_plan_caveats(
         for fy, role in plan_columns_raw:
             col = (fy, role)
             shown_map: dict[str, int | None] = {}
-            for m in RESULT_MEASURES:
+            for m in result_measures:
                 shown_map[m] = _unit_shown_val(slug, col, m)
-            for m in FINANCIAL_MEASURES:
+            for m in financial_measures:
                 shown_map[m] = _unit_shown_val(slug, col, m)
             impacts, _ = _compute_node_impacts(
                 col=col,
@@ -2148,7 +2139,7 @@ def _build_plan_caveats(
                     continue
                 k_col = (int(fig["fiscal_year"]), str(fig["role"]))
                 node_res_by_col[k_col] = {
-                    m: (None if fig.get(m) is None else int(fig[m])) for m in RESULT_MEASURES
+                    m: (None if fig.get(m) is None else int(fig[m])) for m in result_measures
                 }
             node_fin_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
             for fin in node.get("financial") or ():
@@ -2159,7 +2150,7 @@ def _build_plan_caveats(
                     str(fin["role"]),
                 )
                 node_fin_by_col[k_col] = {
-                    m: (None if fin.get(m) is None else int(fin[m])) for m in FINANCIAL_MEASURES
+                    m: (None if fin.get(m) is None else int(fin[m])) for m in financial_measures
                 }
 
             contributing = (
@@ -2192,9 +2183,9 @@ def _build_plan_caveats(
                 shown_map: dict[str, int | None] = {}
                 r_src = {} if is_commitment_col else node_res_by_col.get((fy, role), {})
                 f_src = node_fin_by_col.get(col_key, {})
-                for m in RESULT_MEASURES:
+                for m in result_measures:
                     shown_map[m] = r_src.get(m)
-                for m in FINANCIAL_MEASURES:
+                for m in financial_measures:
                     shown_map[m] = f_src.get(m)
 
                 impacts, _ = _compute_node_impacts(
@@ -2271,7 +2262,7 @@ def _build_plan_caveats(
 
                 if is_root and not counted_root:
                     for imp in impacts:
-                        if imp["measure"] in RESULT_MEASURES:
+                        if imp["measure"] in result_measures:
                             root_res_affected += 1
                             if imp["changes_short_form"]:
                                 root_res_short += 1
@@ -2388,6 +2379,9 @@ def _build_accounts_caveats(
     profile: StateProfile,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Build ``(caveat_accounts, caveat_doc, caveat_check_dict)`` for one annual accounts doc."""
+    result_measures = profile.result_summary_field_names
+    financial_measures = profile.financial_summary_field_names
+    all_measures = profile.all_summary_field_names
     doc = accounts_payload.get("document") or {}
     doc_sha = str(doc.get("sha256") or "")
     raw_corrs = [c for c in (doc.get("corrections") or ()) if isinstance(c, Mapping)]
@@ -2406,7 +2400,7 @@ def _build_accounts_caveats(
     ]
 
     # Shown closing-year actual figures from accounts totals / financial.
-    shown_by_measure: dict[str, int | None] = dict.fromkeys(ALL_MEASURES)
+    shown_by_measure: dict[str, int | None] = dict.fromkeys(all_measures)
     actual_idx = next(
         (
             i
@@ -2473,7 +2467,7 @@ def _build_accounts_caveats(
         amend_gids.setdefault(measure, []).append(str(c["group_id"]))
 
     impacts: list[dict[str, Any]] = []
-    for measure in ALL_MEASURES:
+    for measure in all_measures:
         delta = amend_delta.get(measure, 0)
         if delta == 0:
             continue
@@ -2593,13 +2587,13 @@ def _build_accounts_caveats(
     hb_fin = [t for t in hb_summary["tables"] if t.get("statement") == "financial"]
     unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c, profile=profile)]
 
-    res_aff = sum(1 for i in impacts if i["measure"] in RESULT_MEASURES)
+    res_aff = sum(1 for i in impacts if i["measure"] in result_measures)
     res_short = sum(
-        1 for i in impacts if i["measure"] in RESULT_MEASURES and i["changes_short_form"]
+        1 for i in impacts if i["measure"] in result_measures and i["changes_short_form"]
     )
-    fin_aff = sum(1 for i in impacts if i["measure"] in FINANCIAL_MEASURES)
+    fin_aff = sum(1 for i in impacts if i["measure"] in financial_measures)
     fin_short = sum(
-        1 for i in impacts if i["measure"] in FINANCIAL_MEASURES and i["changes_short_form"]
+        1 for i in impacts if i["measure"] in financial_measures and i["changes_short_form"]
     )
     status = "checked" if (enriched_corrs or hb_summary["total_count"] > 0) else "none"
     check_dict = {
@@ -2667,6 +2661,7 @@ def _build_series_caveats(
     profile: StateProfile,
 ) -> list[dict[str, Any]]:
     """Build per-node, per-year ``CaveatSeriesNode`` entries aligned with ``getSeries``."""
+    result_measures = profile.result_summary_field_names
     # Index plan task-lens node columns by (plan_year, node_id, fiscal_year, role).
     plan_node_col: dict[tuple[int, str, int, str], Mapping[str, Any]] = {}
     for py, cp in caveat_plans_by_year.items():
@@ -2711,7 +2706,7 @@ def _build_series_caveats(
                     "held_back_confirmed_complete": False,
                 }
             res_measures = [
-                m for m in (acc.get("measures") or ()) if m.get("measure") in RESULT_MEASURES
+                m for m in (acc.get("measures") or ()) if m.get("measure") in result_measures
             ]
             m_gids: list[str] = []
             seen_g: set[str] = set()
@@ -2758,7 +2753,7 @@ def _build_series_caveats(
                 "held_back_confirmed_complete": False,
             }
         res_measures = [
-            m for m in (col_obj.get("measures") or ()) if m.get("measure") in RESULT_MEASURES
+            m for m in (col_obj.get("measures") or ()) if m.get("measure") in result_measures
         ]
         m_gids = []
         seen_g = set()

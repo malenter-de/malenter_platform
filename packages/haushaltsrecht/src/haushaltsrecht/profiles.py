@@ -220,6 +220,21 @@ class StateProfile:
         """Valid product-area codes declared by this state's product framework."""
         return frozenset(self.product_areas)
 
+    @property
+    def result_summary_field_names(self) -> tuple[str, ...]:
+        """Result summary field names derived from this state's partial result form."""
+        return tuple(name for name, _ in self.partial_result.summary_fields)
+
+    @property
+    def financial_summary_field_names(self) -> tuple[str, ...]:
+        """Financial summary field names derived from this state's partial financial form."""
+        return tuple(name for name, _ in self.partial_financial.summary_fields)
+
+    @property
+    def all_summary_field_names(self) -> tuple[str, ...]:
+        """All result and financial summary field names derived from this state's forms."""
+        return self.result_summary_field_names + self.financial_summary_field_names
+
     # --- Model-form rules ---------------------------------------------------
 
     def rules(

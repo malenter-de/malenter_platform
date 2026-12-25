@@ -47,18 +47,6 @@ LENSES: tuple[str, ...] = ("task", "department")
 _DEFAULT_WHOLE_BUDGET_LEVELS = frozenset((OVERALL_PLAN_UNIT.level, ACCOUNTS_UNIT.level))
 
 ACCOUNTS_UNIT_SLUG = "jahresabschluss"
-_RESULT_FIELD_NAMES: tuple[str, ...] = ("income", "expenses", "result")
-_FINANCIAL_FIELD_NAMES: tuple[str, ...] = (
-    "operating_in",
-    "operating_out",
-    "operating",
-    "investing_in",
-    "investing_out",
-    "investing",
-    "balance",
-    "borrowing",
-    "repayment",
-)
 
 ROOT_NODE_ID = "root"
 UNASSIGNED_NODE_ID = "unassigned"
@@ -2707,7 +2695,7 @@ def _attach_financial(
             figs = _sum_statement_figures(
                 [ctx.own_financial[leaf_slug] for leaf_slug in tree.descendant_leaves[node_id]],
                 ctx.financial_column_keys,
-                _FINANCIAL_FIELD_NAMES,
+                profile.financial_summary_field_names,
             )
             is_whole_budget_fin = node_id == ROOT_NODE_ID or (
                 _is_whole_budget_node(node)
@@ -2930,7 +2918,7 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             unit_figures[slug] = _sum_statement_figures(
                 [own_figures[leaf_slug] for leaf_slug in descendant_leaves[slug]],
                 figure_column_keys,
-                _RESULT_FIELD_NAMES,
+                data.profile.result_summary_field_names,
             )
         else:
             unit_figures[slug] = ()
@@ -2961,7 +2949,9 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             )
 
     all_leaf_figures = [own_figures[slug] for slug, leaf in is_leaf.items() if leaf]
-    raw_totals = _sum_statement_figures(all_leaf_figures, figure_column_keys, _RESULT_FIELD_NAMES)
+    raw_totals = _sum_statement_figures(
+        all_leaf_figures, figure_column_keys, data.profile.result_summary_field_names
+    )
     totals = _apply_overall_provenance(
         raw_totals,
         statement="result",
@@ -3158,7 +3148,9 @@ def _build_task_nodes(
                 "is_whole_budget": False,
                 "figures": _figures_to_dicts(
                     _sum_statement_figures(
-                        group_leaf_figures, ctx.figure_column_keys, _RESULT_FIELD_NAMES
+                        group_leaf_figures,
+                        ctx.figure_column_keys,
+                        data.profile.result_summary_field_names,
                     )
                 ),
             }
@@ -3203,7 +3195,9 @@ def _build_task_nodes(
             "is_whole_budget": False,
             "figures": _figures_to_dicts(
                 _sum_statement_figures(
-                    area_leaf_figures, ctx.figure_column_keys, _RESULT_FIELD_NAMES
+                    area_leaf_figures,
+                    ctx.figure_column_keys,
+                    data.profile.result_summary_field_names,
                 )
             ),
         }
@@ -3221,7 +3215,9 @@ def _build_task_nodes(
             "is_whole_budget": False,
             "figures": _figures_to_dicts(
                 _sum_statement_figures(
-                    unassigned_figures, ctx.figure_column_keys, _RESULT_FIELD_NAMES
+                    unassigned_figures,
+                    ctx.figure_column_keys,
+                    data.profile.result_summary_field_names,
                 )
             ),
         }
