@@ -280,7 +280,11 @@ This runs `uv run --locked python -m finanzstatistik release ...`:
   `published.finanzstatistik_indicator`, writes every declared `[[breaks]]`
   entry whose `fiscal_year` falls inside `(first_year, last_year]` of a
   released `(ars, indicator, source_key)` series into
-  `published.finanzstatistik_break`, and atomically writes
+  `published.finanzstatistik_break`, computes and stores the area's
+  release-time history verification summary (primary series selections,
+  verified tax-rate overlap years and transition year, break count and
+  non-public-only debt years) in `published.finanzstatistik_history_check`
+  (migration `0026`), and atomically writes
   `<out>/finanzstatistik/<label>/` (`indicators.csv`, `indicators.parquet`,
   `datapackage.json`, `LICENSE.txt` and `manifest.json`;
   [spec/release/finanzstatistik/README.md](../../spec/release/finanzstatistik/README.md)).
@@ -297,12 +301,16 @@ just finance-stats-freeze \
   `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and
   [spec/api/finanzstatistik.openapi.yaml](../../spec/api/finanzstatistik.openapi.yaml).
 - **Reads:** `published.release`, `published.source`,
-  `published.finanzstatistik_indicator` and `published.finanzstatistik_break`
+  `published.finanzstatistik_indicator`, `published.finanzstatistik_break`
+  and `published.finanzstatistik_history_check`
   only (`SELECT` under `malenter_api`).
 - **Writes:** contract-validated `v1/finance-stats.json` and
-  `v1/finance-stats/<ars>.json` (attaching optional `breaks` arrays sorted by
-  `(fiscal_year, kind)` whenever a series crosses declared breaks, and omitting
-  `breaks` otherwise).
+  `v1/finance-stats/<ars>.json` carrying exact `value_exact` (and integer
+  `value_cents` for euro amounts alongside deprecated `value`), publisher
+  file lists in `sources[].files`, optional `breaks`, per-series `summary`
+  (extrema, gaps, comparable spans and unbroken tail), and area-level
+  `history` verified against `published.finanzstatistik_history_check`
+  (aborting freeze if the check row is missing or stale).
 
 ## Cross-source comparison check
 

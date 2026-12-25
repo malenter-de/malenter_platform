@@ -12,10 +12,26 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 IndicatorUnit = Literal["EUR", "EUR_per_resident", "percent"]
+IndicatorSide = Literal["revenue", "neutral"]
+IndicatorSourceRole = Literal["statistics", "bylaw"]
 BreakKind = Literal["definition", "population_basis", "source"]
 
 ALLOWED_UNITS: Final[frozenset[str]] = frozenset({"EUR", "EUR_per_resident", "percent"})
+ALLOWED_SIDES: Final[frozenset[str]] = frozenset({"revenue", "neutral"})
+ALLOWED_SOURCE_ROLES: Final[frozenset[str]] = frozenset({"statistics", "bylaw"})
 ALLOWED_BREAK_KINDS: Final[frozenset[str]] = frozenset({"definition", "population_basis", "source"})
+
+MAIN_TAX_SUBJECTS: Final[tuple[str, ...]] = (
+    "property_tax_b",
+    "trade_tax",
+    "income_tax",
+    "turnover_tax",
+)
+TAX_RATE_SUBJECTS: Final[tuple[str, ...]] = (
+    "property_tax_b_rate",
+    "property_tax_a_rate",
+    "trade_tax_rate",
+)
 
 
 class UnknownIndicatorError(ValueError):
@@ -32,6 +48,12 @@ class FinanceIndicator:
     label_en: str
     source_wording: str
     wegweiser_label: str | None = None
+    side: IndicatorSide = "neutral"
+    subject: str | None = None
+    primary_rank: int | None = None
+    source_role: IndicatorSourceRole = "statistics"
+    is_change: bool = False
+    key_indicator_order: int | None = None
 
 
 def _norm_label(text: str) -> str:
@@ -49,6 +71,8 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Verschuldung im Kernhaushalt insgesamt",
         label_en="Core budget debt (total)",
         source_wording="Insgesamt – volle Euro / 1 000 Euro (Statistisches Amt)",
+        subject="debt_total",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="debt_core_per_resident",
@@ -56,6 +80,8 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Verschuldung im Kernhaushalt je Einwohnerin und Einwohner",
         label_en="Core budget debt per resident",
         source_wording="Insgesamt – Betrag je Einwohner:in in Euro / pro Kopf in Euro (Statistisches Amt)",
+        subject="debt_per_resident",
+        primary_rank=2,
     ),
     FinanceIndicator(
         code="debt_core_yoy_pct",
@@ -63,6 +89,9 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Veränderung der Verschuldung im Kernhaushalt gegenüber Vorjahr",
         label_en="Core budget debt year-on-year change",
         source_wording="Insgesamt – Veränd. gegenüber Vorjahr in % (Statistisches Amt)",
+        subject="debt_yoy",
+        primary_rank=1,
+        is_change=True,
     ),
     FinanceIndicator(
         code="debt_non_public_total",
@@ -73,6 +102,8 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
             "davon beim nicht-öffentlichen Bereich – insgesamt, "
             "1 000 Euro / volle Euro (Statistisches Amt)"
         ),
+        subject="debt_non_public",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="debt_investment_credits",
@@ -121,6 +152,9 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Grundsteuer A – Istaufkommen",
         label_en="Property tax A revenue",
         source_wording="Grundsteuer A – Istaufkommen in Euro (Statistisches Amt, L II 7)",
+        side="revenue",
+        subject="property_tax_a",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="property_tax_a_rate",
@@ -128,6 +162,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Grundsteuer A – Hebesatz",
         label_en="Property tax A assessment rate",
         source_wording="Grundsteuer A – Hebesatz in % / v.H. (Statistisches Amt, L II 7)",
+        side="revenue",
+        subject="property_tax_a_rate",
+        primary_rank=1,
+        source_role="statistics",
     ),
     FinanceIndicator(
         code="property_tax_a_base",
@@ -142,6 +180,9 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Grundsteuer B – Istaufkommen",
         label_en="Property tax B revenue",
         source_wording="Grundsteuer B – Istaufkommen in Euro (Statistisches Amt, L II 7)",
+        side="revenue",
+        subject="property_tax_b",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="property_tax_b_rate",
@@ -149,6 +190,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Grundsteuer B – Hebesatz",
         label_en="Property tax B assessment rate",
         source_wording="Grundsteuer B – Hebesatz in % / v.H. (Statistisches Amt, L II 7)",
+        side="revenue",
+        subject="property_tax_b_rate",
+        primary_rank=1,
+        source_role="statistics",
     ),
     FinanceIndicator(
         code="property_tax_b_base",
@@ -166,6 +211,9 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
             "Grundsteuer B – Istaufkommen / Einwohnerzahl des Berichts "
             "in Euro je Einwohner:in (Statistisches Amt, L II 7)"
         ),
+        side="revenue",
+        subject="property_tax_b_per_resident",
+        primary_rank=2,
     ),
     FinanceIndicator(
         code="trade_tax_revenue",
@@ -173,6 +221,9 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Gewerbesteuer – Istaufkommen",
         label_en="Trade tax revenue",
         source_wording="Gewerbesteuer – Istaufkommen in Euro (Statistisches Amt, L II 7)",
+        side="revenue",
+        subject="trade_tax",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="trade_tax_rate",
@@ -180,6 +231,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Gewerbesteuer – Hebesatz",
         label_en="Trade tax assessment rate",
         source_wording="Gewerbesteuer – Hebesatz in % / v.H. (Statistisches Amt, L II 7)",
+        side="revenue",
+        subject="trade_tax_rate",
+        primary_rank=1,
+        source_role="statistics",
     ),
     FinanceIndicator(
         code="trade_tax_base",
@@ -197,6 +252,9 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
             "Gemeindeanteile an Gemeinschaftsteuern (Einkommen- und Umsatzsteuer) in Euro "
             "(Statistisches Amt, L II 7)"
         ),
+        side="revenue",
+        subject="shared_taxes",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="income_tax_share",
@@ -206,6 +264,9 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         source_wording=(
             "Gemeindeanteil an der Einkommensteuer in Euro (Statistisches Amt, L II 7)"
         ),
+        side="revenue",
+        subject="income_tax",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="turnover_tax_share",
@@ -213,6 +274,9 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Gemeindeanteil an der Umsatzsteuer",
         label_en="Municipal share of turnover tax",
         source_wording=("Gemeindeanteil an der Umsatzsteuer in Euro (Statistisches Amt, L II 7)"),
+        side="revenue",
+        subject="turnover_tax",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="trade_tax_levy",
@@ -220,6 +284,8 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Gewerbesteuerumlage",
         label_en="Trade tax levy",
         source_wording="Gewerbesteuerumlage in Euro (Statistisches Amt, L II 7)",
+        subject="trade_tax_levy",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="tax_strength_total",
@@ -227,6 +293,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Steuereinnahmekraft insgesamt",
         label_en="Tax revenue strength (total)",
         source_wording="Steuereinnahmekraft in Euro (Statistisches Amt, L II 7)",
+        side="revenue",
     ),
     FinanceIndicator(
         code="tax_strength_per_resident",
@@ -234,6 +301,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Steuereinnahmekraft je Einwohnerin und Einwohner",
         label_en="Tax revenue strength per resident",
         source_wording=("Steuereinnahmekraft je Einwohner:in in Euro (Statistisches Amt, L II 7)"),
+        side="revenue",
     ),
     # --- Municipal budget bylaws (Haushaltssatzung, § 3 Hebesätze) ---
     FinanceIndicator(
@@ -242,6 +310,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Grundsteuer A – Hebesatz (Haushaltssatzung)",
         label_en="Property tax A assessment rate (budget bylaw)",
         source_wording="Hebesätze für die Realsteuern – Grundsteuer A in % (Haushaltssatzung)",
+        side="revenue",
+        subject="property_tax_a_rate",
+        primary_rank=2,
+        source_role="bylaw",
     ),
     FinanceIndicator(
         code="bylaw_property_tax_b_rate",
@@ -249,6 +321,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Grundsteuer B – Hebesatz (Haushaltssatzung)",
         label_en="Property tax B assessment rate (budget bylaw)",
         source_wording="Hebesätze für die Realsteuern – Grundsteuer B in % (Haushaltssatzung)",
+        side="revenue",
+        subject="property_tax_b_rate",
+        primary_rank=3,
+        source_role="bylaw",
     ),
     FinanceIndicator(
         code="bylaw_trade_tax_rate",
@@ -256,6 +332,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Gewerbesteuer – Hebesatz (Haushaltssatzung)",
         label_en="Trade tax assessment rate (budget bylaw)",
         source_wording="Hebesätze für die Realsteuern – Gewerbesteuer in % (Haushaltssatzung)",
+        side="revenue",
+        subject="trade_tax_rate",
+        primary_rank=3,
+        source_role="bylaw",
     ),
     # --- Wegweiser Kommune finance indicators ---
     FinanceIndicator(
@@ -265,6 +345,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Current administrative receipts per resident",
         source_wording="Einzahlungen lfd. Verwaltung (Euro je Einwohner:in)",
         wegweiser_label="Einzahlungen lfd. Verwaltung (Euro je Einwohner:in)",
+        side="revenue",
     ),
     FinanceIndicator(
         code="current_payments_per_resident",
@@ -289,6 +370,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Financial receipts per resident",
         source_wording="Finanzeinzahlungen (Euro je Einwohner:in)",
         wegweiser_label="Finanzeinzahlungen (Euro je Einwohner:in)",
+        side="revenue",
     ),
     FinanceIndicator(
         code="financial_payments_per_resident",
@@ -313,6 +395,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="State investment grants per resident",
         source_wording="Staatliche Investitionszuweisungen (Euro je Einwohner:in)",
         wegweiser_label="Staatliche Investitionszuweisungen (Euro je Einwohner:in)",
+        side="revenue",
     ),
     FinanceIndicator(
         code="capital_expenditure_per_resident",
@@ -321,6 +404,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Capital expenditure on tangible assets per resident",
         source_wording="Sachinvestitionen (Euro je Einwohner:in)",
         wegweiser_label="Sachinvestitionen (Euro je Einwohner:in)",
+        key_indicator_order=7,
     ),
     FinanceIndicator(
         code="investment_balance_per_resident",
@@ -345,6 +429,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Investment credits year-on-year change",
         source_wording="Investitionskredite % zum Vorjahr (%)",
         wegweiser_label="Investitionskredite % zum Vorjahr (%)",
+        is_change=True,
     ),
     FinanceIndicator(
         code="cash_flow_balance_per_resident",
@@ -377,6 +462,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Cash / liquidity credits year-on-year change",
         source_wording="Liquiditätskredite % zum Vorjahr (%)",
         wegweiser_label="Liquiditätskredite % zum Vorjahr (%)",
+        is_change=True,
     ),
     FinanceIndicator(
         code="wegweiser_debt_core_per_resident",
@@ -385,6 +471,8 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Core budget debt per resident (Wegweiser Kommune)",
         source_wording="Verschuldung im Kernhaushalt (Euro je Einwohner:in)",
         wegweiser_label="Verschuldung im Kernhaushalt (Euro je Einwohner:in)",
+        subject="debt_per_resident",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="grundsteuer_b_per_resident",
@@ -393,6 +481,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Property tax B revenue per resident",
         source_wording="Grundsteuer B (Euro je Einwohner:in)",
         wegweiser_label="Grundsteuer B (Euro je Einwohner:in)",
+        side="revenue",
+        subject="property_tax_b_per_resident",
+        primary_rank=1,
+        key_indicator_order=2,
     ),
     FinanceIndicator(
         code="hebesatz_grundsteuer_b",
@@ -401,6 +493,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Property tax B assessment rate",
         source_wording="Hebesatz Grundsteuer B (v.H.)",
         wegweiser_label="Hebesatz Grundsteuer B (v.H.)",
+        side="revenue",
+        subject="property_tax_b_rate",
+        primary_rank=2,
+        source_role="statistics",
     ),
     FinanceIndicator(
         code="gewerbesteuer_net_per_resident",
@@ -409,6 +505,8 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Trade tax (net) revenue per resident",
         source_wording="Gewerbesteuer (netto) (Euro je Einwohner:in)",
         wegweiser_label="Gewerbesteuer (netto) (Euro je Einwohner:in)",
+        side="revenue",
+        key_indicator_order=3,
     ),
     FinanceIndicator(
         code="hebesatz_gewerbesteuer",
@@ -417,6 +515,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Trade tax assessment rate",
         source_wording="Hebesatz Gewerbesteuer (v.H.)",
         wegweiser_label="Hebesatz Gewerbesteuer (v.H.)",
+        side="revenue",
+        subject="trade_tax_rate",
+        primary_rank=2,
+        source_role="statistics",
     ),
     FinanceIndicator(
         code="income_tax_share_per_resident",
@@ -425,6 +527,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Municipal income tax share per resident",
         source_wording="Einkommensteuer (Euro je Einwohner:in)",
         wegweiser_label="Einkommensteuer (Euro je Einwohner:in)",
+        side="revenue",
     ),
     FinanceIndicator(
         code="tax_revenue_4y_avg_per_resident",
@@ -433,6 +536,8 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Tax revenue (4-year average) per resident",
         source_wording="Steuereinnahmen pro Einwohner:in (Euro je Einwohner:in)",
         wegweiser_label="Steuereinnahmen pro Einwohner:in (Euro je Einwohner:in)",
+        side="revenue",
+        key_indicator_order=1,
     ),
     FinanceIndicator(
         code="key_grants_per_resident",
@@ -441,6 +546,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Formula-based fiscal equalization grants per resident",
         source_wording="Schlüsselzuweisungen (Euro je Einwohner:in)",
         wegweiser_label="Schlüsselzuweisungen (Euro je Einwohner:in)",
+        side="revenue",
+        subject="key_grants_per_resident",
+        primary_rank=1,
+        key_indicator_order=4,
     ),
     FinanceIndicator(
         code="general_revenue_per_resident",
@@ -449,6 +558,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="General untied revenue per resident",
         source_wording="Allgemeine Deckungsmittel (Euro je Einwohner:in)",
         wegweiser_label="Allgemeine Deckungsmittel (Euro je Einwohner:in)",
+        side="revenue",
     ),
     FinanceIndicator(
         code="municipal_association_levy_per_resident",
@@ -457,6 +567,8 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Levy to municipal associations / district per resident",
         source_wording="Umlage an Gemeindeverbände (Euro je Einwohner:in)",
         wegweiser_label="Umlage an Gemeindeverbände (Euro je Einwohner:in)",
+        subject="municipal_association_levy_per_resident",
+        primary_rank=1,
     ),
     FinanceIndicator(
         code="available_revenue_per_resident",
@@ -465,6 +577,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Available general revenue after levies per resident",
         source_wording="Verfügbare Deckungsmittel (Euro je Einwohner:in)",
         wegweiser_label="Verfügbare Deckungsmittel (Euro je Einwohner:in)",
+        side="revenue",
     ),
     FinanceIndicator(
         code="personnel_payments_per_resident",
@@ -473,6 +586,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Personnel payments per resident",
         source_wording="Personalauszahlungen (Euro je Einwohner:in)",
         wegweiser_label="Personalauszahlungen (Euro je Einwohner:in)",
+        key_indicator_order=5,
     ),
     FinanceIndicator(
         code="social_cost_reimbursement_per_resident",
@@ -481,6 +595,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Reimbursement for social expenditure per resident",
         source_wording="Kostenerstattung für Sozialausgaben (Euro je Einwohner:in)",
         wegweiser_label="Kostenerstattung für Sozialausgaben (Euro je Einwohner:in)",
+        side="revenue",
     ),
     FinanceIndicator(
         code="social_benefits_per_resident",
@@ -489,6 +604,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Social transfer benefits per resident",
         source_wording="Soziale Leistungen (Euro je Einwohner:in)",
         wegweiser_label="Soziale Leistungen (Euro je Einwohner:in)",
+        key_indicator_order=6,
     ),
     FinanceIndicator(
         code="youth_welfare_per_resident",
