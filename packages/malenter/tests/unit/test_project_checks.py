@@ -2210,3 +2210,146 @@ def test_package_imports_stage_refuses_sh_globals_and_state_law_submodules_outsi
     assert any(filename in v and "StateProfile" in v for v in violations), (
         f"expected StateProfile-only violation in {pkg}/{filename}, got {violations}"
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "any_receiver_dot_total",
+            "def f(table, r):\n    return table.overall and r.total == 36\n",
+        ),
+        (
+            "finding_literal_row",
+            'def f(Finding, c):\n    return Finding(35, c, 0, 0, 0, "subrows")\n',
+        ),
+        (
+            "max_form_row_48_bound",
+            "def f(c1_num):\n    return 1 <= c1_num <= 48\n",
+        ),
+        (
+            "framework_code_regex",
+            'import re\nCODE = re.compile(r"^[1-6]\\.\\d\\.\\d$")\n',
+        ),
+        (
+            "account_prefix_literal",
+            'def f(item):\n    return item.startswith("5372")\n',
+        ),
+    ],
+)
+def test_form_rows_stage_catches_l2_reader_rule_shapes(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    """L2: Form Rows catches generic .total, Finding(row), <= 48, framework regexes, and account prefixes."""
+    mod = _load_project_checks()
+    d = tmp_path / "packages/budget_pdf/src/budget_pdf"
+    d.mkdir(parents=True)
+    (d / "probe.py").write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_form_row_violations(
+        tmp_path,
+        allowed_files={},
+        allowed_web_exceptions={},
+    )
+    assert any("probe.py" in v for v in violations), (
+        f"expected Form Rows violation for {name}, got {violations}"
+    )
+
+
+def test_package_imports_stage_fails_on_stale_pinned_exception_symbol(tmp_path: Path) -> None:
+    """L2: ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS must be shrink-only (stale symbols fail)."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/haushalt/src/haushalt/load.py").write_text(
+        "from budget_pdf.plans import Table\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={("packages/haushalt/src/haushalt/load.py", "budget_pdf"): "handover"},
+        allowed_exception_symbols={
+            ("packages/haushalt/src/haushalt/load.py", "budget_pdf"): frozenset(
+                {"budget_pdf.plans.Table", "budget_pdf.plans.StaleSymbol"}
+            )
+        },
+    )
+    assert any("StaleSymbol" in v for v in violations), (
+        f"expected stale pinned symbol violation, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "importlib_dunder_import",
+            'import importlib\nm = importlib.__import__("budget_pdf.plans")\n',
+        ),
+        (
+            "sys_modules_subscript",
+            'import sys\nm = sys.modules["budget_pdf.plans"]\n',
+        ),
+        (
+            "sys_modules_get",
+            'import sys\nm = sys.modules.get("budget_pdf.plans")\n',
+        ),
+        (
+            "pkgutil_resolve_name",
+            'import pkgutil\nm = pkgutil.resolve_name("budget_pdf.plans:Table")\n',
+        ),
+        (
+            "pkgutil_resolve_name_alias",
+            'from pkgutil import resolve_name as rn\nm = rn("budget_pdf.plans:Table")\n',
+        ),
+    ],
+)
+def test_package_imports_stage_catches_l2_indirect_import_shapes(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    """L2: Package Imports catches importlib.__import__, sys.modules, and pkgutil.resolve_name."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/haushalt/src/haushalt/answers.py").write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+    )
+    assert any("answers.py" in v and "'budget_pdf'" in v for v in violations), (
+        f"expected indirect import violation for {name}, got {violations}"
+    )
+
+
+def test_package_imports_stage_refuses_reader_reexport_via_excepted_module(tmp_path: Path) -> None:
+    """L2: importing a budget_pdf reader symbol through an excepted haushalt module must fail."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/haushalt/src/haushalt/load.py").write_text(
+        "from budget_pdf.plans import Table\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "packages/haushalt/src/haushalt/answers.py").write_text(
+        "from haushalt.load import Table\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={("packages/haushalt/src/haushalt/load.py", "budget_pdf"): "handover"},
+        allowed_exception_symbols={
+            ("packages/haushalt/src/haushalt/load.py", "budget_pdf"): frozenset(
+                {"budget_pdf.plans.Table"}
+            )
+        },
+    )
+    assert any("answers.py" in v and "Table" in v and "budget_pdf" in v for v in violations), (
+        f"expected transitive re-export violation in answers.py, got {violations}"
+    )
