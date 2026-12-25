@@ -125,6 +125,9 @@ class SkippedDatasetSource:
     dataset: DatasetId
     toml_path: Path
     reason: str
+    archive_key: str | None = None
+    accounted_paths: tuple[Path, ...] = ()
+    unlisted_check_exempt: bool = False
 
 
 @dataclass(frozen=True)
@@ -580,6 +583,60 @@ def _parse_toml_documents(
     return tuple(loaded), tuple(skipped)
 
 
+def _inspect_skipped_source_archive(
+    raw: Mapping[str, Any],
+    toml_path: Path,
+    archives: Mapping[str, Path],
+) -> tuple[str | None, tuple[Path, ...], bool]:
+    """Best-effort read of archive paths listed by a skipped source without validating its schema."""
+    load_section = raw.get("load")
+    if not isinstance(load_section, Mapping):
+        return None, (), False
+    raw_key = load_section.get("archive")
+    if not isinstance(raw_key, str) or not raw_key.strip():
+        return None, (), False
+    archive_key = raw_key.strip()
+    if archive_key not in archives:
+        return archive_key, (), False
+    archive_dir = archives[archive_key]
+
+    def _safe_rel(raw_rel: object) -> Path | None:
+        if not isinstance(raw_rel, str) or not raw_rel.strip():
+            return None
+        rel = Path(raw_rel.strip())
+        if rel.is_absolute() or ".." in rel.parts:
+            return None
+        return archive_dir / rel
+
+    if load_section.get("from_state") is True:
+        state_path = toml_path.with_name(f"{toml_path.stem}.state.json")
+        try:
+            state_raw = read_json(state_path)
+        except InstanceConfigError:
+            return archive_key, (), True
+        docs_raw = state_raw.get("documents")
+        if not isinstance(docs_raw, list):
+            return archive_key, (), True
+        paths = [
+            resolved
+            for entry in docs_raw
+            if isinstance(entry, Mapping)
+            and (resolved := _safe_rel(entry.get("archive_path"))) is not None
+        ]
+        return archive_key, tuple(paths), False
+
+    docs_raw = load_section.get("documents")
+    if isinstance(docs_raw, list) and docs_raw:
+        paths = [
+            resolved
+            for entry in docs_raw
+            if isinstance(entry, Mapping) and (resolved := _safe_rel(entry.get("path"))) is not None
+        ]
+        return archive_key, tuple(paths), False
+
+    return archive_key, (), True
+
+
 def collect_pipeline_sources(
     instance_dir: Path,
     archives: Mapping[str, Path],
@@ -608,11 +665,17 @@ def collect_pipeline_sources(
         raw_dataset = require_non_empty_str(raw, "dataset", toml_path, "dataset")
         dataset_entry = reg.get(raw_dataset)
         if dataset_entry is None:
+            skip_archive_key, accounted_paths, exempt = _inspect_skipped_source_archive(
+                raw, toml_path, archives
+            )
             skipped_datasets.append(
                 SkippedDatasetSource(
                     dataset=raw_dataset,
                     toml_path=toml_path,
                     reason=(f"dataset {raw_dataset!r} is unknown or its package is not installed"),
+                    archive_key=skip_archive_key,
+                    accounted_paths=accounted_paths,
+                    unlisted_check_exempt=exempt,
                 )
             )
             continue
@@ -716,6 +779,8 @@ def _archive_data_files(archive_dir: Path) -> list[Path]:
 def validate_archives(
     sources: Sequence[SourceLoadSpec],
     archives: Mapping[str, Path],
+    *,
+    skipped_datasets: Sequence[SkippedDatasetSource] = (),
 ) -> None:
     """Verify archive completeness in both directions before any command runs.
 
@@ -784,8 +849,25 @@ def validate_archives(
         msg = "Archived file size disagrees with source state:\n  " + "\n  ".join(size_mismatches)
         raise ArchiveError(msg)
 
+    exempt_unlisted_dirs: set[Path] = set()
+    for skipped_ds in skipped_datasets:
+        if skipped_ds.archive_key is None or skipped_ds.archive_key not in archives:
+            continue
+        shared_root = archives[skipped_ds.archive_key].resolve()
+        if shared_root not in accounted_by_dir:
+            continue
+        if skipped_ds.unlisted_check_exempt:
+            exempt_unlisted_dirs.add(shared_root)
+            continue
+        for skipped_path in skipped_ds.accounted_paths:
+            accounted_by_dir[shared_root].add(skipped_path.resolve())
+        if skipped_ds.toml_path.name not in sources_by_dir[shared_root]:
+            sources_by_dir[shared_root].append(skipped_ds.toml_path.name)
+
     unlisted_files: list[str] = []
     for archive_root, accounted in sorted(accounted_by_dir.items()):
+        if archive_root in exempt_unlisted_dirs:
+            continue
         source_names = ", ".join(sources_by_dir[archive_root])
         for disk_file in _archive_data_files(archive_root):
             if disk_file.resolve() not in accounted:
@@ -1398,7 +1480,7 @@ def run_pipeline(
         overrides=archive_overrides,
     )
     sources, skipped_datasets = collect_pipeline_sources(instance_dir, archives, registry=reg)
-    validate_archives(sources, archives)
+    validate_archives(sources, archives, skipped_datasets=skipped_datasets)
 
     actor = released_by.strip() if released_by is not None else ""
     if not plan_only and not actor:
