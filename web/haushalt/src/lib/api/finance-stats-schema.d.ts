@@ -323,6 +323,10 @@ export interface components {
 			total_code: string | null;
 			per_resident_code: string | null;
 			per_resident_alt_code: string | null;
+			/** @description Per-resident core-budget debt series sharing the source of `total_code` (or `non_public_code`), when present; null if no per-resident series shares that source. */
+			per_resident_total_source_code?: string | null;
+			/** @description Primary per-resident core-budget debt series when it comes from a different source than `per_resident_total_source_code`; null otherwise. */
+			per_resident_other_source_code?: string | null;
 			non_public_code: string | null;
 			yoy_code: string | null;
 			/** @description Primary debt series driving the headline summary (`total_code` when released, else `per_resident_code`). */

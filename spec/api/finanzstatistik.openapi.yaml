@@ -607,6 +607,12 @@ components:
         total_code: {type: [string, "null"]}
         per_resident_code: {type: [string, "null"]}
         per_resident_alt_code: {type: [string, "null"]}
+        per_resident_total_source_code:
+          type: [string, "null"]
+          description: Per-resident core-budget debt series sharing the source of `total_code` (or `non_public_code`), when present; null if no per-resident series shares that source.
+        per_resident_other_source_code:
+          type: [string, "null"]
+          description: Primary per-resident core-budget debt series when it comes from a different source than `per_resident_total_source_code`; null otherwise.
         non_public_code: {type: [string, "null"]}
         yoy_code: {type: [string, "null"]}
         sentence_series_code:
