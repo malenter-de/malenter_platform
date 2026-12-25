@@ -549,7 +549,7 @@ def _six_column_grid(
     """Parse a six-column supplementary financial column-number line (`1..9`) and its headings."""
     line = lines[index]
     words = [w.text for w in line.words]
-    if words != ["1", "2", "3", "4", "5", "6", "7", "8", "9"]:
+    if words != [str(col) for col in range(1, 10)]:
         return None
     numbers = line.words
     spacing = numbers[4].centre - numbers[3].centre
@@ -1610,7 +1610,8 @@ def read_tables(
         )
         identity = (statement, year, found[-1], tuple(found[:-1]), supplement, overall, accounts)
         table = next((t for t in reversed(target_list[-3:]) if t.identity == identity), None)
-        if table is not None and first_row(body, columns) == 1 and 1 in table.rows:
+        starts_at = first_row(body, columns)
+        if table is not None and starts_at == 1 and starts_at in table.rows:
             table = None
         if table is not None:
             if [c.number for c in table.columns] != [c.number for c in data_columns]:

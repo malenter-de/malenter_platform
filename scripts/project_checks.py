@@ -557,6 +557,8 @@ def _is_row_expr(node: ast.AST) -> bool:
     if isinstance(node, ast.Attribute):
         if _ROW_IDENT_RE.fullmatch(node.attr) is not None:
             return True
+        if node.attr == "total" and isinstance(node.value, ast.Name) and node.value.id == "rule":
+            return True
         return node.attr == "code" and _is_row_expr(node.value)
     if isinstance(node, ast.Subscript):
         return (
@@ -932,9 +934,13 @@ def find_form_row_violations(
 
     matched_allowlist: set[str] = set()
     matched_web_allowlist: set[tuple[str, str]] = set()
-    haushalt_src = root / "packages" / "haushalt" / "src"
-    if haushalt_src.is_dir():
-        for py_file in sorted(haushalt_src.rglob("*.py")):
+    for py_root in (
+        root / "packages" / "haushalt" / "src",
+        root / "packages" / "budget_pdf" / "src",
+    ):
+        if not py_root.is_dir():
+            continue
+        for py_file in sorted(py_root.rglob("*.py")):
             rel_path = py_file.relative_to(root).as_posix()
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
             assigned_values: dict[str, list[ast.expr]] = {}
@@ -1923,6 +1929,76 @@ ALLOWED_PACKAGE_IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {
     ): "Reads and checks tax overview tables from budget PDFs until hh-core-handover",
 }
 
+# Exact reader symbols allowed under each ALLOWED_PACKAGE_IMPORT_EXCEPTIONS
+# entry, keyed by (repo-relative path, target package) -> frozenset of
+# "module.symbol" names. Any other symbol, wildcard import, bare package import,
+# or dynamic import fails the gate so state-law re-exports cannot sneak back
+# through an excepted file.
+ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS: dict[tuple[str, str], frozenset[str]] = {
+    (
+        "packages/haushalt/src/haushalt/load.py",
+        "budget_pdf",
+    ): frozenset(
+        {
+            "budget_pdf.checks.Verdict",
+            "budget_pdf.checks.check",
+            "budget_pdf.plans.Item",
+            "budget_pdf.plans.Reading",
+            "budget_pdf.plans.Row",
+            "budget_pdf.plans.SUBROW",
+            "budget_pdf.plans.SubRow",
+            "budget_pdf.plans.Table",
+            "budget_pdf.plans.Unit",
+            "budget_pdf.plans.read_tables",
+            "budget_pdf.text.read_pages",
+        }
+    ),
+    (
+        "packages/haushalt/src/haushalt/structure.py",
+        "budget_pdf",
+    ): frozenset(
+        {
+            "budget_pdf.checks.check",
+            "budget_pdf.plans.Column",
+            "budget_pdf.plans.Item",
+            "budget_pdf.plans.OVERALL_UNIT",
+            "budget_pdf.plans.Row",
+            "budget_pdf.plans.SUBROW",
+            "budget_pdf.plans.SubRow",
+            "budget_pdf.plans.Table",
+        }
+    ),
+    (
+        "packages/haushalt/src/haushalt/tax_overview.py",
+        "budget_pdf",
+    ): frozenset(
+        {
+            "budget_pdf.plans.Reading",
+            "budget_pdf.tax_overview.TaxOverviewTable",
+            "budget_pdf.tax_overview.check_tax_overview",
+        }
+    ),
+}
+
+# Pure types, errors, and state lookup that packages outside haushaltsrecht may
+# import from the top-level haushaltsrecht package. State-specific constants
+# (SCHLESWIG_HOLSTEIN, STATE_PROFILES) and internal law submodules (state_forms,
+# forms, account_chart, profiles) stay behind StateProfile.
+ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS: frozenset[str] = frozenset(
+    {
+        "AccountChartInfo",
+        "FormRowSpec",
+        "FormattedAccountLabel",
+        "InvalidFrameworkCodeError",
+        "RowBlock",
+        "Rule",
+        "StateProfile",
+        "TaxOverviewLineSpec",
+        "UnknownStateError",
+        "get_state_profile",
+    }
+)
+
 # Relocated state-law files/directories that moved into packages/haushaltsrecht
 # and must not reappear as second copies or re-exports.
 _RELOCATED_STATE_LAW_PATHS: tuple[str, ...] = (
@@ -1933,14 +2009,38 @@ _RELOCATED_STATE_LAW_PATHS: tuple[str, ...] = (
 )
 
 
-def _dynamic_import_target(node: ast.Call) -> str | None:
+def _collect_dynamic_import_aliases(tree: ast.AST) -> set[str]:
+    """Return local callable names that invoke dynamic imports in ``tree``."""
+    direct_fns: set[str] = {"__import__", "import_module", "find_spec"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            if node.module in {"importlib", "importlib.util"}:
+                for alias in node.names:
+                    if alias.name in {"import_module", "find_spec"}:
+                        direct_fns.add(alias.asname or alias.name)
+            elif node.module == "builtins":
+                for alias in node.names:
+                    if alias.name == "__import__":
+                        direct_fns.add(alias.asname or alias.name)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            rhs = node.value
+            is_dyn_fn = (isinstance(rhs, ast.Name) and rhs.id in direct_fns) or (
+                isinstance(rhs, ast.Attribute) and rhs.attr in {"import_module", "find_spec"}
+            )
+            if is_dyn_fn:
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        direct_fns.add(tgt.id)
+    return direct_fns
+
+
+def _dynamic_import_target(node: ast.Call, *, direct_fns: set[str]) -> str | None:
     """Return the static module name string of a dynamic import call, if any."""
     func = node.func
-    is_dynamic = False
-    if (isinstance(func, ast.Name) and func.id in {"__import__", "import_module", "find_spec"}) or (
+    is_dynamic = (isinstance(func, ast.Name) and func.id in direct_fns) or (
         isinstance(func, ast.Attribute) and func.attr in {"import_module", "find_spec"}
-    ):
-        is_dynamic = True
+    )
     if not is_dynamic:
         return None
     if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
@@ -1955,20 +2055,23 @@ def _dynamic_import_target(node: ast.Call) -> str | None:
     return None
 
 
-def _iter_imported_top_modules(tree: ast.AST) -> list[tuple[int, str]]:
-    """Collect every imported top-level module name across the whole AST (including functions)."""
-    found: list[tuple[int, str]] = []
+def _iter_imported_entries(tree: ast.AST) -> list[tuple[int, str, str, str | None]]:
+    """Collect ``(lineno, top_pkg, full_module, imported_name_or_none)`` across the AST."""
+    direct_fns = _collect_dynamic_import_aliases(tree)
+    found: list[tuple[int, str, str, str | None]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                found.append((node.lineno, alias.name.split(".", 1)[0]))
+                found.append((node.lineno, alias.name.split(".", 1)[0], alias.name, None))
         elif isinstance(node, ast.ImportFrom):
             if node.level == 0 and node.module:
-                found.append((node.lineno, node.module.split(".", 1)[0]))
+                top = node.module.split(".", 1)[0]
+                for alias in node.names:
+                    found.append((node.lineno, top, node.module, alias.name))
         elif isinstance(node, ast.Call):
-            target = _dynamic_import_target(node)
+            target = _dynamic_import_target(node, direct_fns=direct_fns)
             if target:
-                found.append((node.lineno, target.split(".", 1)[0]))
+                found.append((node.lineno, target.split(".", 1)[0], target, None))
     return found
 
 
@@ -1977,6 +2080,9 @@ def find_package_import_violations(
     *,
     allowed_imports: Mapping[str, frozenset[str]] = ALLOWED_PACKAGE_IMPORTS,
     allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_PACKAGE_IMPORT_EXCEPTIONS,
+    allowed_exception_symbols: Mapping[
+        tuple[str, str], frozenset[str]
+    ] = ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS,
 ) -> list[str]:
     """Return every package-import boundary violation found under ``root``.
 
@@ -1988,9 +2094,16 @@ def find_package_import_violations(
     3. Every Python file under ``packages/<pkg>/src/`` imports only workspace
        packages listed for ``<pkg>`` in ``allowed_imports`` (including imports
        inside functions, methods, classes, ``TYPE_CHECKING`` blocks, and static
-       ``importlib.import_module`` / ``__import__`` calls), unless explicitly
-       justified in ``allowed_exceptions``.
-    4. Every entry in ``allowed_exceptions`` has a non-empty reason and still
+       or aliased ``importlib.import_module`` / ``find_spec`` / ``__import__``
+       calls), unless explicitly justified in ``allowed_exceptions`` (and, when
+       pinned in ``allowed_exception_symbols``, importing only the declared
+       symbols).
+    4. Packages outside ``haushaltsrecht`` may import only pure types, errors,
+       and ``get_state_profile`` from top-level ``haushaltsrecht`` — never
+       state-specific globals (``SCHLESWIG_HOLSTEIN``), wildcard imports, or
+       internal law submodules (``haushaltsrecht.state_forms``, ``.forms``,
+       ``.account_chart``, ``.profiles``).
+    5. Every entry in ``allowed_exceptions`` has a non-empty reason and still
        matches a real import, so the exception list may only shrink.
     """
     violations: list[str] = []
@@ -2051,13 +2164,39 @@ def find_package_import_violations(
                 continue
             rel_path = py_file.relative_to(root).as_posix()
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
-            for lineno, target in _iter_imported_top_modules(tree):
+            for lineno, target, full_module, symbol in _iter_imported_entries(tree):
                 if target not in all_known_packages or target == pkg:
                     continue
                 if target in allowed:
+                    if target == "haushaltsrecht":
+                        if full_module != "haushaltsrecht":
+                            violations.append(
+                                f"{rel_path}:{lineno}: direct import from {full_module!r} "
+                                "bypasses StateProfile; read state rules through a handed StateProfile"
+                            )
+                        elif symbol is None or symbol == "*":
+                            violations.append(
+                                f"{rel_path}:{lineno}: bare or wildcard import of 'haushaltsrecht' "
+                                "bypasses StateProfile; import StateProfile or get_state_profile explicitly"
+                            )
+                        elif symbol not in ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS:
+                            violations.append(
+                                f"{rel_path}:{lineno}: importing {symbol!r} from 'haushaltsrecht' "
+                                "bypasses StateProfile; read state rules through a handed StateProfile"
+                            )
                     continue
                 exc_key = (rel_path, target)
                 if exc_key in allowed_exceptions:
+                    pinned_symbols = allowed_exception_symbols.get(exc_key)
+                    if pinned_symbols is not None:
+                        qualified = f"{full_module}.{symbol}" if symbol else None
+                        if symbol is None or symbol == "*" or qualified not in pinned_symbols:
+                            desc = qualified or full_module
+                            violations.append(
+                                f"{rel_path}:{lineno}: unpinned import {desc!r} from {target!r} "
+                                "under handover exception (only declared reader symbols are allowed)"
+                            )
+                            continue
                     matched_exceptions.add(exc_key)
                 else:
                     violations.append(
@@ -2117,6 +2256,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "packages/haushaltsrecht/src/haushaltsrecht/state_forms.py",
         "packages/haushalt/src/**/*.py",
+        "packages/budget_pdf/src/**/*.py",
         "web/*/src/**",
         "web/haushalt/tests/helpers/row-meta.json",
     ],
