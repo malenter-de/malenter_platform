@@ -656,6 +656,21 @@
           }
         }
       }
+    },
+    "tax_overview_omitted": {
+      "type": "array",
+      "description": "Preliminary-report tax overview tables omitted from the release because their check status was failed or incomplete.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["plan_year", "page", "reason"],
+        "properties": {
+          "plan_year": { "type": "integer", "minimum": 1 },
+          "supplement": { "type": ["integer", "null"], "minimum": 1 },
+          "page": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
     }
   },
   "$defs": {

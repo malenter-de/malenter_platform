@@ -751,7 +751,11 @@ export interface components {
 			next_opening_eur: number;
 			diff_eur: number;
 			/** @enum {string} */
-			kind: "unpopulated_opening" | "post_supplement_original_basis" | "roll_forward_mismatch";
+			kind:
+				| "unpopulated_opening"
+				| "pre_supplement_opening_update"
+				| "post_supplement_original_basis"
+				| "roll_forward_mismatch";
 		};
 		/** @description Release-time verification result stored in `published.haushalt_cash_check` recording whether a document's overall financial cash rows roll forward across years and marking any unpopulated opening cash or post-supplement original-plan basis years. */
 		CashCheck: {

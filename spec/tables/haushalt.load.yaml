@@ -39,10 +39,13 @@ columns:
     references: haushalt.load.id
   - name: skipped_pages
     type: jsonb
-    description: "JSON array of `{page, reason}` entries reported in `Reading.skipped` (statement-titled pages whose unit or columns could not be read)."
+    nullable: true
+    description: "JSON array of `{page, reason}` entries reported in `Reading.skipped` (statement-titled pages whose unit or columns could not be read); null for loads written before migration 0028."
   - name: outlined_pages
     type: integer[]
-    description: "Page numbers (1-based) reported in `Reading.outlined` whose text is drawn as vector outlines without a decoded statement."
+    nullable: true
+    description: "Page numbers (1-based) reported in `Reading.outlined` whose text is drawn as vector outlines without a decoded statement; null for loads written before migration 0028."
   - name: tax_overview_unreadable
     type: jsonb
-    description: "JSON array of `{page, reason}` entries reported in `Reading.tax_overview_unreadable` (tax-overview headings without readable table text)."
+    nullable: true
+    description: "JSON array of `{page, reason}` entries reported in `Reading.tax_overview_unreadable` (tax-overview headings without readable table text); null for loads written before migration 0028."

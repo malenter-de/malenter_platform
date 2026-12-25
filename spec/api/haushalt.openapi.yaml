@@ -1410,7 +1410,11 @@ components:
         diff_eur: {type: integer}
         kind:
           type: string
-          enum: [unpopulated_opening, post_supplement_original_basis, roll_forward_mismatch]
+          enum:
+            - unpopulated_opening
+            - pre_supplement_opening_update
+            - post_supplement_original_basis
+            - roll_forward_mismatch
     CashCheck:
       type: object
       description: >-

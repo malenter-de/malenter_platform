@@ -21,25 +21,27 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     # 1. Load diagnostics on haushalt.load and haushalt.current_load
     (
         "ALTER TABLE haushalt.load "
-        "ADD COLUMN skipped_pages jsonb NOT NULL DEFAULT '[]'::jsonb, "
-        "ADD COLUMN outlined_pages integer[] NOT NULL DEFAULT '{}'::integer[], "
-        "ADD COLUMN tax_overview_unreadable jsonb NOT NULL DEFAULT '[]'::jsonb"
+        "ADD COLUMN skipped_pages jsonb, "
+        "ADD COLUMN outlined_pages integer[], "
+        "ADD COLUMN tax_overview_unreadable jsonb"
     ),
     (
         "COMMENT ON COLUMN haushalt.load.skipped_pages IS "
         "'JSON array of `{page, reason}` entries reported in `Reading.skipped` "
-        "(statement-titled pages whose unit or columns could not be read).'"
+        "(statement-titled pages whose unit or columns could not be read); "
+        "null for loads written before migration 0028.'"
     ),
     (
         "COMMENT ON COLUMN haushalt.load.outlined_pages IS "
         "'Page numbers (1-based) reported in `Reading.outlined` whose text is "
-        "drawn as vector outlines without a decoded statement.'"
+        "drawn as vector outlines without a decoded statement; null for loads "
+        "written before migration 0028.'"
     ),
     (
         "COMMENT ON COLUMN haushalt.load.tax_overview_unreadable IS "
         "'JSON array of `{page, reason}` entries reported in "
         "`Reading.tax_overview_unreadable` (tax-overview headings without "
-        "readable table text).'"
+        "readable table text); null for loads written before migration 0028.'"
     ),
     """
     CREATE OR REPLACE VIEW haushalt.current_load AS
@@ -231,7 +233,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         ),
         filled boolean NOT NULL,
         reason text,
-        PRIMARY KEY (release_id, ars, fiscal_year, column_no)
+        PRIMARY KEY (release_id, ars, fiscal_year, column_no, role)
     )
     """,
     (

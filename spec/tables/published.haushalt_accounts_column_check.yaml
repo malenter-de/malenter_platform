@@ -4,7 +4,7 @@ description: >-
   and column: detects by rule any result column whose cells are all zero beside
   a non-zero closing-year result (an unfilled column, not a real figure of
   zeros).
-primary_key: [release_id, ars, fiscal_year, column_no]
+primary_key: [release_id, ars, fiscal_year, column_no, role]
 columns:
   - name: release_id
     type: integer
