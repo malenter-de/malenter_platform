@@ -565,6 +565,7 @@ def test_municipal_seat_table_reads_seats_and_skips_state_formula_footer(tmp_pat
     total = reading.printed_totals[0]
     assert total.area_key == TARGET_AGS
     assert total.postal_mode == "included"
+    assert any(a.level == "association" and a.key == "9907742" for a in total.areas)
     uc = total.contests[0]
     assert uc.turnout.valid == 870 and uc.turnout.voters == 300
     assert uc.seats is not None

@@ -44,7 +44,9 @@ def test_state_and_county_constituency_tail_is_not_emitted_as_ward(tmp_path: Pat
     )
     r_ltw = read_election_file(csv_ltw, key=TARGET_ARS, companion=comp_ltw)
     assert not any(a.level == "ward" for a in r_ltw.units[0].areas)
-    assert any(a.level == "constituency" for a in r_ltw.units[0].areas)
+    assert any(
+        a.level == "constituency" and a.key == "16" and a.name is None for a in r_ltw.units[0].areas
+    )
 
     # County-form CSV: 14-digit Gemeinde suffix 14 matches county constituency 9907714 -> no ward.
     comp_kw = write_minimal_xlsx(
