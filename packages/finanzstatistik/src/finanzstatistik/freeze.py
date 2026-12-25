@@ -7,6 +7,7 @@ municipality.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from finanzstatistik.answers import (
     PublishedFinanceStatsRelease,
@@ -22,6 +23,14 @@ from malenter.freeze import (
 
 DEFAULT_SPEC_PATH = Path("spec/api/finanzstatistik.openapi.yaml")
 
+
+def _get_finance_stats_checked(
+    data: PublishedFinanceStatsRelease,
+    ars: str,
+) -> dict[str, Any]:
+    return get_finance_stats(data, ars, require_stored_checks=True)
+
+
 _FREEZE_SPEC: AreaFreezeSpec[PublishedFinanceStatsRelease] = AreaFreezeSpec(
     default_spec_path=DEFAULT_SPEC_PATH,
     prune_subdir=Path("v1/finance-stats"),
@@ -32,7 +41,7 @@ _FREEZE_SPEC: AreaFreezeSpec[PublishedFinanceStatsRelease] = AreaFreezeSpec(
     release_type=PublishedFinanceStatsRelease,
     load_release=load_release,
     list_areas=list_finance_stats_areas,
-    get_area=get_finance_stats,
+    get_area=_get_finance_stats_checked,
 )
 
 load_contract_validator = _FREEZE_SPEC.load_contract_validator

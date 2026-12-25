@@ -135,10 +135,6 @@ ALLOWED_WEB_API_EXCEPTIONS: dict[tuple[str, str], str] = {
         "readFile",
     ): "Reads manifest.json (with stat cache) and OpenAPI YAML specs for the data page",
     (
-        "web/haushalt/src/lib/api/finance-stats.ts",
-        "readFile",
-    ): "Reads indicators.csv beside FINANZSTATISTIK_API_DIR to collect per-source publisher file URLs",
-    (
         "web/haushalt/src/lib/api/instance.ts",
         "readFile",
     ): "Single instance-file module reading instance.toml",
@@ -1505,6 +1501,48 @@ _CAVEATS_CLIENT_SCOPING_RE = re.compile(
     r"|\b(?:isPreliminary|preliminaryResult)\b[\s\S]{0,80}?(?:fiscal_year|fiscalYear|currentYear)\b)"
 )
 
+# Removed client-side finance-statistics / history / census / CSV / lens-fallback helpers
+# (hh-arch-history). Must stay deleted across every file under web/*/src/**.
+_HISTORY_REMOVED_HELPERS_RE = re.compile(
+    r"\b(?:"
+    r"getFinanceStatsSourceFiles"
+    r"|REVENUE_INDICATOR_CODES|KEY_INDICATOR_CODES|STAT_TAX_RATE_PAIRS|WEGWEISER_TAX_RATE_PAIRS"
+    r"|CENSUS_YEAR_PATTERNS|extractCensusYears|detectFinanceStatsCensusBreaks"
+    r"|selectPrimaryDebtPerResidentSeries|isSeriesAllZero"
+    r"|computeUnbrokenTail|findMidSeriesGaps|extractAccountClosingAmount"
+    r"|findLastUnbrokenTaxRateChange|unitFinancialNode"
+    r")\b"
+)
+
+# Behavioural/structural patterns forbidden across web/*/src/** (outside src/copy/)
+# so finance-statistics primary-series selection, history summaries, census-year
+# extraction, publisher CSV reading, budget account-number extraction, and cross-lens
+# financial fallbacks stay in packages/{finanzstatistik,bevoelkerung,haushalt}.
+_HISTORY_CLIENT_HEURISTICS_RE = re.compile(
+    r"(?:"
+    # Hardcoded finance-statistics indicator codes (primary series is data in indicators.py)
+    r"\b(?:wegweiser_debt_core_per_resident|debt_core_per_resident|debt_core_total"
+    r"|debt_non_public_total|debt_core_yoy_pct|bylaw_property_tax_a_rate"
+    r"|bylaw_property_tax_b_rate|bylaw_trade_tax_rate|hebesatz_grundsteuer_b"
+    r"|hebesatz_gewerbesteuer|property_tax_b_revenue|trade_tax_revenue"
+    r"|shared_taxes_share|income_tax_share|turnover_tax_share"
+    r"|municipal_association_levy_per_resident|district_levy_rate)\b"
+    # Regex guessing of indicator, tax-rate, or YoY names
+    r"|property_tax_b\|grundsteuer_b|trade_tax\|gewerbesteuer|\(\?:[\^]_?\)yoy"
+    # Reading indicators.csv in portal code (publisher URLs come from getFinanceStats sources[].files)
+    r"|\b(?:readFile|readFileSync|path\.join|path\.resolve)\s*\([^)\n]*indicators\.csv"
+    # Hardcoded municipal account codes for tax/grant/levy history (comes from getSeries)
+    r"|[\"'](?:4012000|4013000|4021000|4022000|4111000|5372000|5341000)[\"']"
+    # Cross-lens financial fallback in Unit.astro (both lenses agree via haushalt_lens_unit_check)
+    r"|\bdept(?:Unit)?Node\s*(?:\?\.|\.)\s*financial\b"
+    # Regex extraction of census years from population basis or indicator source_wording
+    r"|\.(?:basis|source_wording)\s*(?:\?\.|\.)\s*match\s*\([^)\n]*(?:zensus|volkszählung|census)"
+    # Source-key comparison in portal to choose or pair series (roles live in history.debt)
+    r"|\.source_key\s*(?:===?|!==?)"
+    r")",
+    re.IGNORECASE,
+)
+
 # Intentional exceptions under web/*/src/**, keyed by
 # (repo-relative path, rule name) -> reason. Stale entries fail the gate so
 # this list may only shrink.
@@ -1697,6 +1735,31 @@ def find_unit_heuristics_violations(
                         f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute correction "
                         "scoping, refile cancellation, held-back counts, and figure_kind in "
                         "packages/haushalt/src/haushalt/caveats.py"
+                    )
+            for hist_sym_match in _HISTORY_REMOVED_HELPERS_RE.finditer(code_text):
+                rule_name = "history-removed-helpers"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, hist_sym_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r} "
+                        f"({hist_sym_match.group(0)}); read precomputed history, census, "
+                        "series, and unit financial answers from the APIs"
+                    )
+            for hist_heur_match in _HISTORY_CLIENT_HEURISTICS_RE.finditer(code_text):
+                rule_name = "history-client-heuristics"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, hist_heur_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r} "
+                        f"({hist_heur_match.group(0)}); keep indicator selection, census "
+                        "years, source file URLs, tax/levy extraction, and lens unit figures "
+                        "in packages/{finanzstatistik,bevoelkerung,haushalt}"
                     )
             rep_vars = {m.group(1) for m in _REPLACED_OBJ_BINDING_RE.finditer(code_text)} | {
                 m.group(1) or "replaced" for m in _REPLACED_OBJ_DESTRUCT_RE.finditer(code_text)

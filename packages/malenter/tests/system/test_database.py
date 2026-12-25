@@ -1180,6 +1180,48 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.finanzstatistik_history_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.finanzstatistik_history_check (
+                        release_id, ars, status, indicator_count,
+                        tax_rate_series_count, break_count
+                    ) VALUES (
+                        %s, '999990000001', %s, 1, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_lens_unit_check", "view"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_lens_unit_check (
+                        release_id, ars, plan_year, view, status,
+                        shared_unit_count, financial_unit_count
+                    ) VALUES (
+                        %s, '999990000001', 2024, %s, 'ok', 1, 1
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_lens_unit_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_lens_unit_check (
+                        release_id, ars, plan_year, view, status,
+                        shared_unit_count, financial_unit_count
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'in_force', %s, 1, 1
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
         }
 
         assert set(probes) == set(declared_code_columns), (

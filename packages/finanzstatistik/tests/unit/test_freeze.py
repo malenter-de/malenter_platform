@@ -18,9 +18,10 @@ from finanzstatistik.freeze import (
     freeze_release,
     load_contract_validator,
 )
+from finanzstatistik.history import HistoryCheckRow
 from finanzstatistik.release import SourceInfo
 from malenter import config
-from malenter.freeze import ContractValidationError, ReleaseRow
+from malenter.freeze import ContractValidationError, ProblemError, ReleaseRow
 
 pytestmark = pytest.mark.unit
 
@@ -84,6 +85,20 @@ def _sample_release() -> PublishedFinanceStatsRelease:
                 licence=SAMPLE_WEGWEISER_SOURCE.licence,
                 official_url="https://wegweiser.example.invalid/export.csv",
                 sha256="b" * 64,
+            ),
+        ),
+        history_checks=(
+            HistoryCheckRow(
+                ars="999950028028",
+                status="ok",
+                indicator_count=2,
+                primary_debt_per_resident_code=None,
+                primary_debt_total_code="debt_core_total",
+                tax_rate_series_count=1,
+                tax_rate_overlap_years=(),
+                tax_rate_transition_year=None,
+                break_count=0,
+                non_public_only_years=(),
             ),
         ),
     )
@@ -198,6 +213,22 @@ def test_freeze_release_works_into_any_directory_from_published_alone(tmp_path: 
                     )
                     for b in sample.breaks
                 ]
+            elif "FROM published.finanzstatistik_history_check" in q:
+                self._all = [
+                    (
+                        c.ars,
+                        c.status,
+                        c.indicator_count,
+                        c.primary_debt_per_resident_code,
+                        c.primary_debt_total_code,
+                        c.tax_rate_series_count,
+                        list(c.tax_rate_overlap_years),
+                        c.tax_rate_transition_year,
+                        c.break_count,
+                        list(c.non_public_only_years),
+                    )
+                    for c in sample.history_checks
+                ]
             return self
 
         def fetchone(self) -> Any:
@@ -235,6 +266,7 @@ def test_freeze_release_works_into_any_directory_from_published_alone(tmp_path: 
                 text_en="New definition from 2024.",
             ),
         ),
+        history_checks=(replace(sample.history_checks[0], break_count=1),),
     )
     breaks_out = tmp_path / "with_breaks_api"
     freeze_release(with_breaks, breaks_out, spec_path=OPENAPI_SPEC)
@@ -242,6 +274,15 @@ def test_freeze_release_works_into_any_directory_from_published_alone(tmp_path: 
         (breaks_out / "v1" / "finance-stats" / "999950028028.json").read_text("utf-8")
     )
     assert stats_json["indicators"][0]["breaks"][0]["kind"] == "definition"
+
+    # Missing stored history checks abort freeze_release before writing any file.
+    missing_checks = replace(sample, history_checks=())
+    missing_out = tmp_path / "missing_checks_api"
+    with pytest.raises(ProblemError) as exc_info:
+        freeze_release(missing_checks, missing_out, spec_path=OPENAPI_SPEC)
+    assert exc_info.value.code == "missing_history_checks"
+    assert "release and freeze" in exc_info.value.detail.lower()
+    assert not missing_out.exists()
 
 
 def test_release_and_freeze_cli_errors_cleanly(

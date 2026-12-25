@@ -46,7 +46,6 @@ import {
 	type ColumnRef,
 	canonicalYearView,
 	getColumnExpensesOrNull,
-	getColumnFigure,
 	getColumnFigureIndex,
 	hasAccountsResult,
 	hasPlanActualColumn,
@@ -56,8 +55,7 @@ import {
 	selectOverviewHighlights,
 } from "./budget.ts";
 import { buildDataGaps, type DataGapItem, findDataGap } from "./data-gaps.ts";
-import { computeUnbrokenTail } from "./development.ts";
-import { buildCombinedTaxRates, selectNewestDebtPerResident } from "./finance-stats.ts";
+import { formatStatValue, parseExactDecimal, selectNewestDebtPerResident } from "./finance-stats.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -369,32 +367,6 @@ function extractWholeBudgetStaffCosts(
 		const amt =
 			colIdx !== -1 && staffKind && colIdx < staffKind.amounts.length ? (staffKind.amounts[colIdx] ?? null) : null;
 		if (amt !== null && amt > 0) return amt;
-	}
-	return null;
-}
-
-interface TaxRateLastChange {
-	changeYear: number;
-	fromDisplay: string;
-	toDisplay: string;
-	direction: "up" | "down";
-}
-
-/** Find the most recent step change strictly within an unbroken tail of a tax-rate series. */
-function findLastUnbrokenTaxRateChange(
-	tailPoints: readonly { year: number; value: number; display: string }[],
-): TaxRateLastChange | null {
-	for (let i = tailPoints.length - 1; i >= 1; i -= 1) {
-		const prev = tailPoints[i - 1];
-		const curr = tailPoints[i];
-		if (curr.value !== prev.value) {
-			return {
-				changeYear: curr.year,
-				fromDisplay: prev.display,
-				toDisplay: curr.display,
-				direction: curr.value > prev.value ? "up" : "down",
-			};
-		}
 	}
 	return null;
 }
@@ -1064,25 +1036,30 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	}
 
 	// --- Q8: Property tax and current tax assessment rates (Omitted if no tax rates) ---
-	const taxRates = financeStats ? buildCombinedTaxRates(financeStats, locale) : null;
-	if (taxRates && taxRates.tableRows.length > 0) {
-		const latestRow = taxRates.tableRows[taxRates.tableRows.length - 1];
-		const propBIdx = taxRates.series.findIndex((s) => /property_tax_b|grundsteuer_b/i.test(s.code));
-		const propAIdx = taxRates.series.findIndex((s) => /property_tax_a|grundsteuer_a/i.test(s.code));
-		const tradeIdx = taxRates.series.findIndex((s) => /trade_tax|gewerbesteuer/i.test(s.code));
-		const propPrimaryIdx = propBIdx >= 0 ? propBIdx : propAIdx;
-		const propPrimarySeries = propPrimaryIdx >= 0 ? taxRates.series[propPrimaryIdx] : null;
-		const propBVal = propBIdx >= 0 ? latestRow.values[propBIdx] : null;
-		const propAVal = propAIdx >= 0 ? latestRow.values[propAIdx] : null;
-		const tradeVal = tradeIdx >= 0 ? latestRow.values[tradeIdx] : null;
-		const sourceWord = latestRow.sourceKind === "bylaw" ? q.statusTaxRatesBylaw : q.statusTaxRatesStats;
+	const taxRatesHistory = financeStats?.history?.tax_rates ?? null;
+	if (taxRatesHistory && taxRatesHistory.latest && taxRatesHistory.series.length > 0) {
+		const latest = taxRatesHistory.latest;
+		const seriesBySubject = new Map(taxRatesHistory.series.map((s) => [s.subject, s]));
+		const latestBySubject = new Map(latest.rates.map((r) => [r.subject, r]));
+		const formatRate = (subject: "property_tax_b_rate" | "property_tax_a_rate" | "trade_tax_rate") => {
+			const s = seriesBySubject.get(subject);
+			const l = latestBySubject.get(subject);
+			if (!s || !l) return null;
+			return {
+				label: locale === "de" ? l.label_de : l.label_en,
+				val: formatStatValue(parseExactDecimal(l.value_exact), s.unit, locale),
+			};
+		};
+		const propPrimarySeries = latest.primary_property_tax_subject
+			? (seriesBySubject.get(latest.primary_property_tax_subject) ?? null)
+			: null;
+		const propB = formatRate("property_tax_b_rate");
+		const propA = formatRate("property_tax_a_rate");
+		const trade = formatRate("trade_tax_rate");
+		const sourceWord = latest.source_kind === "bylaw" ? q.statusTaxRatesBylaw : q.statusTaxRatesStats;
 
-		const firstSeries = propBVal
-			? { label: taxRates.series[propBIdx].label, val: propBVal }
-			: propAVal
-				? { label: taxRates.series[propAIdx].label, val: propAVal }
-				: null;
-		const secondSeries = tradeVal ? { label: taxRates.series[tradeIdx].label, val: tradeVal } : null;
+		const firstSeries = propB ?? propA;
+		const secondSeries = trade;
 		const chosenFirst = firstSeries ?? secondSeries;
 		const chosenSecond = firstSeries && secondSeries ? secondSeries : null;
 
@@ -1091,40 +1068,40 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			let body: string;
 
 			if (propPrimarySeries) {
-				const presentPoints: { year: number; value: number; display: string }[] = [];
-				for (const p of propPrimarySeries.points) {
-					if (p.value !== null && p.display !== null) {
-						presentPoints.push({ year: p.year, value: p.value, display: p.display });
-					}
-				}
-				presentPoints.sort((a, b) => a.year - b.year);
-				const tail = computeUnbrokenTail(presentPoints, propPrimarySeries.breakYears ?? []);
-				const tailPoints =
-					tail.breakYear !== null ? presentPoints.filter((p) => p.year >= (tail.breakYear as number)) : presentPoints;
-				const lastChange = findLastUnbrokenTaxRateChange(tailPoints);
+				const tail = propPrimarySeries.summary.unbroken_tail;
+				const lastChange = tail.last_step_change;
 
 				if (lastChange) {
 					question = lastChange.direction === "up" ? q.q8.questionRise : q.q8.questionCut;
 					const vars = {
-						changeYear: lastChange.changeYear,
-						fromRate: lastChange.fromDisplay,
-						toRate: lastChange.toDisplay,
+						changeYear: lastChange.change_year,
+						fromRate: formatStatValue(parseExactDecimal(lastChange.from_value_exact), propPrimarySeries.unit, locale)
+							.display,
+						toRate: formatStatValue(parseExactDecimal(lastChange.to_value_exact), propPrimarySeries.unit, locale)
+							.display,
 					};
 					body = lastChange.direction === "up" ? fill(q.q8.bodyRise, vars) : fill(q.q8.bodyCut, vars);
-				} else if (tail.breakYear !== null && tailPoints.length > 0) {
+				} else if (tail.break_year !== null) {
 					question = q.q8.questionUnchanged;
 					// The data's own sentence about the break says more than any wording of the portal.
-					const notes = taxRates.tableRows.find((row) => row.year === tail.breakYear)?.breakNotes ?? [];
+					const breakNotesForYear = [
+						...new Set(
+							propPrimarySeries.breaks
+								.filter((b) => b.fiscal_year === tail.break_year)
+								.map((b) => (locale === "de" ? b.text_de : b.text_en).trim())
+								.filter((txt) => txt.length > 0),
+						),
+					];
 					body =
-						notes.length === 1
-							? notes[0]
+						breakNotesForYear.length === 1
+							? breakNotesForYear[0]
 							: fill(q.q8.bodyBreakSince, {
-									sinceYear: tail.breakYear,
-									rate: tailPoints[tailPoints.length - 1].display,
+									sinceYear: tail.break_year,
+									rate: formatStatValue(parseExactDecimal(tail.to.value_exact), propPrimarySeries.unit, locale).display,
 								});
 				} else {
 					question = q.q8.questionUnchanged;
-					const sinceYear = tail.from?.year ?? presentPoints[0]?.year ?? null;
+					const sinceYear = tail.from.fiscal_year ?? propPrimarySeries.summary.first.fiscal_year;
 					body = sinceYear !== null ? fill(q.q8.bodyUnchanged, { sinceYear }) : q.q8.bodyFallback;
 				}
 			} else {
@@ -1137,7 +1114,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				question,
 				figure: chosenSecond
 					? fill(q.q8.figureTwo, {
-							year: latestRow.year,
+							year: latest.fiscal_year,
 							source: sourceWord,
 							labelA: chosenFirst.label,
 							rateA: chosenFirst.val.display,
@@ -1145,7 +1122,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 							rateB: chosenSecond.val.display,
 						})
 					: fill(q.q8.figureOne, {
-							year: latestRow.year,
+							year: latest.fiscal_year,
 							source: sourceWord,
 							labelA: chosenFirst.label,
 							rateA: chosenFirst.val.display,

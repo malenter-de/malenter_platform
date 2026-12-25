@@ -493,6 +493,7 @@ def _without_corrections(value: Any) -> Any:
                 "chart_source",
                 "figure_kind",
                 "parts_figure_kind",
+                "unit_agreement_check",
             )
             and not (is_kind and k == "total")
         }
@@ -783,6 +784,18 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                         list(c.confirmed_complete_columns),
                     )
                     for c in combined.caveat_checks
+                ]
+            elif "FROM published.haushalt_lens_unit_check" in q:
+                self._rows = [
+                    (
+                        f"{c.ars} ",
+                        c.plan_year,
+                        c.view,
+                        c.status,
+                        c.shared_unit_count,
+                        c.financial_unit_count,
+                    )
+                    for c in combined.lens_unit_checks
                 ]
             elif "FROM published.haushalt_topic_release" in q:
                 self._one = (len(combined.topics),) if combined.topics_released else None

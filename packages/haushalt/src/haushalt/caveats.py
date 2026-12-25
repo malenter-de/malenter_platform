@@ -22,7 +22,7 @@ Single backend source of truth for:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Any
@@ -487,6 +487,128 @@ def scope_node_result_corrections(
     return direct_corrs, desc_corrs, desc_slugs
 
 
+def scope_node_financial_corrections(
+    corrs: Sequence[Mapping[str, Any]],
+    graph: _LensGraph | None,
+    node_id: str,
+    *,
+    fiscal_year: int | None,
+    role: str,
+    fin_contributing: AbstractSet[str],
+    fin_has_own: bool,
+    is_whole_node: bool,
+    units_meta: Mapping[str, Mapping[str, Any]] | None = None,
+    refile_from_by_pos: Mapping[int, str | None] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Single source of truth for scoping financial corrections to a lens node and column.
+
+    Walks ``fin_contributing`` (the exact same financial leaf set as
+    ``_attach_financial``) so off-tree financial leaves are included and financial
+    totals — including ``root`` when no overall financial plan is released — still
+    name the misprints of their parts.
+    """
+    resolved_units: Mapping[str, Mapping[str, Any]]
+    if units_meta is not None:
+        resolved_units = units_meta
+    elif graph is not None:
+        resolved_units = {
+            slug: un["unit"]
+            for slug, un in graph.unit_node_by_slug.items()
+            if isinstance(un.get("unit"), Mapping)
+        }
+    else:
+        resolved_units = {}
+
+    def _from_slug(idx: int, c: Mapping[str, Any]) -> str | None:
+        if refile_from_by_pos is not None and idx in refile_from_by_pos:
+            return refile_from_by_pos[idx]
+        return resolve_refile_from_slug(c, resolved_units)
+
+    matching: list[tuple[int, dict[str, Any]]] = [
+        (idx, dict(c))
+        for idx, c in enumerate(corrs)
+        if c.get("statement") == "financial"
+        and not is_unused_row_correction(c)
+        and correction_touches_column(c, fiscal_year, role)
+    ]
+    if not matching:
+        return [], [], []
+
+    if graph is None:
+        if node_id != "root":
+            return [], [], []
+        return [c for _, c in matching if c.get("kind") != "refile"], [], []
+
+    node = graph.by_id.get(node_id)
+    if node is None:
+        return [], [], []
+
+    n_kind = str(node["kind"])
+    u_obj = node.get("unit")
+    u_slug = str(u_obj["slug"]) if isinstance(u_obj, Mapping) and u_obj.get("slug") else None
+    is_root = node_id == "root"
+
+    direct_corrs: list[dict[str, Any]] = []
+    if is_root:
+        direct_corrs = [
+            c for _, c in matching if (c.get("unit") or {}).get("is_whole_budget") is True
+        ]
+    elif n_kind == "unit" and u_slug is not None:
+        direct_corrs = [
+            c for _, c in matching if str((c.get("unit") or {}).get("slug") or "") == u_slug
+        ]
+
+    # A unit printing its own financial table shows its own figures rather than a sum of parts.
+    if n_kind == "unit" and fin_has_own and not is_whole_node:
+        return direct_corrs, [], []
+
+    desc_corrs: list[dict[str, Any]] = []
+    desc_slugs: list[str] = []
+    seen_ds: set[str] = set()
+    for idx, c in matching:
+        c_unit = c.get("unit") or {}
+        if c_unit.get("is_whole_budget") is True:
+            continue
+        c_slug = str(c_unit.get("slug") or "")
+        if u_slug is not None and c_slug == u_slug:
+            continue
+        if c.get("kind") == "refile":
+            if refile_cancels_in_node_tree(
+                c,
+                by_id=graph.by_id,
+                unit_node_by_slug=graph.unit_node_by_slug,
+                node_id=node_id,
+            ):
+                continue
+            from_slug = _from_slug(idx, c)
+            matched_slugs: list[str] = []
+            for ref_slug in (c_slug, from_slug):
+                if not ref_slug or ref_slug == u_slug:
+                    continue
+                ref_node = graph.unit_node_by_slug.get(ref_slug)
+                if ref_slug in fin_contributing or (
+                    ref_node is not None
+                    and _node_is_descendant_of(graph, str(ref_node["id"]), node_id)
+                ):
+                    matched_slugs.append(ref_slug)
+            if not matched_slugs:
+                continue
+            desc_corrs.append(c)
+            for ms in matched_slugs:
+                if ms not in seen_ds:
+                    seen_ds.add(ms)
+                    desc_slugs.append(ms)
+            continue
+        if c_slug not in fin_contributing:
+            continue
+        desc_corrs.append(c)
+        if c_slug not in seen_ds:
+            seen_ds.add(c_slug)
+            desc_slugs.append(c_slug)
+
+    return direct_corrs, desc_corrs, desc_slugs
+
+
 def refile_cancels_in_node_tree(
     corr: Mapping[str, Any],
     *,
@@ -697,18 +819,21 @@ def _extract_unit_shown_figures(
     dict[tuple[int | None, str], dict[str, int | None]],
     dict[tuple[int | None, str], dict[str, int | None]],
     bool,
-    set[str],
+    dict[str, int],
     set[tuple[tuple[int | None, str], str]],
     set[tuple[tuple[int | None, str], str]],
 ]:
     """Extract per-column shown result and financial summary measures for one unit.
 
+    Uses the first part present per statement (``min(part)``), matching
+    ``haushalt.answers._build_plan_context``.
+
     Returns ``(result_by_col, financial_by_col, is_extended_partial_result,
-    existing_statements, explicit_fin_measures, supplement_replaced_measures)``.
+    first_part_by_statement, explicit_fin_measures, supplement_replaced_measures)``.
     """
     res_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
     fin_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
-    existing_statements: set[str] = set()
+    first_part_by_stmt: dict[str, int] = {}
     explicit_fin_measures: set[tuple[tuple[int | None, str], str]] = set()
     supp_replaced_measures: set[tuple[tuple[int | None, str], str]] = set()
     is_extended_partial = False
@@ -724,7 +849,7 @@ def _extract_unit_shown_figures(
             res_by_col[key] = {
                 m: (None if fig.get(m) is None else int(fig[m])) for m in RESULT_MEASURES
             }
-            existing_statements.add("result")
+            first_part_by_stmt.setdefault("result", 1)
             rep = fig.get("replaced")
             if isinstance(rep, Mapping):
                 for m in RESULT_MEASURES:
@@ -742,7 +867,7 @@ def _extract_unit_shown_figures(
             fin_by_col[key] = {
                 m: (None if fin.get(m) is None else int(fin[m])) for m in FINANCIAL_MEASURES
             }
-            existing_statements.add("financial")
+            first_part_by_stmt.setdefault("financial", 1)
             rep = fin.get("replaced")
             if isinstance(rep, Mapping):
                 for m in FINANCIAL_MEASURES:
@@ -758,17 +883,25 @@ def _extract_unit_shown_figures(
         )
         tables = [t for t in (unit_detail.get("tables") or ()) if isinstance(t, Mapping)]
         # When unit detail tables are present, they are the authoritative record of
-        # which statements this unit holds as tables of its own (part 1 carries summary rows).
-        existing_statements = set()
+        # which statements this unit holds; pick the first part present per statement
+        # (matching `answers._build_plan_context`).
+        first_part_by_stmt = {}
+        for tbl in tables:
+            stmt = str(tbl.get("statement") or "")
+            if not stmt:
+                continue
+            part = int(tbl.get("part") or 1)
+            prev_min = first_part_by_stmt.get(stmt)
+            if prev_min is None or part < prev_min:
+                first_part_by_stmt[stmt] = part
         for tbl in tables:
             stmt = str(tbl.get("statement") or "")
             part = int(tbl.get("part") or 1)
-            if part == 1:
-                existing_statements.add(stmt)
+            if first_part_by_stmt.get(stmt) != part:
+                continue
             lines = [ln for ln in (tbl.get("lines") or ()) if isinstance(ln, Mapping)]
             if (
                 stmt == "result"
-                and part == 1
                 and not is_overall
                 and any(
                     ln.get("item") is None and ln.get("row") == PARTIAL_RESULT_27_FORM.last_row
@@ -776,11 +909,11 @@ def _extract_unit_shown_figures(
                 )
             ):
                 is_extended_partial = True
-        # Authoritative part-1 table rows override lens-node figures when present on the unit.
+        # Authoritative first-part table rows override lens-node figures when present on the unit.
         for tbl in tables:
             stmt = str(tbl.get("statement") or "")
             part = int(tbl.get("part") or 1)
-            if part != 1:
+            if first_part_by_stmt.get(stmt) != part:
                 continue
             target_map = res_by_col if stmt == "result" else fin_by_col
             cols = [c for c in (tbl.get("columns") or ()) if isinstance(c, Mapping)]
@@ -827,7 +960,7 @@ def _extract_unit_shown_figures(
         res_by_col,
         fin_by_col,
         is_extended_partial,
-        existing_statements,
+        first_part_by_stmt,
         explicit_fin_measures,
         supp_replaced_measures,
     )
@@ -1121,6 +1254,9 @@ def _build_plan_caveats(
     task_tree: Mapping[str, Any] | None,
     dept_tree: Mapping[str, Any] | None,
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    prebuilt_financial_leaves: Collection[str] | None = None,
+    prebuilt_own_financial_slugs: Collection[str] | None = None,
+    prebuilt_unit_parent_by_slug: Mapping[str, str | None] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Build ``(caveat_plan, caveat_doc, caveat_check_dict)`` for one released budget plan."""
     doc = plan_payload.get("document") or {}
@@ -1205,16 +1341,18 @@ def _build_plan_caveats(
     unit_fin_shown: dict[str, dict[tuple[int | None, str], dict[str, int | None]]] = {}
     unit_ext_partial: dict[str, bool] = {}
     unit_existing_stmts: dict[str, set[str]] = {}
+    unit_first_part: dict[str, dict[str, int]] = {}
     unit_explicit_fin_measures: dict[str, set[tuple[tuple[int | None, str], str]]] = {}
     unit_supp_replaced: dict[str, set[tuple[tuple[int | None, str], str]]] = {}
     for slug in sorted(loaded_unit_slugs):
-        r_map, f_map, ext_p, stmts, exp_fin, supp_rep = _extract_unit_shown_figures(
+        r_map, f_map, ext_p, first_parts, exp_fin, supp_rep = _extract_unit_shown_figures(
             unit_details.get(slug), unit_nodes.get(slug)
         )
         unit_res_shown[slug] = r_map
         unit_fin_shown[slug] = f_map
         unit_ext_partial[slug] = ext_p
-        unit_existing_stmts[slug] = stmts
+        unit_first_part[slug] = first_parts
+        unit_existing_stmts[slug] = set(first_parts)
         unit_explicit_fin_measures[slug] = exp_fin
         unit_supp_replaced[slug] = supp_rep
 
@@ -1309,7 +1447,8 @@ def _build_plan_caveats(
             continue
         stmt = str(c.get("statement") or "")
         part = int(c.get("part") or 1)
-        if part != 1:
+        expected_part = unit_first_part.get(u_slug, {}).get(stmt, 1)
+        if part != expected_part:
             continue
         is_overall = bool(u_obj.get("is_whole_budget")) or _is_overall_form_level(
             u_obj.get("level")
@@ -1358,16 +1497,17 @@ def _build_plan_caveats(
             amend_groups.setdefault(k, []).append(str(c["group_id"]))
             summary_amend_corrs.setdefault(k, []).append(c)
 
-    # Collect part-1 refiles.
+    # Collect first-part refiles.
     part1_refiles: list[tuple[dict[str, Any], str, str | None, str]] = []
     for idx, c in enumerate(enriched_corrs):
         if c.get("kind") != "refile":
             continue
-        if int(c.get("part") or 1) != 1:
-            continue
         to_slug = str((c.get("unit") or {}).get("slug") or "")
         from_slug = refile_from_by_pos.get(idx)
         stmt = str(c.get("statement") or "")
+        expected_part = unit_first_part.get(to_slug, {}).get(stmt, 1)
+        if int(c.get("part") or 1) != expected_part:
+            continue
         if to_slug:
             part1_refiles.append((c, to_slug, from_slug, stmt))
 
@@ -1426,11 +1566,13 @@ def _build_plan_caveats(
                 from_node = (
                     graph.unit_node_by_slug.get(from_slug) if from_slug is not None else None
                 )
-                to_in = to_node is not None and _node_is_descendant_of(
-                    graph, str(to_node["id"]), node_id
+                to_in = (to_slug in unit_slugs) or (
+                    to_node is not None
+                    and _node_is_descendant_of(graph, str(to_node["id"]), node_id)
                 )
-                from_in = from_node is not None and _node_is_descendant_of(
-                    graph, str(from_node["id"]), node_id
+                from_in = (from_slug is not None and from_slug in unit_slugs) or (
+                    from_node is not None
+                    and _node_is_descendant_of(graph, str(from_node["id"]), node_id)
                 )
             else:
                 to_in = to_slug in unit_slugs
@@ -1669,6 +1811,8 @@ def _build_plan_caveats(
         unit_slug: str | None,
         has_children: bool,
         contributing: frozenset[str],
+        financial_contributing: frozenset[str] | None = None,
+        fin_has_own: bool | None = None,
         graph: _LensGraph | None,
         node_id: str | None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -1676,6 +1820,9 @@ def _build_plan_caveats(
         impacts: list[dict[str, Any]] = []
         changing_corrs: list[dict[str, Any]] = []
         seen_corr_ids: set[int] = set()
+        eff_fin_contributing = (
+            contributing if financial_contributing is None else financial_contributing
+        )
 
         def _add_corr(c_obj: dict[str, Any]) -> None:
             oid = id(c_obj)
@@ -1687,6 +1834,7 @@ def _build_plan_caveats(
             if col[1] == "commitment" and measure in RESULT_MEASURES:
                 continue
             stmt = "result" if measure in RESULT_MEASURES else "financial"
+            stmt_contributing = contributing if stmt == "result" else eff_fin_contributing
             shown_val = shown_by_measure.get(measure)
             impact: dict[str, Any] | None = None
             local_corrs: list[dict[str, Any]] = []
@@ -1696,10 +1844,33 @@ def _build_plan_caveats(
                     col,
                     measure,
                     shown_val,
-                    contributing=contributing,
+                    contributing=stmt_contributing,
                     graph=graph,
                     node_id=node_id,
                 )
+            elif stmt == "financial" and unit_slug is not None and fin_has_own is not None:
+                if fin_has_own or not eff_fin_contributing:
+                    impact, local_corrs = _compute_own_unit_measure_impact(
+                        unit_slug, col, measure, shown_val
+                    )
+                else:
+                    delta, gids, local_corrs = _part_delta_and_groups(
+                        eff_fin_contributing,
+                        col,
+                        measure,
+                        is_root=False,
+                        graph=graph,
+                        node_id=node_id,
+                    )
+                    if delta != 0 and gids:
+                        sum_parts = None if shown_val is None else shown_val - delta
+                        impact = _compute_measure_impact(
+                            measure,
+                            printed_eur=None,
+                            sum_of_printed_parts_eur=sum_parts,
+                            shown_eur=shown_val,
+                            group_ids=gids,
+                        )
             elif unit_slug is not None and (
                 not has_children or stmt in unit_existing_stmts.get(unit_slug, set())
             ):
@@ -1710,7 +1881,7 @@ def _build_plan_caveats(
                 # Group, area, or parent unit without an own table for `stmt` (H1):
                 # figures are the sum of contributing leaves; never claim a printed cell.
                 delta, gids, local_corrs = _part_delta_and_groups(
-                    contributing,
+                    stmt_contributing,
                     col,
                     measure,
                     is_root=False,
@@ -1801,6 +1972,14 @@ def _build_plan_caveats(
                 and correction_touches_column(c, fy, role)
                 and not is_unused_row_correction(c)
             ]
+            fin_corrs = [
+                c
+                for c in enriched_corrs
+                if str((c.get("unit") or {}).get("slug") or "") == slug
+                and c.get("statement") == "financial"
+                and correction_touches_column(c, fy, role)
+                and not is_unused_row_correction(c)
+            ]
             col_gids: list[str] = []
             seen_g: set[str] = set()
             for imp in impacts:
@@ -1808,12 +1987,12 @@ def _build_plan_caveats(
                     if gid not in seen_g:
                         seen_g.add(gid)
                         col_gids.append(gid)
-            for rc in res_corrs:
+            for rc in (*res_corrs, *fin_corrs):
                 gid = str(rc["group_id"])
                 if gid not in seen_g:
                     seen_g.add(gid)
                     col_gids.append(gid)
-            if impacts or res_corrs:
+            if impacts or res_corrs or fin_corrs:
                 unit_cols_out.append(
                     {
                         "fiscal_year": fy,
@@ -1823,6 +2002,7 @@ def _build_plan_caveats(
                         "any_short_form_changed": any(imp["changes_short_form"] for imp in impacts),
                         "group_ids": col_gids,
                         "result_corrections": res_corrs,
+                        "financial_corrections": fin_corrs,
                     }
                 )
 
@@ -1852,6 +2032,59 @@ def _build_plan_caveats(
             )
 
     # 2. Build per-lens, per-node, per-column caveats.
+    # M1 / Review 1 L-4: share `compute_financial_leaves` and `extra_financial_leaves_by_node`
+    # directly with `haushalt.answers` (and accept precomputed plan-context leaves when built
+    # from PublishedRelease) so caveat financial leaf sets can never drift from `_attach_financial`.
+    from haushalt.answers import compute_financial_leaves, extra_financial_leaves_by_node
+    from haushalt.kinds import resolve_statement_leaves
+
+    hier_graph = dept_graph if dept_graph is not None else task_graph
+    unit_parent_by_slug: dict[str, str | None] = {}
+    unit_code_by_slug: dict[str, str | None] = {}
+    own_fin_slugs: set[str] = (
+        set(prebuilt_own_financial_slugs)
+        if prebuilt_own_financial_slugs is not None
+        else {s for s, stmts in unit_existing_stmts.items() if "financial" in stmts}
+    )
+    if hier_graph is not None:
+        for slug, unode in hier_graph.unit_node_by_slug.items():
+            parent_id = unode.get("parent")
+            parent_node = hier_graph.by_id.get(str(parent_id)) if parent_id is not None else None
+            p_unit = parent_node.get("unit") if isinstance(parent_node, Mapping) else None
+            parent_slug = (
+                str(p_unit["slug"])
+                if isinstance(parent_node, Mapping)
+                and parent_node.get("kind") == "unit"
+                and isinstance(p_unit, Mapping)
+                and p_unit.get("slug")
+                else None
+            )
+            unit_parent_by_slug[slug] = parent_slug
+            u_meta_node = unode.get("unit")
+            raw_code = u_meta_node.get("code") if isinstance(u_meta_node, Mapping) else None
+            unit_code_by_slug[slug] = None if raw_code is None else str(raw_code)
+            if (
+                prebuilt_own_financial_slugs is None
+                and slug not in unit_existing_stmts
+                and bool(unode.get("financial"))
+            ):
+                own_fin_slugs.add(slug)
+
+    if prebuilt_unit_parent_by_slug is not None:
+        for slug, p_slug in prebuilt_unit_parent_by_slug.items():
+            unit_parent_by_slug[slug] = p_slug
+
+    children_slugs_by_parent: dict[str | None, list[str]] = {}
+    for slug, p_slug in unit_parent_by_slug.items():
+        if p_slug is not None:
+            children_slugs_by_parent.setdefault(p_slug, []).append(slug)
+
+    plan_financial_leaves = (
+        frozenset(prebuilt_financial_leaves)
+        if prebuilt_financial_leaves is not None
+        else compute_financial_leaves(unit_parent_by_slug, own_fin_slugs)
+    )
+
     lenses_out: dict[str, list[dict[str, Any]]] = {}
     root_res_affected = 0
     root_res_short = 0
@@ -1865,6 +2098,23 @@ def _build_plan_caveats(
         graph = graphs.get(lens_name)
         if graph is None:
             continue
+        extra_fin_leaves = (
+            extra_financial_leaves_by_node(
+                graph.nodes,
+                unit_parent_by_slug=unit_parent_by_slug,
+                unit_code_by_slug=unit_code_by_slug,
+                children_slugs_by_parent=children_slugs_by_parent,
+                financial_leaves=plan_financial_leaves,
+            )
+            if lens_name == "task" and hier_graph is not None
+            else None
+        )
+        fin_tree = resolve_statement_leaves(
+            graph.nodes,
+            own_fin_slugs,
+            leaf_units=plan_financial_leaves if lens_name == "task" else None,
+            extra_leaves=extra_fin_leaves,
+        )
         lens_nodes_out: list[dict[str, Any]] = []
         for node in graph.nodes:
             nid = str(node["id"])
@@ -1903,6 +2153,12 @@ def _build_plan_caveats(
                 if n_kind == "unit" and u_slug is not None and not has_children
                 else graph.contributing_leaves.get(nid, frozenset())
             )
+            fin_has_own = fin_tree.has_own[nid]
+            fin_contributing = (
+                frozenset({u_slug})
+                if fin_has_own and u_slug is not None and not is_whole_node
+                else frozenset(fin_tree.descendant_leaves[nid])
+            )
 
             # Moved-away refiles for a leaf unit node without result figures.
             node_moved_away: list[dict[str, Any]] = []
@@ -1934,6 +2190,8 @@ def _build_plan_caveats(
                     unit_slug=u_slug,
                     has_children=has_children,
                     contributing=contributing,
+                    financial_contributing=fin_contributing,
+                    fin_has_own=fin_has_own,
                     graph=graph,
                     node_id=nid,
                 )
@@ -1949,6 +2207,18 @@ def _build_plan_caveats(
                     units_with_own_result={
                         s for s, stmts in unit_existing_stmts.items() if "result" in stmts
                     },
+                )
+                fin_direct_corrs, fin_desc_corrs, fin_desc_slugs = scope_node_financial_corrections(
+                    enriched_corrs,
+                    graph,
+                    nid,
+                    fiscal_year=fy,
+                    role=role,
+                    fin_contributing=fin_contributing,
+                    fin_has_own=fin_has_own,
+                    is_whole_node=is_whole_node,
+                    units_meta=units_meta,
+                    refile_from_by_pos=refile_from_by_pos,
                 )
 
                 hb_raw = (
@@ -2001,7 +2271,7 @@ def _build_plan_caveats(
                         if gid not in seen_g:
                             seen_g.add(gid)
                             col_gids.append(gid)
-                for dc in direct_corrs:
+                for dc in (*direct_corrs, *fin_direct_corrs, *fin_desc_corrs):
                     gid = str(dc["group_id"])
                     if gid not in seen_g:
                         seen_g.add(gid)
@@ -2011,6 +2281,8 @@ def _build_plan_caveats(
                     impacts
                     or direct_corrs
                     or desc_corrs
+                    or fin_direct_corrs
+                    or fin_desc_corrs
                     or hb_node["result_tables"]
                     or hb_node["financial_tables"]
                     or hb_node["result_confirmed_complete"]
@@ -2029,6 +2301,9 @@ def _build_plan_caveats(
                             "direct_corrections": direct_corrs,
                             "descendant_corrections": desc_corrs,
                             "descendant_unit_slugs": desc_slugs,
+                            "financial_direct_corrections": fin_direct_corrs,
+                            "financial_descendant_corrections": fin_desc_corrs,
+                            "financial_descendant_unit_slugs": fin_desc_slugs,
                             "held_back": hb_node,
                         }
                     )
@@ -2092,6 +2367,8 @@ def _build_accounts_caveats(
     fiscal_year: int,
     accounts_payload: Mapping[str, Any],
     task_tree: Mapping[str, Any] | None,
+    dept_tree: Mapping[str, Any] | None = None,
+    unit_parent_by_slug: Mapping[str, str | None] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Build ``(caveat_accounts, caveat_doc, caveat_check_dict)`` for one annual accounts doc."""
     doc = accounts_payload.get("document") or {}
@@ -2137,13 +2414,25 @@ def _build_accounts_caveats(
                     if row_no == form_row:
                         shown_by_measure[m_name] = int(amts[actual_idx])
 
-    # Compute per-measure impacts for the closing year actual column.
+    def _is_whole_accounts_corr(c: Mapping[str, Any]) -> bool:
+        u_obj = c.get("unit")
+        if not isinstance(u_obj, Mapping):
+            return True
+        if u_obj.get("is_whole_budget") is True:
+            return True
+        if u_obj.get("is_whole_budget") is False:
+            return _is_overall_form_level(u_obj.get("level"))
+        return _is_overall_form_level(u_obj.get("level")) or not u_obj.get("slug")
+
+    # Compute per-measure impacts for the closing year actual column (L1: whole-budget amends only).
     amend_delta: dict[str, int] = {}
     amend_exact_printed: dict[str, int | None] = {}
     amend_exact_count: dict[str, int] = {}
     amend_gids: dict[str, list[str]] = {}
     for c in enriched_corrs:
         if c.get("kind") != "amend" or is_unused_row_correction(c):
+            continue
+        if not _is_whole_accounts_corr(c):
             continue
         if not correction_touches_column(c, fiscal_year, "actual"):
             continue
@@ -2193,13 +2482,6 @@ def _build_accounts_caveats(
                 if gid in group_by_id:
                     group_by_id[gid]["changes_any_total"] = True
 
-    task_unit_slugs: set[str] = set()
-    if isinstance(task_tree, Mapping):
-        for n in task_tree.get("nodes") or ():
-            u = n.get("unit") if isinstance(n, Mapping) else None
-            if isinstance(u, Mapping) and u.get("slug"):
-                task_unit_slugs.add(str(u["slug"]))
-
     direct_corrs: list[dict[str, Any]] = []
     by_unit: dict[str, list[dict[str, Any]]] = {}
     for c in enriched_corrs:
@@ -2208,18 +2490,85 @@ def _build_accounts_caveats(
         if not correction_touches_column(c, fiscal_year, "actual"):
             continue
         c_slug = str((c.get("unit") or {}).get("slug") or "")
-        if (
-            c_slug
-            and c_slug in task_unit_slugs
-            and not (c.get("unit") or {}).get("is_whole_budget")
-        ):
-            by_unit.setdefault(c_slug, []).append(c)
-        else:
+        if _is_whole_accounts_corr(c):
             direct_corrs.append(c)
+        elif c_slug:
+            by_unit.setdefault(c_slug, []).append(c)
 
     unit_corrs_out = [
         {"unit_slug": slug, "corrections": clist} for slug, clist in sorted(by_unit.items())
     ]
+
+    # L1 / Review 1 M-1: scope annual-accounts unit corrections to nodes holding the unit
+    # via the unit hierarchy (not only direct lens-tree leaves), and always include root.
+    resolved_parents: dict[str, str | None] = {}
+    dept_graph = build_lens_graph(dept_tree)
+    if dept_graph is not None:
+        for u_slug, unode in dept_graph.unit_node_by_slug.items():
+            p_id = unode.get("parent")
+            p_node = dept_graph.by_id.get(str(p_id)) if p_id is not None else None
+            p_unit = p_node.get("unit") if isinstance(p_node, Mapping) else None
+            p_slug = (
+                str(p_unit["slug"])
+                if isinstance(p_node, Mapping)
+                and p_node.get("kind") == "unit"
+                and isinstance(p_unit, Mapping)
+                and p_unit.get("slug")
+                else None
+            )
+            resolved_parents[u_slug] = p_slug
+    if unit_parent_by_slug is not None:
+        for u_slug, p_slug in unit_parent_by_slug.items():
+            resolved_parents[u_slug] = p_slug
+
+    acc_lenses_out: dict[str, list[dict[str, Any]]] = {}
+    for lens_name, tree_obj in (("task", task_tree), ("department", dept_tree)):
+        g = build_lens_graph(tree_obj)
+        if g is None:
+            continue
+        root_id = (
+            "root"
+            if "root" in g.by_id
+            else next((str(n["id"]) for n in g.nodes if n.get("kind") == "root"), None)
+        )
+        # Resolve each unit slug to the nearest unit-hierarchy ancestor present in this lens.
+        matched_node_by_slug: dict[str, str | None] = {}
+        for slug in by_unit:
+            cur: str | None = slug
+            seen: set[str] = set()
+            found_id: str | None = None
+            while cur is not None and cur not in seen:
+                seen.add(cur)
+                unode = g.unit_node_by_slug.get(cur)
+                if unode is not None:
+                    found_id = str(unode["id"])
+                    break
+                cur = resolved_parents.get(cur)
+            matched_node_by_slug[slug] = found_id
+
+        scoped_nodes: list[dict[str, Any]] = []
+        if by_unit:
+            for node in g.nodes:
+                nid = str(node["id"])
+                is_root_node = root_id is not None and nid == root_id
+                matched_slugs: list[str] = []
+                matched_corrs: list[dict[str, Any]] = []
+                for slug in sorted(by_unit):
+                    target_id = matched_node_by_slug[slug]
+                    if is_root_node or (
+                        target_id is not None and _node_is_descendant_of(g, target_id, nid)
+                    ):
+                        matched_slugs.append(slug)
+                        matched_corrs.extend(by_unit[slug])
+                if matched_slugs:
+                    scoped_nodes.append(
+                        {
+                            "id": nid,
+                            "unit_slugs": matched_slugs,
+                            "corrections": matched_corrs,
+                        }
+                    )
+        acc_lenses_out[lens_name] = scoped_nodes
 
     hb_res = [t for t in hb_summary["tables"] if t.get("statement") == "result"]
     hb_fin = [t for t in hb_summary["tables"] if t.get("statement") == "financial"]
@@ -2284,6 +2633,7 @@ def _build_accounts_caveats(
         "group_ids": acc_gids,
         "direct_corrections": direct_corrs,
         "unit_corrections": unit_corrs_out,
+        "lenses": acc_lenses_out,
         "held_back_result_tables": hb_res,
         "held_back_financial_tables": hb_fin,
     }
@@ -2295,7 +2645,6 @@ def _build_series_caveats(
     series_payload: Mapping[str, Any],
     caveat_plans_by_year: Mapping[int, Mapping[str, Any]],
     caveat_accounts_by_year: Mapping[int, Mapping[str, Any]],
-    caveat_docs_by_sha: Mapping[str, Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
     """Build per-node, per-year ``CaveatSeriesNode`` entries aligned with ``getSeries``."""
     # Index plan task-lens node columns by (plan_year, node_id, fiscal_year, role).
@@ -2307,19 +2656,6 @@ def _build_series_caveats(
                 if col.get("fiscal_year") is None:
                     continue
                 plan_node_col[(py, nid, int(col["fiscal_year"]), str(col["role"]))] = col
-
-    def _group_corrs_for_ids(sha: str | None, group_ids: Sequence[str]) -> list[dict[str, Any]]:
-        if not sha or not group_ids:
-            return []
-        cdoc = caveat_docs_by_sha.get(sha)
-        if cdoc is None:
-            return []
-        wanted = set(group_ids)
-        out: list[dict[str, Any]] = []
-        for g in cdoc.get("groups") or ():
-            if g.get("id") in wanted:
-                out.extend(g.get("corrections") or ())
-        return out
 
     def _point_for_measure(
         node_id: str,
@@ -2364,10 +2700,13 @@ def _build_series_caveats(
                     if gid not in seen_g:
                         seen_g.add(gid)
                         m_gids.append(gid)
+            wanted_gids = set(m_gids)
             changing_corrs = [
                 c
-                for c in _group_corrs_for_ids(acc.get("document_sha256"), m_gids)
-                if c.get("statement") == "result" and correction_touches_column(c, fy, "actual")
+                for c in (acc.get("direct_corrections") or ())
+                if c.get("group_id") in wanted_gids
+                and c.get("statement") == "result"
+                and correction_touches_column(c, fy, "actual")
             ]
             return {
                 "figure_kind": fk,
@@ -2411,13 +2750,24 @@ def _build_series_caveats(
         plan_sha = src_sha or str(
             (caveat_plans_by_year.get(src_py) or {}).get("document_sha256") or ""
         )
-        changing_corrs = [
-            c
-            for c in _group_corrs_for_ids(plan_sha, m_gids)
-            if c.get("statement") == "result"
-            and correction_touches_column(c, fy, role)
-            and not is_unused_row_correction(c)
+        # L3: scope total_changing_corrections strictly to members belonging to this node.
+        wanted_gids = set(m_gids)
+        scoped_candidates = [
+            *(col_obj.get("direct_corrections") or ()),
+            *(col_obj.get("descendant_corrections") or ()),
         ]
+        changing_corrs: list[dict[str, Any]] = []
+        seen_c_ids: set[int] = set()
+        for c in scoped_candidates:
+            if (
+                c.get("group_id") in wanted_gids
+                and c.get("statement") == "result"
+                and correction_touches_column(c, fy, role)
+                and not is_unused_row_correction(c)
+                and id(c) not in seen_c_ids
+            ):
+                seen_c_ids.add(id(c))
+                changing_corrs.append(c)
         hb_obj = col_obj.get("held_back") or {}
         return {
             "figure_kind": fk,
@@ -2544,6 +2894,9 @@ def build_caveats_answer_from_loaders(
     extra_documents: Sequence[Mapping[str, Any]] | None = None,
     stored_checks: Mapping[str, Any] | None = None,
     require_stored_checks: bool = False,
+    unit_parent_by_plan_year: Mapping[int, Mapping[str, str | None]] | None = None,
+    financial_leaves_by_plan_year: Mapping[int, Collection[str]] | None = None,
+    own_financial_slugs_by_plan_year: Mapping[int, Collection[str]] | None = None,
 ) -> dict[str, Any]:
     """Assemble ``GET /v1/budget/{ars}/caveats`` from prebuilt answers and loaders."""
     caveat_plans: list[dict[str, Any]] = []
@@ -2560,6 +2913,19 @@ def build_caveats_answer_from_loaders(
             task_tree=task_trees_by_plan_year.get(py),
             dept_tree=dept_trees_by_plan_year.get(py),
             load_unit=load_unit,
+            prebuilt_financial_leaves=(
+                financial_leaves_by_plan_year.get(py)
+                if financial_leaves_by_plan_year is not None
+                else None
+            ),
+            prebuilt_own_financial_slugs=(
+                own_financial_slugs_by_plan_year.get(py)
+                if own_financial_slugs_by_plan_year is not None
+                else None
+            ),
+            prebuilt_unit_parent_by_slug=(
+                unit_parent_by_plan_year.get(py) if unit_parent_by_plan_year is not None else None
+            ),
         )
         sha = c_doc["sha256"]
         chk_dict = _resolve_stored_check(
@@ -2594,6 +2960,12 @@ def build_caveats_answer_from_loaders(
             fiscal_year=fy,
             accounts_payload=accounts_by_year[fy],
             task_tree=task_trees_by_plan_year.get(best_py) if best_py is not None else None,
+            dept_tree=dept_trees_by_plan_year.get(best_py) if best_py is not None else None,
+            unit_parent_by_slug=(
+                unit_parent_by_plan_year.get(best_py)
+                if unit_parent_by_plan_year is not None and best_py is not None
+                else None
+            ),
         )
         sha = c_doc["sha256"]
         chk_dict = _resolve_stored_check(
@@ -2672,7 +3044,6 @@ def build_caveats_answer_from_loaders(
         series_payload=series_payload,
         caveat_plans_by_year=caveat_plans_by_year,
         caveat_accounts_by_year=caveat_accounts_by_year,
-        caveat_docs_by_sha=caveat_docs_by_sha,
     )
 
     return {
@@ -2767,6 +3138,18 @@ def compute_caveat_checks(
                 unit_cache[key] = None
         return unit_cache[key]
 
+    from haushalt.answers import _get_plan_context
+
+    unit_parent_by_py: dict[int, dict[str, str | None]] = {}
+    for u_row in data.units:
+        unit_parent_by_py.setdefault(u_row.plan_year, {})[u_row.slug] = u_row.parent_slug
+    fin_leaves_by_py: dict[int, frozenset[str]] = {}
+    own_fin_by_py: dict[int, frozenset[str]] = {}
+    for py in plans_by_year:
+        p_ctx = _get_plan_context(data, py)
+        fin_leaves_by_py[py] = p_ctx.financial_leaves
+        own_fin_by_py[py] = frozenset(p_ctx.own_financial)
+
     extra_docs = list_documents(data, ars).get("documents") or ()
     payload = build_caveats_answer_from_loaders(
         release=budget["release"],
@@ -2781,6 +3164,9 @@ def compute_caveat_checks(
         extra_documents=extra_docs,
         stored_checks=None,
         require_stored_checks=False,
+        unit_parent_by_plan_year=unit_parent_by_py,
+        financial_leaves_by_plan_year=fin_leaves_by_py,
+        own_financial_slugs_by_plan_year=own_fin_by_py,
     )
 
     rows: list[Any] = []
@@ -2896,6 +3282,18 @@ def build_caveats_answer(
                 unit_cache[key] = None
         return unit_cache[key]
 
+    from haushalt.answers import _get_plan_context
+
+    unit_parent_by_py: dict[int, dict[str, str | None]] = {}
+    for u_row in data.units:
+        unit_parent_by_py.setdefault(u_row.plan_year, {})[u_row.slug] = u_row.parent_slug
+    fin_leaves_by_py: dict[int, frozenset[str]] = {}
+    own_fin_by_py: dict[int, frozenset[str]] = {}
+    for py in plans_by_year:
+        p_ctx = _get_plan_context(data, py)
+        fin_leaves_by_py[py] = p_ctx.financial_leaves
+        own_fin_by_py[py] = frozenset(p_ctx.own_financial)
+
     stored_map = (
         {row.sha256: row for row in data.caveat_checks if row.ars == ars}
         if data.caveat_checks
@@ -2915,4 +3313,7 @@ def build_caveats_answer(
         extra_documents=extra_docs,
         stored_checks=stored_map,
         require_stored_checks=require_stored_checks,
+        unit_parent_by_plan_year=unit_parent_by_py,
+        financial_leaves_by_plan_year=fin_leaves_by_py,
+        own_financial_slugs_by_plan_year=own_fin_by_py,
     )

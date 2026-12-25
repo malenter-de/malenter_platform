@@ -365,13 +365,6 @@ export function buildPerCapitaMultiYearNote(
 	return censusBreak ? { ...base, censusBreak } : base;
 }
 
-function formatBasisForLocale(basis: string, locale: Locale): string {
-	if (locale === "de") return basis;
-	const match = /^(?:Zensus|Volkszählung)\s+(\d{4})$/i.exec(basis.trim());
-	if (match) return fill(copy[locale].financeStats.censusBreakYearFallback, { year: match[1] });
-	return basis;
-}
-
 function joinNaturalList(items: readonly string[], locale: Locale): string {
 	if (items.length <= 1) return items[0] ?? "";
 	const conj = copy[locale].ui.listConjunction;
@@ -381,29 +374,17 @@ function joinNaturalList(items: readonly string[], locale: Locale): string {
 
 /**
  * Build the Method page's per-capita body text from the released population
- * figures so census bases and switchover years come from data rather than
- * hard-coded copy.
+ * answer's declared `censuses` list so census bases and switchover years come
+ * straight from the `bevoelkerung` API rather than hard-coded copy or regexes.
  */
 export function buildPerCapitaMethodBody(population: Population, locale: Locale): string {
 	const sec = copy[locale].pages.method.perCapitaSection;
-	const sorted = [...population.figures].sort((a, b) => a.reference_date.localeCompare(b.reference_date));
-	const segments: Array<{ basis: string; firstYear: number }> = [];
-	for (const fig of sorted) {
-		const basis = fig.basis?.trim();
-		if (!basis) continue;
-		const year = Number.parseInt(fig.reference_date.slice(0, 4), 10);
-		if (segments.length === 0 || segments[segments.length - 1].basis !== basis) {
-			segments.push({ basis, firstYear: year });
-		}
-	}
+	const censuses = population.censuses ?? [];
 
 	const parts = [fill(sec.body, { limit: formatEuroExact(MIN_PER_CAPITA_EUR, locale) })];
-	if (segments.length >= 2) {
-		const bases = segments.map((s) => formatBasisForLocale(s.basis, locale)).join(" → ");
-		const switchYears = segments
-			.slice(1)
-			.map((s) => String(s.firstYear))
-			.filter((y) => y !== "NaN");
+	if (censuses.length >= 2) {
+		const bases = censuses.map((c) => (locale === "de" ? c.label_de : c.label_en)).join(" → ");
+		const switchYears = censuses.slice(1).map((c) => String(c.transition_year ?? c.first_year));
 		parts.push(
 			fill(sec.censusBreakClause, {
 				bases,

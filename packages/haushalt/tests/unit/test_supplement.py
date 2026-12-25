@@ -1863,6 +1863,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
     )
     from dataclasses import replace
 
+    from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
@@ -1897,6 +1898,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         result_checks=compute_result_checks(base),
         supplement_checks=compute_supplement_checks(base),
         caveat_checks=compute_caveat_checks(base),
+        lens_unit_checks=compute_lens_unit_checks(base),
     )
 
 

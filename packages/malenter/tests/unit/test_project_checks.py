@@ -1783,6 +1783,92 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "web/haushalt/src/lib/view-helpers.ts",
             "export const isPreliminary = (fiscalYear: number) => fiscalYear < 2026;\n",
         ),
+        # hh-arch-history: removed client-side history/census/CSV/fallback helpers and heuristics.
+        (
+            "hh_arch_history_removed_getFinanceStatsSourceFiles",
+            "web/haushalt/src/lib/api/finance-stats.ts",
+            "export async function getFinanceStatsSourceFiles(ars: string) { return ars; }\n",
+        ),
+        (
+            "hh_arch_history_removed_detectFinanceStatsCensusBreaks",
+            "web/haushalt/src/lib/finance-stats.ts",
+            "export function detectFinanceStatsCensusBreaks() { return []; }\n",
+        ),
+        (
+            "hh_arch_history_removed_computeUnbrokenTail",
+            "web/haushalt/src/lib/development.ts",
+            "export function computeUnbrokenTail(pts: any[]) { return pts; }\n",
+        ),
+        (
+            "hh_arch_history_removed_findMidSeriesGaps",
+            "web/haushalt/src/lib/development.ts",
+            "export function findMidSeriesGaps(years: number[]) { return years; }\n",
+        ),
+        (
+            "hh_arch_history_removed_extractAccountClosingAmount",
+            "web/haushalt/src/lib/development.ts",
+            "export function extractAccountClosingAmount() { return null; }\n",
+        ),
+        (
+            "hh_arch_history_removed_findLastUnbrokenTaxRateChange",
+            "web/haushalt/src/lib/questions.ts",
+            "export function findLastUnbrokenTaxRateChange() { return null; }\n",
+        ),
+        (
+            "hh_arch_history_removed_isSeriesAllZero",
+            "web/haushalt/src/lib/finance-stats.ts",
+            "export function isSeriesAllZero() { return false; }\n",
+        ),
+        (
+            "hh_arch_history_removed_unitFinancialNode_fallback",
+            "web/haushalt/src/views/Unit.astro",
+            "---\nconst unitFinancialNode = deptUnitNode;\n---\n",
+        ),
+        (
+            "hh_arch_history_hardcoded_indicator_code",
+            "web/haushalt/src/lib/finance-stats.ts",
+            'export const DEBT = "wegweiser_debt_core_per_resident";\n',
+        ),
+        (
+            "hh_arch_history_tax_rate_regex_guess",
+            "web/haushalt/src/lib/questions.ts",
+            "export const isPropB = (c: string) => /property_tax_b|grundsteuer_b/.test(c);\n",
+        ),
+        (
+            "hh_arch_history_read_indicators_csv",
+            "web/haushalt/src/lib/api/finance-stats.ts",
+            'export const p = (d: string) => path.join(d, "indicators.csv");\n',
+        ),
+        (
+            "hh_arch_history_hardcoded_account_number",
+            "web/haushalt/src/lib/development.ts",
+            'export const TAX_ACCT = "4012000";\n',
+        ),
+        (
+            "hh_arch_history_dept_node_financial_fallback",
+            "web/haushalt/src/views/Unit.astro",
+            "---\nconst fin = unitNode.financial.length ? unitNode.financial : deptUnitNode?.financial;\n---\n",
+        ),
+        (
+            "hh_arch_history_census_regex_on_basis",
+            "web/haushalt/src/lib/population.ts",
+            "export const yr = (f: any) => f.basis?.match(/zensus\\s*(\\d{4})/i);\n",
+        ),
+        (
+            "hh_arch_history_source_key_pairing_development",
+            "web/haushalt/src/lib/development.ts",
+            "export const same = (a: any, k: string) => a.source_key === k;\n",
+        ),
+        (
+            "hh_arch_history_source_key_pairing_finance_stats",
+            "web/haushalt/src/lib/finance-stats.ts",
+            "export const same = (a: any, k: string) => a.source_key !== k;\n",
+        ),
+        (
+            "hh_arch_history_source_key_pairing_questions",
+            "web/haushalt/src/lib/questions.ts",
+            "export const same = (a: any, k: string) => a.source_key === k;\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(

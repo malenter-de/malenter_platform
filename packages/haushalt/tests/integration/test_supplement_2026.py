@@ -55,6 +55,7 @@ from haushalt.answers import (
     HeldBackRow,
     IncomeCheckRow,
     InvestmentCheckRow,
+    LensUnitCheckRow,
     PublishedQuestionSlotRow,
     PublishedRelease,
     PublishedTopicRow,
@@ -131,6 +132,7 @@ class _InMemoryReleaseDB:
         self.published_result_checks: list[tuple[Any, ...]] = []
         self.published_supplement_checks: list[tuple[Any, ...]] = []
         self.published_caveat_checks: list[tuple[Any, ...]] = []
+        self.published_lens_unit_checks: list[tuple[Any, ...]] = []
         self.published_topics: list[tuple[Any, ...]] = []
         self.published_question_slots: list[tuple[Any, ...]] = []
         self.published_topic_releases: list[tuple[Any, ...]] = []
@@ -419,6 +421,8 @@ class _InMemoryReleaseDB:
                     db.published_supplement_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_caveat_check" in sql:
                     db.published_caveat_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_lens_unit_check" in sql:
+                    db.published_lens_unit_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_topic" in sql:
                     db.published_topics.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_question_slot" in sql:
@@ -666,6 +670,17 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_caveat_checks
         )
+        lens_unit_checks = tuple(
+            LensUnitCheckRow(
+                ars=str(r[1]),
+                plan_year=int(r[2]),
+                view=str(r[3]),
+                status=str(r[4]),
+                shared_unit_count=int(r[5]),
+                financial_unit_count=int(r[6]),
+            )
+            for r in self.published_lens_unit_checks
+        )
         published_topics = tuple(
             PublishedTopicRow(
                 ars=str(r[1]),
@@ -718,6 +733,7 @@ class _InMemoryReleaseDB:
             result_checks=result_checks,
             supplement_checks=supplement_checks,
             caveat_checks=caveat_checks,
+            lens_unit_checks=lens_unit_checks,
             topics=published_topics,
             question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),

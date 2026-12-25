@@ -429,3 +429,69 @@ test("Review 1 L6: portal API client does not export removed getOriginalPlan or 
 		"getOriginalLens must be deleted from portal client",
 	);
 });
+
+test("Review 1 L-3: getFinanceStats refuses frozen answers missing history or sources[].files", async () => {
+	await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
+	const tmpDir = await mkdtemp(path.join(pkgRoot, ".astro/test-fs-l3-"));
+	try {
+		await cp(financeStatsFixtureRoot, tmpDir, { recursive: true });
+		const areaFile = path.join(tmpDir, "v1/finance-stats/999990000000.json");
+		const original = JSON.parse(await readFile(areaFile, "utf8"));
+
+		// 1. Missing sources[].files
+		const missingFiles = structuredClone(original);
+		delete missingFiles.sources[0].files;
+		await writeFile(areaFile, JSON.stringify(missingFiles), "utf8");
+		await withEnv({ FINANZSTATISTIK_API_DIR: tmpDir }, async () => {
+			await assert.rejects(
+				() => getFinanceStats("999990000000", "Musterstadt"),
+				/sources\[\]\.files[\s\S]*release and freeze/i,
+			);
+		});
+
+		// 2. Empty sources[].files when indicators reference that source
+		const emptyFiles = structuredClone(original);
+		emptyFiles.sources[0].files = [];
+		await writeFile(areaFile, JSON.stringify(emptyFiles), "utf8");
+		await withEnv({ FINANZSTATISTIK_API_DIR: tmpDir }, async () => {
+			await assert.rejects(
+				() => getFinanceStats("999990000000", "Musterstadt"),
+				/sources\[\]\.files[\s\S]*release and freeze/i,
+			);
+		});
+
+		// 3. Missing history
+		const missingHistory = structuredClone(original);
+		delete missingHistory.history;
+		await writeFile(areaFile, JSON.stringify(missingHistory), "utf8");
+		await withEnv({ FINANZSTATISTIK_API_DIR: tmpDir }, async () => {
+			await assert.rejects(() => getFinanceStats("999990000000", "Musterstadt"), /release and freeze/i);
+		});
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true });
+	}
+});
+
+test("Review 1 L-5: getLens refuses non-schema unit_agreement_check missing required LensUnitCheck fields", async () => {
+	await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
+	const tmpDir = await mkdtemp(path.join(pkgRoot, ".astro/test-lens-l5-"));
+	try {
+		await cp(fixtureRoot, tmpDir, { recursive: true });
+		const taskFile = path.join(tmpDir, "v1/budget/999990000000/plans/2026/lenses/task.json");
+		const tree = JSON.parse(await readFile(taskFile, "utf8"));
+		tree.unit_agreement_check = {
+			status: "ok",
+			checked_unit_count: 5,
+			mismatched_units: [],
+		};
+		await writeFile(taskFile, JSON.stringify(tree), "utf8");
+		await withEnv({ HAUSHALT_API_DIR: tmpDir }, async () => {
+			await assert.rejects(
+				() => getLens("999990000000", 2026, "task"),
+				/unit_agreement_check[\s\S]*release and freeze/i,
+			);
+		});
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true });
+	}
+});

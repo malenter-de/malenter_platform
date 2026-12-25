@@ -201,6 +201,8 @@ def test_freeze_release_removes_stale_files_and_keeps_existing_on_validation_err
     assert stale_unit_file.is_file()
 
     # Second release drops unit sonderbudget-900 and the entire 2025 plan.
+    from haushalt.answers import compute_lens_unit_checks
+
     trimmed = replace(
         sample_release,
         release=replace(sample_release.release, label="2026-12-17.2"),
@@ -214,6 +216,7 @@ def test_freeze_release_removes_stale_files_and_keeps_existing_on_validation_err
             if a.plan_year == 2026 and a.unit_slug != "sonderbudget-900"
         ),
     )
+    trimmed = replace(trimmed, lens_unit_checks=compute_lens_unit_checks(trimmed))
     written = freeze_release(trimmed, out_dir, spec_path=haushalt_openapi_spec)
     expected_paths = {p.relative_to(out_dir).as_posix() for p in written}
     actual_paths = {p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*") if p.is_file()}
@@ -434,6 +437,17 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
             )
             for c in sample_release.caveat_checks
         ],
+        [
+            (
+                f"{c.ars} ",
+                c.plan_year,
+                c.view,
+                c.status,
+                c.shared_unit_count,
+                c.financial_unit_count,
+            )
+            for c in sample_release.lens_unit_checks
+        ],
         (0,),
         [],
         [],
@@ -503,6 +517,8 @@ def test_freeze_release_keeps_unrelated_files_when_pruning_stale_answers(
     freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
 
     # Re-freeze a trimmed release with sonderbudget-900 and plan 2025 removed.
+    from haushalt.answers import compute_lens_unit_checks
+
     trimmed = replace(
         sample_release,
         release=replace(sample_release.release, label="2026-12-17.2"),
@@ -516,6 +532,7 @@ def test_freeze_release_keeps_unrelated_files_when_pruning_stale_answers(
             if a.plan_year == 2026 and a.unit_slug != "sonderbudget-900"
         ),
     )
+    trimmed = replace(trimmed, lens_unit_checks=compute_lens_unit_checks(trimmed))
     freeze_release(trimmed, out_dir, spec_path=haushalt_openapi_spec)
 
     # Stale frozen answers under v1/budget/ were pruned.
@@ -852,6 +869,7 @@ def _strip_unit_relation_keys(value: object) -> object:
                 "chart_source",
                 "figure_kind",
                 "parts_figure_kind",
+                "unit_agreement_check",
             )
             and not ((is_kind or is_corr) and k == "total")
         }

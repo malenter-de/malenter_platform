@@ -276,6 +276,9 @@ export function validateSeriesPayload(payload: SeriesList | null | undefined, co
 	if (!payload.nodes.some((n) => n && n.kind === "root")) {
 		throw new Error(`Missing \`root\` node on ${context}. ${SERIES_REFREEZE_HINT}`);
 	}
+	if (!payload.tax_and_levy_history || !Array.isArray(payload.tax_and_levy_history.lines)) {
+		throw new Error(`Missing \`tax_and_levy_history\` on ${context}. ${SERIES_REFREEZE_HINT}`);
+	}
 	for (const node of payload.nodes) {
 		if (!node || typeof node.id !== "string" || !Array.isArray(node.years) || !Array.isArray(node.parts)) {
 			throw new Error(`Malformed node series entry on ${context}. ${SERIES_REFREEZE_HINT}`);

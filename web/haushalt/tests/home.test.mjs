@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { buildSyntheticPopulation } from "./helpers/finance-stats.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -314,7 +315,7 @@ async function createRealisticScaleApi(apiDir, popDir) {
 	);
 	await writeFile(
 		path.join(popDir, "v1/population", `${ars}.json`),
-		JSON.stringify({ release: popRelease, area, source: popSource, figures }),
+		JSON.stringify(buildSyntheticPopulation({ release: popRelease, area, source: popSource, figures })),
 		"utf8",
 	);
 }

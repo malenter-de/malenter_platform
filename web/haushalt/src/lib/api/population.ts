@@ -8,9 +8,13 @@ import type { components, operations } from "./population-schema";
 export type PopulationArea = components["schemas"]["Area"];
 export type PopulationAreaList = operations["listPopulationAreas"]["responses"]["200"]["content"]["application/json"];
 export type Population = operations["getPopulation"]["responses"]["200"]["content"]["application/json"];
+export type PopulationCensus = components["schemas"]["CensusEntry"];
 export type PopulationFigure = components["schemas"]["PopulationFigure"];
 export type PopulationRelease = components["schemas"]["Release"];
 export type PopulationSource = components["schemas"]["Source"];
+
+export const POPULATION_REFREEZE_HINT =
+	"Release and freeze again with `just population-release` and `just population-freeze` so census years are present.";
 
 const POPULATION_RELEASE_FILE_ORDER = [
 	"population.csv",
@@ -44,7 +48,14 @@ export async function listPopulationAreas(): Promise<PopulationAreaList | null> 
  * requested area when BEVOELKERUNG_API_DIR is set but lacks that area.
  */
 export async function getPopulation(ars: string, areaName?: string): Promise<Population | null> {
-	return populationClient.getArea(ars, areaName);
+	const data = await populationClient.getArea(ars, areaName);
+	if (data === null) return null;
+	if (!Array.isArray(data.censuses) || !Array.isArray(data.census_years)) {
+		throw new Error(
+			`Frozen population answer for ${ars} is missing censuses/census_years. ${POPULATION_REFREEZE_HINT}`,
+		);
+	}
+	return data;
 }
 
 /**

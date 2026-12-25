@@ -807,11 +807,19 @@ or from the account items below row 36 where the first table prints no row 37 or
 container unit without its own financial plan) sums the financial leaves below
 it; a unit without a financial plan and a node with none below carry empty
 lists (`[]`). In the `task` lens, any plan financial leaf that is not itself a
-result leaf (such as a financial-only unit or a container printing the sole
-financial plan of its subtree) is attributed to its framework group or area —
-or, when codeless, to the lowest common non-unit ancestor of its task-lens
-descendants, falling back to `unassigned` or `root` — so the `task` and
-`department` roots always agree without adding nodes to the `task` tree.
+result leaf (such as a financial-only child unit under a branch unit that prints
+a result plan, or a container printing the sole financial plan of its subtree)
+is attributed first to its nearest ancestor unit present in the `task` tree,
+and only when no ancestor unit sits in the `task` tree to its framework group
+or area — or, when codeless, to the lowest common non-unit ancestor of its
+task-lens descendants, falling back to `unassigned` or `root`. That way every
+unit present in both lenses carries identical `figures`, `financial`, `kinds`
+and `financial_kinds`, and the `task` and `department` roots always agree
+without adding synthetic nodes to the `task` tree. `haushalt release` checks
+that agreement for every released budget plan, refuses any disagreement, and
+stores the result in `published.haushalt_lens_unit_check` (migration `0026`);
+`haushalt freeze` verifies the stored check row against the frozen lens answers
+and surfaces it as `LensTree.unit_agreement_check`.
 `financial_kinds` is derived from `RULES["financial"]` through
 the shared mechanism in
 [packages/haushalt/src/haushalt/kinds.py](../../packages/haushalt/src/haushalt/kinds.py)

@@ -156,6 +156,40 @@ components:
               name: {type: string}
               first_date: {type: string, format: date}
               last_date: {type: string, format: date}
+    CensusEntry:
+      type: object
+      description: >-
+        One distinct census basis present in the area's released population
+        figures, in chronological order. Lets portals and cross-dataset charts
+        mark census years and transitions directly from the population answer
+        without parsing `basis` strings or hard-coding census years.
+      additionalProperties: false
+      required:
+        - basis
+        - census_year
+        - transition_year
+        - first_date
+        - last_date
+        - first_year
+        - last_year
+        - label_de
+        - label_en
+      properties:
+        basis:
+          type: string
+          description: Official census basis string as published by the source (for example `Zensus 2011`).
+        census_year:
+          type: [integer, "null"]
+          description: Four-digit census year named by the basis (for example `1987`, `2011`, `2022`), or null if unnamed.
+        transition_year:
+          type: [integer, "null"]
+          description: Year of `first_date` when this entry follows an earlier census basis in the release; null for the earliest basis.
+        first_date: {type: string, format: date}
+        last_date: {type: string, format: date}
+        first_year: {type: integer}
+        last_year: {type: integer}
+        label_de: {type: string, description: German display label for this census basis.}
+        label_en: {type: string, description: English display label for this census basis.}
     Population:
       type: object
       additionalProperties: false
@@ -177,6 +211,16 @@ components:
           type: array
           description: One entry per reference date, oldest first.
           items: {$ref: "#/components/schemas/PopulationFigure"}
+        censuses:
+          type: array
+          description: >-
+            Ordered chronological segments of distinct non-empty census bases
+            present in `figures`, carrying each census year and transition year.
+          items: {$ref: "#/components/schemas/CensusEntry"}
+        census_years:
+          type: array
+          description: Sorted distinct census years (4-digit integers) declared across `censuses`.
+          items: {type: integer}
     PopulationFigure:
       type: object
       additionalProperties: false

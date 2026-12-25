@@ -451,6 +451,27 @@ class CaveatCheckRow:
 
 
 @dataclass(frozen=True)
+class LensUnitCheckRow:
+    """One row of ``published.haushalt_lens_unit_check``."""
+
+    ars: str
+    plan_year: int
+    status: str
+    shared_unit_count: int
+    financial_unit_count: int
+    view: str = "in_force"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise for the read-API ``LensUnitCheck`` schema."""
+        return {
+            "plan_year": self.plan_year,
+            "status": self.status,
+            "shared_unit_count": self.shared_unit_count,
+            "financial_unit_count": self.financial_unit_count,
+        }
+
+
+@dataclass(frozen=True)
 class PublishedTopicRow:
     """One row of ``published.haushalt_topic``."""
 
@@ -501,6 +522,7 @@ class PublishedRelease:
     result_checks: tuple[ResultCheckRow, ...] = ()
     supplement_checks: tuple[SupplementCheckRow, ...] = ()
     caveat_checks: tuple[CaveatCheckRow, ...] = ()
+    lens_unit_checks: tuple[LensUnitCheckRow, ...] = ()
     topics: tuple[PublishedTopicRow, ...] = ()
     question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
     topics_released: bool = True
@@ -689,6 +711,7 @@ def _load_release_scoped(
     include_result_checks: bool = False,
     include_supplement_checks: bool = False,
     include_caveat_checks: bool = False,
+    include_lens_unit_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1378,6 +1401,40 @@ def _load_release_scoped(
                 )
             caveat_checks = tuple(parsed_cav)
 
+        lens_unit_checks: tuple[LensUnitCheckRow, ...] = ()
+        if include_lens_unit_checks:
+            if plan_year is None:
+                lu_rows = cur.execute(
+                    """
+                    SELECT ars, plan_year, view, status, shared_unit_count, financial_unit_count
+                    FROM published.haushalt_lens_unit_check
+                    WHERE release_id = %s
+                    ORDER BY plan_year DESC, view ASC
+                    """,
+                    (release_obj.release_id,),
+                ).fetchall()
+            else:
+                lu_rows = cur.execute(
+                    """
+                    SELECT ars, plan_year, view, status, shared_unit_count, financial_unit_count
+                    FROM published.haushalt_lens_unit_check
+                    WHERE release_id = %s AND plan_year = %s
+                    ORDER BY plan_year DESC, view ASC
+                    """,
+                    (release_obj.release_id, plan_year),
+                ).fetchall()
+            lens_unit_checks = tuple(
+                LensUnitCheckRow(
+                    ars=str(r[0]).strip(),
+                    plan_year=int(r[1]),
+                    view=str(r[2]),
+                    status=str(r[3]),
+                    shared_unit_count=int(r[4]),
+                    financial_unit_count=int(r[5]),
+                )
+                for r in lu_rows
+            )
+
         topics: tuple[PublishedTopicRow, ...] = ()
         question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
         topics_released = True
@@ -1461,6 +1518,7 @@ def _load_release_scoped(
         result_checks=result_checks,
         supplement_checks=supplement_checks,
         caveat_checks=caveat_checks,
+        lens_unit_checks=lens_unit_checks,
         topics=topics,
         question_slots=question_slots,
         topics_released=topics_released,
@@ -1507,6 +1565,7 @@ def load_release(
         include_result_checks=True,
         include_supplement_checks=True,
         include_caveat_checks=True,
+        include_lens_unit_checks=True,
         include_topics=True,
         plan_year=None,
     )
@@ -1577,6 +1636,7 @@ def _resolve_release(
     include_result_checks: bool = False,
     include_supplement_checks: bool = False,
     include_caveat_checks: bool = False,
+    include_lens_unit_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1593,6 +1653,8 @@ def _resolve_release(
         include_investment_checks=include_investment_checks,
         include_result_checks=include_result_checks,
         include_supplement_checks=include_supplement_checks,
+        include_caveat_checks=include_caveat_checks,
+        include_lens_unit_checks=include_lens_unit_checks,
         include_topics=include_topics,
         plan_year=plan_year,
     )
@@ -2215,26 +2277,74 @@ def _unique_column_keys(
     return tuple(ordered)
 
 
-def _extra_financial_leaves_by_node(
+def compute_financial_leaves(
+    unit_parent_by_slug: Mapping[str, str | None],
+    own_financial_slugs: Collection[str],
+) -> frozenset[str]:
+    """Identify financial leaf units: units with an own financial table and no financial descendant.
+
+    Single shared definition used by both ``_build_plan_context`` (figure attachment)
+    and ``haushalt.caveats`` (measure impact scoping) so the two can never drift.
+    """
+    own_set = frozenset(own_financial_slugs)
+    children_map: dict[str | None, list[str]] = defaultdict(list)
+    for slug, parent_slug in unit_parent_by_slug.items():
+        children_map[parent_slug].append(slug)
+
+    memo: dict[str, bool] = {}
+    leaves: set[str] = set()
+
+    def _visit(slug: str, visiting: set[str]) -> bool:
+        if slug in memo:
+            return memo[slug]
+        if slug in visiting:
+            return slug in own_set
+        visiting.add(slug)
+        child_has = False
+        for child_slug in children_map.get(slug, ()):
+            if _visit(child_slug, visiting):
+                child_has = True
+        visiting.remove(slug)
+        has_own = slug in own_set
+        if has_own and not child_has:
+            leaves.add(slug)
+        result = has_own or child_has
+        memo[slug] = result
+        return result
+
+    for slug in sorted(unit_parent_by_slug):
+        _visit(slug, set())
+    for slug in own_set:
+        if slug not in unit_parent_by_slug:
+            leaves.add(slug)
+    return frozenset(leaves)
+
+
+def extra_financial_leaves_by_node(
     nodes: Sequence[Mapping[str, Any]],
-    ctx: _PlanContext,
+    *,
+    unit_parent_by_slug: Mapping[str, str | None],
+    unit_code_by_slug: Mapping[str, str | None],
+    children_slugs_by_parent: Mapping[str | None, Sequence[str]],
+    financial_leaves: Collection[str],
 ) -> dict[str, list[str]]:
-    """Map off-tree plan financial leaves to their deepest non-unit host node in ``nodes``.
+    """Map off-tree plan financial leaves to their deepest host node in ``nodes``.
 
     In the ``department`` lens every unit is already a node so this returns ``{}``.
-    In the ``task`` lens, a plan financial leaf that is not a result leaf (such as a
-    financial-only unit or a container printing the sole financial plan of its
-    subtree) is attributed to its framework group/area, or — when codeless — to the
-    lowest common non-unit ancestor of its task-lens descendants (falling back to
-    ``unassigned`` or ``root``), so both lenses always agree at the root without
-    altering the task tree's node set.
+    In the ``task`` lens, an off-tree plan financial leaf is attributed first to
+    its nearest ancestor unit that is already a unit node in ``nodes`` (so a
+    branch unit whose child carries the sole financial plan answers the exact
+    same financial figures and kinds in both lenses without double counting).
+    Otherwise it falls back to its framework group/area, or — when codeless —
+    to the lowest common non-unit ancestor of its task-lens descendants (then
+    ``unassigned`` or ``root``).
     """
     present_slugs = {
         str(node["unit"]["slug"])
         for node in nodes
         if node["kind"] == "unit" and node["unit"] is not None
     }
-    off_tree = [slug for slug in sorted(ctx.financial_leaves) if slug not in present_slugs]
+    off_tree = [slug for slug in sorted(financial_leaves) if slug not in present_slugs]
     if not off_tree:
         return {}
 
@@ -2272,19 +2382,33 @@ def _extra_financial_leaves_by_node(
 
     def _descendant_task_nodes(unit_slug: str) -> list[str]:
         found: list[str] = []
-        stack = [child.slug for child in ctx.children_by_parent.get(unit_slug, ())]
+        stack = list(children_slugs_by_parent.get(unit_slug, ()))
         while stack:
             cur = stack.pop()
             node_id = unit_node_id_by_slug.get(cur)
             if node_id is not None:
                 found.append(node_id)
-            stack.extend(child.slug for child in ctx.children_by_parent.get(cur, ()))
+            stack.extend(children_slugs_by_parent.get(cur, ()))
         return found
+
+    def _nearest_present_ancestor_unit(unit_slug: str) -> str | None:
+        cur = unit_parent_by_slug.get(unit_slug)
+        seen: set[str] = {unit_slug}
+        while cur is not None and cur not in seen:
+            seen.add(cur)
+            node_id = unit_node_id_by_slug.get(cur)
+            if node_id is not None:
+                return node_id
+            cur = unit_parent_by_slug.get(cur)
+        return None
 
     extra_by_node: dict[str, list[str]] = defaultdict(list)
     for slug in off_tree:
-        unit = ctx.units_by_slug[slug]
-        parsed = parse_framework_code(unit.code)
+        ancestor_host = _nearest_present_ancestor_unit(slug)
+        if ancestor_host is not None:
+            extra_by_node[ancestor_host].append(slug)
+            continue
+        parsed = parse_framework_code(unit_code_by_slug.get(slug))
         if parsed is not None:
             area_code, group_code = parsed
             if group_code is not None and _group_node_id(group_code) in nodes_by_id:
@@ -2304,6 +2428,23 @@ def _extra_financial_leaves_by_node(
         extra_by_node[host].append(slug)
 
     return dict(extra_by_node)
+
+
+def _extra_financial_leaves_by_node(
+    nodes: Sequence[Mapping[str, Any]],
+    ctx: _PlanContext,
+) -> dict[str, list[str]]:
+    """Map off-tree plan financial leaves to their deepest host node in ``nodes``."""
+    return extra_financial_leaves_by_node(
+        nodes,
+        unit_parent_by_slug={slug: u.parent_slug for slug, u in ctx.units_by_slug.items()},
+        unit_code_by_slug={slug: u.code for slug, u in ctx.units_by_slug.items()},
+        children_slugs_by_parent={
+            parent: tuple(child.slug for child in children)
+            for parent, children in ctx.children_by_parent.items()
+        },
+        financial_leaves=ctx.financial_leaves,
+    )
 
 
 def _index_overall_rows(
@@ -2777,13 +2918,11 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         include_commitment=True,
     )
 
-    # Walk bottom-up to detect cycles, identify result and financial leaves, and compute figures.
+    # Walk bottom-up to detect cycles, identify result leaves, and compute figures.
     visiting: set[str] = set()
     visited: set[str] = set()
     has_figures: dict[str, bool] = {}
     is_leaf: dict[str, bool] = {}
-    has_fin_figures: dict[str, bool] = {}
-    is_fin_leaf: dict[str, bool] = {}
     descendant_leaves: dict[str, tuple[str, ...]] = {}
     unit_figures: dict[str, tuple[_StatementFigures, ...]] = {}
 
@@ -2804,11 +2943,6 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         has_figures[slug] = has_own_result or child_has_figs
         leaf = has_own_result and not child_has_figs
         is_leaf[slug] = leaf
-
-        has_own_fin = slug in own_financial
-        child_has_fin = any(has_fin_figures[child.slug] for child in children)
-        has_fin_figures[slug] = has_own_fin or child_has_fin
-        is_fin_leaf[slug] = has_own_fin and not child_has_fin
 
         if leaf:
             descendant_leaves[slug] = (slug,)
@@ -2864,7 +2998,10 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         overall_supp_rows=overall_supp_rows,
     )
 
-    financial_leaves = frozenset(slug for slug, leaf in is_fin_leaf.items() if leaf)
+    financial_leaves = compute_financial_leaves(
+        {slug: unit.parent_slug for slug, unit in units_by_slug.items()},
+        own_financial,
+    )
 
     return _PlanContext(
         plan_year=plan_year,
@@ -4145,6 +4282,7 @@ def _original_release_view(
         units=data.units,
         amounts=tuple(reverted_amounts),
         accounts_checks=data.accounts_checks,
+        lens_unit_checks=data.lens_unit_checks,
         supplement_overall=tuple(
             row for row in data.supplement_overall if row.plan_year != plan_year
         ),
@@ -4173,31 +4311,10 @@ def get_original_lens(
     *,
     release: str = "latest",
     product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Answer ``getOriginalLens`` (``GET /v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}``)."""
-    data = _resolve_release(source, release, plan_year=plan_year)
-    _require_area(data, ars)
-    _require_plan_year(data, plan_year)
-    return get_lens(
-        _original_release_view(data, plan_year),
-        ars,
-        plan_year,
-        lens,
-        product_areas=product_areas,
-    )
-
-
-def get_lens(
-    source: PublishedRelease | psycopg.Connection[Any],
-    ars: str,
-    plan_year: int,
-    lens: str,
-    *,
-    release: str = "latest",
-    product_areas: Mapping[str, str] | None = None,
-) -> dict[str, Any]:
-    """Answer ``getLens`` (``GET /v1/budget/{ars}/plans/{plan_year}/lenses/{lens}``)."""
-    data = _resolve_release(source, release, plan_year=plan_year)
+    data = _resolve_release(source, release, plan_year=plan_year, include_lens_unit_checks=True)
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
     if lens not in LENSES:
@@ -4207,7 +4324,85 @@ def get_lens(
             detail=f"Lens {lens!r} is not supported for this plan.",
             allowed=LENSES,
         )
+    orig = _original_release_view(data, plan_year)
+    return _get_lens_for_view(
+        orig,
+        ars,
+        plan_year,
+        lens,
+        view="original",
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
+    )
 
+
+_LENS_UNIT_REFREEZE_HINT = (
+    "Run `just budget-release` and `just budget-freeze` again "
+    "to release and freeze with published.haushalt_lens_unit_check."
+)
+
+
+def verify_plan_lens_unit_agreement(
+    task_nodes: Sequence[Mapping[str, Any]],
+    dept_nodes: Sequence[Mapping[str, Any]],
+    *,
+    ars: str,
+    plan_year: int,
+    view: str = "in_force",
+) -> LensUnitCheckRow:
+    """Verify every unit node shared by ``task`` and ``department`` lenses carries identical figures.
+
+    Raises:
+        ValueError: If any unit present in both lenses disagrees on ``figures``,
+            ``financial``, ``kinds`` or ``financial_kinds``.
+    """
+    task_units = {
+        str(n["unit"]["slug"]): n
+        for n in task_nodes
+        if n.get("kind") == "unit" and isinstance(n.get("unit"), Mapping) and n["unit"].get("slug")
+    }
+    dept_units = {
+        str(n["unit"]["slug"]): n
+        for n in dept_nodes
+        if n.get("kind") == "unit" and isinstance(n.get("unit"), Mapping) and n["unit"].get("slug")
+    }
+    shared_slugs = sorted(set(task_units) & set(dept_units))
+    mismatches: list[str] = []
+    financial_count = 0
+    for slug in shared_slugs:
+        t_node = task_units[slug]
+        d_node = dept_units[slug]
+        for field_name in ("figures", "financial", "kinds", "financial_kinds"):
+            if t_node.get(field_name) != d_node.get(field_name):
+                mismatches.append(f"{slug}.{field_name}")
+        if t_node.get("financial"):
+            financial_count += 1
+    if mismatches:
+        joined = ", ".join(mismatches[:10])
+        suffix = f" (+{len(mismatches) - 10} more)" if len(mismatches) > 10 else ""
+        view_note = " (original view)" if view == "original" else ""
+        msg = (
+            f"Plan {plan_year}{view_note}: task and department lenses disagree on shared unit "
+            f"figures/kinds ({joined}{suffix})."
+        )
+        raise ValueError(msg)
+    return LensUnitCheckRow(
+        ars=ars,
+        plan_year=plan_year,
+        view=view,
+        status="ok",
+        shared_unit_count=len(shared_slugs),
+        financial_unit_count=financial_count,
+    )
+
+
+def _build_lens_nodes_raw(
+    data: PublishedRelease,
+    plan_year: int,
+    lens: str,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+) -> list[dict[str, Any]]:
     ctx = _get_plan_context(data, plan_year)
     if lens == "department":
         nodes = _build_department_nodes(data, ctx)
@@ -4252,14 +4447,162 @@ def get_lens(
         extra_leaf_columns=extra_fin_cols,
     )
     nodes = _apply_overall_kinds_provenance(nodes, ctx, statement="financial")
+    return nodes
 
-    return {
+
+def compute_lens_unit_checks(
+    data: PublishedRelease,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+) -> tuple[LensUnitCheckRow, ...]:
+    """Verify cross-lens unit agreement for every released budget plan year in ``data``.
+
+    For every supplemented plan year, verifies both the ``in_force`` view and the
+    ``original`` ("as first decided") view so release refuses any cross-lens
+    disagreement in either view before commit.
+    """
+    ars = data.release.ars
+    plan_years = sorted(
+        {
+            doc.plan_year
+            for doc in data.documents
+            if doc.kind != "annual_accounts" and doc.supplement is None
+        },
+        reverse=True,
+    )
+    supplemented_years = {
+        doc.plan_year
+        for doc in data.documents
+        if doc.kind != "annual_accounts" and doc.supplement is not None
+    }
+    areas_table = load_product_areas() if product_areas is None else product_areas
+    checks: list[LensUnitCheckRow] = []
+    for py in plan_years:
+        task_nodes = _build_lens_nodes_raw(data, py, "task", product_areas=areas_table)
+        dept_nodes = _build_lens_nodes_raw(data, py, "department", product_areas=areas_table)
+        checks.append(
+            verify_plan_lens_unit_agreement(
+                task_nodes,
+                dept_nodes,
+                ars=ars,
+                plan_year=py,
+                view="in_force",
+            )
+        )
+        if py in supplemented_years:
+            orig = _original_release_view(data, py)
+            orig_task_nodes = _build_lens_nodes_raw(orig, py, "task", product_areas=areas_table)
+            orig_dept_nodes = _build_lens_nodes_raw(
+                orig, py, "department", product_areas=areas_table
+            )
+            checks.append(
+                verify_plan_lens_unit_agreement(
+                    orig_task_nodes,
+                    orig_dept_nodes,
+                    ars=ars,
+                    plan_year=py,
+                    view="original",
+                )
+            )
+    return tuple(checks)
+
+
+def _get_lens_for_view(
+    data: PublishedRelease,
+    ars: str,
+    plan_year: int,
+    lens: str,
+    *,
+    view: str,
+    product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    areas_table = load_product_areas() if product_areas is None else product_areas
+    nodes = _build_lens_nodes_raw(data, plan_year, lens, product_areas=areas_table)
+
+    stored = next(
+        (
+            c
+            for c in data.lens_unit_checks
+            if c.ars == ars and c.plan_year == plan_year and c.view == view
+        ),
+        None,
+    )
+    if require_stored_checks:
+        if stored is None:
+            raise ProblemError(
+                code="missing_lens_unit_checks",
+                title="Missing cross-lens unit checks",
+                detail=(
+                    f"Release {data.release.label!r} lacks published.haushalt_lens_unit_check "
+                    f"for plan {plan_year} ({view}). {_LENS_UNIT_REFREEZE_HINT}"
+                ),
+            )
+        other_lens = "department" if lens == "task" else "task"
+        other_nodes = _build_lens_nodes_raw(data, plan_year, other_lens, product_areas=areas_table)
+        task_nodes = nodes if lens == "task" else other_nodes
+        dept_nodes = nodes if lens == "department" else other_nodes
+        computed = verify_plan_lens_unit_agreement(
+            task_nodes, dept_nodes, ars=ars, plan_year=plan_year, view=view
+        )
+        if stored != computed:
+            raise ProblemError(
+                code="stale_lens_unit_checks",
+                title="Stale cross-lens unit checks",
+                detail=(
+                    f"Release {data.release.label!r} stored published.haushalt_lens_unit_check "
+                    f"for plan {plan_year} ({view}) differs from current lens answers. "
+                    f"{_LENS_UNIT_REFREEZE_HINT}"
+                ),
+            )
+
+    payload: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
         "lens": lens,
         "nodes": nodes,
     }
+    if stored is not None:
+        payload["unit_agreement_check"] = stored.to_dict()
+    return payload
+
+
+def get_lens(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    plan_year: int,
+    lens: str,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Answer ``getLens`` (``GET /v1/budget/{ars}/plans/{plan_year}/lenses/{lens}``)."""
+    data = _resolve_release(
+        source,
+        release,
+        plan_year=plan_year,
+        include_lens_unit_checks=True,
+    )
+    _require_area(data, ars)
+    _require_plan_year(data, plan_year)
+    if lens not in LENSES:
+        raise ProblemError(
+            code="unknown_lens",
+            title="Unknown lens",
+            detail=f"Lens {lens!r} is not supported for this plan.",
+            allowed=LENSES,
+        )
+    return _get_lens_for_view(
+        data,
+        ars,
+        plan_year,
+        lens,
+        view="in_force",
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
+    )
 
 
 def get_unit(
