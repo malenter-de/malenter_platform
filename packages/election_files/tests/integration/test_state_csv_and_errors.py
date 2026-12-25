@@ -319,3 +319,50 @@ def test_error_cases_damaged_wrong_ending_formula_and_shifted_merge(tmp_path: Pa
     )
     with pytest.raises(ElectionFileError, match=r"Merged heading.*D2:H2.*shifted_merge\.xlsx"):
         read_election_file(shifted_wb, state_prefix="990")
+
+
+def test_xls_formula_cell_raises_election_file_error(tmp_path: Path) -> None:
+    """Reproduce M1: BIFF8 FORMULA (0x0006) record in an ``.xls`` data cell must raise."""
+    from ..fixtures.make_xls_fixture import write_biff8_xls
+
+    rows = [
+        ["Endgültige Ergebnisse der Kommunalwahlen in Testland 2018"],
+        [
+            "Statistische Kennziffer",
+            "Kreis",
+            "Gemeindename",
+            "Wahlberechtigte ohne Sperrvermerk",
+            "Wahlberechtigte mit Sperrvermerk",
+            "Wahlberechtigte nach § 16 GKWO",
+            "Wahlberechtigte insgesamt",
+            "Urnenwähler ohne Wahlschein",
+            "Urnenwähler mit Wahlschein",
+            "Briefwähler",
+            "Wähler insgesamt",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "ALP",
+        ],
+        ["", "", "", "A1", "A2", "A3", "A", "B1", "B2a", "B2b", "B", "C", "D", "D1"],
+        [
+            "77042001",
+            "Seelandkreis",
+            "Neuburg am See",
+            260,
+            40,
+            0,
+            300,
+            140,
+            0,
+            35,
+            175,
+            2,
+            173,
+            173,
+        ],
+    ]
+    xls_formula = write_biff8_xls(
+        tmp_path / "with_formula.xls", "Daten", rows, formula_cells={(3, 13)}
+    )
+    with pytest.raises(ElectionFileError, match=r"Formula.*with_formula\.xls.*Daten:N4"):
+        read_election_file(xls_formula, state_prefix="990")

@@ -37,8 +37,18 @@ def _encode_biff8_str(text: str) -> bytes:
     return struct.pack("<HB", len(text), 0x01) + encoded
 
 
-def build_biff8_workbook_stream(sheet_name: str, rows: list[list[Any]]) -> bytes:
-    """Build a minimal valid BIFF8 ``Workbook`` stream with one worksheet."""
+def build_biff8_workbook_stream(
+    sheet_name: str,
+    rows: list[list[Any]],
+    *,
+    formula_cells: set[tuple[int, int]] | None = None,
+) -> bytes:
+    """Build a minimal valid BIFF8 ``Workbook`` stream with one worksheet.
+
+    ``formula_cells`` holds 0-based ``(row_idx, col_idx)`` pairs to emit as BIFF8
+    ``FORMULA`` (``0x0006``) records carrying their cached float value.
+    """
+    formulas = formula_cells or set()
     sheet_records = bytearray()
     # Worksheet BOF (BIFF8 = 0x0600, type = worksheet 0x0010)
     sheet_records += _biff_record(
@@ -48,7 +58,15 @@ def build_biff8_workbook_stream(sheet_name: str, rows: list[list[Any]]) -> bytes
         for c_idx, val in enumerate(row):
             if val is None or val == "":
                 continue
-            if isinstance(val, (int, float)) and not isinstance(val, bool):
+            if (r_idx, c_idx) in formulas and isinstance(val, (int, float)):
+                # BIFF8 FORMULA (0x0006): row, col, xf, cached float, grbit, chn, cce + PtgInt(1)
+                formula_tokens = struct.pack("<BH", 0x1E, 1)
+                sheet_records += _biff_record(
+                    0x0006,
+                    struct.pack("<HHHdHIH", r_idx, c_idx, 0, float(val), 0, 0, len(formula_tokens))
+                    + formula_tokens,
+                )
+            elif isinstance(val, (int, float)) and not isinstance(val, bool):
                 sheet_records += _biff_record(
                     0x0203, struct.pack("<HHHd", r_idx, c_idx, 0, float(val))
                 )
@@ -108,9 +126,15 @@ def _dir_entry(
     )[:128]
 
 
-def write_biff8_xls(path: Path, sheet_name: str, rows: list[list[Any]]) -> Path:
+def write_biff8_xls(
+    path: Path,
+    sheet_name: str,
+    rows: list[list[Any]],
+    *,
+    formula_cells: set[tuple[int, int]] | None = None,
+) -> Path:
     """Write a complete valid OLE2 BIFF8 ``.xls`` workbook to ``path``."""
-    wb_stream = build_biff8_workbook_stream(sheet_name, rows)
+    wb_stream = build_biff8_workbook_stream(sheet_name, rows, formula_cells=formula_cells)
     # Pad stream to >= 4096 bytes so it lives in regular sectors (no mini-FAT needed).
     padded_len = max(4096, ((len(wb_stream) + _SECTOR_SIZE - 1) // _SECTOR_SIZE) * _SECTOR_SIZE)
     wb_padded = wb_stream.ljust(padded_len, b"\x00")
