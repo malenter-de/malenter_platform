@@ -3923,3 +3923,211 @@ def test_l3_series_total_changing_corrections_scoped_to_node_in_cross_area_group
         "produktbudget-11110",
         "produktbudget-21101",
     ]
+
+
+def test_review1_m1_accounts_container_and_off_tree_unit_corrections_reach_holding_nodes(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 M-1: container and off-tree annual-accounts unit corrections must not vanish."""
+    plan_sha = "f" * 64
+    acc_sha = "1" * 64
+    plan_cols = [(1, "plan", 2025)]
+    units = (
+        UnitRow(2025, "sachbereich-1", "Sachbereich", "1", None, "Sachbereich 1", None),
+        UnitRow(
+            2025,
+            "produktbudget-11110",
+            "Produktbudget",
+            "11110",
+            "1.1.1.10",
+            "Amt 1",
+            "sachbereich-1",
+        ),
+        # Branch unit listed as leaf in task whose child carries no own result table.
+        UnitRow(
+            2025,
+            "budgetgruppe-2101",
+            "Budgetgruppe",
+            "2101",
+            "2.1.1",
+            "Schulen Gruppe",
+            None,
+        ),
+        UnitRow(
+            2025,
+            "produkt-210101",
+            "Produktbudget",
+            "210101",
+            "2.1.1.01",
+            "Schule Unterbudget",
+            "budgetgruppe-2101",
+        ),
+        UnitRow(2025, "jahresabschluss", "Jahresabschluss", "0", None, "Jahresabschluss", None),
+    )
+
+    def _mk_acc_corr(
+        *,
+        slug: str,
+        level: str,
+        key: str,
+        name: str,
+        page: int,
+    ) -> CorrectionRow:
+        return CorrectionRow(
+            kind="amend",
+            unit_slug=slug,
+            unit_level=level,
+            unit_key=key,
+            unit_name=name,
+            statement="result",
+            part=1,
+            page=page,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_RESULT_FORM.expenses,
+            item_no=None,
+            label="Ordentliche Aufwendungen",
+            column_no=1,
+            fiscal_year=2025,
+            column_kind="result",
+            printed_eur=85_000,
+            corrected_eur=80_000,
+            note=f"Jahresabschluss-Teilrechnung {slug} korrigiert.",
+            note_en=f"Annual accounts partial statement {slug} corrected.",
+            unit_is_whole_budget=False,
+        )
+
+    corrs = (
+        # 1. Container unit (present in department lens, absent from task lens).
+        _mk_acc_corr(
+            slug="sachbereich-1",
+            level="Sachbereich",
+            key="1",
+            name="Sachbereich 1",
+            page=31,
+        ),
+        # 2. Off-tree accounts unit (absent from the plan tree of both lenses).
+        _mk_acc_corr(
+            slug="produktbudget-99999",
+            level="Produktbudget",
+            key="99999",
+            name="Altprodukt",
+            page=32,
+        ),
+        # 3. Child unit of a branch unit listed as leaf in task.
+        _mk_acc_corr(
+            slug="produkt-210101",
+            level="Produktbudget",
+            key="210101",
+            name="Schule Unterbudget",
+            page=33,
+        ),
+    )
+    doc_plan = DocumentRow(
+        plan_year=2025,
+        kind="budget_plan",
+        title="Haushaltsplan 2025",
+        official_url="https://example.invalid/plan_2025.pdf",
+        sha256=plan_sha,
+        pages=20,
+        fetched_at=NOW,
+        tables=2,
+        held_back=0,
+    )
+    doc_acc = DocumentRow(
+        plan_year=2025,
+        kind="annual_accounts",
+        title="Jahresabschluss 2025",
+        official_url="https://example.invalid/acc_2025.pdf",
+        sha256=acc_sha,
+        pages=50,
+        fetched_at=NOW,
+        tables=1,
+        held_back=0,
+        corrections=corrs,
+    )
+    amounts = (
+        *_partial_result_rows(
+            plan_year=2025,
+            unit_slug="produktbudget-11110",
+            sha=plan_sha,
+            cols=plan_cols,
+            income=100_000,
+            expenses=80_000,
+        ),
+        *_partial_result_rows(
+            plan_year=2025,
+            unit_slug="budgetgruppe-2101",
+            sha=plan_sha,
+            cols=plan_cols,
+            income=60_000,
+            expenses=50_000,
+        ),
+        *(
+            _amt(
+                plan_year=2025,
+                statement="result",
+                unit_slug="jahresabschluss",
+                pos=pos,
+                row_no=row_no,
+                label=label,
+                col_no=1,
+                kind="result",
+                fy=2025,
+                amount_eur=val,
+                sha=acc_sha,
+                page=5,
+                is_total=is_total,
+            )
+            for pos, (row_no, is_total, label, val) in enumerate(
+                [
+                    (1, False, "Steuern", 160_000),
+                    (OVERALL_RESULT_FORM.income, True, "Ertraege", 160_000),
+                    (11, False, "Personalaufwendungen", 130_000),
+                    (OVERALL_RESULT_FORM.expenses, True, "Aufwendungen", 130_000),
+                    (OVERALL_RESULT_FORM.result, True, "Jahresergebnis", 30_000),
+                ],
+                start=1,
+            )
+        ),
+    )
+    rel = _with_all_checks(
+        PublishedRelease(
+            release=ReleaseRow(1, "haushalt", "2026-12-25.1", NOW, "CC-BY-4.0", ARS, "Musterstadt"),
+            documents=(doc_plan, doc_acc),
+            units=units,
+            amounts=amounts,
+        )
+    )
+    validator = load_contract_validator(haushalt_openapi_spec)
+    caveats = get_caveats(rel, ARS, require_stored_checks=True)
+    validator.validate("getCaveats", f"/v1/budget/{ARS}/caveats", caveats)
+
+    acc_cav = caveats["accounts"][0]
+    assert acc_cav["measures"] == []
+    assert acc_cav["direct_corrections"] == []
+
+    def _nodes_holding(lens_name: str, slug: str) -> set[str]:
+        return {n["id"] for n in acc_cav["lenses"][lens_name] if slug in n["unit_slugs"]}
+
+    # 1. Container unit sachbereich-1: held by root in task (not vanished!), and root + sachbereich-1 in dept.
+    assert _nodes_holding("task", "sachbereich-1") == {"root"}
+    assert _nodes_holding("department", "sachbereich-1") == {"root", "sachbereich-1"}
+
+    # 2. Off-tree unit produktbudget-99999: held by root in both lenses (not vanished!).
+    assert _nodes_holding("task", "produktbudget-99999") == {"root"}
+    assert _nodes_holding("department", "produktbudget-99999") == {"root"}
+
+    # 3. Child unit produkt-210101 whose parent budgetgruppe-2101 is a task leaf:
+    # held by budgetgruppe-2101, its group/area, and root in task; and budgetgruppe-2101 + root in dept.
+    assert _nodes_holding("task", "produkt-210101") == {
+        "root",
+        "area-2",
+        "group-2-1-1",
+        "budgetgruppe-2101",
+    }
+    assert _nodes_holding("department", "produkt-210101") == {
+        "root",
+        "budgetgruppe-2101",
+    }
