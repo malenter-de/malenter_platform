@@ -2423,10 +2423,13 @@ DOWNLOADED_FILE_PARSER_PACKAGES: frozenset[str] = frozenset(
         "pypdf",
         "pypdf2",
         "fitz",
+        "pymupdf",
+        "pypdfium2",
         "pdfplumber",
         "xlwings",
         "calamine",
         "python_calamine",
+        "fastexcel",
         "odf",
         "zipfile",
     }
@@ -2570,14 +2573,15 @@ def _collect_reader_bindings(
     reader_functions: Mapping[str, frozenset[str]],
     own_mod: str | None = None,
     is_pkg_init: bool = False,
-) -> tuple[dict[str, str], dict[str, set[str]]]:
-    """Return ``(direct_fn_aliases, module_aliases_to_fn_names)`` for a module's imports."""
+) -> tuple[dict[str, str], dict[str, set[str]], list[tuple[int, str]]]:
+    """Return ``(direct_fn_aliases, module_aliases_to_fn_names, wildcard_reader_imports)``."""
     by_pkg: dict[str, set[str]] = collections.defaultdict(set)
     for mod, fns in reader_functions.items():
         by_pkg[mod.split(".", 1)[0]].update(fns)
 
     fn_aliases: dict[str, str] = {}
     mod_aliases: dict[str, set[str]] = {}
+    star_imports: list[tuple[int, str]] = []
     for node in import_nodes:
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -2591,6 +2595,10 @@ def _collect_reader_bindings(
             if not mod:
                 continue
             for alias in node.names:
+                if alias.name == "*":
+                    if mod in reader_functions or mod in by_pkg:
+                        star_imports.append((node.lineno, mod))
+                    continue
                 bound = alias.asname or alias.name
                 if (mod in reader_functions and alias.name in reader_functions[mod]) or (
                     mod in by_pkg and alias.name in by_pkg[mod]
@@ -2600,7 +2608,32 @@ def _collect_reader_bindings(
                     submod = f"{mod}.{alias.name}"
                     if submod in reader_functions:
                         mod_aliases[bound] = set(reader_functions[submod])
-    return fn_aliases, mod_aliases
+    return fn_aliases, mod_aliases, star_imports
+
+
+def _collect_polars_excel_bindings(
+    import_nodes: list[ast.Import | ast.ImportFrom],
+) -> tuple[set[str], set[str]]:
+    """Return ``(polars_module_aliases, read_excel_fn_aliases)`` from a module's imports."""
+    mod_aliases: set[str] = set()
+    fn_aliases: set[str] = set()
+    for node in import_nodes:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "polars" or alias.name.startswith("polars."):
+                    mod_aliases.add(alias.asname or alias.name)
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.level == 0
+            and node.module
+            and (node.module == "polars" or node.module.startswith("polars."))
+        ):
+            for alias in node.names:
+                if alias.name == "read_excel":
+                    fn_aliases.add(alias.asname or alias.name)
+                elif alias.name == "io" and node.module == "polars":
+                    mod_aliases.add(alias.asname or alias.name)
+    return mod_aliases, fn_aliases
 
 
 def find_safe_intake_violations(
@@ -2646,6 +2679,8 @@ def find_safe_intake_violations(
         *sorted(parser_packages),
         "pdftotext",
         *sorted(all_reader_fn_names),
+        "read_excel",
+        "import *",
         "importlib",
         "__import__",
         "resolve_name",
@@ -2712,19 +2747,71 @@ def find_safe_intake_violations(
                             "bypasses malenter.sandbox; use run_command_in_sandbox"
                         )
 
-            # 3. Direct or indirect references to reader functions outside reader modules & sandbox helper
+            # 3. Direct or indirect references to reader functions & polars.read_excel
+            # outside reader modules & sandbox helper
             if rel_path in reader_modules or rel_path in sandbox_helper_files:
                 continue
+
+            polars_mod_aliases, polars_excel_fn_aliases = _collect_polars_excel_bindings(
+                import_nodes
+            )
+            for name_node in name_nodes:
+                if isinstance(name_node.ctx, ast.Load) and name_node.id in polars_excel_fn_aliases:
+                    violations.append(
+                        f"{rel_path}:{name_node.lineno}: 'polars.read_excel' may only be used "
+                        "inside declared reader modules; route downloaded workbooks through "
+                        "run_reader_in_sandbox"
+                    )
+            for attr_node in attr_nodes:
+                base_chain = _attr_chain(attr_node.value)
+                if (
+                    attr_node.attr == "read_excel"
+                    and base_chain is not None
+                    and base_chain in polars_mod_aliases
+                ):
+                    violations.append(
+                        f"{rel_path}:{attr_node.lineno}: 'polars.read_excel' may only be used "
+                        "inside declared reader modules; route downloaded workbooks through "
+                        "run_reader_in_sandbox"
+                    )
+            for call_node in call_nodes:
+                if (
+                    isinstance(call_node.func, ast.Name)
+                    and call_node.func.id == "getattr"
+                    and len(call_node.args) >= 2
+                    and isinstance(call_node.args[1], ast.Constant)
+                    and call_node.args[1].value == "read_excel"
+                    and _attr_chain(call_node.args[0]) in polars_mod_aliases
+                ):
+                    violations.append(
+                        f"{rel_path}:{call_node.lineno}: 'polars.read_excel' may only be used "
+                        "inside declared reader modules; route downloaded workbooks through "
+                        "run_reader_in_sandbox"
+                    )
+
             own_mod = _module_name_from_src_path(rel_path, pkg_dir.name)
             own_pkg = pkg_dir.name
             is_pkg_init = py_file.name == "__init__.py" and own_mod == own_pkg
-            fn_aliases, mod_aliases = _collect_reader_bindings(
+            fn_aliases, mod_aliases, star_imports = _collect_reader_bindings(
                 import_nodes,
                 reader_functions=reader_functions,
                 own_mod=own_mod,
                 is_pkg_init=is_pkg_init,
             )
             if not is_pkg_init:
+                for lineno, star_mod in star_imports:
+                    if (
+                        own_mod is not None
+                        and own_mod in reader_functions
+                        and not own_mod.endswith(".__main__")
+                        and star_mod.split(".", 1)[0] == own_pkg
+                    ):
+                        continue
+                    violations.append(
+                        f"{rel_path}:{lineno}: wildcard import from reader module {star_mod!r} "
+                        "outside malenter.sandbox; route downloaded files through "
+                        "run_reader_in_sandbox"
+                    )
                 for name_node in name_nodes:
                     if not isinstance(name_node.ctx, ast.Load):
                         continue
