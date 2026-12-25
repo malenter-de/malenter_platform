@@ -1,4 +1,4 @@
-"""System tests verifying haushaltsrecht stays free of PDF, database and municipality code."""
+"""Unit tests verifying haushaltsrecht stays free of PDF, database and municipality code."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.system
+pytestmark = pytest.mark.unit
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = PACKAGE_ROOT / "src" / "haushaltsrecht"
