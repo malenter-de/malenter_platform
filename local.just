@@ -128,6 +128,14 @@ finance-stats-freeze *args:
 finance-stats-compare *args:
     uv run --locked python -m finanzstatistik compare "$@"
 
+# === Elections ===
+
+# Read archived election files and write frozen read-API answers as JSON files
+[group('data')]
+[positional-arguments]
+elections-freeze *args:
+    uv run --locked python -m wahlen freeze "$@"
+
 # === Database ===
 
 # Start the local Postgres + PostGIS container (reads deploy/.env)

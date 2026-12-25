@@ -23,7 +23,10 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   [`budget_pdf`](packages/budget_pdf/README.md) (reads plans,
   supplementary budgets and pages drawn as outlines; checks every total);
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
-  and `finanzstatistik` (load, release, freeze, answers); the budget portal
+  and `finanzstatistik` (load, release, freeze, answers);
+  [`election_files`](packages/election_files/README.md) (federal polling-district
+  reader) and [`wahlen`](packages/wahlen/README.md) (places, parties, checks,
+  answers and freeze without a database); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
   answers); and the deploy workflow `.github/workflows/haushalt.yml`. A running
   API server, the MCP server and the other datasets of

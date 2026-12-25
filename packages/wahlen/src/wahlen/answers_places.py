@@ -1,0 +1,230 @@
+"""Pure place-view answer builders (``listPlaces`` and ``getPlace``) for ``wahlen``."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
+from election_files import ElectionKind
+from malenter.freeze import ProblemError, area_dict
+from malenter.instance import AreaConfig
+from wahlen.answers_series import (
+    SeriesElectionSlice,
+    build_party_series,
+    build_turnout_series,
+)
+from wahlen.math_rules import REASON_COUNTED_WITH_OTHER
+from wahlen.model import Basis, BilingualText
+from wahlen.places import PlaceDef, place_break_between
+from wahlen.prepare import AggContest, PreparedElection, PreparedPlace, PreparedWahlenData
+
+
+def place_membership(data: PreparedWahlenData, place: PlaceDef) -> list[dict[str, Any]]:
+    """Build ``PlaceMembership[]`` for ``place``, oldest election first."""
+    last_by_kind: dict[ElectionKind, PreparedPlace] = {}
+    membership: list[dict[str, Any]] = []
+    for pe in data.elections:
+        matched = next((p for p in pe.places if p.place.slug == place.slug), None)
+        if matched is None:
+            continue
+        prev_for_kind = last_by_kind.get(pe.election.kind)
+        if matched.counted_with_other:
+            comparable = False
+            break_reason: BilingualText | None = REASON_COUNTED_WITH_OTHER
+        elif prev_for_kind is not None:
+            p_break = place_break_between(place, prev_for_kind.period_index, matched.period_index)
+            if p_break is not None:
+                comparable = False
+                break_reason = p_break
+            elif prev_for_kind.counted_with_other:
+                comparable = False
+                break_reason = REASON_COUNTED_WITH_OTHER
+            else:
+                comparable = True
+                break_reason = None
+        else:
+            comparable = True
+            break_reason = None
+
+        membership.append(
+            {
+                "election": pe.election.slug,
+                "unit_numbers": list(matched.unit_numbers),
+                "comparable": comparable,
+                "break_reason": None if break_reason is None else break_reason.to_dict(),
+                "evidence": matched.evidence,
+            }
+        )
+        last_by_kind[pe.election.kind] = matched
+    return membership
+
+
+def build_list_places(
+    data: PreparedWahlenData,
+    area: AreaConfig,
+) -> dict[str, Any]:
+    """Build ``listPlaces`` (``/v1/elections/{ars}/places``)."""
+    places_out: list[dict[str, Any]] = []
+    for place in data.places_config.places:
+        membership = place_membership(data, place)
+        if not membership:
+            continue
+        entitled_val: int | None = None
+        entitled_in: str | None = None
+        for pe in reversed(data.elections):
+            matched = next((p for p in pe.places if p.place.slug == place.slug), None)
+            if matched is None:
+                continue
+            lead = next((c for c in matched.contests if c.leads), None)
+            if lead is not None and isinstance(lead.turnout.get("entitled"), int):
+                entitled_val = lead.turnout["entitled"]
+                entitled_in = pe.election.slug
+                break
+        if entitled_val is None or entitled_in is None:
+            continue
+        places_out.append(
+            {
+                "slug": place.slug,
+                "name": place.name,
+                "entitled": entitled_val,
+                "entitled_in": entitled_in,
+                "membership": membership,
+            }
+        )
+
+    unresolved_out = [
+        {"election": pe.election.slug, "reason": pe.resolution.unresolved_reason.to_dict()}
+        for pe in data.elections
+        if pe.resolution.unresolved_reason is not None
+    ]
+    return {
+        "release": data.release.to_dict(),
+        "area": area_dict(area.ars, area.name),
+        "places": places_out,
+        "unresolved": unresolved_out,
+    }
+
+
+def build_get_place(
+    data: PreparedWahlenData,
+    area: AreaConfig,
+    place_slug: str,
+    *,
+    kind_order: Mapping[str, int],
+    to_slice: Callable[..., SeriesElectionSlice],
+    dedup_sources: Callable[[Sequence[PreparedElection]], list[dict[str, Any]]],
+) -> dict[str, Any]:
+    """Build ``getPlace`` (``/v1/elections/{ars}/places/{place}``)."""
+    place = data.places_config.place_by_slug().get(place_slug)
+    if place is None:
+        raise ProblemError(
+            code="unknown_place",
+            title="Unknown place",
+            detail=f"No place {place_slug!r} exists in this release.",
+            allowed=tuple(p.slug for p in data.places_config.places),
+        )
+
+    membership = place_membership(data, place)
+    kinds_present = sorted(
+        {
+            pe.election.kind
+            for pe in data.elections
+            if any(p.place.slug == place_slug for p in pe.places)
+        },
+        key=lambda k: (kind_order.get(k, 99), k),
+    )
+
+    kinds_out: list[dict[str, Any]] = []
+    contributing: list[PreparedElection] = []
+
+    for kind in kinds_present:
+        of_kind = [pe for pe in data.elections if pe.election.kind == kind]
+        all_dates = [pe.election.election_date for pe in of_kind]
+        unresolved_dates = [
+            (pe.election.election_date, pe.resolution.unresolved_reason)
+            for pe in of_kind
+            if pe.resolution.unresolved_reason is not None
+        ]
+        kind_gaps = [g for g in data.gaps if g.kind == kind]
+
+        place_slices: list[SeriesElectionSlice] = []
+        muni_slices: list[SeriesElectionSlice] = []
+        period_by_slug: dict[str, int] = {}
+
+        for pe in of_kind:
+            matched = next((p for p in pe.places if p.place.slug == place_slug), None)
+            if matched is None:
+                continue
+            contributing.append(pe)
+            period_by_slug[pe.election.slug] = matched.period_index
+            place_slices.append(
+                to_slice(
+                    pe,
+                    matched.contests,
+                    basis=matched.basis,
+                    place_period_index=matched.period_index,
+                    counted_with_other=matched.counted_with_other,
+                )
+            )
+            muni_contests: Sequence[AggContest]
+            if matched.basis == "ballot_box" and pe.ballot_box_contests:
+                muni_contests = pe.ballot_box_contests
+                muni_basis: Basis = "ballot_box"
+            else:
+                muni_contests = pe.result_contests
+                muni_basis = muni_contests[0].basis if muni_contests else "unknown"
+            muni_slices.append(
+                to_slice(
+                    pe,
+                    muni_contests,
+                    basis=muni_basis,
+                    counted_with_other=pe.anomalies.counted_with_other_global,
+                )
+            )
+
+        break_lookup: dict[tuple[str, str], BilingualText | None] = {}
+        slugs = [sl.slug for sl in place_slices]
+        for i in range(len(slugs)):
+            for j in range(i + 1, len(slugs)):
+                break_lookup[(slugs[i], slugs[j])] = place_break_between(
+                    place, period_by_slug[slugs[i]], period_by_slug[slugs[j]]
+                )
+
+        kinds_out.append(
+            {
+                "kind": kind,
+                "series": build_party_series(
+                    place_slices,
+                    parties_by_key=data.party_registry.parties_by_key,
+                    all_dates_of_kind=all_dates,
+                    gaps=kind_gaps,
+                    unresolved_dates=unresolved_dates,
+                    place_break_lookup=break_lookup,
+                ),
+                "municipality_series": build_party_series(
+                    muni_slices,
+                    parties_by_key=data.party_registry.parties_by_key,
+                    all_dates_of_kind=all_dates,
+                    gaps=kind_gaps,
+                    unresolved_dates=unresolved_dates,
+                ),
+                "turnout": build_turnout_series(
+                    kind,
+                    place_slices,
+                    all_dates_of_kind=all_dates,
+                    gaps=kind_gaps,
+                    unresolved_dates=unresolved_dates,
+                    place_break_lookup=break_lookup,
+                ),
+            }
+        )
+
+    return {
+        "release": data.release.to_dict(),
+        "area": area_dict(area.ars, area.name),
+        "slug": place.slug,
+        "name": place.name,
+        "membership": membership,
+        "kinds": kinds_out,
+        "sources": dedup_sources(contributing),
+    }

@@ -1892,17 +1892,98 @@ def check_unit_heuristics() -> None:
         sys.exit(1)
 
 
+_MAX_LINES_PACKAGES = ("election_files", "wahlen")
+_MAX_FILE_LINES = 600
+
+
+def find_file_length_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Return any source or test file above 600 lines in packages subject to the line cap."""
+    violations: list[str] = []
+    for pkg in _MAX_LINES_PACKAGES:
+        pkg_dir = root / "packages" / pkg
+        if not pkg_dir.is_dir():
+            continue
+        for path in sorted(pkg_dir.rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            line_count = len(path.read_text(encoding="utf-8").splitlines())
+            if line_count > _MAX_FILE_LINES:
+                rel = path.relative_to(root).as_posix()
+                violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
+    return violations
+
+
+def check_file_length() -> None:
+    """Gate stage enforcing the 600-line file cap on packages starting with the elections portal."""
+    violations = find_file_length_violations(PROJECT_ROOT)
+    if violations:
+        print(f"files exceeding {_MAX_FILE_LINES} lines:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
+def find_application_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Refuse imports from one dataset application package into another."""
+    packages_dir = root / "packages"
+    if not packages_dir.is_dir():
+        return []
+    app_packages = frozenset(
+        d.name
+        for d in packages_dir.iterdir()
+        if d.is_dir() and d.name not in _NON_APPLICATION_PACKAGES
+    )
+    violations: list[str] = []
+    for pkg in sorted(app_packages):
+        src_dir = packages_dir / pkg / "src" / pkg
+        if not src_dir.is_dir():
+            continue
+        others = app_packages - {pkg}
+        for path in sorted(src_dir.rglob("*.py")):
+            rel = path.relative_to(root).as_posix()
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        top = alias.name.split(".")[0]
+                        if top in others:
+                            violations.append(
+                                f"{rel}:{node.lineno}: application {pkg!r} must not import application {top!r}"
+                            )
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    top = node.module.split(".")[0]
+                    if top in others:
+                        violations.append(
+                            f"{rel}:{node.lineno}: application {pkg!r} must not import application {top!r}"
+                        )
+    return violations
+
+
+def check_application_imports() -> None:
+    """Gate stage ensuring dataset application packages never import each other."""
+    violations = find_application_import_violations(PROJECT_ROOT)
+    if violations:
+        print("cross-application imports found under packages/*/src/:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
     ("Form Rows", check_form_rows),
     ("Unit Heuristics", check_unit_heuristics),
+    ("File Length", check_file_length),
+    ("Application Imports", check_application_imports),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
     "Portal Domain": "repo",
     "Form Rows": "repo",
     "Unit Heuristics": "repo",
+    "File Length": "repo",
+    "Application Imports": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -1929,6 +2010,15 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Unit Heuristics": [
         "scripts/project_checks.py",
         "web/*/src/**",
+    ],
+    "File Length": [
+        "scripts/project_checks.py",
+        "packages/election_files/**/*.py",
+        "packages/wahlen/**/*.py",
+    ],
+    "Application Imports": [
+        "scripts/project_checks.py",
+        "packages/*/src/**/*.py",
     ],
 }
 TYPE_TARGETS: list[Path] = []
