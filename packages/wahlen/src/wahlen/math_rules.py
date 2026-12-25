@@ -93,6 +93,16 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         "unpaired_contest_row",
         "duplicate_unit_number_across_kinds",
         "duplicate_unit_number",
+        # A name, a key or a heading was unclear; the figures were not.
+        "ambiguous_leitband_name",
+        "empty_option_column",
+        "key_association_changed",
+        # The reading says so in its fields as well (status, basis).
+        "partial_repeat_election",
+        "postal_mode_unstated",
+        # Two printed figures disagree; the checks compare the figures themselves.
+        "paired_turnout_mismatch",
+        "votes_sum_mismatch",
     }
 )
 NOTE_CODE_MERGED_BALLOT_BOX = "merged_ballot_box"

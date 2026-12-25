@@ -343,8 +343,17 @@ def test_l3_every_second_source_is_hashed_opened_and_compared(tmp_path: Path, he
         "Wahlberechtigte mit Sperrvermerk (A2);Wahlberechtigte nach § 25 Abs. 2 BWO (A3);"
         "Wähler (B);Wähler mit Wahlschein (B1);Ungültig;Gültig;CDU;SPD"
     )
-    csv_ok = f"Europawahl 2024\n{header}\n03;1;59;0016;016;001;0;200;180;20;0;100;0;0;100;60;40\n"
-    csv_bad = f"Europawahl 2024\n{header}\n03;1;59;0016;016;001;0;200;180;20;0;100;0;0;100;61;39\n"
+    # Without a postal row of its own the postal votes count as given elsewhere,
+    # and such a file is not compared.
+    postal = "03;1;59;0016;016;900;5;0;0;0;0;20;20;0;20;12;8\n"
+    csv_ok = (
+        f"Europawahl 2024\n{header}\n"
+        f"03;1;59;0016;016;001;0;200;180;20;0;100;0;0;100;60;40\n{postal}"
+    )
+    csv_bad = (
+        f"Europawahl 2024\n{header}\n"
+        f"03;1;59;0016;016;001;0;200;180;20;0;100;0;0;100;61;39\n{postal}"
+    )
     sha_p = h.write_federal_zip(archive / "p.zip", csv_member="ew24.csv", csv_text=csv_ok)
     sha_s1 = h.write_federal_zip(archive / "s1.zip", csv_member="ew24.csv", csv_text=csv_ok)
     sha_s2 = h.write_federal_zip(archive / "s2.zip", csv_member="ew24.csv", csv_text=csv_bad)

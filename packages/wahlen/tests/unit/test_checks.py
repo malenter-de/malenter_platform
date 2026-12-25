@@ -243,3 +243,22 @@ def test_reading_to_election_input_refuses_metadata_contradiction(helpers: Any) 
             title=BilingualText(de="Test", en="Test"),
             sources=(helpers.make_source("s1"),),
         )
+
+
+def test_every_note_code_the_reader_writes_is_known_or_refused_on_purpose() -> None:
+    """A code the reader gains must be judged here: does it touch what may be compared?"""
+    import re
+    from pathlib import Path
+
+    import election_files
+    from wahlen.math_rules import KNOWN_NOTE_CODES
+
+    package = Path(election_files.__file__).parent
+    written = {
+        code
+        for path in package.glob("*.py")
+        for code in re.findall(r'\bcode="([a-z_]+)"', path.read_text(encoding="utf-8"))
+    }
+    refused_on_purpose = {"key_not_found"}  # the file holds nothing for this municipality
+    assert "merged_ballot_box" in written
+    assert written - KNOWN_NOTE_CODES == refused_on_purpose

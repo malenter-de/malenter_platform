@@ -4,21 +4,23 @@
 # of 2012, 2013, 2016, 2017 and 2023. Assignments reaching before 2012 are
 # plausible from district names (2005-2009) and register sizes (1983-2009), not
 # proven, because the oldest available municipal street list is from 2012.
+#
+# Order: the centre first, then the villages by name; the portal keeps it.
 
 [[place]]
-slug = "nuechel"
-name = "Nüchel"
+slug = "bad-malente-gremsmuehlen"
+name = "Bad Malente-Gremsmühlen und Neversfelde"
 
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
-numbers = ["1"]
-evidence = "District 1 in 1983-2009 (entitled 245-357; named Nüchel in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+numbers = ["7", "10", "11", "12", "13", "14", "15", "16", "17"]
+evidence = "District 7 (Neversfelde, ~200 entitled) plus centre districts 10-17 (10-16 in 1983; combined entitled 5,854-6,156 in 2002-2009). Internal borders changed before 2012; grouping before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
-numbers = ["1"]
-evidence = "District 1 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 373-436)."
+numbers = ["9", "10", "11", "12", "13", "14", "15", "16"]
+evidence = "Districts 9-16 (Bad Malente-Gremsmühlen including Neversfelde) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 6,062-6,401)."
 
 [[place]]
 slug = "benz"
@@ -36,19 +38,19 @@ numbers = ["2"]
 evidence = "District 2 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 307-337)."
 
 [[place]]
-slug = "malkwitz-soehren"
-name = "Malkwitz und Söhren"
+slug = "kreuzfeld"
+name = "Kreuzfeld"
 
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
-numbers = ["3"]
-evidence = "District 3 in 1983-2009 (entitled 362-400; named Malkwitz/Söhren in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+numbers = ["9"]
+evidence = "District 9 in 1983-2009 (entitled 291-319; renumbered to 8 from 2012). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
-numbers = ["3"]
-evidence = "District 3 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 332-353)."
+numbers = ["8"]
+evidence = "District 8 (Kreuzfeld mit Drögendiek) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 288-313)."
 
 [[place]]
 slug = "krummsee"
@@ -66,19 +68,19 @@ numbers = ["4"]
 evidence = "District 4 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 304-332)."
 
 [[place]]
-slug = "sieversdorf"
-name = "Sieversdorf"
+slug = "malkwitz-soehren"
+name = "Malkwitz und Söhren"
 
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
-numbers = ["5"]
-evidence = "District 5 in 1983-2009 (entitled 238-341; named Sieversdorf in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+numbers = ["3"]
+evidence = "District 3 in 1983-2009 (entitled 362-400; named Malkwitz/Söhren in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
-numbers = ["5"]
-evidence = "District 5 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 329-362)."
+numbers = ["3"]
+evidence = "District 3 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 332-353)."
 
 [[place]]
 slug = "neukirchen"
@@ -96,6 +98,36 @@ numbers = ["6"]
 evidence = "District 6 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 328-340)."
 
 [[place]]
+slug = "nuechel"
+name = "Nüchel"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["1"]
+evidence = "District 1 in 1983-2009 (entitled 245-357; named Nüchel in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["1"]
+evidence = "District 1 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 373-436)."
+
+[[place]]
+slug = "sieversdorf"
+name = "Sieversdorf"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["5"]
+evidence = "District 5 in 1983-2009 (entitled 238-341; named Sieversdorf in 2005-2009 state/county lists). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["5"]
+evidence = "District 5 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 329-362)."
+
+[[place]]
 slug = "timmdorf"
 name = "Timmdorf"
 
@@ -109,36 +141,6 @@ comparable_with_next = true
 elections = { from = 2012-05-06 }
 numbers = ["7"]
 evidence = "District 7 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 388-401)."
-
-[[place]]
-slug = "kreuzfeld"
-name = "Kreuzfeld"
-
-[[place.units]]
-elections = { from = 1983-03-06, to = 2009-09-27 }
-numbers = ["9"]
-evidence = "District 9 in 1983-2009 (entitled 291-319; renumbered to 8 from 2012). Assignment before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
-comparable_with_next = true
-
-[[place.units]]
-elections = { from = 2012-05-06 }
-numbers = ["8"]
-evidence = "District 8 (Kreuzfeld mit Drögendiek) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 288-313)."
-
-[[place]]
-slug = "bad-malente-gremsmuehlen"
-name = "Bad Malente-Gremsmühlen und Neversfelde"
-
-[[place.units]]
-elections = { from = 1983-03-06, to = 2009-09-27 }
-numbers = ["7", "10", "11", "12", "13", "14", "15", "16", "17"]
-evidence = "District 7 (Neversfelde, ~200 entitled) plus centre districts 10-17 (10-16 in 1983; combined entitled 5,854-6,156 in 2002-2009). Internal borders changed before 2012; grouping before 2012 is plausible from name and size, not proven: the oldest available municipal street list is from 2012."
-comparable_with_next = true
-
-[[place.units]]
-elections = { from = 2012-05-06 }
-numbers = ["9", "10", "11", "12", "13", "14", "15", "16"]
-evidence = "Districts 9-16 (Bad Malente-Gremsmühlen including Neversfelde) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 6,062-6,401)."
 
 [[unresolved]]
 election = "bundestagswahl-1990"

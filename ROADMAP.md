@@ -449,9 +449,8 @@ adds:
 *(In work, updated 2026-12-25: `wa-reader-federal` (`packages/election_files`)
 and `wa-answers` (`packages/wahlen`) are built; the remaining readers, the
 database loader and the portal are still to do. What it is:
-[wahlen-portal.md](docs/ideas/wahlen-portal.md). Of its nine questions three
-are decided (2026-12-25): from 2000 on first, council members by name, beside
-the budget. The packages below assume the proposals for the other six.)*
+[wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions are
+answered (2026-12-25); the table there holds the decisions.)*
 
 ### Milestones
 

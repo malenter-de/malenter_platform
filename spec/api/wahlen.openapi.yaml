@@ -256,7 +256,7 @@ components:
       required: [with, points, votes, reason]
       properties:
         with: {type: [string, "null"], description: Slug of the election compared with.}
-        points: {type: [number, "null"], description: Change of the share in percentage points, rounded once half up to one decimal.}
+        points: {type: [number, "null"], description: "Change of the share in percentage points, rounded once half up to one decimal."}
         votes: {type: [integer, "null"], description: Change in votes.}
         reason:
           description: Why it is not compared; null where it is.
@@ -271,7 +271,7 @@ components:
         kind: {type: string, enum: [list, candidate, answer, group]}
         party_key: {type: [string, "null"]}
         votes: {type: [integer, "null"]}
-        share_percent: {type: [number, "null"], description: Of the valid votes of the same basis, rounded once half up to one decimal.}
+        share_percent: {type: [number, "null"], description: "Of the valid votes of the same basis, rounded once half up to one decimal."}
         comparison: {$ref: "#/components/schemas/Comparison"}
         folded: {type: boolean, description: "True if `kind` is `group`, or `share_percent` is null or < 5.0; false otherwise."}
     ContestResult:
