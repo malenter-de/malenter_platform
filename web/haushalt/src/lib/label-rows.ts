@@ -88,3 +88,39 @@ export function buildGapLabelGroups(
 	}
 	return groups;
 }
+
+/**
+ * Split step-series points into contiguous segments interrupted at null values,
+ * at any documented break year, and across any source boundary (never joining
+ * two different sources into one line).
+ */
+export function splitStepSegments<T extends { year: number; value: number | null; sourceKind?: string }>(
+	points: readonly T[],
+	breakYears: ReadonlySet<number>,
+	sourceTransitionYear?: number | null,
+): T[][] {
+	const segments: T[][] = [];
+	let current: T[] = [];
+	for (const pt of points) {
+		if (pt.value === null) {
+			if (current.length > 0) {
+				segments.push(current);
+				current = [];
+			}
+			continue;
+		}
+		const prev = current[current.length - 1];
+		const crossesSource =
+			prev !== undefined &&
+			((sourceTransitionYear != null && pt.year === sourceTransitionYear) ||
+				(prev.sourceKind !== undefined && pt.sourceKind !== undefined && prev.sourceKind !== pt.sourceKind));
+		if ((breakYears.has(pt.year) || crossesSource) && current.length > 0) {
+			segments.push(current);
+			current = [pt];
+		} else {
+			current.push(pt);
+		}
+	}
+	if (current.length > 0) segments.push(current);
+	return segments;
+}

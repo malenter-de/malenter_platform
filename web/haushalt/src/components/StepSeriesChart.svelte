@@ -17,6 +17,7 @@ import type {
 	StepSeriesPoint,
 	TaxRatesSourceTransition,
 } from "../lib/finance-stats.ts";
+import { splitStepSegments } from "../lib/label-rows.ts";
 
 interface Props {
 	idPrefix: string;
@@ -64,29 +65,6 @@ const NARROW_ALIGNED_WIDTH = 492;
 const NARROW_ALIGNED_PAD_LEFT = 146;
 const NARROW_ALIGNED_PAD_RIGHT = 36;
 const isAligned = $derived(fixedWidth !== undefined);
-
-/** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
-function splitStepSegments(points: readonly StepSeriesPoint[], breakYears: ReadonlySet<number>): StepSeriesPoint[][] {
-	const segments: StepSeriesPoint[][] = [];
-	let current: StepSeriesPoint[] = [];
-	for (const pt of points) {
-		if (pt.value === null) {
-			if (current.length > 0) {
-				segments.push(current);
-				current = [];
-			}
-			continue;
-		}
-		if (breakYears.has(pt.year) && current.length > 0) {
-			segments.push(current);
-			current = [pt];
-		} else {
-			current.push(pt);
-		}
-	}
-	if (current.length > 0) segments.push(current);
-	return segments;
-}
 
 function buildStepLayout(isNarrow: boolean) {
 	const count = Math.max(1, years.length);
@@ -205,9 +183,14 @@ function buildStepLayout(isNarrow: boolean) {
 		return d;
 	};
 
+	const sourceYear =
+		sourceTransition && sourceTransition.year > minYear && sourceTransition.year <= maxYear
+			? sourceTransition.year
+			: null;
+
 	const renderedSeries = series.map((s) => {
 		const breakSet = new Set(s.breakYears ?? []);
-		const segs = splitStepSegments(s.points, breakSet);
+		const segs = splitStepSegments(s.points, breakSet, sourceYear);
 		const segmentPaths = segs.map(buildStepPath).filter((d) => d.length > 0);
 		const plottedPoints = s.points
 			.filter((p): p is StepSeriesPoint & { value: number } => p.value !== null)
@@ -222,11 +205,6 @@ function buildStepLayout(isNarrow: boolean) {
 			plottedPoints,
 		};
 	});
-
-	const sourceYear =
-		sourceTransition && sourceTransition.year > minYear && sourceTransition.year <= maxYear
-			? sourceTransition.year
-			: null;
 
 	const visibleBreakNotes = breakNotes
 		.filter((n) => !omitLeadBreakText || n.text.trim() !== omitLeadBreakText.trim())
