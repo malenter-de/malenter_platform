@@ -210,8 +210,8 @@ def read_wahlen_sh_csv(
             if ident.is_postal:
                 continue
             has_sep = ident.ags in postal_by_ags
-            if not has_sep and ident.association and ident.association.strip("0"):
-                has_sep = bool(postal_by_amt_prefix.get(ident.area_key[:9]))
+            if not has_sep and ident.association_prefix:
+                has_sep = bool(postal_by_amt_prefix.get(ident.association_prefix))
             if not has_sep and ident.association_name:
                 has_sep = bool(
                     amt_name_postal.get((ident.district_name or "", ident.association_name))
@@ -225,6 +225,8 @@ def read_wahlen_sh_csv(
 
     for (line_no, row, ident), checked_row_ucs in zip(matched, checked_ucs, strict=True):
         source_ref = f"{path.name}:line {line_no}"
+        if ident.key_mismatch_note is not None:
+            notes.append(ident.key_mismatch_note)
         if (
             query_key is not None
             and query_key.association is not None
@@ -264,8 +266,8 @@ def read_wahlen_sh_csv(
 
         has_own_postal = ident.ags in postal_by_ags
         pooled_targets: list[str] = []
-        if not has_own_postal and ident.association and ident.association.strip("0"):
-            pooled_targets = postal_by_amt_prefix.get(ident.area_key[:9], [])
+        if not has_own_postal and ident.association_prefix:
+            pooled_targets = postal_by_amt_prefix.get(ident.association_prefix, [])
         if not has_own_postal and not pooled_targets and ident.association_name:
             pooled_targets = amt_name_postal.get(
                 (ident.district_name or "", ident.association_name), []
@@ -300,9 +302,7 @@ def read_wahlen_sh_csv(
             )
         )
 
-        assoc_key = (
-            ident.area_key[:9] if ident.association and ident.association.strip("0") else None
-        )
+        assoc_key = ident.association_prefix
         wk_level, wk_key, wk_name = split_constituency_ref(
             ident.constituency,
             election_kind=el_kind,

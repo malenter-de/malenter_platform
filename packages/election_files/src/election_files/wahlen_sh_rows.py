@@ -97,6 +97,8 @@ class RowIdentity:
     municipality_name: str | None
     district_name: str | None
     association_name: str | None
+    association_prefix: str | None = None
+    key_mismatch_note: ReadingNote | None = None
 
 
 def csv_cell(row: list[str], roles: dict[str, int], role: str) -> str:
@@ -273,10 +275,12 @@ def resolve_row_identities(
             raise ElectionFileError(f"Unknown unit kind {art!r} ({source_ref})")
         is_postal = art == "BRIEFWAHLBEZIRK"
 
-        sk = parse_statistical_key(csv_cell(row, roles, "unit_key"), source_ref=source_ref)
+        raw_unit_key = csv_cell(row, roles, "unit_key")
+        sk = parse_statistical_key(raw_unit_key, source_ref=source_ref)
         area_ward: str | None = None
         association: str | None = None
         muni_name: str | None = None
+        has_numeric_area = "area_code" in roles or muni_is_numeric
 
         if "area_code" in roles:
             area_key, ags, association, area_ward = normalize_portal_area_key(
@@ -298,20 +302,55 @@ def resolve_row_identities(
                 ags = f"{state_prefix}{sk.county}{sk.municipality}"
             area_key = ags
 
-        # Some exports put an association-level key (…000) in Gemeinde on STIMMBEZIRK rows
-        # while Erfassungsgebietsnummer carries the true municipality code (KKGGGNNN).
-        if (
-            not is_postal
-            and len(area_key) == 12
-            and area_key.endswith("000")
-            and association is not None
-            and association.strip("0")
-            and not sk.is_postal_code
-            and sk.municipality != "000"
-            and area_key[3:5] == sk.county
-        ):
-            area_key = area_key[:9] + sk.municipality
-            ags = area_key[:5] + sk.municipality
+        association_prefix = (
+            area_key[:9]
+            if len(area_key) == 12 and association is not None and association.strip("0")
+            else None
+        )
+        key_mismatch_note: ReadingNote | None = None
+
+        if has_numeric_area and not is_postal:
+            raw_area_key = area_key
+            # Some exports put an association-level key (…000) in Gemeinde on STIMMBEZIRK rows
+            # while Erfassungsgebietsnummer carries the true municipality code (KKGGGNNN).
+            if (
+                len(area_key) == 12
+                and area_key.endswith("000")
+                and association is not None
+                and association.strip("0")
+                and not sk.is_postal_code
+                and sk.municipality != "000"
+                and area_key[3:5] == sk.county
+            ):
+                area_key = area_key[:9] + sk.municipality
+                ags = area_key[:5] + sk.municipality
+            elif ags[3:5] != sk.county:
+                # Municipality administered by an association in another county: use the
+                # district number's county for the municipality key so votes are never filed
+                # under the administering county's municipality, while keeping association_prefix.
+                muni_part = sk.municipality if ags[5:8] == "000" else ags[5:8]
+                ags = f"{ags[:3]}{sk.county}{muni_part}"
+                area_key = ags
+                key_mismatch_note = ReadingNote(
+                    code="area_key_district_mismatch",
+                    message=(
+                        f"Area key {raw_area_key!r} (county {raw_area_key[3:5]}) disagrees "
+                        f"with district number {raw_unit_key!r} (county {sk.county}); "
+                        f"filed under {ags!r} while keeping administering association "
+                        f"{association_prefix or association or 'none'}"
+                    ),
+                    source_ref=source_ref,
+                )
+            elif not sk.is_postal_code and ags[5:8] != sk.municipality:
+                key_mismatch_note = ReadingNote(
+                    code="area_key_district_mismatch",
+                    message=(
+                        f"Area key {raw_area_key!r} (municipality {ags[5:8]}) disagrees with "
+                        f"district number {raw_unit_key!r} (municipality {sk.municipality}); "
+                        "area key kept"
+                    ),
+                    source_ref=source_ref,
+                )
 
         if muni_name is None:
             muni_name = companion.area_names.get(area_key) or companion.area_names.get(ags)
@@ -322,10 +361,9 @@ def resolve_row_identities(
         )
 
         if is_postal:
-            if association and association.strip("0") and area_key.endswith("000"):
-                amt_prefix = area_key[:9]
-                if area_key not in postal_by_amt_prefix[amt_prefix]:
-                    postal_by_amt_prefix[amt_prefix].append(area_key)
+            if association_prefix and area_key.endswith("000"):
+                if area_key not in postal_by_amt_prefix[association_prefix]:
+                    postal_by_amt_prefix[association_prefix].append(area_key)
             elif not is_independent_city_ags(ags, association=association) and ags[5:8] >= "900":
                 pass
             else:
@@ -343,6 +381,8 @@ def resolve_row_identities(
             municipality_name=muni_name,
             district_name=dist_name,
             association_name=assoc_name,
+            association_prefix=association_prefix,
+            key_mismatch_note=key_mismatch_note,
         )
         identities.append((line_no, row, ident))
 
