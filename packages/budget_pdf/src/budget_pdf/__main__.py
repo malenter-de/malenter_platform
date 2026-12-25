@@ -15,13 +15,21 @@ needs a person or a plan page was skipped, 2 on a usage error.
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from budget_pdf.checks import check
-from budget_pdf.export import write
+from budget_pdf.export import (
+    AMOUNT_FIELDS,
+    OUTLINED_FIELDS,
+    TABLE_FIELDS,
+    amount_lines,
+    table_line,
+)
 from budget_pdf.plans import read_tables
 from budget_pdf.text import read_pages
 from haushaltsrecht import UnknownStateError, get_state_profile
@@ -54,6 +62,104 @@ def format_pages(pages: list[int]) -> str:
     return ", ".join(ranges)
 
 
+def inspect_document(path: Path, *, state: str = "SH") -> dict[str, Any]:
+    """Read one budget PDF, check every table and return a JSON-serializable inspection payload.
+
+    Designed to execute inside ``malenter.sandbox`` (read-only input, no output
+    files written inside the sandbox) as well as from the standalone
+    ``python -m budget_pdf`` developer CLI.
+    """
+    profile = get_state_profile(state)
+    reading = read_tables(read_pages(path), profile=profile)
+    verdicts = [check(table, profile=profile) for table in reading.tables]
+    digest = sha256(path)
+
+    table_rows = [
+        table_line(index, digest, table, verdict)
+        for index, (table, verdict) in enumerate(zip(reading.tables, verdicts, strict=True), 1)
+    ]
+    amount_rows = [
+        row for index, table in enumerate(reading.tables, 1) for row in amount_lines(index, table)
+    ]
+    outlined_rows = [{"document_sha256": digest, "page": page} for page in reading.outlined]
+
+    counts = Counter(v.status for v in verdicts)
+    summary = ", ".join(f"{counts[s]} {s}" for s in ("exact", "rounding", "failed", "incomplete"))
+    supplements = sorted({t.supplement for t in reading.tables if t.supplement is not None})
+    if supplements:
+        summary += f"; supplement {', '.join(str(n) for n in supplements)}"
+    doc_tag = ""
+    if reading.document_kind is not None:
+        year_part = f" {reading.year}" if reading.year is not None else ""
+        doc_tag = f"[{reading.document_kind}{year_part}] "
+    outlined = (
+        f"{len(reading.outlined)} outlined (pages {format_pages(reading.outlined)})"
+        if reading.outlined
+        else "0 outlined"
+    )
+    header_prefix = (
+        f"{path.name}: {doc_tag}{reading.pages} pages, {len(reading.tables)} tables ({summary}); "
+        f"{reading.repaired} characters repaired, {reading.unknown} unknown, {outlined}"
+    )
+
+    detail_lines: list[str] = []
+    if reading.dropped_shapes:
+        conflicts = ", ".join("/".join(group) for group in reading.dropped_shapes)
+        detail_lines.append(
+            f"  dropped {len(reading.dropped_shapes)} conflicting outline shape(s): {conflicts}"
+        )
+
+    attention = False
+    for table, verdict in zip(reading.tables, verdicts, strict=True):
+        unit = (
+            "overall"
+            if table.overall
+            else " ".join(filter(None, (table.unit.level, table.unit.key, table.unit.code)))
+        )
+        supp = f" supplement {table.supplement}" if table.supplement is not None else ""
+        if table.notes:
+            detail_lines.append(
+                f"  note: {table.statement}{supp} {unit}, pages {table.pages}: "
+                f"{'; '.join(table.notes)}"
+            )
+        if verdict.status not in NEEDS_A_PERSON:
+            continue
+        attention = True
+        reasons = table.problems + verdict.missing
+        reasons += [
+            f"row {f.row} column {f.column}: printed {f.printed}, computed {f.computed}"
+            for f in verdict.findings
+            if not f.rounding
+        ]
+        detail_lines.append(
+            f"  {verdict.status}: {table.statement}{supp} {unit}, pages {table.pages}: "
+            f"{'; '.join(reasons[:4])}"
+        )
+    for number, reason in reading.skipped:
+        attention = True
+        detail_lines.append(f"  skipped page {number}: {reason}")
+
+    return {
+        "sha256": digest,
+        "table_fields": list(TABLE_FIELDS),
+        "table_rows": table_rows,
+        "amount_fields": list(AMOUNT_FIELDS),
+        "amount_rows": amount_rows,
+        "outlined_fields": list(OUTLINED_FIELDS),
+        "outlined_rows": outlined_rows,
+        "header_prefix": header_prefix,
+        "detail_lines": detail_lines,
+        "attention": attention,
+    }
+
+
+def _write_csv(out_path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) -> None:
+    with out_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Read every document given and report it; see the module docstring."""
     parser = argparse.ArgumentParser(
@@ -70,73 +176,26 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        profile = get_state_profile(args.state)
+        get_state_profile(args.state)
     except UnknownStateError as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 2
 
     attention = False
     for pdf in args.pdfs:
-        reading = read_tables(read_pages(pdf), profile=profile)
-        verdicts = [check(table, profile=profile) for table in reading.tables]
-        tables_path, _, _ = write(
-            args.out, pdf.stem, sha256(pdf), reading.tables, verdicts, reading.outlined
-        )
-        counts = Counter(v.status for v in verdicts)
-        summary = ", ".join(
-            f"{counts[s]} {s}" for s in ("exact", "rounding", "failed", "incomplete")
-        )
-        supplements = sorted({t.supplement for t in reading.tables if t.supplement is not None})
-        if supplements:
-            summary += f"; supplement {', '.join(str(n) for n in supplements)}"
-        doc_tag = ""
-        if reading.document_kind is not None:
-            year_part = f" {reading.year}" if reading.year is not None else ""
-            doc_tag = f"[{reading.document_kind}{year_part}] "
-        outlined = (
-            f"{len(reading.outlined)} outlined (pages {format_pages(reading.outlined)})"
-            if reading.outlined
-            else "0 outlined"
-        )
-        sys.stdout.write(
-            f"{pdf.name}: {doc_tag}{reading.pages} pages, {len(reading.tables)} tables ({summary}); "
-            f"{reading.repaired} characters repaired, {reading.unknown} unknown, {outlined} "
-            f"-> {tables_path}\n"
-        )
-        if reading.dropped_shapes:
-            conflicts = ", ".join("/".join(group) for group in reading.dropped_shapes)
-            sys.stdout.write(
-                f"  dropped {len(reading.dropped_shapes)} conflicting outline shape(s): "
-                f"{conflicts}\n"
-            )
-        for table, verdict in zip(reading.tables, verdicts, strict=True):
-            unit = (
-                "overall"
-                if table.overall
-                else " ".join(filter(None, (table.unit.level, table.unit.key, table.unit.code)))
-            )
-            supp = f" supplement {table.supplement}" if table.supplement is not None else ""
-            if table.notes:
-                sys.stdout.write(
-                    f"  note: {table.statement}{supp} {unit}, pages {table.pages}: "
-                    f"{'; '.join(table.notes)}\n"
-                )
-            if verdict.status not in NEEDS_A_PERSON:
-                continue
+        inspection = inspect_document(pdf, state=args.state)
+        args.out.mkdir(parents=True, exist_ok=True)
+        tables_path = args.out / f"{pdf.stem}.tables.csv"
+        amounts_path = args.out / f"{pdf.stem}.amounts.csv"
+        outlined_path = args.out / f"{pdf.stem}.outlined.csv"
+        _write_csv(tables_path, inspection["table_fields"], inspection["table_rows"])
+        _write_csv(amounts_path, inspection["amount_fields"], inspection["amount_rows"])
+        _write_csv(outlined_path, inspection["outlined_fields"], inspection["outlined_rows"])
+        sys.stdout.write(f"{inspection['header_prefix']} -> {tables_path}\n")
+        for line in inspection["detail_lines"]:
+            sys.stdout.write(f"{line}\n")
+        if inspection["attention"]:
             attention = True
-            reasons = table.problems + verdict.missing
-            reasons += [
-                f"row {f.row} column {f.column}: printed {f.printed}, computed {f.computed}"
-                for f in verdict.findings
-                if not f.rounding
-            ]
-            sys.stdout.write(
-                f"  {verdict.status}: {table.statement}{supp} {unit}, pages {table.pages}: "
-                f"{'; '.join(reasons[:4])}\n"
-            )
-        for number, reason in reading.skipped:
-            attention = True
-            sys.stdout.write(f"  skipped page {number}: {reason}\n")
     return 1 if attention else 0
 
 

@@ -1,18 +1,19 @@
 # Draft: the contract of the elections portal
 
-> **Status: TO-BE, draft of 2026-12-25.** No code follows it and no test
-> reads it. The table tests read `spec/tables/*.yaml` only; a declaration
-> moves there in the commit of the migration that creates it, the OpenAPI
-> document to `spec/api/` with the first answer, this file to
-> `spec/release/wahlen/` with the first release. What has moved is deleted
-> here, and the folder goes with the last one. What it is for:
-> [wahlen-portal.md](../../../docs/ideas/wahlen-portal.md).
+> **Status: partial draft (updated 2026-12-25).** The neutral reading
+> ([`spec/readings/election_files.md`](../../readings/election_files.md),
+> implemented by `packages/election_files`) and the read API
+> ([`spec/api/wahlen.openapi.yaml`](../../api/wahlen.openapi.yaml),
+> implemented by `packages/wahlen`) have moved out of draft; the table and
+> release drafts below remain TO-BE for `wa-load` and `wa-release`. The table
+> tests read `spec/tables/*.yaml` only; each remaining file moves out in the
+> commit that implements it, and this folder goes with the last one. What it
+> is for: [wahlen-portal.md](../../../docs/ideas/wahlen-portal.md).
 
 | Path | Holds |
 |---|---|
 | `tables/wahlen.*.yaml` | The internal schema |
-| `wahlen.openapi.yaml` | The read API |
-| this file | Places, the checks, the files of a release (the neutral reading moved to [`spec/readings/election_files.md`](../../readings/election_files.md)) |
+| this file | Places, the checks, the files of a release (the neutral reading moved to [`spec/readings/election_files.md`](../../readings/election_files.md); the read API moved to [`spec/api/wahlen.openapi.yaml`](../../api/wahlen.openapi.yaml)) |
 
 ## Units and places
 
@@ -36,13 +37,23 @@ elections = { from = 2012-05-06 }
 numbers = ["7"]
 evidence = "..."
 
+# Optional single-election override (mutually exclusive with `elections`):
+# [[place.units]]
+# election = "bundestagswahl-2021"
+# numbers = ["7", "8"]
+# evidence = "..."
+# comparable_with_next = false     # required unless numbers match periods; else `break_reason` is required
+# break_reason = { de = "...", en = "..." }
+
 [[unresolved]]                   # units released without a place
 election = "bundestagswahl-1990"
 reason = { de = "...", en = "..." }
 ```
 
 The loader refuses an election in which a unit belongs to no place or to
-two and which is not listed as unresolved, and a gap between two periods that no `break_reason` explains.
+two, a duplicate ballot-box number, a declared district number absent from the
+file, an election not listed as unresolved, or a break or gap between periods
+(or on a single-election override) that no `break_reason` explains.
 
 ## Checks
 

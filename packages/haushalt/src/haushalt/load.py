@@ -22,11 +22,11 @@ from typing import Any
 import psycopg
 
 from budget_pdf.checks import Verdict, check
-from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit, read_tables
-from budget_pdf.text import read_pages
+from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit
 from haushalt.instance import InstanceConfig, SourceConfig
 from haushalt.tax_overview import MappedTaxOverviewTable, map_tax_overviews
 from haushaltsrecht import StateProfile
+from malenter.intake import IntakeError, IntakeException
 from malenter.load import (
     SHA256_PATTERN,
     LoadError,
@@ -36,6 +36,7 @@ from malenter.load import (
     parse_fetched_at,
     sha256_file,
 )
+from malenter.sandbox import SandboxError, run_reader_in_sandbox
 
 ALLOWED_STATEMENTS = frozenset({"result", "financial"})
 ALLOWED_AMOUNT_KINDS = frozenset({"result", "plan", "commitment", "carryover"})
@@ -228,20 +229,28 @@ def read_pdf(
     path: Path,
     *,
     profile: StateProfile,
+    intake_exceptions: Sequence[IntakeException] = (),
 ) -> tuple[Reading, str, int]:
-    """Read a budget PDF with ``budget_pdf`` and return ``(reading, sha256, bytes)``.
+    """Read a budget PDF in a sandboxed ``budget_pdf`` process and return ``(reading, sha256, bytes)``.
+
+    The parent process only hashes ``path``; structural intake checks and PDF
+    parsing run through :func:`malenter.sandbox.run_reader_in_sandbox`.
 
     Args:
         path: Path to the PDF file on disk.
         profile: Statutory state budget profile to pass to the reader.
+        intake_exceptions: Optional reviewed SHA-256 intake exceptions from
+            ``instance.toml``.
 
     Returns:
         A tuple of the parsed :class:`Reading`, the file's lower-case SHA-256,
         and its size in bytes.
 
     Raises:
-        LoadError: If ``path`` does not exist, cannot be read, carries no tables,
-            or mixes supplement numbers.
+        IntakeError: If ``path`` fails the pre-read structural intake check.
+        SandboxError: If ``bwrap`` is unavailable or the sandboxed reader fails.
+        LoadError: If ``path`` does not exist, carries no tables, or mixes
+            supplement numbers.
     """
     if not path.is_file():
         msg = f"PDF file not found: {path}"
@@ -249,7 +258,16 @@ def read_pdf(
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
     try:
-        reading = read_tables(read_pages(path), profile=profile)
+        reading = run_reader_in_sandbox(
+            path,
+            "budget_pdf.plans:read_document",
+            Reading,
+            kind="pdf",
+            kwargs={"state": profile.code},
+            exceptions=intake_exceptions,
+        )
+    except IntakeError, SandboxError:
+        raise
     except Exception as exc:
         msg = f"Failed to read PDF {path}: {exc}"
         raise LoadError(msg) from exc

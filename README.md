@@ -42,7 +42,11 @@ Why it exists: [VISION.md](VISION.md); what comes:
 
 This repository is operated through [just](https://github.com/casey/just)
 (with [uv](https://github.com/astral-sh/uv) for Python and pnpm for the
-web packages).
+web packages). Reading or loading downloaded files (budget PDFs, official
+workbooks/CSVs and proof checks) also requires
+[bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`, installed via
+`sudo dnf install bubblewrap` on Fedora or `sudo apt install bubblewrap` on
+Debian/Ubuntu) with unprivileged user namespaces enabled.
 
 ```bash
 # 1. Build the virtual environment, install web dependencies and wire git hooks
@@ -65,7 +69,7 @@ How to run the database, pipelines, sources and tests:
 
 ## Structure
 
-- `packages/` — Python uv workspace: `malenter` (core), `haushaltsrecht` (state municipal budget law), `budget_pdf` (PDF reader), `haushalt` (budget pipeline), `bevoelkerung` (population pipeline), `finanzstatistik` (official finance-statistics pipeline); see [docs/monorepo.md](docs/monorepo.md)
+- `packages/` — Python uv workspace: `malenter` (core), `haushaltsrecht` (state municipal budget law), `budget_pdf` (PDF reader), `election_files` (election-file reader), `event_feeds` (calendar and event-list reader), `haushalt` (budget pipeline), `bevoelkerung` (population pipeline), `finanzstatistik` (official finance-statistics pipeline); see [docs/monorepo.md](docs/monorepo.md)
 - `web/haushalt/` — static Astro budget portal for `haushalt.malenter.de`
 - `instances/malente/` — municipality configuration, source definitions and public `corrections.toml`
 - `spec/` — database table declarations, OpenAPI contracts and release folder specifications

@@ -26,8 +26,17 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   [`budget_pdf`](packages/budget_pdf/README.md) (reads plans,
   supplementary budgets and pages drawn as outlines using the state profile it
   is given; checks every total);
+  [`election_files`](packages/election_files/README.md) (pure reader for
+  official federal polling-district ZIP archives into the neutral JSON
+  reading);
+  [`event_feeds`](packages/event_feeds/README.md) (pure reader for calendars
+  and event lists into the neutral JSON reading; nothing fetches or stores
+  events yet);
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
-  and `finanzstatistik` (load, release, freeze, answers); the budget portal
+  and `finanzstatistik` (load, release, freeze, answers);
+  [`election_files`](packages/election_files/README.md) (federal polling-district
+  reader) and [`wahlen`](packages/wahlen/README.md) (places, parties, checks,
+  answers and freeze without a database); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
   answers); and the deploy workflow `.github/workflows/haushalt.yml`. A running
   API server, the MCP server and the other datasets of

@@ -1,7 +1,7 @@
 # Draft: the contract of the calendar
 
-> **Status: TO-BE, draft of 2026-12-25.** No code follows it and no test
-> reads it. The table tests read `spec/tables/*.yaml` only; a declaration
+> **Status: TO-BE, draft of 2026-12-25.** No code follows what remains in this
+> draft. The table tests read `spec/tables/*.yaml` only; a declaration
 > moves there in the commit of the migration that creates it. What has moved
 > is deleted here, and the folder goes with the last one. What it is for:
 > [calendar.md](../../../docs/ideas/calendar.md).
@@ -12,41 +12,11 @@
 | `tables/intake.proposal.yaml` | Proposals that wait to be released, for any dataset |
 | `termine.openapi.yaml` | What is public: the files the page and other programs read |
 | `console.openapi.yaml` | What releases proposals: for the console and for an agent, in the tailnet only |
-| this file | The reading a reader hands over, a source's declaration, identity, changes, the feeds, the files |
+| this file | A source's declaration, identity, changes, the feeds, the files (the reading moved to [spec/readings/event_feeds.md](../../readings/event_feeds.md)) |
 
 ## The reading
 
-What `event_feeds` returns for one fetch. Every format fills the same form;
-it is plain data and can be written as JSON.
-
-| Field | Meaning |
-|---|---|
-| `fetched_at`, `address`, `sha256` | Of the file as it came |
-| `state` | `ok`, `empty` (a valid calendar without dates), `not_a_calendar`, `refused`, `unreachable` |
-| `records[]` | One per event of the source |
-| `records[].key` | The source's own key; where it has none, built as "Identity" says |
-| `records[].title`, `location_text`, `url`, `categories_text[]` | As printed, white space aside |
-| `records[].start`, `end` | Local time with its zone, or a date alone; `end` is null when the source gives none |
-| `records[].rule`, `dates[]` | The repetition as RFC 5545 rule, or the listed dates |
-| `records[].status` | `confirmed`, `cancelled`, `tentative`, `unstated` |
-| `records[].licence` | Where the source gives one per event |
-| `notes[]` | What the reader saw and could not place: a code, the record's number and the field's name |
-
-- **Fetching and reading are two steps.** The fetch hands over the file as it
-  came with `fetched_at`, `address`, `sha256` and whether it was refused or
-  unreachable; the reader opens files and never the network. So a source can
-  be fetched by another machine or job than the one that reads, and a test
-  needs no source.
-- **A reader reads and decides nothing:** no village, no category of ours,
-  no merging.
-- **It returns no description and no contact.** They are not taken over, so
-  they are not carried along. No note, error message or line of a log quotes
-  the file: a reading and the log of a job may be public.
-- **`empty`, `not_a_calendar` and `refused` are different answers.** A page
-  sent with status 200 can be any of them: a refusal is known by a text the
-  declaration names (`refusal_texts`) and is looked for first; a page counts
-  as `empty` only if it holds the text that says so (`empty_page_text`).
-  Every other page is `not_a_calendar`, and none of the three deletes a date.
+Moved to **[spec/readings/event_feeds.md](../../readings/event_feeds.md)**.
 
 ## A source's declaration
 
@@ -93,12 +63,16 @@ A quirk is a fact about one source and stands here, never in code.
 
 ## Identity
 
-- `record.key` is the source's `UID` or id. Where there is none, it is made
-  of the normalised title and the start date; moving such an event makes a
-  new one, and that is accepted.
-- `event.public_id` is a version 5 UUID of the source's id and the key of
-  the record that founded the event. It never changes, also when a better
-  source takes the lead.
+- `record.event_key` is the source's own identity of the event, identical
+  across all records of that event (`id` in destination.one, `UID` in
+  iCalendar, equal to `record.key` in other formats). `record.key` identifies
+  one record uniquely within the file (`<id>#<start>` in destination.one,
+  `<UID>#<recurrence_id>` for a moved iCalendar occurrence). Where there is no
+  source id, both are made of the normalised cleaned title and the start date;
+  moving such an event makes a new one, and that is accepted.
+- `event.public_id` is a version 5 UUID of the source's id and `record.event_key`
+  of the event that founded it, so adding or moving a date never changes the
+  event. It never changes, also when a better source takes the lead.
 - In a feed, `UID` is `<public_id>@<the portal's domain>`, and a single date
   moved out of a series carries `RECURRENCE-ID`.
 

@@ -44,16 +44,16 @@ import json
 import re
 import sys
 import tomllib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from common import PROJECT_ROOT
 
 # Packages under packages/ that are not dataset application packages:
 # malenter owns the shared mechanics; haushaltsrecht owns state budget law;
-# budget_pdf and election_files are pure readers.
+# budget_pdf, election_files and event_feeds are pure readers.
 _NON_APPLICATION_PACKAGES = frozenset(
-    {"malenter", "budget_pdf", "haushaltsrecht", "election_files"}
+    {"malenter", "budget_pdf", "haushaltsrecht", "election_files", "event_feeds"}
 )
 
 # Similarity threshold matching the review's AST duplication audit (kiss_dup.py).
@@ -145,6 +145,23 @@ ALLOWED_WEB_API_EXCEPTIONS: dict[tuple[str, str], str] = {
 }
 
 
+def _exact_lcs_length(first: str, second: str) -> int:
+    """Compute exact LCS length via bit-parallel Allison-Dix using C-speed big ints."""
+    if len(first) > len(second):
+        first, second = second, first
+    if not first:
+        return 0
+    masks: dict[str, int] = {}
+    for idx, ch in enumerate(first):
+        masks[ch] = masks.get(ch, 0) | (1 << idx)
+    all_ones = (1 << len(first)) - 1
+    state = all_ones
+    for ch in second:
+        u = state & masks.get(ch, 0)
+        state = ((state + u) | (state - u)) & all_ones
+    return len(first) - state.bit_count()
+
+
 def find_shared_mechanics_violations(
     root: Path = PROJECT_ROOT,
     *,
@@ -175,7 +192,7 @@ def find_shared_mechanics_violations(
             violations.append(f"ALLOWED_WEB_API_EXCEPTIONS[{key!r}] has an empty reason")
 
     packages_dir = root / "packages"
-    by_name: dict[str, list[tuple[str, str, int, int, str]]] = collections.defaultdict(list)
+    by_name: dict[str, list[tuple[str, str, int, int, ast.AST]]] = collections.defaultdict(list)
     matched_py_allowlist: set[tuple[str, str]] = set()
     if packages_dir.is_dir():
         # Index malenter first (excluding migrations) so any dataset package
@@ -191,9 +208,7 @@ def find_shared_mechanics_violations(
                     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                         continue
                     line_count = (node.end_lineno or node.lineno) - node.lineno + 1
-                    by_name[node.name].append(
-                        ("malenter", rel_path, node.lineno, line_count, ast.dump(node))
-                    )
+                    by_name[node.name].append(("malenter", rel_path, node.lineno, line_count, node))
 
         for pkg_dir in sorted(packages_dir.iterdir()):
             if not pkg_dir.is_dir() or pkg_dir.name in _NON_APPLICATION_PACKAGES:
@@ -218,31 +233,34 @@ def find_shared_mechanics_violations(
                             )
                     line_count = (node.end_lineno or node.lineno) - node.lineno + 1
                     by_name[node.name].append(
-                        (pkg_dir.name, rel_path, node.lineno, line_count, ast.dump(node))
+                        (pkg_dir.name, rel_path, node.lineno, line_count, node)
                     )
 
     for name, entries in sorted(by_name.items()):
         if len({entry[0] for entry in entries}) < 2:
             continue
         seen: list[tuple[str, str, int, int, str]] = []
-        for entry in entries:
-            pkg, rel_path, lineno, line_count, dump = entry
+        for pkg, rel_path, lineno, line_count, node in entries:
+            dump = ast.dump(node)
             if pkg == "malenter":
-                seen.append(entry)
+                seen.append((pkg, rel_path, lineno, line_count, dump))
                 continue
             best_sim = 0.0
             best_peer: str | None = None
             for peer_pkg, peer_rel, peer_line, _peer_len, peer_dump in seen:
                 if peer_pkg == pkg:
                     continue
-                matcher = difflib.SequenceMatcher(None, dump, peer_dump, autojunk=False)
-                # Two cheap upper bounds first: ratio() is quadratic, and most
-                # pairs of one name differ too much to need it.
+                total_len = len(dump) + len(peer_dump)
                 if (
-                    min(matcher.real_quick_ratio(), matcher.quick_ratio())
-                    < _AST_SIMILARITY_THRESHOLD
+                    total_len == 0
+                    or (2 * min(len(dump), len(peer_dump)) / total_len) < _AST_SIMILARITY_THRESHOLD
                 ):
                     continue
+                # Every SequenceMatcher matching is a common subsequence, so
+                # 2 * LCS / (|a| + |b|) is an exact upper bound on ratio().
+                if (2 * _exact_lcs_length(dump, peer_dump) / total_len) < _AST_SIMILARITY_THRESHOLD:
+                    continue
+                matcher = difflib.SequenceMatcher(None, dump, peer_dump, autojunk=False)
                 sim = matcher.ratio()
                 if sim > best_sim:
                     best_sim = sim
@@ -257,7 +275,7 @@ def find_shared_mechanics_violations(
                         f"{best_peer} (AST similarity {best_sim:.2f} >= "
                         f"{_AST_SIMILARITY_THRESHOLD:.2f}); share it in packages/malenter"
                     )
-            seen.append(entry)
+            seen.append((pkg, rel_path, lineno, line_count, dump))
 
     for stale_key in sorted(set(allowed_py_duplicates) - matched_py_allowlist):
         violations.append(
@@ -1964,6 +1982,37 @@ def check_unit_heuristics() -> None:
         sys.exit(1)
 
 
+_MAX_LINES_PACKAGES = ("election_files", "wahlen")
+_MAX_FILE_LINES = 600
+
+
+def find_file_length_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Return any source or test file above 600 lines in packages subject to the line cap."""
+    violations: list[str] = []
+    for pkg in _MAX_LINES_PACKAGES:
+        pkg_dir = root / "packages" / pkg
+        if not pkg_dir.is_dir():
+            continue
+        for path in sorted(pkg_dir.rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            line_count = len(path.read_text(encoding="utf-8").splitlines())
+            if line_count > _MAX_FILE_LINES:
+                rel = path.relative_to(root).as_posix()
+                violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
+    return violations
+
+
+def check_file_length() -> None:
+    """Gate stage enforcing the 600-line file cap on packages starting with the elections portal."""
+    violations = find_file_length_violations(PROJECT_ROOT)
+    if violations:
+        print(f"files exceeding {_MAX_FILE_LINES} lines:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 # Allowed workspace package-to-package imports for every package under
 # packages/. Must stay in lockstep with ARCHITECTURE.md ("Allowed package
 # imports"). Every package under packages/ must be listed here.
@@ -1972,9 +2021,11 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "haushaltsrecht": frozenset(),
     "budget_pdf": frozenset({"haushaltsrecht"}),
     "election_files": frozenset(),
+    "event_feeds": frozenset(),
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
     "bevoelkerung": frozenset({"malenter"}),
     "finanzstatistik": frozenset({"malenter"}),
+    "wahlen": frozenset({"malenter", "election_files"}),
 }
 
 # Temporary cross-package imports left on purpose, keyed by
@@ -2015,8 +2066,6 @@ ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS: dict[tuple[str, str], frozenset[str]] 
             "budget_pdf.plans.SubRow",
             "budget_pdf.plans.Table",
             "budget_pdf.plans.Unit",
-            "budget_pdf.plans.read_tables",
-            "budget_pdf.text.read_pages",
         }
     ),
     (
@@ -2537,11 +2586,618 @@ def find_statement_coverage_violations(
     return violations
 
 
+# Downloaded-file format parsers that may only be imported by declared reader
+# modules (plus stdlib zipfile inside malenter.intake for the structural check).
+DOWNLOADED_FILE_PARSER_PACKAGES: frozenset[str] = frozenset(
+    {
+        "pdfminer",
+        "openpyxl",
+        "xlrd",
+        "pypdf",
+        "pypdf2",
+        "fitz",
+        "pymupdf",
+        "pypdfium2",
+        "pdfplumber",
+        "xlwings",
+        "calamine",
+        "python_calamine",
+        "fastexcel",
+        "odf",
+        "zipfile",
+    }
+)
+
+# Declared reader modules allowed to import downloaded-file parsers.
+SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
+    {
+        "packages/budget_pdf/src/budget_pdf/text.py",
+        "packages/budget_pdf/src/budget_pdf/outlines.py",
+        "packages/bevoelkerung/src/bevoelkerung/reader.py",
+        "packages/finanzstatistik/src/finanzstatistik/debt_reader.py",
+        "packages/finanzstatistik/src/finanzstatistik/debt_pdf_reader.py",
+        "packages/finanzstatistik/src/finanzstatistik/realsteuer_reader.py",
+        "packages/finanzstatistik/src/finanzstatistik/bylaw_reader.py",
+        "packages/finanzstatistik/src/finanzstatistik/wegweiser_reader.py",
+    }
+)
+
+# Parser imports allowed in the intake checker (which runs inside the bwrap
+# sandbox worker, never in the parent process), keyed by (rel_path, pkg) -> reason.
+SAFE_INTAKE_CHECKER_IMPORTS: dict[tuple[str, str], str] = {
+    (
+        "packages/malenter/src/malenter/intake.py",
+        "zipfile",
+    ): "Inspects ZIP/XLSX structure and bomb ratios inside the bwrap worker",
+    (
+        "packages/malenter/src/malenter/intake.py",
+        "pdfminer",
+    ): "Walks every PDF xref/object inside the bwrap worker using the reader's own library so intake and reader agree",
+}
+
+# The sandbox helper and its worker (invoked inside bwrap).
+SAFE_INTAKE_SANDBOX_HELPER_FILES: frozenset[str] = frozenset(
+    {
+        "packages/malenter/src/malenter/sandbox.py",
+        "packages/malenter/src/malenter/_sandbox_worker.py",
+    }
+)
+
+# Reader functions that open a downloaded file from disk and must only be
+# called inside malenter's sandbox helper (keyed by defining module).
+SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
+    "budget_pdf.text": frozenset({"read_pages"}),
+    "budget_pdf.plans": frozenset({"read_document"}),
+    "budget_pdf.__main__": frozenset({"inspect_document"}),
+    "bevoelkerung.reader": frozenset({"read_workbook", "read_timeline_csv"}),
+    "finanzstatistik.debt_reader": frozenset({"read_debt_workbook"}),
+    "finanzstatistik.debt_pdf_reader": frozenset({"read_debt_pdf"}),
+    "finanzstatistik.realsteuer_reader": frozenset(
+        {"read_real_tax_workbook", "read_real_tax_transcription"}
+    ),
+    "finanzstatistik.bylaw_reader": frozenset({"read_bylaw_pdf", "read_bylaw_transcription"}),
+    "finanzstatistik.wegweiser_reader": frozenset({"read_wegweiser_csv"}),
+}
+
+# Shrink-only exceptions for modules that still import a downloaded-file parser
+# or call a reader outside malenter.sandbox, keyed by (repo-relative path, rule
+# target) -> reason. Stale entries fail the gate so this list may only shrink.
+ALLOWED_SAFE_INTAKE_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "packages/budget_pdf/src/budget_pdf/__main__.py",
+        "budget_pdf.text.read_pages",
+    ): "Standalone reader-package developer CLI (budget_pdf cannot import malenter); user-facing 'just budget-pdf' runs sandboxed via 'python -m haushalt read'",
+    (
+        "packages/election_files/src/election_files/zip_io.py",
+        "pdfminer",
+    ): "Reads election ZIP PDF remarks directly until moved behind malenter.intake and malenter.sandbox",
+    (
+        "packages/election_files/src/election_files/zip_io.py",
+        "zipfile",
+    ): "Opens election ZIP archives directly until moved behind malenter.intake and malenter.sandbox",
+    (
+        "packages/election_files/src/election_files/federal.py",
+        "zipfile",
+    ): "Opens election ZIP archives directly until moved behind malenter.intake and malenter.sandbox",
+}
+
+_SUBPROCESS_CALL_NAMES = frozenset(
+    {"run", "Popen", "check_output", "check_call", "call", "system", "popen"}
+)
+
+
+def _is_subprocess_exec_call(node: ast.Call) -> bool:
+    """Return whether ``node`` invokes a subprocess/os command-execution API."""
+    func = node.func
+    if isinstance(func, ast.Attribute):
+        return (
+            func.attr in _SUBPROCESS_CALL_NAMES
+            or func.attr.startswith("exec")
+            or func.attr.startswith("spawn")
+        )
+    if isinstance(func, ast.Name):
+        return func.id in _SUBPROCESS_CALL_NAMES
+    return False
+
+
+def _node_mentions_pdftotext(node: ast.AST) -> bool:
+    """Return whether any string literal inside ``node`` names ``pdftotext``."""
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+            text = sub.value.strip()
+            if text == "pdftotext" or text.startswith("pdftotext ") or text.endswith("/pdftotext"):
+                return True
+    return False
+
+
+def _attr_chain(node: ast.AST) -> str | None:
+    """Return dotted attribute chain ``a.b.c`` for Name/Attribute trees, else ``None``."""
+    parts: list[str] = []
+    cur: ast.AST = node
+    while isinstance(cur, ast.Attribute):
+        parts.append(cur.attr)
+        cur = cur.value
+    if isinstance(cur, ast.Name):
+        parts.append(cur.id)
+        return ".".join(reversed(parts))
+    return None
+
+
+def _resolve_import_from_module(
+    node: ast.ImportFrom, *, own_mod: str | None, is_pkg_init: bool
+) -> str | None:
+    if node.level == 0:
+        return node.module
+    if not own_mod:
+        return None
+    pkg_parts = own_mod.split(".") if is_pkg_init else own_mod.split(".")[:-1]
+    ascend = node.level - 1
+    if ascend > len(pkg_parts):
+        return None
+    base = pkg_parts[: len(pkg_parts) - ascend]
+    if node.module:
+        return ".".join([*base, *node.module.split(".")])
+    return ".".join(base)
+
+
+def _collect_reader_bindings(
+    import_nodes: list[ast.Import | ast.ImportFrom],
+    *,
+    reader_functions: Mapping[str, frozenset[str]],
+    own_mod: str | None = None,
+    is_pkg_init: bool = False,
+) -> tuple[dict[str, str], dict[str, set[str]], list[tuple[int, str]]]:
+    """Return ``(direct_fn_aliases, module_aliases_to_fn_names, wildcard_reader_imports)``."""
+    by_pkg: dict[str, set[str]] = collections.defaultdict(set)
+    for mod, fns in reader_functions.items():
+        by_pkg[mod.split(".", 1)[0]].update(fns)
+
+    fn_aliases: dict[str, str] = {}
+    mod_aliases: dict[str, set[str]] = {}
+    star_imports: list[tuple[int, str]] = []
+    for node in import_nodes:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                if alias.name in reader_functions:
+                    mod_aliases[bound] = set(reader_functions[alias.name])
+                elif alias.name in by_pkg:
+                    mod_aliases[bound] = set(by_pkg[alias.name])
+        elif isinstance(node, ast.ImportFrom):
+            mod = _resolve_import_from_module(node, own_mod=own_mod, is_pkg_init=is_pkg_init)
+            if not mod:
+                continue
+            for alias in node.names:
+                if alias.name == "*":
+                    if mod in reader_functions or mod in by_pkg:
+                        star_imports.append((node.lineno, mod))
+                    continue
+                bound = alias.asname or alias.name
+                if (mod in reader_functions and alias.name in reader_functions[mod]) or (
+                    mod in by_pkg and alias.name in by_pkg[mod]
+                ):
+                    fn_aliases[bound] = f"{mod}.{alias.name}"
+                else:
+                    submod = f"{mod}.{alias.name}"
+                    if submod in reader_functions:
+                        mod_aliases[bound] = set(reader_functions[submod])
+    return fn_aliases, mod_aliases, star_imports
+
+
+def _collect_polars_excel_bindings(
+    import_nodes: list[ast.Import | ast.ImportFrom],
+) -> tuple[set[str], set[str]]:
+    """Return ``(polars_module_aliases, read_excel_fn_aliases)`` from a module's imports."""
+    mod_aliases: set[str] = set()
+    fn_aliases: set[str] = set()
+    for node in import_nodes:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "polars" or alias.name.startswith("polars."):
+                    mod_aliases.add(alias.asname or alias.name)
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.level == 0
+            and node.module
+            and (node.module == "polars" or node.module.startswith("polars."))
+        ):
+            for alias in node.names:
+                if alias.name == "read_excel":
+                    fn_aliases.add(alias.asname or alias.name)
+                elif alias.name == "io" and node.module == "polars":
+                    mod_aliases.add(alias.asname or alias.name)
+    return mod_aliases, fn_aliases
+
+
+def find_safe_intake_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    parser_packages: frozenset[str] = DOWNLOADED_FILE_PARSER_PACKAGES,
+    reader_modules: frozenset[str] = SAFE_INTAKE_READER_MODULES,
+    checker_imports: Mapping[tuple[str, str], str] = SAFE_INTAKE_CHECKER_IMPORTS,
+    sandbox_helper_files: frozenset[str] = SAFE_INTAKE_SANDBOX_HELPER_FILES,
+    reader_functions: Mapping[str, frozenset[str]] = SAFE_INTAKE_READER_FUNCTIONS,
+    allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_SAFE_INTAKE_EXCEPTIONS,
+) -> list[str]:
+    """Return every safe-intake boundary violation found under ``root``.
+
+    Checks:
+    1. Downloaded-file parsers (``pdfminer``, ``openpyxl``, ``zipfile``, etc.)
+       are imported only by declared reader modules (plus ``zipfile`` and
+       ``pdfminer`` inside ``malenter/intake.py``, which runs inside the bwrap
+       worker), unless justified in the shrink-only ``allowed_exceptions`` list.
+    2. ``pdftotext`` is never invoked directly via ``subprocess``/``os`` outside
+       the sandbox helper.
+    3. No reader function is called directly outside its own reader package or
+       the sandbox helper.
+    4. Every entry in ``checker_imports`` and ``allowed_exceptions`` carries a
+       non-empty reason and still matches a real import so the exception list
+       may only shrink.
+    """
+    violations: list[str] = []
+    for key, reason in checker_imports.items():
+        if not reason.strip():
+            violations.append(f"SAFE_INTAKE_CHECKER_IMPORTS[{key!r}] has an empty reason")
+    for key, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_SAFE_INTAKE_EXCEPTIONS[{key!r}] has an empty reason")
+
+    matched_exceptions: set[tuple[str, str]] = set()
+    packages_dir = root / "packages"
+    if not packages_dir.is_dir():
+        return violations
+
+    all_reader_fn_names: set[str] = {fn for fns in reader_functions.values() for fn in fns}
+    quick_tokens: tuple[str, ...] = (
+        *sorted(parser_packages),
+        "pdftotext",
+        *sorted(all_reader_fn_names),
+        "read_excel",
+        "import *",
+        "importlib",
+        "__import__",
+        "resolve_name",
+        "sys.modules",
+    )
+
+    for pkg_dir in sorted(packages_dir.iterdir()):
+        if not pkg_dir.is_dir() or pkg_dir.name.startswith("."):
+            continue
+        src_dir = pkg_dir / "src"
+        if not src_dir.is_dir():
+            continue
+        for py_file in sorted(src_dir.rglob("*.py")):
+            if "__pycache__" in py_file.parts:
+                continue
+            rel_path = py_file.relative_to(root).as_posix()
+            source = py_file.read_text(encoding="utf-8")
+            if not any(tok in source for tok in quick_tokens):
+                continue
+            tree = ast.parse(source, filename=rel_path)
+
+            import_nodes: list[ast.Import | ast.ImportFrom] = []
+            call_nodes: list[ast.Call] = []
+            name_nodes: list[ast.Name] = []
+            attr_nodes: list[ast.Attribute] = []
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    import_nodes.append(node)
+                elif isinstance(node, ast.Call):
+                    call_nodes.append(node)
+                elif isinstance(node, ast.Name):
+                    name_nodes.append(node)
+                elif isinstance(node, ast.Attribute):
+                    attr_nodes.append(node)
+
+            # 1. Downloaded-file parser imports
+            for lineno, top_pkg, _full_mod, _symbol in _iter_imported_entries(tree):
+                if top_pkg not in parser_packages:
+                    continue
+                if rel_path in reader_modules:
+                    continue
+                exc_key = (rel_path, top_pkg)
+                if exc_key in checker_imports:
+                    continue
+                if exc_key in allowed_exceptions:
+                    matched_exceptions.add(exc_key)
+                else:
+                    violations.append(
+                        f"{rel_path}:{lineno}: downloaded-file parser {top_pkg!r} may only be "
+                        "imported by declared reader modules"
+                    )
+
+            # 2. Direct pdftotext subprocess execution outside sandbox helper
+            # (covers both inline lists and variable-built command lists like the removed proof/text.py).
+            if (
+                rel_path not in sandbox_helper_files
+                and "pdftotext" in source
+                and _node_mentions_pdftotext(tree)
+            ):
+                for call_node in call_nodes:
+                    if _is_subprocess_exec_call(call_node):
+                        violations.append(
+                            f"{rel_path}:{call_node.lineno}: direct invocation of 'pdftotext' "
+                            "bypasses malenter.sandbox; use run_command_in_sandbox"
+                        )
+
+            # 3. Direct or indirect references to reader functions & polars.read_excel
+            # outside reader modules & sandbox helper
+            if rel_path in reader_modules or rel_path in sandbox_helper_files:
+                continue
+
+            polars_mod_aliases, polars_excel_fn_aliases = _collect_polars_excel_bindings(
+                import_nodes
+            )
+            for name_node in name_nodes:
+                if isinstance(name_node.ctx, ast.Load) and name_node.id in polars_excel_fn_aliases:
+                    violations.append(
+                        f"{rel_path}:{name_node.lineno}: 'polars.read_excel' may only be used "
+                        "inside declared reader modules; route downloaded workbooks through "
+                        "run_reader_in_sandbox"
+                    )
+            for attr_node in attr_nodes:
+                base_chain = _attr_chain(attr_node.value)
+                if (
+                    attr_node.attr == "read_excel"
+                    and base_chain is not None
+                    and base_chain in polars_mod_aliases
+                ):
+                    violations.append(
+                        f"{rel_path}:{attr_node.lineno}: 'polars.read_excel' may only be used "
+                        "inside declared reader modules; route downloaded workbooks through "
+                        "run_reader_in_sandbox"
+                    )
+            for call_node in call_nodes:
+                if (
+                    isinstance(call_node.func, ast.Name)
+                    and call_node.func.id == "getattr"
+                    and len(call_node.args) >= 2
+                    and isinstance(call_node.args[1], ast.Constant)
+                    and call_node.args[1].value == "read_excel"
+                    and _attr_chain(call_node.args[0]) in polars_mod_aliases
+                ):
+                    violations.append(
+                        f"{rel_path}:{call_node.lineno}: 'polars.read_excel' may only be used "
+                        "inside declared reader modules; route downloaded workbooks through "
+                        "run_reader_in_sandbox"
+                    )
+
+            own_mod = _module_name_from_src_path(rel_path, pkg_dir.name)
+            own_pkg = pkg_dir.name
+            is_pkg_init = py_file.name == "__init__.py" and own_mod == own_pkg
+            fn_aliases, mod_aliases, star_imports = _collect_reader_bindings(
+                import_nodes,
+                reader_functions=reader_functions,
+                own_mod=own_mod,
+                is_pkg_init=is_pkg_init,
+            )
+            if not is_pkg_init:
+                for lineno, star_mod in star_imports:
+                    if (
+                        own_mod is not None
+                        and own_mod in reader_functions
+                        and not own_mod.endswith(".__main__")
+                        and star_mod.split(".", 1)[0] == own_pkg
+                    ):
+                        continue
+                    violations.append(
+                        f"{rel_path}:{lineno}: wildcard import from reader module {star_mod!r} "
+                        "outside malenter.sandbox; route downloaded files through "
+                        "run_reader_in_sandbox"
+                    )
+                for name_node in name_nodes:
+                    if not isinstance(name_node.ctx, ast.Load):
+                        continue
+                    if name_node.id not in fn_aliases:
+                        continue
+                    qual = fn_aliases[name_node.id]
+                    target_pkg = qual.split(".", 1)[0]
+                    # A declared library reader module (such as budget_pdf.plans,
+                    # not a __main__ CLI) may compose its own package's low-level reader.
+                    if (
+                        own_mod in reader_functions
+                        and not own_mod.endswith(".__main__")
+                        and target_pkg == own_pkg
+                    ):
+                        continue
+                    if own_mod and qual.startswith(f"{own_mod}."):
+                        continue
+                    exc_key = (rel_path, qual)
+                    if exc_key in allowed_exceptions:
+                        matched_exceptions.add(exc_key)
+                    else:
+                        violations.append(
+                            f"{rel_path}:{name_node.lineno}: direct reference to reader {qual!r} "
+                            "outside malenter.sandbox; route downloaded files through "
+                            "run_reader_in_sandbox"
+                        )
+                for attr_node in attr_nodes:
+                    base_chain = _attr_chain(attr_node.value)
+                    if (
+                        base_chain is not None
+                        and base_chain in mod_aliases
+                        and attr_node.attr in mod_aliases[base_chain]
+                    ):
+                        qual_attr = f"{base_chain}.{attr_node.attr}"
+                        exc_key = (rel_path, qual_attr)
+                        if exc_key in allowed_exceptions:
+                            matched_exceptions.add(exc_key)
+                        else:
+                            violations.append(
+                                f"{rel_path}:{attr_node.lineno}: direct reference to reader "
+                                f"{base_chain}.{attr_node.attr!r} outside malenter.sandbox; "
+                                "route downloaded files through run_reader_in_sandbox"
+                            )
+                    elif (
+                        isinstance(attr_node.value, ast.Call)
+                        and attr_node.attr in all_reader_fn_names
+                    ):
+                        violations.append(
+                            f"{rel_path}:{attr_node.lineno}: dynamic direct reference to reader "
+                            f"{attr_node.attr!r} outside malenter.sandbox; "
+                            "route downloaded files through run_reader_in_sandbox"
+                        )
+                for call_node in call_nodes:
+                    if (
+                        isinstance(call_node.func, ast.Name)
+                        and call_node.func.id == "getattr"
+                        and len(call_node.args) >= 2
+                        and isinstance(call_node.args[1], ast.Constant)
+                        and isinstance(call_node.args[1].value, str)
+                    ):
+                        base_chain = _attr_chain(call_node.args[0])
+                        attr_name = call_node.args[1].value
+                        if (
+                            base_chain is not None
+                            and base_chain in mod_aliases
+                            and attr_name in mod_aliases[base_chain]
+                        ):
+                            violations.append(
+                                f"{rel_path}:{call_node.lineno}: dynamic getattr reference to reader "
+                                f"{base_chain}.{attr_name!r} outside malenter.sandbox; "
+                                "route downloaded files through run_reader_in_sandbox"
+                            )
+
+    for stale_key in sorted(set(allowed_exceptions) - matched_exceptions):
+        violations.append(
+            f"stale ALLOWED_SAFE_INTAKE_EXCEPTIONS entry {stale_key[0]} "
+            f"({stale_key[1]!r}) — remove it so the list only shrinks"
+        )
+
+    return violations
+
+
 def check_statement_coverage() -> None:
     """Gate stage guarding full statement coverage and shrink-only hold-backs."""
     violations = find_statement_coverage_violations(PROJECT_ROOT)
     if violations:
         print("statement coverage regressions found:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
+def check_safe_intake() -> None:
+    """Gate stage enforcing that parsers live only in readers and readers run via the sandbox."""
+    violations = find_safe_intake_violations(PROJECT_ROOT)
+    if violations:
+        print("safe-intake boundary violations found:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
+def _collect_dataset_tokens(
+    root: Path,
+    *,
+    extra_names: Sequence[str] = (),
+) -> tuple[str, ...]:
+    """Collect dataset names, recipes and archive env vars declared under ``root``."""
+    tokens: set[str] = {name.strip() for name in extra_names if name.strip()}
+
+    packages_dir = root / "packages"
+    if packages_dir.is_dir():
+        for pkg_dir in sorted(packages_dir.iterdir()):
+            if (
+                not pkg_dir.is_dir()
+                or pkg_dir.name.startswith(".")
+                or pkg_dir.name == "__pycache__"
+            ):
+                continue
+            if pkg_dir.name not in _NON_APPLICATION_PACKAGES and (
+                (pkg_dir / "src").is_dir() or (pkg_dir / "pyproject.toml").is_file()
+            ):
+                tokens.add(pkg_dir.name)
+            for manifest in sorted(pkg_dir.glob("src/*/dataset.toml")):
+                try:
+                    raw = tomllib.loads(manifest.read_text(encoding="utf-8"))
+                except OSError, tomllib.TOMLDecodeError:
+                    continue
+                if isinstance(raw.get("id"), str) and raw["id"].strip():
+                    tokens.add(raw["id"].strip())
+                cmds = raw.get("commands")
+                if isinstance(cmds, Mapping):
+                    for cmd in cmds.values():
+                        if isinstance(cmd, Mapping):
+                            recipe = cmd.get("recipe")
+                            if isinstance(recipe, str) and recipe.strip():
+                                tokens.add(recipe.strip())
+                test_archives = raw.get("test_archives")
+                if isinstance(test_archives, list):
+                    for ta in test_archives:
+                        if isinstance(ta, Mapping):
+                            env = ta.get("env")
+                            if isinstance(env, str) and env.strip():
+                                tokens.add(env.strip())
+
+    instances_dir = root / "instances"
+    if instances_dir.is_dir():
+        for inst_toml in sorted(instances_dir.glob("*/instance.toml")):
+            try:
+                raw = tomllib.loads(inst_toml.read_text(encoding="utf-8"))
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            ds_table = raw.get("datasets")
+            if isinstance(ds_table, Mapping):
+                for ds_id in ds_table:
+                    if isinstance(ds_id, str) and ds_id.strip():
+                        tokens.add(ds_id.strip())
+        for src_toml in sorted(instances_dir.glob("*/sources/*.toml")):
+            try:
+                raw = tomllib.loads(src_toml.read_text(encoding="utf-8"))
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            ds_id = raw.get("dataset")
+            if isinstance(ds_id, str) and ds_id.strip():
+                tokens.add(ds_id.strip())
+
+    return tuple(sorted(tokens, key=lambda item: (-len(item), item)))
+
+
+def find_core_dataset_name_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    extra_names: Sequence[str] = (),
+) -> list[str]:
+    """Refuse any dataset name, recipe or archive env var in ``packages/malenter/src`` outside migrations."""
+    tokens = _collect_dataset_tokens(root, extra_names=extra_names)
+    if not tokens:
+        return []
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(tok) for tok in tokens) + r")(?![A-Za-z0-9])",
+        re.IGNORECASE,
+    )
+    core_src = root / "packages" / "malenter" / "src"
+    if not core_src.is_dir():
+        return []
+
+    violations: list[str] = []
+    for file_path in sorted(core_src.rglob("*")):
+        if not file_path.is_file():
+            continue
+        rel = file_path.relative_to(core_src)
+        if "__pycache__" in rel.parts or "migrations" in rel.parts:
+            continue
+        try:
+            text = file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            match = pattern.search(line)
+            if match is not None:
+                violations.append(
+                    f"{rel_path}:{lineno}: dataset-specific name {match.group(0)!r} "
+                    "belongs in that dataset's dataset.toml, not in packages/malenter/src"
+                )
+    return violations
+
+
+def check_core_dataset_names() -> None:
+    """Gate stage refusing dataset names in ``packages/malenter/src`` outside migrations."""
+    violations = find_core_dataset_name_violations(PROJECT_ROOT)
+    if violations:
+        print("dataset names found in packages/malenter/src outside applied migrations:")
         for violation in violations:
             print(f"  {violation}")
         sys.exit(1)
@@ -2554,6 +3210,9 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Unit Heuristics", check_unit_heuristics),
     ("Package Imports", check_package_imports),
     ("Statement Coverage", check_statement_coverage),
+    ("Safe Intake", check_safe_intake),
+    ("Core Dataset Names", check_core_dataset_names),
+    ("File Length", check_file_length),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -2562,6 +3221,9 @@ STAGE_GROUPS: dict[str, str] = {
     "Unit Heuristics": "repo",
     "Package Imports": "repo",
     "Statement Coverage": "repo",
+    "Safe Intake": "repo",
+    "Core Dataset Names": "repo",
+    "File Length": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -2601,6 +3263,22 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "packages/budget_pdf/src/budget_pdf/plans.py",
         "packages/haushalt/src/haushalt/load.py",
         "instances/*/corrections.toml",
+    ],
+    "Safe Intake": [
+        "scripts/project_checks.py",
+        "packages/*/src/**/*.py",
+    ],
+    "Core Dataset Names": [
+        "scripts/project_checks.py",
+        "packages/malenter/src/**",
+        "packages/*/src/*/dataset.toml",
+        "instances/*/instance.toml",
+        "instances/*/sources/*.toml",
+    ],
+    "File Length": [
+        "scripts/project_checks.py",
+        "packages/election_files/**/*.py",
+        "packages/wahlen/**/*.py",
     ],
 }
 TYPE_TARGETS: list[Path] = []

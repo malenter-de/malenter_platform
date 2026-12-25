@@ -97,9 +97,16 @@ def run_proof(
         raise ProofError(f"not in the archive (by SHA-256): {', '.join(absent)}")
     released = {doc.sha256 for doc in release.documents}
     others = [path for digest, path in files.items() if digest not in released]
+    exceptions = instance.intake_exceptions
     with ThreadPoolExecutor(_WORKERS) as pool:
-        texts = pool.map(pdf_pages, [files[doc.sha256] for doc in release.documents])
-        openings = pool.map(lambda path: pdf_pages(path, 1, _STATUTE_PAGES), others)
+        texts = pool.map(
+            lambda path: pdf_pages(path, intake_exceptions=exceptions),
+            [files[doc.sha256] for doc in release.documents],
+        )
+        openings = pool.map(
+            lambda path: pdf_pages(path, 1, _STATUTE_PAGES, intake_exceptions=exceptions),
+            others,
+        )
         documents = list(zip(release.documents, texts, strict=True))
         statutes: list[tuple[Statute, str]] = [
             (statute, path.name)

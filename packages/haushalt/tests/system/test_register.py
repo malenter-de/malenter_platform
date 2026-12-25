@@ -43,6 +43,8 @@ def _write_instance(
     return root
 
 
+# Two fresh interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_register_cli_reports_missing_database_url_in_fresh_interpreter(tmp_path: Path) -> None:
     """Even without Postgres, ``python -m haushalt.register`` reports missing config cleanly."""
     inst_dir = _write_instance(tmp_path / "inst")
