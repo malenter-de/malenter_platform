@@ -516,6 +516,7 @@ const overviewCardSources: PageCorrectionSource[] = [
 					doc: planDoc,
 					corrections: planCardCorrs,
 					year: newestPlan.fiscal_year,
+					tag: "cards",
 					unitNodes: taskIndicesByPlanYear.get(newestPlan.best.plan_year)?.unitNodeBySlug.values(),
 					measures: planSeriesPoint?.measures,
 					anyShortFormChanged: Boolean(planSeriesPoint?.any_short_form_changed),
@@ -528,6 +529,7 @@ const overviewCardSources: PageCorrectionSource[] = [
 					doc: actualBestDoc,
 					corrections: actualBestCardCorrs,
 					year: newestActual.fiscal_year,
+					tag: "cards",
 					unitNodes: !actualFromAccounts
 						? taskIndicesByPlanYear.get(newestActual.best.plan_year)?.unitNodeBySlug.values()
 						: undefined,
@@ -542,6 +544,7 @@ const overviewCardSources: PageCorrectionSource[] = [
 					doc: actualPlannedDoc,
 					corrections: actualPlannedCardCorrs,
 					year: newestActual.fiscal_year,
+					tag: "cards",
 					unitNodes: taskIndicesByPlanYear.get(newestActual.planned.plan_year)?.unitNodeBySlug.values(),
 					measures: actualPlannedSeriesPoint?.measures,
 					anyShortFormChanged: Boolean(actualPlannedSeriesPoint?.any_short_form_changed),
@@ -629,8 +632,6 @@ const featuredCorrectionLinks = buildAncestorSummaryLinks(
 );
 const featuredAreasCorrs = [...featuredRootExpenses.corrections, ...featuredChangedAreaCorrs];
 const featuredExpensesMeasures = (featuredRootCaveatCol?.measures ?? []).filter((m) => m.measure === "expenses");
-const hasFeaturedCorrections = Boolean(featuredDoc && featuredAreasCorrs.length > 0);
-const hasCardCorrections = overviewCardSources.length > 0;
 const pageCorrections = collectPageCorrections({
 	sources: [
 		...(featuredDoc && featuredAreasCorrs.length > 0
@@ -639,6 +640,7 @@ const pageCorrections = collectPageCorrections({
 						doc: featuredDoc,
 						corrections: featuredAreasCorrs,
 						year: featuredYear.fiscal_year,
+						tag: "areas",
 						unitLinks: featuredCorrectionLinks,
 						unitNodes: featuredTaskIndex.unitNodeBySlug.values(),
 						measures: featuredExpensesMeasures,
@@ -647,15 +649,15 @@ const pageCorrections = collectPageCorrections({
 				]
 			: []),
 		...overviewCardSources,
-		...overviewYears.correctionSources,
+		...overviewYears.correctionSources.map((src) => ({ ...src, tag: "years" })),
 	],
 	caveats: caveatsPayload,
 	locale,
 });
-const homeAboveInAreas = Boolean(pageCorrections.above && hasFeaturedCorrections);
+const homeAboveInAreas = Boolean(pageCorrections.above && pageCorrections.aboveTags.has("areas"));
 const homeAboveInCards = Boolean(pageCorrections.above && !homeAboveInAreas);
-const homeBelowInAreas = Boolean(pageCorrections.below && hasFeaturedCorrections);
-const homeBelowInCards = Boolean(pageCorrections.below && !homeBelowInAreas && hasCardCorrections);
+const homeBelowInAreas = Boolean(pageCorrections.below && pageCorrections.belowTags.has("areas"));
+const homeBelowInCards = Boolean(pageCorrections.below && !homeBelowInAreas && pageCorrections.belowTags.has("cards"));
 const homeBelowInYears = Boolean(pageCorrections.below && !homeBelowInAreas && !homeBelowInCards);
 const featuredExplorer = prepareLevelExplorer(
 	featuredTaskIndex,

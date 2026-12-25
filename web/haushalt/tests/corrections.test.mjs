@@ -554,7 +554,12 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				);
 				assert.match(
 					combinedNotice,
-					/<p\b[^>]*class="correction-explanation[^"]*"[^>]*lang="de"/,
+					/<p\b[^>]*class="correction-explanation[^"]*"[^>]*>(?:<span\b[^>]*lang="de"[^>]*>)?[\s\S]*?<\/p>/,
+					`${route}: German explanation must exist`,
+				);
+				assert.match(
+					combinedNotice,
+					/<(?:p\b[^>]*class="correction-explanation[^"]*"[^>]*lang="de"|span\b[^>]*lang="de")/i,
 					`${route}: German explanation must carry lang="de"`,
 				);
 			}
@@ -1562,7 +1567,7 @@ test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall
 		);
 		assert.match(
 			en11201R2,
-			/<p\b[^>]*class="correction-explanation[^"]*"[^>]*lang="de"/,
+			/<(?:p\b[^>]*class="correction-explanation[^"]*"[^>]*lang="de"|span\b[^>]*lang="de")/i,
 			"/en/ unit 11201 below German fallback note must carry lang='de'",
 		);
 

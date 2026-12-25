@@ -645,13 +645,15 @@ test("Review 1 M1, M2, L3, L4 (unit): impact suffix scoping, uncorrected discrep
 		const gAmend = multi.groups.find((g) => g.id === "grp-amend");
 		const gRefile = multi.groups.find((g) => g.id === "grp-refile");
 		assert.ok(gAmend && gRefile, `${locale}: expected both groups`);
-		assert.ok(
-			gAmend.explanation.includes(copy[locale].corrections.foldHeadlineChanged),
+		assert.equal(
+			gAmend.impactSuffix,
+			copy[locale].corrections.foldHeadlineChanged,
 			`${locale}: M1 — grp-amend must carry headline-changed suffix`,
 		);
-		assert.ok(
-			!gRefile.explanation.includes(copy[locale].corrections.foldHeadlineChanged),
-			`${locale}: M1 — unrelated grp-refile must NOT carry headline-changed suffix: "${gRefile.explanation}"`,
+		assert.notEqual(
+			gRefile.impactSuffix,
+			copy[locale].corrections.foldHeadlineChanged,
+			`${locale}: M1 — unrelated grp-refile must NOT carry headline-changed suffix: "${gRefile.impactSuffix}"`,
 		);
 
 		// M2: plainNotes-only discrepancy (nothing corrected) must NOT carry "berichtigt" / "corrected".

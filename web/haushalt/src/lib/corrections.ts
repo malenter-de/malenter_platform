@@ -654,6 +654,7 @@ export interface FoldableCorrectionGroupEntry {
 	titleLang?: string;
 	explanation: string;
 	explanationLang?: string;
+	impactSuffix?: string;
 	unitLinks?: readonly SummaryUnitLink[];
 	rows: readonly CorrectionTableRow[];
 }
@@ -679,6 +680,7 @@ export interface PageCorrectionSource {
 	doc: Document;
 	corrections: readonly Correction[];
 	year?: number;
+	tag?: string;
 	unitLinks?: readonly SummaryUnitLink[];
 	unitNodes?: Iterable<Node>;
 	measures?: readonly MeasureCorrectionImpact[];
@@ -688,6 +690,8 @@ export interface PageCorrectionSource {
 export interface PageCorrectionDisclosures {
 	above: FoldableCorrectionDisclosure | null;
 	below: FoldableCorrectionDisclosure | null;
+	aboveTags: ReadonlySet<string>;
+	belowTags: ReadonlySet<string>;
 }
 
 function docShortWord(kind: string, locale: Locale): string {
@@ -770,22 +774,68 @@ function uniformAbsoluteDelta(groupId?: string, measures?: readonly MeasureCorre
 	return apiDeltas.size === 1 ? ([...apiDeltas][0] ?? null) : null;
 }
 
+function buildCaveatGroupIdLookup(
+	caveats: Caveats | null | undefined,
+	extraEntries?: readonly { doc: Document; corrections: readonly Correction[] }[],
+): Map<string, string> {
+	const map = new Map<string, string>();
+	if (caveats) {
+		for (const docEntry of caveats.documents) {
+			for (const corr of docEntry.corrections ?? []) {
+				const gid = corr.group_id?.trim();
+				if (gid) map.set(`${docEntry.sha256}\0${correctionIdentityKey(corr)}`, gid);
+			}
+			for (const group of docEntry.groups ?? []) {
+				const gid = group.id?.trim();
+				if (!gid) continue;
+				for (const corr of group.corrections ?? []) {
+					const k = `${docEntry.sha256}\0${correctionIdentityKey(corr)}`;
+					if (!map.has(k)) map.set(k, gid);
+				}
+			}
+		}
+	}
+	if (extraEntries) {
+		for (const src of extraEntries) {
+			for (const corr of src.corrections) {
+				const gid = corr.group_id?.trim();
+				if (!gid) continue;
+				const k = `${src.doc.sha256}\0${correctionIdentityKey(corr)}`;
+				if (!map.has(k)) map.set(k, gid);
+			}
+		}
+	}
+	return map;
+}
+
+function resolveCanonicalGroupId(doc: Document, entry: Correction, groupIdLookup: ReadonlyMap<string, string>): string {
+	const explicit = entry.group_id?.trim();
+	if (explicit) return explicit;
+	const fromLookup = groupIdLookup.get(`${doc.sha256}\0${correctionIdentityKey(entry)}`);
+	if (fromLookup) return fromLookup;
+	return correctionFallbackGroupId(doc, entry);
+}
+
 function buildImpactSuffix(
 	groupId: string,
 	measures: readonly MeasureCorrectionImpact[] | undefined,
 	anyShortFormChanged: boolean,
+	hasCaveats: boolean,
 	locale: Locale,
 ): string | null {
 	const c = copy[locale].corrections;
 	if (!measures || measures.length === 0) {
-		return anyShortFormChanged ? c.foldHeadlineChanged : null;
+		if (anyShortFormChanged) return c.foldHeadlineChanged;
+		return hasCaveats ? c.foldShortFormUnchanged : null;
 	}
 	const relevant = measures.filter((m) => m.group_ids.includes(groupId));
-	if (relevant.length === 0) return null;
+	if (relevant.length === 0) {
+		return !anyShortFormChanged && hasCaveats ? c.foldShortFormUnchanged : null;
+	}
 	if (relevant.some((m) => m.changes_short_form)) {
 		return c.foldHeadlineChanged;
 	}
-	return null;
+	return c.foldShortFormUnchanged;
 }
 
 /**
@@ -847,6 +897,7 @@ export function buildFoldableCorrectionDisclosure(params: {
 		unitNodes: Node[];
 	}
 
+	const groupIdLookup = buildCaveatGroupIdLookup(caveats, entries);
 	const buckets = new Map<string, MergedGroupBucket>();
 	const dataLinks: CorrectionDataLink[] = [];
 	const seenDataHrefs = new Set<string>();
@@ -869,7 +920,7 @@ export function buildFoldableCorrectionDisclosure(params: {
 		if (item.year !== undefined) yearsSeen.add(item.year);
 
 		for (const entry of item.corrections) {
-			const gid = entry.group_id?.trim() || correctionFallbackGroupId(doc, entry);
+			const gid = resolveCanonicalGroupId(doc, entry, groupIdLookup);
 			const bucketKey = `${doc.sha256}\0${gid}`;
 			let bucket = buckets.get(bucketKey);
 			if (!bucket) {
@@ -949,13 +1000,11 @@ export function buildFoldableCorrectionDisclosure(params: {
 			explanationLang = resolved.noteLang;
 		}
 
-		const impactSuffix = buildImpactSuffix(gid, measures, anyShortFormChanged, locale);
-		if (impactSuffix && !explanation.includes(impactSuffix)) {
-			const sep = /[.!?]$/.test(explanation) ? " " : ". ";
-			explanation = `${explanation}${sep}${impactSuffix}`;
-		}
 		explanation = normalizePrintedLabel(explanation);
 		if (title) title = normalizePrintedLabel(title);
+
+		const rawImpactSuffix = buildImpactSuffix(gid, measures, anyShortFormChanged, Boolean(caveats), locale);
+		const impactSuffix = rawImpactSuffix && !explanation.includes(rawImpactSuffix) ? rawImpactSuffix : undefined;
 
 		const unitNodesArg = bucket.unitNodes.length > 0 ? bucket.unitNodes : undefined;
 		const rows = groupCorrs.map((corr) => formatCorrectionTableRow(corr, doc, locale, unitNodesArg));
@@ -972,6 +1021,7 @@ export function buildFoldableCorrectionDisclosure(params: {
 			titleLang,
 			explanation,
 			explanationLang,
+			impactSuffix,
 			unitLinks: bucket.unitLinks.length > 0 ? bucket.unitLinks : undefined,
 			rows,
 		});
@@ -1048,6 +1098,7 @@ export function collectPageCorrections(params: {
 		corrections: Correction[];
 		seenCorrKeys: Set<string>;
 		years: Set<number>;
+		tags: Set<string>;
 		unitLinks: SummaryUnitLink[];
 		seenLinkHrefs: Set<string>;
 		unitNodes: Node[];
@@ -1056,13 +1107,14 @@ export function collectPageCorrections(params: {
 		promoteAbove: boolean;
 	}
 
+	const groupIdLookup = buildCaveatGroupIdLookup(caveats, sources);
 	const buckets = new Map<string, PageCauseBucket>();
 
 	for (const source of sources) {
 		if (source.corrections.length === 0) continue;
 		const srcMeasures = source.measures ?? [];
 		for (const corr of source.corrections) {
-			const gid = corr.group_id?.trim() || correctionFallbackGroupId(source.doc, corr);
+			const gid = resolveCanonicalGroupId(source.doc, corr, groupIdLookup);
 			const key = `${source.doc.sha256}\0${gid}`;
 			let bucket = buckets.get(key);
 			if (!bucket) {
@@ -1072,6 +1124,7 @@ export function collectPageCorrections(params: {
 					corrections: [],
 					seenCorrKeys: new Set<string>(),
 					years: new Set<number>(),
+					tags: new Set<string>(),
 					unitLinks: [],
 					seenLinkHrefs: new Set<string>(),
 					unitNodes: [],
@@ -1087,6 +1140,7 @@ export function collectPageCorrections(params: {
 				bucket.corrections.push(corr);
 			}
 			if (source.year !== undefined) bucket.years.add(source.year);
+			if (source.tag) bucket.tags.add(source.tag);
 			for (const link of source.unitLinks ?? []) {
 				if (!bucket.seenLinkHrefs.has(link.href)) {
 					bucket.seenLinkHrefs.add(link.href);
@@ -1119,10 +1173,37 @@ export function collectPageCorrections(params: {
 	}
 
 	const aboveBuckets: PageCauseBucket[] = [];
-	const belowBuckets: PageCauseBucket[] = [];
+	const belowBucketsRaw: PageCauseBucket[] = [];
+	const aboveCorrKeys = new Set<string>();
 	for (const bucket of buckets.values()) {
-		if (bucket.promoteAbove) aboveBuckets.push(bucket);
-		else belowBuckets.push(bucket);
+		if (bucket.promoteAbove) {
+			aboveBuckets.push(bucket);
+			for (const cKey of bucket.seenCorrKeys) {
+				aboveCorrKeys.add(`${bucket.doc.sha256}\0${cKey}`);
+			}
+		} else {
+			belowBucketsRaw.push(bucket);
+		}
+	}
+
+	// Second defense: never repeat a correction row in `below` that already appears in `above`.
+	const belowBuckets: PageCauseBucket[] = [];
+	for (const bucket of belowBucketsRaw) {
+		const remaining = bucket.corrections.filter(
+			(corr) => !aboveCorrKeys.has(`${bucket.doc.sha256}\0${correctionIdentityKey(corr)}`),
+		);
+		if (remaining.length > 0) {
+			belowBuckets.push({ ...bucket, corrections: remaining });
+		}
+	}
+
+	const aboveTags = new Set<string>();
+	for (const b of aboveBuckets) {
+		for (const tag of b.tags) aboveTags.add(tag);
+	}
+	const belowTags = new Set<string>();
+	for (const b of belowBuckets) {
+		for (const tag of b.tags) belowTags.add(tag);
 	}
 
 	const buildHalf = (half: PageCauseBucket[], isAbove: boolean): FoldableCorrectionDisclosure | null => {
@@ -1181,5 +1262,5 @@ export function collectPageCorrections(params: {
 		}
 	}
 
-	return { above, below };
+	return { above, below, aboveTags, belowTags };
 }

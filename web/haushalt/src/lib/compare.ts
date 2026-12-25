@@ -490,7 +490,6 @@ export function prepareLeadCompare(
 			correctionSources.push({
 				doc: matchCorrectedDoc,
 				corrections: match.corrections,
-				year: targetYear,
 				unitNodes: matchSnap?.taskIndex?.unitNodeBySlug.values(),
 				anyShortFormChanged: false,
 			});
@@ -499,7 +498,6 @@ export function prepareLeadCompare(
 			correctionSources.push({
 				doc: currentCorrectedDoc,
 				corrections: currentCorrections,
-				year: fiscalYear,
 				unitNodes: (options?.pageIndex ?? pagePlan?.taskIndex)?.unitNodeBySlug.values(),
 				anyShortFormChanged: false,
 			});

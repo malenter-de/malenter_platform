@@ -51,8 +51,13 @@ const showGroupHead = disclosure.groups.length > 1 || disclosure.groups.some((g)
 							{group.title && (group.titleLang ? <span lang={group.titleLang}>{group.title}</span> : group.title)}
 						</p>
 					)}
-					<p class="correction-explanation" lang={group.explanationLang}>
-						{group.explanation}
+					<p class="correction-explanation" lang={!group.impactSuffix ? group.explanationLang : undefined}>
+						{group.explanationLang && group.impactSuffix ? (
+							<span lang={group.explanationLang}>{group.explanation}</span>
+						) : (
+							group.explanation
+						)}
+						{group.impactSuffix ? `${/[.!?]$/.test(group.explanation) ? " " : ". "}${group.impactSuffix}` : null}
 					</p>
 					{group.unitLinks && group.unitLinks.length > 0 && (
 						<p class="correction-unit-links">
