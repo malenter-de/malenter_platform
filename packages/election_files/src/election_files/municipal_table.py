@@ -216,6 +216,8 @@ def _parse_headers(
 def _infer_title_meta(
     sheet: SheetData,
     sub_idx: int,
+    *,
+    filename: str,
 ) -> tuple[date | None, int | None, ResultStatus]:
     texts = [
         clean_wrapped_heading(str(v))
@@ -229,7 +231,12 @@ def _infer_title_meta(
     year: int | None = None
     dm = _GERMAN_DATE_RE.search(joined)
     if dm:
-        el_date = date(int(dm.group(3)), _MONTHS_DE[dm.group(2).lower()], int(dm.group(1)))
+        try:
+            el_date = date(int(dm.group(3)), _MONTHS_DE[dm.group(2).lower()], int(dm.group(1)))
+        except ValueError as exc:
+            raise ElectionFileError(
+                f"Invalid election date {dm.group(0)!r} in {filename} ({sheet.name}): {exc}"
+            ) from exc
         year = el_date.year
     status: ResultStatus = (
         "corrected"
@@ -262,7 +269,7 @@ def read_municipal_table(
     sheet = sheets[0]
     sub_idx = _locate_header_row(sheet, filename=path.name)
     roles, blocks = _parse_headers(sheet, sub_idx, filename=path.name)
-    el_date, year, status = _infer_title_meta(sheet, sub_idx)
+    el_date, year, status = _infer_title_meta(sheet, sub_idx, filename=path.name)
 
     key_col = roles["municipality_key"]
     notes: list[ReadingNote] = extra_sheet_notes(sheets)

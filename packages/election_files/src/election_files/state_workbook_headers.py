@@ -267,6 +267,9 @@ def _check_code_heading_alignment(
 
 def _infer_meta_from_title(
     title_lines: list[str],
+    *,
+    filename: str,
+    sheet_name: str,
 ) -> tuple[ElectionKind | None, bool, date | None, int | None, ResultStatus, str | None]:
     joined = " ".join(title_lines)
     low = joined.lower()
@@ -290,7 +293,12 @@ def _infer_meta_from_title(
     year: int | None = None
     dm = _GERMAN_DATE_RE.search(joined)
     if dm:
-        el_date = date(int(dm.group(3)), _MONTHS_DE[dm.group(2).lower()], int(dm.group(1)))
+        try:
+            el_date = date(int(dm.group(3)), _MONTHS_DE[dm.group(2).lower()], int(dm.group(1)))
+        except ValueError as exc:
+            raise ElectionFileError(
+                f"Invalid election date {dm.group(0)!r} in {filename} ({sheet_name}): {exc}"
+            ) from exc
         year = el_date.year
     else:
         ym = _YEAR_RE.search(joined)
@@ -426,7 +434,9 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
             raise ElectionFileError(f"Incomplete second-vote contest in {filename} ({sheet.name})")
         contests.append(ContestSpec("second_vote", 2, f_inv, f_val, tuple(f_opts)))
 
-    el_kind, mixed, el_date, year, status, state_prefix = _infer_meta_from_title(title_lines)
+    el_kind, mixed, el_date, year, status, state_prefix = _infer_meta_from_title(
+        title_lines, filename=filename, sheet_name=sheet.name
+    )
     return WorkbookSpec(
         data_start_idx=code_row_idx + 1,
         roles=roles,
