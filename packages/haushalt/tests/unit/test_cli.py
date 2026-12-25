@@ -224,8 +224,7 @@ def test_cli_exits_1_when_reader_reads_no_tables(
     pdf = tmp_path / "Haushaltsplan_2026.pdf"
     pdf.write_bytes(b"%PDF-1.7\n")
     monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://u:p@127.0.0.1:5433/malenter")
-    monkeypatch.setattr(load, "read_pages", lambda _path: [])
-    monkeypatch.setattr(load, "read_tables", lambda _pages, **_kwargs: Reading(pages=4))
+    monkeypatch.setattr(load, "run_reader_in_sandbox", lambda *_a, **_kw: Reading(pages=4))
 
     code = main(
         [
