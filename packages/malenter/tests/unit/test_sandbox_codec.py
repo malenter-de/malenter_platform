@@ -274,10 +274,52 @@ def test_no_silent_fallback_when_bwrap_missing_or_cannot_start(
 def test_intake_check_runs_before_bwrap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     bad_pdf = tmp_path / "not_a_pdf.pdf"
     bad_pdf.write_text("plain text, not pdf", encoding="utf-8")
-    # Even if bwrap is absent, intake refuses the file first.
+    # Even if bwrap is absent, parent preflight refuses wrong leading bytes first.
     monkeypatch.setattr(sandbox.shutil, "which", lambda *_a, **_kw: None)
     with pytest.raises(IntakeError, match=r"not_a_pdf\.pdf.*does not match \.pdf"):
         run_reader_in_sandbox(bad_pdf, "builtins:str", str, kind="pdf")
+
+
+def test_n2_deep_intake_runs_inside_sandbox_worker_not_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N2: parent checks only size/magic/SHA-256; deep PDF/XLSX inspection runs inside the worker."""
+    js_pdf = tmp_path / "has_js.pdf"
+    js_pdf.write_bytes(
+        b"%PDF-1.7\n1 0 obj << /Type /Catalog /OpenAction << /S /JavaScript /JS (x) >> >> endobj\n"
+        b"xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \n"
+        b"trailer << /Size 2 /Root 1 0 R >>\nstartxref\n90\n%%EOF\n"
+    )
+    # With bwrap absent, parent preflight accepts %PDF- and tries to start bwrap (never parses in parent).
+    monkeypatch.setattr(sandbox.shutil, "which", lambda *_a, **_kw: None)
+    with pytest.raises(SandboxUnavailableError, match=r"has_js\.pdf.*bubblewrap"):
+        run_reader_in_sandbox(js_pdf, "builtins:str", str, kind="pdf")
+
+    # With the real worker running without bwrap, ONE sandbox start catches IntakeError cleanly.
+    starts = 0
+    real_run = sandbox._run_bounded
+
+    def _counting_run(*args: object, **kwargs: object) -> tuple[int, bytes, bytes]:
+        nonlocal starts
+        starts += 1
+        return real_run(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(sandbox, "_find_bwrap", lambda: "bwrap")
+    monkeypatch.setattr(
+        sandbox,
+        "build_bwrap_command",
+        lambda path, inner, **_kw: (list(inner), str(path.resolve())),
+    )
+    monkeypatch.setattr(sandbox, "_run_bounded", _counting_run)
+
+    with pytest.raises(IntakeError, match=r"has_js\.pdf.*JavaScript"):
+        run_reader_in_sandbox(js_pdf, "builtins:str", str, kind="pdf")
+    assert starts == 1
+
+    starts = 0
+    with pytest.raises(IntakeError, match=r"has_js\.pdf.*JavaScript"):
+        run_command_in_sandbox(js_pdf, ["cat", sandbox.SANDBOX_INPUT_PLACEHOLDER], kind="pdf")
+    assert starts == 1
 
 
 def test_bounded_runner_enforces_output_limit_timeout_and_memory_limit(tmp_path: Path) -> None:

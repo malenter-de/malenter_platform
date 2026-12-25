@@ -617,3 +617,164 @@ def test_f9_malformed_deep_pdf_and_corrupt_bz2_lzma_zip_raise_intake_error(
         corrupt.write_bytes(bytes(raw))
         with pytest.raises(IntakeError, match=rf"corrupt_{label}\.zip"):
             check_file(corrupt)
+
+
+# ---------------------------------------------------------------------------
+# Review 2 regressions: N1, N2, N6
+# ---------------------------------------------------------------------------
+
+
+def _build_xref_pdf(
+    entries: list[tuple[int, bytes]],
+    *,
+    root: int = 1,
+    raw_chunks: list[tuple[int | None, bytes]] | None = None,
+) -> bytes:
+    """Build a valid PDF with a real xref table pointing to exact byte offsets."""
+    buf = bytearray(b"%PDF-1.5\n")
+    offsets: dict[int, int] = {}
+    if raw_chunks is not None:
+        for obj_num, chunk in raw_chunks:
+            if obj_num is not None:
+                offsets[obj_num] = len(buf)
+            buf.extend(chunk)
+    else:
+        for obj_num, body in entries:
+            offsets[obj_num] = len(buf)
+            buf.extend(f"{obj_num} 0 obj\n".encode("ascii") + body + b"\nendobj\n")
+    xref_pos = len(buf)
+    size = max(offsets) + 1
+    buf.extend(f"xref\n0 {size}\n0000000000 65535 f \n".encode("ascii"))
+    for i in range(1, size):
+        if i in offsets:
+            buf.extend(f"{offsets[i]:010d} 00000 n \n".encode("ascii"))
+        else:
+            buf.extend(b"0000000000 65535 f \n")
+    buf.extend(
+        f"trailer\n<< /Size {size} /Root {root} 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode(
+            "ascii"
+        )
+    )
+    return bytes(buf)
+
+
+def _build_n1_probe_pdfs(tmp_path: Path) -> list[Path]:
+    """Build the three N1 PDF variants from review 2's probe_pdf2.py."""
+    js = b"<< /S /JavaScript /JS (app.alert\\(1\\)) >>"
+    cat_ok = b"<< /Type /Catalog /Pages 2 0 R >>"
+    cat_js = b"<< /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >>"
+    pages = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    page = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>"
+
+    # A: catalog and action inside the body of an ordinary stream; xref points into it.
+    pdf_a = tmp_path / "A_objects_in_plain_stream_body.pdf"
+    pdf_a.write_bytes(
+        _build_xref_pdf(
+            [],
+            raw_chunks=[
+                (2, b"2 0 obj\n" + pages + b"\nendobj\n"),
+                (3, b"3 0 obj\n" + page + b"\nendobj\n"),
+                (1, b"1 0 obj\n" + cat_ok + b"\nendobj\n"),
+                (5, b"5 0 obj\n<< /Length 200 >>\nstream\n"),
+                (1, b"1 0 obj\n" + cat_js + b"\nendobj\n"),
+                (4, b"4 0 obj\n" + js + b"\nendobj\n"),
+                (None, b"endstream\nendobj\n"),
+            ],
+        )
+    )
+
+    # B: '% stream' in a comment after a dictionary.
+    pdf_b = tmp_path / "B_stream_keyword_in_comment.pdf"
+    pdf_b.write_bytes(
+        _build_xref_pdf(
+            [],
+            raw_chunks=[
+                (2, b"2 0 obj\n" + pages + b"\nendobj\n"),
+                (3, b"3 0 obj\n" + page + b"\nendobj\n"),
+                (1, b"1 0 obj\n" + cat_ok + b"\nendobj\n"),
+                (5, b"5 0 obj\n<< /X 1 >>\n% stream\nendobj\n"),
+                (1, b"1 0 obj\n" + cat_js + b"\nendobj\n"),
+                (4, b"4 0 obj\n" + js + b"\nendobj\n"),
+                (None, b"% endstream\n"),
+            ],
+        )
+    )
+
+    # C: parenthesis inside malformed hex strings '<(>' ... '<)>'.
+    pdf_c = tmp_path / "C_paren_in_hex_string.pdf"
+    pdf_c.write_bytes(
+        _build_xref_pdf(
+            [],
+            raw_chunks=[
+                (2, b"2 0 obj\n" + pages + b"\nendobj\n"),
+                (3, b"3 0 obj\n" + page + b"\nendobj\n"),
+                (1, b"1 0 obj\n" + cat_ok + b"\nendobj\n"),
+                (5, b"5 0 obj\n<(>\nendobj\n"),
+                (1, b"1 0 obj\n" + cat_js + b"\nendobj\n"),
+                (4, b"4 0 obj\n" + js + b"\nendobj\n"),
+                (6, b"6 0 obj\n<)>\nendobj\n"),
+            ],
+        )
+    )
+    return [pdf_a, pdf_b, pdf_c]
+
+
+def test_n1_pdf_refuses_stream_body_comment_stream_and_broken_hex_variants(tmp_path: Path) -> None:
+    """N1: all three probe_pdf2.py clear-text JavaScript bypasses must be refused by name."""
+    for pdf in _build_n1_probe_pdfs(tmp_path):
+        with pytest.raises(IntakeError, match=pdf.name.replace(".", r"\.")):
+            check_file(pdf)
+
+
+def test_n2_refuses_92kb_objstm_dos_pdf_and_oversized_xlsx_metadata(tmp_path: Path) -> None:
+    """N2: 92 KB probe_dos PDF and 18 MB [Content_Types].xml workbook fail quickly by name."""
+    # Exact 92 KB PDF from review 2's probe_dos.py
+    pad = bytes((i * 73 + 11) & 0xFF for i in range(90_000)).replace(b"endstream", b"xxxxxxxxx")
+    body = b"0 " * 500_000
+    head = b"".join(b"9 0 9 %d " % len(body) for _ in range(20_000))
+    compressed = zlib.compress(head + body, 9)
+    dos_pdf = tmp_path / "pairs_20000.pdf"
+    dos_pdf.write_bytes(
+        b"%PDF-1.5\n9 0 obj\n<< /Length 1 >>\nstream\n"
+        + pad
+        + b"\nendstream\nendobj\n1 0 obj\n<< /Type /Catalog >>\nendobj\n"
+        + f"5 0 obj\n<< /Type /ObjStm /N 2 /First {len(head)} /Filter /FlateDecode >>\nstream\n".encode(
+            "ascii"
+        )
+        + compressed
+        + b"\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n"
+    )
+    with pytest.raises(IntakeError, match=r"pairs_20000\.pdf"):
+        check_file(dos_pdf)
+
+    # Oversized [Content_Types].xml (18 MB unpacked, padded below 200x zip-bomb threshold)
+    ct_entries = 2_000_000
+    big_xlsx = tmp_path / "types_18mb.xlsx"
+    with zipfile.ZipFile(big_xlsx, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", "<Types>" + '<a b=""/>' * ct_entries + "</Types>")
+        zf.writestr("xl/workbook.xml", "<workbook/>")
+        zf.writestr(
+            "pad.bin",
+            bytes((i * 131 + 7) & 0xFF for i in range(ct_entries * 9 // 190)),
+            zipfile.ZIP_STORED,
+        )
+    with pytest.raises(IntakeError, match=r"types_18mb\.xlsx"):
+        check_file(big_xlsx)
+
+
+def test_n6_xlsx_refuses_duplicate_member_names(tmp_path: Path) -> None:
+    """N6: a workbook with duplicate ZIP member names must be refused regardless of order."""
+    bad_xml = b'<!DOCTYPE a [<!ENTITY e "x">]><workbook/>'
+    ok_xml = b"<workbook/>"
+    for label, first, second in (
+        ("dup_dtd_first.xlsx", bad_xml, ok_xml),
+        ("dup_dtd_last.xlsx", ok_xml, bad_xml),
+        ("dup_benign.xlsx", ok_xml, ok_xml),
+    ):
+        wb = tmp_path / label
+        with zipfile.ZipFile(wb, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("[Content_Types].xml", "<Types/>")
+            zf.writestr("xl/workbook.xml", first)
+            zf.writestr("xl/workbook.xml", second)
+        with pytest.raises(IntakeError, match=label.replace(".", r"\.")):
+            check_file(wb)
