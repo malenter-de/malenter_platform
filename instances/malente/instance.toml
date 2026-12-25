@@ -139,6 +139,14 @@ en = "https://malenter.de/en/accessibility/"
 de = "https://malenter.de/#haushalt"
 en = "https://malenter.de/en/#budget"
 
+[portals.wahlen]
+# The elections portal's own public address (origin).
+site = "https://wahlen.malenter.de"
+
+[portals.wahlen.feedback]
+de = "https://malenter.de/#wahlen"
+en = "https://malenter.de/en/#elections"
+
 [archives]
 # Default archive directories for this instance (leading ~ expands to the home
 # directory). Each dataset key points to its dataset root so new dated versions

@@ -106,7 +106,13 @@ function fillPlace(tpl: string, place: string): string {
 								{#if row.kind === "yardstick"}
 									<span class="yardstick-tag">{yardstickBadge}</span>
 								{/if}
+								{#if row.basisBadge}
+									<span class="row-basis-tag">{row.basisBadge}</span>
+								{/if}
 							</span>
+							{#if row.postalVotersText}
+								<span class="postal-voters-meta">{row.postalVotersText}</span>
+							{/if}
 							{#if row.toggleIndex !== undefined && row.districtCount !== undefined}
 								<span class="district-toggle-wrap" data-district-toggle>
 									<input
@@ -128,8 +134,12 @@ function fillPlace(tpl: string, place: string): string {
 							</td>
 						{/each}
 						<td class="cell-num cell-turnout">
-							<span class="cell-share">{row.primaryTurnoutText}</span>
-							<span class="cell-votes">{row.primaryVotersText}</span>
+							{#if row.primaryTurnoutText}
+								<span class="cell-share">{row.primaryTurnoutText}</span>
+							{/if}
+							{#if row.primaryVotersText}
+								<span class="cell-votes">{row.primaryVotersText}</span>
+							{/if}
 						</td>
 						{#if model.hasSecondaryTurnout}
 							<td class="cell-num cell-secondary">
@@ -288,6 +298,24 @@ function fillPlace(tpl: string, place: string): string {
 	background: var(--area-soft);
 	padding: 0.06rem 0.42rem;
 	border-radius: 999px;
+}
+
+.row-basis-tag {
+	font-size: 0.72rem;
+	font-weight: 560;
+	color: var(--muted);
+	background: var(--surface-2);
+	border: 1px solid var(--arbo-hairline-strong);
+	padding: 0.04rem 0.38rem;
+	border-radius: 999px;
+}
+
+.postal-voters-meta {
+	display: block;
+	margin-block-start: 0.14rem;
+	font-size: 0.76rem;
+	font-weight: 460;
+	color: var(--muted);
 }
 
 .cell-share {

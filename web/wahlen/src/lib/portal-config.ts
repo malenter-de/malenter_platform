@@ -7,12 +7,55 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { parse as parseToml } from "smol-toml";
 import { resolveOptionalApiDir } from "../shared/frozen.ts";
 import { type PortalConfig, parseInstanceArs, parsePortalConfig } from "../shared/instance-config.ts";
 
 export type { PortalConfig };
 
 const ARS_PATTERN = /^[0-9]{12}$/;
+
+function requireHttpUrl(table: Record<string, unknown>, key: string, fieldPath: string, source: string): string {
+	const value = table[key];
+	if (typeof value !== "string" || !value.trim()) {
+		throw new Error(`${source}: missing required entry "${fieldPath}".`);
+	}
+	const trimmed = value.trim();
+	if (!URL.canParse(trimmed)) {
+		throw new Error(`${source}: invalid URL for "${fieldPath}" (${JSON.stringify(trimmed)}).`);
+	}
+	const parsed = new URL(trimmed);
+	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+		throw new Error(`${source}: "${fieldPath}" must use http:// or https://.`);
+	}
+	return trimmed;
+}
+
+function parseWahlenPortalOverrides(raw: string, source: string): Pick<PortalConfig, "site" | "feedback"> {
+	const doc = parseToml(raw);
+	const portals = doc.portals;
+	if (typeof portals !== "object" || portals === null || Array.isArray(portals)) {
+		throw new Error(`${source}: missing required [portals.wahlen] table (elections portal origin).`);
+	}
+	const wahlen = (portals as Record<string, unknown>).wahlen;
+	if (typeof wahlen !== "object" || wahlen === null || Array.isArray(wahlen)) {
+		throw new Error(`${source}: missing required [portals.wahlen] table (elections portal origin).`);
+	}
+	const rec = wahlen as Record<string, unknown>;
+	const site = requireHttpUrl(rec, "site", "portals.wahlen.site", source).replace(/\/+$/, "");
+	const feedbackRaw = rec.feedback;
+	if (typeof feedbackRaw !== "object" || feedbackRaw === null || Array.isArray(feedbackRaw)) {
+		throw new Error(`${source}: missing required [portals.wahlen.feedback] table.`);
+	}
+	const fb = feedbackRaw as Record<string, unknown>;
+	return {
+		site,
+		feedback: {
+			de: requireHttpUrl(fb, "de", "portals.wahlen.feedback.de", source),
+			en: requireHttpUrl(fb, "en", "portals.wahlen.feedback.en", source),
+		},
+	};
+}
 
 function isFile(filePath: string): boolean {
 	try {
@@ -103,7 +146,13 @@ export function loadWahlenPortalConfigSync(): PortalConfig {
 		);
 	}
 	const raw = readFileSync(filePath, "utf8");
-	return parsePortalConfig(raw, filePath);
+	const shared = parsePortalConfig(raw, filePath);
+	const wahlen = parseWahlenPortalOverrides(raw, filePath);
+	return {
+		...shared,
+		site: wahlen.site,
+		feedback: wahlen.feedback,
+	};
 }
 
 /** Hostname of an external URL for visible host disclosure in link text. */

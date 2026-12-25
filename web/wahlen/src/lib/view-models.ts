@@ -58,6 +58,9 @@ export interface PlaceTableRow {
 	id: string;
 	label: string;
 	kind: "yardstick" | "place" | "district" | "postal";
+	basis: Basis;
+	basisBadge?: string;
+	postalVotersText?: string;
 	parentToggleIndex?: number;
 	toggleIndex?: number;
 	districtCount?: number;
@@ -74,6 +77,7 @@ export interface PlaceTableRow {
 
 export interface PlacesTableModel {
 	basis: Basis;
+	hasMixedBases: boolean;
 	basisLabel: string;
 	parties: PlacePartyColumn[];
 	rows: PlaceTableRow[];
@@ -211,10 +215,11 @@ function buildPlaceCells(
 
 function buildTurnoutCells(
 	contest: ContestResult | undefined,
-	useBallotBox: boolean,
+	rowBasis: Basis,
 	locale: Locale,
 ): Pick<
 	PlaceTableRow,
+	| "postalVotersText"
 	| "primaryTurnoutText"
 	| "primaryVotersText"
 	| "secondaryTurnoutText"
@@ -224,8 +229,33 @@ function buildTurnoutCells(
 	| "rawSecondaryTurnout"
 	| "rawSecondaryCount"
 > {
+	const t = copy[locale];
 	const to = contest?.turnout;
-	const primaryPct = useBallotBox ? (to?.ballot_box_percent ?? null) : (to?.turnout_percent ?? null);
+	// Postal districts never belong in the ballot-box column (L2): leave the
+	// primary turnout/voters cell blank and surface postal voters separately.
+	if (rowBasis === "postal") {
+		return {
+			postalVotersText:
+				to?.voters !== null && to?.voters !== undefined
+					? fill(t.election.postalVotersMeta, { voters: formatCount(to.voters, locale) })
+					: "",
+			primaryTurnoutText: "",
+			primaryVotersText: "",
+			secondaryTurnoutText: formatPercent(to?.with_card_percent, locale),
+			secondaryCountText: formatCount(to?.with_card, locale),
+			rawPrimaryTurnout: null,
+			rawVoters: to?.voters ?? null,
+			rawSecondaryTurnout: to?.with_card_percent ?? null,
+			rawSecondaryCount: to?.with_card ?? null,
+		};
+	}
+
+	const primaryPct =
+		rowBasis === "ballot_box"
+			? (to?.ballot_box_percent ?? null)
+			: rowBasis === "all"
+				? (to?.turnout_percent ?? null)
+				: null;
 	return {
 		primaryTurnoutText: formatPercent(primaryPct, locale),
 		primaryVotersText: formatCount(to?.voters, locale),
@@ -249,8 +279,11 @@ export function buildPlacesTable(
 
 	const t = copy[locale];
 	const partyMap = indexParties(parties);
-	const placeBasis: Basis = detail.places[0].basis;
-	const useBallotBox = placeBasis === "ballot_box";
+	const uniquePlaceBases = new Set(detail.places.map((p) => p.basis));
+	const hasMixedBases = uniquePlaceBases.size > 1;
+	const hasBallotBoxPlaces = uniquePlaceBases.has("ballot_box");
+	const yardstickBasis: Basis = hasBallotBoxPlaces ? "ballot_box" : detail.places[0].basis;
+	const useBallotBoxHeader = yardstickBasis === "ballot_box";
 
 	// Columns: all non-folded options of the active municipality contest (capped cleanly at 12 for CSS picker).
 	const visibleOptions = activeContest.options.filter((opt) => !opt.folded).slice(0, 12);
@@ -261,10 +294,10 @@ export function buildPlacesTable(
 		colourClass: resolvePartyColourClass(opt.party_key, partyMap),
 	}));
 
-	const yardstickContest = useBallotBox
+	const yardstickContest = useBallotBoxHeader
 		? (detail.ballot_box_result.find((c) => c.kind === activeContest.kind) ?? activeContest)
 		: activeContest;
-	const yardstickLabel = fill(useBallotBox ? t.election.yardstickBallotBox : t.election.yardstickTotal, {
+	const yardstickLabel = fill(useBallotBoxHeader ? t.election.yardstickBallotBox : t.election.yardstickTotal, {
 		municipality: detail.area.name,
 	});
 
@@ -283,8 +316,9 @@ export function buildPlacesTable(
 			id: "yardstick",
 			label: yardstickLabel,
 			kind: "yardstick",
+			basis: yardstickBasis,
 			cells: buildPlaceCells(partyCols, yardstickContest, locale),
-			...buildTurnoutCells(yardstickContest, useBallotBox, locale),
+			...buildTurnoutCells(yardstickContest, yardstickBasis, locale),
 		},
 	];
 
@@ -296,15 +330,18 @@ export function buildPlacesTable(
 				: [];
 
 		const toggleIdx = childUnits.length > 0 ? placeIdx : undefined;
+		const rowBasisBadge = hasMixedBases && place.basis !== yardstickBasis ? t.basisShort[place.basis] : undefined;
 
 		rows.push({
 			id: `place-${place.slug}`,
 			label: place.name,
 			kind: "place",
+			basis: place.basis,
+			basisBadge: rowBasisBadge,
 			toggleIndex: toggleIdx,
 			districtCount: childUnits.length > 0 ? childUnits.length : undefined,
 			cells: buildPlaceCells(partyCols, placeContest, locale),
-			...buildTurnoutCells(placeContest, useBallotBox, locale),
+			...buildTurnoutCells(placeContest, place.basis, locale),
 		});
 
 		for (const unit of childUnits) {
@@ -316,9 +353,11 @@ export function buildPlacesTable(
 				id: `unit-${place.slug}-${unit.number}`,
 				label: unitTitle,
 				kind: "district",
+				basis: unit.basis,
+				basisBadge: unit.basis !== place.basis ? t.basisShort[unit.basis] : undefined,
 				parentToggleIndex: toggleIdx,
 				cells: buildPlaceCells(partyCols, unitContest, locale),
-				...buildTurnoutCells(unitContest, useBallotBox, locale),
+				...buildTurnoutCells(unitContest, unit.basis, locale),
 			});
 		}
 	}
@@ -332,12 +371,13 @@ export function buildPlacesTable(
 			id: `postal-${postal.number}`,
 			label: postalLabel,
 			kind: "postal",
+			basis: postal.basis,
 			cells: buildPlaceCells(partyCols, postalContest, locale),
-			...buildTurnoutCells(postalContest, useBallotBox, locale),
+			...buildTurnoutCells(postalContest, postal.basis, locale),
 		});
 	}
 
-	const primaryTurnoutHeader = useBallotBox ? t.election.colBallotBox : t.election.colTurnoutAll;
+	const primaryTurnoutHeader = useBallotBoxHeader ? t.election.colBallotBox : t.election.colTurnoutAll;
 	const secondaryTurnoutHeader = t.election.colWithCard;
 	const hasSecondaryTurnout = rows.some((r) => r.rawSecondaryTurnout !== null || r.rawSecondaryCount !== null);
 
@@ -351,7 +391,7 @@ export function buildPlacesTable(
 	];
 	const csvRows = rows.map((r) => [
 		r.label,
-		r.kind === "postal" ? "postal" : placeBasis,
+		r.basis,
 		...r.cells.flatMap((c) => [c.rawShare, c.rawVotes]),
 		r.rawPrimaryTurnout,
 		r.rawVoters,
@@ -359,8 +399,9 @@ export function buildPlacesTable(
 	]);
 
 	return {
-		basis: placeBasis,
-		basisLabel: t.basisShort[placeBasis],
+		basis: yardstickBasis,
+		hasMixedBases,
+		basisLabel: hasMixedBases ? t.election.mixedBasisLabel : t.basisShort[yardstickBasis],
 		parties: partyCols,
 		rows,
 		primaryTurnoutHeader,
