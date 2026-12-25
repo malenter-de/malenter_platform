@@ -558,14 +558,15 @@ test("prepareExplainProps falls back to printed label for unknown row numbers an
 		assert.ok(body.includes("Sonderzeile unbekannt"));
 		assert.equal(body.includes("(Sonderzeile unbekannt)"), false);
 		if (locale === "en") {
-			assert.match(body, /<span\b[^>]*lang="de"[^>]*>Personalaufwendungen<\/span>/);
+			// hh-ui-notices Req 13: official accounting names no longer stand in brackets beside everyday names on main paths,
+			// while unknown row 99 still falls back to its German printed label tagged lang="de".
+			assert.doesNotMatch(body, /Personalaufwendungen/);
 			assert.match(body, /<span\b[^>]*lang="de"[^>]*>Sonderzeile unbekannt<\/span>/);
 			assert.ok(body.includes("What is behind this figure?"));
-			assert.ok(body.includes("/en/method/"));
 		} else {
 			assert.ok(body.includes("Was steckt dahinter?"));
-			assert.ok(body.includes("/methode/"));
 		}
+		assert.doesNotMatch(body, /data-explain-footnote/, `${locale}: Stage 3 footnote moved to method page`);
 	}
 });
 
@@ -765,7 +766,7 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 					html.includes(t.change.modes.planned.heading),
 					`${label}: missing change heading "${t.change.modes.planned.heading}"`,
 				);
-				assert.ok(html.includes(t.footnoteText), `${label}: missing localized footnote`);
+				assert.doesNotMatch(html, /data-explain-footnote/, `${label}: Stage 3 footnote moved to method page`);
 
 				// Part 1: Composition amounts sum to node expenses, rounded shares sum to exact 100.0%.
 				// On root pages (hh-web-order), Explain omits composition. On unit pages (hh-web-picture req 9),
@@ -790,8 +791,10 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 						);
 						assert.match(unitPicSection, /data-unit-picture-empty/, `${label}: empty unit must show empty note`);
 						if (spec.expectZeroNoteNoOther) {
-							const zeroMatch = unitPicSection.match(/<p\b[^>]*data-explain-zero-note[^>]*>([\s\S]*?)<\/p>/i);
-							assert.ok(zeroMatch, `${label}: expected omitted-zero note on empty unit`);
+							const zeroMatch = unitPicSection.match(
+								/<details\b[^>]*data-explain-zero-note[^>]*>([\s\S]*?)<\/details>/i,
+							);
+							assert.ok(zeroMatch, `${label}: expected folded omitted-zero note on empty unit`);
 							const forbidden = locale === "de" ? "weitere" : "other";
 							assert.equal(
 								zeroMatch[1].includes(forbidden),

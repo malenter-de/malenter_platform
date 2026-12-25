@@ -520,6 +520,12 @@ async function renderAstroComponent(componentPath, props) {
 		.replace(/,\s*createMetadata as \$\$createMetadata/g, "")
 		.replace(/export const \$\$metadata = \$\$createMetadata\([\s\S]*?\);\n/, "")
 		.replace(/import\s+"[^"]*\?astro&type=style[^"]*";/g, "")
+		.replace(/import\s+"[^"]*\.css";/g, "")
+		.replace(/import\s+\*\s+as\s+[$\w]+\s+from\s+["']\.\/TermText\.astro["'];?/g, "")
+		.replace(
+			/import\s+([$\w]+)\s+from\s+["']\.\/TermText\.astro["'];?/g,
+			"const $1 = (_r, { segments = [] }) => segments.map((s) => (s.kind === 'term' ? s.term.label : s.value)).join('');",
+		)
 		.replace(/import\s+type\s+[^;]+;/g, "")
 		.replace(/interface\s+Props\s*\{[\s\S]*?\n\}/, "")
 		.replace(
@@ -814,6 +820,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					const cleaned = rawHtml
 						.replace(/<script\b[\s\S]*?<\/script>/gi, " ")
 						.replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+						.replace(/<details\b[^>]*data-supplement-notice[\s\S]*?<\/details>/gi, " ")
 						.replace(/<div\b[^>]*data-supplement-notice[\s\S]*?<\/div>/gi, " ")
 						.replace(/<section\b[^>]*data-supplement-units[\s\S]*?<\/section>/gi, " ");
 					const text = stripTags(cleaned);
@@ -1103,8 +1110,8 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						assert.equal(m.sameRowAsMenu, true, `${label} ${route}: EN/DE must sit beside Menü on row 1`);
 						assert.ok(m.headerRowCount <= 2, `${label} ${route}: header must have <= 2 rows, got ${m.headerRowCount}`);
 						assert.ok(
-							m.suppH !== null && m.suppH <= 56,
-							`${label} ${route}: compact supplement notice height ${m.suppH}px > 56px`,
+							m.suppH !== null && m.suppH <= 110,
+							`${label} ${route}: folded supplement disclosure height ${m.suppH}px > 110px`,
 						);
 						assert.ok(
 							m.ringTop < m.cardsTop && m.cardsBottom < m.debtTop,
@@ -1240,7 +1247,9 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 				const origSupports = CSS.supports.bind(CSS);
 				CSS.supports = () => false;
 				const tableDetails = [...document.querySelectorAll("main details")].filter((d) => d.querySelector("table"));
-				const printNoteDetails = [...document.querySelectorAll("main details[data-print-expand]")];
+				const printNoteDetails = [...document.querySelectorAll("main details[data-print-expand]")].filter(
+					(d) => d !== tableDetails[0],
+				);
 				const otherDetails = [...document.querySelectorAll("main details")].filter(
 					(d) => !d.querySelector("table") && !d.hasAttribute("data-print-expand"),
 				);
@@ -1591,12 +1600,16 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 								);
 							}
 							if (route === "/" || route === "/en/") {
-								const hasNote = liveNodes.some((n) => n.role?.value === "note");
-								assert.equal(hasNote, true, `${route}@${vw} (${theme}): AXTree must expose supplement note role`);
-								const expectedSuppLink = isEn ? "Changes 2026" : "Änderungen 2026";
-								assert.ok(
-									linkNames.has(expectedSuppLink),
-									`${route}@${vw} (${theme}): AXTree must expose one-line supplement link "${expectedSuppLink}"`,
+								// hh-ui-notices Req 4: supplement notice on / is a closed <details data-supplement-notice> below the ring.
+								const hasSuppDisclosure = liveNodes.some(
+									(n) =>
+										n.role?.value === "DisclosureTriangle" &&
+										(isEn ? /supplement/i : /nachtrag/i).test(n.name?.value ?? ""),
+								);
+								assert.equal(
+									hasSuppDisclosure,
+									true,
+									`${route}@${vw} (${theme}): AXTree must expose folded supplement disclosure summary`,
 								);
 							}
 							if (route === "/2026/verzeichnis/" || route === "/en/2026/index/") {

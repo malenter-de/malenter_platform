@@ -184,8 +184,10 @@ export function planCentreTextFit(
 // persistence. Renders pure build-time SVG with d3-shape arcs; imports no
 // catalogue, locale module, or formatter.
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
+import type { TermPopoverData, TermTextSegment } from "../lib/terms.ts";
 import BarRow from "./BarRow.svelte";
 import PerResidentAmount from "./PerResidentAmount.svelte";
+import Term from "./Term.svelte";
 
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 type ShadeStep = 1 | 2 | 3 | 4 | 5;
@@ -193,6 +195,7 @@ type ShadeStep = 1 | 2 | 3 | 4 | 5;
 export interface RingAnswerRun {
 	text: string;
 	lang?: string;
+	term?: TermPopoverData;
 }
 
 export interface RingAnswerSentence {
@@ -219,6 +222,7 @@ export interface ExplorerRow {
 	segmentKey: string;
 	href?: string;
 	subLabel?: string;
+	subLabelSegments?: readonly TermTextSegment[];
 	ringSubLabel?: string;
 	subLabelLang?: string;
 	note?: string;
@@ -308,6 +312,7 @@ interface Props {
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
+	exactSumToggleLabel?: string;
 	rows: readonly ExplorerRow[];
 	segments: readonly ExplorerSegment[];
 	/** Optional visual tail-slice group folded into a single striped "other" ring wedge. */
@@ -347,6 +352,7 @@ const {
 	sumSummaryPrefix,
 	sumSummaryAmount,
 	sumSummaryDetail,
+	exactSumToggleLabel,
 	rows,
 	segments,
 	otherSliceGroup = null,
@@ -531,6 +537,7 @@ const ringData = $derived.by(() => {
 		}
 	}
 	const smallNumberBySegKey = new Map<string, number>();
+	const printNumberBySegKey = new Map<string, number>();
 
 	interface DesktopArcItem {
 		segment: ExplorerSegment;
@@ -542,6 +549,7 @@ const ringData = $derived.by(() => {
 		side: "right" | "left";
 		showFullLabel: boolean;
 		smallNumber: number | undefined;
+		printNumber: number | undefined;
 		nameLines: string[];
 		boxH: number;
 		textAnchor: "start" | "end";
@@ -575,13 +583,23 @@ const ringData = $derived.by(() => {
 		const side: "right" | "left" = sin >= -1e-6 ? "right" : "left";
 
 		let smallNumber: number | undefined;
+		let printNumber: number | undefined;
 		let nameLines: string[] = [];
 		let boxH: number;
+		const rowNumber = rowPositionBySegKey.get(datum.data.key) ?? segIdx + 1;
 		if (showFullLabel) {
-			nameLines = datum.data.shortLabel ? wrapRingLabel(datum.data.shortLabel, 22) : [];
+			const labelSource = datum.data.shortLabel || datum.data.label;
+			nameLines = labelSource ? wrapRingLabel(labelSource, 22) : [];
+			const isShortened =
+				nameLines.some((l) => l.includes("…")) ||
+				Boolean(datum.data.shortLabel && datum.data.shortLabel.trim() !== datum.data.label.trim());
+			if (isShortened) {
+				printNumber = rowNumber;
+				printNumberBySegKey.set(datum.data.key, rowNumber);
+			}
 			boxH = nameLines.length > 0 ? 24 + nameLines.length * 19 : 24;
 		} else {
-			smallNumber = rowPositionBySegKey.get(datum.data.key) ?? segIdx + 1;
+			smallNumber = rowNumber;
 			smallNumberBySegKey.set(datum.data.key, smallNumber);
 			boxH = 22;
 		}
@@ -610,6 +628,7 @@ const ringData = $derived.by(() => {
 			side,
 			showFullLabel,
 			smallNumber,
+			printNumber,
 			nameLines,
 			boxH,
 			textAnchor: side === "right" ? "start" : "end",
@@ -811,6 +830,7 @@ const ringData = $derived.by(() => {
 	return {
 		arcs,
 		smallNumberBySegKey,
+		printNumberBySegKey,
 		desktopWidth: DESKTOP_W,
 		desktopHeight: svgHeight,
 		desktopCx: DESKTOP_CX,
@@ -868,7 +888,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 			{#if answerSentence}
 				<p class="ring-answer tnum" data-ring-answer>
 					{#each answerSentence.runs as run, idx (idx)}
-						{#if run.lang}
+						{#if run.term}
+							<Term data={run.term} />
+						{:else if run.lang}
 							<span lang={run.lang}>{run.text}</span>
 						{:else}
 							{run.text}
@@ -1033,7 +1055,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 												dy={lineIdx === 0 ? "1.22em" : "1.14em"}
 												lang={item.segment.labelLang}
 											>
-												{line}
+												{#if lineIdx === 0 && item.printNumber !== undefined}
+													<tspan class="ring-label-print-num">{item.printNumber}.{"\u00A0"}</tspan>
+												{/if}{line}
 											</tspan>
 										{/each}
 									{:else}
@@ -1294,7 +1318,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									colorShade={row.colorShade}
 									foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 									segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
+									printSegmentNumber={ringData.printNumberBySegKey.get(row.segmentKey)}
 									subLabel={row.subLabel}
+									subLabelSegments={row.subLabelSegments}
 									ringSubLabel={row.ringSubLabel}
 									subLabelLang={row.subLabelLang}
 									note={row.note}
@@ -1318,7 +1344,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								colorShade={row.colorShade}
 								foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 								segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
+								printSegmentNumber={ringData.printNumberBySegKey.get(row.segmentKey)}
 								subLabel={row.subLabel}
+								subLabelSegments={row.subLabelSegments}
 								ringSubLabel={row.ringSubLabel}
 								subLabelLang={row.subLabelLang}
 								note={row.note}
@@ -1328,10 +1356,21 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 					</li>
 				{/each}
 			</ol>
-			<p class="rank-sum tnum">
-				<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
-				<span class="rank-sum-detail">{sumSummaryDetail}</span>
-			</p>
+			{#if sumSummaryDetail}
+				<details class="rank-sum-details" data-rank-sum-details data-print-expand>
+					<summary class="rank-sum-summary tnum">
+						<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
+						{#if exactSumToggleLabel}
+							<span class="rank-sum-toggle">· {exactSumToggleLabel}</span>
+						{/if}
+					</summary>
+					<p class="rank-sum-detail tnum" data-rank-sum-detail>{sumSummaryDetail}</p>
+				</details>
+			{:else}
+				<p class="rank-sum tnum">
+					<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
+				</p>
+			{/if}
 			{#if expensesBasisSummary && (expensesBasisNote || lensExplainer)}
 				<details class="ring-basis-details" data-ring-basis-details data-print-expand>
 					<summary class="ring-basis-summary">{expensesBasisSummary}</summary>
@@ -1602,7 +1641,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	display: none;
 }
 
-@media (max-width: 959px) {
+@media screen and (max-width: 959px) {
 	.ring-box {
 		width: min(100%, 420px);
 	}
@@ -1616,7 +1655,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	}
 }
 
-@media (max-width: 699px) {
+@media screen and (max-width: 699px) {
 	.level-explorer {
 		gap: 0.25rem;
 	}
@@ -1642,17 +1681,27 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	}
 }
 
+@media screen {
+	.ring-label-print-num {
+		display: none;
+	}
+}
+
 @media print {
+	.ring-label-print-num {
+		font-weight: 650;
+	}
+
 	.ring-box {
-		width: min(100%, 380px);
+		width: min(100%, 720px);
 	}
 
 	.ring-svg-desktop {
-		display: none;
+		display: block;
 	}
 
 	.ring-svg-narrow {
-		display: block;
+		display: none;
 	}
 }
 
@@ -1871,7 +1920,7 @@ a.ring-rest-slice:hover .ring-rest {
 	display: inline;
 }
 
-@media (max-width: 959px), print {
+@media screen and (max-width: 959px) {
 	.ring-centre {
 		width: min(162px, 39cqi);
 		max-height: min(132px, 31.5cqi);
@@ -1903,7 +1952,7 @@ a.ring-rest-slice:hover .ring-rest {
 	}
 }
 
-@media (max-width: 699px) {
+@media screen and (max-width: 699px) {
 	.ring-centre {
 		width: min(140px, 41.5cqi);
 		max-height: min(114px, 33.5cqi);
@@ -2022,8 +2071,38 @@ a.ring-rest-slice:hover .ring-rest {
 	gap: 0.25rem 0.5rem;
 }
 
-.rank-sum strong {
+.rank-sum strong,
+.rank-sum-summary strong {
 	color: var(--ink);
+}
+
+.rank-sum-details {
+	margin: 0.65rem 0 0;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.rank-sum-summary {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.45rem;
+	min-height: var(--arbo-target);
+	cursor: pointer;
+}
+
+.rank-sum-toggle {
+	font-size: 0.86rem;
+	font-weight: 560;
+	color: var(--blue);
+}
+
+.rank-sum-detail {
+	margin: 0.15rem 0 0;
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 68ch;
 }
 
 .ring-basis-details {

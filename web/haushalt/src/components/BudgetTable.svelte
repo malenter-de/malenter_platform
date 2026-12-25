@@ -70,7 +70,6 @@ const {
 	showPageColumn = false,
 	notSummedLabel,
 	showEmptyRowsTemplate,
-	truncatedLabelNote,
 	columns,
 	rows,
 	totalSrPrefix,
@@ -229,10 +228,6 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 			<input type="checkbox" id={emptyToggleId} class="empty-rows-input" data-empty-rows-input>
 			<label for={emptyToggleId} class="empty-rows-label">{showEmptyRowsLabel}</label>
 		</div>
-	{/if}
-
-	{#if truncatedLabelNote}
-		<p class="truncated-note" data-truncated-label-note>{truncatedLabelNote}</p>
 	{/if}
 
 	<div class="table-foot">

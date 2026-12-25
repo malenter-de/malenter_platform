@@ -1572,19 +1572,20 @@ test("R1 F3: 2026 exact printed totals stay unchanged from main on topic and inc
 		const incomeOverviewDe = stripTags(await readFile(path.join(outDir, "2026/einnahmen/index.html"), "utf8"));
 		const transfersHtml = await readFile(path.join(outDir, "2026/einnahmen/zuwendungen/index.html"), "utf8");
 
-		// Topic "steuern" headline, ring, years table and CSV must stay exact 20,197,800 EUR (not 20,197,700).
+		// Topic "steuern" headline, ring, years table and CSV must stay exact 20,197,800 EUR (not 20,197,700);
+		// hh-ui-notices Req 10 folded the exact total into <details data-rank-sum-details>.
 		const topicTaxesDe = stripTags(topicTaxesHtml);
-		assert.match(topicTaxesDe, /Zusammen:\s*20,2 Mio\. €\s*\(genau 20\.197\.800 €/);
+		assert.match(topicTaxesDe, /Zusammen:\s*20,2 Mio\. €[\s\S]*Genau\s+20\.197\.800 €/);
 		assert.match(topicTaxesHtml, /20197800/);
 
 		// Topic "kreisumlage" headline, ring, years table and CSV must stay exact 5,132,800 EUR (not 5,133,000).
 		const topicLeviesDe = stripTags(topicLeviesHtml);
-		assert.match(topicLeviesDe, /Zusammen:\s*5,1 Mio\. €\s*\(genau 5\.132\.800 €/);
+		assert.match(topicLeviesDe, /Zusammen:\s*5,1 Mio\. €[\s\S]*Genau\s+5\.132\.800 €/);
 		assert.match(topicLeviesHtml, /5132800/);
 
 		// /2026/einnahmen/steuern/ ring and sum stay exact 13,624,100 EUR (not 13,624,000),
 		// and /2026/einnahmen/#kreis-und-land keeps exact 5,132,800 EUR.
-		assert.match(incomeTaxesDe, /Zusammen:\s*13,6 Mio\. €\s*\(genau 13\.624\.100 €/);
+		assert.match(incomeTaxesDe, /Zusammen:\s*13,6 Mio\. €[\s\S]*Genau\s+13\.624\.100 €/);
 		assert.match(incomeOverviewDe, /5\.132\.800 €/);
 
 		// Multi-year course on /2026/einnahmen/zuwendungen/ preserves 4121000's 2026 original-plan 300,000 EUR.
@@ -1601,7 +1602,7 @@ test("R1 F3: 2026 exact printed totals stay unchanged from main on topic and inc
 		assert.match(transfersDe, /6\.059\.000 €/);
 		assert.match(transfersDe, /283\.000 €/);
 		assert.match(transfersDe, /231\.700 €/);
-		assert.match(transfersDe, /Zusammen:\s*8,0 Mio\. €\s*\(genau 7\.973\.700 €/);
+		assert.match(transfersDe, /Zusammen:\s*8,0 Mio\. €[\s\S]*Genau\s+7\.973\.700 €/);
 		assert.equal(
 			(transfersHtml.match(/data-items-course-table/g) ?? []).length,
 			1,

@@ -121,6 +121,7 @@ export interface PreparedAccountsItemsTable {
 	totalUpdatedPlanExact: string | null;
 	totalDiffExact: string | null;
 	notReportedLabel: string;
+	roundingSummary: string;
 	roundingNote: string | null;
 	truncatedLabelNote: string | null;
 	csvHref: string;
@@ -460,8 +461,9 @@ export function prepareAccountsItemsTableModel(
 		totalUpdatedPlanExact: formatAmt(breakdown.rowUpdatedPlan),
 		totalDiffExact: formatSigned(breakdown.rowDiff),
 		notReportedLabel: notReported,
+		roundingSummary: ai.roundingDiffSummary,
 		roundingNote,
-		truncatedLabelNote: breakdown.items.some((it) => it.isTruncatedInPlan) ? ai.truncatedInPlanNote : null,
+		truncatedLabelNote: null,
 		csvHref: tableCsvDataHref(csvText),
 		csvFileName: accountsKindItemsCsvFileName(locale, fiscalYear, breakdown.side, breakdown.kindRef),
 		csvLabel: ai.csvLabel,
@@ -543,9 +545,7 @@ export function prepareAccountsKindExplorer(params: {
 		const pageSuffix = fill(t.accountsItems.pagePrefix, { page: it.page });
 		const subLabel = `${acctPrefix} · ${pageSuffix}`;
 
-		const noteParts = [it.cashEffectNote, it.isTruncatedInPlan ? t.accountsItems.truncatedInPlanRowNote : null].filter(
-			(part): part is string => Boolean(part),
-		);
+		const noteParts = [it.cashEffectNote].filter((part): part is string => Boolean(part));
 
 		return {
 			id: `acc-${breakdown.row}-${it.item}-${idx}`,

@@ -4,7 +4,7 @@
 // /{year}/investitionen/, /{year}/plan/investitionen/,
 // /en/{year}/investments/, /en/{year}/plan/investments/.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
-import CorrectionNotice from "../components/CorrectionNotice.astro";
+import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import InvestmentUnitsList from "../components/InvestmentUnitsList.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -41,8 +41,14 @@ import {
 	loadAreaEnglishNames,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
-import { canonicalYearView, hasDistinctInvestmentsPlan, indexLensTree, resolveYearContext } from "../lib/budget.ts";
-import { formatWholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
+import {
+	canonicalYearView,
+	hasDistinctInvestmentsPlan,
+	indexLensTree,
+	isPreliminaryFigureKind,
+	resolveYearContext,
+} from "../lib/budget.ts";
+import { buildFoldableCorrectionDisclosure, formatWholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
 import { hasReportedIncomeKinds, selectIncomeView } from "../lib/income.ts";
 import {
 	extractAccountsInvestmentKinds,
@@ -55,9 +61,11 @@ import { buildInvestmentsContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
+	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChangeGroupSupplementNotice,
+	formatSupplementShortTag,
 	formatTotalsSupplementNotice,
 	getLatestSupplement,
 } from "../lib/supplements.ts";
@@ -96,11 +104,23 @@ const invWholeDiffLine =
 	invView.source_kind === "plan"
 		? formatWholeBudgetFinancialDiffNotice(invView.whole_budget_financial_diffs, plan.document, fiscalYear, locale)
 		: null;
+const invWholeDiffDisclosure = invWholeDiffLine
+	? buildFoldableCorrectionDisclosure({
+			entries: [],
+			anyShortFormChanged: false,
+			plainNotes: [invWholeDiffLine.note],
+			locale,
+		})
+	: null;
 const useAccounts = invView.source_kind === "accounts" || invView.source_kind === "accounts_held_back";
 const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.area.ars, fiscalYear) : null;
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;
 
 const heroIsActual = invView.is_actual;
+const heroIsProvisional =
+	invView.figure_kind !== undefined
+		? isPreliminaryFigureKind(invView.figure_kind)
+		: heroIsActual && invView.source_kind === "plan";
 const heroMode: FigureMode = heroIsActual ? "actual" : "planned";
 
 const { planHeader, basisControl } = buildInvestmentsContext(budget, ctx, locale);
@@ -133,6 +153,21 @@ const invKindsSupplementNotice =
 				locale,
 			})
 		: null;
+const fg = t.supplements.foldGroupHeadings;
+const invPageSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.investments, notice: invSupplementNotice },
+		{ heading: fg.investmentUnits, notice: invUnitsSupplementNotice },
+		{ heading: fg.investmentKinds, notice: invKindsSupplementNotice },
+	],
+	locale,
+});
+const invUnitsSuppTag = invUnitsSupplementNotice
+	? formatSupplementShortTag(invUnitsSupplementNotice.supplementNumber, locale)
+	: null;
+const invKindsSuppTag = invKindsSupplementNotice
+	? formatSupplementShortTag(invKindsSupplementNotice.supplementNumber, locale)
+	: null;
 const invSourceSupplementItems = !useAccounts
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
@@ -141,6 +176,7 @@ const invModel = prepareInvestmentsSummaryModel({
 	figures: invView.figures,
 	fiscalYear,
 	isActual: heroIsActual,
+	isProvisional: heroIsProvisional,
 	locale,
 	includePageLink: false,
 	accountsHeldBack: invView.source_kind === "accounts_held_back",
@@ -236,8 +272,8 @@ if (basisControl.kind === "switch") {
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 
 const alternates = investmentsAlternates(fiscalYear, ctx.view);
-const pageTitle = fill(inv.metaTitle[heroMode], { year: fiscalYear });
-const description = fill(inv.metaDescription[heroMode], {
+const pageTitle = fill(heroIsProvisional ? inv.metaTitleProvisional : inv.metaTitle[heroMode], { year: fiscalYear });
+const description = fill(heroIsProvisional ? inv.metaDescriptionProvisional : inv.metaDescription[heroMode], {
 	year: fiscalYear,
 	municipality: plan.area.name,
 });
@@ -270,11 +306,17 @@ const termIds: GlossaryTermId[] = [
 if ((plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
 }
+if (heroIsProvisional) {
+	termIds.push("vorlaeufiges-ergebnis");
+}
 if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
 }
-const invSummaryTermTracker = createSectionTermTracker(locale, `inv-page-${fiscalYear}-${ctx.view}`);
-const invExplanationSegments = annotateTextWithTerms(invModel.explanationText, invSummaryTermTracker);
+const invSuppTermTracker = createSectionTermTracker(locale, `inv-page-supp-${fiscalYear}-${ctx.view}`);
+const invCaptionSegments = annotateTextWithTerms(invModel.chartCaption, invSuppTermTracker);
+const invSupplementTagSegments = invModel.supplementTag
+	? annotateTextWithTerms(invModel.supplementTag, invSuppTermTracker)
+	: undefined;
 const allTermNotes = buildTermNotes(termIds, locale);
 const trendInvestmentsHref = `${trendRoute(locale)}#${inv.sectionId}`;
 const kindsRegionLabel = fill(inv.kindsRegionLabel, { year: fiscalYear });
@@ -348,33 +390,42 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				{invModel.heading}
 			</h2>
 
-			{invWholeDiffLine && <CorrectionNotice items={[invWholeDiffLine]} scope="investments-summary" />}
-
-			{invSupplementNotice && <SupplementNotice notice={invSupplementNotice} scope="investments-summary" />}
-
 			<InvestmentsSummary
 				idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`}
 				model={invModel}
-				explanationSegments={invExplanationSegments}
+				captionSegments={invCaptionSegments}
+				supplementTagSegments={invSupplementTagSegments}
 				belowPicturePerResident={belowPicturePerResident}
 			/>
 
-			{investmentUnits && invUnitsSupplementNotice && (
-				<SupplementNotice notice={invUnitsSupplementNotice} scope="investments-units" />
+			{invPageSupplementNotice && (
+				<SupplementNotice notice={invPageSupplementNotice} scope="investments-summary" fold={true} />
 			)}
-			{investmentUnits && <InvestmentUnitsList model={investmentUnits} />}
+
+			{invWholeDiffDisclosure && (
+				<CorrectionDisclosure disclosure={invWholeDiffDisclosure} scope="investments-summary" />
+			)}
+
+			{investmentUnits && (
+				<InvestmentUnitsList
+					model={
+						invUnitsSuppTag
+							? { ...investmentUnits, heading: `${investmentUnits.heading} · ${invUnitsSuppTag}` }
+							: investmentUnits
+					}
+				/>
+			)}
 
 			{kindGroups.length > 0 && (
 				<details class="inv-kinds-details arbo-surface" data-investments-kinds-details>
-					<summary class="inv-kinds-summary">{inv.kindsSummary}</summary>
+					<summary class="inv-kinds-summary">
+						{inv.kindsSummary}
+						{invKindsSuppTag ? ` · ${invKindsSuppTag}` : ""}
+					</summary>
 					<div class="inv-kinds-body">
-						{invKindsSupplementNotice && (
-							<div class="inv-kinds-notice">
-								<SupplementNotice notice={invKindsSupplementNotice} scope="investments-kinds" compact={true} />
-							</div>
-						)}
 						<p class="inv-kinds-caption" data-table-caption aria-hidden="true">
 							{kindsCaption}
+							{invKindsSuppTag ? ` · ${invKindsSuppTag}` : ""}
 						</p>
 						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
 						<section class="inv-kinds-table-wrap" tabindex="0" aria-label={kindsRegionLabel}>
@@ -413,7 +464,9 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				</details>
 			)}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{perCapitaNote && (
+				<PerCapitaNote fallbackDateLine={perCapitaNote.fallbackDateLine} censusBreak={perCapitaNote.censusBreak} />
+			)}
 
 			<ul class="inv-onward-links" data-investments-onward-links>
 				<li>

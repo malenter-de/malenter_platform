@@ -283,12 +283,11 @@ export function prepareIncomeOverviewExplorer(params: {
 		const normalized = normalizePrintedLabel(entry.label).trim();
 		const plain = rowPlainName(entry, locale);
 		if (plain) {
-			const official = normalized && normalized.toLowerCase() !== plain.toLowerCase() ? normalized : undefined;
 			return {
 				label: plain,
 				labelLang: undefined as string | undefined,
-				printedLabel: official,
-				printedLabelLang: official ? dataLang : undefined,
+				printedLabel: undefined as string | undefined,
+				printedLabelLang: undefined as string | undefined,
 			};
 		}
 		return {
@@ -415,12 +414,15 @@ export function prepareIncomeOverviewExplorer(params: {
 	const exactAmount = totalDisplay !== null ? formatAmtExact(totalDisplay) : t.lensView.notReported;
 	const hasNegative = visibleKinds.some((i) => i.amount_eur !== null && i.amount_eur < 0);
 
+	const isProvisional = isActual && incomeView.figure_kind === "preliminary_result";
 	const answerSentence = buildRingAnswerSentence({
 		locale,
 		fiscalYear,
 		isActual,
+		isProvisional,
 		measure: "income",
 		total: totalDisplay,
+		termSectionPrefix: `ring-answer-income-overview-${fiscalYear}`,
 		parts: visibleKinds.map((item, idx) => ({
 			label: rows[idx].label,
 			labelLang: rows[idx].labelLang,
@@ -441,7 +443,7 @@ export function prepareIncomeOverviewExplorer(params: {
 		expensesBasisNote: inc.ringOrdinaryIncomeNote,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
-		centreLabel: fill(inc.ringRootLabel[mode], { year: fiscalYear }),
+		centreLabel: fill(isProvisional ? inc.ringRootLabelProvisional : inc.ringRootLabel[mode], { year: fiscalYear }),
 		centreLabelLang: undefined,
 		parentHref: undefined,
 		parentLabel: undefined,
@@ -535,10 +537,7 @@ export function prepareIncomeKindExplorer(params: {
 						? fill(inc.accountWithUnitSubLabel, { item: acc.item, unitName, code: acc.unit_code })
 						: fill(inc.accountWithUnitNameOnlySubLabel, { item: acc.item, unitName })
 					: fill(inc.accountSubLabel, { item: acc.item });
-		const noteParts = [
-			cashEffectNote,
-			formatted.isTruncatedInPlan ? t.accountsItems.truncatedInPlanRowNote : null,
-		].filter((part): part is string => Boolean(part));
+		const noteParts = [cashEffectNote].filter((part): part is string => Boolean(part));
 		parts.push({
 			id: `acc-${acc.unit_slug ?? "accounts"}-${acc.item || `row-${acc.row}`}`,
 			label: formatted.label,
@@ -774,12 +773,15 @@ export function prepareIncomeKindExplorer(params: {
 			: undefined,
 	);
 
+	const isProvisional = isActual && kind.breakdown_source !== "accounts";
 	const answerSentence = buildRingAnswerSentence({
 		locale,
 		fiscalYear,
 		isActual,
+		isProvisional,
 		measure: "income",
 		total: displayTotal,
+		termSectionPrefix: `ring-answer-income-kind-${kind.row}-${fiscalYear}`,
 		parts: parts.map((part, idx) => ({
 			label: part.label,
 			labelLang: part.labelLang,
@@ -800,7 +802,7 @@ export function prepareIncomeKindExplorer(params: {
 		ringNote: hasNegative ? inc.negativeAccountRingNote : undefined,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
-		centreLabel: kindLabel,
+		centreLabel: isProvisional ? `${kindLabel} (${t.explorer.ringCentreProvisional})` : kindLabel,
 		centreLabelLang: effectiveKindLang,
 		maxSvgWidth: 620,
 		parentHref: incomeRootHref,
@@ -991,9 +993,7 @@ export function prepareAccountsIncomeKindView(params: {
 		const acctPrefix = fill(inc.accountSubLabel, { item: itemCodeDisplay });
 		const pageSuffix = fill(t.accountsItems.pagePrefix, { page: it.page });
 		const subLabel = `${acctPrefix} · ${pageSuffix}`;
-		const noteParts = [it.cashEffectNote, it.isTruncatedInPlan ? t.accountsItems.truncatedInPlanRowNote : null].filter(
-			(part): part is string => Boolean(part),
-		);
+		const noteParts = [it.cashEffectNote].filter((part): part is string => Boolean(part));
 
 		return {
 			id: `acc-${kind.row}-${it.item}-${idx}`,
@@ -1639,6 +1639,7 @@ export function prepareIncomeKindItemsCourse(params: {
 		rawYears.push({
 			year: fy.fiscal_year,
 			basis: hit.basis,
+			...(hit.basis === "actual" && income.default.figure_kind === "preliminary_result" ? { isProvisional: true } : {}),
 			isCurrentYear: fy.fiscal_year === fiscalYear,
 			...(hit.taxOverviewSource ? { precisionEur: hit.taxOverviewSource.precision_eur } : {}),
 		});

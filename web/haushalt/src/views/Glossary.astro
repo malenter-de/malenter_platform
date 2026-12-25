@@ -40,13 +40,12 @@ const glossaryTrail = [
 			<div class="glossary-entry" id={entry.id}>
 				<dt>
 					{entry.term}
-					{entry.germanTerm && (
-						<>
-							{" ("}
-							<span lang="de">{entry.germanTerm}</span>
-							{")"}
-						</>
-					)}
+					{entry.germanTerm && [
+						" (",
+						// biome-ignore format: single-line <span> avoids spurious whitespace inside parentheses
+						<span lang="de">{entry.germanTerm}</span>,
+						")",
+					]}
 				</dt>
 				<dd>{entry.definition}</dd>
 			</div>
@@ -84,6 +83,7 @@ const glossaryTrail = [
 	font-size: 1.08rem;
 	font-weight: 650;
 	color: var(--ink);
+	overflow-wrap: anywhere;
 }
 
 .glossary-entry dd {

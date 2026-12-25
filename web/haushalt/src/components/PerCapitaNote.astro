@@ -1,83 +1,60 @@
 ---
-// One-sentence attribution wherever per-resident figures stand: names the
-// reference day, resident count, official publisher (with lang="de" on English
-// pages) and linked licence text, plus an optional one-line census-break notice
-// when a multi-year series crosses a change in PopulationFigure.basis.
+// Stage 2 census-break disclosure when a multi-year per-resident series crosses
+// a change in PopulationFigure.basis, plus the once-per-page fallback reference
+// date line when dividing by an older population count. The general residents'
+// source and licence text moved to the Method page (#per-capita) and stays
+// reachable in the footer on every page with per-resident figures (Kyell, 2026-12-24).
 // Imports no catalogue or formatter.
-import type { LicenceLocale } from "../lib/licences.ts";
 import type { PerCapitaCensusBreakProps } from "../lib/population.ts";
-import type { TermTextSegment } from "../lib/terms.ts";
-import LicenceLink from "./LicenceLink.astro";
-import TermText from "./TermText.astro";
 
 interface Props {
-	beforePublisher: string;
-	beforePublisherSegments?: TermTextSegment[];
-	publisher: string;
-	publisherLang?: string;
-	afterPublisher: string;
-	afterPublisherBeforeLicence: string;
-	licenceId: string;
-	afterLicence: string;
-	locale: LicenceLocale;
+	fallbackDateLine?: string;
+	/** Set to false when the page already rendered `fallbackDateLine` right below its first per-resident figure. */
+	showFallbackDate?: boolean;
 	censusBreak?: PerCapitaCensusBreakProps | null;
 }
 
-const {
-	beforePublisher,
-	beforePublisherSegments,
-	publisher,
-	publisherLang,
-	afterPublisherBeforeLicence,
-	licenceId,
-	afterLicence,
-	locale,
-	censusBreak,
-} = Astro.props;
+const { fallbackDateLine, showFallbackDate = true, censusBreak } = Astro.props;
 ---
 
-<div class="per-capita-notes">
-	{censusBreak && (
-		<p class="per-capita-census-break" data-census-break-note>
+{showFallbackDate && fallbackDateLine && (
+	<p class="per-capita-fallback-date" data-per-capita-fallback-date>
+		{fallbackDateLine}
+	</p>
+)}
+
+{censusBreak && (
+	<details class="per-capita-census-break" data-census-break-note data-print-expand>
+		<summary class="per-capita-census-summary">{censusBreak.summary}</summary>
+		<p class="per-capita-census-body">
 			{[
 				censusBreak.beforeBases,
 				censusBreak.basesLang ? <span lang={censusBreak.basesLang}>{censusBreak.bases}</span> : censusBreak.bases,
 				censusBreak.afterBases,
 			]}
 		</p>
-	)}
-	<p class="per-capita-note tnum" data-per-capita-note>
-		{[
-			beforePublisherSegments ? <TermText segments={beforePublisherSegments} /> : beforePublisher,
-			publisherLang ? <span lang={publisherLang}>{publisher}</span> : publisher,
-			afterPublisherBeforeLicence,
-			<LicenceLink id={licenceId} locale={locale} class="per-capita-licence-link" />,
-			afterLicence,
-		]}
-	</p>
-</div>
+	</details>
+)}
 
 <style>
-.per-capita-notes {
-	display: grid;
-	gap: 0.35rem;
-}
-
-.per-capita-note,
 .per-capita-census-break {
-	margin: 0;
+	max-width: 72ch;
 	font-size: 0.88rem;
 	color: var(--muted);
-	max-width: 72ch;
 }
 
-.per-capita-note :global(.per-capita-licence-link) {
+.per-capita-census-summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-weight: 560;
 	color: var(--blue);
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
+	cursor: pointer;
 }
 
-.per-capita-note :global(.per-capita-licence-link:hover) {
-	color: var(--blue-hover);
+.per-capita-census-body {
+	margin: 0.15rem 0 0;
+	line-height: 1.5;
+	color: var(--muted);
 }
 </style>

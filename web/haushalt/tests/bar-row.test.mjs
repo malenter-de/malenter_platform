@@ -14,6 +14,18 @@ const componentPath = path.join(pkgRoot, "src/components/BarRow.svelte");
 const NBSP = "\u00A0";
 
 async function loadBarRow() {
+	const termPath = path.join(pkgRoot, "src/components/Term.svelte");
+	const termCompiled = compile(await readFile(termPath, "utf8"), {
+		filename: termPath,
+		generate: "server",
+		css: "injected",
+	});
+	const svelteServerUrl = import.meta.resolve("svelte/internal/server");
+	const termCode = termCompiled.js.code
+		.replaceAll("'svelte/internal/server'", JSON.stringify(svelteServerUrl))
+		.replaceAll('"svelte/internal/server"', JSON.stringify(svelteServerUrl));
+	const termUrl = `data:text/javascript;base64,${Buffer.from(termCode, "utf8").toString("base64")}`;
+
 	const source = await readFile(componentPath, "utf8");
 	const compiled = compile(source, {
 		filename: componentPath,
@@ -23,8 +35,9 @@ async function loadBarRow() {
 	// Rewrite bare specifiers to file URLs so the compiled SSR module
 	// can be imported from memory without creating temporary files.
 	const replacements = new Map([
-		["svelte/internal/server", import.meta.resolve("svelte/internal/server")],
+		["svelte/internal/server", svelteServerUrl],
 		["d3-scale", import.meta.resolve("d3-scale")],
+		["./Term.svelte", termUrl],
 	]);
 	let code = compiled.js.code;
 	for (const [specifier, resolved] of replacements) {

@@ -170,10 +170,6 @@ const SPARK_H = 30;
 			</p>
 		</div>
 	</details>
-
-	{#if model.truncatedLabelNote}
-		<p class="items-course-truncated-note" data-truncated-label-note>{model.truncatedLabelNote}</p>
-	{/if}
 </div>
 
 <style>
@@ -183,8 +179,7 @@ const SPARK_H = 30;
 	min-width: 0;
 }
 
-.items-course-lead,
-.items-course-truncated-note {
+.items-course-lead {
 	margin: 0;
 	font-size: 0.94rem;
 	color: var(--muted);

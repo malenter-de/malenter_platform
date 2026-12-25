@@ -47,11 +47,6 @@ const { model }: Props = $props();
 									{row.cashEffectNote}
 								</span>
 							{/if}
-							{#if row.truncatedNote}
-								<span class="ai-cash-note" data-truncated-label-mark>
-									{row.truncatedNote}
-								</span>
-							{/if}
 						</th>
 						<td class="num" data-col="actual">
 							{#if row.actualExact !== null}
@@ -120,11 +115,10 @@ const { model }: Props = $props();
 	</section>
 
 	{#if model.roundingNote}
-		<p class="ai-rounding-note" data-rounding-diff-note>{model.roundingNote}</p>
-	{/if}
-
-	{#if model.truncatedLabelNote}
-		<p class="ai-rounding-note" data-truncated-label-note>{model.truncatedLabelNote}</p>
+		<details class="ai-rounding-details" data-rounding-diff-note data-print-expand>
+			<summary class="ai-rounding-summary">{model.roundingSummary}</summary>
+			<p class="ai-rounding-note">{model.roundingNote}</p>
+		</details>
 	{/if}
 
 	<p class="csv-bar ai-csv-row">
@@ -145,6 +139,25 @@ const { model }: Props = $props();
 	font-size: 0.88rem;
 	color: var(--muted);
 	max-width: 70ch;
+}
+
+.ai-rounding-details {
+	max-width: 70ch;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.ai-rounding-summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-weight: 560;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+.ai-rounding-details > .ai-rounding-note {
+	margin-top: 0.15rem;
 }
 
 .table-wrap {

@@ -2,7 +2,8 @@
 // Shared trend view across all released fiscal years for a task-lens node of
 // kind root, area, or group (requirements 8 & 9):
 // /verlauf/aufgabe/[{id}/] (de) and /en/trend/task/[{id}/] (en).
-import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import "../styles/notices.css";
+import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import InvestmentsYearsChart from "../components/InvestmentsYearsChart.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -42,7 +43,11 @@ import { formatDate } from "../lib/format.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
-import { formatMultiYearSupplementEntries } from "../lib/supplements.ts";
+import {
+	collectPageSupplements,
+	formatMultiYearSupplementEntries,
+	formatSupplementShortTag,
+} from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -103,13 +108,22 @@ const trendSupplementNotice = formatMultiYearSupplementEntries(
 	trendNodeSupp?.result_entries,
 	supplementsPayload,
 	locale,
+	isRoot ? undefined : { defaultMeasureKey: "expenses" },
 );
 const trendInvSupplementNotice = formatMultiYearSupplementEntries(
 	trendNodeSupp?.investment_entries,
 	supplementsPayload,
 	locale,
 );
-const hasAnyTrendSupplement = Boolean(trendSupplementNotice || trendInvSupplementNotice);
+const fg = t.supplements.foldGroupHeadings;
+const trendPageSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.years, notice: trendSupplementNotice },
+		{ heading: fg.investments, notice: trendInvSupplementNotice },
+	],
+	locale,
+});
+const hasAnyTrendSupplement = Boolean(trendPageSupplementNotice);
 const alternates = trendAlternates(isRoot ? undefined : meta.id);
 const parentStep = trend.trailSteps[trend.trailSteps.length - 2];
 
@@ -122,12 +136,24 @@ const trendNodeId = formatNodeIdentifier({ id: meta.id, kind: meta.kind, code: m
 const pageTitle = isRoot
 	? tr.metaTitleRoot
 	: buildDistinctTitle(meta.label, fill(tr.metaTitleNodeQualifier, { nodeId: trendNodeId }));
+const trendMetaRootTpl =
+	trend.actualColHeader === t.overview.tableColProvisional
+		? tr.metaDescriptionProvisional
+		: trend.actualColHeader === t.overview.tableColActualMixed
+			? tr.metaDescriptionMixed
+			: tr.metaDescription;
+const trendMetaNodeTpl =
+	trend.actualColHeader === t.overview.tableColProvisional
+		? tr.metaDescriptionNodeProvisional
+		: trend.actualColHeader === t.overview.tableColActualMixed
+			? tr.metaDescriptionNodeMixed
+			: tr.metaDescriptionNode;
 const description = isRoot
-	? fill(tr.metaDescription, {
+	? fill(trendMetaRootTpl, {
 			nodeName: displayNodeName,
 			municipality: budget.area.name,
 		})
-	: fill(tr.metaDescriptionNode, {
+	: fill(trendMetaNodeTpl, {
 			nodeName: displayNodeName,
 			nodeId: trendNodeId,
 			municipality: budget.area.name,
@@ -144,6 +170,26 @@ const heroTermTracker = createSectionTermTracker(locale, `trend-hero-${meta.id}`
 const yearsTermTracker = createSectionTermTracker(locale, `trend-years-${meta.id}`);
 const invTermTracker = createSectionTermTracker(locale, `trend-inv-${meta.id}`);
 const partsTermTracker = createSectionTermTracker(locale, `trend-parts-${meta.id}`);
+const trendSuppTracker = createSectionTermTracker(locale, `trend-supp-${meta.id}`);
+
+function splitSourceSupplementLabel(label: string) {
+	const match = label.match(/^(.+?)\s+(\([^)]*(?:Nachtrag|supplement)[^)]*\))$/i);
+	if (!match) return null;
+	const segments = annotateTextWithTerms(match[2], trendSuppTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+	return { base: match[1], parenSegments: segments };
+}
+
+function annotateTrendSupplementOnly(text: string) {
+	return annotateTextWithTerms(text, trendSuppTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+}
 
 const eyebrowSegments = annotateTextWithTerms(eyebrowText, heroTermTracker);
 const newestYearNoteSegments = trend.newestYearNote
@@ -169,16 +215,6 @@ const trendAccountingSwitchSegments = trendAccountingSwitchText
 const planningPopLegendSegments = trend.planningPopLegend
 	? annotateTextWithTerms(trend.planningPopLegend, yearsTermTracker)
 	: undefined;
-const perCapitaBeforeSegments = trend.perCapitaNote
-	? annotateTextWithTerms(trend.perCapitaNote.beforePublisher, yearsTermTracker)
-	: undefined;
-const trendInvNoteSegments = trendInvestments
-	? annotateTextWithTerms(trendInvestments.explanationText, invTermTracker)
-	: undefined;
-const partsUnitsNoteSegments =
-	trend.parts.length === 0 && trend.partsAreUnits
-		? annotateTextWithTerms(tr.partsUnitsNote, partsTermTracker)
-		: undefined;
 
 const trendTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
@@ -194,6 +230,9 @@ const trendTermIds: GlossaryTermId[] = [
 ];
 if (trend.hasAnyPlanning) {
 	trendTermIds.push("finanzplanung");
+}
+if (trend.hasAnyProvisionalActual) {
+	trendTermIds.push("vorlaeufiges-ergebnis");
 }
 if (isRoot) {
 	trendTermIds.push("ergebnisplan", "finanzplan");
@@ -222,7 +261,17 @@ if (trend.hasAnyHeldBack) {
 const trendTermNotes = buildTermNotes(trendTermIds, locale);
 
 const leadTemplate =
-	newestActual && newestPlan ? tr.leadBoth : newestActual ? tr.leadActualOnly : newestPlan ? tr.leadPlanOnly : null;
+	newestActual && newestPlan
+		? newestActual.isProvisional
+			? tr.leadBothProvisional
+			: tr.leadBoth
+		: newestActual
+			? newestActual.isProvisional
+				? tr.leadActualOnlyProvisional
+				: tr.leadActualOnly
+			: newestPlan
+				? tr.leadPlanOnly
+				: null;
 
 const leadPcActual = newestActual?.perCapita ? { year: newestActual.year, pc: newestActual.perCapita } : null;
 const leadPcPlan = newestPlan?.perCapita ? { year: newestPlan.year, pc: newestPlan.perCapita } : null;
@@ -309,43 +358,22 @@ const distributionLink = {
 
 			{leadTemplate && (
 				<p class="lead tnum" data-trend-lead>
-					{tokenize(leadTemplate).map((part) =>
-						part.kind === "text" ? (
-							part.value
-						) : part.key === "actualYear" && newestActual ? (
-							newestActual.year
-						) : part.key === "actualAmount" && newestActual ? (
-							<>
-								<strong title={newestActual.amountExact}>
-									<span aria-hidden="true">{newestActual.amountShort}</span>
-									<span class="sr-only">{newestActual.amountExact}</span>
-								</strong>
-								{newestActual.heldBack && (
-									<span class="held-back-mark" data-held-back-mark>
-										{" "}
-										<span aria-hidden="true">⚠</span>
-										<span class="sr-only"> {newestActual.heldBackAlt}</span>
-									</span>
-								)}
-							</>
-						) : part.key === "planYear" && newestPlan ? (
-							newestPlan.year
-						) : part.key === "planAmount" && newestPlan ? (
-							<>
-								<strong title={newestPlan.amountExact}>
-									<span aria-hidden="true">{newestPlan.amountShort}</span>
-									<span class="sr-only">{newestPlan.amountExact}</span>
-								</strong>
-								{newestPlan.heldBack && (
-									<span class="held-back-mark" data-held-back-mark>
-										{" "}
-										<span aria-hidden="true">⚠</span>
-										<span class="sr-only"> {newestPlan.heldBackAlt}</span>
-									</span>
-								)}
-							</>
-						) : null,
-					)}
+					{tokenize(leadTemplate).map((part) => {
+						if (part.kind === "text") {
+							return <TermText segments={annotateTextWithTerms(part.value, heroTermTracker)} />;
+						}
+						if (part.key === "actualYear" && newestActual) return newestActual.year;
+						if (part.key === "actualAmount" && newestActual) {
+							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+							return [<strong title={newestActual.amountExact}><span aria-hidden="true">{newestActual.amountShort}</span><span class="sr-only">{newestActual.amountExact}</span></strong>, newestActual.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestActual.heldBackAlt}</span></span> : null];
+						}
+						if (part.key === "planYear" && newestPlan) return newestPlan.year;
+						if (part.key === "planAmount" && newestPlan) {
+							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+							return [<strong title={newestPlan.amountExact}><span aria-hidden="true">{newestPlan.amountShort}</span><span class="sr-only">{newestPlan.amountExact}</span></strong>, newestPlan.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestPlan.heldBackAlt}</span></span> : null];
+						}
+						return null;
+					})}
 				</p>
 			)}
 
@@ -403,6 +431,8 @@ const distributionLink = {
 				</p>
 			)}
 
+			{trend.corrections.above && <CorrectionDisclosure disclosure={trend.corrections.above} scope="trend-above" />}
+
 			<p class="source-jump-row">
 				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
 					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
@@ -423,7 +453,19 @@ const distributionLink = {
 	<section id="bild" class="section rule-top" aria-labelledby="trend-years-heading">
 		<div class="wrap section-stack">
 			<div class="picture-head">
-				<h2 id="trend-years-heading" class="display-md">{ov.yearsHeading}</h2>
+				<h2 id="trend-years-heading" class="display-md">
+					{ov.yearsHeading}
+					{trendSupplementNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							<TermText
+								segments={annotateTrendSupplementOnly(
+									formatSupplementShortTag(trendSupplementNotice.supplementNumber, locale),
+								)}
+							/>
+						</span>
+					)}
+				</h2>
 				<a class="picture-view-link" href={distributionLink.href} data-picture-distribution-link>
 					{distributionLink.label}
 					<span aria-hidden="true"> →</span>
@@ -436,14 +478,12 @@ const distributionLink = {
 				</p>
 			)}
 
-			{trendSupplementNotice && <SupplementNotice notice={trendSupplementNotice} scope="trend-years" />}
-
 			{trend.showChart && (
 				<YearsOverviewChart
 					idPrefix={`trend-years-${locale}-${meta.id}`}
 					captionTitle={trend.showIncomeAndResult ? tr.chartCaptionWithResult : tr.chartCaptionTitle}
 					altSentence={trend.chartAltSentence}
-					legendActual={t.chartTextures.actual}
+					legendActual={trend.actualLegendLabel}
 					legendPlanned={t.chartTextures.plan}
 					legendPlanning={t.chartTextures.planning}
 					hasAnyPlanning={trend.hasAnyPlanning}
@@ -482,7 +522,19 @@ const distributionLink = {
 
 			{trend.rows.length > 0 && (
 				<p id="trend-years-table-caption" class="table-caption" data-table-caption>
-					{tokenize(trend.showIncomeAndResult ? tr.tableCaptionRootWithResult : tr.tableCaption).map((part) =>
+					{tokenize(
+						trend.showIncomeAndResult
+							? trend.actualColHeader === ov.tableColProvisional
+								? tr.tableCaptionRootWithResultProvisional
+								: trend.actualColHeader === ov.tableColActualMixed
+									? tr.tableCaptionRootWithResultMixed
+									: tr.tableCaptionRootWithResult
+							: trend.actualColHeader === ov.tableColProvisional
+								? tr.tableCaptionProvisional
+								: trend.actualColHeader === ov.tableColActualMixed
+									? tr.tableCaptionMixed
+									: tr.tableCaption,
+					).map((part) =>
 						part.kind === "text" ? (
 							<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
 						) : part.key === "nodeName" ? (
@@ -507,8 +559,6 @@ const distributionLink = {
 				</p>
 			)}
 
-			{trend.correctionRows.length > 0 && <CorrectionSummaryLine trendRows={trend.correctionRows} />}
-
 			{trend.rows.length > 0 ? (
 				/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
 				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={tableRegionLabel}>
@@ -522,7 +572,7 @@ const distributionLink = {
 									</th>
 								)}
 								<th scope="col" class="num">
-									{ov.tableColActual}
+									{trend.actualColHeader}
 								</th>
 								<th scope="col" class="num">
 									{ov.tableColPlanned}
@@ -588,10 +638,18 @@ const distributionLink = {
 									)}
 									<td class="num">
 										{row.actualShort && row.actualExact ? (
-											<span title={row.actualExact}>
-												<span aria-hidden="true">{row.actualShort}</span>
-												<span class="sr-only">{row.actualExact}</span>
-											</span>
+											<>
+												<span title={row.actualExact}>
+													<span aria-hidden="true">{row.actualShort}</span>
+													<span class="sr-only">{row.actualExact}</span>
+												</span>
+												{row.actualIsProvisional && trend.actualColHeader === ov.tableColActualMixed && (
+													<span class="per-capita-tag" data-provisional-tag>
+														{" "}
+														({ov.tableCellProvisionalTag})
+													</span>
+												)}
+											</>
 										) : (
 											<>
 												<span class="dash" aria-hidden="true">
@@ -742,27 +800,39 @@ const distributionLink = {
 										</td>
 									)}
 									<td class="sources-cell">
-										{row.sources.map((src, sIdx) => (
-											<>
-												{sIdx > 0 && " · "}
-												<span class="source-item">
-													{src.href ? (
-														<a class="source-doc-link" href={src.href}>
-															{src.label}
-														</a>
-													) : (
-														src.label
-													)}
-													{src.heldBackDetail && (
-														<span class="held-back-detail" data-held-back-mark>
-															{" "}
-															<span aria-hidden="true">⚠</span>
-															<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
-														</span>
-													)}
-												</span>
-											</>
-										))}
+										{row.sources.map((src, sIdx) => {
+											const splitSupp = splitSourceSupplementLabel(src.label);
+											return (
+												<>
+													{sIdx > 0 && " · "}
+													<span class="source-item">
+														{src.href ? (
+															splitSupp ? (
+																<>
+																	<a class="source-doc-link" href={src.href}>
+																		{splitSupp.base}
+																	</a>{" "}
+																	<TermText segments={splitSupp.parenSegments} />
+																</>
+															) : (
+																<a class="source-doc-link" href={src.href}>
+																	{src.label}
+																</a>
+															)
+														) : (
+															<TermText segments={annotateTrendSupplementOnly(src.label)} />
+														)}
+														{src.heldBackDetail && (
+															<span class="held-back-detail" data-held-back-mark>
+																{" "}
+																<span aria-hidden="true">⚠</span>
+																<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+															</span>
+														)}
+													</span>
+												</>
+											);
+										})}
 									</td>
 								</tr>
 							))}
@@ -775,6 +845,12 @@ const distributionLink = {
 				</p>
 			)}
 
+			{trend.corrections.below && <CorrectionDisclosure disclosure={trend.corrections.below} scope="trend-years" />}
+
+			{trendPageSupplementNotice && (
+				<SupplementNotice notice={trendPageSupplementNotice} scope="trend-years" fold={true} />
+			)}
+
 			{trend.planningPopLegend && (
 				<p class="planning-pop-legend" data-planning-pop-legend>
 					{planningPopLegendSegments ? <TermText segments={planningPopLegendSegments} /> : trend.planningPopLegend}
@@ -782,7 +858,10 @@ const distributionLink = {
 			)}
 
 			{trend.perCapitaNote && (
-				<PerCapitaNote {...trend.perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />
+				<PerCapitaNote
+					fallbackDateLine={trend.perCapitaNote.fallbackDateLine}
+					censusBreak={trend.perCapitaNote.censusBreak}
+				/>
 			)}
 
 			<DirectoryLink
@@ -803,20 +882,16 @@ const distributionLink = {
 			<div class="wrap section-stack">
 				<h2 id="trend-investments-heading" class="display-md">
 					{trendInvestments.heading}
+					{trendInvSupplementNotice && trendPageSupplementNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{formatSupplementShortTag(trendInvSupplementNotice.supplementNumber, locale)}
+						</span>
+					)}
 				</h2>
-
-				<p class="planning-note" data-trend-investments-note>
-					{trendInvNoteSegments ? <TermText segments={trendInvNoteSegments} /> : trendInvestments.explanationText}{" "}
-					<a class="planning-glossary-link" href={trendInvestments.glossaryHref}>
-						{trendInvestments.glossaryLabel}
-					</a>
-				</p>
 
 				{trendInvestments.hasAnyData ? (
 					<>
-						{trendInvSupplementNotice && (
-							<SupplementNotice notice={trendInvSupplementNotice} scope="trend-investments" />
-						)}
 						<InvestmentsYearsChart
 							idPrefix={`trend-investments-${locale}`}
 							captionTitle={trendInvestments.chartCaption}
@@ -937,42 +1012,49 @@ const distributionLink = {
 		</section>
 	)}
 
-	<section
-		class="section rule-top"
-		aria-labelledby={trend.parts.length > 0 || trend.partsAreUnits ? "trend-parts-heading" : undefined}
-	>
+	<section class="section rule-top" aria-labelledby={trend.parts.length > 0 ? "trend-parts-heading" : undefined}>
 		<div class="wrap section-stack">
-			{(trend.parts.length > 0 || trend.partsAreUnits) && (
+			{trend.parts.length > 0 && (
 				<h2 id="trend-parts-heading" class="display-md">
 					{tr.partsHeading}
 				</h2>
 			)}
 
-			{trend.parts.length > 0 ? (
-				<TrendPartsList idPrefix={`trend-parts-${locale}-${meta.id}`} parts={trend.parts} />
-			) : trend.partsAreUnits ? (
-				<p class="trend-units-note" data-trend-units-note>
-					{partsUnitsNoteSegments ? <TermText segments={partsUnitsNoteSegments} /> : tr.partsUnitsNote}
-				</p>
-			) : null}
+			{trend.parts.length > 0 && <TrendPartsList idPrefix={`trend-parts-${locale}-${meta.id}`} parts={trend.parts} />}
 
-			<p id="quelle" class="trend-source" data-trend-source>
-				<strong>{ov.sourceLinePrefix}</strong> {trend.sourcePlanNames.join(", ")}
-				{newestPlanDoc && (
-					<>
-						{" · "}
-						<a href={newestPlanDoc.official_url} rel="noopener noreferrer external">
-							{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
-						</a>
-					</>
-				)}{" · "}
-				<a href={routes.method[locale]}>{t.source.methodLinkLabel}</a> ·{" "}
-				<a href={routes.data[locale]}>{t.nav.data}</a> ·{" "}
-				<a href={trend.csvHref} download={trend.csvFileName}>
-					{ov.sourceLineCsvLink}
-				</a>
-				{hasAnyTrendSupplement && <> — {t.source.leavingNotice}</>}
-			</p>
+			<aside
+				id="quelle"
+				class="source-box arbo-surface trend-source"
+				data-source-notice
+				data-trend-source
+				aria-label={t.source.heading}
+			>
+				<p class="source-line" data-source-line>
+					<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
+					{trend.sourcePlanNames.join(", ")}
+					{newestPlanDoc && (
+						<>
+							{" · "}
+							<a class="source-ext" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
+								{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+							</a>{" "}
+							<span class="source-leaving">{`(${t.source.leavingNotice})`}</span>
+						</>
+					)}
+				</p>
+				<details class="source-specialists" data-source-specialists data-print-expand>
+					<summary class="source-specialists-summary">{t.source.specialistsSummary}</summary>
+					<div class="source-specialists-body">
+						<p class="source-method">
+							<a class="source-method-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
+							<a class="source-method-link" href={routes.data[locale]} data-source-data-link>{t.nav.data}</a>
+							<a class="source-method-link" href={trend.csvHref} download={trend.csvFileName}>
+								{ov.sourceLineCsvLink}
+							</a>
+						</p>
+					</div>
+				</details>
+			</aside>
 
 			<TermNotes heading={t.ui.termsHeading} items={trendTermNotes} />
 		</div>
@@ -1226,20 +1308,6 @@ const distributionLink = {
 
 .trend-source strong {
 	color: var(--ink);
-}
-
-.trend-source a {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	color: var(--blue);
-	font-weight: 560;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.trend-source a:hover {
-	color: var(--blue-hover);
 }
 
 .planning-note,

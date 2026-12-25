@@ -35,6 +35,13 @@ async function loadLevelExplorerModule() {
 		css: "injected",
 	});
 	let perResidentCode = perResidentCompiled.js.code;
+	const termPath = path.join(pkgRoot, "src/components/Term.svelte");
+	const termCompiled = compile(await readFile(termPath, "utf8"), {
+		filename: termPath,
+		generate: "server",
+		css: "injected",
+	});
+	let termCode = termCompiled.js.code;
 	for (const spec of ["svelte/internal/server", "d3-scale", "d3-shape"]) {
 		const resolved = import.meta.resolve(spec);
 		barCode = barCode
@@ -43,15 +50,24 @@ async function loadLevelExplorerModule() {
 		perResidentCode = perResidentCode
 			.replaceAll(`'${spec}'`, JSON.stringify(resolved))
 			.replaceAll(`"${spec}"`, JSON.stringify(resolved));
+		termCode = termCode
+			.replaceAll(`'${spec}'`, JSON.stringify(resolved))
+			.replaceAll(`"${spec}"`, JSON.stringify(resolved));
 		code = code.replaceAll(`'${spec}'`, JSON.stringify(resolved)).replaceAll(`"${spec}"`, JSON.stringify(resolved));
 	}
+	const termUrl = `data:text/javascript;base64,${Buffer.from(termCode, "utf8").toString("base64")}`;
+	barCode = barCode
+		.replaceAll("'./Term.svelte'", JSON.stringify(termUrl))
+		.replaceAll('"./Term.svelte"', JSON.stringify(termUrl));
 	const barUrl = `data:text/javascript;base64,${Buffer.from(barCode, "utf8").toString("base64")}`;
 	const perResidentUrl = `data:text/javascript;base64,${Buffer.from(perResidentCode, "utf8").toString("base64")}`;
 	code = code
 		.replaceAll("'./BarRow.svelte'", JSON.stringify(barUrl))
 		.replaceAll('"./BarRow.svelte"', JSON.stringify(barUrl))
 		.replaceAll("'./PerResidentAmount.svelte'", JSON.stringify(perResidentUrl))
-		.replaceAll('"./PerResidentAmount.svelte"', JSON.stringify(perResidentUrl));
+		.replaceAll('"./PerResidentAmount.svelte"', JSON.stringify(perResidentUrl))
+		.replaceAll("'./Term.svelte'", JSON.stringify(termUrl))
+		.replaceAll('"./Term.svelte"', JSON.stringify(termUrl));
 	return import(`data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`);
 }
 

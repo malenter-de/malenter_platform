@@ -226,16 +226,22 @@ describe("Internal charges in built site (Requirement 14)", () => {
 
 		for (const c of checks) {
 			const html = await readFile(path.join(distDir, c.file), "utf8");
-			// hh-web-totals Req 3: no standalone InternalChargesNote box anywhere; explanation + glossary link live in the Explain bridge.
+			// hh-web-totals Req 3 + hh-ui-notices Req 9: no standalone InternalChargesNote box anywhere;
+			// amounts and glossary term live in the Explain bridge table, while the general sentence moved to /methode/#internal-charges.
 			assert.doesNotMatch(html, /data-internal-charges/, `${c.file}: must not render standalone InternalChargesNote`);
 			const bridgeIdx = html.indexOf('data-explain-part="bridge"');
-			const footnoteIdx = html.indexOf("data-explain-footnote");
-			assert.ok(bridgeIdx >= 0 && footnoteIdx > bridgeIdx, `${c.file}: must render Explain bridge`);
-			const bridgeHtml = html.slice(bridgeIdx, footnoteIdx);
-			assert.match(bridgeHtml, /data-bridge-internal-note/, `${c.file}: bridge must carry internal charges note`);
+			assert.ok(bridgeIdx >= 0, `${c.file}: must render Explain bridge`);
+			const bridgeEndIdx = html.indexOf("</section>", bridgeIdx);
+			const bridgeHtml = html.slice(bridgeIdx, bridgeEndIdx > bridgeIdx ? bridgeEndIdx : undefined);
+			assert.doesNotMatch(
+				bridgeHtml,
+				/data-bridge-internal-note/,
+				`${c.file}: Stage 3 internal note moved to /methode/`,
+			);
+			const explainMatch = html.match(/<section\b[^>]*data-explain[^>]*>[\s\S]*?<\/section>/i);
 			assert.ok(
-				bridgeHtml.includes("#interne-leistungsbeziehungen"),
-				`${c.file}: bridge must link #interne-leistungsbeziehungen glossary entry`,
+				explainMatch?.[0].includes("#interne-leistungsbeziehungen"),
+				`${c.file}: Explain section must link #interne-leistungsbeziehungen glossary entry`,
 			);
 			// Review 1 F4: verify exact net balance AND both received and charged amounts inside the internal_charges bridge row.
 			const rowMatch = bridgeHtml.match(/<tr\b[^>]*data-bridge-row="internal_charges"[^>]*>([\s\S]*?)<\/tr>/i);

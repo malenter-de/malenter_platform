@@ -281,8 +281,12 @@ first screen is simple, and nothing is hidden behind it.
    the year's root page shows their income and expenses by kind in the
    flow picture and its single closed statement table below; where
    no annual accounts are released for a year, the result comes from a
-   later budget plan's provisional result column ("laut Haushaltsplan
-   {year}, vorläufig"). Below the root (tasks, departments and units),
+   later budget plan's provisional result column; wherever the API says a
+   figure does not come from annual accounts, it is labelled
+   *"vorläufiges Ergebnis"* (*"provisional result"*, opening a
+   one-sentence explanation) directly at the figure — headline, cards,
+   ring centre, list, year tables, chart legends and assistant text files
+   (Kyell, 2026-12-24). Below the root (tasks, departments and units),
    annual accounts give no breakdown: those levels keep the plan's
    provisional result column where one exists (naming any difference from
    the annual accounts above 0.1 % of the total beside the breakdown, and
@@ -296,8 +300,10 @@ first screen is simple, and nothing is hidden behind it.
    document whose answer predates that field still marks every figure it
    feeds. Every page words a document's held-back count identically from
    `held_back_tables` (for example *"4 Tabellen: 2 Teilergebnispläne,
-   2 Teilfinanzpläne"*), and whole-budget correction counts on
-   `/verlauf/aufgabe/` and `/` agree with `/daten/`. Where rounded kind
+   2 Teilfinanzpläne"*). Overviews (`/` and `/verlauf/`) report only
+   corrections that change a shown total there — never refiles that cancel
+   within the node and never whole-document correction counts (Kyell,
+   2026-12-24). Where rounded kind
    or statement rows in the flow picture, annual-accounts statement table,
    expense composition or result bridge differ from a printed total
    within cent-to-euro rounding bounds, a one-line *"Rundungsdifferenz"*
@@ -364,54 +370,92 @@ first screen is simple, and nothing is hidden behind it.
    were removed; old links carrying a query parameter show the page as
    it is), while its folded table keeps a per-resident column, just as
    Over the years keeps its per-resident column. Wherever a page
-   shows per-resident figures, one attribution sentence names the
-   reference date (31 December of the year before), the resident count,
-   the publisher and its linked licence (`DL-DE-BY-2.0`), and the footer
+   shows per-resident figures, the footer
    area carries one quiet attribution line naming publisher, linked
-   licence text, change note and the source's section on `/daten/`
-   (omitted when built without population data); every licence name
+   licence text (`DL-DE-BY-2.0`), change note and the source's section
+   on `/daten/` (omitted when built without population data), while the
+   full explanation and licence stand once on `/methode/#per-capita`
+   (Kyell, 2026-12-24); every licence name
    across the portal links to its official text via a checked SPDX map
    (`CC-BY-4.0`, `DL-DE-BY-2.0`, `CC0-1.0`, `MIT`; unknown ids fail the
    build); where a multi-year per-resident series crosses a census break
-   (`PopulationFigure.basis` changes), the chart or table states this in
-   one short line. The denominator note names missing 31 December days
-   only when a non-planning year actually lacked one, never solely for a
-   planning year already explained by the `*` legend.
+   (`PopulationFigure.basis` changes), a closed `<details data-print-expand>`
+   fold states the transition (Kyell, 2026-12-24); on `/statistik/` the
+   chart marks it too. The denominator note on `/daten/` names missing 31
+   December days only when a non-planning year actually lacked one,
+   never solely for a planning year already explained by the `*` legend.
    Every formatted negative or signed amount and percentage on screen
    uses the true minus sign `−` (U+2212) (verbatim quotes of printed
    misprints stay as printed); CSV downloads keep ASCII `-` for
    spreadsheets.
-8. **A term is explained where it stands,** in one sentence
-   ("Ergebnisplan: was der laufende Betrieb in einem Jahr kostet und
-   einbringt"), and again in a glossary. At the first occurrence of a
-   glossary term per section across level, unit, trend and explain views,
-   a dotted-underlined button (`Term`) opens a native `popover="auto"`
-   panel without JavaScript (dismissed by Escape or an outside click)
-   carrying that one-sentence explanation and a link (*"im Glossar"* /
-   *"in the glossary"*) to the term's anchor (`/glossar/#<id>` /
-   `/en/glossary/#<id>`); in browsers without the Popover API, the term
-   renders as a plain link to its glossary anchor and prints nothing
-   inline (`@supports selector(:popover-open)`). Every page holds at
-   most one closed glossary fold at the bottom (no second fold on unit
-   pages).
-9. **Every number shows where it comes from:** the document, the page,
-   and a link to the publisher's own file with the notice that it leaves
-   malenter.de; release labels and release dates stand on `/daten/` (and
+8. **A term is explained where it stands, and everyday words lead**
+   (updated Kyell, 2026-12-24): technical terms are explained in one
+   sentence ("Ergebnisplan: was der laufende Betrieb in einem Jahr kostet
+   und einbringt") and again in the glossary. At the first occurrence of a
+   glossary term per section — including *"Nachtrag"* / *"supplement"* on
+   supplemented pages — a dotted-underlined button (`Term`) opens a native
+   `popover="auto"` panel without JavaScript (dismissed by Escape or an
+   outside click) carrying that one-sentence explanation and a link
+   (*"im Glossar"* / *"in the glossary"*) to the term's anchor
+   (`/glossar/#<id>` / `/en/glossary/#<id>`); in browsers without the
+   Popover API, the term renders as a plain link to its glossary anchor
+   and prints nothing inline (`@supports selector(:popover-open)`). Every
+   page holds at most one closed glossary fold at the bottom (no second
+   fold on unit pages). On main paths — headline cards, totals strips,
+   ring lists, explanations, and the money flow — everyday names stand
+   alone (*"Einnahmen"*, *"Ausgaben"*, *"Differenz"* instead of *"Saldo"*,
+   and the same everyday income names in the money flow as on the income
+   pages); official accounting names stand in tables, the glossary, and
+   *"Für Fachleute"*, not in brackets beside the everyday name.
+9. **Every number shows where it comes from:** the source stands as
+   **one visible line** — document, page, state of the figure (including
+   any applied supplement such as *"inkl. 1. Nachtrag"*), and link to the
+   publisher's own file with the notice that it leaves malenter.de —
+   while specialist details (frozen API addresses, unit metadata, method
+   and data links, check and held-back notes) open under *"Für
+   Fachleute"* (*"For specialists"*, `<details data-print-expand>`),
+   with no raw web address in visible running text (Kyell, 2026-12-24).
+   *Builder's choice (open for Kyell to confirm):* multi-document
+   overview and trend source lines on `/` and `/verlauf/aufgabe/` list
+   the documents read (naming applied supplements) with the publisher
+   link and omit a single page number and single-year state because their
+   figures span multiple documents and years.
+   Release labels and release dates stand on `/daten/` (and
    in the machine files) rather than on every page, while document and
    figure dates stay wherever they are part of an answer (Kyell,
    2026-12-24). What a check found is said
-   beside the table, and what is missing is said on the page. Where the
-   release corrected a proven printing error in the original document
-   (`Document.corrections`, `amend` or `refile` — including overall-budget
-   `Gesamthaushalt` corrections on root totals), a calm inline notice
-   stands directly above every affected table, figure block, card, chart,
-   or comparison list (**never** a `*` mark beside a number; Kyell,
-   2026-12-20): naming the printed and the shown values and linking to the
-   full note on `/daten/` (unit tables and unit/overall-root hero notices
-   also link the PDF page and give the full explanation; ancestor nodes
-   above corrected descendant units also link the units concerned), while
-   `/daten/` lists every correction of a document beside its held-back
-   tables and their reasons. Where an applied supplementary budget
+   beside the table, and what is missing is said on the page.
+   **Three-stage notice discipline** (Kyell, 2026-12-24): what changes
+   the answer stands always visible at the figure (stage 1: *"geplant"*,
+   *"vorläufiges Ergebnis"*, *"inkl. 1. Nachtrag"*, held-back warning
+   when a total is incomplete); what explains only this figure or table
+   folds into `<details data-print-expand>` attached to its picture or
+   table and expands automatically in print (stage 2: rounding
+   differences, exact-euro list sums, omitted `0 €` kinds, census-break
+   text, corrections and supplement details); what holds everywhere
+   stands **once on the method page** (`/methode/` / `/en/method/`),
+   each topic under its own linkable `id` heading (`#internal-charges`,
+   `#investments-loans`, `#explain`, `#units-across-years`, `#rounding`,
+   `#truncated-labels`, `#per-capita`), and nowhere else (keeping inline
+   links such as *"Investitionen"* and *"nach Aufgabe"* and amounts such
+   as *"dazu interne Verrechnungen"*). Where the
+   release corrected an entry of the original document (never called a
+   misprint: a plan may hold two sets of figures)
+   (`getCaveats`, `amend` or `refile`, grouped by cause `group_id`), each
+   cause is collected **once per page** in one foldable form carrying
+   *"berichtigt"* (*"corrected"*, never a `*` mark beside a number): at
+   most one disclosure **above** the picture/chart when the API reports
+   that the rounded headline short form changed, and **below** the
+   affected picture or table for all other causes on the page (causes
+   concerning only a specific unit table stand directly below that table;
+   Kyell, 2026-12-24). Opened (and expanded automatically when printed), it says
+   in two or three sentences what was wrong and what that changes,
+   followed by a four-column table (row, printed, shown, PDF page link —
+   stacked vertically on narrow screens so nothing clips) and the link to
+   the full list on `/daten/`, where every correction of a document
+   stands open beside its held-back tables and their reasons;
+   non-correction printed-total discrepancies use a separate disclosure
+   (`data-whole-diff-disclosure`). Where an applied supplementary budget
    (*Nachtragshaushalt*, `Plan.supplements`) changes figures of a plan
    year, every standard view shows the figures in force; headline figures
    on `/` (result, income and expenses) and `/{year}/` (result, income,
@@ -435,23 +479,21 @@ first screen is simple, and nothing is hidden behind it.
    directories and cards. Where multiple years carry applied supplements,
    multi-year notices name every affected displayed year and link each
    year's `/{year}/nachtrag/` page without pulling in years whose displayed
-   figure comes from annual accounts or a newer plan. On year, level, income-overview and unit pages,
-   the totals strip and the entry picture share **one** compact notice
-   directly above the picture (`≤ 120 px` at 1 280 px, `≤ 200 px` at
-   375 px, keeping the ring within 720 px / 900 px and unit `#bild`
-   below 770 px at 1 280 px): one sentence (*"Stand nach dem 1.
-   Nachtragshaushalt {year}: Die Gemeinde hat diesen Plan im Lauf des
-   Jahres geändert."*) with the link to `/{year}/nachtrag/`
-   (`/en/{year}/supplement/`) and, folded in a closed `<details>`, the
-   original figures of that picture and the links to the supplementary
-   budget PDF/page and the original plan PDF/page. Tables and charts
-   further down (and on `/`, `/verlauf/`, `/einnahmen/<kind>/`,
-   `/investitionen/`, `/verzeichnis/` and `/themen/`) keep their own
-   calm inline notice directly above each changed table or figure
-   (**never** a mark at a cell or number), naming the original
-   figure(s) (folding more than three changed rows behind a no-JS
-   `<details>` *"Alle Änderungen zeigen"* / *"Show all changes"*) and
-   linking to `/{year}/nachtrag/` and both official PDFs. Every supplement
+   figure comes from annual accounts or a newer plan. A supplement is
+   explained **once per page** (Kyell, 2026-12-24): at the headline
+   figure *"inkl. 1. Nachtrag · ursprünglich …"* stays as above, and
+   **below the ring** (or below the main chart/summary where a page has
+   no ring) stands one closed foldable `<details data-print-expand>`
+   line whose short summary counts the changed figures on that page
+   (*"1. Nachtrag 2026: 14 Beträge auf dieser Seite sind geändert"*)
+   and opens to show the dated explanation once, **every** changed
+   figure of that page grouped by section in a four-column table
+   (item, before, now, change — stacked vertically on narrow screens),
+   and the links to `/{year}/nachtrag/` (`/en/{year}/supplement/`) and both
+   official PDFs (expanding automatically when printed). Separate boxes
+   above money flow, investments, comparisons and tables are removed;
+   their heading or caption says *"inkl. 1. Nachtrag"* (*"incl. 1st
+   supplement"*), never marking single table cells. Every supplement
    notice takes its before and after strictly from the same measure as the
    figures of the page or chart it stands on — both above the course and
    above the ring and per unit (for example interest paid on an interest
@@ -798,7 +840,7 @@ finance.
 | **Sources and data** | `/daten/` (`/en/data/`) | Trail *Start › Quellen und Daten* (*Home › Sources and data*, last entry as text), one-paragraph lead, a top section jump list placing official source documents (`#documents`) first, downloads of the budget release (naming the supplement columns `supplement`, `replaced_amount_eur`, `replaced_document_sha256`, `replaced_page`, `supplement_derived` and `source_date`) and API endpoints first (including `original` and `original/lenses/{lens}` for supplemented plan years, naming both the fixed `/daten/aktuell/…` and immutable labelled `/daten/{label}/…` addresses with one sentence stating which to cite; Kyell, 2026-12-24), followed by release metadata, the table of fiscal years (best figure, per resident with planning-year mark, and source document), cross-document checks comparing annual accounts with budget plans and the previous-year chain, all official documents in one table (document, year, pages, released / held back / corrected, link — including supplementary budgets with their server modification date (`dateModified` in JSON-LD `isBasedOn`) and link to `/{year}/nachtrag/`) sorted by year descending with plan, supplements and accounts within a year, one leaving-the-portal notice above the table, held-back tables (with each table's `reason` / `note_en`) and corrections per document folded inside closed `<details>` blocks, SHA-256 checksums inside a closed `<details>` fold (keeping page height at 1 280 px below 5 000 px with everything closed), visible table captions outside horizontal scrollers, JSON-LD `Dataset` with `isBasedOn`, and where present the standalone `bevoelkerung` population release (`/daten/bevoelkerung/{label}/` beside `/daten/bevoelkerung/aktuell/`, `/bevoelkerung.openapi.yaml`, answers, complete four-part source attribution with linked licence, `official_url` `<details>` list and change note) and `finanzstatistik` official finance-statistics release (`/daten/finanzstatistik/{label}/` beside `/daten/finanzstatistik/aktuell/`, `/finanzstatistik.openapi.yaml`, answers, complete four-part source attributions with linked licences, `official_url` links/`<details>` lists and change notes), the linked licence, how to cite | 1 |
 | **Method** | `/methode/` (`/en/method/`) | Trail *Start › Methode* (*Home › Method*, last entry as text), which figure a year shows and why (annual accounts before provisional plan result columns, with the largest observed difference derived at build time, plus how non-binding financial planning years are kept distinct), how supplementary budgets (*Nachtragshaushalte*) are applied (figure in force shown, original kept in `replaced`, both documents and `/{year}/nachtrag/` linked, derived figures marked *"berechnet"*), how investments and loans are shown separately from running operations (result plan vs financial plan), where the numbers come from, how they are checked, rounding (why sums of individually rounded whole-euro rows can differ by a few euros from printed totals), held-back and released tables per document (naming each held-back table's `reason` / `note_en` and stating that the warning mark appears only where a held-back table changes a shown total), how per-resident figures are computed (official count on 31 December of the year before, omitted below 1 € per resident, census break, second homes), official finance statistics in plain words (publishers, why they can differ from plans and accounts, 2011/2022 census breaks, 2021 narrower non-public debt figure), where single taxes, transfers, district/state levies and interest come from (and why whole-budget totals can be larger or annual accounts omit individual accounts), what is missing (carrying the same five honest-no items from `src/lib/data-gaps.ts` as `/fragen/`), what was corrected | 1 |
 | **Glossary** | `/glossar/` (`/en/glossary/`), `/glossar.json` | Trail *Start › Glossar* (*Home › Glossary*, last entry as text) and every term used, in a sentence (including *Nachtragshaushalt*, *Fehlbetrag und Überschuss*, *Ordentlicher Haushalt (ordentliche Erträge und Aufwendungen)*, *Einwohnerinnen und Einwohner (amtlich)*, *Kernhaushalt*, *Hebesatz*, *Umlage*, *Schulden und Kredite*, *Investition*, *Zuweisung*, *Doppik*, *Kameralistik* and *Bruch in der Zeitreihe*), with stable `#<id>` anchors targeted by every inline `Term` popover; `/glossar.json` publishes the same terms in both German and English for programs and agents | 1, grows |
-| **Ask an AI app** | `/ki-fragen/` (`/en/ask-ai/`), `/haushalt-kompakt.txt`, `/haushalt-steuern.txt`, `/haushalt-aufgaben.txt`, `/haushalt-themen.txt`, `/haushalt-einheiten.txt` (or `/haushalt-einheiten-<n>.txt`), `/haushalt-investitionen.txt`, `/haushalt-nachtrag.txt`, `/haushalt-begriffe.txt`, and `/en/budget-{brief,taxes,tasks,topics,units,investments,supplements,terms}.txt` | Second native way in beside the portal pages (Kyell, 2026-12-22): residents copy a single prepared prompt (`<= 1,500` characters, first person, polite) that names the plain-text file addresses itself with everyday words, asks the AI app to open only the one or two files matching the question, and tells it to name any address that fails to open instead of answering from memory — never asking for a file attachment. **Why split files and no attachment step (measured 2026-12-22):** the single live `/haushalt-kompakt.txt` had 44,301 characters; when tested in Gemini, reading stopped in the middle of section 6 (characters 11,557 to 13,997, showing the app reads roughly 12,000–14,000 characters per URL) and asked for the file to be attached. Because the workflow must stay copy, paste, ask — never handing over a file — the download button and attachment fallback were removed and the text was split by topic into self-contained files of at most 9,000 characters each (the build fails above 9,000 characters naming the file and its size; a list too long for one file divides automatically by main area into `<base>-1.txt`, `<base>-2.txt`, … while `<base>.txt` stays as a short index linking the parts so bookmarked addresses never 404). `/haushalt-kompakt.txt` and `/en/budget-brief.txt` stay as the overview (all years, debt/loans/interest, data gaps, licences and links to the other files at the end); each file starts with a shared head (`<= 900` characters: municipality, contents, release, base address, the five core rules, and a truncation warning), puts the most asked figures first, and ends with `"Ende der Datei"` (`"End of file"`). Residents paste the prompt into ChatGPT, Gemini, Claude or another AI app (plain leaving-the-portal links naming their hosts, no logos, no recommendation, no `?q=` prefill), or pick one of ten grouped example questions whose buttons copy a focused prompt naming only the one or two files that answer that question (zero-layout-shift screen-reader status confirmation; complete without JavaScript). All brief files are served as `text/plain; charset=utf-8`, `no-cache`, CORS `*`, excluded from `sitemap.xml`, linked via `<link rel="alternate" type="text/plain">` in every page `<head>`, listed first in `/llms.txt` and verified by `scripts/check-live.sh`. Ends with an honest box noting AI mistakes, binding originals, no personal data (vendor terms apply), and that this portal sends nothing and runs no AI of its own | 1 |
+| **Ask an AI app** | `/ki-fragen/` (`/en/ask-ai/`), `/haushalt-kompakt.txt`, `/haushalt-steuern.txt`, `/haushalt-aufgaben.txt`, `/haushalt-themen.txt`, `/haushalt-einheiten.txt` (or `/haushalt-einheiten-<n>.txt`), `/haushalt-investitionen.txt`, `/haushalt-nachtrag.txt`, `/haushalt-begriffe.txt`, and `/en/budget-{brief,taxes,tasks,topics,units,investments,supplements,terms}.txt` | Second native way in beside the portal pages (Kyell, 2026-12-22): residents copy a single prepared prompt (`<= 1,500` characters, first person, polite) that names the plain-text file addresses itself with everyday words, asks the AI app to open only the one or two files matching the question, and tells it to name any address that fails to open instead of answering from memory — never asking for a file attachment. **Why split files and no attachment step (measured 2026-12-22):** the single live `/haushalt-kompakt.txt` had 44,301 characters; when tested in Gemini, reading stopped in the middle of section 6 (characters 11,557 to 13,997, showing the app reads roughly 12,000–14,000 characters per URL) and asked for the file to be attached. Because the workflow must stay copy, paste, ask — never handing over a file — the download button and attachment fallback were removed and the text was split by topic into self-contained files of at most 9,000 characters each (the build fails above 9,000 characters naming the file and its size; repeated remarks and licence lines are kept short for headroom, and both long lists and the overview or supplements divide automatically into `<base>-1.txt`, `<base>-2.txt`, … while `<base>.txt` stays as a short index linking the parts so bookmarked addresses never 404; updated Kyell, 2026-12-24). `/haushalt-kompakt.txt` and `/en/budget-brief.txt` stay as the overview (all years, debt/loans/interest, data gaps, licences and links to the other files at the end); each file starts with a shared head (`<= 900` characters: municipality, contents, release, base address, the five core rules, and a truncation warning), puts the most asked figures first, and ends with `"Ende der Datei"` (`"End of file"`). Residents paste the prompt into ChatGPT, Gemini, Claude or another AI app (plain leaving-the-portal links naming their hosts, no logos, no recommendation, no `?q=` prefill), or pick one of ten grouped example questions whose buttons copy a focused prompt naming only the one or two files that answer that question (zero-layout-shift screen-reader status confirmation; complete without JavaScript). All brief files are served as `text/plain; charset=utf-8`, `no-cache`, CORS `*`, excluded from `sitemap.xml`, linked via `<link rel="alternate" type="text/plain">` in every page `<head>`, listed first in `/llms.txt` and verified by `scripts/check-live.sh`. Ends with an honest box noting AI mistakes, binding originals, no personal data (vendor terms apply), and that this portal sends nothing and runs no AI of its own | 1 |
 | **Machine discovery** | `/llms.txt`, `/haushalt-*.txt`, `/en/budget-*.txt`, `/openapi.yaml`, `/bevoelkerung.openapi.yaml`, `/finanzstatistik.openapi.yaml`, `/glossar.json`, `/themen.json` | Generated from the frozen answers at build time (never hand-kept): `/llms.txt` names all German and English topic brief files (`/haushalt-kompakt.txt`, `/haushalt-steuern.txt`, `/haushalt-aufgaben.txt`, `/haushalt-themen.txt`, `/haushalt-einheiten*.txt`, `/haushalt-investitionen.txt`, `/haushalt-nachtrag.txt`, `/haushalt-begriffe.txt`, and `/en/budget-*.txt`) and `/ki-fragen/` / `/en/ask-ai/` first, then each dataset's frozen API prefix with a concrete fetchable example URL for every `x-frozen: true` endpoint (`budget.json`, `{ars}.json`, `documents.json`, `tax-overview.json` when present, `accounts/{year}.json`, `plans/{year}.json`, `plans/{year}/lenses/{lens}.json`, `plans/{year}/units/{slug}.json`, plus population and finance-statistics endpoints where configured) and every `x-frozen: when-supplemented` endpoint (`plans/{year}/original.json`, `plans/{year}/original/lenses/{lens}.json`) for supplemented plan years, states that standard answers carry figures in force, gives three worked question-to-address examples (a total, a unit over the years, a tax line), the population ↔ budget join rule (31 December of the year before), links to `/glossar/`, `/methode/`, `/daten/`, `/verlauf/aufgabe/`, `/{year}/nachtrag/` (`/en/{year}/supplement/`), the A–Z directory, curated topic pages, `/glossar.json`, `/themen.json` and every published OpenAPI document, and licences (code MIT and each dataset's SPDX licence). Each OpenAPI document is published from its single-source contract under `spec/api/` with `servers` naming both the active release's immutable labelled frozen prefix and the fixed `/aktuell/` prefix (with one sentence saying which to cite; Kyell, 2026-12-24) so `x-frozen: true` (and `x-frozen: when-supplemented` for supplemented plan years) paths resolve directly | 1, grows |
 | **Not found** | `/404.html` (served via `.htaccess` and verified in the deploy workflow) | Shared header with the year menu, one sentence, and the main links (*Start*, *Aufgaben A–Z*, *Über die Jahre*, *KI fragen*, *Glossar*, *Quellen und Daten*) | 1 |
 

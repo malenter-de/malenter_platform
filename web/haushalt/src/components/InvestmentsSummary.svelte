@@ -17,11 +17,12 @@ import Term from "./Term.svelte";
 interface Props {
 	idPrefix: string;
 	model: InvestmentsSummaryModel;
-	explanationSegments?: TermTextSegment[];
+	captionSegments?: TermTextSegment[];
+	supplementTagSegments?: TermTextSegment[];
 	belowPicturePerResident?: { roundedLabel: string; exactLabel: string } | null;
 }
 
-const { idPrefix, model, explanationSegments, belowPicturePerResident = null }: Props = $props();
+const { idPrefix, model, captionSegments, supplementTagSegments, belowPicturePerResident = null }: Props = $props();
 
 const WIDTH = 560;
 const LABEL_X = 8;
@@ -74,21 +75,6 @@ const descId = $derived(`${idPrefix}-desc`);
 </script>
 
 <div class="inv-summary" data-investments-summary>
-	<p class="inv-explainer" data-investments-explainer>
-		{#if explanationSegments}
-			{#each explanationSegments as seg, sIdx (sIdx)}
-				{#if seg.kind === "text"}
-					{seg.value}
-				{:else}
-					<Term data={seg.term} />
-				{/if}
-			{/each}
-		{:else}
-			{model.explanationText}
-		{/if}{" "}
-		<a class="inv-inline-link" href={model.glossaryHref}>{model.glossaryLabel}</a>.
-	</p>
-
 	{#if model.accountsHeldBackNote}
 		<p class="inv-held-back-note" data-investments-accounts-held-back>
 			{model.accountsHeldBackNote}
@@ -102,9 +88,32 @@ const descId = $derived(`${idPrefix}-desc`);
 	<figure class="inv-chart arbo-surface" data-investments-chart>
 		<figcaption id={capId}>
 			<strong class="cap-title">
-				{model.chartCaption}
+				{#if captionSegments}
+					{#each captionSegments as seg, cIdx (cIdx)}
+						{#if seg.kind === "text"}
+							{seg.value}
+						{:else}
+							<Term data={seg.term} />
+						{/if}
+					{/each}
+				{:else}
+					{model.chartCaption}
+				{/if}
 				{#if model.supplementTag}
-					<span class="inv-supp-tag" data-supplement-tag> · {model.supplementTag}</span>
+					<span class="inv-supp-tag" data-supplement-tag>
+						{" · "}
+						{#if supplementTagSegments}
+							{#each supplementTagSegments as seg, sIdx (sIdx)}
+								{#if seg.kind === "text"}
+									{seg.value}
+								{:else}
+									<Term data={seg.term} />
+								{/if}
+							{/each}
+						{:else}
+							{model.supplementTag}
+						{/if}
+					</span>
 				{/if}
 			</strong>
 			<span class="chart-legend" aria-hidden="true">
@@ -283,7 +292,6 @@ const descId = $derived(`${idPrefix}-desc`);
 	line-height: 1.35;
 }
 
-.inv-explainer,
 .inv-held-back-note {
 	margin: 0;
 	font-size: 0.92rem;

@@ -16,6 +16,7 @@ export type ItemCourseBasis = "actual" | "plan" | "planning" | "original";
 export interface RawItemCourseYear {
 	year: number;
 	basis: ItemCourseBasis;
+	isProvisional?: boolean;
 	isCurrentYear?: boolean;
 	/** Supplement number that dropped single accounts when `basis === "original"`. */
 	droppedSupplementNumber?: number | null;
@@ -233,17 +234,21 @@ export function prepareItemsCourseModel(params: {
 	const t = copy[locale];
 	const tp = t.topics;
 
-	const basisLabelFor = (basis: ItemCourseBasis): string =>
+	const basisLabelFor = (basis: ItemCourseBasis, isProvisional?: boolean): string =>
 		basis === "actual"
-			? tp.itemsBasisActual
+			? isProvisional
+				? tp.itemsBasisProvisional
+				: tp.itemsBasisActual
 			: basis === "plan"
 				? tp.itemsBasisPlan
 				: basis === "original"
 					? tp.itemsBasisOriginal
 					: tp.itemsBasisPlanning;
-	const basisShortFor = (basis: ItemCourseBasis): string =>
+	const basisShortFor = (basis: ItemCourseBasis, isProvisional?: boolean): string =>
 		basis === "actual"
-			? tp.itemsBasisActualShort
+			? isProvisional
+				? tp.itemsBasisProvisionalShort
+				: tp.itemsBasisActualShort
 			: basis === "plan"
 				? tp.itemsBasisPlanShort
 				: basis === "original"
@@ -254,14 +259,18 @@ export function prepareItemsCourseModel(params: {
 	const sortedYears = [...rawYears].sort(
 		(a, b) => a.year - b.year || basisSortOrder(a.basis) - basisSortOrder(b.basis),
 	);
+	const yearProvisionalByYear = new Map<number, boolean>();
+	for (const y of sortedYears) {
+		if (y.basis === "actual") yearProvisionalByYear.set(y.year, y.isProvisional === true);
+	}
 	const years: ItemsCourseYearView[] = sortedYears.map((y) => {
 		const precisionEur = y.precisionEur ?? 1;
 		const isRounded = precisionEur > 1;
 		return {
 			year: y.year,
 			basis: y.basis,
-			basisLabel: basisLabelFor(y.basis),
-			basisShort: basisShortFor(y.basis),
+			basisLabel: basisLabelFor(y.basis, y.isProvisional),
+			basisShort: basisShortFor(y.basis, y.isProvisional),
 			isCurrentYear: y.isCurrentYear === true,
 			precisionEur,
 			isRounded,
@@ -338,7 +347,7 @@ export function prepareItemsCourseModel(params: {
 			summaryEntries.push({
 				year: cell.year,
 				basis: cell.basis,
-				label: `${cell.year} (${basisLabelFor(cell.basis)})`,
+				label: `${cell.year} (${basisLabelFor(cell.basis, yearProvisionalByYear.get(cell.year))})`,
 				amountShort: cell.amountShort,
 				amountExact: cell.amountExact,
 				...(cell.basis === "original" ? { isOriginal: true } : {}),
@@ -431,6 +440,16 @@ export function prepareItemsCourseModel(params: {
 	];
 	const csvText = `\uFEFF${csvLines.join("\n")}\n`;
 
+	const actualRawYears = sortedYears.filter((y) => y.basis === "actual");
+	const hasAnyProvisional = actualRawYears.some((y) => y.isProvisional === true);
+	const hasAnyConfirmed = actualRawYears.some((y) => y.isProvisional !== true);
+	const legendActual =
+		hasAnyProvisional && hasAnyConfirmed
+			? t.chartTextures.actualMixed
+			: hasAnyProvisional
+				? t.chartTextures.provisional
+				: t.chartTextures.actual;
+
 	return {
 		show,
 		heading,
@@ -443,7 +462,7 @@ export function prepareItemsCourseModel(params: {
 		colPosition: tp.itemsColPosition,
 		colAccount: tp.itemsColAccount,
 		showAccountCol,
-		legendActual: t.chartTextures.actual,
+		legendActual,
 		legendPlan: t.chartTextures.plan,
 		legendPlanning: t.chartTextures.planning,
 		hasAnyPlan,

@@ -3,11 +3,10 @@
 // (requirements 3, 5, 6): up to two entries — same year's other basis and
 // the year before — each with rounded amount, exact amount in title & sr-only,
 // basis word, euro and percent difference where rule 1 & 2 allow, and held-back
-// warning marks where Document.held_back > 0. Corrected comparison figures carry
-// a calm notice directly above the list (never a '*' mark at the number).
+// warning marks where Document.held_back > 0. Any corrections on comparison
+// figures are collected at page level into the unified CorrectionDisclosure.
 // Imports no catalogue or formatter.
-import type { CompactCorrectionNotice } from "../lib/corrections.ts";
-import CorrectionSummaryLine from "./CorrectionSummaryLine.astro";
+import type { PageCorrectionSource } from "../lib/corrections.ts";
 
 export interface LeadCompareEntryProp {
 	kind: "other-basis" | "prev-year";
@@ -27,7 +26,7 @@ export interface LeadCompareEntryProp {
 	noDiffNote: string | null;
 	heldBackNote: string | null;
 	correctedNote?: string | null;
-	correctionNotices?: readonly CompactCorrectionNotice[];
+	correctionSources?: readonly PageCorrectionSource[];
 	sourceLabel?: string | null;
 	sourceHref?: string | null;
 }
@@ -37,21 +36,10 @@ interface Props {
 }
 
 const { entries } = Astro.props;
-const seenNoticeKeys = new Set<string>();
-const leadNotices: CompactCorrectionNotice[] = [];
-for (const entry of entries) {
-	for (const notice of entry.correctionNotices ?? []) {
-		const key = `${notice.prefix}\0${notice.dataHref}`;
-		if (seenNoticeKeys.has(key)) continue;
-		seenNoticeKeys.add(key);
-		leadNotices.push(notice);
-	}
-}
 ---
 
 {entries.length > 0 && (
 	<div class="lead-compare-block">
-		{leadNotices.length > 0 && <CorrectionSummaryLine notices={leadNotices} scope="lead-compare" compact={true} />}
 		<dl class="lead-compare tnum" data-lead-compare>
 			{entries.map((entry) => (
 				<div
@@ -101,16 +89,12 @@ for (const entry of entries) {
 						{!entry.diffText && entry.noDiffNote && <span class="cmp-note"> ({entry.noDiffNote})</span>}
 						{entry.sourceLabel && (
 							<span class="cmp-source" data-compare-source>
-								{" "}
-								(
-								{entry.sourceHref ? (
-									<a class="cmp-source-link" href={entry.sourceHref}>
-										{entry.sourceLabel}
-									</a>
-								) : (
-									entry.sourceLabel
-								)}
-								)
+								{[
+									" (\u2060",
+									// biome-ignore format: single-line <a> avoids spurious JSX whitespace inside parentheses
+									entry.sourceHref ? <a class="cmp-source-link" href={entry.sourceHref}>{entry.sourceLabel}</a> : entry.sourceLabel,
+									"\u2060)",
+								]}
 							</span>
 						)}
 						{entry.heldBackNote && <span class="cmp-held-note"> ({entry.heldBackNote})</span>}
@@ -174,10 +158,8 @@ for (const entry of entries) {
 }
 
 .cmp-source-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: 1.5rem;
-	padding-block: 0.15rem;
+	display: inline;
+	padding-block: 0.28rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;

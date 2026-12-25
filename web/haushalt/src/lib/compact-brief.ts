@@ -464,14 +464,93 @@ function buildAreaSplittableFiles<T extends AreaTag>(
 	return [...chunks, indexFile];
 }
 
-// ── File 1: Overview (all fiscal years, debt/loans/interest, gaps, sources, links to other files) ──
+interface SectionBlock {
+	label: string;
+	/** Body lines when rendered after another block inside a part. */
+	lines: readonly string[];
+	/** Optional override when this block begins a new numbered part (e.g. promoting ### to ##). */
+	standaloneLines?: readonly string[];
+}
 
-function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile[]): CompactBriefFile {
+/**
+ * Pack ordered logical section blocks into <= maxChars numbered parts plus a short
+ * base index file at `<base>.txt` (`isIndex: true`) linking the parts (and any extra
+ * links such as other brief files for the overview index).
+ */
+function buildSectionSplittableFiles(
+	ctx: BriefCtx,
+	topic: BriefTopicId,
+	blocks: readonly SectionBlock[],
+	opts?: {
+		extraIndexLines?: readonly string[];
+		promptLabelForPart?: (partNum: number, sectionLabels: readonly string[]) => string;
+	},
+): CompactBriefFile[] {
+	const meta = ctx.cb.files[topic];
+	const basePart = briefTopicPart[topic][ctx.locale];
+	const renderBlockSet = (subset: readonly SectionBlock[]): string[] =>
+		subset.flatMap((blk, idx) => (idx === 0 && blk.standaloneLines ? blk.standaloneLines : blk.lines));
+
+	const single = wrapBriefFile(ctx, { topic, part: basePart, ...meta, bodyLines: renderBlockSet(blocks) }, false);
+	if (single.chars <= ctx.maxChars) return [single];
+	if (blocks.length <= 1) {
+		throw new Error(`Brief file ${single.path} exceeds ${ctx.maxChars} characters: ${single.chars} characters.`);
+	}
+
+	const makeChunk = (subset: readonly SectionBlock[], idx: number, enforce: boolean) => {
+		const labels = subset.map((b) => b.label);
+		const sections = labels.join(", ");
+		const promptLabel = opts?.promptLabelForPart
+			? opts.promptLabelForPart(idx, labels)
+			: fill(ctx.cb.sectionSplitPromptLabel, { partNum: idx, sections });
+		return wrapBriefFile(
+			ctx,
+			{
+				topic,
+				part: `${basePart}-${idx}`,
+				title: fill(ctx.cb.splitTitle, { title: meta.title, partNum: idx }),
+				description: fill(ctx.cb.sectionSplitDescription, { sections }),
+				promptLabel,
+				bodyLines: renderBlockSet(subset),
+			},
+			enforce,
+		);
+	};
+
+	const chunks: CompactBriefFile[] = [];
+	let cur: SectionBlock[] = [blocks[0]];
+	for (let i = 1; i < blocks.length; i += 1) {
+		if (makeChunk([...cur, blocks[i]], chunks.length + 1, false).chars <= ctx.maxChars) {
+			cur.push(blocks[i]);
+		} else {
+			chunks.push(makeChunk(cur, chunks.length + 1, true));
+			cur = [blocks[i]];
+		}
+	}
+	chunks.push(makeChunk(cur, chunks.length + 1, true));
+
+	const indexBody = [
+		`## ${ctx.cb.sectionSplitIndexHeading}`,
+		"",
+		fill(ctx.cb.sectionSplitIndexIntro, {
+			count: chunks.length,
+			limit: formatInteger(ctx.maxChars, ctx.locale),
+		}),
+		"",
+		...chunks.map((c) => `- ${c.promptLabel}: ${ctx.inp.site ? new URL(c.path, ctx.inp.site).href : c.path}`),
+		...(opts?.extraIndexLines?.length ? ["", ...opts.extraIndexLines] : []),
+	];
+	const indexFile = wrapBriefFile(ctx, { topic, part: basePart, ...meta, bodyLines: indexBody, isIndex: true }, true);
+	return [...chunks, indexFile];
+}
+
+// ── File 1: Overview (all fiscal years, debt/loans/interest, gaps, sources, links to other files; splits if > 9,000 chars) ──
+
+function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFile[]): CompactBriefFile[] {
 	const { locale, cb, t, dash, allYearsAsc, planByYear, fsModel } = ctx;
 	const { population, financeStats, documents, budget, site, wholeBudgetInterest, series } = ctx.inp;
 	const missing = cb.notReported;
 	const hasPop = Boolean(population?.figures.length);
-	const lines: string[] = [];
 
 	const yearHeaders = [
 		cb.sec4ColYear,
@@ -504,22 +583,25 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 			page,
 		];
 	});
-	lines.push(
+	const hasAnyAccountsYear = allYearsAsc.some((fy) => hasAccountsResult(fy));
+	const hasAnyProvisionalYear = allYearsAsc.some((fy) => fy.status === "actual" && !hasAccountsResult(fy));
+	const sec4Intro =
+		hasAnyAccountsYear && hasAnyProvisionalYear
+			? cb.sec4IntroMixed
+			: hasAnyAccountsYear
+				? cb.sec4Intro
+				: cb.sec4IntroProvisional;
+	const yearsBlockLines: string[] = [
 		`## ${cb.sec4Heading}`,
 		"",
-		cb.sec4Intro,
+		sec4Intro,
 		"",
 		...renderTable(yearHeaders, yearRows, dash),
 		"",
-		hasPop && population
-			? fill(cb.sec4PopulationNote, {
-					publisher: population.source.publisher,
-					licence: resolveLicence(population.source.licence).name[locale],
-				})
-			: cb.sec4NoPopulationNote,
+		hasPop && population ? cb.sec4PopulationNote : cb.sec4NoPopulationNote,
 		fill(cb.sec4TrendLink, { path: trendRoute(locale) }),
 		"",
-	);
+	];
 
 	const invTrendByYear = new Map((series?.investments_years ?? []).map((entry) => [entry.fiscal_year, entry]));
 	const loanRows = allYearsAsc.map((fy) => {
@@ -540,7 +622,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 			page,
 		];
 	});
-	lines.push(
+	const loansBlockLines: string[] = [
 		`## ${cb.sec6Heading}`,
 		"",
 		`### ${cb.sec6LoansHeading}`,
@@ -560,9 +642,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 			dash,
 		),
 		"",
-		`### ${cb.sec6DebtHeading}`,
-		"",
-	);
+	];
 	const summarizeCompactBreak = (kind: string, rawText: string): string => {
 		const sb = cb.sec6BreakShort;
 		if (kind === "population_basis") {
@@ -643,9 +723,9 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 								`${bn.year} (${flatLabel(cb.sec6DebtColPerResPrimary)}): ${summarizeCompactBreak(bn.kind, bn.text)}`,
 						)
 						.join(" | ");
-		const srcList = (debtSources.length > 0 ? debtSources : financeStats.sources)
-			.map((s) => (opts.shortSources ? s.publisher : `${s.publisher} (${s.title})`))
-			.join("; ");
+		const srcList = [
+			...new Set((debtSources.length > 0 ? debtSources : financeStats.sources).map((s) => s.publisher)),
+		].join("; ");
 		return [
 			...(opts.compactIntro ? [] : [cb.sec6DebtIntro, ""]),
 			`${cb.sec6DebtColSource}: ${srcList}`,
@@ -672,45 +752,56 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 		];
 	};
 
-	const debtInsertIdx = lines.length;
-	lines.push(...buildDebtBlock({}));
-
-	lines.push(`## ${cb.sec12Heading}`, "");
+	const gapsBlockLines: string[] = [`## ${cb.sec12Heading}`, ""];
 	const heldBackDocs = documents.filter((d) => d.held_back > 0);
 	if (heldBackDocs.length) {
-		lines.push(`### ${cb.sec12HeldBackHeading}`, "");
+		gapsBlockLines.push(`### ${cb.sec12HeldBackHeading}`, "");
 		for (const doc of heldBackDocs) {
 			const hbSummary = findDocumentHeldBack(ctx.inp.caveats, doc.sha256);
-			lines.push(
+			gapsBlockLines.push(
 				`- ${fill(cb.sec12HeldBackDocLine, { docLabel: formatSupplementAwareDocLabel(doc.kind, doc.plan_year, locale, doc.supplement), detail: formatHeldBack(doc, locale, hbSummary) })}`,
 			);
 		}
-		lines.push("");
+		gapsBlockLines.push("");
 	} else {
-		lines.push(`- ${cb.sec12HeldBackNone}`);
+		gapsBlockLines.push(`- ${cb.sec12HeldBackNone}`);
 	}
 	const noAccYears = ctx.navYears
 		.filter((fy) => !hasAccountsResult(fy))
 		.map((fy) => fy.fiscal_year)
 		.sort((a, b) => a - b);
-	if (noAccYears.length) lines.push(`- ${fill(cb.sec12NoAccountsYears, { years: noAccYears.join(", ") })}`);
+	if (noAccYears.length) gapsBlockLines.push(`- ${fill(cb.sec12NoAccountsYears, { years: noAccYears.join(", ") })}`);
 	if (ctx.planningYears.length)
-		lines.push(`- ${fill(cb.sec12PlanningYears, { years: ctx.planningYears.map((fy) => fy.fiscal_year).join(", ") })}`);
-	if (!hasPop) lines.push(`- ${cb.sec12MissingPopulation}`);
-	if (!financeStats) lines.push(`- ${cb.sec12MissingFinanceStats}`);
-	for (const l of cb.sec12FixedLimits) lines.push(`- ${l}`);
-	lines.push("", fill(cb.sec12WhomToAsk, { municipality: budget.area.name, documentsUrl: ctx.documentsUrl }), "");
+		gapsBlockLines.push(
+			`- ${fill(cb.sec12PlanningYears, { years: ctx.planningYears.map((fy) => fy.fiscal_year).join(", ") })}`,
+		);
+	if (!hasPop) gapsBlockLines.push(`- ${cb.sec12MissingPopulation}`);
+	if (!financeStats) gapsBlockLines.push(`- ${cb.sec12MissingFinanceStats}`);
+	for (const l of cb.sec12FixedLimits) gapsBlockLines.push(`- ${l}`);
+	gapsBlockLines.push(
+		"",
+		fill(cb.sec12WhomToAsk, { municipality: budget.area.name, documentsUrl: ctx.documentsUrl }),
+		"",
+	);
+
+	const otherFileLinksLines: string[] = [
+		`## ${cb.otherFilesHeading}`,
+		"",
+		...otherFiles
+			.filter((file) => !file.isIndex)
+			.map((f) => `- ${f.promptLabel}: ${site ? new URL(f.path, site).href : f.path}`),
+	];
 
 	const lic = resolveLicence(budget.release.licence);
-	lines.push(
+	const sourcesBlockLines: string[] = [
 		`## ${cb.sourcesHeading}`,
 		"",
 		`- ${cb.metaStatus}: ${fill(cb.metaStatusText, { municipality: budget.area.name, documentsUrl: ctx.documentsUrl })}`,
 		`- ${cb.metaLicence}: ${fill(cb.metaLicenceLine, { licence: lic.name[locale], url: lic.url, municipality: budget.area.name, releaseLabel: budget.release.label })}`,
-	);
+	];
 	if (population) {
 		const pLic = resolveLicence(population.source.licence);
-		lines.push(
+		sourcesBlockLines.push(
 			`- ${cb.metaPopulationAttribution}: ${fill(cb.metaPopulationAttributionLine, { publisher: population.source.publisher, licence: pLic.name[locale], url: pLic.url, releaseLabel: population.release.label })}`,
 		);
 	}
@@ -725,63 +816,58 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 			}
 		}
 		const src = srcParts.join("; ");
-		lines.push(
+		sourcesBlockLines.push(
 			`- ${cb.metaFinanceStatsAttribution}: ${fill(cb.metaFinanceStatsAttributionLine, { sources: src || financeStats.release.licence, releaseLabel: financeStats.release.label })}`,
 		);
 	}
-	lines.push(`- ${cb.metaGlossary}: ${routes.glossary[locale]}`, "", `## ${cb.otherFilesHeading}`, "");
-	for (const f of otherFiles.filter((file) => !file.isIndex)) {
-		lines.push(`- ${f.promptLabel}: ${site ? new URL(f.path, site).href : f.path}`);
-	}
+	sourcesBlockLines.push(`- ${cb.metaGlossary}: ${routes.glossary[locale]}`, "", ...otherFileLinksLines);
 
-	const fullOverview = wrapBriefFile(
+	const makeBlocks = (debtOpts: { shortSources?: boolean; compactIntro?: boolean }): SectionBlock[] => {
+		const debtBody = buildDebtBlock(debtOpts);
+		return [
+			{ label: cb.overviewSections.years, lines: yearsBlockLines },
+			{ label: cb.overviewSections.loans, lines: loansBlockLines },
+			{
+				label: cb.overviewSections.debt,
+				lines: [`### ${cb.sec6DebtHeading}`, "", ...debtBody],
+				standaloneLines: [`## ${cb.sec6DebtHeading}`, "", ...debtBody],
+			},
+			{ label: cb.overviewSections.gaps, lines: gapsBlockLines },
+			{ label: cb.overviewSections.sources, lines: sourcesBlockLines },
+		];
+	};
+
+	const fullBlocks = makeBlocks({});
+	const fullSingle = wrapBriefFile(
 		ctx,
 		{
 			topic: "overview",
 			part: briefTopicPart.overview[locale],
 			...cb.files.overview,
-			bodyLines: lines,
+			bodyLines: fullBlocks.flatMap((b) => b.lines),
 		},
 		false,
 	);
-	if (fullOverview.chars <= ctx.maxChars || !fsModel?.debtChart?.tableRows.length || !financeStats) {
-		return wrapBriefFile(ctx, {
-			topic: "overview",
-			part: briefTopicPart.overview[locale],
-			...cb.files.overview,
-			bodyLines: lines,
-		});
+	if (fullSingle.chars <= ctx.maxChars) return [fullSingle];
+
+	// Try compact debt intro once before splitting into numbered parts.
+	if (fsModel?.debtChart?.tableRows.length && financeStats) {
+		const compactBlocks = makeBlocks({ shortSources: true, compactIntro: true });
+		const compactSingle = wrapBriefFile(
+			ctx,
+			{
+				topic: "overview",
+				part: briefTopicPart.overview[locale],
+				...cb.files.overview,
+				bodyLines: compactBlocks.flatMap((b) => b.lines),
+			},
+			false,
+		);
+		if (compactSingle.chars <= ctx.maxChars) return [compactSingle];
 	}
 
-	const sec12Idx = lines.indexOf(`## ${cb.sec12Heading}`);
-	if (sec12Idx > debtInsertIdx) {
-		const attempts: { shortSources?: boolean; compactIntro?: boolean }[] = [
-			{ shortSources: true },
-			{ shortSources: true, compactIntro: true },
-		];
-		for (const opts of attempts) {
-			const trimmedLines = [...lines.slice(0, debtInsertIdx), ...buildDebtBlock(opts), ...lines.slice(sec12Idx)];
-			const candidate = wrapBriefFile(
-				ctx,
-				{
-					topic: "overview",
-					part: briefTopicPart.overview[locale],
-					...cb.files.overview,
-					bodyLines: trimmedLines,
-				},
-				false,
-			);
-			if (candidate.chars <= ctx.maxChars) {
-				return candidate;
-			}
-		}
-	}
-
-	return wrapBriefFile(ctx, {
-		topic: "overview",
-		part: briefTopicPart.overview[locale],
-		...cb.files.overview,
-		bodyLines: lines,
+	return buildSectionSplittableFiles(ctx, "overview", fullBlocks, {
+		extraIndexLines: otherFileLinksLines,
 	});
 }
 
@@ -999,9 +1085,16 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 						amount: fmtEuro(sum as number, locale, dash),
 					}),
 				);
-			const inForceColHeader = fill(src.role === "actual" ? cb.sec5YearColActual : cb.sec5YearColPlan, {
-				year: fy.fiscal_year,
-			});
+			const inForceColHeader = fill(
+				src.role === "actual"
+					? src.figure_kind === "preliminary_result"
+						? cb.sec5YearColProvisional
+						: cb.sec5YearColActual
+					: cb.sec5YearColPlan,
+				{
+					year: fy.fiscal_year,
+				},
+			);
 			const origColHeader = fill(cb.sec5YearColOrigPlan, { year: fy.fiscal_year });
 			suppNotes.push(
 				partialOrigVals?.size && rowSums.length
@@ -1134,7 +1227,9 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		const hTpl = origFallback
 			? cb.sec5YearColOrigPlan
 			: src.role === "actual"
-				? cb.sec5YearColActual
+				? src.figure_kind === "preliminary_result"
+					? cb.sec5YearColProvisional
+					: cb.sec5YearColActual
 				: cb.sec5YearColPlan;
 		dCols.push({ year: fy.fiscal_year, header: fill(hTpl, { year: fy.fiscal_year }), values: vals });
 	}
@@ -1203,7 +1298,13 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		if (!income || positiveIncomeKinds(income.default).length === 0) continue;
 		const supp = suppNumber(fy, planByYear) !== null;
 		const header = fill(
-			fy.status === "actual" ? cb.sec5YearColActual : supp ? cb.sec5YearColPlanSupp : cb.sec5YearColPlan,
+			fy.status === "actual"
+				? income.default.figure_kind === "preliminary_result"
+					? cb.sec5YearColProvisional
+					: cb.sec5YearColActual
+				: supp
+					? cb.sec5YearColPlanSupp
+					: cb.sec5YearColPlan,
 			{ year: fy.fiscal_year },
 		);
 		const byRow = new Map<number, number>();
@@ -1582,7 +1683,13 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 				const amt = r.isPlanning ? r.planningExact : (r.actualExact ?? r.plannedExact);
 				if (!amt) return [];
 				if (r.isPlanning) hasPlanning = true;
-				const tag = r.isPlanning ? cb.sec8TagPlanning : r.actualExact ? cb.sec8TagActual : cb.sec8TagPlanned;
+				const tag = r.isPlanning
+					? cb.sec8TagPlanning
+					: r.actualExact
+						? r.actualIsProvisional
+							? cb.sec8TagProvisional
+							: cb.sec8TagActual
+						: cb.sec8TagPlanned;
 				return [`${r.year} (${tag}): ${clean(amt)}`];
 			});
 			if (course.length) {
@@ -1743,84 +1850,98 @@ function renderInvestmentsFiles(ctx: BriefCtx): CompactBriefFile[] {
 	});
 }
 
-// ── File 7: Supplementary budgets (before and after) ──
+// ── File 7: Supplementary budgets (before and after; splits by plan year if > 9,000 chars) ──
 
-function renderSupplementsFile(ctx: BriefCtx): CompactBriefFile {
+function renderSupplementsFiles(ctx: BriefCtx): CompactBriefFile[] {
 	const { locale, cb, dash } = ctx;
-	const lines: string[] = [`## ${cb.sec11Heading}`, ""];
 	const models = (ctx.inp.supplements?.plans ?? [])
 		.filter((p) => p.supplements.length > 0)
 		.map((p) => formatSupplementPageModel(p, locale));
 
 	if (!models.length) {
-		lines.push(cb.sec11NoSupplementsNote);
-	} else {
-		for (const m of models) {
-			const suppPath = supplementRoute(locale, m.planYear);
-			const sub = m.latestSupplement.dateFormatted
-				? fill(cb.sec11Subheading, {
-						docLabel: m.latestSupplement.label,
-						date: m.latestSupplement.dateFormatted,
-						path: suppPath,
-					})
-				: fill(cb.sec11SubheadingNoDate, { docLabel: m.latestSupplement.label, path: suppPath });
-			lines.push(`### ${sub}`, "");
-			const overall = [...m.resultRows, ...m.financialRows]
-				.filter((r) => r.changed || r.key === "income" || r.key === "expenses" || r.key === "result")
-				.map((r) => [r.label, clean(r.originalExact), clean(r.inForceExact), clean(r.diffExact), r.sourceNote ?? dash]);
-			if (overall.length) {
-				lines.push(
-					`#### ${cb.sec11OverallHeading}`,
-					"",
-					...renderTable(
-						[cb.sec11ColItem, cb.sec11ColOriginal, cb.sec11ColInForce, cb.sec11ColDiff, cb.sec11ColNote],
-						overall,
-						dash,
-					),
-					"",
-				);
-			}
-			if (m.changedUnits.length) {
-				const shown = m.changedUnits.slice(0, MAX_SUPPLEMENT_CHANGED_UNITS);
-				const rest = m.changedUnits.length - shown.length;
-				const rawPaths = shown.map((u) => u.href.split("#")[0]);
-				const pfx = dominantPathPrefix(rawPaths);
-				lines.push(`#### ${cb.sec11UnitsHeading}`, "");
-				if (pfx)
-					lines.push(fill(cb.sec11UnitsPathPrefixNote, { prefix: pfx, slugPlaceholder: cb.slugPlaceholder }), "");
-				lines.push(
-					...renderTable(
-						[cb.sec11ColUnit, cb.sec11ColChanges, cb.sec11ColPage],
-						shown.map((u, i) => [
-							u.name,
-							u.changes
-								.map((c) =>
-									fill(cb.sec11ChangeEntry, {
-										measure: c.measure,
-										original: clean(c.originalExact),
-										inForce: clean(c.inForceExact),
-										diff: clean(c.diffExact),
-									}),
-								)
-								.join("; "),
-							pfx && rawPaths[i].startsWith(pfx) && rawPaths[i].endsWith("/")
-								? rawPaths[i].slice(pfx.length, -1)
-								: rawPaths[i],
-						]),
-						dash,
-					),
-					"",
-				);
-				if (rest > 0) lines.push(fill(cb.sec11MoreUnitsNote, { count: rest, path: suppPath }), "");
-			}
-		}
+		return [
+			wrapBriefFile(ctx, {
+				topic: "supplements",
+				part: briefTopicPart.supplements[locale],
+				...cb.files.supplements,
+				bodyLines: [`## ${cb.sec11Heading}`, "", cb.sec11NoSupplementsNote],
+			}),
+		];
 	}
 
-	return wrapBriefFile(ctx, {
-		topic: "supplements",
-		part: briefTopicPart.supplements[locale],
-		...cb.files.supplements,
-		bodyLines: lines,
+	const renderPlanModelLines = (m: (typeof models)[number]): string[] => {
+		const out: string[] = [];
+		const suppPath = supplementRoute(locale, m.planYear);
+		const sub = m.latestSupplement.dateFormatted
+			? fill(cb.sec11Subheading, {
+					docLabel: m.latestSupplement.label,
+					date: m.latestSupplement.dateFormatted,
+					path: suppPath,
+				})
+			: fill(cb.sec11SubheadingNoDate, { docLabel: m.latestSupplement.label, path: suppPath });
+		out.push(`### ${sub}`, "");
+		const overall = [...m.resultRows, ...m.financialRows]
+			.filter((r) => r.changed || r.key === "income" || r.key === "expenses" || r.key === "result")
+			.map((r) => [r.label, clean(r.originalExact), clean(r.inForceExact), clean(r.diffExact), r.sourceNote ?? dash]);
+		if (overall.length) {
+			out.push(
+				`#### ${cb.sec11OverallHeading}`,
+				"",
+				...renderTable(
+					[cb.sec11ColItem, cb.sec11ColOriginal, cb.sec11ColInForce, cb.sec11ColDiff, cb.sec11ColNote],
+					overall,
+					dash,
+				),
+				"",
+			);
+		}
+		if (m.changedUnits.length) {
+			const shown = m.changedUnits.slice(0, MAX_SUPPLEMENT_CHANGED_UNITS);
+			const rest = m.changedUnits.length - shown.length;
+			const rawPaths = shown.map((u) => u.href.split("#")[0]);
+			const pfx = dominantPathPrefix(rawPaths);
+			out.push(`#### ${cb.sec11UnitsHeading}`, "");
+			if (pfx) out.push(fill(cb.sec11UnitsPathPrefixNote, { prefix: pfx, slugPlaceholder: cb.slugPlaceholder }), "");
+			out.push(
+				...renderTable(
+					[cb.sec11ColUnit, cb.sec11ColChanges, cb.sec11ColPage],
+					shown.map((u, i) => [
+						u.name,
+						u.changes
+							.map((c) =>
+								fill(cb.sec11ChangeEntry, {
+									measure: c.measure,
+									original: clean(c.originalExact),
+									inForce: clean(c.inForceExact),
+									diff: clean(c.diffExact),
+								}),
+							)
+							.join("; "),
+						pfx && rawPaths[i].startsWith(pfx) && rawPaths[i].endsWith("/")
+							? rawPaths[i].slice(pfx.length, -1)
+							: rawPaths[i],
+					]),
+					dash,
+				),
+				"",
+			);
+			if (rest > 0) out.push(fill(cb.sec11MoreUnitsNote, { count: rest, path: suppPath }), "");
+		}
+		return out;
+	};
+
+	const blocks: SectionBlock[] = models.map((m, idx) => {
+		const modelLines = renderPlanModelLines(m);
+		return {
+			label: String(m.planYear),
+			lines: idx === 0 ? [`## ${cb.sec11Heading}`, "", ...modelLines] : modelLines,
+			standaloneLines: [`## ${cb.sec11Heading}`, "", ...modelLines],
+		};
+	});
+
+	return buildSectionSplittableFiles(ctx, "supplements", blocks, {
+		promptLabelForPart: (_partNum, years) =>
+			fill(cb.splitPromptLabel, { label: cb.files.supplements.promptLabel, areas: years.join(", ") }),
 	});
 }
 
@@ -1892,10 +2013,10 @@ export function renderCompactBriefs(inputs: CompactBriefInputs): CompactBriefFil
 		renderTopicsFile(ctx),
 		...renderUnitsFiles(ctx),
 		...renderInvestmentsFiles(ctx),
-		renderSupplementsFile(ctx),
+		...renderSupplementsFiles(ctx),
 		renderTermsFile(ctx),
 	];
-	return [renderOverviewFile(ctx, others), ...others];
+	return [...renderOverviewFiles(ctx, others), ...others];
 }
 
 const briefCache = new Map<string, Promise<CompactBriefFile[]>>();

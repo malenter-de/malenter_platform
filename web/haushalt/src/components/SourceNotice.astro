@@ -1,12 +1,20 @@
 ---
-// Source citation block (requirement 9): document title, pages, link to
-// official_url with rel="noopener noreferrer external" and visible leaving-portal
-// notice. Never links or embeds a copy of the original document.
+// Source citation block (requirement 9 & hh-ui-notices Req 11): one visible
+// source line (document title, pages, state of the figure, external PDF link
+// with leaving notice), with specialist details (frozen API address, unit
+// metadata, document links, method/data links, check/held-back notes) folded
+// under "Für Fachleute" / "For specialists" and expanded automatically in print.
+// Never links or embeds a copy of the original document.
+// Imports no copy catalogue or formatter.
+import "../styles/notices.css";
 import type { TermTextSegment } from "../lib/terms.ts";
 import TermText from "./TermText.astro";
 
 interface SupplementSourceItem {
 	label: string;
+	labelSegments?: TermTextSegment[];
+	shortTag?: string;
+	shortTagSegments?: TermTextSegment[];
 	officialUrl: string;
 	linkLabel: string;
 	pageHref: string;
@@ -16,6 +24,7 @@ interface SupplementSourceItem {
 interface Props {
 	heading?: string;
 	ariaLabel?: string;
+	specialistsLabel?: string;
 	documentTitle: string;
 	documentTitleLang?: string;
 	documentEntryHref?: string;
@@ -49,6 +58,7 @@ interface Props {
 const {
 	heading,
 	ariaLabel,
+	specialistsLabel,
 	documentTitle,
 	documentTitleLang,
 	documentEntryHref,
@@ -79,217 +89,111 @@ const {
 	apiUrl,
 } = Astro.props;
 const isEn = methodHref.startsWith("/en/");
+const sourcePrefix = isEn ? "Source:" : "Quelle:";
+const resolvedSpecialistsLabel = specialistsLabel ?? (isEn ? "For specialists" : "Für Fachleute");
 const resolvedDataHref = dataHref ?? (isEn ? "/en/data/" : "/daten/");
 const resolvedDataLabel = dataLabel ?? (isEn ? "Sources and data" : "Quellen und Daten");
+const latestSupplementItem = supplements && supplements.length > 0 ? supplements[supplements.length - 1] : null;
+const latestSupplementShortTag = latestSupplementItem
+	? (latestSupplementItem.shortTag ?? latestSupplementItem.label)
+	: null;
+const latestSupplementShortTagSegments = latestSupplementItem?.shortTagSegments;
 ---
 
 <aside id="quelle" class="source-box arbo-surface" data-source-notice aria-label={ariaLabel ?? heading}>
-	{heading && <h2 class="source-heading">{heading}</h2>}
-	<p class="source-doc">
+	<p class="source-line" data-source-line>
+		<span class="source-prefix">{sourcePrefix}</span>{" "}
 		<strong lang={documentTitleLang}>{documentTitle}</strong>
 		{pagesText && <span> · {pagesText}</span>}
-		{documentEntryHref && documentEntryLabel && (
-			<>
+		{columnText && (
+			<span class="source-column" data-source-column>
 				{" · "}
-				<a class="source-doc-entry" href={documentEntryHref}>
-					{documentEntryLabel}
-				</a>
-			</>
+				{columnSegments ? <TermText segments={columnSegments} /> : columnText}
+			</span>
 		)}
+		{latestSupplementShortTag && (
+			<span class="source-supplement-tag" data-source-supplement-tag>
+				{" · "}
+				{latestSupplementShortTagSegments ? (
+					<TermText segments={latestSupplementShortTagSegments} />
+				) : (
+					latestSupplementShortTag
+				)}
+			</span>
+		)}
+		{" · "}
+		<a class="source-ext" href={officialUrl} rel="noopener noreferrer external">{linkLabel}</a>{" "}
+		<span class="source-leaving">{`(${leavingNotice})`}</span>
 	</p>
-	{columnText && (
-		<p class="source-column" data-source-column>
-			{columnSegments ? <TermText segments={columnSegments} /> : columnText}
-		</p>
-	)}
-	{unitMeta && (
-		<p class="source-unit-meta mono" data-source-unit-meta>
-			{unitMeta}
-		</p>
-	)}
-	{supplements && supplements.length > 0 && (
-		<p class="source-supplements" data-source-supplements>
-			{supplements.map((s) => (
-				<span class="source-supplement-group">
-					<span>{s.label}:</span>
-					<a class="source-doc-entry" href={s.pageHref}>
-						{s.pageLinkLabel}
-					</a>
-					<a class="source-doc-entry" href={s.officialUrl} rel="noopener noreferrer external">
-						{s.linkLabel}
-					</a>
-				</span>
-			))}
-		</p>
-	)}
-	{actualCaveat && (
-		<p class="source-caveat" data-source-actual-caveat>
-			{actualCaveatSegments ? <TermText segments={actualCaveatSegments} /> : actualCaveat}
-		</p>
-	)}
-	<p class="source-link-row">
-		<a class="source-ext" href={officialUrl} rel="noopener noreferrer external">{linkLabel}</a>
-		<span class="source-leaving">{leavingNotice}</span>
-	</p>
-	<p class="source-method">
-		<a class="source-method-link" href={methodHref}>{methodLabel}</a>
-		<a class="source-method-link" href={resolvedDataHref} data-source-data-link>{resolvedDataLabel}</a>
-	</p>
-	{extraNote && <p class="source-extra">{extraNoteSegments ? <TermText segments={extraNoteSegments} /> : extraNote}</p>}
-	{planDiffNote && (
-		<p class="source-extra" data-accounts-plan-diff-note>
-			{planDiffNoteSegments ? <TermText segments={planDiffNoteSegments} /> : planDiffNote}
-		</p>
-	)}
-	{heldBackNote && (
-		<p class="source-held-back" data-source-held-back>
-			{heldBackNote}
-			{heldBackHref && heldBackLinkLabel && (
-				<>
-					{" "}
-					<a class="source-held-back-link" href={heldBackHref}>
-						{heldBackLinkLabel}
-					</a>
-				</>
+
+	<details class="source-specialists" data-source-specialists data-print-expand>
+		<summary class="source-specialists-summary">{resolvedSpecialistsLabel}</summary>
+		<div class="source-specialists-body">
+			{unitMeta && (
+				<p class="source-unit-meta mono" data-source-unit-meta>
+					{unitMeta}
+				</p>
 			)}
-		</p>
-	)}
-	{apiLabel && apiHref && apiUrl && (
-		<p class="source-api">
-			{apiLabel}{" "}
-			<a class="source-api-link" href={apiHref} data-frozen-api-link>
-				<code>{apiUrl}</code>
-			</a>
-		</p>
-	)}
+			{documentEntryHref && documentEntryLabel && (
+				<p class="source-doc-entry-row">
+					<a class="source-doc-entry" href={documentEntryHref}>
+						{documentEntryLabel}
+					</a>
+				</p>
+			)}
+			{supplements && supplements.length > 0 && (
+				<p class="source-supplements" data-source-supplements>
+					{supplements.map((s) => (
+						<span class="source-supplement-group">
+							<span>{s.labelSegments ? <TermText segments={s.labelSegments} /> : s.label}:</span>
+							<a class="source-doc-entry" href={s.pageHref}>
+								{s.pageLinkLabel}
+							</a>
+							<a class="source-doc-entry" href={s.officialUrl} rel="noopener noreferrer external">
+								{s.linkLabel}
+							</a>
+						</span>
+					))}
+				</p>
+			)}
+			{actualCaveat && (
+				<p class="source-caveat" data-source-actual-caveat>
+					{actualCaveatSegments ? <TermText segments={actualCaveatSegments} /> : actualCaveat}
+				</p>
+			)}
+			{extraNote && (
+				<p class="source-extra">{extraNoteSegments ? <TermText segments={extraNoteSegments} /> : extraNote}</p>
+			)}
+			{planDiffNote && (
+				<p class="source-extra" data-accounts-plan-diff-note>
+					{planDiffNoteSegments ? <TermText segments={planDiffNoteSegments} /> : planDiffNote}
+				</p>
+			)}
+			{heldBackNote && (
+				<p class="source-held-back" data-source-held-back>
+					{heldBackNote}
+					{heldBackHref && heldBackLinkLabel && (
+						<>
+							{" "}
+							<a class="source-held-back-link" href={heldBackHref}>
+								{heldBackLinkLabel}
+							</a>
+						</>
+					)}
+				</p>
+			)}
+			<p class="source-method">
+				<a class="source-method-link" href={methodHref}>{methodLabel}</a>
+				<a class="source-method-link" href={resolvedDataHref} data-source-data-link>{resolvedDataLabel}</a>
+			</p>
+			{apiLabel && apiHref && apiUrl && (
+				<p class="source-api">
+					{apiLabel}{" "}
+					<a class="source-api-link" href={apiHref} data-frozen-api-link>
+						<code>{apiUrl}</code>
+					</a>
+				</p>
+			)}
+		</div>
+	</details>
 </aside>
-
-<style>
-.source-box {
-	padding: 1.15rem 1.3rem;
-	display: grid;
-	gap: 0.55rem;
-	font-size: 0.9rem;
-	color: var(--muted);
-}
-
-.source-box p {
-	margin: 0;
-}
-
-.source-heading {
-	margin: 0;
-	font-size: 1.05rem;
-	font-weight: 620;
-	color: var(--ink);
-}
-
-.source-doc strong {
-	color: var(--ink);
-}
-
-.source-column {
-	font-weight: 540;
-	color: var(--ink);
-}
-
-.source-unit-meta {
-	font-size: 0.84rem;
-	color: var(--muted);
-}
-
-.source-caveat {
-	font-size: 0.86rem;
-	color: var(--muted);
-}
-
-.source-link-row {
-	display: grid;
-	gap: 0.15rem;
-}
-
-.source-ext {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	width: fit-content;
-	color: var(--blue);
-	font-weight: 600;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.source-ext:hover {
-	color: var(--blue-hover);
-}
-
-.source-supplements {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0.2rem 1rem;
-}
-
-.source-supplement-group {
-	display: inline-flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0.15rem 0.75rem;
-}
-
-.source-method {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.15rem 1rem;
-}
-
-.source-method-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	width: fit-content;
-	color: var(--blue);
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.source-method-link:hover {
-	color: var(--blue-hover);
-}
-
-.source-leaving {
-	font-size: 0.84rem;
-	color: var(--muted);
-}
-
-.source-extra,
-.source-held-back,
-.source-api {
-	font-size: 0.84rem;
-	color: var(--muted);
-}
-
-.source-doc-entry,
-.source-held-back-link,
-.source-api-link {
-	display: inline-block;
-	min-height: 1.5rem;
-	padding-block: 0.2rem;
-	color: var(--blue);
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.source-doc-entry:hover,
-.source-held-back-link:hover,
-.source-api-link:hover {
-	color: var(--blue-hover);
-}
-
-/* An address has no spaces: without this it stretches its column past the
-   page's edge and the page scrolls sideways. */
-.source-api code {
-	overflow-wrap: anywhere;
-}
-</style>

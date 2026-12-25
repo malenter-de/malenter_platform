@@ -416,11 +416,12 @@ test("Req 1: footer links data licence text + keeps LICENSE.txt, and pages with 
 			`${route}: footer line must include change note`,
 		);
 
-		// In-page PerCapitaNote also links the licence text.
-		const note = html.match(/<p\b[^>]*data-per-capita-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
-		assert.ok(
-			note.includes('href="https://www.govdata.de/dl-de/by-2-0"'),
-			`${route}: in-page PerCapitaNote must link DL-DE-BY-2.0 text`,
+		// hh-ui-notices Req 9: the residents licence text moved off individual pages to /methode/#per-capita
+		// and remains reachable via the footer population attribution above.
+		assert.doesNotMatch(
+			html,
+			/data-per-capita-note/,
+			`${route}: Stage 3 per-capita licence paragraph moved to /methode/#per-capita and footer`,
 		);
 	}
 

@@ -48,16 +48,29 @@ export const en: Copy = {
 		viewPlanned: "Plan",
 		basisNotePlanOnly: "Planned. This release holds no result for {year}.",
 		basisNoteActualOnly: "Actual. This release does not hold the plan for {year}.",
+		basisNoteProvisionalOnly: "Provisional result. This release does not hold the plan for {year}.",
 		basisNoteUnitMissingInPlan:
 			"Actual. This unit stands under another key in the {year} plan; planned figures for the level above: {link}.",
+		basisNoteUnitMissingInPlanProvisional:
+			"Provisional result. This unit stands under another key in the {year} plan; planned figures for the level above: {link}.",
 		basisNoteUnitMissingInActual:
 			"Planned. This unit stands under another key in the {year} result; actual figures for the level above: {link}.",
+		basisNoteUnitMissingInActualProvisional:
+			"Planned. This unit stands under another key in the {year} provisional result; provisional figures for the level above: {link}.",
 		basisNoteLevelMissingInPlan:
 			"Actual. The {year} plan holds no figures of its own for this level; planned figures for the level above: {link}.",
+		basisNoteLevelMissingInPlanProvisional:
+			"Provisional result. The {year} plan holds no figures of its own for this level; planned figures for the level above: {link}.",
 		basisNoteLevelMissingInActual:
 			"Planned. The {year} result holds no figures of its own for this level; actual figures for the level above: {link}.",
+		basisNoteLevelMissingInActualProvisional:
+			"Planned. The {year} provisional result holds no figures of its own for this level; provisional figures for the level above: {link}.",
 		basisNoteTopicHasPlan: "Actual. The {year} plan budgeted {amount} in {measure}; the full {year} plan: {link}.",
+		basisNoteTopicHasPlanProvisional:
+			"Provisional result. The {year} plan budgeted {amount} in {measure}; the full {year} plan: {link}.",
 		basisNoteTopicHasActual: "Planned. Actual {year} {measure} came to {amount}; the full {year} result: {link}.",
+		basisNoteTopicHasActualProvisional:
+			"Planned. Provisional {year} {measure} came to {amount}; the full {year} provisional result: {link}.",
 		basisNoteTopicMeasure: {
 			expenses: "expenses",
 			income: "income",
@@ -66,6 +79,8 @@ export const en: Copy = {
 		basisNoteAccountsRootOnly:
 			"Planned. The {year} annual accounts break the budget down by kind only, not by task or department; the actual result for the whole budget: {link}.",
 		basisNoteSupplementPlan: "Planned. This page compares two versions of the {year} plan; the actual result: {link}.",
+		basisNoteSupplementPlanProvisional:
+			"Planned. This page compares two versions of the {year} plan; the provisional result: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Path by task",
 		breadcrumbDepartment: "Path by department",
@@ -126,9 +141,11 @@ export const en: Copy = {
 			"Each year is divided by the official count of residents on 31 December of the year before, most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
 		sourceSentenceMultiYearFallback:
 			"Each year is divided by the official count of residents on 31 December of the year before – or the latest earlier count where that day is absent; most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
+		censusBreakSummary: "Census break in resident counts",
 		censusBreakNote:
 			"Note: The resident counts cross a census break ({bases}) and do not form one continuous series across it.",
 		fallbackDateTag: "as of {date}",
+		fallbackDateLine: "Per resident, counted on {date}.",
 		noPopulationForYear: "no official resident count before the start of this year",
 		belowThreshold: "below {limit} per resident, omitted",
 		planningMarkAlt: "Financial planning year: based on the newest official resident count of {date}",
@@ -138,6 +155,8 @@ export const en: Copy = {
 		trendCellTitle: "{exact} ({basis}, as of {date})",
 		trendCellPlannedTag: "planned",
 		csvColActualPerCapita: "Actual per resident (EUR)",
+		csvColProvisionalPerCapita: "Provisional result per resident (EUR)",
+		csvColActualMixedPerCapita: "Result per resident (EUR)",
 		csvColPlannedPerCapita: "Planned per resident (EUR)",
 		csvColBestPerCapita: "Per resident (EUR)",
 		csvColResidents: "Residents",
@@ -163,10 +182,14 @@ export const en: Copy = {
 		},
 		homeDescription:
 			"{portalName} {municipality}: all fiscal years at a glance, the latest budget plan and the latest actual result.",
+		homeDescriptionProvisional:
+			"{portalName} {municipality}: all fiscal years at a glance, the latest budget plan and the latest provisional result.",
 		lensDescription: {
 			actual: "{nodeName} ({nodeMeta}) in the {year} budget of {municipality}: actual expenses {amount}.",
 			planned: "{nodeName} ({nodeMeta}) in the {year} budget of {municipality}: planned expenses {amount}.",
 		},
+		lensDescriptionProvisional:
+			"{nodeName} ({nodeMeta}) in the {year} budget of {municipality}: provisional expenses {amount}.",
 		unitDescription:
 			"{unitName} ({unitId}, {basis} {year}) in the budget of {municipality}: partial plans, figures by column and official document source.",
 		dataDescription: "Released open budget data, official source documents and API endpoints for {municipality}.",
@@ -216,8 +239,9 @@ export const en: Copy = {
 			feedback: "Report an error or barrier ({host})",
 		},
 	},
+	accountsActualRole: "Actual result",
 	roles: {
-		actual: "Actual result",
+		actual: "Provisional result",
 		previous_plan: "Previous plan (planned)",
 		plan: "Estimate (planned)",
 		planning: "Financial planning",
@@ -226,7 +250,7 @@ export const en: Copy = {
 		carryover: "Carried-over authorisations",
 	},
 	rolesHead: {
-		actual: "Actual result (actual)",
+		actual: "Provisional result",
 		previous_plan: "Previous plan (planned)",
 		plan: "Estimate (planned)",
 		planning: "Financial planning (planned)",
@@ -235,7 +259,7 @@ export const en: Copy = {
 		carryover: "Carried-over authorisations",
 	},
 	rolesShort: {
-		actual: "Actual",
+		actual: "provisional result",
 		previous_plan: "Prev. plan",
 		plan: "Plan",
 		planning: "Planning",
@@ -304,8 +328,10 @@ export const en: Copy = {
 		pictureBars: "Bars",
 		answer: {
 			basisActual: "actual",
+			basisProvisional: "provisional result",
 			basisPlanned: "planned",
 			basisAdjActual: "actual",
+			basisAdjProvisional: "provisional",
 			basisAdjPlanned: "planned",
 			noFigure: "No {basisAdj} figures are reported here for {year}.",
 			negativeSingle: "The {basis} total for {year} is {total} – the only item is {part}.",
@@ -319,57 +345,73 @@ export const en: Copy = {
 			single: {
 				expenses: {
 					actual: "Actual expenses in {year} came to {total} in total – the only part is {part} ({share}).",
+					provisional: "Expenses in {year}, provisional result: {total} in total – the only part is {part} ({share}).",
 					planned: "Planned expenses for {year} come to {total} in total – the only part is {part} ({share}).",
 				},
 				income: {
 					actual: "Actual income in {year} came to {total} in total – the only part is {part} ({share}).",
+					provisional: "Income in {year}, provisional result: {total} in total – the only part is {part} ({share}).",
 					planned: "Planned income for {year} comes to {total} in total – the only part is {part} ({share}).",
 				},
 				interest: {
 					actual: "Actual interest in {year} came to {total} in total – the only part is {part} ({share}).",
+					provisional: "Interest in {year}, provisional result: {total} in total – the only part is {part} ({share}).",
 					planned: "Planned interest for {year} comes to {total} in total – the only part is {part} ({share}).",
 				},
 			},
 			largest: {
 				expenses: {
 					actual: "Most went to {part} ({share} of {total} actual, {year}).",
+					provisional: "Most went to {part} ({share} of {total}, {year}, provisional result).",
 					planned: "Most goes to {part} ({share} of {total} planned, {year}).",
 				},
 				income: {
 					actual: "Most came from {part} ({share} of {total} actual, {year}).",
+					provisional: "Most came from {part} ({share} of {total}, {year}, provisional result).",
 					planned: "Most comes from {part} ({share} of {total} planned, {year}).",
 				},
 				interest: {
 					actual: "The largest interest item was {part} ({share} of {total} actual, {year}).",
+					provisional: "The largest interest item was {part} ({share} of {total}, {year}, provisional result).",
 					planned: "The largest interest item is {part} ({share} of {total} planned, {year}).",
 				},
 			},
 			tied: {
 				expenses: {
 					actual: "Most went to {partA} and {partB} ({share} each of {total} actual, {year}).",
+					provisional: "Most went to {partA} and {partB} ({share} each of {total}, {year}, provisional result).",
 					planned: "Most goes to {partA} and {partB} ({share} each of {total} planned, {year}).",
 				},
 				income: {
 					actual: "Most came from {partA} and {partB} ({share} each of {total} actual, {year}).",
+					provisional: "Most came from {partA} and {partB} ({share} each of {total}, {year}, provisional result).",
 					planned: "Most comes from {partA} and {partB} ({share} each of {total} planned, {year}).",
 				},
 				interest: {
 					actual: "The largest interest items were {partA} and {partB} ({share} each of {total} actual, {year}).",
+					provisional:
+						"The largest interest items were {partA} and {partB} ({share} each of {total}, {year}, provisional result).",
 					planned: "The largest interest items are {partA} and {partB} ({share} each of {total} planned, {year}).",
 				},
 			},
 			tiedMany: {
 				expenses: {
 					actual: "Most went to {count} equal items, including {partA} ({share} each of {total} actual, {year}).",
+					provisional:
+						"Most went to {count} equal items, including {partA} ({share} each of {total}, {year}, provisional result).",
 					planned: "Most goes to {count} equal items, including {partA} ({share} each of {total} planned, {year}).",
 				},
 				income: {
 					actual: "Most came from {count} equal items, including {partA} ({share} each of {total} actual, {year}).",
+					provisional:
+						"Most came from {count} equal items, including {partA} ({share} each of {total}, {year}, provisional result).",
 					planned: "Most comes from {count} equal items, including {partA} ({share} each of {total} planned, {year}).",
 				},
 				interest: {
 					actual:
 						"The largest interest items were {count} equal items, including {partA} ({share} each of {total} actual, {year}).",
+					provisional:
+						"The largest interest items were {count} equal items, including {partA} ({share} each of {total}, {year}, provisional result).",
 					planned:
 						"The largest interest items are {count} equal items, including {partA} ({share} each of {total} planned, {year}).",
 				},
@@ -377,17 +419,23 @@ export const en: Copy = {
 			largestWithNegative: {
 				expenses: {
 					actual: "Largest item: {part} ({amount}); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest item: {part} ({amount}); net total including negative items: {total} ({year}, provisional result).",
 					planned: "Largest item: {part} ({amount}); net total including negative items: {total} (planned, {year}).",
 				},
 				income: {
 					actual:
 						"Largest income item: {part} ({amount}); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest income item: {part} ({amount}); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest income item: {part} ({amount}); net total including negative items: {total} (planned, {year}).",
 				},
 				interest: {
 					actual:
 						"Largest interest item: {part} ({amount}); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest interest item: {part} ({amount}); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest interest item: {part} ({amount}); net total including negative items: {total} (planned, {year}).",
 				},
@@ -396,18 +444,24 @@ export const en: Copy = {
 				expenses: {
 					actual:
 						"Largest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest items: {partA} and {partB} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
 				income: {
 					actual:
 						"Largest income items: {partA} and {partB} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest income items: {partA} and {partB} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest income items: {partA} and {partB} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
 				interest: {
 					actual:
 						"Largest interest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest interest items: {partA} and {partB} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest interest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
@@ -416,18 +470,24 @@ export const en: Copy = {
 				expenses: {
 					actual:
 						"Largest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
 				income: {
 					actual:
 						"Largest income items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest income items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest income items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
 				interest: {
 					actual:
 						"Largest interest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest interest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest interest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
@@ -435,14 +495,17 @@ export const en: Copy = {
 			totalOnly: {
 				expenses: {
 					actual: "Actual expenses in {year} came to {total}.",
+					provisional: "Expenses in {year}, provisional result: {total}.",
 					planned: "Planned expenses for {year} come to {total}.",
 				},
 				income: {
 					actual: "Actual income in {year} came to {total}.",
+					provisional: "Income in {year}, provisional result: {total}.",
 					planned: "Planned income for {year} comes to {total}.",
 				},
 				interest: {
 					actual: "Actual interest in {year} came to {total}.",
+					provisional: "Interest in {year}, provisional result: {total}.",
 					planned: "Planned interest for {year} comes to {total}.",
 				},
 			},
@@ -457,29 +520,34 @@ export const en: Copy = {
 			actual: "Actual expenses {year}",
 			planned: "Planned expenses {year}",
 		},
+		ringRootLabelProvisional: "Provisional result {year}",
+		ringCentreProvisional: "provisional result",
 		ringSplitPrimaryLabel: "planned",
 		ringSplitSecondaryLabel: "actual",
 		ringBasisSummary: "What is counted here?",
 		subComparePlanned: "planned {amount}",
 		subCompareActual: "actual {amount}",
-		subCompareYear: "{year}: {amount}",
-		subCompareYearWithBasis: "{year} ({basis}): {amount}",
+		subCompareProvisional: "provisional result {amount}",
+		subCompareYear: "{year}:\u00A0{amount}",
+		subCompareYearWithBasis: "{year}\u00A0({basis}):\u00A0{amount}",
+		subCompareBasisProvisional: "provisional",
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
 		sumPrefix: "Total:",
-		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
-		sumDetailRounding: "(exact {exactAmount}; the rounded rows differ from it by {diff}).",
-		sumDetailRowsDiffer: "(exact {exactAmount}; the listed rows add up to {rowsExact}).",
-		sumDetailRounded: "({exactAmount}, rounded to €1,000; shares are rounded).",
+		exactSumToggleLabel: "Exact figure",
+		sumDetail: "Exact {exactAmount}; the rows add up to this total.",
+		sumDetailRounding: "Exact {exactAmount}; the rounded rows differ from it by {diff}.",
+		sumDetailRowsDiffer: "Exact {exactAmount}; the listed rows add up to {rowsExact}.",
+		sumDetailRounded: "{exactAmount}, rounded to €1,000.",
 		sumDetailPrintedWithRoundedParts:
-			"(exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, listed rows sum to {partsExact}, shares are rounded).",
+			"Exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, listed rows sum to {partsExact}.",
 		sumDetailPrintedWithRoundedPartsAndRemainder:
-			"(exact {exactAmount} per partial plan; itemised rows rounded to €1,000, remainder calculated, shares are rounded).",
+			"Exact {exactAmount} per partial plan; itemised rows rounded to €1,000, remainder calculated.",
 		sumDetailPrintedWithRoundedPartsEqual:
-			"(exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, shares are rounded).",
+			"Exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000.",
 		sumDetailUndistributed:
-			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, of which {diffExact} is not distributed across sub-units).",
+			"Exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, of which {diffExact} is not distributed across sub-units.",
 		sumDetailMismatch:
-			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, difference {diffExact}).",
+			"Exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, difference {diffExact}.",
 		shareOfWholeSub: "{share} of the whole budget",
 	},
 	compare: {
@@ -493,7 +561,9 @@ export const en: Copy = {
 		viewOverYearsForYear: "Over the years ({year})",
 		leadOtherBasisPlanned: "Planned ({year})",
 		leadOtherBasisActual: "Actual ({year})",
+		leadOtherBasisProvisional: "Provisional result ({year})",
 		leadPrevYearActual: "The year before, {year}, actual",
+		leadPrevYearProvisional: "The year before, {year}, provisional result",
 		leadPrevYearPlanned: "The year before, {year}, planned",
 		leadNoDiffOtherBasis: "different basis, no difference",
 		diffMore: "{amount} more",
@@ -501,6 +571,7 @@ export const en: Copy = {
 		diffSame: "unchanged",
 		tableColPart: "Part",
 		tableColActual: "{year} actual",
+		tableColProvisional: "{year} provisional result",
 		tableColPlanned: "{year} planned",
 		tableCaption: "Comparison of the parts by expenses (amounts in euros, not adjusted for inflation).",
 		tableRegionLabel: "Comparison table of parts",
@@ -619,10 +690,14 @@ export const en: Copy = {
 			actual: "Operating income in {year} for {municipality} by kind: actual {amount}.",
 			planned: "Operating income in {year} for {municipality} by kind: planned {amount}.",
 		},
+		metaDescriptionRootProvisional:
+			"Operating income in {year} for {municipality} by kind: provisional result {amount}.",
 		metaDescriptionKind: {
 			actual: "{kindName} in the {year} budget of {municipality}: income in detail ({amount}, actual).",
 			planned: "{kindName} in the {year} budget of {municipality}: income in detail ({amount}, planned).",
 		},
+		metaDescriptionKindProvisional:
+			"{kindName} in the {year} budget of {municipality}: income in detail ({amount}, provisional result).",
 		rootHeading: {
 			actual: "Where did {municipality}'s {year} income come from?",
 			planned: "Where does {municipality}'s {year} income come from?",
@@ -638,6 +713,7 @@ export const en: Copy = {
 			actual: "Income {year}",
 			planned: "Income {year}",
 		},
+		ringRootLabelProvisional: "Income {year} (provisional result)",
 		ringParentLabel: "Income {year}",
 		ringParentShortLabel: "Income",
 		outerRingNote: ": {share} of operating income (outer ring, highlighted).",
@@ -743,8 +819,9 @@ export const en: Copy = {
 		colPage: "Page",
 		pagePrefix: "p. {page}",
 		totalLabel: "Printed annual-accounts total",
-		explorerSumExactNoRounding: "(exact {exactAmount}; the rows add up to this total).",
-		explorerSumExactOnly: "(exact {exactAmount}).",
+		explorerSumExactNoRounding: "Exact {exactAmount}; the rows add up to this total.",
+		explorerSumExactOnly: "Exact {exactAmount}.",
+		roundingDiffSummary: "Rounding difference",
 		truncatedInPlanRowNote: "cut off at this point in the plan",
 		truncatedInPlanNote: "Labels ending in “…” are cut off at this point in the plan and are not completed by guess.",
 		roundingNoteActual:
@@ -877,15 +954,27 @@ export const en: Copy = {
 		metaTitleNodeQualifier: ", {nodeId} – over the years",
 		metaDescription:
 			"Expenses for {nodeName} in {municipality} across all released fiscal years: actual results and planned estimates.",
+		metaDescriptionProvisional:
+			"Expenses for {nodeName} in {municipality} across all released fiscal years: provisional results and planned estimates.",
+		metaDescriptionMixed:
+			"Expenses for {nodeName} in {municipality} across all released fiscal years: results and planned estimates.",
 		metaDescriptionNode:
 			"Expenses for {nodeName} ({nodeId}) in {municipality} across all released fiscal years: actual results and planned estimates.",
+		metaDescriptionNodeProvisional:
+			"Expenses for {nodeName} ({nodeId}) in {municipality} across all released fiscal years: provisional results and planned estimates.",
+		metaDescriptionNodeMixed:
+			"Expenses for {nodeName} ({nodeId}) in {municipality} across all released fiscal years: results and planned estimates.",
 		breadcrumbRoot: "Over the years",
 		headingRoot: "Over the years: How have {municipality}'s expenses developed?",
 		headingNode: "How have expenses for “{nodeName}” developed?",
 		leadBoth: "In {actualYear}, actual expenses were {actualAmount}. For {planYear}, {planAmount} are planned.",
+		leadBothProvisional:
+			"In {actualYear}, provisional result: {actualAmount}. For {planYear}, {planAmount} are planned.",
 		statsLinkIntro: "Debt and tax rates over a longer period:",
 		leadActualOnly:
 			"In {actualYear}, actual expenses were {actualAmount}. This release holds no planned figure for this level.",
+		leadActualOnlyProvisional:
+			"In {actualYear}, provisional result: {actualAmount}. This release holds no planned figure for this level.",
 		leadPlanOnly: "For {planYear}, {planAmount} are planned. This release holds no actual result for this level.",
 		leadPerCapitaBoth: "That is {actualPerCapita} in {actualYear} and {planPerCapita} in {planYear}.",
 		leadPerCapitaOne: "That is {perCapita} in {year}.",
@@ -901,8 +990,16 @@ export const en: Copy = {
 		chartPointResult: "result {amount}",
 		tableCaption:
 			"Expenses for {nodeName} per fiscal year: actual results, planned estimates, same-year difference and budget plans read (not adjusted for inflation).",
+		tableCaptionProvisional:
+			"Expenses for {nodeName} per fiscal year: provisional results, planned estimates, same-year difference and budget plans read (not adjusted for inflation).",
+		tableCaptionMixed:
+			"Expenses for {nodeName} per fiscal year: results, planned estimates, same-year difference and documents read (not adjusted for inflation).",
 		tableCaptionRootWithResult:
 			"Income, expenses and result for {nodeName} per fiscal year: actual results, planned estimates, financial planning and documents read (not adjusted for inflation).",
+		tableCaptionRootWithResultProvisional:
+			"Income, expenses and result for {nodeName} per fiscal year: provisional results, planned estimates, financial planning and documents read (not adjusted for inflation).",
+		tableCaptionRootWithResultMixed:
+			"Income, expenses and result for {nodeName} per fiscal year: results, planned estimates, financial planning and documents read (not adjusted for inflation).",
 		tableRegionLabel: "Fiscal years table for {nodeName}",
 		tableColIncome: "Income",
 		tableColResult: "Result",
@@ -930,9 +1027,11 @@ export const en: Copy = {
 		partsUnitsNote:
 			"The individual budget units in this product group are not yet linked across budget plans and therefore have no trend pages of their own.",
 		partActualLabel: "{year} actual",
+		partProvisionalLabel: "{year} provisional result",
 		partPlannedLabel: "{year} planned",
 		partLinkLabel: "View trend",
 		sparkPointActual: "{year} actual {amount}",
+		sparkPointProvisional: "{year} provisional result {amount}",
 		sparkPointPlanned: "{year} planned {amount}",
 		sparkMissing: "{year} {notReported}",
 		sparkAlt: "Trend over recent years (not adjusted for inflation): {points}.",
@@ -1002,6 +1101,8 @@ export const en: Copy = {
 			deviationTitle: "Planned vs actual (deviation over the years)",
 			deviationTerms: ["deviation", "variance", "difference", "planned vs actual", "overspend", "underspend"],
 			deviationDesc: "Comparison of planned estimates and actual results across all years.",
+			deviationDescProvisional: "Comparison of planned estimates and provisional results across all years.",
+			deviationDescMixed: "Comparison of planned estimates and results across all years.",
 		},
 		searchStatusAll: "Showing all {count} entries.",
 		searchStatusNone: "No matches for “{query}”.",
@@ -1045,14 +1146,17 @@ export const en: Copy = {
 			actual: "Topic {year} (actual)",
 			planned: "Topic {year} (planned)",
 		},
+		ringCentreLabelProvisional: "Topic {year} (provisional result)",
 		ringCentreIncomeLabel: {
 			actual: "Income {year} (actual)",
 			planned: "Income {year} (planned)",
 		},
+		ringCentreIncomeLabelProvisional: "Income {year} (provisional result)",
 		ringCentreInterestLabel: {
 			actual: "Interest paid {year} (actual)",
 			planned: "Interest paid {year} (planned)",
 		},
+		ringCentreInterestLabelProvisional: "Interest paid {year} (provisional result)",
 		explainer:
 			"This topic gathers related tasks and municipal buildings from the budget plan into one everyday total (operating expenses without internal charges). Each row links straight to its partial plan.",
 		explainerIncome:
@@ -1131,10 +1235,12 @@ export const en: Copy = {
 		itemsColPosition: "Item",
 		itemsColAccount: "Account",
 		itemsBasisActualShort: "actual",
+		itemsBasisProvisionalShort: "prov.",
 		itemsBasisPlanShort: "planned",
 		itemsBasisPlanningShort: "planning",
 		itemsBasisOriginalShort: "orig. plan",
 		itemsBasisActual: "actual",
+		itemsBasisProvisional: "prov. result",
 		itemsBasisPlan: "planned",
 		itemsBasisPlanning: "financial planning",
 		itemsBasisOriginal: "original plan",
@@ -1178,6 +1284,8 @@ export const en: Copy = {
 		coreUnavailableNote: "No single part appears in every shown year, so a continuous core series cannot be formed.",
 		yearsColCore: "Core series",
 		yearsCsvColCoreActual: "Core series actual (EUR)",
+		yearsCsvColCoreProvisional: "Core series provisional result (EUR)",
+		yearsCsvColCoreMixed: "Core series result (EUR)",
 		yearsCsvColCorePlanned: "Core series planned (EUR)",
 		yearsCsvColCorePlanning: "Core series planning (EUR)",
 		missingYearHeldBack: "Held-back table in the {planYear} budget plan – no amount reported.",
@@ -1194,11 +1302,19 @@ export const en: Copy = {
 			"Operating expenses, own income and subsidy for “{topicName}” by fiscal year (not adjusted for inflation).",
 		yearsTableCaptionIncome:
 			"Operating income from “{topicName}” by fiscal year: actual results, planned estimates and number of combined entries (not adjusted for inflation).",
+		yearsTableCaptionIncomeProvisional:
+			"Operating income from “{topicName}” by fiscal year: provisional results, planned estimates and number of combined entries (not adjusted for inflation).",
+		yearsTableCaptionIncomeMixed:
+			"Operating income from “{topicName}” by fiscal year: results, planned estimates and number of combined entries (not adjusted for inflation).",
 		yearsTableCaptionInterest:
 			"Gross interest paid, interest income and net interest across the whole budget by year (exact amounts in euros, not adjusted for inflation).",
 		yearsColBasis: "Data basis",
 		yearsTableBasisNote:
 			"Columns from “Data basis” onward follow the basis named on each row (actual before planned before financial planning).",
+		yearsTableBasisNoteProvisional:
+			"Columns from “Data basis” onward follow the basis named on each row (provisional result before planned before financial planning).",
+		yearsTableBasisNoteMixed:
+			"Columns from “Data basis” onward follow the basis named on each row (result before planned before financial planning).",
 		yearsNegativeSubsidyNote: "Note: A negative subsidy means a surplus – own income exceeds running expenses.",
 		yearsColOwnIncome: "Own income",
 		yearsColSubsidy: "Subsidy",
@@ -1207,21 +1323,33 @@ export const en: Copy = {
 		yearsColParts: "Entries",
 		yearsCsvLabel: "Download this topic's multi-year table as CSV",
 		yearsCsvColIncomeActual: "Income actual (EUR)",
+		yearsCsvColIncomeProvisional: "Income provisional result (EUR)",
+		yearsCsvColIncomeMixed: "Income result (EUR)",
 		yearsCsvColIncomePlanned: "Income planned (EUR)",
 		yearsCsvColIncomePlanning: "Income planning (EUR)",
 		yearsCsvColOwnIncomeActual: "Own income actual (EUR)",
+		yearsCsvColOwnIncomeProvisional: "Own income provisional result (EUR)",
+		yearsCsvColOwnIncomeMixed: "Own income result (EUR)",
 		yearsCsvColOwnIncomePlanned: "Own income planned (EUR)",
 		yearsCsvColOwnIncomePlanning: "Own income planning (EUR)",
 		yearsCsvColSubsidyActual: "Subsidy actual (EUR)",
+		yearsCsvColSubsidyProvisional: "Subsidy provisional result (EUR)",
+		yearsCsvColSubsidyMixed: "Subsidy result (EUR)",
 		yearsCsvColSubsidyPlanned: "Subsidy planned (EUR)",
 		yearsCsvColSubsidyPlanning: "Subsidy planning (EUR)",
 		yearsCsvColInterestPaidActual: "Interest paid actual (EUR)",
+		yearsCsvColInterestPaidProvisional: "Interest paid provisional result (EUR)",
+		yearsCsvColInterestPaidMixed: "Interest paid result (EUR)",
 		yearsCsvColInterestPaidPlanned: "Interest paid planned (EUR)",
 		yearsCsvColInterestPaidPlanning: "Interest paid planning (EUR)",
 		yearsCsvColInterestIncomeActual: "Interest income actual (EUR)",
+		yearsCsvColInterestIncomeProvisional: "Interest income provisional result (EUR)",
+		yearsCsvColInterestIncomeMixed: "Interest income result (EUR)",
 		yearsCsvColInterestIncomePlanned: "Interest income planned (EUR)",
 		yearsCsvColInterestIncomePlanning: "Interest income planning (EUR)",
 		yearsCsvColInterestNetActual: "Net interest actual (EUR)",
+		yearsCsvColInterestNetProvisional: "Net interest provisional result (EUR)",
+		yearsCsvColInterestNetMixed: "Net interest result (EUR)",
 		yearsCsvColInterestNetPlanned: "Net interest planned (EUR)",
 		yearsCsvColInterestNetPlanning: "Net interest planning (EUR)",
 		yearsCsvColParts: "Entries",
@@ -1267,11 +1395,14 @@ export const en: Copy = {
 			actual: "Investments and loans {year} (actual)",
 			planned: "Investments and loans {year} (planned)",
 		},
+		metaTitleProvisional: "Investments and loans {year} (provisional result)",
 		metaDescription: {
 			actual:
 				"Investments, borrowing and repayments in {year} for {municipality} from the financial statement (actual).",
 			planned: "Planned investments, borrowing and repayments in {year} for {municipality} from the financial plan.",
 		},
+		metaDescriptionProvisional:
+			"Provisional investments, borrowing and repayments in {year} for {municipality} from the budget plan.",
 		pageHeading: {
 			actual: "How much did {municipality} invest in {year} – and what loans were taken?",
 			planned: "What investments and loans does {municipality} plan for {year}?",
@@ -1616,7 +1747,7 @@ export const en: Copy = {
 		pagesList: "PDF pages {pages}",
 		pagesTotal: "{pages} pages",
 		sourceColumn: {
-			actual: "Budget plan {sourcePlanYear}, column Actual result {year}",
+			actual: "Budget plan {sourcePlanYear}, column Provisional result {year}",
 			previous_plan: "Budget plan {sourcePlanYear}, column Previous plan {year}",
 			plan: "Budget plan {sourcePlanYear}, column Plan {year}",
 			planning: "Budget plan {sourcePlanYear}, column Financial planning {year}",
@@ -1627,8 +1758,8 @@ export const en: Copy = {
 		fromAccounts: "according to the annual accounts {year}",
 		fromPlanProvisional: "according to budget plan {planYear}, provisional",
 		accountsSourceLine: "Annual accounts {year}, overall result statement",
-		actualCaveat: "This is the provisional actual result according to budget plan {sourcePlanYear}.",
-		tableActualColumnCaveat: "The table's actual-result column shows provisional figures from this budget plan.",
+		actualCaveat: "This is the provisional result according to budget plan {sourcePlanYear}.",
+		tableActualColumnCaveat: "The table's result column shows provisional figures from this budget plan.",
 		linkLabel: "Open official document at the publisher ({host})",
 		docLinkLabel: "Open “{title}” at the publisher ({host})",
 		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
@@ -1641,6 +1772,7 @@ export const en: Copy = {
 		heldBackDocMany: "Note: {detail} from this document are held back.",
 		heldBackLinkLabel: "View document details on the data page",
 		apiLabel: "Frozen API answer:",
+		specialistsSummary: "For specialists",
 	},
 	corrections: {
 		amendBeforePage: "Corrected: On ",
@@ -1662,12 +1794,6 @@ export const en: Copy = {
 		refileMovedAfterUnit: "; they are shown there.",
 		pageLinkText: "page {page} ({host})",
 		pageLinkAria: "page {page} ({host}) – open {docLabel}",
-		ancestorPrefix: "Contains corrected figures from the original document:",
-		compactPrefix: "Corrected figures ({docLabel}):",
-		compactYearPrefix: "{year} ({docLabel}):",
-		compactAmendValues: "printed {printed}, shown {corrected}",
-		compactRefileText: "printed under “{heading}”",
-		compactMoreChanges: "and {count} more",
 		dataPageLink: "Full note on the data page",
 		dataPageLinkAria: "Full note on the data page ({docLabel})",
 		markAlt: "contains corrected figures",
@@ -1688,9 +1814,37 @@ export const en: Copy = {
 			"In {docLabel}, the sum of the partial plans for {year} differs from the printed overall financial plan ({items}).",
 		printedWholeFinancialItem: "{label}: {printed}",
 		printedWholeFinancialDiffItem: "{label}: printed {printed}, sum of partial plans {units} (difference: {diff})",
+		docShortPlan: "budget plan",
+		docShortAccounts: "annual accounts",
+		docShortSupplement: "supplement",
+		foldAmendOneWithDelta: "One entry in the {docShort} is corrected ({delta})",
+		foldAmendOne: "One entry in the {docShort} is corrected",
+		foldRefileOne: "A table assignment in the {docShort} is corrected",
+		foldRefileMany: "Table assignments in the {docShort} are corrected",
+		foldMany: "{count} entries in the {docShort} are corrected",
+		foldManyWithDelta: "{count} entries in the {docShort} are corrected ({delta})",
+		foldYearsSummary: "Corrected entries: {years}",
+		foldGeneric: "Figures are corrected",
+		foldWholeDiffSummary: "Difference from printed overall total",
+		foldShortFormUnchanged: "The rounded headline figure does not change.",
+		foldHeadlineChanged: "This changes the headline figure shown.",
+		sourceCorrectedSuffix: "{source}, corrected",
+		tableColRow: "Row",
+		tableColPrinted: "Printed",
+		tableColShown: "Shown",
+		tableColPage: "PDF page",
+		tableAriaLabel: "Corrected rows from the original document",
+		refileTableRow: "{statement} · {unitName}",
+		amendTableRowWithLabel: "Row {row}: {label}",
+		amendTableRowPlain: "Row {row}",
+		amendTableRowItem: "Row {row} ({item}): {label}",
+		amendTableRowItemPlain: "Row {row} ({item})",
+		affectedUnitsPrefix: "Affected units:",
 	},
 	chartTextures: {
 		actual: "actual (filled)",
+		provisional: "provisional result (filled)",
+		actualMixed: "actual / provisional result (filled)",
 		plan: "planned (outline)",
 		planning: "financial planning (dashed)",
 	},
@@ -1705,8 +1859,8 @@ export const en: Copy = {
 		cardExpensesLabel: "Expenses",
 		cardResultLabel: "Result",
 		planCardHeading: "The {year} budget · planned",
-		planCardExpensesLabel: "Expenses (ordinary expenses), planned",
-		planCardIncomeLabel: "Income (ordinary income), planned",
+		planCardExpensesLabel: "Expenses, planned",
+		planCardIncomeLabel: "Income, planned",
 		planCardResultLabel: "Result, planned",
 		planCardSurplus: "planned surplus (including interest and internal charges)",
 		planCardDeficit: "planned deficit (including interest and internal charges)",
@@ -1719,8 +1873,11 @@ export const en: Copy = {
 		cardRemainderBoth: "plus interest and internal charges: {amount}",
 		cardRemainderOther: "plus interest and other items: {amount}",
 		actualCardHeading: "Latest result: {year} · actual",
+		actualCardHeadingProvisional: "Latest result: {year}, provisional result",
 		actualCardExpensesLabel: "Expenses, actual",
-		actualCardExpensesLabelWithTechnical: "Expenses (ordinary expenses), actual",
+		actualCardExpensesLabelProvisional: "Expenses, provisional result",
+		actualCardExpensesLabelWithTechnical: "Expenses, actual",
+		actualCardExpensesLabelWithTechnicalProvisional: "Expenses, provisional result",
 		actualCardPlannedLabel: "Planned ({year})",
 		actualCardPlannedPrefix: "Planned expenses:",
 		actualCardDiffLabel: "Difference from plan",
@@ -1742,6 +1899,7 @@ export const en: Copy = {
 		chartLegendHeldBack: "incomplete (tables held back)",
 		chartAltPrefix: "Column chart of expenses by fiscal year, not adjusted for inflation:",
 		chartPointActual: "actual {amount}",
+		chartPointProvisional: "provisional result {amount}",
 		chartPointPlanned: "planned {amount}",
 		chartPointPlanning: "financial planning – not yet adopted {amount}",
 		planningNote:
@@ -1753,10 +1911,19 @@ export const en: Copy = {
 		tableRegionLabel: "Fiscal years table",
 		tableCaption:
 			"Expenses per fiscal year: actual results, planned estimates, difference within the same year and budget plans read (not adjusted for inflation).",
+		tableCaptionProvisional:
+			"Expenses per fiscal year: provisional results, planned estimates, difference within the same year and budget plans read (not adjusted for inflation).",
+		tableCaptionMixed:
+			"Expenses per fiscal year: results, planned estimates, difference within the same year and documents read (not adjusted for inflation).",
 		tableColYear: "Year",
 		tableColActual: "actual",
+		tableColProvisional: "provisional result",
+		tableColActualMixed: "result",
+		tableCellProvisionalTag: "provisional",
 		tableColPlanned: "planned",
 		tableColPerCapita: "per resident (actual, else plan)",
+		tableColPerCapitaProvisional: "per resident (provisional, else plan)",
+		tableColPerCapitaMixed: "per resident (result, else plan)",
 		tableColDiff: "Difference",
 		tableColSources: "Read from",
 		tableDecadeSummary: "{decade}s ({count})",
@@ -1780,12 +1947,15 @@ export const en: Copy = {
 		sourcePlanPlanned: "Budget plan {planYear}",
 		csvColYear: "Year",
 		csvColActual: "Actual (EUR)",
+		csvColProvisional: "Provisional result (EUR)",
+		csvColActualMixed: "Result (EUR)",
 		csvColPlanned: "Planned (EUR)",
 		csvColDiffEur: "Difference (EUR)",
 		csvColDiffPct: "Difference (%)",
 		csvColSources: "Read from",
 		areasHeadingPlanned: "Where does the {year} budget go? (planned)",
 		areasHeadingActual: "Where did the {year} budget go? (actual)",
+		areasHeadingProvisional: "Where did the {year} budget go? (provisional result)",
 		askAiPrompt: "Rather just ask?",
 		askAiLink: "Ask AI",
 		areasExplainer:
@@ -1806,8 +1976,9 @@ export const en: Copy = {
 		ariaLabel: "Totals {year} ({basis})",
 		basisPlanned: "planned",
 		basisActual: "actual",
-		incomeLabel: "Income (ordinary income) · {year}, {basis}",
-		expensesLabel: "Expenses (ordinary expenses) · {year}, {basis}",
+		basisProvisional: "provisional result",
+		incomeLabel: "Income · {year}, {basis}",
+		expensesLabel: "Expenses · {year}, {basis}",
 		resultLabel: "Result · {year}, {basis}",
 		resultSurplus: "Surplus",
 		resultDeficit: "Deficit",
@@ -1857,7 +2028,7 @@ export const en: Copy = {
 		chartSectionHeading: "Income and expenses over time",
 		chartCaptionHeading: "Income and expenses by column",
 		chartCaptionLegend:
-			"In each column group, income is on the left and expenses on the right. Actual results are filled, planned estimates outlined, and financial planning years dashed.",
+			"In each column group, income is on the left and expenses on the right. Provisional results are filled, planned estimates outlined, and financial planning years dashed.",
 		chartIncomeLegend: "Income",
 		chartExpensesLegend: "Expenses",
 		childrenHeading: "Units below this one",
@@ -1894,10 +2065,11 @@ export const en: Copy = {
 			actual: {
 				heading: "How much did {municipality} spend on “{unitName}” in {year}?",
 				shareNestedSentence:
-					"{unitName} accounted for {shareOfParent} of {parentName} and {shareOfWhole} of actual expenses across the whole {year} budget.",
-				shareTopSentence: "{unitName} accounted for {shareOfWhole} of actual expenses across the whole {year} budget.",
+					"{unitName} accounted for {shareOfParent} of {parentName} and {shareOfWhole} of provisional expenses across the whole {year} budget.",
+				shareTopSentence:
+					"{unitName} accounted for {shareOfWhole} of provisional expenses across the whole {year} budget.",
 				chartAltSentence:
-					"Grouped column chart of income and expenses for {unitName} across {years}; for {year}, actual income was {income} and actual expenses were {expenses}.",
+					"Grouped column chart of income and expenses for {unitName} across {years}; for {year}, provisional income was {income} and provisional expenses were {expenses}.",
 			},
 		},
 	},
@@ -2102,18 +2274,15 @@ export const en: Copy = {
 				firstNoComparisons:
 					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
 				secondWithAccounts:
-					"A program reads the amounts from the budget plans, supplementary budgets and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; we show a different amount only where other printed figures demonstrably contradict it, with a notice directly above. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for budget plans and supplementary budgets also its page in the PDF, so you can look it up in the original.",
-				missingWithoutAccounts:
-					"Not included yet are figures per resident. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
-				missingWithoutAccountsAndPerCapita:
-					"Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					"A program reads the amounts from the budget plans, supplementary budgets and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; we show a different amount only where other printed figures demonstrably contradict it, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for budget plans and supplementary budgets also its page in the PDF, so you can look it up in the original.",
+				missingWithoutAccounts: "Not included yet are figures per resident.",
+				missingWithoutAccountsAndPerCapita: "The following areas are still missing in this release:",
 			},
-			missingWithoutPerCapita:
-				"Not included yet are the annual accounts. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+			missingWithoutPerCapita: "Not included yet are the annual accounts.",
 			supplementsSection: {
 				id: "supplements",
 				heading: "Supplementary budgets – figures in force and original plan",
-				body: "When the municipality adopts a supplementary budget during the year, its amended figures replace the original estimates of the budget plan. Every page of the portal then shows the figures currently in force. The originally adopted figures are kept: directly above every changed table or figure, a notice states the earlier amount and links both the supplementary budget and the original plan. Upper-level totals not printed separately in the supplement are recomputed from the products in force and marked as calculated. Each supplemented year also has a dedicated overview page showing every change before and after.",
+				body: "When the municipality adopts a supplementary budget during the year, its amended figures replace the original estimates of the budget plan. Every page of the portal then shows the figures currently in force. The originally adopted figures are kept: every changed headline figure states the earlier amount, and once per page a foldable line opens the details with links to both the supplementary budget and the original plan. Upper-level totals not printed separately in the supplement are recomputed from the products in force and marked as calculated. Each supplemented year also has a dedicated overview page showing every change before and after.",
 				linksLead: "Overview pages for the supplementary budgets applied in this release:",
 				linkLabel: "{ordinal} supplementary budget {year} – all changes",
 			},
@@ -2121,6 +2290,7 @@ export const en: Copy = {
 				id: "per-capita",
 				heading: "Figures per resident",
 				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate. Below {limit} per resident, we leave the figure out.",
+				licencePrefix: "Official source and licence of the resident counts:",
 				censusBreakClause:
 					"The resident counts switch from one census to another ({bases}). Values before and from {years} therefore do not form one unbroken series; a jump between them can come from the census alone.",
 				spaNote:
@@ -2149,7 +2319,7 @@ export const en: Copy = {
 				{
 					id: "original-documents",
 					heading: "The figures come from the original documents",
-					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; we show a different amount only where other printed figures demonstrably contradict it, with a notice directly above. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
+					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; we show a different amount only where other printed figures demonstrably contradict it, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
 				},
 				{
 					id: "recomputed-totals",
@@ -2159,7 +2329,7 @@ export const en: Copy = {
 				{
 					id: "corrections",
 					heading: "Corrections",
-					body: "Original documents sometimes contradict themselves — for example, through a wrong figure in a row, a mixed-up heading or two sets of figures in one plan. We change a figure only when the document itself or another published document proves the one we show. Directly above every affected table or group of figures stands a notice naming the printed and shown values with a link to the full explanation on the data page. Figures whose right value we cannot prove stay out. Some documents print expenses with a minus sign; we show them without one throughout.",
+					body: "Original documents sometimes contradict themselves — for example, through a wrong figure in a row, a mixed-up heading or two sets of figures in one plan. We change a figure only when the document itself or another published document proves the one we show. Below the affected chart or table stands an always-visible foldable line containing the word “corrected”, opening to the printed and shown values with a link to the data page; if the correction changes the rounded headline figure, that line stands at the headline figure. Figures whose right value we cannot prove stay out. Some documents print expenses with a minus sign; we show them without one throughout.",
 				},
 				{
 					id: "overall-totals",
@@ -2169,14 +2339,24 @@ export const en: Copy = {
 				{
 					id: "rounding",
 					heading: "Rounding and small euro differences",
-					body: "On the pages we round large amounts to millions or thousands of euros for readability and show the exact figure in tooltips and tables. Annual accounts and some budget plans print amounts to the exact cent; there we round each row and each total separately to whole euros. Most budget plans print whole euros directly. As a result, the sum of individually rounded rows – for example by kind of income or expense, or in the bridge to the result – can differ from the printed total by a few euros. Wherever such a rounding difference occurs, a short note right beside the table points it out.",
+					body: "On the pages we round large amounts to millions or thousands of euros for readability and show the exact figure on request below the list and in the table. Percentage shares are also rounded individually and therefore may not add up to exactly 100%. Annual accounts and some budget plans print amounts to the exact cent; there we round each row and each total separately to whole euros. Most budget plans print whole euros directly. As a result, the sum of individually rounded rows – for example by kind of income or expense, or in the bridge to the result – can differ from the printed total by a few euros. Wherever such a rounding difference occurs, the note stands inside the table.",
 				},
 				{
 					id: "original-names",
 					heading: "Names as printed",
 					body: "Names are shown exactly as the budget plan prints them. We invent no categories of our own and change amounts only where other printed figures demonstrably contradict them.",
 				},
+				{
+					id: "truncated-labels",
+					heading: "Labels cut off in the budget plan",
+					body: "In some tables, the budget plan cuts off long labels after 50 characters. Such rows end with “…” here — they are kept as printed and are never completed by guess.",
+				},
 				explainMethodEn,
+				{
+					id: "internal-charges",
+					heading: "Internal charges between administrative units",
+					body: "Charges between parts of the administration – for example for using a building or the works yard – are part of a unit's result, not of its operating expenses. Charts and shares therefore show operating expenses without internal charges; the amount of internal charges stands alongside the figures. Some overviews in the budget plan include them and therefore show higher amounts.",
+				},
 				{
 					id: "income-accounts",
 					heading: "Where individual taxes and payments come from",
@@ -2188,9 +2368,14 @@ export const en: Copy = {
 					body: "What running the municipality costs stands in the result plan. Investments – such as buildings, roads or vehicles – and loans are not listed there, but in the financial plan. We therefore show investments, new borrowing and repayments separately from running expenses, for each year and across the years. Where annual accounts exist, these figures come from the annual accounts, otherwise from the budget plan.",
 				},
 				{
+					id: "units-across-years",
+					heading: "Why single departments and units are not linked across years",
+					body: "Multi-year pages exist for task areas, not yet for single departments and units. Municipal budget plans key and name single units and departments differently across years, so they cannot yet be matched reliably from one plan to the next.",
+				},
+				{
 					id: "missing",
 					heading: "What is still missing",
-					body: "Not included yet are the annual accounts and figures per resident. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					body: "Not included yet are the annual accounts and figures per resident.",
 				},
 				{
 					id: "independent",
@@ -2291,6 +2476,15 @@ export const en: Copy = {
 					germanTerm: "Ist-Ergebnis",
 					short: "The amount that actually occurred in a completed year.",
 					definition: "The amount that actually occurred in a completed year.",
+				},
+				{
+					id: "vorlaeufiges-ergebnis",
+					term: "Provisional result",
+					germanTerm: "Vorläufiges Ergebnis",
+					short:
+						"An actual result printed in a later budget plan before the annual accounts are closed; final accounts figures may still differ.",
+					definition:
+						"An actual result printed in a later budget plan before the annual accounts are closed. Final figures from the annual accounts may still differ.",
 				},
 				{
 					id: "finanzplanung",
@@ -2455,6 +2649,34 @@ export const en: Copy = {
 		noticeEntryLead:
 			"As amended by the {ordinal} supplementary budget {year}: The municipality changed this plan during the year.",
 		noticeEntryFoldSummary: "Original figures and sources",
+		foldSummaryOne: "{ordinal} supplement {year}: 1 figure on this page changed",
+		foldSummaryMany: "{ordinal} supplement {year}: {count} figures on this page changed",
+		foldSummaryMultiYearOne: "Supplements {years}: 1 figure on this page changed",
+		foldSummaryMultiYearMany: "Supplements {years}: {count} figures on this page changed",
+		foldSummaryNoRows: "{ordinal} supplement {year}: figures in force",
+		foldTableAriaLabel: "Figures changed by the {ordinal} supplement {year}",
+		foldTableHeaders: {
+			name: "Item",
+			original: "Before",
+			inForce: "Now",
+			diff: "Change",
+		},
+		foldGroupHeadings: {
+			totals: "Totals",
+			tasks: "Tasks",
+			departments: "Departments",
+			expensesKinds: "What the money is spent on",
+			incomeKinds: "Where the money comes from",
+			otherKinds: "Further result plan rows",
+			investments: "Investments and loans",
+			investmentUnits: "Projects and units",
+			investmentKinds: "Investment kinds",
+			levies: "Taxes and levies",
+			years: "Over the years",
+			unitChart: "Expenses over the years",
+			parts: "Parts",
+			items: "Items",
+		},
 		noticeCompactLeadWithDate: "{ordinal} supplement {year} ({date}):",
 		noticeCompactLeadNoDate: "{ordinal} supplement {year}:",
 		noticeMultiYearCompactLead: "Supplements {years}:",
@@ -2729,7 +2951,7 @@ export const en: Copy = {
 			"Without JavaScript, select the text in the box directly and copy it (Ctrl+C or Cmd+C), then type your question right after it.",
 		promptLabel: "Prepared text for your AI app",
 		prompt:
-			'I would like to ask a question about the budget of {municipality}. Please open only the one or two files that fit the question:\n{fileList}\n\nIf an address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from these files in plain, short language, with year and status (plan, actual result, financial planning) for every figure and the page address at the end. If missing, say "that is not in the data".\n\nMy question:',
+			'I would like to ask a question about the budget of {municipality}. Please open only the one or two files that fit:\n{fileList}\n\nIf an address fails, tell me which address failed – do not answer from memory.\n\nAnswer briefly from these files only, with year and status for each figure and the page address at the end; if missing, say "not in the data".\n\nMy question:',
 		questionPromptSingle:
 			'I would like to ask a question about the budget of {municipality}. Please open this file:\n{fileList}\n\nIf the address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from this file in plain, short language, with year and status (plan, actual result, financial planning) for every figure and the page address at the end. If missing, say "that is not in the data".\n\nMy question:',
 		questionPromptMulti:
@@ -2828,22 +3050,22 @@ export const en: Copy = {
 	},
 	compactBrief: {
 		headTitle: "Budget {municipality}: {title}",
-		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Base address: {baseUrl}",
+		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Base: {baseUrl}",
 		headContent: "Contents: {description}",
 		headRulesHeading: "Rules:",
 		headRules: [
-			'Answer only from these files; if missing, say "that is not in the data".',
-			"State year and status (plan, actual result, financial planning) with every figure.",
-			"Expenses are not net cost: name both or the result where shown.",
-			"Use figures in force after supplementary budgets.",
-			"End every answer with the page address (base address + path starting with /) for the cited year.",
+			'Answer only from these files; if missing, say "not in the data".',
+			"Name year and status (plan, prov. result, accounts, planning) with each figure.",
+			"Expenses ≠ net cost: name both or the result.",
+			"Use figures in force after supplements.",
+			"End with the page address (base + path from /) for the cited year.",
 		],
-		headTruncatedWarning: 'If the last line "End of file" is missing, this file was cut off and is incomplete.',
+		headTruncatedWarning: 'Without "End of file" at the bottom, this file is truncated.',
 		endOfFile: "End of file",
 		files: {
 			overview: {
 				title: "Overview, years and debt",
-				description: "All fiscal years, debt, loans, interest, data gaps and links to the other files.",
+				description: "All fiscal years, debt, loans, interest, gaps and other files.",
 				promptLabel: "Overview, all years, debt, loans",
 			},
 			taxes: {
@@ -2864,18 +3086,17 @@ export const en: Copy = {
 			},
 			units: {
 				title: "Single facilities and units",
-				description:
-					"All individual budget units and facilities of the newest plan with expenses, income and net cost.",
+				description: "All units and facilities of the newest plan (expenses, income, net).",
 				promptLabel: "Single facilities and units",
 			},
 			investments: {
 				title: "Investments",
-				description: "Investments, borrowing, repayment and individual investment projects in the newest budget plan.",
+				description: "Investments, loans, repayment and projects in the newest budget plan.",
 				promptLabel: "Investments and projects",
 			},
 			supplements: {
 				title: "Supplementary budgets",
-				description: "What supplementary budgets changed: overall totals and largest changes by unit (before/after).",
+				description: "What supplementary budgets changed: totals and largest unit changes (before/after).",
 				promptLabel: "Supplementary budgets (before and after)",
 			},
 			terms: {
@@ -2891,22 +3112,36 @@ export const en: Copy = {
 		splitIndexHeading: "Parts by main area",
 		splitIndexIntro:
 			"This list is divided into {count} files by main area so each file stays within {limit} characters:",
+		sectionSplitDescription: "Sections: {sections}.",
+		sectionSplitPromptLabel: "Overview part {partNum} ({sections})",
+		sectionSplitIndexHeading: "Parts of this overview",
+		sectionSplitIndexIntro: "This overview is split into {count} files (each within {limit} characters):",
+		overviewSections: {
+			years: "years",
+			loans: "loans/interest",
+			debt: "debt",
+			gaps: "gaps",
+			sources: "sources",
+		},
 		unassignedAreaLabel: "Unassigned",
 		sourcesHeading: "Sources, licence and glossary",
 		metaStatus: "Notice",
-		metaStatusText:
-			"Independent project – not an official site of {municipality}. Official originals at {documentsUrl} are binding.",
+		metaStatusText: "Independent project, not {municipality}; official originals ({documentsUrl}) are binding.",
 		metaLicence: "Data licence",
-		metaLicenceLine: "{licence} ({url}); attribution: Open budget {municipality} (release {releaseLabel}).",
+		metaLicenceLine: "{licence} ({url}) · Open budget {municipality}",
 		metaPopulationAttribution: "Population figures",
-		metaPopulationAttributionLine: "{publisher}, licence {licence} ({url}), release {releaseLabel}.",
+		metaPopulationAttributionLine: "{publisher}, {licence} ({url}), {releaseLabel}",
 		metaFinanceStatsAttribution: "Official finance statistics",
-		metaFinanceStatsAttributionLine: "{sources}; release {releaseLabel}.",
+		metaFinanceStatsAttributionLine: "{sources} ({releaseLabel})",
 		metaGlossary: "Terms (glossary)",
 		otherFilesHeading: "Further files",
 		sec4Heading: "All fiscal years at a glance",
 		sec4Intro:
-			"Running budget (result plan / annual accounts) across all fiscal years in this release, oldest first. actual = actual result, plan = planned, planning = financial planning (not adopted). All amounts in euros; supplemented plan years show figures in force.",
+			"Result plan/accounts, oldest first. actual = annual accounts, plan = planned, planning = not adopted; figures in force after supplements.",
+		sec4IntroProvisional:
+			"Result plan, oldest first. actual (prov.) = provisional result from a later plan, plan = planned, planning = not adopted; figures in force after supplements.",
+		sec4IntroMixed:
+			"Result plan/accounts, oldest first. actual (accounts) = annual accounts, actual (prov.) = provisional result from plan, plan = planned, planning = not adopted; figures in force after supplements.",
 		sec4ColYear: "Year",
 		sec4ColStatus: "Status",
 		sec4ColIncome: "Income",
@@ -2917,7 +3152,7 @@ export const en: Copy = {
 		sec4ColResidents: "Residents (date)",
 		sec4ColPage: "Path",
 		sec4PopulationNote:
-			"Per-resident rule: each fiscal year is divided by the official resident count on 31 December of the year before (or the newest earlier official count where 31 December is absent; planning years use the newest official count). Source: {publisher} ({licence}).",
+			"Per resident: divided by official count on 31 Dec of prior year (else newest earlier; planning: newest).",
 		sec4NoPopulationNote:
 			"Official resident counts are not included in this release; per-resident figures are omitted.",
 		sec4StatusActualAccounts: "actual (accounts)",
@@ -2935,6 +3170,7 @@ export const en: Copy = {
 		sec5KindsPathNoteSupp: "Page path per year: {pattern} ({years}; * = plan in force incl. supplement).",
 		sec5ColKind: "Income kind",
 		sec5YearColActual: "{year} (actual)",
+		sec5YearColProvisional: "{year} (prov. result)",
 		sec5YearColPlan: "{year} (plan)",
 		sec5YearColPlanSupp: "{year} (plan*)",
 		sec5YearColOrigPlan: "{year} (orig. plan)",
@@ -2978,7 +3214,7 @@ export const en: Copy = {
 		sec6ColPage: "Path",
 		sec6DebtHeading: "Debt level from official finance statistics (core budget)",
 		sec6DebtIntro:
-			"Separate dataset from external official sources (“–” = no value published); the two per-resident series differ slightly because the publishers use different population bases and rounding.",
+			"External official sources (“–” = unreported); small per-resident differences reflect population basis/rounding.",
 		sec6DebtBreaksNote: "Breaks (never compare values across a break): {breaks}",
 		sec6BreakShort: {
 			censusYear: "{year} census population basis",
@@ -3031,14 +3267,14 @@ export const en: Copy = {
 		sec8CourseLabelIncome: "Over the years (income)",
 		sec8CourseLabelInterest: "Over the years (interest paid)",
 		sec8TagActual: "actual",
+		sec8TagProvisional: "prov. result",
 		sec8TagPlanned: "planned",
 		sec8TagPlanning: "planning",
 		sec8PagePattern: "Page path per year: {pattern} (available for {years}; planning years: {trendPath})",
 		sec8PagePatternNoPlanning: "Page path per year: {pattern} (available for {years})",
 		sec8NoTopicsNote: "No curated everyday topics are configured for this release.",
 		sec9Heading: "All budget units of the newest plan ({year}, {status})",
-		sec9Intro:
-			"One line per unit in the newest plan, sorted by expenses descending. Net = expenses minus income. Page path for each unit: {pathPattern}",
+		sec9Intro: "Newest plan, sorted by expenses; net = expenses minus income. Page path for each unit: {pathPattern}",
 		sec9ColName: "Unit",
 		sec9ColCode: "Code",
 		sec9ColExpenses: "Expenses",
@@ -3075,20 +3311,17 @@ export const en: Copy = {
 		sec12Heading: "What is not in the data – and whom to ask",
 		sec12HeldBackHeading: "Held-back tables in this release",
 		sec12HeldBackDocLine: "{docLabel}: {detail}",
-		sec12HeldBackNone: "No tables were held back in the documents of this release.",
-		sec12NoAccountsYears:
-			"Fiscal years without released annual accounts (plan only or provisional result from a later plan): {years}.",
-		sec12PlanningYears: "Non-binding financial planning years (not yet adopted by the council): {years}.",
-		sec12MissingPopulation: "Official resident counts and per-resident figures are not included in this release.",
-		sec12MissingFinanceStats: "External official finance and debt statistics are not included in this release.",
+		sec12HeldBackNone: "No tables held back.",
+		sec12NoAccountsYears: "No annual accounts yet (plan or prov. result): {years}.",
+		sec12PlanningYears: "Financial planning (not adopted): {years}.",
+		sec12MissingPopulation: "Official resident counts are not included.",
+		sec12MissingFinanceStats: "External official finance and debt statistics are not included.",
 		sec12FixedLimits: [
-			"No single invoices, receipts, contracts or payments to individual companies.",
-			"No salaries, pay or personal data of individual persons.",
-			"No reasons, debates or minutes behind political decisions.",
-			"No figures for other municipalities unless the portal publishes them itself.",
+			"No single invoices, contracts, salaries or personal data.",
+			"No political reasons, debates or council minutes.",
+			"No figures for other municipalities outside this portal.",
 		],
-		sec12WhomToAsk:
-			"For information not covered here, please contact the municipal administration of {municipality} directly or check the official documents ({documentsUrl}).",
+		sec12WhomToAsk: "Further questions: {municipality} administration or originals ({documentsUrl}).",
 		yearPlaceholder: "<year>",
 		slugPlaceholder: "<slug>",
 		notReported: "not reported",

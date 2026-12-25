@@ -9,7 +9,8 @@
 // (ring/bars + ranked list) -> year chart (neutral --hh-whole, no table,
 // linking to /verlauf/aufgabe/) -> further pages, source line with CSV,
 // per-resident attribution note and a closed glossary fold.
-import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import "../styles/notices.css";
+import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
@@ -61,6 +62,7 @@ import {
 	hasAccountsResult,
 	hasPlanActualColumn,
 	indexLensTree,
+	isPreliminaryFigureKind,
 	selectOverviewHighlights,
 } from "../lib/budget.ts";
 import {
@@ -72,13 +74,15 @@ import {
 } from "../lib/compare.ts";
 import {
 	buildAncestorSummaryLinks,
-	buildCompactCorrectionNotices,
-	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
-	findCaveatDocument,
+	collectPageCorrections,
+	findCaveatAccounts,
 	findCaveatNode,
 	findCaveatNodeColumn,
-	formatCompactCorrectionNotice,
+	findCaveatSeriesNode,
+	findCaveatSeriesPoint,
+	type PageCorrectionSource,
+	selectMeasureCorrections,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
@@ -95,6 +99,7 @@ import { findDocumentHeldBack } from "../lib/held-back.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
+	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChildrenSupplementNotice,
@@ -345,6 +350,17 @@ const planCardPlanningLine =
 // same-year plan deviation line below where `planned` is not null.
 // Whole budget's actual result comes from annual accounts whenever released.
 const actualFromAccounts = newestActual !== null && hasAccountsResult(newestActual);
+const newestActualIsProvisional = newestActual !== null && !actualFromAccounts;
+const actualCardTermTracker = createSectionTermTracker(locale, "home-actual-card");
+const actualCardHeadingText = newestActual
+	? fill(newestActualIsProvisional ? ov.actualCardHeadingProvisional : ov.actualCardHeading, {
+			year: newestActual.fiscal_year,
+		})
+	: null;
+const actualCardHeadingSegments = actualCardHeadingText
+	? annotateTextWithTerms(actualCardHeadingText, actualCardTermTracker)
+	: undefined;
+const planSuppTagSegments = planSuppTag ? annotateTextWithTerms(planSuppTag, actualCardTermTracker) : undefined;
 const actualAccountsPayload =
 	actualFromAccounts && newestActual ? await getAccounts(selected.area.ars, newestActual.fiscal_year) : null;
 const actualTotals = actualFromAccounts
@@ -471,54 +487,72 @@ const actualBestCorrections = actualFromAccounts
 const actualIncomeCorrected = actualBestRootComp?.current_income_corrected ?? false;
 const actualExpensesCorrected = actualBestRootComp?.current_expenses_corrected ?? false;
 const actualResultCorrected = actualBestRootComp?.current_result_corrected ?? false;
-const actualBestCorrected = actualIncomeCorrected || actualExpensesCorrected || actualResultCorrected;
 const actualPlannedDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
 const actualPlannedExpensesCorrections = newestActual?.planned
 	? (actualPlannedRootComp?.current_corrections ?? [])
 	: [];
 const actualPlannedCorrected = actualPlannedExpensesCorrections.length > 0;
 const actualDiffCorrected = actualDiff !== null && (actualExpensesCorrected || actualPlannedCorrected);
-const overviewCardsNotices = buildCompactCorrectionNotices(
-	[
-		...(newestPlan && planDoc && planCorrections.length > 0
-			? [
-					{
-						doc: planDoc,
-						corrections: planCorrections,
-						year: newestPlan.fiscal_year,
-						docTotalCount: findCaveatDocument(caveatsPayload, planDoc.sha256)?.correction_count,
-						unitNodes: taskIndicesByPlanYear.get(newestPlan.best.plan_year)?.unitNodeBySlug.values(),
-					},
-				]
-			: []),
-		...(newestActual && actualBestDoc && actualBestCorrected
-			? [
-					{
-						doc: actualBestDoc,
-						corrections: actualBestCorrections,
-						year: newestActual.fiscal_year,
-						docTotalCount: findCaveatDocument(caveatsPayload, actualBestDoc.sha256)?.correction_count,
-						unitNodes: !actualFromAccounts
-							? taskIndicesByPlanYear.get(newestActual.best.plan_year)?.unitNodeBySlug.values()
-							: undefined,
-					},
-				]
-			: []),
-		...(newestActual?.planned && actualPlannedDoc && actualPlannedCorrected && actualDiff !== null
-			? [
-					{
-						doc: actualPlannedDoc,
-						corrections: actualPlannedExpensesCorrections,
-						year: newestActual.fiscal_year,
-						docTotalCount: findCaveatDocument(caveatsPayload, actualPlannedDoc.sha256)?.correction_count,
-						unitNodes: taskIndicesByPlanYear.get(newestActual.planned.plan_year)?.unitNodeBySlug.values(),
-					},
-				]
-			: []),
-	],
-	locale,
-	{ maxChanges: 1, includeDocTotalCount: true },
-);
+const rootSeriesCaveat = findCaveatSeriesNode(caveatsPayload, "root");
+const planSeriesPoint = newestPlan ? findCaveatSeriesPoint(rootSeriesCaveat, newestPlan.fiscal_year, "planned") : null;
+const actualSeriesPoint = newestActual
+	? findCaveatSeriesPoint(rootSeriesCaveat, newestActual.fiscal_year, "actual")
+	: null;
+const actualPlannedSeriesPoint = newestActual?.planned
+	? findCaveatSeriesPoint(rootSeriesCaveat, newestActual.fiscal_year, "planned")
+	: null;
+const planCardCorrs = planSeriesPoint?.total_changing_corrections ?? [];
+const actualAccDirectResultAmends =
+	actualFromAccounts && newestActual
+		? (findCaveatAccounts(caveatsPayload, newestActual.fiscal_year)?.direct_corrections ?? []).filter(
+				(c) => c.statement === "result" && c.kind === "amend",
+			)
+		: [];
+const actualBestCardCorrs = [...(actualSeriesPoint?.total_changing_corrections ?? []), ...actualAccDirectResultAmends];
+const actualPlannedCardCorrs = actualPlannedSeriesPoint?.total_changing_corrections ?? [];
+const overviewCardSources: PageCorrectionSource[] = [
+	...(newestPlan && planDoc && planCardCorrs.length > 0
+		? [
+				{
+					doc: planDoc,
+					corrections: planCardCorrs,
+					year: newestPlan.fiscal_year,
+					tag: "cards",
+					unitNodes: taskIndicesByPlanYear.get(newestPlan.best.plan_year)?.unitNodeBySlug.values(),
+					measures: planSeriesPoint?.measures,
+					anyShortFormChanged: Boolean(planSeriesPoint?.any_short_form_changed),
+				},
+			]
+		: []),
+	...(newestActual && actualBestDoc && actualBestCardCorrs.length > 0
+		? [
+				{
+					doc: actualBestDoc,
+					corrections: actualBestCardCorrs,
+					year: newestActual.fiscal_year,
+					tag: "cards",
+					unitNodes: !actualFromAccounts
+						? taskIndicesByPlanYear.get(newestActual.best.plan_year)?.unitNodeBySlug.values()
+						: undefined,
+					measures: actualSeriesPoint?.measures,
+					anyShortFormChanged: Boolean(actualSeriesPoint?.any_short_form_changed),
+				},
+			]
+		: []),
+	...(newestActual?.planned && actualPlannedDoc && actualPlannedCardCorrs.length > 0 && actualDiff !== null
+		? [
+				{
+					doc: actualPlannedDoc,
+					corrections: actualPlannedCardCorrs,
+					year: newestActual.fiscal_year,
+					tag: "cards",
+					unitNodes: taskIndicesByPlanYear.get(newestActual.planned.plan_year)?.unitNodeBySlug.values(),
+					measures: actualPlannedSeriesPoint?.measures,
+					anyShortFormChanged: Boolean(actualPlannedSeriesPoint?.any_short_form_changed),
+				},
+			]
+		: []),
+];
 const actualDiffPct =
 	actualDiff !== null && !actualDiffHeldBack && actualPlannedExpenses !== null && actualPlannedExpenses > 0
 		? formatSignedShareRounded(actualDiff / actualPlannedExpenses, locale)
@@ -540,6 +574,10 @@ const actualDiffText =
 // Parts below root are only labelled actual when a plan prints an actual column.
 const featuredSource = featuredYear.best;
 const featuredIsActual = hasPlanActualColumn(featuredYear);
+const featuredIsProvisional =
+	featuredYear.parts_figure_kind !== undefined
+		? isPreliminaryFigureKind(featuredYear.parts_figure_kind)
+		: featuredIsActual;
 const featuredMode: FigureMode = featuredIsActual ? "actual" : "planned";
 const featuredCol = { fiscalYear: featuredYear.fiscal_year, role: featuredSource.role };
 const featuredTaskLens = await getLens(budget.area.ars, featuredSource.plan_year, "task");
@@ -548,45 +586,54 @@ const featuredPlanSummary = planSummaryByYear.get(featuredSource.plan_year);
 const featuredDoc = featuredPlanSummary?.document;
 const featuredSuppPlan = findSupplementPlan(supplementsPayload, featuredSource.plan_year);
 const featuredNodeSupp = findNodeSupplementChanges(featuredSuppPlan, "task", featuredTaskIndex.root.id, featuredCol);
-const featuredSupplementNotice = !featuredIsActual
-	? (formatChildrenSupplementNotice({
+const featuredChildrenSuppNotice = !featuredIsActual
+	? formatChildrenSupplementNotice({
 			planSummary: featuredSuppPlan,
 			group: featuredNodeSupp?.children_expenses,
 			locale,
 			index: featuredTaskIndex,
-		}) ??
-		formatTotalsSupplementNotice({
+		})
+	: null;
+const featuredTotalsSuppNotice = !featuredIsActual
+	? formatTotalsSupplementNotice({
 			planSummary: featuredSuppPlan,
 			group: featuredNodeSupp?.result_totals,
 			locale,
-		}))
+		})
 	: null;
-
 const overviewYearsSupplementNotice = formatMultiYearSupplementEntries(
 	supplementsPayload.overview_years,
 	supplementsPayload,
 	locale,
+	{ defaultMeasureKey: "expenses" },
 );
+const fg = t.supplements.foldGroupHeadings;
+const featuredSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.tasks, notice: featuredChildrenSuppNotice },
+		{ heading: fg.totals, notice: featuredTotalsSuppNotice },
+		{ heading: fg.years, notice: overviewYearsSupplementNotice },
+	],
+	locale,
+});
 const featuredRootCaveatCol = findCaveatNodeColumn(
 	findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", "root"),
 	featuredCol,
 );
-const featuredOverallCorrections = featuredRootCaveatCol?.direct_corrections ?? [];
-const featuredOverallNotices =
-	featuredDoc && featuredOverallCorrections.length > 0
-		? buildCompactCorrectionNotices(
-				[
-					{
-						doc: featuredDoc,
-						corrections: featuredOverallCorrections,
-						unitNodes: featuredTaskIndex.unitNodeBySlug.values(),
-					},
-				],
-				locale,
-			)
-		: [];
-const featuredCorrectedUnits = resolveUnitNodesBySlugs(featuredTaskIndex, featuredRootCaveatCol?.descendant_unit_slugs);
-const featuredDescendantCorrections = featuredRootCaveatCol?.descendant_corrections ?? [];
+const featuredRootExpenses = selectMeasureCorrections(featuredRootCaveatCol, "expenses");
+const featuredChildAreas = featuredTaskIndex.childrenByParent.get(featuredTaskIndex.root.id) ?? [];
+const featuredChildExpenses = featuredChildAreas.map((child) =>
+	selectMeasureCorrections(
+		findCaveatNodeColumn(findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", child.id), featuredCol),
+		"expenses",
+	),
+);
+const featuredChangedAreaCorrs = featuredChildExpenses.flatMap((entry) => entry.corrections);
+const featuredChangedUnitSlugs = [
+	...featuredRootExpenses.unitSlugs,
+	...featuredChildExpenses.flatMap((entry) => entry.unitSlugs),
+];
+const featuredCorrectedUnits = resolveUnitNodesBySlugs(featuredTaskIndex, featuredChangedUnitSlugs);
 const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	featuredCorrectedUnits,
 	featuredTaskIndex,
@@ -595,17 +642,35 @@ const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	"task",
 	"default",
 );
-const featuredAncestorNotice =
-	featuredDoc && featuredCorrectionLinks.length > 0
-		? formatCompactCorrectionNotice(featuredDoc, featuredDescendantCorrections, locale, {
-				prefixOverride: t.corrections.ancestorPrefix,
-				unitLinks: featuredCorrectionLinks,
-				unitNodes: featuredTaskIndex.unitNodeBySlug.values(),
-				maxChanges: 1,
-			})
-		: null;
-const featuredCorrectionDataLink =
-	featuredDoc && featuredCorrectionLinks.length > 0 ? buildCorrectionDataLink(featuredDoc, locale) : null;
+const featuredAreasCorrs = [...featuredRootExpenses.corrections, ...featuredChangedAreaCorrs];
+const featuredExpensesMeasures = (featuredRootCaveatCol?.measures ?? []).filter((m) => m.measure === "expenses");
+const pageCorrections = collectPageCorrections({
+	sources: [
+		...(featuredDoc && featuredAreasCorrs.length > 0
+			? [
+					{
+						doc: featuredDoc,
+						corrections: featuredAreasCorrs,
+						year: featuredYear.fiscal_year,
+						tag: "areas",
+						unitLinks: featuredCorrectionLinks,
+						unitNodes: featuredTaskIndex.unitNodeBySlug.values(),
+						measures: featuredExpensesMeasures,
+						anyShortFormChanged: featuredExpensesMeasures.some((m) => m.changes_short_form),
+					},
+				]
+			: []),
+		...overviewCardSources,
+		...overviewYears.correctionSources.map((src) => ({ ...src, tag: "years" })),
+	],
+	caveats: caveatsPayload,
+	locale,
+});
+const homeAboveInAreas = Boolean(pageCorrections.above && pageCorrections.aboveTags.has("areas"));
+const homeAboveInCards = Boolean(pageCorrections.above && !homeAboveInAreas);
+const homeBelowInAreas = Boolean(pageCorrections.below && pageCorrections.belowTags.has("areas"));
+const homeBelowInCards = Boolean(pageCorrections.below && !homeBelowInAreas && pageCorrections.belowTags.has("cards"));
+const homeBelowInYears = Boolean(pageCorrections.below && !homeBelowInAreas && !homeBelowInCards);
 const featuredExplorer = prepareLevelExplorer(
 	featuredTaskIndex,
 	featuredTaskIndex.root,
@@ -619,13 +684,22 @@ const featuredExplorer = prepareLevelExplorer(
 	"default",
 	null,
 	areasEn,
+	null,
+	featuredIsProvisional,
 );
 
 const featuredInternalCharges = extractInternalCharges(featuredTaskIndex.root, featuredCol);
 const homeTopics = prepareHomeTopics(configuredTopics, featuredYear.fiscal_year, locale);
-const areasHeading = fill(featuredMode === "planned" ? ov.areasHeadingPlanned : ov.areasHeadingActual, {
-	year: featuredYear.fiscal_year,
-});
+const areasHeading = fill(
+	featuredMode === "planned"
+		? ov.areasHeadingPlanned
+		: featuredIsProvisional
+			? ov.areasHeadingProvisional
+			: ov.areasHeadingActual,
+	{
+		year: featuredYear.fiscal_year,
+	},
+);
 const featuredRootView = canonicalYearView(featuredYear, "default", "root");
 const featuredInvView = canonicalInvestmentsView(featuredYear, "default");
 const featuredShowLinks = [
@@ -667,6 +741,9 @@ if (featuredInternalCharges !== null) {
 if (overviewYears.hasAnyPlanning) {
 	overviewTermIds.push("finanzplanung");
 }
+if (newestActualIsProvisional || featuredIsProvisional || overviewYears.hasAnyProvisionalActual) {
+	overviewTermIds.push("vorlaeufiges-ergebnis");
+}
 if (
 	overviewYears.hasPerCapita ||
 	planIncomePerCapita ||
@@ -691,8 +768,7 @@ for (const id of collectCorrectionGlossaryIds([
 	...planCorrections,
 	...actualBestCorrections,
 	...actualPlannedExpensesCorrections,
-	...featuredOverallCorrections,
-	...featuredDescendantCorrections,
+	...featuredAreasCorrs,
 ])) {
 	if (!overviewTermIds.includes(id)) overviewTermIds.push(id);
 }
@@ -722,7 +798,7 @@ const homeAccountingSwitchSegments = homeAccountingSwitchText
 	? annotateTextWithTerms(homeAccountingSwitchText, homeYearsTermTracker)
 	: undefined;
 
-const description = fill(t.meta.homeDescription, {
+const description = fill(newestActualIsProvisional ? t.meta.homeDescriptionProvisional : t.meta.homeDescription, {
 	portalName: t.portalName,
 	municipality: budget.area.name,
 });
@@ -731,7 +807,11 @@ const featuredDenom = resolvePopulationDenominator(population, featuredYear.fisc
 const featuredRingAmount = getColumnFigure(featuredTaskIndex.root.figures, featuredCol)?.expenses ?? null;
 const featuredRingPc = computePerCapitaAmount(featuredRingAmount, featuredDenom, locale, false);
 const homeShowsBothBases = Boolean(newestPlan && newestActual);
-const featuredRingBasisWord = featuredIsActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
+const featuredRingBasisWord = featuredIsProvisional
+	? t.totalsStrip.basisProvisional
+	: featuredIsActual
+		? t.totalsStrip.basisActual
+		: t.totalsStrip.basisPlanned;
 const featuredBelowRingPerResident = featuredRingPc
 	? {
 			roundedLabel: homeShowsBothBases
@@ -843,29 +923,8 @@ const homePerCapitaNote =
 		<div class="wrap section-stack">
 			<h2 id="areas-heading" class="sr-only">{areasHeading}</h2>
 
-			{featuredOverallNotices.length > 0 && (
-				<CorrectionSummaryLine notices={featuredOverallNotices} scope="home-areas-overall" compact={true} />
-			)}
-			{featuredCorrectionLinks.length > 0 && (
-				<CorrectionSummaryLine
-					prefix={t.corrections.ancestorPrefix}
-					links={featuredCorrectionLinks}
-					changes={featuredAncestorNotice?.changes}
-					moreText={featuredAncestorNotice?.moreText}
-					dataLink={featuredCorrectionDataLink}
-				/>
-			)}
-
-			{featuredSupplementNotice && (
-				<SupplementNotice
-					notice={featuredSupplementNotice}
-					scope="home-areas"
-					oneLine={true}
-					oneLineLead={fill(t.supplements.noticeCompactLeadNoDate, {
-						ordinal: formatOrdinal(featuredSupplementNotice.supplementNumber, locale),
-						year: featuredSupplementNotice.planYear,
-					})}
-				/>
+			{homeAboveInAreas && pageCorrections.above && (
+				<CorrectionDisclosure disclosure={pageCorrections.above} scope="home-areas" />
 			)}
 
 			<LevelExplorer
@@ -882,6 +941,7 @@ const homePerCapitaNote =
 				sumSummaryPrefix={featuredExplorer.sumSummaryPrefix}
 				sumSummaryAmount={featuredExplorer.sumSummaryAmount}
 				sumSummaryDetail={featuredExplorer.sumSummaryDetail}
+				exactSumToggleLabel={t.explorer.exactSumToggleLabel}
 				rows={featuredExplorer.rows}
 				segments={featuredExplorer.segments}
 				otherNote={featuredExplorer.otherNote}
@@ -890,6 +950,14 @@ const homePerCapitaNote =
 				expensesBasisNote={featuredInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				lensExplainer={ov.areasExplainer}
 			/>
+
+			{featuredSupplementNotice && (
+				<SupplementNotice notice={featuredSupplementNotice} scope="home-areas" fold={true} />
+			)}
+
+			{homeBelowInAreas && pageCorrections.below && (
+				<CorrectionDisclosure disclosure={pageCorrections.below} scope="home-areas" />
+			)}
 
 			<div class="picture-prompts">
 				<DirectoryLink
@@ -912,8 +980,8 @@ const homePerCapitaNote =
 
 	<section class="section rule-top overview-cards-section" data-overview-cards-section>
 		<div class="wrap hero-inner">
-			{overviewCardsNotices.length > 0 && (
-				<CorrectionSummaryLine notices={overviewCardsNotices} scope="overview-cards" compact={true} />
+			{homeAboveInCards && pageCorrections.above && (
+				<CorrectionDisclosure disclosure={pageCorrections.above} scope="overview-cards" />
 			)}
 			<div class="overview-cards" data-overview-cards>
 				{newestPlan && planTotals && (
@@ -924,7 +992,7 @@ const homePerCapitaNote =
 								{planSuppTag && (
 									<span class="card-supp-tag" data-supplement-tag>
 										{" · "}
-										{planSuppTag}
+										{planSuppTagSegments ? <TermText segments={planSuppTagSegments} /> : planSuppTag}
 									</span>
 								)}
 							</h2>
@@ -1085,7 +1153,9 @@ const homePerCapitaNote =
 						data-card-year={newestActual.fiscal_year}
 					>
 						<div class="card-head">
-							<h2 class="card-heading">{fill(ov.actualCardHeading, { year: newestActual.fiscal_year })}</h2>
+							<h2 class="card-heading">
+								{actualCardHeadingSegments ? <TermText segments={actualCardHeadingSegments} /> : actualCardHeadingText}
+							</h2>
 							<a class="card-year-link" href={yearRoute(locale, newestActual.fiscal_year, "default")}>
 								{fill(ov.cardYearLink, { year: newestActual.fiscal_year })}
 							</a>
@@ -1258,6 +1328,10 @@ const homePerCapitaNote =
 				)}
 			</div>
 
+			{homeBelowInCards && pageCorrections.below && (
+				<CorrectionDisclosure disclosure={pageCorrections.below} scope="overview-cards" />
+			)}
+
 			<p class="prototype-hint" data-prototype-hint>
 				<strong>{t.prototype.label}:</strong> {t.prototype.text}{" "}
 				<a href={externalLinks.feedback[locale]} rel="noopener noreferrer external"
@@ -1377,20 +1451,17 @@ const homePerCapitaNote =
 				{ov.yearsHeading}
 			</h2>
 
-			{overviewYears.correctionNotices.length > 0 && (
-				<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" compact={true} />
-			)}
-			{overviewYearsSupplementNotice && (
-				<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
-			)}
-
 			{overviewYears.showChart && (
 				<>
 					<YearsOverviewChart
 						idPrefix={`overview-years-${locale}`}
-						captionTitle={ov.chartCaptionTitle}
+						captionTitle={
+							overviewYearsSupplementNotice
+								? `${ov.chartCaptionTitle} (${formatSupplementShortTag(overviewYearsSupplementNotice.supplementNumber, locale)})`
+								: ov.chartCaptionTitle
+						}
 						altSentence={overviewYears.chartAltSentence}
-						legendActual={t.chartTextures.actual}
+						legendActual={overviewYears.actualLegendLabel}
 						legendPlanned={t.chartTextures.plan}
 						legendPlanning={t.chartTextures.planning}
 						hasAnyPlanning={overviewYears.hasAnyPlanning}
@@ -1410,7 +1481,7 @@ const homePerCapitaNote =
 										<tr>
 											<th scope="col">{ov.tableColYear}</th>
 											<th scope="col" class="num">
-												{ov.tableColActual}
+												{overviewYears.actualColHeader}
 											</th>
 											<th scope="col" class="num">
 												{ov.tableColPlanned}
@@ -1422,7 +1493,11 @@ const homePerCapitaNote =
 											)}
 											{overviewYears.hasPerCapita && (
 												<th scope="col" class="num">
-													{ov.tableColPerCapita}
+													{overviewYears.actualColHeader === ov.tableColProvisional
+														? ov.tableColPerCapitaProvisional
+														: overviewYears.actualColHeader === ov.tableColActualMixed
+															? ov.tableColPerCapitaMixed
+															: ov.tableColPerCapita}
 												</th>
 											)}
 										</tr>
@@ -1441,7 +1516,19 @@ const homePerCapitaNote =
 													)}
 												</th>
 												<td class="num">
-													{slot.actualExpenses !== null ? formatEuroExact(slot.actualExpenses, locale) : "—"}
+													{slot.actualExpenses !== null ? (
+														<>
+															{formatEuroExact(slot.actualExpenses, locale)}
+															{slot.actualIsProvisional && overviewYears.actualColHeader === ov.tableColActualMixed && (
+																<span class="per-capita-tag" data-provisional-tag>
+																	{" "}
+																	({ov.tableCellProvisionalTag})
+																</span>
+															)}
+														</>
+													) : (
+														"—"
+													)}
 												</td>
 												<td class="num">
 													{slot.plannedExpenses !== null ? formatEuroExact(slot.plannedExpenses, locale) : "—"}
@@ -1498,6 +1585,10 @@ const homePerCapitaNote =
 				</>
 			)}
 
+			{homeBelowInYears && pageCorrections.below && (
+				<CorrectionDisclosure disclosure={pageCorrections.below} scope="overview-years" />
+			)}
+
 			{overviewYears.hasAnyPlanning && (
 				<p class="planning-note" data-planning-note>
 					{homePlanningNoteSegments ? <TermText segments={homePlanningNoteSegments} /> : ov.planningNote}{" "}
@@ -1537,24 +1628,46 @@ const homePerCapitaNote =
 
 	<section class="section rule-top links-section">
 		<div class="wrap section-stack">
-			<p id="quelle" class="overview-source" data-overview-source>
-				<strong>{ov.sourceLinePrefix}</strong> {overviewYears.sourcePlanNames.join(", ")}
-				{featuredDoc && (
-					<>
-						{" · "}
-						<a href={featuredDoc.official_url} rel="noopener noreferrer external">
-							{fill(t.source.linkLabel, { host: urlHost(featuredDoc.official_url) })}
-						</a>
-					</>
-				)}{" · "}
-				<a href={routes.method[locale]}>{t.source.methodLinkLabel}</a> ·{" "}
-				<a href={routes.data[locale]}>{t.nav.data}</a> ·{" "}
-				<a href={overviewYears.csvHref} download={overviewYears.csvFileName}>
-					{ov.sourceLineCsvLink}
-				</a>
-			</p>
+			<aside
+				id="quelle"
+				class="source-box arbo-surface overview-source"
+				data-source-notice
+				data-overview-source
+				aria-label={t.source.heading}
+			>
+				<p class="source-line" data-source-line>
+					<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
+					{overviewYears.sourcePlanNames.join(", ")}
+					{featuredDoc && (
+						<>
+							{" · "}
+							<a class="source-ext" href={featuredDoc.official_url} rel="noopener noreferrer external">
+								{fill(t.source.linkLabel, { host: urlHost(featuredDoc.official_url) })}
+							</a>{" "}
+							<span class="source-leaving">{`(${t.source.leavingNotice})`}</span>
+						</>
+					)}
+				</p>
+				<details class="source-specialists" data-source-specialists data-print-expand>
+					<summary class="source-specialists-summary">{t.source.specialistsSummary}</summary>
+					<div class="source-specialists-body">
+						<p class="source-method">
+							<a class="source-method-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
+							<a class="source-method-link" href={routes.data[locale]} data-source-data-link>{t.nav.data}</a>
+							<a class="source-method-link" href={overviewYears.csvHref} download={overviewYears.csvFileName}>
+								{ov.sourceLineCsvLink}
+							</a>
+						</p>
+					</div>
+				</details>
+			</aside>
 
-			{homePerCapitaNote && <PerCapitaNote {...homePerCapitaNote} />}
+			{homePerCapitaNote && (
+				<PerCapitaNote
+					fallbackDateLine={homePerCapitaNote.fallbackDateLine}
+					censusBreak={homePerCapitaNote.censusBreak}
+				/>
+			)}
 
 			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
 		</div>
@@ -2124,20 +2237,6 @@ const homePerCapitaNote =
 	color: var(--ink);
 }
 
-.overview-source a {
-	display: inline-flex;
-	align-items: center;
-	min-height: 1.5rem;
-	padding-block: 0.15rem;
-	color: var(--blue);
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.overview-source a:hover {
-	color: var(--blue-hover);
-}
-
 .picture-prompts {
 	display: flex;
 	flex-wrap: wrap;
@@ -2420,31 +2519,6 @@ const homePerCapitaNote =
 
 	.areas-section .section-stack {
 		gap: 0.35rem;
-	}
-
-	.overview-cards-section :global([data-correction-compact]),
-	.years-section :global([data-correction-compact]) {
-		padding: 0.22rem 0.5rem;
-		font-size: 0.72rem;
-		line-height: 1.18;
-	}
-
-	.overview-cards-section :global([data-correction-compact] .correction-trend-list) {
-		grid-template-columns: minmax(0, 1fr);
-		padding-inline-start: 0;
-		list-style: none;
-		gap: 0.16rem;
-	}
-
-	.areas-section :global([data-correction-summary]) {
-		font-size: 0.72rem;
-		line-height: 1.18;
-	}
-
-	.overview-cards-section :global([data-correction-compact] a),
-	.areas-section :global([data-correction-summary] a),
-	.years-section :global([data-correction-compact] a) {
-		padding-block: 0.3rem;
 	}
 
 	.picture-prompts {

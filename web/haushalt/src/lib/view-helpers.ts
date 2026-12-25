@@ -16,7 +16,7 @@ import { copy } from "../copy/index.ts";
 import type { AreaEnglishNames, LevelPlainNames } from "./instance-config.ts";
 import { resolveAreaEnglishName } from "./instance-config.ts";
 import type { TermTextSegment } from "./terms.ts";
-import { annotateTextWithTerms, type SectionTermTracker } from "./terms.ts";
+import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
 
 export interface ResultBridgeLine {
 	amount: number;
@@ -36,6 +36,7 @@ export interface TotalsStripItem {
 	resultWordSegments?: TermTextSegment[];
 	/** Short supplement label when an applied supplementary budget sets this figure (e.g. "inkl. 1. Nachtrag"). */
 	supplementTag?: string | null;
+	supplementTagSegments?: TermTextSegment[];
 	/** Original first-decided amount before the supplementary budget (e.g. "ursprünglich −2.695.800 €"). */
 	originalLabel?: string | null;
 	/** Exact tooltip text for the original amount. */
@@ -84,7 +85,6 @@ import type {
 	Budget,
 	Caveats,
 	Column,
-	Correction,
 	Document,
 	DocumentHeldBackSummary,
 	KindFigures,
@@ -121,10 +121,10 @@ import {
 } from "./budget.ts";
 import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
 import {
-	buildCompactCorrectionNotices,
-	type CompactCorrectionNotice,
-	findCaveatDocument,
-	formatCorrectionDetail,
+	findCaveatAccounts,
+	findCaveatSeriesNode,
+	findCaveatSeriesPoint,
+	type PageCorrectionSource,
 } from "./corrections.ts";
 import { explainNode } from "./explain.ts";
 import {
@@ -228,6 +228,8 @@ export function buildTotalsStripItems(params: {
 	result: number | null;
 	fiscalYear: number;
 	isActual: boolean;
+	/** True when the actual figures come from a budget plan's preliminary result column rather than annual accounts. */
+	isProvisional?: boolean;
 	locale: Locale;
 	incomePerCapita?: PerCapitaAmount | null;
 	expensesPerCapita?: PerCapitaAmount | null;
@@ -245,6 +247,7 @@ export function buildTotalsStripItems(params: {
 		result,
 		fiscalYear,
 		isActual,
+		isProvisional = false,
 		locale,
 		incomePerCapita,
 		expensesPerCapita,
@@ -257,7 +260,7 @@ export function buildTotalsStripItems(params: {
 	const t = copy[locale];
 	const ts = t.totalsStrip;
 	const missing = t.lensView.notReported;
-	const basis = isActual ? ts.basisActual : ts.basisPlanned;
+	const basis = !isActual ? ts.basisPlanned : isProvisional ? ts.basisProvisional : ts.basisActual;
 	const slots = { year: fiscalYear, basis };
 	const resultWord =
 		result === null ? null : result > 0 ? ts.resultSurplus : result < 0 ? ts.resultDeficit : ts.resultBalanced;
@@ -281,6 +284,9 @@ export function buildTotalsStripItems(params: {
 	const expensesLabel = fill(ts.expensesLabel, slots);
 	const resultLabel = fill(ts.resultLabel, slots);
 
+	const annotateSupp = (tag: string | null) =>
+		tag && termTracker ? annotateTextWithTerms(tag, termTracker) : undefined;
+
 	return {
 		ariaLabel: fill(ts.ariaLabel, slots),
 		items: [
@@ -292,6 +298,7 @@ export function buildTotalsStripItems(params: {
 				amountExact: income !== null ? formatEuroExact(income, locale) : null,
 				missingLabel: missing,
 				supplementTag: incOrig ? suppTag : null,
+				supplementTagSegments: annotateSupp(incOrig ? suppTag : null),
 				originalLabel: incOrig?.label ?? null,
 				originalExact: incOrig?.exact ?? null,
 				perCapita: incomePerCapita
@@ -306,6 +313,7 @@ export function buildTotalsStripItems(params: {
 				amountExact: expenses !== null ? formatEuroExact(expenses, locale) : null,
 				missingLabel: missing,
 				supplementTag: expOrig ? suppTag : null,
+				supplementTagSegments: annotateSupp(expOrig ? suppTag : null),
 				originalLabel: expOrig?.label ?? null,
 				originalExact: expOrig?.exact ?? null,
 				perCapita: expensesPerCapita
@@ -323,6 +331,7 @@ export function buildTotalsStripItems(params: {
 				resultWord,
 				resultWordSegments: termTracker && resultWord ? annotateTextWithTerms(resultWord, termTracker) : undefined,
 				supplementTag: resOrig ? suppTag : null,
+				supplementTagSegments: annotateSupp(resOrig ? suppTag : null),
 				originalLabel: resOrig?.label ?? null,
 				originalExact: resOrig?.exact ?? null,
 				perCapita: resultPerCapita
@@ -999,7 +1008,12 @@ function formatRowCompareSubParts(cmpRow: CompareRow, fiscalYear: number, isActu
 	const t = copy[locale];
 	const parts: string[] = [];
 	if (cmpRow.otherBasis?.comparable) {
-		const base = fill(isActual ? t.explorer.subComparePlanned : t.explorer.subCompareActual, {
+		const otherTemplate = isActual
+			? t.explorer.subComparePlanned
+			: cmpRow.otherBasis.isProvisional
+				? t.explorer.subCompareProvisional
+				: t.explorer.subCompareActual;
+		const base = fill(otherTemplate, {
 			amount: cmpRow.otherBasis.amountShort,
 		});
 		const suffix = formatCompareCellDeltaSuffix(cmpRow.otherBasis, t.compare.diffSame, t.overview.heldBackShortAlt);
@@ -1132,6 +1146,8 @@ export function prepareLevelExplorer(
 	splitActualTotal?: number | null,
 	areasEn?: AreaEnglishNames | null,
 	taskIndex?: LensIndex | null,
+	isProvisional = isActual,
+	annotateProvisionalInAnswer = true,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -1161,6 +1177,7 @@ export function prepareLevelExplorer(
 	const otherCount = grouped.otherCount;
 	const maxShare = grouped.rows.reduce((max, item) => (item.reported ? Math.max(max, item.share) : max), 0);
 
+	const subLabelProvTracker = createSectionTermTracker(locale, `explorer-sub-prov-${fiscalYear}-${node.id}`);
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
 		// A unit without a figure in this column has no expenses to show: saying "0 €",
 		// "0,0 %", or drawing a bar would put a number where the document prints none.
@@ -1180,6 +1197,19 @@ export function prepareLevelExplorer(
 				ringSubLabel = t.explorer.otherRowTag;
 			}
 		}
+		const subLabel = subParts.length > 0 ? subParts.join(" · ") : undefined;
+		// Review 4 L1: explain the first visible "vorläufig" / "provisional" in list comparison sub-lines.
+		let subLabelSegments: ReturnType<typeof annotateTextWithTerms> | undefined;
+		if (subLabel && !subLabelProvTracker.seen.has("vorlaeufiges-ergebnis")) {
+			const rawSegs = annotateTextWithTerms(subLabel, subLabelProvTracker);
+			if (rawSegs.some((seg) => seg.kind === "term" && seg.term.termId === "vorlaeufiges-ergebnis")) {
+				subLabelSegments = rawSegs.map((seg) =>
+					seg.kind === "term" && seg.term.termId !== "vorlaeufiges-ergebnis"
+						? { kind: "text" as const, value: seg.term.label }
+						: seg,
+				);
+			}
+		}
 		const disp = displayNodeLabel(item.node, locale, index, areasEn);
 		return {
 			id: item.node.id,
@@ -1196,7 +1226,8 @@ export function prepareLevelExplorer(
 			colorShade: item.colorShade,
 			segmentKey: item.segmentKey,
 			href: item.href,
-			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
+			subLabel,
+			subLabelSegments,
 			ringSubLabel,
 			reported,
 		};
@@ -1300,8 +1331,10 @@ export function prepareLevelExplorer(
 		locale,
 		fiscalYear,
 		isActual,
+		isProvisional,
 		measure: "expenses",
 		total: allUnreported ? null : levelTotal,
+		termSectionPrefix: annotateProvisionalInAnswer ? `ring-answer-${lens}-${node.id}-${fiscalYear}` : undefined,
 		parts: grouped.rows.map((item, idx) => ({
 			label: rows[idx].label,
 			labelLang: rows[idx].labelLang,
@@ -1322,8 +1355,12 @@ export function prepareLevelExplorer(
 		centreLabel: hasBasisSplit
 			? t.explorer.ringSplitPrimaryLabel
 			: isRoot
-				? fill(t.explorer.ringRootLabel[mode], { year: fiscalYear })
-				: nodeDisp.label,
+				? isActual && isProvisional
+					? fill(t.explorer.ringRootLabelProvisional, { year: fiscalYear })
+					: fill(t.explorer.ringRootLabel[mode], { year: fiscalYear })
+				: isActual && isProvisional
+					? `${nodeDisp.label} (${t.explorer.ringCentreProvisional})`
+					: nodeDisp.label,
 		centreLabelLang: isRoot ? undefined : nodeDisp.labelLang,
 		centreSecondary,
 		parentHref,
@@ -1389,7 +1426,6 @@ export function prepareUnitKindExplorer(
 		const known = everydayKindName(item, locale);
 		const everydayName = known ?? item.printedLabel;
 		const everydayLang = known ? undefined : dataLang;
-		const printedBeside = known && known !== item.printedLabel ? item.printedLabel : undefined;
 
 		const isPositive = item.amount > 0;
 		const barShare = isPositive && positiveTotal > 0 ? item.amount / positiveTotal : 0;
@@ -1420,8 +1456,8 @@ export function prepareUnitKindExplorer(
 			id: `kind-${item.row}`,
 			label: everydayName,
 			labelLang: everydayLang,
-			printedLabel: printedBeside,
-			printedLabelLang: printedBeside ? dataLang : undefined,
+			printedLabel: undefined,
+			printedLabelLang: undefined,
 			amountShort: formatAmtShort(item.amount),
 			amountExact: formatAmtExact(item.amount),
 			shareLabel: item.share !== null ? formatPct(item.share) : "–",
@@ -1531,8 +1567,10 @@ export function prepareUnitKindExplorer(
 		locale,
 		fiscalYear,
 		isActual,
+		isProvisional: isActual,
 		measure: "expenses",
 		total: totalExpenses,
+		termSectionPrefix: `ring-answer-unit-kind-${unitNode.id}-${fiscalYear}`,
 		parts: rawRows.map((r) => ({
 			label: r.label,
 			labelLang: r.labelLang,
@@ -1551,7 +1589,7 @@ export function prepareUnitKindExplorer(
 		ringNote: hasNegativeKind ? t.explorer.negativeKindRingNote : undefined,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
-		centreLabel: unitName,
+		centreLabel: isActual ? `${unitName} (${t.explorer.ringCentreProvisional})` : unitName,
 		centreLabelLang: dataLang,
 		parentHref,
 		parentLabel,
@@ -1583,6 +1621,7 @@ export interface OverviewChartSlot {
 	href?: string;
 	actualExpenses: number | null;
 	actualShort: string | null;
+	actualIsProvisional?: boolean;
 	plannedExpenses: number | null;
 	plannedShort: string | null;
 	planningExpenses?: number | null;
@@ -1617,6 +1656,7 @@ export interface OverviewYearTableRow {
 	status: "actual" | "plan";
 	actualShort: string | null;
 	actualExact: string | null;
+	actualIsProvisional?: boolean;
 	actualAbsentLabel: string;
 	actualHeldBack: boolean;
 	actualCorrected?: boolean;
@@ -1649,7 +1689,10 @@ export interface PreparedOverviewYears {
 	hasAnyPlanning: boolean;
 	hasAnyHeldBack: boolean;
 	hasAnyCorrected: boolean;
-	correctionNotices: CompactCorrectionNotice[];
+	hasAnyProvisionalActual: boolean;
+	actualLegendLabel: string;
+	actualColHeader: string;
+	correctionSources: PageCorrectionSource[];
 	slots: OverviewChartSlot[];
 	chartAltSentence: string;
 	allRows: OverviewYearTableRow[];
@@ -1829,13 +1872,8 @@ export function prepareOverviewYears(
 		]),
 	);
 
-	const noticeGroups: {
-		doc: Document;
-		corrections: readonly Correction[];
-		year: number;
-		docTotalCount?: number;
-		unitNodes?: Iterable<Node>;
-	}[] = [];
+	const rootSeriesCaveat = findCaveatSeriesNode(caveats, "root");
+	const noticeGroups: PageCorrectionSource[] = [];
 
 	const usedDenominators: ResolvedDenominator[] = [];
 
@@ -1844,6 +1882,7 @@ export function prepareOverviewYears(
 		const pln = yr.planned;
 		const accountsActual = act?.source_kind === "accounts";
 		const isActual = act !== null;
+		const actualIsProvisional = isActual && !accountsActual && act?.figure_kind !== "annual_accounts";
 		const actualVal = act?.expenses_eur ?? null;
 		const plannedVal = pln?.expenses_eur ?? null;
 		const actualPlanYear = act && !accountsActual ? act.source_plan_year : null;
@@ -1856,8 +1895,24 @@ export function prepareOverviewYears(
 		const hasHeldBack = yr.has_held_back;
 
 		const actualAccountsDoc = accountsActual ? accountsDocsByYear?.get(yr.fiscal_year) : undefined;
-		const actualCorr = act ? (act.expenses_corrections ?? act.corrections) : [];
-		const plannedCorr = pln ? (pln.expenses_corrections ?? pln.corrections) : [];
+		const actSeriesPoint = findCaveatSeriesPoint(rootSeriesCaveat, yr.fiscal_year, "actual");
+		const plnSeriesPoint = findCaveatSeriesPoint(rootSeriesCaveat, yr.fiscal_year, "planned");
+		const accDirectResultAmends =
+			accountsActual && caveats
+				? (findCaveatAccounts(caveats, yr.fiscal_year)?.direct_corrections ?? []).filter(
+						(c) => c.statement === "result" && c.kind === "amend",
+					)
+				: [];
+		const actualCorr = caveats
+			? [...(actSeriesPoint?.total_changing_corrections ?? []), ...accDirectResultAmends]
+			: act
+				? (act.expenses_corrections ?? act.corrections)
+				: [];
+		const plannedCorr = caveats
+			? (plnSeriesPoint?.total_changing_corrections ?? [])
+			: pln
+				? (pln.expenses_corrections ?? pln.corrections)
+				: [];
 		const actualCorrectedCount = actualCorr.length;
 		const plannedCorrectedCount = plannedCorr.length;
 		const actualCorrected = actualCorrectedCount > 0;
@@ -1875,8 +1930,9 @@ export function prepareOverviewYears(
 					doc,
 					corrections: actualCorr,
 					year: yr.fiscal_year,
-					docTotalCount: findCaveatDocument(caveats, doc.sha256)?.correction_count ?? act?.doc_total_corrections,
 					unitNodes: idx?.unitNodeBySlug.values(),
+					measures: actSeriesPoint?.measures,
+					anyShortFormChanged: false,
 				});
 			}
 		}
@@ -1888,8 +1944,9 @@ export function prepareOverviewYears(
 					doc,
 					corrections: plannedCorr,
 					year: yr.fiscal_year,
-					docTotalCount: findCaveatDocument(caveats, doc.sha256)?.correction_count ?? pln?.doc_total_corrections,
 					unitNodes: idx?.unitNodeBySlug.values(),
+					measures: plnSeriesPoint?.measures,
+					anyShortFormChanged: false,
 				});
 			}
 		}
@@ -1906,63 +1963,48 @@ export function prepareOverviewYears(
 		const sources: OverviewSourceEntry[] = [];
 		const seenPlanYears = new Set<number>();
 		if (accountsActual && act?.source_sha256) {
-			const accDocCorrCount = actualAccountsDoc
-				? (findCaveatDocument(caveats, actualAccountsDoc.sha256)?.correction_count ?? act.doc_total_corrections)
-				: act.doc_total_corrections;
+			const baseLabel = fill(ov.sourceAccounts, { year: yr.fiscal_year });
 			sources.push({
 				planYear: yr.fiscal_year,
-				label: fill(ov.sourceAccounts, { year: yr.fiscal_year }),
+				label: actualCorrected ? fill(t.corrections.sourceCorrectedSuffix, { source: baseLabel }) : baseLabel,
 				href: dataDocumentRoute(locale, act.source_sha256),
 				heldBackCount: 0,
 				heldBackDetail: null,
 				correctedCount: actualCorrectedCount,
-				correctedDetail:
-					actualCorrectedCount > 0 && actualAccountsDoc
-						? formatCorrectionDetail(actualAccountsDoc, Math.max(actualCorrectedCount, accDocCorrCount), locale)
-						: null,
+				correctedDetail: null,
 			});
 		} else if (actualPlanYear !== null) {
 			seenPlanYears.add(actualPlanYear);
 			const actualDoc = planDocByYear.get(actualPlanYear);
 			const actualDocHb = actualDoc ? findDocumentHeldBack(caveats, actualDoc.sha256) : null;
-			const actualDocCorrCount = actualDoc
-				? (findCaveatDocument(caveats, actualDoc.sha256)?.correction_count ?? act?.doc_total_corrections ?? 0)
-				: (act?.doc_total_corrections ?? 0);
+			const baseLabel = fill(ov.sourcePlanActual, { planYear: actualPlanYear });
 			sources.push({
 				planYear: actualPlanYear,
-				label: fill(ov.sourcePlanActual, { planYear: actualPlanYear }),
+				label: actualCorrected ? fill(t.corrections.sourceCorrectedSuffix, { source: baseLabel }) : baseLabel,
 				heldBackCount: actualHeldBackCount,
 				heldBackDetail:
 					actualHeldBackCount > 0
 						? formatHeldBackDetail(actualPlanYear, actualHeldBackCount, locale, actualDoc, actualDocHb)
 						: null,
 				correctedCount: actualCorrectedCount,
-				correctedDetail:
-					actualCorrectedCount > 0 && actualDoc
-						? formatCorrectionDetail(actualDoc, Math.max(actualCorrectedCount, actualDocCorrCount), locale)
-						: null,
+				correctedDetail: null,
 			});
 		}
 		if (plannedPlanYear !== null && !seenPlanYears.has(plannedPlanYear)) {
 			seenPlanYears.add(plannedPlanYear);
 			const plannedDoc = planDocByYear.get(plannedPlanYear);
 			const plannedDocHb = plannedDoc ? findDocumentHeldBack(caveats, plannedDoc.sha256) : null;
-			const plannedDocCorrCount = plannedDoc
-				? (findCaveatDocument(caveats, plannedDoc.sha256)?.correction_count ?? pln?.doc_total_corrections ?? 0)
-				: (pln?.doc_total_corrections ?? 0);
+			const baseLabel = fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear });
 			sources.push({
 				planYear: plannedPlanYear,
-				label: fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear }),
+				label: plannedCorrected ? fill(t.corrections.sourceCorrectedSuffix, { source: baseLabel }) : baseLabel,
 				heldBackCount: plannedHeldBackCount,
 				heldBackDetail:
 					plannedHeldBackCount > 0
 						? formatHeldBackDetail(plannedPlanYear, plannedHeldBackCount, locale, plannedDoc, plannedDocHb)
 						: null,
 				correctedCount: plannedCorrectedCount,
-				correctedDetail:
-					plannedCorrectedCount > 0 && plannedDoc
-						? formatCorrectionDetail(plannedDoc, Math.max(plannedCorrectedCount, plannedDocCorrCount), locale)
-						: null,
+				correctedDetail: null,
 			});
 		}
 
@@ -1977,6 +2019,7 @@ export function prepareOverviewYears(
 			status: isActual ? "actual" : "plan",
 			actualShort: actualVal !== null ? formatEuroShort(actualVal, locale) : null,
 			actualExact: actualVal !== null ? formatEuroExact(actualVal, locale) : null,
+			actualIsProvisional,
 			actualAbsentLabel: isActual ? t.lensView.notReported : ov.planYearNoResultYet,
 			actualHeldBack,
 			actualCorrected,
@@ -2038,7 +2081,11 @@ export function prepareOverviewYears(
 
 		const markParts: string[] = [];
 		if (actualVal !== null) {
-			markParts.push(fill(ov.chartPointActual, { amount: formatEuroShort(actualVal, locale) }));
+			markParts.push(
+				fill(actualIsProvisional ? ov.chartPointProvisional : ov.chartPointActual, {
+					amount: formatEuroShort(actualVal, locale),
+				}),
+			);
 		}
 		if (plannedVal !== null) {
 			markParts.push(fill(ov.chartPointPlanned, { amount: formatEuroShort(plannedVal, locale) }));
@@ -2056,6 +2103,7 @@ export function prepareOverviewYears(
 			href: yearRoute(locale, yr.fiscal_year, "default"),
 			actualExpenses: actualVal,
 			actualShort: actualVal !== null ? formatEuroShort(actualVal, locale) : null,
+			actualIsProvisional,
 			plannedExpenses: plannedVal,
 			plannedShort: plannedVal !== null ? formatEuroShort(plannedVal, locale) : null,
 			hasHeldBack,
@@ -2104,29 +2152,32 @@ export function prepareOverviewYears(
 		const heldBackCount = planning.held_back_count;
 		const hasHeldBack = heldBackCount > 0;
 		const doc = planDocByYear.get(planYear);
-		const planningCorr = planning.expenses_corrections ?? planning.corrections;
+		const planningPoint = findCaveatSeriesPoint(rootSeriesCaveat, yr.fiscal_year, "planning");
+		const planningCorr = caveats
+			? (planningPoint?.total_changing_corrections ?? [])
+			: (planning.expenses_corrections ?? planning.corrections);
 		const correctedCount = planningCorr.length;
 		const hasCorrected = correctedCount > 0;
 		if (hasHeldBack) planningHasAnyHeldBack = true;
 		if (hasCorrected) planningHasAnyCorrected = true;
 		const docHb = doc ? findDocumentHeldBack(caveats, doc.sha256) : null;
-		const docCorrCount = doc
-			? (findCaveatDocument(caveats, doc.sha256)?.correction_count ?? planning.doc_total_corrections)
-			: planning.doc_total_corrections;
 		if (hasCorrected && doc) {
 			noticeGroups.push({
 				doc,
 				corrections: planningCorr,
 				year: yr.fiscal_year,
-				docTotalCount: docCorrCount,
 				unitNodes: taskIndicesByPlanYear?.get(planYear)?.unitNodeBySlug.values(),
+				measures: planningPoint?.measures,
+				anyShortFormChanged: false,
 			});
 		}
 
 		const heldBackText = hasHeldBack ? formatHeldBackDetail(planYear, heldBackCount, locale, doc, docHb) : null;
-		const correctedText =
-			hasCorrected && doc ? formatCorrectionDetail(doc, Math.max(correctedCount, docCorrCount), locale) : null;
-		const sourceLabel = fill(ov.sourcePlanPlanning, { planYear });
+		const correctedText = null;
+		const baseSourceLabel = fill(ov.sourcePlanPlanning, { planYear });
+		const sourceLabel = hasCorrected
+			? fill(t.corrections.sourceCorrectedSuffix, { source: baseSourceLabel })
+			: baseSourceLabel;
 
 		const markParts: string[] = [];
 		if (planningVal !== null) {
@@ -2262,15 +2313,43 @@ export function prepareOverviewYears(
 				})
 			: null;
 
+	const actualSlotsWithVal = allRows.filter((r) => r.actualShort !== null);
+	const hasAnyProvisionalActual = actualSlotsWithVal.some((r) => r.actualIsProvisional);
+	const hasAnyConfirmedActual = actualSlotsWithVal.some((r) => !r.actualIsProvisional);
+	const actualLegendLabel =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? t.chartTextures.actualMixed
+			: hasAnyProvisionalActual
+				? t.chartTextures.provisional
+				: t.chartTextures.actual;
+	const actualColHeader =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? ov.tableColActualMixed
+			: hasAnyProvisionalActual
+				? ov.tableColProvisional
+				: ov.tableColActual;
+	const csvActualCol =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? ov.csvColActualMixed
+			: hasAnyProvisionalActual
+				? ov.csvColProvisional
+				: ov.csvColActual;
+	const csvActualPerCapitaCol =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? pc.csvColActualMixedPerCapita
+			: hasAnyProvisionalActual
+				? pc.csvColProvisionalPerCapita
+				: pc.csvColActualPerCapita;
+
 	const extraCsvColumns: string[] = [
 		...(hasAnyPlanning ? [t.trend.csvColPlanning] : []),
 		...(population
-			? [pc.csvColActualPerCapita, pc.csvColPlannedPerCapita, pc.csvColResidents, pc.csvColReferenceDate]
+			? [csvActualPerCapitaCol, pc.csvColPlannedPerCapita, pc.csvColResidents, pc.csvColReferenceDate]
 			: []),
 	];
 	const csvText = serializeOverviewYearsCsv(csvRows, {
 		year: ov.csvColYear,
-		actual: ov.csvColActual,
+		actual: csvActualCol,
 		planned: ov.csvColPlanned,
 		diffEur: ov.csvColDiffEur,
 		diffPct: ov.csvColDiffPct,
@@ -2285,22 +2364,30 @@ export function prepareOverviewYears(
 	const sourcePlanNames = [
 		...[...budget.plans]
 			.sort((a, b) => a.plan_year - b.plan_year)
-			.map((plan) => fill(ov.sourceLinePlan, { planYear: plan.plan_year })),
+			.map((plan) => {
+				const basePlan = fill(ov.sourceLinePlan, { planYear: plan.plan_year });
+				const supps = plan.supplements ?? [];
+				if (supps.length > 0) {
+					const latest = supps.reduce((best, cur) => (cur.number > best.number ? cur : best), supps[0]);
+					const suppTag = fill(t.supplements.shortTag, { ordinal: formatOrdinal(latest.number, locale) });
+					return `${basePlan} (${suppTag})`;
+				}
+				return basePlan;
+			}),
 		...sourceAccountsNames,
 	];
 
-	noticeGroups.sort((a, b) => a.year - b.year);
-	const correctionNotices = buildCompactCorrectionNotices(noticeGroups, locale, {
-		maxChanges: 2,
-		includeDocTotalCount: true,
-	});
+	noticeGroups.sort((a, b) => (a.year ?? 0) - (b.year ?? 0));
 
 	return {
 		showChart,
 		hasAnyPlanning,
 		hasAnyHeldBack: allRows.some((r) => r.hasHeldBack) || planningHasAnyHeldBack,
 		hasAnyCorrected: allRows.some((r) => Boolean(r.hasCorrected)) || planningHasAnyCorrected,
-		correctionNotices,
+		hasAnyProvisionalActual,
+		actualLegendLabel,
+		actualColHeader,
+		correctionSources: noticeGroups,
 		slots,
 		chartAltSentence,
 		allRows,

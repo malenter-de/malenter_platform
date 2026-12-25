@@ -14,9 +14,12 @@ export type MethodSectionId =
 	| "overall-totals"
 	| "rounding"
 	| "original-names"
+	| "truncated-labels"
 	| "explain"
+	| "internal-charges"
 	| "income-accounts"
 	| "investments-loans"
+	| "units-across-years"
 	| "per-capita"
 	| "finance-stats"
 	| "missing"
@@ -95,18 +98,31 @@ export const de = {
 		viewPlanned: "Plan",
 		basisNotePlanOnly: "Geplant. Für {year} enthält diese Veröffentlichung noch kein Ergebnis.",
 		basisNoteActualOnly: "Tatsächlich. Den Plan für {year} enthält diese Veröffentlichung nicht.",
+		basisNoteProvisionalOnly: "Vorläufiges Ergebnis. Den Plan für {year} enthält diese Veröffentlichung nicht.",
 		basisNoteUnitMissingInPlan:
 			"Tatsächlich. Im Plan {year} steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: {link}.",
+		basisNoteUnitMissingInPlanProvisional:
+			"Vorläufiges Ergebnis. Im Plan {year} steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: {link}.",
 		basisNoteUnitMissingInActual:
 			"Geplant. Im Ergebnis {year} steht diese Einheit unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
+		basisNoteUnitMissingInActualProvisional:
+			"Geplant. Im vorläufigen Ergebnis {year} steht diese Einheit unter einem anderen Schlüssel; die vorläufigen Zahlen der übergeordneten Ebene: {link}.",
 		basisNoteLevelMissingInPlan:
 			"Tatsächlich. Für diese Ebene enthält der Plan {year} keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: {link}.",
+		basisNoteLevelMissingInPlanProvisional:
+			"Vorläufiges Ergebnis. Für diese Ebene enthält der Plan {year} keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: {link}.",
 		basisNoteLevelMissingInActual:
 			"Geplant. Für diese Ebene enthält das Ergebnis {year} keine eigenen Zahlen; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
+		basisNoteLevelMissingInActualProvisional:
+			"Geplant. Für diese Ebene enthält das vorläufige Ergebnis {year} keine eigenen Zahlen; die vorläufigen Zahlen der übergeordneten Ebene: {link}.",
 		basisNoteTopicHasPlan:
 			"Tatsächlich. Im Plan {year} waren {amount} {measure} vorgesehen; der gesamte Plan {year}: {link}.",
+		basisNoteTopicHasPlanProvisional:
+			"Vorläufiges Ergebnis. Im Plan {year} waren {amount} {measure} vorgesehen; der gesamte Plan {year}: {link}.",
 		basisNoteTopicHasActual:
 			"Geplant. Tatsächlich lagen die {measure} {year} bei {amount}; das gesamte Ergebnis {year}: {link}.",
+		basisNoteTopicHasActualProvisional:
+			"Geplant. Im vorläufigen Ergebnis lagen die {measure} {year} bei {amount}; das gesamte vorläufige Ergebnis {year}: {link}.",
 		basisNoteTopicMeasure: {
 			expenses: "Ausgaben",
 			income: "Einnahmen",
@@ -116,6 +132,8 @@ export const de = {
 			"Geplant. Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
 		basisNoteSupplementPlan:
 			"Geplant. Diese Seite vergleicht zwei Stände des Plans {year}; das tatsächliche Ergebnis: {link}.",
+		basisNoteSupplementPlanProvisional:
+			"Geplant. Diese Seite vergleicht zwei Stände des Plans {year}; das vorläufige Ergebnis: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Zuständigkeit",
@@ -176,9 +194,11 @@ export const de = {
 			"Jedes Jahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt, zuletzt {residents} Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
 		sourceSentenceMultiYearFallback:
 			"Jedes Jahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt – fehlt dieser Tag, durch die neueste frühere Zahl; zuletzt {residents} Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
+		censusBreakSummary: "Zensus-Bruch in den Einwohnerzahlen",
 		censusBreakNote:
 			"Hinweis: Die Einwohnerzahlen wechseln die Zensus-Grundlage ({bases}) und bilden über diesen Bruch hinweg keine durchgängige Reihe.",
 		fallbackDateTag: "Stand {date}",
+		fallbackDateLine: "Je Einwohnerin und Einwohner, gezählt am {date}.",
 		noPopulationForYear: "für dieses Jahr liegt keine amtliche Einwohnerzahl vor Jahresbeginn vor",
 		belowThreshold: "unter {limit} je Einwohnerin und Einwohner, weggelassen",
 		planningMarkAlt: "Vorausgeplantes Jahr: beruht auf der neuesten amtlichen Einwohnerzahl vom {date}",
@@ -188,6 +208,8 @@ export const de = {
 		trendCellTitle: "{exact} ({basis}, Stand {date})",
 		trendCellPlannedTag: "geplant",
 		csvColActualPerCapita: "Tatsächlich je Einwohnerin und Einwohner (EUR)",
+		csvColProvisionalPerCapita: "Vorläufiges Ergebnis je Einwohnerin und Einwohner (EUR)",
+		csvColActualMixedPerCapita: "Ergebnis je Einwohnerin und Einwohner (EUR)",
 		csvColPlannedPerCapita: "Geplant je Einwohnerin und Einwohner (EUR)",
 		csvColBestPerCapita: "Je Einwohnerin und Einwohner (EUR)",
 		csvColResidents: "Einwohnerinnen und Einwohner",
@@ -213,10 +235,14 @@ export const de = {
 		} satisfies Record<LensId, string>,
 		homeDescription:
 			"{portalName} {municipality}: alle Haushaltsjahre im Überblick, der neueste Haushaltsplan und das neueste Ist-Ergebnis.",
+		homeDescriptionProvisional:
+			"{portalName} {municipality}: alle Haushaltsjahre im Überblick, der neueste Haushaltsplan und das neueste vorläufige Ergebnis.",
 		lensDescription: {
 			actual: "{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: tatsächliche Ausgaben {amount}.",
 			planned: "{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: geplante Ausgaben {amount}.",
 		} satisfies Record<FigureMode, string>,
+		lensDescriptionProvisional:
+			"{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: vorläufige Ausgaben {amount}.",
 		unitDescription:
 			"{unitName} ({unitId}, {basis} {year}) im Haushalt von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
 		dataDescription: "Veröffentlichte Haushaltsdaten, Originaldokumente und API-Adressen für {municipality}.",
@@ -265,8 +291,9 @@ export const de = {
 			feedback: "Fehler oder Hürde melden ({host})",
 		},
 	},
+	accountsActualRole: "Ist-Ergebnis (tatsächlich)",
 	roles: {
-		actual: "Ist-Ergebnis (tatsächlich)",
+		actual: "Vorläufiges Ergebnis",
 		previous_plan: "Vorjahresansatz (geplant)",
 		plan: "Ansatz (geplant)",
 		planning: "Finanzplanung",
@@ -277,7 +304,7 @@ export const de = {
 	// Column heads of a table: the same words with soft hyphens, so a narrow
 	// column breaks a long word at its joint and not where the room ends.
 	rolesHead: {
-		actual: "Ist-Ergebnis (tatsächlich)",
+		actual: "Vorläufiges Ergebnis",
 		previous_plan: "Vorjahres\u00ADansatz (geplant)",
 		plan: "Ansatz (geplant)",
 		planning: "Finanz\u00ADplanung (geplant)",
@@ -286,7 +313,7 @@ export const de = {
 		carryover: "Übertragene Er\u00ADmächtigungen",
 	} satisfies Record<Role, string>,
 	rolesShort: {
-		actual: "Ist-Ergebnis",
+		actual: "vorläufiges Ergebnis",
 		previous_plan: "Vorjahresansatz",
 		plan: "Ansatz",
 		planning: "Finanzplanung",
@@ -373,8 +400,10 @@ export const de = {
 		pictureBars: "Balken",
 		answer: {
 			basisActual: "tatsächlich",
+			basisProvisional: "vorläufiges Ergebnis",
 			basisPlanned: "geplant",
 			basisAdjActual: "tatsächlichen",
+			basisAdjProvisional: "vorläufigen",
 			basisAdjPlanned: "geplanten",
 			noFigure: "Für {year} sind hier keine {basisAdj} Beträge ausgewiesen.",
 			negativeSingle: "Die Summe liegt {year} ({basis}) bei {total} – einziger Posten: {part}.",
@@ -388,132 +417,168 @@ export const de = {
 			single: {
 				expenses: {
 					actual: "Tatsächlich waren es {year} insgesamt {total} – einziger Posten: {part} ({share}).",
+					provisional: "{year}, vorläufiges Ergebnis: insgesamt {total} – einziger Posten: {part} ({share}).",
 					planned: "Geplant sind {year} insgesamt {total} – einziger Posten: {part} ({share}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Tatsächlich waren es {year} insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
+					provisional: "{year}, vorläufiges Ergebnis: insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
 					planned: "Geplant sind {year} insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Tatsächlich waren es {year} insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
+					provisional: "{year}, vorläufiges Ergebnis: insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
 					planned: "Geplant sind {year} insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			largest: {
 				expenses: {
 					actual: "Größter Posten: {part} ({share} von {total} tatsächlich, {year}).",
+					provisional: "Größter Posten: {part} ({share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größter Posten: {part} ({share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Größte Einnahme: {part} ({share} von {total} tatsächlich, {year}).",
+					provisional: "Größte Einnahme: {part} ({share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größte Einnahme: {part} ({share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Größter Zinsposten: {part} ({share} von {total} tatsächlich, {year}).",
+					provisional: "Größter Zinsposten: {part} ({share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größter Zinsposten: {part} ({share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			tied: {
 				expenses: {
 					actual: "Größte Posten: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					provisional: "Größte Posten: {partA} und {partB} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größte Posten: {partA} und {partB} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Größte Einnahmen: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					provisional: "Größte Einnahmen: {partA} und {partB} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größte Einnahmen: {partA} und {partB} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Größte Zinsposten: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					provisional: "Größte Zinsposten: {partA} und {partB} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größte Zinsposten: {partA} und {partB} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			tiedMany: {
 				expenses: {
 					actual:
 						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					provisional:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual:
 						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					provisional:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual:
 						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					provisional:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			largestWithNegative: {
 				expenses: {
 					actual: "Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned: "Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned: "Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned: "Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			tiedWithNegative: {
 				expenses: {
 					actual:
 						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual:
 						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual:
 						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			tiedManyWithNegative: {
 				expenses: {
 					actual:
 						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual:
 						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual:
 						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			totalOnly: {
 				expenses: {
 					actual: "Die tatsächlichen Ausgaben {year} lagen bei {total}.",
+					provisional: "Ausgaben {year}, vorläufiges Ergebnis: {total}.",
 					planned: "Die geplanten Ausgaben {year} liegen bei {total}.",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Die tatsächlichen Einnahmen {year} lagen bei {total}.",
+					provisional: "Einnahmen {year}, vorläufiges Ergebnis: {total}.",
 					planned: "Die geplanten Einnahmen {year} liegen bei {total}.",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Die tatsächlichen Zinsen {year} lagen bei {total}.",
+					provisional: "Zinsen {year}, vorläufiges Ergebnis: {total}.",
 					planned: "Die geplanten Zinsen {year} liegen bei {total}.",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 		},
 		otherSegment: "Übrige",
@@ -526,29 +591,34 @@ export const de = {
 			actual: "Tatsächliche Ausgaben {year}",
 			planned: "Geplante Ausgaben {year}",
 		} satisfies Record<FigureMode, string>,
+		ringRootLabelProvisional: "Vorläufiges Ergebnis {year}",
+		ringCentreProvisional: "vorläufiges Ergebnis",
 		ringSplitPrimaryLabel: "geplant",
 		ringSplitSecondaryLabel: "tatsächlich",
 		ringBasisSummary: "Was zählt hier mit?",
 		subComparePlanned: "geplant {amount}",
 		subCompareActual: "tatsächlich {amount}",
-		subCompareYear: "{year}: {amount}",
-		subCompareYearWithBasis: "{year} ({basis}): {amount}",
+		subCompareProvisional: "vorläufiges Ergebnis {amount}",
+		subCompareYear: "{year}:\u00A0{amount}",
+		subCompareYearWithBasis: "{year}\u00A0({basis}):\u00A0{amount}",
+		subCompareBasisProvisional: "vorläufig",
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
 		sumPrefix: "Zusammen:",
-		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
-		sumDetailRounding: "(genau {exactAmount}; die gerundeten Zeilen weichen davon um {diff} ab).",
-		sumDetailRowsDiffer: "(genau {exactAmount}; die aufgeführten Zeilen ergeben zusammen {rowsExact}).",
-		sumDetailRounded: "({exactAmount}, auf 1.000 € gerundet; Anteile sind gerundet).",
+		exactSumToggleLabel: "Genauer Betrag",
+		sumDetail: "Genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag.",
+		sumDetailRounding: "Genau {exactAmount}; die gerundeten Zeilen weichen davon um {diff} ab.",
+		sumDetailRowsDiffer: "Genau {exactAmount}; die aufgeführten Zeilen ergeben zusammen {rowsExact}.",
+		sumDetailRounded: "{exactAmount}, auf 1.000 € gerundet.",
 		sumDetailPrintedWithRoundedParts:
-			"(genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Summe der Zeilen {partsExact}, Anteile sind gerundet).",
+			"Genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Summe der Zeilen {partsExact}.",
 		sumDetailPrintedWithRoundedPartsAndRemainder:
-			"(genau {exactAmount} laut Teilplan; ausgewiesene Einzelposten auf 1.000 € gerundet, Rest rechnerisch ermittelt, Anteile sind gerundet).",
+			"Genau {exactAmount} laut Teilplan; ausgewiesene Einzelposten auf 1.000 € gerundet, Rest rechnerisch ermittelt.",
 		sumDetailPrintedWithRoundedPartsEqual:
-			"(genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Anteile sind gerundet).",
+			"Genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet.",
 		sumDetailUndistributed:
-			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, davon {diffExact} nicht auf Untereinheiten verteilt).",
+			"Genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, davon {diffExact} nicht auf Untereinheiten verteilt.",
 		sumDetailMismatch:
-			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, Differenz {diffExact}).",
+			"Genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, Differenz {diffExact}.",
 		shareOfWholeSub: "{share} des gesamten Haushalts",
 	},
 	compare: {
@@ -562,7 +632,9 @@ export const de = {
 		viewOverYearsForYear: "Über die Jahre ({year})",
 		leadOtherBasisPlanned: "Geplant waren ({year})",
 		leadOtherBasisActual: "Tatsächlich ({year})",
+		leadOtherBasisProvisional: "Vorläufiges Ergebnis ({year})",
 		leadPrevYearActual: "Im Jahr davor, {year}, tatsächlich",
+		leadPrevYearProvisional: "Im Jahr davor, {year}, vorläufiges Ergebnis",
 		leadPrevYearPlanned: "Im Jahr davor, {year}, geplant",
 		leadNoDiffOtherBasis: "andere Grundlage, keine Differenz",
 		diffMore: "{amount} mehr",
@@ -570,6 +642,7 @@ export const de = {
 		diffSame: "unverändert",
 		tableColPart: "Teil",
 		tableColActual: "{year} tatsächlich",
+		tableColProvisional: "{year} vorläufiges Ergebnis",
 		tableColPlanned: "{year} geplant",
 		tableCaption: "Vergleich der Teile nach Ausgaben (Beträge in Euro, nicht preisbereinigt).",
 		tableRegionLabel: "Vergleichstabelle der Teile",
@@ -691,10 +764,14 @@ export const de = {
 			actual: "Laufende Einnahmen {year} von {municipality} nach Art: tatsächlich {amount}.",
 			planned: "Laufende Einnahmen {year} von {municipality} nach Art: geplant {amount}.",
 		} satisfies Record<FigureMode, string>,
+		metaDescriptionRootProvisional:
+			"Laufende Einnahmen {year} von {municipality} nach Art: vorläufiges Ergebnis {amount}.",
 		metaDescriptionKind: {
 			actual: "{kindName} im Haushalt {year} von {municipality}: Einnahmen im Einzelnen ({amount}, tatsächlich).",
 			planned: "{kindName} im Haushalt {year} von {municipality}: Einnahmen im Einzelnen ({amount}, geplant).",
 		} satisfies Record<FigureMode, string>,
+		metaDescriptionKindProvisional:
+			"{kindName} im Haushalt {year} von {municipality}: Einnahmen im Einzelnen ({amount}, vorläufiges Ergebnis).",
 		rootHeading: {
 			actual: "Woher nahm {municipality} {year} das Geld?",
 			planned: "Woher nimmt {municipality} {year} das Geld?",
@@ -710,6 +787,7 @@ export const de = {
 			actual: "Einnahmen {year}",
 			planned: "Einnahmen {year}",
 		} satisfies Record<FigureMode, string>,
+		ringRootLabelProvisional: "Einnahmen {year} (vorläufiges Ergebnis)",
 		ringParentLabel: "Einnahmen {year}",
 		ringParentShortLabel: "Einnahmen",
 		outerRingNote: ": {share} der laufenden Einnahmen (äußerer Ring, hervorgehoben).",
@@ -815,8 +893,9 @@ export const de = {
 		colPage: "Seite",
 		pagePrefix: "S. {page}",
 		totalLabel: "Summe laut Jahresabschluss",
-		explorerSumExactNoRounding: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag).",
-		explorerSumExactOnly: "(genau {exactAmount}).",
+		explorerSumExactNoRounding: "Genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag.",
+		explorerSumExactOnly: "Genau {exactAmount}.",
+		roundingDiffSummary: "Rundungsdifferenz",
 		truncatedInPlanRowNote: "im Plan an dieser Stelle abgeschnitten",
 		truncatedInPlanNote: "Bezeichnungen mit „…“ sind im Plan an dieser Stelle abgeschnitten und werden nicht ergänzt.",
 		roundingNoteActual:
@@ -950,15 +1029,27 @@ export const de = {
 		metaTitleNodeQualifier: ", {nodeId} – über die Jahre",
 		metaDescription:
 			"Ausgaben für {nodeName} von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
+		metaDescriptionProvisional:
+			"Ausgaben für {nodeName} von {municipality} über alle veröffentlichten Haushaltsjahre: vorläufige Ergebnisse und geplante Ansätze.",
+		metaDescriptionMixed:
+			"Ausgaben für {nodeName} von {municipality} über alle veröffentlichten Haushaltsjahre: Ergebnisse und geplante Ansätze.",
 		metaDescriptionNode:
 			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
+		metaDescriptionNodeProvisional:
+			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: vorläufige Ergebnisse und geplante Ansätze.",
+		metaDescriptionNodeMixed:
+			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: Ergebnisse und geplante Ansätze.",
 		breadcrumbRoot: "Über die Jahre",
 		headingRoot: "Über die Jahre: Wie haben sich die Ausgaben von {municipality} entwickelt?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
 		leadBoth: "{actualYear} waren es tatsächlich {actualAmount}. Für {planYear} sind {planAmount} geplant.",
+		leadBothProvisional:
+			"{actualYear}, vorläufiges Ergebnis: {actualAmount}. Für {planYear} sind {planAmount} geplant.",
 		statsLinkIntro: "Schulden und Steuersätze über längere Zeiträume:",
 		leadActualOnly:
 			"{actualYear} waren es tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
+		leadActualOnlyProvisional:
+			"{actualYear}, vorläufiges Ergebnis: {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadPlanOnly:
 			"Für {planYear} sind {planAmount} geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
 		leadPerCapitaBoth: "Das sind {actualPerCapita} für {actualYear} und {planPerCapita} für {planYear}.",
@@ -975,8 +1066,16 @@ export const de = {
 		chartPointResult: "Ergebnis {amount}",
 		tableCaption:
 			"Ausgaben von {nodeName} je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableCaptionProvisional:
+			"Ausgaben von {nodeName} je Haushaltsjahr: vorläufige Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableCaptionMixed:
+			"Ausgaben von {nodeName} je Haushaltsjahr: Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Dokumente (nicht preisbereinigt).",
 		tableCaptionRootWithResult:
 			"Einnahmen, Ausgaben und Ergebnis von {nodeName} je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Finanzplanung und gelesene Dokumente (nicht preisbereinigt).",
+		tableCaptionRootWithResultProvisional:
+			"Einnahmen, Ausgaben und Ergebnis von {nodeName} je Haushaltsjahr: vorläufige Ergebnisse, geplante Ansätze, Finanzplanung und gelesene Dokumente (nicht preisbereinigt).",
+		tableCaptionRootWithResultMixed:
+			"Einnahmen, Ausgaben und Ergebnis von {nodeName} je Haushaltsjahr: Ergebnisse, geplante Ansätze, Finanzplanung und gelesene Dokumente (nicht preisbereinigt).",
 		tableRegionLabel: "Tabelle der Haushaltsjahre für {nodeName}",
 		tableColIncome: "Einnahmen",
 		tableColResult: "Ergebnis",
@@ -1004,9 +1103,11 @@ export const de = {
 		partsUnitsNote:
 			"Die einzelnen Einheiten dieser Produktgruppe sind über Haushaltspläne hinweg noch nicht verknüpft und haben daher keine eigenen Verlaufsseiten.",
 		partActualLabel: "{year} tatsächlich",
+		partProvisionalLabel: "{year} vorläufiges Ergebnis",
 		partPlannedLabel: "{year} geplant",
 		partLinkLabel: "Verlauf ansehen",
 		sparkPointActual: "{year} tatsächlich {amount}",
+		sparkPointProvisional: "{year} vorläufiges Ergebnis {amount}",
 		sparkPointPlanned: "{year} geplant {amount}",
 		sparkMissing: "{year} {notReported}",
 		sparkAlt: "Verlauf der letzten Jahre (nicht preisbereinigt): {points}.",
@@ -1095,6 +1196,8 @@ export const de = {
 				"Weniger ausgegeben",
 			],
 			deviationDesc: "Vergleich von geplanten Ansätzen und tatsächlichen Ergebnissen über alle Jahre.",
+			deviationDescProvisional: "Vergleich von geplanten Ansätzen und vorläufigen Ergebnissen über alle Jahre.",
+			deviationDescMixed: "Vergleich von geplanten Ansätzen und Ergebnissen über alle Jahre.",
 		},
 		searchStatusAll: "Alle {count} Einträge angezeigt.",
 		searchStatusNone: "Keine Treffer für „{query}“.",
@@ -1138,14 +1241,17 @@ export const de = {
 			actual: "Thema {year} (tatsächlich)",
 			planned: "Thema {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
+		ringCentreLabelProvisional: "Thema {year} (vorläufiges Ergebnis)",
 		ringCentreIncomeLabel: {
 			actual: "Einnahmen {year} (tatsächlich)",
 			planned: "Einnahmen {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
+		ringCentreIncomeLabelProvisional: "Einnahmen {year} (vorläufiges Ergebnis)",
 		ringCentreInterestLabel: {
 			actual: "Gezahlte Zinsen {year} (tatsächlich)",
 			planned: "Gezahlte Zinsen {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
+		ringCentreInterestLabelProvisional: "Gezahlte Zinsen {year} (vorläufiges Ergebnis)",
 		explainer:
 			"Dieses Thema bündelt zusammengehörige Aufgaben und Gebäude aus dem Haushaltsplan zu einer Alltagssumme (laufende Ausgaben ohne interne Verrechnungen). Jeder Eintrag führt direkt zum Teilplan.",
 		explainerIncome:
@@ -1224,10 +1330,12 @@ export const de = {
 		itemsColPosition: "Posten",
 		itemsColAccount: "Konto",
 		itemsBasisActualShort: "Ist",
+		itemsBasisProvisionalShort: "vorl.",
 		itemsBasisPlanShort: "Plan",
 		itemsBasisPlanningShort: "Planung",
 		itemsBasisOriginalShort: "urspr. Plan",
 		itemsBasisActual: "tatsächlich",
+		itemsBasisProvisional: "vorl. Ergebnis",
 		itemsBasisPlan: "geplant",
 		itemsBasisPlanning: "Finanzplanung",
 		itemsBasisOriginal: "ursprünglicher Plan",
@@ -1273,6 +1381,8 @@ export const de = {
 			"Kein einzelner Bereich ist in jedem dargestellten Jahr vertreten; eine durchgängige Kernreihe lässt sich daher nicht bilden.",
 		yearsColCore: "Kernreihe",
 		yearsCsvColCoreActual: "Kernreihe tatsächlich (EUR)",
+		yearsCsvColCoreProvisional: "Kernreihe vorläufiges Ergebnis (EUR)",
+		yearsCsvColCoreMixed: "Kernreihe Ergebnis (EUR)",
 		yearsCsvColCorePlanned: "Kernreihe geplant (EUR)",
 		yearsCsvColCorePlanning: "Kernreihe Finanzplanung (EUR)",
 		missingYearHeldBack: "Im Haushaltsplan {planYear} zurückgehaltene Tabelle – kein Wert ausgewiesen.",
@@ -1289,11 +1399,19 @@ export const de = {
 			"Laufende Ausgaben, eigene Einnahmen und Zuschuss für „{topicName}“ je Haushaltsjahr (nicht preisbereinigt).",
 		yearsTableCaptionIncome:
 			"Laufende Einnahmen aus „{topicName}“ je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
+		yearsTableCaptionIncomeProvisional:
+			"Laufende Einnahmen aus „{topicName}“ je Haushaltsjahr: vorläufige Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
+		yearsTableCaptionIncomeMixed:
+			"Laufende Einnahmen aus „{topicName}“ je Haushaltsjahr: Ergebnisse, geplante Ansätze und Anzahl der zusammengezählten Bereiche (nicht preisbereinigt).",
 		yearsTableCaptionInterest:
 			"Gezahlte Zinsen (brutto), Zinserträge und Netto-Zinsen des gesamten Haushalts je Jahr (genaue Beträge in Euro, nicht preisbereinigt).",
 		yearsColBasis: "Grundlage",
 		yearsTableBasisNote:
 			"Die Spalten ab „Grundlage“ folgen je Zeile der dort genannten Spalte (tatsächlich vor geplant vor Finanzplanung).",
+		yearsTableBasisNoteProvisional:
+			"Die Spalten ab „Grundlage“ folgen je Zeile der dort genannten Spalte (vorläufiges Ergebnis vor geplant vor Finanzplanung).",
+		yearsTableBasisNoteMixed:
+			"Die Spalten ab „Grundlage“ folgen je Zeile der dort genannten Spalte (Ergebnis vor geplant vor Finanzplanung).",
 		yearsNegativeSubsidyNote:
 			"Hinweis: Ein negativer Zuschuss bedeutet einen Überschuss – die eigenen Einnahmen übersteigen die laufenden Ausgaben.",
 		yearsColOwnIncome: "Eigene Einnahmen",
@@ -1303,21 +1421,33 @@ export const de = {
 		yearsColParts: "Bereiche",
 		yearsCsvLabel: "Verlauf dieses Themas als CSV herunterladen",
 		yearsCsvColIncomeActual: "Einnahmen tatsächlich (EUR)",
+		yearsCsvColIncomeProvisional: "Einnahmen vorläufiges Ergebnis (EUR)",
+		yearsCsvColIncomeMixed: "Einnahmen Ergebnis (EUR)",
 		yearsCsvColIncomePlanned: "Einnahmen geplant (EUR)",
 		yearsCsvColIncomePlanning: "Einnahmen Finanzplanung (EUR)",
 		yearsCsvColOwnIncomeActual: "Eigene Einnahmen tatsächlich (EUR)",
+		yearsCsvColOwnIncomeProvisional: "Eigene Einnahmen vorläufiges Ergebnis (EUR)",
+		yearsCsvColOwnIncomeMixed: "Eigene Einnahmen Ergebnis (EUR)",
 		yearsCsvColOwnIncomePlanned: "Eigene Einnahmen geplant (EUR)",
 		yearsCsvColOwnIncomePlanning: "Eigene Einnahmen Finanzplanung (EUR)",
 		yearsCsvColSubsidyActual: "Zuschuss tatsächlich (EUR)",
+		yearsCsvColSubsidyProvisional: "Zuschuss vorläufiges Ergebnis (EUR)",
+		yearsCsvColSubsidyMixed: "Zuschuss Ergebnis (EUR)",
 		yearsCsvColSubsidyPlanned: "Zuschuss geplant (EUR)",
 		yearsCsvColSubsidyPlanning: "Zuschuss Finanzplanung (EUR)",
 		yearsCsvColInterestPaidActual: "Gezahlte Zinsen tatsächlich (EUR)",
+		yearsCsvColInterestPaidProvisional: "Gezahlte Zinsen vorläufiges Ergebnis (EUR)",
+		yearsCsvColInterestPaidMixed: "Gezahlte Zinsen Ergebnis (EUR)",
 		yearsCsvColInterestPaidPlanned: "Gezahlte Zinsen geplant (EUR)",
 		yearsCsvColInterestPaidPlanning: "Gezahlte Zinsen Finanzplanung (EUR)",
 		yearsCsvColInterestIncomeActual: "Zinserträge tatsächlich (EUR)",
+		yearsCsvColInterestIncomeProvisional: "Zinserträge vorläufiges Ergebnis (EUR)",
+		yearsCsvColInterestIncomeMixed: "Zinserträge Ergebnis (EUR)",
 		yearsCsvColInterestIncomePlanned: "Zinserträge geplant (EUR)",
 		yearsCsvColInterestIncomePlanning: "Zinserträge Finanzplanung (EUR)",
 		yearsCsvColInterestNetActual: "Zinsen netto tatsächlich (EUR)",
+		yearsCsvColInterestNetProvisional: "Zinsen netto vorläufiges Ergebnis (EUR)",
+		yearsCsvColInterestNetMixed: "Zinsen netto Ergebnis (EUR)",
 		yearsCsvColInterestNetPlanned: "Zinsen netto geplant (EUR)",
 		yearsCsvColInterestNetPlanning: "Zinsen netto Finanzplanung (EUR)",
 		yearsCsvColParts: "Bereiche",
@@ -1363,11 +1493,14 @@ export const de = {
 			actual: "Investitionen und Kredite {year} (tatsächlich)",
 			planned: "Investitionen und Kredite {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
+		metaTitleProvisional: "Investitionen und Kredite {year} (vorläufiges Ergebnis)",
 		metaDescription: {
 			actual:
 				"Investitionen, Kreditaufnahmen und Tilgungen {year} von {municipality} laut Finanzrechnung (tatsächlich).",
 			planned: "Geplante Investitionen, Kreditaufnahmen und Tilgungen {year} von {municipality} laut Finanzplan.",
 		} satisfies Record<FigureMode, string>,
+		metaDescriptionProvisional:
+			"Vorläufige Investitionen, Kreditaufnahmen und Tilgungen {year} von {municipality} laut Haushaltsplan.",
 		pageHeading: {
 			actual: "Wie viel investierte {municipality} {year} – und welche Kredite kamen dazu?",
 			planned: "Was plant {municipality} {year} an Investitionen und Krediten?",
@@ -1384,7 +1517,7 @@ export const de = {
 		trendLinkLabel: "Investitionen und Kredite über die Jahre",
 		lowerLevelPrefix: "Investitionen und Kredite ({year}, {basis}):",
 		lowerLevelSummary:
-			"Einzahlungen {investingIn}, Auszahlungen {investingOut}, Saldo {investing}, Kredite {borrowing}, Tilgung {repayment}.",
+			"Einzahlungen {investingIn}, Auszahlungen {investingOut}, Differenz {investing}, Kredite {borrowing}, Tilgung {repayment}.",
 		lowerLevelAllMissing: "Für diese Ebene sind im Finanzplan keine Investitionen oder Kredite ausgewiesen.",
 		lowerLevelLinkLabel: "Gesamthaushalt: Investitionen und Kredite {year}",
 		accountsHeldBackNote:
@@ -1394,7 +1527,7 @@ export const de = {
 		groupLoans: "Kredite",
 		labelInvestingIn: "Einzahlungen für Investitionen",
 		labelInvestingOut: "Auszahlungen für Investitionen",
-		labelInvestingBalance: "Saldo aus Investitionstätigkeit",
+		labelInvestingBalance: "Differenz aus Investitionstätigkeit",
 		labelBorrowing: "Kreditaufnahme",
 		labelRepayment: "Kredittilgung",
 		perResidentOutflows: "Das sind {amountLine} für Investitionen (Auszahlungen).",
@@ -1433,15 +1566,15 @@ export const de = {
 		trendTableSummary: "Als Tabelle anzeigen: Investitionen und Kredite je Jahr",
 		trendTableRegionLabel: "Tabelle Investitionen und Kredite über die Jahre",
 		trendTableCaption:
-			"Investitionen (Einzahlungen, Auszahlungen, Saldo) und Kredite (Aufnahme, Tilgung) des gesamten Haushalts je Jahr (genaue Beträge in Euro, nicht preisbereinigt).",
+			"Investitionen (Einzahlungen, Auszahlungen, Differenz) und Kredite (Aufnahme, Tilgung) des gesamten Haushalts je Jahr (genaue Beträge in Euro, nicht preisbereinigt).",
 		trendColInvestingIn: "Einzahlungen Inv.",
 		trendColInvestingOut: "Auszahlungen Inv.",
-		trendColInvestingBalance: "Saldo Investitionen",
+		trendColInvestingBalance: "Differenz Investitionen",
 		trendColBorrowing: "Kreditaufnahme",
 		trendColRepayment: "Tilgung",
 		trendCsvColInvestingIn: "Einzahlungen Investitionen (EUR)",
 		trendCsvColInvestingOut: "Auszahlungen Investitionen (EUR)",
-		trendCsvColInvestingBalance: "Saldo Investitionen (EUR)",
+		trendCsvColInvestingBalance: "Differenz Investitionen (EUR)",
 		trendCsvColBorrowing: "Kreditaufnahme (EUR)",
 		trendCsvColRepayment: "Tilgung (EUR)",
 		trendNoDataNote: "Für diese Veröffentlichung sind keine Finanzplan-Summen über die Jahre ausgewiesen.",
@@ -1739,6 +1872,7 @@ export const de = {
 		heldBackDocMany: "Hinweis: Aus diesem Dokument sind {detail} zurückgehalten.",
 		heldBackLinkLabel: "Dokumentdetails auf der Datenseite ansehen",
 		apiLabel: "Eingefrorene Antwort:",
+		specialistsSummary: "Für Fachleute",
 	},
 	corrections: {
 		amendBeforePage: "Korrigiert: Der {docLabel} druckt auf ",
@@ -1760,12 +1894,6 @@ export const de = {
 		refileMovedAfterUnit: " gehören; sie werden dort gezeigt.",
 		pageLinkText: "Seite {page} ({host})",
 		pageLinkAria: "Seite {page} ({host}) – {docLabel} öffnen",
-		ancestorPrefix: "Enthält korrigierte Zahlen aus dem Originaldokument:",
-		compactPrefix: "Korrigierte Zahlen ({docLabel}):",
-		compactYearPrefix: "{year} ({docLabel}):",
-		compactAmendValues: "gedruckt {printed}, gezeigt {corrected}",
-		compactRefileText: "im Original unter „{heading}“",
-		compactMoreChanges: "und {count} weitere",
 		dataPageLink: "Vollständiger Hinweis auf der Datenseite",
 		dataPageLinkAria: "Vollständiger Hinweis auf der Datenseite ({docLabel})",
 		markAlt: "enthält korrigierte Zahlen",
@@ -1786,9 +1914,37 @@ export const de = {
 			"Im {docLabel} weicht die Summe der Teilpläne für {year} vom gedruckten Gesamtfinanzplan ab ({items}).",
 		printedWholeFinancialItem: "{label}: {printed}",
 		printedWholeFinancialDiffItem: "{label}: gedruckt {printed}, Summe der Teilpläne {units} (Differenz: {diff})",
+		docShortPlan: "Plan",
+		docShortAccounts: "Jahresabschluss",
+		docShortSupplement: "Nachtrag",
+		foldAmendOneWithDelta: "Eine Angabe im {docShort} ist berichtigt ({delta})",
+		foldAmendOne: "Eine Angabe im {docShort} ist berichtigt",
+		foldRefileOne: "Eine Zuordnung im {docShort} ist berichtigt",
+		foldRefileMany: "Zuordnungen im {docShort} sind berichtigt",
+		foldMany: "{count} Angaben im {docShort} sind berichtigt",
+		foldManyWithDelta: "{count} Angaben im {docShort} sind berichtigt ({delta})",
+		foldYearsSummary: "Berichtigte Angaben: {years}",
+		foldGeneric: "Zahlen sind berichtigt",
+		foldWholeDiffSummary: "Abweichung zur gedruckten Gesamtsumme",
+		foldShortFormUnchanged: "Die gerundete Hauptzahl ändert sich nicht.",
+		foldHeadlineChanged: "Dadurch ändert sich die angezeigte Hauptzahl.",
+		sourceCorrectedSuffix: "{source}, berichtigt",
+		tableColRow: "Zeile",
+		tableColPrinted: "Gedruckt",
+		tableColShown: "Gezeigt",
+		tableColPage: "PDF-Seite",
+		tableAriaLabel: "Berichtigte Zeilen aus dem Originaldokument",
+		refileTableRow: "{statement} · {unitName}",
+		amendTableRowWithLabel: "Zeile {row}: {label}",
+		amendTableRowPlain: "Zeile {row}",
+		amendTableRowItem: "Zeile {row} ({item}): {label}",
+		amendTableRowItemPlain: "Zeile {row} ({item})",
+		affectedUnitsPrefix: "Betroffene Einheiten:",
 	},
 	chartTextures: {
 		actual: "tatsächlich (gefüllt)",
+		provisional: "vorläufiges Ergebnis (gefüllt)",
+		actualMixed: "tatsächlich / vorläufiges Ergebnis (gefüllt)",
 		plan: "geplant (Umriss)",
 		planning: "Finanzplanung (gestrichelt)",
 	},
@@ -1803,8 +1959,8 @@ export const de = {
 		cardExpensesLabel: "Ausgaben",
 		cardResultLabel: "Ergebnis",
 		planCardHeading: "Der Haushalt {year} · geplant",
-		planCardExpensesLabel: "Ausgaben (ordentliche Aufwendungen), geplant",
-		planCardIncomeLabel: "Einnahmen (ordentliche Erträge), geplant",
+		planCardExpensesLabel: "Ausgaben, geplant",
+		planCardIncomeLabel: "Einnahmen, geplant",
 		planCardResultLabel: "Ergebnis, geplant",
 		planCardSurplus: "geplanter Überschuss (mit Zinsen und internen Verrechnungen)",
 		planCardDeficit: "geplanter Fehlbetrag (mit Zinsen und internen Verrechnungen)",
@@ -1817,8 +1973,11 @@ export const de = {
 		cardRemainderBoth: "dazu Zinsen und Verrechnungen: {amount}",
 		cardRemainderOther: "dazu Zinsen und weitere Posten: {amount}",
 		actualCardHeading: "Das neueste Ergebnis: {year} · tatsächlich",
+		actualCardHeadingProvisional: "Das neueste Ergebnis: {year}, vorläufiges Ergebnis",
 		actualCardExpensesLabel: "Ausgaben, tatsächlich",
-		actualCardExpensesLabelWithTechnical: "Ausgaben (ordentliche Aufwendungen), tatsächlich",
+		actualCardExpensesLabelProvisional: "Ausgaben, vorläufiges Ergebnis",
+		actualCardExpensesLabelWithTechnical: "Ausgaben, tatsächlich",
+		actualCardExpensesLabelWithTechnicalProvisional: "Ausgaben, vorläufiges Ergebnis",
 		actualCardPlannedLabel: "Geplant waren ({year})",
 		actualCardPlannedPrefix: "Ausgaben geplant:",
 		actualCardDiffLabel: "Abweichung vom Plan",
@@ -1840,6 +1999,7 @@ export const de = {
 		chartLegendHeldBack: "unvollständig (Tabellen zurückgehalten)",
 		chartAltPrefix: "Säulendiagramm der Ausgaben nach Haushaltsjahr, nicht preisbereinigt:",
 		chartPointActual: "tatsächlich {amount}",
+		chartPointProvisional: "vorläufiges Ergebnis {amount}",
 		chartPointPlanned: "geplant {amount}",
 		chartPointPlanning: "Finanzplanung – noch nicht beschlossen {amount}",
 		planningNote:
@@ -1851,10 +2011,19 @@ export const de = {
 		tableRegionLabel: "Tabelle der Haushaltsjahre",
 		tableCaption:
 			"Ausgaben je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableCaptionProvisional:
+			"Ausgaben je Haushaltsjahr: vorläufige Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
+		tableCaptionMixed:
+			"Ausgaben je Haushaltsjahr: Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Dokumente (nicht preisbereinigt).",
 		tableColYear: "Jahr",
 		tableColActual: "tatsächlich",
+		tableColProvisional: "vorläufiges Ergebnis",
+		tableColActualMixed: "Ergebnis",
+		tableCellProvisionalTag: "vorläufig",
 		tableColPlanned: "geplant",
 		tableColPerCapita: "je Einwohnerin und Einwohner (Ist, sonst Plan)",
+		tableColPerCapitaProvisional: "je Einwohnerin und Einwohner (vorl. Ergebnis, sonst Plan)",
+		tableColPerCapitaMixed: "je Einwohnerin und Einwohner (Ergebnis, sonst Plan)",
 		tableColDiff: "Abweichung",
 		tableColSources: "gelesen aus",
 		tableDecadeSummary: "{decade}er ({count})",
@@ -1878,12 +2047,15 @@ export const de = {
 		sourcePlanPlanned: "Haushaltsplan {planYear}",
 		csvColYear: "Jahr",
 		csvColActual: "Tatsächlich (EUR)",
+		csvColProvisional: "Vorläufiges Ergebnis (EUR)",
+		csvColActualMixed: "Ergebnis (EUR)",
 		csvColPlanned: "Geplant (EUR)",
 		csvColDiffEur: "Abweichung (EUR)",
 		csvColDiffPct: "Abweichung (%)",
 		csvColSources: "Gelesen aus",
 		areasHeadingPlanned: "Wofür {year}? (geplant)",
 		areasHeadingActual: "Wofür {year}? (tatsächlich)",
+		areasHeadingProvisional: "Wofür {year}? (vorläufiges Ergebnis)",
 		askAiPrompt: "Lieber fragen?",
 		askAiLink: "KI fragen",
 		areasExplainer:
@@ -1904,8 +2076,9 @@ export const de = {
 		ariaLabel: "Gesamtzahlen {year} ({basis})",
 		basisPlanned: "geplant",
 		basisActual: "tatsächlich",
-		incomeLabel: "Einnahmen (ordentliche Erträge) · {year}, {basis}",
-		expensesLabel: "Ausgaben (ordentliche Aufwendungen) · {year}, {basis}",
+		basisProvisional: "vorläufiges Ergebnis",
+		incomeLabel: "Einnahmen · {year}, {basis}",
+		expensesLabel: "Ausgaben · {year}, {basis}",
 		resultLabel: "Ergebnis · {year}, {basis}",
 		resultSurplus: "Überschuss",
 		resultDeficit: "Fehlbetrag",
@@ -1960,7 +2133,7 @@ export const de = {
 		chartSectionHeading: "Einnahmen und Ausgaben nach Jahren",
 		chartCaptionHeading: "Einnahmen und Ausgaben nach Spalte",
 		chartCaptionLegend:
-			"Je Spalte stehen Einnahmen links und Ausgaben rechts. Tatsächliche Ergebnisse sind gefüllt, geplante Ansätze umrandet und Finanzplanungsjahre gestrichelt.",
+			"Je Spalte stehen Einnahmen links und Ausgaben rechts. Vorläufige Ergebnisse sind gefüllt, geplante Ansätze umrandet und Finanzplanungsjahre gestrichelt.",
 		chartIncomeLegend: "Einnahmen",
 		chartExpensesLegend: "Ausgaben",
 		childrenHeading: "Untergeordnete Einheiten",
@@ -1997,11 +2170,11 @@ export const de = {
 			actual: {
 				heading: "Wie viel hat {municipality} {year} für „{unitName}“ ausgegeben?",
 				shareNestedSentence:
-					"{unitName} machte {shareOfParent} von {parentName} und {shareOfWhole} der tatsächlichen Ausgaben des gesamten Haushalts {year} aus.",
+					"{unitName} machte {shareOfParent} von {parentName} und {shareOfWhole} der vorläufigen Ausgaben des gesamten Haushalts {year} aus.",
 				shareTopSentence:
-					"{unitName} machte {shareOfWhole} der tatsächlichen Ausgaben des gesamten Haushalts {year} aus.",
+					"{unitName} machte {shareOfWhole} der vorläufigen Ausgaben des gesamten Haushalts {year} aus.",
 				chartAltSentence:
-					"Säulendiagramm der Einnahmen und Ausgaben von {unitName} über die Spalten {years}; für {year} fielen {income} Einnahmen und {expenses} Ausgaben an.",
+					"Säulendiagramm der Einnahmen und Ausgaben von {unitName} über die Spalten {years}; für {year} fielen laut vorläufigem Ergebnis {income} Einnahmen und {expenses} Ausgaben an.",
 			},
 		} satisfies Record<
 			FigureMode,
@@ -2220,18 +2393,15 @@ export const de = {
 				firstNoComparisons:
 					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
 				secondWithAccounts:
-					"Ein Programm liest die Beträge aus den Haushaltsplänen, Nachtragshaushalten und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; einen anderen Betrag zeigen wir nur, wo andere gedruckte Zahlen ihm nachweislich widersprechen, und weisen direkt darüber darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen und Nachtragshaushalten auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
-				missingWithoutAccounts:
-					"Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
-				missingWithoutAccountsAndPerCapita:
-					"Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					"Ein Programm liest die Beträge aus den Haushaltsplänen, Nachtragshaushalten und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; einen anderen Betrag zeigen wir nur, wo andere gedruckte Zahlen ihm nachweislich widersprechen, und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen und Nachtragshaushalten auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+				missingWithoutAccounts: "Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner.",
+				missingWithoutAccountsAndPerCapita: "Die folgenden weiteren Bereiche fehlen in dieser Veröffentlichung noch:",
 			},
-			missingWithoutPerCapita:
-				"Noch nicht enthalten sind die Jahresabschlüsse. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+			missingWithoutPerCapita: "Noch nicht enthalten sind die Jahresabschlüsse.",
 			supplementsSection: {
 				id: "supplements",
 				heading: "Nachtragshaushalte – gültige Beträge und ursprünglicher Plan",
-				body: "Beschließt die Gemeinde im Laufe des Jahres einen Nachtragshaushalt, ersetzen die geänderten Beträge die ursprünglichen Ansätze des Haushaltsplans. Auf allen Seiten des Portals stehen dann die aktuell gültigen Beträge. Die ursprünglich beschlossenen Beträge bleiben erhalten: Direkt über jeder geänderten Tabelle oder Grafik nennt ein Hinweis den früheren Wert und verlinkt sowohl den Nachtragshaushalt als auch den ursprünglichen Plan. Summen höherer Ebenen, die der Nachtrag nicht eigens abdruckt, werden aus den gültigen Produkten neu berechnet und als berechnet gekennzeichnet. Jedes geänderte Jahr hat zudem eine eigene Übersichtsseite mit allen Änderungen vorher und nachher.",
+				body: "Beschließt die Gemeinde im Laufe des Jahres einen Nachtragshaushalt, ersetzen die geänderten Beträge die ursprünglichen Ansätze des Haushaltsplans. Auf allen Seiten des Portals stehen dann die aktuell gültigen Beträge. Die ursprünglich beschlossenen Beträge bleiben erhalten: An jeder geänderten Hauptzahl steht der frühere Wert, und einmal je Seite öffnet eine Zeile die Einzelheiten mit Links auf den Nachtragshaushalt und den ursprünglichen Plan. Summen höherer Ebenen, die der Nachtrag nicht eigens abdruckt, werden aus den gültigen Produkten neu berechnet und als berechnet gekennzeichnet. Jedes geänderte Jahr hat zudem eine eigene Übersichtsseite mit allen Änderungen vorher und nachher.",
 				linksLead: "Übersichtsseiten der angewandten Nachtragshaushalte in dieser Veröffentlichung:",
 				linkLabel: "{ordinal} Nachtragshaushalt {year} – alle Änderungen",
 			},
@@ -2239,6 +2409,7 @@ export const de = {
 				id: "per-capita" as MethodSectionId,
 				heading: "Beträge je Einwohnerin und Einwohner",
 				body: "Für die Beträge je Einwohnerin und Einwohner teilen wir durch die amtliche Einwohnerzahl mit Hauptwohnsitz. Sie stammt vom Statistischen Amt, nicht aus dem eigenen Melderegister der Gemeinde. Für jedes Haushaltsjahr nehmen wir die Zahl vom 31. Dezember des Vorjahres, also den Stand zu Beginn des Jahres. Fehlt für diesen Tag noch eine amtliche Zahl, nehmen wir die neueste frühere Zahl und nennen den Stichtag auf der Seite. Für vorausgeplante Jahre ohne Beschluss nutzen wir die neueste amtliche Zahl und kennzeichnen sie. Zahlen aus späteren Tagen nutzen wir nicht, und wir schätzen nichts. Unter {limit} je Einwohnerin und Einwohner lassen wir den Wert weg.",
+				licencePrefix: "Amtliche Quelle und Lizenz der Einwohnerzahlen:",
 				censusBreakClause:
 					"Die Einwohnerzahlen wechseln die Grundlage ({bases}). Werte vor und ab {years} bilden deshalb keine durchgängige Reihe; ein Sprung dazwischen kann allein vom Zensus stammen.",
 				spaNote:
@@ -2267,7 +2438,7 @@ export const de = {
 				{
 					id: "original-documents",
 					heading: "Die Zahlen stammen aus den Original-Dokumenten",
-					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; einen anderen Betrag zeigen wir nur, wo andere gedruckte Zahlen ihm nachweislich widersprechen, und weisen direkt darüber darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; einen anderen Betrag zeigen wir nur, wo andere gedruckte Zahlen ihm nachweislich widersprechen, und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				},
 				{
 					id: "recomputed-totals",
@@ -2277,7 +2448,7 @@ export const de = {
 				{
 					id: "corrections",
 					heading: "Korrekturen",
-					body: "Originaldokumente widersprechen sich manchmal – zum Beispiel durch eine falsche Zahl in einer Zeile, eine verwechselte Überschrift oder zwei Zahlenstände in einem Plan. Wir ändern eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den gezeigten Wert belegt. Direkt über jeder betroffenen Tabelle oder Zahlengruppe steht ein Hinweis mit gedrucktem und gezeigtem Wert sowie einem Link auf die vollständige Begründung auf der Datenseite. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen. Manche Dokumente drucken Ausgaben mit einem Minuszeichen; wir zeigen sie einheitlich ohne.",
+					body: "Originaldokumente widersprechen sich manchmal – zum Beispiel durch eine falsche Zahl in einer Zeile, eine verwechselte Überschrift oder zwei Zahlenstände in einem Plan. Wir ändern eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den gezeigten Wert belegt. Unter der betroffenen Grafik oder Tabelle steht eine immer sichtbare, aufklappbare Zeile mit dem Wort „berichtigt“, gedrucktem und gezeigtem Wert sowie einem Link auf die Datenseite; ändert die Korrektur die gerundete Hauptzahl, steht diese Zeile an der Hauptzahl. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen. Manche Dokumente drucken Ausgaben mit einem Minuszeichen; wir zeigen sie einheitlich ohne.",
 				},
 				{
 					id: "overall-totals",
@@ -2287,14 +2458,24 @@ export const de = {
 				{
 					id: "rounding",
 					heading: "Rundung und kleine Euro-Abweichungen",
-					body: "Auf den Seiten runden wir große Beträge zur Übersicht auf Millionen oder Tausend Euro und zeigen den genauen Wert im Hinweis und in der Tabelle. Jahresabschlüsse und einzelne Haushaltspläne drucken Beträge auf den Cent genau; wir runden dort jede Zeile und jede Summe einzeln auf ganze Euro. Die meisten Haushaltspläne drucken gleich ganze Euro. Deshalb kann die Summe einzeln gerundeter Zeilen – etwa nach Arten oder in der Überleitung zum Ergebnis – um einige Euro von der gedruckten Gesamtsumme abweichen. Wo eine solche Rundungsdifferenz auftritt, weist ein Hinweis direkt an der Tabelle darauf hin.",
+					body: "Auf den Seiten runden wir große Beträge zur Übersicht auf Millionen oder Tausend Euro und zeigen den genauen Wert auf Wunsch unter der Liste und in der Tabelle. Auch Prozentanteile sind einzeln gerundet und ergeben in der Summe nicht immer genau 100 %. Jahresabschlüsse und einzelne Haushaltspläne drucken Beträge auf den Cent genau; wir runden dort jede Zeile und jede Summe einzeln auf ganze Euro. Die meisten Haushaltspläne drucken gleich ganze Euro. Deshalb kann die Summe einzeln gerundeter Zeilen – etwa nach Arten oder in der Überleitung zum Ergebnis – um einige Euro von der gedruckten Gesamtsumme abweichen. Wo eine solche Rundungsdifferenz auftritt, steht der Hinweis in der Tabelle.",
 				},
 				{
 					id: "original-names",
 					heading: "Namen wie im Original",
 					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir erfinden keine eigenen Kategorien und ändern Beträge nur, wo andere gedruckte Zahlen ihnen nachweislich widersprechen.",
 				},
+				{
+					id: "truncated-labels",
+					heading: "Abgeschnittene Bezeichnungen im Haushaltsplan",
+					body: "In einzelnen Tabellen druckt der Haushaltsplan lange Bezeichnungen nach 50 Zeichen abgeschnitten ab. Solche Zeilen enden hier mit „…“ – sie werden unverändert übernommen und nicht ergänzt oder geraten.",
+				},
 				explainMethodDe,
+				{
+					id: "internal-charges",
+					heading: "Interne Verrechnungen innerhalb der Verwaltung",
+					body: "Verrechnungen innerhalb der Verwaltung – etwa für die Nutzung von Gebäuden oder des Bauhofs – gehören zum Ergebnis einer Aufgabe, zählen aber nicht zu den laufenden Ausgaben. Darstellungen und Anteile zeigen deshalb die laufenden Ausgaben ohne interne Verrechnungen; der Betrag der internen Verrechnungen steht bei den Zahlen. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+				},
 				{
 					id: "income-accounts",
 					heading: "Woher die einzelnen Steuern und Abgaben kommen",
@@ -2306,9 +2487,14 @@ export const de = {
 					body: "Was der laufende Betrieb kostet, steht im Ergebnisplan. Investitionen – zum Beispiel Gebäude, Straßen oder Fahrzeuge – und Kredite stehen dort nicht, sondern im Finanzplan. Deshalb zeigen wir Investitionen, Kreditaufnahmen und Tilgungen getrennt von den laufenden Ausgaben, für jedes Jahr und über alle Jahre. Wo ein Jahresabschluss vorliegt, kommen diese Beträge aus dem Jahresabschluss, sonst aus dem Haushaltsplan.",
 				},
 				{
+					id: "units-across-years",
+					heading: "Warum einzelne Ämter und Einheiten über die Jahre nicht verknüpft sind",
+					body: "Seiten über mehrere Jahre gibt es für die Aufgabenbereiche, noch nicht für einzelne Sachbereiche und Einheiten. Der Grund: Die Haushaltspläne der Gemeinde schlüsseln und benennen einzelne Einheiten und Sachbereiche über die Jahre unterschiedlich, sodass sie sich noch nicht zuverlässig über mehrere Pläne hinweg verknüpfen lassen.",
+				},
+				{
 					id: "missing",
 					heading: "Was noch fehlt",
-					body: "Noch nicht enthalten sind die Jahresabschlüsse sowie Beträge je Einwohnerin und Einwohner. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					body: "Noch nicht enthalten sind die Jahresabschlüsse sowie Beträge je Einwohnerin und Einwohner.",
 				},
 				{
 					id: "independent",
@@ -2411,6 +2597,15 @@ export const de = {
 					germanTerm: null,
 					short: "Der Betrag, der in einem abgeschlossenen Jahr tatsächlich angefallen ist.",
 					definition: "Der Betrag, der in einem abgeschlossenen Jahr tatsächlich angefallen ist.",
+				},
+				{
+					id: "vorlaeufiges-ergebnis",
+					term: "Vorläufiges Ergebnis",
+					germanTerm: null,
+					short:
+						"Ein Ergebnis, das ein späterer Haushaltsplan vor dem endgültigen Jahresabschluss druckt – die Abschlusszahlen können noch abweichen.",
+					definition:
+						"Ein Ergebnis, das ein späterer Haushaltsplan druckt, bevor der Jahresabschluss fertig ist. Die endgültigen Zahlen des Jahresabschlusses können davon abweichen.",
 				},
 				{
 					id: "finanzplanung",
@@ -2575,6 +2770,34 @@ export const de = {
 		noticeEntryLead:
 			"Stand nach dem {ordinal} Nachtragshaushalt {year}: Die Gemeinde hat diesen Plan im Lauf des Jahres geändert.",
 		noticeEntryFoldSummary: "Ursprüngliche Zahlen und Quellen",
+		foldSummaryOne: "{ordinal} Nachtrag {year}: 1 Betrag auf dieser Seite ist geändert",
+		foldSummaryMany: "{ordinal} Nachtrag {year}: {count} Beträge auf dieser Seite sind geändert",
+		foldSummaryMultiYearOne: "Nachträge {years}: 1 Betrag auf dieser Seite ist geändert",
+		foldSummaryMultiYearMany: "Nachträge {years}: {count} Beträge auf dieser Seite sind geändert",
+		foldSummaryNoRows: "{ordinal} Nachtrag {year}: geltender Stand",
+		foldTableAriaLabel: "Geänderte Beträge durch den {ordinal} Nachtrag {year}",
+		foldTableHeaders: {
+			name: "Bezeichnung",
+			original: "Vorher",
+			inForce: "Jetzt",
+			diff: "Änderung",
+		},
+		foldGroupHeadings: {
+			totals: "Gesamtsummen",
+			tasks: "Aufgaben",
+			departments: "Ämter",
+			expensesKinds: "Wofür das Geld ausgegeben wird",
+			incomeKinds: "Woher das Geld kommt",
+			otherKinds: "Weitere Zeilen im Ergebnisplan",
+			investments: "Investitionen und Kredite",
+			investmentUnits: "Vorhaben und Einheiten",
+			investmentKinds: "Investitionsarten",
+			levies: "Steuern und Umlagen",
+			years: "Über die Jahre",
+			unitChart: "Ausgaben nach Jahren",
+			parts: "Teile",
+			items: "Einzelposten",
+		},
 		noticeCompactLeadWithDate: "Stand {ordinal} Nachtrag {year} ({date}):",
 		noticeCompactLeadNoDate: "Stand {ordinal} Nachtrag {year}:",
 		noticeMultiYearCompactLead: "Stand Nachträge {years}:",
@@ -2687,11 +2910,11 @@ export const de = {
 			measureResult: "Ergebnis",
 			measureOperatingIn: "Laufende Einzahlungen",
 			measureOperatingOut: "Laufende Auszahlungen",
-			measureOperating: "Saldo laufende Verwaltung",
+			measureOperating: "Differenz laufende Verwaltung",
 			measureInvestingIn: "Einzahlungen aus Investitionen",
 			measureInvestingOut: "Auszahlungen für Investitionen",
-			measureInvesting: "Saldo aus Investitionen",
-			measureBalance: "Finanzierungssaldo",
+			measureInvesting: "Differenz aus Investitionen",
+			measureBalance: "Finanzierungsergebnis",
 			measureBorrowing: "Neue Kredite",
 			measureRepayment: "Tilgung von Krediten",
 			measureCommitment: "Verpflichtungsermächtigungen",
@@ -2847,7 +3070,7 @@ export const de = {
 			"Ohne JavaScript können Sie den Text im Kasten direkt markieren und kopieren (Strg+C oder Cmd+C) und Ihre Frage einfach dahinter schreiben.",
 		promptLabel: "Vorbereiteter Text für Ihre KI-App",
 		prompt:
-			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie nur die ein oder zwei Dateien, die zur Frage passen:\n{fileList}\n\nFalls sich eine Adresse nicht öffnen lässt, nennen Sie mir bitte genau diese Adresse – antworten Sie nicht aus dem Gedächtnis.\n\nAntworten Sie bitte nur aus diesen Dateien, kurz und verständlich, mit Jahr und Stand (Plan, Ergebnis, Finanzplanung) bei jeder Zahl und der Seitenadresse am Ende. Fehlt etwas, sagen Sie „das steht nicht in den Daten“.\n\nMeine Frage:",
+			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie nur die ein oder zwei Dateien, die passen:\n{fileList}\n\nLässt sich eine Adresse nicht öffnen, nennen Sie bitte genau diese Adresse – antworten Sie nicht aus dem Gedächtnis.\n\nAntworten Sie kurz nur aus diesen Dateien, mit Jahr und Stand bei jeder Zahl und der Seitenadresse am Ende; fehlt etwas: „steht nicht in den Daten“.\n\nMeine Frage:",
 		questionPromptSingle:
 			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie diese Datei:\n{fileList}\n\nFalls sich die Adresse nicht öffnen lässt, nennen Sie mir bitte genau diese Adresse – antworten Sie nicht aus dem Gedächtnis.\n\nAntworten Sie bitte nur aus dieser Datei, kurz und verständlich, mit Jahr und Stand (Plan, Ergebnis, Finanzplanung) bei jeder Zahl und der Seitenadresse am Ende. Fehlt etwas, sagen Sie „das steht nicht in den Daten“.\n\nMeine Frage:",
 		questionPromptMulti:
@@ -2947,23 +3170,22 @@ export const de = {
 	},
 	compactBrief: {
 		headTitle: "Haushalt {municipality}: {title}",
-		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Basisadresse: {baseUrl}",
+		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Basis: {baseUrl}",
 		headContent: "Inhalt: {description}",
 		headRulesHeading: "Regeln:",
 		headRules: [
-			"Antworte nur aus diesen Dateien; fehlt etwas, sage „das steht nicht in den Daten“.",
-			"Nenne zu jeder Zahl Jahr und Stand (Plan, Ist-Ergebnis, Finanzplanung).",
-			"Ausgaben sind nicht Netto-Kosten: nenne beide oder das Ergebnis, wo angegeben.",
-			"Nutze gültige Zahlen nach Nachtragshaushalten.",
-			"Beende jede Antwort mit der Seitenadresse (Basisadresse + Pfad ab /) des genannten Jahres.",
+			"Nur aus diesen Dateien antworten; fehlt etwas: „steht nicht in den Daten“.",
+			"Zu jeder Zahl Jahr und Stand nennen (Plan, vorl. Ergebnis, Abschluss, Finanzplanung).",
+			"Ausgaben ≠ Netto-Kosten: beide oder das Ergebnis nennen.",
+			"Gültige Zahlen nach Nachtrag nutzen.",
+			"Am Schluss die Seitenadresse (Basis + Pfad ab /) des Jahres nennen.",
 		],
-		headTruncatedWarning:
-			"Fehlt am Schluss die Zeile „Ende der Datei“, ist diese Datei abgeschnitten und unvollständig.",
+		headTruncatedWarning: "Ohne „Ende der Datei“ am Schluss ist diese Datei abgeschnitten.",
 		endOfFile: "Ende der Datei",
 		files: {
 			overview: {
 				title: "Überblick, Jahre und Schulden",
-				description: "Alle Haushaltsjahre, Schulden, Kredite, Zinsen, Datenlücken und Links zu den weiteren Dateien.",
+				description: "Alle Haushaltsjahre, Schulden, Kredite, Zinsen, Lücken und weitere Dateien.",
 				promptLabel: "Überblick, alle Jahre, Schulden, Kredite",
 			},
 			taxes: {
@@ -2984,19 +3206,17 @@ export const de = {
 			},
 			units: {
 				title: "Einzelne Einrichtungen und Produkte",
-				description:
-					"Alle einzelnen Einheiten und Produkte des neuesten Plans mit Ausgaben, Einnahmen und Netto-Kosten.",
+				description: "Alle Einheiten und Produkte des neuesten Plans (Ausgaben, Einnahmen, Netto).",
 				promptLabel: "Einzelne Einrichtungen und Produkte",
 			},
 			investments: {
 				title: "Investitionen",
-				description: "Investitionen, Kredite, Tilgung und einzelne Investitionsvorhaben im neuesten Haushaltsplan.",
+				description: "Investitionen, Kredite, Tilgung und einzelne Vorhaben im neuesten Plan.",
 				promptLabel: "Investitionen und Vorhaben",
 			},
 			supplements: {
 				title: "Nachtragshaushalte",
-				description:
-					"Änderungen durch Nachtragshaushalte: Gesamtwerte und größte Änderungen nach Einheiten (vorher/nachher).",
+				description: "Änderungen durch Nachtragshaushalte: Gesamtwerte und größte Änderungen (vorher/nachher).",
 				promptLabel: "Nachtragshaushalte (vorher und nachher)",
 			},
 			terms: {
@@ -3012,22 +3232,36 @@ export const de = {
 		splitIndexHeading: "Teile nach Aufgabenbereichen",
 		splitIndexIntro:
 			"Diese Liste ist auf {count} Dateien nach Aufgabenbereichen aufgeteilt, damit jede Datei unter {limit} Zeichen bleibt:",
+		sectionSplitDescription: "Abschnitte: {sections}.",
+		sectionSplitPromptLabel: "Überblick Teil {partNum} ({sections})",
+		sectionSplitIndexHeading: "Teile dieser Übersicht",
+		sectionSplitIndexIntro: "Diese Übersicht ist auf {count} Dateien aufgeteilt (je unter {limit} Zeichen):",
+		overviewSections: {
+			years: "Jahre",
+			loans: "Kredite/Zinsen",
+			debt: "Schulden",
+			gaps: "Lücken",
+			sources: "Quellen",
+		},
 		unassignedAreaLabel: "Ohne Zuordnung",
 		sourcesHeading: "Quellen, Lizenz und Begriffe",
 		metaStatus: "Hinweis",
-		metaStatusText:
-			"Unabhängiges Projekt – keine offizielle Seite von {municipality}. Verbindlich sind die Originale unter {documentsUrl}.",
+		metaStatusText: "Unabhängiges Projekt, keine Stelle von {municipality}; verbindlich: Originale ({documentsUrl}).",
 		metaLicence: "Datenlizenz",
-		metaLicenceLine: "{licence} ({url}); Namensnennung: Offener Haushalt {municipality} (Release {releaseLabel}).",
+		metaLicenceLine: "{licence} ({url}) · Offener Haushalt {municipality}",
 		metaPopulationAttribution: "Einwohnerzahlen",
-		metaPopulationAttributionLine: "{publisher}, Lizenz {licence} ({url}), Release {releaseLabel}.",
+		metaPopulationAttributionLine: "{publisher}, {licence} ({url}), {releaseLabel}",
 		metaFinanceStatsAttribution: "Amtliche Finanzstatistik",
-		metaFinanceStatsAttributionLine: "{sources}; Release {releaseLabel}.",
+		metaFinanceStatsAttributionLine: "{sources} ({releaseLabel})",
 		metaGlossary: "Begriffe (Glossar)",
 		otherFilesHeading: "Weitere Dateien",
 		sec4Heading: "Alle Haushaltsjahre im Überblick",
 		sec4Intro:
-			"Laufender Haushalt (Ergebnisplan / Jahresabschluss) über alle Jahre im Datensatz; ältestes Jahr zuerst. Ist = Ergebnis (tatsächlich), Plan = geplant, Finanzplanung = nicht beschlossen. Alle Beträge in Euro; bei Jahren mit Nachtragshaushalt gelten die aktuellen Beträge.",
+			"Ergebnisplan/Abschluss, ältestes Jahr zuerst. Ist = Jahresabschluss, Plan = geplant, Finanzplanung = nicht beschlossen; Beträge nach Nachtrag.",
+		sec4IntroProvisional:
+			"Ergebnisplan, ältestes Jahr zuerst. Ist (vorl.) = vorläufiges Ergebnis aus einem späteren Plan, Plan = geplant, Finanzplanung = nicht beschlossen; Beträge nach Nachtrag.",
+		sec4IntroMixed:
+			"Ergebnisplan/Abschluss, ältestes Jahr zuerst. Ist (Abschluss) = Jahresabschluss, Ist (vorl.) = vorläufiges Ergebnis aus Plan, Plan = geplant, Finanzplanung = nicht beschlossen; Beträge nach Nachtrag.",
 		sec4ColYear: "Jahr",
 		sec4ColStatus: "Status",
 		sec4ColIncome: "Einnahmen",
@@ -3038,7 +3272,7 @@ export const de = {
 		sec4ColResidents: "Einwohner (Stichtag)",
 		sec4ColPage: "Pfad",
 		sec4PopulationNote:
-			"Pro-Kopf-Regel: Jedes Haushaltsjahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt (bei fehlendem 31.12. durch die neueste frühere Zahl; bei Finanzplanungsjahren durch die neueste amtliche Zahl). Quelle: {publisher} ({licence}).",
+			"Je Einwohnerin/Einwohner: geteilt durch amtliche Einwohnerzahl am 31.12. des Vorjahres (sonst neueste frühere; Finanzplanung: neueste).",
 		sec4NoPopulationNote:
 			"Amtliche Einwohnerzahlen sind in dieser Veröffentlichung nicht enthalten; Pro-Kopf-Beträge werden daher nicht ausgewiesen.",
 		sec4StatusActualAccounts: "Ist (Abschluss)",
@@ -3056,6 +3290,7 @@ export const de = {
 		sec5KindsPathNoteSupp: "Seitenpfad je Jahr: {pattern} ({years}; * = aktueller Plan inkl. Nachtragshaushalt).",
 		sec5ColKind: "Einnahmenart",
 		sec5YearColActual: "{year} (Ist)",
+		sec5YearColProvisional: "{year} (vorl. Ergebnis)",
 		sec5YearColPlan: "{year} (Plan)",
 		sec5YearColPlanSupp: "{year} (Plan*)",
 		sec5YearColOrigPlan: "{year} (Ursprungsplan)",
@@ -3099,7 +3334,7 @@ export const de = {
 		sec6ColPage: "Pfad",
 		sec6DebtHeading: "Schuldenstand laut amtlicher Finanzstatistik (Kernhaushalt)",
 		sec6DebtIntro:
-			"Getrennter Datensatz aus externen amtlichen Quellen („–“ = kein Wert veröffentlicht); die beiden Pro-Kopf-Reihen weichen leicht ab, weil die Herausgeber unterschiedliche Einwohnerbasen und Rundungen verwenden.",
+			"Externe amtliche Quellen („–“ = kein Wert); leichte Abweichungen je Einw. durch unterschiedliche Einwohnerbasis/Rundung.",
 		sec6DebtBreaksNote: "Brüche (Werte davor und danach nicht vergleichen): {breaks}",
 		sec6BreakShort: {
 			censusYear: "Einwohnerbasis Zensus {year}",
@@ -3152,6 +3387,7 @@ export const de = {
 		sec8CourseLabelIncome: "Verlauf (Einnahmen)",
 		sec8CourseLabelInterest: "Verlauf (gezahlte Zinsen)",
 		sec8TagActual: "Ist",
+		sec8TagProvisional: "vorl. Ergebnis",
 		sec8TagPlanned: "Plan",
 		sec8TagPlanning: "Finanzplanung",
 		sec8PagePattern: "Seitenpfad je Jahr: {pattern} (vorhanden für {years}; Finanzplanung: {trendPath})",
@@ -3159,7 +3395,7 @@ export const de = {
 		sec8NoTopicsNote: "Für diese Veröffentlichung sind keine kuratierten Alltagsthemen hinterlegt.",
 		sec9Heading: "Alle Einheiten des neuesten Plans ({year}, {status})",
 		sec9Intro:
-			"Eine Zeile je Einheit im neuesten Plan, nach Ausgaben absteigend sortiert. Netto = Ausgaben minus Einnahmen. Seitenpfad jeder Einheit: {pathPattern}",
+			"Neuester Plan, nach Ausgaben sortiert; Netto = Ausgaben minus Einnahmen. Seitenpfad jeder Einheit: {pathPattern}",
 		sec9ColName: "Einheit",
 		sec9ColCode: "Code",
 		sec9ColExpenses: "Ausgaben",
@@ -3197,23 +3433,17 @@ export const de = {
 		sec12Heading: "Was nicht in den Daten steht – und wen man dann fragt",
 		sec12HeldBackHeading: "Zurückgehaltene Tabellen in dieser Veröffentlichung",
 		sec12HeldBackDocLine: "{docLabel}: {detail}",
-		sec12HeldBackNone: "In den Dokumenten dieser Veröffentlichung wurden keine Tabellen zurückgehalten.",
-		sec12NoAccountsYears:
-			"Haushaltsjahre ohne veröffentlichten Jahresabschluss (nur Plan oder vorläufiges Ergebnis aus einem späteren Plan): {years}.",
-		sec12PlanningYears:
-			"Unverbindliche Finanzplanungsjahre (noch nicht von der Gemeindevertretung beschlossen): {years}.",
-		sec12MissingPopulation:
-			"Amtliche Einwohnerzahlen und Pro-Kopf-Beträge sind in dieser Veröffentlichung nicht enthalten.",
-		sec12MissingFinanceStats:
-			"Externe amtliche Finanz- und Schuldenstatistiken sind in dieser Veröffentlichung nicht enthalten.",
+		sec12HeldBackNone: "Keine zurückgehaltenen Tabellen.",
+		sec12NoAccountsYears: "Ohne Jahresabschluss (Plan oder vorl. Ergebnis): {years}.",
+		sec12PlanningYears: "Finanzplanung (nicht beschlossen): {years}.",
+		sec12MissingPopulation: "Keine amtlichen Einwohnerzahlen enthalten.",
+		sec12MissingFinanceStats: "Keine externe amtliche Finanz- und Schuldenstatistik enthalten.",
 		sec12FixedLimits: [
-			"Keine Einzelrechnungen, Quittungen, Aufträge oder Zahlungen an einzelne Firmen.",
-			"Keine Gehälter, Bezüge oder persönlichen Daten einzelner Personen.",
-			"Keine Begründungen, Debatten oder Protokolle politischer Beschlüsse.",
-			"Keine Vergleichszahlen anderer Gemeinden, soweit das Portal sie nicht selbst veröffentlicht.",
+			"Keine Einzelrechnungen, Aufträge, Gehälter oder persönlichen Daten.",
+			"Keine politischen Begründungen, Debatten oder Protokolle.",
+			"Keine Vergleichszahlen anderer Gemeinden außerhalb dieses Portals.",
 		],
-		sec12WhomToAsk:
-			"Für Angaben, die hier nicht stehen, wenden Sie sich direkt an die Gemeindeverwaltung von {municipality} oder sehen Sie in den Originaldokumenten nach ({documentsUrl}).",
+		sec12WhomToAsk: "Weitere Auskünfte: Verwaltung {municipality} oder Originale ({documentsUrl}).",
 		yearPlaceholder: "<Jahr>",
 		slugPlaceholder: "<Slug>",
 		notReported: "nicht ausgewiesen",

@@ -3,13 +3,10 @@
 // Shows per part: the page's figure, the same year's other basis (when the year
 // has both), and the year before. Every rounded amount carries its exact euro
 // value in `title` and `.sr-only`; held-back figures and differences carry the
-// warning mark (and no percent on affected diffs); corrected comparison tables
-// carry a calm notice directly above the table (never a '*' mark at a number).
+// warning mark (and no percent on affected diffs); any corrections are
+// collected at page level into the unified CorrectionDisclosure.
 // Below 48 rem, rows and cells switch to `display: block`, and no rule sets a
 // width above 20 rem. Imports no catalogue or formatter.
-
-import type { CompactCorrectionNotice } from "../lib/corrections.ts";
-import type { SupplementNoticeData } from "../lib/supplements.ts";
 
 export type CompareCell =
 	| {
@@ -18,6 +15,8 @@ export type CompareCell =
 			amountExact: string;
 			amountHeldBack: boolean;
 			amountCorrected?: boolean;
+			/** True when the comparison amount comes from a budget plan's preliminary result column. */
+			isProvisional?: boolean;
 			/** Basis word shown when year-before has only the other basis (rule 2, no diff). */
 			basisWord: string | null;
 			diffShort: string | null;
@@ -29,7 +28,7 @@ export type CompareCell =
 	| {
 			comparable: false;
 			notComparableLabel: string;
-			reasonText: string;
+			reasonText: string | null;
 	  };
 
 export interface CompareRow {
@@ -64,8 +63,7 @@ interface Props {
 	heldBackNotes: readonly string[];
 	correctedAlt?: string;
 	correctedNotes?: readonly string[];
-	correctedNotices?: readonly CompactCorrectionNotice[];
-	supplementNotice?: SupplementNoticeData | null;
+	supplementTag?: string | null;
 	rows: readonly CompareRow[];
 	csvHref?: string;
 	csvFileName?: string;
@@ -85,8 +83,7 @@ const {
 	heldBackShortAlt,
 	heldBackDiffAlt,
 	heldBackNotes,
-	correctedNotices = [],
-	supplementNotice = null,
+	supplementTag = null,
 	rows,
 	csvHref,
 	csvFileName,
@@ -101,9 +98,11 @@ const {
 		<div class="compare-body">
 			<p class="compare-table-caption" data-table-caption aria-hidden={heldBackNotes.length === 0 ? "true" : undefined}>
 				{#if heldBackNotes.length === 0}
-					{caption}
+					{supplementTag ? `${caption.replace(/\.$/, "")} · ${supplementTag}.` : caption}
 				{:else}
-					<span aria-hidden="true">{caption}</span>
+					<span aria-hidden="true"
+						>{supplementTag ? `${caption.replace(/\.$/, "")} · ${supplementTag}.` : caption}</span
+					>
 				{/if}
 				{#if heldBackNotes.length > 0}
 					<span class="cap-held-back" data-held-back-mark>
@@ -113,133 +112,6 @@ const {
 					</span>
 				{/if}
 			</p>
-			{#if correctedNotices.length > 0}
-				<div
-					class="compare-correction-notice"
-					role="note"
-					data-correction-compact
-					data-correction-scope="compare-table"
-				>
-					{#if correctedNotices.length === 1}
-						<p class="compare-correction-line">
-							<strong class="tnum">{correctedNotices[0].prefix}</strong>{#if correctedNotices[0].changes.length > 0}
-								{" "}{#each correctedNotices[0].changes as ch, idx (idx)}
-									{#if idx > 0}
-										;
-									{/if}{#if ch.label}
-										<span lang={ch.labelLang}>{ch.label}</span>:
-									{/if}{ch.text}
-								{/each}{#if correctedNotices[0].moreText}
-									; {correctedNotices[0].moreText}
-								{/if}
-							{/if}{" · "}<a
-								class="compare-correction-link"
-								href={correctedNotices[0].dataHref}
-								aria-label={correctedNotices[0].dataLinkAriaLabel}
-								data-correction-data-link
-								>{correctedNotices[0].dataLinkLabel}</a
-							>
-						</p>
-					{:else}
-						<ul class="compare-correction-list">
-							{#each correctedNotices as notice (notice.dataHref + notice.prefix)}
-								<li class="compare-correction-line">
-									<strong class="tnum">{notice.prefix}</strong>{#if notice.changes.length > 0}
-										{" "}{#each notice.changes as ch, idx (idx)}
-											{#if idx > 0}
-												;
-											{/if}{#if ch.label}
-												<span lang={ch.labelLang}>{ch.label}</span>:
-											{/if}{ch.text}
-										{/each}{#if notice.moreText}
-											; {notice.moreText}
-										{/if}
-									{/if}{" · "}<a
-										class="compare-correction-link"
-										href={notice.dataHref}
-										aria-label={notice.dataLinkAriaLabel}
-										data-correction-data-link
-										>{notice.dataLinkLabel}</a
-									>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</div>
-			{/if}
-			{#if supplementNotice}
-				<div
-					class="compare-supplement-notice"
-					role="note"
-					data-supplement-notice
-					data-supplement-scope="lens-compare"
-					data-supplement-year={String(supplementNotice.planYear)}
-					data-supplement-number={String(supplementNotice.supplementNumber)}
-				>
-					<p class="compare-supplement-lead" data-supplement-lead>
-						{supplementNotice.lead}{#if supplementNotice.originallySummary}
-							{" "}<span class="compare-supplement-originally tnum" data-supplement-originally
-								>{supplementNotice.originallySummary}</span
-							>
-						{/if}
-					</p>
-					{#if supplementNotice.topChanges.length > 0 && !supplementNotice.originallySummary}
-						<ul class="compare-supplement-changes tnum" data-supplement-changes>
-							{#each supplementNotice.topChanges as item, idx (idx)}
-								<li
-									class="compare-supplement-change-item"
-									data-supplement-derived-item={item.isDerived ? "true" : undefined}
-								>
-									{#if item.labelLang}
-										<span lang={item.labelLang}>{item.formattedLine}</span>
-									{:else}
-										{item.formattedLine}
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if supplementNotice.allChanges.length > 0 && supplementNotice.allChangesSummary}
-						<details class="compare-supplement-all-details" data-supplement-all-changes data-print-expand>
-							<summary class="compare-supplement-all-summary">{supplementNotice.allChangesSummary}</summary>
-							<ul class="compare-supplement-changes compare-supplement-all-list tnum">
-								{#each supplementNotice.allChanges as item, idx (idx)}
-									<li
-										class="compare-supplement-change-item"
-										data-supplement-derived-item={item.isDerived ? "true" : undefined}
-									>
-										{#if item.labelLang}
-											<span lang={item.labelLang}>{item.formattedLine}</span>
-										{:else}
-											{item.formattedLine}
-										{/if}
-									</li>
-								{/each}
-							</ul>
-						</details>
-					{/if}
-					{#if supplementNotice.derivedNote}
-						<p class="compare-supplement-derived" data-supplement-derived>{supplementNotice.derivedNote}</p>
-					{/if}
-					{#if supplementNotice.links.length > 0}
-						<p class="compare-supplement-links" data-supplement-links>
-							{#each supplementNotice.links as link (link.kind + link.href)}
-								{#if link.external}
-									<a
-										class="compare-supplement-link"
-										href={link.href}
-										rel="noopener noreferrer external"
-										data-supplement-link={link.kind}
-										>{link.label}</a
-									>
-								{:else}
-									<a class="compare-supplement-link" href={link.href} data-supplement-link={link.kind}>{link.label}</a>
-								{/if}
-							{/each}
-						</p>
-					{/if}
-				</div>
-			{/if}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable table container (WCAG 2.1.1) -->
 			<section class="compare-table-wrap arbo-surface" tabindex="0" aria-label={regionLabel}>
@@ -335,7 +207,9 @@ const {
 											{/if}
 										{:else}
 											<span class="cmp-na">{row.otherBasis.notComparableLabel}</span>
-											<span class="cmp-reason"> ({row.otherBasis.reasonText})</span>
+											{#if row.otherBasis.reasonText}
+												<span class="cmp-reason"> ({row.otherBasis.reasonText})</span>
+											{/if}
 										{/if}
 									</td>
 								{/if}
@@ -379,7 +253,9 @@ const {
 										{/if}
 									{:else}
 										<span class="cmp-na">{row.prevYear.notComparableLabel}</span>
-										<span class="cmp-reason"> ({row.prevYear.reasonText})</span>
+										{#if row.prevYear.reasonText}
+											<span class="cmp-reason"> ({row.prevYear.reasonText})</span>
+										{/if}
 									{/if}
 								</td>
 							</tr>
@@ -487,116 +363,6 @@ const {
 .cap-held-back {
 	color: var(--hh-held-back);
 	font-weight: 600;
-}
-
-.compare-correction-notice,
-.compare-supplement-notice {
-	min-width: 0;
-	max-width: 100%;
-	box-sizing: border-box;
-	padding: 0.65rem 0.9rem;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 0.35rem;
-	background: var(--surface);
-	border: 1px solid var(--arbo-hairline);
-	border-inline-start: 3px solid var(--arbo-info);
-	border-radius: var(--radius);
-	font-size: 0.86rem;
-	line-height: 1.48;
-	color: var(--muted);
-	overflow-wrap: break-word;
-	hyphens: auto;
-}
-
-.compare-correction-list,
-.compare-supplement-changes {
-	margin: 0;
-	padding-inline-start: 1.15rem;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 0.3rem;
-}
-
-.compare-correction-line,
-.compare-supplement-lead,
-.compare-supplement-derived,
-.compare-supplement-links {
-	margin: 0;
-	min-width: 0;
-}
-
-.compare-supplement-lead {
-	color: var(--ink);
-}
-
-.compare-supplement-originally {
-	color: var(--muted);
-	font-weight: 450;
-}
-
-.compare-supplement-change-item {
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
-
-.compare-supplement-all-details {
-	min-width: 0;
-}
-
-.compare-supplement-all-summary {
-	display: inline-flex;
-	align-items: center;
-	min-height: 2rem;
-	padding-block: 0.2rem;
-	font-size: 0.85rem;
-	font-weight: 600;
-	color: var(--blue);
-	cursor: pointer;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.compare-supplement-all-list {
-	margin-top: 0.35rem;
-}
-
-.compare-supplement-derived {
-	font-size: 0.82rem;
-	color: var(--muted);
-}
-
-.compare-supplement-links {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.15rem 1rem;
-}
-
-.compare-correction-line strong {
-	color: var(--ink);
-	font-weight: 600;
-}
-
-.compare-correction-link,
-.compare-supplement-link {
-	padding-block: 0.2rem;
-	color: var(--blue);
-	font-weight: 600;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.compare-supplement-link {
-	display: inline-block;
-	min-height: 1.5rem;
-	padding-block: 0.25rem;
-}
-
-.compare-correction-link:hover,
-.compare-supplement-link:hover,
-.compare-supplement-all-summary:hover {
-	color: var(--blue-hover);
 }
 
 .compare-table th,

@@ -189,22 +189,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				)}
 			</h1>
 
-			{officialLabel && (
-				<p class="official-name" data-official-kind-label>
-					{tokenize(t.income.officialNameLine).map((part) =>
-						part.kind === "text" ? (
-							part.value
-						) : part.key === "official" ? (
-							dataLang ? (
-								<span lang={dataLang}>{officialLabel}</span>
-							) : (
-								officialLabel
-							)
-						) : null,
-					)}
-				</p>
-			)}
-
 			<ControlBar
 				ariaLabel={t.ui.controlBarLabel}
 				groups={controlBarGroups}
@@ -255,6 +239,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
+				exactSumToggleLabel={t.explorer.exactSumToggleLabel}
 				rows={explorer.rows}
 				segments={explorer.segments}
 				outerRing={explorer.outerRing}
@@ -270,7 +255,9 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				href={directoryRoute(locale, fiscalYear)}
 			/>
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{perCapitaNote && (
+				<PerCapitaNote fallbackDateLine={perCapitaNote.fallbackDateLine} censusBreak={perCapitaNote.censusBreak} />
+			)}
 		</div>
 	</section>
 
@@ -308,6 +295,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					? formatPages(breakdown.pages, locale)
 					: fill(t.source.pagesTotal, { pages: accounts.document.pages })}
 				columnText={sourceColumnText}
+				extraNote={officialLabel ? fill(t.income.officialNameLine, { official: officialLabel }) : undefined}
 				officialUrl={accounts.document.official_url}
 				linkLabel={fill(t.source.linkLabel, { host: urlHost(accounts.document.official_url) })}
 				leavingNotice={t.source.leavingNotice}
@@ -333,6 +321,15 @@ const allTermNotes = buildTermNotes(termIds, locale);
 
 .hero-stack {
 	display: grid;
+	gap: 0.65rem;
+}
+
+.section-stack {
+	display: grid;
+	gap: 1.25rem;
+}
+
+.picture-section .section-stack {
 	gap: 0.65rem;
 }
 

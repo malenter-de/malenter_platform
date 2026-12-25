@@ -8,6 +8,7 @@ import CorrectionNotice from "../components/CorrectionNotice.astro";
 import LicenceLink from "../components/LicenceLink.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import TextWithLicence from "../components/TextWithLicence.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
@@ -84,6 +85,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "../lib/population.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
 import {
 	buildTermNotes,
@@ -101,6 +103,22 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
+const dataFilesNachtragTracker = createSectionTermTracker(locale, "data-files-nachtrag");
+const dataYearsProvTracker = createSectionTermTracker(locale, "data-years-prov");
+function annotateNachtragOnly(text: string) {
+	return annotateTextWithTerms(text, dataFilesNachtragTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+}
+function annotateProvisionalOnly(text: string) {
+	return annotateTextWithTerms(text, dataYearsProvTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "vorlaeufiges-ergebnis"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+}
 
 const selected = await resolveMunicipality();
 const [
@@ -180,7 +198,7 @@ if (population !== null) {
 if (financeStats !== null) {
 	dataTermIds.push("kernhaushalt", "hebesatz");
 }
-dataTermIds.push("umlage", "schulden-kredite", "investition", "zuweisung");
+dataTermIds.push("vorlaeufiges-ergebnis", "umlage", "schulden-kredite", "investition", "zuweisung");
 const dataTermNotes = buildTermNotes(dataTermIds, locale);
 
 const fiscalYearPopRows = fiscalYears.map((fy) => {
@@ -634,9 +652,13 @@ if (supplementedPlanYears.length > 0) {
 								{fileName}
 							</a>
 							<p class="dataset-desc">
-								{fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
-									licence: releaseLicenceName,
-								})}
+								<TermText
+									segments={annotateNachtragOnly(
+										fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+											licence: releaseLicenceName,
+										}),
+									)}
+								/>
 							</p>
 						</li>
 					))}
@@ -748,7 +770,11 @@ if (supplementedPlanYears.length > 0) {
 												<span>{fy.fiscal_year}</span>
 											)}
 										</th>
-										<td>{fromAccounts ? t.roles.actual : t.roles[fy.best.role]}</td>
+										<td>
+											<TermText
+												segments={annotateProvisionalOnly(fromAccounts ? t.accountsActualRole : t.roles[fy.best.role])}
+											/>
+										</td>
 										<td>
 											{fromAccounts && fy.accounts ? (
 												<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>
@@ -824,7 +850,12 @@ if (supplementedPlanYears.length > 0) {
 						{planningLegendText}
 					</p>
 				)}
-				{dataPerCapitaNote && <PerCapitaNote {...dataPerCapitaNote} />}
+				{dataPerCapitaNote && (
+					<PerCapitaNote
+						fallbackDateLine={dataPerCapitaNote.fallbackDateLine}
+						censusBreak={dataPerCapitaNote.censusBreak}
+					/>
+				)}
 			</section>
 		)}
 
