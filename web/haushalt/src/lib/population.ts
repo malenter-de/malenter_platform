@@ -25,6 +25,13 @@ import { fill, tokenize } from "./text.ts";
  */
 export const MIN_PER_CAPITA_EUR = 1;
 
+/** Format the screen-reader label for an omitted sub-limit per-resident cell from `MIN_PER_CAPITA_EUR`. */
+export function formatPerCapitaBelowThreshold(locale: Locale): string {
+	return fill(copy[locale].perCapita.belowThreshold, {
+		limit: formatEuroExact(MIN_PER_CAPITA_EUR, locale),
+	});
+}
+
 /** Resolved official population denominator for a single fiscal year. */
 export interface ResolvedDenominator {
 	figure: PopulationFigure;
@@ -390,7 +397,7 @@ export function buildPerCapitaMethodBody(population: Population, locale: Locale)
 		}
 	}
 
-	const parts = [sec.body];
+	const parts = [fill(sec.body, { limit: formatEuroExact(MIN_PER_CAPITA_EUR, locale) })];
 	if (segments.length >= 2) {
 		const bases = segments.map((s) => formatBasisForLocale(s.basis, locale)).join(" → ");
 		const switchYears = segments

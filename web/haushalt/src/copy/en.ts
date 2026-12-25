@@ -130,7 +130,7 @@ export const en: Copy = {
 			"Note: The resident counts cross a census break ({bases}) and do not form one continuous series across it.",
 		fallbackDateTag: "as of {date}",
 		noPopulationForYear: "no official resident count before the start of this year",
-		belowThreshold: "below €1 per resident, omitted",
+		belowThreshold: "below {limit} per resident, omitted",
 		planningMarkAlt: "Financial planning year: based on the newest official resident count of {date}",
 		planningMarkLegend:
 			"* Years in financial planning use the newest official resident count of {date} ({residents} residents).",
@@ -2120,7 +2120,7 @@ export const en: Copy = {
 			perCapitaSection: {
 				id: "per-capita",
 				heading: "Figures per resident",
-				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate. Below €1 per resident, we leave the figure out.",
+				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate. Below {limit} per resident, we leave the figure out.",
 				censusBreakClause:
 					"The resident counts switch from one census to another ({bases}). Values before and from {years} therefore do not form one unbroken series; a jump between them can come from the census alone.",
 				spaNote:

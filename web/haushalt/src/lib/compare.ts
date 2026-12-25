@@ -85,6 +85,7 @@ import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
 	computePerCapitaCsvEur,
+	formatPerCapitaBelowThreshold,
 	type PerCapitaAmount,
 	type PerCapitaNoteProps,
 	type ResolvedDenominator,
@@ -1445,7 +1446,7 @@ export function prepareTrendPage(
 					: !denom
 						? pc.noPopulationForYear
 						: bestForPerCapita !== null && !pcAmount
-							? pc.belowThreshold
+							? formatPerCapitaBelowThreshold(locale)
 							: null,
 				hasCorrected,
 				sources,
@@ -1626,7 +1627,7 @@ export function prepareTrendPage(
 					: !denom
 						? pc.noPopulationForYear
 						: planningExpenses !== null && !pcAmount
-							? pc.belowThreshold
+							? formatPerCapitaBelowThreshold(locale)
 							: null,
 				hasCorrected: planningCorrected,
 				sources,

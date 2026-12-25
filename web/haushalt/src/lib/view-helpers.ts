@@ -25,9 +25,8 @@ export interface ResultBridgeLine {
 }
 
 export interface TotalsStripItem {
-	kind: "income" | "expenses" | "result" | "investing_out" | "borrowing" | "repayment" | "actual" | "plan";
+	kind: "income" | "expenses" | "result";
 	label: string;
-	labelLang?: string;
 	labelSegments?: TermTextSegment[];
 	amountShort: string | null;
 	amountExact: string | null;
@@ -35,8 +34,6 @@ export interface TotalsStripItem {
 	/** Word naming the sign of the result ("Überschuss" / "Fehlbetrag" / "ausgeglichen"). */
 	resultWord?: string | null;
 	resultWordSegments?: TermTextSegment[];
-	/** Accessible label when a held-back table affects this total (renders ⚠ beside the figure). */
-	heldBackAlt?: string | null;
 	/** Short supplement label when an applied supplementary budget sets this figure (e.g. "inkl. 1. Nachtrag"). */
 	supplementTag?: string | null;
 	/** Original first-decided amount before the supplementary budget (e.g. "ursprünglich −2.695.800 €"). */
@@ -145,6 +142,7 @@ import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
 	computePerCapitaCsvEur,
+	formatPerCapitaBelowThreshold,
 	type PerCapitaAmount,
 	type PerCapitaNoteProps,
 	type ResolvedDenominator,
@@ -2055,7 +2053,7 @@ export function prepareOverviewYears(
 				: !denom
 					? pc.noPopulationForYear
 					: bestForPerCapita !== null && !pcBest
-						? pc.belowThreshold
+						? formatPerCapitaBelowThreshold(locale)
 						: null,
 		};
 
@@ -2149,7 +2147,7 @@ export function prepareOverviewYears(
 				: !denom
 					? pc.noPopulationForYear
 					: planningVal !== null && !pcPlanning
-						? pc.belowThreshold
+						? formatPerCapitaBelowThreshold(locale)
 						: null,
 		});
 

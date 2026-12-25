@@ -74,6 +74,7 @@ import {
 	buildPerCapitaMultiYearNote,
 	collectPopulationSourceFiles,
 	computePerCapitaAmount,
+	formatPerCapitaBelowThreshold,
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "../lib/population.ts";
@@ -182,7 +183,7 @@ const fiscalYearPopRows = fiscalYears.map((fy) => {
 		: bestExpenses === null
 			? t.lensView.notReported
 			: !pcAmount
-				? t.perCapita.belowThreshold
+				? formatPerCapitaBelowThreshold(locale)
 				: null;
 	return {
 		fy,

@@ -1,8 +1,8 @@
 ---
-// Shared totals strip for main figures across level, unit, topic, income/expense kind,
-// investments, and trend pages: each item carries its short amount, the exact amount in
-// title + sr-only, and a per-resident line via PerResidentAmount wherever >= 1 EUR/resident.
-// Imports no catalogue or formatter.
+// Shared totals strip for level pages (LensNode), unit pages (Unit), topic pages (Topic),
+// and income overview (IncomeOverview): each item carries its short amount, the exact
+// amount in title + sr-only, and a per-resident line via PerResidentAmount wherever
+// >= 1 EUR/resident. Imports no catalogue or formatter.
 import type { TotalsStripItem } from "../lib/view-helpers.ts";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import TermText from "./TermText.astro";
@@ -24,7 +24,7 @@ const {
 	sourceJumpLabel,
 	sourceJumpAriaLabel,
 } = Astro.props;
-const isEn = /\b(key figures|totals?|budget|topic|investments?|latest)\b/i.test(ariaLabel);
+const isEn = /\b(key figures|totals|budget|topic)\b/i.test(ariaLabel);
 const resolvedJumpLabel = sourceJumpLabel ?? (isEn ? "Source" : "Quelle");
 const resolvedJumpAria = sourceJumpAriaLabel ?? (isEn ? "Source at the bottom of the page" : "Quelle am Seitenende");
 const hasPerCapita = items.some((item) => Boolean(item.perCapita));
@@ -45,13 +45,7 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	{items.map((item) => (
 		<div class="fig-card arbo-surface" data-totals-item={item.kind}>
 			<dt>
-				{item.labelSegments ? (
-					<TermText segments={item.labelSegments} />
-				) : item.labelLang ? (
-					<span lang={item.labelLang}>{item.label}</span>
-				) : (
-					item.label
-				)}
+				{item.labelSegments ? <TermText segments={item.labelSegments} /> : item.label}
 				{item.supplementTag && (
 					<span class="fig-supp-tag" data-supplement-tag>
 						{" · "}
@@ -64,13 +58,6 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 					<dd class="fig-amount" title={item.amountExact} data-headline-figure={item.isHeadline ? "" : undefined}>
 						<span aria-hidden="true">{item.amountShort}</span>
 						<span class="sr-only">{item.amountExact}</span>
-						{item.heldBackAlt && (
-							<span class="fig-held-back" data-held-back-mark>
-								{" "}
-								<span aria-hidden="true">⚠</span>
-								<span class="sr-only"> {item.heldBackAlt}</span>
-							</span>
-						)}
 						{item.resultWord && (
 							<span class="fig-result-word" data-result-word>
 								{" "}
@@ -149,11 +136,6 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	grid-template-columns: minmax(0, 26rem);
 }
 
-.fig-strip[data-count="2"] {
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	max-width: 44rem;
-}
-
 .fig-source-jump {
 	margin: -0.35rem 0 0;
 	justify-content: flex-end;
@@ -229,15 +211,10 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	white-space: nowrap;
 }
 
-.fig-held-back {
-	color: var(--hh-held-back);
-	font-weight: 600;
-}
-
 .fig-strip dt .term-trigger,
 .fig-result-word .term-trigger {
-	padding: 0.42rem 0;
-	margin: -0.42rem 0;
+	padding: 0.35rem 0;
+	margin: -0.35rem 0;
 }
 
 .fig-card .fig-per-capita {
@@ -265,12 +242,11 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
    per-resident figure directly beneath, keeping all three totals above the ring. */
 @media (max-width: 47.99rem) {
 	.fig-strip,
-	.fig-strip[data-count="1"],
-	.fig-strip[data-count="2"] {
+	.fig-strip[data-count="1"] {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto;
 		max-width: none;
-		gap: 0.12rem;
+		gap: 0.25rem;
 	}
 
 	.fig-source-jump {
@@ -282,15 +258,15 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 0 0.35rem;
-		padding: 0.5rem 0.6rem;
+		gap: 0.02rem 0.4rem;
+		padding: 0.5rem 0.7rem;
 	}
 
 	.fig-strip dt {
 		flex: 1 1 9.5rem;
 		min-width: 0;
-		font-size: 0.72rem;
-		line-height: 1.12;
+		font-size: 0.78rem;
+		line-height: 1.18;
 	}
 
 	.fig-amount,
@@ -298,72 +274,120 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 		flex: 0 1 auto;
 		margin-inline-start: auto;
 		text-align: right;
-		font-size: 0.96rem;
-		line-height: 1.08;
+		font-size: 1rem;
 		white-space: normal;
 	}
 
 	.fig-missing {
-		font-size: 0.88rem;
+		font-size: 0.9rem;
 	}
 
 	.fig-result-word {
-		font-size: 0.76rem;
+		font-size: 0.78rem;
 		white-space: normal;
 	}
 
-	.fig-original,
-	.fig-bridge {
+	.fig-original {
 		flex: 1 0 100%;
-		font-size: 0.73rem;
-		line-height: 1.18;
+		font-size: 0.74rem;
+		line-height: 1.2;
 	}
 
 	.fig-card .fig-per-capita {
 		flex: 1 0 100%;
 		padding-top: 0;
 		border-top: 0;
-		font-size: 0.72rem;
-		line-height: 1.1;
+		font-size: 0.75rem;
+		line-height: 1.18;
 	}
 
 	.fig-card .fig-per-capita-empty {
 		display: none;
 	}
 
+	.fig-bridge {
+		flex: 1 0 100%;
+		font-size: 0.74rem;
+		line-height: 1.2;
+	}
+
 	/* On supplemented mobile pages, flex rows lay out headline + amount independently
 	   from original + per-resident while keeping at least 0.5 rem above and below each card. */
 	.fig-strip[data-has-original] .fig-card {
 		gap: 0.06rem 0.45rem;
+		padding: 0.5rem 0.7rem;
 	}
 
 	.fig-strip[data-has-original] dt {
-		flex-basis: 13rem;
+		flex: 1 1 13rem;
+		min-width: 0;
+		font-size: 0.78rem;
+		line-height: 1.18;
 	}
 
 	.fig-strip[data-has-original] dd {
 		flex: 0 0 auto;
 	}
 
-	.fig-strip[data-has-original] .fig-original,
-	.fig-strip[data-has-original] .fig-card .fig-per-capita {
+	.fig-strip[data-has-original] .fig-original {
+		flex: 1 1 auto;
 		font-size: 0.72rem;
 		line-height: 1.14;
 	}
 
-	.fig-strip[data-has-original] .fig-original {
-		flex: 1 1 auto;
-	}
-
 	.fig-strip[data-has-original] .fig-card .fig-per-capita {
 		flex: 0 1 auto;
+		padding-top: 0;
+		border-top: 0;
 		text-align: right;
+		font-size: 0.72rem;
+		line-height: 1.14;
 	}
 
 	.fig-strip[data-has-original] .fig-bridge {
 		flex: 1 1 100%;
 		font-size: 0.72rem;
 		line-height: 1.18;
+	}
+}
+
+/* From 360 px up to tablet width, stack amount and per-resident right-aligned beside
+   income/expense labels on non-supplemented strips so base font sizes stay untouched,
+   long labels keep >= 184 px (<= 2 lines), and the ring stays within its phone baseline.
+   Result cards stay flex with a 7 rem basis so short labels share row 1 with long result
+   words ("Deficit" / "Fehlbetrag") while keeping full width for the per-resident line. */
+@media (min-width: 22.5rem) and (max-width: 47.99rem) {
+	.fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card:not([data-totals-item="result"]) {
+		display: grid;
+		grid-template-columns: minmax(11.5rem, 1fr) minmax(0, auto);
+		grid-template-rows: auto auto;
+		align-items: baseline;
+		gap: 0.02rem 0.45rem;
+	}
+
+	.fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card:not([data-totals-item="result"]) dt {
+		grid-column: 1;
+		grid-row: 1 / span 2;
+		align-self: start;
+	}
+
+	.fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card:not([data-totals-item="result"]) .fig-amount,
+	.fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card:not([data-totals-item="result"]) .fig-missing {
+		grid-column: 2;
+		grid-row: 1;
+		margin-inline-start: 0;
+		justify-self: end;
+	}
+
+	.fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card:not([data-totals-item="result"]) .fig-per-capita {
+		grid-column: 2;
+		grid-row: 2;
+		justify-self: end;
+		text-align: right;
+	}
+
+	.fig-strip[data-has-per-capita]:not([data-has-original]) .fig-card[data-totals-item="result"] dt {
+		flex: 1 1 7rem;
 	}
 }
 </style>
