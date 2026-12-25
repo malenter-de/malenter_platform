@@ -115,60 +115,6 @@ const {
 					</span>
 				{/if}
 			</p>
-			{#if correctedNotices.length > 0}
-				<div
-					class="compare-correction-notice"
-					role="note"
-					data-correction-compact
-					data-correction-scope="compare-table"
-				>
-					{#if correctedNotices.length === 1}
-						<p class="compare-correction-line">
-							<strong class="tnum">{correctedNotices[0].prefix}</strong>{#if correctedNotices[0].changes.length > 0}
-								{" "}{#each correctedNotices[0].changes as ch, idx (idx)}
-									{#if idx > 0}
-										;
-									{/if}{#if ch.label}
-										<span lang={ch.labelLang}>{ch.label}</span>:
-									{/if}{ch.text}
-								{/each}{#if correctedNotices[0].moreText}
-									; {correctedNotices[0].moreText}
-								{/if}
-							{/if}{" · "}<a
-								class="compare-correction-link"
-								href={correctedNotices[0].dataHref}
-								aria-label={correctedNotices[0].dataLinkAriaLabel}
-								data-correction-data-link
-								>{correctedNotices[0].dataLinkLabel}</a
-							>
-						</p>
-					{:else}
-						<ul class="compare-correction-list">
-							{#each correctedNotices as notice (notice.dataHref + notice.prefix)}
-								<li class="compare-correction-line">
-									<strong class="tnum">{notice.prefix}</strong>{#if notice.changes.length > 0}
-										{" "}{#each notice.changes as ch, idx (idx)}
-											{#if idx > 0}
-												;
-											{/if}{#if ch.label}
-												<span lang={ch.labelLang}>{ch.label}</span>:
-											{/if}{ch.text}
-										{/each}{#if notice.moreText}
-											; {notice.moreText}
-										{/if}
-									{/if}{" · "}<a
-										class="compare-correction-link"
-										href={notice.dataHref}
-										aria-label={notice.dataLinkAriaLabel}
-										data-correction-data-link
-										>{notice.dataLinkLabel}</a
-									>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</div>
-			{/if}
 			{#if supplementNotice}
 				<div
 					class="compare-supplement-notice"
@@ -390,6 +336,67 @@ const {
 				</table>
 			</section>
 
+			{#if correctedNotices.length > 0}
+				<details
+					class="compare-correction-disclosure"
+					data-correction-disclosure
+					data-correction-compact
+					data-correction-scope="compare-table"
+					data-print-expand
+				>
+					<summary class="compare-correction-summary">
+						{correctedNotices[0].prefix.replace(/:$/, "")}
+					</summary>
+					<div class="compare-correction-notice">
+						{#if correctedNotices.length === 1}
+							<p class="compare-correction-line">
+								<strong class="tnum">{correctedNotices[0].prefix}</strong>{#if correctedNotices[0].changes.length > 0}
+									{" "}{#each correctedNotices[0].changes as ch, idx (idx)}
+										{#if idx > 0}
+											;
+										{/if}{#if ch.label}
+											<span lang={ch.labelLang}>{ch.label}</span>:
+										{/if}{ch.text}
+									{/each}{#if correctedNotices[0].moreText}
+										; {correctedNotices[0].moreText}
+									{/if}
+								{/if}{" · "}<a
+									class="compare-correction-link"
+									href={correctedNotices[0].dataHref}
+									aria-label={correctedNotices[0].dataLinkAriaLabel}
+									data-correction-data-link
+									>{correctedNotices[0].dataLinkLabel}</a
+								>
+							</p>
+						{:else}
+							<ul class="compare-correction-list">
+								{#each correctedNotices as notice (notice.dataHref + notice.prefix)}
+									<li class="compare-correction-line">
+										<strong class="tnum">{notice.prefix}</strong>{#if notice.changes.length > 0}
+											{" "}{#each notice.changes as ch, idx (idx)}
+												{#if idx > 0}
+													;
+												{/if}{#if ch.label}
+													<span lang={ch.labelLang}>{ch.label}</span>:
+												{/if}{ch.text}
+											{/each}{#if notice.moreText}
+												; {notice.moreText}
+											{/if}
+										{/if}{" · "}<a
+											class="compare-correction-link"
+											href={notice.dataHref}
+											aria-label={notice.dataLinkAriaLabel}
+											data-correction-data-link
+											>{notice.dataLinkLabel}</a
+										>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</div>
+				</details>
+			{/if}
+
 			{#if csvHref && csvFileName && csvLabel}
 				<p class="cmp-csv-row">
 					<a class="cmp-csv-link" href={csvHref} download={csvFileName} data-compare-csv>{csvLabel}</a>
@@ -573,6 +580,40 @@ const {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.15rem 1rem;
+}
+
+.compare-correction-disclosure {
+	margin-top: 0.65rem;
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	font-size: 0.86rem;
+}
+
+.compare-correction-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: 2.75rem;
+	padding: 0.4rem 0.85rem;
+	cursor: pointer;
+	font-weight: 560;
+	color: var(--ink);
+	list-style: none;
+}
+
+.compare-correction-summary::-webkit-details-marker {
+	display: none;
+}
+
+.compare-correction-summary::before {
+	content: "▸";
+	color: var(--muted);
+}
+
+.compare-correction-disclosure[open] > .compare-correction-summary::before {
+	content: "▾";
 }
 
 .compare-correction-line strong {

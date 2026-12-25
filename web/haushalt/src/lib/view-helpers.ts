@@ -122,9 +122,12 @@ import {
 import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
 import {
 	buildCompactCorrectionNotices,
+	buildFoldableCorrectionDisclosure,
 	type CompactCorrectionNotice,
-	findCaveatDocument,
-	formatCorrectionDetail,
+	type FoldableCorrectionDisclosure,
+	findCaveatAccounts,
+	findCaveatSeriesNode,
+	findCaveatSeriesPoint,
 } from "./corrections.ts";
 import { explainNode } from "./explain.ts";
 import {
@@ -1672,6 +1675,7 @@ export interface PreparedOverviewYears {
 	actualLegendLabel: string;
 	actualColHeader: string;
 	correctionNotices: CompactCorrectionNotice[];
+	correctionDisclosure: FoldableCorrectionDisclosure | null;
 	slots: OverviewChartSlot[];
 	chartAltSentence: string;
 	allRows: OverviewYearTableRow[];
@@ -1851,11 +1855,11 @@ export function prepareOverviewYears(
 		]),
 	);
 
+	const rootSeriesCaveat = findCaveatSeriesNode(caveats, "root");
 	const noticeGroups: {
 		doc: Document;
 		corrections: readonly Correction[];
 		year: number;
-		docTotalCount?: number;
 		unitNodes?: Iterable<Node>;
 	}[] = [];
 
@@ -1879,8 +1883,24 @@ export function prepareOverviewYears(
 		const hasHeldBack = yr.has_held_back;
 
 		const actualAccountsDoc = accountsActual ? accountsDocsByYear?.get(yr.fiscal_year) : undefined;
-		const actualCorr = act ? (act.expenses_corrections ?? act.corrections) : [];
-		const plannedCorr = pln ? (pln.expenses_corrections ?? pln.corrections) : [];
+		const actSeriesPoint = findCaveatSeriesPoint(rootSeriesCaveat, yr.fiscal_year, "actual");
+		const plnSeriesPoint = findCaveatSeriesPoint(rootSeriesCaveat, yr.fiscal_year, "planned");
+		const accDirectResultAmends =
+			accountsActual && caveats
+				? (findCaveatAccounts(caveats, yr.fiscal_year)?.direct_corrections ?? []).filter(
+						(c) => c.statement === "result" && c.kind === "amend",
+					)
+				: [];
+		const actualCorr = caveats
+			? [...(actSeriesPoint?.total_changing_corrections ?? []), ...accDirectResultAmends]
+			: act
+				? (act.expenses_corrections ?? act.corrections)
+				: [];
+		const plannedCorr = caveats
+			? (plnSeriesPoint?.total_changing_corrections ?? [])
+			: pln
+				? (pln.expenses_corrections ?? pln.corrections)
+				: [];
 		const actualCorrectedCount = actualCorr.length;
 		const plannedCorrectedCount = plannedCorr.length;
 		const actualCorrected = actualCorrectedCount > 0;
@@ -1898,7 +1918,6 @@ export function prepareOverviewYears(
 					doc,
 					corrections: actualCorr,
 					year: yr.fiscal_year,
-					docTotalCount: findCaveatDocument(caveats, doc.sha256)?.correction_count ?? act?.doc_total_corrections,
 					unitNodes: idx?.unitNodeBySlug.values(),
 				});
 			}
@@ -1911,7 +1930,6 @@ export function prepareOverviewYears(
 					doc,
 					corrections: plannedCorr,
 					year: yr.fiscal_year,
-					docTotalCount: findCaveatDocument(caveats, doc.sha256)?.correction_count ?? pln?.doc_total_corrections,
 					unitNodes: idx?.unitNodeBySlug.values(),
 				});
 			}
@@ -1929,63 +1947,48 @@ export function prepareOverviewYears(
 		const sources: OverviewSourceEntry[] = [];
 		const seenPlanYears = new Set<number>();
 		if (accountsActual && act?.source_sha256) {
-			const accDocCorrCount = actualAccountsDoc
-				? (findCaveatDocument(caveats, actualAccountsDoc.sha256)?.correction_count ?? act.doc_total_corrections)
-				: act.doc_total_corrections;
+			const baseLabel = fill(ov.sourceAccounts, { year: yr.fiscal_year });
 			sources.push({
 				planYear: yr.fiscal_year,
-				label: fill(ov.sourceAccounts, { year: yr.fiscal_year }),
+				label: actualCorrected ? fill(t.corrections.sourceCorrectedSuffix, { source: baseLabel }) : baseLabel,
 				href: dataDocumentRoute(locale, act.source_sha256),
 				heldBackCount: 0,
 				heldBackDetail: null,
 				correctedCount: actualCorrectedCount,
-				correctedDetail:
-					actualCorrectedCount > 0 && actualAccountsDoc
-						? formatCorrectionDetail(actualAccountsDoc, Math.max(actualCorrectedCount, accDocCorrCount), locale)
-						: null,
+				correctedDetail: null,
 			});
 		} else if (actualPlanYear !== null) {
 			seenPlanYears.add(actualPlanYear);
 			const actualDoc = planDocByYear.get(actualPlanYear);
 			const actualDocHb = actualDoc ? findDocumentHeldBack(caveats, actualDoc.sha256) : null;
-			const actualDocCorrCount = actualDoc
-				? (findCaveatDocument(caveats, actualDoc.sha256)?.correction_count ?? act?.doc_total_corrections ?? 0)
-				: (act?.doc_total_corrections ?? 0);
+			const baseLabel = fill(ov.sourcePlanActual, { planYear: actualPlanYear });
 			sources.push({
 				planYear: actualPlanYear,
-				label: fill(ov.sourcePlanActual, { planYear: actualPlanYear }),
+				label: actualCorrected ? fill(t.corrections.sourceCorrectedSuffix, { source: baseLabel }) : baseLabel,
 				heldBackCount: actualHeldBackCount,
 				heldBackDetail:
 					actualHeldBackCount > 0
 						? formatHeldBackDetail(actualPlanYear, actualHeldBackCount, locale, actualDoc, actualDocHb)
 						: null,
 				correctedCount: actualCorrectedCount,
-				correctedDetail:
-					actualCorrectedCount > 0 && actualDoc
-						? formatCorrectionDetail(actualDoc, Math.max(actualCorrectedCount, actualDocCorrCount), locale)
-						: null,
+				correctedDetail: null,
 			});
 		}
 		if (plannedPlanYear !== null && !seenPlanYears.has(plannedPlanYear)) {
 			seenPlanYears.add(plannedPlanYear);
 			const plannedDoc = planDocByYear.get(plannedPlanYear);
 			const plannedDocHb = plannedDoc ? findDocumentHeldBack(caveats, plannedDoc.sha256) : null;
-			const plannedDocCorrCount = plannedDoc
-				? (findCaveatDocument(caveats, plannedDoc.sha256)?.correction_count ?? pln?.doc_total_corrections ?? 0)
-				: (pln?.doc_total_corrections ?? 0);
+			const baseLabel = fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear });
 			sources.push({
 				planYear: plannedPlanYear,
-				label: fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear }),
+				label: plannedCorrected ? fill(t.corrections.sourceCorrectedSuffix, { source: baseLabel }) : baseLabel,
 				heldBackCount: plannedHeldBackCount,
 				heldBackDetail:
 					plannedHeldBackCount > 0
 						? formatHeldBackDetail(plannedPlanYear, plannedHeldBackCount, locale, plannedDoc, plannedDocHb)
 						: null,
 				correctedCount: plannedCorrectedCount,
-				correctedDetail:
-					plannedCorrectedCount > 0 && plannedDoc
-						? formatCorrectionDetail(plannedDoc, Math.max(plannedCorrectedCount, plannedDocCorrCount), locale)
-						: null,
+				correctedDetail: null,
 			});
 		}
 
@@ -2133,29 +2136,30 @@ export function prepareOverviewYears(
 		const heldBackCount = planning.held_back_count;
 		const hasHeldBack = heldBackCount > 0;
 		const doc = planDocByYear.get(planYear);
-		const planningCorr = planning.expenses_corrections ?? planning.corrections;
+		const planningPoint = findCaveatSeriesPoint(rootSeriesCaveat, yr.fiscal_year, "planning");
+		const planningCorr = caveats
+			? (planningPoint?.total_changing_corrections ?? [])
+			: (planning.expenses_corrections ?? planning.corrections);
 		const correctedCount = planningCorr.length;
 		const hasCorrected = correctedCount > 0;
 		if (hasHeldBack) planningHasAnyHeldBack = true;
 		if (hasCorrected) planningHasAnyCorrected = true;
 		const docHb = doc ? findDocumentHeldBack(caveats, doc.sha256) : null;
-		const docCorrCount = doc
-			? (findCaveatDocument(caveats, doc.sha256)?.correction_count ?? planning.doc_total_corrections)
-			: planning.doc_total_corrections;
 		if (hasCorrected && doc) {
 			noticeGroups.push({
 				doc,
 				corrections: planningCorr,
 				year: yr.fiscal_year,
-				docTotalCount: docCorrCount,
 				unitNodes: taskIndicesByPlanYear?.get(planYear)?.unitNodeBySlug.values(),
 			});
 		}
 
 		const heldBackText = hasHeldBack ? formatHeldBackDetail(planYear, heldBackCount, locale, doc, docHb) : null;
-		const correctedText =
-			hasCorrected && doc ? formatCorrectionDetail(doc, Math.max(correctedCount, docCorrCount), locale) : null;
-		const sourceLabel = fill(ov.sourcePlanPlanning, { planYear });
+		const correctedText = null;
+		const baseSourceLabel = fill(ov.sourcePlanPlanning, { planYear });
+		const sourceLabel = hasCorrected
+			? fill(t.corrections.sourceCorrectedSuffix, { source: baseSourceLabel })
+			: baseSourceLabel;
 
 		const markParts: string[] = [];
 		if (planningVal !== null) {
@@ -2321,7 +2325,18 @@ export function prepareOverviewYears(
 	noticeGroups.sort((a, b) => a.year - b.year);
 	const correctionNotices = buildCompactCorrectionNotices(noticeGroups, locale, {
 		maxChanges: 2,
-		includeDocTotalCount: true,
+		includeDocTotalCount: false,
+	});
+	const correctedYearsList = [...new Set(noticeGroups.map((g) => g.year))].sort((a, b) => a - b);
+	const correctionDisclosure = buildFoldableCorrectionDisclosure({
+		entries: noticeGroups,
+		caveats,
+		anyShortFormChanged: false,
+		locale,
+		summaryOverride:
+			correctedYearsList.length > 1
+				? fill(t.corrections.foldYearsSummary, { years: correctedYearsList.join(", ") })
+				: undefined,
 	});
 
 	const actualSlotsWithVal = allRows.filter((r) => r.actualShort !== null);
@@ -2349,6 +2364,7 @@ export function prepareOverviewYears(
 		actualLegendLabel,
 		actualColHeader,
 		correctionNotices,
+		correctionDisclosure,
 		slots,
 		chartAltSentence,
 		allRows,

@@ -1,0 +1,268 @@
+---
+// Single-line foldable correction disclosure (Decision 4, Requirements 1–3 & 7).
+// Closed: always visible one line containing "berichtigt" / "corrected" (e.g.
+// "Ein Druckfehler im Plan ist berichtigt (50.000 €)").
+// Opened (and automatically in print via data-print-expand): 2–3 sentences
+// explaining cause and impact, followed by a 4-column table (row, printed,
+// shown, PDF page link) and the link to /daten/.
+// Imports no catalogue or formatter.
+
+import type { FoldableCorrectionDisclosure } from "../lib/corrections.ts";
+
+interface Props {
+	disclosure: FoldableCorrectionDisclosure;
+	scope?: string;
+}
+
+const { disclosure, scope } = Astro.props;
+const showGroupHead = disclosure.groups.length > 1;
+---
+
+<details
+	class="correction-disclosure"
+	data-correction-disclosure
+	data-correction-notice
+	data-correction-scope={scope}
+	data-correction-placement={disclosure.placement}
+	data-print-expand
+>
+	<summary class="correction-disclosure-summary">
+		<span class="correction-disclosure-label">{disclosure.summary}</span>
+	</summary>
+	<div class="correction-disclosure-body">
+		{disclosure.groups.map((group) => (
+			<div class="correction-group" data-correction-group={group.id}>
+				{showGroupHead && (group.year !== undefined || group.title) && (
+					<p class="correction-group-head">
+						{group.year !== undefined && <strong class="tnum">{group.year}</strong>}
+						{group.year !== undefined && group.title ? " · " : null}
+						{group.title && (group.titleLang ? <span lang={group.titleLang}>{group.title}</span> : group.title)}
+					</p>
+				)}
+				<p class="correction-explanation" lang={group.explanationLang}>
+					{group.explanation}
+				</p>
+				{group.unitLinks && group.unitLinks.length > 0 && (
+					<p class="correction-unit-links">
+						{disclosure.affectedUnitsPrefix}{" "}
+						{group.unitLinks.map((link, idx) => [
+							idx > 0 ? ", " : null,
+							// biome-ignore format: single-line <a> avoids spurious JSX whitespace around punctuation
+							<a class="correction-link" href={link.href} lang={link.labelLang} aria-label={link.ariaLabel}>{link.label}</a>,
+						])}
+					</p>
+				)}
+				{group.rows.length > 0 && (
+					/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
+					<section class="correction-table-wrap" tabindex="0" aria-label={disclosure.tableAriaLabel}>
+						<table class="correction-table tnum">
+							<thead>
+								<tr>
+									<th scope="col">{disclosure.tableHeaders.row}</th>
+									<th scope="col" class="num">
+										{disclosure.tableHeaders.printed}
+									</th>
+									<th scope="col" class="num">
+										{disclosure.tableHeaders.shown}
+									</th>
+									<th scope="col">{disclosure.tableHeaders.page}</th>
+								</tr>
+							</thead>
+							<tbody>
+								{group.rows.map((row) => (
+									<tr data-correction-kind={row.kind}>
+										<td lang={row.rowLabelLang}>{row.rowLabel}</td>
+										<td class="num" lang={row.printedLang}>
+											{row.printedText}
+										</td>
+										<td class="num" lang={row.shownLang}>
+											{row.shownText}
+										</td>
+										<td>
+											{/* biome-ignore format: single-line <a> avoids spurious JSX whitespace */}
+											<a class="correction-link" href={row.pageHref} rel="noopener noreferrer external" aria-label={row.pageAriaLabel}>{row.pageLabel}</a>
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</section>
+				)}
+			</div>
+		))}
+
+		{disclosure.plainNotes.map((note) => <p class="correction-explanation">{note}</p>)}
+
+		{disclosure.dataLinks.length > 0 && (
+			<p class="correction-data-row">
+				{disclosure.dataLinks.map((link, idx) => [
+					idx > 0 ? " · " : null,
+					// biome-ignore format: single-line <a> avoids spurious JSX whitespace
+					<a class="correction-link" href={link.href} aria-label={link.ariaLabel} data-correction-data-link>{link.label}</a>,
+				])}
+			</p>
+		)}
+	</div>
+</details>
+
+<style>
+.correction-disclosure {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--ink);
+}
+
+.correction-disclosure-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: 2.75rem;
+	padding: 0.45rem 0.9rem;
+	cursor: pointer;
+	font-weight: 560;
+	color: var(--ink);
+	list-style: none;
+}
+
+.correction-disclosure-summary::-webkit-details-marker {
+	display: none;
+}
+
+.correction-disclosure-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+.correction-disclosure[open] > .correction-disclosure-summary::before {
+	transform: rotate(90deg);
+}
+
+.correction-disclosure-summary:hover {
+	background: var(--surface-2);
+}
+
+.correction-disclosure-summary:focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: -2px;
+	border-radius: var(--radius);
+}
+
+.correction-disclosure-label {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.correction-disclosure-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.7rem;
+	padding: 0.15rem 0.9rem 0.85rem;
+	border-top: 1px solid var(--arbo-hairline);
+	color: var(--muted);
+}
+
+.correction-group {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.45rem;
+	min-width: 0;
+}
+
+.correction-group + .correction-group {
+	padding-top: 0.65rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.correction-group-head {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--ink);
+}
+
+.correction-explanation {
+	margin: 0;
+	max-width: 72ch;
+	color: var(--ink);
+}
+
+.correction-unit-links,
+.correction-data-row {
+	margin: 0;
+	min-width: 0;
+}
+
+.correction-table-wrap {
+	max-width: 100%;
+	overflow-x: auto;
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	background: var(--ground);
+}
+
+.correction-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.84rem;
+}
+
+.correction-table th,
+.correction-table td {
+	padding: 0.4rem 0.6rem;
+	text-align: left;
+	vertical-align: top;
+	border-bottom: 1px solid var(--arbo-hairline);
+	color: var(--ink);
+}
+
+.correction-table th {
+	font-weight: 620;
+	background: var(--surface);
+	white-space: nowrap;
+}
+
+.correction-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.correction-table .num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.correction-link {
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.correction-link:hover {
+	color: var(--blue-hover);
+}
+
+@media print {
+	.correction-disclosure {
+		break-inside: avoid;
+	}
+	.correction-disclosure-summary {
+		min-height: auto;
+		padding: 0.35rem 0.6rem;
+	}
+	.correction-disclosure-summary::before {
+		content: "▾";
+		transform: none;
+	}
+	.correction-table-wrap {
+		overflow: visible;
+	}
+}
+</style>

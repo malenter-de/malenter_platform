@@ -137,3 +137,122 @@ test("hh-ui-notices Req 5 (vorläufig): glossary term, TotalsStrip, ring answer,
 		assert.ok(copy[locale].chartTextures.actualMixed, `${locale}: chartTextures.actualMixed must be defined`);
 	}
 });
+
+test("hh-ui-notices Reqs 1–3 (corrections): single-cause group collapses to one foldable line below unless headline changes", async () => {
+	const corrMod = await import("../src/lib/corrections.ts");
+	assert.equal(
+		typeof corrMod.buildFoldableCorrectionDisclosure,
+		"function",
+		"corrections.ts must export buildFoldableCorrectionDisclosure",
+	);
+	const doc = {
+		sha256: "a".repeat(64),
+		kind: "budget_plan",
+		plan_year: 2024,
+		official_url: "https://example.org/plan-2024.pdf",
+		held_back: 0,
+	};
+	const mkAmend = (row, label, printed, corrected) => ({
+		kind: "amend",
+		group_id: "g-50k",
+		unit: { slug: "gesamthaushalt", name: "Gesamthaushalt", level: "gesamt", key: null, is_whole_budget: true },
+		statement: "result",
+		part: 1,
+		page: 85,
+		row,
+		item: null,
+		label,
+		column: 3,
+		column_kind: "year",
+		fiscal_year: 2024,
+		printed_eur: printed,
+		corrected_eur: corrected,
+		total: row === 10 || row === 18,
+		note: "Im Druck 50.000 EUR zu hoch.",
+		note_en: "Printed 50,000 EUR too high.",
+	});
+	const corrections = [
+		mkAmend(5, "privatrechtliche Leistungsentgelte", 2_079_100, 2_029_100),
+		mkAmend(10, "ordentliche Erträge", 27_211_900, 27_161_900),
+		mkAmend(13, "Aufwendungen für Sach- und Dienstleistungen", 6_550_000, 6_500_000),
+		mkAmend(18, "ordentliche Aufwendungen", 30_201_800, 30_151_800),
+	];
+	const caveats = {
+		documents: [
+			{
+				sha256: doc.sha256,
+				plan_year: 2024,
+				kind: "budget_plan",
+				supplement: null,
+				correction_count: 4,
+				corrections,
+				groups: [
+					{
+						id: "g-50k",
+						title_de: "Gesamtergebnisplan: 50.000 € zu hoch",
+						title_en: "Overall result plan: €50,000 too high",
+						reason_de:
+							"Der Plan druckt Einnahmen und Ausgaben je 50.000 € zu hoch. Das zeigen seine eigenen Teilpläne.",
+						reason_en: "The plan prints income and expenses €50,000 too high each, as its own unit plans show.",
+						explicit: true,
+						changes_any_total: true,
+						unused_rows_only: false,
+						corrections,
+					},
+				],
+				unused_row_corrections: [],
+			},
+		],
+	};
+	const measuresNoShortChange = [
+		{
+			measure: "income",
+			printed_eur: 27_211_900,
+			shown_eur: 27_161_900,
+			diff_eur: -50_000,
+			changes_short_form: false,
+			group_ids: ["g-50k"],
+		},
+		{
+			measure: "expenses",
+			printed_eur: 30_201_800,
+			shown_eur: 30_151_800,
+			diff_eur: -50_000,
+			changes_short_form: false,
+			group_ids: ["g-50k"],
+		},
+	];
+
+	for (const locale of ["de", "en"]) {
+		const below = corrMod.buildFoldableCorrectionDisclosure({
+			entries: [{ doc, corrections }],
+			caveats,
+			measures: measuresNoShortChange,
+			anyShortFormChanged: false,
+			locale,
+		});
+		assert.ok(below, `${locale}: disclosure must be built`);
+		assert.equal(below.placement, "below", `${locale}: must be placed below when headline short form is unchanged`);
+		assert.equal(below.groups.length, 1, `${locale}: 4 rows with one group_id must collapse to 1 group`);
+		assert.equal(below.groups[0].rows.length, 4, `${locale}: opened table must list all 4 rows`);
+		assert.ok(
+			below.summary.toLowerCase().includes(locale === "de" ? "berichtigt" : "corrected"),
+			`${locale}: summary must always contain berichtigt/corrected: ${below.summary}`,
+		);
+		assert.ok(
+			below.summary.includes(locale === "de" ? "50.000" : "50,000"),
+			`${locale}: summary should show the 50,000 € amount: ${below.summary}`,
+		);
+		assert.ok(below.groups[0].rows[0].pageHref.endsWith("#page=85"), `${locale}: PDF page link must point to #page=85`);
+		assert.ok(below.dataLinks.length === 1, `${locale}: must link to /daten/`);
+
+		const above = corrMod.buildFoldableCorrectionDisclosure({
+			entries: [{ doc, corrections }],
+			caveats,
+			measures: [{ ...measuresNoShortChange[1], changes_short_form: true }],
+			anyShortFormChanged: true,
+			locale,
+		});
+		assert.equal(above.placement, "above", `${locale}: must be placed above when headline short form changes`);
+	}
+});

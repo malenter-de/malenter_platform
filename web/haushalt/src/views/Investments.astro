@@ -4,7 +4,7 @@
 // /{year}/investitionen/, /{year}/plan/investitionen/,
 // /en/{year}/investments/, /en/{year}/plan/investments/.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
-import CorrectionNotice from "../components/CorrectionNotice.astro";
+import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import InvestmentUnitsList from "../components/InvestmentUnitsList.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -42,7 +42,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { canonicalYearView, hasDistinctInvestmentsPlan, indexLensTree, resolveYearContext } from "../lib/budget.ts";
-import { formatWholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
+import { buildFoldableCorrectionDisclosure, formatWholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
 import { hasReportedIncomeKinds, selectIncomeView } from "../lib/income.ts";
 import {
 	extractAccountsInvestmentKinds,
@@ -96,6 +96,14 @@ const invWholeDiffLine =
 	invView.source_kind === "plan"
 		? formatWholeBudgetFinancialDiffNotice(invView.whole_budget_financial_diffs, plan.document, fiscalYear, locale)
 		: null;
+const invWholeDiffDisclosure = invWholeDiffLine
+	? buildFoldableCorrectionDisclosure({
+			entries: [],
+			anyShortFormChanged: false,
+			plainNotes: [invWholeDiffLine.note],
+			locale,
+		})
+	: null;
 const useAccounts = invView.source_kind === "accounts" || invView.source_kind === "accounts_held_back";
 const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.area.ars, fiscalYear) : null;
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;
@@ -353,8 +361,6 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				{invModel.heading}
 			</h2>
 
-			{invWholeDiffLine && <CorrectionNotice items={[invWholeDiffLine]} scope="investments-summary" />}
-
 			{invSupplementNotice && <SupplementNotice notice={invSupplementNotice} scope="investments-summary" />}
 
 			<InvestmentsSummary
@@ -363,6 +369,10 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				explanationSegments={invExplanationSegments}
 				belowPicturePerResident={belowPicturePerResident}
 			/>
+
+			{invWholeDiffDisclosure && (
+				<CorrectionDisclosure disclosure={invWholeDiffDisclosure} scope="investments-summary" />
+			)}
 
 			{investmentUnits && invUnitsSupplementNotice && (
 				<SupplementNotice notice={invUnitsSupplementNotice} scope="investments-units" />

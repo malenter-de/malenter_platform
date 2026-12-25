@@ -281,8 +281,12 @@ first screen is simple, and nothing is hidden behind it.
    the year's root page shows their income and expenses by kind in the
    flow picture and its single closed statement table below; where
    no annual accounts are released for a year, the result comes from a
-   later budget plan's provisional result column ("laut Haushaltsplan
-   {year}, vorläufig"). Below the root (tasks, departments and units),
+   later budget plan's provisional result column; wherever the API says a
+   figure does not come from annual accounts, it is labelled
+   *"vorläufiges Ergebnis"* (*"provisional result"*, opening a
+   one-sentence explanation) directly at the figure — headline, cards,
+   ring centre, list, year tables, chart legends and assistant text files
+   (Kyell, 2026-12-24). Below the root (tasks, departments and units),
    annual accounts give no breakdown: those levels keep the plan's
    provisional result column where one exists (naming any difference from
    the annual accounts above 0.1 % of the total beside the breakdown, and
@@ -296,8 +300,10 @@ first screen is simple, and nothing is hidden behind it.
    document whose answer predates that field still marks every figure it
    feeds. Every page words a document's held-back count identically from
    `held_back_tables` (for example *"4 Tabellen: 2 Teilergebnispläne,
-   2 Teilfinanzpläne"*), and whole-budget correction counts on
-   `/verlauf/aufgabe/` and `/` agree with `/daten/`. Where rounded kind
+   2 Teilfinanzpläne"*). Overviews (`/` and `/verlauf/`) report only
+   corrections that change a shown total there — never refiles that cancel
+   within the node and never whole-document correction counts (Kyell,
+   2026-12-24). Where rounded kind
    or statement rows in the flow picture, annual-accounts statement table,
    expense composition or result bridge differ from a printed total
    within cent-to-euro rounding bounds, a one-line *"Rundungsdifferenz"*
@@ -402,16 +408,16 @@ first screen is simple, and nothing is hidden behind it.
    2026-12-24). What a check found is said
    beside the table, and what is missing is said on the page. Where the
    release corrected a proven printing error in the original document
-   (`Document.corrections`, `amend` or `refile` — including overall-budget
-   `Gesamthaushalt` corrections on root totals), a calm inline notice
-   stands directly above every affected table, figure block, card, chart,
-   or comparison list (**never** a `*` mark beside a number; Kyell,
-   2026-12-20): naming the printed and the shown values and linking to the
-   full note on `/daten/` (unit tables and unit/overall-root hero notices
-   also link the PDF page and give the full explanation; ancestor nodes
-   above corrected descendant units also link the units concerned), while
-   `/daten/` lists every correction of a document beside its held-back
-   tables and their reasons. Where an applied supplementary budget
+   (`getCaveats`, `amend` or `refile`, grouped by cause), **one
+   always-visible foldable line** carrying *"berichtigt"* (*"corrected"*,
+   never a `*` mark beside a number) stands **below** the picture or
+   table, and **above** the picture at the headline figure only when the
+   API reports that the rounded headline figure changes (Kyell,
+   2026-12-24). Opened (and expanded automatically when printed), it says
+   in two or three sentences what was wrong and what that changes,
+   followed by a four-column table (row, printed, shown, PDF page link)
+   and the link to the full list on `/daten/`, where every correction of
+   a document stands open beside its held-back tables and their reasons. Where an applied supplementary budget
    (*Nachtragshaushalt*, `Plan.supplements`) changes figures of a plan
    year, every standard view shows the figures in force; headline figures
    on `/` (result, income and expenses) and `/{year}/` (result, income,

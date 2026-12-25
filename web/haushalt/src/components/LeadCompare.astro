@@ -51,7 +51,6 @@ for (const entry of entries) {
 
 {entries.length > 0 && (
 	<div class="lead-compare-block">
-		{leadNotices.length > 0 && <CorrectionSummaryLine notices={leadNotices} scope="lead-compare" compact={true} />}
 		<dl class="lead-compare tnum" data-lead-compare>
 			{entries.map((entry) => (
 				<div
@@ -114,6 +113,19 @@ for (const entry of entries) {
 				</div>
 			))}
 		</dl>
+		{leadNotices.length > 0 && (
+			<details
+				class="lead-compare-corrections"
+				data-correction-disclosure
+				data-correction-scope="lead-compare"
+				data-print-expand
+			>
+				<summary class="lead-compare-corrections-summary">{leadNotices[0].prefix.replace(/:$/, "")}</summary>
+				<div class="lead-compare-corrections-body">
+					<CorrectionSummaryLine notices={leadNotices} scope="lead-compare" compact={true} />
+				</div>
+			</details>
+		)}
 	</div>
 )}
 
@@ -193,5 +205,42 @@ for (const entry of entries) {
 	color: var(--hh-held-back);
 	font-weight: 600;
 	font-size: 0.88rem;
+}
+
+.lead-compare-corrections {
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	font-size: 0.86rem;
+}
+
+.lead-compare-corrections-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: 2.75rem;
+	padding: 0.4rem 0.85rem;
+	cursor: pointer;
+	font-weight: 560;
+	color: var(--ink);
+	list-style: none;
+}
+
+.lead-compare-corrections-summary::-webkit-details-marker {
+	display: none;
+}
+
+.lead-compare-corrections-summary::before {
+	content: "▸";
+	color: var(--muted);
+}
+
+.lead-compare-corrections[open] > .lead-compare-corrections-summary::before {
+	content: "▾";
+}
+
+.lead-compare-corrections-body {
+	padding: 0 0.85rem 0.75rem;
 }
 </style>

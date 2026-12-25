@@ -13,14 +13,17 @@ import type {
 	CaveatNodeColumn,
 	CaveatPlan,
 	CaveatSeriesNode,
+	CaveatSeriesPoint,
 	Caveats,
 	CaveatUnit,
 	CaveatUnitColumn,
 	CaveatUnitTable,
 	Correction,
+	CorrectionGroupSummary,
 	Document,
 	HeldBackTable,
 	LensId,
+	MeasureCorrectionImpact,
 	Node,
 	Statement,
 	WholeBudgetFinancialDiff,
@@ -198,6 +201,18 @@ export function findCaveatUnitColumn(unit: CaveatUnit | null | undefined, col: C
 export function findCaveatSeriesNode(caveats: Caveats | null | undefined, nodeId: string): CaveatSeriesNode | null {
 	if (!caveats) return null;
 	return caveats.series.find((node) => node.id === nodeId) ?? null;
+}
+
+/** Look up one fiscal year + basis point on a `CaveatSeriesNode`. */
+export function findCaveatSeriesPoint(
+	seriesNode: CaveatSeriesNode | null | undefined,
+	fiscalYear: number,
+	basis: "actual" | "planned" | "planning",
+): CaveatSeriesPoint | null {
+	if (!seriesNode) return null;
+	const yearEntry = seriesNode.years.find((y) => y.fiscal_year === fiscalYear);
+	if (!yearEntry) return null;
+	return yearEntry[basis] ?? null;
 }
 
 export type ResultTotalKind = "income" | "expenses" | "result";
@@ -787,4 +802,327 @@ export function formatWholeBudgetFinancialDiffNotice(
 			items,
 		}),
 	);
+}
+
+export interface CorrectionTableRow {
+	kind: Correction["kind"];
+	rowLabel: string;
+	rowLabelLang?: string;
+	printedText: string;
+	printedLang?: string;
+	shownText: string;
+	shownLang?: string;
+	pageLabel: string;
+	pageHref: string;
+	pageAriaLabel: string;
+}
+
+export interface FoldableCorrectionGroupEntry {
+	id: string;
+	year?: number;
+	docLabel: string;
+	title?: string;
+	titleLang?: string;
+	explanation: string;
+	explanationLang?: string;
+	unitLinks?: readonly SummaryUnitLink[];
+	rows: readonly CorrectionTableRow[];
+}
+
+export interface FoldableCorrectionDisclosure {
+	summary: string;
+	placement: "above" | "below";
+	groups: readonly FoldableCorrectionGroupEntry[];
+	plainNotes: readonly string[];
+	dataLinks: readonly CorrectionDataLink[];
+	tableHeaders: {
+		row: string;
+		printed: string;
+		shown: string;
+		page: string;
+	};
+	tableAriaLabel: string;
+	affectedUnitsPrefix: string;
+}
+
+function docShortWord(kind: string, locale: Locale): string {
+	const c = copy[locale].corrections;
+	if (kind === "annual_accounts") return c.docShortAccounts;
+	if (kind === "supplementary_budget" || kind === "supplement") return c.docShortSupplement;
+	return c.docShortPlan;
+}
+
+function formatCorrectionTableRow(
+	entry: Correction,
+	doc: Document,
+	locale: Locale,
+	unitNodes?: Iterable<Node>,
+): CorrectionTableRow {
+	const t = copy[locale];
+	const c = t.corrections;
+	const dataLang = locale === "de" ? undefined : "de";
+	const docAriaLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
+	const host = urlHost(doc.official_url);
+	const pageHref = correctionPageHref(doc, entry.page);
+	const pageLabel = fill(c.pageLinkText, { page: entry.page, host });
+	const pageAriaLabel = fill(c.pageLinkAria, { page: entry.page, docLabel: docAriaLabel, host });
+
+	if (entry.kind === "refile") {
+		const heading = (entry.printed_unit ? formatPrintedHeading(entry.printed_unit, unitNodes) : entry.unit.name).trim();
+		const target = entry.unit.name.trim();
+		return {
+			kind: "refile",
+			rowLabel: fill(c.refileTableRow, { statement: t.statements[entry.statement].trim(), unitName: target }),
+			rowLabelLang: dataLang,
+			printedText: heading,
+			printedLang: dataLang,
+			shownText: target,
+			shownLang: dataLang,
+			pageLabel,
+			pageHref,
+			pageAriaLabel,
+		};
+	}
+
+	const label = entry.label?.trim() ?? "";
+	const rowNum = entry.row ?? "";
+	const colTag = entry.column_kind === "commitment" ? ` (${c.colCommitment})` : "";
+	let rowLabel: string;
+	let rowLabelLang: string | undefined;
+	if (entry.item !== null) {
+		rowLabel = label
+			? fill(c.amendTableRowItem, { row: rowNum, item: entry.item, label: `${label}${colTag}` })
+			: fill(c.amendTableRowItemPlain, { row: rowNum, item: entry.item }) + colTag;
+		rowLabelLang = label ? dataLang : undefined;
+	} else {
+		rowLabel = label
+			? fill(c.amendTableRowWithLabel, { row: rowNum, label: `${label}${colTag}` })
+			: fill(c.amendTableRowPlain, { row: rowNum }) + colTag;
+		rowLabelLang = label ? dataLang : undefined;
+	}
+	const printedText = entry.printed_eur === null ? c.emptyPrinted : formatCorrectionEuro(entry.printed_eur, locale);
+	const shownText = entry.corrected_eur === null ? c.emptyPrinted : formatCorrectionEuro(entry.corrected_eur, locale);
+
+	return {
+		kind: "amend",
+		rowLabel,
+		rowLabelLang,
+		printedText,
+		shownText,
+		pageLabel,
+		pageHref,
+		pageAriaLabel,
+	};
+}
+
+function uniformAbsoluteDelta(corrections: readonly Correction[]): number | null {
+	const deltas = new Set<number>();
+	for (const entry of corrections) {
+		if (entry.kind !== "amend") return null;
+		if (entry.printed_eur === null || entry.corrected_eur === null) return null;
+		const diff = Math.abs(entry.corrected_eur - entry.printed_eur);
+		if (diff === 0) return null;
+		deltas.add(diff);
+	}
+	return deltas.size === 1 ? ([...deltas][0] ?? null) : null;
+}
+
+function buildImpactSuffix(
+	groupId: string,
+	measures: readonly MeasureCorrectionImpact[] | undefined,
+	anyShortFormChanged: boolean,
+	locale: Locale,
+): string | null {
+	const c = copy[locale].corrections;
+	if (!measures || measures.length === 0) {
+		return anyShortFormChanged ? c.foldHeadlineChanged : null;
+	}
+	const relevant = measures.filter((m) => m.group_ids.includes(groupId));
+	const active = relevant.length > 0 ? relevant : measures;
+	const hasIncome = active.some((m) => m.measure === "income");
+	const hasExpenses = active.some((m) => m.measure === "expenses");
+	const hasResult = active.some((m) => m.measure === "result");
+	if (hasIncome && hasExpenses && !hasResult) {
+		return c.foldResultUnchanged;
+	}
+	if (active.some((m) => m.changes_short_form)) {
+		return c.foldHeadlineChanged;
+	}
+	return null;
+}
+
+/**
+ * Group corrections by their API-assigned cause (`group_id` / `CaveatDocument.groups`)
+ * into a single foldable disclosure line carrying "berichtigt" / "corrected".
+ * Placed `"above"` only when `anyShortFormChanged` is true, otherwise `"below"`.
+ */
+export function buildFoldableCorrectionDisclosure(params: {
+	entries: readonly {
+		doc: Document;
+		corrections: readonly Correction[];
+		year?: number;
+		unitLinks?: readonly SummaryUnitLink[];
+		unitNodes?: Iterable<Node>;
+	}[];
+	caveats?: Caveats | null;
+	measures?: readonly MeasureCorrectionImpact[];
+	anyShortFormChanged?: boolean;
+	locale: Locale;
+	plainNotes?: readonly string[];
+	summaryOverride?: string;
+}): FoldableCorrectionDisclosure | null {
+	const { entries, caveats, measures, anyShortFormChanged = false, locale, plainNotes = [], summaryOverride } = params;
+	const c = copy[locale].corrections;
+
+	const groupsOut: FoldableCorrectionGroupEntry[] = [];
+	const dataLinks: CorrectionDataLink[] = [];
+	const seenDataHrefs = new Set<string>();
+	const seenGroupKeys = new Set<string>();
+	const yearsSeen = new Set<number>();
+	const docsSeen: Document[] = [];
+	const seenDocShas = new Set<string>();
+
+	for (const item of entries) {
+		if (item.corrections.length === 0) continue;
+		const doc = item.doc;
+		if (!seenDocShas.has(doc.sha256)) {
+			seenDocShas.add(doc.sha256);
+			docsSeen.push(doc);
+		}
+		const dl = buildCorrectionDataLink(doc, locale);
+		if (!seenDataHrefs.has(dl.href)) {
+			seenDataHrefs.add(dl.href);
+			dataLinks.push(dl);
+		}
+		if (item.year !== undefined) yearsSeen.add(item.year);
+
+		const docCaveat = findCaveatDocument(caveats, doc.sha256);
+		const apiGroupById = new Map<string, CorrectionGroupSummary>();
+		for (const g of docCaveat?.groups ?? []) {
+			apiGroupById.set(g.id, g);
+		}
+
+		// Deduplicate and partition corrections by group_id.
+		const byGroupId = new Map<string, Correction[]>();
+		const seenCorr = new Set<string>();
+		let syntheticCounter = 0;
+		for (const entry of item.corrections) {
+			const cKey = correctionIdentityKey(entry);
+			if (seenCorr.has(cKey)) continue;
+			seenCorr.add(cKey);
+			const gid = entry.group_id?.trim() || `single-${doc.sha256.slice(0, 8)}-${++syntheticCounter}`;
+			const list = byGroupId.get(gid) ?? [];
+			list.push(entry);
+			byGroupId.set(gid, list);
+		}
+
+		const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
+		for (const [gid, groupCorrs] of byGroupId) {
+			const dedupKey = `${item.year ?? ""}\0${doc.sha256}\0${gid}`;
+			if (seenGroupKeys.has(dedupKey)) continue;
+			seenGroupKeys.add(dedupKey);
+
+			const apiGroup = apiGroupById.get(gid);
+			let explanation: string;
+			let explanationLang: string | undefined;
+			let title: string | undefined;
+			let titleLang: string | undefined;
+
+			if (apiGroup) {
+				if (locale === "en") {
+					const corrEnNotes = [
+						...new Set(groupCorrs.map((corr) => corr.note_en?.trim()).filter((v): v is string => Boolean(v))),
+					];
+					if (apiGroup.reason_en?.trim()) {
+						explanation = apiGroup.reason_en.trim();
+					} else if (corrEnNotes.length > 0) {
+						explanation = corrEnNotes.join(" ");
+					} else {
+						explanation = apiGroup.reason_de.trim();
+						explanationLang = "de";
+					}
+					if (apiGroup.title_en?.trim()) {
+						title = apiGroup.title_en.trim();
+					} else if (apiGroup.title_de?.trim()) {
+						title = apiGroup.title_de.trim();
+						titleLang = "de";
+					}
+				} else {
+					explanation = apiGroup.reason_de.trim();
+					title = apiGroup.title_de?.trim() || undefined;
+				}
+			} else {
+				const resolved = resolveCorrectionNote(groupCorrs[0], locale);
+				explanation = resolved.note;
+				explanationLang = resolved.noteLang;
+			}
+
+			const impactSuffix = buildImpactSuffix(gid, measures, anyShortFormChanged, locale);
+			if (impactSuffix && !explanation.includes(impactSuffix)) {
+				const sep = /[.!?]$/.test(explanation) ? " " : ". ";
+				explanation = `${explanation}${sep}${impactSuffix}`;
+			}
+
+			const rows = groupCorrs.map((corr) => formatCorrectionTableRow(corr, doc, locale, item.unitNodes));
+			groupsOut.push({
+				id: gid,
+				year: item.year,
+				docLabel,
+				title,
+				titleLang,
+				explanation,
+				explanationLang,
+				unitLinks: item.unitLinks && item.unitLinks.length > 0 ? item.unitLinks : undefined,
+				rows,
+			});
+		}
+	}
+
+	if (groupsOut.length === 0 && plainNotes.length === 0) return null;
+
+	let summary: string;
+	if (summaryOverride) {
+		summary = summaryOverride;
+	} else if (groupsOut.length === 0) {
+		summary = c.foldWholeDiffSummary;
+	} else if (yearsSeen.size > 1) {
+		const sortedYears = [...yearsSeen].sort((a, b) => a - b);
+		summary = fill(c.foldYearsSummary, { years: sortedYears.join(", ") });
+	} else {
+		const primaryDoc = docsSeen[0];
+		const docShort = primaryDoc ? docShortWord(primaryDoc.kind, locale) : c.docShortPlan;
+		if (groupsOut.length === 1) {
+			const soleCorrs = entries.flatMap((e) => e.corrections);
+			const allRefile = soleCorrs.length > 0 && soleCorrs.every((corr) => corr.kind === "refile");
+			const delta = uniformAbsoluteDelta(soleCorrs);
+			if (allRefile) {
+				summary = fill(soleCorrs.length === 1 ? c.foldRefileOne : c.foldRefileMany, { docShort });
+			} else if (delta !== null) {
+				summary = fill(c.foldAmendOneWithDelta, {
+					docShort,
+					delta: formatCorrectionEuro(delta, locale),
+				});
+			} else {
+				summary = fill(c.foldAmendOne, { docShort });
+			}
+		} else {
+			summary = fill(c.foldMany, { count: groupsOut.length, docShort });
+		}
+	}
+
+	return {
+		summary,
+		placement: anyShortFormChanged ? "above" : "below",
+		groups: groupsOut,
+		plainNotes,
+		dataLinks,
+		tableHeaders: {
+			row: c.tableColRow,
+			printed: c.tableColPrinted,
+			shown: c.tableColShown,
+			page: c.tableColPage,
+		},
+		tableAriaLabel: c.tableAriaLabel,
+		affectedUnitsPrefix: c.affectedUnitsPrefix,
+	};
 }

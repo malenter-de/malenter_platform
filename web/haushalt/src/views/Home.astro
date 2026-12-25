@@ -9,7 +9,7 @@
 // (ring/bars + ranked list) -> year chart (neutral --hh-whole, no table,
 // linking to /verlauf/aufgabe/) -> further pages, source line with CSV,
 // per-resident attribution note and a closed glossary fold.
-import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
@@ -72,13 +72,13 @@ import {
 } from "../lib/compare.ts";
 import {
 	buildAncestorSummaryLinks,
-	buildCompactCorrectionNotices,
-	buildCorrectionDataLink,
+	buildFoldableCorrectionDisclosure,
 	collectCorrectionGlossaryIds,
-	findCaveatDocument,
+	findCaveatAccounts,
 	findCaveatNode,
 	findCaveatNodeColumn,
-	formatCompactCorrectionNotice,
+	findCaveatSeriesNode,
+	findCaveatSeriesPoint,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
@@ -481,54 +481,79 @@ const actualBestCorrections = actualFromAccounts
 const actualIncomeCorrected = actualBestRootComp?.current_income_corrected ?? false;
 const actualExpensesCorrected = actualBestRootComp?.current_expenses_corrected ?? false;
 const actualResultCorrected = actualBestRootComp?.current_result_corrected ?? false;
-const actualBestCorrected = actualIncomeCorrected || actualExpensesCorrected || actualResultCorrected;
 const actualPlannedDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
 const actualPlannedExpensesCorrections = newestActual?.planned
 	? (actualPlannedRootComp?.current_corrections ?? [])
 	: [];
 const actualPlannedCorrected = actualPlannedExpensesCorrections.length > 0;
 const actualDiffCorrected = actualDiff !== null && (actualExpensesCorrected || actualPlannedCorrected);
-const overviewCardsNotices = buildCompactCorrectionNotices(
-	[
-		...(newestPlan && planDoc && planCorrections.length > 0
+const rootSeriesCaveat = findCaveatSeriesNode(caveatsPayload, "root");
+const planSeriesPoint = newestPlan ? findCaveatSeriesPoint(rootSeriesCaveat, newestPlan.fiscal_year, "planned") : null;
+const actualSeriesPoint = newestActual
+	? findCaveatSeriesPoint(rootSeriesCaveat, newestActual.fiscal_year, "actual")
+	: null;
+const actualPlannedSeriesPoint = newestActual?.planned
+	? findCaveatSeriesPoint(rootSeriesCaveat, newestActual.fiscal_year, "planned")
+	: null;
+const planCardCorrs = planSeriesPoint?.total_changing_corrections ?? [];
+const actualAccDirectResultAmends =
+	actualFromAccounts && newestActual
+		? (findCaveatAccounts(caveatsPayload, newestActual.fiscal_year)?.direct_corrections ?? []).filter(
+				(c) => c.statement === "result" && c.kind === "amend",
+			)
+		: [];
+const actualBestCardCorrs = [...(actualSeriesPoint?.total_changing_corrections ?? []), ...actualAccDirectResultAmends];
+const actualPlannedCardCorrs = actualPlannedSeriesPoint?.total_changing_corrections ?? [];
+const overviewCardsMeasures = [
+	...(planSeriesPoint?.measures ?? []),
+	...(actualSeriesPoint?.measures ?? []),
+	...(actualPlannedSeriesPoint?.measures ?? []),
+];
+const overviewCardsAnyShortChanged = Boolean(
+	planSeriesPoint?.any_short_form_changed ||
+		actualSeriesPoint?.any_short_form_changed ||
+		actualPlannedSeriesPoint?.any_short_form_changed,
+);
+const overviewCardsDisclosure = buildFoldableCorrectionDisclosure({
+	entries: [
+		...(newestPlan && planDoc && planCardCorrs.length > 0
 			? [
 					{
 						doc: planDoc,
-						corrections: planCorrections,
+						corrections: planCardCorrs,
 						year: newestPlan.fiscal_year,
-						docTotalCount: findCaveatDocument(caveatsPayload, planDoc.sha256)?.correction_count,
 						unitNodes: taskIndicesByPlanYear.get(newestPlan.best.plan_year)?.unitNodeBySlug.values(),
 					},
 				]
 			: []),
-		...(newestActual && actualBestDoc && actualBestCorrected
+		...(newestActual && actualBestDoc && actualBestCardCorrs.length > 0
 			? [
 					{
 						doc: actualBestDoc,
-						corrections: actualBestCorrections,
+						corrections: actualBestCardCorrs,
 						year: newestActual.fiscal_year,
-						docTotalCount: findCaveatDocument(caveatsPayload, actualBestDoc.sha256)?.correction_count,
 						unitNodes: !actualFromAccounts
 							? taskIndicesByPlanYear.get(newestActual.best.plan_year)?.unitNodeBySlug.values()
 							: undefined,
 					},
 				]
 			: []),
-		...(newestActual?.planned && actualPlannedDoc && actualPlannedCorrected && actualDiff !== null
+		...(newestActual?.planned && actualPlannedDoc && actualPlannedCardCorrs.length > 0 && actualDiff !== null
 			? [
 					{
 						doc: actualPlannedDoc,
-						corrections: actualPlannedExpensesCorrections,
+						corrections: actualPlannedCardCorrs,
 						year: newestActual.fiscal_year,
-						docTotalCount: findCaveatDocument(caveatsPayload, actualPlannedDoc.sha256)?.correction_count,
 						unitNodes: taskIndicesByPlanYear.get(newestActual.planned.plan_year)?.unitNodeBySlug.values(),
 					},
 				]
 			: []),
 	],
+	caveats: caveatsPayload,
+	measures: overviewCardsMeasures,
+	anyShortFormChanged: overviewCardsAnyShortChanged,
 	locale,
-	{ maxChanges: 1, includeDocTotalCount: true },
-);
+});
 const actualDiffPct =
 	actualDiff !== null && !actualDiffHeldBack && actualPlannedExpenses !== null && actualPlannedExpenses > 0
 		? formatSignedShareRounded(actualDiff / actualPlannedExpenses, locale)
@@ -583,21 +608,25 @@ const featuredRootCaveatCol = findCaveatNodeColumn(
 	featuredCol,
 );
 const featuredOverallCorrections = featuredRootCaveatCol?.direct_corrections ?? [];
-const featuredOverallNotices =
-	featuredDoc && featuredOverallCorrections.length > 0
-		? buildCompactCorrectionNotices(
-				[
-					{
-						doc: featuredDoc,
-						corrections: featuredOverallCorrections,
-						unitNodes: featuredTaskIndex.unitNodeBySlug.values(),
-					},
-				],
-				locale,
-			)
-		: [];
-const featuredCorrectedUnits = resolveUnitNodesBySlugs(featuredTaskIndex, featuredRootCaveatCol?.descendant_unit_slugs);
-const featuredDescendantCorrections = featuredRootCaveatCol?.descendant_corrections ?? [];
+const featuredChildAreas = featuredTaskIndex.childrenByParent.get(featuredTaskIndex.root.id) ?? [];
+const featuredChangedAreaCorrs = featuredChildAreas.flatMap((child) => {
+	const childCol = findCaveatNodeColumn(
+		findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", child.id),
+		featuredCol,
+	);
+	if (!childCol || childCol.measures.length === 0) return [];
+	return [...childCol.direct_corrections, ...childCol.descendant_corrections];
+});
+const featuredDescendantCorrections = featuredChangedAreaCorrs;
+const featuredChangedUnitSlugs = featuredChildAreas.flatMap((child) => {
+	const childCol = findCaveatNodeColumn(
+		findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", child.id),
+		featuredCol,
+	);
+	if (!childCol || childCol.measures.length === 0) return [];
+	return childCol.descendant_unit_slugs;
+});
+const featuredCorrectedUnits = resolveUnitNodesBySlugs(featuredTaskIndex, featuredChangedUnitSlugs);
 const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	featuredCorrectedUnits,
 	featuredTaskIndex,
@@ -606,17 +635,24 @@ const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	"task",
 	"default",
 );
-const featuredAncestorNotice =
-	featuredDoc && featuredCorrectionLinks.length > 0
-		? formatCompactCorrectionNotice(featuredDoc, featuredDescendantCorrections, locale, {
-				prefixOverride: t.corrections.ancestorPrefix,
-				unitLinks: featuredCorrectionLinks,
-				unitNodes: featuredTaskIndex.unitNodeBySlug.values(),
-				maxChanges: 1,
+const featuredAreasCorrs = [...featuredOverallCorrections, ...featuredDescendantCorrections];
+const featuredAreasDisclosure =
+	featuredDoc && featuredAreasCorrs.length > 0
+		? buildFoldableCorrectionDisclosure({
+				entries: [
+					{
+						doc: featuredDoc,
+						corrections: featuredAreasCorrs,
+						unitLinks: featuredCorrectionLinks,
+						unitNodes: featuredTaskIndex.unitNodeBySlug.values(),
+					},
+				],
+				caveats: caveatsPayload,
+				measures: featuredRootCaveatCol?.measures,
+				anyShortFormChanged: Boolean(featuredRootCaveatCol?.any_short_form_changed),
+				locale,
 			})
 		: null;
-const featuredCorrectionDataLink =
-	featuredDoc && featuredCorrectionLinks.length > 0 ? buildCorrectionDataLink(featuredDoc, locale) : null;
 const featuredExplorer = prepareLevelExplorer(
 	featuredTaskIndex,
 	featuredTaskIndex.root,
@@ -870,17 +906,8 @@ const homePerCapitaNote =
 		<div class="wrap section-stack">
 			<h2 id="areas-heading" class="sr-only">{areasHeading}</h2>
 
-			{featuredOverallNotices.length > 0 && (
-				<CorrectionSummaryLine notices={featuredOverallNotices} scope="home-areas-overall" compact={true} />
-			)}
-			{featuredCorrectionLinks.length > 0 && (
-				<CorrectionSummaryLine
-					prefix={t.corrections.ancestorPrefix}
-					links={featuredCorrectionLinks}
-					changes={featuredAncestorNotice?.changes}
-					moreText={featuredAncestorNotice?.moreText}
-					dataLink={featuredCorrectionDataLink}
-				/>
+			{featuredAreasDisclosure && featuredAreasDisclosure.placement === "above" && (
+				<CorrectionDisclosure disclosure={featuredAreasDisclosure} scope="home-areas" />
 			)}
 
 			{featuredSupplementNotice && (
@@ -918,6 +945,10 @@ const homePerCapitaNote =
 				lensExplainer={ov.areasExplainer}
 			/>
 
+			{featuredAreasDisclosure && featuredAreasDisclosure.placement === "below" && (
+				<CorrectionDisclosure disclosure={featuredAreasDisclosure} scope="home-areas" />
+			)}
+
 			<div class="picture-prompts">
 				<DirectoryLink
 					prompt={t.directory.prompt}
@@ -939,8 +970,8 @@ const homePerCapitaNote =
 
 	<section class="section rule-top overview-cards-section" data-overview-cards-section>
 		<div class="wrap hero-inner">
-			{overviewCardsNotices.length > 0 && (
-				<CorrectionSummaryLine notices={overviewCardsNotices} scope="overview-cards" compact={true} />
+			{overviewCardsDisclosure && overviewCardsDisclosure.placement === "above" && (
+				<CorrectionDisclosure disclosure={overviewCardsDisclosure} scope="overview-cards" />
 			)}
 			<div class="overview-cards" data-overview-cards>
 				{newestPlan && planTotals && (
@@ -1287,6 +1318,10 @@ const homePerCapitaNote =
 				)}
 			</div>
 
+			{overviewCardsDisclosure && overviewCardsDisclosure.placement === "below" && (
+				<CorrectionDisclosure disclosure={overviewCardsDisclosure} scope="overview-cards" />
+			)}
+
 			<p class="prototype-hint" data-prototype-hint>
 				<strong>{t.prototype.label}:</strong> {t.prototype.text}{" "}
 				<a href={externalLinks.feedback[locale]} rel="noopener noreferrer external"
@@ -1406,9 +1441,6 @@ const homePerCapitaNote =
 				{ov.yearsHeading}
 			</h2>
 
-			{overviewYears.correctionNotices.length > 0 && (
-				<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" compact={true} />
-			)}
 			{overviewYearsSupplementNotice && (
 				<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
 			)}
@@ -1537,6 +1569,10 @@ const homePerCapitaNote =
 						</div>
 					</details>
 				</>
+			)}
+
+			{overviewYears.correctionDisclosure && (
+				<CorrectionDisclosure disclosure={overviewYears.correctionDisclosure} scope="overview-years" />
 			)}
 
 			{overviewYears.hasAnyPlanning && (

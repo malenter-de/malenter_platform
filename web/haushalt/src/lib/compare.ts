@@ -64,9 +64,13 @@ import { type ChartSlot, nodeColour } from "./colours.ts";
 import {
 	buildAncestorSummaryLinks,
 	buildCompactCorrectionNotices,
+	buildFoldableCorrectionDisclosure,
 	type CompactCorrectionNotice,
 	collectCorrectionGlossaryIds,
-	findCaveatDocument,
+	type FoldableCorrectionDisclosure,
+	findCaveatAccounts,
+	findCaveatSeriesNode,
+	findCaveatSeriesPoint,
 	formatCompactCorrectionNotice,
 	formatCorrectionDetail,
 	type SummaryUnitLink,
@@ -266,6 +270,7 @@ export interface PreparedTrendPage {
 	planningPopLegend: string | null;
 	hasAnyCorrected: boolean;
 	correctionRows: TrendCorrectionNoticeRow[];
+	correctionDisclosure: FoldableCorrectionDisclosure | null;
 	correctionGlossaryIds: GlossaryTermId[];
 	slots: OverviewChartSlotInput[];
 	chartAltSentence: string;
@@ -1217,15 +1222,20 @@ export function prepareTrendPage(
 
 	const rows: TrendYearRow[] = [];
 	const correctionRows: TrendCorrectionNoticeRow[] = [];
+	const disclosureEntries: {
+		doc: Document;
+		corrections: readonly Correction[];
+		year: number;
+		unitLinks?: readonly SummaryUnitLink[];
+		unitNodes?: Iterable<Node>;
+	}[] = [];
 	const navShownCorrectionsByYear: { year: number; corrections: Correction[] }[] = [];
 	const planningShownCorrections: Correction[] = [];
 	const csvRows: OverviewYearCsvRow[] = [];
 	const slotByYear = new Map<number, OverviewChartSlotInput>();
 	const usedDenominators: ResolvedDenominator[] = [];
 	let newestPlanningPopDenom: ResolvedDenominator | null = null;
-
-	const docCorrCount = (doc: Document | undefined, fallback: number): number =>
-		(doc ? findCaveatDocument(caveats, doc.sha256)?.correction_count : undefined) ?? fallback;
+	const seriesCaveat = findCaveatSeriesNode(caveats, nodeSeries.id);
 
 	for (const yr of nodeSeries.years) {
 		if (!yr.is_planning) {
@@ -1239,9 +1249,21 @@ export function prepareTrendPage(
 			const plannedHeldBack = plannedHeldBackCount > 0;
 			const hasHeldBack = yr.has_held_back;
 
-			const actualCorrected = (act?.corrected_count ?? 0) > 0;
-			const plannedCorrected = (pln?.corrected_count ?? 0) > 0;
-			const hasCorrected = yr.has_corrected;
+			const actPoint = findCaveatSeriesPoint(seriesCaveat, yr.fiscal_year, "actual");
+			const plnPoint = findCaveatSeriesPoint(seriesCaveat, yr.fiscal_year, "planned");
+			const accDirectResultAmends =
+				meta.kind === "root" && act?.source_kind === "accounts" && caveats
+					? (findCaveatAccounts(caveats, yr.fiscal_year)?.direct_corrections ?? []).filter(
+							(c) => c.statement === "result" && c.kind === "amend",
+						)
+					: [];
+			const actCorr = caveats
+				? [...(actPoint?.total_changing_corrections ?? []), ...accDirectResultAmends]
+				: (act?.corrections ?? []);
+			const plnCorr = caveats ? (plnPoint?.total_changing_corrections ?? []) : (pln?.corrections ?? []);
+			const actualCorrected = actCorr.length > 0;
+			const plannedCorrected = plnCorr.length > 0;
+			const hasCorrected = actualCorrected || plannedCorrected;
 
 			const diffVal = yr.diff_eur;
 			const diffHeldBack = diffVal !== null && hasHeldBack;
@@ -1265,28 +1287,22 @@ export function prepareTrendPage(
 			const seenPlans = new Set<number>();
 			if (act && actualExpenses !== null) {
 				if (act.source_kind === "accounts" && act.source_sha256) {
-					const corrCount =
-						meta.kind === "root"
-							? Math.max(act.corrected_count, docCorrCount(actDoc, act.doc_total_corrections))
-							: act.corrected_count;
+					const baseLabel = fill(ov.sourceAccounts, { year: yr.fiscal_year });
 					sources.push({
 						planYear: yr.fiscal_year,
-						label: fill(ov.sourceAccounts, { year: yr.fiscal_year }),
+						label: actualCorrected ? fill(t.corrections.sourceCorrectedSuffix, { source: baseLabel }) : baseLabel,
 						href: dataDocumentRoute(locale, act.source_sha256),
 						heldBackCount: 0,
 						heldBackDetail: null,
-						correctedCount: actualCorrected ? corrCount : 0,
-						correctedDetail: actualCorrected && actDoc ? formatCorrectionDetail(actDoc, corrCount, locale) : null,
+						correctedCount: actCorr.length,
+						correctedDetail: null,
 					});
 				} else {
 					seenPlans.add(act.source_plan_year);
-					const corrCount =
-						meta.kind === "root"
-							? Math.max(act.corrected_count, docCorrCount(actDoc, act.doc_total_corrections))
-							: act.corrected_count;
+					const baseLabel = fill(ov.sourcePlanActual, { planYear: act.source_plan_year });
 					sources.push({
 						planYear: act.source_plan_year,
-						label: fill(ov.sourcePlanActual, { planYear: act.source_plan_year }),
+						label: actualCorrected ? fill(t.corrections.sourceCorrectedSuffix, { source: baseLabel }) : baseLabel,
 						heldBackCount: actualHeldBackCount,
 						heldBackDetail:
 							actualHeldBackCount > 0
@@ -1298,24 +1314,21 @@ export function prepareTrendPage(
 										actDoc ? findDocumentHeldBack(caveats, actDoc.sha256) : null,
 									)
 								: null,
-						correctedCount: actualCorrected ? corrCount : 0,
-						correctedDetail: actualCorrected && actDoc ? formatCorrectionDetail(actDoc, corrCount, locale) : null,
+						correctedCount: actCorr.length,
+						correctedDetail: null,
 					});
 				}
 			}
 			if (pln && plannedExpenses !== null && !seenPlans.has(pln.source_plan_year)) {
 				seenPlans.add(pln.source_plan_year);
-				const corrCount =
-					meta.kind === "root"
-						? Math.max(pln.corrected_count, docCorrCount(plnDoc, pln.doc_total_corrections))
-						: pln.corrected_count;
 				const suppNum = pln.supplement_changed ? pln.supplement_number : null;
+				const baseLabel =
+					suppNum !== null
+						? formatPlanWithSupplementLabel(pln.source_plan_year, suppNum, locale)
+						: fill(ov.sourcePlanPlanned, { planYear: pln.source_plan_year });
 				sources.push({
 					planYear: pln.source_plan_year,
-					label:
-						suppNum !== null
-							? formatPlanWithSupplementLabel(pln.source_plan_year, suppNum, locale)
-							: fill(ov.sourcePlanPlanned, { planYear: pln.source_plan_year }),
+					label: plannedCorrected ? fill(t.corrections.sourceCorrectedSuffix, { source: baseLabel }) : baseLabel,
 					href: suppNum !== null ? supplementRoute(locale, pln.source_plan_year) : undefined,
 					heldBackCount: plannedHeldBackCount,
 					heldBackDetail:
@@ -1328,15 +1341,13 @@ export function prepareTrendPage(
 									plnDoc ? findDocumentHeldBack(caveats, plnDoc.sha256) : null,
 								)
 							: null,
-					correctedCount: plannedCorrected ? corrCount : 0,
-					correctedDetail: plannedCorrected && plnDoc ? formatCorrectionDetail(plnDoc, corrCount, locale) : null,
+					correctedCount: plnCorr.length,
+					correctedDetail: null,
 				});
 			}
 
 			if (hasCorrected) {
-				const yearShown: Correction[] = [];
-				if (act) yearShown.push(...act.corrections);
-				if (pln) yearShown.push(...pln.corrections);
+				const yearShown: Correction[] = [...actCorr, ...plnCorr];
 				if (yearShown.length > 0) {
 					navShownCorrectionsByYear.push({ year: yr.fiscal_year, corrections: yearShown });
 				}
@@ -1345,12 +1356,17 @@ export function prepareTrendPage(
 					corrections: readonly Correction[],
 					unitLinks: readonly SummaryUnitLink[],
 					unitNodes?: Iterable<Node>,
-					docTotalCount?: number,
 				) => {
+					disclosureEntries.push({
+						doc,
+						corrections,
+						year: yr.fiscal_year,
+						unitLinks,
+						unitNodes,
+					});
 					const notice = formatCompactCorrectionNotice(doc, corrections, locale, {
 						prefixOverride: unitLinks.length > 0 ? t.corrections.ancestorPrefix : undefined,
-						includeDocTotalCount: meta.kind === "root",
-						docTotalCount,
+						includeDocTotalCount: false,
 						unitLinks,
 						unitNodes,
 					});
@@ -1382,19 +1398,13 @@ export function prepareTrendPage(
 									includeYearInAria: true,
 								})
 							: [];
-					pushYearDocNotice(
-						actDoc,
-						act.corrections,
-						links,
-						bestIndex?.unitNodeBySlug.values(),
-						docCorrCount(actDoc, act.doc_total_corrections),
-					);
+					pushYearDocNotice(actDoc, actCorr, links, bestIndex?.unitNodeBySlug.values());
 				}
 				if (plannedCorrected && pln && plnDoc) {
 					const combinedCorr =
 						seenDocShas.has(plnDoc.sha256) && act && actDoc?.sha256 === plnDoc.sha256
-							? [...act.corrections, ...pln.corrections]
-							: pln.corrections;
+							? [...actCorr, ...plnCorr]
+							: plnCorr;
 					const units = resolveUnitNodesBySlugs(plnSnap?.taskIndex, pln.descendant_corrected_unit_slugs);
 					const fyEntry = navigable.find((f) => f.fiscal_year === yr.fiscal_year);
 					const viewForPlanned: YearViewMode = fyEntry ? canonicalYearView(fyEntry, "plan", "subpage") : "default";
@@ -1405,6 +1415,13 @@ export function prepareTrendPage(
 								})
 							: [];
 					if (seenDocShas.has(plnDoc.sha256)) {
+						disclosureEntries.push({
+							doc: plnDoc,
+							corrections: plnCorr,
+							year: yr.fiscal_year,
+							unitLinks: links,
+							unitNodes: plnSnap?.taskIndex?.unitNodeBySlug.values(),
+						});
 						const existingIdx = correctionRows.findIndex(
 							(r) => r.year === yr.fiscal_year && r.dataHref === dataDocumentRoute(locale, plnDoc.sha256),
 						);
@@ -1420,11 +1437,7 @@ export function prepareTrendPage(
 							}
 							const mergedNotice = formatCompactCorrectionNotice(plnDoc, combinedCorr, locale, {
 								prefixOverride: mergedLinks.length > 0 ? t.corrections.ancestorPrefix : undefined,
-								includeDocTotalCount: meta.kind === "root",
-								docTotalCount: Math.max(
-									act ? docCorrCount(actDoc, act.doc_total_corrections) : 0,
-									docCorrCount(plnDoc, pln.doc_total_corrections),
-								),
+								includeDocTotalCount: false,
 								unitLinks: mergedLinks,
 								unitNodes: plnSnap?.taskIndex?.unitNodeBySlug.values(),
 							});
@@ -1443,13 +1456,7 @@ export function prepareTrendPage(
 						}
 					} else {
 						seenDocShas.add(plnDoc.sha256);
-						pushYearDocNotice(
-							plnDoc,
-							pln.corrections,
-							links,
-							plnSnap?.taskIndex?.unitNodeBySlug.values(),
-							docCorrCount(plnDoc, pln.doc_total_corrections),
-						);
+						pushYearDocNotice(plnDoc, plnCorr, links, plnSnap?.taskIndex?.unitNodeBySlug.values());
 					}
 				}
 			}
@@ -1628,14 +1635,20 @@ export function prepareTrendPage(
 			const planningHeldBack = heldBackCount > 0;
 			const snap = plansByYear.get(planYear);
 			const planDoc = resolveDocBySha(planning.source_sha256, planYear, "plan", plansByYear, accountsDocsByYear);
-			const planningCorrected = planning.corrected_count > 0;
+			const planningPoint = findCaveatSeriesPoint(seriesCaveat, yr.fiscal_year, "planning");
+			const planningCorr = caveats ? (planningPoint?.total_changing_corrections ?? []) : planning.corrections;
+			const planningCorrected = planningCorr.length > 0;
 
-			const planningDocCount = docCorrCount(planDoc, planning.doc_total_corrections);
 			if (planningCorrected && planDoc) {
-				planningShownCorrections.push(...planning.corrections);
-				const notice = formatCompactCorrectionNotice(planDoc, planning.corrections, locale, {
-					includeDocTotalCount: meta.kind === "root",
-					docTotalCount: planningDocCount,
+				planningShownCorrections.push(...planningCorr);
+				disclosureEntries.push({
+					doc: planDoc,
+					corrections: planningCorr,
+					year: yr.fiscal_year,
+					unitNodes: snap?.taskIndex?.unitNodeBySlug.values(),
+				});
+				const notice = formatCompactCorrectionNotice(planDoc, planningCorr, locale, {
+					includeDocTotalCount: false,
 					unitNodes: snap?.taskIndex?.unitNodeBySlug.values(),
 				});
 				if (notice) {
@@ -1662,17 +1675,17 @@ export function prepareTrendPage(
 							planDoc ? findDocumentHeldBack(caveats, planDoc.sha256) : null,
 						)
 					: null;
-			const planningDisplayCorrCount =
-				meta.kind === "root" ? Math.max(planning.corrected_count, planningDocCount) : planning.corrected_count;
-			const correctedDetail =
-				planningCorrected && planDoc ? formatCorrectionDetail(planDoc, planningDisplayCorrCount, locale) : null;
+			const correctedDetail = null;
+			const basePlanningLabel = fill(ov.sourcePlanPlanning, { planYear });
 			const sources: OverviewSourceEntry[] = [
 				{
 					planYear,
-					label: fill(ov.sourcePlanPlanning, { planYear }),
+					label: planningCorrected
+						? fill(t.corrections.sourceCorrectedSuffix, { source: basePlanningLabel })
+						: basePlanningLabel,
 					heldBackCount,
 					heldBackDetail,
-					correctedCount: planningCorrected ? planningDisplayCorrCount : 0,
+					correctedCount: planningCorr.length,
 					correctedDetail,
 				},
 			];
@@ -2018,6 +2031,19 @@ export function prepareTrendPage(
 			? ov.tableColActualMixed
 			: ov.tableColActual;
 
+	const correctedYears = [...new Set(disclosureEntries.map((e) => e.year))].sort((a, b) => a - b);
+	disclosureEntries.sort((a, b) => a.year - b.year);
+	const correctionDisclosure = buildFoldableCorrectionDisclosure({
+		entries: disclosureEntries,
+		caveats,
+		anyShortFormChanged: false,
+		locale,
+		summaryOverride:
+			correctedYears.length > 0
+				? fill(t.corrections.foldYearsSummary, { years: correctedYears.join(", ") })
+				: undefined,
+	});
+
 	return {
 		meta,
 		trailSteps,
@@ -2039,6 +2065,7 @@ export function prepareTrendPage(
 		planningPopLegend,
 		hasAnyCorrected: rows.some((row) => row.hasCorrected),
 		correctionRows,
+		correctionDisclosure,
 		correctionGlossaryIds: collectCorrectionGlossaryIds(allShownCorrections),
 		slots,
 		chartAltSentence,

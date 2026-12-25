@@ -2,7 +2,7 @@
 // Shared trend view across all released fiscal years for a task-lens node of
 // kind root, area, or group (requirements 8 & 9):
 // /verlauf/aufgabe/[{id}/] (de) and /en/trend/task/[{id}/] (en).
-import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
+import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import InvestmentsYearsChart from "../components/InvestmentsYearsChart.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -499,8 +499,6 @@ const distributionLink = {
 				</p>
 			)}
 
-			{trend.correctionRows.length > 0 && <CorrectionSummaryLine trendRows={trend.correctionRows} />}
-
 			{trend.rows.length > 0 ? (
 				/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
 				<section class="years-table-wrap arbo-surface" tabindex="0" aria-label={tableRegionLabel}>
@@ -773,6 +771,10 @@ const distributionLink = {
 				<p class="trend-missing-note" data-trend-missing>
 					{t.lensView.notReported}
 				</p>
+			)}
+
+			{trend.correctionDisclosure && (
+				<CorrectionDisclosure disclosure={trend.correctionDisclosure} scope="trend-years" />
 			)}
 
 			{trend.planningPopLegend && (
