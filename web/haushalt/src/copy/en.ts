@@ -126,6 +126,7 @@ export const en: Copy = {
 			"Each year is divided by the official count of residents on 31 December of the year before, most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
 		sourceSentenceMultiYearFallback:
 			"Each year is divided by the official count of residents on 31 December of the year before – or the latest earlier count where that day is absent; most recently {residents} residents on {date} (source: {publisher}, licence: {licence}).",
+		censusBreakSummary: "Census break in resident counts",
 		censusBreakNote:
 			"Note: The resident counts cross a census break ({bases}) and do not form one continuous series across it.",
 		fallbackDateTag: "as of {date}",
@@ -508,20 +509,21 @@ export const en: Copy = {
 		subCompareYearWithBasis: "{year} ({basis}): {amount}",
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
 		sumPrefix: "Total:",
-		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
-		sumDetailRounding: "(exact {exactAmount}; the rounded rows differ from it by {diff}).",
-		sumDetailRowsDiffer: "(exact {exactAmount}; the listed rows add up to {rowsExact}).",
-		sumDetailRounded: "({exactAmount}, rounded to €1,000; shares are rounded).",
+		exactSumToggleLabel: "Exact figure",
+		sumDetail: "Exact {exactAmount}; the rows add up to this total.",
+		sumDetailRounding: "Exact {exactAmount}; the rounded rows differ from it by {diff}.",
+		sumDetailRowsDiffer: "Exact {exactAmount}; the listed rows add up to {rowsExact}.",
+		sumDetailRounded: "{exactAmount}, rounded to €1,000.",
 		sumDetailPrintedWithRoundedParts:
-			"(exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, listed rows sum to {partsExact}, shares are rounded).",
+			"Exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, listed rows sum to {partsExact}.",
 		sumDetailPrintedWithRoundedPartsAndRemainder:
-			"(exact {exactAmount} per partial plan; itemised rows rounded to €1,000, remainder calculated, shares are rounded).",
+			"Exact {exactAmount} per partial plan; itemised rows rounded to €1,000, remainder calculated.",
 		sumDetailPrintedWithRoundedPartsEqual:
-			"(exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, shares are rounded).",
+			"Exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000.",
 		sumDetailUndistributed:
-			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, of which {diffExact} is not distributed across sub-units).",
+			"Exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, of which {diffExact} is not distributed across sub-units.",
 		sumDetailMismatch:
-			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, difference {diffExact}).",
+			"Exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, difference {diffExact}.",
 		shareOfWholeSub: "{share} of the whole budget",
 	},
 	compare: {
@@ -789,8 +791,9 @@ export const en: Copy = {
 		colPage: "Page",
 		pagePrefix: "p. {page}",
 		totalLabel: "Printed annual-accounts total",
-		explorerSumExactNoRounding: "(exact {exactAmount}; the rows add up to this total).",
-		explorerSumExactOnly: "(exact {exactAmount}).",
+		explorerSumExactNoRounding: "Exact {exactAmount}; the rows add up to this total.",
+		explorerSumExactOnly: "Exact {exactAmount}.",
+		roundingDiffSummary: "Rounding difference",
 		truncatedInPlanRowNote: "cut off at this point in the plan",
 		truncatedInPlanNote: "Labels ending in “…” are cut off at this point in the plan and are not completed by guess.",
 		roundingNoteActual:
@@ -2194,18 +2197,15 @@ export const en: Copy = {
 				firstNoComparisons:
 					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
 				secondWithAccounts:
-					"A program reads the amounts from the budget plans, supplementary budgets and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice directly above the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for budget plans and supplementary budgets also its page in the PDF, so you can look it up in the original.",
-				missingWithoutAccounts:
-					"Not included yet are figures per resident. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
-				missingWithoutAccountsAndPerCapita:
-					"Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					"A program reads the amounts from the budget plans, supplementary budgets and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for budget plans and supplementary budgets also its page in the PDF, so you can look it up in the original.",
+				missingWithoutAccounts: "Not included yet are figures per resident.",
+				missingWithoutAccountsAndPerCapita: "The following areas are still missing in this release:",
 			},
-			missingWithoutPerCapita:
-				"Not included yet are the annual accounts. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+			missingWithoutPerCapita: "Not included yet are the annual accounts.",
 			supplementsSection: {
 				id: "supplements",
 				heading: "Supplementary budgets – figures in force and original plan",
-				body: "When the municipality adopts a supplementary budget during the year, its amended figures replace the original estimates of the budget plan. Every page of the portal then shows the figures currently in force. The originally adopted figures are kept: directly above every changed table or figure, a notice states the earlier amount and links both the supplementary budget and the original plan. Upper-level totals not printed separately in the supplement are recomputed from the products in force and marked as calculated. Each supplemented year also has a dedicated overview page showing every change before and after.",
+				body: "When the municipality adopts a supplementary budget during the year, its amended figures replace the original estimates of the budget plan. Every page of the portal then shows the figures currently in force. The originally adopted figures are kept: every changed headline figure states the earlier amount, and once per page a foldable line opens the details with links to both the supplementary budget and the original plan. Upper-level totals not printed separately in the supplement are recomputed from the products in force and marked as calculated. Each supplemented year also has a dedicated overview page showing every change before and after.",
 				linksLead: "Overview pages for the supplementary budgets applied in this release:",
 				linkLabel: "{ordinal} supplementary budget {year} – all changes",
 			},
@@ -2213,6 +2213,7 @@ export const en: Copy = {
 				id: "per-capita",
 				heading: "Figures per resident",
 				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate. Below {limit} per resident, we leave the figure out.",
+				licencePrefix: "Official source and licence of the resident counts:",
 				censusBreakClause:
 					"The resident counts switch from one census to another ({bases}). Values before and from {years} therefore do not form one unbroken series; a jump between them can come from the census alone.",
 				spaNote:
@@ -2241,7 +2242,7 @@ export const en: Copy = {
 				{
 					id: "original-documents",
 					heading: "The figures come from the original documents",
-					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice directly above the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
+					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
 				},
 				{
 					id: "recomputed-totals",
@@ -2251,7 +2252,7 @@ export const en: Copy = {
 				{
 					id: "corrections",
 					heading: "Corrections for printing errors in original documents",
-					body: "Original documents sometimes contain printing errors — for example, a wrong figure in a row or a mixed-up heading. We correct a figure only when the document itself or another published document clearly proves the right one. Directly above every affected table or group of figures stands a notice naming the printed and shown values with a link to the full explanation on the data page. Figures whose right value we cannot prove stay out.",
+					body: "Original documents sometimes contain printing errors — for example, a wrong figure in a row or a mixed-up heading. We correct a figure only when the document itself or another published document clearly proves the right one. Below the affected chart or table stands an always-visible foldable line containing the word “corrected”, opening to the printed and shown values with a link to the data page; if the error changes the rounded headline figure, that line stands at the headline figure. Figures whose right value we cannot prove stay out.",
 				},
 				{
 					id: "overall-totals",
@@ -2261,14 +2262,24 @@ export const en: Copy = {
 				{
 					id: "rounding",
 					heading: "Rounding and small euro differences",
-					body: "On the pages we round large amounts to millions or thousands of euros for readability and show the exact figure in tooltips and tables. The source documents themselves also print whole euros: annual accounts compute totals to the exact cent first and then round each row and each total separately to whole euros, while budget plans print whole euros directly. As a result, the sum of individually rounded rows – for example by kind of income or expense, or in the bridge to the result – can differ from the printed total by a few euros. Wherever such a rounding difference occurs, a short note right beside the table points it out.",
+					body: "On the pages we round large amounts to millions or thousands of euros for readability and show the exact figure on request below the list and in the table. Percentage shares are also rounded individually and therefore may not add up to exactly 100%. The source documents themselves also print whole euros: annual accounts compute totals to the exact cent first and then round each row and each total separately to whole euros, while budget plans print whole euros directly. As a result, the sum of individually rounded rows – for example by kind of income or expense, or in the bridge to the result – can differ from the printed total by a few euros. Wherever such a rounding difference occurs, the note stands inside the table.",
 				},
 				{
 					id: "original-names",
 					heading: "Names as printed",
 					body: "Names are shown exactly as the budget plan prints them. We invent no categories of our own and change amounts only where a printing error is proven.",
 				},
+				{
+					id: "truncated-labels",
+					heading: "Labels cut off in the budget plan",
+					body: "In some tables, the budget plan cuts off long labels after 50 characters. Such rows end with “…” here — they are kept as printed and are never completed by guess.",
+				},
 				explainMethodEn,
+				{
+					id: "internal-charges",
+					heading: "Internal charges between administrative units",
+					body: "Charges between parts of the administration – for example for using a building or the works yard – are part of a unit's result, not of its operating expenses. Charts and shares therefore show operating expenses without internal charges; the amount of internal charges stands alongside the figures. Some overviews in the budget plan include them and therefore show higher amounts.",
+				},
 				{
 					id: "income-accounts",
 					heading: "Where individual taxes and payments come from",
@@ -2280,9 +2291,14 @@ export const en: Copy = {
 					body: "What running the municipality costs stands in the result plan. Investments – such as buildings, roads or vehicles – and loans are not listed there, but in the financial plan. We therefore show investments, new borrowing and repayments separately from running expenses, for each year and across the years. Where annual accounts exist, these figures come from the annual accounts, otherwise from the budget plan.",
 				},
 				{
+					id: "units-across-years",
+					heading: "Why single departments and units are not linked across years",
+					body: "Multi-year pages exist for task areas, not yet for single departments and units. Municipal budget plans key and name single units and departments differently across years, so they cannot yet be matched reliably from one plan to the next.",
+				},
+				{
 					id: "missing",
 					heading: "What is still missing",
-					body: "Not included yet are the annual accounts and figures per resident. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					body: "Not included yet are the annual accounts and figures per resident.",
 				},
 				{
 					id: "independent",

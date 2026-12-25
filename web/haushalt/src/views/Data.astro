@@ -827,7 +827,24 @@ if (supplementedPlanYears.length > 0) {
 						{planningLegendText}
 					</p>
 				)}
-				{dataPerCapitaNote && <PerCapitaNote {...dataPerCapitaNote} />}
+				{dataPerCapitaNote && (
+					<>
+						<p class="checks-lead tnum" data-data-per-capita-note>
+							{[
+								dataPerCapitaNote.beforePublisher,
+								dataPerCapitaNote.publisherLang ? (
+									<span lang={dataPerCapitaNote.publisherLang}>{dataPerCapitaNote.publisher}</span>
+								) : (
+									dataPerCapitaNote.publisher
+								),
+								dataPerCapitaNote.afterPublisherBeforeLicence,
+								<LicenceLink id={dataPerCapitaNote.licenceId} locale={locale} class="data-licence-link" />,
+								dataPerCapitaNote.afterLicence,
+							]}
+						</p>
+						<PerCapitaNote {...dataPerCapitaNote} />
+					</>
+				)}
 			</section>
 		)}
 

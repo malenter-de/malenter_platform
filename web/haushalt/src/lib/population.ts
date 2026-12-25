@@ -55,6 +55,7 @@ export interface PerCapitaAmount {
 
 /** Pre-formatted census-break note parts when a per-resident series crosses a census transition. */
 export interface PerCapitaCensusBreakProps {
+	summary: string;
 	beforeBases: string;
 	bases: string;
 	basesLang: string | undefined;
@@ -328,6 +329,7 @@ function buildPerCapitaCensusBreakNote(
 		}
 	}
 	return {
+		summary: copy[locale].perCapita.censusBreakSummary,
 		beforeBases,
 		bases: bases.join(" → "),
 		basesLang: locale === "de" ? undefined : "de",

@@ -311,6 +311,7 @@ interface Props {
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
+	exactSumToggleLabel?: string;
 	rows: readonly ExplorerRow[];
 	segments: readonly ExplorerSegment[];
 	/** Optional visual tail-slice group folded into a single striped "other" ring wedge. */
@@ -350,6 +351,7 @@ const {
 	sumSummaryPrefix,
 	sumSummaryAmount,
 	sumSummaryDetail,
+	exactSumToggleLabel,
 	rows,
 	segments,
 	otherSliceGroup = null,
@@ -1334,10 +1336,21 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 					</li>
 				{/each}
 			</ol>
-			<p class="rank-sum tnum">
-				<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
-				<span class="rank-sum-detail">{sumSummaryDetail}</span>
-			</p>
+			{#if sumSummaryDetail}
+				<details class="rank-sum-details" data-rank-sum-details data-print-expand>
+					<summary class="rank-sum-summary tnum">
+						<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
+						{#if exactSumToggleLabel}
+							<span class="rank-sum-toggle">· {exactSumToggleLabel}</span>
+						{/if}
+					</summary>
+					<p class="rank-sum-detail tnum" data-rank-sum-detail>{sumSummaryDetail}</p>
+				</details>
+			{:else}
+				<p class="rank-sum tnum">
+					<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
+				</p>
+			{/if}
 			{#if expensesBasisSummary && (expensesBasisNote || lensExplainer)}
 				<details class="ring-basis-details" data-ring-basis-details data-print-expand>
 					<summary class="ring-basis-summary">{expensesBasisSummary}</summary>
@@ -2028,8 +2041,38 @@ a.ring-rest-slice:hover .ring-rest {
 	gap: 0.25rem 0.5rem;
 }
 
-.rank-sum strong {
+.rank-sum strong,
+.rank-sum-summary strong {
 	color: var(--ink);
+}
+
+.rank-sum-details {
+	margin: 0.65rem 0 0;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.rank-sum-summary {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.45rem;
+	min-height: var(--arbo-target);
+	cursor: pointer;
+}
+
+.rank-sum-toggle {
+	font-size: 0.86rem;
+	font-weight: 560;
+	color: var(--blue);
+}
+
+.rank-sum-detail {
+	margin: 0.15rem 0 0;
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 68ch;
 }
 
 .ring-basis-details {

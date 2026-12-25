@@ -523,6 +523,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
+				exactSumToggleLabel={t.explorer.exactSumToggleLabel}
 				rows={explorer.rows}
 				segments={explorer.segments}
 				otherSliceGroup={explorer.otherSliceGroup}
@@ -561,12 +562,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 			{unreportedNote && (
 				<p class="income-note" data-income-unreported-note>
 					{unreportedNote}
-				</p>
-			)}
-
-			{planTruncatedLabelNote && (
-				<p class="income-note" data-truncated-label-note>
-					{planTruncatedLabelNote}
 				</p>
 			)}
 

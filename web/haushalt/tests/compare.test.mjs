@@ -893,8 +893,8 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 		// --- Requirements 1, 2, 3, 4, 5, 6: Concrete fixture pages ---
 		// 1) /2024/ (actual from plan 2026 held_back=1; has both bases; parts: area-1, area-2, unassigned)
 		for (const [locale, route, sectionId, notComparableText, plannedWord, actualWord] of [
-			["de", "/2024/", "vergleich", "nicht vergleichbar", "geplant", "tatsächlich"],
-			["en", "/en/2024/", "comparison", "not comparable", "planned", "actual"],
+			["de", "/2024/", "vergleich", "nicht vergleichbar", "geplant", "vorläufiges ergebnis"],
+			["en", "/en/2024/", "comparison", "not comparable", "planned", "provisional result"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 
@@ -1001,10 +1001,10 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			assert.equal(tableMatch[1].includes("⚠"), false, `${route}: Req 6 — clean 2025 comparison table has no ⚠`);
 		}
 
-		// 3) /2024/plan/ (Rule 2: year before 2023 has ONLY actual -> shown with basis word and NO difference!)
+		// 3) /2024/plan/ (Rule 2 + hh-ui-notices Req 5: year before 2023 has ONLY provisional actual -> shown with provisional basis word and NO difference!)
 		for (const [route, actualWord, cellBasisWord] of [
-			["/2024/plan/", "tatsächlich", "Ergebnis"],
-			["/en/2024/plan/", "actual", "Result"],
+			["/2024/plan/", "vorläufiges ergebnis", "Ergebnis"],
+			["/en/2024/plan/", "provisional result", "Result"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const prevEntry = html.match(/<div\b[^>]*data-compare-entry="prev-year"[^>]*>([\s\S]*?)<\/div>/i);
@@ -1027,10 +1027,10 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			}
 		}
 
-		// 4) Level pages whose parts are NOT comparable: /2024/aufgabe/group-1-1/ (parts are units, cross-plan), /2023/ (no plan, no 2022)
+		// 4) Level pages whose parts are NOT comparable: /2024/aufgabe/group-1-1/ (units not linked -> Stage 3 reason moved to /methode/#units-across-years), /2023/ (no plan, no 2022)
 		for (const [route, expectedSentence] of [
-			["/2024/aufgabe/group-1-1/", de.compare.unavailableUnits],
-			["/en/2024/task/group-1-1/", en.compare.unavailableUnits],
+			["/2024/aufgabe/group-1-1/", null],
+			["/en/2024/task/group-1-1/", null],
 			["/2023/", de.compare.unavailableNoData],
 			["/en/2023/", en.compare.unavailableNoData],
 		]) {
@@ -1041,19 +1041,27 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 				`${route}: Req 4 — no comparison table when no part is comparable`,
 			);
 			assert.doesNotMatch(html, /data-compare-jump/, `${route}: Req 4 — no jump link when no comparison table`);
-			assert.ok(
-				html.includes(expectedSentence),
-				`${route}: Req 4 — must show catalogue sentence "${expectedSentence}"`,
-			);
+			if (expectedSentence) {
+				assert.ok(
+					html.includes(expectedSentence),
+					`${route}: Req 4 — must show catalogue sentence "${expectedSentence}"`,
+				);
+			} else {
+				assert.doesNotMatch(
+					html,
+					/data-compare-unavailable/,
+					`${route}: hh-ui-notices Req 9 — unit-unlinked reason moved to /methode/#units-across-years`,
+				);
+			}
 		}
 
-		// 5) Unit pages: /2025/einheit/produktbudget-11101/ has own-plan 2024 previous_plan in <dl>; /2024/einheit/produktbudget-11101/ has no <dl> (cross-plan units not comparable); both hold Req 10 unlinked-years note + link to same year by task!
-		for (const [route, expectDl, expectedTaskHref, expectedNote] of [
-			["/2025/einheit/produktbudget-11101/", true, "/2025/", de.compare.unitUnlinkedNote],
-			["/en/2025/unit/produktbudget-11101/", true, "/en/2025/", en.compare.unitUnlinkedNote],
-			["/2024/einheit/produktbudget-11101/", false, "/2024/", de.compare.unitUnlinkedNote],
-			["/en/2024/unit/produktbudget-11101/", false, "/en/2024/", en.compare.unitUnlinkedNote],
-			["/2024/plan/einheit/produktbudget-11101/", true, "/2024/plan/", de.compare.unitUnlinkedNote],
+		// 5) Unit pages: keep link to same year by task; Stage 3 reason why units are not linked moved to /methode/#units-across-years.
+		for (const [route, expectDl, expectedTaskHref] of [
+			["/2025/einheit/produktbudget-11101/", true, "/2025/"],
+			["/en/2025/unit/produktbudget-11101/", true, "/en/2025/"],
+			["/2024/einheit/produktbudget-11101/", false, "/2024/"],
+			["/en/2024/unit/produktbudget-11101/", false, "/en/2024/"],
+			["/2024/plan/einheit/produktbudget-11101/", true, "/2024/plan/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			if (expectDl) {
@@ -1068,20 +1076,19 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 				);
 			}
 			const noteMatch = html.match(/<p\b[^>]*data-years-unlinked-note[^>]*>([\s\S]*?)<\/p>/i);
-			assert.ok(noteMatch, `${route}: Req 10 — unit page must hold unlinked-years note`);
-			assert.ok(noteMatch[1].includes(expectedNote), `${route}: Req 10 — must include catalogue sentence`);
+			assert.ok(noteMatch, `${route}: Req 10 — unit page must hold task-lens link`);
 			assert.ok(
 				noteMatch[1].includes(`href="${expectedTaskHref}"`),
 				`${route}: Req 10 — must link same year by task (${expectedTaskHref})`,
 			);
 		}
 
-		// 6) Department lens pages: Req 10 unlinked-years note + link to same year by task, and NO view switch.
-		for (const [route, expectedTaskHref, expectedNote] of [
-			["/2026/amt/", "/2026/", de.compare.departmentUnlinkedNote],
-			["/en/2026/department/", "/en/2026/", en.compare.departmentUnlinkedNote],
-			["/2024/amt/", "/2024/", de.compare.departmentUnlinkedNote],
-			["/en/2024/plan/department/", "/en/2024/plan/", en.compare.departmentUnlinkedNote],
+		// 6) Department lens pages: keep link to same year by task (Stage 3 unlinked reason moved to /methode/), and NO view switch.
+		for (const [route, expectedTaskHref] of [
+			["/2026/amt/", "/2026/"],
+			["/en/2026/department/", "/en/2026/"],
+			["/2024/amt/", "/2024/"],
+			["/en/2024/plan/department/", "/en/2024/plan/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.doesNotMatch(
@@ -1090,8 +1097,7 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 				`${route}: Req 9 — department page has no trend view link`,
 			);
 			const noteMatch = html.match(/<p\b[^>]*data-years-unlinked-note[^>]*>([\s\S]*?)<\/p>/i);
-			assert.ok(noteMatch, `${route}: Req 10 — department page must hold unlinked-years note`);
-			assert.ok(noteMatch[1].includes(expectedNote), `${route}: Req 10 — must include catalogue sentence`);
+			assert.ok(noteMatch, `${route}: Req 10 — department page must hold task-lens link`);
 			assert.ok(
 				noteMatch[1].includes(`href="${expectedTaskHref}"`),
 				`${route}: Req 10 — must link same year by task (${expectedTaskHref})`,
@@ -1166,8 +1172,8 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 		];
 
 		for (const locale of ["de", "en"]) {
-			const t = locale === "de" ? de : en;
-			const actualWord = locale === "de" ? "tatsächlich" : "actual";
+			const actualWord = locale === "de" ? "vorläufiges ergebnis" : "provisional result";
+			const partActualWord = locale === "de" ? "tatsächlich" : "actual";
 			const plannedWord = locale === "de" ? "geplant" : "planned";
 			const inflationPhrase = locale === "de" ? "nicht preisbereinigt" : "not adjusted for inflation";
 
@@ -1272,7 +1278,10 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 							childLi[1].includes(`href="${trendRoute(locale, childId)}"`),
 							`${route}: Req 8 — part ${childId} links to its own trend page`,
 						);
-						assert.ok(childLi[1].toLowerCase().includes(actualWord), `${route}: Req 8 — part names newest result`);
+						assert.ok(
+							childLi[1].toLowerCase().includes(partActualWord) || childLi[1].toLowerCase().includes(actualWord),
+							`${route}: Req 8 — part names newest result`,
+						);
 						assert.ok(childLi[1].toLowerCase().includes(plannedWord), `${route}: Req 8 — part names newest plan`);
 						const spark = childLi[1].match(/<svg\b[^>]*data-trend-spark[^>]*>([\s\S]*?)<\/svg>/i);
 						assert.ok(spark, `${route}: Req 8 — part ${childId} missing sparkline SVG`);
@@ -1284,15 +1293,10 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 						/data-trend-parts/,
 						`${route}: Req 8 — group whose parts are units holds no parts list`,
 					);
-					const plainHtml = html
-						.replace(
-							/<span\b[^>]*\bclass="term-inline[^"]*"[^>]*>\s*<button\b[^>]*>([\s\S]*?)<\/button>\s*(?:<a\b[^>]*class="term-fallback-link[^"]*"[^>]*>[\s\S]*?<\/a>\s*)?<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>\s*<\/span>/gi,
-							"$1",
-						)
-						.replace(/<!--[\s\S]*?-->/g, "");
-					assert.ok(
-						plainHtml.includes(t.trend.partsUnitsNote),
-						`${route}: Req 8 — group holds catalogue units sentence`,
+					assert.doesNotMatch(
+						html,
+						/data-trend-units-note/,
+						`${route}: hh-ui-notices Req 9 — Stage 3 units-unlinked sentence moved to /methode/#units-across-years`,
 					);
 				}
 
@@ -1656,12 +1660,20 @@ test("Review 1 L1: trend correction link for an accounts-only year without later
 		assert.equal(
 			trendHtml.includes("/2025/plan/einheit/produktbudget-11101/"),
 			false,
-			"L1: trend correction link must not point to redirect /2025/plan/einheit/produktbudget-11101/",
+			"L1: trend page must not point to redirect /2025/plan/einheit/produktbudget-11101/",
 		);
-		assert.equal(
-			trendHtml.includes("/2025/einheit/produktbudget-11101/#bild"),
-			true,
-			"L1: trend correction link must point directly to canonical /2025/einheit/produktbudget-11101/#bild",
+		// hh-ui-notices Req 3: a unit-only correction that does not change the whole-budget total
+		// does not appear on /verlauf/aufgabe/; it stands as a folded disclosure on the canonical unit page.
+		assert.doesNotMatch(
+			trendHtml,
+			/data-correction-disclosure/,
+			"Req 3: unit-only correction not changing whole-budget total must stay off /verlauf/aufgabe/",
+		);
+		const unitHtml = await readFile(routeToDistFile(outDir, "/2025/einheit/produktbudget-11101/"), "utf8");
+		assert.match(
+			unitHtml,
+			/data-correction-disclosure/,
+			"canonical /2025/einheit/produktbudget-11101/ must show folded correction disclosure",
 		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

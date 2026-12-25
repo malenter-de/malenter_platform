@@ -19,11 +19,11 @@ import type {
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { glossaryAnchor, routes, type YearViewMode } from "../i18n/routes.ts";
+import type { YearViewMode } from "../i18n/routes.ts";
 import type { AccountsSummary, AnnualAccounts, KindFigures, LensId, Node, ResultFigures } from "./api/index.ts";
 import { type ColumnRef, getChildTargetHref, type LensIndex } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
-import { explainNode, extractInternalCharges, type PercentDisplay } from "./explain.ts";
+import { explainNode, type PercentDisplay } from "./explain.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -182,6 +182,12 @@ export function prepareExplainProps(
 			});
 
 	const hasShownItems = compositionItems.length > 0;
+	const zeroOmittedSummary =
+		data.composition.omittedZeroCount === 0
+			? null
+			: data.composition.omittedZeroCount === 1
+				? t.composition.zeroOmittedSummaryOne
+				: fill(t.composition.zeroOmittedSummaryMany, { count: data.composition.omittedZeroCount });
 	const zeroOmittedNote =
 		data.composition.omittedZeroCount === 0
 			? null
@@ -455,17 +461,6 @@ export function prepareExplainProps(
 	}
 
 	// Part 4: Bridge from income to result (step chart + closed exact table).
-	// Annotate visible bridge notes and footnote BEFORE the closed <details> table rows
-	// so any term's first occurrence lands in visible prose rather than inside a closed fold.
-	const hasInternalCharges = extractInternalCharges(node, col) !== null;
-	const internalNoteSegments = hasInternalCharges
-		? annotateTextWithTerms(t.bridge.internalNote, explainTracker)
-		: undefined;
-	const investmentsNoteSegments = investmentsHref
-		? annotateTextWithTerms(copy[locale].investments.bridgeNote, explainTracker)
-		: undefined;
-	const footnoteSegments = annotateTextWithTerms(t.footnoteText, explainTracker);
-
 	const bridgeRows: ExplainBridgeRow[] = data.bridge.rows.map((row) => {
 		let label: string;
 		let noteSegments: InlineSegment[];
@@ -644,7 +639,9 @@ export function prepareExplainProps(
 							: null,
 					emptyNote: compositionItems.length === 0 ? fill(compMode.empty, { year: fiscalYear }) : null,
 					items: compositionItems,
+					zeroOmittedSummary,
 					zeroOmittedNote,
+					roundingDiffSummary: compositionRoundingNote ? t.composition.roundingDiffSummary : null,
 					roundingDiffNote: compositionRoundingNote,
 				},
 		coverage: isTaskRoot
@@ -667,21 +664,11 @@ export function prepareExplainProps(
 			chart: bridgeChart,
 			rows: bridgeRows,
 			roundingDiffNote: bridgeRoundingNote,
-			internalNote: hasInternalCharges ? t.bridge.internalNote : undefined,
-			internalNoteSegments,
-			internalGlossaryHref: hasInternalCharges ? glossaryAnchor(locale, "interne-leistungsbeziehungen") : undefined,
-			internalGlossaryLabel: hasInternalCharges ? t.bridge.internalGlossaryLink : undefined,
-			investmentsNote: investmentsHref ? copy[locale].investments.bridgeNote : undefined,
-			investmentsNoteSegments,
 			investmentsHref,
 			investmentsLinkLabel: investmentsHref
 				? fill(copy[locale].investments.bridgeLinkLabel, { year: fiscalYear })
 				: undefined,
 		},
-		footnoteText: t.footnoteText,
-		footnoteSegments,
-		footnoteLink: t.footnoteLink,
-		methodHref: routes.method[locale],
 	};
 }
 
@@ -782,11 +769,8 @@ export function prepareAccountsExplainProps(
 	if (!props) return null;
 
 	const t = copy[locale].explain;
-	const accountsFootTracker = createSectionTermTracker(locale, `exp-acc-foot-${accounts.fiscal_year}`);
 	return {
 		...props,
-		footnoteText: t.accountsFootnoteText,
-		footnoteSegments: annotateTextWithTerms(t.accountsFootnoteText, accountsFootTracker),
 		bridge: {
 			...props.bridge,
 			colStep: t.bridge.accountsColStep,

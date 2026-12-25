@@ -172,13 +172,6 @@ const planningPopLegendSegments = trend.planningPopLegend
 const perCapitaBeforeSegments = trend.perCapitaNote
 	? annotateTextWithTerms(trend.perCapitaNote.beforePublisher, yearsTermTracker)
 	: undefined;
-const trendInvNoteSegments = trendInvestments
-	? annotateTextWithTerms(trendInvestments.explanationText, invTermTracker)
-	: undefined;
-const partsUnitsNoteSegments =
-	trend.parts.length === 0 && trend.partsAreUnits
-		? annotateTextWithTerms(tr.partsUnitsNote, partsTermTracker)
-		: undefined;
 
 const trendTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
@@ -813,13 +806,6 @@ const distributionLink = {
 					)}
 				</h2>
 
-				<p class="planning-note" data-trend-investments-note>
-					{trendInvNoteSegments ? <TermText segments={trendInvNoteSegments} /> : trendInvestments.explanationText}{" "}
-					<a class="planning-glossary-link" href={trendInvestments.glossaryHref}>
-						{trendInvestments.glossaryLabel}
-					</a>
-				</p>
-
 				{trendInvestments.hasAnyData ? (
 					<>
 						<InvestmentsYearsChart
@@ -946,24 +932,15 @@ const distributionLink = {
 		</section>
 	)}
 
-	<section
-		class="section rule-top"
-		aria-labelledby={trend.parts.length > 0 || trend.partsAreUnits ? "trend-parts-heading" : undefined}
-	>
+	<section class="section rule-top" aria-labelledby={trend.parts.length > 0 ? "trend-parts-heading" : undefined}>
 		<div class="wrap section-stack">
-			{(trend.parts.length > 0 || trend.partsAreUnits) && (
+			{trend.parts.length > 0 && (
 				<h2 id="trend-parts-heading" class="display-md">
 					{tr.partsHeading}
 				</h2>
 			)}
 
-			{trend.parts.length > 0 ? (
-				<TrendPartsList idPrefix={`trend-parts-${locale}-${meta.id}`} parts={trend.parts} />
-			) : trend.partsAreUnits ? (
-				<p class="trend-units-note" data-trend-units-note>
-					{partsUnitsNoteSegments ? <TermText segments={partsUnitsNoteSegments} /> : tr.partsUnitsNote}
-				</p>
-			) : null}
+			{trend.parts.length > 0 && <TrendPartsList idPrefix={`trend-parts-${locale}-${meta.id}`} parts={trend.parts} />}
 
 			<p id="quelle" class="trend-source" data-trend-source>
 				<strong>{ov.sourceLinePrefix}</strong> {trend.sourcePlanNames.join(", ")}

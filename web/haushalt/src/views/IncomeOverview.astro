@@ -176,9 +176,6 @@ const explorer = prepareIncomeOverviewExplorer({
 	subpageView: incomeKindView,
 	rowPreviews,
 });
-const overviewTruncatedLabelNote = [...rowPreviews.values()].some((p) => p.hasTruncatedLabel)
-	? t.accountsItems.truncatedInPlanNote
-	: null;
 
 const { planHeader, basisControl } = await buildIncomeContext(selected.area.ars, budget, ctx, null, locale);
 
@@ -447,6 +444,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
+				exactSumToggleLabel={t.explorer.exactSumToggleLabel}
 				rows={explorer.rows}
 				segments={explorer.segments}
 				otherSliceGroup={explorer.otherSliceGroup}
@@ -475,12 +473,6 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 					<a class="income-plan-link" href={developmentRoute(locale)}>
 						{t.nav.development}
 					</a>
-				</p>
-			)}
-
-			{overviewTruncatedLabelNote && (
-				<p class="income-note" data-truncated-label-note>
-					{overviewTruncatedLabelNote}
 				</p>
 			)}
 

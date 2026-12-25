@@ -29,10 +29,13 @@ export const explainDe = {
 	footnoteLink: "Zur Methode",
 	percentBelowMin: "unter 0,1 %",
 	composition: {
+		zeroOmittedSummaryOne: "1 Art mit 0 €",
+		zeroOmittedSummaryMany: "{count} Arten mit 0 €",
 		zeroOmittedOne: "1 weitere Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOmittedMany: "{count} weitere Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOnlyOne: "1 Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOnlyMany: "{count} Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",
+		roundingDiffSummary: "Rundungsdifferenz",
 		roundingDiffNote:
 			"Rundungsdifferenz: Die gerundeten Ausgabenarten ergeben zusammen {kindsTotal}; die ausgewiesene Gesamtsumme oben beträgt {nodeTotal} (Rundungsdifferenz: {diff}).",
 		modes: {

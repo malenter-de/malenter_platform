@@ -661,9 +661,15 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 					);
 				}
 
-				// Req 4: population and date named ONCE on every page showing per-resident figures.
+				// hh-ui-notices Req 9: residents licence text lives on /methode/#per-capita and in the footer,
+				// never repeated as an open [data-per-capita-note] paragraph per page.
 				const noteCount = (html.match(/\bdata-per-capita-note\b/g) ?? []).length;
-				assert.equal(noteCount, 1, `${c.kind} (${route}): expected exactly 1 [data-per-capita-note], got ${noteCount}`);
+				assert.equal(noteCount, 0, `${c.kind} (${route}): Stage 3 [data-per-capita-note] must stay off pages`);
+				assert.match(
+					html,
+					/data-footer-population-attribution/,
+					`${c.kind} (${route}): footer must carry population attribution`,
+				);
 			}
 		}
 
@@ -708,7 +714,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.doesNotMatch(html, /\bdata-per-capita(?!-)/, `${route}: no line for amounts below the limit`);
 			assert.ok(html.includes(below), `${route}: the column says why a year shows no amount`);
-			assert.equal((html.match(/\bdata-per-capita-note\b/g) ?? []).length, 1, `${route}: the note names the residents`);
+			assert.doesNotMatch(html, /\bdata-per-capita-note\b/, `${route}: Stage 3 per-capita note moved to /methode/`);
 			assert.match(html, /data-footer-population-attribution/, `${route}: the footer names publisher and licence`);
 		}
 

@@ -538,10 +538,7 @@ export function prepareIncomeKindExplorer(params: {
 						? fill(inc.accountWithUnitSubLabel, { item: acc.item, unitName, code: acc.unit_code })
 						: fill(inc.accountWithUnitNameOnlySubLabel, { item: acc.item, unitName })
 					: fill(inc.accountSubLabel, { item: acc.item });
-		const noteParts = [
-			cashEffectNote,
-			formatted.isTruncatedInPlan ? t.accountsItems.truncatedInPlanRowNote : null,
-		].filter((part): part is string => Boolean(part));
+		const noteParts = [cashEffectNote].filter((part): part is string => Boolean(part));
 		parts.push({
 			id: `acc-${acc.unit_slug ?? "accounts"}-${acc.item || `row-${acc.row}`}`,
 			label: formatted.label,
@@ -997,9 +994,7 @@ export function prepareAccountsIncomeKindView(params: {
 		const acctPrefix = fill(inc.accountSubLabel, { item: itemCodeDisplay });
 		const pageSuffix = fill(t.accountsItems.pagePrefix, { page: it.page });
 		const subLabel = `${acctPrefix} · ${pageSuffix}`;
-		const noteParts = [it.cashEffectNote, it.isTruncatedInPlan ? t.accountsItems.truncatedInPlanRowNote : null].filter(
-			(part): part is string => Boolean(part),
-		);
+		const noteParts = [it.cashEffectNote].filter((part): part is string => Boolean(part));
 
 		return {
 			id: `acc-${kind.row}-${it.item}-${idx}`,

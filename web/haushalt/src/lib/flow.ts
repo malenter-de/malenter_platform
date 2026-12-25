@@ -143,6 +143,7 @@ export type PreparedFlowSection =
 			heldBackShortAlt: string;
 			heldBackDetail: string | null;
 			accountsNote?: string | null;
+			roundingSummary?: string;
 			roundingNote?: string | null;
 			sideTotal: number;
 			sideTotalShort: string;
@@ -809,6 +810,7 @@ export function prepareAccountsFlowModel(
 		heldBackShortAlt: ov.heldBackShortAlt,
 		heldBackDetail: null,
 		accountsNote: fill(fl.accountsRightNote, { year }),
+		roundingSummary: copy[locale].accountsItems.roundingDiffSummary,
 		roundingNote,
 		sideTotal,
 		sideTotalShort: formatEuroShort(sideTotal, locale),

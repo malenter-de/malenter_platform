@@ -14,9 +14,12 @@ export type MethodSectionId =
 	| "overall-totals"
 	| "rounding"
 	| "original-names"
+	| "truncated-labels"
 	| "explain"
+	| "internal-charges"
 	| "income-accounts"
 	| "investments-loans"
+	| "units-across-years"
 	| "per-capita"
 	| "finance-stats"
 	| "missing"
@@ -176,6 +179,7 @@ export const de = {
 			"Jedes Jahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt, zuletzt {residents} Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
 		sourceSentenceMultiYearFallback:
 			"Jedes Jahr wird durch die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres geteilt – fehlt dieser Tag, durch die neueste frühere Zahl; zuletzt {residents} Einwohnerinnen und Einwohner am {date} (Quelle: {publisher}, Lizenz: {licence}).",
+		censusBreakSummary: "Zensus-Bruch in den Einwohnerzahlen",
 		censusBreakNote:
 			"Hinweis: Die Einwohnerzahlen wechseln die Zensus-Grundlage ({bases}) und bilden über diesen Bruch hinweg keine durchgängige Reihe.",
 		fallbackDateTag: "Stand {date}",
@@ -576,20 +580,21 @@ export const de = {
 		subCompareYearWithBasis: "{year} ({basis}): {amount}",
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
 		sumPrefix: "Zusammen:",
-		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
-		sumDetailRounding: "(genau {exactAmount}; die gerundeten Zeilen weichen davon um {diff} ab).",
-		sumDetailRowsDiffer: "(genau {exactAmount}; die aufgeführten Zeilen ergeben zusammen {rowsExact}).",
-		sumDetailRounded: "({exactAmount}, auf 1.000 € gerundet; Anteile sind gerundet).",
+		exactSumToggleLabel: "Genauer Betrag",
+		sumDetail: "Genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag.",
+		sumDetailRounding: "Genau {exactAmount}; die gerundeten Zeilen weichen davon um {diff} ab.",
+		sumDetailRowsDiffer: "Genau {exactAmount}; die aufgeführten Zeilen ergeben zusammen {rowsExact}.",
+		sumDetailRounded: "{exactAmount}, auf 1.000 € gerundet.",
 		sumDetailPrintedWithRoundedParts:
-			"(genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Summe der Zeilen {partsExact}, Anteile sind gerundet).",
+			"Genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Summe der Zeilen {partsExact}.",
 		sumDetailPrintedWithRoundedPartsAndRemainder:
-			"(genau {exactAmount} laut Teilplan; ausgewiesene Einzelposten auf 1.000 € gerundet, Rest rechnerisch ermittelt, Anteile sind gerundet).",
+			"Genau {exactAmount} laut Teilplan; ausgewiesene Einzelposten auf 1.000 € gerundet, Rest rechnerisch ermittelt.",
 		sumDetailPrintedWithRoundedPartsEqual:
-			"(genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Anteile sind gerundet).",
+			"Genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet.",
 		sumDetailUndistributed:
-			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, davon {diffExact} nicht auf Untereinheiten verteilt).",
+			"Genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, davon {diffExact} nicht auf Untereinheiten verteilt.",
 		sumDetailMismatch:
-			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, Differenz {diffExact}).",
+			"Genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, Differenz {diffExact}.",
 		shareOfWholeSub: "{share} des gesamten Haushalts",
 	},
 	compare: {
@@ -860,8 +865,9 @@ export const de = {
 		colPage: "Seite",
 		pagePrefix: "S. {page}",
 		totalLabel: "Summe laut Jahresabschluss",
-		explorerSumExactNoRounding: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag).",
-		explorerSumExactOnly: "(genau {exactAmount}).",
+		explorerSumExactNoRounding: "Genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag.",
+		explorerSumExactOnly: "Genau {exactAmount}.",
+		roundingDiffSummary: "Rundungsdifferenz",
 		truncatedInPlanRowNote: "im Plan an dieser Stelle abgeschnitten",
 		truncatedInPlanNote: "Bezeichnungen mit „…“ sind im Plan an dieser Stelle abgeschnitten und werden nicht ergänzt.",
 		roundingNoteActual:
@@ -2311,18 +2317,15 @@ export const de = {
 				firstNoComparisons:
 					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
 				secondWithAccounts:
-					"Ein Programm liest die Beträge aus den Haushaltsplänen, Nachtragshaushalten und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen direkt über den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen und Nachtragshaushalten auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
-				missingWithoutAccounts:
-					"Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
-				missingWithoutAccountsAndPerCapita:
-					"Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					"Ein Programm liest die Beträge aus den Haushaltsplänen, Nachtragshaushalten und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen und Nachtragshaushalten auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+				missingWithoutAccounts: "Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner.",
+				missingWithoutAccountsAndPerCapita: "Die folgenden weiteren Bereiche fehlen in dieser Veröffentlichung noch:",
 			},
-			missingWithoutPerCapita:
-				"Noch nicht enthalten sind die Jahresabschlüsse. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+			missingWithoutPerCapita: "Noch nicht enthalten sind die Jahresabschlüsse.",
 			supplementsSection: {
 				id: "supplements",
 				heading: "Nachtragshaushalte – gültige Beträge und ursprünglicher Plan",
-				body: "Beschließt die Gemeinde im Laufe des Jahres einen Nachtragshaushalt, ersetzen die geänderten Beträge die ursprünglichen Ansätze des Haushaltsplans. Auf allen Seiten des Portals stehen dann die aktuell gültigen Beträge. Die ursprünglich beschlossenen Beträge bleiben erhalten: Direkt über jeder geänderten Tabelle oder Grafik nennt ein Hinweis den früheren Wert und verlinkt sowohl den Nachtragshaushalt als auch den ursprünglichen Plan. Summen höherer Ebenen, die der Nachtrag nicht eigens abdruckt, werden aus den gültigen Produkten neu berechnet und als berechnet gekennzeichnet. Jedes geänderte Jahr hat zudem eine eigene Übersichtsseite mit allen Änderungen vorher und nachher.",
+				body: "Beschließt die Gemeinde im Laufe des Jahres einen Nachtragshaushalt, ersetzen die geänderten Beträge die ursprünglichen Ansätze des Haushaltsplans. Auf allen Seiten des Portals stehen dann die aktuell gültigen Beträge. Die ursprünglich beschlossenen Beträge bleiben erhalten: An jeder geänderten Hauptzahl steht der frühere Wert, und einmal je Seite öffnet eine Zeile die Einzelheiten mit Links auf den Nachtragshaushalt und den ursprünglichen Plan. Summen höherer Ebenen, die der Nachtrag nicht eigens abdruckt, werden aus den gültigen Produkten neu berechnet und als berechnet gekennzeichnet. Jedes geänderte Jahr hat zudem eine eigene Übersichtsseite mit allen Änderungen vorher und nachher.",
 				linksLead: "Übersichtsseiten der angewandten Nachtragshaushalte in dieser Veröffentlichung:",
 				linkLabel: "{ordinal} Nachtragshaushalt {year} – alle Änderungen",
 			},
@@ -2330,6 +2333,7 @@ export const de = {
 				id: "per-capita" as MethodSectionId,
 				heading: "Beträge je Einwohnerin und Einwohner",
 				body: "Für die Beträge je Einwohnerin und Einwohner teilen wir durch die amtliche Einwohnerzahl mit Hauptwohnsitz. Sie stammt vom Statistischen Amt, nicht aus dem eigenen Melderegister der Gemeinde. Für jedes Haushaltsjahr nehmen wir die Zahl vom 31. Dezember des Vorjahres, also den Stand zu Beginn des Jahres. Fehlt für diesen Tag noch eine amtliche Zahl, nehmen wir die neueste frühere Zahl und nennen den Stichtag auf der Seite. Für vorausgeplante Jahre ohne Beschluss nutzen wir die neueste amtliche Zahl und kennzeichnen sie. Zahlen aus späteren Tagen nutzen wir nicht, und wir schätzen nichts. Unter {limit} je Einwohnerin und Einwohner lassen wir den Wert weg.",
+				licencePrefix: "Amtliche Quelle und Lizenz der Einwohnerzahlen:",
 				censusBreakClause:
 					"Die Einwohnerzahlen wechseln die Grundlage ({bases}). Werte vor und ab {years} bilden deshalb keine durchgängige Reihe; ein Sprung dazwischen kann allein vom Zensus stammen.",
 				spaNote:
@@ -2358,7 +2362,7 @@ export const de = {
 				{
 					id: "original-documents",
 					heading: "Die Zahlen stammen aus den Original-Dokumenten",
-					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen direkt über den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				},
 				{
 					id: "recomputed-totals",
@@ -2368,7 +2372,7 @@ export const de = {
 				{
 					id: "corrections",
 					heading: "Korrekturen bei Druckfehlern im Originaldokument",
-					body: "Originaldokumente enthalten manchmal Druckfehler – zum Beispiel eine falsche Zahl in einer Zeile oder eine verwechselte Überschrift. Wir korrigieren eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den richtigen Wert eindeutig belegt. Direkt über jeder betroffenen Tabelle oder Zahlengruppe steht ein Hinweis mit gedrucktem und gezeigtem Wert sowie einem Link auf die vollständige Begründung auf der Datenseite. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen.",
+					body: "Originaldokumente enthalten manchmal Druckfehler – zum Beispiel eine falsche Zahl in einer Zeile oder eine verwechselte Überschrift. Wir korrigieren eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den richtigen Wert eindeutig belegt. Unter der betroffenen Grafik oder Tabelle steht eine immer sichtbare, aufklappbare Zeile mit dem Wort „berichtigt“, gedrucktem und gezeigtem Wert sowie einem Link auf die Datenseite; ändert der Fehler die gerundete Hauptzahl, steht diese Zeile an der Hauptzahl. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen.",
 				},
 				{
 					id: "overall-totals",
@@ -2378,14 +2382,24 @@ export const de = {
 				{
 					id: "rounding",
 					heading: "Rundung und kleine Euro-Abweichungen",
-					body: "Auf den Seiten runden wir große Beträge zur Übersicht auf Millionen oder Tausend Euro und zeigen den genauen Wert im Hinweis und in der Tabelle. Auch die Quelldokumente selbst drucken ganze Euro: Jahresabschlüsse rechnen zunächst centgenau und runden dann jede Zeile und jede Summe einzeln auf volle Euro, und Haushaltspläne drucken Beträge direkt in ganzen Euro. Deshalb kann die Summe einzeln gerundeter Zeilen – etwa nach Arten oder in der Überleitung zum Ergebnis – um einige Euro von der gedruckten Gesamtsumme abweichen. Wo eine solche Rundungsdifferenz auftritt, weist ein Hinweis direkt an der Tabelle darauf hin.",
+					body: "Auf den Seiten runden wir große Beträge zur Übersicht auf Millionen oder Tausend Euro und zeigen den genauen Wert auf Wunsch unter der Liste und in der Tabelle. Auch Prozentanteile sind einzeln gerundet und ergeben in der Summe nicht immer genau 100 %. Zudem drucken die Quelldokumente ganze Euro: Jahresabschlüsse rechnen zunächst centgenau und runden dann jede Zeile und jede Summe einzeln auf volle Euro, und Haushaltspläne drucken Beträge direkt in ganzen Euro. Deshalb kann die Summe einzeln gerundeter Zeilen – etwa nach Arten oder in der Überleitung zum Ergebnis – um einige Euro von der gedruckten Gesamtsumme abweichen. Wo eine solche Rundungsdifferenz auftritt, steht der Hinweis in der Tabelle.",
 				},
 				{
 					id: "original-names",
 					heading: "Namen wie im Original",
 					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir erfinden keine eigenen Kategorien und ändern Beträge nur bei nachweisbaren Druckfehlern.",
 				},
+				{
+					id: "truncated-labels",
+					heading: "Abgeschnittene Bezeichnungen im Haushaltsplan",
+					body: "In einzelnen Tabellen druckt der Haushaltsplan lange Bezeichnungen nach 50 Zeichen abgeschnitten ab. Solche Zeilen enden hier mit „…“ – sie werden unverändert übernommen und nicht ergänzt oder geraten.",
+				},
 				explainMethodDe,
+				{
+					id: "internal-charges",
+					heading: "Interne Verrechnungen innerhalb der Verwaltung",
+					body: "Verrechnungen innerhalb der Verwaltung – etwa für die Nutzung von Gebäuden oder des Bauhofs – gehören zum Ergebnis einer Aufgabe, zählen aber nicht zu den laufenden Ausgaben. Darstellungen und Anteile zeigen deshalb die laufenden Ausgaben ohne interne Verrechnungen; der Betrag der internen Verrechnungen steht bei den Zahlen. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+				},
 				{
 					id: "income-accounts",
 					heading: "Woher die einzelnen Steuern und Abgaben kommen",
@@ -2397,9 +2411,14 @@ export const de = {
 					body: "Was der laufende Betrieb kostet, steht im Ergebnisplan. Investitionen – zum Beispiel Gebäude, Straßen oder Fahrzeuge – und Kredite stehen dort nicht, sondern im Finanzplan. Deshalb zeigen wir Investitionen, Kreditaufnahmen und Tilgungen getrennt von den laufenden Ausgaben, für jedes Jahr und über alle Jahre. Wo ein Jahresabschluss vorliegt, kommen diese Beträge aus dem Jahresabschluss, sonst aus dem Haushaltsplan.",
 				},
 				{
+					id: "units-across-years",
+					heading: "Warum einzelne Ämter und Einheiten über die Jahre nicht verknüpft sind",
+					body: "Seiten über mehrere Jahre gibt es für die Aufgabenbereiche, noch nicht für einzelne Sachbereiche und Einheiten. Der Grund: Die Haushaltspläne der Gemeinde schlüsseln und benennen einzelne Einheiten und Sachbereiche über die Jahre unterschiedlich, sodass sie sich noch nicht zuverlässig über mehrere Pläne hinweg verknüpfen lassen.",
+				},
+				{
 					id: "missing",
 					heading: "Was noch fehlt",
-					body: "Noch nicht enthalten sind die Jahresabschlüsse sowie Beträge je Einwohnerin und Einwohner. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					body: "Noch nicht enthalten sind die Jahresabschlüsse sowie Beträge je Einwohnerin und Einwohner.",
 				},
 				{
 					id: "independent",

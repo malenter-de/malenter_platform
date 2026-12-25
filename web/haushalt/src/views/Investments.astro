@@ -294,8 +294,6 @@ if (heroIsProvisional) {
 if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
 }
-const invSummaryTermTracker = createSectionTermTracker(locale, `inv-page-${fiscalYear}-${ctx.view}`);
-const invExplanationSegments = annotateTextWithTerms(invModel.explanationText, invSummaryTermTracker);
 const allTermNotes = buildTermNotes(termIds, locale);
 const trendInvestmentsHref = `${trendRoute(locale)}#${inv.sectionId}`;
 const kindsRegionLabel = fill(inv.kindsRegionLabel, { year: fiscalYear });
@@ -372,7 +370,6 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 			<InvestmentsSummary
 				idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`}
 				model={invModel}
-				explanationSegments={invExplanationSegments}
 				belowPicturePerResident={belowPicturePerResident}
 			/>
 

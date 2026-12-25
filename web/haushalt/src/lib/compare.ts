@@ -970,7 +970,7 @@ export function preparePartsCompare(
 	const unavailableSentence = !compView.has_comparison_target_in_release
 		? cmp.unavailableNoData
 		: reasonsSeen.has("not_linked")
-			? cmp.unavailableUnits
+			? ""
 			: reasonsSeen.has("missing_in_plan")
 				? cmp.unavailableNotMatched
 				: reasonsSeen.has("unassigned")

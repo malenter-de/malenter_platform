@@ -93,6 +93,7 @@ export type FlowModel =
 			heldBackShortAlt: string;
 			heldBackDetail: string | null;
 			accountsNote?: string | null;
+			roundingSummary?: string;
 			roundingNote?: string | null;
 			sideTotal: number;
 			sideTotalShort: string;
@@ -512,7 +513,7 @@ const mobIds = $derived(
 {#if !model.available}
 	<p class="flow-unavailable" data-flow-unavailable>{model.unavailableSentence}</p>
 	{#if model.statementTable && model.tableSummary}
-		<details class="flow-table-details" data-flow-table-details>
+		<details class="flow-table-details" data-flow-table-details data-print-expand>
 			<summary class="flow-table-summary">{model.tableSummary}</summary>
 			<div class="flow-table-panel">
 				<AccountsKinds model={model.statementTable} />
@@ -1155,9 +1156,6 @@ const mobIds = $derived(
 					{/each}
 				</ol>
 			{/if}
-			{#if model.roundingNote}
-				<p class="flow-rounding-note" data-flow-rounding-note>{model.roundingNote}</p>
-			{/if}
 		</figure>
 
 		<p class="flow-footnote tnum" data-flow-footnote>
@@ -1174,10 +1172,20 @@ const mobIds = $derived(
 		</p>
 
 		{#if model.statementTable && model.tableSummary}
-			<details class="flow-table-details" data-flow-table-details>
+			<details class="flow-table-details" data-flow-table-details data-print-expand>
 				<summary class="flow-table-summary">{model.tableSummary}</summary>
 				<div class="flow-table-panel">
 					<AccountsKinds model={model.statementTable} />
+					{#if model.roundingNote && !model.statementTable.roundingNote}
+						<p class="flow-rounding-note" data-flow-rounding-note>{model.roundingNote}</p>
+					{/if}
+				</div>
+			</details>
+		{:else if model.roundingNote}
+			<details class="flow-table-details" data-flow-rounding-note data-print-expand>
+				<summary class="flow-table-summary">{model.roundingSummary ?? model.roundingNote}</summary>
+				<div class="flow-table-panel">
+					<p class="flow-rounding-note">{model.roundingNote}</p>
 				</div>
 			</details>
 		{/if}

@@ -370,19 +370,20 @@ first screen is simple, and nothing is hidden behind it.
    were removed; old links carrying a query parameter show the page as
    it is), while its folded table keeps a per-resident column, just as
    Over the years keeps its per-resident column. Wherever a page
-   shows per-resident figures, one attribution sentence names the
-   reference date (31 December of the year before), the resident count,
-   the publisher and its linked licence (`DL-DE-BY-2.0`), and the footer
+   shows per-resident figures, the footer
    area carries one quiet attribution line naming publisher, linked
-   licence text, change note and the source's section on `/daten/`
-   (omitted when built without population data); every licence name
+   licence text (`DL-DE-BY-2.0`), change note and the source's section
+   on `/daten/` (omitted when built without population data), while the
+   full explanation and licence stand once on `/methode/#per-capita`
+   (Kyell, 2026-12-24); every licence name
    across the portal links to its official text via a checked SPDX map
    (`CC-BY-4.0`, `DL-DE-BY-2.0`, `CC0-1.0`, `MIT`; unknown ids fail the
    build); where a multi-year per-resident series crosses a census break
-   (`PopulationFigure.basis` changes), the chart or table states this in
-   one short line. The denominator note names missing 31 December days
-   only when a non-planning year actually lacked one, never solely for a
-   planning year already explained by the `*` legend.
+   (`PopulationFigure.basis` changes), the chart marks it and a closed
+   `<details data-print-expand>` fold states the transition (Kyell,
+   2026-12-24). The denominator note on `/daten/` names missing 31
+   December days only when a non-planning year actually lacked one,
+   never solely for a planning year already explained by the `*` legend.
    Every formatted negative or signed amount and percentage on screen
    uses the true minus sign `−` (U+2212) (verbatim quotes of printed
    misprints stay as printed); CSV downloads keep ASCII `-` for
@@ -406,7 +407,21 @@ first screen is simple, and nothing is hidden behind it.
    in the machine files) rather than on every page, while document and
    figure dates stay wherever they are part of an answer (Kyell,
    2026-12-24). What a check found is said
-   beside the table, and what is missing is said on the page. Where the
+   beside the table, and what is missing is said on the page.
+   **Three-stage notice discipline** (Kyell, 2026-12-24): what changes
+   the answer stands always visible at the figure (stage 1: *"geplant"*,
+   *"vorläufiges Ergebnis"*, *"inkl. 1. Nachtrag"*, held-back warning
+   when a total is incomplete); what explains only this figure or table
+   folds into `<details data-print-expand>` attached to its picture or
+   table and expands automatically in print (stage 2: rounding
+   differences, exact-euro list sums, omitted `0 €` kinds, census-break
+   text, corrections and supplement details); what holds everywhere
+   stands **once on the method page** (`/methode/` / `/en/method/`),
+   each topic under its own linkable `id` heading (`#internal-charges`,
+   `#investments-loans`, `#explain`, `#units-across-years`, `#rounding`,
+   `#truncated-labels`, `#per-capita`), and nowhere else (keeping inline
+   links such as *"Investitionen"* and *"nach Aufgabe"* and amounts such
+   as *"dazu interne Verrechnungen"*). Where the
    release corrected a proven printing error in the original document
    (`getCaveats`, `amend` or `refile`, grouped by cause), **one
    always-visible foldable line** carrying *"berichtigt"* (*"corrected"*,

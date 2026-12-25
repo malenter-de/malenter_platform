@@ -25,10 +25,13 @@ export const explainEn: ExplainCopy = {
 	footnoteLink: "Read the method",
 	percentBelowMin: "under 0.1%",
 	composition: {
+		zeroOmittedSummaryOne: "1 kind at €0",
+		zeroOmittedSummaryMany: "{count} kinds at €0",
 		zeroOmittedOne: "1 other kind is reported at €0 and is left out.",
 		zeroOmittedMany: "{count} other kinds are reported at €0 and are left out.",
 		zeroOnlyOne: "1 kind is reported at €0 and is left out.",
 		zeroOnlyMany: "{count} kinds are reported at €0 and are left out.",
+		roundingDiffSummary: "Rounding difference",
 		roundingDiffNote:
 			"Rounding difference: the rounded kinds add up to {kindsTotal}, while the operating total is {nodeTotal} (difference {diff}).",
 		modes: {

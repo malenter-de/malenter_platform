@@ -1,5 +1,6 @@
 ---
 // Shared method page view rendered for every supported locale (requirement 5).
+import LicenceLink from "../components/LicenceLink.astro";
 import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
@@ -215,9 +216,20 @@ const methodTrail = [
 
 	<div class="method-sections">
 		{methodSections.map((section) => (
-			<section class="method-item" data-method-section={section.id}>
+			<section class="method-item" id={section.id} data-method-section={section.id}>
 				<h2 class="display-md">{section.heading}</h2>
 				<p>{section.body}</p>
+				{section.id === "per-capita" && population && (
+					<p class="method-licence-line" data-method-population-licence>
+						{[
+							`${t.pages.method.perCapitaSection.licencePrefix} `,
+							<span lang={locale === "de" ? undefined : "de"}>{population.source.publisher}</span>,
+							", ",
+							<LicenceLink id={population.source.licence} locale={locale} class="method-supp-link" />,
+							".",
+						]}
+					</p>
+				)}
 				{section.id === "missing" && dataGaps.length > 0 && (
 					<ul class="held-back-list data-gaps-list" data-data-gaps-list>
 						{dataGaps.map((gap) => (
@@ -255,7 +267,7 @@ const methodTrail = [
 				)}
 			</section>
 		))}
-		<section class="method-item" data-method-held-back>
+		<section class="method-item" id="held-back" data-method-held-back>
 			<h2 class="display-md">{t.pages.method.heldBackHeading}</h2>
 			<p>{t.pages.method.heldBackIntro}</p>
 			<ul class="held-back-list tnum">
@@ -319,6 +331,7 @@ const methodTrail = [
 	gap: 0.5rem;
 	padding-top: 1.25rem;
 	border-top: 1px solid var(--arbo-hairline);
+	scroll-margin-top: 5.5rem;
 }
 
 .method-item p {

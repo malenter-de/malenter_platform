@@ -815,9 +815,6 @@ const accountsPlanOnlyNote =
 const accountsPlanOnlySegments = accountsPlanOnlyNote
 	? annotateTextWithTerms(accountsPlanOnlyNote, pictureTermTracker)
 	: undefined;
-const rootInvExplanationSegments = rootInvestmentsModel
-	? annotateTextWithTerms(rootInvestmentsModel.explanationText, invTermTracker)
-	: undefined;
 const lowerInvSummarySegments = lowerInvestmentsLine
 	? annotateTextWithTerms(lowerInvestmentsLine.summaryText, invTermTracker)
 	: undefined;
@@ -1091,6 +1088,7 @@ const primaryApiPath =
 				sumSummaryPrefix={explorer.sumSummaryPrefix}
 				sumSummaryAmount={explorer.sumSummaryAmount}
 				sumSummaryDetail={explorer.sumSummaryDetail}
+				exactSumToggleLabel={t.explorer.exactSumToggleLabel}
 				rows={explorer.rows}
 				segments={explorer.segments}
 				outerRing={explorer.outerRing}
@@ -1148,7 +1146,6 @@ const primaryApiPath =
 
 			{lens === "department" && (
 				<p class="years-unlinked-note" data-years-unlinked-note>
-					{t.compare.departmentUnlinkedNote}{" "}
 					<a class="years-unlinked-link" href={sameYearTaskHref}>
 						{sameYearTaskLabel}
 					</a>
@@ -1180,11 +1177,11 @@ const primaryApiPath =
 					csvLabel={partsCompare.csvLabel}
 					csvMeta={partsCompare.csvMeta}
 				/>
-			) : (
+			) : partsCompare.unavailableSentence ? (
 				<p class="compare-unavailable" data-compare-unavailable>
 					{partsCompare.unavailableSentence}
 				</p>
-			)}
+			) : null}
 
 			{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 
@@ -1259,11 +1256,7 @@ const primaryApiPath =
 						</span>
 					)}
 				</h2>
-				<InvestmentsSummary
-					idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`}
-					model={rootInvestmentsModel}
-					explanationSegments={rootInvExplanationSegments}
-				/>
+				<InvestmentsSummary idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`} model={rootInvestmentsModel} />
 				{rootInvestmentsSupplementNotice && !entrySupplementNotice && (
 					<SupplementNotice notice={rootInvestmentsSupplementNotice} scope="lens-investments" fold={true} />
 				)}

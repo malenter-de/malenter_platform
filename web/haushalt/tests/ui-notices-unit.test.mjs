@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
+import { sumSentence } from "../src/lib/sum-sentence.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
 import { buildTotalsStripItems } from "../src/lib/view-helpers.ts";
 
@@ -255,4 +256,84 @@ test("hh-ui-notices Reqs 1–3 (corrections): single-cause group collapses to on
 		});
 		assert.equal(above.placement, "above", `${locale}: must be placed above when headline short form changes`);
 	}
+});
+
+test("Req 9, 10, 14: method page has linkable headings for all moved topics, and Stage 3 sentences stay off component copy", async () => {
+	const methodSrc = await readFile(path.join(pkgRoot, "src/views/Method.astro"), "utf8");
+	assert.match(
+		methodSrc,
+		/<section[^>]*id=\{section\.id\}[^>]*data-method-section=\{section\.id\}/,
+		"Method.astro must give every method section an id={section.id} so other pages can link directly to it",
+	);
+
+	const requiredMethodIds = [
+		"internal-charges",
+		"investments-loans",
+		"explain",
+		"units-across-years",
+		"rounding",
+		"truncated-labels",
+	];
+	for (const locale of ["de", "en"]) {
+		const sectionIds = new Set(copy[locale].pages.method.sections.map((s) => s.id));
+		for (const id of requiredMethodIds) {
+			assert.ok(sectionIds.has(id), `${locale}: Method page must define dedicated section "${id}"`);
+		}
+		assert.equal(copy[locale].pages.method.perCapitaSection.id, "per-capita");
+
+		// Req 9: "Anteile sind gerundet" / "shares are rounded" must not appear in sumSentence outputs.
+		const exactDetail = sumSentence([100, 200], 300, locale);
+		assert.doesNotMatch(
+			exactDetail,
+			/Anteile sind gerundet|shares are rounded/i,
+			`${locale}: sumSentence must omit Stage 3 share-rounding text: ${exactDetail}`,
+		);
+		const roundedDetail = sumSentence([100, 200], 300, locale, {
+			roundedParts: { totalIsExactPrinted: false },
+		});
+		assert.doesNotMatch(
+			roundedDetail,
+			/Anteile sind gerundet|shares are rounded/i,
+			`${locale}: rounded sumSentence must omit Stage 3 share-rounding text: ${roundedDetail}`,
+		);
+	}
+
+	// Req 9 & 10: component templates must not render Stage 3 footnotes/explainers openly and must fold Stage 2 items.
+	const explainSrc = await readFile(path.join(pkgRoot, "src/components/Explain.svelte"), "utf8");
+	assert.doesNotMatch(
+		explainSrc,
+		/data-explain-footnote/,
+		"Explain.svelte must not render the Stage 3 calculated-statements footnote",
+	);
+	assert.doesNotMatch(
+		explainSrc,
+		/data-bridge-internal-note/,
+		"Explain.svelte must not render the Stage 3 internal-charges-not-in-expenses sentence",
+	);
+	assert.doesNotMatch(
+		explainSrc,
+		/data-bridge-investments-note/,
+		"Explain.svelte must not render the Stage 3 investments-not-in-result-plan sentence (keep the link only)",
+	);
+
+	const invSrc = await readFile(path.join(pkgRoot, "src/components/InvestmentsSummary.svelte"), "utf8");
+	assert.doesNotMatch(
+		invSrc,
+		/data-investments-explainer/,
+		"InvestmentsSummary.svelte must not render the Stage 3 result-vs-financial-plan explainer",
+	);
+
+	const perCapitaSrc = await readFile(path.join(pkgRoot, "src/components/PerCapitaNote.astro"), "utf8");
+	assert.doesNotMatch(
+		perCapitaSrc,
+		/data-per-capita-note/,
+		"PerCapitaNote.astro must not render the Stage 3 residents licence paragraph on every page (footer carries licence)",
+	);
+
+	const explorerSrc = await readFile(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), "utf8");
+	assert.match(
+		explorerSrc,
+		/<details[^>]*data-rank-sum-details[^>]*data-print-expand/,
+		"LevelExplorer.svelte must fold the exact-total detail (Stage 2) into a print-expanding <details>",
+	);
 });

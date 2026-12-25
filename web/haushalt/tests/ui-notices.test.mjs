@@ -123,6 +123,54 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					`${rel}: expected at most 1 remark line between headline and picture, found ${betweenRemarks.length}`,
 				);
 			}
+
+			// Req 9 & 15: none of the seven moved Stage 3 sentences appear on any page except /methode/ and /en/method/
+			// (and out-of-scope /statistik/, /en/statistics/).
+			const isMethodPage = rel === "methode/index.html" || rel === "en/method/index.html";
+			const isOutOfScope = rel.startsWith("statistik/") || rel.startsWith("en/statistics/");
+			if (!isMethodPage && !isOutOfScope) {
+				const forbiddenStage3 = [
+					/Diese Aussagen werden aus den Zeilen/i,
+					/These statements are computed from the rows/i,
+					/Anteile sind gerundet/i,
+					/shares are rounded/i,
+					/im Plan an dieser Stelle abgeschnitten/i,
+					/cut off at this point in the plan/i,
+					/Der Ergebnisplan enthält keine Investitionen/i,
+					/The result plan does not include investments/i,
+					/Investitionen und Kredite stehen nicht im Ergebnisplan/i,
+					/Investments and loans do not stand in the result plan/i,
+					/Interne Verrechnungen sind Teil des Ergebnisses und nicht der laufenden Ausgaben/i,
+					/Internal charges are part of the result and not of operating expenses/i,
+					/frühere Haushaltspläne noch nicht verknüpft, weil/i,
+					/Sachbereiche sind über die Jahre noch nicht verknüpft/i,
+					/über Haushaltspläne hinweg noch nicht verknüpft/i,
+					/lassen sich mit Plan und Vorjahr noch nicht vergleichen, weil/i,
+					/data-per-capita-note\b/i,
+				];
+				for (const re of forbiddenStage3) {
+					assert.doesNotMatch(mainHtml, re, `${rel}: Stage 3 sentence matched ${re} outside /methode/`);
+				}
+			}
+
+			// Req 14: method pages carry linkable id="..." headings for every moved topic.
+			if (isMethodPage) {
+				for (const secId of [
+					"internal-charges",
+					"investments-loans",
+					"explain",
+					"units-across-years",
+					"rounding",
+					"truncated-labels",
+					"per-capita",
+				]) {
+					assert.match(
+						mainHtml,
+						new RegExp(`<section[^>]*id="${secId}"[^>]*data-method-section="${secId}"`),
+						`${rel}: method section "${secId}" must have linkable id="${secId}"`,
+					);
+				}
+			}
 		}
 
 		// 2. Verify /verlauf/aufgabe/ has no spurious spacing around punctuation or brackets in raw HTML.
