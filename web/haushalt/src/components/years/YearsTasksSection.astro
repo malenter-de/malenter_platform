@@ -4,7 +4,7 @@ import { directoryRoute, routes, trendTasksCsvFileName, urlHost } from "../../i1
 import type { Document } from "../../lib/api/index.ts";
 import type { PreparedTrendPage } from "../../lib/compare.ts";
 import type { TermTextSegment } from "../../lib/terms.ts";
-import { fill } from "../../lib/text.ts";
+import { fill, tokenize } from "../../lib/text.ts";
 import { buildTasksCsvHref, type YearsCopy } from "../../lib/years-overview.ts";
 import DirectoryLink from "../DirectoryLink.astro";
 import TermText from "../TermText.astro";
@@ -22,6 +22,15 @@ const { locale, t, trend, newestPlanDoc, whyNotSegments } = Astro.props;
 const ov = t.overview;
 const tr = t.trend;
 const topTaskPart = trend.parts[0] ?? null;
+const topActualStatus = topTaskPart?.actualIsProvisional ? t.totalsStrip.basisProvisional : t.totalsStrip.basisActual;
+const tasksSentenceTemplate =
+	topTaskPart?.actualYear && topTaskPart.actualShort && topTaskPart.plannedYear && topTaskPart.plannedShort
+		? tr.tasksSentenceBoth
+		: topTaskPart?.plannedYear && topTaskPart.plannedShort
+			? tr.tasksSentencePlanOnly
+			: topTaskPart?.actualYear && topTaskPart.actualShort
+				? tr.tasksSentenceActualOnly
+				: null;
 const tasksCsvHref = buildTasksCsvHref(trend.parts, locale);
 const tasksCsvFileName = trendTasksCsvFileName(locale);
 ---
@@ -32,69 +41,24 @@ const tasksCsvFileName = trendTasksCsvFileName(locale);
 			{tr.tasksHeading}
 		</h2>
 		<p class="question-sentence" data-question-sentence="tasks">
-			{topTaskPart?.actualLabel && topTaskPart.actualShort && topTaskPart.plannedLabel && topTaskPart.plannedShort ? (
-				<>
-					{fill(tr.tasksSentenceLead, { topName: topTaskPart.label })}{" "}
-					<span class="tnum">
-						{topTaskPart.actualLabel} {topTaskPart.actualShort}
-						{topTaskPart.actualHeldBack && (
-							<span class="held-back-mark" data-held-back-mark>
-								{" "}
-								<span aria-hidden="true">⚠</span>
-								<span class="sr-only"> {topTaskPart.heldBackShortAlt}</span>
-							</span>
-						)}
-					</span>
-					{", "}
-					<span class="tnum">
-						{topTaskPart.plannedLabel} {topTaskPart.plannedShort}
-						{topTaskPart.plannedHeldBack && (
-							<span class="held-back-mark" data-held-back-mark>
-								{" "}
-								<span aria-hidden="true">⚠</span>
-								<span class="sr-only"> {topTaskPart.heldBackShortAlt}</span>
-							</span>
-						)}
-					</span>
-					{tr.tasksSentenceTail}
-				</>
-			) : topTaskPart?.plannedShort && topTaskPart.plannedYear ? (
-				<>
-					{fill(tr.tasksSentenceSingleLead, {
-						year: topTaskPart.plannedYear,
-						status: t.totalsStrip.basisPlanned,
-						topName: topTaskPart.label,
-					})}{" "}
-					(<span class="tnum">{topTaskPart.plannedShort}</span>
-					{topTaskPart.plannedHeldBack && (
-						<span class="held-back-mark" data-held-back-mark>
-							{" "}
-							<span aria-hidden="true">⚠</span>
-							<span class="sr-only"> {topTaskPart.heldBackShortAlt}</span>
-						</span>
-					)}
-					){tr.tasksSentenceTail}
-				</>
-			) : topTaskPart?.actualShort && topTaskPart.actualYear ? (
-				<>
-					{fill(tr.tasksSentenceSingleLead, {
-						year: topTaskPart.actualYear,
-						status: topTaskPart.actualIsProvisional ? t.totalsStrip.basisProvisional : t.totalsStrip.basisActual,
-						topName: topTaskPart.label,
-					})}{" "}
-					(<span class="tnum">{topTaskPart.actualShort}</span>
-					{topTaskPart.actualHeldBack && (
-						<span class="held-back-mark" data-held-back-mark>
-							{" "}
-							<span aria-hidden="true">⚠</span>
-							<span class="sr-only"> {topTaskPart.heldBackShortAlt}</span>
-						</span>
-					)}
-					){tr.tasksSentenceTail}
-				</>
-			) : (
-				tr.tasksSentenceFallback
-			)}
+			{tasksSentenceTemplate && topTaskPart
+				? tokenize(tasksSentenceTemplate).map((part) => {
+						if (part.kind === "text") return part.value;
+						if (part.key === "topName") return topTaskPart.label;
+						if (part.key === "actualYear" && topTaskPart.actualYear) return topTaskPart.actualYear;
+						if (part.key === "actualStatus") return topActualStatus;
+						if (part.key === "actualAmount" && topTaskPart.actualShort) {
+							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+							return [<span class="tnum" title={topTaskPart.actualExact ?? undefined}><span aria-hidden="true">{topTaskPart.actualShort}</span><span class="sr-only">{topTaskPart.actualExact ?? topTaskPart.actualShort}</span></span>, topTaskPart.actualHeldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {topTaskPart.heldBackShortAlt}</span></span> : null];
+						}
+						if (part.key === "planYear" && topTaskPart.plannedYear) return topTaskPart.plannedYear;
+						if (part.key === "planAmount" && topTaskPart.plannedShort) {
+							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
+							return [<span class="tnum" title={topTaskPart.plannedExact ?? undefined}><span aria-hidden="true">{topTaskPart.plannedShort}</span><span class="sr-only">{topTaskPart.plannedExact ?? topTaskPart.plannedShort}</span></span>, topTaskPart.plannedHeldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {topTaskPart.heldBackShortAlt}</span></span> : null];
+						}
+						return null;
+					})
+				: tr.tasksSentenceFallback}
 		</p>
 
 		{whyNotSegments && (

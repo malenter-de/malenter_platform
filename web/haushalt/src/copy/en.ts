@@ -994,9 +994,10 @@ export const en: Copy = {
 		resultTableSummary: "Show as table: income, expenses and result by year",
 		taxesCombinedHeading: "How much do taxes bring in – and what are the tax rates?",
 		tasksHeading: "How have individual tasks developed?",
-		tasksSentenceLead: "The largest task area is {topName}:",
-		tasksSentenceTail: "; each area opens its own course over the years.",
-		tasksSentenceSingleLead: "The largest task area in the {year} budget ({status}) is {topName}",
+		tasksSentenceBoth:
+			"Most goes to {topName}: {actualAmount} in {actualYear} ({actualStatus}), with {planAmount} planned for {planYear}.",
+		tasksSentencePlanOnly: "Most goes to {topName}: {planAmount} are planned for {planYear}.",
+		tasksSentenceActualOnly: "Most goes to {topName}: {actualAmount} in {actualYear} ({actualStatus}).",
 		tasksSentenceFallback: "Each task area opens its own course over the years.",
 		tasksTableSummary: "Show as table: task areas over the years",
 		tasksTableCaption:

@@ -1070,9 +1070,10 @@ export const de = {
 		resultTableSummary: "Als Tabelle anzeigen: Einnahmen, Ausgaben und Ergebnis nach Jahren",
 		taxesCombinedHeading: "Wie viel bringen die Steuern ein – und wie hoch sind die Steuersätze?",
 		tasksHeading: "Wie haben sich die einzelnen Aufgaben entwickelt?",
-		tasksSentenceLead: "Größter Aufgabenbereich ist {topName}:",
-		tasksSentenceTail: "; jeder Bereich öffnet seinen eigenen Verlauf über die Jahre.",
-		tasksSentenceSingleLead: "Größter Aufgabenbereich im Haushalt {year} ({status}) ist {topName}",
+		tasksSentenceBoth:
+			"Am meisten kostet {topName}: {actualAmount} im Jahr {actualYear} ({actualStatus}), {planAmount} sind für {planYear} geplant.",
+		tasksSentencePlanOnly: "Am meisten kostet {topName}: {planAmount} sind für {planYear} geplant.",
+		tasksSentenceActualOnly: "Am meisten kostet {topName}: {actualAmount} im Jahr {actualYear} ({actualStatus}).",
 		tasksSentenceFallback: "Jeder Aufgabenbereich öffnet seinen eigenen Verlauf über die Jahre.",
 		tasksTableSummary: "Als Tabelle anzeigen: Aufgabenbereiche über die Jahre",
 		tasksTableCaption:
