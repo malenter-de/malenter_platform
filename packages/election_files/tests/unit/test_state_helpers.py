@@ -174,3 +174,28 @@ def test_declared_headerless_layouts_load_with_sha_and_pages() -> None:
         assert layout.description_document.endswith(".pdf")
         assert layout.description_page >= 1
         assert len(layout.columns) >= 30
+
+
+def test_headerless_layout_without_state_prefix_is_refused(tmp_path: Path) -> None:
+    """Reproduce L4: a headerless layout without ``state_prefix`` must not default silently."""
+    import json
+
+    bad_path = tmp_path / "missing_prefix.json"
+    bad_path.write_text(
+        json.dumps(
+            {
+                "a" * 64: {
+                    "description_document": "desc.pdf",
+                    "description_page": 3,
+                    "election_kind": "state",
+                    "result_status": "final",
+                    "columns": [
+                        {"role": "statistical_key", "code": "EF1", "heading": "Kennziffer"}
+                    ],
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError, match="state_prefix"):
+        load_headerless_layouts(bad_path)
