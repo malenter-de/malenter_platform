@@ -31,9 +31,12 @@
 # to readers. Every entry also carries `note_en` for English portal pages.
 # Page numbers are pages of the PDF file, not the number printed on a sheet.
 #
-# The entries were written by AI agents. They were proof-read against the
-# originals by Claude Sonnet 5.6, an AI model, on 2026-12-22 by Kyell's order;
-# no person has checked them.
+# The entries were written by AI agents. Claude Sonnet 5.6, an AI model,
+# proof-read those that stood here on 2026-12-22 against the originals by
+# Kyell's order; no person has checked them. Entered later and not covered by
+# that report: the group plan-2023-pg126-retired, the four entries of the group
+# plan-2020-pg511-internal-swap, the tax overview entries and the texts of all
+# groups. The package hh-audit-corrections checks every entry again.
 # Report: docs/reviews/2026-12-22-proof-corrections.md
 
 # Grouped corrections sharing a single documented cause ([[correction_group]]).

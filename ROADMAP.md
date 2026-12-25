@@ -59,10 +59,12 @@ plan (`3103-produktgruppe-126`, columns 2023–2026 and commitments, keeping
 2021–2022); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
 visibly by `[[assign]]` entries in `corrections.toml`, listed in the
 release manifest (`assigned`); three entries for the fire-brigade units
-of 2024 to 2026 (`1.2.6.00`) are released. Every entry of
-`corrections.toml` was proof-read against the originals by Claude Sonnet
-5.6 on 2026-12-22 by Kyell's order; no person has checked them
-([report](docs/reviews/2026-12-22-proof-corrections.md)).
+of 2024 to 2026 (`1.2.6.00`) are released. The entries that
+`corrections.toml` held on 2026-12-22 were proof-read against the originals
+by Claude Sonnet 5.6 by Kyell's order
+([report](docs/reviews/2026-12-22-proof-corrections.md)); 60 amended amounts,
+the tax overview entries and the group texts came later and are not covered.
+No person has checked any of them; `hh-audit-corrections` below checks all.
 The balance sheets are still open. Every total of the release was compared
 with the printed documents on 2026-12-22 (data strand, step 2).
 Preliminary-report tax overviews (§ 6 Abs. 1 Nr. 1 GemHVO, in 1,000 €)
@@ -127,6 +129,14 @@ The platform's lane:
 | 2 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
 | 3 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
 | 4 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. No page and no real municipality: a second one is still not built |
+
+Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
+be shown, and the corrections must be right):
+
+| Package | What it answers |
+|---|---|
+| `hh-audit-coverage` | Which printed tables the portal does not show, held back or silently dropped, and which can honestly be taken in. Known already: the overall financial plans of 2021 and 2023 to 2026 are read and dropped without a word |
+| `hh-audit-corrections` | Whether every correction is right, provable and well explained, recomputed from the originals by a model that wrote and read none of them |
 
 **Later**, none before the packages above:
 
