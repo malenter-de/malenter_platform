@@ -42,7 +42,7 @@ output)*:
 |---|---|---|---|
 | Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2023 amends 56 superseded 2023–2026/commitment cells of the retired fire-brigade unit (`3103-produktgruppe-126`, keeping 2021–2022); plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | yes, after visible corrections: 3 refiled tables in 2022, 36 amended amounts (`corrections.toml`) |
 | The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
-| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021, 2023 and 2025: yes (2023 after the 56 `[[amend]]` entries on `3103-produktgruppe-126`); 2024: the overall financial plan and the statute still hold 50,000 EUR of internal rent | 2020: yes (after four `[[amend]]` entries on `4-51-produktgruppe-511`); 2022: no unit prints the borrowing (noted on the portal; our row-4/5 reader bug is fixed) |
+| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021, 2023 and 2025: yes (2023 after the 56 `[[amend]]` entries on `3103-produktgruppe-126`); 2024: the bylaw, the overall result plan and the overall financial plan print 50,000 EUR more on both sides than the partial plans, whose sum the release shows (16 `[[amend]]` entries) | 2020: yes (after four `[[amend]]` entries on `4-51-produktgruppe-511`); 2022: no unit prints the borrowing (noted on the portal; our row-4/5 reader bug is fixed) |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
 
 Plans 2021 to 2026 (fiscal years 2019 to 2029) are live on the
@@ -50,19 +50,25 @@ portal, with a page over the years for the whole budget, each product
 area and each product group (`/verlauf/aufgabe/`). The annual accounts
 2019 to 2025 give each closed year's result and its kinds of income and
 expense. The plan 2022 has three result tables filed under the unit they
-belong to by a visible `[[refile]]` correction. Misprinted amounts that
-another printed figure proves wrong are corrected by visible `[[amend]]`
+belong to by a visible `[[refile]]` correction. Amounts that other
+printed figures prove wrong are corrected by visible `[[amend]]`
 entries (Kyell, 2026-12-18): 26 in the plan 2020 (including four for the
 internal charge of `4-51-produktgruppe-511`), 10 in the plan 2022's
 Sachbereich 3, and 56 in the plan 2023's retired fire-brigade financial
 plan (`3103-produktgruppe-126`, columns 2023–2026 and commitments, keeping
-2021–2022); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
+2021–2022), and 48 in the plan 2024, which holds two sets of figures (16 in
+the overall result plan, 32 in two financial plans of Sachbereich 3); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
 visibly by `[[assign]]` entries in `corrections.toml`, listed in the
 release manifest (`assigned`); three entries for the fire-brigade units
-of 2024 to 2026 (`1.2.6.00`) are released. Every entry of
-`corrections.toml` was proof-read against the originals by Claude Sonnet
-5.6 on 2026-12-22 by Kyell's order; no person has checked them
-([report](docs/reviews/2026-12-22-proof-corrections.md)).
+of 2024 to 2026 (`1.2.6.00`) are released. Claude Sonnet 5.6, an AI model,
+proof-read 80 of the 140 amends and the refiles, hold-backs, codes and
+supplement units on 2026-12-22
+([report](docs/reviews/2026-12-22-proof-corrections.md)); Claude Opus 5.6,
+another AI model, audited every entry on 2026-12-25 and recomputed the
+evidence from the pages
+([report](docs/reviews/2026-12-25-audit-corrections.md)). No person has
+checked them. The integration test `test_correction_evidence.py` recomputes
+the evidence, so an amend without proof fails it.
 The balance sheets are still open. Every total of the release was compared
 with the printed documents on 2026-12-22 (data strand, step 2).
 Preliminary-report tax overviews (§ 6 Abs. 1 Nr. 1 GemHVO, in 1,000 €)
@@ -96,7 +102,7 @@ assumes, and by shortcuts that are now debts:
 | The directing session wrote the deploy workflow, the release's plan-year rule, the year switch and the change table itself | Code no second model read | **Settled:** `rv-session` ran; its findings are in the audit of 2026-12-17 |
 | The deploy mirrors by FTP | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | **Partly settled:** `hh-platform-deploy` diffs `dist/` by SHA-256 against the remote `.deploy-manifest.json` and transfers only new and changed files unconditionally (following commit `8149cce`); rsync over SSH is a later decision |
 | The dataset was registered and the first release recut by hand | Steps no command repeats; a release asset replaced once | **Settled:** `hh-harden-pipeline` (`fa1b958`) added `just budget-register` |
-| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | **Partly settled:** Sonnet 5.6 read every entry of `corrections.toml` against the printed pages (2026-12-22, `docs/reviews/2026-12-22-proof-corrections.md`); the texts are open: "What comes next", 1 |
+| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | **Partly settled:** two AI models read the corrections against the printed pages, Sonnet 5.6 a part of them (2026-12-22), Opus 5.6 every entry (2026-12-25, `docs/reviews/2026-12-25-audit-corrections.md`); no person did. The other texts are open: "What comes next", 1 |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
 | The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
 | The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, [report](docs/reviews/2026-12-22-proof-totals.md)): our two errors (E1, plan 2022 p. 246 row 4/5; E2, four supplement cells missing their supplement number) are fixed in code, D1 (56 `[[amend]]` entries preserving 2021–2022) and D2 (4 `[[amend]]` entries) are in `corrections.toml`, D6/D7 differences carry portal notices, and `just budget-proof` exits `0` on a rebuilt release; plan 2022 still needs a live reload and release |

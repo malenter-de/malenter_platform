@@ -31,10 +31,17 @@
 # to readers. Every entry also carries `note_en` for English portal pages.
 # Page numbers are pages of the PDF file, not the number printed on a sheet.
 #
-# The entries were written by AI agents. They were proof-read against the
-# originals by Claude Sonnet 5.6, an AI model, on 2026-12-22 by Kyell's order;
-# no person has checked them.
-# Report: docs/reviews/2026-12-22-proof-corrections.md
+# The entries were written by AI agents. No person has checked them.
+# - 2026-12-22: Claude Sonnet 5.6, an AI model, proof-read 80 of the amends,
+#   the refiles, hold-backs, assigned codes and supplement units
+#   (docs/reviews/2026-12-22-proof-corrections.md).
+# - 2026-12-25: Claude Opus 5.6, an AI model, audited every entry against the
+#   pages, recomputed the evidence of every amend with a reader of its own and
+#   rewrote the texts that were wrong or incomplete. The report names the
+#   strength of each proof and what stays open
+#   (docs/reviews/2026-12-25-audit-corrections.md).
+# packages/haushalt/tests/integration/test_correction_evidence.py recomputes
+# the evidence from the archive: an amend no rule there proves fails the test.
 
 # Grouped corrections sharing a single documented cause ([[correction_group]]).
 # Referenced by `group = "<id>"` on the [[amend]] entries below so the read API
@@ -42,58 +49,58 @@
 [[correction_group]]
 id = "plan-2024-overall-50000"
 plan_year = 2024
-title = "Ein Druckfehler im Gesamtplan (50.000 €)"
-title_en = "One misprint in the overall plan (€50,000)"
-reason = "Der Gesamtplan druckt Einnahmen und Ausgaben je 50.000 € zu hoch. Das zeigen seine eigenen Teilpläne. Das Jahresergebnis ändert sich nicht."
-reason_en = "The overall plan prints income and expenses €50,000 too high each. Its own partial plans show this. The annual result does not change."
+title = "Plan 2024 mit zwei Zahlenständen: Gesamtplan 50.000 € höher als die Teilpläne"
+title_en = "Two sets of figures in the 2024 plan: overall plan €50,000 above the partial plans"
+reason = "Der Gesamtergebnisplan (PDF-Seite 85) nennt Erträge und Aufwendungen je 50.000 € höher als alle Teilpläne zusammen. Auch die beschlossene Haushaltssatzung 2024 (PDF-Seite 3) enthält den höheren Stand. Wir zeigen den niedrigeren, denn ihn nennen auch der Haushaltsplan 2025 (PDF-Seite 94) und bei den Erträgen der Jahresabschluss 2024 (PDF-Seite 75) als Ansatz für 2024. Das Jahresergebnis ist in beiden Fällen gleich."
+reason_en = "The overall result plan (PDF page 85) gives income and expenses €50,000 higher each than all partial plans together. The adopted 2024 budget bylaw (PDF page 3) contains the higher figures too. We show the lower ones, because the 2025 budget plan (PDF page 94) and, for income, the 2024 annual accounts (PDF page 75) also give them as the budget for 2024. The annual result is the same either way."
 
 [[correction_group]]
 id = "plan-2024-sb3-10000"
 plan_year = 2024
-title = "Ein Druckfehler im Finanzplan von Sachbereich 3 (10.000 €)"
-title_en = "One misprint in department 3's financial plan (€10,000)"
-reason = "Im Finanzplan des Sachbereichs 3 und der Budgetgruppe 3303 sind die Auszahlungen für Sach- und Dienstleistungen je 10.000 € zu hoch gedruckt. Der zugehörige Ergebnisplan zeigt den richtigen Betrag."
-reason_en = "In the financial plans of department 3 and budget group 3303, payments for goods and services are printed €10,000 too high. The matching result plan shows the correct figure."
+title = "Finanzplan von Sachbereich 3 um 10.000 € höher als der Ergebnisplan"
+title_en = "Department 3's financial plan €10,000 above its result plan"
+reason = "Im Plan 2024 stehen in den Finanzplänen des Sachbereichs 3 und der Budgetgruppe 3303 bei den Auszahlungen für Sach- und Dienstleistungen je 10.000 € mehr als in ihren Ergebnisplänen (PDF-Seiten 150 und 185). In allen anderen Teilplänen sind beide Beträge gleich. Der Haushaltsplan 2025 (PDF-Seiten 204–205 und 226–227) nennt für 2024 den niedrigeren Betrag."
+reason_en = "In the 2024 plan, the financial plans of department 3 and budget group 3303 show €10,000 more in payments for goods and services than their result plans (PDF pages 150 and 185). In all other partial plans the two amounts are equal. The 2025 budget plan (PDF pages 204–205 and 226–227) gives the lower amount for 2024."
 
 [[correction_group]]
 id = "plan-2023-pg126-retired"
 plan_year = 2023
-title = "Doppelt gedruckter Finanzplan einer aufgelösten Einheit (Brandschutz)"
-title_en = "Duplicate financial plan of a retired unit (fire protection)"
-reason = "Der Plan 2023 druckt den Finanzplan der aufgelösten Produktgruppe 126 (Brandschutz) für 2023–2026 und Verpflichtungsermächtigungen erneut, obwohl die Feuerwehr in Budgetgruppe 8101 neu angelegt ist. Die Spalten 2021–2022 bleiben erhalten."
-reason_en = "The 2023 plan reprints the financial plan of retired product group 126 (fire protection) for 2023–2026 and commitment authorisations even though the fire brigade moved to budget group 8101. Columns 2021–2022 remain unchanged."
+title = "Finanzplan der Feuerwehr zweimal gedruckt (frühere Budgetgruppe 3103)"
+title_en = "Fire brigade's financial plan printed twice (former budget group 3103)"
+reason = "Der Plan 2023 führt die Feuerwehr unter Budgetgruppe 8101, druckt ihren Finanzplan für 2023–2026 aber zusätzlich unter der früheren Budgetgruppe 3103 (PDF-Seiten 189–190). Der Gesamtfinanzplan (PDF-Seite 100) zählt nur 8101. Dort sind alle Beträge aus 3103 enthalten (PDF-Seiten 33 und 360–361). Deshalb zeigen wir unter 3103 0 €, wie es auch ihr Ergebnisplan tut (PDF-Seite 188). Die Übersicht auf PDF-Seite 80 nennt die Beträge für 2023 noch unter 3103. Die Spalten 2021 und 2022 bleiben unverändert."
+reason_en = "The 2023 plan lists the fire brigade under budget group 8101 but also prints its financial plan for 2023–2026 under the former budget group 3103 (PDF pages 189–190). The overall financial plan (PDF page 100) counts 8101 only. That group contains all amounts from 3103 (PDF pages 33 and 360–361). We therefore show €0 under 3103, as its own result plan does (PDF page 188). The overview on PDF page 80 still lists the 2023 amounts under 3103. Columns 2021 and 2022 remain unchanged."
 
 [[correction_group]]
 id = "plan-2022-sb3-4000"
 plan_year = 2022
 title = "4.000 € fehlende interne Aufwendungen in Sachbereich 3"
 title_en = "€4,000 missing internal expenses in department 3"
-reason = "Im Teilergebnisplan von Sachbereich 3 sind die internen Aufwendungen (Zeile 25) und dadurch auch das Ergebnis (Zeile 26) in den Planjahren 2021–2025 um 4.000 € zu niedrig gedruckt. Die Teilpläne darunter und der Gesamtergebnisplan bestätigen den höheren Betrag."
-reason_en = "In department 3's partial result plan, internal expenses (row 25) and consequently the result (row 26) are printed €4,000 too low for 2021–2025. The partial plans below and the overall result plan confirm the higher figure."
+reason = "Im Teilergebnisplan von Sachbereich 3 sind die internen Aufwendungen (Zeile 25) und dadurch auch das Ergebnis (Zeile 26) in den Planjahren 2021–2025 um 4.000 € zu niedrig gedruckt. Die Teilpläne darunter und der Gesamtergebnisplan (PDF-Seite 91) belegen den höheren Betrag, für 2022 auch der Haushaltsplan 2023 (PDF-Seite 177)."
+reason_en = "In department 3's partial result plan, internal expenses (row 25) and consequently the result (row 26) are printed €4,000 too low for 2021–2025. The partial plans below and the overall result plan (PDF page 91) prove the higher figure, and for 2022 so does the 2023 budget plan (PDF page 177)."
 
 [[correction_group]]
 id = "plan-2020-pg511-internal-swap"
 plan_year = 2020
 title = "Interne Erträge in falscher Zeile gedruckt (30.800 €)"
 title_en = "Internal income printed on the wrong row (€30,800)"
-reason = "In Produktgruppe 511 stehen 30.800 € interne Erträge für 2019 und 2020 mit umgekehrtem Vorzeichen in der Aufwandszeile (Zeile 25) statt in der Ertragszeile (Zeile 24). Das Jahresergebnis bleibt unverändert."
-reason_en = "In product group 511, €30,800 of internal income for 2019 and 2020 is printed with inverted sign on the expense row (row 25) instead of the income row (row 24). The annual result does not change."
+reason = "In Produktgruppe 511 stehen 30.800 € interne Erträge für 2019 und 2020 ohne Minuszeichen in der Aufwandszeile (Zeile 25) statt in der Ertragszeile (Zeile 24). Das Ergebnis der Produktgruppe bleibt unverändert."
+reason_en = "In product group 511, €30,800 of internal income for 2019 and 2020 is printed without a minus sign on the expense row (row 25) instead of the income row (row 24). The product group's result does not change."
 
 [[correction_group]]
 id = "plan-2020-pg612-income-swap"
 plan_year = 2020
 title = "Erträge zwischen zwei Zeilen vertauscht (Produktgruppe 612)"
 title_en = "Income swapped between two rows (product group 612)"
-reason = "In Produktgruppe 612 ist ein Ertrag in Zeile 1 (Steuern) statt in Zeile 7 (sonstige ordentliche Erträge) gedruckt. Die Summe der Erträge bleibt unverändert."
-reason_en = "In product group 612, an income amount is printed on row 1 (taxes) instead of row 7 (other ordinary income). Total income does not change."
+reason = "In Produktgruppe 612 sind die Mahngebühren und Säumniszuschläge (1.000 € oder 2.500 € im Jahr) in Zeile 1 (Steuern) statt in Zeile 7 (sonstige ordentliche Erträge) gedruckt. Die Summe der Erträge bleibt unverändert."
+reason_en = "In product group 612, the reminder fees and late-payment charges (€1,000 or €2,500 a year) are printed on row 1 (taxes) instead of row 7 (other ordinary income). Total income does not change."
 
 [[correction_group]]
 id = "plan-2020-financial-sign"
 plan_year = 2020
 title = "Fehlendes Minuszeichen bei den Verpflichtungsermächtigungen (2020)"
 title_en = "Missing minus sign on commitment authorisations (2020)"
-reason = "Im Gesamtfinanzplan 2020 fehlt in Spalte 7 (Verpflichtungsermächtigungen) bei den Salden über 19.785.000 € das Minuszeichen. Einzahlungen von 0 € abzüglich Auszahlungen von 19.785.000 € belegen den negativen Betrag."
-reason_en = "In the 2020 overall financial plan, column 7 (commitment authorisations) omits the minus sign on the €19,785,000 balances. Receipts of €0 less payments of €19,785,000 prove the negative amount."
+reason = "Im Gesamtfinanzplan 2020 fehlt in Spalte 7 (Verpflichtungsermächtigungen) bei den Salden über 19.785.000 € das Minuszeichen. Einzahlungen von 0 € abzüglich Auszahlungen von 19.785.000 € belegen den negativen Betrag. Die Finanzpläne der Sachbereiche 3 und 4 drucken das Minuszeichen (PDF-Seiten 152 und 249); zusammen ergeben sie genau -19.785.000 €."
+reason_en = "In the 2020 overall financial plan, column 7 (commitment authorisations) omits the minus sign on the €19,785,000 balances. Receipts of €0 less payments of €19,785,000 prove the negative amount. The financial plans of departments 3 and 4 do print the minus sign (PDF pages 152 and 249); together they give exactly -€19,785,000."
 
 [[correction_group]]
 id = "plan-2020-pg611-interest"
@@ -203,8 +210,9 @@ note_en = "These figures belong to product group 5.7.3 Allgemeine Einrichtungen 
 # 0 EUR in every plan column 5 to 9 (row 24 = row 25: 1,490,700 EUR in 2021,
 # 1,440,700 EUR in 2022-2025) and match the overall result plan on PDF page 91
 # to the euro. Column 4 (vorl. Ergebnis 2020) prints 0 in row 25 and agrees
-# with the leaves, so only columns 5 to 9 are amended. Verified against the
-# rendered page 155 and leaf sums on 2026-12-18.
+# with the leaves, so only columns 5 to 9 are amended. Other plans agree: plan
+# 2023 (p. 177) prints 219,700 and -7,001,200 EUR for 2022, plan 2021 (pp.
+# 154-155) 219,700 and -6,667,950 EUR for 2021. Audited on 2026-12-25.
 [[amend]]
 plan_year = 2022
 statement = "result"
@@ -243,8 +251,8 @@ row = 25
 column = 6
 printed = 215700
 corrected = 219700
-note = "Die intern verrechneten Aufwendungen des Sachbereichs 3 sind um 4.000 € zu niedrig gedruckt; richtig sind für 2022 219.700 €. So viel ergeben die Teilpläne des Sachbereichs zusammen (ab PDF-Seite 158). Nur mit diesem Betrag ergeben alle Sachbereiche zusammen die Summe im Gesamtergebnisplan (PDF-Seite 91)."
-note_en = "Sachbereich 3's internally charged expenses are printed €4,000 too low; the correct figure for 2022 is €219,700. That is what the department's partial plans add up to (from PDF page 158). Only with this figure do all departments together give the total in the overall result plan (PDF page 91)."
+note = "Die intern verrechneten Aufwendungen des Sachbereichs 3 sind um 4.000 € zu niedrig gedruckt; richtig sind für 2022 219.700 €. So viel ergeben die Teilpläne des Sachbereichs zusammen (ab PDF-Seite 158). Nur mit diesem Betrag ergeben alle Sachbereiche zusammen die Summe im Gesamtergebnisplan (PDF-Seite 91). Auch der Haushaltsplan 2023 (PDF-Seite 177) nennt diesen Betrag."
+note_en = "Sachbereich 3's internally charged expenses are printed €4,000 too low; the correct figure for 2022 is €219,700. That is what the department's partial plans add up to (from PDF page 158). Only with this figure do all departments together give the total in the overall result plan (PDF page 91). The 2023 budget plan (PDF page 177) gives the same amount."
 group = "plan-2022-sb3-4000"
 
 [[amend]]
@@ -257,8 +265,8 @@ row = 26
 column = 6
 printed = -6997200
 corrected = -7001200
-note = "Weil 4.000 € interne Aufwendungen fehlen, ist auch das Ergebnis des Sachbereichs 3 falsch; richtig sind für 2022 -7.001.200 €. Diesen Betrag ergeben die Teilpläne des Sachbereichs zusammen."
-note_en = "Because €4,000 of internal expenses are missing, Sachbereich 3's result is wrong too; the correct figure for 2022 is -€7,001,200. The department's partial plans add up to this amount."
+note = "Weil 4.000 € interne Aufwendungen fehlen, ist auch das Ergebnis des Sachbereichs 3 falsch; richtig sind für 2022 -7.001.200 €. Diesen Betrag ergeben die Teilpläne des Sachbereichs zusammen. Auch der Haushaltsplan 2023 (PDF-Seite 177) nennt diesen Betrag."
+note_en = "Because €4,000 of internal expenses are missing, Sachbereich 3's result is wrong too; the correct figure for 2022 is -€7,001,200. The department's partial plans add up to this amount. The 2023 budget plan (PDF page 177) gives the same amount."
 group = "plan-2022-sb3-4000"
 
 [[amend]]
@@ -380,8 +388,11 @@ note_en = "Internal income shows -€300, the amount of the line below it; the c
 # in 2020). Moving the 30,800 EUR from row 25 to row 24 leaves the unit's
 # result (row 26: -525,800 EUR in 2019, -771,630 EUR in 2020) unchanged and
 # makes the sum of all leaf units match the overall result plan (p. 92) to the
-# euro. Verified against the rendered pages 81, 92 and 257 on 2026-12-22;
-# waiting for Kyell's review.
+# euro. The plan of Sachbereich 4 (PDF page 247) prints 1,248,400 EUR in row 24
+# and 1,210,100 / 1,237,900 EUR in row 25: the sums of its partial plans only if
+# the 30,800 EUR are income. Plan 2021 (PDF page 258) prints 30,800 EUR in row
+# 24, 0 EUR in row 25 and the same result for 2020. Audited against pages 81,
+# 92, 247 and 257 on 2026-12-25.
 [[amend]]
 plan_year = 2020
 statement = "result"
@@ -393,8 +404,8 @@ row = 24
 column = 5
 printed = 0
 corrected = 30800
-note = "Die 30.800 EUR interne Erträge für 2019 stehen im Druck mit positivem Vorzeichen in Zeile 25 (interne Aufwendungen) statt in Zeile 24; der Gesamtergebnisplan (S. 92: 1.285.600 EUR interne Erträge und Aufwendungen) und die Übersicht (S. 81) bestätigen 30.800 EUR in Zeile 24."
-note_en = "The €30,800 in internal income for 2019 is printed as a positive amount in row 25 (internal expenses) instead of row 24; the overall result plan (p. 92: €1,285,600 in internal income and expenses) and the overview (p. 81) confirm €30,800 in row 24."
+note = "Die 30.800 € interne Erträge für 2019 stehen eine Zeile zu tief, bei den internen Aufwendungen. Der Plan des Sachbereichs 4 (PDF-Seite 247) und die Übersicht (PDF-Seite 81) zählen sie als Ertrag, und nur so ergeben alle Teilpläne die Summe im Gesamtergebnisplan (PDF-Seite 92)."
+note_en = "The €30,800 of internal income for 2019 is printed one line too low, under internal expenses. The plan of department 4 (PDF page 247) and the overview (PDF page 81) count it as income, and only then do all partial plans add up to the overall result plan (PDF page 92)."
 group = "plan-2020-pg511-internal-swap"
 
 [[amend]]
@@ -408,8 +419,8 @@ row = 25
 column = 5
 printed = -30800
 corrected = 0
-note = "Zeile 25 druckt 2019 +30.800 EUR in einem Formular mit negativen Aufwendungen, also einen Ertrag als negativen Aufwand; mit 0 EUR in Zeile 25 und 30.800 EUR in Zeile 24 bleiben das Ergebnis (-525.800 EUR) gleich und die Summe der Teilpläne entspricht dem Gesamtergebnisplan (S. 92)."
-note_en = "Row 25 prints +€30,800 for 2019 in a form with negative expenses, booking income as a negative expense; setting row 25 to €0 and row 24 to €30,800 keeps the result (-€525,800) unchanged and makes the partial plans sum to the overall result plan (p. 92)."
+note = "Hier stehen 30.800 € für 2019 ohne das Minuszeichen, das dieser Plan bei Aufwendungen druckt. Es ist ein interner Ertrag und gehört eine Zeile höher; bei den Aufwendungen sind 0 € richtig. Das Ergebnis von -525.800 € ändert sich nicht (PDF-Seite 257)."
+note_en = "This line shows €30,800 for 2019 without the minus sign this plan prints for expenses. It is internal income and belongs one line higher; the correct figure for expenses is €0. The result of -€525,800 does not change (PDF page 257)."
 group = "plan-2020-pg511-internal-swap"
 
 [[amend]]
@@ -423,8 +434,8 @@ row = 24
 column = 6
 printed = 0
 corrected = 30800
-note = "Die 30.800 EUR interne Erträge für 2020 stehen im Druck mit positivem Vorzeichen in Zeile 25 (interne Aufwendungen) statt in Zeile 24; der Gesamtergebnisplan (S. 92: 1.280.600 EUR interne Erträge und Aufwendungen) und die Übersicht (S. 81) bestätigen 30.800 EUR in Zeile 24."
-note_en = "The €30,800 in internal income for 2020 is printed as a positive amount in row 25 (internal expenses) instead of row 24; the overall result plan (p. 92: €1,280,600 in internal income and expenses) and the overview (p. 81) confirm €30,800 in row 24."
+note = "Die 30.800 € interne Erträge für 2020 stehen eine Zeile zu tief, bei den internen Aufwendungen. Der Plan des Sachbereichs 4 (PDF-Seite 247) und die Übersicht (PDF-Seite 81) zählen sie als Ertrag, und nur so ergeben alle Teilpläne die Summe im Gesamtergebnisplan (PDF-Seite 92). Der Haushaltsplan 2021 (PDF-Seite 258) nennt für 2020 ebenfalls 30.800 € Ertrag."
+note_en = "The €30,800 of internal income for 2020 is printed one line too low, under internal expenses. The plan of department 4 (PDF page 247) and the overview (PDF page 81) count it as income, and only then do all partial plans add up to the overall result plan (PDF page 92). The 2021 budget plan (PDF page 258) also gives €30,800 of income for 2020."
 group = "plan-2020-pg511-internal-swap"
 
 [[amend]]
@@ -438,8 +449,8 @@ row = 25
 column = 6
 printed = -30800
 corrected = 0
-note = "Zeile 25 druckt 2020 +30.800 EUR in einem Formular mit negativen Aufwendungen, also einen Ertrag als negativen Aufwand; mit 0 EUR in Zeile 25 und 30.800 EUR in Zeile 24 bleiben das Ergebnis (-771.630 EUR) gleich und die Summe der Teilpläne entspricht dem Gesamtergebnisplan (S. 92)."
-note_en = "Row 25 prints +€30,800 for 2020 in a form with negative expenses, booking income as a negative expense; setting row 25 to €0 and row 24 to €30,800 keeps the result (-€771,630) unchanged and makes the partial plans sum to the overall result plan (p. 92)."
+note = "Hier stehen 30.800 € für 2020 ohne das Minuszeichen, das dieser Plan bei Aufwendungen druckt. Es ist ein interner Ertrag und gehört eine Zeile höher; bei den Aufwendungen sind 0 € richtig. Das Ergebnis von -771.630 € ändert sich nicht (PDF-Seite 257). Der Haushaltsplan 2021 (PDF-Seite 258) nennt für 2020 ebenfalls 0 € Aufwand."
+note_en = "This line shows €30,800 for 2020 without the minus sign this plan prints for expenses. It is internal income and belongs one line higher; the correct figure for expenses is €0. The result of -€771,630 does not change (PDF page 257). The 2021 budget plan (PDF page 258) also gives €0 of expenses for 2020."
 group = "plan-2020-pg511-internal-swap"
 
 # Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 611 Steuern, allgemeine
@@ -702,7 +713,9 @@ note_en = "This shows the total of all the municipality's commitment authorisati
 #    19,785,000.00 EUR in row 35 (Saldo aus Investitionstaetigkeit = row 26
 #    blank minus row 34 = 19,785,000.00 EUR), and carry that missing minus sign
 #    forward into rows 36, 44 and 48 (row 43 = 0.00 EUR). All four balances
-#    must be -19,785,000 EUR.
+#    must be -19,785,000 EUR. The partial financial plans print the minus sign:
+#    -60,000 EUR in Sachbereich 3 (p. 152) and -19,725,000 EUR in Sachbereich 4
+#    (p. 249).
 # Verified against rendered pages 93-95 on 2026-12-18.
 [[amend]]
 plan_year = 2020
@@ -769,21 +782,29 @@ group = "plan-2020-financial-sign"
 
 # Plan 2023 (Haushaltsplan_2023.pdf): Budgetgruppe 3103 / Produktgruppe 126
 # Brandschutz (slug 3103-produktgruppe-126) prints a result plan of zeros for
-# 2023 to 2026 because the fire brigade moved to Budgetgruppe 8101 (pp. 360-361),
-# yet still prints a financial plan on PDF pages 189-190 (printed pp. 187-188)
-# in columns 6 to 10 (2023, commitments, 2024, 2025, 2026). The operating rows
-# (rows 4-17: 13,800 EUR receipts, 588,800 EUR payments in 2023) and the
-# 400,000 EUR commitment authorisation (col 7) duplicate 8101 (pp. 360-361) to
-# the euro; for investments (rows 29, 34-36 in 2023-2026: 80,000 / 117,000 /
-# 469,000 / 71,000 EUR), 8101 prints its own larger figures (225,000 / 177,000 /
-# 524,000 / 126,000 EUR), while 3103's own investment list (p. 191) prints 0 for
-# 2023-2026 and commitments. The overall financial plan (p. 100) and Sachbereich
-# 3 (pp. 178-179) omit all 56 cells; the budget statute (p. 3) and overview
-# (p. 73) also omit the 2023 figures. Columns 4 (2021 actual: 562,428 EUR
-# investment payments) and 5 (2022 prior plan) are printed nowhere else because
-# 8101 prints 0 there, so those two columns stay untouched while columns 6 to 10
-# are amended to 0. Verified against rendered pages 100, 189, 190, 360, 361 and
-# text of pp. 3, 73, 178-179, 191 on 2026-12-22; waiting for Kyell's review.
+# 2023 to 2026 (p. 188), since the plan lists the fire brigade under
+# Budgetgruppe 8101 (pp. 359-361), yet still prints a financial plan on PDF
+# pages 189-190 in columns 6 to 10 (2023, commitments, 2024, 2025, 2026).
+# - Rows 4 to 17 and the 400,000 EUR of commitments (column 7) stand in 8101
+#   (pp. 360-361) to the euro.
+# - The investments (row 29: 80,000 / 117,000 / 469,000 / 71,000 EUR) are part
+#   of 8101's larger amounts (225,000 / 177,000 / 524,000 / 126,000 EUR). The
+#   investment overview (p. 33) lists 8101's amounts by account: 3103 has the
+#   accounts 0700000 and 095..., what is missing are the collective items
+#   0791000 and 0791001 (145,000 / 60,000 / 55,000 / 55,000 EUR).
+# - All 60 partial plans together exceed the overall financial plan (pp.
+#   100-101) by exactly 3103's amounts in every row and year, and the
+#   commitments of the budget bylaw (p. 3: 6,355,000 EUR) by exactly 400,000
+#   EUR. The plan of Sachbereich 3 (pp. 178-179) leaves 3103's amounts out.
+#   The overall financial plan has no commitment column.
+# - The plan 2024 confirms the column 2023: 0 EUR for 3103 (pp. 159-161), the
+#   whole amount under Budget 8 (pp. 303-304).
+# Against it: the overview by budget group (pp. 80-81) still prints the 2023
+# payments, 80,000 EUR of investment included, under 3103 and 0 EUR for 8101;
+# the overview by product area (p. 73) counts 8101's 225,000 EUR.
+# Columns 4 (2021 actual: 562,428 EUR investment payments) and 5 (2022 prior
+# plan) are printed nowhere else, because 8101 prints 0 there, so they stay
+# untouched. Audited on 2026-12-25.
 [[amend]]
 plan_year = 2023
 statement = "financial"
@@ -795,8 +816,8 @@ row = 4
 column = 6
 printed = 7800
 corrected = 0
-note = "Die Feuerwehr ist 2023 nach 8101 umgezogen; 3103 druckt die laufenden Zahlungen 2023–2026 doppelt zu 8101 (S. 360–361). Gesamtfinanzplan (S. 100), Haushaltssatzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) zählen sie nicht mit; 2021–2022 bleiben erhalten."
-note_en = "The fire brigade moved to 8101 in 2023; 3103 prints 2023–2026 operating flows a second time beside 8101 (pp. 360–361). Overall financial plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178) omit them; 2021–2022 stay unchanged."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -810,8 +831,8 @@ row = 4
 column = 8
 printed = 8000
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -825,8 +846,8 @@ row = 4
 column = 9
 printed = 8200
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -840,8 +861,8 @@ row = 4
 column = 10
 printed = 8400
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -855,8 +876,8 @@ row = 6
 column = 6
 printed = 6000
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -870,8 +891,8 @@ row = 6
 column = 8
 printed = 6000
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -885,8 +906,8 @@ row = 6
 column = 9
 printed = 6000
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -900,8 +921,8 @@ row = 6
 column = 10
 printed = 6000
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -915,8 +936,8 @@ row = 9
 column = 6
 printed = 13800
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -930,8 +951,8 @@ row = 9
 column = 8
 printed = 14000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -945,8 +966,8 @@ row = 9
 column = 9
 printed = 14200
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -960,8 +981,8 @@ row = 9
 column = 10
 printed = 14400
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -975,8 +996,8 @@ row = 10
 column = 6
 printed = 116700
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -990,8 +1011,8 @@ row = 10
 column = 8
 printed = 120300
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1005,8 +1026,8 @@ row = 10
 column = 9
 printed = 122600
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1020,8 +1041,8 @@ row = 10
 column = 10
 printed = 125100
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1035,8 +1056,8 @@ row = 12
 column = 6
 printed = 319400
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1050,8 +1071,8 @@ row = 12
 column = 8
 printed = 327900
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1065,8 +1086,8 @@ row = 12
 column = 9
 printed = 333500
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1080,8 +1101,8 @@ row = 12
 column = 10
 printed = 339300
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1095,8 +1116,8 @@ row = 14
 column = 6
 printed = 5000
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1110,8 +1131,8 @@ row = 14
 column = 8
 printed = 5200
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1125,8 +1146,8 @@ row = 14
 column = 9
 printed = 5300
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1140,8 +1161,8 @@ row = 14
 column = 10
 printed = 5400
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1155,8 +1176,8 @@ row = 15
 column = 6
 printed = 147700
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1170,8 +1191,8 @@ row = 15
 column = 8
 printed = 152200
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1185,8 +1206,8 @@ row = 15
 column = 9
 printed = 155200
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1200,8 +1221,8 @@ row = 15
 column = 10
 printed = 158100
 corrected = 0
-note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
-note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1215,8 +1236,8 @@ row = 16
 column = 6
 printed = 588800
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1230,8 +1251,8 @@ row = 16
 column = 8
 printed = 605600
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1245,8 +1266,8 @@ row = 16
 column = 9
 printed = 616600
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1260,8 +1281,8 @@ row = 16
 column = 10
 printed = 627900
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1275,8 +1296,8 @@ row = 17
 column = 6
 printed = -575000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1290,8 +1311,8 @@ row = 17
 column = 8
 printed = -591600
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1305,8 +1326,8 @@ row = 17
 column = 9
 printed = -602400
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1320,8 +1341,8 @@ row = 17
 column = 10
 printed = -613500
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
-note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Der Gesamtplan (PDF-Seite 100) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The overall plan (PDF page 100) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1335,8 +1356,8 @@ row = 29
 column = 6
 printed = 80000
 corrected = 0
-note = "Nach dem Umzug druckt 8101 eigene, höhere Investitionen (225.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179), Übersicht (S. 73), Haushaltssatzung (S. 3) und Gesamtfinanzplan (S. 100) zählen diesen Betrag nicht mit."
-note_en = "After the move, 8101 prints its own larger investments (€225,000, p. 360); 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179), overview (p. 73), statute (p. 3) and overall financial plan (p. 100) omit this amount."
+note = "In den 225.000 € von 8101 enthalten (PDF-Seiten 33 und 360). Der Gesamtplan (PDF-Seite 100) zählt nur 8101."
+note_en = "Contained in the €225,000 of 8101 (PDF pages 33 and 360). The overall plan (PDF page 100) counts 8101 only."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1350,8 +1371,8 @@ row = 29
 column = 7
 printed = 400000
 corrected = 0
-note = "Doppelt zu 8101 (400.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179), Satzung (S. 3) und Gesamtfinanzplan (S. 100) zählen sie nicht mit."
-note_en = "Printed a second time beside 8101 (€400,000, p. 360); omitted by 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179), statute (p. 3) and overall financial plan (p. 100)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 360). Die Haushaltssatzung (PDF-Seite 3) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 360). The budget bylaw (PDF page 3) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1365,8 +1386,8 @@ row = 29
 column = 8
 printed = 117000
 corrected = 0
-note = "8101 druckt eigene, höhere Investitionen (177.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179) und Gesamtfinanzplan (S. 100) zählen diesen Betrag nicht mit."
-note_en = "8101 prints its own larger investments (€177,000, p. 360); 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179) and overall plan (p. 100) omit this amount."
+note = "In den 177.000 € von 8101 enthalten (PDF-Seiten 33 und 360). Der Gesamtplan (PDF-Seite 100) zählt nur 8101."
+note_en = "Contained in the €177,000 of 8101 (PDF pages 33 and 360). The overall plan (PDF page 100) counts 8101 only."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1380,8 +1401,8 @@ row = 29
 column = 9
 printed = 469000
 corrected = 0
-note = "8101 druckt eigene, höhere Investitionen (524.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179) und Gesamtfinanzplan (S. 100) zählen diesen Betrag nicht mit."
-note_en = "8101 prints its own larger investments (€524,000, p. 360); 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179) and overall plan (p. 100) omit this amount."
+note = "In den 524.000 € von 8101 enthalten (PDF-Seiten 33 und 360). Der Gesamtplan (PDF-Seite 100) zählt nur 8101."
+note_en = "Contained in the €524,000 of 8101 (PDF pages 33 and 360). The overall plan (PDF page 100) counts 8101 only."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1395,8 +1416,8 @@ row = 29
 column = 10
 printed = 71000
 corrected = 0
-note = "8101 druckt eigene, höhere Investitionen (126.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179) und Gesamtfinanzplan (S. 100) zählen diesen Betrag nicht mit."
-note_en = "8101 prints its own larger investments (€126,000, p. 360); 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179) and overall plan (p. 100) omit this amount."
+note = "In den 126.000 € von 8101 enthalten (PDF-Seiten 33 und 360). Der Gesamtplan (PDF-Seite 100) zählt nur 8101."
+note_en = "Contained in the €126,000 of 8101 (PDF pages 33 and 360). The overall plan (PDF page 100) counts 8101 only."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1410,8 +1431,8 @@ row = 34
 column = 6
 printed = 80000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus Zeile 29; der Betrag ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from row 29; the amount is contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1425,8 +1446,8 @@ row = 34
 column = 7
 printed = 400000
 corrected = 0
-note = "Folgekorrektur aus Zeile 29 (Verpflichtungsermächtigung, S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from row 29 (commitments, pp. 100, 179, 191)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 361). Die Haushaltssatzung (PDF-Seite 3) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 361). The budget bylaw (PDF page 3) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1440,8 +1461,8 @@ row = 34
 column = 8
 printed = 117000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus Zeile 29; der Betrag ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from row 29; the amount is contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1455,8 +1476,8 @@ row = 34
 column = 9
 printed = 469000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus Zeile 29; der Betrag ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from row 29; the amount is contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1470,8 +1491,8 @@ row = 34
 column = 10
 printed = 71000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus Zeile 29; der Betrag ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from row 29; the amount is contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1485,8 +1506,8 @@ row = 35
 column = 6
 printed = -80000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus Zeile 29; der Betrag ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from row 29; the amount is contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1500,8 +1521,8 @@ row = 35
 column = 7
 printed = -400000
 corrected = 0
-note = "Folgekorrektur aus Zeile 29 (Verpflichtungsermächtigung, S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from row 29 (commitments, pp. 100, 179, 191)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 361). Die Haushaltssatzung (PDF-Seite 3) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 361). The budget bylaw (PDF page 3) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1515,8 +1536,8 @@ row = 35
 column = 8
 printed = -117000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus Zeile 29; der Betrag ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from row 29; the amount is contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1530,8 +1551,8 @@ row = 35
 column = 9
 printed = -469000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus Zeile 29; der Betrag ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from row 29; the amount is contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1545,8 +1566,8 @@ row = 35
 column = 10
 printed = -71000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus Zeile 29; der Betrag ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from row 29; the amount is contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1560,8 +1581,8 @@ row = 36
 column = 6
 printed = -655000
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus den Zeilen 17 und 35; beides ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from rows 17 and 35; both are contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1575,8 +1596,8 @@ row = 36
 column = 7
 printed = -400000
 corrected = 0
-note = "Folgekorrektur aus Zeile 29 (Verpflichtungsermächtigung, S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from row 29 (commitments, pp. 100, 179, 191)."
+note = "Doppelt gedruckt: steht genauso unter 8101 (PDF-Seite 361). Die Haushaltssatzung (PDF-Seite 3) zählt es einmal."
+note_en = "Printed twice: the same amount is under 8101 (PDF page 361). The budget bylaw (PDF page 3) counts it once."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1590,8 +1611,8 @@ row = 36
 column = 8
 printed = -708600
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus den Zeilen 17 und 35; beides ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from rows 17 and 35; both are contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1605,8 +1626,8 @@ row = 36
 column = 9
 printed = -1071400
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus den Zeilen 17 und 35; beides ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from rows 17 and 35; both are contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
 [[amend]]
@@ -1620,27 +1641,36 @@ row = 36
 column = 10
 printed = -684500
 corrected = 0
-note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
-note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+note = "Folgt aus den Zeilen 17 und 35; beides ist in 8101 enthalten (PDF-Seite 361)."
+note_en = "Follows from rows 17 and 35; both are contained in 8101 (PDF page 361)."
 group = "plan-2023-pg126-retired"
 
-# Plan 2024 (Haushaltsplan_2024.pdf): Gesamthaushalt result plan (Ergebnisplan
-# 2024, PDF p. 85, printed p. 83). Columns 6 to 9 (Ansatz 2024 to 2027) print
-# rows 5 (privatrechtliche Leistungsentgelte), 10 (Ertraege), 13 (Aufwendungen
-# fuer Sach- u. Dienstleistungen) and 17 (Aufwendungen) 50,000 EUR too high
-# compared with the sum of all leaf Teilergebnisplaene (and of all 9 department
-# plans), leaving the net result (row 22) unchanged. For 2024 the section 4
-# overview (PDF pp. 65-67) locates the 50,000 EUR: central building management
-# 4301 shows +50,000 EUR income and surplus (p. 67, against 0 EUR result in its
-# Teilergebnisplan p. 272 and Zuordnung p. 77), offset by +20,000 EUR expenses
-# in 1201 (p. 65 vs. p. 95), +10,000 EUR in 3303 (p. 66 vs. p. 185) and +20,000
-# EUR in 8101 (p. 67 vs. p. 302). That these are internal building rents is our
-# reading; the plan does not say so. For 2024 the plan 2025 (p. 94) prints rows
-# 5, 10 and 17 as 2,029,100 / 27,161,900 / 30,151,800 EUR (row 13 is not
-# comparable, amounts moved from row 16), and the Jahresabschluss 2024 prints
-# rows 5 and 10 (p. 75; p. 46 for income), its expense rows including
-# carried-over authorisations. See
-# docs/development/findings/plan-2024-50000.md.
+# Plan 2024 (Haushaltsplan_2024.pdf): the document holds two sets of figures.
+# The higher one stands in the budget bylaw (PDF p. 3: 27,286,100 EUR income
+# with financial income, 30,669,000 EUR expenses with interest), the overall
+# result plan (p. 85), the overall financial plan (p. 87) and the overviews
+# (pp. 60-62, 65-70); the lower one in all partial result plans (from p. 92)
+# and the list of products (pp. 76-78). They differ by 50,000 EUR in rows 5
+# (privatrechtliche Leistungsentgelte), 10 (Ertraege), 13 (Aufwendungen fuer
+# Sach- u. Dienstleistungen) and 17 (Aufwendungen) in columns 6 to 9 (2024 to
+# 2027); the net result (row 22) is the same. The table on p. 85 adds up as
+# printed, so this is no misprint of a figure, and the higher amounts are the
+# ones the council adopted.
+# The release takes the lower set, whose parts add up to the whole, because the
+# municipality's later documents name it as the budget of 2024:
+# - plan 2025 (p. 94) rows 5, 10 and 17 as 2,029,100 / 27,161,900 / 30,151,800
+#   EUR; its financial plan (p. 96) row 12 as 5,622,300 EUR (443,000 EUR moved
+#   from row 16 to row 13 in the result plan);
+# - annual accounts 2024 (p. 75): rows 5 and 10, and the expenses once the
+#   637,167.01 EUR carried over from 2023 (annual accounts 2023, p. 74) are
+#   taken off: 30,733,579.59 + 522,587.42 - 637,167.01 = 30,619,000 EUR =
+#   30,151,800 + 467,200 EUR.
+# For 2025 to 2027 the sum of the partial plans is the only evidence.
+# The overview (pp. 65-67) locates the difference for 2024: budget group 4301
+# +50,000 EUR income (p. 67, against p. 272), and +20,000 / +10,000 / +20,000
+# EUR expenses in 1201 (p. 65 against p. 95), 3303 (p. 66 against p. 185) and
+# 8101 (p. 67 against p. 302). The plan states no reason. See
+# docs/development/findings/plan-2024-50000.md. Audited on 2026-12-25.
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -1650,8 +1680,8 @@ row = 5
 column = 6
 printed = 2079100
 corrected = 2029100
-note = "Im Gesamtplan sind die privatrechtlichen Leistungsentgelte (etwa Mieten) für 2024 um 50.000 € zu hoch; richtig sind 2.029.100 €. Das ergeben alle Teilpläne zusammen (ab PDF-Seite 92), und auch der Haushaltsplan 2025 (PDF-Seite 94) und der Jahresabschluss 2024 (PDF-Seite 75) nennen diesen Betrag."
-note_en = "In the overall plan, private-law charges (such as rents) for 2024 are €50,000 too high; the correct figure is €2,029,100. All partial plans add up to it (from PDF page 92), and the 2025 budget plan (PDF page 94) and the 2024 annual accounts (PDF page 75) give the same amount."
+note = "Für die privatrechtlichen Leistungsentgelte (etwa Mieten) 2024 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 2.029.100 €. Diesen Betrag nennen auch der Haushaltsplan 2025 (PDF-Seite 94) und der Jahresabschluss 2024 (PDF-Seite 75). Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For private-law charges (such as rents) in 2024, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €2,029,100. The 2025 budget plan (PDF page 94) and the 2024 annual accounts (PDF page 75) give the same amount. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1663,8 +1693,8 @@ row = 10
 column = 6
 printed = 27211900
 corrected = 27161900
-note = "Im Gesamtplan sind die Erträge für 2024 um 50.000 € zu hoch; richtig sind 27.161.900 €. Das bestätigen alle Teilpläne (ab PDF-Seite 92), der Haushaltsplan 2025 (PDF-Seite 94) und der Jahresabschluss 2024 (PDF-Seite 75). Die Haushaltssatzung 2024 (PDF-Seite 3) enthält noch die 50.000 €; das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, income for 2024 is €50,000 too high; the correct figure is €27,161,900. All partial plans (from PDF page 92), the 2025 budget plan (PDF page 94) and the 2024 annual accounts (PDF page 75) confirm this. The 2024 budget bylaw (PDF page 3) still includes the €50,000; the annual result does not change."
+note = "Für die Erträge 2024 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 27.161.900 €. Diesen Betrag nennen auch der Haushaltsplan 2025 (PDF-Seite 94) und der Jahresabschluss 2024 (PDF-Seite 75). Die beschlossene Haushaltssatzung 2024 (PDF-Seite 3) setzt mit Finanzerträgen 27.286.100 € fest und enthält damit die höheren Zahlen. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For income in 2024, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €27,161,900. The 2025 budget plan (PDF page 94) and the 2024 annual accounts (PDF page 75) give the same amount. The adopted 2024 budget bylaw (PDF page 3) sets €27,286,100 including financial income and so contains the higher figures. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1676,8 +1706,8 @@ row = 13
 column = 6
 printed = 5672300
 corrected = 5622300
-note = "Im Gesamtplan sind die Aufwendungen für Sach- und Dienstleistungen für 2024 um 50.000 € zu hoch; richtig sind 5.622.300 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, spending on goods and services for 2024 is €50,000 too high; the correct figure is €5,622,300. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Aufwendungen für Sach- und Dienstleistungen 2024 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 5.622.300 €. Diesen Betrag nennt auch der Finanzplan im Haushaltsplan 2025 (PDF-Seite 96). Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For spending on goods and services in 2024, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €5,622,300. The financial plan in the 2025 budget plan (PDF page 96) gives the same amount. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1689,8 +1719,8 @@ row = 17
 column = 6
 printed = 30201800
 corrected = 30151800
-note = "Im Gesamtplan sind die Aufwendungen für 2024 um 50.000 € zu hoch; richtig sind 30.151.800 €. Das bestätigen alle Teilpläne (ab PDF-Seite 92) und der Haushaltsplan 2025 (PDF-Seite 94). Die Haushaltssatzung 2024 (PDF-Seite 3) enthält noch die 50.000 €; das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, expenses for 2024 are €50,000 too high; the correct figure is €30,151,800. All partial plans (from PDF page 92) and the 2025 budget plan (PDF page 94) confirm this. The 2024 budget bylaw (PDF page 3) still includes the €50,000; the annual result does not change."
+note = "Für die Aufwendungen 2024 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 30.151.800 €. Diesen Betrag nennt auch der Haushaltsplan 2025 (PDF-Seite 94). Die beschlossene Haushaltssatzung 2024 (PDF-Seite 3) setzt mit Zinsen 30.669.000 € fest und enthält damit die höheren Zahlen. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For expenses in 2024, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €30,151,800. The 2025 budget plan (PDF page 94) gives the same amount. The adopted 2024 budget bylaw (PDF page 3) sets €30,669,000 including interest and so contains the higher figures. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1702,8 +1732,8 @@ row = 5
 column = 7
 printed = 2053800
 corrected = 2003800
-note = "Im Gesamtplan sind die privatrechtlichen Leistungsentgelte (etwa Mieten) für 2025 um 50.000 € zu hoch; richtig sind 2.003.800 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, private-law charges (such as rents) for 2025 are €50,000 too high; the correct figure is €2,003,800. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die privatrechtlichen Leistungsentgelte (etwa Mieten) 2025 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 2.003.800 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For private-law charges (such as rents) in 2025, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €2,003,800. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1715,8 +1745,8 @@ row = 10
 column = 7
 printed = 26968200
 corrected = 26918200
-note = "Im Gesamtplan sind die Erträge für 2025 um 50.000 € zu hoch; richtig sind 26.918.200 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, income for 2025 is €50,000 too high; the correct figure is €26,918,200. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Erträge 2025 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 26.918.200 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For income in 2025, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €26,918,200. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1728,8 +1758,8 @@ row = 13
 column = 7
 printed = 5583300
 corrected = 5533300
-note = "Im Gesamtplan sind die Aufwendungen für Sach- und Dienstleistungen für 2025 um 50.000 € zu hoch; richtig sind 5.533.300 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, spending on goods and services for 2025 is €50,000 too high; the correct figure is €5,533,300. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Aufwendungen für Sach- und Dienstleistungen 2025 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 5.533.300 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For spending on goods and services in 2025, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €5,533,300. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1741,8 +1771,8 @@ row = 17
 column = 7
 printed = 29970300
 corrected = 29920300
-note = "Im Gesamtplan sind die Aufwendungen für 2025 um 50.000 € zu hoch; richtig sind 29.920.300 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, expenses for 2025 are €50,000 too high; the correct figure is €29,920,300. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Aufwendungen 2025 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 29.920.300 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For expenses in 2025, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €29,920,300. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1754,8 +1784,8 @@ row = 5
 column = 8
 printed = 2184300
 corrected = 2134300
-note = "Im Gesamtplan sind die privatrechtlichen Leistungsentgelte (etwa Mieten) für 2026 um 50.000 € zu hoch; richtig sind 2.134.300 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, private-law charges (such as rents) for 2026 are €50,000 too high; the correct figure is €2,134,300. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die privatrechtlichen Leistungsentgelte (etwa Mieten) 2026 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 2.134.300 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For private-law charges (such as rents) in 2026, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €2,134,300. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1767,8 +1797,8 @@ row = 10
 column = 8
 printed = 23063000
 corrected = 23013000
-note = "Im Gesamtplan sind die Erträge für 2026 um 50.000 € zu hoch; richtig sind 23.013.000 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, income for 2026 is €50,000 too high; the correct figure is €23,013,000. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Erträge 2026 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 23.013.000 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For income in 2026, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €23,013,000. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1780,8 +1810,8 @@ row = 13
 column = 8
 printed = 5804500
 corrected = 5754500
-note = "Im Gesamtplan sind die Aufwendungen für Sach- und Dienstleistungen für 2026 um 50.000 € zu hoch; richtig sind 5.754.500 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, spending on goods and services for 2026 is €50,000 too high; the correct figure is €5,754,500. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Aufwendungen für Sach- und Dienstleistungen 2026 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 5.754.500 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For spending on goods and services in 2026, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €5,754,500. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1793,8 +1823,8 @@ row = 17
 column = 8
 printed = 26003800
 corrected = 25953800
-note = "Im Gesamtplan sind die Aufwendungen für 2026 um 50.000 € zu hoch; richtig sind 25.953.800 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, expenses for 2026 are €50,000 too high; the correct figure is €25,953,800. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Aufwendungen 2026 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 25.953.800 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For expenses in 2026, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €25,953,800. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1806,8 +1836,8 @@ row = 5
 column = 9
 printed = 2214400
 corrected = 2164400
-note = "Im Gesamtplan sind die privatrechtlichen Leistungsentgelte (etwa Mieten) für 2027 um 50.000 € zu hoch; richtig sind 2.164.400 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, private-law charges (such as rents) for 2027 are €50,000 too high; the correct figure is €2,164,400. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die privatrechtlichen Leistungsentgelte (etwa Mieten) 2027 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 2.164.400 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For private-law charges (such as rents) in 2027, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €2,164,400. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1819,8 +1849,8 @@ row = 10
 column = 9
 printed = 23565200
 corrected = 23515200
-note = "Im Gesamtplan sind die Erträge für 2027 um 50.000 € zu hoch; richtig sind 23.515.200 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, income for 2027 is €50,000 too high; the correct figure is €23,515,200. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Erträge 2027 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 23.515.200 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For income in 2027, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €23,515,200. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1832,8 +1862,8 @@ row = 13
 column = 9
 printed = 5883200
 corrected = 5833200
-note = "Im Gesamtplan sind die Aufwendungen für Sach- und Dienstleistungen für 2027 um 50.000 € zu hoch; richtig sind 5.833.200 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, spending on goods and services for 2027 is €50,000 too high; the correct figure is €5,833,200. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Aufwendungen für Sach- und Dienstleistungen 2027 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 5.833.200 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For spending on goods and services in 2027, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €5,833,200. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 [[amend]]
@@ -1845,16 +1875,15 @@ row = 17
 column = 9
 printed = 26437700
 corrected = 26387700
-note = "Im Gesamtplan sind die Aufwendungen für 2027 um 50.000 € zu hoch; richtig sind 26.387.700 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
-note_en = "In the overall plan, expenses for 2027 are €50,000 too high; the correct figure is €26,387,700. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
+note = "Für die Aufwendungen 2027 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 26.387.700 €. Das Jahresergebnis ist in beiden Fällen gleich."
+note_en = "For expenses in 2027, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €26,387,700. The annual result is the same either way."
 group = "plan-2024-overall-50000"
 
 # Plan 2024 (Haushaltsplan_2024.pdf): Sachbereich 3 (pp. 151-152) and
-# Budgetgruppe 3303 (pp. 186-187) partial financial plans still carry the
-# 10,000 EUR that 3303's result plan no longer has, so row 12 (and dependent
-# totals in rows 16, 17 and 36) still print +10,000 EUR across 2024-2027
-# (columns 6, 8, 9, 10), contradicting their own Teilergebnisplaene (pp. 150,
-# 185) and Haushaltsplan 2025 (pp. 204-205, 226-227). With the amends, row 12
+# Budgetgruppe 3303 (pp. 186-187) partial financial plans print 10,000 EUR more
+# in row 12 (and in the dependent totals in rows 16, 17 and 36) than their own
+# Teilergebnisplaene have in row 13 across 2024-2027 (columns 6, 8, 9, 10;
+# pp. 150, 185) and than Haushaltsplan 2025 gives for 2024 (pp. 204-205, 226-227). With the amends, row 12
 # of the partial financial plan equals row 13 of the partial result plan in all
 # 58 units that have both, in every column 2024-2027. See
 # docs/development/findings/plan-2024-50000.md section 2.2.
@@ -2438,7 +2467,6 @@ note_en = "The 2026 budget plan shows fire protection and civil protection toget
 # "Ergebinis" instead of "Ergebnis". All 13 single-account lines in that column
 # match Jahresabschluss 2022 within 1,000 EUR rounding (Grundsteuer B 1,867 TEUR,
 # Gewerbesteuer 3,067 TEUR, Einkommensteueranteil 4,758 TEUR, Kreisumlage 4,402 TEUR).
-# drafted by hh-tax-overview, awaiting review
 [[tax_overview_column]]
 plan_year = 2025
 page = 28
@@ -2446,8 +2474,8 @@ fiscal_year = 2022
 printed_head = "Ergebinis"
 corrected_kind = "result"
 reason = "Plan 2025 Vorbericht p. 28 misprints the 2022 column heading as 'Ergebinis' instead of 'Ergebnis'; all 13 single-account lines match Jahresabschluss 2022 within 1,000 EUR rounding"
-note = "Im Vorbericht des Haushaltsplans 2025 (S. 28) ist die Spaltenüberschrift für 2022 als „Ergebinis“ verdruckt; alle Zahlen der Spalte entsprechen dem Jahresabschluss 2022 (Ergebnis)."
-note_en = "Budget plan 2025's preliminary report (p. 28) misprints the 2022 column heading as 'Ergebinis' instead of 'Ergebnis'; all figures in the column match the 2022 annual accounts (result)."
+note = "Im Vorbericht des Haushaltsplans 2025 (PDF-Seite 28) ist die Überschrift der Spalte 2022 als „Ergebinis“ verdruckt. Gemeint ist „Ergebnis“: Alle 13 Zeilen, die einem einzelnen Konto entsprechen, stimmen gerundet mit dem Jahresabschluss 2022 überein."
+note_en = "In the preliminary report of the 2025 budget plan (PDF page 28), the heading of the 2022 column is misprinted as “Ergebinis”. “Ergebnis” (result) is meant: all 13 lines that correspond to a single account match the 2022 annual accounts after rounding."
 
 # 1st supplementary budget 2026 (Vorbericht p. 12) labels its 2024 column
 # "Ergebnis 2024", but prints the 2024 plan figures (identical to Plan 2025 p. 28
@@ -2458,7 +2486,6 @@ note_en = "Budget plan 2025's preliminary report (p. 28) misprints the 2022 colu
 # Reclassifying the column as 'plan' keeps its figures intact while allowing
 # 2024's verified result to come from Plan 2026 p. 29 (matching Jahresabschluss
 # 2024 on every single account within 1,000 EUR).
-# drafted by hh-tax-overview, awaiting review
 [[tax_overview_column]]
 plan_year = 2026
 supplement = 1
@@ -2467,15 +2494,18 @@ fiscal_year = 2024
 printed_head = "Ergebnis"
 corrected_kind = "plan"
 reason = "1st supplementary budget 2026 Vorbericht p. 12 labels column 2024 'Ergebnis' but prints Plan 2024 figures (identical to Plan 2025 p. 28 'Plan 2024': trade tax 1,950 TEUR vs annual accounts 2024 2,143 TEUR, second-home tax 540 vs 0 TEUR, district levy 4,581 vs 4,381 TEUR; 12 of 13 single accounts differ from Jahresabschluss 2024 beyond 1,000 EUR rounding)"
-note = "Der Vorbericht des 1. Nachtragshaushalts 2026 (S. 12) überschreibt die Spalte 2024 mit „Ergebnis“, druckt aber die Planwerte 2024 (z. B. Gewerbesteuer 1.950 statt 2.143 T€, Zweitwohnungssteuer 540 statt 0 T€, Kreisumlage 4.581 statt 4.381 T€ laut Jahresabschluss 2024). Die Spalte wird als Plan eingeordnet; für das Ergebnis 2024 gelten die geprüften Werte laut Haushaltsplan 2026 bzw. Jahresabschluss 2024."
-note_en = "The preliminary report of the 1st supplementary budget 2026 (p. 12) labels the 2024 column 'Ergebnis' (result) but prints the 2024 plan figures (e.g. trade tax €1,950k instead of €2,143k, second-home tax €540k instead of €0, district levy €4,581k instead of €4,381k in the 2024 annual accounts). The column is classified as a plan; the verified 2024 result comes from budget plan 2026 / annual accounts 2024."
+note = "Der Vorbericht des 1. Nachtragshaushalts 2026 (PDF-Seite 12) überschreibt die Spalte 2024 mit „Ergebnis“, druckt darin aber Zeile für Zeile die Planwerte 2024 aus dem Haushaltsplan 2025 (PDF-Seite 28). Laut Jahresabschluss 2024 waren es zum Beispiel bei der Gewerbesteuer rund 2.143.000 € statt 1.950.000 €. Wir führen die Spalte deshalb als Plan; das Ergebnis 2024 steht im Haushaltsplan 2026 (PDF-Seite 29)."
+note_en = "The preliminary report of the 1st supplementary budget 2026 (PDF page 12) heads the 2024 column “Ergebnis” (result), but line by line it prints the 2024 plan figures from the 2025 budget plan (PDF page 28). According to the 2024 annual accounts, trade tax, for example, was about €2,143,000, not €1,950,000. We therefore treat the column as a plan; the 2024 result is in the 2026 budget plan (PDF page 29)."
 
 # Budget plan 2020 (Vorbericht p. 12) and budget plan 2021 (Vorbericht p. 15)
 # both print 275 TEUR for Gewerbesteuerumlage (account 5341000) in column 2019,
 # whereas Jahresabschluss 2019 (account 5341000) reports 263,597.00 EUR and
 # budget plan 2023 (Vorbericht p. 24) prints 264 TEUR. All other 11 comparable
 # single-account lines in both columns match Jahresabschluss 2019 within 1,000 EUR.
-# drafted by hh-tax-overview-2, awaiting review
+# The 275 TEUR are the state of the books at the time, not a misprint: the
+# column "Ergebnis 2019" of plan 2021 (p. 298, row 15) prints 4,318,173 EUR of
+# transfers, 275,133 EUR more than the Kreisumlage of 4,043,040 EUR (annual
+# accounts 2019, p. 100). The entries record a difference, they change nothing.
 [[tax_overview_cell]]
 plan_year = 2020
 page = 12
@@ -2484,10 +2514,9 @@ line_code = "gewerbesteuerumlage"
 printed_eur = 275000
 accounts_eur = 263597
 reason = "Plan 2020 Vorbericht p. 12 prints 275 TEUR for Gewerbesteuerumlage 2019; Jahresabschluss 2019 (account 5341000) reports 263,597 EUR and Plan 2023 Vorbericht p. 24 prints 264 TEUR"
-note = "Der Vorbericht des Haushaltsplans 2020 (S. 12) druckt für die Gewerbesteuerumlage 2019 275.000 EUR; im Jahresabschluss 2019 (Konto 5341000) stehen 263.597 EUR, im Haushaltsplan 2023 (S. 24) 264.000 EUR."
-note_en = "Budget plan 2020's preliminary report (p. 12) prints €275,000 for the 2019 trade tax levy; the 2019 annual accounts (account 5341000) report €263,597 and budget plan 2023 (p. 24) prints €264,000."
+note = "Der Vorbericht des Haushaltsplans 2020 (PDF-Seite 12) nennt für die Gewerbesteuerumlage 2019 275.000 €, der Jahresabschluss 2019 (PDF-Seite 100, Konto 5341000) 263.597 €. Das ist kein nachgewiesener Fehler: Auch das Ergebnis 2019 im Haushaltsplan 2021 (PDF-Seite 298) enthält noch rund 275.000 €. Der Haushaltsplan 2023 (PDF-Seite 24) nennt 264.000 €."
+note_en = "The preliminary report of the 2020 budget plan (PDF page 12) gives €275,000 for the 2019 trade tax levy, the 2019 annual accounts (PDF page 100, account 5341000) €263,597. This is not a proven error: the 2019 result in the 2021 budget plan (PDF page 298) also still contains about €275,000. The 2023 budget plan (PDF page 24) gives €264,000."
 
-# drafted by hh-tax-overview-2, awaiting review
 [[tax_overview_cell]]
 plan_year = 2021
 page = 15
@@ -2496,5 +2525,5 @@ line_code = "gewerbesteuerumlage"
 printed_eur = 275000
 accounts_eur = 263597
 reason = "Plan 2021 Vorbericht p. 15 prints 275 TEUR for Gewerbesteuerumlage 2019; Jahresabschluss 2019 (account 5341000) reports 263,597 EUR and Plan 2023 Vorbericht p. 24 prints 264 TEUR"
-note = "Der Vorbericht des Haushaltsplans 2021 (S. 15) druckt für die Gewerbesteuerumlage 2019 275.000 EUR; im Jahresabschluss 2019 (Konto 5341000) stehen 263.597 EUR, im Haushaltsplan 2023 (S. 24) 264.000 EUR."
-note_en = "Budget plan 2021's preliminary report (p. 15) prints €275,000 for the 2019 trade tax levy; the 2019 annual accounts (account 5341000) report €263,597 and budget plan 2023 (p. 24) prints €264,000."
+note = "Der Vorbericht des Haushaltsplans 2021 (PDF-Seite 15) nennt für die Gewerbesteuerumlage 2019 275.000 €, der Jahresabschluss 2019 (PDF-Seite 100, Konto 5341000) 263.597 €. Das ist kein nachgewiesener Fehler: Auch das Ergebnis 2019 im Haushaltsplan 2021 (PDF-Seite 298) enthält noch rund 275.000 €. Der Haushaltsplan 2023 (PDF-Seite 24) nennt 264.000 €."
+note_en = "The preliminary report of the 2021 budget plan (PDF page 15) gives €275,000 for the 2019 trade tax levy, the 2019 annual accounts (PDF page 100, account 5341000) €263,597. This is not a proven error: the 2019 result in the 2021 budget plan (PDF page 298) also still contains about €275,000. The 2023 budget plan (PDF page 24) gives €264,000."
