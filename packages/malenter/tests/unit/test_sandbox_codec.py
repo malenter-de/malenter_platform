@@ -1,0 +1,262 @@
+"""Unit tests for the sandbox JSON codec, ``bwrap`` argv builder and runner guards."""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Literal
+
+import pytest
+
+from malenter import sandbox
+from malenter._sandbox_codec import CodecError, dumps_typed, loads_typed
+from malenter.intake import IntakeError
+from malenter.sandbox import (
+    SandboxError,
+    SandboxLimits,
+    SandboxUnavailableError,
+    build_bwrap_command,
+    run_command_in_sandbox,
+    run_reader_in_sandbox,
+)
+
+pytestmark = pytest.mark.unit
+
+
+@dataclass(frozen=True)
+class _Alpha:
+    code: str
+    count: int
+
+
+@dataclass(frozen=True)
+class _Beta:
+    number: int
+    amount: Decimal | None
+    tags: set[int]
+
+
+@dataclass(frozen=True)
+class _SamplePayload:
+    kind: Literal["plan", "accounts"]
+    ref_date: date
+    items: tuple[_Alpha, ...]
+    by_row: dict[int, _Beta]
+    last: _Alpha | _Beta | None = None
+
+
+def test_typed_json_codec_round_trips_nested_dataclasses_and_rejects_bad_data() -> None:
+    sample = _SamplePayload(
+        kind="plan",
+        ref_date=date(2025, 12, 31),
+        items=(_Alpha(code="1.1.1", count=3),),
+        by_row={
+            10: _Beta(number=10, amount=Decimal("1234.50"), tags={1, 2}),
+            20: _Beta(number=20, amount=None, tags=set()),
+        },
+        last=_Beta(number=20, amount=Decimal("-0.01"), tags={4}),
+    )
+    encoded = dumps_typed(sample)
+    # Plain JSON only — never pickle/marshal.
+    parsed = json.loads(encoded)
+    assert parsed["by_row"]["10"]["amount"] == "1234.50"
+    assert loads_typed(encoded, _SamplePayload) == sample
+
+    # Reject unknown field
+    bad_extra = json.loads(encoded)
+    bad_extra["injected"] = True
+    with pytest.raises(CodecError, match="unexpected field"):
+        loads_typed(json.dumps(bad_extra), _SamplePayload)
+
+    # Reject invalid Literal
+    bad_lit = json.loads(encoded)
+    bad_lit["kind"] = "bogus"
+    with pytest.raises(CodecError, match="Literal"):
+        loads_typed(json.dumps(bad_lit), _SamplePayload)
+
+    # Reject bool masquerading as int
+    bad_bool = json.loads(encoded)
+    bad_bool["items"][0]["count"] = True
+    with pytest.raises(CodecError, match="expected int"):
+        loads_typed(json.dumps(bad_bool), _SamplePayload)
+
+    # Reject non-finite Decimal
+    bad_dec = json.loads(encoded)
+    bad_dec["by_row"]["10"]["amount"] = "NaN"
+    with pytest.raises(CodecError, match="finite"):
+        loads_typed(json.dumps(bad_dec), _SamplePayload)
+
+    # Reject malformed JSON
+    with pytest.raises(CodecError, match="Invalid JSON"):
+        loads_typed("{not json", _SamplePayload)
+
+
+def test_build_bwrap_command_isolates_network_env_home_tmp_and_single_input(tmp_path: Path) -> None:
+    secret_sibling = tmp_path / "other_secret.txt"
+    secret_sibling.write_text("do not mount", encoding="utf-8")
+    target = tmp_path / "sample.csv"
+    target.write_text("a;b\n1;2\n", encoding="utf-8")
+
+    cmd, sandbox_input = build_bwrap_command(
+        target,
+        [sys.executable, "-I", "-m", "malenter._sandbox_worker"],
+        bwrap_path="/usr/bin/bwrap",
+    )
+
+    assert sandbox_input == "/input/sample.csv"
+    assert cmd[0] == "/usr/bin/bwrap"
+    for required_flag in (
+        "--unshare-net",
+        "--unshare-ipc",
+        "--unshare-pid",
+        "--unshare-uts",
+        "--die-with-parent",
+        "--new-session",
+        "--clearenv",
+    ):
+        assert required_flag in cmd
+
+    # Check read-only mounts and tmpfs mounts
+    ro_pairs = [(cmd[i + 1], cmd[i + 2]) for i in range(len(cmd) - 2) if cmd[i] == "--ro-bind"]
+    tmpfs_targets = [cmd[i + 1] for i in range(len(cmd) - 1) if cmd[i] == "--tmpfs"]
+    assert ("/usr", "/usr") in ro_pairs
+    assert (str(target.resolve()), "/input/sample.csv") in ro_pairs
+    assert "/tmp" in tmpfs_targets
+    assert "/sandbox-home" in tmpfs_targets
+    # Neither the input's parent directory nor the user's real HOME is bound.
+    assert all(src != str(tmp_path.resolve()) for src, _dst in ro_pairs)
+    assert all(src != str(Path.home().resolve()) for src, _dst in ro_pairs)
+    # Database URL never appears in argv.
+    assert not any("MALENTER_DATABASE_URL" in part for part in cmd)
+
+
+def test_no_silent_fallback_when_bwrap_missing_or_cannot_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    csv_file = tmp_path / "data.csv"
+    csv_file.write_text("a;b\n1;2\n", encoding="utf-8")
+
+    # Missing bwrap binary -> SandboxUnavailableError with install instructions naming the file.
+    monkeypatch.setattr(sandbox.shutil, "which", lambda _name: None)
+    with pytest.raises(SandboxUnavailableError, match=r"data\.csv.*bubblewrap"):
+        run_reader_in_sandbox(csv_file, "builtins:str", str, kind="csv")
+
+    with pytest.raises(SandboxUnavailableError, match=r"data\.csv.*bubblewrap"):
+        run_command_in_sandbox(csv_file, ["cat", sandbox.SANDBOX_INPUT_PLACEHOLDER], kind="csv")
+
+    # Present bwrap that cannot start a namespace -> SandboxUnavailableError, never silent fallback.
+    monkeypatch.setattr(sandbox.shutil, "which", lambda _name: "/usr/bin/bwrap")
+    monkeypatch.setattr(
+        sandbox,
+        "_run_bounded",
+        lambda *_a, **_kw: (
+            1,
+            b"",
+            b"bwrap: Creating new namespace failed: Function not implemented\n",
+        ),
+    )
+    with pytest.raises(SandboxUnavailableError, match=r"data\.csv.*Creating new namespace failed"):
+        run_reader_in_sandbox(csv_file, "builtins:str", str, kind="csv")
+
+
+def test_intake_check_runs_before_bwrap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bad_pdf = tmp_path / "not_a_pdf.pdf"
+    bad_pdf.write_text("plain text, not pdf", encoding="utf-8")
+    # Even if bwrap is absent, intake refuses the file first.
+    monkeypatch.setattr(sandbox.shutil, "which", lambda _name: None)
+    with pytest.raises(IntakeError, match=r"not_a_pdf\.pdf.*does not match \.pdf"):
+        run_reader_in_sandbox(bad_pdf, "builtins:str", str, kind="pdf")
+
+
+def test_bounded_runner_enforces_output_limit_timeout_and_memory_limit(tmp_path: Path) -> None:
+    fake_mod = tmp_path / "fake_limits_reader.py"
+    fake_mod.write_text(
+        "from pathlib import Path\n"
+        "import time\n"
+        "def endless_output(_path: Path) -> str:\n"
+        "    while True:\n"
+        "        print('X' * 10000, flush=True)\n"
+        "def endless_sleep(_path: Path) -> str:\n"
+        "    time.sleep(30)\n"
+        "    return 'done'\n"
+        "def endless_memory(_path: Path) -> str:\n"
+        "    chunks = []\n"
+        "    while True:\n"
+        "        chunks.append(bytearray(16 * 1024 * 1024))\n",
+        encoding="utf-8",
+    )
+    dummy = tmp_path / "input.csv"
+    dummy.write_text("a;b\n1;2\n", encoding="utf-8")
+    worker_argv = [sys.executable, "-I", "-m", "malenter._sandbox_worker"]
+
+    # Output size limit
+    req_out = json.dumps(
+        {
+            "mode": "reader",
+            "target": "fake_limits_reader:endless_output",
+            "input_path": str(dummy),
+            "extra_sys_path": [str(tmp_path)],
+            "limits": {
+                "memory_bytes": 512 * 1024 * 1024,
+                "cpu_seconds": 10,
+                "max_fsize_bytes": 1024 * 1024,
+            },
+        }
+    ).encode("utf-8")
+    with pytest.raises(SandboxError, match=r"input\.csv.*output size limit"):
+        sandbox._run_bounded(
+            worker_argv,
+            stdin_bytes=req_out,
+            input_name=dummy.name,
+            limits=SandboxLimits(timeout_seconds=5.0, max_output_bytes=32 * 1024),
+        )
+
+    # Wall-clock timeout
+    req_time = json.dumps(
+        {
+            "mode": "reader",
+            "target": "fake_limits_reader:endless_sleep",
+            "input_path": str(dummy),
+            "extra_sys_path": [str(tmp_path)],
+            "limits": {
+                "memory_bytes": 512 * 1024 * 1024,
+                "cpu_seconds": 10,
+                "max_fsize_bytes": 1024 * 1024,
+            },
+        }
+    ).encode("utf-8")
+    with pytest.raises(SandboxError, match=r"input\.csv.*timed out"):
+        sandbox._run_bounded(
+            worker_argv,
+            stdin_bytes=req_time,
+            input_name=dummy.name,
+            limits=SandboxLimits(timeout_seconds=0.3, max_output_bytes=1024 * 1024),
+        )
+
+    # Memory limit via RLIMIT_AS
+    req_mem = json.dumps(
+        {
+            "mode": "reader",
+            "target": "fake_limits_reader:endless_memory",
+            "input_path": str(dummy),
+            "extra_sys_path": [str(tmp_path)],
+            "limits": {
+                "memory_bytes": 128 * 1024 * 1024,
+                "cpu_seconds": 10,
+                "max_fsize_bytes": 1024 * 1024,
+            },
+        }
+    ).encode("utf-8")
+    rc, _stdout, stderr = sandbox._run_bounded(
+        worker_argv,
+        stdin_bytes=req_mem,
+        input_name=dummy.name,
+        limits=SandboxLimits(timeout_seconds=5.0, max_output_bytes=1024 * 1024),
+    )
+    assert rc != 0
+    if rc == sandbox.READER_ERROR_EXIT_CODE:
+        assert "MemoryError" in stderr.decode("utf-8", errors="replace")
