@@ -1008,7 +1008,7 @@ def test_history_selections_exact_values_transitions_breaks_and_checks() -> None
         _row(
             2020,
             "property_tax_b_rate",
-            "380.00",
+            "385.00",
             "percent",
             realsteuer_src,
             "https://stats.example.invalid/r20.xlsx",
@@ -1075,7 +1075,7 @@ def test_history_selections_exact_values_transitions_breaks_and_checks() -> None
         _row(
             2024,
             "trade_tax_rate",
-            "380.00",
+            "385.00",
             "percent",
             realsteuer_src,
             "https://stats.example.invalid/r24.xlsx",
@@ -1084,7 +1084,7 @@ def test_history_selections_exact_values_transitions_breaks_and_checks() -> None
         _row(
             2025,
             "bylaw_trade_tax_rate",
-            "380.00",
+            "385.00",
             "percent",
             bylaw_src,
             "https://musterstadt.example.invalid/s25.pdf",
@@ -1094,7 +1094,7 @@ def test_history_selections_exact_values_transitions_breaks_and_checks() -> None
         _row(
             2026,
             "bylaw_trade_tax_rate",
-            "380.00",
+            "385.00",
             "percent",
             bylaw_src,
             "https://musterstadt.example.invalid/s26.pdf",
@@ -1272,8 +1272,8 @@ def test_review1_l6_wegweiser_tax_rates_fallback_and_primary_property_tax_subjec
         rows=(
             _row(2023, "hebesatz_grundsteuer_b", "400.00", wegweiser_src),
             _row(2024, "hebesatz_grundsteuer_b", "400.00", wegweiser_src),
-            _row(2023, "hebesatz_gewerbesteuer", "380.00", wegweiser_src),
-            _row(2024, "hebesatz_gewerbesteuer", "380.00", wegweiser_src),
+            _row(2023, "hebesatz_gewerbesteuer", "385.00", wegweiser_src),
+            _row(2024, "hebesatz_gewerbesteuer", "385.00", wegweiser_src),
             _row(2025, "bylaw_property_tax_a_rate", "515.00", bylaw_src, page=2),
             _row(2026, "bylaw_property_tax_a_rate", "515.00", bylaw_src, page=2),
         ),
@@ -1417,7 +1417,7 @@ def test_transition_is_verified_only_where_both_sources_share_a_year(
     def series(code: str, source_key: str, years: tuple[int, ...]) -> PreparedSeriesInfo:
         meta = require_indicator(code)
         points = tuple(
-            SeriesPointInput(year, Decimal(380), source_key, meta.source_role) for year in years
+            SeriesPointInput(year, Decimal(385), source_key, meta.source_role) for year in years
         )
         _, summary = build_series_points_and_summary(points, (), meta.unit)
         return PreparedSeriesInfo(

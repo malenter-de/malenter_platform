@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from haushalt.answers import (
     ReleaseRow,
     UnitRow,
     column_role,
+    compute_lens_unit_checks,
     get_lens,
 )
 from haushalt.freeze import freeze_release, load_contract_validator
@@ -305,6 +307,7 @@ def test_lens_answers_carry_financial_and_validate_under_malenter_api(
 ) -> None:
     """``get_lens`` and ``freeze_release`` serve ``financial`` and ``financial_kinds`` under ``malenter_api``."""
     sample = _build_db_financial_release()
+    sample = replace(sample, lens_unit_checks=compute_lens_unit_checks(sample))
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
         seed_published_release(conn, sample)

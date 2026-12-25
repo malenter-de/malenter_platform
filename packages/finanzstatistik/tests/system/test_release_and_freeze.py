@@ -727,4 +727,8 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
     )
     validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", stats_2)
     by_code_2 = {ind["code"]: ind for ind in stats_2["indicators"]}
-    assert by_code_2["debt_core_total"]["values"] == [{"fiscal_year": 2024, "value": 16300000.0}]
+    assert [
+        (v["fiscal_year"], v["value"], v["value_exact"], v["value_cents"])
+        for v in by_code_2["debt_core_total"]["values"]
+    ] == [(2024, 16300000.0, "16300000.00", 1630000000)]
+    assert stats_2["history"]["check"]["status"] == "ok"
