@@ -1,0 +1,814 @@
+"""Archive-gated proof that every entry of ``corrections.toml`` stands on printed figures.
+
+The evidence is read again from the archived PDFs by a small reader of this
+file, which uses the word coordinates of ``pdftotext -tsv`` and nothing of
+``budget_pdf`` or ``haushalt``. No rule names a unit, a page or a figure: they
+hold for every ``[[amend]]``, so an entry that is changed, or added without
+proof, fails here. An amend is proven when, with all amends applied,
+
+1. the totals of its own table hold, and
+2. its cell, or a cell its table's totals tie it to, repairs a printed
+   contradiction: a total of the table itself, the sum of the partial plans
+   against the plan above them, or the same amount in the other statement.
+
+An overall plan that adds up as printed is a second version rather than a
+misprint, so there the next year's plan must name the corrected amount too.
+
+Skipped cleanly when ``BUDGET_PDF_ARCHIVE`` is unset.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import tomllib
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from functools import cache
+from itertools import pairwise
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+import pytest
+
+pytestmark = pytest.mark.integration
+
+Word = tuple[float, float, float, float, str]  # left, top, width, height, text
+Cells = dict[str, dict[int, int]]  # row -> column -> cents
+Equation = tuple[str, dict[str, int]]
+
+_NUMBER = re.compile(r"-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?-?")
+_ROW = re.compile(r"\d{1,2}[a-f]?")
+_COMMITMENT = 0  # the period of a column without a year
+
+
+def _plus(first: int, last: int) -> dict[str, int]:
+    return {str(row): 1 for row in range(first, last + 1)}
+
+
+# The totals as the forms print them: "17 = Zeilen 9 / 16" is a difference.
+_FORMS: dict[tuple[str, bool], tuple[Equation, ...]] = {
+    ("result", True): (
+        ("10", _plus(1, 9)),
+        ("17", _plus(11, 16)),
+        ("18", {"10": 1, "17": -1}),
+        ("21", {"19": 1, "20": -1}),
+        ("22", {"18": 1, "21": 1}),
+    ),
+    ("result", False): (
+        ("10", _plus(1, 9)),
+        ("18", _plus(11, 16)),
+        ("19", {"10": 1, "18": -1}),
+        ("22", {"20": 1, "21": -1}),
+        ("23", {"19": 1, "22": 1}),
+        ("26", {"23": 1, "24": 1, "25": -1}),
+    ),
+}
+_FINANCIAL: tuple[Equation, ...] = (
+    ("9", _plus(1, 8)),
+    ("16", _plus(10, 15)),
+    ("17", {"9": 1, "16": -1}),
+    ("26", _plus(18, 25)),
+    ("34", _plus(27, 33)),
+    ("35", {"26": 1, "34": -1}),
+    ("36", {"17": 1, "35": 1, "35c": 1, "35e": 1}),
+    ("43", {"37": 1, "38": 1, "39": 1, "40": -1, "41": -1, "42": -1}),
+    ("44", {"36": 1, "43": 1}),
+    ("48", {"44": 1, "45": 1, "46": -1, "47": 1}),
+)
+_OUTFLOWS = {
+    ("result", True): {*_plus(11, 17), "20", "internal_out"},
+    ("result", False): {*_plus(11, 18), "21", "25"},
+    ("financial", True): {*_plus(10, 16), *_plus(27, 34), "40", "41", "42"},
+}
+_OUTFLOWS["financial", False] = _OUTFLOWS["financial", True]
+_EXPENSE_TOTAL = {("result", True): "17", ("result", False): "18"}
+# A row of a partial plan and the row of the overall plan it adds up to.
+_RESULT_UPWARDS = {
+    **{str(row): str(row) for row in range(1, 17)},
+    **{"18": "17", "19": "18", "20": "19", "21": "20", "22": "21", "26": "22"},
+    "24": "internal_in",
+    "25": "internal_out",
+}
+# Rows both statements of a unit print alike: goods and services.
+_FINANCIAL_TO_RESULT = {"12": "13"}
+
+
+@dataclass
+class Table:
+    """One printed table; outflows positive, as a release carries them."""
+
+    statement: str
+    overall: bool
+    heading: str
+    pages: list[int]
+    rows: Cells = field(default_factory=dict)
+    years: dict[int, int] = field(default_factory=dict)
+    page_of: dict[str, int] = field(default_factory=dict)
+
+    def period(self, column: int) -> int:
+        return self.years.get(column, _COMMITMENT)
+
+    def by_period(self, row: str, period: int) -> int:
+        return sum(
+            value
+            for column, value in self.rows.get(row, {}).items()
+            if self.period(column) == period
+        )
+
+    @property
+    def equations(self) -> tuple[Equation, ...]:
+        return _FORMS.get((self.statement, self.overall), _FINANCIAL)
+
+    def broken(self, column: int) -> list[str]:
+        """Return the totals of one column that differ by more than rounding."""
+        found = []
+        for total, parts in self.equations:
+            if total not in self.rows:
+                continue
+            expected = sum(
+                sign * self.rows.get(row, {}).get(column, 0) for row, sign in parts.items()
+            )
+            if abs(self.rows[total].get(column, 0) - expected) > 400:
+                found.append(total)
+        return found
+
+    def with_cells(self, cells: dict[tuple[str, int], int]) -> Table:
+        rows = {row: dict(values) for row, values in self.rows.items()}
+        for (row, column), cents in cells.items():
+            rows.setdefault(row, {})[column] = cents
+        return Table(
+            self.statement, self.overall, self.heading, self.pages, rows, self.years, self.page_of
+        )
+
+
+def _cents(token: str) -> int:
+    whole, _, fraction = token.strip("-").replace(".", "").partition(",")
+    value = int(whole) * 100 + int((fraction or "0").ljust(2, "0"))
+    return -value if "-" in token else value
+
+
+def _euros(cents: int) -> int:
+    value = (abs(cents) + 50) // 100
+    return -value if cents < 0 else value
+
+
+def _decoded(words: list[Word]) -> list[Word]:
+    """Undo the font of pages whose characters come out 29 code points too low."""
+    if sum(any(char < " " for char in word[4]) for word in words) <= 10:
+        return words
+    return [
+        (
+            *word[:4],
+            word[4]
+            if _NUMBER.fullmatch(word[4])
+            else "".join(chr(ord(c) + 29) if ord(c) < 0x62 else c for c in word[4]),
+        )
+        for word in words
+    ]
+
+
+@cache
+def _pages(path: Path) -> dict[int, list[list[Word]]]:
+    """Return the words of every page, grouped into printed lines."""
+    output = subprocess.run(["pdftotext", "-tsv", str(path), "-"], check=True, capture_output=True)
+    words: dict[int, list[Word]] = defaultdict(list)
+    for line in output.stdout.decode("utf-8", "replace").split("\n")[1:]:
+        parts = line.split("\t", 11)
+        if len(parts) == 12 and parts[0] == "5":
+            left, top, width, height = map(float, parts[6:10])
+            words[int(parts[1])].append((left, top, width, height, parts[11]))
+    pages: dict[int, list[list[Word]]] = {}
+    for number, found in words.items():
+        found = _decoded(found)
+        lines: list[tuple[float, list[Word]]] = []
+        for word in sorted(found, key=lambda item: (item[1] + item[3] / 2, item[0])):
+            middle = word[1] + word[3] / 2
+            if lines and abs(lines[-1][0] - middle) <= 2.6:
+                lines[-1][1].append(word)
+            else:
+                lines.append((middle, [word]))
+        pages[number] = [sorted(line) for _, line in lines]
+    return pages
+
+
+def _text(line: Iterable[Word]) -> str:
+    return " ".join(word[4] for word in line)
+
+
+def _header(lines: list[list[Word]]) -> tuple[int, dict[int, float]] | None:
+    """Return the line ``1 2 3 4 ...`` and the centre of every column number."""
+    for index, line in enumerate(lines):
+        numbers = [(int(w[4]), w[0] + w[2] / 2) for w in line if re.fullmatch(r"\d{1,2}", w[4])]
+        order = [number for number, _ in numbers]
+        if order[:3] == [1, 2, 3] and len(order) >= 7 and order == sorted(order):
+            return index, dict(numbers)
+    return None
+
+
+def _unnumbered_total(previous: str, text: str, statement: str) -> str | None:
+    """Name a total printed without its row number by the row above it."""
+    row = int(re.sub(r"\D", "", previous))
+    if statement != "result":
+        return None
+    if row <= 9:
+        return "10"
+    if row <= 17:
+        return "19" if "laufenden" in text else "18"
+    if row <= 21:
+        return "22" if "Finanzergebnis" in text else "23"
+    return "26"
+
+
+def _row_first(body: list[list[Word]], columns: dict[int, float]) -> bool:
+    """Say whether the row number stands in the first column, not the second."""
+
+    def steps(centre: float) -> int:
+        seen = [
+            int(re.sub(r"\D", "", w[4]))
+            for line in body
+            for w in line
+            if _ROW.fullmatch(w[4]) and abs(w[0] + w[2] / 2 - centre) <= 14
+        ]
+        return sum(after - before == 1 for before, after in pairwise(seen))
+
+    return steps(columns[1]) > steps(columns[2])
+
+
+def _right_edges(lines: list[list[Word]], centres: list[float]) -> list[float] | None:
+    """Return where the figures of every column end, from the lines that fill all columns."""
+    full = [line for line in lines if len(line) == len(centres)]
+    if full:
+        return [median(w[0] + w[2] for w in column) for column in zip(*full, strict=True)]
+    # A column blank on the whole page: figures end as far right of its number as elsewhere.
+    ends = [w[0] + w[2] for line in lines for w in line]
+    if not ends:
+        return None
+    offset = median(end - max(centre for centre in centres if centre <= end) for end in ends)
+    return [centre + offset for centre in centres]
+
+
+def _read(path: Path) -> list[Table]:
+    tables: list[Table] = []
+    for number, lines in sorted(_pages(path).items()):
+        header = _header(lines)
+        top = "\n".join(_text(line) for line in lines[: header[0]]) if header else ""
+        title = re.search(r"(Teil)?([Ee]rgebnis|[Ff]inanz)plan\b", top)
+        if header is None or title is None or re.search(r"B\. Invest|plan B ", top):
+            continue
+        index, numbers = header
+        columns = {column: centre for column, centre in numbers.items() if column >= 4}
+        statement = "result" if title[2].lower() == "ergebnis" else "financial"
+        body = lines[index + 1 :]
+        row_first = _row_first(body, numbers)
+        first = min(columns.values())
+
+        def values(line: list[Word], first: float = first) -> list[Word]:
+            return [w for w in line if _NUMBER.fullmatch(w[4]) and w[0] + w[2] > first]
+
+        order = sorted(columns)
+        edges = _right_edges([values(line) for line in body], [columns[c] for c in order])
+        if edges is None:
+            continue
+
+        def cells(
+            found: list[Word], edges: list[float] = edges, order: list[int] = order
+        ) -> dict[int, int]:
+            placed = {}
+            for word in found:
+                right = word[0] + word[2]
+                position = min(range(len(edges)), key=lambda i: abs(edges[i] - right))
+                placed[order[position]] = _cents(word[4])
+            return placed
+
+        starts = any(re.match(r"(?:1 \d\d|\d\d 1) (?:\+ )?Steuern", _text(line)) for line in body)
+        heading = re.sub(r"\b20\d\d\b", "", top)
+        previous = tables[-1] if tables else None
+        if (
+            previous is not None
+            and not starts
+            and previous.statement == statement
+            and previous.pages[-1] == number - 1
+        ):
+            table = previous
+            table.pages.append(number)
+        else:
+            table = Table(statement, title[1] is None, heading, [number])
+            tables.append(table)
+        for line in lines[:index]:
+            if "plan" in _text(line):
+                continue
+            for word in line:
+                if re.fullmatch(r"20\d\d", word[4]):
+                    centre = word[0] + word[2] / 2
+                    column = min(columns, key=lambda c: abs(columns[c] - centre))
+                    table.years[column] = int(word[4])
+        last, memo = "0", False
+        for line in body:
+            text = _text(line)
+            memo = memo or "achrichtlich" in text
+            found = values(line)
+            if memo:
+                key = {"48": "internal_in", "58": "internal_out"}.get(line[0][4])
+                if key and found and table.overall and statement == "result":
+                    table.rows.setdefault(key, cells(found))
+                continue
+            centre = numbers[1 if row_first else 2]
+            row = next(
+                (
+                    w[4]
+                    for w in line
+                    if _ROW.fullmatch(w[4])
+                    and w not in found
+                    and abs(w[0] + w[2] / 2 - centre) <= 14
+                ),
+                None,
+            )
+            if any(re.fullmatch(r"\d{7}", w[4]) for w in line):
+                continue
+            if row is None and row_first and found and not re.fullmatch(r"(20\d\d ?)+", text):
+                row = _unnumbered_total(last, text, statement)
+            elif row is not None:
+                last = row
+            if row is not None and found and row not in table.rows:
+                table.rows[row] = cells(found)
+                table.page_of[row] = number
+    for table in tables:
+        _turn_outflows_positive(table)
+    return tables
+
+
+def _turn_outflows_positive(table: Table) -> None:
+    """Undo the minus sign some plans print for what goes out."""
+    form = (table.statement, table.overall)
+    total = table.rows.get(_EXPENSE_TOTAL.get(form, "16"), {})
+    if not any(total.values()):
+        total = {
+            i: value
+            for i, row in enumerate(_OUTFLOWS[form])
+            for value in table.rows.get(row, {}).values()
+        }
+    if sum(value < 0 for value in total.values()) <= sum(value > 0 for value in total.values()):
+        return
+    for row in _OUTFLOWS[form] & set(table.rows):
+        for column, value in table.rows[row].items():
+            # The commitment column is printed positive in some of these tables.
+            if table.period(column) != _COMMITMENT or value < 0:
+                table.rows[row][column] = -value
+
+
+def _department(table: Table) -> str | None:
+    """Return the number of the department or budget a partial plan belongs to."""
+    match = re.search(
+        r"^(\d)(?: \w+)? (?:Sachbereich|Budget)"
+        r"|(?:Sachbereichs-(?: /)?|Sachgebietsbudget|Budgetgruppe|Produktbudget) (?:/ )?(\d)",
+        table.heading,
+        re.MULTILINE,
+    )
+    return (match[1] or match[2]) if match else None
+
+
+def _tree(tables: list[Table], statement: str) -> list[tuple[int, list[int]]]:
+    """Return ``(position of a plan, positions of its parts)`` for every plan with parts.
+
+    A department's table comes before the tables of its units. The departments of
+    some plans print none of their own; those with one table are their own part.
+    """
+    grouped: dict[str, list[int]] = defaultdict(list)
+    whole = []
+    for position, table in enumerate(tables):
+        if table.statement != statement:
+            continue
+        if table.overall:
+            whole.append(position)
+        elif (number := _department(table)) is not None:
+            grouped[number].append(position)
+    pairs, leaves = [], []
+    for found in grouped.values():
+        if _adds_up([tables[position] for position in found]):
+            pairs.append((found[0], found[1:]))
+            leaves += found[1:]
+        else:
+            leaves += found
+    return pairs + [(position, leaves) for position in whole]
+
+
+def _adds_up(tables: list[Table]) -> bool:
+    """Say whether the first table is the sum of the others in its first total."""
+    first, rest = tables[0], tables[1:]
+    row = "10" if first.statement == "result" else "9"
+    columns = first.rows.get(row, {})
+    return bool(rest) and all(
+        abs(first.rows[row][column] - sum(t.rows.get(row, {}).get(column, 0) for t in rest)) <= 500
+        or first.period(column) == _COMMITMENT
+        for column in list(columns)[1:]
+    )
+
+
+@dataclass
+class Plan:
+    """A budget plan as printed and as amended."""
+
+    printed: list[Table]
+    amends: list[dict[str, Any]]
+
+    def table_of(self, amend: dict[str, Any]) -> Table:
+        found = [
+            table
+            for table in self.printed
+            if table.statement == amend["statement"]
+            and amend["page"] in table.pages
+            and table.overall == (amend.get("key") is None)
+        ]
+        assert len(found) == 1, f"{_name(amend)}: page prints {len(found)} tables of this kind"
+        return found[0]
+
+    def amended(self) -> list[Table]:
+        cells: dict[int, dict[tuple[str, int], int]] = defaultdict(dict)
+        for amend in self.amends:
+            table = self.table_of(amend)
+            key = (str(amend["row"]), amend["column"])
+            cells[id(table)][key] = amend["corrected"] * 100
+        return [table.with_cells(cells.get(id(table), {})) for table in self.printed]
+
+
+def _name(amend: dict[str, Any]) -> str:
+    unit = f"{amend['level']} {amend.get('key', '')}".strip()
+    return (
+        f"{amend['plan_year']} {amend['statement']} {unit} p. {amend['page']} "
+        f"row {amend['row']} column {amend['column']}"
+    )
+
+
+def _differences(
+    tables: list[Table], tree: list[tuple[int, list[int]]]
+) -> dict[tuple[int, str, int], int]:
+    """Return ``(position of a plan, row, period) -> plan minus the sum of its parts``, in cents."""
+    found: dict[tuple[int, str, int], int] = {}
+    for position, parts in tree:
+        upper = tables[position]
+        for row in {row for part in parts for row in tables[part].rows}:
+            target: str | None = row
+            if upper.overall and upper.statement == "result":
+                target = _RESULT_UPWARDS.get(row)
+            if target is None:
+                continue
+            for column, value in upper.rows.get(target, {}).items():
+                period = upper.period(column)
+                total = sum(tables[part].by_period(row, period) for part in parts)
+                found[position, row, period] = value - total
+    return found
+
+
+def _linked(table: Table, row: str, amended: set[str]) -> set[str]:
+    """Return the amended rows of a column that the table's totals tie to ``row``."""
+    reached, frontier = {row}, [row]
+    while frontier:
+        current = frontier.pop()
+        for total, parts in table.equations:
+            rows = {total, *parts}
+            if current in rows:
+                for other in rows & amended - reached:
+                    reached.add(other)
+                    frontier.append(other)
+    return reached
+
+
+def _proofs(plan: Plan, following: list[Table]) -> Iterator[tuple[dict[str, Any], set[str], bool]]:
+    """Yield every amend with the kinds of proof its cell has, and whether one is needed abroad."""
+    after = plan.amended()
+    differences = {}
+    trees = {}
+    for statement in {amend["statement"] for amend in plan.amends}:
+        trees[statement] = _tree(after, statement)
+        differences[statement] = (
+            _differences(plan.printed, trees[statement]),
+            _differences(after, trees[statement]),
+        )
+    by_heading = {
+        (table.heading.split("\n", 1)[-1].split("\nErgebnis")[0], table.statement): table
+        for table in after
+    }
+    direct: dict[tuple[int, str, int], set[str]] = defaultdict(set)
+    rows: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for amend in plan.amends:
+        table = plan.table_of(amend)
+        position, row, column = plan.printed.index(table), str(amend["row"]), amend["column"]
+        rows[position, column].add(row)
+        kinds = direct[position, row, column]
+        amended = after[position]
+        assert amended.broken(column) == [], f"{_name(amend)}: {amended.broken(column)} do not hold"
+        # The table's own totals.
+        involved = {total for total, parts in table.equations if row in {total, *parts}}
+        if involved & set(table.broken(column)):
+            kinds.add("own table")
+        # The partial plans against the plans above them.
+        period = table.period(column)
+        before_all, after_all = differences[amend["statement"]]
+        upwards = {row, *(low for low, high in _RESULT_UPWARDS.items() if high == row)}
+        related = {
+            upper
+            for upper, parts in trees[amend["statement"]]
+            if position == upper or position in parts
+        }
+        for (upper, low, when), before in before_all.items():
+            if when != period or upper not in related:
+                continue
+            if low not in (upwards if table.overall else {row}):
+                continue
+            if abs(before) > 300 and abs(after_all[upper, low, when]) <= 300:
+                kinds.add("partial plans")
+        # The other statement of the same unit.
+        partner_row = _FINANCIAL_TO_RESULT.get(row)
+        if amend["statement"] == "financial" and partner_row and not table.overall:
+            partner = by_heading.get(
+                (table.heading.split("\n", 1)[-1].split("\nErgebnis")[0], "result")
+            )
+            if partner is not None:
+                expected = partner.by_period(partner_row, period)
+                if amended.by_period(row, period) == expected != table.by_period(row, period):
+                    kinds.add("other statement")
+    for amend in plan.amends:
+        table = plan.table_of(amend)
+        position, column = plan.printed.index(table), amend["column"]
+        linked = _linked(table, str(amend["row"]), rows[position, column])
+        kinds = set().union(*(direct[position, row, column] for row in linked))
+        # An overall table whose totals hold as printed is another version of the
+        # plan: the next plan has to name the corrected amounts of that year.
+        year = table.period(column)
+        second_version = table.overall and not table.broken(column) and year == amend["plan_year"]
+        if second_version:
+            for other in following:
+                if not other.overall or other.statement != amend["statement"]:
+                    continue
+                if any(
+                    other.by_period(row, year)
+                    == after[position].by_period(row, year)
+                    != table.by_period(row, year)
+                    for row in linked
+                ):
+                    kinds.add("next plan")
+        yield amend, kinds, second_version
+
+
+def _unproven(plan: Plan, following: list[Table]) -> list[str]:
+    return [
+        f"{_name(amend)}: {sorted(kinds) or 'no proof'}"
+        for amend, kinds, second_version in _proofs(plan, following)
+        if not kinds - {"next plan"} or (second_version and "next plan" not in kinds)
+    ]
+
+
+@cache
+def _tables(path: Path) -> list[Table]:
+    return _read(path)
+
+
+def _plan_file(archive: Path, year: int) -> Path:
+    found = [p for p in archive.rglob("*.pdf") if p.stem.lower() == f"haushaltsplan_{year}"]
+    assert len(found) == 1, f"{len(found)} files for the plan of {year}"
+    return found[0]
+
+
+def _entries(instance: Path) -> dict[str, list[dict[str, Any]]]:
+    return tomllib.loads((instance / "corrections.toml").read_text(encoding="utf-8"))
+
+
+def _plan(archive: Path, instance: Path, year: int) -> Plan:
+    amends = [entry for entry in _entries(instance)["amend"] if entry["plan_year"] == year]
+    return Plan(_tables(_plan_file(archive, year)), amends)
+
+
+def _amended_years() -> list[int]:
+    instances = Path(__file__).resolve().parents[4] / "instances"
+    return sorted(
+        {
+            entry["plan_year"]
+            for path in instances.glob("*/corrections.toml")
+            for entry in tomllib.loads(path.read_text(encoding="utf-8")).get("amend", ())
+        }
+    )
+
+
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize("year", _amended_years())
+def test_every_amend_quotes_the_page_and_is_proven(
+    archive: Path, instance_with_corrections: Path, year: int
+) -> None:
+    """The printed value stands on the named page, and printed figures prove ours."""
+    plan = _plan(archive, instance_with_corrections, year)
+    for amend in plan.amends:
+        table = plan.table_of(amend)
+        printed = table.rows.get(str(amend["row"]), {}).get(amend["column"])
+        assert (None if printed is None else _euros(printed)) == amend.get("printed"), _name(amend)
+        if printed is not None:
+            assert table.page_of[str(amend["row"])] == amend["page"], _name(amend)
+    assert _unproven(plan, _tables(_plan_file(archive, year + 1))) == []
+
+
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize("year", _amended_years())
+def test_an_amend_without_proof_is_found(
+    archive: Path, instance_with_corrections: Path, year: int
+) -> None:
+    """Changing any corrected amount, or inventing an entry, does not pass unnoticed."""
+    plan = _plan(archive, instance_with_corrections, year)
+    following = _tables(_plan_file(archive, year + 1))
+
+    def passes(amends: list[dict[str, Any]]) -> bool:
+        try:
+            return not _unproven(Plan(plan.printed, amends), following)
+        except AssertionError:
+            return False
+
+    groups: dict[str, int] = {}
+    for position, amend in enumerate(plan.amends):
+        groups.setdefault(str(amend.get("group", position)), position)
+    for position in groups.values():
+        changed = [dict(entry) for entry in plan.amends]
+        changed[position]["corrected"] += 1_000
+        assert not passes(changed), _name(changed[position])
+    # Two cells of one untouched column, moved together so that the totals hold.
+    first = next(
+        table for table in plan.printed if table.statement == "result" and not table.overall
+    )
+    column = max(first.years)
+    invented = [
+        {
+            "plan_year": year,
+            "statement": "result",
+            "level": "Unit",
+            "key": "?",
+            "page": first.pages[0],
+            "row": row,
+            "column": column,
+            "corrected": _euros(first.rows.get(str(row), {}).get(column, 0)) + change,
+        }
+        for row, change in ((1, 700), (2, -700))
+    ]
+    assert not passes([*plan.amends, *invented])
+
+
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize("year", _amended_years())
+def test_a_plan_set_to_nought_is_contained_in_another_unit(
+    archive: Path, instance_with_corrections: Path, year: int
+) -> None:
+    """No money disappears where a unit's whole financial plan is amended to 0."""
+    plan = _plan(archive, instance_with_corrections, year)
+    zeroed: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for amend in plan.amends:
+        if amend["statement"] == "financial" and amend.get("group") and amend["corrected"] == 0:
+            zeroed[plan.printed.index(plan.table_of(amend))].append(amend)
+    for position, amends in zeroed.items():
+        table = plan.printed[position]
+        product = re.search(r"^Produktgruppe (\d+)", table.heading, re.MULTILINE)
+        assert product is not None
+        others = [
+            other
+            for index, other in enumerate(plan.printed)
+            if index != position
+            and other.statement == "financial"
+            and re.search(rf"^Produktgruppe {product[1]}\b", other.heading, re.MULTILINE)
+        ]
+        assert len(others) == 1
+        [other] = others
+        for amend in amends:
+            row, column = str(amend["row"]), amend["column"]
+            here, there = table.rows[row][column], other.rows[row][column]
+            if amend["row"] <= 17 or table.period(column) == _COMMITMENT:
+                assert here == there, _name(amend)
+            else:  # investments: part of a larger amount, never more than it
+                assert abs(here) <= abs(there), _name(amend)
+                assert here * there > 0, _name(amend)
+
+
+@pytest.mark.timeout(60)
+def test_held_back_tables_print_the_whole_budget(
+    archive: Path, instance_with_corrections: Path
+) -> None:
+    """A table held back for holding the whole budget equals the overall plan."""
+    entries = _entries(instance_with_corrections)["hold_back"]
+    assert entries
+    for entry in entries:
+        tables = _tables(_plan_file(archive, entry["plan_year"]))
+        held = [
+            table
+            for table in tables
+            if not table.overall
+            and re.search(rf"^{entry['level']} {entry['key']}\b", table.heading, re.MULTILINE)
+        ]
+        assert {table.statement for table in held} == {"result", "financial"}
+        for table in held:
+            overall = next(t for t in tables if t.overall and t.statement == table.statement)
+            pairs = (
+                _RESULT_UPWARDS
+                if table.statement == "result"
+                else {str(row): str(row) for row in range(1, 36)}
+            )
+            for row, target in pairs.items():
+                for column, value in table.rows.get(row, {}).items():
+                    if (year := table.period(column)) != _COMMITMENT:
+                        assert value == overall.by_period(target, year), (entry["key"], row, year)
+
+
+@pytest.mark.timeout(60)
+def test_refiled_tables_belong_to_the_unit_of_the_next_page(
+    archive: Path, instance_with_corrections: Path
+) -> None:
+    """The financial plan that follows a refiled table names its unit and repeats its fees."""
+    entries = _entries(instance_with_corrections)["refile"]
+    assert entries
+    for entry in entries:
+        tables = _tables(_plan_file(archive, entry["plan_year"]))
+        [table] = [t for t in tables if t.pages[0] == entry["page"]]
+        following = next(t for t in tables if t.pages[0] == entry["page"] + 1)
+        code = re.compile(r"^(\d)\.(\d)\.(\d)\b", re.MULTILINE)
+        own, next_code = code.search(table.heading), code.search(following.heading)
+        assert own is not None
+        assert next_code is not None
+        assert "".join(next_code.groups()) == entry["key"] != "".join(own.groups())
+        # Fees of the coming years come in as they are booked.
+        years = sorted(table.years.values())[1:]
+        assert years
+        for year in years:
+            assert table.by_period("4", year) == following.by_period("4", year) != 0
+
+
+def _unit_table(tables: list[Table], entry: dict[str, Any]) -> Table:
+    level = re.escape(entry["level"].split()[0])
+    found = [
+        table
+        for table in tables
+        if table.statement == "result"
+        and re.search(rf"^{level} (?:/ )?{entry['key']}\b", table.heading, re.MULTILINE)
+    ]
+    assert found, f"{entry['level']} {entry['key']} has no result plan"
+    return found[0]
+
+
+@pytest.mark.timeout(60)
+def test_assigned_codes_follow_from_the_plans(
+    archive: Path, instance_with_corrections: Path
+) -> None:
+    """The first assigned unit is nearly all its code; the later ones continue its figures."""
+    entries = sorted(
+        _entries(instance_with_corrections)["assign"], key=lambda entry: entry["plan_year"]
+    )
+    assert entries
+    first, previous = entries[0], None
+    for entry in entries:
+        year = entry["plan_year"]
+        path = _plan_file(archive, year)
+        table = _unit_table(_tables(path), entry)
+        assert entry["code"] == first["code"]
+        if previous is None:
+            result = abs(table.by_period("26", year))
+            shares = [
+                abs(_cents(word[4])) / result
+                for lines in _pages(path).values()
+                for line in lines
+                if entry["code"] in {word[4] for word in line}
+                for word in line
+                if _NUMBER.fullmatch(word[4])
+            ]
+            assert any(0.98 <= share <= 1 for share in shares)
+        else:
+            assert year == previous[0] + 1
+            for row in ("10", "18", "26"):
+                assert table.by_period(row, year - 1) == previous[1].by_period(row, year - 1) != 0
+        previous = (year, table)
+
+
+@pytest.mark.timeout(60)
+def test_share_a_supplement_leaves_alone_is_printed(
+    archive: Path, instance_with_corrections: Path
+) -> None:
+    """A combined unit less the unamended share is the amount the plan prints for the rest."""
+    entries = [
+        entry
+        for entry in _entries(instance_with_corrections)["supplement_unit"]
+        if entry.get("partial")
+    ]
+    assert entries
+    shares = {sum(entry["unamended_rows"].values()) for entry in entries}
+    assert len(shares) == 1
+    for entry in entries:
+        if entry["statement"] != "result":
+            continue
+        path = _plan_file(archive, entry["plan_year"])
+        level, _, key = entry["plan_slug"].rpartition("-")
+        table = _unit_table(_tables(path), {"level": level.capitalize(), "key": key})
+        name = re.search(rf"{key} (\w+)", table.heading)
+        assert name is not None
+        need = (
+            -table.by_period("19", entry["plan_year"]) - sum(entry["unamended_rows"].values()) * 100
+        )
+        assert any(
+            line[0][4] == name[1]
+            and need in {_cents(w[4]) for w in line if _NUMBER.fullmatch(w[4])}
+            for lines in _pages(path).values()
+            for line in lines
+        )

@@ -139,6 +139,11 @@ that leaves the table failing or incomplete under `budget_pdf.checks.check`
 aborts the release naming the offending entries. Annual accounts are never
 amended.
 
+The archive-gated test
+`packages/haushalt/tests/integration/test_correction_evidence.py` recomputes the
+evidence from the PDFs with a reader of its own: an `[[amend]]` that no printed
+figure proves fails it.
+
 #### `[[assign]]`
 
 Assigns a reviewed product-framework code to one budget-plan unit whose plan
