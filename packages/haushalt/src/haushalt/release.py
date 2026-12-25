@@ -4848,6 +4848,36 @@ def format_release_summary(result: ReleaseResult) -> str:
     return "\n".join(lines)
 
 
+def incomplete_release_reasons(result: ReleaseResult) -> list[str]:
+    """Return human-readable reasons why ``result`` is not a complete release, or ``[]``."""
+    reasons: list[str] = []
+    if not result.released or not result.plans:
+        reasons.append(f"no plans were released (0 of {len(result.plans)} plan(s) released)")
+        return reasons
+    unreleased = [plan for plan in result.plans if not plan.released]
+    if unreleased:
+        released_count = len(result.plans) - len(unreleased)
+        detail = ", ".join(
+            f"{plan.plan_year} ({plan.rejection_reason})"
+            if plan.rejection_reason
+            else str(plan.plan_year)
+            for plan in unreleased
+        )
+        reasons.append(
+            f"Budget release left {len(unreleased)} plan(s) unreleased "
+            f"({released_count} of {len(result.plans)} plan(s) released: {detail})."
+        )
+    held_supps = [held_supp for plan in result.plans for held_supp in plan.held_back_supplements]
+    if held_supps:
+        detail = ", ".join(
+            f"plan {s.plan_year} supplement {s.supplement} ({s.reason})" for s in held_supps
+        )
+        reasons.append(
+            f"Budget release held back {len(held_supps)} supplementary budget(s): {detail}."
+        )
+    return reasons
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m haushalt.release",
@@ -4875,6 +4905,14 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         help="Name of the person releasing this version (recorded in core.release).",
     )
+    parser.add_argument(
+        "--require-complete",
+        action="store_true",
+        help=(
+            "Exit non-zero if any loaded plan was left unreleased, any supplementary "
+            "budget was held back, or zero plans were released."
+        ),
+    )
     return parser
 
 
@@ -4885,7 +4923,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Argument vector without program name; defaults to ``sys.argv[1:]``.
 
     Returns:
-        ``0`` when at least one plan was released, ``1`` otherwise or on error.
+        ``0`` when the release succeeds (and is complete when
+        ``--require-complete`` is passed), ``1`` otherwise or on error.
     """
     args = _build_parser().parse_args(argv)
     try:
@@ -4921,7 +4960,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     print(format_release_summary(result))
-    return 0 if result.released else 1
+    if not result.released:
+        return 1
+    if args.require_complete:
+        reasons = incomplete_release_reasons(result)
+        if reasons:
+            for reason in reasons:
+                print(f"error: {reason}", file=sys.stderr)
+            return 1
+    return 0
 
 
 if __name__ == "__main__":

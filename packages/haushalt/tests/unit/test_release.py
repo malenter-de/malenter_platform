@@ -514,6 +514,134 @@ def test_cli_exit_codes_and_error_handling(
     assert "totals 2026: income 100 EUR, expenses 80 EUR, result 20 EUR" in out_ok
 
 
+def test_cli_require_complete_exits_nonzero_on_unreleased_plan_or_held_back_supplement(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--require-complete fails on partial plans or held-back supplements and passes when complete."""
+    from haushalt.supplement import HeldBackSupplement
+
+    monkeypatch.setattr(config, "database_url", lambda: "postgresql://u:p@127.0.0.1:5433/db")
+
+    class _DummyConn:
+        def __enter__(self) -> _DummyConn:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+    monkeypatch.setattr(release_mod.psycopg, "connect", lambda _url: _DummyConn())
+
+    base_argv = [
+        "--instance",
+        str(musterstadt_dir),
+        "--out",
+        str(tmp_path),
+        "--released-by",
+        "tester",
+    ]
+    complete_plan = PlanReleaseSummary(
+        plan_year=2024,
+        load_id=1,
+        document_sha256="a" * 64,
+        released=True,
+        units=2,
+        tables_released=2,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={ColumnKey("plan", 2024): ResultTotals(100, 80, 20)},
+        plan_year_totals=ResultTotals(100, 80, 20),
+    )
+    unreleased_plan = PlanReleaseSummary(
+        plan_year=2025,
+        load_id=2,
+        document_sha256="b" * 64,
+        released=False,
+        rejection_reason="structure check failed",
+        units=2,
+        tables_released=0,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={},
+        plan_year_totals=None,
+    )
+
+    def make_result(
+        plans: tuple[PlanReleaseSummary, ...], *, released: bool = True
+    ) -> ReleaseResult:
+        return ReleaseResult(
+            released=released,
+            release_id=1 if released else None,
+            label="2026-12-17.1" if released else None,
+            released_at=datetime(2026, 12, 17, 12, 0, tzinfo=UTC) if released else None,
+            released_by="tester",
+            licence="CC-BY-4.0",
+            note=None,
+            out_dir=(tmp_path / "haushalt" / "2026-12-17.1") if released else None,
+            plans=plans,
+        )
+
+    # 1) Complete release passes with --require-complete.
+    monkeypatch.setattr(release_mod, "release", lambda *_a, **_kw: make_result((complete_plan,)))
+    assert main([*base_argv, "--require-complete"]) == 0
+    captured = capsys.readouterr()
+    assert "1 of 1 plan(s) released" in captured.out
+    assert captured.err == ""
+
+    # 2) Partial release (1 of 2 plans) passes without flag, fails with --require-complete.
+    monkeypatch.setattr(
+        release_mod,
+        "release",
+        lambda *_a, **_kw: make_result((complete_plan, unreleased_plan)),
+    )
+    assert main(base_argv) == 0
+    capsys.readouterr()
+    assert main([*base_argv, "--require-complete"]) == 1
+    captured_partial = capsys.readouterr()
+    assert "1 of 2 plan(s) released" in captured_partial.out
+    assert "1 of 2 plan(s) released" in captured_partial.err
+    assert "2025" in captured_partial.err
+
+    # 3) Held-back supplementary budget passes without flag, fails with --require-complete.
+    plan_with_held_supp = PlanReleaseSummary(
+        plan_year=2025,
+        load_id=3,
+        document_sha256="c" * 64,
+        released=True,
+        units=2,
+        tables_released=2,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={ColumnKey("plan", 2025): ResultTotals(100, 80, 20)},
+        plan_year_totals=ResultTotals(100, 80, 20),
+        held_back_supplements=(
+            HeldBackSupplement(
+                plan_year=2025,
+                supplement=1,
+                document_sha256="d" * 64,
+                title="1. Nachtrag 2025",
+                reason="base plan loaded after supplement",
+            ),
+        ),
+    )
+    monkeypatch.setattr(
+        release_mod, "release", lambda *_a, **_kw: make_result((plan_with_held_supp,))
+    )
+    assert main(base_argv) == 0
+    capsys.readouterr()
+    assert main([*base_argv, "--require-complete"]) == 1
+    captured_supp = capsys.readouterr()
+    assert "supplementary budget" in captured_supp.err
+    assert "base plan loaded after supplement" in captured_supp.err
+
+    # 4) Zero plans released fails with --require-complete.
+    monkeypatch.setattr(release_mod, "release", lambda *_a, **_kw: make_result((), released=False))
+    assert main([*base_argv, "--require-complete"]) == 1
+    capsys.readouterr()
+
+
 def test_next_release_label_increments_numerically_past_nine() -> None:
     class _FakeCursor:
         def __init__(self, labels: list[tuple[str]]) -> None:
