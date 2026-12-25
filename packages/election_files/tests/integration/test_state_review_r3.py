@@ -341,3 +341,53 @@ def test_municipal_table_keeps_option_and_seat_when_votes_cell_is_empty(tmp_path
     assert seats.awarded == 3
     assert sum((s.women or 0) + (s.men or 0) for s in seats.options) == 3
     assert not any(n.code == "empty_option_column" for n in reading.notes)
+
+
+def test_xls_shifted_merged_heading_is_refused(tmp_path: Path) -> None:
+    """Reproduce L4: a shifted BIFF8 MERGEDCELLS heading in .xls must raise ElectionFileError."""
+    from ..fixtures.make_xls_fixture import write_biff8_xls
+
+    rows: list[list[object]] = [
+        ["Landtagswahl 2017"],
+        [
+            "Statistische Kennziffer",
+            "Wahlberechtigte",
+            "",
+            "",
+            "Wähler",
+            "",
+            "",
+            "Stimmen",
+            "",
+            "Von den gültigen Stimmen entfielen auf",
+            "",
+        ],
+        [
+            "",
+            "ohne Sperrvermerk",
+            "mit Sperrvermerk",
+            "insgesamt",
+            "ohne Wahlschein",
+            "Briefwähler",
+            "insgesamt",
+            "ungültig",
+            "gültig",
+            "CDU",
+            "SPD",
+        ],
+        ["", "A1", "A2", "A", "B1", "B2b", "B", "C", "D", "D1", "D2"],
+        ["77042001", 200, 50, 250, 120, 30, 150, 2, 148, 80, 68],
+    ]
+    # Aligned merge: "Wahlberechtigte" covers cols 1..3 (A1, A2, A).
+    ok_xls = write_biff8_xls(
+        tmp_path / "aligned_merge.xls", "Daten", rows, merged_ranges=[(1, 1, 1, 3)]
+    )
+    ok_reading = read_election_file(ok_xls, key="99077042", state_prefix="990")
+    assert len(ok_reading.units) == 1
+
+    # Shifted by 1 column: "Wahlberechtigte" spans cols 1..4 (includes B1!).
+    shifted_xls = write_biff8_xls(
+        tmp_path / "shifted_merge.xls", "Daten", rows, merged_ranges=[(1, 1, 1, 4)]
+    )
+    with pytest.raises(ElectionFileError, match=r"shifted over codes.*shifted_merge\.xls"):
+        read_election_file(shifted_xls, key="99077042", state_prefix="990")

@@ -42,11 +42,14 @@ def build_biff8_workbook_stream(
     rows: list[list[Any]],
     *,
     formula_cells: set[tuple[int, int]] | None = None,
+    merged_ranges: list[tuple[int, int, int, int]] | None = None,
 ) -> bytes:
     """Build a minimal valid BIFF8 ``Workbook`` stream with one worksheet.
 
     ``formula_cells`` holds 0-based ``(row_idx, col_idx)`` pairs to emit as BIFF8
     ``FORMULA`` (``0x0006``) records carrying their cached float value.
+    ``merged_ranges`` holds 0-based ``(row_first, row_last, col_first, col_last)``
+    tuples to emit as a BIFF8 ``MERGEDCELLS`` (``0x00E5``) record.
     """
     formulas = formula_cells or set()
     sheet_records = bytearray()
@@ -74,6 +77,11 @@ def build_biff8_workbook_stream(
                 sheet_records += _biff_record(
                     0x0204, struct.pack("<HHH", r_idx, c_idx, 0) + _encode_biff8_str(str(val))
                 )
+    if merged_ranges:
+        mc_payload = struct.pack("<H", len(merged_ranges)) + b"".join(
+            struct.pack("<HHHH", r1, r2, c1, c2) for r1, r2, c1, c2 in merged_ranges
+        )
+        sheet_records += _biff_record(0x00E5, mc_payload)
     sheet_records += _biff_record(0x000A, b"")  # Worksheet EOF
 
     globals_prefix = bytearray()
@@ -132,9 +140,12 @@ def write_biff8_xls(
     rows: list[list[Any]],
     *,
     formula_cells: set[tuple[int, int]] | None = None,
+    merged_ranges: list[tuple[int, int, int, int]] | None = None,
 ) -> Path:
     """Write a complete valid OLE2 BIFF8 ``.xls`` workbook to ``path``."""
-    wb_stream = build_biff8_workbook_stream(sheet_name, rows, formula_cells=formula_cells)
+    wb_stream = build_biff8_workbook_stream(
+        sheet_name, rows, formula_cells=formula_cells, merged_ranges=merged_ranges
+    )
     # Pad stream to >= 4096 bytes so it lives in regular sectors (no mini-FAT needed).
     padded_len = max(4096, ((len(wb_stream) + _SECTOR_SIZE - 1) // _SECTOR_SIZE) * _SECTOR_SIZE)
     wb_padded = wb_stream.ljust(padded_len, b"\x00")
