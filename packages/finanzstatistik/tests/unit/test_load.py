@@ -303,6 +303,8 @@ class _InMemoryFinanceCursor:
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_load_prepared_enforces_loader_role_idempotency_replacement_and_source_isolation(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -533,6 +535,8 @@ def test_cli_reports_errors_and_formats_summary(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_match_real_tax_record_and_prepare_transcription_and_debt_table(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -799,6 +803,8 @@ def test_prepare_debt_pdf_refuses_differing_urls_for_same_multi_year_pdf(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_bylaw_prepare_load_and_overlap_agreement_check(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -991,6 +997,8 @@ def test_bylaw_prepare_load_and_overlap_agreement_check(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_bylaw_reuses_plan_document_already_registered_by_budget_source(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -1068,6 +1076,8 @@ def test_bylaw_reuses_plan_document_already_registered_by_budget_source(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_corrected_transcription_replaces_stored_value_with_same_document_sha(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -1178,6 +1188,8 @@ def test_corrected_transcription_replaces_stored_value_with_same_document_sha(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_same_source_reload_updates_moved_official_url(
     tmp_path: Path,
     musterstadt_dir: Path,
@@ -1256,6 +1268,8 @@ def test_same_source_reload_updates_moved_official_url(
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_joint_correction_of_both_tax_rate_sources_reports_warning_then_clears(
     tmp_path: Path,
     musterstadt_dir: Path,

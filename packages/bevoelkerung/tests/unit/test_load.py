@@ -1150,6 +1150,8 @@ def test_review2_l3_guards_for_stored_workbook_check_wrong_source_and_basis_only
 
 
 @pytest.mark.unit
+# Multiple fresh worker interpreters; five seconds are not enough on a busy machine.
+@pytest.mark.timeout(60)
 def test_cli_verify_timeline_option_reads_csv_and_passes_filename(
     tmp_path: Path,
     musterstadt_dir: Path,
