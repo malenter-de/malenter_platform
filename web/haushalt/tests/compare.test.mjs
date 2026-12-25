@@ -1279,8 +1279,12 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 							`${route}: Req 8 — part ${childId} links to its own trend page`,
 						);
 						assert.ok(
-							childLi[1].toLowerCase().includes(partActualWord) || childLi[1].toLowerCase().includes(actualWord),
-							`${route}: Req 8 — part names newest result`,
+							childLi[1].toLowerCase().includes(actualWord),
+							`${route}: Req 8 / M6 — preliminary trend part must use provisional label "${actualWord}"`,
+						);
+						assert.ok(
+							!childLi[1].toLowerCase().includes(partActualWord),
+							`${route}: Req 8 / M6 — preliminary trend part must not use "${partActualWord}"`,
 						);
 						assert.ok(childLi[1].toLowerCase().includes(plannedWord), `${route}: Req 8 — part names newest plan`);
 						const spark = childLi[1].match(/<svg\b[^>]*data-trend-spark[^>]*>([\s\S]*?)<\/svg>/i);

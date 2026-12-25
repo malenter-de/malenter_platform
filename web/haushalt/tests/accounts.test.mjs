@@ -105,6 +105,31 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 			assert.ok(row2025.includes(accPhrase2025), `${locale} data table 2025 must say "${accPhrase2025}"`);
 			assert.ok(row2024.includes(accPhrase2024), `${locale} data table 2024 must say "${accPhrase2024}"`);
 			assert.ok(row2023.includes(provPhrase2023), `${locale} data table 2023 must say "${provPhrase2023}"`);
+			// H2: years with released annual accounts must NEVER be labelled preliminary/provisional on /daten/.
+			const accountsActualRole = locale === "de" ? "Ist-Ergebnis (tatsächlich)" : "Actual result";
+			const provisionalRole = locale === "de" ? "Vorläufiges Ergebnis" : "Provisional result";
+			assert.doesNotMatch(
+				row2025,
+				/vorläufig|provisional/i,
+				`${locale} data table 2025 (annual accounts) must not be labelled provisional`,
+			);
+			assert.doesNotMatch(
+				row2024,
+				/vorläufig|provisional/i,
+				`${locale} data table 2024 (annual accounts) must not be labelled provisional`,
+			);
+			assert.ok(
+				row2025.includes(accountsActualRole),
+				`${locale} data table 2025 must carry annual-accounts role "${accountsActualRole}"`,
+			);
+			assert.ok(
+				row2024.includes(accountsActualRole),
+				`${locale} data table 2024 must carry annual-accounts role "${accountsActualRole}"`,
+			);
+			assert.ok(
+				row2023.includes(provisionalRole),
+				`${locale} data table 2023 (no accounts) must carry provisional role "${provisionalRole}"`,
+			);
 			assert.doesNotMatch(
 				row2025,
 				/Ansatz \(geplant\)|Estimate \(planned\)/i,

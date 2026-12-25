@@ -224,6 +224,35 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				);
 			}
 
+			// Req 5 (H1): on the default fixture (no annual accounts; every 2023 & 2024 result is preliminary_result),
+			// no visible budget figure or heading may be labelled "tatsächlich" / "actual" (glossary popovers,
+			// term-notes, method/glossary/statistics/development pages, and official-statistics labels excluded).
+			const isH1Excluded =
+				isMethodPage ||
+				isOutOfScope ||
+				rel === "/glossar/" ||
+				rel === "/en/glossary/" ||
+				rel === "/404.html" ||
+				rel.startsWith("/entwicklung/") ||
+				rel.startsWith("/en/development/");
+			if (!isH1Excluded) {
+				const visibleForH1 = stripTags(
+					mainHtml
+						.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+						.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+						.replace(/<details\b[^>]*class="[^"]*\bterm-notes\b[^"]*"[^>]*>[\s\S]*?<\/details>/gi, "")
+						.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "")
+						.replace(/<span\b[^>]*\bclass="sr-only"[^>]*>[\s\S]*?<\/span>/gi, ""),
+				)
+					// Official statistics (Destatis/Statistikamt Nord) are genuine statistical actuals, not preliminary budget-plan results.
+					.replace(/\b(?:tatsächlich,\s*amtliche Statistik|actual,\s*official statistics)\b/gi, "");
+				assert.doesNotMatch(
+					visibleForH1,
+					/(?:\b(?:2023|2024)\b[^.?!\n]{0,60}\b(?:tatsächlich\w*|actual\w*)\b|\b(?:tatsächlich\w*|actual\w*)\b[^.?!\n]{0,60}\b(?:2023|2024)\b|Tatsächliche Ergebnisse sind gefüllt|Actual results are filled|\bTatsächliches Ergebnis\b|\bActual result\b|\(tatsächlich\)|\(actual\)|(?:^|[.!?]\s+)(?:Tatsächlich|Actual)\.)/i,
+					`${rel}: Req 5 (H1) — preliminary fixture page must not label 2023/2024 budget-plan results as "tatsächlich"/"actual"`,
+				);
+			}
+
 			// Req 12: "Saldo" replaced by "Differenz" across visible DE budget pages (verbatim official PDF rows stay inside <table>).
 			const isDeReference =
 				rel.startsWith("/en/") ||
