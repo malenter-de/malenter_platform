@@ -16,9 +16,10 @@ from finanzstatistik.answers import (
     load_release,
 )
 from malenter.freeze import (
-    AreaFreezeSpec,
     ContractValidationError,
     ContractValidator,
+    FreezeSpec,
+    FrozenOperation,
 )
 
 DEFAULT_SPEC_PATH = Path("spec/api/finanzstatistik.openapi.yaml")
@@ -31,17 +32,23 @@ def _get_finance_stats_checked(
     return get_finance_stats(data, ars, require_stored_checks=True)
 
 
-_FREEZE_SPEC: AreaFreezeSpec[PublishedFinanceStatsRelease] = AreaFreezeSpec(
+_FREEZE_SPEC: FreezeSpec[PublishedFinanceStatsRelease] = FreezeSpec(
     default_spec_path=DEFAULT_SPEC_PATH,
     prune_subdir=Path("v1/finance-stats"),
-    list_operation_id="listFinanceStatsAreas",
-    list_address="/v1/finance-stats",
-    area_operation_id="getFinanceStats",
-    area_address_template="/v1/finance-stats/{ars}",
     release_type=PublishedFinanceStatsRelease,
     load_release=load_release,
-    list_areas=list_finance_stats_areas,
-    get_area=_get_finance_stats_checked,
+    operations={
+        "listFinanceStatsAreas": FrozenOperation(
+            list_params=lambda _data: ({},),
+            build_answer=lambda data, _params: list_finance_stats_areas(data),
+        ),
+        "getFinanceStats": FrozenOperation(
+            list_params=lambda data: (
+                {"ars": str(entry["ars"])} for entry in list_finance_stats_areas(data)["areas"]
+            ),
+            build_answer=lambda data, params: _get_finance_stats_checked(data, str(params["ars"])),
+        ),
+    },
 )
 
 load_contract_validator = _FREEZE_SPEC.load_contract_validator

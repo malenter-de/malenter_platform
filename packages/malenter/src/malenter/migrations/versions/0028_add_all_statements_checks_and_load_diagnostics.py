@@ -1,7 +1,7 @@
 """Add load diagnostics, zeroed-table corrections, cash and accounts column checks.
 
-Revision ID: 0027
-Revises: 0026
+Revision ID: 0028
+Revises: 0027
 Create Date: 2026-12-25
 """
 
@@ -11,8 +11,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0027"
-down_revision: str | Sequence[str] | None = "0026"
+revision: str = "0028"
+down_revision: str | Sequence[str] | None = "0027"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -336,12 +336,12 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
 
 
 def upgrade() -> None:
-    """Apply migration 0027 under malenter_owner."""
+    """Apply migration 0028 under malenter_owner."""
     for statement in UPGRADE_STATEMENTS:
         op.execute(statement)
 
 
 def downgrade() -> None:
-    """Revert migration 0027 under malenter_owner."""
+    """Revert migration 0028 under malenter_owner."""
     for statement in DOWNGRADE_STATEMENTS:
         op.execute(statement)

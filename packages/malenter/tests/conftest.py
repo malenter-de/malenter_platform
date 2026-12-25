@@ -52,6 +52,16 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },
+        "core.area_level": {
+            "malenter_loader": _READ,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "core.area_relation": {
+            "malenter_loader": _READ_INSERT,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
         "core.dataset": {
             "malenter_loader": _READ,
             "malenter_release": _READ,
