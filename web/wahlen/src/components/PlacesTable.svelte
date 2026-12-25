@@ -18,6 +18,7 @@ interface Props {
 	phonePartyLegend: string;
 	csvLabel: string;
 	csvMeta: string;
+	csvIncludesFoldedNote?: string;
 	dataLang?: string;
 }
 
@@ -31,6 +32,7 @@ const {
 	phonePartyLegend,
 	csvLabel,
 	csvMeta,
+	csvIncludesFoldedNote,
 	dataLang,
 }: Props = $props();
 
@@ -81,6 +83,10 @@ function fillPlace(tpl: string, place: string): string {
 		<h2 class="display-md">{heading}</h2>
 		<span class="badge" data-places-basis>{model.basisLabel}</span>
 	</div>
+
+	{#if model.missingYardstickNote}
+		<p class="places-note" data-missing-yardstick>{model.missingYardstickNote}</p>
+	{/if}
 
 	{#if model.parties.length > 0}
 		<fieldset class="party-picker" data-party-picker>
@@ -190,6 +196,9 @@ function fillPlace(tpl: string, place: string): string {
 		<a class="text-link" href={model.csvHref} download={model.csvFileName} data-csv-download>{csvLabel}</a>
 		<span class="csv-meta">{csvMeta}</span>
 	</p>
+	{#if model.csvIncludesFolded && csvIncludesFoldedNote}
+		<p class="places-note" data-csv-folded-note>{csvIncludesFoldedNote}</p>
+	{/if}
 </div>
 
 <style>
@@ -205,6 +214,13 @@ function fillPlace(tpl: string, place: string): string {
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.4rem 0.85rem;
+}
+
+.places-note {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+	max-width: 72ch;
 }
 
 .party-picker {
@@ -476,7 +492,31 @@ tbody.place-group:has(.district-checkbox:checked) tr.is-district {
 	.places-block:has(#pp-8:checked) .places-table [data-party-col="8"],
 	.places-block:has(#pp-9:checked) .places-table [data-party-col="9"],
 	.places-block:has(#pp-10:checked) .places-table [data-party-col="10"],
-	.places-block:has(#pp-11:checked) .places-table [data-party-col="11"] {
+	.places-block:has(#pp-11:checked) .places-table [data-party-col="11"],
+	.places-block:has(#pp-12:checked) .places-table [data-party-col="12"],
+	.places-block:has(#pp-13:checked) .places-table [data-party-col="13"],
+	.places-block:has(#pp-14:checked) .places-table [data-party-col="14"],
+	.places-block:has(#pp-15:checked) .places-table [data-party-col="15"],
+	.places-block:has(#pp-16:checked) .places-table [data-party-col="16"],
+	.places-block:has(#pp-17:checked) .places-table [data-party-col="17"],
+	.places-block:has(#pp-18:checked) .places-table [data-party-col="18"],
+	.places-block:has(#pp-19:checked) .places-table [data-party-col="19"],
+	.places-block:has(#pp-20:checked) .places-table [data-party-col="20"],
+	.places-block:has(#pp-21:checked) .places-table [data-party-col="21"],
+	.places-block:has(#pp-22:checked) .places-table [data-party-col="22"],
+	.places-block:has(#pp-23:checked) .places-table [data-party-col="23"],
+	.places-block:has(#pp-24:checked) .places-table [data-party-col="24"],
+	.places-block:has(#pp-25:checked) .places-table [data-party-col="25"],
+	.places-block:has(#pp-26:checked) .places-table [data-party-col="26"],
+	.places-block:has(#pp-27:checked) .places-table [data-party-col="27"],
+	.places-block:has(#pp-28:checked) .places-table [data-party-col="28"],
+	.places-block:has(#pp-29:checked) .places-table [data-party-col="29"],
+	.places-block:has(#pp-30:checked) .places-table [data-party-col="30"],
+	.places-block:has(#pp-31:checked) .places-table [data-party-col="31"],
+	.places-block:has(#pp-32:checked) .places-table [data-party-col="32"],
+	.places-block:has(#pp-33:checked) .places-table [data-party-col="33"],
+	.places-block:has(#pp-34:checked) .places-table [data-party-col="34"],
+	.places-block:has(#pp-35:checked) .places-table [data-party-col="35"] {
 		display: table-cell;
 	}
 }

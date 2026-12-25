@@ -24,8 +24,10 @@ interface Props {
 
 export async function getStaticPaths() {
 	const selected = await resolveMunicipality();
-	const catalogue = await getElections(selected.area.ars);
-	const details = await Promise.all(catalogue.elections.map((ref) => getElection(selected.area.ars, ref.slug)));
+	const catalogue = await getElections(selected.area.ars, selected.release.label);
+	const details = await Promise.all(
+		catalogue.elections.map((ref) => getElection(selected.area.ars, ref.slug, catalogue.release.label)),
+	);
 	const detailsBySlug = new Map(details.map((detail) => [detail.election.slug, detail]));
 	const pages = buildPageList(catalogue, detailsBySlug);
 

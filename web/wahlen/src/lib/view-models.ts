@@ -79,6 +79,8 @@ export interface PlacesTableModel {
 	basis: Basis;
 	hasMixedBases: boolean;
 	basisLabel: string;
+	missingYardstickNote: string | null;
+	csvIncludesFolded: boolean;
 	parties: PlacePartyColumn[];
 	rows: PlaceTableRow[];
 	primaryTurnoutHeader: string;
@@ -285,18 +287,23 @@ export function buildPlacesTable(
 	const yardstickBasis: Basis = hasBallotBoxPlaces ? "ballot_box" : detail.places[0].basis;
 	const useBallotBoxHeader = yardstickBasis === "ballot_box";
 
-	// Columns: all non-folded options of the active municipality contest (capped cleanly at 12 for CSS picker).
-	const visibleOptions = activeContest.options.filter((opt) => !opt.folded).slice(0, 12);
-	const partyCols: PlacePartyColumn[] = visibleOptions.map((opt) => ({
+	// Screen columns: every non-folded option (no artificial cap); CSV carries every option, folded too (L5).
+	const visibleOptions = activeContest.options.filter((opt) => !opt.folded);
+	const csvIncludesFolded = activeContest.options.some((opt) => opt.folded);
+	const toPartyCol = (opt: OptionResult): PlacePartyColumn => ({
 		key: optionLookupKey(opt),
 		shortName: opt.printed_short ?? opt.printed_name,
 		fullName: opt.printed_name,
 		colourClass: resolvePartyColourClass(opt.party_key, partyMap),
-	}));
+	});
+	const partyCols: PlacePartyColumn[] = visibleOptions.map(toPartyCol);
+	const allCsvPartyCols: PlacePartyColumn[] = activeContest.options.map(toPartyCol);
 
+	// M4: never substitute the municipality total for a missing ballot-box result.
 	const yardstickContest = useBallotBoxHeader
-		? (detail.ballot_box_result.find((c) => c.kind === activeContest.kind) ?? activeContest)
+		? (detail.ballot_box_result.find((c) => c.kind === activeContest.kind) ?? null)
 		: activeContest;
+	const missingYardstickNote = useBallotBoxHeader && !yardstickContest ? t.election.missingYardstickNote : null;
 	const yardstickLabel = fill(useBallotBoxHeader ? t.election.yardstickBallotBox : t.election.yardstickTotal, {
 		municipality: detail.area.name,
 	});
@@ -311,16 +318,20 @@ export function buildPlacesTable(
 		}
 	}
 
-	const rows: PlaceTableRow[] = [
-		{
+	const rows: PlaceTableRow[] = [];
+	const csvRowCells = new Map<string, PlaceCell[]>();
+
+	if (yardstickContest) {
+		rows.push({
 			id: "yardstick",
 			label: yardstickLabel,
 			kind: "yardstick",
 			basis: yardstickBasis,
 			cells: buildPlaceCells(partyCols, yardstickContest, locale),
 			...buildTurnoutCells(yardstickContest, yardstickBasis, locale),
-		},
-	];
+		});
+		csvRowCells.set("yardstick", buildPlaceCells(allCsvPartyCols, yardstickContest, locale));
+	}
 
 	for (const [placeIdx, place] of (detail.places as readonly PlaceResult[]).entries()) {
 		const placeContest = place.contests.find((c) => c.kind === activeContest.kind);
@@ -331,9 +342,10 @@ export function buildPlacesTable(
 
 		const toggleIdx = childUnits.length > 0 ? placeIdx : undefined;
 		const rowBasisBadge = hasMixedBases && place.basis !== yardstickBasis ? t.basisShort[place.basis] : undefined;
+		const placeRowId = `place-${place.slug}`;
 
 		rows.push({
-			id: `place-${place.slug}`,
+			id: placeRowId,
 			label: place.name,
 			kind: "place",
 			basis: place.basis,
@@ -343,14 +355,16 @@ export function buildPlacesTable(
 			cells: buildPlaceCells(partyCols, placeContest, locale),
 			...buildTurnoutCells(placeContest, place.basis, locale),
 		});
+		csvRowCells.set(placeRowId, buildPlaceCells(allCsvPartyCols, placeContest, locale));
 
 		for (const unit of childUnits) {
 			const unitContest = unit.contests.find((c) => c.kind === activeContest.kind);
 			const unitTitle = unit.printed_name
 				? `${unit.number} · ${unit.printed_name}`
 				: fill(t.election.districtUnitFallback, { number: unit.number });
+			const unitRowId = `unit-${place.slug}-${unit.number}`;
 			rows.push({
-				id: `unit-${place.slug}-${unit.number}`,
+				id: unitRowId,
 				label: unitTitle,
 				kind: "district",
 				basis: unit.basis,
@@ -359,6 +373,7 @@ export function buildPlacesTable(
 				cells: buildPlaceCells(partyCols, unitContest, locale),
 				...buildTurnoutCells(unitContest, unit.basis, locale),
 			});
+			csvRowCells.set(unitRowId, buildPlaceCells(allCsvPartyCols, unitContest, locale));
 		}
 	}
 
@@ -367,14 +382,16 @@ export function buildPlacesTable(
 		const postalLabel = postal.printed_name
 			? `${postal.printed_name} (${postal.number})`
 			: fill(t.election.postalUnitFallback, { number: postal.number });
+		const postalRowId = `postal-${postal.number}`;
 		rows.push({
-			id: `postal-${postal.number}`,
+			id: postalRowId,
 			label: postalLabel,
 			kind: "postal",
 			basis: postal.basis,
 			cells: buildPlaceCells(partyCols, postalContest, locale),
 			...buildTurnoutCells(postalContest, postal.basis, locale),
 		});
+		csvRowCells.set(postalRowId, buildPlaceCells(allCsvPartyCols, postalContest, locale));
 	}
 
 	const primaryTurnoutHeader = useBallotBoxHeader ? t.election.colBallotBox : t.election.colTurnoutAll;
@@ -384,24 +401,29 @@ export function buildPlacesTable(
 	const csvHeaders = [
 		t.election.colPlace,
 		"basis",
-		...partyCols.flatMap((p) => [`${p.shortName} (%)`, `${p.shortName} (${t.election.votesUnit})`]),
+		...allCsvPartyCols.flatMap((p) => [`${p.shortName} (%)`, `${p.shortName} (${t.election.votesUnit})`]),
 		`${primaryTurnoutHeader} (%)`,
 		t.election.colVoters,
 		...(hasSecondaryTurnout ? [`${secondaryTurnoutHeader} (%)`, secondaryTurnoutHeader] : []),
 	];
-	const csvRows = rows.map((r) => [
-		r.label,
-		r.basis,
-		...r.cells.flatMap((c) => [c.rawShare, c.rawVotes]),
-		r.rawPrimaryTurnout,
-		r.rawVoters,
-		...(hasSecondaryTurnout ? [r.rawSecondaryTurnout, r.rawSecondaryCount] : []),
-	]);
+	const csvRows = rows.map((r) => {
+		const fullCells = csvRowCells.get(r.id) ?? r.cells;
+		return [
+			r.label,
+			r.basis,
+			...fullCells.flatMap((c) => [c.rawShare, c.rawVotes]),
+			r.rawPrimaryTurnout,
+			r.rawVoters,
+			...(hasSecondaryTurnout ? [r.rawSecondaryTurnout, r.rawSecondaryCount] : []),
+		];
+	});
 
 	return {
 		basis: yardstickBasis,
 		hasMixedBases,
 		basisLabel: hasMixedBases ? t.election.mixedBasisLabel : t.basisShort[yardstickBasis],
+		missingYardstickNote,
+		csvIncludesFolded,
 		parties: partyCols,
 		rows,
 		primaryTurnoutHeader,

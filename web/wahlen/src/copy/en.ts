@@ -168,6 +168,8 @@ export const en: Copy = {
 		yardstickBallotBox: "{municipality}, ballot box",
 		yardstickTotal: "{municipality}, total",
 		yardstickBadge: "Yardstick",
+		missingYardstickNote:
+			"No municipality-wide ballot-box total is available for this vote; a yardstick row is therefore omitted.",
 		colPlace: "Place",
 		colTurnoutAll: "Turnout",
 		colBallotBox: "Ballot box",
@@ -185,6 +187,7 @@ export const en: Copy = {
 		csvDownloadResults: "Download results table as CSV",
 		csvDownloadSeats: "Download seat distribution as CSV",
 		csvMeta: "UTF-8, RFC 4180 – exact figures shown on this page",
+		csvIncludesFoldedNote: "The CSV file includes every option for this vote – including those folded under Other.",
 		seatsHeading: "Seats",
 		seatsSummary: "{total} seats in total · majority from {majority} seats",
 		seatsMunicipalNote:

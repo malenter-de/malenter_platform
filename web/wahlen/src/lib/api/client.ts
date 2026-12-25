@@ -41,15 +41,15 @@ export function resolveApiDir(): string {
 	return resolveRequiredApiDir(ENV_VAR);
 }
 
-async function loadValidated<T>(operationPath: string, schemaName: string): Promise<T> {
+async function loadValidated<T>(operationPath: string, schemaName: string): Promise<{ data: T; filePath: string }> {
 	const apiDir = resolveApiDir();
 	const raw = await readFrozenJsonAt<unknown>(apiDir, operationPath, JSON_OPTS);
 	const filePath = path.join(apiDir, `${operationPath.replace(/^\/+/, "")}.json`);
-	return assertValidAnswer<T>(schemaName, raw, filePath);
+	return { data: assertValidAnswer<T>(schemaName, raw, filePath), filePath };
 }
 
 export async function listElectionAreas(): Promise<AreaList> {
-	return loadValidated<AreaList>("v1/elections", "AreaList");
+	return (await loadValidated<AreaList>("v1/elections", "AreaList")).data;
 }
 
 export async function resolveMunicipality(): Promise<{ release: Release; area: Area }> {
@@ -76,15 +76,41 @@ export async function resolveMunicipality(): Promise<{ release: Release; area: A
 	return { release: list.release, area: list.areas[0] };
 }
 
-export async function getElections(ars: string): Promise<Catalogue> {
+export async function getElections(ars: string, expectedReleaseLabel?: string): Promise<Catalogue> {
 	assertArs(ars);
-	return loadValidated<Catalogue>(`v1/elections/${ars}`, "Catalogue");
+	const { data, filePath } = await loadValidated<Catalogue>(`v1/elections/${ars}`, "Catalogue");
+	if (data.area.ars !== ars) {
+		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
+	}
+	if (expectedReleaseLabel && data.release.label !== expectedReleaseLabel) {
+		throw new Error(
+			`Frozen wahlen answer "${filePath}" carries release.label="${data.release.label}", expected "${expectedReleaseLabel}".`,
+		);
+	}
+	return data;
 }
 
-export async function getElection(ars: string, slug: string): Promise<ElectionDetail> {
+export async function getElection(ars: string, slug: string, expectedReleaseLabel?: string): Promise<ElectionDetail> {
 	assertArs(ars);
 	if (!/^[a-z0-9-]+$/.test(slug)) {
 		throw new Error(`Invalid election slug "${slug}".`);
 	}
-	return loadValidated<ElectionDetail>(`v1/elections/${ars}/elections/${slug}`, "ElectionDetail");
+	const { data, filePath } = await loadValidated<ElectionDetail>(
+		`v1/elections/${ars}/elections/${slug}`,
+		"ElectionDetail",
+	);
+	if (data.election.slug !== slug) {
+		throw new Error(
+			`Frozen wahlen answer "${filePath}" carries election.slug="${data.election.slug}", expected "${slug}".`,
+		);
+	}
+	if (data.area.ars !== ars) {
+		throw new Error(`Frozen wahlen answer "${filePath}" carries area.ars="${data.area.ars}", expected "${ars}".`);
+	}
+	if (expectedReleaseLabel && data.release.label !== expectedReleaseLabel) {
+		throw new Error(
+			`Frozen wahlen answer "${filePath}" carries release.label="${data.release.label}", expected "${expectedReleaseLabel}".`,
+		);
+	}
+	return data;
 }

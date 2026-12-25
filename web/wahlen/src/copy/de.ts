@@ -172,6 +172,8 @@ export const de = {
 		yardstickBallotBox: "{municipality}, Urne",
 		yardstickTotal: "{municipality}, gesamt",
 		yardstickBadge: "Vergleichswert",
+		missingYardstickNote:
+			"Für diese Stimmart liegt kein Urnen-Gesamtergebnis der Gemeinde vor; eine Vergleichszeile wird daher nicht ausgewiesen.",
 		colPlace: "Ort",
 		colTurnoutAll: "Beteiligung",
 		colBallotBox: "Urne",
@@ -189,6 +191,8 @@ export const de = {
 		csvDownloadResults: "Ergebnistabelle als CSV herunterladen",
 		csvDownloadSeats: "Sitzverteilung als CSV herunterladen",
 		csvMeta: "UTF-8, RFC 4180 – exakt die Zahlen dieser Seite",
+		csvIncludesFoldedNote:
+			"Die CSV-Datei enthält alle Wahlvorschläge dieser Stimmart – einschließlich der unter „Übrige“ zusammengefassten.",
 		seatsHeading: "Sitzverteilung",
 		seatsSummary: "{total} Sitze insgesamt · Mehrheit ab {majority} Sitzen",
 		seatsMunicipalNote:
