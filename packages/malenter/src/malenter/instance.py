@@ -91,6 +91,20 @@ def field_error(path: Path, field: str, reason: str) -> InstanceConfigError:
     return InstanceConfigError(f"{path}: field {field!r} {reason}")
 
 
+def reject_unknown_keys(
+    mapping: Mapping[str, Any],
+    allowed: frozenset[str],
+    path: Path,
+    prefix: str = "",
+) -> None:
+    """Raise :class:`InstanceConfigError` if ``mapping`` contains any key outside ``allowed``."""
+    unknown = sorted(set(mapping) - allowed)
+    if unknown:
+        field_name = f"{prefix}.{unknown[0]}" if prefix else unknown[0]
+        allowed_desc = ", ".join(sorted(allowed))
+        raise field_error(path, field_name, f"is unknown (allowed: {allowed_desc})")
+
+
 def require_non_empty_str(mapping: Mapping[str, Any], key: str, path: Path, field: str) -> str:
     """Read a required non-empty trimmed string from ``mapping``."""
     if key not in mapping:

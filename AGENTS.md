@@ -30,8 +30,10 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   official federal polling-district ZIP archives into the neutral JSON
   reading);
   [`event_feeds`](packages/event_feeds/README.md) (pure reader for calendars
-  and event lists into the neutral JSON reading; nothing fetches or stores
-  events yet);
+  and event lists into the neutral JSON reading);
+  [`termine`](packages/termine/README.md) (calendar schema, source declarations,
+  transactional reading loader, series unfolding, single-date checks,
+  corrections and source status);
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
   and `finanzstatistik` (load, release, freeze, answers); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
