@@ -236,25 +236,26 @@ page or figure, so it holds for entries to come:
   is proven with its parts, a part never by its total;
 - cash at the end of a year must be the cash at the start of the next;
 - a table that adds up as printed also needs the next year's plan for the plan's own
-  year, unless the other statement proves the amount; a later year needs the same
-  correction in the own year;
+  year, unless the other statement proves the amount; another planned year needs the
+  same correction in the own year;
 - results of an earlier year are never amended to match a sum;
 - an entry that changes nothing fails, and so does one that does not itself close
   the gap it claims to close;
 - a unit set to 0 must be 0 throughout and contained in another unit;
 - the civil protection share must hold row by row, in both statements;
-- hold-backs, refiles and codes have a test each.
+- an assigned code must stand in the plan's list of products under the unit itself,
+  with nearly its whole result, or continue the unit of the year before;
+- hold-backs and refiles have a test each.
 
 The tests forge entries to show that this works: a changed amount alone, an amount
 moved together with all its totals, one moved between two rows or two units, and a
-correction put on the wrong side of a sum. Two reviews of this package found such
+correction put on the wrong side of a sum. The reviews of this package found such
 forgeries that passed; they fail now. All 140 real amends meet the stricter rules,
 so no entry had to be excepted.
 
 **Where it ends.** The test proves the entries that exist and finds a wrong or an
 unproven one. It is no defence against a set of entries built to deceive it. For
-the column of the year before the plan's own, and for commitments, it asks for no
-second document.
+commitments it asks for no second document.
 
 The tax-overview entries were already tested in `test_tax_overview_archive.py`.
 
@@ -371,8 +372,8 @@ A page without a letter is the page of the entry's own document.
 | A92 | 2023 financial | 3103/126 | 190 | 36 / 10 | -684,500 → 0 | b | P23 33, 360–361, 100–101, 178–179 | rewritten: did not say 8101 contains it |
 | A93 | 2024 result | whole budget | 85 | 5 / 6 | 2,079,100 → 2,029,100 | b, c | P24 92–315; P25 94; JA24 75 | rewritten: named an error, is a second set of figures |
 | A94 | 2024 result | whole budget | 85 | 10 / 6 | 27,211,900 → 27,161,900 | b, c | P24 92–315; P25 94; JA24 75 | rewritten: named an error, is a second set of figures |
-| A95 | 2024 result | whole budget | 85 | 13 / 6 | 5,672,300 → 5,622,300 | b, c | P24 92–315; P25 96; JA24 75 | rewritten: named an error, is a second set of figures |
-| A96 | 2024 result | whole budget | 85 | 17 / 6 | 30,201,800 → 30,151,800 | b, c | P24 92–315; P25 94; JA24 75 | rewritten: named an error, is a second set of figures |
+| A95 | 2024 result | whole budget | 85 | 13 / 6 | 5,672,300 → 5,622,300 | b, c | P24 92–315; P25 96 | rewritten: named an error, is a second set of figures |
+| A96 | 2024 result | whole budget | 85 | 17 / 6 | 30,201,800 → 30,151,800 | b, c | P24 92–315; P25 94; JA24 75 less JA23 74 | rewritten: named an error, is a second set of figures |
 | A97 | 2024 result | whole budget | 85 | 5 / 7 | 2,053,800 → 2,003,800 | b | P24 92–315 | rewritten: named an error, is a second set of figures |
 | A98 | 2024 result | whole budget | 85 | 10 / 7 | 26,968,200 → 26,918,200 | b | P24 92–315 | rewritten: named an error, is a second set of figures |
 | A99 | 2024 result | whole budget | 85 | 13 / 7 | 5,583,300 → 5,533,300 | b | P24 92–315 | rewritten: named an error, is a second set of figures |
