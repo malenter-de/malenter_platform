@@ -62,8 +62,12 @@ functions, and static dynamic imports):
 Temporary handover exceptions (shrink-only allowlist in
 `scripts/project_checks.py`, to be removed with `hh-core-handover`):
 `packages/haushalt/src/haushalt/{load,structure,tax_overview}.py` still import
-`budget_pdf` solely for PDF reading and PDF-level check types. No state-law
-rule is imported from `budget_pdf`.
+`budget_pdf` solely for pinned PDF-reading and PDF-level check symbols. No
+state-law rule is imported from `budget_pdf`, and packages outside
+`haushaltsrecht` read state rules strictly through a handed `StateProfile`
+(direct imports of `SCHLESWIG_HOLSTEIN` or `haushaltsrecht.{state_forms,forms,account_chart}`
+fail `Package Imports`, and hardcoded model-form rows in `packages/budget_pdf/src`
+or `packages/haushalt/src` fail `Form Rows`).
 
 - **An application depends on the core, never on another application.**
   **Why:** the applications are to stay separable: one can be retired

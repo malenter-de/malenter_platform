@@ -19,6 +19,7 @@ municipality:
 
 | Section / key | Required | Meaning |
 |---|---|---|
+| `state` | yes | Two-letter German federal state code selecting the statutory `StateProfile` from `packages/haushaltsrecht/` (e.g. `"SH"` for Schleswig-Holstein). An unknown state ends `load`, `register`, `release`, `freeze`, and `proof` with an error naming the code and the available profiles. |
 | `[area]` `ars`, `name`, `level` | yes | 12-digit regional key (ARS), official name, and area level (`municipality`). |
 | `[datasets.<id>]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title, description, SPDX licence identifier (e.g. `CC-BY-4.0`), and cadence (`yearly`, `daily`, `hourly`, `realtime`). |
 | `[project]` `name` | no | Attribution name credited as reader/checker in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
@@ -516,11 +517,13 @@ uv run --locked python -m haushalt.release \
 
 ```sh
 uv run --locked python -m haushalt.freeze \
+  --instance instances/<name> \
   --release <label or latest> \
   --out _workspace/release/haushalt/<label>/api
 ```
 
-- **Needs:** a committed release in `published.*` (Step 3),
+- **Needs:** `--instance <dir>` (whose `instance.toml` selects the state's
+  `StateProfile`), a committed release in `published.*` (Step 3),
   `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI
   contract ([spec/api/haushalt.openapi.yaml](../../spec/api/haushalt.openapi.yaml);
   override with `--spec <path>` if needed).
