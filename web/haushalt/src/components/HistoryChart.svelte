@@ -13,6 +13,7 @@
 import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
 import type { HistoryChartModel, HistoryPoint } from "../lib/development.ts";
+import { buildGapLabelGroups } from "../lib/label-rows.ts";
 
 interface Props {
 	idPrefix: string;
@@ -171,8 +172,8 @@ function buildHistoryLayout(isNarrow: boolean) {
 			};
 		});
 
-		// Group contiguous missing years so "fehlt" labels never collide at any width,
-		// while keeping a small tick on every missing year.
+		// Group missing years so "fehlt" labels never collide at any width and no missing year is ever dropped silently,
+		// while keeping a tick on every missing year and a shared connector when adjacent runs share one label.
 		const sortedGapYears = [...panel.gapYears].sort((a, b) => a - b);
 		const gapTicks = sortedGapYears.map((yr) => ({
 			year: yr,
@@ -182,26 +183,7 @@ function buildHistoryLayout(isNarrow: boolean) {
 		const gapHalfW = Math.ceil((missingGapWord.length * gapCharW) / 2) + 4;
 		const gapLabelMinX = padLeft + gapHalfW;
 		const gapLabelMaxX = width - padRight - gapHalfW;
-		const gapRuns: number[][] = [];
-		for (const yr of sortedGapYears) {
-			const last = gapRuns[gapRuns.length - 1];
-			if (last && yr === last[last.length - 1] + 1) {
-				last.push(yr);
-			} else {
-				gapRuns.push([yr]);
-			}
-		}
-		const gapLabels: { id: string; x: number }[] = [];
-		let prevGapRight = -Infinity;
-		for (const run of gapRuns) {
-			const x1 = xScale(run[0]);
-			const x2 = xScale(run[run.length - 1]);
-			const rawX = Math.round(((x1 + x2) / 2) * 10) / 10;
-			const labelX = Math.round(Math.max(gapLabelMinX, Math.min(gapLabelMaxX, rawX)) * 10) / 10;
-			if (labelX - gapHalfW < prevGapRight + 6) continue;
-			prevGapRight = labelX + gapHalfW;
-			gapLabels.push({ id: `${run[0]}-${run[run.length - 1]}`, x: labelX });
-		}
+		const gapLabels = buildGapLabelGroups(sortedGapYears, (yr) => xScale(yr), gapHalfW, gapLabelMinX, gapLabelMaxX);
 
 		const gapRangeMark = panel.gapRange
 			? (() => {
@@ -464,7 +446,22 @@ const descId = $derived(`${idPrefix}-desc`);
 						</g>
 					{/each}
 					{#each panel.gapLabels as gap (gap.id)}
-						<text class="history-gap-label" x={gap.x} y={panel.panelBottom - 20} text-anchor="middle">
+						{#if gap.isMultiTick}
+							<line
+								x1={gap.spanLeft}
+								x2={gap.spanRight}
+								y1={panel.panelBottom - 16}
+								y2={panel.panelBottom - 16}
+								class="history-gap-tick"
+							/>
+						{/if}
+						<text
+							class="history-gap-label"
+							x={gap.x}
+							y={panel.panelBottom - 20}
+							text-anchor="middle"
+							data-gap-years={gap.id}
+						>
 							{missingGapWord}
 						</text>
 					{/each}
@@ -594,10 +591,32 @@ const descId = $derived(`${idPrefix}-desc`);
 					{/each}
 
 					{#each panel.gapTicks as gap (gap.year)}
-						<line x1={gap.x} x2={gap.x} y1={panel.panelBottom - 14} y2={panel.panelBottom} class="history-gap-tick" />
+						<line
+							x1={gap.x}
+							x2={gap.x}
+							y1={panel.panelBottom - 14}
+							y2={panel.panelBottom}
+							class="history-gap-tick"
+							data-series-gap-year={gap.year}
+						/>
 					{/each}
 					{#each panel.gapLabels as gap (gap.id)}
-						<text class="history-gap-label" x={gap.x} y={panel.panelBottom - 18} text-anchor="middle">
+						{#if gap.isMultiTick}
+							<line
+								x1={gap.spanLeft}
+								x2={gap.spanRight}
+								y1={panel.panelBottom - 14}
+								y2={panel.panelBottom - 14}
+								class="history-gap-tick"
+							/>
+						{/if}
+						<text
+							class="history-gap-label"
+							x={gap.x}
+							y={panel.panelBottom - 18}
+							text-anchor="middle"
+							data-gap-years={gap.id}
+						>
 							{missingGapWord}
 						</text>
 					{/each}
