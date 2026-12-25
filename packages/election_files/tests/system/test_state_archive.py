@@ -180,6 +180,10 @@ def test_state_archive_all_files_match_research_totals(
 
         reading = read_election_file(fpath, key=ars, companion=comp)
         assert reading_from_json(reading_to_json(reading)) == reading
+        expected_year = int(label.rsplit("-", 1)[-1])
+        assert reading.election.year == expected_year, (
+            f"{label}: expected election.year={expected_year}, got {reading.election.year}"
+        )
 
         rows = reading.units if reading.units else reading.printed_totals
         assert rows, f"No rows read for {ars} in {label}"

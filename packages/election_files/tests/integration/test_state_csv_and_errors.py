@@ -179,6 +179,51 @@ def test_wahlen_sh_csv_all_companion_layouts_and_cli(
     assert [o.printed_short for o in btw_reading.contests[0].options] == ["ALP", "BVP"]
 
 
+def test_companion_stand_date_does_not_override_election_year(tmp_path: Path) -> None:
+    """Reproduce H3: ``Stand: 31.01.2025`` before ``Bundestagswahl 2021`` yields year 2021."""
+    comp = write_minimal_xlsx(
+        tmp_path / "feldbezeichner_btw21.xlsx",
+        [
+            (
+                "Feldbezeichner",
+                [
+                    ["Statistikamt", "Zuordnung der Parteien"],
+                    ["Stand: 31.01.2025"],
+                    ["– Direktstimme und Listenstimme der Bundestagswahl 2021"],
+                    [],
+                    [
+                        "Wahlbezirk",
+                        "Wahlbezirksart",
+                        "Gemeinde",
+                        "Landkreis",
+                        "Wahlkreis",
+                        "D1",
+                        "F1",
+                    ],
+                    ["…", "…", "…", "…", "9 - Seeland", "Meyer, Kai (ALP)", "ALP"],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_path = tmp_path / "ergebnis-download-bundestagswahl_2021.csv"
+    csv_path.write_text(
+        "Wahlbezirk;Wahlbezirksart;Ortsteil;Gemeinde;Amt;Verwaltungsgemeinschaft;Landkreis;Wahlkreis;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+        "Wahlberechtigte mit Wahlschein (A2);Wahlberechtigte nicht im WVZ (A3);"
+        "Waehler gesamt (B);Waehler ohne Wahlschein;Waehler mit Wahlschein;"
+        "Urnenwaehler mit Wahlschein in Urnenwahllokal;Briefwaehler mit Wahlschein in Urnenwahllokal;"
+        "Direktstimmen ungueltige (C);Direktstimmen gueltige (D);D1;"
+        "Listenstimmen ungueltige (E);Listenstimmen gueltige (F);F1;\n"
+        "77042001;STIMMBEZIRK;;Neuburg am See;;;Seelandkreis;9 - Seeland;300;240;60;0;180;180;0;0;0;2;178;178;1;179;179;\n",
+        encoding="utf-8-sig",
+    )
+    reading = read_election_file(csv_path, key=TARGET_ARS, companion=comp, state_prefix="990")
+    assert reading.election.kind == "federal"
+    assert reading.election.year == 2021
+
+
 def test_error_cases_damaged_wrong_ending_formula_and_shifted_merge(tmp_path: Path) -> None:
     # 1. Wrong file ending.
     pdf = tmp_path / "report.pdf"
