@@ -1003,13 +1003,17 @@ def parse_framework_code(
     code: str | None,
     *,
     unit: str | None = None,
+    allow_area_range: bool = False,
     spec: ProductFrameworkSpec | None = None,
     valid_areas: Collection[str] | None = None,
 ) -> tuple[str, str | None] | None:
     """Return ``(area_code, group_code)`` from a product framework code, or ``None``.
 
-    An absent or blank code returns ``None`` (unassigned unit). Any non-empty
-    code that does not fit the state's product framework raises
+    An absent or blank code returns ``None`` (unassigned unit). When
+    ``allow_area_range=True``, a valid multi-area container range (such as
+    ``"2.1-2.4"``) also returns ``None`` because it spans multiple sub-areas
+    rather than belonging to a single product group. Any other non-empty code
+    that does not fit the state's product framework raises
     :class:`InvalidFrameworkCodeError` naming the code and unit.
 
     - At least ``spec.group_part_count`` parts (for example ``"1.1.1"`` or
@@ -1028,9 +1032,16 @@ def parse_framework_code(
     validated = validate_framework_code(
         cleaned,
         unit=unit,
+        allow_area_range=allow_area_range,
         spec=active,
         valid_areas=valid_areas,
     )
+    if (
+        allow_area_range
+        and active.area_range_pattern is not None
+        and active.area_range_pattern.fullmatch(validated)
+    ):
+        return None
     depth = active.group_part_count
     parts = validated.split(".")
     if len(parts) < depth:

@@ -98,10 +98,22 @@ def test_validate_framework_code_allows_area_ranges_only_when_explicitly_enabled
             )
             == area_range
         )
+        assert (
+            SCHLESWIG_HOLSTEIN.parse_framework_code(
+                area_range, unit="produktbereich-21-24", allow_area_range=True
+            )
+            is None
+        )
         with pytest.raises(InvalidFrameworkCodeError):
             SCHLESWIG_HOLSTEIN.validate_framework_code(area_range, unit="produktbereich-21-24")
+        with pytest.raises(InvalidFrameworkCodeError):
+            SCHLESWIG_HOLSTEIN.parse_framework_code(area_range, unit="produktbereich-21-24")
     with pytest.raises(InvalidFrameworkCodeError):
         SCHLESWIG_HOLSTEIN.validate_framework_code(
+            "3.5-2.1", unit="produktbereich-bad", allow_area_range=True
+        )
+    with pytest.raises(InvalidFrameworkCodeError):
+        SCHLESWIG_HOLSTEIN.parse_framework_code(
             "3.5-2.1", unit="produktbereich-bad", allow_area_range=True
         )
 

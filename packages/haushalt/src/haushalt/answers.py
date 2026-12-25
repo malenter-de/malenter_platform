@@ -2365,7 +2365,7 @@ def extra_financial_leaves_by_node(
         if ancestor_host is not None:
             extra_by_node[ancestor_host].append(slug)
             continue
-        parsed = parse_framework_code(unit_code_by_slug.get(slug), unit=slug)
+        parsed = parse_framework_code(unit_code_by_slug.get(slug), unit=slug, allow_area_range=True)
         if parsed is not None:
             area_code, group_code = parsed
             if group_code is not None and _group_node_id(group_code) in nodes_by_id:
@@ -3111,7 +3111,7 @@ def _build_task_nodes(
         if not leaf:
             continue
         unit = ctx.units_by_slug[slug]
-        parsed = parse_framework_code(unit.code, unit=unit.slug)
+        parsed = parse_framework_code(unit.code, unit=unit.slug, allow_area_range=True)
         if parsed is None:
             unassigned_leaves.append(unit)
         else:
@@ -4601,7 +4601,7 @@ def get_unit(
     # Task trail: root -> area -> group -> unit (or root -> unassigned -> unit) for leaves;
     # root -> unit for non-leaf units.
     if ctx.is_leaf[unit.slug]:
-        parsed = parse_framework_code(unit.code, unit=unit.slug)
+        parsed = parse_framework_code(unit.code, unit=unit.slug, allow_area_range=True)
         if parsed is None:
             task_trail = [
                 root_ref,

@@ -471,11 +471,13 @@ class StateProfile:
         code: str | None,
         *,
         unit: str | None = None,
+        allow_area_range: bool = False,
     ) -> tuple[str, str | None] | None:
         """Parse a framework code into ``(area_code, group_code)`` or raise on invalid code."""
         return parse_framework_code(
             code,
             unit=unit,
+            allow_area_range=allow_area_range,
             spec=self.product_framework,
             valid_areas=self.product_area_codes,
         )
