@@ -666,6 +666,20 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 		/taxes|tax rates|district/i,
 		`L1 (EN): debt-only lead must not promise absent taxes or district sections: "${debtOnlyLeadEn}"`,
 	);
+
+	// Review 1 L2: llms.txt labels for /verlauf/ and /en/trend/ must not call the unified page "by task" / "nach Aufgaben"
+	assert.doesNotMatch(
+		de.llms.trendDeLabel,
+		/nach Aufgaben/i,
+		`L2: de.llms.trendDeLabel is stale: "${de.llms.trendDeLabel}"`,
+	);
+	assert.doesNotMatch(
+		de.llms.trendEnLabel,
+		/nach Aufgaben/i,
+		`L2: de.llms.trendEnLabel is stale: "${de.llms.trendEnLabel}"`,
+	);
+	assert.doesNotMatch(en.llms.trendDeLabel, /by task/i, `L2: en.llms.trendDeLabel is stale: "${en.llms.trendDeLabel}"`);
+	assert.doesNotMatch(en.llms.trendEnLabel, /by task/i, `L2: en.llms.trendEnLabel is stale: "${en.llms.trendEnLabel}"`);
 });
 
 test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async () => {
@@ -1359,6 +1373,11 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 		assert.ok(!llms.includes("/entwicklung/"), "llms.txt must omit redirected /entwicklung/");
 		assert.ok(!llms.includes("/en/development/"), "llms.txt must omit redirected /en/development/");
 		assert.ok(!llms.includes("/verlauf/aufgabe/\n"), "llms.txt must omit redirected /verlauf/aufgabe/");
+		for (const line of llms.split("\n")) {
+			if (line.includes("/verlauf/") || line.includes("/en/trend/")) {
+				assert.doesNotMatch(line, /by task|nach Aufgaben/i, `L2: llms.txt line for unified page is stale: "${line}"`);
+			}
+		}
 
 		const qDe = await readFile(routeToDistFile(distFixture, "/fragen/"), "utf8");
 		assert.ok(qDe.includes('href="/verlauf/#schulden"'), "/fragen/ debt answer must link /verlauf/#schulden");
