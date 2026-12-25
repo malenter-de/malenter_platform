@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
-import tempfile
+import secrets
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -616,7 +616,57 @@ def resolve_default_spec(spec_arg: Path | None, default_spec_path: Path) -> Path
     return default_spec_path
 
 
-def _resolve_prune_root(out_dir: Path, prune_subdir: Path) -> Path:
+def _leading_static_segments(path_template: str) -> tuple[str, ...]:
+    segments: list[str] = []
+    for seg in path_template.lstrip("/").split("/"):
+        if not seg or "{" in seg or "}" in seg:
+            break
+        segments.append(seg)
+    return tuple(segments)
+
+
+def _validate_prune_subdir_against_contracts(
+    prune_subdir: Path,
+    validator: ContractValidator,
+) -> None:
+    contracts = validator.operation_contracts
+    if not contracts:
+        return
+    prune_parts = prune_subdir.parts
+    static_prefixes: list[tuple[str, ...]] = []
+    for contract in contracts.values():
+        prefix = _leading_static_segments(contract.path_template)
+        static_prefixes.append(prefix)
+        if len(prefix) < len(prune_parts) or prefix[: len(prune_parts)] != prune_parts:
+            msg = (
+                f"Invalid prune_subdir {prune_subdir!r}: frozen operation "
+                f"{contract.operation_id!r} ({contract.path_template!r}) does not lie "
+                "under this dataset folder"
+            )
+            raise FreezeError(msg)
+
+    common_len = min(len(p) for p in static_prefixes)
+    common_prefix_list: list[str] = []
+    for idx in range(common_len):
+        candidate = static_prefixes[0][idx]
+        if all(p[idx] == candidate for p in static_prefixes[1:]):
+            common_prefix_list.append(candidate)
+        else:
+            break
+    if len(prune_parts) < len(common_prefix_list):
+        expected = "/".join(common_prefix_list)
+        msg = (
+            f"Invalid prune_subdir {prune_subdir!r}: broader than this dataset's "
+            f"contract path prefix {expected!r}"
+        )
+        raise FreezeError(msg)
+
+
+def _resolve_prune_root(
+    out_dir: Path,
+    prune_subdir: Path,
+    validator: ContractValidator,
+) -> Path:
     if (
         prune_subdir.is_absolute()
         or not prune_subdir.parts
@@ -627,6 +677,7 @@ def _resolve_prune_root(out_dir: Path, prune_subdir: Path) -> Path:
             "strictly inside the freeze output directory"
         )
         raise FreezeError(msg)
+    _validate_prune_subdir_against_contracts(prune_subdir, validator)
     out_resolved = out_dir.resolve()
     prune_root = (out_dir / prune_subdir).resolve()
     if prune_root == out_resolved or not prune_root.is_relative_to(out_resolved):
@@ -654,8 +705,8 @@ def _resolve_answer_target(out_dir: Path, address: str) -> Path:
 
 def _write_text_atomic(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.tmp-", dir=path.parent)
-    tmp_path = Path(tmp_name)
+    tmp_path = path.parent / f".{path.name}.tmp-{secrets.token_hex(8)}"
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(content)
@@ -690,7 +741,9 @@ def write_frozen_answers(
     Returns:
         List of written JSON file paths in the order of ``answers``.
     """
-    prune_root = _resolve_prune_root(out_dir, prune_subdir) if prune_subdir is not None else None
+    prune_root = (
+        _resolve_prune_root(out_dir, prune_subdir, validator) if prune_subdir is not None else None
+    )
 
     seen_addresses: dict[str, str] = {}
     prepared: list[tuple[Path, str]] = []
@@ -704,6 +757,17 @@ def write_frozen_answers(
             raise FreezeError(msg)
         seen_addresses[address] = operation_id
         target = _resolve_answer_target(out_dir, address)
+        if prune_subdir is not None:
+            addr_parts = tuple(address.lstrip("/").split("/"))
+            if (
+                len(addr_parts) < len(prune_subdir.parts)
+                or addr_parts[: len(prune_subdir.parts)] != prune_subdir.parts
+            ):
+                msg = (
+                    f"Frozen answer address {address!r} lies outside dataset "
+                    f"prune_subdir {prune_subdir!r}"
+                )
+                raise FreezeError(msg)
         validator.validate(operation_id, address, payload)
         encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
         prepared.append((target, encoded))

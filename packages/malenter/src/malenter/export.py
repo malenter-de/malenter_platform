@@ -337,17 +337,6 @@ def _coerce_parquet_column(col: ColumnSpec, values: Sequence[Any]) -> list[Any]:
             else:
                 out_date.append(value)
         return out_date
-    if normalized == "timestamptz":
-        out_ts: list[datetime | None] = []
-        for value in values:
-            if value is None:
-                out_ts.append(None)
-            elif not isinstance(value, datetime):
-                msg = f"Column {col.name!r} expects a datetime, got {value!r}"
-                raise ValueError(msg)
-            else:
-                out_ts.append(_ensure_utc(value))
-        return out_ts
     numeric_spec = _parse_numeric_type(normalized)
     if numeric_spec is not None:
         precision, scale = numeric_spec

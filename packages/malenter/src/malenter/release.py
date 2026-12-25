@@ -8,11 +8,13 @@ labelling, ``core.release`` / ``published.release`` rows, ``LICENSE.txt``,
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, LiteralString
 
@@ -695,6 +697,18 @@ def _validate_table_exports(
     return table_specs
 
 
+def _assert_ordered_sort_key(table_name: str, key: Any) -> None:
+    if isinstance(key, float) and math.isnan(key):
+        msg = f"Table {table_name!r} sort_key contains NaN and is not a total order"
+        raise ReleaseError(msg)
+    if isinstance(key, Decimal) and key.is_nan():
+        msg = f"Table {table_name!r} sort_key contains NaN and is not a total order"
+        raise ReleaseError(msg)
+    if isinstance(key, (tuple, list)):
+        for item in key:
+            _assert_ordered_sort_key(table_name, item)
+
+
 def _validate_and_order_table_rows(
     export: ReleaseTableExport,
     rows: Sequence[Sequence[Any]],
@@ -727,7 +741,11 @@ def _validate_and_order_table_rows(
             raise ReleaseError(msg)
         seen_keys.add(row_key)
 
-    keyed = [(export.sort_key(row), row) for row in normalized]
+    keyed: list[tuple[Any, tuple[Any, ...]]] = []
+    for row in normalized:
+        sk = export.sort_key(row)
+        _assert_ordered_sort_key(export.name, sk)
+        keyed.append((sk, row))
     try:
         keyed.sort(key=lambda pair: pair[0])
     except TypeError as exc:
@@ -735,11 +753,23 @@ def _validate_and_order_table_rows(
         raise ReleaseError(msg) from exc
 
     for idx in range(1, len(keyed)):
-        if keyed[idx][0] == keyed[idx - 1][0]:
-            msg = (
-                f"Table {export.name!r} row order is not total: "
-                f"duplicate sort key {keyed[idx][0]!r}"
-            )
+        prev_key = keyed[idx - 1][0]
+        cur_key = keyed[idx][0]
+        try:
+            strictly_ordered = bool(prev_key < cur_key) and not bool(cur_key < prev_key)
+        except TypeError as exc:
+            msg = f"Table {export.name!r} sort_key is not totally ordered: {exc}"
+            raise ReleaseError(msg) from exc
+        if not strictly_ordered:
+            if prev_key == cur_key:
+                msg = (
+                    f"Table {export.name!r} row order is not total: duplicate sort key {cur_key!r}"
+                )
+            else:
+                msg = (
+                    f"Table {export.name!r} row order is not total: "
+                    f"sort keys {prev_key!r} and {cur_key!r} are not comparable"
+                )
             raise ReleaseError(msg)
 
     return [row for _, row in keyed]
@@ -816,6 +846,16 @@ def declared_release_data_files(exports: Sequence[ReleaseTableExport]) -> tuple[
     return tuple(files)
 
 
+def _verify_license_lists_table_files(
+    license_text: str,
+    exports: Sequence[ReleaseTableExport],
+) -> None:
+    missing = [export.file for export in exports if export.file not in license_text]
+    if missing:
+        msg = f"LICENSE.txt does not list declared release file(s): {', '.join(missing)}"
+        raise ReleaseError(msg)
+
+
 def populate_dataset_release_dir(
     target_dir: Path,
     *,
@@ -834,6 +874,7 @@ def populate_dataset_release_dir(
 ) -> None:
     """Write all declared table files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``."""
     table_specs = _validate_table_exports(exports, spec_tables_dir)
+    _verify_license_lists_table_files(license_text, exports)
     declared_names = {export.name for export in exports}
     given_names = set(rows_by_table.keys())
     if given_names != declared_names:

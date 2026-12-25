@@ -277,7 +277,7 @@ def test_release_dataset_helpers_validate_export_and_release(tmp_path: Path) -> 
         area_name="Musterstadt",
         note=None,
         rows_by_table={"population": [sample_row]},
-        license_text="Licence text\n",
+        license_text="Licence text for population.csv\n",
         manifest_extra={"sources": []},
     )
     assert (written / "population.csv").is_file()
@@ -350,7 +350,7 @@ def test_release_dataset_helpers_validate_export_and_release(tmp_path: Path) -> 
             manifest_extra={"sources": []},
             context="ctx",
         ),
-        render_license=lambda **_kw: "Licence text\n",
+        render_license=lambda **_kw: "Licence text for population.csv\n",
         build_result=lambda **kw: kw,
     )
     inst = InstanceConfig(
