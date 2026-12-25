@@ -125,6 +125,25 @@ components:
       properties:
         ars: {type: string, pattern: "^[0-9]{12}$"}
         name: {type: string, description: The official name.}
+    SourceFile:
+      type: object
+      description: One publisher file read for this source, naming its official address, SHA-256 and covered fiscal years.
+      additionalProperties: false
+      required: [official_url, sha256, years]
+      properties:
+        official_url:
+          type: string
+          format: uri
+          description: "The publisher's own address of the file the figures were read from."
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: SHA-256 of that file.
+        years:
+          type: array
+          minItems: 1
+          description: Distinct fiscal years covered by this file, ascending.
+          items: {type: integer}
     Source:
       type: object
       description: Where the official statistics' figures come from and how they are to be cited.
@@ -140,6 +159,14 @@ components:
         licence:
           type: string
           description: SPDX id of this source's licence (for example `DL-DE-BY-2.0`, `CC0-1.0` or `CC-PDM-1.0`).
+        files:
+          type: array
+          description: >-
+            Distinct publisher file addresses (`official_url`) read for this
+            source, ordered by newest covered fiscal year descending then URL
+            ascending. Present so clients cite publisher files from the API
+            answers without reading `indicators.csv`.
+          items: {$ref: "#/components/schemas/SourceFile"}
     FinanceStatsAreaList:
       type: object
       description: >-
@@ -198,6 +225,12 @@ components:
             the official statistical figures by fiscal year, ascending,
             omitting years without a value.
           items: {$ref: "#/components/schemas/FinanceIndicatorSeries"}
+        history:
+          $ref: "#/components/schemas/FinanceStatsHistory"
+          description: >-
+            Precomputed long-series selections, source transitions, combined
+            tax rates, exact cross-source comparisons, and the release-time
+            verification check stored in `published.finanzstatistik_history_check`.
     FinanceIndicatorSeries:
       type: object
       additionalProperties: false
@@ -223,6 +256,39 @@ components:
         source_wording:
           type: string
           description: The statistical publisher's own wording or heading for this indicator.
+        subject:
+          type: [string, "null"]
+          description: >-
+            Semantic subject declared on the indicator (for example
+            `debt_total`, `debt_per_resident`, `property_tax_b`, `trade_tax`,
+            `property_tax_b_rate`, `trade_tax_rate`); null for ungrouped
+            auxiliary indicators.
+        side:
+          type: string
+          enum: [revenue, neutral]
+          description: >-
+            Declared statement side (`revenue` for tax/grant/rate revenue
+            indicators, `neutral` for debt, spending, levies and balances).
+        is_primary:
+          type: boolean
+          description: >-
+            True when this series is selected as the main series for its
+            declared `subject` in this area's release, derived from the
+            indicator declaration's priority rank.
+        source_role:
+          type: string
+          enum: [statistics, bylaw]
+          description: Whether this series comes from external official statistics (`statistics`) or enacted municipal budget bylaws (`bylaw`).
+        is_change:
+          type: boolean
+          description: True when the indicator reports a signed year-on-year percentage change rather than a level.
+        key_indicator_order:
+          type: [integer, "null"]
+          minimum: 1
+          description: 1-based display rank for featured per-resident indicator charts; null for non-featured indicators.
+        all_zero:
+          type: boolean
+          description: True when the series has at least one reported value and every reported value equals 0.
         values:
           type: array
           minItems: 1
@@ -239,6 +305,12 @@ components:
             `fiscal_year` and `kind` ascending; omitted when no documented
             break falls within the covered years.
           items: {$ref: "#/components/schemas/SeriesBreak"}
+        summary:
+          $ref: "#/components/schemas/SeriesSummary"
+          description: >-
+            Precomputed first, newest, highest and lowest points, interior
+            gap years, comparable spans, unbroken tail after the latest break,
+            and overall change.
     SeriesBreak:
       type: object
       additionalProperties: false
@@ -260,6 +332,138 @@ components:
         text_en:
           type: string
           description: One plain English sentence explaining the break.
+    SeriesPointRef:
+      type: object
+      description: Reference to one reported point in a series with exact value representation.
+      additionalProperties: false
+      required: [fiscal_year, value_exact]
+      properties:
+        fiscal_year: {type: integer}
+        value_exact:
+          type: string
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+          description: Exact fixed-point decimal value (`numeric(18,2)`).
+        value_cents:
+          type: integer
+          description: Exact integer euro cents (present for `EUR` and `EUR_per_resident`; omitted for `percent`).
+        source_key: {type: string}
+        source_role:
+          type: string
+          enum: [statistics, bylaw]
+        page: {type: integer, minimum: 1}
+    SeriesYearChange:
+      type: object
+      description: Exact change between two fiscal years of a series, or why those two years may not be compared.
+      additionalProperties: false
+      required: [from_year, to_year, comparable, diff_exact, blocking_breaks]
+      properties:
+        from_year: {type: integer}
+        to_year: {type: integer}
+        comparable:
+          type: boolean
+          description: True when no documented break falls strictly after `from_year` up to `to_year`.
+        diff_exact:
+          type: [string, "null"]
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+          description: Exact signed difference (`to - from`) in fixed-point decimal form when `comparable` is true; null when not comparable.
+        diff_cents:
+          type: [integer, "null"]
+          description: Exact signed difference in euro cents for `EUR` and `EUR_per_resident` when `comparable` is true; omitted for `percent` or null when not comparable.
+        blocking_breaks:
+          type: array
+          description: Documented breaks lying strictly between `from_year` and `to_year` (inclusive of `to_year`) that forbid comparing the two years; empty when `comparable` is true.
+          items: {$ref: "#/components/schemas/SeriesBreak"}
+    StepChange:
+      type: object
+      description: Most recent step change strictly inside an unbroken span of a series (such as a tax-rate change).
+      additionalProperties: false
+      required: [change_year, from_year, from_value_exact, to_value_exact, diff_exact, direction]
+      properties:
+        change_year: {type: integer}
+        from_year: {type: integer}
+        from_value_exact:
+          type: string
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+        to_value_exact:
+          type: string
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+        diff_exact:
+          type: string
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+        direction:
+          type: string
+          enum: [up, down]
+    ComparableSpan:
+      type: object
+      description: Maximal contiguous segment of a series with no internal documented break; any two years in the same span may be compared.
+      additionalProperties: false
+      required: [span_index, first_year, last_year, from, to, has_span, diff_exact]
+      properties:
+        span_index: {type: integer, minimum: 0}
+        first_year: {type: integer}
+        last_year: {type: integer}
+        from: {$ref: "#/components/schemas/SeriesPointRef"}
+        to: {$ref: "#/components/schemas/SeriesPointRef"}
+        has_span: {type: boolean}
+        diff_exact:
+          type: [string, "null"]
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+        diff_cents:
+          type: [integer, "null"]
+        preceding_breaks:
+          type: array
+          description: Documented breaks at `first_year` that separate this span from the preceding span.
+          items: {$ref: "#/components/schemas/SeriesBreak"}
+    UnbrokenTail:
+      type: object
+      description: Contiguous tail of a series strictly from its latest documented break onward (or the whole series when no break exists).
+      additionalProperties: false
+      required: [from, to, break_year, break_text_de, break_text_en, has_span, comparable, diff_exact, last_step_change]
+      properties:
+        from: {$ref: "#/components/schemas/SeriesPointRef"}
+        to: {$ref: "#/components/schemas/SeriesPointRef"}
+        break_year: {type: [integer, "null"]}
+        break_text_de: {type: [string, "null"]}
+        break_text_en: {type: [string, "null"]}
+        has_span: {type: boolean}
+        comparable: {type: boolean}
+        diff_exact:
+          type: [string, "null"]
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+        diff_cents:
+          type: [integer, "null"]
+        last_step_change:
+          oneOf:
+            - {$ref: "#/components/schemas/StepChange"}
+            - {type: "null"}
+    SeriesSummary:
+      type: object
+      description: Precomputed extrema, gaps, comparability spans and unbroken tail of one indicator series.
+      additionalProperties: false
+      required: [first, newest, highest, lowest, gap_years, comparable_spans, unbroken_tail, overall_change]
+      properties:
+        first: {$ref: "#/components/schemas/SeriesPointRef"}
+        newest: {$ref: "#/components/schemas/SeriesPointRef"}
+        highest:
+          $ref: "#/components/schemas/SeriesPointRef"
+          description: Point with the maximum numeric value (earliest fiscal year breaks ties).
+        lowest:
+          $ref: "#/components/schemas/SeriesPointRef"
+          description: Point with the minimum numeric value (earliest fiscal year breaks ties).
+        gap_years:
+          type: array
+          description: Interior integer fiscal years strictly between `first.fiscal_year` and `newest.fiscal_year` with no reported value.
+          items: {type: integer}
+        comparable_spans:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/ComparableSpan"}
+        unbroken_tail: {$ref: "#/components/schemas/UnbrokenTail"}
+        overall_change:
+          description: Change from `first` to `newest`, or why those two years may not be compared; null when the series has only one year.
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesYearChange"}
+            - {type: "null"}
     FiscalYearValue:
       type: object
       additionalProperties: false
@@ -272,7 +476,26 @@ components:
             as of 31 December of that year).
         value:
           type: number
-          description: Official statistical figure in the indicator's `unit`.
+          deprecated: true
+          description: >-
+            Deprecated floating-point representation of the figure in the
+            indicator's `unit`. Prefer `value_exact` (and `value_cents` for
+            euro amounts) for exact arithmetic and formatting.
+        value_exact:
+          type: string
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+          description: Exact fixed-point decimal value as stored in `published.finanzstatistik_indicator` (`numeric(18,2)`).
+        value_cents:
+          type: integer
+          description: Exact integer euro cents (present for `EUR` and `EUR_per_resident`; omitted for `percent`).
+        official_url:
+          type: string
+          format: uri
+          description: "The publisher's own address of the file this figure was read from."
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: SHA-256 of the file this figure was read from.
         page:
           type: integer
           minimum: 1
@@ -280,3 +503,366 @@ components:
             1-based PDF page the figure was read from (present when the source
             document is a PDF page such as a municipal budget bylaw; omitted
             for spreadsheets, CSV exports or multi-page tables).
+        span_index:
+          type: integer
+          minimum: 0
+          description: Zero-based index into `summary.comparable_spans`; two points in the same series may be compared iff they share the same `span_index`.
+        comparable_to_previous:
+          type: boolean
+          description: True when a preceding reported year exists and no documented break falls between that year and `fiscal_year`.
+        yoy_blocked_by_break:
+          type: boolean
+          description: True when a documented break occurs at `fiscal_year` so a year-on-year percentage change for this year is not comparable.
+        change_from_previous:
+          description: Exact change from the immediately preceding reported year, or why comparison is blocked; null for the earliest reported year.
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesYearChange"}
+            - {type: "null"}
+    YearSpan:
+      type: object
+      additionalProperties: false
+      required: [first_year, last_year, years]
+      properties:
+        first_year: {type: integer}
+        last_year: {type: integer}
+        years:
+          type: array
+          items: {type: integer}
+    CrossSourceDiff:
+      type: object
+      description: Exact comparison between two indicators of the same subject published by different sources in their newest shared fiscal year.
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - unit
+        - series_a_code
+        - series_a_source_key
+        - value_a_exact
+        - series_b_code
+        - series_b_source_key
+        - value_b_exact
+        - diff_exact
+        - abs_diff_exact
+      properties:
+        fiscal_year: {type: integer}
+        unit:
+          type: string
+          enum: [EUR, EUR_per_resident, percent]
+        series_a_code: {type: string}
+        series_a_source_key: {type: string}
+        value_a_exact: {type: string, pattern: "^-?[0-9]+\\.[0-9]{2}$"}
+        value_a_cents: {type: integer}
+        series_b_code: {type: string}
+        series_b_source_key: {type: string}
+        value_b_exact: {type: string, pattern: "^-?[0-9]+\\.[0-9]{2}$"}
+        value_b_cents: {type: integer}
+        diff_exact: {type: string, pattern: "^-?[0-9]+\\.[0-9]{2}$"}
+        diff_cents: {type: integer}
+        abs_diff_exact: {type: string, pattern: "^[0-9]+\\.[0-9]{2}$"}
+        abs_diff_cents: {type: integer, minimum: 0}
+    DebtHighlightAnswer:
+      type: object
+      description: Newest per-resident core-budget debt highlight from the declared primary series, paired with total EUR debt in the same year when present.
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - code
+        - source_key
+        - value_exact
+        - value_cents
+        - total_code
+        - total_source_key
+        - total_value_exact
+        - total_value_cents
+      properties:
+        fiscal_year: {type: integer}
+        code: {type: string}
+        source_key: {type: string}
+        value_exact: {type: string, pattern: "^-?[0-9]+\\.[0-9]{2}$"}
+        value_cents: {type: integer}
+        total_code: {type: [string, "null"]}
+        total_source_key: {type: [string, "null"]}
+        total_value_exact:
+          type: [string, "null"]
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+        total_value_cents: {type: [integer, "null"]}
+    DebtHistoryMeta:
+      type: object
+      description: Declared primary and auxiliary debt series selections, breaks and exact comparisons.
+      additionalProperties: false
+      required:
+        - total_code
+        - per_resident_code
+        - per_resident_alt_code
+        - non_public_code
+        - yoy_code
+        - sentence_series_code
+        - sentence_per_resident_exact
+        - sentence_per_resident_cents
+        - non_public_only_years
+        - yoy_blocked_years
+        - shared_year_diff
+        - highlight
+      properties:
+        total_code: {type: [string, "null"]}
+        per_resident_code: {type: [string, "null"]}
+        per_resident_alt_code: {type: [string, "null"]}
+        non_public_code: {type: [string, "null"]}
+        yoy_code: {type: [string, "null"]}
+        sentence_series_code:
+          type: [string, "null"]
+          description: Primary debt series driving the headline summary (`total_code` when released, else `per_resident_code`).
+        sentence_per_resident_exact:
+          type: [string, "null"]
+          pattern: "^-?[0-9]+\\.[0-9]{2}$"
+          description: Primary per-resident debt in the headline series's newest year, when available.
+        sentence_per_resident_cents: {type: [integer, "null"]}
+        non_public_only_years:
+          type: array
+          description: Fiscal years present in `non_public_code` but absent from `total_code`, ascending.
+          items: {type: integer}
+        yoy_blocked_years:
+          type: array
+          description: Fiscal years where debt year-on-year percentage change is blocked by a documented break, ascending.
+          items: {type: integer}
+        shared_year_diff:
+          oneOf:
+            - {$ref: "#/components/schemas/CrossSourceDiff"}
+            - {type: "null"}
+        highlight:
+          oneOf:
+            - {$ref: "#/components/schemas/DebtHighlightAnswer"}
+            - {type: "null"}
+    TaxSeriesRef:
+      type: object
+      additionalProperties: false
+      required: [subject, code, source_key]
+      properties:
+        subject: {type: string}
+        code: {type: string}
+        source_key: {type: string}
+    SharedTaxesPreSplit:
+      type: object
+      description: Span where combined joint taxes (`shared_taxes_share`) are reported before separate income and turnover tax series begin.
+      additionalProperties: false
+      required: [code, first_year, last_year, split_year, years]
+      properties:
+        code: {type: string}
+        first_year: {type: integer}
+        last_year: {type: integer}
+        split_year: {type: [integer, "null"]}
+        years:
+          type: array
+          minItems: 1
+          items: {type: integer}
+    TaxYearRankItem:
+      type: object
+      additionalProperties: false
+      required: [subject, code, value_exact, value_cents]
+      properties:
+        subject: {type: string}
+        code: {type: string}
+        value_exact: {type: string, pattern: "^-?[0-9]+\\.[0-9]{2}$"}
+        value_cents: {type: integer}
+    TaxYearRanking:
+      type: object
+      description: Main tax-revenue series ranked descending by value in the newest official statistics year.
+      additionalProperties: false
+      required: [fiscal_year, items]
+      properties:
+        fiscal_year: {type: integer}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/TaxYearRankItem"}
+    TaxesHistoryMeta:
+      type: object
+      additionalProperties: false
+      required: [series, shared_taxes_code, shared_taxes_pre_split, newest_year_ranking]
+      properties:
+        series:
+          type: array
+          items: {$ref: "#/components/schemas/TaxSeriesRef"}
+        shared_taxes_code: {type: [string, "null"]}
+        shared_taxes_pre_split:
+          oneOf:
+            - {$ref: "#/components/schemas/SharedTaxesPreSplit"}
+            - {type: "null"}
+        newest_year_ranking:
+          oneOf:
+            - {$ref: "#/components/schemas/TaxYearRanking"}
+            - {type: "null"}
+    SourceTransition:
+      type: object
+      description: Verified handoff where one official source ends and a second source continues the same subject.
+      additionalProperties: false
+      required: [subject, from_source_key, to_source_key, from_last_year, to_first_year, overlap_years, verified_exact]
+      properties:
+        subject: {type: string}
+        from_source_key: {type: string}
+        to_source_key: {type: string}
+        from_last_year: {type: integer}
+        to_first_year: {type: integer}
+        overlap_years:
+          type: array
+          items: {type: integer}
+        verified_exact: {type: boolean}
+    CombinedTaxRatePoint:
+      type: object
+      additionalProperties: false
+      required: [fiscal_year, value, value_exact, source_kind, source_key, span_index, comparable_to_previous]
+      properties:
+        fiscal_year: {type: integer}
+        value:
+          type: number
+          deprecated: true
+        value_exact: {type: string, pattern: "^-?[0-9]+\\.[0-9]{2}$"}
+        source_kind:
+          type: string
+          enum: [statistics, bylaw]
+        source_key: {type: string}
+        page: {type: [integer, "null"], minimum: 1}
+        span_index: {type: integer, minimum: 0}
+        comparable_to_previous: {type: boolean}
+    CombinedTaxRateSeries:
+      type: object
+      description: One real-tax assessment rate series combining external statistics as far as they reach with municipal bylaws thereafter.
+      additionalProperties: false
+      required: [subject, primary_code, continuation_code, label_de, label_en, unit, points, breaks, summary]
+      properties:
+        subject:
+          type: string
+          enum: [property_tax_b_rate, property_tax_a_rate, trade_tax_rate]
+        primary_code: {type: string}
+        continuation_code: {type: [string, "null"]}
+        label_de: {type: string}
+        label_en: {type: string}
+        unit:
+          type: string
+          enum: [percent]
+        points:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/CombinedTaxRatePoint"}
+        breaks:
+          type: array
+          items: {$ref: "#/components/schemas/SeriesBreak"}
+        summary: {$ref: "#/components/schemas/SeriesSummary"}
+    TaxRatesLatestItem:
+      type: object
+      additionalProperties: false
+      required: [subject, code, label_de, label_en, value_exact]
+      properties:
+        subject:
+          type: string
+          enum: [property_tax_b_rate, property_tax_a_rate, trade_tax_rate]
+        code: {type: string}
+        label_de: {type: string}
+        label_en: {type: string}
+        value_exact: {type: string, pattern: "^-?[0-9]+\\.[0-9]{2}$"}
+    TaxRatesLatest:
+      type: object
+      description: Latest year's combined tax rates and which property-tax series is primary for citizen summaries.
+      additionalProperties: false
+      required: [fiscal_year, source_kind, source_key, primary_property_tax_subject, rates]
+      properties:
+        fiscal_year: {type: integer}
+        source_kind:
+          type: string
+          enum: [statistics, bylaw]
+        source_key: {type: string}
+        primary_property_tax_subject:
+          type: [string, "null"]
+          enum: [property_tax_b_rate, property_tax_a_rate, null]
+        rates:
+          type: array
+          items: {$ref: "#/components/schemas/TaxRatesLatestItem"}
+    TaxRatesHistory:
+      type: object
+      description: Combined real-tax assessment rate series across external statistics and enacted municipal bylaws.
+      additionalProperties: false
+      required: [first_year, last_year, years, source_transition, lead_break, breaks, series, latest]
+      properties:
+        first_year: {type: integer}
+        last_year: {type: integer}
+        years:
+          type: array
+          minItems: 1
+          items: {type: integer}
+        source_transition:
+          oneOf:
+            - {$ref: "#/components/schemas/SourceTransition"}
+            - {type: "null"}
+        lead_break:
+          oneOf:
+            - {$ref: "#/components/schemas/SeriesBreak"}
+            - {type: "null"}
+        breaks:
+          type: array
+          items: {$ref: "#/components/schemas/SeriesBreak"}
+        series:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/CombinedTaxRateSeries"}
+        latest:
+          oneOf:
+            - {$ref: "#/components/schemas/TaxRatesLatest"}
+            - {type: "null"}
+    DistrictStateHistoryMeta:
+      type: object
+      additionalProperties: false
+      required: [key_grants_per_resident_code, levy_per_resident_code]
+      properties:
+        key_grants_per_resident_code: {type: [string, "null"]}
+        levy_per_resident_code: {type: [string, "null"]}
+    FinanceStatsHistoryCheck:
+      type: object
+      description: Release-time verification summary stored in `published.finanzstatistik_history_check`.
+      additionalProperties: false
+      required:
+        - status
+        - indicator_count
+        - primary_debt_per_resident_code
+        - primary_debt_total_code
+        - tax_rate_series_count
+        - tax_rate_overlap_years
+        - tax_rate_transition_year
+        - break_count
+        - non_public_only_years
+      properties:
+        status:
+          type: string
+          enum: [ok, empty]
+        indicator_count: {type: integer, minimum: 0}
+        primary_debt_per_resident_code: {type: [string, "null"]}
+        primary_debt_total_code: {type: [string, "null"]}
+        tax_rate_series_count: {type: integer, minimum: 0}
+        tax_rate_overlap_years:
+          type: array
+          items: {type: integer}
+        tax_rate_transition_year: {type: [integer, "null"]}
+        break_count: {type: integer, minimum: 0}
+        non_public_only_years:
+          type: array
+          items: {type: integer}
+    FinanceStatsHistory:
+      type: object
+      description: Precomputed long-series selections, source transitions, combined tax rates and release-time checks for one area.
+      additionalProperties: false
+      required: [year_span, key_indicators, debt, taxes, tax_rates, district_state, source_transitions, check]
+      properties:
+        year_span: {$ref: "#/components/schemas/YearSpan"}
+        key_indicators:
+          type: array
+          description: Ordered indicator codes for featured per-resident charts, from indicator declarations.
+          items: {type: string}
+        debt: {$ref: "#/components/schemas/DebtHistoryMeta"}
+        taxes: {$ref: "#/components/schemas/TaxesHistoryMeta"}
+        tax_rates:
+          oneOf:
+            - {$ref: "#/components/schemas/TaxRatesHistory"}
+            - {type: "null"}
+        district_state: {$ref: "#/components/schemas/DistrictStateHistoryMeta"}
+        source_transitions:
+          type: array
+          items: {$ref: "#/components/schemas/SourceTransition"}
+        check: {$ref: "#/components/schemas/FinanceStatsHistoryCheck"}

@@ -1892,6 +1892,22 @@ components:
           type: array
           description: The lenses this plan can be read through.
           items: {$ref: "#/components/schemas/LensId"}
+    LensUnitCheck:
+      type: object
+      description: >-
+        Release-time verification result stored in
+        `published.haushalt_lens_unit_check` proving that every unit node
+        appearing in both `task` and `department` lenses carries identical
+        result and financial figures and kinds.
+      additionalProperties: false
+      required: [plan_year, status, shared_unit_count, financial_unit_count]
+      properties:
+        plan_year: {type: integer}
+        status:
+          type: string
+          enum: [ok]
+        shared_unit_count: {type: integer, minimum: 0}
+        financial_unit_count: {type: integer, minimum: 0}
     LensTree:
       type: object
       additionalProperties: false
@@ -1905,6 +1921,9 @@ components:
           type: array
           description: Every node, the root first, parents before their children, siblings in the plan's order.
           items: {$ref: "#/components/schemas/Node"}
+        unit_agreement_check:
+          $ref: "#/components/schemas/LensUnitCheck"
+          description: Release-time cross-lens unit agreement check stored in `published.haushalt_lens_unit_check`.
     Node:
       type: object
       additionalProperties: false
@@ -4490,12 +4509,179 @@ components:
         to_unit_slug: {type: [string, "null"]}
         to_key: {type: [string, "null"]}
         to_unit_name: {type: [string, "null"]}
+    BudgetHistoryAmountPoint:
+      type: object
+      additionalProperties: false
+      required: [fiscal_year, amount_eur]
+      properties:
+        fiscal_year: {type: integer}
+        amount_eur: {type: integer}
+        precision_eur: {type: integer, minimum: 1}
+        kind:
+          type: string
+          enum: [actual, plan]
+    BudgetHistoryTail:
+      type: object
+      description: Contiguous unbroken tail of a budget tax/levy series from its latest break onward.
+      additionalProperties: false
+      required: [from_year, from_amount_eur, to_year, to_amount_eur, break_year, has_span, diff_eur]
+      properties:
+        from_year: {type: [integer, "null"]}
+        from_amount_eur: {type: [integer, "null"]}
+        to_year: {type: [integer, "null"]}
+        to_amount_eur: {type: [integer, "null"]}
+        break_year: {type: [integer, "null"]}
+        has_span: {type: boolean}
+        diff_eur: {type: [integer, "null"]}
+    BudgetTaxLevyLine:
+      type: object
+      description: >-
+        One municipal tax or levy line across preliminary-report tax overviews
+        and released annual accounts, precomputed inside `getSeries` so portals
+        join budget history with external finance statistics by regional key,
+        subject and fiscal year without reading individual accounts documents.
+      additionalProperties: false
+      required:
+        - code
+        - subject
+        - label_de
+        - label_en
+        - account
+        - overview_results
+        - overview_plans
+        - accounts_results
+        - overview_only_results
+        - unbroken_tail
+      properties:
+        code: {type: string}
+        subject:
+          type: [string, "null"]
+          description: >-
+            Canonical join subject (for example `property_tax_b`, `trade_tax`,
+            `income_tax`, `turnover_tax`, `key_grants`, `district_levy`,
+            `trade_tax_levy`); null for auxiliary lines.
+        label_de: {type: string}
+        label_en: {type: string}
+        account: {type: [string, "null"]}
+        overview_results:
+          type: array
+          items: {$ref: "#/components/schemas/BudgetHistoryAmountPoint"}
+        overview_plans:
+          type: array
+          items: {$ref: "#/components/schemas/BudgetHistoryAmountPoint"}
+        accounts_results:
+          type: array
+          items: {$ref: "#/components/schemas/BudgetHistoryAmountPoint"}
+        overview_only_results:
+          type: array
+          description: Preliminary-report result years not already covered by `accounts_results`.
+          items: {$ref: "#/components/schemas/BudgetHistoryAmountPoint"}
+        unbroken_tail: {$ref: "#/components/schemas/BudgetHistoryTail"}
+    BudgetTaxRankItem:
+      type: object
+      additionalProperties: false
+      required: [subject, code, amount_eur]
+      properties:
+        subject: {type: string}
+        code: {type: string}
+        amount_eur: {type: integer}
+    BudgetTaxYearRanking:
+      type: object
+      description: Main municipal tax lines ranked descending by exact annual-accounts closing amount in the newest released accounts year.
+      additionalProperties: false
+      required: [fiscal_year, items]
+      properties:
+        fiscal_year: {type: integer}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/BudgetTaxRankItem"}
+    BudgetOverviewAccountsDiffItem:
+      type: object
+      additionalProperties: false
+      required: [subject, code, accounts_eur, overview_eur, diff_eur]
+      properties:
+        subject: {type: string}
+        code: {type: string}
+        accounts_eur: {type: integer}
+        overview_eur: {type: integer}
+        diff_eur: {type: integer}
+    BudgetOverviewAccountsDiff:
+      type: object
+      description: Newest shared year between preliminary-report overview results and exact annual accounts for district/state lines, with exact differences.
+      additionalProperties: false
+      required: [fiscal_year, items]
+      properties:
+        fiscal_year: {type: integer}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/BudgetOverviewAccountsDiffItem"}
+    BudgetDistrictStateSummary:
+      type: object
+      description: Precomputed unbroken post-break span for municipal key grants and district levy across overview results and annual accounts.
+      additionalProperties: false
+      required: [from_year, to_year, has_span, key_grants_from_eur, key_grants_to_eur, district_levy_to_eur]
+      properties:
+        from_year: {type: [integer, "null"]}
+        to_year: {type: [integer, "null"]}
+        has_span: {type: boolean}
+        key_grants_from_eur: {type: [integer, "null"]}
+        key_grants_to_eur: {type: [integer, "null"]}
+        district_levy_to_eur: {type: [integer, "null"]}
+    BudgetTaxesKindRef:
+      type: object
+      description: Canonical slug and display names of the ordinary-income taxes kind in the newest accounts or plan, for cross-links.
+      additionalProperties: false
+      required: [slug_de, slug_en, plain_de, plain_en]
+      properties:
+        slug_de: {type: string}
+        slug_en: {type: string}
+        plain_de: {type: string}
+        plain_en: {type: string}
+    BudgetTaxLevyHistory:
+      type: object
+      description: >-
+        Precomputed municipal tax and levy history across released preliminary
+        reports and annual accounts, delivered inside `getSeries`.
+      additionalProperties: false
+      required:
+        - breaks
+        - lines
+        - newest_accounts_tax_ranking
+        - newest_plan_tax_year
+        - district_state_shared_year_diff
+        - district_state_summary
+        - taxes_kind
+      properties:
+        breaks:
+          type: array
+          items: {$ref: "#/components/schemas/SeriesBreak"}
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/BudgetTaxLevyLine"}
+        newest_accounts_tax_ranking:
+          oneOf:
+            - {$ref: "#/components/schemas/BudgetTaxYearRanking"}
+            - {type: "null"}
+        newest_plan_tax_year: {type: [integer, "null"]}
+        district_state_shared_year_diff:
+          oneOf:
+            - {$ref: "#/components/schemas/BudgetOverviewAccountsDiff"}
+            - {type: "null"}
+        district_state_summary:
+          oneOf:
+            - {$ref: "#/components/schemas/BudgetDistrictStateSummary"}
+            - {type: "null"}
+        taxes_kind:
+          oneOf:
+            - {$ref: "#/components/schemas/BudgetTaxesKindRef"}
+            - {type: "null"}
     SeriesList:
       type: object
       description: >-
         Read-API answer for `GET /v1/budget/{ars}/series`: multi-year series
         for every trackable task-lens node, whole-budget investments trend,
-        and explicit unit links.
+        explicit unit links, and municipal tax/levy history across preliminary
+        reports and annual accounts.
       additionalProperties: false
       required: [release, area, nodes, investments_years, unit_links]
       properties:
@@ -4510,6 +4696,9 @@ components:
         unit_links:
           type: array
           items: {$ref: "#/components/schemas/UnitLink"}
+        tax_and_levy_history:
+          $ref: "#/components/schemas/BudgetTaxLevyHistory"
+          description: Precomputed municipal tax and levy series across preliminary-report overviews and annual accounts.
     IncomparableReason:
       type: string
       description: Why a node cannot be compared against another year or basis.
@@ -6021,6 +6210,18 @@ components:
           type: array
           description: Slugs of contributing descendant units carrying result corrections in this column.
           items: {type: string}
+        financial_direct_corrections:
+          type: array
+          description: Financial-plan corrections directly belonging to this node in this column (overall financial-plan corrections at root; own unit financial corrections on a unit node).
+          items: {$ref: "#/components/schemas/Correction"}
+        financial_descendant_corrections:
+          type: array
+          description: Financial-plan corrections on contributing financial descendant leaves of this node in this column (walking the same leaf set as the node's financial figures, excluding overall-budget corrections and unused rows), populated even at root when no overall financial plan is released so financial totals still name their parts' misprints.
+          items: {$ref: "#/components/schemas/Correction"}
+        financial_descendant_unit_slugs:
+          type: array
+          description: Slugs of contributing financial descendant units carrying financial corrections in this column.
+          items: {type: string}
         held_back: {$ref: "#/components/schemas/CaveatNodeHeldBack"}
     CaveatNode:
       type: object
@@ -6078,6 +6279,10 @@ components:
           items: {type: string}
         result_corrections:
           type: array
+          items: {$ref: "#/components/schemas/Correction"}
+        financial_corrections:
+          type: array
+          description: Financial-plan corrections directly targeting this unit in this column (excluding unused rows).
           items: {$ref: "#/components/schemas/Correction"}
     CaveatUnit:
       type: object
@@ -6144,6 +6349,19 @@ components:
         corrections:
           type: array
           items: {$ref: "#/components/schemas/Correction"}
+    CaveatAccountsNode:
+      type: object
+      description: Annual-accounts unit corrections scoped strictly to one lens node whose subtree holds those units.
+      additionalProperties: false
+      required: [id, unit_slugs, corrections]
+      properties:
+        id: {type: string}
+        unit_slugs:
+          type: array
+          items: {type: string}
+        corrections:
+          type: array
+          items: {$ref: "#/components/schemas/Correction"}
     CaveatAccounts:
       type: object
       description: Per-measure correction impacts, direct/unit notices, and withheld tables for one released annual accounts document.
@@ -6169,6 +6387,7 @@ components:
           items: {$ref: "#/components/schemas/CaveatColumn"}
         measures:
           type: array
+          description: Whole-budget annual-accounts measure impacts (excluding partial-unit amends).
           items: {$ref: "#/components/schemas/MeasureCorrectionImpact"}
         any_short_form_changed: {type: boolean}
         group_ids:
@@ -6180,6 +6399,17 @@ components:
         unit_corrections:
           type: array
           items: {$ref: "#/components/schemas/CaveatAccountsUnit"}
+        lenses:
+          type: object
+          description: Per-lens node scoping of `unit_corrections`, listing each node only when its subtree holds at least one corrected unit.
+          additionalProperties: false
+          properties:
+            task:
+              type: array
+              items: {$ref: "#/components/schemas/CaveatAccountsNode"}
+            department:
+              type: array
+              items: {$ref: "#/components/schemas/CaveatAccountsNode"}
         held_back_result_tables:
           type: array
           items: {$ref: "#/components/schemas/HeldBackTable"}

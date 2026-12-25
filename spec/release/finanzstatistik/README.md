@@ -45,9 +45,18 @@ finanzstatistik/<release>/           <release> is core.release.label, e.g. 2026-
   these files and a client asking a running API get the same bytes, so
   `spec/api/finanzstatistik.openapi.yaml` is the one contract of both
   ([ARCHITECTURE.md](../../../ARCHITECTURE.md), "Interfaces"). Each
-  series may carry an additive `breaks` list populated from
+  series carries an additive `breaks` list populated from
   `published.finanzstatistik_break` when a released span crosses a
-  document-proven methodological, population-basis or source break.
+  document-proven methodological, population-basis or source break,
+  exact fixed-point `value_exact` (and integer `value_cents` for euro
+  amounts alongside deprecated `value`), publisher file lists in
+  `sources[].files`, per-series `summary` (first, newest, highest,
+  lowest, interior gaps, comparable spans, unbroken tail and step
+  changes), and area-level `history` selections backed by the
+  release-time check stored in `published.finanzstatistik_history_check`
+  (migration `0026`). `finanzstatistik.freeze` refuses a release missing
+  `published.finanzstatistik_history_check`, and the portal refuses to
+  build from a frozen folder lacking `history` or `sources[].files`.
 - **Originals stay with the publisher:** every row carries the
   publisher's `official_url`, the `sha256` of the file that was read, and
   (where the figure came from a single PDF page, such as a municipal budget
