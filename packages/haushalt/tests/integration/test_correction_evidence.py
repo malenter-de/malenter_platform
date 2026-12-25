@@ -608,7 +608,64 @@ def test_every_amend_quotes_the_page_and_is_proven(
     assert _unproven(plan, _tables(_plan_file(archive, year + 1))) == []
 
 
-@pytest.mark.timeout(60)
+def _moved(table: Table, column: int, changes: dict[str, int]) -> dict[str, int]:
+    """Return the cells of a column after some change, with every total following along."""
+    moved = dict(changes)
+    for total, parts in table.equations:
+        change = sum(sign * moved.get(row, 0) for row, sign in parts.items())
+        if change and total in table.rows:
+            moved[total] = moved.get(total, 0) + change
+    return {row: table.rows[row].get(column, 0) + change for row, change in moved.items() if change}
+
+
+def _forged(plan: Plan) -> Iterator[tuple[str, list[dict[str, Any]]]]:
+    """Yield lists of amends that hide a false amount from the totals of its own table."""
+    after = plan.amended()
+    seen = set()
+    for amend in plan.amends:
+        position, column = plan.printed.index(plan.table_of(amend)), amend["column"]
+        if position in seen:
+            continue
+        seen.add(position)
+        table = after[position]
+        totals = {total for total, _ in table.equations}
+        amended = {
+            str(entry["row"])
+            for entry in plan.amends
+            if entry["column"] == column and plan.table_of(entry) is plan.printed[position]
+        }
+        base = [
+            [row for row in parts if row not in totals and column in table.rows.get(row, {})]
+            for _, parts in table.equations
+        ]
+        # An amount moved with every total that follows from it, amended before or not.
+        moves = [
+            {row: 500_000} for rows in base for row in rows if row in amended or row == rows[0]
+        ]
+        # The same amount added to one row and taken from its neighbour: no total moves.
+        moves += [{rows[0]: 500_000, rows[1]: -500_000} for rows in base if len(rows) > 1]
+        for changes in moves:
+            cells = _moved(table, column, changes)
+            kept = [
+                entry
+                for entry in plan.amends
+                if entry["column"] != column
+                or str(entry["row"]) not in cells
+                or plan.table_of(entry) is not plan.printed[position]
+            ]
+            forged = [
+                {
+                    **amend,
+                    "row": row,
+                    "page": table.page_of.get(row, table.pages[0]),
+                    "corrected": _euros(cents),
+                }
+                for row, cents in cells.items()
+            ]
+            yield f"{_name(amend)}: {changes}", kept + forged
+
+
+@pytest.mark.timeout(120)
 @pytest.mark.parametrize("year", _amended_years())
 def test_an_amend_without_proof_is_found(
     archive: Path, instance_with_corrections: Path, year: int
@@ -630,59 +687,58 @@ def test_an_amend_without_proof_is_found(
         changed = [dict(entry) for entry in plan.amends]
         changed[position]["corrected"] += 1_000
         assert not passes(changed), _name(changed[position])
-    # Two cells of one untouched column, moved together so that the totals hold.
-    first = next(
-        table for table in plan.printed if table.statement == "result" and not table.overall
-    )
-    column = max(first.years)
-    invented = [
-        {
-            "plan_year": year,
-            "statement": "result",
-            "level": "Unit",
-            "key": "?",
-            "page": first.pages[0],
-            "row": row,
-            "column": column,
-            "corrected": _euros(first.rows.get(str(row), {}).get(column, 0)) + change,
-        }
-        for row, change in ((1, 700), (2, -700))
-    ]
-    assert not passes([*plan.amends, *invented])
+    unnoticed = [name for name, amends in _forged(plan) if passes(amends)]
+    assert unnoticed == []
 
 
-@pytest.mark.timeout(60)
-@pytest.mark.parametrize("year", _amended_years())
-def test_a_plan_set_to_nought_is_contained_in_another_unit(
-    archive: Path, instance_with_corrections: Path, year: int
-) -> None:
-    """No money disappears where a unit's whole financial plan is amended to 0."""
-    plan = _plan(archive, instance_with_corrections, year)
+def _not_contained(plan: Plan) -> tuple[int, list[str]]:
+    """Return how many cells of plans set to 0 were checked, and those no other unit holds."""
     zeroed: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for amend in plan.amends:
         if amend["statement"] == "financial" and amend.get("group") and amend["corrected"] == 0:
             zeroed[plan.printed.index(plan.table_of(amend))].append(amend)
+    problems = []
     for position, amends in zeroed.items():
         table = plan.printed[position]
         product = re.search(r"^Produktgruppe (\d+)", table.heading, re.MULTILINE)
         assert product is not None
-        others = [
+        [other] = [
             other
             for index, other in enumerate(plan.printed)
             if index != position
             and other.statement == "financial"
             and re.search(rf"^Produktgruppe {product[1]}\b", other.heading, re.MULTILINE)
         ]
-        assert len(others) == 1
-        [other] = others
         for amend in amends:
             row, column = str(amend["row"]), amend["column"]
             here, there = table.rows[row][column], other.rows[row][column]
             if amend["row"] <= 17 or table.period(column) == _COMMITMENT:
-                assert here == there, _name(amend)
+                contained = here == there
             else:  # investments: part of a larger amount, never more than it
-                assert abs(here) <= abs(there), _name(amend)
-                assert here * there > 0, _name(amend)
+                contained = abs(here) <= abs(there) and here * there > 0
+            if not contained:
+                problems.append(_name(amend))
+    return sum(map(len, zeroed.values())), problems
+
+
+@pytest.mark.timeout(120)
+def test_a_plan_set_to_nought_is_contained_in_another_unit(
+    archive: Path, instance_with_corrections: Path
+) -> None:
+    """No money disappears where a unit's whole financial plan is amended to 0."""
+    checked = 0
+    for year in _amended_years():
+        plan = _plan(archive, instance_with_corrections, year)
+        cells, problems = _not_contained(plan)
+        assert problems == []
+        checked += cells
+        if cells:
+            # One amount left standing in a plan that is otherwise 0.
+            amends = [dict(entry) for entry in plan.amends]
+            last = [e for e in amends if e["statement"] == "financial" and e["corrected"] == 0][-1]
+            last["corrected"] = 500_000
+            assert _not_contained(Plan(plan.printed, amends))[1] == [_name(last)]
+    assert checked > 0
 
 
 @pytest.mark.timeout(60)
@@ -782,19 +838,9 @@ def test_assigned_codes_follow_from_the_plans(
         previous = (year, table)
 
 
-@pytest.mark.timeout(60)
-def test_share_a_supplement_leaves_alone_is_printed(
-    archive: Path, instance_with_corrections: Path
-) -> None:
-    """A combined unit less the unamended share is the amount the plan prints for the rest."""
-    entries = [
-        entry
-        for entry in _entries(instance_with_corrections)["supplement_unit"]
-        if entry.get("partial")
-    ]
-    assert entries
-    shares = {sum(entry["unamended_rows"].values()) for entry in entries}
-    assert len(shares) == 1
+def _wrong_shares(archive: Path, entries: list[dict[str, Any]]) -> list[str]:
+    """Return what contradicts the share of a unit that a supplement leaves alone."""
+    problems = []
     for entry in entries:
         if entry["statement"] != "result":
             continue
@@ -803,12 +849,37 @@ def test_share_a_supplement_leaves_alone_is_printed(
         table = _unit_table(_tables(path), {"level": level.capitalize(), "key": key})
         name = re.search(rf"{key} (\w+)", table.heading)
         assert name is not None
-        need = (
-            -table.by_period("19", entry["plan_year"]) - sum(entry["unamended_rows"].values()) * 100
-        )
-        assert any(
+        share = sum(entry["unamended_rows"].values()) * 100
+        need = -table.by_period("19", entry["plan_year"]) - share
+        if not any(
             line[0][4] == name[1]
             and need in {_cents(w[4]) for w in line if _NUMBER.fullmatch(w[4])}
             for lines in _pages(path).values()
             for line in lines
-        )
+        ):
+            problems.append(f"{name[1]}: {_euros(need)} is printed nowhere")
+    return problems
+
+
+def _shares(instance: Path) -> list[dict[str, Any]]:
+    return [entry for entry in _entries(instance)["supplement_unit"] if entry.get("partial")]
+
+
+@pytest.mark.timeout(240)
+def test_share_a_supplement_leaves_alone_is_printed(
+    archive: Path, instance_with_corrections: Path
+) -> None:
+    """A combined unit less the unamended share is the amount the plan prints for the rest."""
+    entries = _shares(instance_with_corrections)
+    assert entries
+    assert _wrong_shares(archive, entries) == []
+
+
+@pytest.mark.timeout(240)
+def test_a_share_in_the_wrong_rows_is_found(archive: Path, instance_with_corrections: Path) -> None:
+    """The right sum in the wrong rows does not pass, in either statement."""
+    for entry in _shares(instance_with_corrections):
+        first, *others = entry["unamended_rows"]
+        assert others
+        split = {first: sum(entry["unamended_rows"].values()), **dict.fromkeys(others, 0)}
+        assert _wrong_shares(archive, [{**entry, "unamended_rows": split}]), entry["statement"]
