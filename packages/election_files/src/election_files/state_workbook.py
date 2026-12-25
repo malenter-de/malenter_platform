@@ -42,6 +42,7 @@ from election_files.state_keys import (
     parse_statistical_key,
     resolve_ballot_box_postal_mode,
     resolve_reading_election_kind,
+    turnout_collects_other_postal_votes,
     unit_election_kind_for_area,
 )
 from election_files.state_workbook_headers import (
@@ -410,6 +411,18 @@ def read_state_workbook(
     )
     notes.extend(val_notes)
 
+    collectors_by_ags: dict[str, list[str]] = defaultdict(list)
+    if has_postal_col:
+        for meta, ucs in zip(parsed_meta, checked_ucs, strict=True):
+            c_ags, c_num, _, _, c_postal, _, c_amt, _, _, c_county = meta
+            if c_postal:
+                continue
+            has_sep = c_ags in postal_by_ags or bool(
+                c_amt and postal_by_county_amt.get((c_county, c_amt))
+            )
+            if not has_sep and turnout_collects_other_postal_votes(ucs[0].turnout):
+                collectors_by_ags[c_ags].append(c_num)
+
     units: list[Unit] = []
     for meta, ucs in zip(parsed_meta, checked_ucs, strict=True):
         ags, number, source_ref, unit_name, is_postal, is_special, amt_norm, row, row_no, county = (
@@ -444,6 +457,7 @@ def read_state_workbook(
             )
 
         u_kind: UnitKind = "postal" if is_postal else "ballot_box"
+        colls = collectors_by_ags.get(ags, [])
         p_mode = (
             None
             if is_postal
@@ -454,6 +468,7 @@ def read_state_workbook(
                 area_key=ags,
                 source_ref=source_ref,
                 notes=notes,
+                sole_collecting_district=colls[0] if len(colls) == 1 else None,
             )
         )
 

@@ -9,6 +9,7 @@ file's own columns.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from pathlib import Path
 
 from election_files.federal_assemble import record_duplicate_unit_notes
@@ -39,6 +40,7 @@ from election_files.state_keys import (
     resolve_ballot_box_postal_mode,
     resolve_reading_election_kind,
     split_constituency_ref,
+    turnout_collects_other_postal_votes,
     unit_election_kind_for_area,
 )
 from election_files.wahlen_sh_companion import read_companion_xlsx
@@ -202,6 +204,21 @@ def read_wahlen_sh_csv(
 
     el_kind, mixed, year = infer_csv_kind(cmap, filename=path.name)
     has_postal_col = "voters_postal" in roles
+    collectors_by_area: dict[str, list[str]] = defaultdict(list)
+    if has_postal_col:
+        for (_ln, _r, ident), checked_row_ucs in zip(matched, checked_ucs, strict=True):
+            if ident.is_postal:
+                continue
+            has_sep = ident.ags in postal_by_ags
+            if not has_sep and ident.association and ident.association.strip("0"):
+                has_sep = bool(postal_by_amt_prefix.get(ident.area_key[:9]))
+            if not has_sep and ident.association_name:
+                has_sep = bool(
+                    amt_name_postal.get((ident.district_name or "", ident.association_name))
+                )
+            if not has_sep and turnout_collects_other_postal_votes(checked_row_ucs[0].turnout):
+                collectors_by_area[ident.area_key].append(ident.district_number)
+
     units: list[Unit] = []
     joint_noted: set[str] = set()
     assoc_changed_noted: set[str] = set()
@@ -268,6 +285,7 @@ def read_wahlen_sh_csv(
             )
 
         u_kind: UnitKind = "postal" if ident.is_postal else "ballot_box"
+        colls = collectors_by_area.get(ident.area_key, [])
         p_mode = (
             None
             if ident.is_postal
@@ -278,6 +296,7 @@ def read_wahlen_sh_csv(
                 area_key=ident.area_key,
                 source_ref=source_ref,
                 notes=notes,
+                sole_collecting_district=colls[0] if len(colls) == 1 else None,
             )
         )
 
