@@ -2158,7 +2158,7 @@ export const en: Copy = {
 				},
 				{
 					id: "corrections",
-					heading: "Corrections to figures from the original documents",
+					heading: "Corrections",
 					body: "Original documents sometimes contradict themselves — for example, through a wrong figure in a row, a mixed-up heading or two sets of figures in one plan. We change a figure only when the document itself or another published document proves the one we show. Directly above every affected table or group of figures stands a notice naming the printed and shown values with a link to the full explanation on the data page. Figures whose right value we cannot prove stay out. Some documents print expenses with a minus sign; we show them without one throughout.",
 				},
 				{

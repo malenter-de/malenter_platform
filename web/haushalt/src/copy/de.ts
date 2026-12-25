@@ -2276,7 +2276,7 @@ export const de = {
 				},
 				{
 					id: "corrections",
-					heading: "Korrekturen an Zahlen aus den Originaldokumenten",
+					heading: "Korrekturen",
 					body: "Originaldokumente widersprechen sich manchmal – zum Beispiel durch eine falsche Zahl in einer Zeile, eine verwechselte Überschrift oder zwei Zahlenstände in einem Plan. Wir ändern eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den gezeigten Wert belegt. Direkt über jeder betroffenen Tabelle oder Zahlengruppe steht ein Hinweis mit gedrucktem und gezeigtem Wert sowie einem Link auf die vollständige Begründung auf der Datenseite. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen. Manche Dokumente drucken Ausgaben mit einem Minuszeichen; wir zeigen sie einheitlich ohne.",
 				},
 				{
