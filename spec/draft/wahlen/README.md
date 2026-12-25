@@ -12,7 +12,7 @@
 |---|---|
 | `tables/core.*.yaml` | What the core gains: levels, relations, areas without a regional key. `core.area.yaml` is the whole table as it would be, not a difference |
 | `tables/wahlen.*.yaml` | The internal schema |
-| `wahlen.openapi.yaml` | The read API |
+| [`spec/api/wahlen.openapi.yaml`](../../api/wahlen.openapi.yaml) | The read API (moved out of draft) |
 | this file | The reading a reader hands over, the checks, the files of a release |
 
 ## The reading
