@@ -1094,16 +1094,17 @@ export const de = {
 		investmentsSentenceOutOnly: "Für {year} ({status}) sind {outAmount} für Investitionen ausgewiesen.",
 		sectionSourcePrefix: "Quelle:",
 		sectionSourceStatsAppendix: "Alle Reihen, Dateien und Lizenzen:",
-		leadBoth: "{actualYear} waren es tatsächlich {actualAmount}. Für {planYear} sind {planAmount} geplant.",
+		leadBoth:
+			"Ausgegeben hat die Gemeinde {actualYear} tatsächlich {actualAmount}; für {planYear} sind {planAmount} Ausgaben geplant.",
 		leadBothProvisional:
-			"{actualYear}, vorläufiges Ergebnis: {actualAmount}. Für {planYear} sind {planAmount} geplant.",
+			"Ausgegeben hat die Gemeinde {actualYear} {actualAmount} (vorläufiges Ergebnis); für {planYear} sind {planAmount} Ausgaben geplant.",
 		statsLinkIntro: "Schulden und Steuersätze über längere Zeiträume:",
 		leadActualOnly:
-			"{actualYear} waren es tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
+			"Ausgegeben hat die Gemeinde {actualYear} tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadActualOnlyProvisional:
-			"{actualYear}, vorläufiges Ergebnis: {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
+			"Ausgegeben hat die Gemeinde {actualYear} {actualAmount} (vorläufiges Ergebnis). Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadPlanOnly:
-			"Für {planYear} sind {planAmount} geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
+			"Für {planYear} sind {planAmount} Ausgaben geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
 		leadPerCapitaBoth: "Das sind {actualPerCapita} für {actualYear} und {planPerCapita} für {planYear}.",
 		leadPerCapitaOne: "Das sind {perCapita} für {year}.",
 		chartCaptionTitle: "Ausgaben über alle Jahre (nicht preisbereinigt)",

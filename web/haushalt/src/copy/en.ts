@@ -1018,15 +1018,17 @@ export const en: Copy = {
 		investmentsSentenceOutOnly: "For {year} ({status}), {outAmount} in investment outflows are reported.",
 		sectionSourcePrefix: "Source:",
 		sectionSourceStatsAppendix: "All series, files and licences:",
-		leadBoth: "In {actualYear}, actual expenses were {actualAmount}. For {planYear}, {planAmount} are planned.",
+		leadBoth:
+			"In {actualYear}, actual expenses were {actualAmount}; for {planYear}, {planAmount} in expenses are planned.",
 		leadBothProvisional:
-			"In {actualYear}, provisional result: {actualAmount}. For {planYear}, {planAmount} are planned.",
+			"In {actualYear}, expenses were {actualAmount} (provisional result); for {planYear}, {planAmount} in expenses are planned.",
 		statsLinkIntro: "Debt and tax rates over a longer period:",
 		leadActualOnly:
 			"In {actualYear}, actual expenses were {actualAmount}. This release holds no planned figure for this level.",
 		leadActualOnlyProvisional:
-			"In {actualYear}, provisional result: {actualAmount}. This release holds no planned figure for this level.",
-		leadPlanOnly: "For {planYear}, {planAmount} are planned. This release holds no actual result for this level.",
+			"In {actualYear}, expenses were {actualAmount} (provisional result). This release holds no planned figure for this level.",
+		leadPlanOnly:
+			"For {planYear}, {planAmount} in expenses are planned. This release holds no actual result for this level.",
 		leadPerCapitaBoth: "That is {actualPerCapita} in {actualYear} and {planPerCapita} in {planYear}.",
 		leadPerCapitaOne: "That is {perCapita} in {year}.",
 		chartCaptionTitle: "Expenses over all years (not adjusted for inflation)",
