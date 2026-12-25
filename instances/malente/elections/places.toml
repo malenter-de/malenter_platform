@@ -1,0 +1,143 @@
+# The nine places of Malente and their polling districts over time.
+# Evidence: docs/research/elections-2026-12.md ("Places over time"), verified
+# against the municipal street lists of 2012, 2013, 2016, 2017 and 2023 and the
+# district registers from 1983 to 2025.
+
+[[place]]
+slug = "nuechel"
+name = "Nüchel"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["1"]
+evidence = "District 1 throughout 1983-2009 (entitled 245-357); named Nüchel in 2005-2009 state/county lists and matches the 2005-2012 street-list continuity."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["1"]
+evidence = "District 1 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 373-436)."
+
+[[place]]
+slug = "benz"
+name = "Benz"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["2"]
+evidence = "District 2 throughout 1983-2009 (entitled 297-334); named Benz in 2005-2009 state/county lists."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["2"]
+evidence = "District 2 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 307-337)."
+
+[[place]]
+slug = "malkwitz-soehren"
+name = "Malkwitz und Söhren"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["3"]
+evidence = "District 3 throughout 1983-2009 (entitled 362-400); named Malkwitz/Söhren in 2005-2009 state/county lists."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["3"]
+evidence = "District 3 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 332-353)."
+
+[[place]]
+slug = "krummsee"
+name = "Krummsee"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["4"]
+evidence = "District 4 throughout 1983-2009 (entitled 288-356); named Krummsee in 2005-2009 state/county lists."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["4"]
+evidence = "District 4 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 304-332)."
+
+[[place]]
+slug = "sieversdorf"
+name = "Sieversdorf"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["5"]
+evidence = "District 5 throughout 1983-2009 (entitled 238-341); named Sieversdorf in 2005-2009 state/county lists."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["5"]
+evidence = "District 5 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 329-362)."
+
+[[place]]
+slug = "neukirchen"
+name = "Neukirchen"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["6"]
+evidence = "District 6 throughout 1983-2009 (entitled 310-351); named Neukirchen in 2005-2009 state/county lists."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["6"]
+evidence = "District 6 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 328-340)."
+
+[[place]]
+slug = "timmdorf"
+name = "Timmdorf"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["8"]
+evidence = "District 8 throughout 1983-2009 (entitled 401-424); renumbered to 7 in 2012 when Neversfelde district 7 was absorbed into the centre."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["7"]
+evidence = "District 7 in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 388-401)."
+
+[[place]]
+slug = "kreuzfeld"
+name = "Kreuzfeld"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["9"]
+evidence = "District 9 throughout 1983-2009 (entitled 291-319); renumbered to 8 in 2012 when Neversfelde district 7 was absorbed into the centre."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["8"]
+evidence = "District 8 (Kreuzfeld mit Drögendiek) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 288-313)."
+
+[[place]]
+slug = "bad-malente-gremsmuehlen"
+name = "Bad Malente-Gremsmühlen und Neversfelde"
+
+[[place.units]]
+elections = { from = 1983-03-06, to = 2009-09-27 }
+numbers = ["7", "10", "11", "12", "13", "14", "15", "16", "17"]
+evidence = "District 7 (Neversfelde, ~200 entitled) plus centre districts 10-17 (10-16 in 1983). The combined centre+Neversfelde boundary stays intact when internal district lines were redrawn for 2012 (entitled 5,854-6,156 in 2002-2009)."
+comparable_with_next = true
+
+[[place.units]]
+elections = { from = 2012-05-06 }
+numbers = ["9", "10", "11", "12", "13", "14", "15", "16"]
+evidence = "Districts 9-16 (Bad Malente-Gremsmühlen including Neversfelde) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (entitled 6,062-6,401)."
+
+[[unresolved]]
+election = "bundestagswahl-1990"
+reason = { de = "Die Wahlbezirke der Bundestagswahl 1990 sind in der Bundesdatei in abweichender Reihenfolge nummeriert; eine Zuordnung zu den Orten ist erst nach Auskunft der Gemeinde möglich.", en = "The 1990 federal election file numbers the polling districts in a different order; assignment to places awaits confirmation from the municipality." }
