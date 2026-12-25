@@ -868,6 +868,33 @@ components:
             - type: string
               format: date
             - {type: "null"}
+        tax_overview_unreadable:
+          type: array
+          description: >-
+            Preliminary-report tax overview pages detected on load whose table
+            text could not be read (for example raster scans); empty when every
+            detected tax overview was readable or none was present.
+          items: {$ref: "#/components/schemas/UnreadablePage"}
+        skipped_pages:
+          type: array
+          description: >-
+            Statement-titled pages skipped by the reader on load with their
+            reason; empty when every statement page was read.
+          items: {$ref: "#/components/schemas/UnreadablePage"}
+        outlined_pages:
+          type: array
+          description: >-
+            1-based PDF page numbers recorded on load as vector-outlined pages
+            without a decoded statement; empty when none were present.
+          items: {type: integer, minimum: 1}
+    UnreadablePage:
+      type: object
+      description: One document page that the reader identified by heading or title but could not read, with its reason.
+      additionalProperties: false
+      required: [page, reason]
+      properties:
+        page: {type: integer, minimum: 1}
+        reason: {type: string, minLength: 1}
     SupplementRef:
       type: object
       description: >-
@@ -1076,8 +1103,10 @@ components:
       type: object
       description: >-
         One reviewed correction applied to this document during the release:
-        either `amend` (one printed amount replaced by a proven figure) or
-        `refile` (one table filed under the unit its amounts belong to).
+        `amend` (one printed amount replaced by a proven figure), `refile`
+        (one table filed under the unit its amounts belong to), or
+        `zero_table` (one table printing another unit's figures whose own
+        proven figures are zero in every cell).
       additionalProperties: false
       required:
         - kind
@@ -1098,8 +1127,8 @@ components:
       properties:
         kind:
           type: string
-          enum: [amend, refile]
-          description: "`amend` for one corrected amount; `refile` for a table moved from a misprinted heading."
+          enum: [amend, refile, zero_table]
+          description: "`amend` for one corrected amount; `refile` for a table moved from a misprinted heading; `zero_table` for a table whose printed figures belong to another unit and whose own proven figures are zero."
         unit:
           type: object
           description: The unit the figures are shown under in this release.
@@ -1254,6 +1283,45 @@ components:
             - type: string
               minLength: 1
             - {type: "null"}
+        printed_pages:
+          description: >-
+            For a `zero_table` correction, all 1-based PDF pages spanned by the
+            replaced table; null or absent for `amend` and `refile`.
+          oneOf:
+            - type: array
+              minItems: 1
+              items: {type: integer, minimum: 1}
+            - {type: "null"}
+        evidence_pages:
+          description: >-
+            For a `zero_table` correction, 1-based PDF pages of statutory
+            overviews or corroborating tables proving zero; null or absent for
+            `amend` and `refile`.
+          oneOf:
+            - type: array
+              items: {type: integer, minimum: 1}
+            - {type: "null"}
+        printed_source:
+          description: >-
+            For a `zero_table` correction, which unit's figures the table
+            printed (for example `overall`); null or absent for `amend` and
+            `refile`.
+          oneOf:
+            - type: string
+              minLength: 1
+            - {type: "null"}
+        printed_totals:
+          description: >-
+            For a `zero_table` correction, per-column printed headline totals
+            of the table before replacing it with zero, keeping the printed
+            figures reachable as one entry per table; null or absent for
+            `amend` and `refile`.
+          oneOf:
+            - type: array
+              items:
+                type: object
+                additionalProperties: true
+            - {type: "null"}
     FigureKind:
       type: string
       description: >-
@@ -1286,6 +1354,100 @@ components:
         fiscal_year:
           type: [integer, "null"]
           description: The year the column is for; null for a commitment column.
+        unfilled:
+          type: boolean
+          description: >-
+            True when release-time column checks (`published.haushalt_accounts_column_check`)
+            established that a result column was left completely unfilled (all
+            zeros beside a non-zero closing result) and is therefore no figure;
+            false or absent otherwise.
+        basis:
+          $ref: "#/components/schemas/CashCheckColumnBasis"
+          description: >-
+            Cash-balance basis of this column (`in_force`, `original_plan`, or
+            `unpopulated`), present where cash roll-forward checks apply.
+    CashCheckColumnBasis:
+      type: string
+      enum: [in_force, original_plan, unpopulated]
+      description: >-
+        Basis of a column's cash-balance rows: `in_force` when on the document's
+        current basis, `original_plan` when a supplementary budget modified an
+        earlier year without reprinting later years (which stay on the original
+        plan's basis, never recomputed), or `unpopulated` when opening cash was
+        never filled.
+    CashCheckColumn:
+      type: object
+      additionalProperties: false
+      required: [column, fiscal_year, role, opening_eur, closing_eur, comparable, basis]
+      properties:
+        column: {type: integer, minimum: 1}
+        fiscal_year: {type: [integer, "null"]}
+        role: {$ref: "#/components/schemas/Role"}
+        opening_eur: {type: [integer, "null"]}
+        closing_eur: {type: [integer, "null"]}
+        comparable:
+          type: boolean
+          description: >-
+            True when this column's closing cash balance can be compared in a
+            liquidity series (opening cash populated and not invalidated by an
+            unpopulated opening balance).
+        basis: {$ref: "#/components/schemas/CashCheckColumnBasis"}
+        rolls_forward_from_prev:
+          type: [boolean, "null"]
+          description: >-
+            Whether this column's opening cash equals the preceding column's
+            closing cash within rounding; null for the first comparable column
+            or when unpopulated.
+    CashCheckBreak:
+      type: object
+      additionalProperties: false
+      required: [from_year, to_year, prev_closing_eur, next_opening_eur, diff_eur, kind]
+      properties:
+        from_year: {type: integer}
+        to_year: {type: integer}
+        prev_closing_eur: {type: integer}
+        next_opening_eur: {type: integer}
+        diff_eur: {type: integer}
+        kind:
+          type: string
+          enum: [unpopulated_opening, post_supplement_original_basis, roll_forward_mismatch]
+    CashCheck:
+      type: object
+      description: >-
+        Release-time verification result stored in `published.haushalt_cash_check`
+        recording whether a document's overall financial cash rows roll forward
+        across years and marking any unpopulated opening cash or post-supplement
+        original-plan basis years.
+      additionalProperties: false
+      required: [status, rolls_forward, opening_unpopulated, columns, breaks]
+      properties:
+        status:
+          type: string
+          enum: [ok, not_comparable, partial_original_basis, absent]
+        rolls_forward: {type: boolean}
+        opening_unpopulated: {type: boolean}
+        columns:
+          type: array
+          items: {$ref: "#/components/schemas/CashCheckColumn"}
+        breaks:
+          type: array
+          items: {$ref: "#/components/schemas/CashCheckBreak"}
+    AccountsColumnCheck:
+      type: object
+      description: >-
+        Release-time column population check stored in
+        `published.haushalt_accounts_column_check` for one column of an annual
+        accounts document.
+      additionalProperties: false
+      required: [column, fiscal_year, role, cell_count, nonzero_count, filled]
+      properties:
+        column: {type: integer, minimum: 1}
+        fiscal_year: {type: [integer, "null"]}
+        role: {$ref: "#/components/schemas/Role"}
+        cell_count: {type: integer, minimum: 0}
+        nonzero_count: {type: integer, minimum: 0}
+        filled: {type: boolean}
+        reason: {type: [string, "null"]}
     ResultFigures:
       type: object
       description: >-
@@ -1571,6 +1733,9 @@ components:
             statement was held back.
           items: {$ref: "#/components/schemas/AccountsKindFigures"}
         checks: {$ref: "#/components/schemas/AccountsChecks"}
+        cash_check:
+          $ref: "#/components/schemas/CashCheck"
+          description: Release-time cash roll-forward check stored in `published.haushalt_cash_check`.
     AccountsKindFigures:
       type: object
       description: >-
@@ -1583,7 +1748,14 @@ components:
       properties:
         row:
           type: integer
-          description: The row's number in the model form.
+          description: The row's number in the model form (parent row number for a sub-row such as `35a`).
+        subrow:
+          type: [string, "null"]
+          pattern: "^[1-9][0-9]?[a-f]$"
+          description: >-
+            Alphabetic sub-row code (such as `35a`, `35b`, `35c` in the
+            `third_party_funds` block); null or absent for ordinary numbered
+            rows.
         label:
           type: string
           description: "The row's label as printed, `Steuern und ähnliche Abgaben`."
@@ -1772,6 +1944,13 @@ components:
             previous-year result column for this fiscal year, in whole euros,
             newest plan first.
           items: {$ref: "#/components/schemas/PlanComparisonCheck"}
+        column_checks:
+          type: array
+          description: >-
+            Release-time column population checks from
+            `published.haushalt_accounts_column_check`, marking any all-zero
+            result column beside a non-zero closing result as unfilled.
+          items: {$ref: "#/components/schemas/AccountsColumnCheck"}
     PreviousYearCheck:
       type: object
       description: >-
@@ -1853,6 +2032,9 @@ components:
             the plan's order: the sum of the plan's top-level units. It is the
             sum of the partial plans, not the printed overall plan.
           items: {$ref: "#/components/schemas/ResultFigures"}
+        cash_check:
+          $ref: "#/components/schemas/CashCheck"
+          description: Release-time cash roll-forward check stored in `published.haushalt_cash_check`.
     DocumentList:
       type: object
       additionalProperties: false
@@ -1892,6 +2074,9 @@ components:
           type: array
           description: The lenses this plan can be read through.
           items: {$ref: "#/components/schemas/LensId"}
+        cash_check:
+          $ref: "#/components/schemas/CashCheck"
+          description: Release-time cash roll-forward check stored in `published.haushalt_cash_check`.
     LensUnitCheck:
       type: object
       description: >-
@@ -2058,7 +2243,14 @@ components:
       properties:
         row:
           type: integer
-          description: The row's number in the model form.
+          description: The row's number in the model form (parent row number for a sub-row such as `35a`).
+        subrow:
+          type: [string, "null"]
+          pattern: "^[1-9][0-9]?[a-f]$"
+          description: >-
+            Alphabetic sub-row code (such as `35a` to `35f` in the
+            `third_party_funds` block of an overall financial plan); null or
+            absent for ordinary numbered rows.
         label:
           type: string
           description: "The row's label as the plan prints it, `Personalaufwendungen`."
@@ -2199,6 +2391,9 @@ components:
         lines:
           type: array
           items: {$ref: "#/components/schemas/Line"}
+        cash_check:
+          $ref: "#/components/schemas/CashCheck"
+          description: Release-time cash roll-forward check for overall financial statement tables.
     Line:
       type: object
       additionalProperties: false
@@ -6146,6 +6341,9 @@ components:
           items: {$ref: "#/components/schemas/Correction"}
         held_back: {$ref: "#/components/schemas/DocumentHeldBackSummary"}
         check: {$ref: "#/components/schemas/CaveatCheckSummary"}
+        cash_check:
+          $ref: "#/components/schemas/CashCheck"
+          description: Release-time cash roll-forward check stored in `published.haushalt_cash_check` for this document.
     CaveatColumn:
       type: object
       description: One column of a plan or annual accounts document with its canonical `figure_kind`.

@@ -1,0 +1,45 @@
+table: published.haushalt_accounts_column_check
+description: >-
+  Release-time column population check per released annual accounts document
+  and column: detects by rule any result column whose cells are all zero beside
+  a non-zero closing-year result (an unfilled column, not a real figure of
+  zeros).
+primary_key: [release_id, ars, fiscal_year, column_no]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: fiscal_year
+    type: integer
+    description: Closing fiscal year of the annual accounts document.
+  - name: column_no
+    type: integer
+    description: Printed column number in the annual accounts statements.
+  - name: column_fiscal_year
+    type: integer
+    nullable: true
+    description: Fiscal year the column covers; null if undated.
+  - name: role
+    type: text
+    description: "Column role in annual accounts: `actual`, `updated_plan`, or `carryover`."
+    codes: [actual, updated_plan, carryover]
+  - name: cell_count
+    type: integer
+    description: Total number of released amount cells in this column across the document's statements.
+  - name: nonzero_count
+    type: integer
+    description: Number of non-zero amount cells in this column.
+  - name: filled
+    type: boolean
+    description: >-
+      False when a result column carries only zeros beside a non-zero
+      closing-year result column (indicating an unfilled column); true
+      otherwise.
+  - name: reason
+    type: text
+    nullable: true
+    description: Plain-language explanation when `filled` is false; null when filled.

@@ -522,6 +522,17 @@ export interface components {
 			supplement?: number | null;
 			/** @description Date the source lists for the document (for example the official notice date from HTTP Last-Modified); null or absent when unknown. */
 			source_date?: string | null;
+			/** @description Preliminary-report tax overview pages detected on load whose table text could not be read (for example raster scans); empty when every detected tax overview was readable or none was present. */
+			tax_overview_unreadable?: components["schemas"]["UnreadablePage"][];
+			/** @description Statement-titled pages skipped by the reader on load with their reason; empty when every statement page was read. */
+			skipped_pages?: components["schemas"]["UnreadablePage"][];
+			/** @description 1-based PDF page numbers recorded on load as vector-outlined pages without a decoded statement; empty when none were present. */
+			outlined_pages?: number[];
+		};
+		/** @description One document page that the reader identified by heading or title but could not read, with its reason. */
+		UnreadablePage: {
+			page: number;
+			reason: string;
 		};
 		/** @description One applied supplementary budget (Nachtragshaushalt) merged into a plan's figures in force. */
 		SupplementRef: {
@@ -611,13 +622,13 @@ export interface components {
 			/** @description Plain-language English note for readers saying why the table was not released; null or absent when none was provided (or in older frozen answers). */
 			note_en?: string | null;
 		};
-		/** @description One reviewed correction applied to this document during the release: either `amend` (one printed amount replaced by a proven figure) or `refile` (one table filed under the unit its amounts belong to). */
+		/** @description One reviewed correction applied to this document during the release: `amend` (one printed amount replaced by a proven figure), `refile` (one table filed under the unit its amounts belong to), or `zero_table` (one table printing another unit's figures whose own proven figures are zero in every cell). */
 		Correction: {
 			/**
-			 * @description `amend` for one corrected amount; `refile` for a table moved from a misprinted heading.
+			 * @description `amend` for one corrected amount; `refile` for a table moved from a misprinted heading; `zero_table` for a table whose printed figures belong to another unit and whose own proven figures are zero.
 			 * @enum {string}
 			 */
-			kind: "amend" | "refile";
+			kind: "amend" | "refile" | "zero_table";
 			/** @description The unit the figures are shown under in this release. */
 			unit: {
 				slug: string;
@@ -684,6 +695,18 @@ export interface components {
 			group_reason?: string | null;
 			/** @description Plain-language English reason explaining the shared cause of the correction group; null or absent when absent or ungrouped. */
 			group_reason_en?: string | null;
+			/** @description For a `zero_table` correction, all 1-based PDF pages spanned by the replaced table; null or absent for `amend` and `refile`. */
+			printed_pages?: number[] | null;
+			/** @description For a `zero_table` correction, 1-based PDF pages of statutory overviews or corroborating tables proving zero; null or absent for `amend` and `refile`. */
+			evidence_pages?: number[] | null;
+			/** @description For a `zero_table` correction, which unit's figures the table printed (for example `overall`); null or absent for `amend` and `refile`. */
+			printed_source?: string | null;
+			/** @description For a `zero_table` correction, per-column printed headline totals of the table before replacing it with zero, keeping the printed figures reachable as one entry per table; null or absent for `amend` and `refile`. */
+			printed_totals?:
+				| {
+						[key: string]: unknown;
+				  }[]
+				| null;
 		};
 		/**
 		 * @description What a figure is, determined strictly from its source document kind and column role (never from the fiscal year): `planned` (adopted plan, prior-year plan column, updated plan in annual accounts, or commitment authorisation), `preliminary_result` (actual-result column printed in a budget plan or supplementary budget before annual accounts close the year), `annual_accounts` (actual-result column from released annual accounts / Jahresabschluss), or `financial_planning` (multi-year planning column after the budget year, not yet adopted as a budget).
@@ -699,6 +722,55 @@ export interface components {
 			figure_kind?: components["schemas"]["FigureKind"];
 			/** @description The year the column is for; null for a commitment column. */
 			fiscal_year: number | null;
+			/** @description True when release-time column checks (`published.haushalt_accounts_column_check`) established that a result column was left completely unfilled (all zeros beside a non-zero closing result) and is therefore no figure; false or absent otherwise. */
+			unfilled?: boolean;
+			/** @description Cash-balance basis of this column (`in_force`, `original_plan`, or `unpopulated`), present where cash roll-forward checks apply. */
+			basis?: components["schemas"]["CashCheckColumnBasis"];
+		};
+		/**
+		 * @description Basis of a column's cash-balance rows: `in_force` when on the document's current basis, `original_plan` when a supplementary budget modified an earlier year without reprinting later years (which stay on the original plan's basis, never recomputed), or `unpopulated` when opening cash was never filled.
+		 * @enum {string}
+		 */
+		CashCheckColumnBasis: "in_force" | "original_plan" | "unpopulated";
+		CashCheckColumn: {
+			column: number;
+			fiscal_year: number | null;
+			role: components["schemas"]["Role"];
+			opening_eur: number | null;
+			closing_eur: number | null;
+			/** @description True when this column's closing cash balance can be compared in a liquidity series (opening cash populated and not invalidated by an unpopulated opening balance). */
+			comparable: boolean;
+			basis: components["schemas"]["CashCheckColumnBasis"];
+			/** @description Whether this column's opening cash equals the preceding column's closing cash within rounding; null for the first comparable column or when unpopulated. */
+			rolls_forward_from_prev?: boolean | null;
+		};
+		CashCheckBreak: {
+			from_year: number;
+			to_year: number;
+			prev_closing_eur: number;
+			next_opening_eur: number;
+			diff_eur: number;
+			/** @enum {string} */
+			kind: "unpopulated_opening" | "post_supplement_original_basis" | "roll_forward_mismatch";
+		};
+		/** @description Release-time verification result stored in `published.haushalt_cash_check` recording whether a document's overall financial cash rows roll forward across years and marking any unpopulated opening cash or post-supplement original-plan basis years. */
+		CashCheck: {
+			/** @enum {string} */
+			status: "ok" | "not_comparable" | "partial_original_basis" | "absent";
+			rolls_forward: boolean;
+			opening_unpopulated: boolean;
+			columns: components["schemas"]["CashCheckColumn"][];
+			breaks: components["schemas"]["CashCheckBreak"][];
+		};
+		/** @description Release-time column population check stored in `published.haushalt_accounts_column_check` for one column of an annual accounts document. */
+		AccountsColumnCheck: {
+			column: number;
+			fiscal_year: number | null;
+			role: components["schemas"]["Role"];
+			cell_count: number;
+			nonzero_count: number;
+			filled: boolean;
+			reason?: string | null;
 		};
 		/** @description The three totals of a result plan in one column, in whole euros: income is row 10 of the model form, expenses row 18, result row 26 (negative: a deficit). Income and expenses are the ordinary ones only. The result also holds the financial result (interest) and the charges between units, so it is not income minus expenses, and a unit that works for others, or is charged by them, costs more or less than its expenses say: a plan's own overview that counts the charges prints another figure. Both are in the node's `kinds`, the rows with `feeds` 22 and 26. */
 		ResultFigures: {
@@ -800,11 +872,15 @@ export interface components {
 			/** @description The overall financial statement (Finanzrechnung) by kind of payment: one entry per non-total component row in the form's order, with `amounts` aligned to `columns` (null where a column is absent or prints a dash) and `items` holding its printed single accounts where present and verified against the row total (empty otherwise). `feeds` is 9, 16, 26, 34, 43 as in `Node.financial_kinds`; `sign` is 1 for inflows and -1 for outflows (with negative outflow rows normalised to positive magnitudes). Empty if the financial statement was held back. */
 			financial: components["schemas"]["AccountsKindFigures"][];
 			checks: components["schemas"]["AccountsChecks"];
+			/** @description Release-time cash roll-forward check stored in `published.haushalt_cash_check`. */
+			cash_check?: components["schemas"]["CashCheck"];
 		};
 		/** @description One kind of income or expense, or of payment, in an annual accounts statement (`AnnualAccounts.result` or `AnnualAccounts.financial`), across `AnnualAccounts.columns`, together with its single-account breakdown (`items`) when the document prints one. */
 		AccountsKindFigures: {
-			/** @description The row's number in the model form. */
+			/** @description The row's number in the model form (parent row number for a sub-row such as `35a`). */
 			row: number;
+			/** @description Alphabetic sub-row code (such as `35a`, `35b`, `35c` in the `third_party_funds` block); null or absent for ordinary numbered rows. */
+			subrow?: string | null;
 			/** @description The row's label as printed, `Steuern und ähnliche Abgaben`. */
 			label: string;
 			/**
@@ -869,6 +945,8 @@ export interface components {
 			previous_year: components["schemas"]["PreviousYearCheck"] | null;
 			/** @description Comparisons against every released budget plan that prints a previous-year result column for this fiscal year, in whole euros, newest plan first. */
 			plan_comparisons: components["schemas"]["PlanComparisonCheck"][];
+			/** @description Release-time column population checks from `published.haushalt_accounts_column_check`, marking any all-zero result column beside a non-zero closing result as unfilled. */
+			column_checks?: components["schemas"]["AccountsColumnCheck"][];
 		};
 		/** @description Exact-cent comparison of this document's previous-year result column against the prior year's released annual accounts (this previous-year column minus the prior year's accounts, in cents). */
 		PreviousYearCheck: {
@@ -916,6 +994,8 @@ export interface components {
 			units: number;
 			/** @description The whole budget's result plan in force, one entry per column in the plan's order: the sum of the plan's top-level units. It is the sum of the partial plans, not the printed overall plan. */
 			totals: components["schemas"]["ResultFigures"][];
+			/** @description Release-time cash roll-forward check stored in `published.haushalt_cash_check`. */
+			cash_check?: components["schemas"]["CashCheck"];
 		};
 		DocumentList: {
 			release: components["schemas"]["Release"];
@@ -936,6 +1016,8 @@ export interface components {
 			totals: components["schemas"]["ResultFigures"][];
 			/** @description The lenses this plan can be read through. */
 			lenses: components["schemas"]["LensId"][];
+			/** @description Release-time cash roll-forward check stored in `published.haushalt_cash_check`. */
+			cash_check?: components["schemas"]["CashCheck"];
 		};
 		/** @description Release-time verification result stored in `published.haushalt_lens_unit_check` proving that every unit node appearing in both `task` and `department` lenses carries identical result and financial figures and kinds. */
 		LensUnitCheck: {
@@ -998,8 +1080,10 @@ export interface components {
 		};
 		/** @description One kind of income or expense, or of payment, across a node's columns: a row of a model form, such as taxes, staff or depreciation in the result plan, or the purchase of land in the financial plan. What `feeds` and `sign` mean, and which list of figures `amounts` follows, says the property that holds the entry. */
 		KindFigures: {
-			/** @description The row's number in the model form. */
+			/** @description The row's number in the model form (parent row number for a sub-row such as `35a`). */
 			row: number;
+			/** @description Alphabetic sub-row code (such as `35a` to `35f` in the `third_party_funds` block of an overall financial plan); null or absent for ordinary numbered rows. */
+			subrow?: string | null;
 			/** @description The row's label as the plan prints it, `Personalaufwendungen`. */
 			label: string;
 			/**
@@ -1058,6 +1142,8 @@ export interface components {
 			check: components["schemas"]["Check"];
 			columns: components["schemas"]["Column"][];
 			lines: components["schemas"]["Line"][];
+			/** @description Release-time cash roll-forward check for overall financial statement tables. */
+			cash_check?: components["schemas"]["CashCheck"];
 		};
 		Line: {
 			/** @description The row's number in the model form; for an item, the row it stands below. */
@@ -2845,6 +2931,8 @@ export interface components {
 			unused_row_corrections: components["schemas"]["Correction"][];
 			held_back: components["schemas"]["DocumentHeldBackSummary"];
 			check: components["schemas"]["CaveatCheckSummary"];
+			/** @description Release-time cash roll-forward check stored in `published.haushalt_cash_check` for this document. */
+			cash_check?: components["schemas"]["CashCheck"];
 		};
 		/** @description One column of a plan or annual accounts document with its canonical `figure_kind`. */
 		CaveatColumn: {

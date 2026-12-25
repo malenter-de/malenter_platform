@@ -271,6 +271,22 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   and annual accounts so portals join municipal budget history with
   external finance statistics by regional key and fiscal year without
   reading individual annual-accounts files.
+- **Cash roll-forward, accounts column checks, proven zeroed tables, and
+  unreadable pages (`getPlan`, `getBudget`, `getAccounts`, `getUnit`,
+  `getCaveats`, `listDocuments`):** during `haushalt release`, per-document
+  cash roll-forward and post-supplement original-plan basis checks are
+  persisted in `published.haushalt_cash_check` (migration `0027`), annual
+  accounts column population checks flagging unfilled all-zero result
+  columns are persisted in `published.haushalt_accounts_column_check`,
+  proven table-level zero replacements (`[[zero_table]]` in
+  `corrections.toml`) are recorded in `published.haushalt_correction`
+  (`kind = 'zero_table'`, one row per table with printed totals) and
+  `manifest.json` (`zeroed_tables`), and load-time unreadable pages
+  (`tax_overview_unreadable`, `skipped_pages`, `outlined_pages`) are
+  persisted on `published.haushalt_document` and listed in `manifest.json`.
+  `haushalt.freeze` refuses a release missing `published.haushalt_cash_check`
+  or `published.haushalt_accounts_column_check`, and the portal refuses to
+  build from frozen answers lacking them.
 
 ## Versioning and address stability
 

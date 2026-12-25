@@ -43,3 +43,12 @@ columns:
     type: date
     nullable: true
     description: "Date the source lists for the document (for example the official notice date); null when unknown."
+  - name: tax_overview_unreadable
+    type: jsonb
+    description: "JSON array of `{page, reason}` entries where a preliminary-report tax overview heading had no readable table text."
+  - name: skipped_pages
+    type: jsonb
+    description: "JSON array of `{page, reason}` entries for statement-titled pages the reader could not parse."
+  - name: outlined_pages
+    type: integer[]
+    description: "Page numbers (1-based) whose text is drawn as vector outlines without a decoded statement."
