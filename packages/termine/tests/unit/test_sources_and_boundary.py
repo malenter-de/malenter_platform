@@ -14,6 +14,7 @@ from event_feeds import read_bytes, reading_to_json
 from malenter.instance import InstanceConfigError
 from termine.load import load_reading_json
 from termine.sources import (
+    find_unexpected_public_originals,
     load_all_calendar_sources,
     load_calendar_source,
     load_calendar_source_file,
@@ -216,18 +217,31 @@ def test_council_refusal_text_turns_http_200_html_into_held_refusal(
 
 
 def test_third_public_original_source_is_detected(tmp_path: Path) -> None:
-    """Auditing a sources directory detects when more than two sources set original.public=true."""
+    """find_unexpected_public_originals passes for allowed sources and flags any third one."""
     sources_dir = tmp_path / "calendar" / "sources"
     sources_dir.mkdir(parents=True)
-    for sid in ("rat_a", "rat_b", "club_c"):
+    allowed = frozenset({"rat_a", "rat_b"})
+    for sid in ("rat_a", "rat_b"):
         (sources_dir / f"{sid}.toml").write_text(
             _valid_source_toml(source_id=sid, public=True),
             encoding="utf-8",
         )
-    loaded = load_all_calendar_sources(tmp_path)
-    public_ids = sorted(src.id for src in loaded.values() if src.original.public)
-    assert len(public_ids) == 3
-    assert set(public_ids) - {"rat_a", "rat_b"} == {"club_c"}
+    (sources_dir / "club_c.toml").write_text(
+        _valid_source_toml(source_id="club_c", public=False),
+        encoding="utf-8",
+    )
+    assert (
+        find_unexpected_public_originals(load_all_calendar_sources(tmp_path), allowed_ids=allowed)
+        == ()
+    )
+
+    (sources_dir / "club_c.toml").write_text(
+        _valid_source_toml(source_id="club_c", public=True),
+        encoding="utf-8",
+    )
+    assert find_unexpected_public_originals(
+        load_all_calendar_sources(tmp_path), allowed_ids=allowed
+    ) == ("club_c",)
 
 
 def test_termine_package_never_calls_or_imports_raw_reader_functions() -> None:
