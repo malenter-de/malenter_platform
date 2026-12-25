@@ -191,11 +191,13 @@ test-db:
 # Verify host prerequisites not managed by uv/pnpm (checked at the end of `just setup`).
 [private]
 setup-local:
-    @if command -v bwrap >/dev/null 2>&1; then \
-        echo "✅ bwrap → $(command -v bwrap)"; \
-    else \
-        echo "⚠️  'bwrap' (bubblewrap) not found on PATH — required to read or load downloaded files."; \
-        echo "   Install with 'sudo dnf install bubblewrap' (Fedora) or 'sudo apt install bubblewrap' (Debian/Ubuntu)."; \
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if command -v bwrap >/dev/null 2>&1; then
+        echo "✅ bwrap → $(command -v bwrap)"
+    else
+        echo "⚠️  'bwrap' (bubblewrap) not found on PATH — required to read or load downloaded files."
+        echo "   Install with 'sudo dnf install bubblewrap' (Fedora) or 'sudo apt install bubblewrap' (Debian/Ubuntu)."
     fi
 
 # The web tests that build the site or open a browser: the integration tier's own step.
