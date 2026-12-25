@@ -325,14 +325,20 @@ def _check_second_sources(
             s_basis, s_jp, s_ent, s_vot, s_val, s_votes = second_sum[c_kind]
             if p_basis == "unknown" or s_basis == "unknown" or p_jp or s_jp or p_basis != s_basis:
                 continue
+            has_ent_cmp = p_ent is not None and s_ent is not None
+            has_vot_cmp = p_vot is not None and s_vot is not None
+            has_val_cmp = p_val is not None and s_val is not None
+            has_votes_cmp = bool(p_votes or s_votes)
+            if not (has_ent_cmp or has_vot_cmp or has_val_cmp or has_votes_cmp):
+                continue
             compared_any = True
-            if p_ent != s_ent:
+            if has_ent_cmp and p_ent != s_ent:
                 mismatches.append(f"{label} {c_kind} entitled: primary {p_ent} != second {s_ent}")
-            if p_vot != s_vot:
+            if has_vot_cmp and p_vot != s_vot:
                 mismatches.append(f"{label} {c_kind} voters: primary {p_vot} != second {s_vot}")
-            if p_val != s_val:
+            if has_val_cmp and p_val != s_val:
                 mismatches.append(f"{label} {c_kind} valid: primary {p_val} != second {s_val}")
-            if p_votes != s_votes:
+            if has_votes_cmp and p_votes != s_votes:
                 diff_keys = sorted(
                     k for k in set(p_votes) | set(s_votes) if p_votes.get(k) != s_votes.get(k)
                 )
@@ -380,8 +386,10 @@ def run_election_checks(
         if maybe is not None:
             raw_results.append(maybe)
 
-    raw_results.append(CheckResult(name="places_complete", passed=True, note=None))
-    raw_results.append(CheckResult(name="options_mapped", passed=True, note=None))
+    if any(u.kind == "ballot_box" for u in election.units):
+        raw_results.append(CheckResult(name="places_complete", passed=True, note=None))
+    if any(c.options for c in election.contests):
+        raw_results.append(CheckResult(name="options_mapped", passed=True, note=None))
 
     final_results: list[CheckResult] = []
     blocking_failures: list[CheckResult] = []

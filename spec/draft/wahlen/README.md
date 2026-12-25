@@ -38,13 +38,23 @@ elections = { from = 2012-05-06 }
 numbers = ["7"]
 evidence = "..."
 
+# Optional single-election override (mutually exclusive with `elections`):
+# [[place.units]]
+# election = "bundestagswahl-2021"
+# numbers = ["7", "8"]
+# evidence = "..."
+# comparable_with_next = false     # required unless numbers match periods; else `break_reason` is required
+# break_reason = { de = "...", en = "..." }
+
 [[unresolved]]                   # units released without a place
 election = "bundestagswahl-1990"
 reason = { de = "...", en = "..." }
 ```
 
 The loader refuses an election in which a unit belongs to no place or to
-two and which is not listed as unresolved, and a gap between two periods that no `break_reason` explains.
+two, a duplicate ballot-box number, a declared district number absent from the
+file, an election not listed as unresolved, or a break or gap between periods
+(or on a single-election override) that no `break_reason` explains.
 
 ## Checks
 

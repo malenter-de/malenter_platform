@@ -194,7 +194,10 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
         parsed_periods: list[
             tuple[date, date | None, tuple[str, ...], str, bool | None, BilingualText | None]
         ] = []
-        election_overrides: dict[str, PlacePeriod] = {}
+        raw_overrides: list[
+            tuple[str, tuple[str, ...], str, bool | None, BilingualText | None]
+        ] = []
+        seen_override_slugs: set[str] = set()
         for u_idx, u_raw in enumerate(raw_units):
             u_prefix = f"place[{slug}].units[{u_idx}]"
             if not isinstance(u_raw, Mapping):
@@ -237,24 +240,12 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
 
             if has_election:
                 el_slug = require_non_empty_str(u_raw, "election", path, f"{u_prefix}.election")
-                if el_slug in election_overrides:
+                if el_slug in seen_override_slugs:
                     raise PlaceConfigError(
                         f"{path}: place {slug!r} has duplicate override for election {el_slug!r}"
                     )
-                if comp_raw is False and break_reason is None:
-                    raise PlaceConfigError(
-                        f"{path}: place {slug!r} override for {el_slug!r} sets "
-                        "comparable_with_next = false without a break_reason"
-                    )
-                election_overrides[el_slug] = PlacePeriod(
-                    from_date=None,
-                    to_date=None,
-                    numbers=tuple(numbers),
-                    evidence=evidence,
-                    comparable_with_next=True if comp_raw is None else comp_raw,
-                    break_reason=break_reason,
-                    election=el_slug,
-                )
+                seen_override_slugs.add(el_slug)
+                raw_overrides.append((el_slug, tuple(numbers), evidence, comp_raw, break_reason))
                 continue
 
             elections_tbl = u_raw.get("elections")
@@ -314,6 +305,37 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
                     comparable_with_next=comparable,
                     break_reason=break_reason,
                 )
+            )
+
+        election_overrides: dict[str, PlacePeriod] = {}
+        for el_slug, nums, evidence, comp_raw, break_reason in raw_overrides:
+            override_canons = frozenset(canonical_unit_number(n) for n in nums)
+            differs_from_periods = any(p.canonical_numbers != override_canons for p in periods)
+            if comp_raw is False and break_reason is None:
+                raise PlaceConfigError(
+                    f"{path}: place {slug!r} override for {el_slug!r} sets "
+                    "comparable_with_next = false without a break_reason"
+                )
+            if comp_raw is None:
+                if break_reason is not None:
+                    comparable = False
+                elif differs_from_periods:
+                    raise PlaceConfigError(
+                        f"{path}: place {slug!r} override for {el_slug!r} (units [{', '.join(nums)}]) "
+                        "has an unexplained break: set comparable_with_next = true or provide break_reason"
+                    )
+                else:
+                    comparable = True
+            else:
+                comparable = comp_raw
+            election_overrides[el_slug] = PlacePeriod(
+                from_date=None,
+                to_date=None,
+                numbers=nums,
+                evidence=evidence,
+                comparable_with_next=comparable,
+                break_reason=break_reason,
+                election=el_slug,
             )
 
         places.append(
@@ -388,6 +410,17 @@ def resolve_election_places(
         if found is not None:
             active_by_place.append((place, found[0], found[1]))
 
+    seen_bb_numbers: dict[str, UnitRow] = {}
+    for unit in ballot_boxes:
+        canon = canonical_unit_number(unit.number)
+        prev_unit = seen_bb_numbers.get(canon)
+        if prev_unit is not None:
+            raise PlaceAssignmentError(
+                f"{election.slug}: duplicate polling district number {unit.number!r} "
+                f"({prev_unit.source_ref} and {unit.source_ref}) cannot be assigned unambiguously"
+            )
+        seen_bb_numbers[canon] = unit
+
     matched_units: dict[str, list[UnitRow]] = {p.slug: [] for p, _, _ in active_by_place}
     unit_to_place: dict[str, str] = {}
 
@@ -449,17 +482,33 @@ def place_break_between(
     place: PlaceDef,
     prev_period_idx: int,
     curr_period_idx: int,
+    *,
+    prev_period: PlacePeriod | None = None,
+    curr_period: PlacePeriod | None = None,
 ) -> BilingualText | None:
-    """Return the first ``break_reason`` across ``[prev_period_idx, curr_period_idx)``, or ``None``."""
+    """Return the first ``break_reason`` across ``prev`` -> ``curr``, or ``None``."""
+    default_reason = BilingualText(
+        de="Gebiets- oder Wahlbezirkszuschnitt zwischen den Wahlen geändert.",
+        en="District composition changed between elections.",
+    )
+    if (
+        prev_period is not None
+        and prev_period.election is not None
+        and not prev_period.comparable_with_next
+    ):
+        return prev_period.break_reason or default_reason
+    if (
+        curr_period is not None
+        and curr_period.election is not None
+        and not curr_period.comparable_with_next
+    ):
+        return curr_period.break_reason or default_reason
     if curr_period_idx <= prev_period_idx:
         return None
     for idx in range(prev_period_idx, curr_period_idx):
         period = place.periods[idx]
         if not period.comparable_with_next:
-            return period.break_reason or BilingualText(
-                de="Gebiets- oder Wahlbezirkszuschnitt zwischen den Wahlen geändert.",
-                en="District composition changed between elections.",
-            )
+            return period.break_reason or default_reason
     return None
 
 

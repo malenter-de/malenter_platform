@@ -52,6 +52,7 @@ class SeriesElectionSlice:
     leading_contest: ContestKind | None
     turnout_by_contest: Mapping[ContestKind, dict[str, Any]]
     options_by_contest: Mapping[ContestKind, Mapping[str, SeriesOptionEntry]]
+    basis_by_contest: Mapping[ContestKind, Basis] = field(default_factory=dict)
     declared_party_keys_by_contest: Mapping[ContestKind, frozenset[str]] = field(
         default_factory=dict
     )
@@ -59,6 +60,10 @@ class SeriesElectionSlice:
     place_break_from_prev: BilingualText | None = None
     counted_with_other: bool = False
     joint_postal: bool = False
+
+    def contest_basis(self, contest: ContestKind) -> Basis:
+        """Return the counting basis of ``contest``, falling back to ``self.basis``."""
+        return self.basis_by_contest.get(contest, self.basis)
 
 
 def _unresolved_between(
@@ -76,6 +81,8 @@ def _join_decision(
     *,
     prev: SeriesElectionSlice,
     curr: SeriesElectionSlice,
+    prev_basis: Basis,
+    curr_basis: Basis,
     all_dates_of_kind: Sequence[date],
     gaps: Sequence[GapDef],
     unresolved_dates: Sequence[tuple[date, BilingualText]],
@@ -85,8 +92,8 @@ def _join_decision(
     refusal = comparison_refusal_reason(
         prev_kind=prev.kind,
         curr_kind=curr.kind,
-        prev_basis=prev.basis,
-        curr_basis=curr.basis,
+        prev_basis=prev_basis,
+        curr_basis=curr_basis,
         place_break=place_break,
         prev_counted_with_other=prev.counted_with_other,
         curr_counted_with_other=curr.counted_with_other,
@@ -161,6 +168,8 @@ def build_party_series(
                 joined, break_reason = _join_decision(
                     prev=prev_slice,
                     curr=sl,
+                    prev_basis=prev_slice.contest_basis(c_kind),
+                    curr_basis=sl.contest_basis(c_kind),
                     all_dates_of_kind=all_dates_of_kind,
                     gaps=gaps,
                     unresolved_dates=unresolved_dates,
@@ -180,7 +189,7 @@ def build_party_series(
                 {
                     "election": sl.slug,
                     "date": sl.election_date.isoformat(),
-                    "basis": sl.basis,
+                    "basis": sl.contest_basis(c_kind),
                     "votes": entry.votes,
                     "share_percent": entry.share_percent,
                     "joined": joined,
@@ -234,9 +243,16 @@ def build_turnout_series(
                 if place_break_lookup is not None
                 else sl.place_break_from_prev
             )
+            prev_lead = prev_slice.leading_contest
             joined, break_reason = _join_decision(
                 prev=prev_slice,
                 curr=sl,
+                prev_basis=(
+                    prev_slice.contest_basis(prev_lead)
+                    if prev_lead is not None
+                    else prev_slice.basis
+                ),
+                curr_basis=sl.contest_basis(sl.leading_contest),
                 all_dates_of_kind=all_dates_of_kind,
                 gaps=gaps,
                 unresolved_dates=unresolved_dates,

@@ -34,6 +34,7 @@ from wahlen.parties import PartyIdentity, PartyRegistry
 from wahlen.places import (
     ElectionPlaceResolution,
     PlaceDef,
+    PlacePeriod,
     PlacesConfig,
     resolve_election_places,
     validate_no_unexplained_election_gaps,
@@ -79,6 +80,7 @@ class PreparedPlace:
 
     place: PlaceDef
     period_index: int
+    period: PlacePeriod
     evidence: str
     basis: Basis
     unit_numbers: tuple[str, ...]
@@ -192,19 +194,25 @@ def _aggregate_contest(
 ) -> AggContest:
     ckey = (contest.kind, contest.position)
     matched = [
-        (unit, uc)
+        (
+            unit,
+            next(
+                (uc for uc in unit.contests if (uc.contest_kind, uc.contest_position) == ckey),
+                None,
+            ),
+        )
         for unit in units
-        for uc in unit.contests
-        if (uc.contest_kind, uc.contest_position) == ckey
     ]
     non_postal = [(u, uc) for u, uc in matched if u.kind != "postal"]
     entitled_src = non_postal if non_postal else matched
 
-    entitled = _sum_strict([uc.turnout.entitled for _, uc in entitled_src])
-    with_card = _sum_strict([uc.turnout.entitled_with_card for _, uc in entitled_src])
-    voters = _sum_strict([uc.turnout.voters for _, uc in matched])
-    invalid = _sum_strict([uc.turnout.invalid for _, uc in matched])
-    valid = _sum_strict([uc.turnout.valid for _, uc in matched])
+    entitled = _sum_strict([None if uc is None else uc.turnout.entitled for _, uc in entitled_src])
+    with_card = _sum_strict(
+        [None if uc is None else uc.turnout.entitled_with_card for _, uc in entitled_src]
+    )
+    voters = _sum_strict([None if uc is None else uc.turnout.voters for _, uc in matched])
+    invalid = _sum_strict([None if uc is None else uc.turnout.invalid for _, uc in matched])
+    valid = _sum_strict([None if uc is None else uc.turnout.valid for _, uc in matched])
 
     turnout_dict = _build_turnout_dict(
         basis=basis,
@@ -218,7 +226,7 @@ def _aggregate_contest(
     unit_votes_by_opt: dict[int, list[int | None]] = {opt.position: [] for opt in contest.options}
     printed_shares: dict[int, str] = {}
     for _, uc in matched:
-        by_pos = {v.option_position: v for v in uc.votes}
+        by_pos = {} if uc is None else {v.option_position: v for v in uc.votes}
         for opt in contest.options:
             vote_row = by_pos.get(opt.position)
             if vote_row is None:
@@ -342,8 +350,10 @@ def _municipality_contests_for_election(
         active = _active_option_positions(contest, (*u_with, *t_with))
         active_by_contest[ckey] = active
 
-        bb_units = [u for u in u_with if u.kind == "ballot_box"]
-        postal_units = [u for u in u_with if u.kind == "postal"]
+        all_bb = [u for u in election.units if u.kind == "ballot_box"]
+        all_postal = [u for u in election.units if u.kind == "postal"]
+        bb_units = all_bb if any(u.kind == "ballot_box" for u in u_with) else []
+        postal_units = all_postal if any(u.kind == "postal" for u in u_with) else []
         total_units = [u for u in (*u_with, *t_with) if u.kind == "total"]
 
         if bb_units:
@@ -496,15 +506,7 @@ def prepare_wahlen_data(
             p_contests = tuple(
                 _aggregate_contest(
                     contest,
-                    [
-                        u
-                        for u in rp.units
-                        if any(
-                            (uc.contest_kind, uc.contest_position)
-                            == (contest.kind, contest.position)
-                            for uc in u.contests
-                        )
-                    ],
+                    rp.units,
                     basis=p_basis,
                     leads=is_leading_contest(contest, election.contests),
                     option_party_map=option_party_map,
@@ -521,6 +523,7 @@ def prepare_wahlen_data(
                 PreparedPlace(
                     place=rp.place,
                     period_index=rp.period_index,
+                    period=rp.period,
                     evidence=rp.period.evidence,
                     basis=p_basis,
                     unit_numbers=rp.unit_numbers,

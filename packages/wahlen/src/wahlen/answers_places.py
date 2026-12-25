@@ -32,7 +32,13 @@ def place_membership(data: PreparedWahlenData, place: PlaceDef) -> list[dict[str
             comparable = False
             break_reason: BilingualText | None = REASON_COUNTED_WITH_OTHER
         elif prev_for_kind is not None:
-            p_break = place_break_between(place, prev_for_kind.period_index, matched.period_index)
+            p_break = place_break_between(
+                place,
+                prev_for_kind.period_index,
+                matched.period_index,
+                prev_period=prev_for_kind.period,
+                curr_period=matched.period,
+            )
             if p_break is not None:
                 comparable = False
                 break_reason = p_break
@@ -149,14 +155,14 @@ def build_get_place(
 
         place_slices: list[SeriesElectionSlice] = []
         muni_slices: list[SeriesElectionSlice] = []
-        period_by_slug: dict[str, int] = {}
+        period_by_slug: dict[str, tuple[int, PreparedPlace]] = {}
 
         for pe in of_kind:
             matched = next((p for p in pe.places if p.place.slug == place_slug), None)
             if matched is None:
                 continue
             contributing.append(pe)
-            period_by_slug[pe.election.slug] = matched.period_index
+            period_by_slug[pe.election.slug] = (matched.period_index, matched)
             place_slices.append(
                 to_slice(
                     pe,
@@ -187,8 +193,14 @@ def build_get_place(
         slugs = [sl.slug for sl in place_slices]
         for i in range(len(slugs)):
             for j in range(i + 1, len(slugs)):
+                p_idx_i, pp_i = period_by_slug[slugs[i]]
+                p_idx_j, pp_j = period_by_slug[slugs[j]]
                 break_lookup[(slugs[i], slugs[j])] = place_break_between(
-                    place, period_by_slug[slugs[i]], period_by_slug[slugs[j]]
+                    place,
+                    p_idx_i,
+                    p_idx_j,
+                    prev_period=pp_i.period,
+                    curr_period=pp_j.period,
                 )
 
         kinds_out.append(

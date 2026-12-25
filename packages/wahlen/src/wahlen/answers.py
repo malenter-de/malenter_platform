@@ -219,6 +219,7 @@ def _to_series_slice(
             }
             for c in contests
         },
+        basis_by_contest={c.contest.kind: c.basis for c in contests},
         declared_party_keys_by_contest={c.contest.kind: c.declared_party_keys for c in contests},
         place_period_index=place_period_index,
         counted_with_other=counted_with_other,
@@ -325,7 +326,13 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
         prev_pp = prev_places.get(pp.place.slug)
         prev_pp_c = {c.contest.kind: c for c in prev_pp.contests} if prev_pp else {}
         p_break = (
-            place_break_between(pp.place, prev_pp.period_index, pp.period_index)
+            place_break_between(
+                pp.place,
+                prev_pp.period_index,
+                pp.period_index,
+                prev_period=prev_pp.period,
+                curr_period=pp.period,
+            )
             if prev_pp is not None
             else None
         )

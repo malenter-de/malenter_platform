@@ -7,7 +7,7 @@ without requiring a database.
 ## Modules
 
 - `wahlen.model` — plain frozen row types and reading adapter (`reading_to_election_input`).
-- `wahlen.places` — `places.toml` parser, unit-to-place assignment, break and unresolved rules.
+- `wahlen.places` — `places.toml` parser (date-range `elections = { from, to }` periods and single-election `election = "<slug>"` overrides with comparability/break rules), unit-to-place assignment, break and unresolved rules.
 - `wahlen.parties` — national party registry plus instance local voter groups and option mapping.
 - `wahlen.checks` — arithmetic, completeness, mapping and second-source checks with accepted-reason overrides.
 - `wahlen.math_rules` — half-up rounding, folding, basis and comparability rules.

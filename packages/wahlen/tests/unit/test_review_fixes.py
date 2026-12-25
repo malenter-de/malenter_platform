@@ -278,6 +278,7 @@ def test_m5_declared_unit_absent_from_file_is_refused_and_single_election_overri
                             "election": "w2021",
                             "numbers": ["2"],
                             "evidence": "2021 single-election override",
+                            "comparable_with_next": True,
                         },
                     ],
                 },

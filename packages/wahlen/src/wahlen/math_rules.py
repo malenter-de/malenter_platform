@@ -102,10 +102,17 @@ KNOWN_NOTE_CODES: frozenset[str] = KNOWN_INFO_NOTE_CODES | frozenset(
 )
 
 _PARTNER_TOKEN_RE = re.compile(
-    r"(?:with\s+(?:ballot\s+box|polling\s+district|district|unit|box)\s+"
-    r"|mit\s+(?:Urnenwahlbezirk|Wahlbezirk|Bezirk)\s+"
-    r"|in\s+(?:Urnenwahlbezirk|Wahlbezirk|Bezirk)\s+"
+    r"(?:(?:with|and|und|,)\s+(?:ballot\s+boxes?|polling\s+districts?|districts?|units?|boxes?)\s+"
+    r"|(?:mit|in|und|,)\s+(?:Urnenwahlbezirken?|Wahlbezirken?|Bezirken?)\s+"
     r"|partner\s*[=:]\s*)['\"]?([A-Za-z0-9]+)['\"]?",
+    re.IGNORECASE,
+)
+_PARTNER_LIST_RE = re.compile(
+    r"(?:(?:with|mit|in)\s+(?:ballot\s+boxes?|polling\s+districts?|districts?|units?|boxes?|"
+    r"Urnenwahlbezirken?|Wahlbezirken?|Bezirken?)\s+)"
+    r"(['\"]?[A-Za-z0-9]+['\"]?"
+    r"(?:\s*(?:,|and|und)\s*(?:(?:ballot\s+box|polling\s+district|district|unit|box|"
+    r"Urnenwahlbezirk|Wahlbezirk|Bezirk)\s+)?['\"]?[A-Za-z0-9]+['\"]?)+)",
     re.IGNORECASE,
 )
 
@@ -243,10 +250,14 @@ def _find_partner_ballot_box(
     ballot_boxes: Sequence[UnitRow],
     source_unit: UnitRow,
 ) -> UnitRow | None:
-    match = _PARTNER_TOKEN_RE.search(message)
-    if match is None:
+    if _PARTNER_LIST_RE.search(message) is not None:
         return None
-    token_canon = canonical_unit_number(match.group(1))
+    matches = _PARTNER_TOKEN_RE.findall(message)
+    distinct_tokens = {canonical_unit_number(tok) for tok in matches}
+    distinct_tokens.discard(canonical_unit_number(source_unit.number))
+    if len(distinct_tokens) != 1:
+        return None
+    token_canon = next(iter(distinct_tokens))
     candidates = [
         u
         for u in ballot_boxes

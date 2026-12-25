@@ -37,6 +37,32 @@ class PartyMappingError(ValueError):
         super().__init__(f"{prefix}unmapped ballot option(s): {names}")
 
 
+class DuplicatePartyMappingError(PartyMappingError):
+    """Raised when two options of one contest map to the same party identity."""
+
+    def __init__(
+        self,
+        party_key: str,
+        first_name: str,
+        second_name: str,
+        *,
+        contest_kind: str,
+        election: str | None = None,
+    ) -> None:
+        self.party_key = party_key
+        self.first_name = first_name
+        self.second_name = second_name
+        self.contest_kind = contest_kind
+        self.unmapped = ()
+        self.election = election
+        prefix = f"{election}: " if election else ""
+        ValueError.__init__(
+            self,
+            f"{prefix}{contest_kind}: options {first_name!r} and {second_name!r} both map to "
+            f"party key {party_key!r}",
+        )
+
+
 @dataclass(frozen=True)
 class PartyIdentity:
     """Stable party or local voter group identity across elections."""
@@ -108,6 +134,7 @@ class PartyRegistry:
         unmapped: list[str] = []
         seen_unmapped: set[str] = set()
         for contest in contests:
+            seen_keys: dict[str, str] = {}
             for option in contest.options:
                 try:
                     party_key = self.lookup(option)
@@ -116,6 +143,17 @@ class PartyRegistry:
                         seen_unmapped.add(option.printed_name)
                         unmapped.append(option.printed_name)
                     continue
+                if party_key is not None:
+                    prev_name = seen_keys.get(party_key)
+                    if prev_name is not None:
+                        raise DuplicatePartyMappingError(
+                            party_key,
+                            prev_name,
+                            option.printed_name,
+                            contest_kind=contest.kind,
+                            election=election,
+                        )
+                    seen_keys[party_key] = option.printed_name
                 mapped[(contest.kind, contest.position, option.position)] = party_key
         if unmapped:
             raise PartyMappingError(unmapped, election=election)
