@@ -1013,9 +1013,8 @@ def test_a_plan_set_to_nought_is_contained_in_another_unit(
 def test_held_back_tables_print_the_whole_budget(
     archive: Path, instance_with_corrections: Path
 ) -> None:
-    """A table held back for holding the whole budget equals the overall plan."""
-    entries = _entries(instance_with_corrections)["hold_back"]
-    assert entries
+    """Any remaining hold_back entry for holding the whole budget equals the overall plan."""
+    entries = _entries(instance_with_corrections).get("hold_back", ())
     for entry in entries:
         tables = _tables(_plan_file(archive, entry["plan_year"]))
         held = [
@@ -1041,6 +1040,107 @@ def test_held_back_tables_print_the_whole_budget(
                         # Money held for others stands in the overall plan only.
                         expected -= sum(overall.by_period(extra, year) for extra in ("35c", "35e"))
                     assert abs(value - expected) <= 100, (entry["key"], row, year)
+
+
+@pytest.mark.timeout(60)
+def test_zero_table_entries_are_proven_by_overall_parent_and_overviews(
+    archive: Path, instance_with_corrections: Path
+) -> None:
+    """Every [[zero_table]] entry prints the overall plan and leaves 0 under its parent and overviews."""
+    entries = _entries(instance_with_corrections).get("zero_table", ())
+    assert entries
+    by_year_stmt: dict[tuple[int, str], list[dict[str, Any]]] = defaultdict(list)
+    for entry in entries:
+        by_year_stmt[(entry["plan_year"], entry["statement"])].append(entry)
+
+    for (year, statement), group_entries in sorted(by_year_stmt.items()):
+        path = _plan_file(archive, year)
+        tables = _tables(path)
+        pages = _pages(path)
+        overall = next(t for t in tables if t.overall and t.statement == statement)
+        pairs = (
+            _RESULT_UPWARDS
+            if statement == "result"
+            else {str(row): str(row) for row in range(1, 37)}
+        )
+
+        zero_positions: set[int] = set()
+        zero_by_pos: dict[int, dict[str, Any]] = {}
+        for entry in group_entries:
+            matched = [
+                pos
+                for pos, table in enumerate(tables)
+                if not table.overall
+                and table.statement == statement
+                and table.pages == entry["pages"]
+                and re.search(rf"^{entry['level']} {entry['key']}\b", table.heading, re.MULTILINE)
+            ]
+            assert len(matched) == 1, f"expected unique table for {entry}"
+            pos = matched[0]
+            zero_positions.add(pos)
+            zero_by_pos[pos] = entry
+            table = tables[pos]
+
+            # Half 1: printed table equals overall plan on all mapped rows and shared columns.
+            for row, target in pairs.items():
+                for column, value in table.rows.get(row, {}).items():
+                    if (period := table.period(column)) == _COMMITMENT:
+                        continue
+                    expected = overall.by_period(target, period)
+                    if (statement, row) == ("financial", "36"):
+                        expected -= sum(
+                            overall.by_period(extra, period) for extra in ("35c", "35e")
+                        )
+                    assert abs(value - expected) <= 100, (entry["key"], statement, row, period)
+
+            # Overview pages print 0 across every numeric column for this unit key.
+            for ov_page in entry.get("overview_pages", ()):
+                ov_lines = pages.get(ov_page, ())
+                matching_rows = [line for line in ov_lines if line and line[0][4] == entry["key"]]
+                assert matching_rows, f"key {entry['key']} not found on overview p. {ov_page}"
+                for line in matching_rows:
+                    nums = [_cents(w[4]) for w in line[1:] if _NUMBER.fullmatch(w[4])]
+                    assert nums, f"no numeric columns for {entry['key']} on overview p. {ov_page}"
+                    assert all(v == 0 for v in nums), (
+                        f"non-zero overview figure for {entry['key']} on p. {ov_page}: {nums}"
+                    )
+
+        # Half 2: parent department less all non-zeroed children equals 0 in every plan & VE col.
+        by_dept: dict[str, list[int]] = defaultdict(list)
+        for pos, table in enumerate(tables):
+            if (
+                not table.overall
+                and table.statement == statement
+                and (dept := _department(table)) is not None
+            ):
+                by_dept[dept].append(pos)
+        for pos, entry in zero_by_pos.items():
+            dept = _department(tables[pos])
+            assert dept is not None
+            dept_tables = by_dept[dept]
+            parent_table = tables[dept_tables[0]]
+            other_children = [tables[p] for p in dept_tables[1:] if p not in zero_positions]
+            assert other_children
+            for row, cells in parent_table.rows.items():
+                if row in _NOT_SUMMED:
+                    continue
+                for column, parent_val in cells.items():
+                    period = parent_table.period(column)
+                    if period != _COMMITMENT and period < year - 1:
+                        # Historical actual column must be backed by overview_pages.
+                        assert entry.get("overview_pages"), (
+                            f"{entry['key']} needs overview_pages for historical {period}"
+                        )
+                        continue
+                    children_sum = sum(child.by_period(row, period) for child in other_children)
+                    assert parent_val == children_sum, (
+                        entry["key"],
+                        statement,
+                        row,
+                        period,
+                        parent_val,
+                        children_sum,
+                    )
 
 
 @pytest.mark.timeout(60)

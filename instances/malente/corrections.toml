@@ -1,6 +1,11 @@
 # What the documents themselves get wrong or omit, applied visibly:
 # - [[hold_back]] omits a table whose printed figures are wrong and cannot be
 #   proven from the document or another published document;
+# - [[zero_table]] replaces a misprinted table whose printed figures equal the
+#   overall plan with proven 0 EUR in every cell when the release proves both
+#   halves (printed == overall on mapped rows, and parent minus other children
+#   == 0 in every plan/commitment column, plus overview_pages for any prior
+#   result column);
 # - [[refile]] files a table whose printed unit heading is wrong under the unit
 #   its figures belong to, before the structure check;
 # - [[amend]] replaces one printed amount that other printed figures prove wrong
@@ -25,10 +30,10 @@
 #   accounts beyond 1,000 EUR rounding.
 #
 # The release manifest records every applied entry (and
-# published.haushalt_correction records amends and refiles).
-# The `note` field on [[refile]], [[amend]] and [[supplement_unit]] and the
-# `reason` of [[hold_back]] are German because the portal shows them directly
-# to readers. Every entry also carries `note_en` for English portal pages.
+# published.haushalt_correction records amends, refiles and zero_table entries).
+# The `note` field on [[refile]], [[amend]], [[zero_table]] and [[supplement_unit]]
+# and the `reason` of [[hold_back]] are German because the portal shows them
+# directly to readers. Every entry also carries `note_en` for English portal pages.
 # Page numbers are pages of the PDF file, not the number printed on a sheet.
 #
 # The entries were written by AI agents. No person has checked them.
@@ -51,8 +56,16 @@ id = "plan-2024-overall-50000"
 plan_year = 2024
 title = "Plan 2024 mit zwei Zahlenständen: Gesamtplan 50.000 € höher als die Teilpläne"
 title_en = "Two sets of figures in the 2024 plan: overall plan €50,000 above the partial plans"
-reason = "Der Gesamtergebnisplan (PDF-Seite 85) nennt Erträge und Aufwendungen je 50.000 € höher als alle Teilpläne zusammen. Auch die beschlossene Haushaltssatzung 2024 (PDF-Seite 3) enthält den höheren Stand. Wir zeigen den niedrigeren, denn ihn nennen auch der Haushaltsplan 2025 (PDF-Seite 94) und bei den Erträgen der Jahresabschluss 2024 (PDF-Seite 75) als Ansatz für 2024. Das Jahresergebnis ist in beiden Fällen gleich."
-reason_en = "The overall result plan (PDF page 85) gives income and expenses €50,000 higher each than all partial plans together. The adopted 2024 budget bylaw (PDF page 3) contains the higher figures too. We show the lower ones, because the 2025 budget plan (PDF page 94) and, for income, the 2024 annual accounts (PDF page 75) also give them as the budget for 2024. The annual result is the same either way."
+reason = "Der Gesamtergebnisplan (PDF-Seite 85) und der Gesamtfinanzplan (PDF-Seite 87) nennen Erträge und Aufwendungen sowie laufende Ein- und Auszahlungen je 50.000 € höher als alle Teilpläne zusammen. Auch die beschlossene Haushaltssatzung 2024 (PDF-Seite 3) enthält den höheren Stand. Wir zeigen den niedrigeren, denn ihn nennen auch der Haushaltsplan 2025 (PDF-Seiten 94 und 96) und bei den Einnahmen der Jahresabschluss 2024 (PDF-Seiten 75 und 89) als Ansatz für 2024. Das Jahresergebnis und der Finanzmittelsaldo sind in beiden Fällen gleich."
+reason_en = "The overall result plan (PDF page 85) and overall financial plan (PDF page 87) give income and expenses as well as operating receipts and payments €50,000 higher each than all partial plans together. The adopted 2024 budget bylaw (PDF page 3) contains the higher figures too. We show the lower ones, because the 2025 budget plan (PDF pages 94 and 96) and, for receipts and income, the 2024 annual accounts (PDF pages 75 and 89) also give them as the budget for 2024. The annual result and cash balance are the same either way."
+
+[[correction_group]]
+id = "plan-2025-bg3103-3104-overall-print"
+plan_year = 2025
+title = "Plan 2025 druckt den gesamten Haushalt unter Budgetgruppen 3103 und 3104"
+title_en = "2025 plan prints the whole budget under budget groups 3103 and 3104"
+reason = "Der Plan druckt hier den gesamten Haushalt; tatsächlich gilt für diese Budgetgruppen 0 €, und die Feuerwehr steht in Budgetgruppe 8101."
+reason_en = "The plan prints the whole budget here; the actual budget for these groups is €0, and the fire brigade is in budget group 8101."
 
 [[correction_group]]
 id = "plan-2024-sb3-10000"
@@ -112,27 +125,71 @@ reason_en = "In product group 611, row 21 (interest) prints €0 instead of €5
 
 # The plan 2025 prints, under the two budget groups for fire protection and
 # disaster control, tables that hold the totals of the whole budget (income
-# 29,664,150 EUR in 2025, the sum of all nine departments): the result plans
+# 29,735,450 EUR in 2025, the sum of all nine departments): the result plans
 # on PDF pages 179 and 180, the financial plans on pages 210 to 213. The
-# department they belong to does not add up with them and adds up without
-# them in the plan columns 2024 to 2028 (page 176). The groups' real figures
-# are nought: the overviews under section 4 (2) GemHVO print 0 for both, 2023
-# to 2025, on pages 77, 78 and 81 of the plan 2025 and on pages 82, 83 and 86
-# of the plan 2026; the fire brigade's money stands in budget group 8101
-# (pages 375, 378 and 379). Found on 2026-12-17.
-[[hold_back]]
+# printed tables match the overall result plan (p. 94) and overall financial
+# plan (pp. 96-97, accounting for whole-only row 35c on row 36) to the euro.
+# Sachbereich 3 (pp. 176, 204-205) less its other 25 children leaves exact 0
+# in every row and every plan/commitment column (2024-2028 and VE), and the
+# statutory overviews under § 4 Abs. 2 GemHVO print 0 for both groups across
+# 2023-2025 on PDF pages 77, 78 and 81 (and in Plan 2026 on pp. 82, 83, 86).
+# The fire brigade's money stands in budget group 8101 (pp. 375, 378-379).
+# Replaced [[hold_back]] with proven [[zero_table]] on 2026-12-25.
+[[zero_table]]
 plan_year = 2025
+statement = "result"
 level = "Budgetgruppe"
 key = "3103"
-reason = "Unter dieser Budgetgruppe stehen im Plan die Summen des ganzen Haushalts (PDF-Seiten 179 und 210–211), deshalb zeigen wir die Tabellen nicht. Die Übersichten im Plan nennen für die Budgetgruppe 2023 bis 2025 0 € (PDF-Seiten 77 und 81). Die Ausgaben der Feuerwehr stehen in Budgetgruppe 8101 (PDF-Seiten 375 und 378–379)."
-note_en = "Under this budget group the plan prints the totals of the whole budget (PDF pages 179 and 210–211), so we do not show these tables. The plan's overviews give €0 for the budget group for 2023 to 2025 (PDF pages 77 and 81). Fire brigade spending is in budget group 8101 (PDF pages 375 and 378–379)."
+pages = [179]
+printed_source = "overall"
+overview_pages = [77]
+evidence_pages = [77, 81, 375, 378, 379]
+reason = "PDF page 179 prints the overall result plan totals under Budgetgruppe 3103; Sachbereich 3 less its other children is 0 in 2024-2028 and the overview on p. 77 prints 0 for 2023-2025 (fire brigade sits in Budgetgruppe 8101, pp. 375, 378-379)"
+note = "Der Plan druckt hier den gesamten Haushalt; tatsächlich gilt für diese Budgetgruppe 0 €, und die Feuerwehr steht in Budgetgruppe 8101."
+note_en = "The plan prints the whole budget here; the actual budget for this group is €0, and the fire brigade is in budget group 8101."
+group = "plan-2025-bg3103-3104-overall-print"
 
-[[hold_back]]
+[[zero_table]]
 plan_year = 2025
+statement = "financial"
+level = "Budgetgruppe"
+key = "3103"
+pages = [210, 211]
+printed_source = "overall"
+overview_pages = [81]
+evidence_pages = [77, 81, 375, 378, 379]
+reason = "PDF pages 210-211 print the overall financial plan totals under Budgetgruppe 3103; Sachbereich 3 less its other children is 0 in 2024-2028 and VE and the overview on p. 81 prints 0 for 2023-2025 (fire brigade sits in Budgetgruppe 8101, pp. 375, 378-379)"
+note = "Der Plan druckt hier den gesamten Haushalt; tatsächlich gilt für diese Budgetgruppe 0 €, und die Feuerwehr steht in Budgetgruppe 8101."
+note_en = "The plan prints the whole budget here; the actual budget for this group is €0, and the fire brigade is in budget group 8101."
+group = "plan-2025-bg3103-3104-overall-print"
+
+[[zero_table]]
+plan_year = 2025
+statement = "result"
 level = "Budgetgruppe"
 key = "3104"
-reason = "Unter dieser Budgetgruppe stehen im Plan die Summen des ganzen Haushalts (PDF-Seiten 180 und 212–213), deshalb zeigen wir die Tabellen nicht. Die Übersichten im Plan nennen für die Budgetgruppe 2023 bis 2025 0 € (PDF-Seiten 78 und 81). Die Ausgaben der Feuerwehr stehen in Budgetgruppe 8101 (PDF-Seiten 375 und 378–379)."
-note_en = "Under this budget group the plan prints the totals of the whole budget (PDF pages 180 and 212–213), so we do not show these tables. The plan's overviews give €0 for the budget group for 2023 to 2025 (PDF pages 78 and 81). Fire brigade spending is in budget group 8101 (PDF pages 375 and 378–379)."
+pages = [180]
+printed_source = "overall"
+overview_pages = [78]
+evidence_pages = [78, 81, 375, 378, 379]
+reason = "PDF page 180 prints the overall result plan totals under Budgetgruppe 3104; Sachbereich 3 less its other children is 0 in 2024-2028 and the overview on p. 78 prints 0 for 2023-2025 (fire brigade sits in Budgetgruppe 8101, pp. 375, 378-379)"
+note = "Der Plan druckt hier den gesamten Haushalt; tatsächlich gilt für diese Budgetgruppe 0 €, und die Feuerwehr steht in Budgetgruppe 8101."
+note_en = "The plan prints the whole budget here; the actual budget for this group is €0, and the fire brigade is in budget group 8101."
+group = "plan-2025-bg3103-3104-overall-print"
+
+[[zero_table]]
+plan_year = 2025
+statement = "financial"
+level = "Budgetgruppe"
+key = "3104"
+pages = [212, 213]
+printed_source = "overall"
+overview_pages = [81]
+evidence_pages = [78, 81, 375, 378, 379]
+reason = "PDF pages 212-213 print the overall financial plan totals under Budgetgruppe 3104; Sachbereich 3 less its other children is 0 in 2024-2028 and VE and the overview on p. 81 prints 0 for 2023-2025 (fire brigade sits in Budgetgruppe 8101, pp. 375, 378-379)"
+note = "Der Plan druckt hier den gesamten Haushalt; tatsächlich gilt für diese Budgetgruppe 0 €, und die Feuerwehr steht in Budgetgruppe 8101."
+note_en = "The plan prints the whole budget here; the actual budget for this group is €0, and the fire brigade is in budget group 8101."
+group = "plan-2025-bg3103-3104-overall-print"
 
 # The plan 2022 prints the heading of Sachbereich 1 / 1.1 / 1.1.1
 # Verwaltungssteuerung und -service (already printed on PDF page 102) on the
@@ -1877,6 +1934,224 @@ printed = 26437700
 corrected = 26387700
 note = "Für die Aufwendungen 2027 nennt der Gesamtplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 26.387.700 €. Das Jahresergebnis ist in beiden Fällen gleich."
 note_en = "For expenses in 2027, the overall plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €26,387,700. The annual result is the same either way."
+group = "plan-2024-overall-50000"
+
+# Plan 2024 (Haushaltsplan_2024.pdf): overall financial plan (Finanzplan 2024,
+# PDF page 87) carries the same second set of figures (+50,000 EUR on operating
+# receipts rows 5/9 and operating payments rows 12/16 across 2024-2027, columns
+# 6 to 9) as the overall result plan (p. 85) and the adopted budget bylaw
+# (p. 3, § 1 Nr. 2: 26,553,700 EUR receipts and 28,591,600 EUR payments).
+# Plan 2025's overall financial plan (p. 96, col 5) gives the lower partial-plan
+# sums for 2024 on all four rows (2,029,100 / 26,503,700 / 5,622,300 /
+# 28,541,600 EUR), and annual accounts 2024 (p. 89) gives 2,029,100 and
+# 26,503,700 EUR as the 2024 budget for rows 5 and 9. Net operating balance
+# (row 17) and closing cash (row 48) are identical in both sets of figures.
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 5
+column = 6
+printed = 2079100
+corrected = 2029100
+note = "Für die privatrechtlichen Leistungsentgelte (etwa Mieten) 2024 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 2.029.100 €. Diesen Betrag nennen auch der Haushaltsplan 2025 (PDF-Seite 96) und der Jahresabschluss 2024 (PDF-Seite 89). Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For private-law charges (such as rents) in 2024, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €2,029,100. The 2025 budget plan (PDF page 96) and the 2024 annual accounts (PDF page 89) give the same amount. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 9
+column = 6
+printed = 26553700
+corrected = 26503700
+note = "Für die laufenden Einzahlungen 2024 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 26.503.700 €. Diesen Betrag nennen auch der Haushaltsplan 2025 (PDF-Seite 96) und der Jahresabschluss 2024 (PDF-Seite 89). Die beschlossene Haushaltssatzung 2024 (PDF-Seite 3) setzt 26.553.700 € fest und enthält damit die höheren Zahlen. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For operating receipts in 2024, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €26,503,700. The 2025 budget plan (PDF page 96) and the 2024 annual accounts (PDF page 89) give the same amount. The adopted 2024 budget bylaw (PDF page 3) sets €26,553,700 and so contains the higher figures. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 12
+column = 6
+printed = 5672300
+corrected = 5622300
+note = "Für die Auszahlungen für Sach- und Dienstleistungen 2024 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 5.622.300 €. Diesen Betrag nennt auch der Haushaltsplan 2025 (PDF-Seite 96). Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For payments for goods and services in 2024, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €5,622,300. The 2025 budget plan (PDF page 96) gives the same amount. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 16
+column = 6
+printed = 28591600
+corrected = 28541600
+note = "Für die laufenden Auszahlungen 2024 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 28.541.600 €. Diesen Betrag nennt auch der Haushaltsplan 2025 (PDF-Seite 96). Die beschlossene Haushaltssatzung 2024 (PDF-Seite 3) setzt 28.591.600 € fest und enthält damit die höheren Zahlen. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For operating payments in 2024, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €28,541,600. The 2025 budget plan (PDF page 96) gives the same amount. The adopted 2024 budget bylaw (PDF page 3) sets €28,591,600 and so contains the higher figures. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 5
+column = 7
+printed = 2053800
+corrected = 2003800
+note = "Für die privatrechtlichen Leistungsentgelte (etwa Mieten) 2025 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 2.003.800 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For private-law charges (such as rents) in 2025, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €2,003,800. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 9
+column = 7
+printed = 26369400
+corrected = 26319400
+note = "Für die laufenden Einzahlungen 2025 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 26.319.400 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For operating receipts in 2025, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €26,319,400. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 12
+column = 7
+printed = 5583300
+corrected = 5533300
+note = "Für die Auszahlungen für Sach- und Dienstleistungen 2025 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 5.533.300 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For payments for goods and services in 2025, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €5,533,300. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 16
+column = 7
+printed = 28645700
+corrected = 28595700
+note = "Für die laufenden Auszahlungen 2025 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 28.595.700 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For operating payments in 2025, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €28,595,700. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 5
+column = 8
+printed = 2184300
+corrected = 2134300
+note = "Für die privatrechtlichen Leistungsentgelte (etwa Mieten) 2026 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 2.134.300 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For private-law charges (such as rents) in 2026, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €2,134,300. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 9
+column = 8
+printed = 22488200
+corrected = 22438200
+note = "Für die laufenden Einzahlungen 2026 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 22.438.200 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For operating receipts in 2026, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €22,438,200. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 12
+column = 8
+printed = 5804500
+corrected = 5754500
+note = "Für die Auszahlungen für Sach- und Dienstleistungen 2026 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 5.754.500 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For payments for goods and services in 2026, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €5,754,500. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 16
+column = 8
+printed = 24742500
+corrected = 24692500
+note = "Für die laufenden Auszahlungen 2026 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 24.692.500 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For operating payments in 2026, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €24,692,500. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 5
+column = 9
+printed = 2214400
+corrected = 2164400
+note = "Für die privatrechtlichen Leistungsentgelte (etwa Mieten) 2027 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 2.164.400 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For private-law charges (such as rents) in 2027, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €2,164,400. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 9
+column = 9
+printed = 22987400
+corrected = 22937400
+note = "Für die laufenden Einzahlungen 2027 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 22.937.400 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For operating receipts in 2027, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €22,937,400. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 12
+column = 9
+printed = 5883200
+corrected = 5833200
+note = "Für die Auszahlungen für Sach- und Dienstleistungen 2027 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 5.833.200 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For payments for goods and services in 2027, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €5,833,200. The cash balance is the same either way."
+group = "plan-2024-overall-50000"
+
+[[amend]]
+plan_year = 2024
+statement = "financial"
+level = "Gesamthaushalt"
+page = 87
+row = 16
+column = 9
+printed = 25246200
+corrected = 25196200
+note = "Für die laufenden Auszahlungen 2027 nennt der Gesamtfinanzplan 50.000 € mehr als alle Teilpläne zusammen (ab PDF-Seite 92). Wir zeigen die Summe der Teilpläne, 25.196.200 €. Der Finanzmittelsaldo ist in beiden Fällen gleich."
+note_en = "For operating payments in 2027, the overall financial plan gives €50,000 more than all partial plans together (from PDF page 92). We show the sum of the partial plans, €25,196,200. The cash balance is the same either way."
 group = "plan-2024-overall-50000"
 
 # Plan 2024 (Haushaltsplan_2024.pdf): Sachbereich 3 (pp. 151-152) and
