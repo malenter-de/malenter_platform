@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import zipfile
 from pathlib import Path
 
 import pytest
 
-from election_files import ElectionFileError, read_election_file
+from election_files import ElectionFileError, ZipLimitError, read_election_file
 
 from ._xlsx_helper import CITY_KEY, TARGET_ARS, TWIN_ARS, write_minimal_xlsx
 
@@ -325,3 +326,50 @@ def test_collecting_district_is_not_silently_included(tmp_path: Path) -> None:
     ]
     assert len(sister_notes) == 1
     assert "001" in sister_notes[0].message
+
+
+def test_byte_limit_covers_shared_strings_companion_and_member_count(tmp_path: Path) -> None:
+    """Reproduce M2: caller byte limit must cap xl/sharedStrings.xml, companions, and member count."""
+    base_wb = write_minimal_xlsx(
+        tmp_path / "base_bomb.xlsx",
+        [("Tabelle1", [["Title"], ["A1", "B1"], ["x", "y"]], None, None)],
+    )
+    # Inject a 120 KiB xl/sharedStrings.xml into a copy of the workbook.
+    bomb_wb = tmp_path / "shared_strings_bomb.xlsx"
+    big_sst = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        + ("<si><t>" + "X" * 1000 + "</t></si>") * 120
+        + "</sst>"
+    ).encode("utf-8")
+    with (
+        zipfile.ZipFile(base_wb, "r") as zin,
+        zipfile.ZipFile(bomb_wb, "w", compression=zipfile.ZIP_DEFLATED) as zout,
+    ):
+        for item in zin.infolist():
+            zout.writestr(item, zin.read(item.filename))
+        zout.writestr("xl/sharedStrings.xml", big_sst)
+
+    with pytest.raises(ZipLimitError):
+        read_election_file(bomb_wb, max_member_bytes=20_000)
+
+    # Same limit must hold when passed as a CSV companion.
+    csv_path = tmp_path / "dummy.csv"
+    csv_path.write_text(
+        "Gemeinde;Erfassungsgebietsnummer;Erfassungsgebietsart;D1;\n", encoding="utf-8"
+    )
+    with pytest.raises(ZipLimitError):
+        read_election_file(csv_path, companion=bomb_wb, max_member_bytes=20_000)
+
+    # Excessive ZIP member count must also raise ZipLimitError.
+    many_wb = tmp_path / "many_members.xlsx"
+    with (
+        zipfile.ZipFile(base_wb, "r") as zin,
+        zipfile.ZipFile(many_wb, "w", compression=zipfile.ZIP_DEFLATED) as zout,
+    ):
+        for item in zin.infolist():
+            zout.writestr(item, zin.read(item.filename))
+        for i in range(1005):
+            zout.writestr(f"xl/extra/pad_{i}.xml", b"<x/>")
+    with pytest.raises(ZipLimitError):
+        read_election_file(many_wb)
