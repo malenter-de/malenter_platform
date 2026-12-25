@@ -482,8 +482,10 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				`${route}: F1 — unit strip must name year 2026 and basis "${expectedBasisWord}" (got "${stripText}")`,
 			);
 			if (locale === "de") {
-				assert.ok(stripText.includes("Einnahmen (ordentliche Erträge)"));
-				assert.ok(stripText.includes("Ausgaben (ordentliche Aufwendungen)"));
+				assert.ok(stripText.includes("Einnahmen · 2026"));
+				assert.ok(stripText.includes("Ausgaben · 2026"));
+				assert.equal(stripText.includes("ordentliche Erträge"), false);
+				assert.equal(stripText.includes("ordentliche Aufwendungen"), false);
 				assert.ok(stripText.includes("Überschuss") || stripText.includes("Fehlbetrag"));
 				// Review 1 F3: German unit chart heading and legend use plain Einnahmen/Ausgaben.
 				const chartHeading = domText(html.match(/<h2\b[^>]*id="unit-chart-heading"[^>]*>([\s\S]*?)<\/h2>/i)?.[1] ?? "");

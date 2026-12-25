@@ -10,15 +10,18 @@
 
 import { scaleLinear } from "d3-scale";
 import type { InvestmentsSummaryModel } from "../lib/investments.ts";
+import type { TermTextSegment } from "../lib/terms.ts";
 import PerResidentAmount from "./PerResidentAmount.svelte";
+import Term from "./Term.svelte";
 
 interface Props {
 	idPrefix: string;
 	model: InvestmentsSummaryModel;
+	supplementTagSegments?: TermTextSegment[];
 	belowPicturePerResident?: { roundedLabel: string; exactLabel: string } | null;
 }
 
-const { idPrefix, model, belowPicturePerResident = null }: Props = $props();
+const { idPrefix, model, supplementTagSegments, belowPicturePerResident = null }: Props = $props();
 
 const WIDTH = 560;
 const LABEL_X = 8;
@@ -86,7 +89,20 @@ const descId = $derived(`${idPrefix}-desc`);
 			<strong class="cap-title">
 				{model.chartCaption}
 				{#if model.supplementTag}
-					<span class="inv-supp-tag" data-supplement-tag> · {model.supplementTag}</span>
+					<span class="inv-supp-tag" data-supplement-tag>
+						{" · "}
+						{#if supplementTagSegments}
+							{#each supplementTagSegments as seg, sIdx (sIdx)}
+								{#if seg.kind === "text"}
+									{seg.value}
+								{:else}
+									<Term data={seg.term} />
+								{/if}
+							{/each}
+						{:else}
+							{model.supplementTag}
+						{/if}
+					</span>
 				{/if}
 			</strong>
 			<span class="chart-legend" aria-hidden="true">

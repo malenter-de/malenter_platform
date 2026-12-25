@@ -220,9 +220,76 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					`${rel}: raw web address must not appear in visible running text outside "Für Fachleute"`,
 				);
 			}
+
+			// Req 12: "Saldo" replaced by "Differenz" across visible DE budget pages (verbatim official PDF rows stay inside <table>).
+			const isDeReference =
+				rel.startsWith("/en/") ||
+				rel === "/methode/" ||
+				rel === "/glossar/" ||
+				rel.startsWith("/daten/") ||
+				isOutOfScope;
+			if (!isDeReference) {
+				const visibleNoDetails = stripTags(
+					mainHtml
+						.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+						.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+						.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "")
+						.replace(/<table\b[^>]*>[\s\S]*?<\/table>/gi, ""),
+				);
+				assert.doesNotMatch(
+					visibleNoDetails,
+					/\bSaldo\b/,
+					`${rel}: visible DE text must use Differenz instead of Saldo`,
+				);
+			}
+
+			// Req 13 & 15: NO official income name inside the money flow figure ([data-flow-figure]).
+			const flowFigMatch = mainHtml.match(/<figure\b[^>]*data-flow-figure[^>]*>([\s\S]*?)<\/figure>/i);
+			if (flowFigMatch) {
+				const flowText = stripTags(flowFigMatch[1]);
+				const forbiddenOfficialIncome = [
+					/Steuern und ähnliche Abgaben/i,
+					/Zuwendungen und allgemeine Umlagen/i,
+					/öffentlich-rechtliche Leistungsentgelte/i,
+					/privatrechtliche Leistungsentgelte/i,
+					/Kostenerstattungen und Kostenumlagen/i,
+					/sonstige ordentliche Erträge/i,
+				];
+				for (const re of forbiddenOfficialIncome) {
+					assert.doesNotMatch(
+						flowText,
+						re,
+						`${rel}: money flow figure must use everyday income names, found official name ${re}`,
+					);
+				}
+			}
 		}
 		assert.equal(methodPagesChecked, 2, "must have verified both /methode/ and /en/method/");
 		assert.ok(sourceNoticesChecked >= 100, `expected >= 100 SourceNotice pages checked, got ${sourceNoticesChecked}`);
+
+		// Req 12 & 13: spot-check supplemented pages explain "Nachtrag"/"supplement" at first appearance via popover
+		// and omit bracketed official names from TotalsStrip and Home cards.
+		for (const [route, expectedTerm] of [
+			["/", "Nachtrag"],
+			["/2026/", "Nachtrag"],
+			["/en/", "supplement"],
+			["/en/2026/", "supplement"],
+		]) {
+			const html = await readFile(
+				path.join(distDir, route === "/" ? "index.html" : `${route.slice(1)}index.html`),
+				"utf8",
+			);
+			assert.match(
+				html,
+				new RegExp(`<button[^>]*class="term-trigger[^>]*>${expectedTerm}</button>`, "i"),
+				`${route}: first appearance of "${expectedTerm}" must open the glossary popover`,
+			);
+			assert.doesNotMatch(
+				html.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, ""),
+				/\((?:ordentliche Erträge|ordentliche Aufwendungen|ordinary income|ordinary expenses)\)/i,
+				`${route}: main path must not place official accounting name in brackets beside everyday name`,
+			);
+		}
 
 		// 2. Verify /verlauf/aufgabe/ has no spurious spacing around punctuation or brackets in raw HTML.
 		for (const route of ["/verlauf/aufgabe/", "/en/trend/task/"]) {

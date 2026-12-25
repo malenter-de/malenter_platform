@@ -558,7 +558,9 @@ test("prepareExplainProps falls back to printed label for unknown row numbers an
 		assert.ok(body.includes("Sonderzeile unbekannt"));
 		assert.equal(body.includes("(Sonderzeile unbekannt)"), false);
 		if (locale === "en") {
-			assert.match(body, /<span\b[^>]*lang="de"[^>]*>Personalaufwendungen<\/span>/);
+			// hh-ui-notices Req 13: official accounting names no longer stand in brackets beside everyday names on main paths,
+			// while unknown row 99 still falls back to its German printed label tagged lang="de".
+			assert.doesNotMatch(body, /Personalaufwendungen/);
 			assert.match(body, /<span\b[^>]*lang="de"[^>]*>Sonderzeile unbekannt<\/span>/);
 			assert.ok(body.includes("What is behind this figure?"));
 		} else {

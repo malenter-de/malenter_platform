@@ -359,3 +359,35 @@ test("Req 11: SourceNotice renders one visible source line and folds specialist 
 	const apiIdx = src.indexOf("data-frozen-api-link");
 	assert.ok(foldStart > 0 && apiIdx > foldStart, "data-frozen-api-link must sit inside data-source-specialists");
 });
+
+test("Req 12 & 13: Nachtrag maps to glossary term, Saldo becomes Differenz, and TotalsStrip/cards omit bracketed official names", () => {
+	// Req 12a: "Nachtrag" / "supplement" maps to nachtragshaushalt on first appearance.
+	const deTracker = createSectionTermTracker("de", "req12-de");
+	const deSegs = annotateTextWithTerms("inkl. 1. Nachtrag", deTracker);
+	const deTerm = deSegs.find((s) => s.kind === "term" && s.term.termId === "nachtragshaushalt");
+	assert.ok(deTerm, `DE "inkl. 1. Nachtrag" must trigger nachtragshaushalt popover: ${JSON.stringify(deSegs)}`);
+
+	const enTracker = createSectionTermTracker("en", "req12-en");
+	const enSegs = annotateTextWithTerms("incl. 1st supplement", enTracker);
+	const enTerm = enSegs.find((s) => s.kind === "term" && s.term.termId === "nachtragshaushalt");
+	assert.ok(enTerm, `EN "incl. 1st supplement" must trigger nachtragshaushalt popover: ${JSON.stringify(enSegs)}`);
+
+	// Req 12b: no visible "Saldo" in DE user-facing copy strings.
+	assert.doesNotMatch(copy.de.investments.labelInvestingBalance, /\bSaldo\b/);
+	assert.doesNotMatch(copy.de.investments.lowerLevelSummary, /\bSaldo\b/);
+	assert.doesNotMatch(copy.de.investments.trendColInvestingBalance, /\bSaldo\b/);
+	assert.doesNotMatch(copy.de.explain.coverage.internalLabel, /\bSaldo\b/);
+	assert.doesNotMatch(copy.de.supplements.page.measureOperating, /\bSaldo\b/);
+	assert.doesNotMatch(copy.de.supplements.page.measureInvesting, /\bSaldo\b/);
+	assert.doesNotMatch(copy.de.supplements.page.measureBalance, /saldo/i);
+
+	// Req 13: main-path strip & card labels do not put official accounting names in brackets beside everyday names.
+	assert.doesNotMatch(copy.de.totalsStrip.incomeLabel, /ordentliche Erträge/i);
+	assert.doesNotMatch(copy.de.totalsStrip.expensesLabel, /ordentliche Aufwendungen/i);
+	assert.doesNotMatch(copy.de.overview.planCardIncomeLabel, /ordentliche Erträge/i);
+	assert.doesNotMatch(copy.de.overview.planCardExpensesLabel, /ordentliche Aufwendungen/i);
+	assert.doesNotMatch(copy.en.totalsStrip.incomeLabel, /ordinary income/i);
+	assert.doesNotMatch(copy.en.totalsStrip.expensesLabel, /ordinary expenses/i);
+	assert.doesNotMatch(copy.en.overview.planCardIncomeLabel, /ordinary income/i);
+	assert.doesNotMatch(copy.en.overview.planCardExpensesLabel, /ordinary expenses/i);
+});

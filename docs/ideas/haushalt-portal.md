@@ -388,19 +388,25 @@ first screen is simple, and nothing is hidden behind it.
    uses the true minus sign `−` (U+2212) (verbatim quotes of printed
    misprints stay as printed); CSV downloads keep ASCII `-` for
    spreadsheets.
-8. **A term is explained where it stands,** in one sentence
-   ("Ergebnisplan: was der laufende Betrieb in einem Jahr kostet und
-   einbringt"), and again in a glossary. At the first occurrence of a
-   glossary term per section across level, unit, trend and explain views,
-   a dotted-underlined button (`Term`) opens a native `popover="auto"`
-   panel without JavaScript (dismissed by Escape or an outside click)
-   carrying that one-sentence explanation and a link (*"im Glossar"* /
-   *"in the glossary"*) to the term's anchor (`/glossar/#<id>` /
-   `/en/glossary/#<id>`); in browsers without the Popover API, the term
-   renders as a plain link to its glossary anchor and prints nothing
-   inline (`@supports selector(:popover-open)`). Every page holds at
-   most one closed glossary fold at the bottom (no second fold on unit
-   pages).
+8. **A term is explained where it stands, and everyday words lead**
+   (updated Kyell, 2026-12-24): technical terms are explained in one
+   sentence ("Ergebnisplan: was der laufende Betrieb in einem Jahr kostet
+   und einbringt") and again in the glossary. At the first occurrence of a
+   glossary term per section — including *"Nachtrag"* / *"supplement"* on
+   supplemented pages — a dotted-underlined button (`Term`) opens a native
+   `popover="auto"` panel without JavaScript (dismissed by Escape or an
+   outside click) carrying that one-sentence explanation and a link
+   (*"im Glossar"* / *"in the glossary"*) to the term's anchor
+   (`/glossar/#<id>` / `/en/glossary/#<id>`); in browsers without the
+   Popover API, the term renders as a plain link to its glossary anchor
+   and prints nothing inline (`@supports selector(:popover-open)`). Every
+   page holds at most one closed glossary fold at the bottom (no second
+   fold on unit pages). On main paths — headline cards, totals strips,
+   ring lists, explanations, and the money flow — everyday names stand
+   alone (*"Einnahmen"*, *"Ausgaben"*, *"Differenz"* instead of *"Saldo"*,
+   and the same everyday income names in the money flow as on the income
+   pages); official accounting names stand in tables, the glossary, and
+   *"Für Fachleute"*, not in brackets beside the everyday name.
 9. **Every number shows where it comes from:** the source stands as
    **one visible line** — document, page, state of the figure, and link
    to the publisher's own file with the notice that it leaves malenter.de —

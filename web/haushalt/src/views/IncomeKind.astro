@@ -445,22 +445,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				)}
 			</h1>
 
-			{officialLabel && (
-				<p class="official-name" data-official-kind-label>
-					{tokenize(inc.officialNameLine).map((part) =>
-						part.kind === "text" ? (
-							part.value
-						) : part.key === "official" ? (
-							dataLang ? (
-								<span lang={dataLang}>{officialLabel}</span>
-							) : (
-								officialLabel
-							)
-						) : null,
-					)}
-				</p>
-			)}
-
 			<ControlBar
 				ariaLabel={t.ui.controlBarLabel}
 				groups={controlBarGroups}
@@ -632,6 +616,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 							: fill(t.source.pagesTotal, { pages: currentAccounts.document.pages })
 					}
 					columnText={sourceColumnText}
+					extraNote={officialLabel ? fill(inc.officialNameLine, { official: officialLabel }) : undefined}
 					officialUrl={currentAccounts.document.official_url}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(currentAccounts.document.official_url) })}
 					leavingNotice={t.source.leavingNotice}
@@ -655,6 +640,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					}
 					columnText={sourceColumnText}
 					supplements={incomeKindSourceSupplements}
+					extraNote={officialLabel ? fill(inc.officialNameLine, { official: officialLabel }) : undefined}
 					actualCaveat={isActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
 					officialUrl={plan.document.official_url}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}

@@ -491,7 +491,8 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
-			assert.ok(planCard.includes(expectedTag), `${route}: plan card must say "${expectedTag}"`);
+			const planCardText = stripTags(planCard.replace(/<span\b[^>]*popover="auto"[^>]*>[\s\S]*?<\/span>/gi, ""));
+			assert.ok(planCardText.includes(expectedTag), `${route}: plan card must say "${expectedTag}"`);
 			assert.ok(planCard.includes(expectedOrig), `${route}: plan card must show "${expectedOrig}"`);
 			assert.match(
 				planCard,
@@ -552,7 +553,8 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const strip = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
-			assert.ok(strip.includes(expectedTag), `${route}: TotalsStrip must say "${expectedTag}"`);
+			const stripVisibleText = stripTags(strip.replace(/<span\b[^>]*popover="auto"[^>]*>[\s\S]*?<\/span>/gi, ""));
+			assert.ok(stripVisibleText.includes(expectedTag), `${route}: TotalsStrip must say "${expectedTag}"`);
 			for (const origVal of [origInc, origExp, origRes]) {
 				assert.ok(
 					strip.includes(`${expectedOrig} ${origVal}`),
@@ -2034,7 +2036,8 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 				`${route}: 2025 annual-accounts card must not show "${tag}" when 2025 result was unchanged`,
 			);
 			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
-			assert.ok(planCard.includes(tag), `${route}: 2026 plan card must still show "${tag}"`);
+			const planCardVisible = stripTags(planCard.replace(/<span\b[^>]*popover="auto"[^>]*>[\s\S]*?<\/span>/gi, ""));
+			assert.ok(planCardVisible.includes(tag), `${route}: 2026 plan card must still show "${tag}"`);
 		}
 
 		// F. /verlauf/aufgabe/ carries ONE folded supplement disclosure (trend-years) linking /2026/nachtrag/ and NOT /2025/nachtrag/

@@ -120,11 +120,8 @@ function resolveKindDisplay(
 			everydayLang: dataLang,
 		};
 	}
-	const showPrinted = includePrintedBeside && known !== printedLabel;
 	return {
 		everydayName: known,
-		printedLabel: showPrinted ? printedLabel : undefined,
-		printedLabelLang: showPrinted ? dataLang : undefined,
 	};
 }
 

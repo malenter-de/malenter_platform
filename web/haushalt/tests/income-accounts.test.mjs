@@ -1920,7 +1920,7 @@ en = "https://malenter.de/en/#budget"
 		const ov25De = await readFile(routeToFile(distDir, "/2025/einnahmen/"), "utf8");
 		const ov25En = await readFile(routeToFile(distDir, "/en/2025/income/"), "utf8");
 
-		// Req 3: plain names first, official terms beside/below.
+		// Req 3 + hh-ui-notices Req 13: everyday names lead on the income overview; official names stay in tables, glossary and "Für Fachleute".
 		for (const plain of [
 			"Steuern",
 			"Zuweisungen und Zuschüsse",
@@ -1931,7 +1931,11 @@ en = "https://malenter.de/en/#budget"
 		]) {
 			assert.ok(ov25De.includes(plain), `/2025/einnahmen/ must show plain label "${plain}"`);
 		}
-		assert.ok(ov25De.includes("Privatrechtliche Leistungsentgelte"), "official label must stand beside plain label");
+		assert.equal(
+			ov25De.includes("Privatrechtliche Leistungsentgelte"),
+			false,
+			"Req 13: official label must not stand beside plain label on main income overview path",
+		);
 
 		// Req 2: overview list carries top-account previews and links to every kind.
 		assert.ok(ov25De.includes("Gemeindeanteil Einkommenssteuer"), "row 1 overview preview lists top tax account");

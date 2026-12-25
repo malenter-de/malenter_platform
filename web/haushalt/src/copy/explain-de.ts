@@ -72,7 +72,7 @@ export const explainDe = {
 	},
 	coverage: {
 		financialLabel: "Zinsen",
-		internalLabel: "Interne Verrechnungen (Saldo)",
+		internalLabel: "Interne Verrechnungen (Differenz)",
 		generalFundsLabel: "Allgemeine Mittel der Gemeinde (Steuern und allgemeine Zuweisungen)",
 		nonOrdinaryPlus: "plus {amount}",
 		nonOrdinaryMinus: "minus {amount}",

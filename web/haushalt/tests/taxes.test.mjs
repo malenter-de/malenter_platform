@@ -336,8 +336,8 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 					stripTags(m[1]),
 				);
 				assert.ok(rowLabels.length >= 6, `${route}: expected >= 6 income kind rows`);
-				assert.match(rowLabels[0], /Steuern und ähnliche Abgaben/);
-				assert.match(rowLabels[rowLabels.length - 1], /Sonstige ordentliche Erträge/);
+				assert.match(rowLabels[0], locale === "de" ? /\bSteuern\b/ : /\bTaxes\b/);
+				assert.match(rowLabels[rowLabels.length - 1], locale === "de" ? /\bSonstiges\b/ : /\bOther\b/);
 
 				const picIdx = html.indexOf("data-picture-section");
 				const leviesIdx = html.indexOf("data-levies-section");
@@ -682,7 +682,7 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 							const introAmt = introAmtMatch[1].trim();
 							// Verify the levies intro rounded tax figure equals formatEuroShort of the taxes row (exact) on same basis.
 							const taxRowMatch = mainHtml.match(
-								/Steuern und ähnliche Abgaben[\s\S]*?<span\b[^>]*class="bar-amount[^"]*"[^>]*title="([^"]+)"[^>]*>/i,
+								/>\s*(?:Steuern|Taxes)\s*<[\s\S]*?<span\b[^>]*class="bar-amount[^"]*"[^>]*title="([^"]+)"[^>]*>/i,
 							);
 							assert.ok(taxRowMatch, `${rel}: income overview with levies must render Taxes bar row`);
 							const exactTaxes = parseExactEuro(taxRowMatch[1]);

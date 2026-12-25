@@ -283,12 +283,11 @@ export function prepareIncomeOverviewExplorer(params: {
 		const normalized = normalizePrintedLabel(entry.label).trim();
 		const plain = rowPlainName(entry, locale);
 		if (plain) {
-			const official = normalized && normalized.toLowerCase() !== plain.toLowerCase() ? normalized : undefined;
 			return {
 				label: plain,
 				labelLang: undefined as string | undefined,
-				printedLabel: official,
-				printedLabelLang: official ? dataLang : undefined,
+				printedLabel: undefined as string | undefined,
+				printedLabelLang: undefined as string | undefined,
 			};
 		}
 		return {

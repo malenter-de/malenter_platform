@@ -36,6 +36,7 @@ export interface TotalsStripItem {
 	resultWordSegments?: TermTextSegment[];
 	/** Short supplement label when an applied supplementary budget sets this figure (e.g. "inkl. 1. Nachtrag"). */
 	supplementTag?: string | null;
+	supplementTagSegments?: TermTextSegment[];
 	/** Original first-decided amount before the supplementary budget (e.g. "ursprünglich −2.695.800 €"). */
 	originalLabel?: string | null;
 	/** Exact tooltip text for the original amount. */
@@ -287,6 +288,9 @@ export function buildTotalsStripItems(params: {
 	const expensesLabel = fill(ts.expensesLabel, slots);
 	const resultLabel = fill(ts.resultLabel, slots);
 
+	const annotateSupp = (tag: string | null) =>
+		tag && termTracker ? annotateTextWithTerms(tag, termTracker) : undefined;
+
 	return {
 		ariaLabel: fill(ts.ariaLabel, slots),
 		items: [
@@ -298,6 +302,7 @@ export function buildTotalsStripItems(params: {
 				amountExact: income !== null ? formatEuroExact(income, locale) : null,
 				missingLabel: missing,
 				supplementTag: incOrig ? suppTag : null,
+				supplementTagSegments: annotateSupp(incOrig ? suppTag : null),
 				originalLabel: incOrig?.label ?? null,
 				originalExact: incOrig?.exact ?? null,
 				perCapita: incomePerCapita
@@ -312,6 +317,7 @@ export function buildTotalsStripItems(params: {
 				amountExact: expenses !== null ? formatEuroExact(expenses, locale) : null,
 				missingLabel: missing,
 				supplementTag: expOrig ? suppTag : null,
+				supplementTagSegments: annotateSupp(expOrig ? suppTag : null),
 				originalLabel: expOrig?.label ?? null,
 				originalExact: expOrig?.exact ?? null,
 				perCapita: expensesPerCapita
@@ -329,6 +335,7 @@ export function buildTotalsStripItems(params: {
 				resultWord,
 				resultWordSegments: termTracker && resultWord ? annotateTextWithTerms(resultWord, termTracker) : undefined,
 				supplementTag: resOrig ? suppTag : null,
+				supplementTagSegments: annotateSupp(resOrig ? suppTag : null),
 				originalLabel: resOrig?.label ?? null,
 				originalExact: resOrig?.exact ?? null,
 				perCapita: resultPerCapita
@@ -1408,7 +1415,6 @@ export function prepareUnitKindExplorer(
 		const known = everydayKindName(item, locale);
 		const everydayName = known ?? item.printedLabel;
 		const everydayLang = known ? undefined : dataLang;
-		const printedBeside = known && known !== item.printedLabel ? item.printedLabel : undefined;
 
 		const isPositive = item.amount > 0;
 		const barShare = isPositive && positiveTotal > 0 ? item.amount / positiveTotal : 0;
@@ -1439,8 +1445,8 @@ export function prepareUnitKindExplorer(
 			id: `kind-${item.row}`,
 			label: everydayName,
 			labelLang: everydayLang,
-			printedLabel: printedBeside,
-			printedLabelLang: printedBeside ? dataLang : undefined,
+			printedLabel: undefined,
+			printedLabelLang: undefined,
 			amountShort: formatAmtShort(item.amount),
 			amountExact: formatAmtExact(item.amount),
 			shareLabel: item.share !== null ? formatPct(item.share) : "–",

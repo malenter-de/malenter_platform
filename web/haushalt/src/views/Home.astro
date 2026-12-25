@@ -355,6 +355,7 @@ const actualCardHeadingText = newestActual
 const actualCardHeadingSegments = actualCardHeadingText
 	? annotateTextWithTerms(actualCardHeadingText, actualCardTermTracker)
 	: undefined;
+const planSuppTagSegments = planSuppTag ? annotateTextWithTerms(planSuppTag, actualCardTermTracker) : undefined;
 const actualAccountsPayload =
 	actualFromAccounts && newestActual ? await getAccounts(selected.area.ars, newestActual.fiscal_year) : null;
 const actualTotals = actualFromAccounts
@@ -975,7 +976,7 @@ const homePerCapitaNote =
 								{planSuppTag && (
 									<span class="card-supp-tag" data-supplement-tag>
 										{" · "}
-										{planSuppTag}
+										{planSuppTagSegments ? <TermText segments={planSuppTagSegments} /> : planSuppTag}
 									</span>
 								)}
 							</h2>
