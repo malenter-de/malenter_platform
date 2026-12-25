@@ -97,7 +97,8 @@ entry aborts the release so stale corrections are caught.
 Replaces an entire misprinted unit table with `0` in every cell when the
 document itself proves both halves: (1) every printed cell of the table equals
 the overall plan's cell on shared rows (with partial financial row 36 compared
-against overall row 36 minus sub-rows `35c` and `35f`), and (2) the unit's
+against overall row 36 minus the whole-budget balance sub-rows `35c` and `35e`),
+and (2) the unit's
 parent minus its other children equals `0` on every plan and commitment column
 (and historical columns that the parent cannot prove alone because of retired
 sibling units are covered by declared `overview_pages` printed in the same
@@ -112,7 +113,7 @@ document). Recorded once per table in `published.haushalt_correction`
 | `level` | unless `slug` is set | Printed unit level word (e.g. `"Budgetgruppe"`). |
 | `key` | no | Printed unit key (e.g. `"3103"`). |
 | `slug` | unless `level` is set | Unit slug to target or disambiguate a unit directly. |
-| `printed_pages` | yes | 1-based PDF pages on which the erroneous table is printed. |
+| `pages` | yes | 1-based PDF pages on which the erroneous table is printed (stored as `printed_pages` in `published.haushalt_correction` and the read API). |
 | `evidence_pages` | yes | 1-based PDF pages carrying the proof (overviews, parent tables, target unit pages). |
 | `printed_source` | yes | What the erroneous table actually printed (currently `"overall"`). |
 | `overview_pages` | when a historical column cannot be proven by parent minus siblings alone | 1-based PDF pages of the preliminary-report overviews printing `0` for the unit in those historical columns. |
@@ -121,7 +122,7 @@ document). Recorded once per table in `published.haushalt_correction`
 | `note` | yes | Plain-language German one-sentence reader note for German portal pages. |
 | `note_en` | when `[portal] languages` includes English | Faithful English rendering of `note` for English portal pages. |
 
-If either half of the proof fails, or `printed_pages` does not match the loaded
+If either half of the proof fails, or `pages` does not match the loaded
 table, the release aborts naming the offending entry and mismatch.
 
 #### `[[refile]]`
