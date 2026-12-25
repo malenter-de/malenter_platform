@@ -8,8 +8,7 @@
 
 | Path | Holds |
 |---|---|
-| `tables/termine.*.yaml` | The internal schema |
-| `tables/intake.proposal.yaml` | Proposals that wait to be released, for any dataset |
+| `tables/intake.proposal.yaml` | Proposals that wait to be released, for any dataset (the `termine.*` tables moved to [spec/tables/](../../tables/)) |
 | `termine.openapi.yaml` | What is public: the files the page and other programs read |
 | `console.openapi.yaml` | What releases proposals: for the console and for an agent, in the tailnet only |
 | this file | A source's declaration, identity, changes, the feeds, the files (the reading moved to [spec/readings/event_feeds.md](../../readings/event_feeds.md)) |
