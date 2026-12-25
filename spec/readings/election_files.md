@@ -129,20 +129,30 @@ at construction and JSON validation):
   carries votes (including `0`) and has no name in the companion stops the
   reading with `ElectionFileError`; a code that is empty in every row read and
   has no name in the companion is omitted with an `unmapped_empty_code_column`
-  note. Empty cells mean no candidate on the ballot (omitted from `votes[]`),
-  while `0` means zero votes (kept in `votes[]`).
+  note. When a companion assigns the same code to multiple independent
+  candidates (all of kind `candidate`) within one scope, they become one option
+  of kind `group` whose `printed_name` joins all printed names in the
+  companion's order (`"; "`), accompanied by a `shared_option_code` note naming
+  the code and all candidates; a repeated code whose entries have different
+  kinds or repeat a party/list stops the reading with `ElectionFileError`. Empty
+  cells mean no candidate on the ballot (omitted from `votes[]`), while `0`
+  means zero votes (kept in `votes[]`).
 - **Multiple votes per voter.** `contest.votes_per_voter` is populated only when
   explicitly stated by the file, otherwise `null`. Valid votes exceeding voters
   is permitted in multi-vote contests and is not treated as an error.
 - **Spreadsheets (`.xls` and `.xlsx`)** are read with `python-calamine` without
   executing formulas or macros. Trailing empty columns beyond the filled range
   are ignored. A non-integer floating-point value in an integer column, a
-  formula in a read data cell, a damaged file, an unsupported or mismatched file
-  extension, or a shifted/misaligned merged heading (in both `.xlsx` and `.xls`)
-  stops the reading with `ElectionFileError` naming the file and location. When
-  a statistical-office workbook or municipal table contains additional non-empty
-  worksheets beyond the first, each unread non-empty sheet is recorded in
-  `notes[]` with `extra_sheet_ignored` naming the sheet.
+  formula in a read data cell (including any formula cell omitting the optional
+  XML `r` cell-reference attribute), a damaged file, an unsupported or
+  mismatched file extension, an invalid title date, or a shifted/misaligned
+  merged heading (in both `.xlsx` and `.xls`) stops the reading with
+  `ElectionFileError` naming the file and location. When a statistical-office
+  workbook or municipal table contains additional non-empty worksheets beyond
+  the first, each unread non-empty sheet is recorded in `notes[]` with
+  `extra_sheet_ignored` naming the sheet. When a municipal table skips a printed
+  summary row (such as `… gesamt`) that carries formulas, the reading records a
+  `skipped_formula_total` note naming the skipped row and its `source_ref`.
 - **Row widths, paired turnout and archive members are checked strictly.** A
   CSV row shorter or longer than its header, an ambiguous extra result CSV
   member, or a damaged archive fails cleanly with `ElectionFileError` (naming
@@ -159,9 +169,17 @@ at construction and JSON validation):
   the receiving unit; a municipality whose postal votes sit in a shared postal
   district carries a `joint_postal_district` note naming the shared postal key
   when the file's postal-group column or a sole shared (`999`) postal district
-  in the same association identifies it, and otherwise noting that the file has
-  no postal row for the municipality. A municipality's own unshared postal
-  district is not called joint.
+  in the same association identifies it, and otherwise noting that the file does
+  not name the postal district. A postal row (or group of postal rows sharing a
+  key) whose postal voters exceed the polling cards
+  (`entitled_with_card + entitled_added`) of the municipalities linked to it is
+  never filed as a single municipality's own postal district: it stays a joint
+  postal district and carries a `postal_district_exceeds_cards` note naming both
+  figures, without guessing which other municipalities share it. Where a file
+  carries postal districts, a `postal_mode_unstated` note never claims "no
+  separate postal unit" as a fact and instead states that the file does not name
+  the postal district. A municipality's own unshared postal district is not
+  called joint.
 - **Name attachment never guesses.** Companion-file municipality rows are
   indexed with constituency and postal group as well as administrative key;
   falling back to a shorter key attaches a name only when exactly one distinct
@@ -176,8 +194,12 @@ at construction and JSON validation):
   8-digit municipality key (AGS) so municipalities whose association code
   changed since the election are still found, while distinct counties whose
   trailing digits happen to match (such as `010575755028` vs `010550028028`)
-  never collide; when the file's non-zero association digits differ from the
-  query key, the reading carries a `key_association_changed` note. Where a
+  never collide; in readers whose source file carries comparable ARS
+  association codes (federal ZIPs and portal CSVs with 12-/14-digit ARS keys),
+  when the file's non-zero association digits differ from the query key, the
+  reading carries a `key_association_changed` note (statistical-office workbooks
+  carry 2- or 4-digit statistical `Ämterschlüssel` codes that are not directly
+  comparable to ARS association digits). Where a
   source appends a 2-digit constituency/ward suffix to a 12-digit ARS (14-digit
   key), the 12-digit ARS is extracted for municipality matching and the suffix
   is preserved as an electoral area. When a ballot-box row carries both a
