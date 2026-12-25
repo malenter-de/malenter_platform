@@ -51,6 +51,51 @@ test("buildPageList yields one entry per page with German and /en/ English paths
 	assert.ok(pages.some((p) => p.paths.en === "/en/election/bundestagswahl-2025/first-vote/"));
 });
 
+test("M1: buildPageList emits distinct DE and EN routes for two contests of the same kind", async () => {
+	const catalogue = JSON.parse(await readFile(path.join(fixtureApi, "v1/elections/039990001001.json"), "utf8"));
+	const baseDetail = JSON.parse(
+		await readFile(path.join(fixtureApi, "v1/elections/039990001001/elections/europawahl-2024.json"), "utf8"),
+	);
+	const refRef = {
+		slug: "buergerentscheid-2024",
+		kind: "municipal_referendum",
+		date: "2024-11-10",
+		round: 1,
+		title: { de: "Bürgerentscheid 2024", en: "Municipal referendum 2024" },
+		result_status: "final",
+		coverage: "municipality",
+	};
+	const refCatalogue = { ...catalogue, elections: [refRef] };
+	const q1 = {
+		...structuredClone(baseDetail.result[0]),
+		kind: "question",
+		leads: true,
+		question: "Soll der Marktplatz autofrei werden?",
+	};
+	const q2 = {
+		...structuredClone(baseDetail.result[0]),
+		kind: "question",
+		leads: false,
+		question: "Soll stattdessen eine Einbahnstraße eingerichtet werden?",
+	};
+	const refDetail = {
+		...baseDetail,
+		election: refRef,
+		previous: null,
+		next: null,
+		result: [q1, q2],
+		ballot_box_result: [],
+		places: [],
+		units: [],
+		seats: null,
+	};
+	const pages = buildPageList(refCatalogue, new Map([[refRef.slug, refDetail]]));
+	const refPages = pages.filter((p) => p.electionSlug === refRef.slug);
+	assert.equal(refPages.length, 2, `Expected 2 distinct pages for 2 question contests, got ${refPages.length}`);
+	assert.notEqual(refPages[0].paths.de, refPages[1].paths.de, "DE routes for two questions must differ");
+	assert.notEqual(refPages[0].paths.en, refPages[1].paths.en, "EN routes for two questions must differ");
+});
+
 test("headerNavItems includes Wahlen/Elections and omits unbuilt Orte and Gemeindevertretung", () => {
 	const deNav = headerNavItems("de");
 	const enNav = headerNavItems("en");
