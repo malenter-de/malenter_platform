@@ -651,9 +651,16 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 					expectedReason,
 					`${label}: Req 7 — expected data-basis-note="${expectedReason}"`,
 				);
-				const expectedText = fill(fyEntry.status === "plan" ? t.ui.basisNotePlanOnly : t.ui.basisNoteActualOnly, {
-					year: fiscalYear,
-				});
+				const expectedText = fill(
+					fyEntry.status === "plan"
+						? t.ui.basisNotePlanOnly
+						: fyEntry.accounts
+							? t.ui.basisNoteActualOnly
+							: t.ui.basisNoteProvisionalOnly,
+					{
+						year: fiscalYear,
+					},
+				);
 				assert.equal(stripTags(basisNoteMatch[3]), expectedText, `${label}: Req 7 — basis note text`);
 				assert.equal(
 					parseAnchors(basisNoteMatch[3]).length,
@@ -759,37 +766,37 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				"/2024/aufgabe/unassigned/",
 				"/2024/plan/",
 				/anderen Schlüssel/i,
-				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
+				"Vorläufiges Ergebnis. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
 			],
 			[
 				"/en/2024/task/unassigned/",
 				"/en/2024/plan/",
 				/another key/i,
-				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, Plan.",
+				"Provisional result. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, Plan.",
 			],
 			[
 				"/2024/einheit/produktbudget-90001/",
 				"/2024/plan/",
 				null,
-				"Tatsächlich. Im Plan 2024 steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
+				"Vorläufiges Ergebnis. Im Plan 2024 steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
 			],
 			[
 				"/en/2024/unit/produktbudget-90001/",
 				"/en/2024/plan/",
 				null,
-				"Actual. This unit stands under another key in the 2024 plan; planned figures for the level above: Whole budget, Plan.",
+				"Provisional result. This unit stands under another key in the 2024 plan; planned figures for the level above: Whole budget, Plan.",
 			],
 			[
 				"/2024/plan/einheit/produktbudget-21199/",
 				"/2024/aufgabe/group-2-1/",
 				null,
-				"Geplant. Im Ergebnis 2024 steht diese Einheit unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: Schulträgeraufgaben, Ergebnis.",
+				"Geplant. Im vorläufigen Ergebnis 2024 steht diese Einheit unter einem anderen Schlüssel; die vorläufigen Zahlen der übergeordneten Ebene: Schulträgeraufgaben, Ergebnis (vorläufig).",
 			],
 			[
 				"/en/2024/plan/unit/produktbudget-21199/",
 				"/en/2024/task/group-2-1/",
 				null,
-				"Planned. This unit stands under another key in the 2024 result; actual figures for the level above: Schulträgeraufgaben, Result.",
+				"Planned. This unit stands under another key in the 2024 provisional result; provisional figures for the level above: Schulträgeraufgaben, Result (provisional).",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, fallbackRoute), "utf8");
@@ -1067,19 +1074,19 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				"/2024/amt/",
 				"/2023/",
 				"/2024/plan/",
-				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
+				"Vorläufiges Ergebnis. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
 			],
 			[
 				"/2024/amt/dept-1/",
 				"/2023/",
 				"/2024/plan/",
-				"Tatsächlich. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
+				"Vorläufiges Ergebnis. Für diese Ebene enthält der Plan 2024 keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: Gesamthaushalt, Plan.",
 			],
 			[
 				"/en/2024/department/dept-1/",
 				"/en/2023/",
 				"/en/2024/plan/",
-				"Actual. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, Plan.",
+				"Provisional result. The 2024 plan holds no figures of its own for this level; planned figures for the level above: Whole budget, Plan.",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(outDept, route), "utf8");

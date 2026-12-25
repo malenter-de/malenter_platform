@@ -521,6 +521,11 @@ async function renderAstroComponent(componentPath, props) {
 		.replace(/export const \$\$metadata = \$\$createMetadata\([\s\S]*?\);\n/, "")
 		.replace(/import\s+"[^"]*\?astro&type=style[^"]*";/g, "")
 		.replace(/import\s+"[^"]*\.css";/g, "")
+		.replace(/import\s+\*\s+as\s+[$\w]+\s+from\s+["']\.\/TermText\.astro["'];?/g, "")
+		.replace(
+			/import\s+([$\w]+)\s+from\s+["']\.\/TermText\.astro["'];?/g,
+			"const $1 = (_r, { segments = [] }) => segments.map((s) => (s.kind === 'term' ? s.term.label : s.value)).join('');",
+		)
 		.replace(/import\s+type\s+[^;]+;/g, "")
 		.replace(/interface\s+Props\s*\{[\s\S]*?\n\}/, "")
 		.replace(
