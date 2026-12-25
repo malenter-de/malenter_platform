@@ -3,6 +3,7 @@
 export type {
 	AccountCashEffect,
 	AccountsChecks,
+	AccountsColumnCheck,
 	AccountsItem,
 	AccountsKindFigures,
 	AccountsSummary,
@@ -17,6 +18,11 @@ export type {
 	BudgetTaxesKindRef,
 	BudgetTaxLevyHistory,
 	BudgetTaxLevyLine,
+	CashCheck,
+	CashCheckBreak,
+	CashCheckColumn,
+	CashCheckColumnBasis,
+	CashCheckStatus,
 	CashEffectDominance,
 	CaveatAccounts,
 	CaveatAccountsNode,
@@ -179,6 +185,7 @@ export type {
 	UnitLink,
 	UnitMove,
 	UnitRef,
+	UnreadablePage,
 	WholeBudgetFinancialDiff,
 	WholeBudgetInterestYear,
 	WholeBudgetResultDiff,
@@ -187,6 +194,8 @@ export type {
 	YearSource,
 } from "./client.ts";
 export {
+	ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT,
+	CASH_CHECK_REFREEZE_HINT,
 	fingerprintPlanFiles,
 	getAccounts,
 	getAssignedCodeForUnit,

@@ -763,8 +763,6 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 			);
 		}
 		gapsBlockLines.push("");
-	} else {
-		gapsBlockLines.push(`- ${cb.sec12HeldBackNone}`);
 	}
 	const noAccYears = ctx.navYears
 		.filter((fy) => !hasAccountsResult(fy))

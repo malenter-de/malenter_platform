@@ -301,6 +301,35 @@ function resolveCorrectionNote(correction: Correction, locale: Locale): { note: 
 	return { note: correction.note.trim(), noteLang: undefined };
 }
 
+function formatZeroTablePrintedSummary(entry: Correction, doc: Document, locale: Locale): string {
+	const c = copy[locale].corrections;
+	const totals = entry.printed_totals;
+	if (!totals || totals.length === 0) return c.zeroTablePrintedWhole;
+	const planTotal =
+		totals.find((t) => t.fiscal_year === doc.plan_year && t.kind === "plan") ??
+		totals.find((t) => t.kind === "plan") ??
+		totals[0];
+	if (!planTotal) return c.zeroTablePrintedWhole;
+	const parts: string[] = [];
+	if (entry.statement === "result") {
+		if (typeof planTotal.income_eur === "number") {
+			parts.push(`${c.printedWholeMeasureIncome} ${formatCorrectionEuro(planTotal.income_eur, locale)}`);
+		}
+		if (typeof planTotal.expenses_eur === "number") {
+			parts.push(`${c.printedWholeMeasureExpenses} ${formatCorrectionEuro(planTotal.expenses_eur, locale)}`);
+		}
+	} else {
+		if (typeof planTotal.operating_in_eur === "number") {
+			parts.push(formatCorrectionEuro(planTotal.operating_in_eur, locale));
+		}
+		if (typeof planTotal.operating_out_eur === "number") {
+			parts.push(formatCorrectionEuro(planTotal.operating_out_eur, locale));
+		}
+	}
+	if (parts.length === 0) return c.zeroTablePrintedWhole;
+	return fill(c.zeroTablePrintedSummary, { summary: parts.join(" / ") });
+}
+
 /**
  * Format one `Correction` entry into structured, locale-aware parts for
  * `CorrectionNotice.astro`, using `note_en` on English pages when present and
@@ -334,6 +363,20 @@ export function formatCorrectionLine(
 				contextStatement: t.statements[correction.statement].trim(),
 			}
 		: {};
+
+	if (correction.kind === "zero_table") {
+		return {
+			kind: "zero_table",
+			...unitContext,
+			beforePage: fill(c.zeroTableBeforePage, { docLabel }),
+			pageLabel,
+			pageHref,
+			pageAriaLabel,
+			afterPageBeforeQuote: "",
+			afterQuote: c.zeroTableAfterPage,
+			...resolvedNote,
+		};
+	}
 
 	if (correction.kind === "refile") {
 		const heading = (
@@ -735,6 +778,26 @@ function formatCorrectionTableRow(
 	const pageLabel = fill(c.pageLinkText, { page: entry.page, host });
 	const pageAriaLabel = fill(c.pageLinkAria, { page: entry.page, docLabel: docAriaLabel, host });
 
+	if (entry.kind === "zero_table") {
+		const statementLabel = t.statements[entry.statement].trim();
+		let rowLabel = fill(c.zeroTableTableRow, { statement: statementLabel });
+		let rowLabelLang: string | undefined;
+		if (tell.unit) {
+			rowLabel += ` · ${normalizePrintedLabel(entry.unit.name.trim())}`;
+			rowLabelLang = dataLang;
+		}
+		return {
+			kind: "zero_table",
+			rowLabel,
+			rowLabelLang,
+			printedText: formatZeroTablePrintedSummary(entry, doc, locale),
+			shownText: formatCorrectionEuro(0, locale),
+			pageLabel,
+			pageHref,
+			pageAriaLabel,
+		};
+	}
+
 	if (entry.kind === "refile") {
 		const heading = normalizePrintedLabel(
 			(entry.printed_unit ? formatPrintedHeading(entry.printed_unit, unitNodes) : entry.unit.name).trim(),
@@ -1086,9 +1149,15 @@ export function buildFoldableCorrectionDisclosure(params: {
 		if (groupsOut.length === 1) {
 			const soleCorrs = [...buckets.values()][0]?.corrections ?? [];
 			const allRefile = soleCorrs.length > 0 && soleCorrs.every((corr) => corr.kind === "refile");
+			const allZeroTable = soleCorrs.length > 0 && soleCorrs.every((corr) => corr.kind === "zero_table");
 			const delta = uniformAbsoluteDelta(groupsOut[0].id, measures);
 			if (allRefile) {
 				summary = fill(soleCorrs.length === 1 ? c.foldRefileOne : c.foldRefileMany, { docShort });
+			} else if (allZeroTable) {
+				summary = fill(soleCorrs.length === 1 ? c.foldZeroTableOne : c.foldZeroTableMany, {
+					count: soleCorrs.length,
+					docShort,
+				});
 			} else if (delta !== null) {
 				summary = fill(count === 1 ? c.foldAmendOneWithDelta : c.foldManyWithDelta, {
 					count,

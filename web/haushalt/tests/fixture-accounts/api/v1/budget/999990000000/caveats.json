@@ -117,6 +117,13 @@
 				"held_back_result_count": 0,
 				"held_back_financial_count": 1,
 				"confirmed_complete_columns": []
+			},
+			"cash_check": {
+				"status": "absent",
+				"rolls_forward": false,
+				"opening_unpopulated": false,
+				"columns": [],
+				"breaks": []
 			}
 		},
 		{
@@ -161,6 +168,13 @@
 				"held_back_result_count": 1,
 				"held_back_financial_count": 0,
 				"confirmed_complete_columns": []
+			},
+			"cash_check": {
+				"status": "absent",
+				"rolls_forward": false,
+				"opening_unpopulated": false,
+				"columns": [],
+				"breaks": []
 			}
 		},
 		{
@@ -193,6 +207,13 @@
 				"held_back_result_count": 0,
 				"held_back_financial_count": 0,
 				"confirmed_complete_columns": []
+			},
+			"cash_check": {
+				"status": "absent",
+				"rolls_forward": false,
+				"opening_unpopulated": false,
+				"columns": [],
+				"breaks": []
 			}
 		},
 		{
@@ -225,6 +246,13 @@
 				"held_back_result_count": 0,
 				"held_back_financial_count": 0,
 				"confirmed_complete_columns": []
+			},
+			"cash_check": {
+				"status": "absent",
+				"rolls_forward": false,
+				"opening_unpopulated": false,
+				"columns": [],
+				"breaks": []
 			}
 		}
 	],

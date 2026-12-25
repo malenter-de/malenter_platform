@@ -112,6 +112,7 @@ export const GET: APIRoute = async ({ site }) => {
 	const sampleLensTree = samplePlanYear !== null ? await getLens(ars, samplePlanYear, primaryLens) : null;
 	const sampleUnitNode = sampleLensTree ? pickSampleUnit(sampleLensTree.nodes) : null;
 
+	const totalHeldBack = docList.documents.reduce((sum, doc) => sum + doc.held_back, 0);
 	const accountsYears = docList.documents
 		.filter((doc) => doc.kind === "annual_accounts")
 		.map((doc) => doc.plan_year)
@@ -510,7 +511,7 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.openApiLabel}: ${openApiUrl}`,
 		`- ${t.apiEntryLabel}: ${apiRootUrl}`,
 		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,
-		`- ${t.apiDocumentsLabel}: ${apiDocumentsUrl}`,
+		`- ${totalHeldBack > 0 ? t.apiDocumentsLabel : t.apiDocumentsLabelNoHeldBack}: ${apiDocumentsUrl}`,
 		...(apiTaxOverviewUrl ? [`- ${t.apiTaxOverviewLabel}: ${apiTaxOverviewUrl}`] : []),
 		...(apiAccountsUrl && sampleAccountsYear !== null
 			? [`- ${fill(t.apiAccountsLabel, { year: sampleAccountsYear })}: ${apiAccountsUrl}`]

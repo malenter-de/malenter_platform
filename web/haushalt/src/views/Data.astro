@@ -62,6 +62,7 @@ import { hasAccountsResult } from "../lib/budget.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
 import {
 	collectCorrectionGlossaryIds,
+	correctionPageHref,
 	documentCorrectionsFromCaveats,
 	findCaveatDocument,
 	formatCorrectionLine,
@@ -344,10 +345,31 @@ const docCorrectionLines = sortedDocuments.map((doc, docIdx) => {
 		}),
 	);
 });
+const totalHeldBack = sortedDocuments.reduce((sum, doc) => sum + doc.held_back, 0);
 const docsWithDetails = sortedDocuments
 	.map((doc, docIdx) => {
 		const heldBackUnits = docHeldBackUnits[docIdx];
 		const correctionLines = docCorrectionLines[docIdx];
+		const unreadableTaxOverviews = (doc.tax_overview_unreadable ?? []).map((entry) => {
+			const host = urlHost(doc.official_url);
+			const pageLabel = fill(t.corrections.pageLinkText, { page: entry.page, host });
+			const pageHref = correctionPageHref(doc, entry.page);
+			const pageAriaLabel = fill(t.corrections.pageLinkAria, {
+				page: entry.page,
+				docLabel: docUniqueLabels[docIdx],
+				host,
+			});
+			const templateParts = t.pages.data.docUnreadableTaxEntry.split("{pageLink}");
+			return {
+				page: entry.page,
+				reason: entry.reason,
+				beforeLink: templateParts[0] ?? "",
+				afterLink: templateParts[1] ?? "",
+				pageLabel,
+				pageHref,
+				pageAriaLabel,
+			};
+		});
 		const summaryParts: string[] = [];
 		if (heldBackUnits.length > 0) {
 			summaryParts.push(
@@ -363,6 +385,13 @@ const docsWithDetails = sortedDocuments
 					: fill(t.pages.data.docsCorrectionsShortMany, { count: correctionLines.length }),
 			);
 		}
+		if (unreadableTaxOverviews.length > 0) {
+			summaryParts.push(
+				unreadableTaxOverviews.length === 1
+					? t.pages.data.docsUnreadableTaxShortOne
+					: fill(t.pages.data.docsUnreadableTaxShortMany, { count: unreadableTaxOverviews.length }),
+			);
+		}
 		return {
 			doc,
 			uniqueLabel: docUniqueLabels[docIdx],
@@ -370,9 +399,13 @@ const docsWithDetails = sortedDocuments
 				summaryParts.length > 0 ? `${docUniqueLabels[docIdx]} – ${summaryParts.join(", ")}` : docUniqueLabels[docIdx],
 			heldBackUnits,
 			correctionLines,
+			unreadableTaxOverviews,
 		};
 	})
-	.filter((entry) => entry.heldBackUnits.length > 0 || entry.correctionLines.length > 0);
+	.filter(
+		(entry) =>
+			entry.heldBackUnits.length > 0 || entry.correctionLines.length > 0 || entry.unreadableTaxOverviews.length > 0,
+	);
 
 const dataTrail = [
 	{ label: t.nav.home, href: routes.home[locale] },
@@ -951,17 +984,28 @@ if (supplementedPlanYears.length > 0) {
 						{sortedDocuments.map((doc, docIdx) => {
 							const docCaveat = findCaveatDocument(caveatsPayload, doc.sha256);
 							const corrCount = docCaveat?.correction_count;
-							const heldBackPart = fill(t.pages.data.docsTablesHeldBackDetail, {
-								detail: formatHeldBackCount(docCaveat?.held_back, doc.held_back, locale),
-							});
+							const unreadableTaxCount = doc.tax_overview_unreadable?.length ?? 0;
+							const heldBackPart =
+								totalHeldBack > 0
+									? fill(t.pages.data.docsTablesHeldBackDetail, {
+											detail: formatHeldBackCount(docCaveat?.held_back, doc.held_back, locale),
+										})
+									: null;
 							const countParts = [
 								fill(t.pages.data.docsTablesReleasedShort, { count: doc.tables }),
-								heldBackPart,
+								...(heldBackPart !== null ? [heldBackPart] : []),
 								...(corrCount !== undefined
 									? [
 											corrCount === 1
 												? t.pages.data.docsCorrectionsShortOne
 												: fill(t.pages.data.docsCorrectionsShortMany, { count: corrCount }),
+										]
+									: []),
+								...(unreadableTaxCount > 0
+									? [
+											unreadableTaxCount === 1
+												? t.pages.data.docsUnreadableTaxShortOne
+												: fill(t.pages.data.docsUnreadableTaxShortMany, { count: unreadableTaxCount }),
 										]
 									: []),
 							];
@@ -1015,8 +1059,10 @@ if (supplementedPlanYears.length > 0) {
 
 			{docsWithDetails.length > 0 && (
 				<div class="doc-details-list" data-doc-details>
-					<h3 class="sub-heading">{t.pages.data.docsDetailsHeading}</h3>
-					{docsWithDetails.map(({ summaryLabel, heldBackUnits, correctionLines }) => (
+					<h3 class="sub-heading">
+						{totalHeldBack > 0 ? t.pages.data.docsDetailsHeading : t.pages.data.docsDetailsHeadingNoHeldBack}
+					</h3>
+					{docsWithDetails.map(({ summaryLabel, heldBackUnits, correctionLines, unreadableTaxOverviews }) => (
 						<details class="doc-detail-fold arbo-surface" data-doc-detail-fold data-print-expand>
 							<summary class="doc-detail-summary">{summaryLabel}</summary>
 							<div class="doc-detail-body">
@@ -1035,6 +1081,21 @@ if (supplementedPlanYears.length > 0) {
 															</span>
 														) : null,
 													]}
+												</li>
+											))}
+										</ul>
+									</div>
+								)}
+								{unreadableTaxOverviews.length > 0 && (
+									<div class="doc-held-back" data-doc-unreadable-tax>
+										<p class="doc-subhead">{t.pages.data.docUnreadableTaxHeading}</p>
+										<ul class="doc-held-back-list">
+											{unreadableTaxOverviews.map((item) => (
+												<li data-unreadable-tax-page={item.page}>
+													{item.beforeLink}
+													{/* biome-ignore format: single-line <a> avoids spurious JSX whitespace */}
+													<a class="source-doc-link" href={item.pageHref} rel="noopener noreferrer external" aria-label={item.pageAriaLabel}>{item.pageLabel}</a>
+													{item.afterLink}
 												</li>
 											))}
 										</ul>
