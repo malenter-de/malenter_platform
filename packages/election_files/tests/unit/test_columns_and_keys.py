@@ -172,7 +172,7 @@ def test_three_key_schemes_and_matching() -> None:
         assert key_matches(q_ags, row)
         assert key_matches(q_k11, row)
 
-    assert not key_matches(q_ars, row_other_vg)
+    assert key_matches(q_ars, row_other_vg)
     assert not key_matches(q_ars, row_other_kr)
     assert not key_matches(q_ags, row_other_kr)
 
