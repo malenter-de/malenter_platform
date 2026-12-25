@@ -97,3 +97,18 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     wahlen_validator.validate("getPlace", f"/v1/elections/{MALENTE_ARS}/places/timmdorf", timmdorf)
     assert len(timmdorf["membership"]) == 11
     assert all(m["comparable"] for m in timmdorf["membership"])
+
+    # Guard published shares, turnout percentages, points and folded flags on 2025
+    btw25 = json.loads(
+        (base / "elections" / "bundestagswahl-2025.json").read_text(encoding="utf-8")
+    )
+    lead_25 = next(c for c in btw25["result"] if c["leads"])
+    bb_25 = next(c for c in btw25["ballot_box_result"] if c["leads"])
+    assert lead_25["turnout"]["turnout_percent"] == 81.7
+    assert lead_25["turnout"]["with_card_percent"] == 23.7
+    assert bb_25["turnout"]["ballot_box_percent"] == 59.3
+    cdu_25 = next(o for o in lead_25["options"] if o["party_key"] == "cdu")
+    assert (cdu_25["votes"], cdu_25["share_percent"], cdu_25["folded"]) == (2243, 30.7, False)
+    assert cdu_25["comparison"]["points"] == 5.0
+    small_25 = [o for o in lead_25["options"] if (o["share_percent"] or 0.0) < 5.0]
+    assert small_25 and all(o["folded"] is True for o in small_25)

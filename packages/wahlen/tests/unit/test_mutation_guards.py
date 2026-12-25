@@ -309,3 +309,194 @@ def test_m7_missing_election_between_and_get_place_joint_postal(helpers: Any) ->
     d_jp = _prep(h, (e_jp1, e_jp2), _places(("a", ["1"])))
     muni_pts = get_place(d_jp, h.invented_ars, "a")["kinds"][0]["municipality_series"][0]["points"]
     assert muni_pts[1]["joined"] is False
+
+
+def test_m4_turnout_percents_points_folded_membership_and_newest_entitled(helpers: Any) -> None:
+    h = helpers
+    pl = parse_places_config(
+        {
+            "place": [
+                {
+                    "slug": "a",
+                    "name": "A",
+                    "units": [
+                        {
+                            "elections": {"from": date(2000, 1, 1), "to": date(2019, 12, 31)},
+                            "numbers": ["1"],
+                            "evidence": "2017 border",
+                            "comparable_with_next": False,
+                            "break_reason": {"de": "Bruch 2021.", "en": "Break 2021."},
+                        },
+                        {
+                            "elections": {"from": date(2020, 1, 1)},
+                            "numbers": ["1"],
+                            "evidence": "2021 border",
+                        },
+                    ],
+                }
+            ]
+        },
+        Path("places.toml"),
+    )
+    e17 = _el(
+        h,
+        "w2017",
+        date(2017, 9, 24),
+        (
+            h.make_unit(
+                "1",
+                postal_mode="separate",
+                entitled=200,
+                with_card=40,
+                voters=120,
+                invalid=20,
+                valid=100,
+                votes=((1, 60), (2, 38), (3, 2)),
+            ),
+            h.make_unit(
+                "901",
+                kind="postal",
+                postal_mode=None,
+                entitled=0,
+                with_card=0,
+                voters=40,
+                invalid=10,
+                valid=30,
+                votes=((1, 18), (2, 11), (3, 1)),
+            ),
+        ),
+        ("CDU", "SPD", "MLPD"),
+    )
+    e21 = _el(
+        h,
+        "w2021",
+        date(2021, 9, 26),
+        (
+            h.make_unit(
+                "1",
+                postal_mode="separate",
+                entitled=250,
+                with_card=50,
+                voters=150,
+                invalid=25,
+                valid=125,
+                votes=((1, 70), (2, 52), (3, 3)),
+            ),
+            h.make_unit(
+                "901",
+                kind="postal",
+                postal_mode=None,
+                entitled=0,
+                with_card=0,
+                voters=50,
+                invalid=5,
+                valid=45,
+                votes=((1, 25), (2, 19), (3, 1)),
+            ),
+        ),
+        ("CDU", "SPD", "MLPD"),
+    )
+    data = _prep(h, (e17, e21), pl)
+
+    # 1. Exact turnout_percent, ballot_box_percent, with_card_percent (with invalid > 0)
+    d17 = get_election(data, h.invented_ars, "w2017")
+    t_all = d17["result"][0]["turnout"]
+    t_bb = d17["ballot_box_result"][0]["turnout"]
+    assert t_all["turnout_percent"] == 80.0  # 160 / 200 (not 130 / 200 = 65.0)
+    assert t_all["with_card_percent"] == 20.0  # 40 / 200 (not 40 / 160 = 25.0)
+    assert t_bb["ballot_box_percent"] == 60.0  # 120 / 200 (not 100 / 200 = 50.0)
+    assert t_bb["with_card_percent"] == 20.0  # 40 / 200 (not 40 / 120 = 33.3)
+
+    # 2. Exact non-zero comparison.points and option folded flag in getElection
+    d21 = get_election(data, h.invented_ars, "w2021")
+    by_key = {o["party_key"]: o for o in d21["result"][0]["options"]}
+    # CDU: 95/170 (55.882%) - 78/130 (60.000%) = -4.118% -> -4.1
+    assert by_key["cdu"]["comparison"]["points"] == -4.1
+    assert by_key["cdu"]["folded"] is False
+    # MLPD: 4/170 (2.4%) -> folded=True
+    assert by_key["mlpd"]["folded"] is True
+
+    # 3. Series folded flag in getHistory and getPlace
+    hist = get_history(data, h.invented_ars, "federal")
+    s_by_key = {s["party"]["key"]: s for s in hist["series"]}
+    assert s_by_key["cdu"]["folded"] is False
+    assert s_by_key["mlpd"]["folded"] is True
+
+    # 4. listPlaces newest entitled (250 from w2021, not 200 from w2017) & place break in membership
+    lp = list_places(data, h.invented_ars)
+    p_summary = lp["places"][0]
+    assert p_summary["entitled"] == 250
+    assert p_summary["entitled_in"] == "w2021"
+    assert [m["comparable"] for m in p_summary["membership"]] == [True, False]
+    assert "Break 2021" in p_summary["membership"][1]["break_reason"]["en"]
+
+
+def test_m4_districts_gap_behavior_and_override_period_index(helpers: Any) -> None:
+    h = helpers
+    pl_gap = _places(("a", ["1"]))
+    e1 = _el(h, "w2017", date(2017, 9, 24), (h.make_unit("1", postal_mode="included"),))
+    e2 = _el(h, "w2025", date(2025, 2, 23), (h.make_unit("1", postal_mode="included"),))
+    dist_gap = GapDef(
+        "federal",
+        date(2021, 9, 26),
+        date(2021, 9, 26),
+        "districts",
+        BilingualText("2021 ohne Bezirke", "2021 lacks districts"),
+    )
+    d_gap = _prep(h, (e1, e2), pl_gap, gaps=(dist_gap,))
+
+    # Districts gap must NOT stop municipality history or detail comparison
+    hist_pts = get_history(d_gap, h.invented_ars, "federal")["series"][0]["points"]
+    assert hist_pts[1]["joined"] is True
+    det_25 = get_election(d_gap, h.invented_ars, "w2025")
+    assert det_25["result"][0]["options"][0]["comparison"]["with"] == "w2017"
+
+    # Districts gap MUST stop place series and place detail comparison
+    place_pts = get_place(d_gap, h.invented_ars, "a")["kinds"][0]["series"][0]["points"]
+    assert place_pts[1]["joined"] is False
+    assert place_pts[1]["break_reason"]["en"] == "2021 lacks districts"
+    assert det_25["places"][0]["contests"][0]["options"][0]["comparison"]["with"] is None
+
+    # Override in period 1 after a period 0 -> period 1 break must still carry that break
+    pl_ov = parse_places_config(
+        {
+            "place": [
+                {
+                    "slug": "a",
+                    "name": "A",
+                    "units": [
+                        {
+                            "elections": {"from": date(2000, 1, 1), "to": date(2015, 12, 31)},
+                            "numbers": ["1"],
+                            "evidence": "p0",
+                            "comparable_with_next": False,
+                            "break_reason": {"de": "Bruch 2016.", "en": "Redrawn 2016."},
+                        },
+                        {
+                            "elections": {"from": date(2016, 1, 1)},
+                            "numbers": ["1"],
+                            "evidence": "p1",
+                        },
+                        {
+                            "election": "w2021",
+                            "numbers": ["1"],
+                            "evidence": "p1 override",
+                            "comparable_with_next": True,
+                        },
+                    ],
+                }
+            ]
+        },
+        Path("places.toml"),
+    )
+    eo1 = _el(h, "w2013", date(2013, 9, 22), (h.make_unit("1", postal_mode="included"),))
+    eo2 = _el(h, "w2021", date(2021, 9, 26), (h.make_unit("1", postal_mode="included"),))
+    d_ov = _prep(h, (eo1, eo2), pl_ov)
+    ov_det = get_election(d_ov, h.invented_ars, "w2021")
+    assert ov_det["places"][0]["contests"][0]["options"][0]["comparison"]["with"] is None
+    assert (
+        "Redrawn 2016"
+        in ov_det["places"][0]["contests"][0]["options"][0]["comparison"]["reason"]["en"]
+    )
+    ov_place_pts = get_place(d_ov, h.invented_ars, "a")["kinds"][0]["series"][0]["points"]
+    assert ov_place_pts[1]["joined"] is False

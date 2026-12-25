@@ -409,14 +409,21 @@ def test_invented_municipality_end_to_end_freeze_determinism_and_sha_refusal(
     lead_all = next(c for c in d2021["result"] if c["leads"])
     lead_bb = next(c for c in d2021["ballot_box_result"] if c["leads"])
     assert lead_all["turnout"]["voters"] == 520  # 230 + 170 + 70 + 50
+    assert lead_all["turnout"]["turnout_percent"] == 81.3  # 520 / 640
+    assert lead_all["turnout"]["with_card_percent"] == 18.8  # 120 / 640
     assert lead_bb["turnout"]["voters"] == 400  # 230 + 170 (ballot boxes only)
+    assert lead_bb["turnout"]["ballot_box_percent"] == 62.5  # 400 / 640
+    assert lead_bb["turnout"]["with_card_percent"] == 18.8  # 120 / 640
 
     # 2. Renamed national ('DIE LINKE' -> 'Die Linke') and local ('UWG Alt' -> 'UWG Neu') parties
     linke_21 = next(o for o in lead_all["options"] if o["party_key"] == "die-linke")
     uwg_21 = next(o for o in lead_all["options"] if o["party_key"] == "uwg-musterhausen")
     assert linke_21["printed_name"] == "Die Linke"
+    assert linke_21["share_percent"] == 18.7  # 97 / 518
+    assert linke_21["folded"] is False
     assert linke_21["comparison"]["with"] == "bundestagswahl-2017"
     assert linke_21["comparison"]["votes"] == (40 + 35 + 12 + 10) - (20 + 20 + 30 + 15)
+    assert linke_21["comparison"]["points"] == 1.7  # 97/518 - 85/498
     assert uwg_21["printed_name"] == "UWG Neu"
     assert uwg_21["comparison"]["with"] == "bundestagswahl-2017"
 
