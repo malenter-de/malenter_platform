@@ -373,3 +373,37 @@ def test_byte_limit_covers_shared_strings_companion_and_member_count(tmp_path: P
             zout.writestr(f"xl/extra/pad_{i}.xml", b"<x/>")
     with pytest.raises(ZipLimitError):
         read_election_file(many_wb)
+
+
+def test_named_but_empty_code_column_is_noted(tmp_path: Path) -> None:
+    """Reproduce L1: a code named in the companion yet empty in every read row emits empty_option_column."""
+    comp = write_minimal_xlsx(
+        tmp_path / "named_empty_comp.xlsx",
+        [
+            (
+                "Feldbezeichner",
+                [
+                    ["Zuordnung der Parteien der Landtagswahl 2022"],
+                    ["", "ALP", "BVP", "ALP"],
+                    ["", "D1", "D2", "F1"],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_path = tmp_path / "ergebnis-download-landtag.csv"
+    csv_path.write_text(
+        "Wahlkreis;Wahlbezirk Nr.;Erfassungsgebietsart;Gemeinde/Amt Nr.;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+        "Wahlberechtigte mit Wahlschein (A2);Wahlberechtigte nicht im WVZ (A3);"
+        "Waehler gesamt (B);Waehler ohne Wahlschein;Waehler mit Wahlschein;"
+        "Urnenwaehler mit Wahlschein in Urnenwahllokal;Briefwaehler mit Wahlschein in Urnenwahllokal;"
+        "Direktstimmen ungueltige (C);Direktstimmen gueltige (D);D1;D2;"
+        "Listenstimmen ungueltige (E);Listenstimmen gueltige (F);F1;\n"
+        f"9916;77042001;STIMMBEZIRK;{TARGET_ARS}16;300;240;60;0;180;150;30;0;30;2;178;178;;1;179;179;\n",
+        encoding="utf-8-sig",
+    )
+    reading = read_election_file(csv_path, key=TARGET_ARS, companion=comp)
+    assert [o.source_column for o in reading.contests[0].options] == ["D1"]
+    assert any(n.code == "empty_option_column" and "'D2'" in n.message for n in reading.notes)
