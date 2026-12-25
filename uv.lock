@@ -489,7 +489,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pdfminer-six", specifier = ">=20250506" }]
+requires-dist = [{ name = "pdfminer-six", specifier = ">=20260107" }]
 
 [[package]]
 name = "et-xmlfile"

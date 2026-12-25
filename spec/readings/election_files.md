@@ -62,7 +62,7 @@ at construction and JSON validation):
 | `ballot_box` | `separate` | Polling district, ballot box only; postal votes are in `postal` units |
 | `postal` | `null` | Postal district (in `units[]`) or municipality-level postal total (in `printed_totals[]`, `number = ""`); no one is entitled in it |
 | `total` | `included` | Municipality total proven to include postal votes (equals ballot boxes plus postal rows) |
-| `total` | `excluded` | Municipality total proven to exclude postal votes (equals ballot boxes alone, with postal votes elsewhere in the file) |
+| `total` | `excluded` | Municipality total proven to exclude postal votes (either equals the municipality's ballot boxes alone with postal votes elsewhere, or stands beside a separate municipality-level postal row when the file has no ballot-box rows) |
 | `total` | `null` | Municipality total whose postal-vote coverage is not stated by the file (accompanied by a `postal_mode_unstated` note) |
 
 ### `turnout` and `votes[]`
@@ -101,19 +101,34 @@ at construction and JSON validation):
 - **Cross-unit pointers are noted, never merged.** A ballot box zeroed because
   it was counted in another district carries a `merged_ballot_box` note naming
   the receiving unit; a municipality whose postal votes sit in a shared postal
-  district carries a `joint_postal_district` note naming the shared postal key.
+  district carries a `joint_postal_district` note naming the shared postal key
+  when the file's postal-group column or a sole shared (`999`) postal district
+  in the same association identifies it, and otherwise noting that the file has
+  no postal row for the municipality. A municipality's own unshared postal
+  district is not called joint.
 - **Name attachment never guesses.** A companion-file name from a less exact key
   is attached only when it is the sole candidate; otherwise the name stays
-  `null` with an `ambiguous_leitband_name` note.
-- **Missing query key is reported.** When a caller asks for a key that matches
-  no rows in the file, the reading carries a `key_not_found` note and the CLI
-  exits `1`.
+  `null` with an `ambiguous_leitband_name` note. A companion-file district name
+  is attached only when its unit kind matches (a polling district name is never
+  attached to a postal district of the same number).
+- **Official keys match on the 8-digit municipality key; missing keys are
+  reported.** An 11- or 12-digit query key matches on the 8-digit municipality
+  key (AGS) so municipalities whose association code changed since the election
+  are still found; when the file's non-zero association digits differ from the
+  query key, the reading carries a `key_association_changed` note. When a query
+  key matches no rows in the file, the reading carries a `key_not_found` note
+  and the CLI exits `1`.
 - **No municipality, year, key or file is hardcoded in reader code.** A reader
   takes the official key it is asked for, or returns every municipality in the
   file.
 - **Safe-intake ready:** a reading function takes one file path, uses no
   network, no environment variables and no write access, reads archive members
   in memory up to a caller-supplied byte limit without extracting to disk, and
-  crosses boundaries as strictly validated JSON — never pickle.
+  crosses boundaries as strictly validated JSON — never pickle. The member byte
+  limit caps decompressed ZIP member bytes (including raw PDF bytes); memory
+  expanded internally during PDF stream decoding is bounded by the outer
+  sandbox's memory limit. `pdfminer.six>=20260107` loads character maps as JSON
+  (never pickle) and consults `CMAP_PATH` only if a PDF names an external CMap
+  (cleared by the sandbox's empty environment).
 - **It never executes what it reads.** Result pages with JavaScript are read as
   text; scans are transcribed twice into CSV and compared rather than OCR'd.
