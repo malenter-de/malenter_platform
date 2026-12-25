@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from election_files import read_election_file
+from election_files import ElectionFileError, read_election_file
 
-from ._xlsx_helper import CITY_KEY, TARGET_ARS, write_minimal_xlsx
+from ._xlsx_helper import CITY_KEY, TARGET_ARS, TWIN_ARS, write_minimal_xlsx
 
 pytestmark = pytest.mark.integration
 
@@ -121,3 +121,48 @@ def test_state_and_county_constituency_tail_is_not_emitted_as_ward(tmp_path: Pat
     r_city = read_election_file(csv_city, key=CITY_KEY, companion=comp_city)
     assert any(a.level == "ward" and a.key == "01" for a in r_city.units[0].areas)
     assert not any(a.level == "constituency" for a in r_city.units[0].areas)
+
+
+def test_unnamed_code_column_holding_zero_stops_reading(tmp_path: Path) -> None:
+    """Reproduce M4: printed ``0`` in an unmapped code column must stop with ElectionFileError."""
+    comp = write_minimal_xlsx(
+        tmp_path / "gw_comp_zero.xlsx",
+        [
+            (
+                "Seelandkreis",
+                [
+                    [
+                        "Gemeinde",
+                        "Regionalschlüssel",
+                        "Feld",
+                        "Wahlvorschlag Kurzbezeichnung",
+                        "Wahlvorschlag Langbezeichnung",
+                    ],
+                    ["Neuburg am See", TARGET_ARS, "D1", "ALP", "Allgemeine Liste Partei"],
+                    # D2 is intentionally absent for TARGET_ARS, but named for TWIN_ARS.
+                    ["Altdorf-West", TWIN_ARS, "D1", "ALP", "Allgemeine Liste Partei"],
+                    ["", "", "D2", "BVP", "Bürgervereinigung"],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_path = tmp_path / "ergebnis-download-gemeindewahl.csv"
+    csv_path.write_text(
+        "Gemeinde;Wahlkreisnummer;Erfassungsgebietsnummer;Erfassungsgebietsart;"
+        "Ausgezaehlt abweichend Gebiet;Ausgezaehlt abweichend AGS;Ausbleibend;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+        "Wahlberechtigte mit Wahlschein (A2);Wahlberechtigte nicht im WVZ (A3);"
+        "Waehlende gesamt (B);Waehlende ohne Wahlschein;Waehlende mit Wahlschein;"
+        "Urnenwaehlende mit Wahlschein in Urnenwahllokal;"
+        "Briefwaehlende mit Wahlschein in Urnenwahllokal;"
+        "Stimmen ungueltige (C);Stimmen gueltige (D);D1;D2;\n"
+        f"{TARGET_ARS};{TARGET_ARS}01;77042001;STIMMBEZIRK;;;N;300;250;50;0;150;120;30;0;30;2;148;148;0;\n"
+        f"{TWIN_ARS};{TWIN_ARS}01;78042001;STIMMBEZIRK;;;N;200;180;20;0;110;90;20;0;20;1;109;99;10;\n",
+        encoding="utf-8-sig",
+    )
+    with pytest.raises(ElectionFileError, match=r"Coded column 'D2' has 0 votes"):
+        read_election_file(csv_path, key=None, companion=comp)
+    with pytest.raises(ElectionFileError, match=r"Coded column 'D2' has 0 votes"):
+        read_election_file(csv_path, key=TARGET_ARS, companion=comp)
