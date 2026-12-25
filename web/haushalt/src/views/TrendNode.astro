@@ -42,7 +42,7 @@ import { formatDate } from "../lib/format.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
-import { formatMultiYearSupplementEntries } from "../lib/supplements.ts";
+import { formatMultiYearSupplementEntries, formatSupplementShortTag } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -428,8 +428,6 @@ const distributionLink = {
 				</p>
 			)}
 
-			{trendSupplementNotice && <SupplementNotice notice={trendSupplementNotice} scope="trend-years" />}
-
 			{trend.showChart && (
 				<YearsOverviewChart
 					idPrefix={`trend-years-${locale}-${meta.id}`}
@@ -777,6 +775,8 @@ const distributionLink = {
 				<CorrectionDisclosure disclosure={trend.correctionDisclosure} scope="trend-years" />
 			)}
 
+			{trendSupplementNotice && <SupplementNotice notice={trendSupplementNotice} scope="trend-years" fold={true} />}
+
 			{trend.planningPopLegend && (
 				<p class="planning-pop-legend" data-planning-pop-legend>
 					{planningPopLegendSegments ? <TermText segments={planningPopLegendSegments} /> : trend.planningPopLegend}
@@ -805,6 +805,12 @@ const distributionLink = {
 			<div class="wrap section-stack">
 				<h2 id="trend-investments-heading" class="display-md">
 					{trendInvestments.heading}
+					{trendInvSupplementNotice && trendSupplementNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{formatSupplementShortTag(trendInvSupplementNotice.supplementNumber, locale)}
+						</span>
+					)}
 				</h2>
 
 				<p class="planning-note" data-trend-investments-note>
@@ -816,9 +822,6 @@ const distributionLink = {
 
 				{trendInvestments.hasAnyData ? (
 					<>
-						{trendInvSupplementNotice && (
-							<SupplementNotice notice={trendInvSupplementNotice} scope="trend-investments" />
-						)}
 						<InvestmentsYearsChart
 							idPrefix={`trend-investments-${locale}`}
 							captionTitle={trendInvestments.chartCaption}
@@ -833,6 +836,10 @@ const distributionLink = {
 							hasAnyPlanning={trendInvestments.hasAnyPlanning}
 							slots={trendInvestments.slots}
 						/>
+
+						{trendInvSupplementNotice && !trendSupplementNotice && (
+							<SupplementNotice notice={trendInvSupplementNotice} scope="trend-investments" fold={true} />
+						)}
 
 						<details class="inv-details arbo-surface" data-trend-investments-details>
 							<summary class="inv-details-summary">{trendInvestments.tableSummary}</summary>

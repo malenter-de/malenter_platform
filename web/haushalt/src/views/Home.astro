@@ -910,18 +910,6 @@ const homePerCapitaNote =
 				<CorrectionDisclosure disclosure={featuredAreasDisclosure} scope="home-areas" />
 			)}
 
-			{featuredSupplementNotice && (
-				<SupplementNotice
-					notice={featuredSupplementNotice}
-					scope="home-areas"
-					oneLine={true}
-					oneLineLead={fill(t.supplements.noticeCompactLeadNoDate, {
-						ordinal: formatOrdinal(featuredSupplementNotice.supplementNumber, locale),
-						year: featuredSupplementNotice.planYear,
-					})}
-				/>
-			)}
-
 			<LevelExplorer
 				showPictureSwitch={true}
 				radioName={`picture-home-${locale}`}
@@ -944,6 +932,10 @@ const homePerCapitaNote =
 				expensesBasisNote={featuredInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				lensExplainer={ov.areasExplainer}
 			/>
+
+			{featuredSupplementNotice && (
+				<SupplementNotice notice={featuredSupplementNotice} scope="home-areas" fold={true} />
+			)}
 
 			{featuredAreasDisclosure && featuredAreasDisclosure.placement === "below" && (
 				<CorrectionDisclosure disclosure={featuredAreasDisclosure} scope="home-areas" />
@@ -1441,15 +1433,15 @@ const homePerCapitaNote =
 				{ov.yearsHeading}
 			</h2>
 
-			{overviewYearsSupplementNotice && (
-				<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
-			)}
-
 			{overviewYears.showChart && (
 				<>
 					<YearsOverviewChart
 						idPrefix={`overview-years-${locale}`}
-						captionTitle={ov.chartCaptionTitle}
+						captionTitle={
+							overviewYearsSupplementNotice
+								? `${ov.chartCaptionTitle} (${formatSupplementShortTag(overviewYearsSupplementNotice.supplementNumber, locale)})`
+								: ov.chartCaptionTitle
+						}
 						altSentence={overviewYears.chartAltSentence}
 						legendActual={overviewYears.actualLegendLabel}
 						legendPlanned={t.chartTextures.plan}

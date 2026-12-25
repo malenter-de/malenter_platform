@@ -9,7 +9,6 @@
 // width above 20 rem. Imports no catalogue or formatter.
 
 import type { CompactCorrectionNotice } from "../lib/corrections.ts";
-import type { SupplementNoticeData } from "../lib/supplements.ts";
 
 export type CompareCell =
 	| {
@@ -67,7 +66,7 @@ interface Props {
 	correctedAlt?: string;
 	correctedNotes?: readonly string[];
 	correctedNotices?: readonly CompactCorrectionNotice[];
-	supplementNotice?: SupplementNoticeData | null;
+	supplementTag?: string | null;
 	rows: readonly CompareRow[];
 	csvHref?: string;
 	csvFileName?: string;
@@ -88,7 +87,7 @@ const {
 	heldBackDiffAlt,
 	heldBackNotes,
 	correctedNotices = [],
-	supplementNotice = null,
+	supplementTag = null,
 	rows,
 	csvHref,
 	csvFileName,
@@ -103,9 +102,15 @@ const {
 		<div class="compare-body">
 			<p class="compare-table-caption" data-table-caption aria-hidden={heldBackNotes.length === 0 ? "true" : undefined}>
 				{#if heldBackNotes.length === 0}
-					{caption}
+					{caption}{#if supplementTag}
+						· {supplementTag}
+					{/if}
 				{:else}
-					<span aria-hidden="true">{caption}</span>
+					<span aria-hidden="true"
+						>{caption}{#if supplementTag}
+							· {supplementTag}
+						{/if}</span
+					>
 				{/if}
 				{#if heldBackNotes.length > 0}
 					<span class="cap-held-back" data-held-back-mark>
@@ -115,79 +120,6 @@ const {
 					</span>
 				{/if}
 			</p>
-			{#if supplementNotice}
-				<div
-					class="compare-supplement-notice"
-					role="note"
-					data-supplement-notice
-					data-supplement-scope="lens-compare"
-					data-supplement-year={String(supplementNotice.planYear)}
-					data-supplement-number={String(supplementNotice.supplementNumber)}
-				>
-					<p class="compare-supplement-lead" data-supplement-lead>
-						{supplementNotice.lead}{#if supplementNotice.originallySummary}
-							{" "}<span class="compare-supplement-originally tnum" data-supplement-originally
-								>{supplementNotice.originallySummary}</span
-							>
-						{/if}
-					</p>
-					{#if supplementNotice.topChanges.length > 0 && !supplementNotice.originallySummary}
-						<ul class="compare-supplement-changes tnum" data-supplement-changes>
-							{#each supplementNotice.topChanges as item, idx (idx)}
-								<li
-									class="compare-supplement-change-item"
-									data-supplement-derived-item={item.isDerived ? "true" : undefined}
-								>
-									{#if item.labelLang}
-										<span lang={item.labelLang}>{item.formattedLine}</span>
-									{:else}
-										{item.formattedLine}
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if supplementNotice.allChanges.length > 0 && supplementNotice.allChangesSummary}
-						<details class="compare-supplement-all-details" data-supplement-all-changes data-print-expand>
-							<summary class="compare-supplement-all-summary">{supplementNotice.allChangesSummary}</summary>
-							<ul class="compare-supplement-changes compare-supplement-all-list tnum">
-								{#each supplementNotice.allChanges as item, idx (idx)}
-									<li
-										class="compare-supplement-change-item"
-										data-supplement-derived-item={item.isDerived ? "true" : undefined}
-									>
-										{#if item.labelLang}
-											<span lang={item.labelLang}>{item.formattedLine}</span>
-										{:else}
-											{item.formattedLine}
-										{/if}
-									</li>
-								{/each}
-							</ul>
-						</details>
-					{/if}
-					{#if supplementNotice.derivedNote}
-						<p class="compare-supplement-derived" data-supplement-derived>{supplementNotice.derivedNote}</p>
-					{/if}
-					{#if supplementNotice.links.length > 0}
-						<p class="compare-supplement-links" data-supplement-links>
-							{#each supplementNotice.links as link (link.kind + link.href)}
-								{#if link.external}
-									<a
-										class="compare-supplement-link"
-										href={link.href}
-										rel="noopener noreferrer external"
-										data-supplement-link={link.kind}
-										>{link.label}</a
-									>
-								{:else}
-									<a class="compare-supplement-link" href={link.href} data-supplement-link={link.kind}>{link.label}</a>
-								{/if}
-							{/each}
-						</p>
-					{/if}
-				</div>
-			{/if}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable table container (WCAG 2.1.1) -->
 			<section class="compare-table-wrap arbo-surface" tabindex="0" aria-label={regionLabel}>

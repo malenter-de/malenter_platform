@@ -77,6 +77,7 @@ import {
 	buildMultiYearSupplementNotice,
 	buildSourceSupplementItems,
 	formatPagesOrDerived,
+	formatSupplementShortTag,
 	getLatestSupplement,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
@@ -750,13 +751,6 @@ const showBestBasisCol =
 		<div class="wrap section-stack">
 			<h2 id="topic-parts-heading" class="display-md">{partsHeadingText}</h2>
 
-			{topicPartsSuppNotice && (
-				<SupplementNotice
-					notice={topicPartsSuppNotice}
-					scope={isPartialDropped ? "topic-partial-dropped" : "topic-parts"}
-				/>
-			)}
-
 			{isUnreportedItems && (
 				<p class="topic-unreported-note" data-topic-unreported>
 					{fill(tp.itemsUnreportedNote, { year: fiscalYear })}
@@ -788,6 +782,14 @@ const showBestBasisCol =
 					otherNote={explorer.otherNote}
 					expensesBasisSummary={explorer.expensesBasisSummary}
 					expensesBasisNote={explorer.expensesBasisNote}
+				/>
+			)}
+
+			{topicPartsSuppNotice && (
+				<SupplementNotice
+					notice={topicPartsSuppNotice}
+					scope={isPartialDropped ? "topic-partial-dropped" : "topic-parts"}
+					fold={true}
 				/>
 			)}
 
@@ -843,9 +845,13 @@ const showBestBasisCol =
 			<div class="wrap section-stack topic-years-wrap">
 				<h2 id="topic-years-heading" class="display-md">
 					{tp.yearsHeading}
+					{topicYearsSuppNotice && topicPartsSuppNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{formatSupplementShortTag(topicYearsSuppNotice.supplementNumber, locale)}
+						</span>
+					)}
 				</h2>
-
-				{topicYearsSuppNotice && <SupplementNotice notice={topicYearsSuppNotice} scope="topic-years" compact />}
 
 				{yearsModel.coreSeries && (
 					<fieldset class="series-switch" data-topic-series-switch>
@@ -914,6 +920,10 @@ const showBestBasisCol =
 					<p class="topic-scope-note" data-topic-scope-note>
 						{tp.yearsScopeNote}
 					</p>
+				)}
+
+				{topicYearsSuppNotice && !topicPartsSuppNotice && (
+					<SupplementNotice notice={topicYearsSuppNotice} scope="topic-years" fold={true} />
 				)}
 
 				<details class="topic-years-details" data-topic-years-details>

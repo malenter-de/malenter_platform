@@ -441,23 +441,17 @@ first screen is simple, and nothing is hidden behind it.
    directories and cards. Where multiple years carry applied supplements,
    multi-year notices name every affected displayed year and link each
    year's `/{year}/nachtrag/` page without pulling in years whose displayed
-   figure comes from annual accounts or a newer plan. On year, level, income-overview and unit pages,
-   the totals strip and the entry picture share **one** compact notice
-   directly above the picture (`≤ 120 px` at 1 280 px, `≤ 200 px` at
-   375 px, keeping the ring within 720 px / 900 px and unit `#bild`
-   below 770 px at 1 280 px): one sentence (*"Stand nach dem 1.
-   Nachtragshaushalt {year}: Die Gemeinde hat diesen Plan im Lauf des
-   Jahres geändert."*) with the link to `/{year}/nachtrag/`
-   (`/en/{year}/supplement/`) and, folded in a closed `<details>`, the
-   original figures of that picture and the links to the supplementary
-   budget PDF/page and the original plan PDF/page. Tables and charts
-   further down (and on `/`, `/verlauf/`, `/einnahmen/<kind>/`,
-   `/investitionen/`, `/verzeichnis/` and `/themen/`) keep their own
-   calm inline notice directly above each changed table or figure
-   (**never** a mark at a cell or number), naming the original
-   figure(s) (folding more than three changed rows behind a no-JS
-   `<details>` *"Alle Änderungen zeigen"* / *"Show all changes"*) and
-   linking to `/{year}/nachtrag/` and both official PDFs. Every supplement
+   figure comes from annual accounts or a newer plan. A supplement is
+   explained **once per page** (Kyell, 2026-12-24): at the headline
+   figure *"inkl. 1. Nachtrag · ursprünglich …"* stays as above, and
+   **below the ring** (or below the main chart/summary where a page has
+   no ring) stands one closed foldable `<details data-print-expand>`
+   line that opens to show the original figures, the changed rows, and
+   the links to `/{year}/nachtrag/` (`/en/{year}/supplement/`) and both
+   official PDFs (expanding automatically when printed). Separate boxes
+   above money flow, investments, comparisons and tables are removed;
+   their heading or caption says *"inkl. 1. Nachtrag"* (*"incl. 1st
+   supplement"*), never marking single table cells. Every supplement
    notice takes its before and after strictly from the same measure as the
    figures of the page or chart it stands on — both above the course and
    above the ring and per unit (for example interest paid on an interest

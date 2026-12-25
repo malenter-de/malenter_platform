@@ -112,6 +112,7 @@ import {
 	formatChangeGroupSupplementNotice,
 	formatChildrenSupplementNotice,
 	formatPagesOrDerived,
+	formatSupplementShortTag,
 	formatTotalsSupplementNotice,
 	formatUnitChartSupplementNotice,
 	formatUnitTableSupplementNotice,
@@ -639,20 +640,24 @@ const preparedTables = detail.tables.map((table) => {
 		locale,
 	});
 
+	const tableSuppNotice = formatUnitTableSupplementNotice({
+		planSummary: unitSuppPlan,
+		tableChanges: tableSuppChanges,
+		locale,
+	});
+	const tableSuppTag = tableSuppNotice ? formatSupplementShortTag(tableSuppNotice.supplementNumber, locale) : null;
+	const captionMetaWithSupp = tableSuppTag ? `${captionMeta} · ${tableSuppTag}` : captionMeta;
+
 	return {
 		id: `table-${table.statement}-${table.part}`,
 		statement: table.statement,
 		part: table.part,
 		correctionDisclosure,
-		supplementNotice: formatUnitTableSupplementNotice({
-			planSummary: unitSuppPlan,
-			tableChanges: tableSuppChanges,
-			locale,
-		}),
+		supplementNotice: tableSuppNotice,
 		captionTitle,
 		captionExplainer: t.statementExplainers[table.statement],
 		captionExplainerSegments: annotateTextWithTerms(t.statementExplainers[table.statement], tablesTermTracker),
-		captionMeta,
+		captionMeta: captionMetaWithSupp,
 		glossaryHref: glossaryAnchor(locale, glossaryId),
 		glossaryLinkLabel: fill(t.ui.glossaryTermLink, { term: glossaryTerm }),
 		csvLabel: fill(t.unitView.csvLabelTable, { caption: captionTitle }),
@@ -804,6 +809,15 @@ const sourceActualCaveatSegments = sourceActualCaveat
 const sourceExtraNote = !unitIsActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined;
 const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceExtraNote, tablesTermTracker) : undefined;
 const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSupplementNotice : unitEntrySupplementNotice;
+const unitPageSupplementNotice =
+	(hasUnitPartsSection ? deptPartsEntrySupplementNotice : activeUnitPictureSupplementNotice) ??
+	unitHeroSupplementNotice ??
+	unitChartSupplementNotice ??
+	preparedTables.find((tbl) => tbl.supplementNotice)?.supplementNotice ??
+	null;
+const unitChartSuppTag = unitChartSupplementNotice
+	? formatSupplementShortTag(unitChartSupplementNotice.supplementNumber, locale)
+	: null;
 ---
 
 <Layout
@@ -881,21 +895,26 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 			</div>
 
 			{unitMovedRefiles.length > 0 && <CorrectionSummaryLine movedRefiles={unitMovedRefiles} />}
-			{!hasPrimaryPictureSection && unitHeroSupplementNotice && (
-				<SupplementNotice notice={unitHeroSupplementNotice} scope="unit-totals" fold={true} />
-			)}
 
 			{hasColFigures ? (
 				<>
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
+						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
+					)}
 					{unitHeroDisclosure && (unitHeroDisclosure.placement === "above" || !hasPrimaryPictureSection) && (
 						<CorrectionDisclosure disclosure={unitHeroDisclosure} scope="unit-hero" />
 					)}
 				</>
 			) : (
-				<p class="no-result-note">
-					{noResultPlanNoteSegments ? <TermText segments={noResultPlanNoteSegments} /> : t.unitView.noResultPlanNote}
-				</p>
+				<>
+					<p class="no-result-note">
+						{noResultPlanNoteSegments ? <TermText segments={noResultPlanNoteSegments} /> : t.unitView.noResultPlanNote}
+					</p>
+					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
+						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
+					)}
+				</>
 			)}
 
 			{outsideCoreBudgetNote && (
@@ -995,9 +1014,6 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 						) : null,
 					)}
 				</h2>
-				{deptPartsEntrySupplementNotice && (
-					<SupplementNotice notice={deptPartsEntrySupplementNotice} scope="unit-parts" fold={true} />
-				)}
 				<LevelExplorer
 					blockId={PICTURE_ANCHOR}
 					showPictureSwitch={true}
@@ -1023,6 +1039,9 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 					expensesBasisSummary={deptPartsExplorer.expensesBasisSummary}
 					expensesBasisNote={rawInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				/>
+				{unitPageSupplementNotice && (
+					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-parts" fold={true} />
+				)}
 				{unitHeroDisclosure && unitHeroDisclosure.placement === "below" && (
 					<CorrectionDisclosure disclosure={unitHeroDisclosure} scope="unit-hero" />
 				)}
@@ -1098,7 +1117,11 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 						correctedAlt={deptPartsCompare.correctedAlt}
 						correctedNotes={deptPartsCompare.correctedNotes}
 						correctedNotices={deptPartsCompare.correctedNotices}
-						supplementNotice={deptChildrenSupplementNotice}
+						supplementTag={
+							deptChildrenSupplementNotice
+								? formatSupplementShortTag(deptChildrenSupplementNotice.supplementNumber, locale)
+								: null
+						}
 						rows={deptPartsCompare.rows}
 						csvHref={deptPartsCompare.csvHref}
 						csvFileName={deptPartsCompare.csvFileName}
@@ -1148,9 +1171,6 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 						)}
 					</p>
 				)}
-				{activeUnitPictureSupplementNotice && (
-					<SupplementNotice notice={activeUnitPictureSupplementNotice} scope="unit-picture" fold={true} />
-				)}
 				{unitKindExplorer ? (
 					<LevelExplorer
 						blockId={hasUnitPartsSection ? "bild-arten" : PICTURE_ANCHOR}
@@ -1182,6 +1202,9 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 							{explainProps.composition.emptyNote}
 						</p>
 					)
+				)}
+				{!hasUnitPartsSection && unitPageSupplementNotice && (
+					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-picture" fold={true} />
 				)}
 				{!hasUnitPartsSection && unitHeroDisclosure && unitHeroDisclosure.placement === "below" && (
 					<CorrectionDisclosure disclosure={unitHeroDisclosure} scope="unit-hero" />
@@ -1269,8 +1292,13 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 			<div class="wrap section-stack">
 				<h2 id="unit-chart-heading" class="display-md">
 					{t.unitView.chartSectionHeading}
+					{unitChartSuppTag && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{unitChartSuppTag}
+						</span>
+					)}
 				</h2>
-				{unitChartSupplementNotice && <SupplementNotice notice={unitChartSupplementNotice} scope="unit-chart" />}
 				<UnitColumnsChart
 					idPrefix={`unit-chart-${locale}-${fiscalYear}-${ctx.view}-${slug}`}
 					captionHeading={t.unitView.chartCaptionHeading}
@@ -1410,9 +1438,6 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 				)}
 				{preparedTables.map((tbl) => (
 					<div class="unit-table-group">
-						{tbl.supplementNotice && (
-							<SupplementNotice notice={tbl.supplementNotice} scope={`unit-table-${tbl.statement}-${tbl.part}`} />
-						)}
 						<BudgetTable
 							id={tbl.id}
 							captionTitle={tbl.captionTitle}

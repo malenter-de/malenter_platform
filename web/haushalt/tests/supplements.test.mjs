@@ -103,27 +103,30 @@ function extractBalancedDiv(html, startIndex) {
 }
 
 /**
- * Assert that a `<div ... data-supplement-scope="${scope}" ...>...</div>` notice
- * appears directly above `targetPattern` with no intervening section, heading,
- * table, figure, details disclosure, explorer, compare section, or budget table
- * between the notice's closing `</div>` and the target.
+ * Extract `<details ... data-supplement-scope="${scope}" ...>...</details>` (folded one-line
+ * supplement disclosure below a ring/picture per Decision 4, Req 4) and assert it stands
+ * after `targetPattern` (below the picture/summary).
  */
-function assertNoticeDirectlyAbove(html, scope, targetPattern, label) {
-	const openRe = new RegExp(`<div\\b[^>]*data-supplement-scope="${scope}"[^>]*>`, "i");
+function assertFoldedSupplementBelow(html, scope, targetPattern, label) {
+	const openRe = new RegExp(`<details\\b[^>]*data-supplement-scope="${scope}"[^>]*>`, "i");
 	const openMatch = openRe.exec(html);
-	assert.ok(openMatch, `${label}: missing supplement notice scope="${scope}"`);
-	const block = extractBalancedDiv(html, openMatch.index);
-	assert.ok(block, `${label}: unbalanced <div> for supplement notice scope="${scope}"`);
-	const afterNotice = html.slice(block.endIndex);
-	const targetMatch = targetPattern.exec(afterNotice);
-	assert.ok(targetMatch, `${label}: target ${targetPattern} must appear after notice scope="${scope}"`);
-	const between = afterNotice.slice(0, targetMatch.index);
-	assert.doesNotMatch(
-		between,
-		/<(?:section|h[1-6]|table|figure|details)\b|data-level-explorer|data-compare-section|data-budget-table/i,
-		`${label}: notice scope="${scope}" must sit directly above its target without intervening sections/headings/tables/figures/details/components`,
+	assert.ok(openMatch, `${label}: missing folded supplement disclosure scope="${scope}"`);
+	const closeIdx = html.indexOf("</details>", openMatch.index);
+	assert.ok(closeIdx > openMatch.index, `${label}: unclosed <details> for scope="${scope}"`);
+	const blockHtml = html.slice(openMatch.index, closeIdx + "</details>".length);
+	const targetMatch = targetPattern.exec(html);
+	assert.ok(targetMatch, `${label}: target ${targetPattern} not found`);
+	assert.ok(
+		targetMatch.index < openMatch.index,
+		`${label}: folded supplement disclosure scope="${scope}" must stand below its target`,
 	);
-	return block.html;
+	assert.doesNotMatch(openMatch[0], /\bopen\b/i, `${label}: supplement disclosure scope="${scope}" must start closed`);
+	assert.match(
+		openMatch[0],
+		/\bdata-print-expand\b/i,
+		`${label}: supplement disclosure scope="${scope}" must carry data-print-expand`,
+	);
+	return blockHtml;
 }
 
 const SAMPLE_ORIG_DOC = {
@@ -503,25 +506,26 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				);
 			}
 
-			assertNoticeDirectlyAbove(html, "home-areas", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
-			const homeYearsNotice = assertNoticeDirectlyAbove(
+			// Req 4 (2026-12-24): one folded supplement disclosure below the featured ring; zero second box above years chart.
+			const homeAreasNotice = assertFoldedSupplementBelow(
 				html,
-				"home-years",
-				/<figure\b[^>]*class="years-chart/,
-				`${route} (years-chart)`,
+				"home-areas",
+				/<div\b[^>]*id="bild"/,
+				`${route} (#bild)`,
 			);
 			assert.ok(
-				homeYearsNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=5"),
-				`${route}: home-years notice must link supplement PDF #page=5`,
+				homeAreasNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf"),
+				`${route}: home-areas disclosure must link supplement PDF`,
 			);
-			assert.ok(
-				homeYearsNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=7"),
-				`${route}: home-years notice must link original plan PDF #page=7`,
+			assert.equal(
+				[...html.matchAll(/data-supplement-notice\b/g)].length,
+				1,
+				`${route}: start page must carry at most 1 supplement explanation`,
 			);
 		}
 
-		// 2. Year 2026 root (/2026/ and /en/2026/): headline figures + TotalsStrip + InvestmentsSummary + notices directly
-		//    above TotalsStrip, #bild, BudgetFlow, InvestmentsSummary, and link to /{year}/nachtrag/.
+		// 2. Year 2026 root (/2026/ and /en/2026/): headline figures + TotalsStrip + InvestmentsSummary + ONE folded
+		//    supplement disclosure below #bild, and "inkl. 1. Nachtrag" in flow/investments/compare headings/captions.
 		for (const [_locale, route, suppHref, expectedTag, expectedOrig, origInc, origExp, origRes, origInv] of [
 			[
 				"de",
@@ -557,83 +561,40 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			}
 
 			const invSection = html.match(/<section\b[^>]*data-investments-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
-			assert.ok(invSection.includes(expectedTag), `${route}: InvestmentsSummary must say "${expectedTag}"`);
+			assert.ok(invSection.includes(expectedTag), `${route}: InvestmentsSummary heading must say "${expectedTag}"`);
 			assert.ok(
 				invSection.includes(expectedOrig) && invSection.includes(origInv),
 				`${route}: InvestmentsSummary must show "${expectedOrig}" and concrete original ${origInv}`,
 			);
-			const lensInvNotice = assertNoticeDirectlyAbove(
-				invSection,
-				"lens-investments",
-				/<[a-z]+\b[^>]*data-investments-summary/,
-				`${route} (InvestmentsSummary)`,
-			);
-			assert.ok(
-				lensInvNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=6"),
-				`${route}: lens-investments notice must link supplement PDF #page=6`,
-			);
-			assert.ok(
-				lensInvNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=9"),
-				`${route}: lens-investments notice must link original plan PDF #page=9`,
-			);
-			// Review 3 F1: TotalsStrip already shows "ursprünglich …"; only ONE compact entry notice stands above #bild.
+			const flowSection = html.match(/<section\b[^>]*data-flow-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(flowSection.includes(expectedTag), `${route}: BudgetFlow heading must say "${expectedTag}"`);
 			assert.equal(
-				html.includes('data-supplement-scope="lens-totals"'),
-				false,
-				`${route}: must not render a second supplement notice above TotalsStrip (shared entry notice above #bild)`,
+				[...html.matchAll(/data-supplement-notice\b/g)].length,
+				1,
+				`${route}: year page must carry exactly 1 supplement explanation`,
 			);
-			const picNotice = assertNoticeDirectlyAbove(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
-			assert.match(
-				picNotice,
-				/<details\b(?![^>]*\bopen\b)[^>]*data-supplement-entry-fold/i,
-				`${route}: entry notice above #bild must fold original figures into a closed <details>`,
-			);
-			// Review F1: CompareTable ("Die Teile im Vergleich") carries its own supplement notice directly above the table.
+			const picNotice = assertFoldedSupplementBelow(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assert.ok(picNotice.includes(`href="${suppHref}"`), `${route}: folded disclosure must link to ${suppHref}`);
 			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
 			assert.ok(cmpOpen, `${route}: expected compare section`);
 			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
 			assert.ok(cmpBlock, `${route}: balanced compare section`);
-			const cmpNotice = assertNoticeDirectlyAbove(
-				cmpBlock.html,
-				"lens-compare",
-				/<section\b[^>]*class="compare-table-wrap/,
-				`${route} (CompareTable)`,
-			);
-			assert.ok(
-				cmpNotice.includes(_locale === "de" ? "10.600.000" : "10,600,000") &&
-					cmpNotice.includes(_locale === "de" ? "6.800.000" : "6,800,000"),
-				`${route}: compare-table supplement notice must name concrete original part figures`,
-			);
-			assertNoticeDirectlyAbove(html, "lens-flow", /<figure\b[^>]*data-flow-figure/, `${route} (BudgetFlow)`);
-			assert.ok(html.includes(`href="${suppHref}"`), `${route}: must link to ${suppHref}`);
-
-			// F5: no two consecutive supplement notices on a year page may repeat identical text.
-			const noticeTexts = [...html.matchAll(/<div\b[^>]*data-supplement-notice[^>]*>/gi)].map((m) =>
-				stripTags(extractBalancedDiv(html, m.index)?.html ?? ""),
-			);
-			for (let idx = 1; idx < noticeTexts.length; idx++) {
-				assert.notEqual(
-					noticeTexts[idx],
-					noticeTexts[idx - 1],
-					`${route}: consecutive supplement notices #${idx} and #${idx + 1} must not repeat identical text`,
-				);
-			}
+			assert.ok(cmpBlock.html.includes(expectedTag), `${route}: CompareTable caption must say "${expectedTag}"`);
 		}
 
-		// 3. Derived upper node (/2026/aufgabe/area-1/) & sub-levels (/2026/aufgabe/group-1-1/, /2026/amt/):
-		//    single entry notice above #bild says "berechnet" / "calculated" and omits any printed supplement page,
-		//    and the compare table carries its own supplement notice directly above the table.
-		for (const [_locale, route, word, cmpOrig] of [
-			["de", "/2026/aufgabe/area-1/", "berechnet", "4.300.000"],
-			["en", "/en/2026/task/area-1/", "calculated", "4,300,000"],
+		// 3. Derived upper node (/2026/aufgabe/area-1/): single folded disclosure below #bild says "berechnet"/"calculated"
+		//    and omits any printed supplement page; CompareTable caption says "inkl. 1. Nachtrag".
+		for (const [locale, route, word] of [
+			["de", "/2026/aufgabe/area-1/", "berechnet"],
+			["en", "/en/2026/task/area-1/", "calculated"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.equal(
-				html.includes('data-supplement-scope="lens-totals"'),
-				false,
-				`${route}: must not render a second supplement notice above TotalsStrip`,
+				[...html.matchAll(/data-supplement-notice\b/g)].length,
+				1,
+				`${route}: upper node must carry exactly 1 supplement explanation`,
 			);
-			const picNotice = assertNoticeDirectlyAbove(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			const picNotice = assertFoldedSupplementBelow(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
 			assert.match(picNotice, new RegExp(word, "i"), `${route}: derived upper node notice must say "${word}"`);
 			assert.doesNotMatch(
 				picNotice,
@@ -644,91 +605,46 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			assert.ok(cmpOpen, `${route}: expected compare section`);
 			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
 			assert.ok(cmpBlock, `${route}: balanced compare section`);
-			const cmpNotice = assertNoticeDirectlyAbove(
-				cmpBlock.html,
-				"lens-compare",
-				/<section\b[^>]*class="compare-table-wrap/,
-				`${route} (CompareTable)`,
+			assert.ok(
+				cmpBlock.html.includes(locale === "de" ? "inkl. 1. Nachtrag" : "incl. 1st supplement"),
+				`${route}: CompareTable caption must name supplement`,
 			);
-			assert.ok(cmpNotice.includes(cmpOrig), `${route}: compare-table notice must name original ${cmpOrig}`);
-		}
-		for (const [route, cmpOrigs] of [
-			["/2026/aufgabe/group-1-1/", ["2.800.000"]],
-			["/2026/amt/", ["3.600.000", "2.800.000"]],
-		]) {
-			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
-			assert.ok(cmpOpen, `${route}: expected compare section`);
-			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
-			assert.ok(cmpBlock, `${route}: balanced compare section`);
-			const cmpNotice = assertNoticeDirectlyAbove(
-				cmpBlock.html,
-				"lens-compare",
-				/<section\b[^>]*class="compare-table-wrap/,
-				`${route} (CompareTable)`,
-			);
-			for (const cmpOrig of cmpOrigs) {
-				assert.ok(cmpNotice.includes(cmpOrig), `${route}: compare-table notice must name original ${cmpOrig}`);
-			}
 		}
 
 		// 4. Changed unit (/2026/einheit/produktbudget-11101/ and EN):
-		//    - One compact entry notice above #bild (none above TotalsStrip)
-		//    - Notice directly above result table (with >3 rows -> no-JS <details> "Alle Änderungen zeigen (6)")
-		//    - Notice directly above financial table
-		//    - Links to supplement PDF #page=14 (result) and #page=15 (financial) and original PDF #page=12 / #page=13.
-		for (const [_locale, route, allSummary, resOrig, finOrig] of [
-			["de", "/2026/einheit/produktbudget-11101/", "Alle Änderungen zeigen (6)", "2.800.000", "450.000"],
-			["en", "/en/2026/unit/produktbudget-11101/", "Show all changes (6)", "2,800,000", "450,000"],
+		//    - ONE folded supplement disclosure below #bild; zero boxes above BudgetTables (their captionMeta carries "inkl. 1. Nachtrag").
+		for (const [locale, route, expectedTag] of [
+			["de", "/2026/einheit/produktbudget-11101/", "inkl. 1. Nachtrag"],
+			["en", "/en/2026/unit/produktbudget-11101/", "incl. 1st supplement"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.equal(
-				html.includes('data-supplement-scope="unit-totals"'),
-				false,
-				`${route}: must not render a second supplement notice above TotalsStrip`,
+				[...html.matchAll(/data-supplement-notice\b/g)].length,
+				1,
+				`${route}: unit page must carry at most 1 supplement explanation`,
 			);
-			const unitPicNotice = assertNoticeDirectlyAbove(html, "unit-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
-			assert.match(
-				unitPicNotice,
-				/<details\b(?![^>]*\bopen\b)[^>]*data-supplement-entry-fold/i,
-				`${route}: entry notice above #bild must fold original figures into a closed <details>`,
-			);
-			const resNotice = assertNoticeDirectlyAbove(
+			const unitPicNotice = assertFoldedSupplementBelow(
 				html,
-				"unit-table-result-1",
-				/<div\b[^>]*id="table-result-1"[^>]*data-budget-table/,
-				`${route} (result table)`,
-			);
-			const finNotice = assertNoticeDirectlyAbove(
-				html,
-				"unit-table-financial-1",
-				/<div\b[^>]*id="table-financial-1"[^>]*data-budget-table/,
-				`${route} (financial table)`,
-			);
-			assert.ok(resNotice.includes(resOrig), `${route}: result table notice must name concrete original ${resOrig}`);
-			assert.ok(finNotice.includes(finOrig), `${route}: financial table notice must name concrete original ${finOrig}`);
-			assert.ok(
-				html.includes(allSummary),
-				`${route}: result table notice must fold 6 changed rows behind "${allSummary}"`,
+				"unit-picture",
+				/<div\b[^>]*id="bild"/,
+				`${route} (#bild)`,
 			);
 			assert.ok(
-				html.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=14"),
-				`${route}: must link supplement PDF page 14`,
+				unitPicNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf"),
+				`${route}: unit supplement disclosure must link supplement PDF`,
 			);
 			assert.ok(
-				html.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=15"),
-				`${route}: must link supplement PDF page 15`,
+				unitPicNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf"),
+				`${route}: unit supplement disclosure must link original plan PDF`,
 			);
-			assert.ok(
-				html.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=12"),
-				`${route}: must link original plan PDF page 12`,
-			);
-			// No inline marks inside table cells (Kyell's rule: notices stand above the table, never beside numbers).
+			assert.ok(html.includes(expectedTag), `${route}: unit table/chart captions must carry "${expectedTag}"`);
+			// No inline marks inside table cells (Kyell's rule: never beside numbers).
 			const tableMatches = [...html.matchAll(/<table\b[^>]*class="budget-table[^"]*"[^>]*>([\s\S]*?)<\/table>/gi)];
 			assert.ok(tableMatches.length >= 2);
 			for (const tm of tableMatches) {
 				assert.doesNotMatch(tm[1], /data-supplement-mark/, `${route}: no supplement mark inside table cells`);
 			}
+			void locale;
 		}
 
 		// 5. Unchanged unit in 2026 (/2026/einheit/produktbudget-12101/): NO supplement notice above its table!
@@ -822,64 +738,64 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			);
 		}
 
-		// 8. Investments page /2026/investitionen/ and trend page /verlauf/aufgabe/ carry supplement notices with page links.
+		// 8. Investments page /2026/investitionen/ and trend page /verlauf/aufgabe/ carry ONE folded supplement disclosure
+		//    below the summary/chart with page links; secondary sections carry "inkl. 1. Nachtrag" in their headings/captions.
 		for (const invRoute of ["/2026/investitionen/", "/en/2026/investments/"]) {
 			const invHtml = await readFile(routeToDistFile(distDir, invRoute), "utf8");
 			const invSummaryNotice =
-				invHtml.match(/<div\b[^>]*data-supplement-scope="investments-summary"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			assert.ok(invSummaryNotice.length > 0, `${invRoute}: investments-summary notice must exist`);
+				invHtml.match(/<details\b[^>]*data-supplement-scope="investments-summary"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ??
+				"";
+			assert.ok(invSummaryNotice.length > 0, `${invRoute}: folded investments-summary disclosure must exist`);
 			assert.ok(
 				invSummaryNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=6"),
-				`${invRoute}: investments-summary notice must link supplement PDF #page=6`,
+				`${invRoute}: investments-summary disclosure must link supplement PDF #page=6`,
 			);
 			assert.ok(
 				invSummaryNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=9"),
-				`${invRoute}: investments-summary notice must link original plan PDF #page=9`,
+				`${invRoute}: investments-summary disclosure must link original plan PDF #page=9`,
 			);
-			assert.match(invHtml, /data-supplement-scope="investments-units"/);
+			assert.equal(
+				[...invHtml.matchAll(/data-supplement-notice\b/g)].length,
+				1,
+				`${invRoute}: investments page must carry at most 1 supplement explanation`,
+			);
 		}
-		const trendHtml = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
-		assert.match(trendHtml, /data-supplement-scope="trend-years"/);
-		assert.match(trendHtml, /data-supplement-scope="trend-investments"/);
-		// F2: Root trend chart/table shows income, expenses, and result, so the notice above it must report all three originals.
-		for (const [trendRoute, origIncome, origExpenses, origResult] of [
-			["/verlauf/aufgabe/", "20.300.000", "20.400.000", "−100.000"],
-			["/en/trend/task/", "20,300,000", "20,400,000", "−€100,000"],
+		for (const [trendRoute, origIncome, origExpenses, origResult, expectedTag] of [
+			["/verlauf/aufgabe/", "20.300.000", "20.400.000", "−100.000", "inkl. 1. Nachtrag"],
+			["/en/trend/task/", "20,300,000", "20,400,000", "−€100,000", "incl. 1st supplement"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, trendRoute), "utf8");
+			assert.equal(
+				[...html.matchAll(/data-supplement-notice\b/g)].length,
+				1,
+				`${trendRoute}: trend page must carry at most 1 supplement explanation`,
+			);
 			const trendNotice =
-				html.match(/<div\b[^>]*data-supplement-scope="trend-years"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			assert.ok(trendNotice.length > 0, `${trendRoute}: trend-years notice must exist`);
+				html.match(/<details\b[^>]*data-supplement-scope="trend-years"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.ok(trendNotice.length > 0, `${trendRoute}: folded trend-years disclosure must exist`);
 			assert.ok(
 				trendNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=5"),
-				`${trendRoute}: trend-years notice must link supplement PDF #page=5`,
+				`${trendRoute}: trend-years disclosure must link supplement PDF #page=5`,
 			);
 			assert.ok(
 				trendNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=7"),
-				`${trendRoute}: trend-years notice must link original plan PDF #page=7`,
+				`${trendRoute}: trend-years disclosure must link original plan PDF #page=7`,
 			);
 			assert.ok(
 				trendNotice.includes(origIncome),
-				`${trendRoute}: trend-years notice must name original income ${origIncome}`,
+				`${trendRoute}: trend-years disclosure must name original income ${origIncome}`,
 			);
 			assert.ok(
 				trendNotice.includes(origExpenses),
-				`${trendRoute}: trend-years notice must name original expenses ${origExpenses}`,
+				`${trendRoute}: trend-years disclosure must name original expenses ${origExpenses}`,
 			);
 			assert.ok(
 				trendNotice.includes(origResult),
-				`${trendRoute}: trend-years notice must name original result ${origResult}`,
-			);
-			const trendInvNotice =
-				html.match(/<div\b[^>]*data-supplement-scope="trend-investments"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			assert.ok(trendInvNotice.length > 0, `${trendRoute}: trend-investments notice must exist`);
-			assert.ok(
-				trendInvNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=6"),
-				`${trendRoute}: trend-investments notice must link supplement PDF #page=6`,
+				`${trendRoute}: trend-years disclosure must name original result ${origResult}`,
 			);
 			assert.ok(
-				trendInvNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=9"),
-				`${trendRoute}: trend-investments notice must link original plan PDF #page=9`,
+				html.includes(expectedTag),
+				`${trendRoute}: investments heading must carry "${expectedTag}" instead of a second box`,
 			);
 		}
 
@@ -1017,12 +933,13 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 						if (route === "/2026/" || route === "/2026/aufgabe/area-1/") {
 							assert.equal(
 								m.aboveRingN,
-								1,
-								`${vp.width}px ${route}: must render exactly ONE supplement notice above the ring, got ${m.aboveRingN}`,
+								0,
+								`${vp.width}px ${route}: supplement disclosure must stand below the ring (0 above), got ${m.aboveRingN}`,
 							);
-							assert.ok(
-								m.aboveRingH <= vp.maxNoticeH,
-								`${vp.width}px ${route}: entry supplement notice height ${m.aboveRingH}px exceeds ${vp.maxNoticeH}px`,
+							assert.equal(
+								m.notices,
+								1,
+								`${vp.width}px ${route}: must render exactly ONE supplement explanation per page, got ${m.notices}`,
 							);
 							assert.ok(
 								m.ringTop > 0 && m.ringTop <= vp.maxRingTop,
@@ -1032,12 +949,13 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 						if (route === "/2026/einheit/produktbudget-11101/") {
 							assert.equal(
 								m.aboveBildN,
-								1,
-								`${vp.width}px ${route}: must render exactly ONE supplement notice above #bild, got ${m.aboveBildN}`,
+								0,
+								`${vp.width}px ${route}: supplement disclosure must stand below #bild (0 above), got ${m.aboveBildN}`,
 							);
-							assert.ok(
-								m.aboveBildH <= vp.maxNoticeH,
-								`${vp.width}px ${route}: entry supplement notice height ${m.aboveBildH}px exceeds ${vp.maxNoticeH}px`,
+							assert.equal(
+								m.notices,
+								1,
+								`${vp.width}px ${route}: unit page must render exactly ONE supplement explanation, got ${m.notices}`,
 							);
 							if (vp.width === 1280) {
 								assert.ok(
@@ -1319,7 +1237,7 @@ test("F3 & Req 1/7 (topics, directory, per-resident and /themen.json): supplemen
 			assert.equal(page2025.supplement, undefined, `${topic.id}: 2025 page in /themen.json must omit supplement`);
 		}
 
-		// Topic pages for 2026 carry notices above parts list and multi-year chart, plus per-resident figures from in-force totals (10,300 residents: 4.5M -> 437 €, 10.0M -> 971 €).
+		// Topic pages for 2026 carry ONE folded disclosure below #bild (and supplement tag in years heading), plus per-resident figures from in-force totals (10,300 residents: 4.5M -> 437 €, 10.0M -> 971 €).
 		for (const [route, expectedPerCapita] of [
 			["/2026/themen/verwaltung/", "437"],
 			["/en/2026/topics/verwaltung/", "437"],
@@ -1329,12 +1247,14 @@ test("F3 & Req 1/7 (topics, directory, per-resident and /themen.json): supplemen
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const partsNoticeIdx = html.indexOf('data-supplement-scope="topic-parts"');
 			const bildIdx = html.indexOf('id="bild"');
-			assert.ok(partsNoticeIdx > 0 && partsNoticeIdx < bildIdx, `${route}: notice must stand directly above #bild`);
-			const yearsNoticeIdx = html.indexOf('data-supplement-scope="topic-years"');
-			const yearsChartIdx = html.indexOf('class="years-chart');
 			assert.ok(
-				yearsNoticeIdx > 0 && yearsNoticeIdx < yearsChartIdx,
-				`${route}: notice must stand directly above multi-year chart`,
+				partsNoticeIdx > bildIdx && bildIdx > 0,
+				`${route}: folded supplement disclosure must stand below #bild`,
+			);
+			assert.equal(
+				[...html.matchAll(/data-supplement-notice\b/g)].length,
+				1,
+				`${route}: topic page must carry at most 1 supplement explanation`,
 			);
 			const pcMatches = [...html.matchAll(/data-per-capita[^>]*>([^<]+)</g)].map((m) => m[1]);
 			assert.ok(
@@ -1420,21 +1340,20 @@ test("Req 6 (computed whole-budget total): keeps 'berechnet' / 'calculated' and 
 		}
 
 		for (const [route, scope, expectedWord] of [
-			["/2026/", "lens-investments", "berechnet"],
-			["/en/2026/", "lens-investments", "calculated"],
 			["/2026/investitionen/", "investments-summary", "berechnet"],
 			["/en/2026/investments/", "investments-summary", "calculated"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const notice =
-				html.match(new RegExp(`<div\\b[^>]*data-supplement-scope="${scope}"[^>]*>([\\s\\S]*?)<\\/div>`, "i"))?.[1] ??
-				"";
-			assert.ok(notice.length > 0, `${route}: expected notice scope="${scope}"`);
-			assert.match(notice, new RegExp(expectedWord, "i"), `${route}: computed notice must say "${expectedWord}"`);
+				html.match(
+					new RegExp(`<details\\b[^>]*data-supplement-scope="${scope}"[^>]*>([\\s\\S]*?)<\\/details>`, "i"),
+				)?.[1] ?? "";
+			assert.ok(notice.length > 0, `${route}: expected folded disclosure scope="${scope}"`);
+			assert.match(notice, new RegExp(expectedWord, "i"), `${route}: computed disclosure must say "${expectedWord}"`);
 			assert.doesNotMatch(
 				notice,
 				/nachtrag-1-2026\.pdf#page=/i,
-				`${route}: computed whole-budget financial notice must not invent a supplement #page= link`,
+				`${route}: computed whole-budget financial disclosure must not invent a supplement #page= link`,
 			);
 		}
 	} finally {
@@ -2118,19 +2037,24 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 			assert.ok(planCard.includes(tag), `${route}: 2026 plan card must still show "${tag}"`);
 		}
 
-		// F. /verlauf/aufgabe/ investments trend notice must NOT cite 2025 (2025 displayed bar is annual accounts, not plan),
-		//    and trend source lines (review 1 L5) must NOT label Plan 2025 as "inkl. 1. Nachtrag" when 2025 result figures did not change.
+		// F. /verlauf/aufgabe/ carries ONE folded supplement disclosure (trend-years) linking /2026/nachtrag/ and NOT /2025/nachtrag/
+		//    (2025 displayed bar is annual accounts, not plan), and trend source lines do not label Plan 2025 as "inkl. 1. Nachtrag".
 		const trendHtml = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
-		const trendInvNotice =
-			trendHtml.match(/<div\b[^>]*data-supplement-scope="trend-investments"[^>]*>[\s\S]*?<\/div>/i)?.[0] ?? "";
+		assert.equal(
+			[...trendHtml.matchAll(/data-supplement-notice\b/g)].length,
+			1,
+			"/verlauf/aufgabe/: trend page must carry at most 1 supplement explanation",
+		);
+		const trendNotice =
+			trendHtml.match(/<details\b[^>]*data-supplement-scope="trend-years"[^>]*>[\s\S]*?<\/details>/i)?.[0] ?? "";
 		assert.ok(
-			trendInvNotice.includes("/2026/nachtrag/"),
-			"/verlauf/aufgabe/: trend-investments notice must link /2026/nachtrag/",
+			trendNotice.includes("/2026/nachtrag/"),
+			"/verlauf/aufgabe/: trend supplement disclosure must link /2026/nachtrag/",
 		);
 		assert.equal(
-			trendInvNotice.includes("/2025/nachtrag/"),
+			trendNotice.includes("/2025/nachtrag/"),
 			false,
-			"/verlauf/aufgabe/: trend-investments notice must not cite 2025 when 2025 is shown from annual accounts",
+			"/verlauf/aufgabe/: trend supplement disclosure must not cite 2025 when 2025 is shown from annual accounts",
 		);
 		for (const route of ["/verlauf/aufgabe/", "/verlauf/aufgabe/area-1/"]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");

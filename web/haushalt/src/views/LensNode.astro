@@ -121,6 +121,7 @@ import {
 	findSupplementPlan,
 	formatChangeGroupSupplementNotice,
 	formatChildrenSupplementNotice,
+	formatSupplementShortTag,
 	formatTotalsSupplementNotice,
 	getLatestSupplement,
 } from "../lib/supplements.ts";
@@ -1071,7 +1072,6 @@ const primaryApiPath =
 			{breakdownCorrectionDisclosure && breakdownCorrectionDisclosure.placement === "above" && (
 				<CorrectionDisclosure disclosure={breakdownCorrectionDisclosure} scope="breakdown-overall" />
 			)}
-			{entrySupplementNotice && <SupplementNotice notice={entrySupplementNotice} scope="lens-picture" fold={true} />}
 
 			<LevelExplorer
 				showPictureSwitch={true}
@@ -1103,6 +1103,8 @@ const primaryApiPath =
 					: undefined}
 				lensGlossaryLabel={isRoot && plan.lenses.length > 1 && lens === "task" ? t.ui.glossaryLink : undefined}
 			/>
+
+			{entrySupplementNotice && <SupplementNotice notice={entrySupplementNotice} scope="lens-picture" fold={true} />}
 
 			{hasColFigures && heroCorrectionDisclosure && heroCorrectionDisclosure.placement === "below" && (
 				<CorrectionDisclosure disclosure={heroCorrectionDisclosure} scope={isRoot ? "lens-overall" : "lens-unit"} />
@@ -1169,7 +1171,9 @@ const primaryApiPath =
 					correctedAlt={partsCompare.correctedAlt}
 					correctedNotes={partsCompare.correctedNotes}
 					correctedNotices={partsCompare.correctedNotices}
-					supplementNotice={pictureSupplementNotice}
+					supplementTag={
+						pictureSupplementNotice ? formatSupplementShortTag(pictureSupplementNotice.supplementNumber, locale) : null
+					}
 					rows={partsCompare.rows}
 					csvHref={partsCompare.csvHref}
 					csvFileName={partsCompare.csvFileName}
@@ -1207,8 +1211,13 @@ const primaryApiPath =
 			<div class="wrap section-stack">
 				<h2 id="flow-heading" class="display-md">
 					{flowModel.heading}
+					{flowSupplementNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{formatSupplementShortTag(flowSupplementNotice.supplementNumber, locale)}
+						</span>
+					)}
 				</h2>
-				{flowSupplementNotice && <SupplementNotice notice={flowSupplementNotice} scope="lens-flow" />}
 				<BudgetFlow model={flowModel} />
 			</div>
 			{flowModel.available && <BudgetFlowScript />}
@@ -1218,10 +1227,17 @@ const primaryApiPath =
 	{explainProps && (
 		<section class="section rule-top" data-explain-section>
 			<div class="wrap section-stack">
-				{explainSupplementNotice && !(flowModel && flowSupplementNotice) && (
-					<SupplementNotice notice={explainSupplementNotice} scope="lens-explain" />
-				)}
-				<Explain {...explainProps} />
+				<Explain
+					{...explainProps}
+					composition={
+						explainProps.composition && explainSupplementNotice && !(flowModel && flowSupplementNotice)
+							? {
+									...explainProps.composition,
+									heading: `${explainProps.composition.heading} · ${formatSupplementShortTag(explainSupplementNotice.supplementNumber, locale)}`,
+								}
+							: explainProps.composition
+					}
+				/>
 			</div>
 		</section>
 	)}
@@ -1236,15 +1252,21 @@ const primaryApiPath =
 			<div class="wrap section-stack">
 				<h2 id="investments-heading" class="display-md">
 					{rootInvestmentsModel.heading}
+					{rootInvestmentsSupplementNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{formatSupplementShortTag(rootInvestmentsSupplementNotice.supplementNumber, locale)}
+						</span>
+					)}
 				</h2>
-				{rootInvestmentsSupplementNotice && (
-					<SupplementNotice notice={rootInvestmentsSupplementNotice} scope="lens-investments" />
-				)}
 				<InvestmentsSummary
 					idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`}
 					model={rootInvestmentsModel}
 					explanationSegments={rootInvExplanationSegments}
 				/>
+				{rootInvestmentsSupplementNotice && !entrySupplementNotice && (
+					<SupplementNotice notice={rootInvestmentsSupplementNotice} scope="lens-investments" fold={true} />
+				)}
 				{rootInvestmentsWholeDiffDisclosure && (
 					<CorrectionDisclosure disclosure={rootInvestmentsWholeDiffDisclosure} scope="lens-investments" />
 				)}

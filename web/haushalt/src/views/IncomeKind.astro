@@ -76,6 +76,7 @@ import {
 	buildSourceSupplementItems,
 	formatMultiYearSupplementEntries,
 	formatPagesOrDerived,
+	formatSupplementShortTag,
 	formatTopicPartsSupplementNotice,
 	type SupplementNoticeData,
 } from "../lib/supplements.ts";
@@ -498,8 +499,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				</p>
 			)}
 
-			{incomeKindSuppNotice && <SupplementNotice notice={incomeKindSuppNotice} scope="income-kind" />}
-
 			{taxOverviewSourceNote && (
 				<p class="income-note" data-tax-overview-source-note>
 					{taxOverviewSourceNote}
@@ -533,6 +532,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				belowRingPerResident={belowRingPerResident}
 				expensesBasisSummary={explorer.expensesBasisSummary}
 			/>
+
+			{incomeKindSuppNotice && <SupplementNotice notice={incomeKindSuppNotice} scope="income-kind" fold={true} />}
 
 			{droppedOriginalTable && <DroppedOriginalItemsTable model={droppedOriginalTable} />}
 
@@ -606,11 +607,17 @@ const allTermNotes = buildTermNotes(termIds, locale);
 			<div class="wrap section-stack">
 				<h2 id="income-kind-years-heading" class="display-md">
 					{itemsCourse.heading}
+					{incomeKindYearsSuppNotice && incomeKindSuppNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{formatSupplementShortTag(incomeKindYearsSuppNotice.supplementNumber, locale)}
+						</span>
+					)}
 				</h2>
-				{incomeKindYearsSuppNotice && (
-					<SupplementNotice notice={incomeKindYearsSuppNotice} scope="income-kind-years" compact />
-				)}
 				<ItemsYearsCourse idPrefix={`income-kind-${row}-${locale}`} model={itemsCourse} />
+				{incomeKindYearsSuppNotice && !incomeKindSuppNotice && (
+					<SupplementNotice notice={incomeKindYearsSuppNotice} scope="income-kind-years" fold={true} />
+				)}
 			</div>
 		</section>
 	)}

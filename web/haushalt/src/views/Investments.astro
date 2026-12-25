@@ -58,6 +58,7 @@ import {
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChangeGroupSupplementNotice,
+	formatSupplementShortTag,
 	formatTotalsSupplementNotice,
 	getLatestSupplement,
 } from "../lib/supplements.ts";
@@ -142,6 +143,13 @@ const invKindsSupplementNotice =
 				locale,
 			})
 		: null;
+const invPageSupplementNotice = invSupplementNotice ?? invUnitsSupplementNotice ?? invKindsSupplementNotice;
+const invUnitsSuppTag = invUnitsSupplementNotice
+	? formatSupplementShortTag(invUnitsSupplementNotice.supplementNumber, locale)
+	: null;
+const invKindsSuppTag = invKindsSupplementNotice
+	? formatSupplementShortTag(invKindsSupplementNotice.supplementNumber, locale)
+	: null;
 const invSourceSupplementItems = !useAccounts
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
@@ -361,8 +369,6 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				{invModel.heading}
 			</h2>
 
-			{invSupplementNotice && <SupplementNotice notice={invSupplementNotice} scope="investments-summary" />}
-
 			<InvestmentsSummary
 				idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`}
 				model={invModel}
@@ -370,26 +376,34 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				belowPicturePerResident={belowPicturePerResident}
 			/>
 
+			{invPageSupplementNotice && (
+				<SupplementNotice notice={invPageSupplementNotice} scope="investments-summary" fold={true} />
+			)}
+
 			{invWholeDiffDisclosure && (
 				<CorrectionDisclosure disclosure={invWholeDiffDisclosure} scope="investments-summary" />
 			)}
 
-			{investmentUnits && invUnitsSupplementNotice && (
-				<SupplementNotice notice={invUnitsSupplementNotice} scope="investments-units" />
+			{investmentUnits && (
+				<InvestmentUnitsList
+					model={
+						invUnitsSuppTag
+							? { ...investmentUnits, heading: `${investmentUnits.heading} · ${invUnitsSuppTag}` }
+							: investmentUnits
+					}
+				/>
 			)}
-			{investmentUnits && <InvestmentUnitsList model={investmentUnits} />}
 
 			{kindGroups.length > 0 && (
 				<details class="inv-kinds-details arbo-surface" data-investments-kinds-details>
-					<summary class="inv-kinds-summary">{inv.kindsSummary}</summary>
+					<summary class="inv-kinds-summary">
+						{inv.kindsSummary}
+						{invKindsSuppTag ? ` · ${invKindsSuppTag}` : ""}
+					</summary>
 					<div class="inv-kinds-body">
-						{invKindsSupplementNotice && (
-							<div class="inv-kinds-notice">
-								<SupplementNotice notice={invKindsSupplementNotice} scope="investments-kinds" compact={true} />
-							</div>
-						)}
 						<p class="inv-kinds-caption" data-table-caption aria-hidden="true">
 							{kindsCaption}
+							{invKindsSuppTag ? ` · ${invKindsSuppTag}` : ""}
 						</p>
 						{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
 						<section class="inv-kinds-table-wrap" tabindex="0" aria-label={kindsRegionLabel}>

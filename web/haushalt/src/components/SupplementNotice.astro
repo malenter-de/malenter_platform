@@ -30,13 +30,73 @@ const entrySuppLink =
 	(fold || oneLine) && notice ? (notice.links.find((l) => l.kind === "supplement-page") ?? null) : null;
 const resolvedOneLineLead =
 	oneLine && notice ? (oneLineLead ?? notice.compactLead ?? notice.entryLead ?? notice.lead) : "";
-const entryDocLinks = fold && notice ? notice.links.filter((l) => l.kind !== "supplement-page") : [];
 const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.allChanges : notice.topChanges) : [];
+const foldSummaryText = fold && notice ? (oneLineLead ?? notice.entryLead ?? notice.lead) : "";
 ---
 
-{notice && (
+{notice && fold ? (
+	<details
+		class="supplement-disclosure"
+		data-supplement-notice
+		data-supplement-entry-fold
+		data-supplement-scope={scope}
+		data-supplement-year={String(notice.planYear)}
+		data-supplement-number={String(notice.supplementNumber)}
+		data-print-expand
+	>
+		<summary class="supplement-disclosure-summary" data-supplement-lead>
+			<span class="supplement-disclosure-label">{foldSummaryText}</span>
+		</summary>
+		<div class="supplement-fold-body">
+			{notice.originallySummary && (
+				<p class="supplement-originally tnum" data-supplement-originally>
+					{notice.originallySummary}
+				</p>
+			)}
+			{entryChanges.length > 0 && !notice.originallySummary && (
+				<ul class="supplement-changes supplement-all-list tnum" data-supplement-changes>
+					{entryChanges.map((item) => (
+						<li class="supplement-change-item" data-supplement-derived-item={item.isDerived ? "true" : undefined}>
+							{item.labelLang ? <span lang={item.labelLang}>{item.formattedLine}</span> : item.formattedLine}
+						</li>
+					))}
+				</ul>
+			)}
+			{notice.derivedNote && (
+				<p class="supplement-derived-note" data-supplement-derived>
+					{notice.derivedNote}
+				</p>
+			)}
+			{notice.droppedItemsNote && (
+				<p class="supplement-dropped-note" data-supplement-dropped-note>
+					{notice.droppedItemsNote}
+				</p>
+			)}
+			{notice.links.length > 0 && (
+				<p class="supplement-links" data-supplement-links>
+					{notice.links.map((link) =>
+						link.external ? (
+							<a
+								class="supplement-link"
+								href={link.href}
+								rel="noopener noreferrer external"
+								data-supplement-link={link.kind}
+							>
+								{link.label}
+							</a>
+						) : (
+							<a class="supplement-link" href={link.href} data-supplement-link={link.kind}>
+								{link.label}
+							</a>
+						),
+					)}
+				</p>
+			)}
+		</div>
+	</details>
+) : notice ? (
 	<div
-		class={`supplement-notice${compact || oneLine ? " is-compact" : ""}${fold ? " is-entry-fold" : ""}`}
+		class={`supplement-notice${compact || oneLine ? " is-compact" : ""}`}
 		role="note"
 		data-supplement-notice
 		data-supplement-scope={scope}
@@ -55,69 +115,6 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 					</>
 				)}
 			</p>
-		) : fold ? (
-			<>
-				<p class="supplement-lead" data-supplement-lead>
-					{notice.entryLead ?? notice.lead}
-					{entrySuppLink && (
-						<>
-							{" "}
-							<a class="supplement-link" href={entrySuppLink.href} data-supplement-link={entrySuppLink.kind}>
-								{entrySuppLink.label}
-							</a>
-						</>
-					)}
-				</p>
-
-				{(notice.originallySummary || entryChanges.length > 0 || entryDocLinks.length > 0 || notice.derivedNote) && (
-					<details class="supplement-all-details" data-supplement-entry-fold data-print-expand>
-						<summary class="supplement-all-summary">{notice.entryFoldSummary ?? notice.allChangesSummary}</summary>
-						<div class="supplement-fold-body">
-							{notice.originallySummary && (
-								<p class="supplement-originally tnum" data-supplement-originally>
-									{notice.originallySummary}
-								</p>
-							)}
-							{entryChanges.length > 0 && !notice.originallySummary && (
-								<ul class="supplement-changes supplement-all-list tnum" data-supplement-changes>
-									{entryChanges.map((item) => (
-										<li
-											class="supplement-change-item"
-											data-supplement-derived-item={item.isDerived ? "true" : undefined}
-										>
-											{item.labelLang ? <span lang={item.labelLang}>{item.formattedLine}</span> : item.formattedLine}
-										</li>
-									))}
-								</ul>
-							)}
-							{notice.derivedNote && (
-								<p class="supplement-derived-note" data-supplement-derived>
-									{notice.derivedNote}
-								</p>
-							)}
-							{notice.droppedItemsNote && (
-								<p class="supplement-dropped-note" data-supplement-dropped-note>
-									{notice.droppedItemsNote}
-								</p>
-							)}
-							{entryDocLinks.length > 0 && (
-								<p class="supplement-links" data-supplement-links>
-									{entryDocLinks.map((link) => (
-										<a
-											class="supplement-link"
-											href={link.href}
-											rel="noopener noreferrer external"
-											data-supplement-link={link.kind}
-										>
-											{link.label}
-										</a>
-									))}
-								</p>
-							)}
-						</div>
-					</details>
-				)}
-			</>
 		) : (
 			<>
 				<p class="supplement-lead" data-supplement-lead>
@@ -201,9 +198,86 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 			</>
 		)}
 	</div>
-)}
+) : null}
 
 <style>
+.supplement-disclosure {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--ink);
+}
+
+.supplement-disclosure-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: 2.75rem;
+	padding: 0.45rem 0.9rem;
+	cursor: pointer;
+	font-weight: 560;
+	color: var(--ink);
+	list-style: none;
+}
+
+.supplement-disclosure-summary::-webkit-details-marker {
+	display: none;
+}
+
+.supplement-disclosure-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+.supplement-disclosure[open] > .supplement-disclosure-summary::before {
+	transform: rotate(90deg);
+}
+
+.supplement-disclosure-summary:hover {
+	background: var(--surface-2);
+}
+
+.supplement-disclosure-summary:focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: -2px;
+	border-radius: var(--radius);
+}
+
+.supplement-disclosure-label {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.supplement-disclosure .supplement-fold-body {
+	padding: 0.25rem 0.9rem 0.85rem;
+	border-top: 1px solid var(--arbo-hairline);
+	display: grid;
+	gap: 0.45rem;
+	color: var(--muted);
+}
+
+@media print {
+	.supplement-disclosure {
+		break-inside: avoid;
+	}
+	.supplement-disclosure-summary {
+		min-height: auto;
+		padding: 0.35rem 0.6rem;
+	}
+	.supplement-disclosure-summary::before {
+		content: "▾";
+		transform: none;
+	}
+}
+
 .supplement-notice {
 	min-width: 0;
 	max-width: 100%;

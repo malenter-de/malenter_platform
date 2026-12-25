@@ -78,6 +78,7 @@ import {
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChangeGroupSupplementNotice,
+	formatSupplementShortTag,
 	formatTopicPartsSupplementNotice,
 	formatTotalsSupplementNotice,
 	getLatestSupplement,
@@ -248,7 +249,10 @@ const incomeKindsSuppNotice =
 				locale,
 			})
 		: null;
-const incomeEntrySuppNotice = incomeKindsSuppNotice ?? incomeHeroSuppNotice;
+const incomeEntrySuppNotice = incomeKindsSuppNotice ?? incomeHeroSuppNotice ?? leviesSupplementNotice;
+const leviesSuppTag = leviesSupplementNotice
+	? formatSupplementShortTag(leviesSupplementNotice.supplementNumber, locale)
+	: null;
 const incomeSourceSupplements = !useAccountsAtHero
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
@@ -429,8 +433,6 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				{fill(inc.rootRingHeading, { year: fiscalYear })}
 			</h2>
 
-			{incomeEntrySuppNotice && <SupplementNotice notice={incomeEntrySuppNotice} scope="income-kinds" fold={true} />}
-
 			<LevelExplorer
 				showPictureSwitch={true}
 				radioName={`picture-${locale}-${fiscalYear}-income-${ctx.view}`}
@@ -454,6 +456,8 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				expensesBasisSummary={explorer.expensesBasisSummary}
 				expensesBasisNote={explorer.expensesBasisNote}
 			/>
+
+			{incomeEntrySuppNotice && <SupplementNotice notice={incomeEntrySuppNotice} scope="income-kinds" fold={true} />}
 
 			{hasColFigures && heroCorrectionDisclosure && heroCorrectionDisclosure.placement === "below" && (
 				<CorrectionDisclosure disclosure={heroCorrectionDisclosure} scope="income-overall" />
@@ -498,8 +502,13 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			<div class="wrap section-stack">
 				<h2 id="levies-heading" class="display-md">
 					{leviesView.heading}
+					{leviesSuppTag && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							{leviesSuppTag}
+						</span>
+					)}
 				</h2>
-				{leviesSupplementNotice && <SupplementNotice notice={leviesSupplementNotice} scope="income-levies" />}
 				<DistrictStateLevies model={leviesView} />
 			</div>
 		</section>
