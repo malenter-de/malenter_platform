@@ -46,6 +46,7 @@ from typing import Any
 import pytest
 
 from haushalt.load import read_pdf
+from haushaltsrecht import get_state_profile
 
 pytestmark = pytest.mark.integration
 
@@ -1300,7 +1301,7 @@ def _supplement_rows(
 
 @cache
 def _drawn_tables(path: Path) -> list[Any]:
-    return list(read_pdf(path)[0].tables)
+    return list(read_pdf(path, profile=get_state_profile("SH"))[0].tables)
 
 
 def _wrong_shares(archive: Path, entries: list[dict[str, Any]]) -> list[str]:

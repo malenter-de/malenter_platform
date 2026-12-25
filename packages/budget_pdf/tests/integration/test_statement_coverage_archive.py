@@ -134,13 +134,16 @@ def _archive_statement_pdfs(archive: Path) -> list[Path]:
     return pdfs
 
 
+@pytest.mark.parametrize("shard", range(8))
 @pytest.mark.timeout(600)
-def test_every_archived_statement_page_is_read_classified_or_skipped(archive: Path) -> None:
+def test_every_archived_statement_page_is_read_classified_or_skipped(
+    archive: Path, shard: int
+) -> None:
     """Every statement-titled page across all archived plans, supplements and accounts is accounted for."""
-    pdfs = _archive_statement_pdfs(archive)
-    assert len(pdfs) >= 16, f"expected >= 16 archived budget PDFs, found {len(pdfs)}"
+    all_pdfs = _archive_statement_pdfs(archive)
+    assert len(all_pdfs) >= 16, f"expected >= 16 archived budget PDFs, found {len(all_pdfs)}"
 
-    for pdf in pdfs:
+    for pdf in all_pdfs[shard::8]:
         pages = list(read_pages(pdf))
         reading = read_tables(pages, profile=SCHLESWIG_HOLSTEIN)
         assert reading.skipped == [], f"{pdf.name}: unexpected skipped pages {reading.skipped}"
