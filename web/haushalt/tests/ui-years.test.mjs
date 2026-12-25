@@ -737,6 +737,105 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				);
 				assert.deepEqual(threeBreakOverlap.overlaps, [], "320 px: 3 break labels must not overlap");
 
+				// Review 1 F10: desktop bars on /statistik/ keep rounded corners (rx="2")
+				const statHtml = await readFile(routeToDistFile(distFixture, "/statistik/"), "utf8");
+				const desktopSvgs = [
+					...statHtml.matchAll(/<svg\b[^>]*class="[^"]*years-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/gi),
+				];
+				assert.ok(desktopSvgs.length > 0, "F10: expected desktop YearsOverviewChart SVGs on /statistik/");
+				for (const m of desktopSvgs) {
+					const actualRects = [...m[1].matchAll(/<rect\b[^>]*class="[^"]*year-bar\s+is-actual[^"]*"[^>]*>/gi)];
+					assert.ok(actualRects.length > 0, "F10: expected actual bars in desktop SVG on /statistik/");
+					const withoutRx = actualRects.filter((r) => !/\brx="2"/.test(r[0]));
+					assert.equal(
+						withoutRx.length,
+						0,
+						`F10: all desktop actual bars on /statistik/ must keep rx="2" (${withoutRx.length} missing)`,
+					);
+				}
+
+				// Review 1 F3 + gap-label overlap: at 320 and 375 px (plain & with WCAG 1.4.12 spacing),
+				// every visible SVG <text> lies inside its SVG box (no clipped "2026", "Beschluss", or y-ticks),
+				// and "fehlt" gap labels never overlap each other at 320, 375, or 1280 px.
+				for (const w of [320, 375]) {
+					await browser.setViewport(w, 900);
+					for (const route of ["/verlauf/", "/statistik/"]) {
+						for (const spacing of [false, true]) {
+							await browser.goto(`${srv.origin}${route}`);
+							if (spacing) {
+								await browser.eval(`(() => {
+									const st = document.createElement("style");
+									st.id = "wcag-spacing-f3";
+									st.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }";
+									document.head.appendChild(st);
+								})()`);
+							}
+							const clipped = await browser.eval(`(() => {
+								const hits = [];
+								for (const svg of document.querySelectorAll("figure svg")) {
+									const sr = svg.getBoundingClientRect();
+									if (sr.width === 0 || sr.height === 0 || getComputedStyle(svg).display === "none") continue;
+									for (const txt of svg.querySelectorAll("text")) {
+										const tr = txt.getBoundingClientRect();
+										if (tr.width === 0 || tr.height === 0) continue;
+										const leftClip = sr.left - tr.left;
+										const rightClip = tr.right - sr.right;
+										const topClip = sr.top - tr.top;
+										const botClip = tr.bottom - sr.bottom;
+										if (leftClip > 0.5 || rightClip > 0.5 || topClip > 0.5 || botClip > 0.5) {
+											hits.push({
+												text: txt.textContent?.trim() ?? "",
+												cls: txt.getAttribute("class") ?? "",
+												leftClip: Number(leftClip.toFixed(1)),
+												rightClip: Number(rightClip.toFixed(1)),
+												topClip: Number(topClip.toFixed(1)),
+												botClip: Number(botClip.toFixed(1)),
+											});
+										}
+									}
+								}
+								return hits;
+							})()`);
+							assert.deepEqual(
+								clipped,
+								[],
+								`F3 (${route} @${w}px spacing=${spacing}): visible SVG text must not clip outside its SVG box`,
+							);
+						}
+					}
+				}
+
+				for (const w of [320, 375, 1280]) {
+					await browser.setViewport(w, 900);
+					await browser.goto(`${srv.origin}/verlauf/`);
+					const gapOverlaps = await browser.eval(`(() => {
+						const hits = [];
+						for (const svg of document.querySelectorAll("figure.history-chart svg")) {
+							const sr = svg.getBoundingClientRect();
+							if (sr.width === 0 || sr.height === 0 || getComputedStyle(svg).display === "none") continue;
+							const labels = [...svg.querySelectorAll(".history-gap-label")].map((el) => {
+								const r = el.getBoundingClientRect();
+								return { text: el.textContent?.trim() ?? "", l: r.left, r: r.right, t: r.top, b: r.bottom };
+							});
+							for (let i = 0; i < labels.length; i++) {
+								for (let j = i + 1; j < labels.length; j++) {
+									const a = labels[i];
+									const b = labels[j];
+									if (Math.min(a.r, b.r) > Math.max(a.l, b.l) && Math.min(a.b, b.b) > Math.max(a.t, b.t)) {
+										hits.push([a.text, b.text]);
+									}
+								}
+							}
+						}
+						return hits;
+					})()`);
+					assert.deepEqual(
+						gapOverlaps,
+						[],
+						`@${w}px: .history-gap-label ("fehlt") elements must not overlap each other`,
+					);
+				}
+
 				// Small defects 2 & 3: at 560 and 699 px, narrow drawings carry <title> per point/bar,
 				// and at 699 px HistoryChart figure height < 900 px and keeps 5 year labels.
 				for (const w of [560, 699]) {
