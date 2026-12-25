@@ -9,6 +9,42 @@ import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "../../../haush
 
 export { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource };
 
+/**
+ * Run `body` with JavaScript switched off in the page itself, so `<noscript>`
+ * applies as in a real browser. Promises never settle there: the driver's own
+ * `goto`, `setViewport` and `eval` would wait for ever, these do not.
+ */
+export async function withoutScript(browser, body) {
+	const page = {
+		async setViewport(width, height) {
+			await browser.send("Emulation.setDeviceMetricsOverride", {
+				width,
+				height,
+				deviceScaleFactor: 1,
+				mobile: width < 768,
+			});
+		},
+		async goto(url) {
+			const loaded = browser.nextEvent("Page.loadEventFired");
+			await browser.send("Page.navigate", { url });
+			await loaded;
+		},
+		async eval(expression) {
+			const res = await browser.send("Runtime.evaluate", { expression, returnByValue: true });
+			if (res.exceptionDetails) {
+				throw new Error(`eval error: ${res.exceptionDetails.exception?.description ?? res.exceptionDetails.text}`);
+			}
+			return res.result?.value;
+		},
+	};
+	await browser.send("Emulation.setScriptExecutionDisabled", { value: true });
+	try {
+		await body(page);
+	} finally {
+		await browser.send("Emulation.setScriptExecutionDisabled", { value: false });
+	}
+}
+
 /** Serve a built static `distDir` on 127.0.0.1 with an ephemeral port. */
 export async function startStaticServer(distDir) {
 	const resolvedRoot = path.resolve(distDir);
@@ -23,11 +59,7 @@ export async function startStaticServer(distDir) {
 				return;
 			}
 			const ext = path.extname(filePath).toLowerCase();
-			let content = await readFile(filePath);
-			if (ext === ".html" && urlObj.searchParams.get("noscript") === "1") {
-				const stripped = content.toString("utf8").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
-				content = Buffer.from(stripped, "utf8");
-			}
+			const content = await readFile(filePath);
 			res.writeHead(200, { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" });
 			res.end(content);
 		} catch {

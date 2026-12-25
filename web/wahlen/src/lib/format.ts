@@ -101,3 +101,8 @@ export function formatGapPeriod(from: string, to: string, locale: Locale): strin
 	if (yFrom === yTo) return yFrom;
 	return `${yFrom}–${yTo}`;
 }
+
+/** A district's number as people say it: "000001" is number 1; "901" and "I" stay. */
+export function readableUnitNumber(number: string): string {
+	return number.replace(/^0+(?=\d)/, "");
+}

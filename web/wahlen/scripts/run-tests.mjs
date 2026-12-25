@@ -27,7 +27,7 @@ if (selected.length === 0) {
 	process.exit(1);
 }
 
-const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", ...selected], {
+const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-timeout=300000", ...selected], {
 	cwd: root,
 	stdio: "inherit",
 });

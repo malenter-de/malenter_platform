@@ -9,6 +9,7 @@ import type {
 	Basis,
 	ContestResult,
 	ElectionDetail,
+	ElectionKind,
 	ElectionRef,
 	OptionResult,
 	Party,
@@ -16,7 +17,7 @@ import type {
 	UnitResult,
 } from "./api/client.ts";
 import { csvDataHref, electionCsvFileName, serializeCsv } from "./csv.ts";
-import { formatCount, formatPercent, formatPoints, formatSignedCount } from "./format.ts";
+import { formatCount, formatPercent, formatPoints, formatSignedCount, readableUnitNumber } from "./format.ts";
 import { contestOrdinalInKind, pickLeadingContestIndex } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 
@@ -406,6 +407,8 @@ export function buildPlacesTable(
 
 	const rows: PlaceTableRow[] = [];
 	const csvRowCells = new Map<string, PlaceCell[]>();
+	// The page shortens a district's number, the download keeps it as printed.
+	const csvUnitNumbers = new Map<string, string>();
 
 	if (yardstickContest) {
 		rows.push({
@@ -446,8 +449,8 @@ export function buildPlacesTable(
 		for (const unit of childUnits) {
 			const unitContest = findMatchingContest(unit.contests, activeContest, ordinal);
 			const unitTitle = unit.printed_name
-				? `${unit.number} · ${unit.printed_name}`
-				: fill(t.election.districtUnitFallback, { number: unit.number });
+				? `${readableUnitNumber(unit.number)} · ${unit.printed_name}`
+				: fill(t.election.districtUnitFallback, { number: readableUnitNumber(unit.number) });
 			const unitRowId = `unit-${place.slug}-${unit.number}`;
 			rows.push({
 				id: unitRowId,
@@ -460,14 +463,16 @@ export function buildPlacesTable(
 				...buildTurnoutCells(unitContest, unit.basis, locale),
 			});
 			csvRowCells.set(unitRowId, buildPlaceCells(allCsvPartyCols, unitContest, locale));
+			csvUnitNumbers.set(unitRowId, unit.number);
 		}
 	}
 
 	for (const postal of postalUnits) {
 		const postalContest = findMatchingContest(postal.contests, activeContest, ordinal);
-		const postalLabel = postal.printed_name
-			? `${postal.printed_name} (${postal.number})`
-			: fill(t.election.postalUnitFallback, { number: postal.number });
+		const postalNumber = readableUnitNumber(postal.number);
+		let postalLabel: string = t.election.postalSectionLabel;
+		if (postal.printed_name) postalLabel = `${postal.printed_name} (${postalNumber})`;
+		else if (postalUnits.length > 1) postalLabel = fill(t.election.postalUnitFallback, { number: postalNumber });
 		const postalRowId = `postal-${postal.number}`;
 		rows.push({
 			id: postalRowId,
@@ -478,6 +483,7 @@ export function buildPlacesTable(
 			...buildTurnoutCells(postalContest, postal.basis, locale),
 		});
 		csvRowCells.set(postalRowId, buildPlaceCells(allCsvPartyCols, postalContest, locale));
+		csvUnitNumbers.set(postalRowId, postal.number);
 	}
 
 	const primaryTurnoutHeader = useBallotBoxHeader ? t.election.colBallotBox : t.election.colTurnoutAll;
@@ -486,6 +492,7 @@ export function buildPlacesTable(
 
 	const csvHeaders = [
 		t.election.colPlace,
+		t.election.csvColUnitNumber,
 		t.election.csvColBasis,
 		...allCsvPartyCols.flatMap((p) => [`${p.shortName} (%)`, `${p.shortName} (${t.election.votesUnit})`]),
 		`${primaryTurnoutHeader} (%)`,
@@ -496,6 +503,7 @@ export function buildPlacesTable(
 		const fullCells = csvRowCells.get(r.id) ?? r.cells;
 		return [
 			r.label,
+			csvUnitNumbers.get(r.id),
 			t.basisShort[r.basis],
 			...fullCells.flatMap((c) => [c.rawShare, c.rawVotes]),
 			r.rawPrimaryTurnout,
@@ -518,6 +526,14 @@ export function buildPlacesTable(
 		csvHref: csvDataHref(serializeCsv({ headers: csvHeaders, rows: csvRows })),
 		csvFileName: electionCsvFileName(locale, detail.election.slug, csvContestSuffix),
 	};
+}
+
+/** The label of a gap: only a council's gap can say that its seats are known. */
+export function gapMissingLabel(kind: ElectionKind, missing: string, locale: Locale): string {
+	const t = copy[locale];
+	const hasSeats = kind === "municipal_council" || kind === "district_council";
+	if (missing === "votes" && !hasSeats) return t.missingVotesOnly;
+	return t.missing[missing] ?? missing;
 }
 
 /** Build a fallback CSV download for elections without places (overall contest table). */

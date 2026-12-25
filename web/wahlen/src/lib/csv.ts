@@ -26,7 +26,11 @@ export function serializeCsv(table: CsvTable): string {
 	return `${lines.join("\r\n")}\r\n`;
 }
 
-/** Build a zero-JS `data:text/csv` download URL matching web/haushalt's encoding. */
+/**
+ * Build a zero-JS `data:text/csv` download URL. The same encoding as
+ * `tableCsvDataHref` in web/haushalt/src/i18n/routes.ts, copied because that
+ * file loads the budget portal's configuration: a fix here belongs there too.
+ */
 export function csvDataHref(csv: string): string {
 	return `data:text/csv;charset=utf-8,${encodeURIComponent(csv).replace(/%(?:2C|3B|3A|2F|28|29|2B)/g, (m) =>
 		String.fromCharCode(Number.parseInt(m.slice(1), 16)),

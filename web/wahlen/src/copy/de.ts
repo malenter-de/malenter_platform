@@ -108,6 +108,7 @@ export const de = {
 		districts: "Keine Ergebnisse nach Wahlbezirken",
 		places: "Keine Zuordnung zu Orten",
 	} as Record<string, string>,
+	missingVotesOnly: "Keine Stimmenzahlen",
 	home: {
 		heading: "Wie hat {municipality} gewählt?",
 		subtitle: "Amtliche Wahlergebnisse ohne Prognosen und ohne Kommentar.",
@@ -205,6 +206,7 @@ export const de = {
 		csvMeta: "UTF-8, RFC 4180 – exakt die Zahlen dieser Seite",
 		csvIncludesFoldedNote:
 			"Die CSV-Datei enthält alle Wahlvorschläge dieser Stimmart – einschließlich der unter „Übrige“ zusammengefassten.",
+		csvColUnitNumber: "Nummer des Bezirks (wie veröffentlicht)",
 		csvColBasis: "Zählgrundlage",
 		csvColPartyKey: "Partei-Schlüssel",
 		csvColPointsChange: "Veränderung (Prozentpunkte)",

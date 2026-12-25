@@ -7,7 +7,7 @@ import { copy } from "../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionKind, ElectionRef } from "../lib/api/client.ts";
 import { formatGapPeriod, formatIsoDate, isoYear } from "../lib/format.ts";
 import { activeElectionKinds, electionPath, electionsPath, homePath } from "../lib/pages.ts";
-import { buildStrongestThree, pickLeadingContest } from "../lib/view-models.ts";
+import { buildStrongestThree, gapMissingLabel, pickLeadingContest } from "../lib/view-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -157,7 +157,7 @@ const trailItems = filterKind
 					<li class="gap-card arbo-surface" data-gap-row>
 						<div class="gap-head">
 							<span class="gap-kind">{t.kinds[gap.kind]}</span>
-							<span class="badge badge-warn">{t.missing[gap.missing] ?? gap.missing}</span>
+							<span class="badge badge-warn">{gapMissingLabel(gap.kind, gap.missing, locale)}</span>
 						</div>
 						<p class="gap-period mono">{formatGapPeriod(gap.from, gap.to, locale)}</p>
 						<p class="gap-note">{gap.note[locale]}</p>

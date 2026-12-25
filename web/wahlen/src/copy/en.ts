@@ -104,6 +104,7 @@ export const en: Copy = {
 		districts: "No polling-district figures",
 		places: "No assignment to places",
 	},
+	missingVotesOnly: "No vote counts",
 	home: {
 		heading: "How did {municipality} vote?",
 		subtitle: "Official election results only. No forecasts, no commentary.",
@@ -199,6 +200,7 @@ export const en: Copy = {
 		csvDownloadSeats: "Download seat distribution as CSV",
 		csvMeta: "UTF-8, RFC 4180 – exact figures shown on this page",
 		csvIncludesFoldedNote: "The CSV file includes every option for this vote – including those folded under Other.",
+		csvColUnitNumber: "District number (as published)",
 		csvColBasis: "Counting basis",
 		csvColPartyKey: "Party key",
 		csvColPointsChange: "Change (percentage points)",

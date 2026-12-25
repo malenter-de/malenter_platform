@@ -1989,8 +1989,8 @@ _WAHLEN_SHARED_IMPORT_RE = re.compile(
     r"""(?:"""
     r"""\bfrom\s+["']([^"']+)["']"""
     r"""|\bimport\s+["']([^"']+)["']"""
-    r"""|\bimport\s*\(\s*["']([^"']+)["']"""
-    r"""|\bnew\s+URL\s*\(\s*["']([^"']+)["']"""
+    r"""|\bimport\s*\(\s*["'`]([^"'`]+)["'`]"""
+    r"""|\bnew\s+URL\s*\(\s*["'`]([^"'`]+)["'`]"""
     r"""|@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?"""
     r"""|\burl\(\s*["']?([^"')\s]+)["']?\s*\)"""
     r"""|///\s*<reference\s+path=["']([^"']+)["']"""
@@ -1998,7 +1998,12 @@ _WAHLEN_SHARED_IMPORT_RE = re.compile(
 )
 _WAHLEN_IMPORT_META_GLOB_RE = re.compile(r"\bimport\.meta\.glob\s*\(([\s\S]*?)\)")
 _QUOTED_STRING_RE = re.compile(r"""["']([^"']+)["']""")
-_WAHLEN_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist", "tests"})
+# A path into the budget portal in any string, such as a bundler's alias.
+_WAHLEN_HAUSHALT_PATH_RE = re.compile(r"""["'`]((?:\.{1,2}/)+haushalt(?:/[^"'`]*)?)["'`]""")
+_WAHLEN_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
+# Tests may read the budget portal's sources to compare with them, and one
+# helper drives its headless browser and axe-core: test tools, never shipped.
+_WAHLEN_TEST_BROWSER_HELPER = "web/wahlen/tests/helpers/chrome.mjs"
 _WAHLEN_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
 _WAHLEN_HAUSHALT_PKG_RE = re.compile(r"^(?:@[^/]+/)?haushalt(?:/|$)")
 
@@ -2035,12 +2040,25 @@ def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]
         if any(part in _WAHLEN_SKIP_DIRS for part in rel_wahlen.parts):
             continue
         rel_path = file_path.relative_to(root).as_posix()
+        if rel_path == _WAHLEN_TEST_BROWSER_HELPER:
+            continue
+        in_tests = rel_wahlen.parts[0] == "tests"
         in_shared = shared_dir in file_path.resolve().parents
         try:
             text = _strip_js_comments_preserving_lines(file_path.read_text(encoding="utf-8"))
         except UnicodeDecodeError:
             continue
-        for lineno, spec in _iter_wahlen_import_specs(text):
+        specs = _iter_wahlen_import_specs(text)
+        if not in_shared and not in_tests:
+            found = set(specs)
+            for path_match in _WAHLEN_HAUSHALT_PATH_RE.finditer(text):
+                hit = (text.count("\n", 0, path_match.start()) + 1, path_match.group(1))
+                if hit not in found:
+                    violations.append(
+                        f"{rel_path}:{hit[0]}: path {hit[1]!r} into the budget portal must go through "
+                        "web/wahlen/src/shared/"
+                    )
+        for lineno, spec in specs:
             if _WAHLEN_HAUSHALT_PKG_RE.match(spec):
                 if not in_shared:
                     violations.append(

@@ -59,6 +59,19 @@ const MUST_REFUSE_CASES = [
 	["string_plus_concat", "src/lib/bad.ts", 'export const label = (a: string, b: string) => a + " " + b;\n'],
 	["reduce_sum", "src/lib/bad.ts", "export const total = (xs: number[]) => xs.reduce((a, b) => a, 0);\n"],
 	["array_sort", "src/lib/bad.ts", "export const sorted = (xs: number[]) => xs.sort();\n"],
+	["bracket_reduce", "src/lib/bad.ts", 'export const total = (xs: number[]) => xs["reduce"]((a, b) => a, 0);\n'],
+	["bracket_math", "src/lib/bad.ts", 'export const r = (x: number) => Math["round"](x);\n'],
+	[
+		"calc_in_template",
+		"src/lib/bad.ts",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source under test holds the placeholder.
+		"export const w = (a: number, b: number) => `width: calc(${a} / ${b} * 100%)`;\n",
+	],
+	[
+		"calc_in_svelte_style",
+		"src/components/Bad.svelte",
+		'<script lang="ts">\nconst a = 1;\nconst b = 2;\n</script>\n<i style="width: calc(100% * {a} / {b})"></i>\n',
+	],
 	["compound_plus_equals", "src/lib/bad.ts", "export function f() { let x = 0; x += 1; return x; }\n"],
 	["update_increment", "src/lib/bad.ts", "export function f() { let x = 0; x++; return x; }\n"],
 	["unclosed_brace_astro", "src/views/Broken.astro", "---\nconst a = 1;\n---\n<p>{a</p>\n"],

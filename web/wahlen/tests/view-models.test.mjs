@@ -19,6 +19,7 @@ import {
 	buildOverallResultsCsv,
 	buildPlacesTable,
 	buildSeatsCsv,
+	gapMissingLabel,
 	pickContest,
 	pickLeadingContest,
 } from "../src/lib/view-models.ts";
@@ -114,7 +115,7 @@ test("M2: buildPlacesTable honours each place's own counting basis and turnout i
 	const csvLine = csvText.split("\r\n").find((line) => line.startsWith(`${mixedPlace.name},`));
 	assert.ok(csvLine, `Expected CSV row for ${mixedPlace.name}`);
 	assert.ok(
-		csvLine.startsWith(`${mixedPlace.name},Urne und Brief,`),
+		csvLine.startsWith(`${mixedPlace.name},,Urne und Brief,`),
 		`Expected CSV row basis 'Urne und Brief', got: ${csvLine}`,
 	);
 	assert.ok(csvLine.includes(",81.5,"), `Expected CSV row to carry turnout 81.5, got: ${csvLine}`);
@@ -286,4 +287,40 @@ test("L6: German CSVs use localised headers and basis labels without raw English
 	assert.ok(seats);
 	const seatsHeader = decodeURIComponent(seats.csvHref.slice("data:text/csv;charset=utf-8,".length)).split("\r\n")[0];
 	assert.doesNotMatch(seatsHeader, /party_key/, `German seats CSV header must not contain party_key: ${seatsHeader}`);
+});
+
+test("districts read without leading zeros, one postal district is just the postal votes, the CSV keeps the number", async () => {
+	const { catalogue, btw } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		btw: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
+	}));
+	const label = (rows, kind) => rows.filter((r) => r.kind === kind).map((r) => r.label);
+	const csvOf = (table) => decodeURIComponent(table.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const build = (locale) => buildPlacesTable(btw, pickLeadingContest(btw), catalogue.parties, locale);
+
+	const merged = btw.places.find((p) => p.unit_numbers.length > 1);
+	merged.unit_numbers = merged.unit_numbers.map((n) => n.padStart(6, "0"));
+	const postals = btw.units.filter((u) => u.basis === "postal");
+	for (const unit of btw.units) {
+		unit.number = unit.basis === "postal" ? `00000${postals.indexOf(unit) + 1}` : unit.number.padStart(6, "0");
+		unit.printed_name = null;
+	}
+
+	const two = build("de");
+	assert.deepEqual(label(two.rows, "postal"), ["Briefwahlbezirk 1", "Briefwahlbezirk 2"]);
+	assert.deepEqual(label(two.rows, "district"), ["Wahlbezirk 3", "Wahlbezirk 4"]);
+	assert.match(csvOf(two), /Briefwahlbezirk 1,000001,/, "the download keeps the number as published");
+	assert.match(csvOf(two), /Wahlbezirk 3,000003,/);
+
+	btw.units = btw.units.filter((u) => u !== postals[1]);
+	assert.deepEqual(label(build("de").rows, "postal"), ["Briefwahl"]);
+	assert.equal(label(build("en").rows, "postal").length, 1);
+	assert.doesNotMatch(label(build("en").rows, "postal")[0], /0/);
+});
+
+test("only a council's gap says that its seats are known", () => {
+	assert.equal(gapMissingLabel("municipal_council", "votes", "de"), "Nur Sitze, keine Stimmen");
+	assert.equal(gapMissingLabel("mayor", "votes", "de"), "Keine Stimmenzahlen");
+	assert.equal(gapMissingLabel("mayor", "votes", "en"), "No vote counts");
+	assert.equal(gapMissingLabel("mayor", "everything", "de"), "Keine amtlichen Zahlen vorliegend");
 });

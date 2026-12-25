@@ -1983,6 +1983,21 @@ def test_wahlen_shared_imports_stage_passes_on_repository_and_catches_escape(
             "web/wahlen/src/lib/pkg.ts",
             'import { fill } from "haushalt/src/lib/text.ts";\n',
         ),
+        (
+            "backtick_dynamic_import",
+            "web/wahlen/src/lib/tick.ts",
+            "export const load = () => import(`../../../haushalt/src/lib/text.ts`);\n",
+        ),
+        (
+            "bundler_alias",
+            "web/wahlen/astro.config.mjs",
+            'export default { alias: { "@budget": path.resolve("../haushalt/src") } };\n',
+        ),
+        (
+            "test_import",
+            "web/wahlen/tests/other.test.mjs",
+            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
+        ),
     ],
 )
 def test_wahlen_shared_imports_refuses_all_import_forms(

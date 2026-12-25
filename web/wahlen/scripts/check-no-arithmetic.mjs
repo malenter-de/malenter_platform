@@ -88,8 +88,11 @@ function checkTypeScriptAst(source, relPath) {
 			const line = lineAtOffset(source, node.getStart(sf));
 			if (ts.isIdentifier(expr) && FORBIDDEN_CALLS.has(expr.text)) {
 				report(violations, relPath, line, expr.text);
-			} else if (ts.isPropertyAccessExpression(expr)) {
-				const prop = expr.name.text;
+			} else if (
+				ts.isPropertyAccessExpression(expr) ||
+				(ts.isElementAccessExpression(expr) && ts.isStringLiteralLike(expr.argumentExpression))
+			) {
+				const prop = ts.isPropertyAccessExpression(expr) ? expr.name.text : expr.argumentExpression.text;
 				const objText = ts.isIdentifier(expr.expression) ? expr.expression.text : null;
 				if (objText === "Math") {
 					report(violations, relPath, line, `Math.${prop}`);
@@ -200,8 +203,23 @@ function checkAstroAst(source, relPath) {
 	return violations;
 }
 
+// A value placed inside CSS calc() is arithmetic the browser does for us.
+const CALC_WITH_VALUE_RE = /\bcalc\((?:[^(){}]|\([^(){}]*\))*\$?\{/g;
+
+function checkCalcWithValue(source, relPath) {
+	const violations = [];
+	for (const match of source.matchAll(CALC_WITH_VALUE_RE)) {
+		report(violations, relPath, lineAtOffset(source, match.index), "value inside calc()");
+	}
+	return violations;
+}
+
 /** Audit a single source string using the compiler matching its file extension. */
 export function checkNoArithmeticInSource(source, relPath) {
+	return [...checkSyntaxTree(source, relPath), ...checkCalcWithValue(source, relPath)];
+}
+
+function checkSyntaxTree(source, relPath) {
 	const ext = path.extname(relPath);
 	if (ext === ".ts" || ext === ".js" || ext === ".mjs") return checkTypeScriptAst(source, relPath);
 	if (ext === ".svelte") return checkSvelteAst(source, relPath);
