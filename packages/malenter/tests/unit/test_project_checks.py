@@ -2050,3 +2050,163 @@ def test_package_imports_stage_goes_red_on_undeclared_package_stale_exception_an
         "stale ALLOWED_PACKAGE_IMPORT_EXCEPTIONS" in v and "gone.py" in v for v in violations
     )
     assert any("empty reason" in v and "empty.py" in v for v in violations)
+
+
+@pytest.mark.parametrize(
+    ("name", "filename", "snippet"),
+    [
+        (
+            "new_rule_file_with_totals",
+            "sh_rules.py",
+            "TOTALS = {10, 18, 19}\n",
+        ),
+        (
+            "hardcoded_rule_total_36",
+            "checks.py",
+            "def f(table: object, rule: object) -> bool:\n    return table.overall and rule.total == 36\n",
+        ),
+        (
+            "hardcoded_subrow_tuple",
+            "checks.py",
+            'def f() -> list[str]:\n    return [c for c in ("35c", "35e")]\n',
+        ),
+        (
+            "hardcoded_ifexp_row_set",
+            "plans.py",
+            "def f(table: object) -> set[int]:\n    total_exp_rows = {17} if table.overall else {18}\n    return total_exp_rows\n",
+        ),
+    ],
+)
+def test_form_rows_stage_scans_budget_pdf_and_catches_returned_rules(
+    tmp_path: Path,
+    name: str,
+    filename: str,
+    snippet: str,
+) -> None:
+    """M2: Form Rows must scan packages/budget_pdf/src and refuse state rules returning there."""
+    mod = _load_project_checks()
+    reader_dir = tmp_path / "packages/budget_pdf/src/budget_pdf"
+    reader_dir.mkdir(parents=True)
+    (reader_dir / filename).write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={}, allowed_web_exceptions={})
+    assert any(f"packages/budget_pdf/src/budget_pdf/{filename}" in v for v in violations), (
+        f"expected Form Rows violation for {name}, got {violations}"
+    )
+    assert "packages/budget_pdf/src/**/*.py" in mod.STAGE_INPUTS["Form Rows"]
+
+
+def test_package_imports_stage_refuses_reader_reexport_and_unpinned_exception_symbol(
+    tmp_path: Path,
+) -> None:
+    """M2: budget_pdf cannot re-export haushaltsrecht law and excepted files cannot import it."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+
+    (tmp_path / "packages/budget_pdf/src/budget_pdf/plans.py").write_text(
+        "from haushaltsrecht.state_forms import *\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "packages/haushalt/src/haushalt/load.py").write_text(
+        "from budget_pdf.plans import PARTIAL_RESULT_FORM\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions=mod.ALLOWED_PACKAGE_IMPORT_EXCEPTIONS,
+    )
+    assert any("packages/budget_pdf/src/budget_pdf/plans.py" in v for v in violations), (
+        f"expected wildcard/state_forms violation in budget_pdf/plans.py, got {violations}"
+    )
+    assert any("packages/haushalt/src/haushalt/load.py" in v for v in violations), (
+        f"expected unpinned symbol violation in haushalt/load.py, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "from_importlib_import_module_alias",
+            'from importlib import import_module as im\n\ndef f() -> object:\n    return im("budget_pdf.plans")\n',
+        ),
+        (
+            "import_importlib_alias",
+            'import importlib as il\n\ndef f() -> object:\n    return il.import_module("budget_pdf.plans")\n',
+        ),
+        (
+            "from_importlib_util_find_spec_alias",
+            'from importlib.util import find_spec as fs\n\ndef f() -> object:\n    return fs("budget_pdf")\n',
+        ),
+        (
+            "assigned_dunder_import_alias",
+            'imp = __import__\n\ndef f() -> object:\n    return imp("budget_pdf.plans")\n',
+        ),
+    ],
+)
+def test_package_imports_stage_catches_aliased_dynamic_imports(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    """M2: Package Imports must catch aliased importlib/find_spec/__import__ calls."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages/haushalt/src/haushalt/answers.py").write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+    )
+    assert any("answers.py" in v and "'budget_pdf'" in v for v in violations), (
+        f"expected aliased dynamic import violation for {name}, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("pkg", "filename", "snippet"),
+    [
+        (
+            "haushalt",
+            "answers.py",
+            "from haushaltsrecht import SCHLESWIG_HOLSTEIN\n",
+        ),
+        (
+            "haushalt",
+            "answers.py",
+            "from haushaltsrecht.state_forms import PARTIAL_RESULT_FORM\n",
+        ),
+        (
+            "budget_pdf",
+            "checks.py",
+            "from haushaltsrecht.forms import RULES\n",
+        ),
+        (
+            "budget_pdf",
+            "plans.py",
+            "from haushaltsrecht import SCHLESWIG_HOLSTEIN\n",
+        ),
+    ],
+)
+def test_package_imports_stage_refuses_sh_globals_and_state_law_submodules_outside_haushaltsrecht(
+    tmp_path: Path,
+    pkg: str,
+    filename: str,
+    snippet: str,
+) -> None:
+    """M1+M2: budget_pdf and haushalt must read state law through StateProfile, not SH globals."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    (tmp_path / "packages" / pkg / "src" / pkg / filename).write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+    )
+    assert any(filename in v and "StateProfile" in v for v in violations), (
+        f"expected StateProfile-only violation in {pkg}/{filename}, got {violations}"
+    )
