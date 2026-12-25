@@ -233,8 +233,9 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				);
 			}
 
-			// Review 2 M1: when no annual accounts exist on the default fixture, table captions and column
-			// headers must not call provisional plan results "tatsächliche Ergebnisse" / "actual results" / "Ist".
+			// Review 2 M1 + Review 3 M2: on the default fixture (no annual accounts), table captions,
+			// column headers, <meta name="description"> and decoded data:text/csv headers must not
+			// call provisional plan results "tatsächlich" / "actual" / "Ist-Ergebnis".
 			const isM1TablePage =
 				rel === "/" ||
 				rel === "/en/" ||
@@ -263,6 +264,37 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				}
 			}
 
+			const isMetaExempt =
+				isMethodPage ||
+				isOutOfScope ||
+				rel === "/glossar/" ||
+				rel === "/en/glossary/" ||
+				rel === "/fragen/" ||
+				rel === "/en/questions/" ||
+				rel.startsWith("/entwicklung/") ||
+				rel.startsWith("/en/development/");
+			if (!isMetaExempt) {
+				const metaDesc = html.match(/<meta\s+name="description"\s+content="([^"]+)"/i)?.[1] ?? "";
+				assert.doesNotMatch(
+					metaDesc,
+					/tatsächlich|\bactual\b|Ist-Ergebnis/i,
+					`${rel}: Review 3 M2 — provisional meta description must not say tatsächlich/actual/Ist-Ergebnis: "${metaDesc}"`,
+				);
+			}
+			if (!isOutOfScope && !rel.startsWith("/entwicklung/") && !rel.startsWith("/en/development/")) {
+				for (const csvMatch of html.matchAll(/href="data:text\/csv;charset=utf-8,([^"]+)"/gi)) {
+					const csvHeader =
+						decodeURIComponent(csvMatch[1])
+							.replace(/^\uFEFF/, "")
+							.split(/\r?\n/, 1)[0] ?? "";
+					assert.doesNotMatch(
+						csvHeader,
+						/tatsächlich|\bactual\b/i,
+						`${rel}: Review 3 M2 — provisional CSV header must not say Tatsächlich/Actual: "${csvHeader}"`,
+					);
+				}
+			}
+
 			// Review 2 live-build polish #1: on /{year}/einnahmen/ and /en/{year}/income/, "Quelle ↓" sits
 			// inside .hero-title-row beside <h1> rather than on a standalone ControlBar row.
 			if (rel === "/2026/einnahmen/" || rel === "/en/2026/income/") {
@@ -280,65 +312,60 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				);
 			}
 
-			// Review 2 L2 (expanded): on pages carrying "Nachtrag" / "supplement", the first visible occurrence
-			// in main content must carry a <Term> popover trigger for "nachtragshaushalt".
-			// Rule: plain "Nachtrag" / "supplement" inside an interactive <summary> is permitted (nested <button>
-			// inside <summary> is invalid HTML) ONLY when the first line inside that opened <details> body carries
-			// a <button data-term-trigger="nachtragshaushalt">.
-			const isL2Page =
-				rel === "/" ||
-				rel === "/en/" ||
-				rel === "/2024/amt/" ||
-				rel === "/en/2024/department/" ||
-				rel === "/2024/einheit/produktbudget-11101/" ||
-				rel === "/en/2024/unit/produktbudget-11101/" ||
-				rel === "/2026/verzeichnis/" ||
-				rel === "/en/2026/index/" ||
-				rel === "/verlauf/aufgabe/" ||
-				rel === "/en/trend/task/" ||
-				rel === "/verlauf/aufgabe/area-1/" ||
-				rel === "/en/trend/task/area-1/" ||
-				rel === "/fragen/" ||
-				rel === "/en/questions/";
-			if (isL2Page) {
+			// Review 2 L2 + Review 3 L3: on EVERY built page (outside glossary/method/statistics/development)
+			// carrying "Nachtrag" / "supplement" in visible main content (excluding copyable <pre>/<textarea> prompts),
+			// the first occurrence must carry a <Term> popover trigger for "nachtragshaushalt" (or sit in a
+			// <summary> whose parent <details> body's first paragraph carries data-term-trigger="nachtragshaushalt").
+			const isGlossaryOrExcluded =
+				isMethodPage ||
+				isOutOfScope ||
+				rel === "/glossar/" ||
+				rel === "/en/glossary/" ||
+				rel.startsWith("/entwicklung/") ||
+				rel.startsWith("/en/development/");
+			if (!isGlossaryOrExcluded) {
 				const isEn = rel.startsWith("/en/");
 				const wordRe = isEn ? /\bsupplement(?:ary|s)?\b/i : /\bNachtrag\w*\b/;
 				const cleanedForL2 = mainHtml
 					.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
 					.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
 					.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, "")
+					.replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, "")
+					.replace(/<textarea\b[^>]*>[\s\S]*?<\/textarea>/gi, "")
 					.replace(/<details\b[^>]*class="[^"]*\bterm-notes\b[^"]*"[^>]*>[\s\S]*?<\/details>/gi, "")
 					.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "")
 					.replace(/<span\b[^>]*\bclass="sr-only"[^>]*>[\s\S]*?<\/span>/gi, "");
 
-				// Strip only <summary> elements whose parent <details> body's FIRST visible paragraph carries
-				// data-term-trigger="nachtragshaushalt" (explaining the term immediately when opened).
-				const cleanedWithSummaryRule = cleanedForL2.replace(
-					/<details\b([^>]*)>([\s\S]*?)<\/details>/gi,
-					(fullMatch, attrs, inner) => {
-						const sumMatch = inner.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i);
-						if (!sumMatch || !wordRe.test(stripTags(sumMatch[1]))) return fullMatch;
-						const afterSummary = inner.slice((sumMatch.index ?? 0) + sumMatch[0].length);
-						const firstPara = afterSummary.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
-						if (/data-term-trigger="nachtragshaushalt"/i.test(firstPara)) {
-							return `<details${attrs}>${afterSummary}</details>`;
-						}
-						return fullMatch;
-					},
-				);
+				if (wordRe.test(stripTags(cleanedForL2))) {
+					// Strip only <summary> elements whose parent <details> body's FIRST visible paragraph carries
+					// data-term-trigger="nachtragshaushalt" (explaining the term immediately when opened).
+					const cleanedWithSummaryRule = cleanedForL2.replace(
+						/<details\b([^>]*)>([\s\S]*?)<\/details>/gi,
+						(fullMatch, attrs, inner) => {
+							const sumMatch = inner.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i);
+							if (!sumMatch || !wordRe.test(stripTags(sumMatch[1]))) return fullMatch;
+							const afterSummary = inner.slice((sumMatch.index ?? 0) + sumMatch[0].length);
+							const firstPara = afterSummary.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+							if (/data-term-trigger="nachtragshaushalt"/i.test(firstPara)) {
+								return `<details${attrs}>${afterSummary}</details>`;
+							}
+							return fullMatch;
+						},
+					);
 
-				const withSentinel = cleanedWithSummaryRule.replace(
-					/<button\b[^>]*data-term-trigger="nachtragshaushalt"[^>]*>[\s\S]*?<\/button>/gi,
-					" __TERM_NACHTRAG__ ",
-				);
-				const plainForL2 = stripTags(withSentinel);
-				const firstToken = plainForL2.match(
-					isEn ? /__TERM_NACHTRAG__|\bsupplement(?:ary|s)?\b/i : /__TERM_NACHTRAG__|\bNachtrag\w*\b/,
-				);
-				assert.ok(
-					firstToken && firstToken[0] === "__TERM_NACHTRAG__",
-					`${rel}: Review 2 L2 — first visible Nachtrag/supplement must carry <Term> popover trigger (or be in <summary> whose first body line triggers nachtragshaushalt), got "${firstToken?.[0] ?? "none"}" (context: "${plainForL2.slice(Math.max(0, (firstToken?.index ?? 0) - 40), (firstToken?.index ?? 0) + 60)}")`,
-				);
+					const withSentinel = cleanedWithSummaryRule.replace(
+						/<button\b[^>]*data-term-trigger="nachtragshaushalt"[^>]*>[\s\S]*?<\/button>/gi,
+						" __TERM_NACHTRAG__ ",
+					);
+					const plainForL2 = stripTags(withSentinel);
+					const firstToken = plainForL2.match(
+						isEn ? /__TERM_NACHTRAG__|\bsupplement(?:ary|s)?\b/i : /__TERM_NACHTRAG__|\bNachtrag\w*\b/,
+					);
+					assert.ok(
+						firstToken && firstToken[0] === "__TERM_NACHTRAG__",
+						`${rel}: Review 3 L3 — first visible Nachtrag/supplement must carry <Term> popover trigger (or be in <summary> whose first body line triggers nachtragshaushalt), got "${firstToken?.[0] ?? "none"}" (context: "${plainForL2.slice(Math.max(0, (firstToken?.index ?? 0) - 40), (firstToken?.index ?? 0) + 60)}")`,
+					);
+				}
 			}
 
 			// Req 14: method pages carry linkable id="..." headings for every moved topic.
@@ -532,7 +559,7 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			assert.doesNotMatch(leadRaw, /\(\s+<span\b/, `${route}: lead must not emit whitespace after '('`);
 		}
 
-		// Review 2 M1: assistant text-file legends must not say "Ist = tatsächlich" / "actual = actual" when no annual accounts exist.
+		// Review 2 M1 + Review 3 M2: assistant text files (briefs + llms.txt) must not call provisional years "actual".
 		for (const txtRel of ["haushalt-kompakt.txt", "en/budget-brief.txt"]) {
 			const txtContent = await readFile(path.join(distDir, txtRel), "utf8");
 			assert.doesNotMatch(
@@ -541,6 +568,12 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				`${txtRel}: Review 2 M1 — provisional brief legend must not claim Ist = tatsächlich / actual = actual`,
 			);
 		}
+		const llmsTxt = await readFile(path.join(distDir, "llms.txt"), "utf8");
+		assert.doesNotMatch(
+			llmsTxt,
+			/\b202[34]\s*\(actual\)/i,
+			`llms.txt: Review 3 M2 — provisional years 2023/2024 must not be labelled "(actual)"`,
+		);
 
 		// 3. Headless Chrome checks: Req 7 (print expansion + desktop ring in print), 1280 px income gap,
 		//    Review 2 M2/M4/L3, and live-build polish #2.
@@ -796,52 +829,32 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					);
 				}
 
-				// 3a-v. Review 2 live-build polish #2: at 375 px, LeadCompare's opening "(" before .cmp-source-link
-				// must never strand alone at the end of a line.
-				await browser.setViewport(375, 900);
-				for (const route of ["/2024/plan/", "/en/2024/plan/"]) {
-					await browser.goto(`${server.origin}${route}`);
-					await browser.waitForFonts();
-					const orphanParens = await browser.eval(`(() => {
-						const issues = [];
-						for (const span of document.querySelectorAll("main [data-compare-source]")) {
-							const a = span.querySelector("a.cmp-source-link");
-							if (!a) continue;
-							const firstNode = span.firstChild;
-							if (!firstNode || firstNode.nodeType !== Node.TEXT_NODE) continue;
-							const idx = (firstNode.nodeValue || "").lastIndexOf("(");
-							if (idx < 0) continue;
-							const range = document.createRange();
-							range.setStart(firstNode, idx);
-							range.setEnd(firstNode, idx + 1);
-							const parenRect = range.getBoundingClientRect();
-							const linkRect = a.getClientRects()[0] || a.getBoundingClientRect();
-							if (Math.abs(parenRect.top - linkRect.top) > 6) {
-								issues.push({ text: span.textContent?.trim(), parenTop: Math.round(parenRect.top), linkTop: Math.round(linkRect.top) });
-							}
-						}
-						return issues;
-					})()`);
-					assert.deepEqual(
-						orphanParens,
-						[],
-						`${route}: live-build polish #2 (375px) — opening "(" must stay on same line as .cmp-source-link: ${JSON.stringify(orphanParens)}`,
-					);
-				}
+				// 3b. Review 3 M3 print check (Req 7 & ring print): verify checkVisibility() is FALSE in screen
+				// media for closed <details> and TRUE in print media (cannot pass vacuously like getBoundingClientRect).
 				await browser.setViewport(1280, 900);
-
-				// 3b. Print check (Req 7 & ring print): /2026/ and /2026/einheit/produktbudget-11101/
-				await browser.send("Emulation.setEmulatedMedia", { media: "print" });
-
 				await browser.goto(`${server.origin}/2026/`);
 				await browser.waitForFonts();
+				const screen2026Hidden = await browser.eval(`(() => {
+					const printDetails = [...document.querySelectorAll("main details[data-print-expand]:not([open])")];
+					return printDetails.map((d) => {
+						const body = d.querySelector(":scope > :not(summary)");
+						return body ? body.checkVisibility() : false;
+					});
+				})()`);
+				assert.ok(screen2026Hidden.length > 0, "/2026/ screen: expected closed data-print-expand disclosures");
+				assert.ok(
+					screen2026Hidden.every((v) => v === false),
+					`/2026/ screen: closed <details> bodies must report checkVisibility() === false: ${JSON.stringify(screen2026Hidden)}`,
+				);
+
+				await browser.send("Emulation.setEmulatedMedia", { media: "print" });
 				const print2026 = await browser.eval(`(() => {
 					const desktopSvg = document.querySelector(".ring-svg-desktop");
 					const narrowSvg = document.querySelector(".ring-svg-narrow");
 					const desktopDisplay = desktopSvg ? getComputedStyle(desktopSvg).display : null;
 					const narrowDisplay = narrowSvg ? getComputedStyle(narrowSvg).display : null;
 					const printDetails = [...document.querySelectorAll("main details[data-print-expand]")];
-					const expandedHeights = printDetails.map((d) => {
+					const expanded = printDetails.map((d) => {
 						const body = d.querySelector(":scope > :not(summary)");
 						return {
 							attr: d.hasAttribute("data-supplement-notice")
@@ -849,16 +862,20 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 								: d.hasAttribute("data-correction-disclosure")
 									? "correction"
 									: "other",
-							height: body ? body.getBoundingClientRect().height : 0,
+							visible: body ? body.checkVisibility() : false,
 						};
 					});
-					return { desktopDisplay, narrowDisplay, expandedHeights };
+					return { desktopDisplay, narrowDisplay, expanded };
 				})()`);
 				assert.notEqual(print2026.desktopDisplay, "none", "/2026/ print: desktop labelled ring must be visible");
 				assert.equal(print2026.narrowDisplay, "none", "/2026/ print: narrow percentages-only ring must be hidden");
-				assert.ok(print2026.expandedHeights.length > 0, "/2026/ print: must have data-print-expand disclosures");
-				for (const item of print2026.expandedHeights) {
-					assert.ok(item.height > 0, `/2026/ print: folded ${item.attr} disclosure must expand visibly in print`);
+				assert.ok(print2026.expanded.length > 0, "/2026/ print: must have data-print-expand disclosures");
+				for (const item of print2026.expanded) {
+					assert.equal(
+						item.visible,
+						true,
+						`/2026/ print: folded ${item.attr} disclosure must pass checkVisibility() in print`,
+					);
 				}
 
 				await browser.goto(`${server.origin}/2026/einheit/produktbudget-11101/`);
@@ -870,8 +887,8 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 						const tbl = d.querySelector("table");
 						return {
 							scope: d.getAttribute("data-correction-scope"),
-							bodyHeight: body ? body.getBoundingClientRect().height : 0,
-							tableHeight: tbl ? tbl.getBoundingClientRect().height : null,
+							bodyVisible: body ? body.checkVisibility() : false,
+							tableVisible: tbl ? tbl.checkVisibility() : false,
 						};
 					});
 				})()`);
@@ -880,13 +897,15 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					"/2026/einheit/produktbudget-11101/ print: expected 1–2 unified correction disclosures",
 				);
 				for (const item of printUnit) {
-					assert.ok(
-						item.bodyHeight > 0,
-						`/2026/einheit/produktbudget-11101/ print: ${item.scope} body must expand visibly`,
+					assert.equal(
+						item.bodyVisible,
+						true,
+						`/2026/einheit/produktbudget-11101/ print: ${item.scope} body must pass checkVisibility() in print`,
 					);
-					assert.ok(
-						item.tableHeight !== null && item.tableHeight > 0,
-						`/2026/einheit/produktbudget-11101/ print: ${item.scope} correction table must be visible`,
+					assert.equal(
+						item.tableVisible,
+						true,
+						`/2026/einheit/produktbudget-11101/ print: ${item.scope} correction table must pass checkVisibility() in print`,
 					);
 				}
 			} finally {
@@ -1090,6 +1109,69 @@ test("Review 3 M1 (built fixture copy): start page places card headline-changing
 				aboveIdx > cardsStart,
 				`${route}: M1 — 2024 card headline-changing disclosure (#page=77) must sit in overview-cards section, not above 2026 ring`,
 			);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 3 L4 (accounts fixture + Chromium 375px): LeadCompare renders real .cmp-source-link elements and never orphans '('", async () => {
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) return;
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-notices-r3-l4-"));
+	try {
+		const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+		const distDir = path.join(tmpBase, "dist");
+		buildSiteToOutDir(accountsApiRoot, distDir);
+		const server = await startDistServer(distDir);
+		const browser = await launchCdpBrowser(chromeBin);
+		try {
+			await browser.setViewport(375, 900);
+			let checkedLinks = 0;
+			for (const route of ["/2024/plan/", "/en/2024/plan/", "/2025/plan/", "/en/2025/plan/"]) {
+				await browser.goto(`${server.origin}${route}`);
+				await browser.waitForFonts();
+				const res = await browser.eval(`(() => {
+					const issues = [];
+					let count = 0;
+					for (const span of document.querySelectorAll("main [data-compare-source]")) {
+						const a = span.querySelector("a.cmp-source-link");
+						if (!a) continue;
+						count += 1;
+						const firstNode = span.firstChild;
+						if (!firstNode || firstNode.nodeType !== Node.TEXT_NODE) continue;
+						const idx = (firstNode.nodeValue || "").lastIndexOf("(");
+						if (idx < 0) continue;
+						const range = document.createRange();
+						range.setStart(firstNode, idx);
+						range.setEnd(firstNode, idx + 1);
+						const parenRect = range.getBoundingClientRect();
+						const linkRect = a.getClientRects()[0] || a.getBoundingClientRect();
+						if (Math.abs(parenRect.top - linkRect.top) > 6) {
+							issues.push({
+								text: span.textContent?.trim(),
+								parenTop: Math.round(parenRect.top),
+								linkTop: Math.round(linkRect.top),
+							});
+						}
+					}
+					return { count, issues };
+				})()`);
+				checkedLinks += res.count;
+				assert.deepEqual(
+					res.issues,
+					[],
+					`${route}: live-build polish #2 (375px) — opening "(" must stay on same line as .cmp-source-link: ${JSON.stringify(res.issues)}`,
+				);
+			}
+			assert.ok(
+				checkedLinks >= 2,
+				`Review 3 L4: expected at least 2 real .cmp-source-link elements on accounts fixture, checked ${checkedLinks}`,
+			);
+		} finally {
+			await browser.close();
+			await server.close();
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
