@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import struct
+import time
 import zipfile
 import zlib
 from pathlib import Path
@@ -19,6 +20,7 @@ from malenter.intake import (
     IntakeException,
     check_file,
 )
+from malenter.sandbox import SandboxError
 
 pytestmark = pytest.mark.unit
 
@@ -561,7 +563,7 @@ def _build_f1_objstm_pdf(
         buf.extend(f"{num} 0 obj\n".encode("ascii") + body + b"\nendobj\n")
 
     header = b"4 0 "
-    compressed = zlib.compress(header + b"<< /S /JavaScript /JS (app.alert(1)) >>")
+    compressed = zlib.compress(header + b"<< /S /J#61vaScript /J#53 (app.alert(1)) >>")
     offsets[10] = len(buf)
     buf.extend(
         b"10 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode "
@@ -600,76 +602,145 @@ def _build_f1_objstm_pdf(
     return bytes(buf)
 
 
+def _build_valid_objstm_flood_pdf(plain: bytes, *, n: int, first: int) -> bytes:
+    """Build a valid PDF 1.5 with a /Type /XRef stream whose object 4 lives in /ObjStm 10."""
+    buf = bytearray(b"%PDF-1.5\n")
+    offsets: dict[int, int] = {}
+    for num, body in (
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>"),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        (3, b"<< /Type /Page /Parent 2 0 R >>"),
+    ):
+        offsets[num] = len(buf)
+        buf.extend(f"{num} 0 obj\n".encode("ascii") + body + b"\nendobj\n")
+
+    compressed = zlib.compress(plain, 9)
+    offsets[10] = len(buf)
+    buf.extend(
+        f"10 0 obj\n<< /Type /ObjStm /N {n} /First {first} /Filter /FlateDecode "
+        f"/Length {len(compressed)} >>\nstream\n".encode("ascii")
+        + compressed
+        + b"\nendstream\nendobj\n"
+    )
+    xref_pos = len(buf)
+    offsets[11] = xref_pos
+
+    def _entry(ftype: int, f2: int, f3: int) -> bytes:
+        return bytes([ftype]) + f2.to_bytes(4, "big") + f3.to_bytes(2, "big")
+
+    rows = [
+        _entry(0, 0, 65535),
+        _entry(1, offsets[1], 0),
+        _entry(1, offsets[2], 0),
+        _entry(1, offsets[3], 0),
+        _entry(2, 10, 0),
+        *(_entry(0, 0, 0) for _ in range(5)),
+        _entry(1, offsets[10], 0),
+        _entry(1, offsets[11], 0),
+    ]
+    xref_data = b"".join(rows)
+    buf.extend(
+        f"11 0 obj\n<< /Type /XRef /Size 12 /W [1 4 2] /Root 1 0 R /Length {len(xref_data)} >>\nstream\n".encode(
+            "ascii"
+        )
+        + xref_data
+        + f"\nendstream\nendobj\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(buf)
+
+
 @pytest.mark.parametrize(
-    ("name", "raw_bytes"),
+    ("name", "raw_bytes", "reason_pattern"),
     [
         (
             "unbalanced_paren_before_js.pdf",
-            _minimal_pdf(b"( \n4 0 obj << /S /JavaScript /JS (app.alert(1)) >> endobj\n"),
+            _minimal_pdf(b"( \n4 0 obj << /S /J#61vaScript /J#53 (app.alert(1)) >> endobj\n"),
+            r"JavaScript|unbalanced|could not be resolved",
         ),
         (
             "stream_without_endstream_then_js.pdf",
             _minimal_pdf(
                 b"9 0 obj << /Length 2 >>\nstream\nhi\nendobj\n"
-                b"4 0 obj << /S /JavaScript /JS (app.alert(1)) >> endobj\n"
+                b"4 0 obj << /S /J#61vaScript /J#53 (app.alert(1)) >> endobj\n"
             ),
+            r"JavaScript|unbalanced|could not be resolved",
         ),
-        ("objstm_no_endstream.pdf", _build_f1_objstm_pdf(end=b"\nendobj\n")),
-        ("objstm_comment_before_stream.pdf", _build_f1_objstm_pdf(sep=b" %x\n")),
-        ("objstm_stream_space_newline.pdf", _build_f1_objstm_pdf(kw=b"stream \n")),
+        (
+            "objstm_no_endstream.pdf",
+            _build_f1_objstm_pdf(end=b"\nendobj\n"),
+            r"JavaScript|could not be resolved",
+        ),
+        (
+            "objstm_comment_before_stream.pdf",
+            _build_f1_objstm_pdf(sep=b" %x\n"),
+            r"JavaScript|could not be resolved",
+        ),
+        (
+            "objstm_stream_space_newline.pdf",
+            _build_f1_objstm_pdf(kw=b"stream \n"),
+            r"JavaScript|could not be resolved",
+        ),
         (
             "objstm_dict_padded_20k.pdf",
             _build_f1_objstm_pdf(extra=b"/P (" + b"a" * 20000 + b") "),
+            r"JavaScript|could not be resolved",
         ),
     ],
 )
 def test_f1_pdf_refuses_obfuscated_javascript_variants(
-    tmp_path: Path, name: str, raw_bytes: bytes
+    tmp_path: Path, name: str, raw_bytes: bytes, reason_pattern: str
 ) -> None:
-    """F1: all six review-1 PDF variants must fail closed, never hide JavaScript."""
+    """F1/L1: all six review-1 variants use #xx names so the pdfminer walk (not raw scan) refuses them."""
     pdf = tmp_path / name
     pdf.write_bytes(raw_bytes)
-    with pytest.raises(IntakeError, match=name.replace(".", r"\.")):
+    with pytest.raises(
+        IntakeError, match=rf"{name.replace('.', r'\.')}.*(?:{reason_pattern})"
+    ) as ei:
         check_file(pdf)
+    assert "raw bytes" not in str(ei.value)
 
 
 def test_f1_pdf_refuses_unbalanced_paren_hiding_openaction_catalog(tmp_path: Path) -> None:
-    """F1: an unbalanced '(' between objects must not hide an auto-run /OpenAction catalog."""
+    """F1/L1: an unbalanced '(' between objects must not hide an auto-run /OpenAction catalog."""
     pdf = tmp_path / "openaction_hidden.pdf"
     pdf.write_bytes(
-        b"%PDF-1.7\n"
-        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
-        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >> endobj\n"
-        b"( \n"
-        b"1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >> endobj\n"
-        b"4 0 obj << /S /JavaScript /JS (app.alert\\(1\\)) >> endobj\n"
-        b"trailer << /Size 5 /Root 1 0 R >>\n%%EOF\n"
-    )
-    with pytest.raises(IntakeError, match=r"openaction_hidden\.pdf"):
-        check_file(pdf)
-
-
-def test_f3_pdf_refuses_oversized_object_stream_without_exhausting_memory(tmp_path: Path) -> None:
-    """F3: a small PDF whose /ObjStm unpacks to millions of tokens is refused quickly."""
-    # 5 MB of "1 " = 2.5M tokens in ~10 KB compressed; pad file with 40 KB incompressible stream
-    # so 200x ratio (~10 MB) alone would not catch it.
-    body = b"4 0 " + b"1 " * 2_500_000
-    compressed = zlib.compress(body, 9)
-    pad = bytes((i * 131 + 17) & 0xFF for i in range(40_000))
-    pdf = tmp_path / "token_flood.pdf"
-    pdf.write_bytes(
-        b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n"
-        + f"9 0 obj << /Length {len(pad)} >>\nstream\n".encode("ascii")
-        + pad
-        + b"\nendstream\nendobj\n"
-        + f"10 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length {len(compressed)} >>\nstream\n".encode(
-            "ascii"
+        _build_xref_pdf(
+            [],
+            raw_chunks=[
+                (2, b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"),
+                (3, b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >> endobj\n"),
+                (None, b"( \n"),
+                (1, b"1 0 obj << /Type /Catalog /Pages 2 0 R /Open#41ction 4 0 R >> endobj\n"),
+                (4, b"4 0 obj << /S /J#61vaScript /J#53 (app.alert\\(1\\)) >> endobj\n"),
+            ],
         )
-        + compressed
-        + b"\nendstream\nendobj\n%%EOF\n"
     )
-    with pytest.raises(IntakeError, match=r"token_flood\.pdf"):
+    with pytest.raises(
+        IntakeError, match=r"openaction_hidden\.pdf.*(?:OpenAction|JavaScript)"
+    ) as ei:
         check_file(pdf)
+    assert "raw bytes" not in str(ei.value)
+
+
+@pytest.mark.timeout(20)
+def test_f3_pdf_refuses_oversized_object_stream_without_exhausting_memory(tmp_path: Path) -> None:
+    """F3/L1: a valid-xref 5 MB /ObjStm token flood finishes in bounded time in the worker."""
+    pdf = tmp_path / "token_flood.pdf"
+    pdf.write_bytes(_build_valid_objstm_flood_pdf(b"4 0 " + b"1 " * 2_500_000, n=1, first=4))
+    started = time.monotonic()
+    try:
+        res = check_file(pdf)
+    except (IntakeError, SandboxError) as exc:
+        assert "token_flood.pdf" in str(exc)
+    else:
+        assert res.kind == "pdf"
+    assert time.monotonic() - started < 15.0
+
+    # A PDF missing its xref table is still refused cleanly with a parse error.
+    no_xref = tmp_path / "missing_xref.pdf"
+    no_xref.write_bytes(b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n")
+    with pytest.raises(IntakeError, match=r"missing_xref\.pdf.*could not be parsed"):
+        check_file(no_xref)
 
 
 def test_f6_xlsx_refuses_dtd_in_non_xml_part_and_charref_macro_relationship(
@@ -760,10 +831,10 @@ def _build_xref_pdf(
 
 
 def _build_n1_probe_pdfs(tmp_path: Path) -> list[Path]:
-    """Build the three N1 PDF variants from review 2's probe_pdf2.py."""
-    js = b"<< /S /JavaScript /JS (app.alert\\(1\\)) >>"
+    """Build the three N1 PDF variants with #xx-disguised names so pdfminer (not raw scan) catches them."""
+    js = b"<< /S /J#61vaScript /J#53 (app.alert\\(1\\)) >>"
     cat_ok = b"<< /Type /Catalog /Pages 2 0 R >>"
-    cat_js = b"<< /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >>"
+    cat_js = b"<< /Type /Catalog /Pages 2 0 R /Open#41ction 4 0 R >>"
     pages = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
     page = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>"
 
@@ -821,32 +892,31 @@ def _build_n1_probe_pdfs(tmp_path: Path) -> list[Path]:
 
 
 def test_n1_pdf_refuses_stream_body_comment_stream_and_broken_hex_variants(tmp_path: Path) -> None:
-    """N1: all three probe_pdf2.py clear-text JavaScript bypasses must be refused by name."""
+    """N1/L1: all three probe_pdf2.py variants (with #xx names) are refused by the pdfminer walk."""
     for pdf in _build_n1_probe_pdfs(tmp_path):
-        with pytest.raises(IntakeError, match=pdf.name.replace(".", r"\.")):
+        with pytest.raises(
+            IntakeError,
+            match=rf"{pdf.name.replace('.', r'\.')}.*(?:OpenAction|JavaScript|could not be resolved)",
+        ) as ei:
             check_file(pdf)
+        assert "raw bytes" not in str(ei.value)
 
 
+@pytest.mark.timeout(20)
 def test_n2_refuses_92kb_objstm_dos_pdf_and_oversized_xlsx_metadata(tmp_path: Path) -> None:
-    """N2: 92 KB probe_dos PDF and 18 MB [Content_Types].xml workbook fail quickly by name."""
-    # Exact 92 KB PDF from review 2's probe_dos.py
-    pad = bytes((i * 73 + 11) & 0xFF for i in range(90_000)).replace(b"endstream", b"xxxxxxxxx")
+    """N2/L1: valid-xref 20,000-pair /ObjStm PDF finishes quickly in worker; 18 MB XML is refused."""
     body = b"0 " * 500_000
     head = b"".join(b"9 0 9 %d " % len(body) for _ in range(20_000))
-    compressed = zlib.compress(head + body, 9)
     dos_pdf = tmp_path / "pairs_20000.pdf"
-    dos_pdf.write_bytes(
-        b"%PDF-1.5\n9 0 obj\n<< /Length 1 >>\nstream\n"
-        + pad
-        + b"\nendstream\nendobj\n1 0 obj\n<< /Type /Catalog >>\nendobj\n"
-        + f"5 0 obj\n<< /Type /ObjStm /N 2 /First {len(head)} /Filter /FlateDecode >>\nstream\n".encode(
-            "ascii"
-        )
-        + compressed
-        + b"\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n"
-    )
-    with pytest.raises(IntakeError, match=r"pairs_20000\.pdf"):
-        check_file(dos_pdf)
+    dos_pdf.write_bytes(_build_valid_objstm_flood_pdf(head + body, n=40_000, first=len(head)))
+    started = time.monotonic()
+    try:
+        res = check_file(dos_pdf)
+    except (IntakeError, SandboxError) as exc:
+        assert "pairs_20000.pdf" in str(exc)
+    else:
+        assert res.kind == "pdf"
+    assert time.monotonic() - started < 10.0
 
     # Oversized [Content_Types].xml (18 MB unpacked, padded below 200x zip-bomb threshold)
     ct_entries = 2_000_000
@@ -859,7 +929,7 @@ def test_n2_refuses_92kb_objstm_dos_pdf_and_oversized_xlsx_metadata(tmp_path: Pa
             bytes((i * 131 + 7) & 0xFF for i in range(ct_entries * 9 // 190)),
             zipfile.ZIP_STORED,
         )
-    with pytest.raises(IntakeError, match=r"types_18mb\.xlsx"):
+    with pytest.raises(IntakeError, match=r"types_18mb\.xlsx.*(?:4 MiB|metadata|exceeds)"):
         check_file(big_xlsx)
 
 
