@@ -144,11 +144,6 @@ export const statisticsPathSegment = {
 	en: "statistics",
 } as const satisfies Record<Locale, string>;
 
-export const developmentPathSegment = {
-	de: "entwicklung",
-	en: "development",
-} as const satisfies Record<Locale, string>;
-
 export const glossaryTermIds = [
 	"haushaltsplan",
 	"nachtragshaushalt",
@@ -488,19 +483,6 @@ export function statisticsAlternates(): Record<Locale, string> {
 	return {
 		de: statisticsRoute("de"),
 		en: statisticsRoute("en"),
-	};
-}
-
-/** Address of the long-term development page: /entwicklung/ (de) or /en/development/ (en). */
-export function developmentRoute(locale: Locale): string {
-	return `${localePrefix(locale)}/${developmentPathSegment[locale]}/`;
-}
-
-/** Alternate addresses in all locales for the long-term development page. */
-export function developmentAlternates(): Record<Locale, string> {
-	return {
-		de: developmentRoute("de"),
-		en: developmentRoute("en"),
 	};
 }
 

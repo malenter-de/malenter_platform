@@ -1050,6 +1050,7 @@ export const de = {
 		jumpTaxesCombined: "Steuern & Steuersätze",
 		jumpTasks: "Aufgaben",
 		taxesJumpLinkLabel: "Steuern über die Jahre",
+		districtJumpLinkLabel: "Kreis und Land über die Jahre",
 		resultHeading: "Wurde mehr ausgegeben als eingenommen?",
 		resultAnswerBoth:
 			"{actualYear} ({actualStatus}): {actualWord} ({actualAmount}); für {planYear} geplant: {planWord} ({planAmount}).",
@@ -1747,11 +1748,6 @@ export const de = {
 		yearRootLineLink: "Schulden über die Jahre",
 	},
 	development: {
-		canonicalName: "Langfristige Entwicklung",
-		breadcrumb: "Langfristige Entwicklung",
-		eyebrow: "Langfristige Entwicklung · {firstYear}–{lastYear}",
-		pageHeading: "{municipality} seit {firstYear}",
-		lead: "Vier lange Zeitreihen auf einer gemeinsamen Jahresachse: Schulden, Steuern, Steuersätze sowie Geld zwischen Gemeinde, Kreis und Land.",
 		inflationNotice: "Alle Euro-Beträge sind nicht preisbereinigt (nominale Werte des jeweiligen Jahres).",
 		breaksIntro:
 			"An jedem Bruch in der Zeitreihe wird die Linie unterbrochen; die Erklärung aus den Daten steht jeweils unter dem Diagramm. Werte vor und nach einem Bruch werden nicht miteinander verglichen.",
@@ -1760,16 +1756,13 @@ export const de = {
 		jumpTaxes: "Steuern",
 		jumpTaxRates: "Steuersätze",
 		jumpDistrictState: "Kreis und Land",
-		jumpWhyNotFurther: "Warum nicht weiter zurück?",
 		missingGapWord: "fehlt",
 		notCollectedWord: "–",
 		notCollectedAlt: "nicht erhoben",
 		noBreakAlt: "kein Bruch",
 		missingYearAlt: "{year}: fehlt (kein Wert veröffentlicht)",
 		breakShortLabel: "neue Zählweise",
-		sourceSwitchShortLabel: "neue Quelle",
 		breakLegend: "Bruch: ab hier anders gezählt",
-		sourceSwitchLegend: "Quellenwechsel",
 		planLegend: "Plan (offen)",
 		accountsLegend: "Jahresabschluss",
 		accountsPlanLegend: "Abschluss / Plan",
@@ -1787,7 +1780,6 @@ export const de = {
 		kindResult: "Ergebnis",
 		kindPlan: "Ansatz (Plan)",
 		kindStat: "Statistik",
-		kindBylaw: "Haushaltssatzung",
 		kindAccounts: "Jahresabschluss",
 		q1Heading: "Wie haben sich die Schulden entwickelt?",
 		q1ChartTitle: "Schulden ({firstYear}–{lastYear})",
@@ -1832,10 +1824,6 @@ export const de = {
 		q3TableCaption:
 			"Kommunale Hebesätze in Prozent je Jahr mit Quellenangabe je Jahr (Statistisches Amt bis {statLastYear}, danach Haushaltssatzung).",
 		q3SentenceFallback: "Die Hebesätze lagen {lastYear} bei {summary}.",
-		q3SourceTransitionNote:
-			"Quellenwechsel ab {transitionYear}: Bis {statLastYear} stammen die Hebesätze aus der amtlichen Statistik ({statSource}), ab {transitionYear} aus den Haushaltssatzungen ({bylawSource}); in den gemeinsamen Jahren {overlapYears} stimmen beide Quellen überein.",
-		q3SourceTransitionNoteNoOverlap:
-			"Quellenwechsel ab {transitionYear}: Bis {statLastYear} stammen die Hebesätze aus der amtlichen Statistik ({statSource}), ab {transitionYear} aus den Haushaltssatzungen ({bylawSource}).",
 		q4Heading: "Was geht an Kreis und Land – und was kommt zurück?",
 		q4ChartTitle: "Schlüsselzuweisungen und Kreisumlage ({firstYear}–{lastYear})",
 		q4PanelEur: "Gesamt",
@@ -1872,11 +1860,9 @@ export const de = {
 			"Einzelne Aufgaben wie Feuerwehr oder Kitas liegen erst ab {year} vor, weil ältere Haushaltspläne nicht nach einheitlicher Doppik-Systematik online veröffentlicht wurden.",
 		whyNotTrendLink: "Über die Jahre (Aufgaben ab {year})",
 		whyNotStatsLink: "Amtliche Statistik (alle Kennzahlen)",
-		crossLinkFromTrend:
-			"Schulden, Steuern, Steuersätze sowie Kreis und Land zurück bis {firstYear} mit markierten Brüchen:",
-		crossLinkFromHome: "Schulden, Steuern, Steuersätze sowie Kreis und Land zurück bis {firstYear}:",
 		crossLinkFromIncome: "Langer Verlauf der Steuern, Steuersätze und Umlagen seit {firstYear}:",
 		crossLinkFromTopic: "Langer Verlauf der Steuern und Steuersätze seit {firstYear}:",
+		crossLinkFromLevyTopic: "Langer Verlauf der Umlagen und Zuweisungen seit {firstYear}:",
 		fallbackLabels: {
 			propertyTaxB: "Grundsteuer B",
 			tradeTax: "Gewerbesteuer",

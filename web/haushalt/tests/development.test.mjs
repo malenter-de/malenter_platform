@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import { developmentAlternates, developmentRoute, glossaryTermIds } from "../src/i18n/routes.ts";
+import { glossaryTermIds } from "../src/i18n/routes.ts";
 import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import {
 	prepareDevelopmentPageModel,
@@ -784,10 +784,7 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	});
 	assert.notEqual(emptyModel.firstYear, 2004, "L3: empty dataset must not fall back to hardcoded 2004");
 
-	// Routes and glossary
-	assert.deepEqual(developmentAlternates(), { de: "/entwicklung/", en: "/en/development/" });
-	assert.equal(developmentRoute("de"), "/entwicklung/");
-	assert.equal(developmentRoute("en"), "/en/development/");
+	// Glossary
 	assert.ok(glossaryTermIds.includes("bruch-zeitreihe"));
 	assert.ok(de.pages.glossary.terms.some((t) => t.id === "bruch-zeitreihe"));
 	assert.ok(en.pages.glossary.terms.some((t) => t.id === "bruch-zeitreihe"));

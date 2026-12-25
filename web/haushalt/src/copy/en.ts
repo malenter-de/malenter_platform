@@ -974,6 +974,7 @@ export const en: Copy = {
 		jumpTaxesCombined: "Taxes & tax rates",
 		jumpTasks: "Tasks",
 		taxesJumpLinkLabel: "Taxes over the years",
+		districtJumpLinkLabel: "District and state over the years",
 		resultHeading: "Was more spent than taken in?",
 		resultAnswerBoth:
 			"{actualYear} ({actualStatus}): {actualWord} ({actualAmount}); planned for {planYear}: {planWord} ({planAmount}).",
@@ -1648,11 +1649,6 @@ export const en: Copy = {
 		yearRootLineLink: "Debt over the years",
 	},
 	development: {
-		canonicalName: "Long-term development",
-		breadcrumb: "Long-term development",
-		eyebrow: "Long-term development · {firstYear}–{lastYear}",
-		pageHeading: "{municipality} since {firstYear}",
-		lead: "Four long time series on one shared year axis: debt, taxes, tax rates, and money flowing between municipality, district and state.",
 		inflationNotice: "All euro amounts are not adjusted for inflation (nominal figures for each year).",
 		breaksIntro:
 			"At every break in a time series, the line is interrupted and the explanation from the data stands below the chart. Figures on two sides of a break are never compared.",
@@ -1661,16 +1657,13 @@ export const en: Copy = {
 		jumpTaxes: "Taxes",
 		jumpTaxRates: "Tax rates",
 		jumpDistrictState: "District and state",
-		jumpWhyNotFurther: "Why not further back?",
 		missingGapWord: "missing",
 		notCollectedWord: "–",
 		notCollectedAlt: "not collected",
 		noBreakAlt: "no break",
 		missingYearAlt: "{year}: missing (no value published)",
 		breakShortLabel: "new basis",
-		sourceSwitchShortLabel: "new source",
 		breakLegend: "Break: counted differently from here",
-		sourceSwitchLegend: "Source switch",
 		planLegend: "Plan (open)",
 		accountsLegend: "Annual accounts",
 		accountsPlanLegend: "Accounts / plan",
@@ -1688,7 +1681,6 @@ export const en: Copy = {
 		kindResult: "Result",
 		kindPlan: "Plan",
 		kindStat: "Statistics",
-		kindBylaw: "Budget bylaw",
 		kindAccounts: "Annual accounts",
 		q1Heading: "How have the debts developed?",
 		q1ChartTitle: "Debt ({firstYear}–{lastYear})",
@@ -1732,10 +1724,6 @@ export const en: Copy = {
 		q3TableCaption:
 			"Local tax assessment rates in percent by year with the source named for each year (statistical office up to {statLastYear}, budget bylaws thereafter).",
 		q3SentenceFallback: "In {lastYear}, the local tax assessment rates stood at {summary}.",
-		q3SourceTransitionNote:
-			"Source switch from {transitionYear}: up to {statLastYear} rates come from official statistics ({statSource}), from {transitionYear} from the municipal budget bylaws ({bylawSource}); both sources agree in every overlapping year ({overlapYears}).",
-		q3SourceTransitionNoteNoOverlap:
-			"Source switch from {transitionYear}: up to {statLastYear} rates come from official statistics ({statSource}), from {transitionYear} from the municipal budget bylaws ({bylawSource}).",
 		q4Heading: "What goes to and comes from district and state?",
 		q4ChartTitle: "Key grants and district levy ({firstYear}–{lastYear})",
 		q4PanelEur: "Total",
@@ -1772,10 +1760,9 @@ export const en: Copy = {
 			"Individual tasks such as fire brigade or day care exist from {year} only, because older budget plans were never published online under double-entry accounting.",
 		whyNotTrendLink: "Over the years (tasks since {year})",
 		whyNotStatsLink: "Official statistics (all indicators)",
-		crossLinkFromTrend: "Debt, taxes, tax rates, and district and state flows back to {firstYear} with marked breaks:",
-		crossLinkFromHome: "Debt, taxes, tax rates, and district and state flows back to {firstYear}:",
 		crossLinkFromIncome: "Long-term course of taxes, tax rates and levies since {firstYear}:",
 		crossLinkFromTopic: "Long-term course of taxes and tax rates since {firstYear}:",
+		crossLinkFromLevyTopic: "Long-term course of levies and grants since {firstYear}:",
 		fallbackLabels: {
 			propertyTaxB: "Property tax B",
 			tradeTax: "Trade tax",

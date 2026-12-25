@@ -1716,3 +1716,24 @@ export function buildFinanceStatsMethodBody(
 
 	return parts.join(" ");
 }
+
+/** Whether `financeStats` supplies any tax or tax-rate series that renders `#steuern` on `/verlauf/`. */
+export function hasFinanceStatsTaxesSection(stats: FinanceStats): boolean {
+	const byCode = new Map(stats.indicators.map((ind) => [ind.code, ind]));
+	const history = requireHistory(stats);
+	const hasTaxSeries =
+		history.taxes.series.some((s) => (byCode.get(s.code)?.values.length ?? 0) > 0) ||
+		Boolean(history.taxes.shared_taxes_code && (byCode.get(history.taxes.shared_taxes_code)?.values.length ?? 0) > 0);
+	const hasTaxRates = Boolean(history.tax_rates?.series.some((s) => s.points.length > 0));
+	return hasTaxSeries || hasTaxRates;
+}
+
+/** Whether `financeStats` supplies any district/state series that renders `#kreis-und-land` on `/verlauf/`. */
+export function hasFinanceStatsDistrictSection(stats: FinanceStats): boolean {
+	const byCode = new Map(stats.indicators.map((ind) => [ind.code, ind]));
+	const ds = requireHistory(stats).district_state;
+	return Boolean(
+		(ds.key_grants_per_resident_code && (byCode.get(ds.key_grants_per_resident_code)?.values.length ?? 0) > 0) ||
+			(ds.levy_per_resident_code && (byCode.get(ds.levy_per_resident_code)?.values.length ?? 0) > 0),
+	);
+}

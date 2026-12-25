@@ -65,6 +65,7 @@ import {
 	formatWholeBudgetResultDiffNotice,
 } from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
+import { hasFinanceStatsTaxesSection } from "../lib/finance-stats.ts";
 import {
 	buildIncomeOverviewPreviews,
 	hasReportedIncomeKinds,
@@ -497,14 +498,19 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				href={directoryRoute(locale, fiscalYear)}
 			/>
 
-			{financeStats && financeStatsFirstYear !== null && (
-				<p class="income-note" data-income-development-link>
-					{fill(t.development.crossLinkFromIncome, { firstYear: financeStatsFirstYear })}{" "}
-					<a class="income-plan-link" href={`${trendRoute(locale)}#steuern`}>
-						{t.trend.taxesJumpLinkLabel}
-					</a>
-				</p>
-			)}
+			{financeStats &&
+				financeStatsFirstYear !== null &&
+				(() => {
+					const hasTaxes = hasFinanceStatsTaxesSection(financeStats);
+					return (
+						<p class="income-note" data-income-development-link>
+							{fill(t.development.crossLinkFromIncome, { firstYear: financeStatsFirstYear })}{" "}
+							<a class="income-plan-link" href={hasTaxes ? `${trendRoute(locale)}#steuern` : trendRoute(locale)}>
+								{hasTaxes ? t.trend.taxesJumpLinkLabel : t.nav.trend}
+							</a>
+						</p>
+					);
+				})()}
 
 			{showAccountsOnlyPlanLink && (
 				<p class="income-accounts-only-note" data-income-accounts-only-note>
