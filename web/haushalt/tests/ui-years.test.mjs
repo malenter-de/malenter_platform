@@ -611,15 +611,29 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				assert.ok(posTaxes > posDebt && posDistrict > posTaxes, `${route}: taxes must stand between debt and district`);
 			}
 			assert.ok(posTasks > posDistrict, `${route}: tasks must follow district & state`);
-			// Each section carries a source line linking to /statistik/ where finance-stats are used
-			assert.ok(html.includes('data-section-source="result"'), `${route}: missing result source line`);
-			assert.ok(html.includes('data-section-source="debt"'), `${route}: missing debt source line`);
-			assert.ok(html.includes('data-section-source="district-state"'), `${route}: missing district-state source line`);
-			assert.ok(html.includes('data-section-source="tasks"'), `${route}: missing tasks source line`);
-			assert.ok(
-				html.includes(locale === "de" ? 'href="/statistik/"' : 'href="/en/statistics/"'),
-				`${route}: source lines must link /statistik/ data appendix`,
-			);
+			// Review 2 L1: inspect inside each individual [data-section-source] element (not whole-page hrefs)
+			const readSectionSource = (key) => {
+				const re = new RegExp(`<p\\b[^>]*data-section-source="${key}"[^>]*>([\\s\\S]*?)<\\/p>`, "i");
+				const m = html.match(re);
+				assert.ok(m, `L1 (${route}): missing [data-section-source="${key}"]`);
+				return m[1];
+			};
+			const expectedDataHref = locale === "de" ? 'href="/daten/"' : 'href="/en/data/"';
+			const expectedStatsHref = locale === "de" ? 'href="/statistik/"' : 'href="/en/statistics/"';
+			for (const budgetSrcKey of ["result", "tasks", "investments"]) {
+				const srcHtml = readSectionSource(budgetSrcKey);
+				assert.ok(
+					srcHtml.includes(expectedDataHref),
+					`L1 (${route}): [data-section-source="${budgetSrcKey}"] must link ${expectedDataHref}`,
+				);
+			}
+			for (const statsSrcKey of ["debt", "tax-rates", "district-state"]) {
+				const srcHtml = readSectionSource(statsSrcKey);
+				assert.ok(
+					srcHtml.includes(expectedStatsHref),
+					`L1 (${route}): [data-section-source="${statsSrcKey}"] must link ${expectedStatsHref}`,
+				);
+			}
 			// Tasks section links to /verlauf/aufgabe/... per-task pages
 			assert.ok(
 				html.includes(locale === "de" ? "/verlauf/aufgabe/area-1/" : "/en/trend/task/area-1/"),
@@ -965,17 +979,206 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				"980 €",
 				"980,00 €",
 			]);
+			const OLD_FIGURES_EN = new Set([
+				"+€100 thousand",
+				"+€100,000",
+				"+€200 thousand",
+				"+€200,000",
+				"+€3,100,000",
+				"+€3.1 million",
+				"+€460 thousand",
+				"+€460,000",
+				"+€500 thousand",
+				"+€500,000",
+				"+€600 thousand",
+				"+€600,000",
+				"0%",
+				"250%",
+				"310%",
+				"320%",
+				"330%",
+				"340%",
+				"350%",
+				"360%",
+				"380%",
+				"410%",
+				"420%",
+				"500%",
+				"€0",
+				"€1,000",
+				"€1,015.60",
+				"€1,016",
+				"€1,040",
+				"€1,040.20",
+				"€1,048",
+				"€1,048.30",
+				"€1,062.50",
+				"€1,063",
+				"€1,075.90",
+				"€1,076",
+				"€1,088.70",
+				"€1,089",
+				"€1,095.80",
+				"€1,096",
+				"€1,105",
+				"€1,105.40",
+				"€1,110",
+				"€1,110.30",
+				"€1,120",
+				"€1,120.10",
+				"€1,142.60",
+				"€1,143",
+				"€1,168",
+				"€1,168.40",
+				"€1,198",
+				"€1,198.20",
+				"€1,245.60",
+				"€1,246",
+				"€1,253",
+				"€1,272",
+				"€1,272.40",
+				"€1,280",
+				"€1,285.75",
+				"€1,286",
+				"€1,289",
+				"€1,289.22",
+				"€1,484.85",
+				"€1,485",
+				"€1,500",
+				"€1,568.63",
+				"€1,569",
+				"€1,840",
+				"€1,840.00",
+				"€1,941.75",
+				"€1,942",
+				"€10 million",
+				"€10,000,000",
+				"€10.0 million",
+				"€100 thousand",
+				"€100,000",
+				"€11,800,000",
+				"€11.8 million",
+				"€12,050,000",
+				"€12,400,000",
+				"€12,450,000",
+				"€12,800,000",
+				"€12.4 million",
+				"€12.8 million",
+				"€13,150,000",
+				"€13.2 million",
+				"€14,700,000",
+				"€14.7 million",
+				"€15 million",
+				"€15,160,000",
+				"€15,300,000",
+				"€15.2 million",
+				"€15.3 million",
+				"€150 thousand",
+				"€150,000",
+				"€16,000,000",
+				"€16,200,000",
+				"€16.0 million",
+				"€16.2 million",
+				"€18,400,000",
+				"€18.4 million",
+				"€19,000,000",
+				"€19.0 million",
+				"€2,019",
+				"€2,019.42",
+				"€20,000,000",
+				"€20,300,000",
+				"€20,400,000",
+				"€20,500,000",
+				"€20,800,000",
+				"€20,900,000",
+				"€20.0 million",
+				"€20.5 million",
+				"€20.8 million",
+				"€20.9 million",
+				"€200",
+				"€248",
+				"€248.10",
+				"€250 thousand",
+				"€250,000",
+				"€256",
+				"€256.40",
+				"€264.80",
+				"€265",
+				"€268.90",
+				"€269",
+				"€272",
+				"€272.30",
+				"€282.50",
+				"€283",
+				"€290",
+				"€290.10",
+				"€298.60",
+				"€299",
+				"€3.47",
+				"€300 thousand",
+				"€300,000",
+				"€305",
+				"€305.20",
+				"€318",
+				"€318.40",
+				"€326.70",
+				"€327",
+				"€334.90",
+				"€335",
+				"€345",
+				"€345.10",
+				"€350,000",
+				"€356.80",
+				"€357",
+				"€372",
+				"€372.40",
+				"€384",
+				"€384.20",
+				"€398.50",
+				"€399",
+				"€400",
+				"€412.60",
+				"€413",
+				"€425",
+				"€425.30",
+				"€450,000",
+				"€5 million",
+				"€5.8 million",
+				"€50 thousand",
+				"€50,000",
+				"€500",
+				"€6,400,000",
+				"€6.3 million",
+				"€6.4 million",
+				"€600",
+				"€7,000,000",
+				"€7.0 million",
+				"€9,200,000",
+				"€9.0 million",
+				"€9.2 million",
+				"€9.7 million",
+				"€920",
+				"€920.40",
+				"€955",
+				"€955.20",
+				"€980",
+				"€980.00",
+				"−€100,000",
+				"−€150,000",
+				"−€200,000",
+				"−€400,000",
+			]);
+			const mainHtml = html.match(/<main[\s\S]*?<\/main>/i)?.[0] ?? html;
+			const plainText = mainHtml
+				.replace(/<script[\s\S]*?<\/script>/gi, "")
+				.replace(/<style[\s\S]*?<\/style>/gi, "")
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\u00a0/g, " ")
+				.replace(/\s+/g, " ");
 			if (locale === "de") {
-				const mainHtml = html.match(/<main[\s\S]*?<\/main>/i)?.[0] ?? html;
-				const plainText = mainHtml
-					.replace(/<script[\s\S]*?<\/script>/gi, "")
-					.replace(/<style[\s\S]*?<\/style>/gi, "")
-					.replace(/<[^>]+>/g, " ")
-					.replace(/\u00a0/g, " ")
-					.replace(/\s+/g, " ");
 				const found = [
 					...new Set(
-						(plainText.match(/[+-]?\d[\d.,]*\s*(?:Mio\.\s*€|Mrd\.\s*€|Tsd\.\s*€|€|%)/g) ?? []).map((s) =>
+						(plainText.match(/[+−-]?\d[\d.,]*\s*(?:Mio\.\s*€|Mrd\.\s*€|Tsd\.\s*€|€|%)/g) ?? []).map((s) =>
 							s.replace(/\s+/g, " ").trim(),
 						),
 					),
@@ -986,6 +1189,21 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 					unseen,
 					[],
 					`Req 7 (${route}): no figure on /verlauf/ may be absent from the old /verlauf/aufgabe/ and /entwicklung/ pages`,
+				);
+			} else {
+				const found = [
+					...new Set(
+						(plainText.match(/[+−-]?€\d[\d.,]*(?:\s*(?:million|billion|thousand))?|[+−-]?\d[\d.,]*\s*%/g) ?? []).map(
+							(s) => s.replace(/\s+/g, " ").replace(/\.$/, "").trim(),
+						),
+					),
+				];
+				const oldAbsEn = new Set([...OLD_FIGURES_EN].map((s) => s.replace(/^[+−-]\s*/, "")));
+				const unseen = found.filter((n) => !OLD_FIGURES_EN.has(n) && !oldAbsEn.has(n.replace(/^[+−-]\s*/, "")));
+				assert.deepEqual(
+					unseen,
+					[],
+					`Req 7 / L1 (${route}): no figure on /en/trend/ may be absent from the old EN pages`,
 				);
 			}
 		}
@@ -1395,6 +1613,36 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 			FINANZSTATISTIK_API_DIR: statsRichDir,
 		});
 		assert.equal(resRich.status, 0);
+
+		// Review 2 L1: verify every single [data-section-source] on distRich (all 7: result, debt, taxes, tax-rates, district-state, tasks, investments)
+		for (const [locale, route] of [
+			["de", "/verlauf/"],
+			["en", "/en/trend/"],
+		]) {
+			const richHtml = await readFile(routeToDistFile(distRich, route), "utf8");
+			const expectedDataHref = locale === "de" ? 'href="/daten/"' : 'href="/en/data/"';
+			const expectedStatsHref = locale === "de" ? 'href="/statistik/"' : 'href="/en/statistics/"';
+			for (const budgetSrcKey of ["result", "tasks", "investments"]) {
+				const m = richHtml.match(
+					new RegExp(`<p\\b[^>]*data-section-source="${budgetSrcKey}"[^>]*>([\\s\\S]*?)<\\/p>`, "i"),
+				);
+				assert.ok(m, `L1 distRich (${route}): missing [data-section-source="${budgetSrcKey}"]`);
+				assert.ok(
+					m[1].includes(expectedDataHref),
+					`L1 distRich (${route}): [data-section-source="${budgetSrcKey}"] must link ${expectedDataHref}`,
+				);
+			}
+			for (const statsSrcKey of ["debt", "taxes", "tax-rates", "district-state"]) {
+				const m = richHtml.match(
+					new RegExp(`<p\\b[^>]*data-section-source="${statsSrcKey}"[^>]*>([\\s\\S]*?)<\\/p>`, "i"),
+				);
+				assert.ok(m, `L1 distRich (${route}): missing [data-section-source="${statsSrcKey}"]`);
+				assert.ok(
+					m[1].includes(expectedStatsHref),
+					`L1 distRich (${route}): [data-section-source="${statsSrcKey}"] must link ${expectedStatsHref}`,
+				);
+			}
+		}
 
 		// Review 1 D5: also crawl distRich (multi-year + tax-overview) for 0 redirect links & 0 broken anchors
 		{
