@@ -902,3 +902,132 @@ test("Review 2 live-build polish #3 (unit): subCompareYear keeps year label glue
 		);
 	}
 });
+
+test("Review 3 H1, L1 & L2 (unit): ungrouped comparison correction merges with caveat group_id, unchanged headline says so, and EN suffix stays outside lang='de'", () => {
+	const doc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: "0".repeat(63) + "1",
+		pages: 100,
+		fetched_at: "2026-01-10T00:00:00Z",
+		tables: 10,
+		held_back: 0,
+	};
+	const refileBase = {
+		kind: "refile",
+		unit: { slug: "produktbudget-11201", level: "Produktbudget", key: "11201", name: "Bürgerbüro und Wahlen" },
+		statement: "result",
+		part: 1,
+		page: 42,
+		printed_unit: { level: "Produktbudget", key: "11101", name: "Gremien und Verwaltung" },
+		row: null,
+		item: null,
+		label: null,
+		column: null,
+		fiscal_year: null,
+		column_kind: null,
+		printed_eur: null,
+		corrected_eur: null,
+		note: "Im Druck steht diese Tabelle unter 11101, gehört aber zu Bürgerbüro und Wahlen.",
+	};
+	const refileWithGid = { ...refileBase, group_id: "single-00000000-1" };
+	const refileWithoutGid = { ...refileBase };
+	const caveats = {
+		documents: [
+			{
+				sha256: doc.sha256,
+				plan_year: 2026,
+				kind: "budget_plan",
+				title: doc.title,
+				corrections: [refileWithGid],
+				groups: [
+					{
+						id: "single-00000000-1",
+						reason_de: refileBase.note,
+						corrections: [refileWithGid],
+					},
+				],
+			},
+		],
+	};
+
+	// H1: same correction from caveats (with group_id) and comparisons (without group_id) must merge into ONE above group.
+	const merged = corrMod.collectPageCorrections({
+		sources: [
+			{
+				doc,
+				corrections: [refileWithGid],
+				measures: [
+					{
+						measure: "expenses",
+						printed_eur: 0,
+						shown_eur: 500000,
+						diff_eur: 500000,
+						changes_short_form: true,
+						group_ids: ["single-00000000-1"],
+					},
+				],
+				anyShortFormChanged: true,
+			},
+			{
+				doc,
+				corrections: [refileWithoutGid],
+				anyShortFormChanged: false,
+			},
+		],
+		caveats,
+		locale: "en",
+	});
+	assert.ok(merged.above, "H1: expected above disclosure");
+	assert.equal(
+		merged.below,
+		null,
+		"H1: duplicate correction without group_id must not create a second below disclosure",
+	);
+	assert.equal(merged.above.groups.length, 1, "H1: must merge into 1 group");
+	assert.equal(merged.above.groups[0].rows.length, 1, "H1: must hold 1 deduplicated row");
+
+	// L2: on EN with German fallback note (explanationLang === "de"), English impact suffix must NOT be embedded in explanation.
+	assert.equal(merged.above.groups[0].explanationLang, "de", "L2: German fallback explanation keeps lang='de'");
+	assert.doesNotMatch(
+		merged.above.groups[0].explanation,
+		/This changes the headline figure shown/i,
+		"L2: English impact suffix must not be appended inside the German-marked explanation string",
+	);
+	assert.match(
+		merged.above.groups[0].impactSuffix ?? "",
+		/This changes the headline figure shown/i,
+		"L2: English impact suffix must be exposed separately so it renders outside lang='de'",
+	);
+
+	// L1: when API measures say changes_short_form === false, impactSuffix must state the rounded headline is unchanged.
+	const unchanged = corrMod.collectPageCorrections({
+		sources: [
+			{
+				doc,
+				corrections: [refileWithGid],
+				measures: [
+					{
+						measure: "expenses",
+						printed_eur: 1000000,
+						shown_eur: 1000300,
+						diff_eur: 300,
+						changes_short_form: false,
+						group_ids: ["single-00000000-1"],
+					},
+				],
+				anyShortFormChanged: false,
+			},
+		],
+		caveats,
+		locale: "de",
+	});
+	assert.ok(unchanged.below, "L1: expected below disclosure");
+	assert.match(
+		unchanged.below.groups[0].impactSuffix ?? "",
+		/Die gerundete Hauptzahl ändert sich nicht/,
+		"L1: changes_short_form=false must state that the rounded headline figure does not change",
+	);
+});

@@ -140,13 +140,40 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			assert.ok(aboveCount <= 1, `${rel}: Review 2 H1 — at most 1 correction disclosure above, got ${aboveCount}`);
 			assert.ok(belowCount <= 1, `${rel}: Review 2 H1 — at most 1 correction disclosure below, got ${belowCount}`);
 
-			// L2 / H1: each correction cause (group_id) appears at most once per page (never duplicated across tables or years).
+			// L2 / H1: each correction cause (group_id) AND each (pageHref, printed, shown) row appears at most once per page.
 			const pageGroupIds = [...mainHtml.matchAll(/\bdata-correction-group="([^"]+)"/gi)].map((m) => m[1]);
 			assert.equal(
 				pageGroupIds.length,
 				new Set(pageGroupIds).size,
 				`${rel}: Review 2 H1 — duplicate correction group_id on one page: ${pageGroupIds.join(", ")}`,
 			);
+			const seenCorrRowKeys = new Set();
+			for (const dm of corrDisclosures) {
+				const body = dm[2];
+				for (const trMatch of body.matchAll(/<tr\b[^>]*data-correction-kind="[^"]*"[^>]*>([\s\S]*?)<\/tr>/gi)) {
+					const tds = [...trMatch[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
+					if (tds.length < 4) continue;
+					const printed = stripTags(tds[1]);
+					const shown = stripTags(tds[2]);
+					const pageHref = tds[3].match(/href="([^"]+)"/i)?.[1] ?? stripTags(tds[3]);
+					const rowKey = `${pageHref}\0${printed}\0${shown}`;
+					assert.ok(
+						!seenCorrRowKeys.has(rowKey),
+						`${rel}: Review 3 H1 — same corrected row appears twice on one page: ${pageHref} | ${printed} -> ${shown}`,
+					);
+					seenCorrRowKeys.add(rowKey);
+				}
+				// Review 3 L2: on EN pages, no lang="de" element inside correction disclosure may hold English catalogue text.
+				if (rel.startsWith("/en/")) {
+					for (const langDeMatch of body.matchAll(/<(p|span)\b[^>]*\blang="de"[^>]*>([\s\S]*?)<\/\1>/gi)) {
+						assert.doesNotMatch(
+							stripTags(langDeMatch[2]),
+							/This changes the headline figure shown|The rounded headline figure does not change/i,
+							`${rel}: Review 3 L2 — English impact suffix must not sit inside lang="de" element`,
+						);
+					}
+				}
+			}
 
 			// Req 9 & 15: none of the seven moved Stage 3 sentences appear on any page except /methode/ and /en/method/
 			// (and out-of-scope /statistik/, /en/statistics/).
@@ -979,6 +1006,89 @@ test("Review 2 H1 & M3 (built fixture copy): shared cause across two tables and 
 			assert.ok(
 				leadIdx > 0 && discIdx > leadIdx && discIdx < chartIdx,
 				`${route}: M3 — above disclosure must sit after data-trend-lead and before data-years-chart`,
+			);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 3 M1 (built fixture copy): start page places card headline-changing disclosure in overview-cards, not above ring", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-notices-r3-m1-"));
+	try {
+		const apiDir = path.join(tmpBase, "api");
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		const ars = "999990000000";
+		const caveatsPath = path.join(apiDir, `v1/budget/${ars}/caveats.json`);
+		const caveats = JSON.parse(await readFile(caveatsPath, "utf8"));
+
+		const doc2026 = caveats.documents.find((d) => d.plan_year === 2026);
+		const plan2026 = caveats.plans.find((p) => p.plan_year === 2026);
+		const unit11101 = plan2026.units.find((u) => u.slug === "produktbudget-11101");
+		const sampleCorr = unit11101.tables[0].corrections[0];
+
+		// 1. Featured ring 2026 has a minor correction (changes_short_form: false -> belongs below ring).
+		const ringGid = "ring-minor-2026";
+		const ringCorr = { ...sampleCorr, group_id: ringGid, page: 38, fiscal_year: 2026 };
+		doc2026.groups.push({
+			id: ringGid,
+			reason_de: "Kleiner Fehler im Ring 2026.",
+			reason_en: "Minor error in 2026 ring.",
+			corrections: [ringCorr],
+		});
+		const rootPlanNode = plan2026.lenses.task.find((n) => n.id === "root");
+		const rootPlanCol2026 = rootPlanNode.columns.find((c) => c.fiscal_year === 2026 && c.role === "plan");
+		rootPlanCol2026.direct_corrections = [ringCorr];
+		rootPlanCol2026.measures = [
+			{
+				measure: "expenses",
+				printed_eur: 19999700,
+				shown_eur: 20000000,
+				diff_eur: 300,
+				changes_short_form: false,
+				group_ids: [ringGid],
+			},
+		];
+		rootPlanCol2026.any_short_form_changed = false;
+
+		// 2. Overview card 2024 has a major correction (#page=77, changes_short_form: true -> belongs above cards, NOT above 2026 ring).
+		const cardGid = "card-major-2024";
+		const cardCorr = { ...sampleCorr, group_id: cardGid, page: 77, fiscal_year: 2024 };
+		doc2026.groups.push({
+			id: cardGid,
+			reason_de: "Großer Fehler im Ergebnis 2024.",
+			reason_en: "Major error in 2024 result.",
+			corrections: [cardCorr],
+		});
+		const rootSeries = caveats.series.find((s) => s.id === "root");
+		const y2024 = rootSeries.years.find((y) => y.fiscal_year === 2024);
+		y2024.actual.total_changing_corrections = [cardCorr];
+		y2024.actual.any_short_form_changed = true;
+		y2024.actual.measures = [
+			{
+				measure: "expenses",
+				printed_eur: 18000000,
+				shown_eur: 18400000,
+				diff_eur: 400000,
+				changes_short_form: true,
+				group_ids: [cardGid],
+			},
+		];
+
+		await writeFile(caveatsPath, JSON.stringify(caveats), "utf8");
+		const distDir = path.join(tmpBase, "dist");
+		buildSiteToOutDir(apiDir, distDir);
+
+		for (const route of ["/", "/en/"]) {
+			const html = await readFile(path.join(distDir, route === "/" ? "index.html" : "en/index.html"), "utf8");
+			const cardsStart = html.indexOf("data-overview-cards-section");
+			const aboveIdx = html.indexOf('data-correction-placement="above"');
+			const p77Idx = html.indexOf("#page=77");
+			assert.ok(aboveIdx > 0 && p77Idx > 0, `${route}: M1 — expected above disclosure with #page=77`);
+			assert.ok(
+				aboveIdx > cardsStart,
+				`${route}: M1 — 2024 card headline-changing disclosure (#page=77) must sit in overview-cards section, not above 2026 ring`,
 			);
 		}
 	} finally {
