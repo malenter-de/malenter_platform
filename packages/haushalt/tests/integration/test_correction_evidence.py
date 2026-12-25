@@ -2,17 +2,20 @@
 
 The evidence is read again from the archived PDFs by a small reader of this
 file, which uses the word coordinates of ``pdftotext -tsv`` and nothing of
-``budget_pdf`` or ``haushalt``. No rule names a unit, a page or a figure: they
+``budget_pdf`` or ``haushalt``. One exception: a supplement whose tables are drawn
+as shapes has no text to read, so its amounts come from ``budget_pdf``. No rule names a unit, a page or a figure: they
 hold for every ``[[amend]]``, so an entry that is changed, or added without
 proof, fails here. An amend is proven when, with all amends applied,
 
-1. the totals of its own table hold, and
-2. its cell, or a cell its table's totals tie it to, repairs a printed
-   contradiction: a total of the table itself, the sum of the partial plans
-   against the plan above them, or the same amount in the other statement.
+1. the totals of its own table hold,
+2. it contradicts no plan above or below it that agreed before, and
+3. its own cell repairs a printed contradiction: the sum of the partial plans
+   against the plan above them, the same amount in the other statement, or a
+   total of the table in which it is the only open cell. A total is proven
+   with its parts; a part is not proven by its total.
 
 An overall plan that adds up as printed is a second version rather than a
-misprint, so there the next year's plan must name the corrected amount too.
+misprint, so there the next year's plan must name the corrected amounts too.
 
 Skipped cleanly when ``BUDGET_PDF_ARCHIVE`` is unset.
 """
@@ -32,6 +35,8 @@ from statistics import median
 from typing import Any
 
 import pytest
+
+from haushalt.load import read_pdf
 
 pytestmark = pytest.mark.integration
 
@@ -92,6 +97,8 @@ _RESULT_UPWARDS = {
     "24": "internal_in",
     "25": "internal_out",
 }
+# Cash balances: one unit prints them, for its own cash, so they do not add up.
+_NOT_SUMMED = {"44", "45", "46", "47", "48"}
 # Rows both statements of a unit print alike: goods and services.
 _FINANCIAL_TO_RESULT = {"12": "13"}
 
@@ -370,7 +377,9 @@ def _department(table: Table) -> str | None:
     return (match[1] or match[2]) if match else None
 
 
-def _tree(tables: list[Table], statement: str) -> list[tuple[int, list[int]]]:
+def _tree(
+    printed: list[Table], amended: list[Table], statement: str
+) -> list[tuple[int, list[int]]]:
     """Return ``(position of a plan, positions of its parts)`` for every plan with parts.
 
     A department's table comes before the tables of its units. The departments of
@@ -378,7 +387,7 @@ def _tree(tables: list[Table], statement: str) -> list[tuple[int, list[int]]]:
     """
     grouped: dict[str, list[int]] = defaultdict(list)
     whole = []
-    for position, table in enumerate(tables):
+    for position, table in enumerate(printed):
         if table.statement != statement:
             continue
         if table.overall:
@@ -387,7 +396,7 @@ def _tree(tables: list[Table], statement: str) -> list[tuple[int, list[int]]]:
             grouped[number].append(position)
     pairs, leaves = [], []
     for found in grouped.values():
-        if _adds_up([tables[position] for position in found]):
+        if any(_adds_up([tables[position] for position in found]) for tables in (printed, amended)):
             pairs.append((found[0], found[1:]))
             leaves += found[1:]
         else:
@@ -396,14 +405,12 @@ def _tree(tables: list[Table], statement: str) -> list[tuple[int, list[int]]]:
 
 
 def _adds_up(tables: list[Table]) -> bool:
-    """Say whether the first table is the sum of the others in its first total."""
+    """Say whether the first table is the sum of the others in any budgeted year."""
     first, rest = tables[0], tables[1:]
     row = "10" if first.statement == "result" else "9"
-    columns = first.rows.get(row, {})
-    return bool(rest) and all(
-        abs(first.rows[row][column] - sum(t.rows.get(row, {}).get(column, 0) for t in rest)) <= 500
-        or first.period(column) == _COMMITMENT
-        for column in list(columns)[1:]
+    return any(
+        value and value == sum(table.rows.get(row, {}).get(column, 0) for table in rest)
+        for column, value in list(first.rows.get(row, {}).items())[1:]
     )
 
 
@@ -433,6 +440,14 @@ class Plan:
             cells[id(table)][key] = amend["corrected"] * 100
         return [table.with_cells(cells.get(id(table), {})) for table in self.printed]
 
+    def by_column(self) -> dict[tuple[int, int], dict[str, dict[str, Any]]]:
+        """Return the amends of every amended column: ``(position, column) -> row -> amend``."""
+        found: dict[tuple[int, int], dict[str, dict[str, Any]]] = defaultdict(dict)
+        for amend in self.amends:
+            position = self.printed.index(self.table_of(amend))
+            found[position, amend["column"]][str(amend["row"])] = amend
+        return found
+
 
 def _name(amend: dict[str, Any]) -> str:
     unit = f"{amend['level']} {amend.get('key', '')}".strip()
@@ -453,7 +468,7 @@ def _differences(
             target: str | None = row
             if upper.overall and upper.statement == "result":
                 target = _RESULT_UPWARDS.get(row)
-            if target is None:
+            if target is None or row in _NOT_SUMMED:
                 continue
             for column, value in upper.rows.get(target, {}).items():
                 period = upper.period(column)
@@ -462,103 +477,114 @@ def _differences(
     return found
 
 
-def _linked(table: Table, row: str, amended: set[str]) -> set[str]:
-    """Return the amended rows of a column that the table's totals tie to ``row``."""
-    reached, frontier = {row}, [row]
-    while frontier:
-        current = frontier.pop()
-        for total, parts in table.equations:
-            rows = {total, *parts}
-            if current in rows:
-                for other in rows & amended - reached:
-                    reached.add(other)
-                    frontier.append(other)
-    return reached
+def _unit(table: Table) -> str:
+    """Return the heading without its title, which the two statements of a unit share."""
+    return table.heading.split("\n", 1)[-1].split("\nErgebnis")[0]
 
 
-def _proofs(plan: Plan, following: list[Table]) -> Iterator[tuple[dict[str, Any], set[str], bool]]:
-    """Yield every amend with the kinds of proof its cell has, and whether one is needed abroad."""
-    after = plan.amended()
-    differences = {}
-    trees = {}
-    for statement in {amend["statement"] for amend in plan.amends}:
-        trees[statement] = _tree(after, statement)
-        differences[statement] = (
-            _differences(plan.printed, trees[statement]),
-            _differences(after, trees[statement]),
-        )
-    by_heading = {
-        (table.heading.split("\n", 1)[-1].split("\nErgebnis")[0], table.statement): table
-        for table in after
+def _follow(table: Table, amended: set[str], proven: set[str]) -> set[str]:
+    """Return the proven rows with the totals whose amended parts are all proven."""
+    found = set(proven)
+    for total, parts in table.equations:  # a form's totals come after what they add up
+        changed = amended & set(parts)
+        if total in amended and changed and changed <= found:
+            found.add(total)
+    return found
+
+
+def _named_by_next_plan(
+    before: Table, after: Table, following: list[Table], amended: set[str], year: int
+) -> set[str]:
+    """Return the amended rows of a year whose amounts the next plan prints or implies."""
+    named = {
+        row
+        for row in amended
+        for other in following
+        if other.overall
+        and other.statement == after.statement
+        and other.by_period(row, year) == after.by_period(row, year) != before.by_period(row, year)
     }
-    direct: dict[tuple[int, str, int], set[str]] = defaultdict(set)
-    rows: dict[tuple[int, int], set[str]] = defaultdict(set)
-    for amend in plan.amends:
-        table = plan.table_of(amend)
-        position, row, column = plan.printed.index(table), str(amend["row"]), amend["column"]
-        rows[position, column].add(row)
-        kinds = direct[position, row, column]
-        amended = after[position]
-        assert amended.broken(column) == [], f"{_name(amend)}: {amended.broken(column)} do not hold"
-        # The table's own totals.
-        involved = {total for total, parts in table.equations if row in {total, *parts}}
-        if involved & set(table.broken(column)):
-            kinds.add("own table")
-        # The partial plans against the plans above them.
-        period = table.period(column)
-        before_all, after_all = differences[amend["statement"]]
-        upwards = {row, *(low for low, high in _RESULT_UPWARDS.items() if high == row)}
-        related = {
-            upper
-            for upper, parts in trees[amend["statement"]]
-            if position == upper or position in parts
-        }
-        for (upper, low, when), before in before_all.items():
-            if when != period or upper not in related:
-                continue
-            if low not in (upwards if table.overall else {row}):
-                continue
-            if abs(before) > 300 and abs(after_all[upper, low, when]) <= 300:
-                kinds.add("partial plans")
-        # The other statement of the same unit.
-        partner_row = _FINANCIAL_TO_RESULT.get(row)
-        if amend["statement"] == "financial" and partner_row and not table.overall:
-            partner = by_heading.get(
-                (table.heading.split("\n", 1)[-1].split("\nErgebnis")[0], "result")
-            )
-            if partner is not None:
-                expected = partner.by_period(partner_row, period)
-                if amended.by_period(row, period) == expected != table.by_period(row, period):
-                    kinds.add("other statement")
-    for amend in plan.amends:
-        table = plan.table_of(amend)
-        position, column = plan.printed.index(table), amend["column"]
-        linked = _linked(table, str(amend["row"]), rows[position, column])
-        kinds = set().union(*(direct[position, row, column] for row in linked))
-        # An overall table whose totals hold as printed is another version of the
-        # plan: the next plan has to name the corrected amounts of that year.
-        year = table.period(column)
-        second_version = table.overall and not table.broken(column) and year == amend["plan_year"]
-        if second_version:
-            for other in following:
-                if not other.overall or other.statement != amend["statement"]:
-                    continue
-                if any(
-                    other.by_period(row, year)
-                    == after[position].by_period(row, year)
-                    != table.by_period(row, year)
-                    for row in linked
-                ):
-                    kinds.add("next plan")
-        yield amend, kinds, second_version
+    named = _follow(after, amended, named)
+    # A total named by the next plan settles the one amended part it leaves open.
+    for total, parts in after.equations:
+        missing = amended & set(parts) - named
+        if total in named and len(missing) == 1:
+            named |= missing
+    return named
+
+
+def _broken_carry(table: Table, column: int, amended: set[str]) -> bool:
+    """Say whether an amended cash balance differs from its neighbour year's."""
+    year = table.period(column)
+    if table.statement != "financial" or year == _COMMITMENT or not amended & {"45", "48"}:
+        return False
+    return any(
+        {opening, opening - 1} <= set(table.years.values())
+        and abs(table.by_period("45", opening) - table.by_period("48", opening - 1)) > 100
+        for opening in (year, year + 1)
+    )
 
 
 def _unproven(plan: Plan, following: list[Table]) -> list[str]:
-    return [
-        f"{_name(amend)}: {sorted(kinds) or 'no proof'}"
-        for amend, kinds, second_version in _proofs(plan, following)
-        if not kinds - {"next plan"} or (second_version and "next plan" not in kinds)
-    ]
+    """Return every amend that contradicts a printed figure, or that none proves."""
+    after = plan.amended()
+    columns = plan.by_column()
+    trees = {}
+    differences = {}
+    for statement in {amend["statement"] for amend in plan.amends}:
+        trees[statement] = _tree(plan.printed, after, statement)
+        differences[statement] = tuple(
+            _differences(tables, trees[statement]) for tables in (plan.printed, after)
+        )
+    results = {_unit(table): table for table in after if table.statement == "result"}
+    problems = []
+    for (position, column), amends in columns.items():
+        table, amended = plan.printed[position], after[position]
+        period, rows = table.period(column), set(amends)
+        broken = amended.broken(column)
+        if broken:
+            problems += [f"{_name(amend)}: {broken} do not hold" for amend in amends.values()]
+            continue
+        proven = set()
+        related = {
+            upper
+            for upper, parts in trees[table.statement]
+            if position == upper or position in parts
+        }
+        before_all, after_all = differences[table.statement]
+        for row, amend in amends.items():
+            # The partial plans against the plans above them.
+            lower = {row}
+            if table.overall and table.statement == "result":
+                lower = {low for low, high in _RESULT_UPWARDS.items() if high == row}
+            for key, before in before_all.items():
+                if key[0] not in related or key[1] not in lower or key[2] != period:
+                    continue
+                if abs(before) > 300 and abs(after_all[key]) <= 300:
+                    proven.add(row)
+                if abs(before) <= 300 and abs(after_all[key]) > 300:
+                    problems.append(f"{_name(amend)}: contradicts the plan of p. {table.pages[0]}")
+            # The other statement of the same unit.
+            partner = results.get(_unit(table)) if table.statement == "financial" else None
+            if partner is not None and row in _FINANCIAL_TO_RESULT and not table.overall:
+                expected = partner.by_period(_FINANCIAL_TO_RESULT[row], period)
+                if amended.by_period(row, period) == expected != table.by_period(row, period):
+                    proven.add(row)
+        # The table's own totals: one that did not hold proves the only open cell in it.
+        proven = _follow(table, rows, proven)
+        for total, parts in table.equations:
+            open_cells = rows & {total, *parts} - proven
+            if total in table.broken(column) and len(open_cells) == 1:
+                proven = _follow(table, rows, proven | open_cells)
+        problems += [f"{_name(amends[row])}: no proof" for row in rows - proven]
+        if _broken_carry(amended, column, rows):
+            problems.append(f"p. {table.pages[-1]}: cash is not carried over to the next year")
+        # An overall table whose totals hold as printed is another version of the
+        # plan: the next plan has to name the corrected amounts of that year.
+        if table.overall and not table.broken(column) and period == plan.amends[0]["plan_year"]:
+            named = _named_by_next_plan(table, amended, following, rows, period)
+            problems += [f"{_name(amends[row])}: not in the next plan" for row in rows - named]
+    return problems
 
 
 @cache
@@ -675,10 +701,7 @@ def test_an_amend_without_proof_is_found(
     following = _tables(_plan_file(archive, year + 1))
 
     def passes(amends: list[dict[str, Any]]) -> bool:
-        try:
-            return not _unproven(Plan(plan.printed, amends), following)
-        except AssertionError:
-            return False
+        return not _unproven(Plan(plan.printed, amends), following)
 
     groups: dict[str, int] = {}
     for position, amend in enumerate(plan.amends):
@@ -695,8 +718,14 @@ def _not_contained(plan: Plan) -> tuple[int, list[str]]:
     """Return how many cells of plans set to 0 were checked, and those no other unit holds."""
     zeroed: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for amend in plan.amends:
-        if amend["statement"] == "financial" and amend.get("group") and amend["corrected"] == 0:
+        if amend["statement"] == "financial" and amend.get("group"):
             zeroed[plan.printed.index(plan.table_of(amend))].append(amend)
+    # A plan is set to 0 when that is what its amends mostly do; then all must.
+    zeroed = {
+        position: amends
+        for position, amends in zeroed.items()
+        if 2 * sum(amend["corrected"] == 0 for amend in amends) > len(amends)
+    }
     problems = []
     for position, amends in zeroed.items():
         table = plan.printed[position]
@@ -716,7 +745,7 @@ def _not_contained(plan: Plan) -> tuple[int, list[str]]:
                 contained = here == there
             else:  # investments: part of a larger amount, never more than it
                 contained = abs(here) <= abs(there) and here * there > 0
-            if not contained:
+            if not contained or amend["corrected"] != 0:
                 problems.append(_name(amend))
     return sum(map(len, zeroed.values())), problems
 
@@ -793,15 +822,15 @@ def test_refiled_tables_belong_to_the_unit_of_the_next_page(
             assert table.by_period("4", year) == following.by_period("4", year) != 0
 
 
-def _unit_table(tables: list[Table], entry: dict[str, Any]) -> Table:
+def _unit_table(tables: list[Table], entry: dict[str, Any], statement: str = "result") -> Table:
     level = re.escape(entry["level"].split()[0])
     found = [
         table
         for table in tables
-        if table.statement == "result"
+        if table.statement == statement
         and re.search(rf"^{level} (?:/ )?{entry['key']}\b", table.heading, re.MULTILINE)
     ]
-    assert found, f"{entry['level']} {entry['key']} has no result plan"
+    assert found, f"{entry['level']} {entry['key']} has no {statement} plan"
     return found[0]
 
 
@@ -838,19 +867,68 @@ def test_assigned_codes_follow_from_the_plans(
         previous = (year, table)
 
 
+@cache
+def _supplement_rows(
+    archive: Path, year: int, number: int, key: str, statement: str
+) -> dict[tuple[str, int], int]:
+    """Return the previous amounts of a supplement's unit: ``(row, period) -> euros``."""
+    pattern = f"{number}._*Nachtragshaushaltsplan_{year}*.pdf"
+    for path in sorted(archive.rglob(pattern)):
+        for table in _drawn_tables(path):
+            if table.statement == statement and table.unit is not None and table.unit.key == key:
+                periods = {
+                    column.number: _COMMITMENT if column.kind == "commitment" else year
+                    for column in table.columns
+                    if column.part == "previous"
+                }
+                return {
+                    (str(row), period): printed.amounts.get(column, 0)
+                    for row, printed in table.rows.items()
+                    for column, period in periods.items()
+                }
+    raise AssertionError(f"no {statement} plan of {key} in {pattern}")
+
+
+@cache
+def _drawn_tables(path: Path) -> list[Any]:
+    return list(read_pdf(path)[0].tables)
+
+
 def _wrong_shares(archive: Path, entries: list[dict[str, Any]]) -> list[str]:
     """Return what contradicts the share of a unit that a supplement leaves alone."""
     problems = []
     for entry in entries:
+        year = entry["plan_year"]
+        path = _plan_file(archive, year)
+        level, _, key = entry["plan_slug"].rpartition("-")
+        unit = {"level": level.capitalize(), "key": key}
+        table = _unit_table(_tables(path), unit, entry["statement"])
+        # Row by row: the plan's amount less what the supplement calls the previous one.
+        previous = _supplement_rows(
+            archive, year, entry["supplement"], entry["supplement_key"], entry["statement"]
+        )
+        inserted = max(int(row) for row, _ in previous) - max(
+            int(row) for row in table.rows if row.isdigit()
+        )
+        totals = {total for total, _ in table.equations}
+        rows = sorted({row for _, parts in table.equations for row in parts} - totals)
+        for row in rows:
+            # The form of the supplements has one row more, below the expenses.
+            theirs = str(int(row) + inserted) if row.isdigit() and int(row) > 17 else row
+            for period in {period for _, period in previous}:
+                left = _euros(table.by_period(row, period)) - previous.get((theirs, period), 0)
+                stated = entry["unamended_rows"].get(row, 0) if period == year else 0
+                if left != stated:
+                    problems.append(f"{entry['statement']} row {row}: {left}, not {stated}")
+        if set(entry["unamended_rows"]) - set(rows):
+            problems.append(f"{entry['statement']}: a row that is no amount of its own")
         if entry["statement"] != "result":
             continue
-        path = _plan_file(archive, entry["plan_year"])
-        level, _, key = entry["plan_slug"].rpartition("-")
-        table = _unit_table(_tables(path), {"level": level.capitalize(), "key": key})
+        # The plan itself prints the deficit of the amended part.
         name = re.search(rf"{key} (\w+)", table.heading)
         assert name is not None
         share = sum(entry["unamended_rows"].values()) * 100
-        need = -table.by_period("19", entry["plan_year"]) - share
+        need = -table.by_period("19", year) - share
         if not any(
             line[0][4] == name[1]
             and need in {_cents(w[4]) for w in line if _NUMBER.fullmatch(w[4])}
