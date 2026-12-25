@@ -105,7 +105,7 @@ function extractBalancedDiv(html, startIndex) {
 /**
  * Extract `<details ... data-supplement-scope="${scope}" ...>...</details>` (folded one-line
  * supplement disclosure below a ring/picture per Decision 4, Req 4) and assert it stands
- * after `targetPattern` (below the picture/summary).
+ * strictly AFTER the closing tag of `targetPattern` (e.g. after the entire `#bild` div, never inside it).
  */
 function assertFoldedSupplementBelow(html, scope, targetPattern, label) {
 	const openRe = new RegExp(`<details\\b[^>]*data-supplement-scope="${scope}"[^>]*>`, "i");
@@ -116,9 +116,17 @@ function assertFoldedSupplementBelow(html, scope, targetPattern, label) {
 	const blockHtml = html.slice(openMatch.index, closeIdx + "</details>".length);
 	const targetMatch = targetPattern.exec(html);
 	assert.ok(targetMatch, `${label}: target ${targetPattern} not found`);
+	// Review 4 L6: compare against the END of a `<div ...>` target container (such as `#bild`)
+	// so a fold placed inside `#bild` above the ring cannot pass as "below the picture".
+	let targetEndIdx = targetMatch.index + targetMatch[0].length;
+	if (/^<div\b/i.test(targetMatch[0])) {
+		const balanced = extractBalancedDiv(html, targetMatch.index);
+		assert.ok(balanced, `${label}: unbalanced <div> for target ${targetPattern}`);
+		targetEndIdx = balanced.end;
+	}
 	assert.ok(
-		targetMatch.index < openMatch.index,
-		`${label}: folded supplement disclosure scope="${scope}" must stand below its target`,
+		targetEndIdx <= openMatch.index,
+		`${label}: folded supplement disclosure scope="${scope}" must stand below the closing tag of its target`,
 	);
 	assert.doesNotMatch(openMatch[0], /\bopen\b/i, `${label}: supplement disclosure scope="${scope}" must start closed`);
 	assert.match(

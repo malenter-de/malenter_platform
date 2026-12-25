@@ -48,7 +48,7 @@ function stripTags(html) {
 		.trim();
 }
 
-test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chrome)", async () => {
+test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chrome)", async (t) => {
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-notices-"));
 	const distDir = path.join(tmpBase, "dist");
@@ -476,6 +476,33 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					/(?:\b(?:2023|2024)\b[^.?!\n]{0,60}\b(?:tatsächlich\w*|actual\w*)\b|\b(?:tatsächlich\w*|actual\w*)\b[^.?!\n]{0,60}\b(?:2023|2024)\b|Tatsächliche Ergebnisse sind gefüllt|Actual results are filled|\bTatsächliches Ergebnis\b|\bActual result\b|\(tatsächlich\)|\(actual\)|(?:^|[.!?]\s+)(?:Tatsächlich|Actual)\.)/i,
 					`${rel}: Req 5 (H1) — preliminary fixture page must not label 2023/2024 budget-plan results as "tatsächlich"/"actual"`,
 				);
+
+				// Review 4 L1: every built page showing "vorläufig" / "provisional" visibly in <main>
+				// (outside glossary/method/statistics/development/404 and TermNotes) must carry the term trigger.
+				const isL1Skip =
+					isMethodPage ||
+					isOutOfScope ||
+					rel === "/glossar/" ||
+					rel === "/en/glossary/" ||
+					rel.startsWith("/entwicklung/") ||
+					rel.startsWith("/en/development/") ||
+					rel === "/404.html";
+				if (!isL1Skip) {
+					const isEnL1 = rel.startsWith("/en/");
+					const provMain = mainHtml
+						.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+						.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+						.replace(/<details\b[^>]*class="[^"]*\bterm-notes\b[^"]*"[^>]*>[\s\S]*?<\/details>/gi, "")
+						.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "");
+					const provWordRe = isEnL1 ? /\bprovisional\b/i : /\bvorläufig\w*\b/i;
+					if (provWordRe.test(stripTags(provMain))) {
+						assert.match(
+							provMain,
+							/data-term-trigger="vorlaeufiges-ergebnis"/,
+							`${rel}: Review 4 L1 — page shows "${isEnL1 ? "provisional" : "vorläufig"}" visibly without vorlaeufiges-ergebnis trigger`,
+						);
+					}
+				}
 			}
 
 			// Req 12: "Saldo" replaced by "Differenz" across visible DE budget pages (verbatim official PDF rows stay inside <table>).
@@ -592,6 +619,56 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			}
 		}
 
+		// Review 4 M1: when a correction comes from another year's plan than the page's fiscal year,
+		// visible disclosure text outside <caption class="sr-only"> must name that plan.
+		for (const [route, expectedPlanLabel] of [
+			["/2024/amt/", "Haushaltsplan 2026"],
+			["/en/2024/department/", "Budget plan 2026"],
+		]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			const disc = html.match(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.ok(disc.length > 0, `${route}: M1 — expected correction disclosure`);
+			const visibleWithoutCaption = stripTags(disc.replace(/<caption\b[^>]*>[\s\S]*?<\/caption>/gi, ""));
+			assert.ok(
+				visibleWithoutCaption.includes(expectedPlanLabel),
+				`${route}: Review 4 M1 — correction from another year's plan must visibly name "${expectedPlanLabel}" outside <caption> (got: "${visibleWithoutCaption.slice(0, 220)}")`,
+			);
+		}
+
+		// Review 4 L3: year/ancestor pages must not list a descendant correction when no shown figure changes (measures: []).
+		for (const route of [
+			"/2026/",
+			"/en/2026/",
+			"/2026/aufgabe/area-1/",
+			"/en/2026/task/area-1/",
+			"/2026/aufgabe/group-1-1/",
+			"/en/2026/task/group-1-1/",
+			"/2026/amt/",
+			"/en/2026/department/",
+		]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			assert.doesNotMatch(
+				html,
+				/data-correction-disclosure/,
+				`${route}: Review 4 L3 — ancestor page with measures=[] must not show a correction notice for an unshown internal-charge misprint`,
+			);
+		}
+
+		// Review 4 L2: no nested brackets ((...)) in .bar-sub or .directory-lead on provisional pages.
+		for (const route of ["/2024/plan/", "/en/2024/plan/", "/2023/verzeichnis/", "/en/2023/index/"]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			const subTexts = [
+				...html.matchAll(/<p\b[^>]*class="[^"]*\b(?:bar-sub|directory-lead)\b[^"]*"[^>]*>([\s\S]*?)<\/p>/gi),
+			].map((m) => stripTags(m[1]));
+			for (const txt of subTexts) {
+				assert.doesNotMatch(
+					txt,
+					/\([^()]*\([^()]*\)[^()]*\)/,
+					`${route}: Review 4 L2 — must not render nested brackets: "${txt}"`,
+				);
+			}
+		}
+
 		// 2. Verify /verlauf/aufgabe/ has no spurious spacing around punctuation or brackets in raw HTML.
 		for (const route of ["/verlauf/aufgabe/", "/en/trend/task/"]) {
 			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
@@ -623,9 +700,13 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 		);
 
 		// 3. Headless Chrome checks: Req 7 (print expansion + desktop ring in print), 1280 px income gap,
-		//    Review 2 M2/M4/L3, and live-build polish #2.
+		//    Review 2 M2/M4/L3, Review 4 L2/L5/L6, and live-build 375 px tile-link gap.
 		const chromeBin = findHeadlessChrome();
-		if (chromeBin) {
+		if (!chromeBin) {
+			t.skip("Chromium not installed in this environment");
+			return;
+		}
+		{
 			const server = await startDistServer(distDir);
 			const browser = await launchCdpBrowser(chromeBin);
 			try {
@@ -801,28 +882,32 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					return words;
 				}`;
 
-				for (const route of [
-					"/",
-					"/en/",
-					"/2026/",
-					"/en/2026/",
-					"/2024/",
-					"/2024/plan/",
-					"/2026/einheit/produktbudget-11101/",
-					"/2026/einnahmen/",
-					"/2026/investitionen/",
-					"/verlauf/aufgabe/",
-				]) {
-					await browser.goto(`${server.origin}${route}`);
-					await browser.waitForFonts();
-					const remarkWords = await browser.eval(
-						`(() => { ${domRemarkWalkerFn}; return countRemarkWordsBeforeFirstFigure(); })()`,
-					);
-					assert.ok(
-						remarkWords <= 15,
-						`${route}: Review 2 M4 — DOM walker counted ${remarkWords} visible remark words before first figure (max 15)`,
-					);
+				for (const vpWidth of [1280, 375]) {
+					await browser.setViewport(vpWidth, 900);
+					for (const route of [
+						"/",
+						"/en/",
+						"/2026/",
+						"/en/2026/",
+						"/2024/",
+						"/2024/plan/",
+						"/2026/einheit/produktbudget-11101/",
+						"/2026/einnahmen/",
+						"/2026/investitionen/",
+						"/verlauf/aufgabe/",
+					]) {
+						await browser.goto(`${server.origin}${route}`);
+						await browser.waitForFonts();
+						const remarkWords = await browser.eval(
+							`(() => { ${domRemarkWalkerFn}; return countRemarkWordsBeforeFirstFigure(); })()`,
+						);
+						assert.ok(
+							remarkWords <= 15,
+							`${route} (${vpWidth}px): Review 2 M4 / Review 4 L6 — DOM walker counted ${remarkWords} visible remark words before first figure (max 15)`,
+						);
+					}
 				}
+				await browser.setViewport(1280, 900);
 
 				// M4 self-check: injecting a deeply nested 25-word remark before the first figure MUST be caught by the walker.
 				await browser.goto(`${server.origin}/2026/`);
@@ -846,6 +931,61 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					selfCheckWords >= 25,
 					`Review 2 M4 self-check: nested 25-word remark before first figure must be caught by DOM walker (got ${selfCheckWords})`,
 				);
+
+				// Review 4 L2 & live-build 375 px polish:
+				// (a) On /2024/plan/ at 375 px, year ("2023") and its amount stay on the same line inside .bar-sub.
+				// (b) On /2026/ and /2024/plan/ at 375 px, [data-key-figure-links] keeps a positive gap below [data-totals-strip].
+				await browser.setViewport(375, 900);
+				await browser.goto(`${server.origin}/2024/plan/`);
+				await browser.waitForFonts();
+				const barSubBreaks = await browser.eval(`(() => {
+					const broken = [];
+					for (const p of document.querySelectorAll("p.bar-sub")) {
+						const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+						const nodes = [];
+						let n = walker.nextNode();
+						while (n) { nodes.push(n); n = walker.nextNode(); }
+						for (const tn of nodes) {
+							const text = tn.textContent || "";
+							const m = text.match(/2023[^·]*€/);
+							if (!m || m.index === undefined) continue;
+							const rStart = document.createRange();
+							rStart.setStart(tn, m.index);
+							rStart.setEnd(tn, m.index + 4);
+							const rEnd = document.createRange();
+							rEnd.setStart(tn, m.index + m[0].length - 1);
+							rEnd.setEnd(tn, m.index + m[0].length);
+							const rectA = rStart.getBoundingClientRect();
+							const rectB = rEnd.getBoundingClientRect();
+							if (Math.abs(rectA.top - rectB.top) >= 4) {
+								broken.push({ text: m[0], topA: Math.round(rectA.top), topB: Math.round(rectB.top) });
+							}
+						}
+					}
+					return broken;
+				})()`);
+				assert.deepEqual(
+					barSubBreaks,
+					[],
+					`/2024/plan/ (375px): Review 4 L2 — year and amount in .bar-sub must stay on the same line: ${JSON.stringify(barSubBreaks)}`,
+				);
+
+				for (const route of ["/2026/", "/2024/plan/"]) {
+					await browser.goto(`${server.origin}${route}`);
+					await browser.waitForFonts();
+					const tileGap = await browser.eval(`(() => {
+						const strip = document.querySelector("[data-totals-strip]");
+						const links = document.querySelector("[data-key-figure-links]");
+						if (!strip || !links) return null;
+						return Math.round((links.getBoundingClientRect().top - strip.getBoundingClientRect().bottom) * 10) / 10;
+					})()`);
+					if (tileGap !== null) {
+						assert.ok(
+							tileGap >= 4,
+							`${route} (375px): live-build polish — key-figure links must not touch tiles above (gap=${tileGap}px)`,
+						);
+					}
+				}
 
 				// Review 4 H1 & L4 (375 px & 320 px): supplement fold summary <= 2 lines at 375 px and
 				// opened supplement-table stacks cleanly without horizontal overflow at 320 px and 375 px.
@@ -937,6 +1077,14 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					const narrowSvg = document.querySelector(".ring-svg-narrow");
 					const desktopDisplay = desktopSvg ? getComputedStyle(desktopSvg).display : null;
 					const narrowDisplay = narrowSvg ? getComputedStyle(narrowSvg).display : null;
+					const truncatedWithoutNum = [];
+					for (const lbl of document.querySelectorAll(".ring-svg-desktop .ring-label-full")) {
+						const txt = (lbl.textContent || "").replace(/s+/g, " ").trim();
+						if (!txt.includes("…")) continue;
+						const numSpan = lbl.querySelector(".ring-label-print-num");
+						const numVisible = numSpan && getComputedStyle(numSpan).display !== "none" && /d/.test(numSpan.textContent || "");
+						if (!numVisible) truncatedWithoutNum.push(txt);
+					}
 					const printDetails = [...document.querySelectorAll("main details[data-print-expand]")];
 					const expanded = printDetails.map((d) => {
 						const body = d.querySelector(":scope > :not(summary)");
@@ -949,10 +1097,15 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 							visible: body ? body.checkVisibility() : false,
 						};
 					});
-					return { desktopDisplay, narrowDisplay, expanded };
+					return { desktopDisplay, narrowDisplay, expanded, truncatedWithoutNum };
 				})()`);
 				assert.notEqual(print2026.desktopDisplay, "none", "/2026/ print: desktop labelled ring must be visible");
 				assert.equal(print2026.narrowDisplay, "none", "/2026/ print: narrow percentages-only ring must be hidden");
+				assert.deepEqual(
+					print2026.truncatedWithoutNum,
+					[],
+					`/2026/ print: Review 4 L5 — truncated ring labels must carry their list number in print: ${JSON.stringify(print2026.truncatedWithoutNum)}`,
+				);
 				assert.ok(print2026.expanded.length > 0, "/2026/ print: must have data-print-expand disclosures");
 				for (const item of print2026.expanded) {
 					assert.equal(
@@ -1199,9 +1352,12 @@ test("Review 3 M1 (built fixture copy): start page places card headline-changing
 	}
 });
 
-test("Review 3 L4 (accounts fixture + Chromium 375px): LeadCompare renders real .cmp-source-link elements and never orphans '('", async () => {
+test("Review 3 L4 (accounts fixture + Chromium 375px): LeadCompare renders real .cmp-source-link elements and never orphans '('", async (t) => {
 	const chromeBin = findHeadlessChrome();
-	if (!chromeBin) return;
+	if (!chromeBin) {
+		t.skip("Chromium not installed in this environment");
+		return;
+	}
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-notices-r3-l4-"));
 	try {
@@ -1256,6 +1412,47 @@ test("Review 3 L4 (accounts fixture + Chromium 375px): LeadCompare renders real 
 		} finally {
 			await browser.close();
 			await server.close();
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 4 M2 (fallback population fixture): single-year pages with older resident date name it once at the first per-resident figure", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-notices-r4-m2-"));
+	try {
+		const popDir = path.join(tmpBase, "pop-api");
+		await cp(popFixtureApiDir, popDir, { recursive: true });
+		const popJsonPath = path.join(popDir, "v1/population/999990000000.json");
+		const popData = JSON.parse(await readFile(popJsonPath, "utf8"));
+		// Remove 2025-12-31 so 2026 falls back to 2024-12-31 (normal state for the newest budget year).
+		popData.figures = popData.figures.filter((f) => f.reference_date !== "2025-12-31");
+		await writeFile(popJsonPath, JSON.stringify(popData), "utf8");
+
+		const distDir = path.join(tmpBase, "dist");
+		buildSiteToOutDir(fixtureApiRoot, distDir, { BEVOELKERUNG_API_DIR: popDir });
+
+		for (const [route, expectedDate] of [
+			["/2026/", "31. Dezember 2024"],
+			["/en/2026/", "31 December 2024"],
+			["/2026/aufgabe/area-1/", "31. Dezember 2024"],
+			["/2026/einheit/produktbudget-11101/", "31. Dezember 2024"],
+			["/2026/einnahmen/", "31. Dezember 2024"],
+			["/2026/investitionen/", "31. Dezember 2024"],
+		]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			const fallbackNotes = [...html.matchAll(/data-per-capita-fallback-date/g)];
+			assert.equal(
+				fallbackNotes.length,
+				1,
+				`${route}: Review 4 M2 — must render exactly one fallback population date line per page (got ${fallbackNotes.length})`,
+			);
+			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+			assert.ok(
+				mainHtml.includes(expectedDate),
+				`${route}: Review 4 M2 — fallback population line must name "${expectedDate}"`,
+			);
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
