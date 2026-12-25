@@ -143,3 +143,14 @@ def test_archive_all_municipalities_options_add_up_to_valid_votes(
     assert exceptions == want, (
         f"{zp.name}: expected {want} vote-sum exception(s), found {exceptions}"
     )
+
+    # M2 archive proof: no two constituencies of one file share a name.
+    wk_names: dict[str, str] = {}
+    for unit in (*reading.units, *reading.printed_totals):
+        for area in unit.areas:
+            if area.level == "constituency" and area.name is not None:
+                wk_names[area.key] = area.name
+    if wk_names:
+        assert len(set(wk_names.values())) == len(wk_names), (
+            f"{zp.name}: repeated constituency names detected"
+        )

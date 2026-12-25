@@ -305,6 +305,7 @@ def test_m3_unexplained_vote_sum_mismatch_produces_note(make_zip: MakeZip) -> No
                 "Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP;BVP\n"
                 "99;0;77;042;001;0;100;80;2;78;50;29\n"
                 "99;0;77;042;002;0;100;80;2;78;50;27\n"
+                "99;0;77;042;003;0;100;80;2;78;50;28\n"
             ).encode()
         },
     )

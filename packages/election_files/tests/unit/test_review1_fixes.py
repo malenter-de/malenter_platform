@@ -17,6 +17,7 @@ from election_files import (
     ElectionMeta,
     Reading,
     ReadingValidationError,
+    UnknownColumnError,
     read_federal_zip,
     reading_from_dict,
     reading_to_dict,
@@ -273,7 +274,7 @@ def test_l8_valid_row_protects_real_party_on_unfiltered_read(make_zip: MakeZip) 
     assert len([n for n in reading.notes if n.code == "votes_sum_mismatch"]) == 1
 
 
-def test_l8_two_ambiguous_candidate_headings_emit_mismatch_not_unknown_column(
+def test_l8_two_ambiguous_candidate_headings_with_zero_valid_rows_stop(
     make_zip: MakeZip,
 ) -> None:
     archive = make_zip(
@@ -286,8 +287,10 @@ def test_l8_two_ambiguous_candidate_headings_emit_mismatch_not_unknown_column(
             ).encode()
         },
     )
-    reading = read_federal_zip(archive)
-    assert any(n.code == "votes_sum_mismatch" for n in reading.notes)
+    with pytest.raises(UnknownColumnError) as exc_info:
+        read_federal_zip(archive)
+    assert "X1" in str(exc_info.value)
+    assert "X2" in str(exc_info.value)
 
 
 def test_l8_total_not_equal_to_ballot_boxes_stays_unstated_even_with_postal(
