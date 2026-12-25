@@ -36,7 +36,6 @@ from haushalt.freeze import (
 from haushalt.kinds import KindSpec, attach_kinds, form_kinds, sum_kinds, unit_kinds
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import RULES, Rule
-from haushaltsrecht.state_forms import require_row_spec
 
 pytestmark = pytest.mark.unit
 
@@ -666,7 +665,7 @@ def _assert_financial_kinds_identity(
 
 
 def _fin_spec(row: int, sign: int, feeds: int) -> KindSpec:
-    meta = require_row_spec("financial", row)
+    meta = SCHLESWIG_HOLSTEIN.require_row_spec("financial", row)
     return KindSpec(
         row=row,
         sign=sign,  # type: ignore[arg-type]
@@ -687,7 +686,7 @@ def _fin_kind_dict(
     feeds: int,
     amounts: list[int | None],
 ) -> dict[str, Any]:
-    meta = require_row_spec("financial", row)
+    meta = SCHLESWIG_HOLSTEIN.require_row_spec("financial", row)
     return {
         "row": row,
         "label": label,

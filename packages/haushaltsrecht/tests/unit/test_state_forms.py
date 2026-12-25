@@ -6,6 +6,7 @@ from dataclasses import asdict
 
 import pytest
 
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import (
     ACCOUNTS_FINANCIAL,
     ACCOUNTS_RESULT_BASE,
@@ -13,7 +14,6 @@ from haushaltsrecht.forms import (
     OVERALL_RESULT_BASE,
     PARTIAL_RESULT_27,
     RULES,
-    expense_rows,
 )
 from haushaltsrecht.state_forms import (
     ACCOUNTS_FINANCIAL_FORM,
@@ -49,32 +49,13 @@ from haushaltsrecht.state_forms import (
     STATE_FORMS,
     TAX_OVERVIEW_CATALOGUE,
     TAX_OVERVIEW_FORM,
-    accounts_negated_rows,
-    all_result_summary_rows,
-    classify_result_closing_label,
-    compute_financing_balance,
-    compute_overall_cash_closing,
-    financing_group_and_sign,
-    financing_row_for_account,
     format_framework_code,
     framework_code_in_area,
-    has_extended_overall_result_closing,
-    is_extended_partial_result,
-    is_overall_financial_cash_row,
-    is_overall_result_closing_row,
     is_product_group_code,
     is_tax_overview_percent_line,
-    is_total_subrow,
-    map_partial_result_row,
     match_line_label,
     normalize_framework_code,
-    overall_result_closing_role,
-    overall_to_partial_result_row,
     parse_framework_code,
-    partial_result_form,
-    partial_to_overall_result_kind_row,
-    partial_to_overall_result_row_key,
-    proof_result_closing_key,
 )
 
 pytestmark = pytest.mark.unit
@@ -116,15 +97,21 @@ def test_form_totals_align_with_budget_pdf_forms_rules() -> None:
 
 
 def test_form_outflow_rows_align_with_budget_pdf_forms_expense_rows() -> None:
-    assert set(PARTIAL_RESULT_FORM.outflow_rows) == expense_rows("result")
-    assert set(PARTIAL_RESULT_27_FORM.outflow_rows) == expense_rows("result", rows={27})
-    assert set(OVERALL_RESULT_FORM.outflow_rows) == expense_rows("result", overall=True)
-    assert set(ACCOUNTS_RESULT_FORM.outflow_rows) == expense_rows("result", overall=True)
-    assert set(PARTIAL_FINANCIAL_FORM.outflow_rows) == (
-        expense_rows("financial") - {OVERALL_FINANCIAL_FORM.cash_other_out}
+    assert set(PARTIAL_RESULT_FORM.outflow_rows) == SCHLESWIG_HOLSTEIN.expense_rows("result")
+    assert set(PARTIAL_RESULT_27_FORM.outflow_rows) == SCHLESWIG_HOLSTEIN.expense_rows(
+        "result", rows={27}
     )
-    assert set(OVERALL_FINANCIAL_FORM.outflow_rows) == expense_rows("financial")
-    assert set(ACCOUNTS_FINANCIAL_FORM.outflow_rows) == expense_rows("financial")
+    assert set(OVERALL_RESULT_FORM.outflow_rows) == SCHLESWIG_HOLSTEIN.expense_rows(
+        "result", overall=True
+    )
+    assert set(ACCOUNTS_RESULT_FORM.outflow_rows) == SCHLESWIG_HOLSTEIN.expense_rows(
+        "result", overall=True
+    )
+    assert set(PARTIAL_FINANCIAL_FORM.outflow_rows) == (
+        SCHLESWIG_HOLSTEIN.expense_rows("financial") - {OVERALL_FINANCIAL_FORM.cash_other_out}
+    )
+    assert set(OVERALL_FINANCIAL_FORM.outflow_rows) == SCHLESWIG_HOLSTEIN.expense_rows("financial")
+    assert set(ACCOUNTS_FINANCIAL_FORM.outflow_rows) == SCHLESWIG_HOLSTEIN.expense_rows("financial")
 
 
 def test_every_form_entry_row_fields_and_mappings_are_pinned_literally() -> None:
@@ -409,17 +396,17 @@ def test_summary_and_negated_row_helpers() -> None:
     assert PARTIAL_RESULT_27_FORM.summary_rows == (10, 19, 27)
     assert OVERALL_RESULT_FORM.summary_rows == (10, 17, 22)
     assert ACCOUNTS_RESULT_FORM.summary_rows == (10, 17, 22)
-    assert all_result_summary_rows() == (10, 17, 18, 22, 26)
-    assert partial_result_form(extended=False) is PARTIAL_RESULT_FORM
-    assert partial_result_form(extended=True) is PARTIAL_RESULT_27_FORM
-    assert not is_extended_partial_result({10, 18, 26})
-    assert is_extended_partial_result({10, 19, 27})
-    assert accounts_negated_rows("result") == frozenset({20})
-    assert accounts_negated_rows("financial") == frozenset({40, 41, 42})
-    assert accounts_negated_rows("other") == frozenset()
-    assert is_total_subrow("financial", "35c")
-    assert not is_total_subrow("financial", "35e")
-    assert not is_total_subrow("result", "35c")
+    assert SCHLESWIG_HOLSTEIN.all_result_summary_rows() == (10, 17, 18, 22, 26)
+    assert SCHLESWIG_HOLSTEIN.partial_result_form(extended=False) is PARTIAL_RESULT_FORM
+    assert SCHLESWIG_HOLSTEIN.partial_result_form(extended=True) is PARTIAL_RESULT_27_FORM
+    assert not SCHLESWIG_HOLSTEIN.is_extended_partial_result({10, 18, 26})
+    assert SCHLESWIG_HOLSTEIN.is_extended_partial_result({10, 19, 27})
+    assert SCHLESWIG_HOLSTEIN.accounts_negated_rows("result") == frozenset({20})
+    assert SCHLESWIG_HOLSTEIN.accounts_negated_rows("financial") == frozenset({40, 41, 42})
+    assert SCHLESWIG_HOLSTEIN.accounts_negated_rows("other") == frozenset()
+    assert SCHLESWIG_HOLSTEIN.is_total_subrow("financial", "35c")
+    assert not SCHLESWIG_HOLSTEIN.is_total_subrow("financial", "35e")
+    assert not SCHLESWIG_HOLSTEIN.is_total_subrow("result", "35c")
     assert OVERALL_FINANCIAL_FORM.total_subrows == frozenset({"35c"})
     assert ACCOUNTS_FINANCIAL_FORM.total_subrows == frozenset({"35c"})
     assert PARTIAL_FINANCIAL_FORM.total_subrows == frozenset()
@@ -432,36 +419,53 @@ def test_summary_and_negated_row_helpers() -> None:
 
 
 def test_row_mappings_between_forms() -> None:
-    assert overall_to_partial_result_row(1) == 1
-    assert overall_to_partial_result_row(16) == 16
-    assert overall_to_partial_result_row(17) == 18
-    assert overall_to_partial_result_row(22) == 23
-    assert overall_to_partial_result_row(23) is None
+    assert SCHLESWIG_HOLSTEIN.overall_to_partial_result_row(1) == 1
+    assert SCHLESWIG_HOLSTEIN.overall_to_partial_result_row(16) == 16
+    assert SCHLESWIG_HOLSTEIN.overall_to_partial_result_row(17) == 18
+    assert SCHLESWIG_HOLSTEIN.overall_to_partial_result_row(22) == 23
+    assert SCHLESWIG_HOLSTEIN.overall_to_partial_result_row(23) is None
 
-    assert overall_to_partial_result_row(17, extended=True) == 19
-    assert overall_to_partial_result_row(22, extended=True) == 24
+    assert SCHLESWIG_HOLSTEIN.overall_to_partial_result_row(17, extended=True) == 19
+    assert SCHLESWIG_HOLSTEIN.overall_to_partial_result_row(22, extended=True) == 24
 
-    assert partial_to_overall_result_kind_row(1) == 1
-    assert partial_to_overall_result_kind_row(10) is None
-    assert partial_to_overall_result_kind_row(16) == 16
-    assert partial_to_overall_result_kind_row(17) is None
-    assert partial_to_overall_result_kind_row(20) == 19
-    assert partial_to_overall_result_kind_row(21) == 20
-    assert partial_to_overall_result_kind_row(24) is None
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_kind_row(1) == 1
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_kind_row(10) is None
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_kind_row(16) == 16
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_kind_row(17) is None
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_kind_row(20) == 19
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_kind_row(21) == 20
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_kind_row(24) is None
 
-    assert map_partial_result_row(18, source_extended=True, target_extended=False) is None
-    assert map_partial_result_row(19, source_extended=True, target_extended=False) == 18
-    assert map_partial_result_row(18, source_extended=False, target_extended=True) == 19
-    assert map_partial_result_row(17, source_extended=False, target_extended=True) == 17
+    assert (
+        SCHLESWIG_HOLSTEIN.map_partial_result_row(18, source_extended=True, target_extended=False)
+        is None
+    )
+    assert (
+        SCHLESWIG_HOLSTEIN.map_partial_result_row(19, source_extended=True, target_extended=False)
+        == 18
+    )
+    assert (
+        SCHLESWIG_HOLSTEIN.map_partial_result_row(18, source_extended=False, target_extended=True)
+        == 19
+    )
+    assert (
+        SCHLESWIG_HOLSTEIN.map_partial_result_row(17, source_extended=False, target_extended=True)
+        == 17
+    )
 
-    assert partial_to_overall_result_row_key(16, has_of_which=True) == "16"
-    assert partial_to_overall_result_row_key(17, has_of_which=True) is None
-    assert partial_to_overall_result_row_key(18, has_of_which=True) == "17"
-    assert partial_to_overall_result_row_key(23, has_of_which=True) == "22"
-    assert partial_to_overall_result_row_key(24, has_of_which=True) == "internal_in"
-    assert partial_to_overall_result_row_key(25, has_of_which=True) == "internal_out"
-    assert partial_to_overall_result_row_key(26, has_of_which=True) is None
-    assert partial_to_overall_result_row_key(22, has_of_which=False) == "22"
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_row_key(16, has_of_which=True) == "16"
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_row_key(17, has_of_which=True) is None
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_row_key(18, has_of_which=True) == "17"
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_row_key(23, has_of_which=True) == "22"
+    assert (
+        SCHLESWIG_HOLSTEIN.partial_to_overall_result_row_key(24, has_of_which=True) == "internal_in"
+    )
+    assert (
+        SCHLESWIG_HOLSTEIN.partial_to_overall_result_row_key(25, has_of_which=True)
+        == "internal_out"
+    )
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_row_key(26, has_of_which=True) is None
+    assert SCHLESWIG_HOLSTEIN.partial_to_overall_result_row_key(22, has_of_which=False) == "22"
 
 
 def test_financing_accounts_and_cash_arithmetic() -> None:
@@ -469,57 +473,78 @@ def test_financing_accounts_and_cash_arithmetic() -> None:
     assert set(FINANCING_ROW_LABELS) == {37, 38, 39, 40, 41, 42}
     assert FINANCING_ACCOUNT_SIGNS["692"] == (37, 1)
     assert FINANCING_ACCOUNT_SIGNS["792"] == (40, -1)
-    assert financing_row_for_account("6927000") == 37
-    assert financing_row_for_account("7922000") == 40
-    assert financing_row_for_account("69200") is None
-    assert financing_group_and_sign("6927000") == (37, 1)
-    assert financing_group_and_sign("7937000") == (42, -1)
-    assert financing_group_and_sign("69200") is None
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("6927000") == 37
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("7922000") == 40
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("69200") is None
+    assert SCHLESWIG_HOLSTEIN.financing_group_and_sign("6927000") == (37, 1)
+    assert SCHLESWIG_HOLSTEIN.financing_group_and_sign("7937000") == (42, -1)
+    assert SCHLESWIG_HOLSTEIN.financing_group_and_sign("69200") is None
 
-    assert compute_financing_balance({37: 100, 38: 10, 39: 5, 40: 40, 41: 3, 42: 2}) == 70
-    assert compute_overall_cash_closing({44: 100, 45: 50, 46: 20, 47: 5}) == 135
-    assert is_overall_financial_cash_row(44)
-    assert not is_overall_financial_cash_row(43)
+    assert (
+        SCHLESWIG_HOLSTEIN.compute_financing_balance({37: 100, 38: 10, 39: 5, 40: 40, 41: 3, 42: 2})
+        == 70
+    )
+    assert SCHLESWIG_HOLSTEIN.compute_overall_cash_closing({44: 100, 45: 50, 46: 20, 47: 5}) == 135
+    assert SCHLESWIG_HOLSTEIN.is_overall_financial_cash_row(44)
+    assert not SCHLESWIG_HOLSTEIN.is_overall_financial_cash_row(43)
 
 
 def test_overall_result_closing_classification() -> None:
-    assert not is_overall_result_closing_row(22)
-    assert is_overall_result_closing_row(23)
-    assert has_extended_overall_result_closing({22, 23, 24, 25})
-    assert not has_extended_overall_result_closing({22, 23, 24})
+    assert not SCHLESWIG_HOLSTEIN.is_overall_result_closing_row(22)
+    assert SCHLESWIG_HOLSTEIN.is_overall_result_closing_row(23)
+    assert SCHLESWIG_HOLSTEIN.has_extended_overall_result_closing({22, 23, 24, 25})
+    assert not SCHLESWIG_HOLSTEIN.has_extended_overall_result_closing({22, 23, 24})
 
-    assert classify_result_closing_label("Glob. Minderaufw. nach § 26 Abs. 1 Satz 3 GemHVO") == (
-        "global_expense_reduction"
-    )
-    assert classify_result_closing_label("Inanspruchnahme der Ausgleichsrücklage") == (
-        "reserve_drawdown"
-    )
+    assert SCHLESWIG_HOLSTEIN.classify_result_closing_label(
+        "Glob. Minderaufw. nach § 26 Abs. 1 Satz 3 GemHVO"
+    ) == ("global_expense_reduction")
+    assert SCHLESWIG_HOLSTEIN.classify_result_closing_label(
+        "Inanspruchnahme der Ausgleichsrücklage"
+    ) == ("reserve_drawdown")
     assert (
-        classify_result_closing_label("Jahresergebnis unter Inanspruchnahme der Ausgleichsrücklage")
+        SCHLESWIG_HOLSTEIN.classify_result_closing_label(
+            "Jahresergebnis unter Inanspruchnahme der Ausgleichsrücklage"
+        )
         == "result_after_reserve"
     )
-    assert classify_result_closing_label("Ergebnis", ("59",)) == "global_expense_reduction"
-    assert classify_result_closing_label("Ergebnis", ("49",)) == "reserve_drawdown"
-
     assert (
-        overall_result_closing_role(23, "Generic", (), has_extended_closing=False)
-        == "reserve_drawdown"
-    )
-    assert (
-        overall_result_closing_role(23, "Generic", (), has_extended_closing=True)
+        SCHLESWIG_HOLSTEIN.classify_result_closing_label("Ergebnis", ("59",))
         == "global_expense_reduction"
     )
     assert (
-        overall_result_closing_role(25, "Generic", (), has_extended_closing=True)
+        SCHLESWIG_HOLSTEIN.classify_result_closing_label("Ergebnis", ("49",)) == "reserve_drawdown"
+    )
+
+    assert (
+        SCHLESWIG_HOLSTEIN.overall_result_closing_role(
+            23, "Generic", (), has_extended_closing=False
+        )
+        == "reserve_drawdown"
+    )
+    assert (
+        SCHLESWIG_HOLSTEIN.overall_result_closing_role(23, "Generic", (), has_extended_closing=True)
+        == "global_expense_reduction"
+    )
+    assert (
+        SCHLESWIG_HOLSTEIN.overall_result_closing_role(25, "Generic", (), has_extended_closing=True)
         == "result_after_reserve"
     )
-    assert overall_result_closing_role(22, "Inanspruchnahme", ()) is None
+    assert SCHLESWIG_HOLSTEIN.overall_result_closing_role(22, "Inanspruchnahme", ()) is None
 
-    assert proof_result_closing_key(24, "Jahresergebnis unter Inanspruchnahme") == "after_reserve"
-    assert proof_result_closing_key(23, "Inanspruchnahme der Ausgleichsrücklage") == "reserve_use"
-    assert proof_result_closing_key(23, "Globale Minderaufwendungen") == "global_cut"
-    assert proof_result_closing_key(23, "Ergebnis vor Berücksichtigung") == "23"
-    assert proof_result_closing_key(18, "Globale Minderaufwendungen") == "18"
+    assert (
+        SCHLESWIG_HOLSTEIN.proof_result_closing_key(24, "Jahresergebnis unter Inanspruchnahme")
+        == "after_reserve"
+    )
+    assert (
+        SCHLESWIG_HOLSTEIN.proof_result_closing_key(23, "Inanspruchnahme der Ausgleichsrücklage")
+        == "reserve_use"
+    )
+    assert (
+        SCHLESWIG_HOLSTEIN.proof_result_closing_key(23, "Globale Minderaufwendungen")
+        == "global_cut"
+    )
+    assert SCHLESWIG_HOLSTEIN.proof_result_closing_key(23, "Ergebnis vor Berücksichtigung") == "23"
+    assert SCHLESWIG_HOLSTEIN.proof_result_closing_key(18, "Globale Minderaufwendungen") == "18"
 
     # Pin the unified Muster 1 closing-label rule across both release and proof,
     # including edge wordings where earlier separate rules diverged.
@@ -574,10 +599,10 @@ def test_overall_result_closing_classification() -> None:
         ),
     ]
     for row_no, label, expected_role, expected_proof_key in unified_closing_cases:
-        assert classify_result_closing_label(label) == expected_role
-        assert proof_result_closing_key(row_no, label) == expected_proof_key
+        assert SCHLESWIG_HOLSTEIN.classify_result_closing_label(label) == expected_role
+        assert SCHLESWIG_HOLSTEIN.proof_result_closing_key(row_no, label) == expected_proof_key
         if expected_role is not None:
-            assert overall_result_closing_role(row_no, label) == expected_role
+            assert SCHLESWIG_HOLSTEIN.overall_result_closing_role(row_no, label) == expected_role
 
 
 def test_product_framework_helpers() -> None:
@@ -720,8 +745,6 @@ def test_row_specs_cover_every_form_and_align_plans_with_accounts() -> None:
         PARTIAL_RESULT_27_ROW_SPECS,
         PARTIAL_RESULT_ROW_SPECS,
         VALID_ROW_BLOCKS,
-        require_row_spec,
-        row_spec,
     )
 
     slug_re = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -765,45 +788,50 @@ def test_row_specs_cover_every_form_and_align_plans_with_accounts() -> None:
 
     # Plan (26-row and 27-row partial) and overall / annual accounts name the same economic kind alike.
     for row_no in (*range(1, 10), *range(11, 17)):
-        assert row_spec("result", row_no) == row_spec("result", row_no, overall=True)
-        assert row_spec("result", row_no) == row_spec("result", row_no, extended=True)
+        assert SCHLESWIG_HOLSTEIN.row_spec("result", row_no) == SCHLESWIG_HOLSTEIN.row_spec(
+            "result", row_no, overall=True
+        )
+        assert SCHLESWIG_HOLSTEIN.row_spec("result", row_no) == SCHLESWIG_HOLSTEIN.row_spec(
+            "result", row_no, extended=True
+        )
     # Financial income (partial 20, partial-27 21, overall/accounts 19)
     assert (
-        row_spec("result", 20)
-        == row_spec("result", 21, extended=True)
-        == row_spec("result", 19, overall=True)
+        SCHLESWIG_HOLSTEIN.row_spec("result", 20)
+        == SCHLESWIG_HOLSTEIN.row_spec("result", 21, extended=True)
+        == SCHLESWIG_HOLSTEIN.row_spec("result", 19, overall=True)
     )
     # Financial expenses (partial 21, partial-27 22, overall/accounts 20)
     assert (
-        row_spec("result", 21)
-        == row_spec("result", 22, extended=True)
-        == row_spec("result", 20, overall=True)
+        SCHLESWIG_HOLSTEIN.row_spec("result", 21)
+        == SCHLESWIG_HOLSTEIN.row_spec("result", 22, extended=True)
+        == SCHLESWIG_HOLSTEIN.row_spec("result", 20, overall=True)
     )
     # Overall/accounts closing rows 23..25
     assert (
-        row_spec("result", 23, overall=True, label="Inanspruchnahme der Ausgleichsrücklage")
+        SCHLESWIG_HOLSTEIN.row_spec(
+            "result", 23, overall=True, label="Inanspruchnahme der Ausgleichsrücklage"
+        )
         is not None
     )
-    closing_24 = require_row_spec(
+    closing_24 = SCHLESWIG_HOLSTEIN.require_row_spec(
         "result", 24, overall=True, label="Jahresergebnis unter Inanspruchnahme"
     )
     assert closing_24.block == "closing"
     assert closing_24.is_total is True
 
     # Unknown row without a statutory block returns None / raises ValueError.
-    assert row_spec("result", 99) is None
-    assert row_spec("financial", 99) is None
+    assert SCHLESWIG_HOLSTEIN.row_spec("result", 99) is None
+    assert SCHLESWIG_HOLSTEIN.row_spec("financial", 99) is None
     with pytest.raises(ValueError, match="No statutory block"):
-        require_row_spec("result", 99)
+        SCHLESWIG_HOLSTEIN.require_row_spec("result", 99)
     with pytest.raises(ValueError, match="No statutory block"):
-        require_row_spec("financial", 99)
+        SCHLESWIG_HOLSTEIN.require_row_spec("financial", 99)
 
 
 def test_row_spec_classifies_financial_closing_cash_credit_labels() -> None:
     """Review 1 L1: overall financial cash rows 46/47 follow printed Kassenkredite labels."""
-    from haushaltsrecht.state_forms import require_row_spec
 
-    open_cc = require_row_spec(
+    open_cc = SCHLESWIG_HOLSTEIN.require_row_spec(
         "financial",
         46,
         overall=True,
@@ -816,7 +844,7 @@ def test_row_spec_classifies_financial_closing_cash_credit_labels() -> None:
     assert open_cc.slug_de == "anfangsbestand-kassenkredite"
     assert open_cc.slug_en == "opening-cash-credits"
 
-    close_cc = require_row_spec(
+    close_cc = SCHLESWIG_HOLSTEIN.require_row_spec(
         "financial",
         47,
         overall=True,
@@ -830,11 +858,11 @@ def test_row_spec_classifies_financial_closing_cash_credit_labels() -> None:
     assert close_cc.slug_en == "closing-cash-credits"
 
     # Standard Muster 2 wording (and unlabeled lookups) keep non-budgetary outflow/inflow specs.
-    std_46 = require_row_spec(
+    std_46 = SCHLESWIG_HOLSTEIN.require_row_spec(
         "financial", 46, overall=True, label="Sonstige haushaltsunwirksame Auszahlungen"
     )
     assert std_46.plain_de == "Sonstige haushaltsunwirksame Auszahlungen"
-    std_47 = require_row_spec(
+    std_47 = SCHLESWIG_HOLSTEIN.require_row_spec(
         "financial", 47, overall=True, label="Sonstige haushaltsunwirksame Einzahlungen"
     )
     assert std_47.plain_de == "Sonstige haushaltsunwirksame Einzahlungen"
@@ -1569,7 +1597,6 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
         OVERALL_RESULT_ROW_SPECS,
         PARTIAL_RESULT_27_ROW_SPECS,
         PARTIAL_RESULT_ROW_SPECS,
-        require_row_spec,
     )
 
     repo_root = Path(__file__).resolve().parents[4]
@@ -1646,7 +1673,7 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
                 continue
             if isinstance(data.get("result"), list) and isinstance(data.get("columns"), list):
                 for entry in data["result"]:
-                    spec = require_row_spec("result", entry["row"], overall=True)
+                    spec = SCHLESWIG_HOLSTEIN.require_row_spec("result", entry["row"], overall=True)
                     assert entry["block"] == spec.block, f"{jf} result row {entry['row']}"
                     assert entry["total"] == spec.is_total
                     assert entry["plain_de"] == spec.plain_de
@@ -1654,7 +1681,9 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
                     assert entry["slug_de"] == spec.slug_de
                     assert entry["slug_en"] == spec.slug_en
                 for entry in data.get("financial") or ():
-                    spec = require_row_spec("financial", entry["row"], overall=True)
+                    spec = SCHLESWIG_HOLSTEIN.require_row_spec(
+                        "financial", entry["row"], overall=True
+                    )
                     assert entry["block"] == spec.block, f"{jf} financial row {entry['row']}"
                     assert entry["total"] == spec.is_total
                     assert entry["plain_de"] == spec.plain_de
@@ -1664,7 +1693,7 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
             for node in data.get("nodes") or ():
                 for stmt, key in (("result", "kinds"), ("financial", "financial_kinds")):
                     for entry in node.get(key) or ():
-                        spec = require_row_spec(stmt, entry["row"])
+                        spec = SCHLESWIG_HOLSTEIN.require_row_spec(stmt, entry["row"])
                         assert entry["block"] == spec.block, f"{jf} {key} row {entry['row']}"
                         assert entry["total"] == spec.is_total
                         assert entry["plain_de"] == spec.plain_de
@@ -1695,7 +1724,7 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
                                 f"{jf} financial row {line['row']} metadata not in FINANCIAL_ROW_SPECS"
                             )
                         else:
-                            spec = require_row_spec(
+                            spec = SCHLESWIG_HOLSTEIN.require_row_spec(
                                 stmt, line["row"], overall=is_overall, label=line.get("label", "")
                             )
                             assert line["block"] == spec.block, f"{jf} {stmt} row {line['row']}"
@@ -1712,7 +1741,6 @@ def test_financial_subrows_35a_to_35c_and_general_finance_prefixes() -> None:
         GENERAL_FINANCE_MANAGEMENT_PREFIX,
         GENERAL_FINANCE_TAX_TRANSFER_PREFIX,
         is_code_under_prefix,
-        require_row_spec,
     )
 
     assert GENERAL_FINANCE_TAX_TRANSFER_PREFIX == "6.1.1"
@@ -1722,12 +1750,12 @@ def test_financial_subrows_35a_to_35c_and_general_finance_prefixes() -> None:
     assert is_code_under_prefix("6.1.10", "6.1.1") is False
     assert is_code_under_prefix(None, "6.1.1") is False
 
-    spec_35 = require_row_spec("financial", 35, overall=True)
+    spec_35 = SCHLESWIG_HOLSTEIN.require_row_spec("financial", 35, overall=True)
     assert spec_35.block == "investing"
     assert spec_35.plain_de == "Saldo Investitionen"
 
     for code, expected_total in (("35a", False), ("35b", False), ("35c", True)):
-        sub = require_row_spec("financial", 35, overall=True, item=code)
+        sub = SCHLESWIG_HOLSTEIN.require_row_spec("financial", 35, overall=True, item=code)
         assert sub == FINANCIAL_SUBROW_SPECS[code]
         assert sub.block == "third_party_funds"
         assert sub.is_total is expected_total
@@ -1737,7 +1765,7 @@ def test_financial_subrows_35a_to_35c_and_general_finance_prefixes() -> None:
 
 def test_financial_subrows_35d_to_35f_match_amt_member_municipalities_model_form() -> None:
     """L4: sub-rows 35d..35f name member municipalities of an Amt, matching Muster 2."""
-    from haushaltsrecht.state_forms import FINANCIAL_SUBROW_SPECS, require_row_spec
+    from haushaltsrecht.state_forms import FINANCIAL_SUBROW_SPECS
 
     expected = {
         "35d": (False, "amtsangehörige Gemeinden", "member municipalities"),
@@ -1745,7 +1773,7 @@ def test_financial_subrows_35d_to_35f_match_amt_member_municipalities_model_form
         "35f": (False, "amtsangehörige Gemeinden", "member municipalities"),
     }
     for code, (is_total, de_phrase, en_phrase) in expected.items():
-        sub = require_row_spec("financial", 35, overall=True, item=code)
+        sub = SCHLESWIG_HOLSTEIN.require_row_spec("financial", 35, overall=True, item=code)
         assert sub == FINANCIAL_SUBROW_SPECS[code]
         assert sub.block == "third_party_funds"
         assert sub.is_total is is_total

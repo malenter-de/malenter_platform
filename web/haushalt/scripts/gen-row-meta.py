@@ -11,14 +11,16 @@ import json
 import sys
 from pathlib import Path
 
-from haushaltsrecht.state_forms import row_specs_payload
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 TARGET = Path(__file__).resolve().parents[1] / "tests/helpers/row-meta.json"
 
 
 def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
-    expected = json.dumps(row_specs_payload(), ensure_ascii=False, indent="\t") + "\n"
+    expected = (
+        json.dumps(SCHLESWIG_HOLSTEIN.row_specs_payload(), ensure_ascii=False, indent="\t") + "\n"
+    )
     if "--check" in args:
         if not TARGET.is_file() or TARGET.read_text(encoding="utf-8") != expected:
             print(

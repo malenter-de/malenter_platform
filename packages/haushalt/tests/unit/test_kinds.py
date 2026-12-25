@@ -28,7 +28,6 @@ from haushalt.freeze import build_frozen_answers, load_contract_validator
 from haushalt.kinds import KindSpec, attach_kinds, form_kinds, sum_kinds, unit_kinds
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from haushaltsrecht.forms import RULES, Rule
-from haushaltsrecht.state_forms import require_row_spec
 
 pytestmark = pytest.mark.unit
 
@@ -262,7 +261,7 @@ def _assert_kinds_identity(
 
 
 def _expected_spec(row: int, sign: int, feeds: int) -> KindSpec:
-    meta = require_row_spec("result", row)
+    meta = SCHLESWIG_HOLSTEIN.require_row_spec("result", row)
     return KindSpec(
         row=row,
         sign=sign,  # type: ignore[arg-type]
@@ -283,7 +282,7 @@ def _kind_dict(
     feeds: int,
     amounts: list[int | None],
 ) -> dict[str, Any]:
-    meta = require_row_spec("result", row)
+    meta = SCHLESWIG_HOLSTEIN.require_row_spec("result", row)
     return {
         "row": row,
         "label": label,

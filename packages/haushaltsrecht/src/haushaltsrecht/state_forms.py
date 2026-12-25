@@ -493,46 +493,6 @@ INTERNAL_MEMO_ACCOUNT_GROUPS: Mapping[str, str] = {
 }
 
 
-def financing_row_for_account(item_no: str | None) -> int | None:
-    """Return the financial-plan row (37..42) for a financing account number, or None.
-
-    Matches six-to-eight-digit account numbers whose three-digit account-group
-    prefix belongs to the statutory financing block (``692``, ``695``, ``693``,
-    ``792``, ``795``, ``793``). Five-digit product numbers are ignored.
-    """
-    if item_no is None or len(item_no) < 6 or not item_no.isdigit():
-        return None
-    return FINANCING_ACCOUNT_GROUPS.get(item_no[:3])
-
-
-def financing_group_and_sign(account: str) -> tuple[int, int] | None:
-    """Return ``(row_no, sign)`` for a 7-digit statutory financing account, or None."""
-    if len(account) != 7 or not account.isdigit():
-        return None
-    return FINANCING_ACCOUNT_SIGNS.get(account[:3])
-
-
-def compute_financing_balance(amounts_by_row: Mapping[int, int]) -> int:
-    """Compute the financing balance row (row 43) from financing rows 37..42."""
-    return sum(amounts_by_row.get(r, 0) for r in PARTIAL_FINANCIAL_FORM.financing_in_rows) - sum(
-        amounts_by_row.get(r, 0) for r in PARTIAL_FINANCIAL_FORM.financing_out_rows
-    )
-
-
-def compute_overall_cash_closing(amounts_by_row: Mapping[int, int]) -> int:
-    """Compute the overall financial plan's closing cash row (row 48) from rows 44..47."""
-    assert OVERALL_FINANCIAL_FORM.cash_change is not None
-    assert OVERALL_FINANCIAL_FORM.cash_opening is not None
-    assert OVERALL_FINANCIAL_FORM.cash_other_out is not None
-    assert OVERALL_FINANCIAL_FORM.cash_other_in is not None
-    return (
-        amounts_by_row.get(OVERALL_FINANCIAL_FORM.cash_change, 0)
-        + amounts_by_row.get(OVERALL_FINANCIAL_FORM.cash_opening, 0)
-        - amounts_by_row.get(OVERALL_FINANCIAL_FORM.cash_other_out, 0)
-        + amounts_by_row.get(OVERALL_FINANCIAL_FORM.cash_other_in, 0)
-    )
-
-
 # ---------------------------------------------------------------------------
 # Row mappings between partial plans, overall plans and annual accounts
 # ---------------------------------------------------------------------------
@@ -579,85 +539,33 @@ PARTIAL_TO_OVERALL_RESULT_KIND_ROWS: Mapping[int, int] = {
 }
 
 
-def partial_result_form(*, extended: bool = False) -> PartialResultForm:
-    """Return the 27-row or standard 26-row partial result form entry."""
-    return PARTIAL_RESULT_27_FORM if extended else PARTIAL_RESULT_FORM
-
-
-def is_extended_partial_result(row_nos: Collection[int]) -> bool:
-    """Return whether a partial result table uses the 27-row variant (with row 18)."""
-    return PARTIAL_RESULT_27_FORM.last_row in row_nos
-
-
-def all_result_summary_rows() -> tuple[int, ...]:
-    """Return the sorted union of overall and partial result summary rows for SQL parameters."""
-    return tuple(sorted({*OVERALL_RESULT_FORM.summary_rows, *PARTIAL_RESULT_FORM.summary_rows}))
-
-
-def is_total_subrow(statement: str, subrow_code: str) -> bool:
-    """Return whether ``subrow_code`` is a statutory balance sub-row of ``statement``."""
-    return statement == "financial" and subrow_code in OVERALL_FINANCIAL_FORM.total_subrows
-
-
-def accounts_negated_rows(statement: str) -> frozenset[int]:
-    """Return annual-accounts rows printed negative whose API views expose positive magnitudes."""
-    if statement == "result":
-        return ACCOUNTS_RESULT_FORM.negated_rows
-    if statement == "financial":
-        return ACCOUNTS_FINANCIAL_FORM.negated_rows
-    return frozenset()
-
-
-def overall_to_partial_result_row(row_no: int, *, extended: bool = False) -> int | None:
-    """Map an overall result row (Muster 1: 1..22) to its partial-plan row (26- or 27-row)."""
-    mapping = OVERALL_TO_PARTIAL_RESULT_ROWS_27 if extended else OVERALL_TO_PARTIAL_RESULT_ROWS_26
-    return mapping.get(row_no)
-
-
-def partial_to_overall_result_kind_row(row_no: int) -> int | None:
-    """Map a 26-row partial result kind row to its overall/accounts row, or None if absent."""
-    return PARTIAL_TO_OVERALL_RESULT_KIND_ROWS.get(row_no)
-
-
-def map_partial_result_row(
-    row_no: int,
-    *,
-    source_extended: bool,
-    target_extended: bool,
-) -> int | None:
-    """Translate a partial result row between the 26-row and 27-row Muster 3 forms."""
-    inserted = PARTIAL_RESULT_27_FORM.global_expense_reduction
-    assert inserted is not None
-    if source_extended and not target_extended:
-        if row_no == inserted:
-            return None
-        return row_no - 1 if row_no > inserted else row_no
-    if not source_extended and target_extended:
-        return row_no + 1 if row_no >= inserted else row_no
-    return row_no
-
-
-def partial_to_overall_result_row_key(row_no: int, *, has_of_which: bool) -> str | None:
-    """Map a partial result plan row number to the proof's overall-plan row key.
-
-    The 26-row partial form inserts row 17 ("davon Verfügungsmittel"), shifting
-    rows 18..23 down by one relative to Muster 1 rows 17..22, and places
-    internal charges in rows 24 and 25.
-    """
-    if not has_of_which or row_no < PARTIAL_RESULT_FORM.of_which_discretionary:
-        return str(row_no)
-    if row_no == PARTIAL_RESULT_FORM.internal_income:
-        return "internal_in"
-    if row_no == PARTIAL_RESULT_FORM.internal_expenses:
-        return "internal_out"
-    if PARTIAL_RESULT_FORM.of_which_discretionary < row_no < PARTIAL_RESULT_FORM.internal_income:
-        return str(row_no - 1)
-    return None
-
-
 # ---------------------------------------------------------------------------
 # Overall closing rows (Muster 1) & cash rows (Muster 2)
 # ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ResultClosingLabelRule:
+    """Matching rule classifying an overall result closing row by printed label and account groups."""
+
+    role: str
+    prefixes: tuple[str, ...] = ()
+    any_words: tuple[str, ...] = ()
+    required_word: str | None = None
+    account_groups: tuple[str, ...] = ()
+
+    def matches(self, normalized_label: str, groups: Collection[str]) -> bool:
+        """Return whether ``(normalized_label, groups)`` matches this closing-row rule."""
+        if any(normalized_label.startswith(prefix) for prefix in self.prefixes):
+            return True
+        if self.required_word is not None:
+            return self.required_word in normalized_label and any(
+                word in normalized_label for word in self.any_words
+            )
+        if any(word in normalized_label for word in self.any_words):
+            return True
+        return any(group in groups for group in self.account_groups)
+
 
 # German statutory wording fragments identifying Muster 1 closing rows below
 # row 22 (kept in German because they match printed German budget plans).
@@ -666,96 +574,30 @@ _CLOSING_RESERVE_WORDS: tuple[str, ...] = (
     "ausgleichsruecklage",
     "inanspruchnahme",
 )
-_CLOSING_RESULT_PREFIX = "jahresergebnis"
-_CLOSING_RESULT_UNDER_PREFIX = "jahresergebnis unter"
-_CLOSING_GLOBAL_CUT_FRAGMENT = "minderaufw"
-_CLOSING_GLOBAL_CUT_GROUP = "59"
-_CLOSING_RESERVE_GROUP = "49"
+RESULT_CLOSING_LABEL_RULES: tuple[ResultClosingLabelRule, ...] = (
+    ResultClosingLabelRule(
+        role="result_after_reserve",
+        prefixes=("jahresergebnis unter",),
+        required_word="jahresergebnis",
+        any_words=_CLOSING_RESERVE_WORDS,
+    ),
+    ResultClosingLabelRule(
+        role="global_expense_reduction",
+        any_words=("minderaufw",),
+        account_groups=("59",),
+    ),
+    ResultClosingLabelRule(
+        role="reserve_drawdown",
+        any_words=_CLOSING_RESERVE_WORDS,
+        account_groups=("49",),
+    ),
+)
 
-_PROOF_CLOSING_KEY_BY_ROLE: Mapping[str, str] = {
+PROOF_CLOSING_KEY_BY_ROLE: Mapping[str, str] = {
     "result_after_reserve": "after_reserve",
     "reserve_drawdown": "reserve_use",
     "global_expense_reduction": "global_cut",
 }
-
-
-def has_extended_overall_result_closing(row_nos: Collection[int]) -> bool:
-    """Return whether an overall result table prints the 25-row closing layout."""
-    return OVERALL_RESULT_FORM.extended_closing_last_row in row_nos
-
-
-def is_overall_result_closing_row(row_no: int) -> bool:
-    """Return whether ``row_no`` lies in the closing block below annual result (row 22)."""
-    return row_no > OVERALL_RESULT_FORM.result
-
-
-def is_overall_financial_cash_row(row_no: int) -> bool:
-    """Return whether ``row_no`` lies in the overall financial cash block (rows 44..48)."""
-    assert OVERALL_FINANCIAL_FORM.cash_change is not None
-    return row_no >= OVERALL_FINANCIAL_FORM.cash_change
-
-
-def classify_result_closing_label(
-    label: str,
-    account_groups: Sequence[str] = (),
-) -> str | None:
-    """Classify a Muster 1 closing row by its printed German label and account groups.
-
-    Returns ``"result_after_reserve"``, ``"global_expense_reduction"``,
-    ``"reserve_drawdown"``, or ``None`` when the wording does not match a known
-    statutory closing line.
-    """
-    norm_label = " ".join(label.lower().split())
-    groups = {g.strip() for g in account_groups if g.strip()}
-    if norm_label.startswith(_CLOSING_RESULT_UNDER_PREFIX) or (
-        _CLOSING_RESULT_PREFIX in norm_label
-        and any(word in norm_label for word in _CLOSING_RESERVE_WORDS)
-    ):
-        return "result_after_reserve"
-    if _CLOSING_GLOBAL_CUT_FRAGMENT in norm_label or _CLOSING_GLOBAL_CUT_GROUP in groups:
-        return "global_expense_reduction"
-    if (
-        any(word in norm_label for word in _CLOSING_RESERVE_WORDS)
-        or _CLOSING_RESERVE_GROUP in groups
-    ):
-        return "reserve_drawdown"
-    return None
-
-
-def overall_result_closing_role(
-    row_no: int,
-    label: str,
-    account_groups: Sequence[str] = (),
-    *,
-    has_extended_closing: bool = False,
-) -> str | None:
-    """Classify a statutory closing row (> 22) of an overall result plan (Muster 1).
-
-    Matches by statutory label pattern and account group first (handling both
-    the 24-row form without global expense reduction and the 25-row form with
-    row 23 global expense reduction), falling back to the Muster 1 row position
-    when labels are generic.
-    """
-    if not is_overall_result_closing_row(row_no):
-        return None
-    by_label = classify_result_closing_label(label, account_groups)
-    if by_label is not None:
-        return by_label
-    positions = (
-        OVERALL_RESULT_FORM.closing_roles_extended
-        if has_extended_closing
-        else OVERALL_RESULT_FORM.closing_roles_standard
-    )
-    return positions.get(row_no)
-
-
-def proof_result_closing_key(row_no: int, label: str) -> str:
-    """Return the proof's row key for a result row, naming statutory closing lines by role."""
-    if row_no >= OVERALL_RESULT_FORM.closing_start_row:
-        role = classify_result_closing_label(label)
-        if role is not None:
-            return _PROOF_CLOSING_KEY_BY_ROLE[role]
-    return str(row_no)
 
 
 # ---------------------------------------------------------------------------
@@ -2259,24 +2101,13 @@ FINANCIAL_CASH_CREDIT_CLOSING_SPECS: Mapping[str, FormRowSpec] = {
 }
 
 # German statutory wording fragments identifying Muster 2 cash-credit closing
-# rows (kept in German because they match printed German budget plans).
-_CASH_CREDIT_FRAGMENT = "kassenkredit"
-_CASH_OPENING_FRAGMENT = "anfangsbestand"
-_CASH_CLOSING_FRAGMENT = "endbestand"
-
-
-def classify_financial_closing_label(row_no: int, label: str) -> str | None:
-    """Classify an overall financial cash closing row when the printed label names cash credits."""
-    if not is_overall_financial_cash_row(row_no) or not label:
-        return None
-    norm = " ".join(label.lower().split())
-    if _CASH_CREDIT_FRAGMENT not in norm:
-        return None
-    if _CASH_OPENING_FRAGMENT in norm:
-        return "opening_cash_credits"
-    if _CASH_CLOSING_FRAGMENT in norm:
-        return "closing_cash_credits"
-    return None
+# rows (kept in German because they match printed German budget plans):
+# (cash_credit_word, opening_word, closing_word).
+CASH_CREDIT_CLOSING_FRAGMENTS: tuple[str, str, str] = (
+    "kassenkredit",
+    "anfangsbestand",
+    "endbestand",
+)
 
 
 # Third-party funds sub-rows printed below row 35 on overall financial plans
@@ -2334,136 +2165,6 @@ FINANCIAL_SUBROW_SPECS: Mapping[str, FormRowSpec] = {
         slug_en="amt-member-municipality-balance",
     ),
 }
-
-
-def row_spec(
-    statement: str,
-    row_no: int,
-    *,
-    overall: bool = False,
-    extended: bool = False,
-    label: str = "",
-    account_groups: Sequence[str] = (),
-    item: str | None = None,
-) -> FormRowSpec | None:
-    """Return the statutory :class:`FormRowSpec` for ``(statement, row_no)``, or ``None``.
-
-    Args:
-        statement: ``"result"`` or ``"financial"``.
-        row_no: Model-form row number.
-        overall: True for Muster 1/2 overall plans and §§ 45/46 annual accounts;
-            False for Muster 3/4 partial plans.
-        extended: True for the 27-row partial result form (with row 18 global
-            expense reduction) or the 25-row overall result closing layout.
-        label: Printed German row label, used to classify overall closing rows
-            (> row 22) across 24- and 25-row layouts.
-        account_groups: Printed account groups beside the row, used alongside
-            ``label`` for overall closing rows.
-        item: Optional sub-row or item identifier (for example ``"35a"``..``"35c"``
-            under financial row 35).
-
-    Returns:
-        The matching :class:`FormRowSpec`, or ``None`` if no statutory row
-        exists for the arguments.
-    """
-    if statement == "financial":
-        if item is not None and row_no == OVERALL_FINANCIAL_FORM.investing:
-            sub_spec = FINANCIAL_SUBROW_SPECS.get(item.strip().lower())
-            if sub_spec is not None:
-                return sub_spec
-        closing_role = classify_financial_closing_label(row_no, label)
-        if closing_role is not None:
-            return FINANCIAL_CASH_CREDIT_CLOSING_SPECS[closing_role]
-        return FINANCIAL_ROW_SPECS.get(row_no)
-    if statement == "result":
-        if overall:
-            direct = OVERALL_RESULT_ROW_SPECS.get(row_no)
-            if direct is not None:
-                return direct
-            role = overall_result_closing_role(
-                row_no,
-                label,
-                account_groups,
-                has_extended_closing=extended,
-            )
-            return CLOSING_ROLE_ROW_SPECS.get(role) if role is not None else None
-        table = PARTIAL_RESULT_27_ROW_SPECS if extended else PARTIAL_RESULT_ROW_SPECS
-        return table.get(row_no)
-    return None
-
-
-def require_row_spec(
-    statement: str,
-    row_no: int,
-    *,
-    overall: bool = False,
-    extended: bool = False,
-    label: str = "",
-    account_groups: Sequence[str] = (),
-    item: str | None = None,
-) -> FormRowSpec:
-    """Return the statutory :class:`FormRowSpec` for ``(statement, row_no)`` or raise."""
-    spec = row_spec(
-        statement,
-        row_no,
-        overall=overall,
-        extended=extended,
-        label=label,
-        account_groups=account_groups,
-        item=item,
-    )
-    if spec is None:
-        form_kind = "overall" if overall else ("partial_27" if extended else "partial")
-        msg = f"No statutory block defined for {statement} ({form_kind}) row {row_no}" + (
-            f" ({label!r})" if label else ""
-        )
-        raise ValueError(msg)
-    return spec
-
-
-def row_specs_payload() -> dict[str, dict[str, dict[str, object]]]:
-    """Return a deterministic JSON-serialisable snapshot of statutory row metadata.
-
-    Shared with ``web/haushalt/tests/helpers/row-meta.json`` (regenerated by
-    ``web/haushalt/scripts/gen-row-meta.py`` and checked by the ``Form Rows``
-    gate stage) so web test helpers and fixture generators read the same
-    blocks, plain names and slugs as the backend without copying tables.
-    """
-
-    def _encode_int(specs: Mapping[int, FormRowSpec]) -> dict[str, dict[str, object]]:
-        return {
-            str(row_no): {
-                "block": spec.block,
-                "total": spec.is_total,
-                "plain_de": spec.plain_de,
-                "plain_en": spec.plain_en,
-                "slug_de": spec.slug_de,
-                "slug_en": spec.slug_en,
-            }
-            for row_no, spec in sorted(specs.items())
-        }
-
-    def _encode_str(specs: Mapping[str, FormRowSpec]) -> dict[str, dict[str, object]]:
-        return {
-            key: {
-                "block": spec.block,
-                "total": spec.is_total,
-                "plain_de": spec.plain_de,
-                "plain_en": spec.plain_en,
-                "slug_de": spec.slug_de,
-                "slug_en": spec.slug_en,
-            }
-            for key, spec in sorted(specs.items())
-        }
-
-    return {
-        "partial_result": _encode_int(PARTIAL_RESULT_ROW_SPECS),
-        "partial_result_27": _encode_int(PARTIAL_RESULT_27_ROW_SPECS),
-        "overall_result": _encode_int(OVERALL_RESULT_ROW_SPECS),
-        "overall_result_closing": _encode_str(CLOSING_ROLE_ROW_SPECS),
-        "financial": _encode_int(FINANCIAL_ROW_SPECS),
-        "financial_subrows": _encode_str(FINANCIAL_SUBROW_SPECS),
-    }
 
 
 # Registry of every statutory form entry declared in this module, keyed by name.

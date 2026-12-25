@@ -7,7 +7,7 @@ import pytest
 from budget_pdf.checks import check
 from budget_pdf.plans import Column, Row, Table, Unit
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
-from haushaltsrecht.forms import RULES, totals
+from haushaltsrecht.forms import RULES
 
 pytestmark = pytest.mark.unit
 
@@ -86,8 +86,8 @@ def test_the_financing_rows_are_checked_where_they_are_printed(table_rows) -> No
 
 
 def test_every_total_is_a_row_of_its_form() -> None:
-    assert totals("result") == {10, 18, 19, 22, 23, 26}
-    assert totals("financial") == {9, 16, 17, 26, 34, 35, 36, 43}
+    assert SCHLESWIG_HOLSTEIN.totals("result") == {10, 18, 19, 22, 23, 26}
+    assert SCHLESWIG_HOLSTEIN.totals("financial") == {9, 16, 17, 26, 34, 35, 36, 43}
     for rules in RULES.values():
         for rule in rules:
             assert rule.total not in rule.terms

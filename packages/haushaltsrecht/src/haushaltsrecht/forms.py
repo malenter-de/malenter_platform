@@ -7,8 +7,29 @@ broken down into items; checks recompute every total from these rules.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Mapping
 from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class UnnumberedTotalRule:
+    """Matching rule for placing a total row printed without a row number."""
+
+    row_no: int
+    min_previous: int
+    exact: tuple[str, ...] = ()
+    prefixes: tuple[str, ...] = ()
+    all_substrings: tuple[tuple[str, ...], ...] = ()
+
+    def matches(self, normalized_label: str) -> bool:
+        """Return whether ``normalized_label`` (lowercased, single-spaced) matches this rule."""
+        if normalized_label in self.exact:
+            return True
+        if any(normalized_label.startswith(prefix) for prefix in self.prefixes):
+            return True
+        return any(
+            all(fragment in normalized_label for fragment in group) for group in self.all_substrings
+        )
 
 
 @dataclass(frozen=True)
@@ -126,129 +147,41 @@ ACCOUNTS_FINANCIAL = (
 )
 
 
-def rules(
-    statement: str,
-    *,
-    overall: bool = False,
-    accounts: bool = False,
-    rows: Collection[int] | None = None,
-) -> tuple[Rule, ...]:
-    """Return the total rules for a partial, overall or annual-accounts statement."""
-    if accounts:
-        if statement == "financial":
-            return ACCOUNTS_FINANCIAL
-        if statement == "result":
-            closing = (
-                Rule(25, (22, 24), (23,))
-                if rows is not None and 25 in rows
-                else Rule(24, (22, 23), optional=True)
-            )
-            return (*ACCOUNTS_RESULT_BASE, closing)
-        raise KeyError(statement)
-    if not overall:
-        if statement == "result" and rows is not None and 27 in rows:
-            return PARTIAL_RESULT_27
-        if statement == "financial" and rows is not None and 44 in rows:
-            return (*RULES["financial"], Rule(44, (36, 43), optional=True))
-        return RULES[statement]
-    if statement == "financial":
-        return OVERALL_FINANCIAL
-    if statement == "result":
-        closing = (
-            Rule(25, (22, 24), (23,))
-            if rows is not None and 25 in rows
-            else Rule(24, (22, 23), optional=True)
-        )
-        return (*OVERALL_RESULT_BASE, closing)
-    raise KeyError(statement)
-
-
-def totals(
-    statement: str,
-    *,
-    overall: bool = False,
-    accounts: bool = False,
-    rows: Collection[int] | None = None,
-) -> set[int]:
-    """Return the numbers of the total rows of a statement's form."""
-    return {rule.total for rule in rules(statement, overall=overall, accounts=accounts, rows=rows)}
-
-
-def expense_rows(
-    statement: str,
-    *,
-    overall: bool = False,
-    rows: Collection[int] | None = None,
-) -> set[int]:
-    """Return the expense or outflow row numbers that some layouts print negative.
-
-    These are the subtracted terms of the form's rules together with the
-    component rows that sum into a subtracted total (plus row 17 `davon
-    Verfügungsmittel` on partial result plans).
-    """
-    if statement == "financial":
-        return {10, 11, 12, 13, 14, 15, 16, 27, 28, 29, 30, 31, 32, 33, 34, 40, 41, 42, 46}
-    if statement == "result":
-        if overall:
-            extra = {23} if rows is not None and 25 in rows else set()
-            return {11, 12, 13, 14, 15, 16, 17, 20} | extra
-        if rows is not None and 27 in rows:
-            return {11, 12, 13, 14, 15, 16, 17, 18, 19, 22, 26}
-        return {11, 12, 13, 14, 15, 16, 17, 18, 21, 25}
-    raise KeyError(statement)
-
-
-def place_unnumbered_total(
-    statement: str,
-    label: str,
-    previous: int,
-    following: int | None,
-    existing: Collection[int],
-    *,
-    overall: bool = False,
-) -> int | None:
-    """Place a total row printed without a row number using its label and position.
-
-    Returns the form row number when both the printed label and the position
-    between `previous` and `following` uniquely identify a total row that has
-    not yet been read, or None otherwise.
-    """
-    if overall:
-        return None
-    low = " ".join(label.lower().split())
-    if statement == "result":
-        # German model-form total labels stay German because they match printed SH forms.
-        candidates: tuple[tuple[int, int, bool], ...] = (
-            (10, 0, low == "erträge" or low.startswith("erträge (")),
-            (18, 11, low == "aufwendungen" or low.startswith("aufwendungen (")),
-            (19, 17, "ergebnis" in low and "laufenden verwaltungstätigkeit" in low),
-            (22, 20, "finanzergebnis" in low),
-            (23, 21, "ergebnis vor berücksichtigung" in low),
-            (26, 24, low == "ergebnis" or low.startswith("ergebnis (")),
-        )
-    elif statement == "financial":
-        candidates = (
-            (9, 0, "einzahlungen aus" in low and "verwaltungstätigkeit" in low),
-            (16, 10, "auszahlungen aus" in low and "verwaltungstätigkeit" in low),
-            (17, 15, "saldo aus laufender verwaltungstätigkeit" in low),
-            (
-                26,
-                18,
-                "investiven einzahlungen" in low or "einzahlungen aus investitionstätigkeit" in low,
+# German model-form total labels stay German because they match printed SH forms.
+UNNUMBERED_TOTAL_RULES: Mapping[str, tuple[UnnumberedTotalRule, ...]] = {
+    "result": (
+        UnnumberedTotalRule(10, 0, exact=("erträge",), prefixes=("erträge (",)),
+        UnnumberedTotalRule(18, 11, exact=("aufwendungen",), prefixes=("aufwendungen (",)),
+        UnnumberedTotalRule(
+            19, 17, all_substrings=(("ergebnis", "laufenden verwaltungstätigkeit"),)
+        ),
+        UnnumberedTotalRule(22, 20, all_substrings=(("finanzergebnis",),)),
+        UnnumberedTotalRule(23, 21, all_substrings=(("ergebnis vor berücksichtigung",),)),
+        UnnumberedTotalRule(26, 24, exact=("ergebnis",), prefixes=("ergebnis (",)),
+    ),
+    "financial": (
+        UnnumberedTotalRule(9, 0, all_substrings=(("einzahlungen aus", "verwaltungstätigkeit"),)),
+        UnnumberedTotalRule(16, 10, all_substrings=(("auszahlungen aus", "verwaltungstätigkeit"),)),
+        UnnumberedTotalRule(
+            17, 15, all_substrings=(("saldo aus laufender verwaltungstätigkeit",),)
+        ),
+        UnnumberedTotalRule(
+            26,
+            18,
+            all_substrings=(
+                ("investiven einzahlungen",),
+                ("einzahlungen aus investitionstätigkeit",),
             ),
-            (
-                34,
-                27,
-                "investiven auszahlungen" in low or "auszahlungen aus investitionstätigkeit" in low,
+        ),
+        UnnumberedTotalRule(
+            34,
+            27,
+            all_substrings=(
+                ("investiven auszahlungen",),
+                ("auszahlungen aus investitionstätigkeit",),
             ),
-            (35, 33, "saldo aus investitionstätigkeit" in low),
-            (36, 34, "finanzmittelüberschuss" in low),
-        )
-    else:
-        return None
-    for row_no, min_prev, matched in candidates:
-        if not matched or row_no in existing:
-            continue
-        if min_prev <= previous < row_no and (following is None or row_no < following):
-            return row_no
-    return None
+        ),
+        UnnumberedTotalRule(35, 33, all_substrings=(("saldo aus investitionstätigkeit",),)),
+        UnnumberedTotalRule(36, 34, all_substrings=(("finanzmittelüberschuss",),)),
+    ),
+}

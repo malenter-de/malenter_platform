@@ -21,7 +21,6 @@ from haushalt import load as load_mod
 from haushalt.instance import DocumentNotInStateError, load_instance, load_source
 from haushalt.load import budget_pdf_version, load_reading, read_pdf
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
-from haushaltsrecht.forms import totals
 from malenter import db
 
 
@@ -270,7 +269,7 @@ def test_load_reading_end_to_end_under_loader_role_and_roundtrip_exact(
             """,
             (detailed_table_id,),
         ).fetchall()
-        res_totals = totals("result")
+        res_totals = SCHLESWIG_HOLSTEIN.totals("result")
         for row_no, item_no, breakdown, is_total in detailed_lines:
             if item_no is None:
                 assert breakdown is None

@@ -871,21 +871,18 @@ def _scan_web_form_row_violations(
     return violations
 
 
-def _expected_row_meta_payload() -> dict[str, object]:
-    """Load canonical row-spec metadata from ``packages/haushaltsrecht/src/haushaltsrecht/state_forms.py``."""
-    state_forms_path = PROJECT_ROOT / "packages/haushaltsrecht/src/haushaltsrecht/state_forms.py"
-    spec = importlib.util.spec_from_file_location("_gate_state_forms", state_forms_path)
-    if spec is None or spec.loader is None:
-        msg = f"Unable to load {state_forms_path}"
-        raise RuntimeError(msg)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
+def _expected_row_meta_payload() -> dict[str, dict[str, dict[str, object]]]:
+    """Load canonical row-spec metadata from ``haushaltsrecht.SCHLESWIG_HOLSTEIN``."""
+    src_dir = str(PROJECT_ROOT / "packages/haushaltsrecht/src")
+    added = src_dir not in sys.path
+    if added:
+        sys.path.insert(0, src_dir)
     try:
-        spec.loader.exec_module(module)
-        payload = module.row_specs_payload()
+        mod = importlib.import_module("haushaltsrecht")
+        return mod.SCHLESWIG_HOLSTEIN.row_specs_payload()
     finally:
-        sys.modules.pop(spec.name, None)
-    return payload
+        if added and src_dir in sys.path:
+            sys.path.remove(src_dir)
 
 
 def _check_web_row_meta_sync(root: Path) -> list[str]:
@@ -2255,6 +2252,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Form Rows": [
         "scripts/project_checks.py",
         "packages/haushaltsrecht/src/haushaltsrecht/state_forms.py",
+        "packages/haushaltsrecht/src/haushaltsrecht/profiles.py",
         "packages/haushalt/src/**/*.py",
         "packages/budget_pdf/src/**/*.py",
         "web/*/src/**",

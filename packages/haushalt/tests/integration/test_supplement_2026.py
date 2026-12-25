@@ -69,7 +69,6 @@ from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import release
 from haushalt.structure import ResultTotals
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
-from haushaltsrecht.state_forms import overall_result_closing_role
 from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.integration
@@ -1048,7 +1047,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
             ov_res_in_force_1_22[rn] = r
         else:
             groups = tuple(g for g in r["account_groups"].split("|") if g)
-            role = overall_result_closing_role(
+            role = SCHLESWIG_HOLSTEIN.overall_result_closing_role(
                 rn, r["label"], groups, has_extended_closing=ges_res_has_25
             )
             assert role is not None, r
@@ -1086,7 +1085,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                 if ln.row_no <= 22:
                     assert int(ov_res_in_force_1_22[ln.row_no]["amount_eur"]) == new_cell.amount_eur
                 else:
-                    role = overall_result_closing_role(
+                    role = SCHLESWIG_HOLSTEIN.overall_result_closing_role(
                         ln.row_no, ln.label, ln.account_groups, has_extended_closing=supp_has_25
                     )
                     assert role is not None, ln

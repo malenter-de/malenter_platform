@@ -17,7 +17,7 @@ from haushalt.load import (
     unit_base_slug,
 )
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
-from haushaltsrecht.forms import RULES, totals
+from haushaltsrecht.forms import RULES
 
 pytestmark = pytest.mark.unit
 
@@ -255,7 +255,7 @@ def test_map_reading_builds_units_parts_statuses_lines_and_amounts() -> None:
     assert mapped.status_counts == {"exact": 2, "rounding": 0, "failed": 1, "incomplete": 1}
 
     # Detailed table lines: row 1 followed by its 2 breakdown items, then rows 2..26, then extra item.
-    result_totals = totals("result")
+    result_totals = SCHLESWIG_HOLSTEIN.totals("result")
     assert mt_detailed.lines[0].row_no == 1
     assert mt_detailed.lines[0].item_no is None
     assert mt_detailed.lines[0].breakdown is None

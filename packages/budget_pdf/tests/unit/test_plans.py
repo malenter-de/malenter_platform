@@ -8,7 +8,7 @@ from budget_pdf.checks import check
 from budget_pdf.plans import Unit, read_tables
 from budget_pdf.text import UNKNOWN
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
-from haushaltsrecht.state_forms import FINANCING_ROW_LABELS, financing_row_for_account
+from haushaltsrecht.state_forms import FINANCING_ROW_LABELS
 
 pytestmark = pytest.mark.unit
 
@@ -290,20 +290,20 @@ def test_financing_rows_37_to_43_and_their_items_are_read_and_checked(sheet, tab
 
 
 def test_financing_row_for_account_maps_statutory_account_groups() -> None:
-    assert financing_row_for_account("6927000") == 37
-    assert financing_row_for_account("6950000") == 38
-    assert financing_row_for_account("6937000") == 39
-    assert financing_row_for_account("7922000") == 40
-    assert financing_row_for_account("7926000") == 40
-    assert financing_row_for_account("7927000") == 40
-    assert financing_row_for_account("7950000") == 41
-    assert financing_row_for_account("7937000") == 42
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("6927000") == 37
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("6950000") == 38
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("6937000") == 39
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("7922000") == 40
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("7926000") == 40
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("7927000") == 40
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("7950000") == 41
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("7937000") == 42
     # Five-digit product numbers and non-financing accounts are not mapped.
-    assert financing_row_for_account("61200") is None
-    assert financing_row_for_account("69200") is None
-    assert financing_row_for_account("4011000") is None
-    assert financing_row_for_account("7851000") is None
-    assert financing_row_for_account(None) is None
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("61200") is None
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("69200") is None
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("4011000") is None
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account("7851000") is None
+    assert SCHLESWIG_HOLSTEIN.financing_row_for_account(None) is None
     assert set(FINANCING_ROW_LABELS) == {37, 38, 39, 40, 41, 42}
 
 

@@ -29,12 +29,14 @@ from haushaltsrecht.forms import (
     OVERALL_RESULT_BASE,
     PARTIAL_RESULT_27,
     RULES,
+    UNNUMBERED_TOTAL_RULES,
     Rule,
-    place_unnumbered_total,
+    UnnumberedTotalRule,
 )
 from haushaltsrecht.state_forms import (
     ACCOUNTS_FINANCIAL_FORM,
     ACCOUNTS_RESULT_FORM,
+    CASH_CREDIT_CLOSING_FRAGMENTS,
     CATALOGUE_BY_CODE,
     CATALOGUE_ORDER,
     CLOSING_ROLE_ROW_SPECS,
@@ -64,6 +66,7 @@ from haushaltsrecht.state_forms import (
     PARTIAL_RESULT_ROW_SPECS,
     PARTIAL_TO_OVERALL_RESULT_KIND_ROWS,
     PRODUCT_FRAMEWORK,
+    PROOF_CLOSING_KEY_BY_ROLE,
     PROOF_OVERALL_OUTFLOW_ROWS,
     PROOF_OVERALL_OUTFLOW_TOTAL_ROW,
     PROOF_OVERVIEW_COLUMNS,
@@ -72,6 +75,7 @@ from haushaltsrecht.state_forms import (
     PROOF_STATUTE_TERMS,
     PROOF_SUMMABLE_ROWS,
     PROOF_WHOLE_ONLY_TERMS,
+    RESULT_CLOSING_LABEL_RULES,
     STATE_FORMS,
     TAX_OVERVIEW_CATALOGUE,
     TAX_OVERVIEW_FORM,
@@ -83,9 +87,9 @@ from haushaltsrecht.state_forms import (
     OverallResultForm,
     PartialResultForm,
     ProductFrameworkSpec,
+    ResultClosingLabelRule,
     TaxOverviewForm,
     TaxOverviewLineSpec,
-    classify_result_closing_label,
     format_framework_code,
     framework_code_in_area,
     is_code_under_prefix,
@@ -97,19 +101,6 @@ from haushaltsrecht.state_forms import (
     parse_framework_code,
     validate_framework_code,
 )
-
-_PROOF_CLOSING_KEY_BY_ROLE: Mapping[str, str] = MappingProxyType(
-    {
-        "result_after_reserve": "after_reserve",
-        "reserve_drawdown": "reserve_use",
-        "global_expense_reduction": "global_cut",
-    }
-)
-# German statutory wording fragments identifying Muster 2 cash-credit closing
-# rows (kept in German because they match printed German budget plans).
-_CASH_CREDIT_FRAGMENT = "kassenkredit"
-_CASH_OPENING_FRAGMENT = "anfangsbestand"
-_CASH_CLOSING_FRAGMENT = "endbestand"
 
 
 class UnknownStateError(ValueError):
@@ -175,6 +166,7 @@ class StateProfile:
     accounts_result_closing_standard_rule: Rule | None
     accounts_result_closing_extended_rule: Rule | None
     accounts_financial_rules: tuple[Rule, ...]
+    unnumbered_total_rules: Mapping[str, tuple[UnnumberedTotalRule, ...]]
     financial_subrow_triplets_plan: tuple[tuple[str, str, str, bool], ...]
     financial_subrow_triplets_accounts: tuple[tuple[str, str, str, bool], ...]
     # Row mappings between overall and partial forms
@@ -187,8 +179,11 @@ class StateProfile:
     partial_result_27_row_specs: Mapping[int, FormRowSpec]
     overall_result_row_specs: Mapping[int, FormRowSpec]
     closing_role_row_specs: Mapping[str, FormRowSpec]
+    result_closing_label_rules: tuple[ResultClosingLabelRule, ...]
+    proof_closing_key_by_role: Mapping[str, str]
     financial_row_specs: Mapping[int, FormRowSpec]
     financial_cash_credit_closing_specs: Mapping[str, FormRowSpec]
+    cash_credit_closing_fragments: tuple[str, str, str]
     financial_subrow_specs: Mapping[str, FormRowSpec]
     # Financing and chart of accounts
     financing_account_groups: Mapping[str, int]
@@ -336,18 +331,21 @@ class StateProfile:
         overall: bool = False,
     ) -> int | None:
         """Place a total row printed without a row number using its label and position."""
-        valid_totals = self.totals(statement, overall=overall)
-        if not valid_totals:
+        if overall:
             return None
-        candidate = place_unnumbered_total(
-            statement,
-            label,
-            previous,
-            following,
-            existing,
-            overall=overall,
-        )
-        return candidate if candidate in valid_totals else None
+        valid_totals = self.totals(statement, overall=overall)
+        candidates = self.unnumbered_total_rules.get(statement, ())
+        if not valid_totals or not candidates:
+            return None
+        low = " ".join(label.lower().split())
+        for rule in candidates:
+            if rule.row_no not in valid_totals or rule.row_no in existing or not rule.matches(low):
+                continue
+            if rule.min_previous <= previous < rule.row_no and (
+                following is None or rule.row_no < following
+            ):
+                return rule.row_no
+        return None
 
     def financial_subrow_triplets(
         self, *, accounts: bool = False
@@ -447,7 +445,12 @@ class StateProfile:
         account_groups: Sequence[str] = (),
     ) -> str | None:
         """Classify an overall result closing row by printed label and account groups."""
-        return classify_result_closing_label(label, account_groups)
+        norm_label = " ".join(label.lower().split())
+        groups = {g.strip() for g in account_groups if g.strip()}
+        for rule in self.result_closing_label_rules:
+            if rule.matches(norm_label, groups):
+                return rule.role
+        return None
 
     def overall_result_closing_role(
         self,
@@ -474,20 +477,23 @@ class StateProfile:
         """Return the proof's row key for a result row."""
         if row_no >= self.overall_result.closing_start_row:
             role = self.classify_result_closing_label(label)
-            if role is not None:
-                return _PROOF_CLOSING_KEY_BY_ROLE[role]
+            if role is not None and role in self.proof_closing_key_by_role:
+                return self.proof_closing_key_by_role[role]
         return str(row_no)
 
     def classify_financial_closing_label(self, row_no: int, label: str) -> str | None:
         """Classify an overall financial cash closing row when the printed label names cash credits."""
         if not self.is_overall_financial_cash_row(row_no) or not label:
             return None
-        norm = " ".join(label.lower().split())
-        if _CASH_CREDIT_FRAGMENT not in norm:
+        credit_frag, opening_frag, closing_frag = self.cash_credit_closing_fragments
+        if not credit_frag:
             return None
-        if _CASH_OPENING_FRAGMENT in norm:
+        norm = " ".join(label.lower().split())
+        if credit_frag not in norm:
+            return None
+        if opening_frag and opening_frag in norm:
             return "opening_cash_credits"
-        if _CASH_CLOSING_FRAGMENT in norm:
+        if closing_frag and closing_frag in norm:
             return "closing_cash_credits"
         return None
 
@@ -600,14 +606,15 @@ class StateProfile:
     # --- Financing & chart of accounts --------------------------------------
 
     def financing_row_for_account(self, item_no: str | None) -> int | None:
-        """Return the financial-plan row for a financing account number, or None."""
-        if not item_no:
+        """Return the financial-plan row for a financing account number, or None.
+
+        Matches all-digit account numbers of six or more digits whose
+        three-digit account-group prefix belongs to the statutory financing
+        block. Five-digit product numbers are ignored.
+        """
+        if item_no is None or len(item_no) < 6 or not item_no.isdigit():
             return None
-        cleaned = item_no.strip()
-        for prefix, row_no in self.financing_account_groups.items():
-            if cleaned.startswith(prefix):
-                return row_no
-        return None
+        return self.financing_account_groups.get(item_no[:3])
 
     def financing_group_and_sign(self, account: str) -> tuple[int, int] | None:
         """Return ``(row_no, sign)`` for a 7-digit statutory financing account, or None."""
@@ -747,6 +754,7 @@ SCHLESWIG_HOLSTEIN = StateProfile(
     accounts_result_closing_standard_rule=Rule(24, (22, 23), optional=True),
     accounts_result_closing_extended_rule=Rule(25, (22, 24), (23,)),
     accounts_financial_rules=ACCOUNTS_FINANCIAL,
+    unnumbered_total_rules=MappingProxyType(dict(UNNUMBERED_TOTAL_RULES)),
     financial_subrow_triplets_plan=FINANCIAL_SUBROW_TRIPLETS_PLAN,
     financial_subrow_triplets_accounts=FINANCIAL_SUBROW_TRIPLETS_ACCOUNTS,
     overall_to_partial_result_rows_26=MappingProxyType(dict(OVERALL_TO_PARTIAL_RESULT_ROWS_26)),
@@ -757,8 +765,11 @@ SCHLESWIG_HOLSTEIN = StateProfile(
     partial_result_27_row_specs=MappingProxyType(dict(PARTIAL_RESULT_27_ROW_SPECS)),
     overall_result_row_specs=MappingProxyType(dict(OVERALL_RESULT_ROW_SPECS)),
     closing_role_row_specs=MappingProxyType(dict(CLOSING_ROLE_ROW_SPECS)),
+    result_closing_label_rules=RESULT_CLOSING_LABEL_RULES,
+    proof_closing_key_by_role=MappingProxyType(dict(PROOF_CLOSING_KEY_BY_ROLE)),
     financial_row_specs=MappingProxyType(dict(FINANCIAL_ROW_SPECS)),
     financial_cash_credit_closing_specs=MappingProxyType(dict(FINANCIAL_CASH_CREDIT_CLOSING_SPECS)),
+    cash_credit_closing_fragments=CASH_CREDIT_CLOSING_FRAGMENTS,
     financial_subrow_specs=MappingProxyType(dict(FINANCIAL_SUBROW_SPECS)),
     financing_account_groups=MappingProxyType(dict(FINANCING_ACCOUNT_GROUPS)),
     financing_account_signs=MappingProxyType(dict(FINANCING_ACCOUNT_SIGNS)),
