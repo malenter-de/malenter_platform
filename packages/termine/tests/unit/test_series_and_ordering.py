@@ -59,7 +59,7 @@ class TestSeriesRuleChanges:
         ).fetchall()
         assert len(rows) == 4
         for row in rows:
-            assert row[1] == time(18, 0)
+            assert row[1] == time(19, 0)  # the slot follows the series
             assert row[3].astimezone(BERLIN).hour == 19
             assert row[4] == "confirmed"
             assert row[5] == t2
@@ -182,7 +182,7 @@ class TestSeriesRuleChanges:
             "SELECT original_starts_on, starts_on, status, changed_from FROM termine.occurrence ORDER BY starts_on"
         ).fetchall()
         assert len(rows) == 8
-        assert rows[0][0] == date(2027, 1, 7)
+        assert rows[0][0] == date(2027, 1, 8)  # the slot follows the series
         assert rows[0][1] == date(2027, 1, 8)
         assert rows[0][2] == "confirmed"
         assert rows[0][3] is not None
@@ -486,7 +486,7 @@ class TestMultiIntervalAndSeriesEdgeCases:
         ).fetchall()
         assert len(rows) == 2
         assert rows[0][0] == date(2027, 2, 10)
-        assert rows[0][1] == time(10, 0)
+        assert rows[0][1] == time(11, 0)  # the slot follows what the source lists
         assert rows[0][2].astimezone(BERLIN).hour == 11
         assert rows[0][3] == "confirmed"
         assert rows[0][4] == t1

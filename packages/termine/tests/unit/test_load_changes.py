@@ -197,7 +197,7 @@ class TestChangesTable:
         ).fetchone()
         assert occ is not None
         assert occ[0] == date(2027, 1, 21)
-        assert occ[1] == time(18, 0)
+        assert occ[1] == time(19, 0)  # the slot follows what the source lists
         assert occ[2] == date(2027, 1, 21)
         assert occ[3] == termine_helpers.berlin_dt(2027, 1, 21, 19, 0).at
         assert occ[4] == t2

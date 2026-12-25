@@ -35,6 +35,7 @@ EXPECTED_MALENTE_SOURCES: frozenset[str] = frozenset(
         "gemeinde_veranstaltungen",
     }
 )
+RELEASED_SOURCES: set[str] = set()
 EXPECTED_PUBLIC_ORIGINAL_SOURCES: frozenset[str] = frozenset({"gemeinde_rat", "kreis_oh_rat"})
 COUNCIL_REFUSAL_TEXT = "Zu viele Zugriffe aus Ihrem Netzwerk"
 
@@ -94,6 +95,10 @@ class TestMalenteCalendarDeclarations:
             assert sources["blutspende"].lane != "direct"
         assert sources["gemeinde_veranstaltungen"].format != "rss"
         assert "Strecke gesperrt" in sources["motor_club_malente"].quirks.skip_titles
+
+        # Who has released a source is a person's decision: a new `[release]` shows here too.
+        released = {sid for sid, src in sources.items() if src.release is not None}
+        assert released == RELEASED_SOURCES
 
         for sid, src in sources.items():
             if sid in EXPECTED_PUBLIC_ORIGINAL_SOURCES:
