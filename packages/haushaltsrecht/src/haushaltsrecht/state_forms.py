@@ -20,9 +20,23 @@ dependency on PDF parsing or the database.
 from __future__ import annotations
 
 import re
+import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from functools import cache
+from importlib import resources
+from pathlib import Path
+from typing import Any, Literal
+
+
+class InvalidFrameworkCodeError(ValueError):
+    """Raised when a unit's product-framework code or key does not fit the state's framework."""
+
+    def __init__(self, code: str, message: str, *, unit: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.unit = unit
+
 
 # ---------------------------------------------------------------------------
 # Model-form data entries (one entry per statutory form, each with its source)
@@ -201,6 +215,9 @@ class TaxOverviewForm:
     revenue_total_code: str
     levy_total_code: str
     balance_code: str
+    heading_section_pattern: re.Pattern[str]
+    heading_title_prefix: str
+    heading_required_words: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -213,6 +230,12 @@ class ProductFrameworkSpec:
     heading_code_pattern: re.Pattern[str]
     numeric_key_pattern: re.Pattern[str]
     group_part_count: int
+    top_code_pattern: re.Pattern[str]
+    area_code_pattern: re.Pattern[str]
+    group_code_pattern: re.Pattern[str]
+    product_code_pattern: re.Pattern[str]
+    printed_code_pattern: re.Pattern[str]
+    area_range_pattern: re.Pattern[str] | None = None
 
 
 PARTIAL_RESULT_FORM = PartialResultForm(
@@ -473,46 +496,6 @@ INTERNAL_MEMO_ACCOUNT_GROUPS: Mapping[str, str] = {
 }
 
 
-def financing_row_for_account(item_no: str | None) -> int | None:
-    """Return the financial-plan row (37..42) for a financing account number, or None.
-
-    Matches six-to-eight-digit account numbers whose three-digit account-group
-    prefix belongs to the statutory financing block (``692``, ``695``, ``693``,
-    ``792``, ``795``, ``793``). Five-digit product numbers are ignored.
-    """
-    if item_no is None or len(item_no) < 6 or not item_no.isdigit():
-        return None
-    return FINANCING_ACCOUNT_GROUPS.get(item_no[:3])
-
-
-def financing_group_and_sign(account: str) -> tuple[int, int] | None:
-    """Return ``(row_no, sign)`` for a 7-digit statutory financing account, or None."""
-    if len(account) != 7 or not account.isdigit():
-        return None
-    return FINANCING_ACCOUNT_SIGNS.get(account[:3])
-
-
-def compute_financing_balance(amounts_by_row: Mapping[int, int]) -> int:
-    """Compute the financing balance row (row 43) from financing rows 37..42."""
-    return sum(amounts_by_row.get(r, 0) for r in PARTIAL_FINANCIAL_FORM.financing_in_rows) - sum(
-        amounts_by_row.get(r, 0) for r in PARTIAL_FINANCIAL_FORM.financing_out_rows
-    )
-
-
-def compute_overall_cash_closing(amounts_by_row: Mapping[int, int]) -> int:
-    """Compute the overall financial plan's closing cash row (row 48) from rows 44..47."""
-    assert OVERALL_FINANCIAL_FORM.cash_change is not None
-    assert OVERALL_FINANCIAL_FORM.cash_opening is not None
-    assert OVERALL_FINANCIAL_FORM.cash_other_out is not None
-    assert OVERALL_FINANCIAL_FORM.cash_other_in is not None
-    return (
-        amounts_by_row.get(OVERALL_FINANCIAL_FORM.cash_change, 0)
-        + amounts_by_row.get(OVERALL_FINANCIAL_FORM.cash_opening, 0)
-        - amounts_by_row.get(OVERALL_FINANCIAL_FORM.cash_other_out, 0)
-        + amounts_by_row.get(OVERALL_FINANCIAL_FORM.cash_other_in, 0)
-    )
-
-
 # ---------------------------------------------------------------------------
 # Row mappings between partial plans, overall plans and annual accounts
 # ---------------------------------------------------------------------------
@@ -559,85 +542,33 @@ PARTIAL_TO_OVERALL_RESULT_KIND_ROWS: Mapping[int, int] = {
 }
 
 
-def partial_result_form(*, extended: bool = False) -> PartialResultForm:
-    """Return the 27-row or standard 26-row partial result form entry."""
-    return PARTIAL_RESULT_27_FORM if extended else PARTIAL_RESULT_FORM
-
-
-def is_extended_partial_result(row_nos: Collection[int]) -> bool:
-    """Return whether a partial result table uses the 27-row variant (with row 18)."""
-    return PARTIAL_RESULT_27_FORM.last_row in row_nos
-
-
-def all_result_summary_rows() -> tuple[int, ...]:
-    """Return the sorted union of overall and partial result summary rows for SQL parameters."""
-    return tuple(sorted({*OVERALL_RESULT_FORM.summary_rows, *PARTIAL_RESULT_FORM.summary_rows}))
-
-
-def is_total_subrow(statement: str, subrow_code: str) -> bool:
-    """Return whether ``subrow_code`` is a statutory balance sub-row of ``statement``."""
-    return statement == "financial" and subrow_code in OVERALL_FINANCIAL_FORM.total_subrows
-
-
-def accounts_negated_rows(statement: str) -> frozenset[int]:
-    """Return annual-accounts rows printed negative whose API views expose positive magnitudes."""
-    if statement == "result":
-        return ACCOUNTS_RESULT_FORM.negated_rows
-    if statement == "financial":
-        return ACCOUNTS_FINANCIAL_FORM.negated_rows
-    return frozenset()
-
-
-def overall_to_partial_result_row(row_no: int, *, extended: bool = False) -> int | None:
-    """Map an overall result row (Muster 1: 1..22) to its partial-plan row (26- or 27-row)."""
-    mapping = OVERALL_TO_PARTIAL_RESULT_ROWS_27 if extended else OVERALL_TO_PARTIAL_RESULT_ROWS_26
-    return mapping.get(row_no)
-
-
-def partial_to_overall_result_kind_row(row_no: int) -> int | None:
-    """Map a 26-row partial result kind row to its overall/accounts row, or None if absent."""
-    return PARTIAL_TO_OVERALL_RESULT_KIND_ROWS.get(row_no)
-
-
-def map_partial_result_row(
-    row_no: int,
-    *,
-    source_extended: bool,
-    target_extended: bool,
-) -> int | None:
-    """Translate a partial result row between the 26-row and 27-row Muster 3 forms."""
-    inserted = PARTIAL_RESULT_27_FORM.global_expense_reduction
-    assert inserted is not None
-    if source_extended and not target_extended:
-        if row_no == inserted:
-            return None
-        return row_no - 1 if row_no > inserted else row_no
-    if not source_extended and target_extended:
-        return row_no + 1 if row_no >= inserted else row_no
-    return row_no
-
-
-def partial_to_overall_result_row_key(row_no: int, *, has_of_which: bool) -> str | None:
-    """Map a partial result plan row number to the proof's overall-plan row key.
-
-    The 26-row partial form inserts row 17 ("davon Verfügungsmittel"), shifting
-    rows 18..23 down by one relative to Muster 1 rows 17..22, and places
-    internal charges in rows 24 and 25.
-    """
-    if not has_of_which or row_no < PARTIAL_RESULT_FORM.of_which_discretionary:
-        return str(row_no)
-    if row_no == PARTIAL_RESULT_FORM.internal_income:
-        return "internal_in"
-    if row_no == PARTIAL_RESULT_FORM.internal_expenses:
-        return "internal_out"
-    if PARTIAL_RESULT_FORM.of_which_discretionary < row_no < PARTIAL_RESULT_FORM.internal_income:
-        return str(row_no - 1)
-    return None
-
-
 # ---------------------------------------------------------------------------
 # Overall closing rows (Muster 1) & cash rows (Muster 2)
 # ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ResultClosingLabelRule:
+    """Matching rule classifying an overall result closing row by printed label and account groups."""
+
+    role: str
+    prefixes: tuple[str, ...] = ()
+    any_words: tuple[str, ...] = ()
+    required_word: str | None = None
+    account_groups: tuple[str, ...] = ()
+
+    def matches(self, normalized_label: str, groups: Collection[str]) -> bool:
+        """Return whether ``(normalized_label, groups)`` matches this closing-row rule."""
+        if any(normalized_label.startswith(prefix) for prefix in self.prefixes):
+            return True
+        if self.required_word is not None:
+            return self.required_word in normalized_label and any(
+                word in normalized_label for word in self.any_words
+            )
+        if any(word in normalized_label for word in self.any_words):
+            return True
+        return any(group in groups for group in self.account_groups)
+
 
 # German statutory wording fragments identifying Muster 1 closing rows below
 # row 22 (kept in German because they match printed German budget plans).
@@ -646,96 +577,30 @@ _CLOSING_RESERVE_WORDS: tuple[str, ...] = (
     "ausgleichsruecklage",
     "inanspruchnahme",
 )
-_CLOSING_RESULT_PREFIX = "jahresergebnis"
-_CLOSING_RESULT_UNDER_PREFIX = "jahresergebnis unter"
-_CLOSING_GLOBAL_CUT_FRAGMENT = "minderaufw"
-_CLOSING_GLOBAL_CUT_GROUP = "59"
-_CLOSING_RESERVE_GROUP = "49"
+RESULT_CLOSING_LABEL_RULES: tuple[ResultClosingLabelRule, ...] = (
+    ResultClosingLabelRule(
+        role="result_after_reserve",
+        prefixes=("jahresergebnis unter",),
+        required_word="jahresergebnis",
+        any_words=_CLOSING_RESERVE_WORDS,
+    ),
+    ResultClosingLabelRule(
+        role="global_expense_reduction",
+        any_words=("minderaufw",),
+        account_groups=("59",),
+    ),
+    ResultClosingLabelRule(
+        role="reserve_drawdown",
+        any_words=_CLOSING_RESERVE_WORDS,
+        account_groups=("49",),
+    ),
+)
 
-_PROOF_CLOSING_KEY_BY_ROLE: Mapping[str, str] = {
+PROOF_CLOSING_KEY_BY_ROLE: Mapping[str, str] = {
     "result_after_reserve": "after_reserve",
     "reserve_drawdown": "reserve_use",
     "global_expense_reduction": "global_cut",
 }
-
-
-def has_extended_overall_result_closing(row_nos: Collection[int]) -> bool:
-    """Return whether an overall result table prints the 25-row closing layout."""
-    return OVERALL_RESULT_FORM.extended_closing_last_row in row_nos
-
-
-def is_overall_result_closing_row(row_no: int) -> bool:
-    """Return whether ``row_no`` lies in the closing block below annual result (row 22)."""
-    return row_no > OVERALL_RESULT_FORM.result
-
-
-def is_overall_financial_cash_row(row_no: int) -> bool:
-    """Return whether ``row_no`` lies in the overall financial cash block (rows 44..48)."""
-    assert OVERALL_FINANCIAL_FORM.cash_change is not None
-    return row_no >= OVERALL_FINANCIAL_FORM.cash_change
-
-
-def classify_result_closing_label(
-    label: str,
-    account_groups: Sequence[str] = (),
-) -> str | None:
-    """Classify a Muster 1 closing row by its printed German label and account groups.
-
-    Returns ``"result_after_reserve"``, ``"global_expense_reduction"``,
-    ``"reserve_drawdown"``, or ``None`` when the wording does not match a known
-    statutory closing line.
-    """
-    norm_label = " ".join(label.lower().split())
-    groups = {g.strip() for g in account_groups if g.strip()}
-    if norm_label.startswith(_CLOSING_RESULT_UNDER_PREFIX) or (
-        _CLOSING_RESULT_PREFIX in norm_label
-        and any(word in norm_label for word in _CLOSING_RESERVE_WORDS)
-    ):
-        return "result_after_reserve"
-    if _CLOSING_GLOBAL_CUT_FRAGMENT in norm_label or _CLOSING_GLOBAL_CUT_GROUP in groups:
-        return "global_expense_reduction"
-    if (
-        any(word in norm_label for word in _CLOSING_RESERVE_WORDS)
-        or _CLOSING_RESERVE_GROUP in groups
-    ):
-        return "reserve_drawdown"
-    return None
-
-
-def overall_result_closing_role(
-    row_no: int,
-    label: str,
-    account_groups: Sequence[str] = (),
-    *,
-    has_extended_closing: bool = False,
-) -> str | None:
-    """Classify a statutory closing row (> 22) of an overall result plan (Muster 1).
-
-    Matches by statutory label pattern and account group first (handling both
-    the 24-row form without global expense reduction and the 25-row form with
-    row 23 global expense reduction), falling back to the Muster 1 row position
-    when labels are generic.
-    """
-    if not is_overall_result_closing_row(row_no):
-        return None
-    by_label = classify_result_closing_label(label, account_groups)
-    if by_label is not None:
-        return by_label
-    positions = (
-        OVERALL_RESULT_FORM.closing_roles_extended
-        if has_extended_closing
-        else OVERALL_RESULT_FORM.closing_roles_standard
-    )
-    return positions.get(row_no)
-
-
-def proof_result_closing_key(row_no: int, label: str) -> str:
-    """Return the proof's row key for a result row, naming statutory closing lines by role."""
-    if row_no >= OVERALL_RESULT_FORM.closing_start_row:
-        role = classify_result_closing_label(label)
-        if role is not None:
-            return _PROOF_CLOSING_KEY_BY_ROLE[role]
-    return str(row_no)
 
 
 # ---------------------------------------------------------------------------
@@ -841,6 +706,16 @@ PROOF_PARTIAL_OUTFLOW_ROWS: Mapping[str, frozenset[str]] = {
 }
 
 
+# Third-party funds sub-row arithmetic triplets `(in_code, out_code, net_code, signed_out)`.
+FINANCIAL_SUBROW_TRIPLETS_PLAN: tuple[tuple[str, str, str, bool], ...] = (
+    ("35a", "35b", "35c", False),
+    ("35d", "35f", "35e", False),
+)
+FINANCIAL_SUBROW_TRIPLETS_ACCOUNTS: tuple[tuple[str, str, str, bool], ...] = (
+    ("35a", "35b", "35c", True),
+)
+
+
 # ---------------------------------------------------------------------------
 # Product framework pattern & helpers (VV-Produktrahmen SH)
 # ---------------------------------------------------------------------------
@@ -848,20 +723,127 @@ PROOF_PARTIAL_OUTFLOW_ROWS: Mapping[str, frozenset[str]] = {
 PRODUCT_FRAMEWORK = ProductFrameworkSpec(
     name="product_framework",
     source="VV-Produktrahmen SH (Schleswig-Holstein municipal product framework)",
-    code_pattern=re.compile(r"^[1-9](?:\.[0-9]+){0,3}$"),
+    code_pattern=re.compile(r"^[1-9](?:\.[0-9](?:\.[0-9](?:\.[0-9]{1,2})?)?)?$"),
     heading_code_pattern=re.compile(r"(?<![\d.,])[1-9]\.\d(?:\.\d{1,2}){0,2}(?=\.?(?![\d,.]))"),
-    numeric_key_pattern=re.compile(r"^[0-9]{3,}$"),
+    numeric_key_pattern=re.compile(r"^[1-6][0-9]{2,4}$"),
     group_part_count=3,
+    top_code_pattern=re.compile(r"^\d{1,2}$"),
+    area_code_pattern=re.compile(r"^\d\.\d\.?(?:-\d\.\d\.?)?$"),
+    group_code_pattern=re.compile(r"^\d\.\d\.\d\.?$"),
+    product_code_pattern=re.compile(r"^\d\.\d\.\d\.\d{1,2}\.?$"),
+    printed_code_pattern=re.compile(r"^\d(\.\d{1,2})+\.?$"),
+    area_range_pattern=re.compile(r"^[1-6]\.[0-9]-[1-6]\.[0-9]$"),
 )
 
 FRAMEWORK_CODE_PATTERN: re.Pattern[str] = PRODUCT_FRAMEWORK.code_pattern
 FRAMEWORK_HEADING_CODE_PATTERN: re.Pattern[str] = PRODUCT_FRAMEWORK.heading_code_pattern
-_FRAMEWORK_PART_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9]+$")
 
 # Statutory general-finance product groups under VV-Produktrahmen SH:
 # 6.1.1 = taxes, general grants and levies; 6.1.2 = general financial management.
 GENERAL_FINANCE_TAX_TRANSFER_PREFIX = "6.1.1"
 GENERAL_FINANCE_MANAGEMENT_PREFIX = "6.1.2"
+
+
+def load_product_areas(path: Path | None = None) -> dict[str, str]:
+    """Load the product-area digit-to-name table from ``product_areas.toml``.
+
+    Args:
+        path: Optional explicit TOML file path; defaults to the packaged
+            ``haushaltsrecht/frameworks/product_areas.toml``.
+
+    Returns:
+        Mapping from product-area digit string (for example ``"1"``) to its
+        German display name.
+    """
+    if path is None:
+        raw_text = (
+            resources.files("haushaltsrecht")
+            .joinpath("frameworks", "product_areas.toml")
+            .read_text(encoding="utf-8")
+        )
+    else:
+        raw_text = path.read_text(encoding="utf-8")
+    parsed = tomllib.loads(raw_text)
+    if not isinstance(parsed, dict):
+        msg = "product_areas.toml must contain a TOML table"
+        raise ValueError(msg)
+
+    raw_table: Any
+    if "areas" in parsed and isinstance(parsed["areas"], dict):
+        raw_table = parsed["areas"]
+    else:
+        raw_table = parsed
+
+    result: dict[str, str] = {}
+    for key, value in raw_table.items():
+        if not isinstance(key, str) or not isinstance(value, str):
+            msg = f"Invalid product_areas.toml entry {key!r}: expected string -> string"
+            raise ValueError(msg)
+        cleaned = value.strip()
+        if cleaned:
+            result[key.strip()] = cleaned
+    return result
+
+
+@cache
+def framework_area_codes() -> frozenset[str]:
+    """Return the valid product-area digits declared in ``frameworks/product_areas.toml``."""
+    return frozenset(load_product_areas())
+
+
+def _invalid_code_error(
+    code: str,
+    spec: ProductFrameworkSpec,
+    *,
+    unit: str | None = None,
+    detail: str | None = None,
+) -> InvalidFrameworkCodeError:
+    unit_part = f" for unit {unit!r}" if unit else ""
+    detail_part = f" ({detail})" if detail else ""
+    msg = f"Framework code {code!r}{unit_part} does not fit {spec.source}{detail_part}"
+    return InvalidFrameworkCodeError(code, msg, unit=unit)
+
+
+def validate_framework_code(
+    code: str,
+    *,
+    unit: str | None = None,
+    allow_area_range: bool = False,
+    spec: ProductFrameworkSpec | None = None,
+    valid_areas: Collection[str] | None = None,
+) -> str:
+    """Validate that dotted ``code`` fits ``spec`` and a known product area, and return it trimmed.
+
+    Raises:
+        InvalidFrameworkCodeError: Naming ``code`` and ``unit`` when ``code``
+            does not fit the state's product framework or names an unknown
+            product area.
+    """
+    active = PRODUCT_FRAMEWORK if spec is None else spec
+    areas = framework_area_codes() if valid_areas is None else frozenset(valid_areas)
+    cleaned = code.strip()
+    if active.code_pattern.fullmatch(cleaned):
+        area = cleaned.split(".", 1)[0]
+        if area not in areas:
+            allowed = ", ".join(sorted(areas))
+            raise _invalid_code_error(
+                cleaned,
+                active,
+                unit=unit,
+                detail=f"unknown product area {area!r}; allowed: {allowed}",
+            )
+        return cleaned
+    if (
+        allow_area_range
+        and active.area_range_pattern is not None
+        and active.area_range_pattern.fullmatch(cleaned)
+    ):
+        left, _, right = cleaned.partition("-")
+        left_area = left.split(".", 1)[0]
+        right_area = right.split(".", 1)[0]
+        if left <= right and left_area in areas and right_area in areas:
+            return cleaned
+    raise _invalid_code_error(cleaned, active, unit=unit)
 
 
 def is_code_under_prefix(code: str | None, prefix: str) -> bool:
@@ -872,13 +854,26 @@ def is_code_under_prefix(code: str | None, prefix: str) -> bool:
     return trimmed == prefix or trimmed.startswith(f"{prefix}.")
 
 
-def parse_framework_code(code: str | None) -> tuple[str, str | None] | None:
+def parse_framework_code(
+    code: str | None,
+    *,
+    unit: str | None = None,
+    allow_area_range: bool = False,
+    spec: ProductFrameworkSpec | None = None,
+    valid_areas: Collection[str] | None = None,
+) -> tuple[str, str | None] | None:
     """Return ``(area_code, group_code)`` from a product framework code, or ``None``.
 
-    A valid framework code has dot-separated alphanumeric parts:
-    - At least ``PRODUCT_FRAMEWORK.group_part_count`` parts (for example
-      ``"1.1.1"`` or ``"1.1.1.20"``) return the product area (``"1"``) and the
-      product group of that depth (``"1.1.1"``).
+    An absent or blank code returns ``None`` (unassigned unit). When
+    ``allow_area_range=True``, a valid multi-area container range (such as
+    ``"2.1-2.4"``) also returns ``None`` because it spans multiple sub-areas
+    rather than belonging to a single product group. Any other non-empty code
+    that does not fit the state's product framework raises
+    :class:`InvalidFrameworkCodeError` naming the code and unit.
+
+    - At least ``spec.group_part_count`` parts (for example ``"1.1.1"`` or
+      ``"1.1.1.20"``) return the product area (``"1"``) and the product group
+      of that depth (``"1.1.1"``).
     - Fewer parts (for example ``"1"`` or ``"1.2"``) return the product area
       and ``None`` so a leaf attaches directly under its area rather than
       ``unassigned``.
@@ -888,26 +883,55 @@ def parse_framework_code(code: str | None) -> tuple[str, str | None] | None:
     cleaned = code.strip()
     if not cleaned:
         return None
-    depth = PRODUCT_FRAMEWORK.group_part_count
-    parts = [part.strip() for part in cleaned.split(".")]
-    head = parts[:depth]
-    if any(not _FRAMEWORK_PART_PATTERN.fullmatch(part.lower()) for part in head):
+    active = PRODUCT_FRAMEWORK if spec is None else spec
+    validated = validate_framework_code(
+        cleaned,
+        unit=unit,
+        allow_area_range=allow_area_range,
+        spec=active,
+        valid_areas=valid_areas,
+    )
+    if (
+        allow_area_range
+        and active.area_range_pattern is not None
+        and active.area_range_pattern.fullmatch(validated)
+    ):
         return None
+    depth = active.group_part_count
+    parts = validated.split(".")
     if len(parts) < depth:
-        return head[0], None
-    return head[0], ".".join(head)
+        return parts[0], None
+    return parts[0], ".".join(parts[:depth])
 
 
-def format_framework_code(key: str) -> str | None:
-    """Format a purely numeric unit key (3+ digits) into a dotted product-framework code.
+def format_framework_code(
+    key: str,
+    *,
+    unit: str | None = None,
+    spec: ProductFrameworkSpec | None = None,
+    valid_areas: Collection[str] | None = None,
+) -> str:
+    """Format a dotless numeric unit key into a dotted product-framework code.
 
-    Under VV-Produktrahmen SH, the first three digits denote product main area,
-    product area and product group (``111`` -> ``1.1.1``), and any further
-    digits form the fourth product part (``61100`` -> ``6.1.1.00``).
+    Under VV-Produktrahmen SH, valid keys are 3 to 5 digits starting with a
+    valid product area ``1``–``6``: the first three digits denote product main
+    area, product area and product group (``111`` -> ``1.1.1``), and one or two
+    further digits form the fourth product part (``1110`` -> ``1.1.1.0``,
+    ``61100`` -> ``6.1.1.00``). Any other key (such as an 8-digit code
+    ``11240201`` or a 0-prefixed code ``010101``) raises
+    :class:`InvalidFrameworkCodeError` naming the code and unit instead of
+    silently cutting it.
     """
+    active = PRODUCT_FRAMEWORK if spec is None else spec
+    areas = framework_area_codes() if valid_areas is None else frozenset(valid_areas)
     cleaned = key.strip()
-    if not PRODUCT_FRAMEWORK.numeric_key_pattern.fullmatch(cleaned):
-        return None
+    if not active.numeric_key_pattern.fullmatch(cleaned) or cleaned[0] not in areas:
+        raise _invalid_code_error(
+            cleaned,
+            active,
+            unit=unit,
+            detail="expected 3 to 5 digits starting with product area 1-6",
+        )
     head = f"{cleaned[0]}.{cleaned[1]}.{cleaned[2]}"
     tail = cleaned[3:]
     return f"{head}.{tail}" if tail else head
@@ -921,9 +945,14 @@ def normalize_framework_code(code: str | None) -> str | None:
     return cleaned if cleaned else None
 
 
-def is_product_group_code(code: str) -> bool:
+def is_product_group_code(
+    code: str,
+    *,
+    spec: ProductFrameworkSpec | None = None,
+) -> bool:
     """Return whether ``code`` has the 3-part depth of a product group (``d.d.d``)."""
-    return len(code.split(".")) == PRODUCT_FRAMEWORK.group_part_count
+    active = PRODUCT_FRAMEWORK if spec is None else spec
+    return len(code.split(".")) == active.group_part_count
 
 
 def framework_code_in_area(code: str, area: str) -> bool:
@@ -1232,6 +1261,14 @@ TAX_OVERVIEW_FORM = TaxOverviewForm(
     revenue_total_code="summe_allgemeine_deckungsmittel",
     levy_total_code="summe_umlagen",
     balance_code="differenz",
+    # German statutory citation and title wording stay German because they match
+    # printed Schleswig-Holstein budget plans (§ 6 Abs. 1 Nr. 1 GemHVO-Doppik).
+    heading_section_pattern=re.compile(
+        r"§\s*6\s*Abs\.\s*1\s*Nr\.\s*1\s*GemHVO(?:-Doppik)?",
+        re.IGNORECASE,
+    ),
+    heading_title_prefix="übersicht über die steuereinnahmen",
+    heading_required_words=("finanzzuweisungen", "umlagen"),
 )
 
 CATALOGUE_BY_CODE: Mapping[str, TaxOverviewLineSpec] = {
@@ -1256,15 +1293,30 @@ _ALIAS_TO_SPEC: Mapping[str, TaxOverviewLineSpec] = {
 }
 
 
-def match_line_label(label: str) -> TaxOverviewLineSpec | None:
+def match_line_label(
+    label: str,
+    *,
+    catalogue: Sequence[TaxOverviewLineSpec] | None = None,
+) -> TaxOverviewLineSpec | None:
     """Return the canonical § 6 (1) no. 1 line specification matching ``label``, or None."""
-    return _ALIAS_TO_SPEC.get(normalize_label(label))
+    norm = normalize_label(label)
+    if catalogue is None:
+        return _ALIAS_TO_SPEC.get(norm)
+    for spec in catalogue:
+        for alias in spec.aliases:
+            if normalize_label(alias) == norm:
+                return spec
+    return None
 
 
-def is_tax_overview_percent_line(label: str) -> bool:
+def is_tax_overview_percent_line(
+    label: str,
+    *,
+    prefixes: Sequence[str] = TAX_OVERVIEW_PERCENT_LINE_PREFIXES,
+) -> bool:
     """Return whether ``label`` is a percentage-change line skipped by the TEUR reader."""
     norm = normalize_label(label)
-    return any(norm.startswith(prefix) for prefix in TAX_OVERVIEW_PERCENT_LINE_PREFIXES)
+    return any(norm.startswith(prefix) for prefix in prefixes)
 
 
 # ---------------------------------------------------------------------------
@@ -2060,24 +2112,13 @@ FINANCIAL_CASH_CREDIT_CLOSING_SPECS: Mapping[str, FormRowSpec] = {
 }
 
 # German statutory wording fragments identifying Muster 2 cash-credit closing
-# rows (kept in German because they match printed German budget plans).
-_CASH_CREDIT_FRAGMENT = "kassenkredit"
-_CASH_OPENING_FRAGMENT = "anfangsbestand"
-_CASH_CLOSING_FRAGMENT = "endbestand"
-
-
-def classify_financial_closing_label(row_no: int, label: str) -> str | None:
-    """Classify an overall financial cash closing row when the printed label names cash credits."""
-    if not is_overall_financial_cash_row(row_no) or not label:
-        return None
-    norm = " ".join(label.lower().split())
-    if _CASH_CREDIT_FRAGMENT not in norm:
-        return None
-    if _CASH_OPENING_FRAGMENT in norm:
-        return "opening_cash_credits"
-    if _CASH_CLOSING_FRAGMENT in norm:
-        return "closing_cash_credits"
-    return None
+# rows (kept in German because they match printed German budget plans):
+# (cash_credit_word, opening_word, closing_word).
+CASH_CREDIT_CLOSING_FRAGMENTS: tuple[str, str, str] = (
+    "kassenkredit",
+    "anfangsbestand",
+    "endbestand",
+)
 
 
 # Third-party funds sub-rows printed below row 35 on overall financial plans
@@ -2135,136 +2176,6 @@ FINANCIAL_SUBROW_SPECS: Mapping[str, FormRowSpec] = {
         slug_en="amt-member-municipality-balance",
     ),
 }
-
-
-def row_spec(
-    statement: str,
-    row_no: int,
-    *,
-    overall: bool = False,
-    extended: bool = False,
-    label: str = "",
-    account_groups: Sequence[str] = (),
-    item: str | None = None,
-) -> FormRowSpec | None:
-    """Return the statutory :class:`FormRowSpec` for ``(statement, row_no)``, or ``None``.
-
-    Args:
-        statement: ``"result"`` or ``"financial"``.
-        row_no: Model-form row number.
-        overall: True for Muster 1/2 overall plans and §§ 45/46 annual accounts;
-            False for Muster 3/4 partial plans.
-        extended: True for the 27-row partial result form (with row 18 global
-            expense reduction) or the 25-row overall result closing layout.
-        label: Printed German row label, used to classify overall closing rows
-            (> row 22) across 24- and 25-row layouts.
-        account_groups: Printed account groups beside the row, used alongside
-            ``label`` for overall closing rows.
-        item: Optional sub-row or item identifier (for example ``"35a"``..``"35c"``
-            under financial row 35).
-
-    Returns:
-        The matching :class:`FormRowSpec`, or ``None`` if no statutory row
-        exists for the arguments.
-    """
-    if statement == "financial":
-        if item is not None and row_no == OVERALL_FINANCIAL_FORM.investing:
-            sub_spec = FINANCIAL_SUBROW_SPECS.get(item.strip().lower())
-            if sub_spec is not None:
-                return sub_spec
-        closing_role = classify_financial_closing_label(row_no, label)
-        if closing_role is not None:
-            return FINANCIAL_CASH_CREDIT_CLOSING_SPECS[closing_role]
-        return FINANCIAL_ROW_SPECS.get(row_no)
-    if statement == "result":
-        if overall:
-            direct = OVERALL_RESULT_ROW_SPECS.get(row_no)
-            if direct is not None:
-                return direct
-            role = overall_result_closing_role(
-                row_no,
-                label,
-                account_groups,
-                has_extended_closing=extended,
-            )
-            return CLOSING_ROLE_ROW_SPECS.get(role) if role is not None else None
-        table = PARTIAL_RESULT_27_ROW_SPECS if extended else PARTIAL_RESULT_ROW_SPECS
-        return table.get(row_no)
-    return None
-
-
-def require_row_spec(
-    statement: str,
-    row_no: int,
-    *,
-    overall: bool = False,
-    extended: bool = False,
-    label: str = "",
-    account_groups: Sequence[str] = (),
-    item: str | None = None,
-) -> FormRowSpec:
-    """Return the statutory :class:`FormRowSpec` for ``(statement, row_no)`` or raise."""
-    spec = row_spec(
-        statement,
-        row_no,
-        overall=overall,
-        extended=extended,
-        label=label,
-        account_groups=account_groups,
-        item=item,
-    )
-    if spec is None:
-        form_kind = "overall" if overall else ("partial_27" if extended else "partial")
-        msg = f"No statutory block defined for {statement} ({form_kind}) row {row_no}" + (
-            f" ({label!r})" if label else ""
-        )
-        raise ValueError(msg)
-    return spec
-
-
-def row_specs_payload() -> dict[str, dict[str, dict[str, object]]]:
-    """Return a deterministic JSON-serialisable snapshot of statutory row metadata.
-
-    Shared with ``web/haushalt/tests/helpers/row-meta.json`` (regenerated by
-    ``web/haushalt/scripts/gen-row-meta.py`` and checked by the ``Form Rows``
-    gate stage) so web test helpers and fixture generators read the same
-    blocks, plain names and slugs as the backend without copying tables.
-    """
-
-    def _encode_int(specs: Mapping[int, FormRowSpec]) -> dict[str, dict[str, object]]:
-        return {
-            str(row_no): {
-                "block": spec.block,
-                "total": spec.is_total,
-                "plain_de": spec.plain_de,
-                "plain_en": spec.plain_en,
-                "slug_de": spec.slug_de,
-                "slug_en": spec.slug_en,
-            }
-            for row_no, spec in sorted(specs.items())
-        }
-
-    def _encode_str(specs: Mapping[str, FormRowSpec]) -> dict[str, dict[str, object]]:
-        return {
-            key: {
-                "block": spec.block,
-                "total": spec.is_total,
-                "plain_de": spec.plain_de,
-                "plain_en": spec.plain_en,
-                "slug_de": spec.slug_de,
-                "slug_en": spec.slug_en,
-            }
-            for key, spec in sorted(specs.items())
-        }
-
-    return {
-        "partial_result": _encode_int(PARTIAL_RESULT_ROW_SPECS),
-        "partial_result_27": _encode_int(PARTIAL_RESULT_27_ROW_SPECS),
-        "overall_result": _encode_int(OVERALL_RESULT_ROW_SPECS),
-        "overall_result_closing": _encode_str(CLOSING_ROLE_ROW_SPECS),
-        "financial": _encode_int(FINANCIAL_ROW_SPECS),
-        "financial_subrows": _encode_str(FINANCIAL_SUBROW_SPECS),
-    }
 
 
 # Registry of every statutory form entry declared in this module, keyed by name.

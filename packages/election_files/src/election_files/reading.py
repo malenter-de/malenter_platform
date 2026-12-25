@@ -1,0 +1,400 @@
+"""Neutral election-file reading datatypes with strict runtime validation.
+
+Implements the contract declared in ``spec/readings/election_files.md``. Every
+record is a frozen dataclass; JSON encoding and strict decoding live in
+``election_files.codec``.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Literal
+
+SCHEMA_VERSION = 1
+
+ElectionKind = Literal[
+    "federal",
+    "european",
+    "state",
+    "district_council",
+    "municipal_council",
+    "mayor",
+    "district_administrator",
+    "state_referendum",
+    "municipal_referendum",
+]
+ResultStatus = Literal["preliminary", "final", "corrected", "unstated"]
+ContestKind = Literal["first_vote", "second_vote", "single", "question"]
+OptionKind = Literal["list", "candidate", "answer", "group"]
+UnitKind = Literal["ballot_box", "postal", "total"]
+PostalMode = Literal["included", "separate", "excluded"]
+
+ELECTION_KINDS: frozenset[str] = frozenset(
+    {
+        "federal",
+        "european",
+        "state",
+        "district_council",
+        "municipal_council",
+        "mayor",
+        "district_administrator",
+        "state_referendum",
+        "municipal_referendum",
+    }
+)
+RESULT_STATUSES: frozenset[str] = frozenset({"preliminary", "final", "corrected", "unstated"})
+CONTEST_KINDS: frozenset[str] = frozenset({"first_vote", "second_vote", "single", "question"})
+OPTION_KINDS: frozenset[str] = frozenset({"list", "candidate", "answer", "group"})
+UNIT_KINDS: frozenset[str] = frozenset({"ballot_box", "postal", "total"})
+POSTAL_MODES: frozenset[str] = frozenset({"included", "separate", "excluded"})
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_SHARE_RE = re.compile(r"^\d+(?:\.\d+)?$")
+
+
+class ElectionFileError(ValueError):
+    """Base error raised when an election file cannot be read cleanly."""
+
+
+class ReadingValidationError(ElectionFileError):
+    """Raised when a reading dataclass or JSON payload violates the contract."""
+
+
+class UnknownColumnError(ElectionFileError):
+    """Raised when a file carries an unrecognised structural column heading."""
+
+    def __init__(self, heading: str, *, member: str | None = None) -> None:
+        self.heading = heading
+        self.member = member
+        where = f" in {member}" if member else ""
+        super().__init__(f"Unknown column heading {heading!r}{where}")
+
+
+class ZipLimitError(ElectionFileError):
+    """Raised when a ZIP archive member exceeds the caller's byte limit."""
+
+
+def require_str(value: object, field: str, *, non_empty: bool = False) -> str:
+    """Validate that ``value`` is a ``str`` (and non-blank if requested)."""
+    if not isinstance(value, str):
+        raise ReadingValidationError(f"{field} must be str, got {type(value).__name__}")
+    if non_empty and not value.strip():
+        raise ReadingValidationError(f"{field} must be non-empty")
+    return value
+
+
+def optional_str(value: object, field: str, *, non_empty: bool = False) -> str | None:
+    """Validate an optional ``str`` field."""
+    if value is None:
+        return None
+    return require_str(value, field, non_empty=non_empty)
+
+
+def require_int(value: object, field: str, *, min_value: int | None = None) -> int:
+    """Validate that ``value`` is an ``int`` (explicitly rejecting ``bool``)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ReadingValidationError(f"{field} must be int, got {type(value).__name__}")
+    if min_value is not None and value < min_value:
+        raise ReadingValidationError(f"{field} must be >= {min_value}, got {value}")
+    return value
+
+
+def optional_int(value: object, field: str, *, min_value: int | None = None) -> int | None:
+    """Validate an optional ``int`` field."""
+    if value is None:
+        return None
+    return require_int(value, field, min_value=min_value)
+
+
+def require_literal(value: object, allowed: frozenset[str], field: str) -> str:
+    """Validate that ``value`` is one of the allowed code strings."""
+    text = require_str(value, field, non_empty=True)
+    if text not in allowed:
+        raise ReadingValidationError(f"{field} must be one of {sorted(allowed)}, got {text!r}")
+    return text
+
+
+@dataclass(frozen=True)
+class DocumentMeta:
+    """Provenance metadata for the input file read."""
+
+    sha256: str
+    filename: str
+    publisher_url: str | None = None
+
+    def __post_init__(self) -> None:
+        digest = require_str(self.sha256, "document.sha256", non_empty=True)
+        if not _SHA256_RE.fullmatch(digest):
+            raise ReadingValidationError(
+                f"document.sha256 must be 64 lowercase hex digits, got {digest!r}"
+            )
+        require_str(self.filename, "document.filename", non_empty=True)
+        optional_str(self.publisher_url, "document.publisher_url", non_empty=True)
+
+
+@dataclass(frozen=True)
+class ElectionMeta:
+    """Election identity as stated by the file itself."""
+
+    kind: ElectionKind | None = None
+    election_date: date | None = None
+    year: int | None = None
+    round: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind is not None:
+            require_literal(self.kind, ELECTION_KINDS, "election.kind")
+        if self.election_date is not None and not isinstance(self.election_date, date):
+            raise ReadingValidationError(
+                f"election.election_date must be date or None, got {type(self.election_date).__name__}"
+            )
+        if self.year is not None:
+            year = require_int(self.year, "election.year", min_value=1800)
+            if year > 9999:
+                raise ReadingValidationError(f"election.year must be <= 9999, got {year}")
+        optional_int(self.round, "election.round", min_value=1)
+
+
+@dataclass(frozen=True)
+class Option:
+    """One selectable option (list, candidate, answer or printed residual group) of a contest."""
+
+    position: int
+    kind: OptionKind
+    printed_name: str
+    printed_short: str | None
+    source_column: str
+
+    def __post_init__(self) -> None:
+        require_int(self.position, "option.position", min_value=1)
+        require_literal(self.kind, OPTION_KINDS, "option.kind")
+        require_str(self.printed_name, "option.printed_name", non_empty=True)
+        optional_str(self.printed_short, "option.printed_short", non_empty=True)
+        require_str(self.source_column, "option.source_column", non_empty=True)
+
+
+@dataclass(frozen=True)
+class Contest:
+    """One ballot contest declared by the file."""
+
+    kind: ContestKind
+    position: int
+    options: tuple[Option, ...]
+    votes_per_voter: int | None = None
+    question: str | None = None
+
+    def __post_init__(self) -> None:
+        require_literal(self.kind, CONTEST_KINDS, "contest.kind")
+        require_int(self.position, "contest.position", min_value=1)
+        if not isinstance(self.options, tuple) or not all(
+            isinstance(opt, Option) for opt in self.options
+        ):
+            raise ReadingValidationError("contest.options must be a tuple of Option")
+        positions = [opt.position for opt in self.options]
+        if len(positions) != len(set(positions)):
+            raise ReadingValidationError("contest.options must have unique positions")
+        optional_int(self.votes_per_voter, "contest.votes_per_voter", min_value=1)
+        optional_str(self.question, "contest.question", non_empty=True)
+
+
+@dataclass(frozen=True)
+class AreaRef:
+    """One administrative or electoral area named by the file for a unit."""
+
+    level: str
+    key: str
+    name: str | None = None
+
+    def __post_init__(self) -> None:
+        require_str(self.level, "area.level", non_empty=True)
+        require_str(self.key, "area.key", non_empty=True)
+        optional_str(self.name, "area.name", non_empty=True)
+
+
+@dataclass(frozen=True)
+class Turnout:
+    """Turnout counts as printed; absent columns stay None, never 0."""
+
+    entitled: int | None = None
+    entitled_without_card: int | None = None
+    entitled_with_card: int | None = None
+    entitled_added: int | None = None
+    voters: int | None = None
+    voters_with_card: int | None = None
+    invalid: int | None = None
+    valid: int | None = None
+
+    def __post_init__(self) -> None:
+        for field in (
+            "entitled",
+            "entitled_without_card",
+            "entitled_with_card",
+            "entitled_added",
+            "voters",
+            "voters_with_card",
+            "invalid",
+            "valid",
+        ):
+            optional_int(getattr(self, field), f"turnout.{field}", min_value=0)
+
+
+@dataclass(frozen=True)
+class OptionVote:
+    """Votes or printed share for one option inside one unit and contest."""
+
+    option_position: int
+    votes: int | None = None
+    printed_share: str | None = None
+
+    def __post_init__(self) -> None:
+        require_int(self.option_position, "vote.option_position", min_value=1)
+        optional_int(self.votes, "vote.votes")
+        share = optional_str(self.printed_share, "vote.printed_share", non_empty=True)
+        if share is not None and not _SHARE_RE.fullmatch(share):
+            raise ReadingValidationError(
+                f"vote.printed_share must be a non-negative decimal string, got {share!r}"
+            )
+        if self.votes is None and self.printed_share is None:
+            raise ReadingValidationError("vote must carry either votes or printed_share")
+
+
+@dataclass(frozen=True)
+class UnitContestResult:
+    """Turnout and per-option votes for one contest on one unit."""
+
+    contest_kind: ContestKind
+    contest_position: int
+    turnout: Turnout
+    votes: tuple[OptionVote, ...]
+
+    def __post_init__(self) -> None:
+        require_literal(self.contest_kind, CONTEST_KINDS, "unit_contest.contest_kind")
+        require_int(self.contest_position, "unit_contest.contest_position", min_value=1)
+        if not isinstance(self.turnout, Turnout):
+            raise ReadingValidationError("unit_contest.turnout must be Turnout")
+        if not isinstance(self.votes, tuple) or not all(
+            isinstance(v, OptionVote) for v in self.votes
+        ):
+            raise ReadingValidationError("unit_contest.votes must be a tuple of OptionVote")
+        positions = [v.option_position for v in self.votes]
+        if len(positions) != len(set(positions)):
+            raise ReadingValidationError("unit_contest.votes must have unique option_position")
+
+
+@dataclass(frozen=True)
+class Unit:
+    """One counted unit: polling district, postal district, or printed total."""
+
+    area_key: str
+    number: str
+    printed_name: str | None
+    kind: UnitKind
+    postal_mode: PostalMode | None
+    source_ref: str
+    areas: tuple[AreaRef, ...]
+    contests: tuple[UnitContestResult, ...]
+
+    def __post_init__(self) -> None:
+        require_str(self.area_key, "unit.area_key", non_empty=True)
+        require_str(self.number, "unit.number", non_empty=False)
+        optional_str(self.printed_name, "unit.printed_name", non_empty=True)
+        require_literal(self.kind, UNIT_KINDS, "unit.kind")
+        if self.kind == "postal":
+            if self.postal_mode is not None:
+                raise ReadingValidationError(
+                    f"postal unit must have postal_mode=None, got {self.postal_mode!r}"
+                )
+        elif self.kind == "ballot_box":
+            if self.postal_mode not in {"included", "separate"}:
+                raise ReadingValidationError(
+                    f"ballot_box unit requires postal_mode in ('included', 'separate'), got {self.postal_mode!r}"
+                )
+        elif self.kind == "total" and self.postal_mode not in {"included", "excluded"}:
+            raise ReadingValidationError(
+                f"total unit requires postal_mode in ('included', 'excluded'), got {self.postal_mode!r}"
+            )
+        require_str(self.source_ref, "unit.source_ref", non_empty=True)
+        if not isinstance(self.areas, tuple) or not all(isinstance(a, AreaRef) for a in self.areas):
+            raise ReadingValidationError("unit.areas must be a tuple of AreaRef")
+        if not isinstance(self.contests, tuple) or not all(
+            isinstance(c, UnitContestResult) for c in self.contests
+        ):
+            raise ReadingValidationError("unit.contests must be a tuple of UnitContestResult")
+        keys = [(c.contest_kind, c.contest_position) for c in self.contests]
+        if len(keys) != len(set(keys)):
+            raise ReadingValidationError(
+                "unit.contests must have unique (contest_kind, contest_position)"
+            )
+
+
+@dataclass(frozen=True)
+class ReadingNote:
+    """Remark from the data description or observation recorded during reading."""
+
+    code: str
+    message: str
+    source_ref: str | None = None
+
+    def __post_init__(self) -> None:
+        require_str(self.code, "note.code", non_empty=True)
+        require_str(self.message, "note.message", non_empty=True)
+        optional_str(self.source_ref, "note.source_ref", non_empty=True)
+
+
+@dataclass(frozen=True)
+class Reading:
+    """Complete neutral reading of one official election file."""
+
+    document: DocumentMeta
+    election: ElectionMeta
+    result_status: ResultStatus
+    contests: tuple[Contest, ...]
+    units: tuple[Unit, ...]
+    printed_totals: tuple[Unit, ...] = ()
+    notes: tuple[ReadingNote, ...] = ()
+    schema_version: int = SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        version = require_int(self.schema_version, "schema_version", min_value=1)
+        if version != SCHEMA_VERSION:
+            raise ReadingValidationError(
+                f"Unsupported schema_version {version}; expected {SCHEMA_VERSION}"
+            )
+        if not isinstance(self.document, DocumentMeta):
+            raise ReadingValidationError("document must be DocumentMeta")
+        if not isinstance(self.election, ElectionMeta):
+            raise ReadingValidationError("election must be ElectionMeta")
+        require_literal(self.result_status, RESULT_STATUSES, "result_status")
+        if not isinstance(self.contests, tuple) or not all(
+            isinstance(c, Contest) for c in self.contests
+        ):
+            raise ReadingValidationError("contests must be a tuple of Contest")
+        contest_options: dict[tuple[ContestKind, int], frozenset[int]] = {}
+        for contest in self.contests:
+            key = (contest.kind, contest.position)
+            if key in contest_options:
+                raise ReadingValidationError(f"Duplicate contest {key!r}")
+            contest_options[key] = frozenset(opt.position for opt in contest.options)
+        for label, group in (("units", self.units), ("printed_totals", self.printed_totals)):
+            if not isinstance(group, tuple) or not all(isinstance(u, Unit) for u in group):
+                raise ReadingValidationError(f"{label} must be a tuple of Unit")
+            for unit in group:
+                for uc in unit.contests:
+                    ckey = (uc.contest_kind, uc.contest_position)
+                    allowed_opts = contest_options.get(ckey)
+                    if allowed_opts is None:
+                        raise ReadingValidationError(
+                            f"{label} references undeclared contest {ckey!r} ({unit.source_ref})"
+                        )
+                    for vote in uc.votes:
+                        if vote.option_position not in allowed_opts:
+                            raise ReadingValidationError(
+                                f"{label} references unknown option_position {vote.option_position} "
+                                f"in contest {ckey!r} ({unit.source_ref})"
+                            )
+        if not isinstance(self.notes, tuple) or not all(
+            isinstance(n, ReadingNote) for n in self.notes
+        ):
+            raise ReadingValidationError("notes must be a tuple of ReadingNote")

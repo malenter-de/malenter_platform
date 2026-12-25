@@ -7,13 +7,14 @@ from collections.abc import Sequence
 import pytest
 
 from budget_pdf.plans import read_tables
-from budget_pdf.state_forms import CATALOGUE_BY_CODE, match_line_label
 from budget_pdf.tax_overview import (
     check_tax_overview,
     parse_tax_overview_page,
     read_tax_overviews,
 )
 from budget_pdf.text import Line, Page, Word
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from haushaltsrecht.state_forms import CATALOGUE_BY_CODE, match_line_label
 
 pytestmark = pytest.mark.unit
 
@@ -259,9 +260,9 @@ def test_reads_wrapped_labels_misprinted_col_numbers_and_split_digits_exact() ->
         col_numbers=["1", "3", "4", "5", "6", "6"],
         split_digit_cell=True,
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "exact"
     assert table.problems == []
@@ -290,9 +291,9 @@ def test_captures_column_footnotes_and_cameral_note() -> None:
         year_footnotes={2016: "1)", 2017: "1)", 2018: "1)"},
         footnotes_below=["1) Zahlen gem. kameralistischem Haushalt"],
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "exact"
     assert [c.footnote_marks for c in table.columns] == [("1)",), ("1)",), ("1)",), (), ()]
@@ -304,9 +305,9 @@ def test_unknown_column_head_is_an_error_not_a_guess() -> None:
     page = _make_tax_page(
         heads=["Ergebnis", "Ergebinis", "Ergebnis", "Plan", "Plan"],
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "incomplete"
     assert table.columns[1].raw_kind == "Ergebinis"
@@ -319,9 +320,9 @@ def test_unknown_line_label_is_an_error_not_a_guess() -> None:
         heads=["Ergebnis", "Ergebnis", "Ergebnis", "Plan", "Plan"],
         extra_body=[("Unbekannte Sonderabgabe", ["10", "10", "10", "10", "10"])],
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "incomplete"
     assert any("unknown line label 'Unbekannte Sonderabgabe'" in p for p in table.problems)
@@ -332,9 +333,9 @@ def test_unknown_unit_header_is_an_error() -> None:
         heads=["Ergebnis", "Ergebnis", "Ergebnis", "Plan", "Plan"],
         unit_token="EUR",
     )
-    table = parse_tax_overview_page(page)
+    table = parse_tax_overview_page(page, profile=SCHLESWIG_HOLSTEIN)
     assert table is not None
-    verdict = check_tax_overview(table)
+    verdict = check_tax_overview(table, profile=SCHLESWIG_HOLSTEIN)
 
     assert verdict.status == "incomplete"
     assert any("unknown unit header" in p for p in table.problems)
@@ -345,7 +346,7 @@ def test_rounding_within_1000_per_line_passes_as_rounding_and_beyond_fails() -> 
     page_rounding = _make_tax_page(
         heads=["Ergebnis", "Ergebnis", "Ergebnis", "Plan", "Plan"],
     )
-    base_table = parse_tax_overview_page(page_rounding)
+    base_table = parse_tax_overview_page(page_rounding, profile=SCHLESWIG_HOLSTEIN)
     assert base_table is not None
     base_rev = [
         line.amounts_teur[i]
@@ -369,10 +370,11 @@ def test_rounding_within_1000_per_line_passes_as_rounding_and_beyond_fails() -> 
                 "summe_allgemeine_deckungsmittel": rev_plus_3,
                 "differenz": diff_plus_3,
             },
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert t_round is not None
-    v_round = check_tax_overview(t_round)
+    v_round = check_tax_overview(t_round, profile=SCHLESWIG_HOLSTEIN)
     assert v_round.status == "rounding"
     assert len(v_round.findings) == 1
     assert v_round.findings[0].rounding is True
@@ -387,10 +389,11 @@ def test_rounding_within_1000_per_line_passes_as_rounding_and_beyond_fails() -> 
                 "summe_allgemeine_deckungsmittel": rev_plus_50,
                 "differenz": diff_plus_50,
             },
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert t_fail is not None
-    v_fail = check_tax_overview(t_fail)
+    v_fail = check_tax_overview(t_fail, profile=SCHLESWIG_HOLSTEIN)
     assert v_fail.status == "failed"
     assert v_fail.findings[0].rounding is False
 
@@ -404,13 +407,13 @@ def test_scan_only_section_heading_page_is_reported_unreadable() -> None:
             _line([_word(280.0, "Vorbericht 9", 20.0)]),
         ],
     )
-    reading = read_tax_overviews([scan_page])
+    reading = read_tax_overviews([scan_page], profile=SCHLESWIG_HOLSTEIN)
     assert reading.tables == []
     assert len(reading.unreadable_pages) == 1
     assert reading.unreadable_pages[0][0] == 15
 
     # Also captured in read_tables single-pass Reading.
-    full = read_tables([scan_page])
+    full = read_tables([scan_page], profile=SCHLESWIG_HOLSTEIN)
     assert full.tax_overviews == []
     assert len(full.tax_overview_unreadable) == 1
     assert full.tax_overview_unreadable[0][0] == 15
@@ -434,3 +437,41 @@ def test_label_normalisation_and_catalogue_lookup() -> None:
         is CATALOGUE_BY_CODE["familienleistungsausgleich"]
     )
     assert match_line_label("Völlig unbekannte Zeile") is None
+
+
+def test_tax_overview_heading_uses_handed_state_profile() -> None:
+    """L4: tax overview heading citation and title words come from StateProfile, not tax_overview.py."""
+    import re
+    from dataclasses import replace
+
+    sh_heading_page = Page(
+        number=15,
+        lines=[
+            _line([_word(50.0, "§ 6 Abs. 1 Nr. 1 GemHVO-Doppik", 700.0)]),
+        ],
+    )
+    other_heading_page = Page(
+        number=16,
+        lines=[
+            _line([_word(50.0, "§ 99 Abs. 2 GemHVO-Test", 700.0)]),
+        ],
+    )
+    custom_form = replace(
+        SCHLESWIG_HOLSTEIN.tax_overview_form,
+        heading_section_pattern=re.compile(r"§\s*99\s*Abs\.\s*2\s*GemHVO-Test", re.IGNORECASE),
+        heading_title_prefix="steuerübersicht musterland",
+        heading_required_words=("zuweisungen", "abgaben"),
+    )
+    custom_profile = replace(SCHLESWIG_HOLSTEIN, tax_overview_form=custom_form)
+
+    # Custom profile recognises its own statutory citation and ignores SH's § 6 Abs. 1 Nr. 1 GemHVO.
+    custom_reading = read_tax_overviews(
+        [sh_heading_page, other_heading_page], profile=custom_profile
+    )
+    assert [p for p, _ in custom_reading.unreadable_pages] == [16]
+
+    # SH profile recognises SH's citation and ignores the custom state's citation.
+    sh_reading = read_tax_overviews(
+        [sh_heading_page, other_heading_page], profile=SCHLESWIG_HOLSTEIN
+    )
+    assert [p for p, _ in sh_reading.unreadable_pages] == [15]

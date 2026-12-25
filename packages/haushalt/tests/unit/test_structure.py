@@ -24,6 +24,7 @@ from haushalt.structure import (
     plan_totals,
     resolve_refiled_check_status,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -364,11 +365,11 @@ def test_build_plan_tree_rejects_duplicate_slugs_missing_parent_and_cycles() -> 
         # Level not in key_levels -> stays None.
         ("Budgetgruppe", "1203", None, ("Produktgruppe", "Produkt"), None),
         ("Produktgruppe", "111", None, (), None),
-        # Missing, too short, or non-digit keys -> stays None.
+        # Missing or empty keys -> stays None.
         ("Produkt", None, None, ("Produkt",), None),
-        ("Produkt", "12", None, ("Produkt",), None),
-        ("Produkt", "11A", None, ("Produkt",), None),
         ("Produkt", "", None, ("Produkt",), None),
+        # Area ranges on container units stay valid when printed.
+        ("Produktbereich", "21-24", "2.1-2.4", ("Produktgruppe", "Produkt"), "2.1-2.4"),
     ],
 )
 def test_derive_framework_code_rules(
@@ -384,9 +385,46 @@ def test_derive_framework_code_rules(
             key=key,
             printed_code=printed_code,
             key_levels=key_levels,
+            profile=SCHLESWIG_HOLSTEIN,
         )
         == expected
     )
+
+
+@pytest.mark.parametrize(
+    ("level", "key", "printed_code"),
+    [
+        ("Produkt", "11240201", None),
+        ("Produkt", "010101", None),
+        ("Produkt", "12", None),
+        ("Produkt", "11A", None),
+        ("Produkt", "711", None),
+        ("Produktbudget", "120101", "1.1.2.40201"),
+        ("Produktbudget", "120101", "0.1.0.101"),
+        ("Produktbudget", "120101", "1.26.0"),
+        ("Produktbudget", "120101", "9.1.1"),
+    ],
+)
+def test_derive_framework_code_rejects_foreign_or_invalid_codes_with_code_and_unit(
+    level: str,
+    key: str | None,
+    printed_code: str | None,
+) -> None:
+    from haushaltsrecht import InvalidFrameworkCodeError
+
+    bad_value = printed_code if printed_code is not None else (key or "")
+    with pytest.raises(InvalidFrameworkCodeError) as exc_info:
+        derive_framework_code(
+            level=level,
+            key=key,
+            printed_code=printed_code,
+            key_levels=("Produktgruppe", "Produkt"),
+            unit="produkt-foreign-1",
+            profile=SCHLESWIG_HOLSTEIN,
+        )
+    message = str(exc_info.value)
+    assert repr(bad_value) in message
+    assert "produkt-foreign-1" in message
 
 
 def test_match_hold_backs_matches_specific_and_all_statements_and_rejects_unknowns() -> None:
@@ -675,6 +713,7 @@ def test_resolve_refiled_check_status_clears_duplicate_only_when_own_sums_check(
             "incomplete",
             "page 105: duplicate result table for Produktgruppe 111 (already on page 102); "
             "page 105: row 10 placed by label; page 105: row 26 placed by label",
+            profile=SCHLESWIG_HOLSTEIN,
         )
         == "exact"
     )
@@ -687,6 +726,7 @@ def test_resolve_refiled_check_status_clears_duplicate_only_when_own_sums_check(
             "page 236: row 18 placed by label; "
             "row 18 column 4: printed 18640, computed 18639 (rows); "
             "row 19 column 4: printed -10797, computed -10798 (rows)",
+            profile=SCHLESWIG_HOLSTEIN,
         )
         == "rounding"
     )
@@ -697,6 +737,7 @@ def test_resolve_refiled_check_status_clears_duplicate_only_when_own_sums_check(
             "incomplete",
             "page 236: duplicate result table for Produktgruppe 537 (already on page 227); "
             "row 19 column 4: printed -10797, computed -10700 (rows)",
+            profile=SCHLESWIG_HOLSTEIN,
         )
         == "failed"
     )
@@ -708,6 +749,7 @@ def test_resolve_refiled_check_status_clears_duplicate_only_when_own_sums_check(
             "page 236: duplicate result table for Produktgruppe 537 (already on page 227); "
             "row 18 column 4: printed 18640, computed 18639 (rows)",
             cents=True,
+            profile=SCHLESWIG_HOLSTEIN,
         )
         == "failed"
     )
@@ -718,20 +760,29 @@ def test_resolve_refiled_check_status_clears_duplicate_only_when_own_sums_check(
             "incomplete",
             "page 233: duplicate result table for Produktgruppe 553 (already on page 100); "
             "rows [13] for row 18",
+            profile=SCHLESWIG_HOLSTEIN,
         )
         == "incomplete"
     )
     # Non-duplicate incomplete stays incomplete; failed stays failed; exact stays exact.
     assert (
-        resolve_refiled_check_status("result", "incomplete", "rows [13] for row 18") == "incomplete"
+        resolve_refiled_check_status(
+            "result", "incomplete", "rows [13] for row 18", profile=SCHLESWIG_HOLSTEIN
+        )
+        == "incomplete"
     )
     assert (
         resolve_refiled_check_status(
-            "result", "failed", "row 26 column 6: printed 1, computed 2 (rows)"
+            "result",
+            "failed",
+            "row 26 column 6: printed 1, computed 2 (rows)",
+            profile=SCHLESWIG_HOLSTEIN,
         )
         == "failed"
     )
-    assert resolve_refiled_check_status("result", "exact", None) == "exact"
+    assert (
+        resolve_refiled_check_status("result", "exact", None, profile=SCHLESWIG_HOLSTEIN) == "exact"
+    )
 
 
 def test_match_refiles_considers_budget_plans_only_and_resolves_target_in_same_load() -> None:
@@ -971,6 +1022,7 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
         check_notes="row 26 column 6: printed 14300, computed 14000 (rows)",
         lines=lines,
         amends=(good,),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert res.check_status == "exact"
     assert len(res.applied) == 1
@@ -1002,6 +1054,7 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
             check_notes=None,
             lines=lines,
             amends=(bad_line,),
+            profile=SCHLESWIG_HOLSTEIN,
         )
     assert bad_line.describe() in str(exc_line.value)
 
@@ -1027,6 +1080,7 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
             check_notes=None,
             lines=lines,
             amends=(bad_col,),
+            profile=SCHLESWIG_HOLSTEIN,
         )
     assert bad_col.describe() in str(exc_col.value)
 
@@ -1052,6 +1106,7 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
             check_notes=None,
             lines=lines,
             amends=(stale_val,),
+            profile=SCHLESWIG_HOLSTEIN,
         )
     assert stale_val.describe() in str(exc_stale.value)
     assert "-300" in str(exc_stale.value)
@@ -1078,6 +1133,7 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
             check_notes=None,
             lines=lines,
             amends=(stale_blank,),
+            profile=SCHLESWIG_HOLSTEIN,
         )
     assert stale_blank.describe() in str(exc_blank.value)
 
@@ -1104,6 +1160,7 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
             check_notes=None,
             lines=lines_empty24,
             amends=(stale_nonblank,),
+            profile=SCHLESWIG_HOLSTEIN,
         )
     assert stale_nonblank.describe() in str(exc_nb.value)
 
@@ -1130,6 +1187,7 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
             check_notes=None,
             lines=lines,
             amends=(good, dup),
+            profile=SCHLESWIG_HOLSTEIN,
         )
     assert dup.describe() in str(exc_dup.value)
 
@@ -1155,6 +1213,7 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
             check_notes=None,
             lines=lines,
             amends=(still_wrong,),
+            profile=SCHLESWIG_HOLSTEIN,
         )
     assert still_wrong.describe() in str(exc_arith.value)
     assert "failed" in str(exc_arith.value)
@@ -1184,6 +1243,7 @@ def test_apply_amends_to_table_validates_line_column_printed_duplicates_and_arit
         check_notes="row 1 column 6: printed 0, computed 500 (items)",
         lines=lines_with_item,
         amends=(fix_item,),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert item_res.check_status == "exact"
     assert item_res.applied[0].label == "Konto 4562000"
@@ -1227,6 +1287,7 @@ def test_match_assigns_resolves_and_validates_strictly() -> None:
         units,
         (by_slug, by_level_key, by_keyless, disambiguated),
         key_levels=("Produktgruppe",),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert matched == {
         0: by_slug,
@@ -1234,25 +1295,25 @@ def test_match_assigns_resolves_and_validates_strictly() -> None:
         2: by_keyless,
         4: disambiguated,
     }
-    assert match_assigns(units, ()) == {}
+    assert match_assigns(units, (), profile=SCHLESWIG_HOLSTEIN) == {}
 
     # Unknown unit fails naming the entry.
     missing = Assign(plan_year=2026, slug="no-such-unit", code="1.2.6", reason="missing")
     with pytest.raises(CorrectionsError) as exc_missing:
-        match_assigns(units, (missing,))
+        match_assigns(units, (missing,), profile=SCHLESWIG_HOLSTEIN)
     assert missing.describe() in str(exc_missing.value)
     assert "matches no loaded unit" in str(exc_missing.value)
 
     # Annual accounts unit is never matched.
     accounts_entry = Assign(plan_year=2025, slug="jahresabschluss", code="1.1.1", reason="accounts")
     with pytest.raises(CorrectionsError) as exc_acc:
-        match_assigns(units, (accounts_entry,))
+        match_assigns(units, (accounts_entry,), profile=SCHLESWIG_HOLSTEIN)
     assert accounts_entry.describe() in str(exc_acc.value)
 
     # Ambiguous (level, key) fails listing both slugs and naming the entry.
     ambiguous = Assign(plan_year=2026, level="Budgetgruppe", key="100", code="1.1.1", reason="amb")
     with pytest.raises(CorrectionsError) as exc_amb:
-        match_assigns(units, (ambiguous,))
+        match_assigns(units, (ambiguous,), profile=SCHLESWIG_HOLSTEIN)
     assert "1-budgetgruppe-100" in str(exc_amb.value)
     assert "2-budgetgruppe-100" in str(exc_amb.value)
     assert ambiguous.describe() in str(exc_amb.value)
@@ -1262,7 +1323,7 @@ def test_match_assigns_resolves_and_validates_strictly() -> None:
         plan_year=2026, slug="produktbudget-120101", code="1.2.6", reason="override"
     )
     with pytest.raises(CorrectionsError) as exc_printed:
-        match_assigns(units, (already_printed,))
+        match_assigns(units, (already_printed,), profile=SCHLESWIG_HOLSTEIN)
     assert "already prints framework code '1.1.1'" in str(exc_printed.value)
     assert already_printed.describe() in str(exc_printed.value)
 
@@ -1271,7 +1332,9 @@ def test_match_assigns_resolves_and_validates_strictly() -> None:
         plan_year=2023, level="Produktgruppe", key="126", code="1.2.6", reason="derived"
     )
     with pytest.raises(CorrectionsError) as exc_derived:
-        match_assigns(units, (already_derived,), key_levels=("Produktgruppe",))
+        match_assigns(
+            units, (already_derived,), key_levels=("Produktgruppe",), profile=SCHLESWIG_HOLSTEIN
+        )
     assert "already derives framework code '1.2.6'" in str(exc_derived.value)
     assert already_derived.describe() in str(exc_derived.value)
 
@@ -1280,21 +1343,21 @@ def test_match_assigns_resolves_and_validates_strictly() -> None:
         plan_year=2026, level="Produktbudget", key="910101", code="1.2.8", reason="dup"
     )
     with pytest.raises(CorrectionsError) as exc_dup:
-        match_assigns(units, (by_slug, dup_by_lk))
+        match_assigns(units, (by_slug, dup_by_lk), profile=SCHLESWIG_HOLSTEIN)
     assert "Duplicate assign" in str(exc_dup.value)
     assert dup_by_lk.describe() in str(exc_dup.value)
 
     # Programmatically constructed invalid code fails naming the entry.
     bad_code = Assign(plan_year=2026, slug="produktbudget-910101", code="bad", reason="invalid")
     with pytest.raises(CorrectionsError) as exc_code:
-        match_assigns(units, (bad_code,))
+        match_assigns(units, (bad_code,), profile=SCHLESWIG_HOLSTEIN)
     assert "not a valid product framework code" in str(exc_code.value)
     assert bad_code.describe() in str(exc_code.value)
 
     # Programmatically constructed unknown framework area fails naming the entry.
     bad_area = Assign(plan_year=2026, slug="produktbudget-910101", code="9.9.9", reason="area 9")
     with pytest.raises(CorrectionsError) as exc_area:
-        match_assigns(units, (bad_area,))
+        match_assigns(units, (bad_area,), profile=SCHLESWIG_HOLSTEIN)
     assert "unknown product area" in str(exc_area.value)
     assert bad_area.describe() in str(exc_area.value)
 
@@ -1455,3 +1518,85 @@ def test_match_unit_buildings_honors_to_plan_year_and_later_superseding_entry() 
         5 not in res.by_index
     )  # Ended after to_plan_year=2027 -> no match and no warning in 2028.
     assert res.warnings == ()
+
+
+def test_resolve_refiled_check_status_accepts_profile_parameter() -> None:
+    """M1: resolve_refiled_check_status reads its handed StateProfile rather than SH globals."""
+    import inspect
+    from dataclasses import replace
+
+    from haushalt.structure import resolve_refiled_check_status
+    from haushaltsrecht import SCHLESWIG_HOLSTEIN, Rule
+
+    params = inspect.signature(resolve_refiled_check_status).parameters
+    assert "profile" in params
+    assert params["profile"].default is inspect.Parameter.empty
+
+    # Under SH, row 10 has 9 summands (tolerance 4), so diff=3 after clearing the duplicate
+    # problem resolves to "rounding". Under a custom profile whose form_rules give row 10 only
+    # 2 summands (tolerance 1), the same note resolves to "failed".
+    note = (
+        "page 12: duplicate result table for Produktbudget 11110 (already on page 5); "
+        "row 10 column 6: printed 100, computed 97 (rows)"
+    )
+    assert (
+        resolve_refiled_check_status("result", "incomplete", note, profile=SCHLESWIG_HOLSTEIN)
+        == "rounding"
+    )
+    custom_profile = replace(
+        SCHLESWIG_HOLSTEIN,
+        form_rules={
+            **SCHLESWIG_HOLSTEIN.form_rules,
+            "result": (Rule(total=10, plus=(1, 2)),),
+        },
+    )
+    assert (
+        resolve_refiled_check_status("result", "incomplete", note, profile=custom_profile)
+        == "failed"
+    )
+
+
+@pytest.mark.parametrize("bad_key", ["12", "A1", "7110", "111201"])
+def test_match_assigns_repairs_unfit_key_in_key_level(bad_key: str) -> None:
+    """L1: corrections.toml [[assign]] can repair a key-level unit whose key does not fit."""
+    units = (
+        UnitRef(
+            2027,
+            "Produkt",
+            bad_key,
+            f"produkt-{bad_key.lower()}",
+            load_id=1,
+            code=None,
+        ),
+    )
+    assign = Assign(
+        plan_year=2027,
+        slug=f"produkt-{bad_key.lower()}",
+        code="1.1.1",
+        reason="misprinted product key in 2027 plan",
+    )
+    matched = match_assigns(units, (assign,), key_levels=("Produkt",), profile=SCHLESWIG_HOLSTEIN)
+    assert matched == {0: assign}
+
+
+@pytest.mark.parametrize("bad_code", ["7.1", "1.26.0", "1.1.1.20.1"])
+def test_match_assigns_repairs_unfit_printed_code(bad_code: str) -> None:
+    """L1: corrections.toml [[assign]] can repair a unit whose printed code does not fit."""
+    units = (
+        UnitRef(
+            2027,
+            "Produktbudget",
+            "1",
+            "produktbudget-1",
+            load_id=1,
+            code=bad_code,
+        ),
+    )
+    assign = Assign(
+        plan_year=2027,
+        slug="produktbudget-1",
+        code="1.1.1.20",
+        reason="misprinted framework code in 2027 plan",
+    )
+    matched = match_assigns(units, (assign,), key_levels=(), profile=SCHLESWIG_HOLSTEIN)
+    assert matched == {0: assign}

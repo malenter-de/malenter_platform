@@ -13,36 +13,15 @@ from __future__ import annotations
 
 import json
 import logging
-import tomllib
 import weakref
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from importlib import resources
-from pathlib import Path
 from typing import Any
 
 import psycopg
 
-from budget_pdf.account_chart import format_account_label
-from budget_pdf.forms import OVERALL_RESULT_BASE, RULES
-from budget_pdf.state_forms import (
-    ACCOUNTS_FINANCIAL_FORM,
-    ACCOUNTS_RESULT_FORM,
-    CATALOGUE_BY_CODE,
-    CATALOGUE_ORDER,
-    OVERALL_RESULT_FORM,
-    PARTIAL_FINANCIAL_FORM,
-    PARTIAL_RESULT_27_FORM,
-    PARTIAL_RESULT_FORM,
-    accounts_negated_rows,
-    has_extended_overall_result_closing,
-    is_extended_partial_result,
-    parse_framework_code,
-    partial_to_overall_result_kind_row,
-    require_row_spec,
-)
 from haushalt.caveats import figure_kind_for_column
 from haushalt.kinds import (
     attach_kinds,
@@ -53,6 +32,7 @@ from haushalt.kinds import (
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
 from haushalt.tax_overview import TaxOverviewSourceRef, parse_calculated_sources
 from haushalt.years import fiscal_years
+from haushaltsrecht import StateProfile
 from malenter.freeze import (
     ProblemError,
     ReleaseRow,
@@ -67,12 +47,6 @@ LENSES: tuple[str, ...] = ("task", "department")
 _DEFAULT_WHOLE_BUDGET_LEVELS = frozenset((OVERALL_PLAN_UNIT.level, ACCOUNTS_UNIT.level))
 
 ACCOUNTS_UNIT_SLUG = "jahresabschluss"
-_RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = PARTIAL_RESULT_FORM.summary_fields
-_OVERALL_RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = OVERALL_RESULT_FORM.summary_fields
-_RESULT_FIELD_NAMES: tuple[str, ...] = tuple(name for name, _ in _RESULT_ROW_FIELDS)
-
-_FINANCIAL_ROW_FIELDS: tuple[tuple[str, int], ...] = PARTIAL_FINANCIAL_FORM.summary_fields
-_FINANCIAL_FIELD_NAMES: tuple[str, ...] = tuple(name for name, _ in _FINANCIAL_ROW_FIELDS)
 
 ROOT_NODE_ID = "root"
 UNASSIGNED_NODE_ID = "unassigned"
@@ -511,6 +485,7 @@ class PublishedRelease:
     documents: tuple[DocumentRow, ...]
     units: tuple[UnitRow, ...]
     amounts: tuple[AmountRow, ...]
+    profile: StateProfile = field(kw_only=True)
     accounts_checks: tuple[AccountsCheckRow, ...] = ()
     dropped_items: tuple[DroppedItemRow, ...] = ()
     supplement_overall: tuple[SupplementOverallRow, ...] = ()
@@ -656,51 +631,11 @@ def _get_release_index(data: PublishedRelease) -> _ReleaseIndex:
     return index
 
 
-def load_product_areas(path: Path | None = None) -> dict[str, str]:
-    """Load the product-area digit-to-name table from ``product_areas.toml``.
-
-    Args:
-        path: Optional explicit TOML file path; defaults to the packaged
-            ``haushalt/frameworks/product_areas.toml``.
-
-    Returns:
-        Mapping from product-area digit string (for example ``"1"``) to its
-        German display name.
-    """
-    if path is None:
-        raw_text = (
-            resources.files("haushalt")
-            .joinpath("frameworks", "product_areas.toml")
-            .read_text(encoding="utf-8")
-        )
-    else:
-        raw_text = path.read_text(encoding="utf-8")
-    parsed = tomllib.loads(raw_text)
-    if not isinstance(parsed, dict):
-        msg = "product_areas.toml must contain a TOML table"
-        raise ValueError(msg)
-
-    raw_table: Any
-    if "areas" in parsed and isinstance(parsed["areas"], dict):
-        raw_table = parsed["areas"]
-    else:
-        raw_table = parsed
-
-    result: dict[str, str] = {}
-    for key, value in raw_table.items():
-        if not isinstance(key, str) or not isinstance(value, str):
-            msg = f"Invalid product_areas.toml entry {key!r}: expected string -> string"
-            raise ValueError(msg)
-        cleaned = value.strip()
-        if cleaned:
-            result[key.strip()] = cleaned
-    return result
-
-
 def _load_release_scoped(
     connection: psycopg.Connection[Any],
     release: str = "latest",
     *,
+    profile: StateProfile,
     dataset_id: str = DATASET_ID,
     include_units: bool = True,
     include_amounts: bool = True,
@@ -1132,8 +1067,8 @@ def _load_release_scoped(
                 """,
                 (
                     release_obj.release_id,
-                    PARTIAL_RESULT_27_FORM.last_row,
-                    OVERALL_RESULT_FORM.extended_closing_last_row,
+                    profile.partial_result_27.last_row,
+                    profile.overall_result.extended_closing_last_row,
                 ),
             ).fetchall()
             partial_ext: set[tuple[int, str, int]] = set()
@@ -1141,9 +1076,9 @@ def _load_release_scoped(
             for r in ext_rows:
                 key = (int(r[0]), str(r[1]), int(r[2]))
                 rno = int(r[3])
-                if rno == PARTIAL_RESULT_27_FORM.last_row:
+                if rno == profile.partial_result_27.last_row:
                     partial_ext.add(key)
-                elif rno == OVERALL_RESULT_FORM.extended_closing_last_row:
+                elif rno == profile.overall_result.extended_closing_last_row:
                     overall_ext.add(key)
             extended_result_tables = frozenset(partial_ext)
             extended_overall_result_tables = frozenset(overall_ext)
@@ -1156,7 +1091,7 @@ def _load_release_scoped(
                   AND item_no IS NULL
                   AND row_no >= %s
                 """,
-                (release_obj.release_id, OVERALL_RESULT_FORM.closing_start_row),
+                (release_obj.release_id, profile.overall_result.closing_start_row),
             ).fetchall()
             for hr in header_rows:
                 hkey = (int(hr[0]), str(hr[1]), str(hr[2]), int(hr[3]), int(hr[4]))
@@ -1507,6 +1442,7 @@ def _load_release_scoped(
         documents=documents,
         units=units,
         amounts=amounts,
+        profile=profile,
         accounts_checks=accounts_checks,
         dropped_items=dropped_items,
         supplement_overall=supplement_overall,
@@ -1533,6 +1469,7 @@ def load_release(
     connection: psycopg.Connection[Any],
     release: str = "latest",
     *,
+    profile: StateProfile,
     dataset_id: str = DATASET_ID,
 ) -> PublishedRelease:
     """Read one released budget snapshot from ``published.*``.
@@ -1544,6 +1481,7 @@ def load_release(
     Args:
         connection: Open ``psycopg`` connection.
         release: Release label (for example ``"2026-12-17.1"``) or ``"latest"``.
+        profile: Statutory state budget profile attached to the snapshot.
         dataset_id: Dataset identifier in ``published.release`` (default ``"haushalt"``).
 
     Returns:
@@ -1555,6 +1493,7 @@ def load_release(
     return _load_release_scoped(
         connection,
         release=release,
+        profile=profile,
         dataset_id=dataset_id,
         include_units=True,
         include_amounts=True,
@@ -1627,6 +1566,7 @@ def _resolve_release(
     source: PublishedRelease | psycopg.Connection[Any],
     release: str,
     *,
+    profile: StateProfile | None = None,
     include_units: bool = True,
     include_amounts: bool = True,
     include_tax_overview: bool = False,
@@ -1642,9 +1582,13 @@ def _resolve_release(
 ) -> PublishedRelease:
     if isinstance(source, PublishedRelease):
         return source
+    if profile is None:
+        msg = "profile is required when reading a release from a database connection"
+        raise ValueError(msg)
     return _load_release_scoped(
         source,
         release=release,
+        profile=profile,
         include_units=include_units,
         include_amounts=include_amounts,
         include_tax_overview=include_tax_overview,
@@ -1705,12 +1649,14 @@ def _table_layout_info(data: PublishedRelease) -> _TableLayoutInfo:
             if hkey not in headers:
                 headers[hkey] = (drow.label, tuple(drow.account_groups))
     detected_partial = {
-        key for key, row_nos in rows_by_table.items() if is_extended_partial_result(row_nos)
+        key
+        for key, row_nos in rows_by_table.items()
+        if data.profile.is_extended_partial_result(row_nos)
     }
     detected_overall = {
         key
         for key, row_nos in rows_by_table.items()
-        if has_extended_overall_result_closing(row_nos)
+        if data.profile.has_extended_overall_result_closing(row_nos)
     }
     pub_slugs: frozenset[tuple[int, str]] | None = (
         frozenset((u.plan_year, u.slug) for u in data.units)
@@ -1763,6 +1709,7 @@ def correction_figure_kind(
 def _correction_dict(
     corr: CorrectionRow,
     *,
+    profile: StateProfile,
     doc_kind: str = "budget_plan",
     plan_year: int | None = None,
     layout: _TableLayoutInfo | None = None,
@@ -1779,7 +1726,7 @@ def _correction_dict(
             ):
                 is_extended = True
             else:
-                is_extended = corr.row_no == PARTIAL_RESULT_27_FORM.last_row
+                is_extended = corr.row_no == profile.partial_result_27.last_row
         elif corr.statement == "result" and is_overall:
             if (
                 layout is not None
@@ -1788,7 +1735,7 @@ def _correction_dict(
             ):
                 is_extended = True
             else:
-                is_extended = corr.row_no == OVERALL_RESULT_FORM.extended_closing_last_row
+                is_extended = corr.row_no == profile.overall_result.extended_closing_last_row
         else:
             is_extended = False
         header_label = corr.label or ""
@@ -1799,7 +1746,7 @@ def _correction_dict(
             )
             if hdr is not None:
                 header_label, header_groups = hdr
-        spec = require_row_spec(
+        spec = profile.require_row_spec(
             corr.statement,
             corr.row_no,
             overall=is_overall,
@@ -1906,6 +1853,7 @@ def _format_date(value: date | str | None) -> str | None:
 def _document_dict(
     doc: DocumentRow,
     *,
+    profile: StateProfile,
     layout: _TableLayoutInfo | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
@@ -1920,7 +1868,9 @@ def _document_dict(
         "held_back": doc.held_back,
         "held_back_tables": [_held_back_dict(held) for held in doc.held_back_tables],
         "corrections": [
-            _correction_dict(corr, doc_kind=doc.kind, plan_year=doc.plan_year, layout=layout)
+            _correction_dict(
+                corr, profile=profile, doc_kind=doc.kind, plan_year=doc.plan_year, layout=layout
+            )
             for corr in doc.corrections
         ],
     }
@@ -2327,6 +2277,7 @@ def extra_financial_leaves_by_node(
     unit_code_by_slug: Mapping[str, str | None],
     children_slugs_by_parent: Mapping[str | None, Sequence[str]],
     financial_leaves: Collection[str],
+    profile: StateProfile,
 ) -> dict[str, list[str]]:
     """Map off-tree plan financial leaves to their deepest host node in ``nodes``.
 
@@ -2408,7 +2359,9 @@ def extra_financial_leaves_by_node(
         if ancestor_host is not None:
             extra_by_node[ancestor_host].append(slug)
             continue
-        parsed = parse_framework_code(unit_code_by_slug.get(slug))
+        parsed = profile.parse_framework_code(
+            unit_code_by_slug.get(slug), unit=slug, allow_area_range=True
+        )
         if parsed is not None:
             area_code, group_code = parsed
             if group_code is not None and _group_node_id(group_code) in nodes_by_id:
@@ -2433,6 +2386,8 @@ def extra_financial_leaves_by_node(
 def _extra_financial_leaves_by_node(
     nodes: Sequence[Mapping[str, Any]],
     ctx: _PlanContext,
+    *,
+    profile: StateProfile,
 ) -> dict[str, list[str]]:
     """Map off-tree plan financial leaves to their deepest host node in ``nodes``."""
     return extra_financial_leaves_by_node(
@@ -2444,6 +2399,7 @@ def _extra_financial_leaves_by_node(
             for parent, children in ctx.children_by_parent.items()
         },
         financial_leaves=ctx.financial_leaves,
+        profile=profile,
     )
 
 
@@ -2616,6 +2572,7 @@ def _apply_overall_kinds_provenance(
     ctx: _PlanContext,
     *,
     statement: str,
+    profile: StateProfile,
 ) -> list[dict[str, Any]]:
     """Verify each changed whole-budget kind row against the printed overall plan (Req 10).
 
@@ -2661,7 +2618,9 @@ def _apply_overall_kinds_provenance(
 
             row_no = int(kind_entry["row"])
             overall_row: int | None = (
-                partial_to_overall_result_kind_row(row_no) if uses_partial_result_rows else row_no
+                profile.partial_to_overall_result_kind_row(row_no)
+                if uses_partial_result_rows
+                else row_no
             )
             if overall_row is None:
                 verified_kinds.append(dict(kind_entry))
@@ -2715,6 +2674,7 @@ def _attach_financial(
     nodes: Sequence[Mapping[str, Any]],
     ctx: _PlanContext,
     *,
+    profile: StateProfile,
     leaf_units: Collection[str] | None = None,
     extra_leaves: Mapping[str, Sequence[str]] | None = None,
 ) -> list[dict[str, Any]]:
@@ -2735,7 +2695,7 @@ def _attach_financial(
             figs = _sum_statement_figures(
                 [ctx.own_financial[leaf_slug] for leaf_slug in tree.descendant_leaves[node_id]],
                 ctx.financial_column_keys,
-                _FINANCIAL_FIELD_NAMES,
+                profile.financial_summary_field_names,
             )
             is_whole_budget_fin = node_id == ROOT_NODE_ID or (
                 _is_whole_budget_node(node)
@@ -2745,7 +2705,7 @@ def _attach_financial(
                 figs = _apply_overall_provenance(
                     figs,
                     statement="financial",
-                    row_fields=_FINANCIAL_ROW_FIELDS,
+                    row_fields=profile.partial_financial.summary_fields,
                     overall_orig_rows=ctx.overall_orig_rows,
                     overall_supp_rows=ctx.overall_supp_rows,
                 )
@@ -2889,9 +2849,9 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             first_rows = tuple(result_parts[first_part])
             first_result_by_unit[slug] = first_rows
             result_row_fields = (
-                _OVERALL_RESULT_ROW_FIELDS
+                data.profile.overall_result.summary_fields
                 if units_by_slug[slug].level == OVERALL_PLAN_UNIT.level
-                else _RESULT_ROW_FIELDS
+                else data.profile.partial_result.summary_fields
             )
             own_figures[slug] = _extract_unit_statement_figures(
                 first_rows, plan_year, result_row_fields, include_commitment=False
@@ -2905,9 +2865,9 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             own_financial[slug] = _extract_unit_statement_figures(
                 first_fin_rows,
                 plan_year,
-                _FINANCIAL_ROW_FIELDS,
+                data.profile.partial_financial.summary_fields,
                 include_commitment=True,
-                supplemental=supplemental_financing_rows(all_fin_rows),
+                supplemental=supplemental_financing_rows(all_fin_rows, profile=data.profile),
             )
             financial_table_columns.append(_extract_table_columns(first_fin_rows, plan_year))
 
@@ -2958,7 +2918,7 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             unit_figures[slug] = _sum_statement_figures(
                 [own_figures[leaf_slug] for leaf_slug in descendant_leaves[slug]],
                 figure_column_keys,
-                _RESULT_FIELD_NAMES,
+                data.profile.result_summary_field_names,
             )
         else:
             unit_figures[slug] = ()
@@ -2983,17 +2943,19 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
             unit_figures[slug] = _apply_overall_provenance(
                 unit_figures[slug],
                 statement="result",
-                row_fields=_OVERALL_RESULT_ROW_FIELDS,
+                row_fields=data.profile.overall_result.summary_fields,
                 overall_orig_rows=overall_orig_rows,
                 overall_supp_rows=overall_supp_rows,
             )
 
     all_leaf_figures = [own_figures[slug] for slug, leaf in is_leaf.items() if leaf]
-    raw_totals = _sum_statement_figures(all_leaf_figures, figure_column_keys, _RESULT_FIELD_NAMES)
+    raw_totals = _sum_statement_figures(
+        all_leaf_figures, figure_column_keys, data.profile.result_summary_field_names
+    )
     totals = _apply_overall_provenance(
         raw_totals,
         statement="result",
-        row_fields=_OVERALL_RESULT_ROW_FIELDS,
+        row_fields=data.profile.overall_result.summary_fields,
         overall_orig_rows=overall_orig_rows,
         overall_supp_rows=overall_supp_rows,
     )
@@ -3154,7 +3116,7 @@ def _build_task_nodes(
         if not leaf:
             continue
         unit = ctx.units_by_slug[slug]
-        parsed = parse_framework_code(unit.code)
+        parsed = data.profile.parse_framework_code(unit.code, unit=unit.slug, allow_area_range=True)
         if parsed is None:
             unassigned_leaves.append(unit)
         else:
@@ -3186,7 +3148,9 @@ def _build_task_nodes(
                 "is_whole_budget": False,
                 "figures": _figures_to_dicts(
                     _sum_statement_figures(
-                        group_leaf_figures, ctx.figure_column_keys, _RESULT_FIELD_NAMES
+                        group_leaf_figures,
+                        ctx.figure_column_keys,
+                        data.profile.result_summary_field_names,
                     )
                 ),
             }
@@ -3231,7 +3195,9 @@ def _build_task_nodes(
             "is_whole_budget": False,
             "figures": _figures_to_dicts(
                 _sum_statement_figures(
-                    area_leaf_figures, ctx.figure_column_keys, _RESULT_FIELD_NAMES
+                    area_leaf_figures,
+                    ctx.figure_column_keys,
+                    data.profile.result_summary_field_names,
                 )
             ),
         }
@@ -3249,7 +3215,9 @@ def _build_task_nodes(
             "is_whole_budget": False,
             "figures": _figures_to_dicts(
                 _sum_statement_figures(
-                    unassigned_figures, ctx.figure_column_keys, _RESULT_FIELD_NAMES
+                    unassigned_figures,
+                    ctx.figure_column_keys,
+                    data.profile.result_summary_field_names,
                 )
             ),
         }
@@ -3277,6 +3245,7 @@ def _build_unit_tables(
     plan_year: int,
     unit_dropped_items: Sequence[DroppedItemRow] = (),
     *,
+    profile: StateProfile,
     overall: bool = False,
 ) -> list[dict[str, Any]]:
     tables_by_key: dict[tuple[str, int], list[AmountRow]] = defaultdict(list)
@@ -3325,9 +3294,9 @@ def _build_unit_tables(
             drow.row_no for drow in dropped_rows if drow.item_no is None
         }
         table_extended = (
-            has_extended_overall_result_closing(table_row_nos)
+            profile.has_extended_overall_result_closing(table_row_nos)
             if overall
-            else is_extended_partial_result(table_row_nos)
+            else profile.is_extended_partial_result(table_row_nos)
         )
         header_meta_by_row: dict[int, tuple[str, tuple[str, ...]]] = {}
         for row in rows:
@@ -3402,7 +3371,7 @@ def _build_unit_tables(
             header_label, header_groups = header_meta_by_row.get(
                 row_no, (label, tuple(account_groups))
             )
-            row_meta = require_row_spec(
+            row_meta = profile.require_row_spec(
                 statement,
                 row_no,
                 overall=overall,
@@ -3411,7 +3380,7 @@ def _build_unit_tables(
                 account_groups=header_groups,
                 item=item_no,
             )
-            chart_fmt = format_account_label(item_no, label)
+            chart_fmt = profile.format_account_label(item_no, label)
             line_dict: dict[str, Any] = {
                 "row": row_no,
                 "item": item_no,
@@ -3559,6 +3528,7 @@ def _accounts_statement_items(
 
 
 def _accounts_summary_for_doc(data: PublishedRelease, doc: DocumentRow) -> dict[str, Any]:
+    profile = data.profile
     closing_year = doc.plan_year
     res_rows = _accounts_first_statement_rows(data, doc, "result")
     res_by_key: dict[tuple[str, int | None, int], int] = {
@@ -3570,41 +3540,43 @@ def _accounts_summary_for_doc(data: PublishedRelease, doc: DocumentRow) -> dict[
             "fiscal_year": closing_year,
             "role": role,
             "figure_kind": figure_kind_for_column("annual_accounts", role),
-            "income": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_FORM.income)),
-            "expenses": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_FORM.expenses)),
-            "result": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_FORM.result)),
+            "income": res_by_key.get((kind, closing_year, profile.accounts_result.income)),
+            "expenses": res_by_key.get((kind, closing_year, profile.accounts_result.expenses)),
+            "result": res_by_key.get((kind, closing_year, profile.accounts_result.result)),
         }
 
     fin_rows = _accounts_first_statement_rows(data, doc, "financial")
     financial_summary: dict[str, Any] | None = None
     if fin_rows:
         fin_by_key = {(row.kind, row.fiscal_year, row.row_no): row.amount_eur for row in fin_rows}
-        raw_repayment = fin_by_key.get(("result", closing_year, ACCOUNTS_FINANCIAL_FORM.repayment))
+        raw_repayment = fin_by_key.get(
+            ("result", closing_year, profile.accounts_financial.repayment)
+        )
         financial_summary = {
             "fiscal_year": closing_year,
             "role": "actual",
             "figure_kind": figure_kind_for_column("annual_accounts", "actual"),
             "operating_in": fin_by_key.get(
-                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.operating_in)
+                ("result", closing_year, profile.accounts_financial.operating_in)
             ),
             "operating_out": fin_by_key.get(
-                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.operating_out)
+                ("result", closing_year, profile.accounts_financial.operating_out)
             ),
             "operating": fin_by_key.get(
-                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.operating)
+                ("result", closing_year, profile.accounts_financial.operating)
             ),
             "investing_in": fin_by_key.get(
-                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.investing_in)
+                ("result", closing_year, profile.accounts_financial.investing_in)
             ),
             "investing_out": fin_by_key.get(
-                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.investing_out)
+                ("result", closing_year, profile.accounts_financial.investing_out)
             ),
             "investing": fin_by_key.get(
-                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.investing)
+                ("result", closing_year, profile.accounts_financial.investing)
             ),
-            "balance": fin_by_key.get(("result", closing_year, ACCOUNTS_FINANCIAL_FORM.balance)),
+            "balance": fin_by_key.get(("result", closing_year, profile.accounts_financial.balance)),
             "borrowing": fin_by_key.get(
-                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.borrowing)
+                ("result", closing_year, profile.accounts_financial.borrowing)
             ),
             "repayment": None if raw_repayment is None else -raw_repayment,
         }
@@ -3712,6 +3684,7 @@ def _collect_accounts_row_items(
     row_no: int,
     row_positions: Mapping[int, Sequence[AmountRow]],
     target_keys: Sequence[tuple[int | None, str]],
+    profile: StateProfile,
 ) -> tuple[list[dict[str, Any]], dict[tuple[int | None, str], tuple[int, list[int]]]]:
     target_key_set = set(target_keys)
     candidate_items: list[dict[str, Any]] = []
@@ -3747,7 +3720,7 @@ def _collect_accounts_row_items(
         aligned_amounts = [item_col_amounts.get(key) for key in target_keys]
         if all(v is None for v in aligned_amounts):
             continue
-        chart_fmt = format_account_label(first.item_no, first.label)
+        chart_fmt = profile.format_account_label(first.item_no, first.label)
         candidate_items.append(
             {
                 "item": first.item_no,
@@ -3825,6 +3798,7 @@ def enrich_accounts_kind_figures(
 def _accounts_kinds_for_statement(
     rows: Sequence[AmountRow],
     *,
+    profile: StateProfile,
     item_rows: Sequence[AmountRow] = (),
     statement: str,
     closing_year: int,
@@ -3850,20 +3824,23 @@ def _accounts_kinds_for_statement(
         -1,
     )
     specs = form_kinds(
-        OVERALL_RESULT_BASE if statement == "result" else RULES["financial"],
+        profile.overall_result_base_rules
+        if statement == "result"
+        else profile.form_rules["financial"],
+        profile=profile,
         statement="result" if statement == "result" else "financial",
         overall=(statement == "result"),
     )
     specs_by_row = {spec.row: spec for spec in specs}
-    negated_rows = accounts_negated_rows(statement)
-    extended_closing = statement == "result" and has_extended_overall_result_closing(
+    negated_rows = profile.accounts_negated_rows(statement)
+    extended_closing = statement == "result" and profile.has_extended_overall_result_closing(
         {row.row_no for row in rows if row.item_no is None}
     )
 
     amounts_by_row: dict[int, dict[tuple[int | None, str], int]] = defaultdict(dict)
     label_by_row: dict[int, str] = {}
     for row in sorted(rows, key=lambda r: (r.position, r.column_no)):
-        require_row_spec(
+        profile.require_row_spec(
             statement,
             row.row_no,
             overall=(statement == "result"),
@@ -3923,6 +3900,7 @@ def _accounts_kinds_for_statement(
                     row_no=spec.row,
                     row_positions=row_positions,
                     target_keys=target_keys,
+                    profile=profile,
                 )
                 orphan_mismatches = _verify_accounts_row_items(
                     closing_year=closing_year,
@@ -3945,6 +3923,7 @@ def _accounts_kinds_for_statement(
                 row_no=spec.row,
                 row_positions=row_positions,
                 target_keys=target_keys,
+                profile=profile,
             )
         else:
             candidate_items, foreign_columns = [], {}
@@ -3994,10 +3973,13 @@ def get_accounts(
     fiscal_year: int,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     mismatches: list[AccountsItemsMismatch] | None = None,
 ) -> dict[str, Any]:
     """Answer ``getAccounts`` (``GET /v1/budget/{ars}/accounts/{fiscal_year}``)."""
-    data = _resolve_release(source, release, include_units=False, plan_year=fiscal_year)
+    data = _resolve_release(
+        source, release, profile=profile, include_units=False, plan_year=fiscal_year
+    )
     _require_area(data, ars)
     _require_accounts_year(data, fiscal_year)
 
@@ -4017,6 +3999,7 @@ def get_accounts(
 
     result_kinds = _accounts_kinds_for_statement(
         res_rows,
+        profile=data.profile,
         item_rows=res_items,
         statement="result",
         closing_year=fiscal_year,
@@ -4025,6 +4008,7 @@ def get_accounts(
     )
     financial_kinds = _accounts_kinds_for_statement(
         fin_rows,
+        profile=data.profile,
         item_rows=fin_items,
         statement="financial",
         closing_year=fiscal_year,
@@ -4073,7 +4057,7 @@ def get_accounts(
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "fiscal_year": fiscal_year,
-        "document": _document_dict(doc, layout=layout),
+        "document": _document_dict(doc, profile=data.profile, layout=layout),
         "columns": [col.to_dict(doc_kind="annual_accounts") for col in unified_columns],
         "result": result_kinds,
         "financial": financial_kinds,
@@ -4088,9 +4072,12 @@ def list_budgets(
     source: PublishedRelease | psycopg.Connection[Any],
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Answer ``listBudgets`` (``GET /v1/budget``)."""
-    data = _resolve_release(source, release, include_units=False, include_amounts=False)
+    data = _resolve_release(
+        source, release, profile=profile, include_units=False, include_amounts=False
+    )
     plan_years = list(_available_plan_years(data))
     budgets: list[dict[str, Any]] = [
         {
@@ -4110,9 +4097,10 @@ def get_budget(
     ars: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Answer ``getBudget`` (``GET /v1/budget/{ars}``)."""
-    data = _resolve_release(source, release)
+    data = _resolve_release(source, release, profile=profile)
     _require_area(data, ars)
 
     layout = _table_layout_info(data)
@@ -4121,7 +4109,7 @@ def get_budget(
         ctx = _get_plan_context(data, plan_year)
         plan_entry: dict[str, Any] = {
             "plan_year": plan_year,
-            "document": _document_dict(ctx.document, layout=layout),
+            "document": _document_dict(ctx.document, profile=data.profile, layout=layout),
             "units": len(ctx.units_by_slug),
             "totals": _figures_to_dicts(ctx.totals),
         }
@@ -4141,9 +4129,12 @@ def list_documents(
     ars: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Answer ``listDocuments`` (``GET /v1/budget/{ars}/documents``)."""
-    data = _resolve_release(source, release, include_units=False, include_amounts=False)
+    data = _resolve_release(
+        source, release, profile=profile, include_units=False, include_amounts=False
+    )
     _require_area(data, ars)
 
     layout = _table_layout_info(data)
@@ -4154,7 +4145,9 @@ def list_documents(
     return {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
-        "documents": [_document_dict(doc, layout=layout) for doc in ordered_docs],
+        "documents": [
+            _document_dict(doc, profile=data.profile, layout=layout) for doc in ordered_docs
+        ],
     }
 
 
@@ -4164,9 +4157,10 @@ def get_plan(
     plan_year: int,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Answer ``getPlan`` (``GET /v1/budget/{ars}/plans/{plan_year}``)."""
-    data = _resolve_release(source, release, plan_year=plan_year)
+    data = _resolve_release(source, release, profile=profile, plan_year=plan_year)
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
 
@@ -4176,7 +4170,7 @@ def get_plan(
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
-        "document": _document_dict(ctx.document, layout=layout),
+        "document": _document_dict(ctx.document, profile=data.profile, layout=layout),
         "units": len(ctx.units_by_slug),
         "columns": [col.to_dict() for col in ctx.plan_columns],
         "totals": _figures_to_dicts(ctx.totals),
@@ -4281,6 +4275,7 @@ def _original_release_view(
         documents=filtered_docs,
         units=data.units,
         amounts=tuple(reverted_amounts),
+        profile=data.profile,
         accounts_checks=data.accounts_checks,
         lens_unit_checks=data.lens_unit_checks,
         supplement_overall=tuple(
@@ -4295,9 +4290,10 @@ def get_original_plan(
     plan_year: int,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Answer ``getOriginalPlan`` (``GET /v1/budget/{ars}/plans/{plan_year}/original``)."""
-    data = _resolve_release(source, release, plan_year=plan_year)
+    data = _resolve_release(source, release, profile=profile, plan_year=plan_year)
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
     return get_plan(_original_release_view(data, plan_year), ars, plan_year)
@@ -4310,11 +4306,18 @@ def get_original_lens(
     lens: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Answer ``getOriginalLens`` (``GET /v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}``)."""
-    data = _resolve_release(source, release, plan_year=plan_year, include_lens_unit_checks=True)
+    data = _resolve_release(
+        source,
+        release,
+        profile=profile,
+        plan_year=plan_year,
+        include_lens_unit_checks=True,
+    )
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
     if lens not in LENSES:
@@ -4407,10 +4410,10 @@ def _build_lens_nodes_raw(
     if lens == "department":
         nodes = _build_department_nodes(data, ctx)
     else:
-        areas_table = load_product_areas() if product_areas is None else product_areas
+        areas_table = dict(data.profile.product_areas) if product_areas is None else product_areas
         nodes = _build_task_nodes(data, ctx, areas_table)
 
-    extra_fin_leaves = _extra_financial_leaves_by_node(nodes, ctx)
+    extra_fin_leaves = _extra_financial_leaves_by_node(nodes, ctx, profile=data.profile)
     extra_fin_cols = {
         slug: tuple((entry.fiscal_year, entry.role) for entry in ctx.own_financial[slug])
         for slugs in extra_fin_leaves.values()
@@ -4419,6 +4422,7 @@ def _build_lens_nodes_raw(
     nodes = _attach_financial(
         nodes,
         ctx,
+        profile=data.profile,
         leaf_units=ctx.financial_leaves,
         extra_leaves=extra_fin_leaves,
     )
@@ -4433,20 +4437,22 @@ def _build_lens_nodes_raw(
         plan_amounts,
         ars=data.release.ars,
         plan_year=plan_year,
+        profile=data.profile,
         overall_levels=(OVERALL_PLAN_UNIT.level,),
     )
-    nodes = _apply_overall_kinds_provenance(nodes, ctx, statement="result")
+    nodes = _apply_overall_kinds_provenance(nodes, ctx, statement="result", profile=data.profile)
     nodes = attach_kinds(
         nodes,
         plan_amounts,
         ars=data.release.ars,
         plan_year=plan_year,
+        profile=data.profile,
         statement="financial",
         leaf_units=ctx.financial_leaves,
         extra_leaves=extra_fin_leaves,
         extra_leaf_columns=extra_fin_cols,
     )
-    nodes = _apply_overall_kinds_provenance(nodes, ctx, statement="financial")
+    nodes = _apply_overall_kinds_provenance(nodes, ctx, statement="financial", profile=data.profile)
     return nodes
 
 
@@ -4475,7 +4481,7 @@ def compute_lens_unit_checks(
         for doc in data.documents
         if doc.kind != "annual_accounts" and doc.supplement is not None
     }
-    areas_table = load_product_areas() if product_areas is None else product_areas
+    areas_table = dict(data.profile.product_areas) if product_areas is None else product_areas
     checks: list[LensUnitCheckRow] = []
     for py in plan_years:
         task_nodes = _build_lens_nodes_raw(data, py, "task", product_areas=areas_table)
@@ -4517,7 +4523,7 @@ def _get_lens_for_view(
     product_areas: Mapping[str, str] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
-    areas_table = load_product_areas() if product_areas is None else product_areas
+    areas_table = dict(data.profile.product_areas) if product_areas is None else product_areas
     nodes = _build_lens_nodes_raw(data, plan_year, lens, product_areas=areas_table)
 
     stored = next(
@@ -4575,6 +4581,7 @@ def get_lens(
     lens: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -4582,6 +4589,7 @@ def get_lens(
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         plan_year=plan_year,
         include_lens_unit_checks=True,
     )
@@ -4612,10 +4620,11 @@ def get_unit(
     slug: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Answer ``getUnit`` (``GET /v1/budget/{ars}/plans/{plan_year}/units/{slug}``)."""
-    data = _resolve_release(source, release, plan_year=plan_year)
+    data = _resolve_release(source, release, profile=profile, plan_year=plan_year)
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
 
@@ -4644,7 +4653,7 @@ def get_unit(
     # Task trail: root -> area -> group -> unit (or root -> unassigned -> unit) for leaves;
     # root -> unit for non-leaf units.
     if ctx.is_leaf[unit.slug]:
-        parsed = parse_framework_code(unit.code)
+        parsed = data.profile.parse_framework_code(unit.code, unit=unit.slug, allow_area_range=True)
         if parsed is None:
             task_trail = [
                 root_ref,
@@ -4657,7 +4666,9 @@ def get_unit(
             ]
         else:
             area_code, group_code = parsed
-            areas_table = load_product_areas() if product_areas is None else product_areas
+            areas_table = (
+                dict(data.profile.product_areas) if product_areas is None else product_areas
+            )
             area_ref = _node_ref_dict(
                 node_id=_area_node_id(area_code),
                 kind="area",
@@ -4700,7 +4711,7 @@ def get_unit(
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
-        "document": _document_dict(doc, layout=layout),
+        "document": _document_dict(doc, profile=data.profile, layout=layout),
         "unit": _unit_ref_dict(unit),
         "trails": {
             "task": task_trail,
@@ -4711,6 +4722,7 @@ def get_unit(
             unit_amounts,
             plan_year,
             unit_dropped_items,
+            profile=data.profile,
             overall=_table_uses_overall_form(unit.level),
         ),
     }
@@ -4812,11 +4824,13 @@ def get_tax_overview(
     ars: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Answer ``getTaxOverview`` (``GET /v1/budget/{ars}/tax-overview``)."""
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         include_units=False,
         include_amounts=False,
         include_tax_overview=True,
@@ -4832,12 +4846,12 @@ def get_tax_overview(
 
     ordered_codes = sorted(
         by_line,
-        key=lambda code: (CATALOGUE_ORDER.get(code, 10_000), code),
+        key=lambda code: (data.profile.catalogue_order.get(code, 10_000), code),
     )
     lines: list[dict[str, Any]] = []
     for code in ordered_codes:
         year_map = by_line[code]
-        spec = CATALOGUE_BY_CODE.get(code)
+        spec = data.profile.catalogue_by_code.get(code)
         sample = next(iter(year_map.values()))[0]
         values: list[dict[str, Any]] = []
         for fy in sorted(year_map):
@@ -4909,6 +4923,7 @@ def get_income(
     fiscal_year: int,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -4918,6 +4933,7 @@ def get_income(
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         include_units=True,
         include_amounts=True,
         include_tax_overview=True,
@@ -4938,6 +4954,7 @@ def get_topics(
     ars: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
     require_released: bool = False,
 ) -> dict[str, Any]:
@@ -4947,6 +4964,7 @@ def get_topics(
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         include_units=True,
         include_amounts=True,
         include_tax_overview=True,
@@ -4966,6 +4984,7 @@ def get_series(
     ars: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Answer ``getSeries`` (``GET /v1/budget/{ars}/series``)."""
@@ -4974,6 +4993,7 @@ def get_series(
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         include_units=True,
         include_amounts=True,
     )
@@ -4987,6 +5007,7 @@ def get_comparisons(
     fiscal_year: int,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -4996,6 +5017,7 @@ def get_comparisons(
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         include_units=True,
         include_amounts=True,
         include_result_checks=True,
@@ -5016,6 +5038,7 @@ def get_flow(
     fiscal_year: int,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -5025,6 +5048,7 @@ def get_flow(
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         include_units=True,
         include_amounts=True,
         include_flow_checks=True,
@@ -5045,6 +5069,7 @@ def get_investments(
     fiscal_year: int,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -5054,6 +5079,7 @@ def get_investments(
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         include_units=True,
         include_amounts=True,
         include_investment_checks=True,
@@ -5073,6 +5099,7 @@ def get_supplements(
     ars: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -5082,6 +5109,7 @@ def get_supplements(
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         include_units=True,
         include_amounts=True,
         include_tax_overview=True,
@@ -5101,6 +5129,7 @@ def get_caveats(
     ars: str,
     *,
     release: str = "latest",
+    profile: StateProfile | None = None,
     product_areas: Mapping[str, str] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -5110,6 +5139,7 @@ def get_caveats(
     data = _resolve_release(
         source,
         release,
+        profile=profile,
         include_units=True,
         include_amounts=True,
         include_caveat_checks=True,

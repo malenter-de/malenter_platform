@@ -11,6 +11,7 @@ import pytest
 from budget_pdf.export import amount_lines
 from haushalt.instance import load_instance, load_source
 from haushalt.load import map_reading, read_pdf
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.integration
 
@@ -93,13 +94,13 @@ def test_synthetic_budget_pdf_parses_and_maps_without_loss(
     assert instance.area.ars == "999990000000"
     assert state_doc.kind == "budget_plan"
 
-    reading, digest, file_bytes = read_pdf(pdf_path)
+    reading, digest, file_bytes = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
     assert len(digest) == 64
     assert file_bytes == pdf_path.stat().st_size
     assert reading.pages == 4
     assert len(reading.tables) == 4
 
-    mapped = map_reading(reading)
+    mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
     slugs = {unit.slug for unit in mapped.units}
     assert slugs == {
         "budgetgruppe-1203",
@@ -177,8 +178,8 @@ def test_synthetic_pdf_financing_rows_and_unheaded_loan_items_reach_answers(
         [p_a_res, p_a_fin1, p_a_fin2, p_b_res, p_b_fin, p_c_res, p_c_fin],
         "plain",
     )
-    reading, digest, _ = read_pdf(pdf_path)
-    mapped = map_reading(reading)
+    reading, digest, _ = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
+    mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
     assert mapped.status_counts == {"exact": 7, "rounding": 0, "failed": 0, "incomplete": 0}
 
     ars = "999990000000"
@@ -245,6 +246,7 @@ def test_synthetic_pdf_financing_rows_and_unheaded_loan_items_reach_answers(
         ),
         units=unit_rows,
         amounts=amount_rows,
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     by_id = {node["id"]: node for node in get_lens(rel, ars, 2026, "task")["nodes"]}

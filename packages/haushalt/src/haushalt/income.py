@@ -2,15 +2,15 @@
 
 Pure functions over an in-memory :class:`haushalt.answers.PublishedRelease`:
 - Locates general-finance units under the state product framework
-  (``6.1.1`` and ``6.1.2`` from :mod:`budget_pdf.state_forms`).
+  (``6.1.1`` and ``6.1.2`` from :mod:`haushaltsrecht.state_forms`).
 - Extracts single accounts per unit by ``(block, slug_en)`` independently in
   each unit (never applying a row number found in one unit to another unit's
   26- or 27-row form; Review 3 L1).
 - Annotates every account with written-out labels, 50-character truncation
   flags, and non-cash / internal-charge marks from
-  :mod:`budget_pdf.account_chart`.
+  :mod:`haushaltsrecht.account_chart`.
 - Identifies the district levy strictly by statutory account number
-  (Kontenart ``5372`` via :func:`budget_pdf.account_chart.is_district_levy_account`),
+  (Kontenart ``5372`` via :func:`haushaltsrecht.account_chart.is_district_levy_account`),
   never by words in a printed label.
 - Resolves supplementary-budget dropped items and preliminary-report tax
   overview fallbacks (§ 6 Abs. 1 Nr. 1 GemHVO).
@@ -27,16 +27,8 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from budget_pdf.account_chart import (
-    format_account_label,
-    is_district_levy_account,
-)
-from budget_pdf.state_forms import (
-    GENERAL_FINANCE_MANAGEMENT_PREFIX,
-    GENERAL_FINANCE_TAX_TRANSFER_PREFIX,
-    is_code_under_prefix,
-)
 from haushalt.caveats import figure_kind_for_column
+from haushaltsrecht import StateProfile
 
 if TYPE_CHECKING:
     from haushalt.answers import IncomeCheckRow, PublishedRelease
@@ -325,8 +317,12 @@ def _select_preferred_prefix_units(
     return tuple(node for node in matched if not _has_matched_descendant(str(node["id"])))
 
 
-def find_general_finance_units(nodes: Sequence[Mapping[str, Any]]) -> GeneralFinanceUnits:
-    """Locate general-finance units under 6.1.1 (taxes/transfers) and 6.1.2 (finance)."""
+def find_general_finance_units(
+    nodes: Sequence[Mapping[str, Any]],
+    *,
+    profile: StateProfile,
+) -> GeneralFinanceUnits:
+    """Locate general-finance units under the state's tax/transfer and financial-management prefixes."""
     children_by_parent: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for node in nodes:
         parent = node.get("parent")
@@ -341,9 +337,9 @@ def find_general_finance_units(nodes: Sequence[Mapping[str, Any]]) -> GeneralFin
         unit = node["unit"]
         code = unit.get("code") or node.get("code")
         code_str = str(code) if code is not None else None
-        if is_code_under_prefix(code_str, GENERAL_FINANCE_TAX_TRANSFER_PREFIX):
+        if profile.is_code_under_prefix(code_str, profile.general_finance_tax_transfer_prefix):
             raw_tax_transfer.append(node)
-        elif is_code_under_prefix(code_str, GENERAL_FINANCE_MANAGEMENT_PREFIX):
+        elif profile.is_code_under_prefix(code_str, profile.general_finance_management_prefix):
             raw_finance.append(node)
 
     tax_transfer = _select_preferred_prefix_units(children_by_parent, raw_tax_transfer)
@@ -608,8 +604,9 @@ def _make_account_dict(
     is_row_fallback: bool = False,
     updated_plan_eur: int | None = None,
     diff_eur: int | None = None,
+    profile: StateProfile,
 ) -> dict[str, Any]:
-    fmt = format_account_label(item or None, label)
+    fmt = profile.format_account_label(item or None, label)
     out: dict[str, Any] = {
         "unit_slug": unit_slug,
         "unit_code": unit_code,
@@ -643,8 +640,9 @@ def _make_dropped_dict(
     label: str,
     original_amount_eur: int,
     page: int | None,
+    profile: StateProfile,
 ) -> dict[str, Any]:
-    fmt = format_account_label(item or None, label)
+    fmt = profile.format_account_label(item or None, label)
     return {
         "unit_slug": unit_slug,
         "unit_code": unit_code,
@@ -949,6 +947,8 @@ def chart_format_for_account_line(
     label: str,
     display_label: Any = None,
     label_truncated: Any = None,
+    *,
+    profile: StateProfile,
 ) -> tuple[str | None, bool]:
     """Return ``(display_label, label_truncated)``, reusing pre-formatted values or falling back to the chart."""
     if (
@@ -957,7 +957,7 @@ def chart_format_for_account_line(
         and isinstance(label_truncated, bool)
     ):
         return (display_label, label_truncated)
-    fmt = format_account_label(item_code or None, label)
+    fmt = profile.format_account_label(item_code or None, label)
     return (fmt.display_label, fmt.label_truncated)
 
 
@@ -973,6 +973,7 @@ def build_account_lines_supplement_notice(
     row_filter: Collection[int] | None = None,
     item_filter: Callable[[Mapping[str, Any]], bool] | None = None,
     known_tov_by_row: Mapping[int, Mapping[str, tuple[int, int]]] | None = None,
+    profile: StateProfile,
 ) -> dict[str, Any] | None:
     """Single canonical account-lines supplement notice builder shared by income and topic answers (Review 2 M1).
 
@@ -1210,7 +1211,11 @@ def build_account_lines_supplement_notice(
                 ln_item = None if ln.get("item") is None else str(ln["item"]).strip()
                 ln_lbl = str(ln.get("label") or "")
                 disp_lbl, is_trunc = chart_format_for_account_line(
-                    ln_item or "", ln_lbl, ln.get("display_label"), ln.get("label_truncated")
+                    ln_item or "",
+                    ln_lbl,
+                    ln.get("display_label"),
+                    ln.get("label_truncated"),
+                    profile=profile,
                 )
                 changes_acc.append(
                     {
@@ -1257,6 +1262,7 @@ def _try_tax_overview_fallback(
     dropped_original_accounts: Sequence[dict[str, Any]],
     dropped_supplement_number: int | None,
     existing_row_label: str | None,
+    profile: StateProfile,
 ) -> _ExtractedUnitBlock | None:
     accepted = resolve_tax_overview_row_fallback(
         tax_overview=tax_overview,
@@ -1304,6 +1310,7 @@ def _try_tax_overview_fallback(
                 ),
                 amount_eur=int(obs["amount_eur"]),
                 page=int(obs["page"]),
+                profile=profile,
             )
             for line, obs in accepted.lines
         ]
@@ -1341,6 +1348,7 @@ def _try_tax_overview_fallback(
             ),
             amount_eur=int(obs["amount_eur"]),
             page=int(obs["page"]),
+            profile=profile,
         )
         for line, obs in accepted.lines
     ]
@@ -1357,6 +1365,7 @@ def _try_tax_overview_fallback(
                 amount_eur=accepted.remainder_amount,
                 page=accepted.unit_pages[0] if accepted.unit_pages else 0,
                 is_row_fallback=True,
+                profile=profile,
             )
         )
     all_dropped_sorted = sorted(
@@ -1398,6 +1407,7 @@ def _extract_unit_block_accounts(
     role: str,
     plan_year: int,
     tax_overview: Mapping[str, Any] | None = None,
+    profile: StateProfile,
 ) -> _ExtractedUnitBlock:
     """Extract account lines matching ``(target_block, target_slug_en)`` per unit (L1-safe)."""
     accounts: list[dict[str, Any]] = []
@@ -1519,6 +1529,7 @@ def _extract_unit_block_accounts(
                             label=str(line.get("label") or ""),
                             original_amount_eur=orig_amt,
                             page=int(line_page) if isinstance(line_page, int) else None,
+                            profile=profile,
                         )
                     )
 
@@ -1547,6 +1558,7 @@ def _extract_unit_block_accounts(
                         amount_eur=row_in_force,
                         page=hdr_page,
                         is_row_fallback=True,
+                        profile=profile,
                     )
                 )
                 dropped_original.extend(orig_non_zero)
@@ -1590,6 +1602,7 @@ def _extract_unit_block_accounts(
                     label=str(line.get("label") or ""),
                     amount_eur=int(amt),
                     page=line_page,
+                    profile=profile,
                 )
             )
 
@@ -1626,6 +1639,7 @@ def _extract_unit_block_accounts(
             dropped_original_accounts=dropped_original,
             dropped_supplement_number=dropped_supp_num,
             existing_row_label=row_label,
+            profile=profile,
         )
         if tov_result is not None:
             return tov_result
@@ -1730,6 +1744,8 @@ def _extract_whole_budget_interest(
 def _to_levy_account(
     acc: Mapping[str, Any],
     year_taxes_eur: int | None,
+    *,
+    profile: StateProfile,
 ) -> dict[str, Any]:
     amt = int(acc["amount_eur"])
     share = amt / year_taxes_eur if (year_taxes_eur is not None and year_taxes_eur > 0) else None
@@ -1748,7 +1764,7 @@ def _to_levy_account(
         "chart_source": acc["chart_source"],
         "amount_eur": amt,
         "share_of_taxes": share,
-        "is_district_levy": is_district_levy_account(item),
+        "is_district_levy": profile.is_district_levy_account(item),
         "page": int(acc["page"]),
         "is_other_units_summary": False,
     }
@@ -1769,6 +1785,7 @@ def _build_district_state_levies(
     view_basis: str,
     stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
     require_stored_checks: bool = False,
+    profile: StateProfile,
 ) -> dict[str, Any] | None:
     if not gf_units.all_units:
         return None
@@ -1782,8 +1799,11 @@ def _build_district_state_levies(
         role=role,
         plan_year=plan_year,
         tax_overview=tax_overview,
+        profile=profile,
     )
-    transfer_accounts = [_to_levy_account(a, year_taxes_eur) for a in raw_transfers.accounts]
+    transfer_accounts = [
+        _to_levy_account(a, year_taxes_eur, profile=profile) for a in raw_transfers.accounts
+    ]
     transfer_sources = list(raw_transfers.sources)
     transfer_row = raw_transfers.row
     transfer_row_label = raw_transfers.row_label
@@ -1855,8 +1875,10 @@ def _build_district_state_levies(
                         amount_eur=amt,
                         page=line_page,
                         is_row_fallback=True,
+                        profile=profile,
                     ),
                     year_taxes_eur,
+                    profile=profile,
                 )
             )
             row_only_t_sources.append(
@@ -1906,8 +1928,11 @@ def _build_district_state_levies(
         role=role,
         plan_year=plan_year,
         tax_overview=None,
+        profile=profile,
     )
-    interest_accounts = [_to_levy_account(a, year_taxes_eur) for a in raw_interest.accounts]
+    interest_accounts = [
+        _to_levy_account(a, year_taxes_eur, profile=profile) for a in raw_interest.accounts
+    ]
     interest_check = raw_interest.check
     interest_sources = list(raw_interest.sources)
     interest_row = raw_interest.row
@@ -1973,8 +1998,9 @@ def _build_district_state_levies(
                 label=str(row_line.get("label") or ""),
                 amount_eur=amt,
                 page=row_page,
+                profile=profile,
             )
-            row_only_entries.append(_to_levy_account(acc_dict, year_taxes_eur))
+            row_only_entries.append(_to_levy_account(acc_dict, year_taxes_eur, profile=profile))
             src_e: dict[str, Any] = {
                 "slug": u_slug,
                 "code": u_code,
@@ -2136,6 +2162,7 @@ def _build_plan_income_view(
     load_task_lens: Callable[[int], Mapping[str, Any] | None],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
     require_stored_checks: bool = False,
+    profile: StateProfile,
 ) -> dict[str, Any]:
     tree = load_task_lens(plan_year)
     if tree is None:
@@ -2157,7 +2184,7 @@ def _build_plan_income_view(
     root = next(n for n in nodes if n["kind"] == "root")
     col_idx = _find_figure_index(root.get("figures") or (), fiscal_year, role)
 
-    gf_units = find_general_finance_units(nodes)
+    gf_units = find_general_finance_units(nodes, profile=profile)
     gf_slugs = [
         str(u["unit"]["slug"])
         for u in gf_units.all_units
@@ -2204,6 +2231,7 @@ def _build_plan_income_view(
             role=role,
             plan_year=plan_year,
             tax_overview=tax_overview,
+            profile=profile,
         )
         other_units = _extract_other_contributing_units(
             nodes, gf_units.all_units, slug_en, fiscal_year, role
@@ -2261,6 +2289,7 @@ def _build_plan_income_view(
                 plan_year=plan_year,
                 tax_overview=tax_overview,
                 block_slug_filter=((str(k["block"]), slug_en),),
+                profile=profile,
             )
             if gf_slugs
             else None
@@ -2285,6 +2314,7 @@ def _build_plan_income_view(
         view_basis=view_basis,
         stored_checks=stored_checks,
         require_stored_checks=require_stored_checks,
+        profile=profile,
     )
     if levies is not None and gf_slugs:
         levies_parts_supp = build_account_lines_supplement_notice(
@@ -2298,6 +2328,7 @@ def _build_plan_income_view(
                 ("ordinary_expenses", KIND_SLUG_TRANSFER_EXPENSES),
                 ("financial", KIND_SLUG_INTEREST_PAID),
             ),
+            profile=profile,
         )
         if levies_parts_supp is not None:
             levies["parts_supplement"] = levies_parts_supp
@@ -2334,6 +2365,7 @@ def _build_accounts_income_view(
     load_task_lens: Callable[[int], Mapping[str, Any] | None],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
     require_stored_checks: bool = False,
+    profile: StateProfile,
 ) -> dict[str, Any]:
     columns = accounts_payload.get("columns") or ()
     actual_idx = _find_col_index(columns, fiscal_year, "actual")
@@ -2351,7 +2383,7 @@ def _build_accounts_income_view(
         if tree is not None:
             plan_nodes = tree["nodes"]
             plan_root = next(n for n in plan_nodes if n["kind"] == "root")
-            gf_units = find_general_finance_units(plan_nodes)
+            gf_units = find_general_finance_units(plan_nodes, profile=profile)
             gf_slugs = [
                 str(u["unit"]["slug"])
                 for u in gf_units.all_units
@@ -2427,6 +2459,7 @@ def _build_accounts_income_view(
                         page=int(it["page"]),
                         updated_plan_eur=it_plan,
                         diff_eur=it_diff,
+                        profile=profile,
                     )
                 )
             acc_accounts.sort(
@@ -2512,6 +2545,7 @@ def _build_accounts_income_view(
                 role="actual",
                 plan_year=plan_actual_year,
                 tax_overview=tax_overview,
+                profile=profile,
             )
             other_units = _extract_other_contributing_units(
                 plan_nodes, gf_units.all_units, slug_en, fiscal_year, "actual"
@@ -2625,6 +2659,7 @@ def _build_accounts_income_view(
             view_basis="default",
             stored_checks=stored_checks,
             require_stored_checks=require_stored_checks,
+            profile=profile,
         )
 
     drilldown_slugs = [k["slug_en"] for k in sorted_kinds if k["has_drilldown"]]
@@ -2676,6 +2711,7 @@ def build_income_answer_from_loaders(
     original_plan_spec: tuple[int, str] | None = None,
     load_original_task_lens: Callable[[int], Mapping[str, Any] | None] | None = None,
     load_original_unit: Callable[[int, str], Mapping[str, Any] | None] | None = None,
+    profile: StateProfile,
 ) -> dict[str, Any]:
     """Assemble an ``Income`` payload from generic JSON loaders (DB snapshot or frozen dir)."""
     acc_summary = fy_entry.get("accounts") if fy_entry is not None else None
@@ -2709,6 +2745,7 @@ def build_income_answer_from_loaders(
             load_task_lens=load_task_lens,
             load_unit=load_unit,
             require_stored_checks=require_stored_checks,
+            profile=profile,
         )
         if plan_actual_year is not None:
             plan_actual_view = _build_plan_income_view(
@@ -2721,6 +2758,7 @@ def build_income_answer_from_loaders(
                 load_task_lens=load_task_lens,
                 load_unit=load_unit,
                 require_stored_checks=require_stored_checks,
+                profile=profile,
             )
     else:
         assert fy_entry is not None
@@ -2735,6 +2773,7 @@ def build_income_answer_from_loaders(
             load_task_lens=load_task_lens,
             load_unit=load_unit,
             require_stored_checks=require_stored_checks,
+            profile=profile,
         )
 
     planned_view: dict[str, Any] | None = None
@@ -2758,6 +2797,7 @@ def build_income_answer_from_loaders(
                 load_task_lens=load_task_lens,
                 load_unit=load_unit,
                 require_stored_checks=require_stored_checks,
+                profile=profile,
             )
 
     original_plan_view: dict[str, Any] | None = None
@@ -2777,6 +2817,7 @@ def build_income_answer_from_loaders(
             load_task_lens=load_original_task_lens,
             load_unit=load_original_unit,
             require_stored_checks=require_stored_checks,
+            profile=profile,
         )
 
     return {
@@ -2911,6 +2952,7 @@ def build_income_answer(
         original_plan_spec=original_plan_spec,
         load_original_task_lens=_load_original_task_lens if original_plan_spec else None,
         load_original_unit=_load_original_unit if original_plan_spec else None,
+        profile=data.profile,
     )
 
 

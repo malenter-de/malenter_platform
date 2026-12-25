@@ -533,24 +533,35 @@ class FormattedAccountLabel:
     chart_source: str | None
 
 
-def _matching_entries(item_code: str | None) -> list[AccountChartEntry]:
+def _matching_entries(
+    item_code: str | None,
+    entries: tuple[AccountChartEntry, ...] = ACCOUNT_CHART_ENTRIES,
+) -> list[AccountChartEntry]:
     clean = (item_code or "").strip()
     if not clean:
         return []
-    matches = [entry for entry in ACCOUNT_CHART_ENTRIES if clean.startswith(entry.prefix)]
+    matches = [entry for entry in entries if clean.startswith(entry.prefix)]
     matches.sort(key=lambda entry: len(entry.prefix), reverse=True)
     return matches
 
 
-def is_district_levy_account(item_code: str | None) -> bool:
+def is_district_levy_account(
+    item_code: str | None,
+    *,
+    prefix: str = DISTRICT_LEVY_ACCOUNT_PREFIX,
+) -> bool:
     """Return whether ``item_code`` belongs to statutory Kontenart 5372 (Kreisumlage)."""
     clean = (item_code or "").strip()
-    return clean.isdigit() and clean.startswith(DISTRICT_LEVY_ACCOUNT_PREFIX)
+    return clean.isdigit() and clean.startswith(prefix)
 
 
-def lookup_account_chart(item_code: str | None) -> AccountChartInfo:
+def lookup_account_chart(
+    item_code: str | None,
+    *,
+    entries: tuple[AccountChartEntry, ...] = ACCOUNT_CHART_ENTRIES,
+) -> AccountChartInfo:
     """Look up cash-effect classification and citation by account number (longest prefix)."""
-    matches = _matching_entries(item_code)
+    matches = _matching_entries(item_code, entries=entries)
     for entry in matches:
         if entry.cash_effect is not None:
             return AccountChartInfo(
@@ -565,16 +576,21 @@ def lookup_account_chart(item_code: str | None) -> AccountChartInfo:
     )
 
 
-def format_account_label(item_code: str | None, printed_label: str) -> FormattedAccountLabel:
+def format_account_label(
+    item_code: str | None,
+    printed_label: str,
+    *,
+    entries: tuple[AccountChartEntry, ...] = ACCOUNT_CHART_ENTRIES,
+) -> FormattedAccountLabel:
     """Format an account or table line's display label and resolve chart metadata.
 
     - Empty printed labels return ``display_label=None`` so clients render a
       localised unnamed-account placeholder.
-    - Known unambiguous abbreviations are expanded from ``ACCOUNT_CHART_ENTRIES``.
+    - Known unambiguous abbreviations are expanded from ``entries``.
     - Labels cut off at the 50-character field limit end with ``"…"`` with
       ``label_truncated=True``, never guessing missing words.
     """
-    info = lookup_account_chart(item_code)
+    info = lookup_account_chart(item_code, entries=entries)
     trimmed = printed_label.strip()
     code = (item_code or "").strip()
     if not trimmed:
@@ -586,7 +602,7 @@ def format_account_label(item_code: str | None, printed_label: str) -> Formatted
             chart_source=info.chart_source,
         )
 
-    matches = _matching_entries(code)
+    matches = _matching_entries(code, entries=entries)
     current = trimmed
     is_truncated = False
     for entry in matches:
@@ -604,7 +620,10 @@ def format_account_label(item_code: str | None, printed_label: str) -> Formatted
     # printed label reaches the 50-character field cut-off (>= 48 chars) and
     # matches a known cut-off suffix.
     if not is_truncated and not code and len(current) >= 48:
-        is_truncated = any(pattern.search(current) for pattern in _TRUNCATED_LABEL_PATTERNS)
+        trunc_patterns = tuple(
+            e.truncated_label_pattern for e in entries if e.truncated_label_pattern is not None
+        )
+        is_truncated = any(pattern.search(current) for pattern in trunc_patterns)
 
     normalized = normalize_printed_label(current)
     final_label = f"{normalized}…" if is_truncated and not normalized.endswith("…") else normalized

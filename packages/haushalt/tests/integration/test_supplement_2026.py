@@ -44,7 +44,6 @@ from typing import Any
 import jsonschema
 import pytest
 
-from budget_pdf.state_forms import overall_result_closing_role
 from haushalt.answers import (
     AmountRow,
     CaveatCheckRow,
@@ -69,6 +68,7 @@ from haushalt.instance import SupplementUnit, load_corrections, load_instance
 from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import release
 from haushalt.structure import ResultTotals
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.integration
@@ -737,6 +737,7 @@ class _InMemoryReleaseDB:
             topics=published_topics,
             question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
 
@@ -760,13 +761,13 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
 
     pdf_2025, pdf_2026, pdf_supp_2026 = _find_archived_pdfs(archive)
 
-    reading_2025, sha_2025, _ = read_pdf(pdf_2025)
-    reading_2026, sha_2026, _ = read_pdf(pdf_2026)
-    reading_supp, sha_supp, _ = read_pdf(pdf_supp_2026)
+    reading_2025, sha_2025, _ = read_pdf(pdf_2025, profile=SCHLESWIG_HOLSTEIN)
+    reading_2026, sha_2026, _ = read_pdf(pdf_2026, profile=SCHLESWIG_HOLSTEIN)
+    reading_supp, sha_supp, _ = read_pdf(pdf_supp_2026, profile=SCHLESWIG_HOLSTEIN)
 
-    mapped_2025 = map_reading(reading_2025)
-    mapped_2026 = map_reading(reading_2026)
-    mapped_supp = map_reading(reading_supp)
+    mapped_2025 = map_reading(reading_2025, profile=SCHLESWIG_HOLSTEIN)
+    mapped_2026 = map_reading(reading_2026, profile=SCHLESWIG_HOLSTEIN)
+    mapped_supp = map_reading(reading_supp, profile=SCHLESWIG_HOLSTEIN)
 
     # With hh-supp-glyphs merged, all 71 tables of the 1st supplementary budget 2026 read exact.
     assert len(mapped_supp.tables) == 71
@@ -1046,7 +1047,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
             ov_res_in_force_1_22[rn] = r
         else:
             groups = tuple(g for g in r["account_groups"].split("|") if g)
-            role = overall_result_closing_role(
+            role = SCHLESWIG_HOLSTEIN.overall_result_closing_role(
                 rn, r["label"], groups, has_extended_closing=ges_res_has_25
             )
             assert role is not None, r
@@ -1084,7 +1085,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                 if ln.row_no <= 22:
                     assert int(ov_res_in_force_1_22[ln.row_no]["amount_eur"]) == new_cell.amount_eur
                 else:
-                    role = overall_result_closing_role(
+                    role = SCHLESWIG_HOLSTEIN.overall_result_closing_role(
                         ln.row_no, ln.label, ln.account_groups, has_extended_closing=supp_has_25
                     )
                     assert role is not None, ln

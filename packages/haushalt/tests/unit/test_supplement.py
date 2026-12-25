@@ -16,7 +16,6 @@ from typing import Any
 import jsonschema
 import pytest
 
-from budget_pdf.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE, PARTIAL_RESULT_27, RULES
 from budget_pdf.plans import Column, Item, Reading, Row, Table, Unit
 from haushalt.instance import (
     AreaConfig,
@@ -28,6 +27,8 @@ from haushalt.instance import (
 )
 from haushalt.load import MappedReading, map_reading
 from haushalt.release import format_release_summary, release
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from haushaltsrecht.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE, PARTIAL_RESULT_27, RULES
 
 pytestmark = pytest.mark.unit
 
@@ -542,6 +543,8 @@ def _make_instance(tmp_path: Path) -> InstanceConfig:
         area=AreaConfig(ars=ARS, name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
         framework=FrameworkConfig(key_levels=("Produktgruppe", "Produkt")),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
 
@@ -670,7 +673,7 @@ def _base_plan_reading(
             )
         )
 
-    return map_reading(Reading(tables=tables, pages=30))
+    return map_reading(Reading(tables=tables, pages=30), profile=SCHLESWIG_HOLSTEIN)
 
 
 def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
@@ -763,7 +766,7 @@ def test_req3_matches_by_framework_code_assign_and_disambiguates_ambiguous_codes
             supplement=1,
         ),
     ]
-    supp = map_reading(Reading(tables=supp_tables, pages=10))
+    supp = map_reading(Reading(tables=supp_tables, pages=10), profile=SCHLESWIG_HOLSTEIN)
 
     fake_db = _FakeReleaseDB(
         [
@@ -896,7 +899,8 @@ def test_req3_ambiguous_code_holds_back_unless_supplement_unit_pairs_and_partial
                 Table("financial", 2026, u_b, [sb1], fin_cols, f_u, pages=[22]),
             ],
             pages=30,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     s_res_cols = _supp_result_cols(2026)
@@ -952,7 +956,8 @@ def test_req3_ambiguous_code_holds_back_unless_supplement_unit_pairs_and_partial
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # Without [[supplement_unit]]: ambiguous -> held back!
@@ -1092,7 +1097,8 @@ def test_req4_drops_stale_items_counts_them_and_applies_later_supplements_in_ord
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # Supplement 2: changes IT row 1 further (260 -> 310).
@@ -1156,7 +1162,8 @@ def test_req4_drops_stale_items_counts_them_and_applies_later_supplements_in_ord
                 ),
             ],
             pages=8,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     fake_db = _FakeReleaseDB(
@@ -1310,7 +1317,8 @@ def test_req5_holds_back_supplement_when_any_table_is_incomplete(tmp_path: Path)
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -1387,7 +1395,8 @@ def test_req5_holds_back_supplement_when_previous_differs_from_plan(tmp_path: Pa
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -1489,7 +1498,8 @@ def test_req5_holds_back_supplement_when_overall_result_or_financial_new_differs
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -1596,7 +1606,8 @@ def test_req3_partial_supplement_unit_applies_delta_preserving_unamended_sibling
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -1719,7 +1730,8 @@ def test_req5_holds_back_supplement_when_overall_result_new_differs(tmp_path: Pa
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -1889,6 +1901,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         amounts=amounts,
         dropped_items=dropped_items,
         supplement_overall=supplement_overall,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     return replace(
         base,
@@ -1942,7 +1955,8 @@ def _plan_2025_reading() -> MappedReading:
                 Table("result", 2025, u_it, [sb1], res_cols, it_res, pages=[12]),
             ],
             pages=20,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
 
@@ -2035,7 +2049,8 @@ def test_req6_frozen_answers_provenance_original_endpoints_and_other_year_byte_i
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     corrs: tuple[Correction, ...] = (
         Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
@@ -2320,7 +2335,8 @@ def test_m1_holds_back_supplement_when_overall_plans_not_read(tmp_path: Path) ->
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -2378,7 +2394,8 @@ def test_m1_holds_back_supplement_when_overall_financial_plan_not_read(tmp_path:
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -2456,7 +2473,8 @@ def test_m2_partial_supplement_unit_holds_back_on_unexplained_previous_deviation
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -2546,7 +2564,8 @@ def test_m2_partial_cell_provenance_is_marked_derived(tmp_path: Path) -> None:
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -2634,7 +2653,8 @@ def test_l3_summed_upper_unit_uses_null_supplement_page_and_derived_true(tmp_pat
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -2732,7 +2752,8 @@ def test_l4_original_lens_matches_unsupplemented_financing_row_labels(tmp_path: 
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     corrs: tuple[Correction, ...] = (
         Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
@@ -2806,7 +2827,8 @@ def test_l5_supplement_of_unreleased_plan_is_reported_held_back(tmp_path: Path) 
                 ),
             ],
             pages=20,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     supp = map_reading(
         Reading(
@@ -2826,7 +2848,8 @@ def test_l5_supplement_of_unreleased_plan_is_reported_held_back(tmp_path: Path) 
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -2927,7 +2950,8 @@ def test_r2_m1_dropped_items_keep_replaced_provenance_in_get_unit(tmp_path: Path
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     db_base = _FakeReleaseDB(
@@ -3053,7 +3077,8 @@ def test_r2_l2_upper_sum_and_reprinted_leaf_keep_earlier_supplement_attribution(
                 Table("financial", 2026, u_b, [sb2], fin_cols, b_fin, pages=[22]),
             ],
             pages=30,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     s_res_cols = _supp_result_cols(2026)
@@ -3099,7 +3124,8 @@ def test_r2_l2_upper_sum_and_reprinted_leaf_keep_earlier_supplement_attribution(
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # Supplement 2 changes ONLY u_b row 11 (900 -> 950) and reprints u_a with unchanged row 11 (650 -> 650).
@@ -3154,7 +3180,8 @@ def test_r2_l2_upper_sum_and_reprinted_leaf_keep_earlier_supplement_attribution(
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     fake_db = _FakeReleaseDB(
@@ -3280,7 +3307,8 @@ def _with_overall_financial_table(
                 )
             ],
             pages=30,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     ov_unit_idx = next(i for i, u in enumerate(plan.units) if u.level == "Gesamthaushalt")
     with_ov = replace(plan, tables=(*plan.tables, replace(ov.tables[0], unit_index=ov_unit_idx)))
@@ -3376,7 +3404,8 @@ def _r3_base_supp() -> MappedReading:
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
 
@@ -3816,7 +3845,7 @@ def test_r3_l2_supplement_unit_note_and_derived_cells_in_manifest(tmp_path: Path
             supplement=1,
         ),
     ]
-    supp_mapped = map_reading(Reading(tables=supp_tables, pages=6))
+    supp_mapped = map_reading(Reading(tables=supp_tables, pages=6), profile=SCHLESWIG_HOLSTEIN)
     corrs: tuple[Correction, ...] = (
         Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
         SupplementUnit(
@@ -4082,6 +4111,7 @@ def test_rv1_m1_27_row_plan_overall_and_intermediate_parent_reconcile() -> None:
         plan_unit_codes={s: u.code for s, u in units.items()},
         plan_tables=plan_tables,
         supplements=[supplement],
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert ev.held_back == (), ev.held_back[0].reason
     assert len(ev.applied) == 1
@@ -4236,7 +4266,7 @@ def test_rv1_l2_supplement_item_previous_checked_and_new_item_added(tmp_path: Pa
                 supplement=1,
             ),
         ]
-        return map_reading(Reading(tables=tables, pages=10))
+        return map_reading(Reading(tables=tables, pages=10), profile=SCHLESWIG_HOLSTEIN)
 
     # Part A: item 4012000 prints wrong previous (90 != plan 80) while row 1 total still matches 200.
     bad_items = [
@@ -4392,7 +4422,8 @@ def test_r4_f1_items_below_unchanged_reprinted_row_stay_in_force(tmp_path: Path)
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -4530,7 +4561,8 @@ def test_whole_budget_totals_cite_overall_pages_and_clear_derived(tmp_path: Path
                 Table("financial", 2025, u_25, [sb_25], plan_2025_cols_fin, f25, pages=[12]),
             ],
             pages=20,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     plan_2026 = _base_plan_reading(with_extra_financing=True)
@@ -4626,7 +4658,8 @@ def test_whole_budget_totals_cite_overall_pages_and_clear_derived(tmp_path: Path
                 ),
             ],
             pages=60,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     plan_2025_sha = "5" * 64
@@ -4992,7 +5025,8 @@ def test_whole_budget_totals_multi_page_first_changed_page_and_original_financia
                 Table("financial", 2026, u2, [sb1], fin_cols, u2_fin, pages=[23]),
             ],
             pages=120,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # Supplement changes ONLY row 37 (borrowing: 5000 -> 3000), which stands on the SECOND page
@@ -5047,7 +5081,8 @@ def test_whole_budget_totals_multi_page_first_changed_page_and_original_financia
                 ),
             ],
             pages=60,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     fake_db = _FakeReleaseDB(
@@ -5174,7 +5209,8 @@ def test_whole_budget_totals_stay_derived_when_overall_row_missing_or_differs(
                 ),
             ],
             pages=60,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -5359,7 +5395,8 @@ def test_whole_budget_totals_stay_derived_when_supplement_overall_table_is_empty
                 ),
             ],
             pages=60,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     fake_db = _FakeReleaseDB(
         [
@@ -5470,7 +5507,8 @@ def test_unit_statement_figures_cite_first_changed_page_or_null_when_missing(
                 Table("financial", 2026, u1, [sb1], fin_cols, u1_fin, pages=[22, 23]),
             ],
             pages=30,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     s_res_cols = _supp_result_cols(2026)
@@ -5533,7 +5571,8 @@ def test_unit_statement_figures_cite_first_changed_page_or_null_when_missing(
                 ),
             ],
             pages=60,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     fake_db = _FakeReleaseDB(
@@ -5740,7 +5779,8 @@ def test_whole_budget_kinds_row_shift_and_per_row_mismatch_fallback(tmp_path: Pa
                 Table("financial", 2026, u2, [sb1], fin_cols, u2_fin, pages=[23]),
             ],
             pages=120,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     s_res_cols = _supp_result_cols(2026)
@@ -5816,7 +5856,8 @@ def test_whole_budget_kinds_row_shift_and_per_row_mismatch_fallback(tmp_path: Pa
                 ),
             ],
             pages=60,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     fake_db = _FakeReleaseDB(
@@ -6292,6 +6333,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
         plan_unit_codes=plan_unit_codes,
         plan_tables=plan_tables,
         supplements=[_make_supp()],
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert ev.held_back == (), ev.held_back[0].reason
     assert len(ev.applied) == 1
@@ -6353,6 +6395,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
         plan_unit_codes=plan_unit_codes,
         plan_tables=plan_tables,
         supplements=[_make_supp(prev_inv=501)],
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert ev_bad_prev.applied == ()
     assert len(ev_bad_prev.held_back) == 1
@@ -6366,6 +6409,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
         plan_unit_codes=plan_unit_codes,
         plan_tables=plan_tables,
         supplements=[_make_supp(ov_bor_prev=501)],
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert ev_bad_ov_prev.applied == ()
     assert len(ev_bad_ov_prev.held_back) == 1
@@ -6390,6 +6434,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
         plan_unit_codes=plan_unit_codes,
         plan_tables=split_plan_tables,
         supplements=[_make_supp()],
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert ev_ambig.applied == ()
     assert len(ev_ambig.held_back) == 1
@@ -6534,6 +6579,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
         plan_unit_codes=plan_unit_codes,
         plan_tables=plan_tables,
         supplements=[_make_supp(), _make_supp2()],
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert ev2.held_back == (), ev2.held_back[0].reason
     assert len(ev2.applied) == 2
@@ -6707,6 +6753,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
         amounts=pub_amounts,
         dropped_items=pub_dropped,
         supplement_overall=pub_overall,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     lens_nodes = {n["id"]: n for n in get_lens(pub, ARS, 2025, "department")["nodes"]}
     root_fin = next(
@@ -6799,7 +6846,8 @@ def test_e2_new_financing_row_unchanged_cells_carry_supplement_number(tmp_path: 
                 ),
             ],
             pages=10,
-        )
+        ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     corrs: tuple[Correction, ...] = (
         Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),

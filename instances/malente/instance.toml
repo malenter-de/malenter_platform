@@ -1,6 +1,9 @@
 # The instance of the platform for the municipality of Malente. Package
 # code names no municipality; what is Malente's stands here and beside it.
 
+# Federal state whose budget law profile (`haushaltsrecht`) governs this instance.
+state = "SH"
+
 # A unit of these levels is the whole budget: the root of a plan's tree.
 root_levels = ["Gesamtbudget"]
 

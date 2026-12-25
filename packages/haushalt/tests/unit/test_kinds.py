@@ -11,8 +11,6 @@ from typing import Any
 
 import pytest
 
-from budget_pdf.forms import RULES, Rule
-from budget_pdf.state_forms import require_row_spec
 from haushalt.answers import (
     AmountRow,
     DocumentRow,
@@ -28,6 +26,8 @@ from haushalt.answers import (
 )
 from haushalt.freeze import build_frozen_answers, load_contract_validator
 from haushalt.kinds import KindSpec, attach_kinds, form_kinds, sum_kinds, unit_kinds
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from haushaltsrecht.forms import RULES, Rule
 
 pytestmark = pytest.mark.unit
 
@@ -261,7 +261,7 @@ def _assert_kinds_identity(
 
 
 def _expected_spec(row: int, sign: int, feeds: int) -> KindSpec:
-    meta = require_row_spec("result", row)
+    meta = SCHLESWIG_HOLSTEIN.require_row_spec("result", row)
     return KindSpec(
         row=row,
         sign=sign,  # type: ignore[arg-type]
@@ -282,7 +282,7 @@ def _kind_dict(
     feeds: int,
     amounts: list[int | None],
 ) -> dict[str, Any]:
-    meta = require_row_spec("result", row)
+    meta = SCHLESWIG_HOLSTEIN.require_row_spec("result", row)
     return {
         "row": row,
         "label": label,
@@ -299,7 +299,7 @@ def _kind_dict(
 
 
 def test_form_kinds_pins_result_form_values() -> None:
-    specs = form_kinds()
+    specs = form_kinds(profile=SCHLESWIG_HOLSTEIN)
     expected = (
         *(_expected_spec(r, 1, 10) for r in range(1, 10)),
         *(_expected_spec(r, -1, 18) for r in range(11, 17)),
@@ -321,7 +321,7 @@ def test_form_kinds_changes_with_form_rules_including_double_subtraction() -> No
         Rule(10, (1, 4), (2,)),
         Rule(20, (5,), (10,)),
     )
-    assert form_kinds(custom_rules) == (
+    assert form_kinds(custom_rules, profile=SCHLESWIG_HOLSTEIN) == (
         _expected_spec(1, -1, 10),
         _expected_spec(2, 1, 10),
         _expected_spec(4, -1, 10),
@@ -338,7 +338,7 @@ def test_form_kinds_changes_with_form_rules_including_double_subtraction() -> No
         _make_amount(position=6, row_no=10, is_total=True, label="Summe 10", amount_eur=30),
         _make_amount(position=7, row_no=20, is_total=True, label="Summe 20", amount_eur=20),
     ]
-    assert unit_kinds(sample_rows, rules=custom_rules) == [
+    assert unit_kinds(sample_rows, rules=custom_rules, profile=SCHLESWIG_HOLSTEIN) == [
         _kind_dict(1, "Zeile 1", -1, 10, [10]),
         _kind_dict(2, "Zeile 2", 1, 10, [20]),
         _kind_dict(4, "Zeile 4", -1, 10, [40]),
@@ -348,20 +348,20 @@ def test_form_kinds_changes_with_form_rules_including_double_subtraction() -> No
 
 def test_form_kinds_rejects_unknown_row_without_block() -> None:
     with pytest.raises(ValueError, match="No statutory block"):
-        form_kinds((Rule(99, (98,)),))
+        form_kinds((Rule(99, (98,)),), profile=SCHLESWIG_HOLSTEIN)
 
 
 def test_form_kinds_rejects_invalid_rules_and_handles_empty() -> None:
-    assert form_kinds(()) == ()
+    assert form_kinds((), profile=SCHLESWIG_HOLSTEIN) == ()
 
     with pytest.raises(ValueError, match="Duplicate"):
-        form_kinds((Rule(10, (1,)), Rule(10, (2,))))
+        form_kinds((Rule(10, (1,)), Rule(10, (2,))), profile=SCHLESWIG_HOLSTEIN)
 
     with pytest.raises(ValueError, match="Cycle"):
-        form_kinds((Rule(10, (20,)), Rule(20, (10,))))
+        form_kinds((Rule(10, (20,)), Rule(20, (10,))), profile=SCHLESWIG_HOLSTEIN)
 
     with pytest.raises(ValueError, match="more than once"):
-        form_kinds((Rule(10, (1,)), Rule(20, (10, 1))))
+        form_kinds((Rule(10, (1,)), Rule(20, (10, 1))), profile=SCHLESWIG_HOLSTEIN)
 
 
 def test_unit_kinds_uses_first_result_table_excludes_totals_items_row17_and_commitments(
@@ -537,7 +537,7 @@ def test_unit_kinds_uses_first_result_table_excludes_totals_items_row17_and_comm
         ),
     ]
 
-    result = unit_kinds(rows)
+    result = unit_kinds(rows, profile=SCHLESWIG_HOLSTEIN)
     assert result == [
         _kind_dict(1, "Steuern und aehnliche Abgaben", 1, 10, [100, 200]),
         _kind_dict(11, "Personalaufwendungen", -1, 18, [80, 120]),
@@ -593,13 +593,19 @@ def test_unit_kinds_blank_cell_zero_and_missing_result_table() -> None:
             amount_eur=0,
         ),
     ]
-    assert unit_kinds(rows) == [
+    assert unit_kinds(rows, profile=SCHLESWIG_HOLSTEIN) == [
         _kind_dict(1, "Steuern", 1, 10, [None, 0, 50]),
     ]
 
     # Unit without a result table (empty or financial-only) has no kinds.
-    assert unit_kinds([]) == []
-    assert unit_kinds([_make_amount(statement="financial", row_no=1, amount_eur=100)]) == []
+    assert unit_kinds([], profile=SCHLESWIG_HOLSTEIN) == []
+    assert (
+        unit_kinds(
+            [_make_amount(statement="financial", row_no=1, amount_eur=100)],
+            profile=SCHLESWIG_HOLSTEIN,
+        )
+        == []
+    )
     # Result table with only commitment columns has no fiscal-year columns -> no kinds.
     assert (
         unit_kinds(
@@ -607,7 +613,8 @@ def test_unit_kinds_blank_cell_zero_and_missing_result_table() -> None:
                 _make_amount(
                     row_no=1, column_no=5, kind="commitment", fiscal_year=None, amount_eur=10
                 )
-            ]
+            ],
+            profile=SCHLESWIG_HOLSTEIN,
         )
         == []
     )
@@ -622,7 +629,7 @@ def test_sum_kinds_aggregates_leaves_with_blanks_zeros_and_differing_columns() -
         _kind_dict(1, "Steuern", 1, 10, [50, None, None]),
         _kind_dict(13, "Sachaufwand", -1, 18, [None, None, 75]),
     ]
-    assert sum_kinds([leaf_a, leaf_b]) == [
+    assert sum_kinds([leaf_a, leaf_b], profile=SCHLESWIG_HOLSTEIN) == [
         _kind_dict(1, "Steuern", 1, 10, [150, None, 120]),
         _kind_dict(11, "Personal", -1, 18, [0, None, 200]),
         _kind_dict(13, "Sachaufwand", -1, 18, [None, None, 75]),
@@ -634,7 +641,12 @@ def test_sum_kinds_aggregates_leaves_with_blanks_zeros_and_differing_columns() -
     target = [(2024, "actual"), (2025, "previous_plan"), (2026, "plan"), (2027, "planning")]
     leaf_c = [_kind_dict(1, "Steuern", 1, 10, [10, 20, 30])]
     leaf_d = [_kind_dict(1, "Steuern", 1, 10, [5, 15, 25])]
-    assert sum_kinds([leaf_c, leaf_d], leaf_columns=[cols_a, cols_b], target_columns=target) == [
+    assert sum_kinds(
+        [leaf_c, leaf_d],
+        leaf_columns=[cols_a, cols_b],
+        target_columns=target,
+        profile=SCHLESWIG_HOLSTEIN,
+    ) == [
         _kind_dict(1, "Steuern", 1, 10, [10, 25, 45, 25]),
     ]
 
@@ -645,19 +657,22 @@ def test_sum_kinds_picks_most_frequent_label_and_breaks_ties_deterministically()
     leaf_3 = [_kind_dict(11, "Personalaufwendungen", -1, 18, [30])]
 
     for order in ([leaf_1, leaf_2, leaf_3], [leaf_2, leaf_3, leaf_1], [leaf_3, leaf_1, leaf_2]):
-        result = sum_kinds(order)
+        result = sum_kinds(order, profile=SCHLESWIG_HOLSTEIN)
         assert result == [_kind_dict(11, "Personalaufwendungen", -1, 18, [60])]
 
     # 1-vs-1 tie breaks deterministically regardless of leaf ordering.
-    ab = sum_kinds([leaf_1, leaf_2])
-    ba = sum_kinds([leaf_2, leaf_1])
+    ab = sum_kinds([leaf_1, leaf_2], profile=SCHLESWIG_HOLSTEIN)
+    ba = sum_kinds([leaf_2, leaf_1], profile=SCHLESWIG_HOLSTEIN)
     assert ab == ba
     assert ab[0]["label"] == "Personalaufwand"
 
 
 def test_sum_kinds_rejects_missing_block() -> None:
     with pytest.raises(ValueError, match="missing a valid statutory block"):
-        sum_kinds([[{"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [10]}]])
+        sum_kinds(
+            [[{"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [10]}]],
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
 
 def test_get_lens_attaches_kinds_satisfies_identity_and_validates_sample_release(
@@ -747,6 +762,7 @@ def test_get_lens_full_form_identity_with_blanks_differing_labels_and_rounding(
             ),
         ),
         amounts=(),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # Three leaves in the same group: full 19-row form, row 20 blank in col 1 for all three,
@@ -838,6 +854,7 @@ def test_get_lens_keeps_unadjusted_kinds_when_identity_breaks_beyond_rounding(
             ),
         ),
         amounts=broken_amounts,
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     tree = get_lens(rel, ars, 2026, "department")
@@ -889,6 +906,7 @@ def test_identity_helper_rejects_error_beyond_half_euro_per_summed_cell() -> Non
             ),
         ),
         amounts=(),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # 3 leaves x 9 income kinds = 27 summed leaf cells -> tight bound is 13.5 EUR.
@@ -991,7 +1009,9 @@ def test_attach_kinds_is_pure_and_does_not_mutate_input_nodes() -> None:
         _make_amount(position=5, row_no=26, is_total=True, label="Jahresergebnis", amount_eur=60),
     ]
 
-    result = attach_kinds(nodes, amounts, ars="999990000000", plan_year=2026)
+    result = attach_kinds(
+        nodes, amounts, ars="999990000000", plan_year=2026, profile=SCHLESWIG_HOLSTEIN
+    )
     assert nodes == original
     assert all("kinds" not in node for node in nodes)
     assert isinstance(result, list)
@@ -1232,7 +1252,9 @@ def test_attach_kinds_handles_27_row_partial_form_and_mixed_26_27_leaves() -> No
         },
     ]
 
-    attached = attach_kinds(nodes, (*rows_27, *rows_26), ars=ars, plan_year=plan_year)
+    attached = attach_kinds(
+        nodes, (*rows_27, *rows_26), ars=ars, plan_year=plan_year, profile=SCHLESWIG_HOLSTEIN
+    )
     by_id = {n["id"]: n for n in attached}
 
     # 27-row unit: row 20 (ordinary balance) must NOT appear as financial/Zinserträge.
@@ -1263,3 +1285,59 @@ def test_attach_kinds_handles_27_row_partial_form_and_mixed_26_27_leaves() -> No
     assert root_by_slug[("financial", "interest-paid")]["amounts"] == [35]
     assert root_by_slug[("internal", "internal-charges-received")]["amounts"] == [100]
     assert root_by_slug[("internal", "internal-charges-charged")]["amounts"] == [50]
+
+
+def test_supplemental_financing_rows_ignores_five_digit_product_items_below_row_36() -> None:
+    """M1: 5-digit product numbers below row 36 (breakdown=False) are never financing accounts."""
+    from haushalt.kinds import supplemental_financing_rows
+
+    rows = [
+        _make_amount(
+            plan_year=2021,
+            unit_slug="produktbudget-100",
+            statement="financial",
+            part=1,
+            row_no=36,
+            item_no=None,
+            is_total=True,
+            label="Finanzmittelüberschuss",
+            column_no=1,
+            fiscal_year=2021,
+            kind="plan",
+            amount_eur=10_000,
+            position=1,
+            breakdown=None,
+        ),
+        # Five-digit product numbers starting with financing prefixes "692"/"793" -> ignored.
+        _make_amount(
+            plan_year=2021,
+            unit_slug="produktbudget-100",
+            statement="financial",
+            part=1,
+            row_no=36,
+            item_no="69200",
+            label="Produkt 69200",
+            column_no=1,
+            fiscal_year=2021,
+            kind="plan",
+            amount_eur=50_000,
+            position=2,
+            breakdown=False,
+        ),
+        _make_amount(
+            plan_year=2021,
+            unit_slug="produktbudget-100",
+            statement="financial",
+            part=1,
+            row_no=36,
+            item_no="79300",
+            label="Produkt 79300",
+            column_no=1,
+            fiscal_year=2021,
+            kind="plan",
+            amount_eur=25_000,
+            position=3,
+            breakdown=False,
+        ),
+    ]
+    assert supplemental_financing_rows(rows, profile=SCHLESWIG_HOLSTEIN) == {}

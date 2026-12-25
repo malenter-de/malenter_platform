@@ -22,10 +22,10 @@ from haushalt.answers import (
     get_unit,
     list_budgets,
     list_documents,
-    load_product_areas,
     load_release,
 )
 from haushalt.freeze import load_contract_validator
+from haushaltsrecht import SCHLESWIG_HOLSTEIN, load_product_areas
 
 pytestmark = pytest.mark.unit
 
@@ -809,7 +809,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
             [],
         ]
     )
-    loaded = load_release(conn_ok, release="latest")
+    loaded = load_release(conn_ok, release="latest", profile=SCHLESWIG_HOLSTEIN)
     assert loaded == sample_release
     assert len(executed_sql) == 18
     for query in executed_sql:
@@ -820,7 +820,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
     # Missing release label raises ProblemError with available labels.
     conn_missing: Any = FakeConnection([None, [("2026-12-17.1",), ("2026-12-10.1",)]])
     with pytest.raises(ProblemError) as err:
-        load_release(conn_missing, release="2099-01-01.1")
+        load_release(conn_missing, release="2099-01-01.1", profile=SCHLESWIG_HOLSTEIN)
     assert err.value.code == "unknown_release"
     assert err.value.allowed == ("2026-12-17.1", "2026-12-10.1")
 
@@ -1145,17 +1145,19 @@ def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_
             return _RecordingCursor(self.log)
 
     conn_list: Any = _RecordingConn()
-    assert list_budgets(conn_list) == list_budgets(sample_release)
+    assert list_budgets(conn_list, profile=SCHLESWIG_HOLSTEIN) == list_budgets(sample_release)
     assert all("haushalt_amount" not in q and "haushalt_unit" not in q for q, _ in conn_list.log)
 
     conn_docs: Any = _RecordingConn()
-    assert list_documents(conn_docs, ars) == list_documents(sample_release, ars)
+    assert list_documents(conn_docs, ars, profile=SCHLESWIG_HOLSTEIN) == list_documents(
+        sample_release, ars
+    )
     assert all("haushalt_amount" not in q and "haushalt_unit" not in q for q, _ in conn_docs.log)
 
     conn_unit: Any = _RecordingConn()
-    assert get_unit(conn_unit, ars, 2026, "produktbudget-11110") == get_unit(
-        sample_release, ars, 2026, "produktbudget-11110"
-    )
+    assert get_unit(
+        conn_unit, ars, 2026, "produktbudget-11110", profile=SCHLESWIG_HOLSTEIN
+    ) == get_unit(sample_release, ars, 2026, "produktbudget-11110")
     amount_queries = [(q, p) for q, p in conn_unit.log if "published.haushalt_amount" in q]
     assert len(amount_queries) == 1
     assert "plan_year = %s" in amount_queries[0][0]
@@ -1333,16 +1335,18 @@ def test_scoped_connection_queries_match_in_memory_and_borrow_cross_year_group_n
             return _YearFilteringCursor()
 
     conn: Any = _YearFilteringConn()
-    assert get_plan(conn, ars, 2025) == get_plan(sample_release, ars, 2025)
-    task_2025 = get_lens(conn, ars, 2025, "task")
+    assert get_plan(conn, ars, 2025, profile=SCHLESWIG_HOLSTEIN) == get_plan(
+        sample_release, ars, 2025
+    )
+    task_2025 = get_lens(conn, ars, 2025, "task", profile=SCHLESWIG_HOLSTEIN)
     assert task_2025 == get_lens(sample_release, ars, 2025, "task")
     # Plan 2025 has no group-1.1.1 unit of its own; it must still borrow 2026's label.
     by_id = {node["id"]: node for node in task_2025["nodes"]}
     assert by_id["group-1-1-1"]["label"] == "Innere Verwaltung"
-    assert get_lens(conn, ars, 2025, "department") == get_lens(
+    assert get_lens(conn, ars, 2025, "department", profile=SCHLESWIG_HOLSTEIN) == get_lens(
         sample_release, ars, 2025, "department"
     )
-    assert get_unit(conn, ars, 2025, "produktbudget-11110") == get_unit(
+    assert get_unit(conn, ars, 2025, "produktbudget-11110", profile=SCHLESWIG_HOLSTEIN) == get_unit(
         sample_release, ars, 2025, "produktbudget-11110"
     )
 
@@ -1361,7 +1365,9 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
     for idx in range(1, unit_count + 1):
         slug = f"produktbudget-{idx:05d}"
         area_digit = ((idx - 1) % 6) + 1
-        code = f"{area_digit}.1.1.{idx:02d}"
+        group_digit = ((idx - 1) // 60) + 1
+        prod_num = (idx - 1) % 60
+        code = f"{area_digit}.1.{group_digit}.{prod_num:02d}"
         units.append(
             UnitRow(2026, slug, "Produktbudget", f"{idx:05d}", code, f"Einheit {idx}", None)
         )
@@ -1563,28 +1569,28 @@ def test_get_lens_department_reads_overall_gesamthaushalt_figures_and_kinds(
 
 def test_task_lens_uses_state_forms_product_framework_group_depth(
     sample_release: PublishedRelease,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Task-lens grouping follows ``PRODUCT_FRAMEWORK.group_part_count`` via ``state_forms``."""
-    from budget_pdf import state_forms
-    from budget_pdf.state_forms import parse_framework_code
+    """Task-lens grouping and area labels follow ``PublishedRelease.profile``."""
+    from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
-    assert parse_framework_code("1.1.1.20") == ("1", "1.1.1")
-    assert parse_framework_code("1.2") == ("1", None)
+    assert SCHLESWIG_HOLSTEIN.parse_framework_code("1.1.1.20") == ("1", "1.1.1")
+    assert SCHLESWIG_HOLSTEIN.parse_framework_code("1.2") == ("1", None)
 
-    monkeypatch.setattr(
-        state_forms,
-        "PRODUCT_FRAMEWORK",
-        replace(state_forms.PRODUCT_FRAMEWORK, group_part_count=2),
+    custom_profile = replace(
+        SCHLESWIG_HOLSTEIN,
+        product_framework=replace(SCHLESWIG_HOLSTEIN.product_framework, group_part_count=2),
+        product_areas={**SCHLESWIG_HOLSTEIN.product_areas, "1": "Custom Area One"},
     )
-    assert parse_framework_code("1.1.1.20") == ("1", "1.1")
-    assert parse_framework_code("1.2") == ("1", "1.2")
+    assert custom_profile.parse_framework_code("1.1.1.20") == ("1", "1.1")
+    assert custom_profile.parse_framework_code("1.2") == ("1", "1.2")
 
-    tree = get_lens(sample_release, sample_release.release.ars, 2026, "task")
+    custom_release = replace(sample_release, profile=custom_profile)
+    tree = get_lens(custom_release, custom_release.release.ars, 2026, "task")
     by_id = {node["id"]: node for node in tree["nodes"]}
     assert "group-1-1" in by_id
     assert "group-1-1-1" not in by_id
     assert by_id["produktbudget-11110"]["parent"] == "group-1-1"
+    assert by_id["area-1"]["label"] == "Custom Area One"
 
 
 def test_answers_emit_moved_to_building_for_is_whole_budget_and_printed_code(
@@ -1732,7 +1738,7 @@ def test_accounts_unit_and_correction_flagged_whole_budget_consistently() -> Non
         note="Korrektur Jahresabschluss.",
         unit_is_whole_budget=False,
     )
-    assert _correction_dict(acc_corr)["unit"]["is_whole_budget"] is True
+    assert _correction_dict(acc_corr, profile=SCHLESWIG_HOLSTEIN)["unit"]["is_whole_budget"] is True
 
 
 def test_load_release_scoped_fails_loudly_on_truncated_unit_or_correction_rows(
@@ -1809,6 +1815,7 @@ def test_load_release_scoped_fails_loudly_on_truncated_unit_or_correction_rows(
             _ShortUnitConn(),  # type: ignore[arg-type]
             include_units=True,
             include_amounts=False,
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
 
@@ -2333,7 +2340,11 @@ def test_review1_l5_gen_fixture_income_writes_schema_valid_lens_unit_check_when_
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    mod.enrich_api_dir(copy_api, validate=False)
+    mod.enrich_api_dir(
+        copy_api,
+        validate=False,
+        instance_file=repo_root / "web" / "haushalt" / "tests" / "fixture" / "instance.toml",
+    )
 
     rebuilt_task = json.loads(task_file.read_text(encoding="utf-8"))
     chk = rebuilt_task["unit_agreement_check"]
@@ -2345,3 +2356,80 @@ def test_review1_l5_gen_fixture_income_writes_schema_valid_lens_unit_check_when_
 
     validator = load_contract_validator(haushalt_openapi_spec)
     validator.validate("getLens", "/v1/budget/999990000000/plans/2026/lenses/task", rebuilt_task)
+
+
+def test_published_area_range_code_freezes_as_unassigned_without_raising(
+    sample_release: PublishedRelease,
+) -> None:
+    """L1: an area-range code accepted at release (e.g. 2.1-2.4) must not crash answers/freeze."""
+    from haushalt.structure import derive_framework_code
+
+    ars = sample_release.release.ars
+    # Confirm release accepts the area range via derive_framework_code.
+    derived = derive_framework_code(
+        level="Produktbereich",
+        key="21-24",
+        printed_code="2.1-2.4",
+        key_levels=(),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert derived == "2.1-2.4"
+
+    # Give one leaf unit of plan 2026 that published range code.
+    target_slug = "produktbudget-11110"
+    patched_units = tuple(
+        replace(u, code="2.1-2.4") if u.plan_year == 2026 and u.slug == target_slug else u
+        for u in sample_release.units
+    )
+    rel = replace(sample_release, units=patched_units)
+
+    lens = get_lens(rel, ars, 2026, "task")
+    by_id = {node["id"]: node for node in lens["nodes"]}
+    assert by_id[target_slug]["parent"] == "unassigned"
+
+    unit_doc = get_unit(rel, ars, 2026, target_slug)
+    assert [step["id"] for step in unit_doc["trails"]["task"]] == [
+        "root",
+        "unassigned",
+        target_slug,
+    ]
+
+
+def test_answers_reads_product_areas_and_row_labels_from_handed_profile(
+    sample_release: PublishedRelease,
+) -> None:
+    """M1/L6: get_lens and get_unit reflect product areas and row metadata from release.profile."""
+    ars = sample_release.release.ars
+    row1 = SCHLESWIG_HOLSTEIN.partial_result_row_specs[1]
+    custom_profile = replace(
+        SCHLESWIG_HOLSTEIN,
+        product_areas={**SCHLESWIG_HOLSTEIN.product_areas, "1": "Musterbereich Eins"},
+        partial_result_row_specs={
+            **SCHLESWIG_HOLSTEIN.partial_result_row_specs,
+            1: replace(row1, plain_de="Muster-Steuern"),
+        },
+    )
+    custom_rel = replace(sample_release, profile=custom_profile)
+
+    lens = get_lens(custom_rel, ars, 2026, "task")
+    area_1 = next(n for n in lens["nodes"] if n["id"] == "area-1")
+    assert "Musterbereich Eins" in area_1["label"]
+
+    target_slug = next(
+        u.slug
+        for u in custom_rel.units
+        if u.plan_year == 2026
+        and u.code
+        and not u.is_whole_budget
+        and any(
+            a.plan_year == 2026
+            and a.unit_slug == u.slug
+            and a.statement == "result"
+            and a.row_no == 1
+            for a in custom_rel.amounts
+        )
+    )
+    unit_doc = get_unit(custom_rel, ars, 2026, target_slug)
+    result_table = next(t for t in unit_doc["tables"] if t["statement"] == "result")
+    line_1 = next(ln for ln in result_table["lines"] if ln["row"] == 1)
+    assert line_1["plain_de"] == "Muster-Steuern"

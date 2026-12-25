@@ -22,6 +22,7 @@ from haushalt.answers import (
 )
 from haushalt.freeze import load_contract_validator
 from haushalt.income import available_income_years, compute_income_checks
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -427,6 +428,7 @@ def _build_general_finance_release(
         units=units,
         amounts=tuple(amounts),
         income_checks=income_checks,
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
 
@@ -730,6 +732,7 @@ def test_l1_mixed_26_and_27_row_units_sum_interest_and_transfers_independently(
             documents=(_doc(2026),),
             units=units,
             amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -953,6 +956,7 @@ def test_income_tax_overview_fallback_and_dropped_items(
         amounts=amounts,
         dropped_items=dropped,
         tax_overview=tax_overview_rows,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     checks = compute_income_checks(rel)
     rel_checked = replace(rel, income_checks=checks)
@@ -1289,6 +1293,7 @@ def test_income_kind_netted_accounts_dominance_and_course_aggregation(
         documents=(acc_doc,),
         units=(acc_unit,),
         amounts=acc_amounts,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     rel = replace(rel, income_checks=compute_income_checks(rel))
     payload = get_income(rel, ARS, 2022)
@@ -1496,6 +1501,7 @@ def test_income_supplement_dropped_row_fallback_and_non_district_levy(
         units=units,
         amounts=amounts,
         dropped_items=tuple(dropped_rows),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     rel = replace(rel, income_checks=compute_income_checks(rel))
     payload = get_income(rel, ARS, 2026)
@@ -1640,6 +1646,7 @@ def test_release_snapshot_for_income_checks_matches_full_release_and_insert_cons
         documents_rows=documents_rows,
         tax_rows=(),
         tax_corrections=(),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert snapshot is not None
     snapshot_checks = compute_income_checks(snapshot)
@@ -1997,6 +2004,7 @@ def test_accounts_kind_carries_backend_netted_items_dominance_and_sums(
         documents=(acc_doc,),
         units=(acc_unit,),
         amounts=acc_amounts,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     payload = get_accounts(rel, ARS, 2022)
     load_contract_validator(haushalt_openapi_spec).validate(
@@ -2440,6 +2448,7 @@ def test_income_original_plan_carries_pre_supplement_accounts_and_levies_under_t
         amounts=amounts,
         dropped_items=dropped,
         tax_overview=tax_overview_rows,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     checks = compute_income_checks(rel)
     rel = replace(rel, income_checks=checks)
@@ -2480,7 +2489,7 @@ def test_synthetic_income_system_reading_builds_and_checks_cleanly() -> None:
     reading = mod._synthetic_income_reading(2026)
     assert len(reading.tables) == 2
     for tbl in reading.tables:
-        assert check_table(tbl).status in {"exact", "rounding"}
+        assert check_table(tbl, profile=SCHLESWIG_HOLSTEIN).status in {"exact", "rounding"}
 
 
 def test_row_only_levies_check_is_unverified_with_null_accounts_sum(
@@ -2567,7 +2576,13 @@ def test_row_only_levies_check_is_unverified_with_null_accounts_sum(
             is_total=True,
         ),
     )
-    rel = PublishedRelease(release=_rel(), documents=(_doc(2026),), units=units, amounts=amounts)
+    rel = PublishedRelease(
+        release=_rel(),
+        documents=(_doc(2026),),
+        units=units,
+        amounts=amounts,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     rel = replace(rel, income_checks=compute_income_checks(rel))
     payload = get_income(rel, ARS, 2026, require_stored_checks=True)
     load_contract_validator(haushalt_openapi_spec).validate(
@@ -2713,7 +2728,11 @@ def test_income_delivers_positive_kinds_sum_and_positive_netted_sum(
         ),
     )
     rel = PublishedRelease(
-        release=_rel(), documents=(acc_doc,), units=(acc_unit,), amounts=acc_amounts
+        release=_rel(),
+        documents=(acc_doc,),
+        units=(acc_unit,),
+        amounts=acc_amounts,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     rel = replace(rel, income_checks=compute_income_checks(rel))
     payload = get_income(rel, ARS, 2023, require_stored_checks=True)
@@ -2887,7 +2906,9 @@ def test_plan_actual_checks_stored_in_release_and_validated_at_freeze(
     bad = json.loads(json.dumps(payload))
     bad["plan_actual"]["kinds"][0]["block"] = "bogus"
     with pytest.raises(ValueError, match="block"):
-        _verify_answer_blocks([("getIncome", f"/v1/budget/{ARS}/income/2024", bad)])
+        _verify_answer_blocks(
+            [("getIncome", f"/v1/budget/{ARS}/income/2024", bad)], profile=SCHLESWIG_HOLSTEIN
+        )
 
 
 def test_actual_column_cent_rounding_is_rounding_while_plan_column_is_mismatch(
@@ -3062,7 +3083,13 @@ def test_actual_column_cent_rounding_is_rounding_while_plan_column_is_mismatch(
             is_total=True,
         ),
     )
-    rel = PublishedRelease(release=_rel(), documents=(_doc(2026),), units=units, amounts=amounts)
+    rel = PublishedRelease(
+        release=_rel(),
+        documents=(_doc(2026),),
+        units=units,
+        amounts=amounts,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     rel = replace(rel, income_checks=compute_income_checks(rel))
     p2024 = get_income(rel, ARS, 2024, require_stored_checks=True)
     p2026 = get_income(rel, ARS, 2026, require_stored_checks=True)
@@ -3216,7 +3243,13 @@ def test_plan_income_kind_positive_parts_sum_eur_includes_other_units_and_unallo
             is_total=True,
         ),
     )
-    rel = PublishedRelease(release=_rel(), documents=(_doc(2026),), units=units, amounts=amounts)
+    rel = PublishedRelease(
+        release=_rel(),
+        documents=(_doc(2026),),
+        units=units,
+        amounts=amounts,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     rel = replace(rel, income_checks=compute_income_checks(rel))
     payload = get_income(rel, ARS, 2026, require_stored_checks=True)
     transfers = next(k for k in payload["default"]["kinds"] if k["slug_en"] == "transfers")

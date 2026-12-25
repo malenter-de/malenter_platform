@@ -15,6 +15,7 @@ requires-python = ">=3.15"
 # license-files cannot reach; the SPDX id is the declaration.
 license = "MIT"
 dependencies = [
+    "haushaltsrecht",
     "pdfminer.six>=20250506",
 ]
 
@@ -26,3 +27,6 @@ build-backend = "hatchling.build"
 # glyph maps under glyphs/ ship with it.
 [tool.hatch.build.targets.wheel]
 packages = ["src/budget_pdf"]
+
+[tool.uv.sources]
+haushaltsrecht = { workspace = true }

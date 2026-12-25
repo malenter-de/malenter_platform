@@ -11,13 +11,6 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from itertools import zip_longest
 
-from budget_pdf.state_forms import (
-    PROOF_OVERVIEW_COLUMNS,
-    PROOF_STATUTE_TERMS,
-    PROOF_SUMMABLE_ROWS,
-    PROOF_WHOLE_ONLY_TERMS,
-    framework_code_in_area,
-)
 from haushalt.instance import Amend, Assign, HoldBack
 from haushalt.proof.explanations import Explanations, Known
 from haushalt.proof.leaves import Leaves, amend_applies, amend_name, read_leaves
@@ -34,11 +27,8 @@ from haushalt.proof.release import COMMITMENT, Release, Statement
 from haushalt.proof.tables import Table
 from haushalt.proof.text import euros
 from haushalt.proof.units import Unconfirmed, UnitCheck
+from haushaltsrecht import StateProfile
 
-_SUMMABLE = PROOF_SUMMABLE_ROWS
-_WHOLE_ONLY_TERMS = PROOF_WHOLE_ONLY_TERMS
-_STATUTE_TERMS = PROOF_STATUTE_TERMS
-_OVERVIEW_COLUMNS = PROOF_OVERVIEW_COLUMNS
 _OUTGOING_COLUMNS = {"expenses", "personnel", "operating out", "investing out"}
 
 
@@ -52,11 +42,13 @@ class Checker:
         explanations: Explanations,
         root_levels: Collection[str],
         *,
+        profile: StateProfile,
         assigns: Sequence[Assign] = (),
         key_levels: Collection[str] = (),
     ) -> None:
         self.release = release
         self.amends = amends
+        self.profile = profile
         self.assigns = assigns
         self.key_levels = key_levels
         self.explanations = explanations
@@ -76,7 +68,12 @@ class Checker:
         """Return the leaf tables of a plan year, read once."""
         if (year, statement) not in self._leaves:
             self._leaves[(year, statement)] = read_leaves(
-                self.release, year, statement, self.amends, self.root_levels
+                self.release,
+                year,
+                statement,
+                self.amends,
+                self.root_levels,
+                profile=self.profile,
             )
         return self._leaves[(year, statement)]
 
@@ -134,6 +131,7 @@ class Checker:
             self.outcome,
             year,
             pages,
+            profile=self.profile,
             assigns=self.assigns,
             key_levels=self.key_levels,
         )
@@ -142,7 +140,7 @@ class Checker:
 
     def overall_plan(self, year: int, table: Table) -> None:
         """Compare a printed overall plan with the released whole and with the leaf sums."""
-        printed = printed_table(table)
+        printed = printed_table(table, profile=self.profile)
         statement = printed.statement
         self._overall[(year, statement)] = printed
         released = self._whole(year, statement)
@@ -216,12 +214,13 @@ class Checker:
     def _against_leaves(self, year: int, printed: Printed, has_whole: bool) -> None:
         statement = printed.statement
         check = f"leaf sums {statement}"
+        summable = self.profile.proof_summable_rows[statement]
         for row, cells in printed.rows.items():
-            if row not in _SUMMABLE[statement] and not has_whole:
+            if row not in summable and not has_whole:
                 reason = f"row {row} is printed for the whole budget only"
                 self.outcome.skip(year, check, reason, len(cells))
         dated = {period: column for column, period in printed.periods.items()}
-        for row in sorted(_SUMMABLE[statement]):
+        for row in sorted(summable):
             for period, column in dated.items():
                 self._leaf_sum(year, check, printed, row, column, period, has_whole)
 
@@ -247,7 +246,7 @@ class Checker:
             value, page = cell
             value -= sum(
                 printed.rows.get(other, {}).get(column, (0, 0))[0]
-                for other in _WHOLE_ONLY_TERMS.get((statement, row), ())
+                for other in self.profile.proof_whole_only_terms.get((statement, row), ())
             )
         correction = ""
         if total != value:
@@ -281,7 +280,7 @@ class Checker:
             if column is not None:
                 value = released.rows.get(row, {}).get(column)
                 return (0 if value is None else value.original), 1
-        if row not in _SUMMABLE[statement]:
+        if row not in self.profile.proof_summable_rows[statement]:
             return None, 0
         return self.leaves(year, statement).total(row, period)
 
@@ -290,7 +289,7 @@ class Checker:
         year = statute.year
         self._unread |= {(year, f"statute {name}") for name in statute.unread}
         for name, printed in statute.figures.items():
-            statement, rows = _STATUTE_TERMS[name]
+            statement, rows = self.profile.proof_statute_terms[name]
             period: Period = COMMITMENT if name == "commitments" else year
             found = {row: self._cell(year, statement, row, period) for row in rows}
             if any(value is None for value, _ in found.values()):
@@ -342,18 +341,19 @@ class Checker:
             _, cells = areas.setdefault(row.code.replace(".", ""), (row.page, Counter()))
             for position, cents in row.cells.items():
                 cells[position] += cents
+        overview_columns = self.profile.proof_overview_columns[statement]
         all_cells = [cells for _, cells in areas.values()]
         extra = statement == "result" and _personnel_is_extra(all_cells)
         negative = {
             index
-            for index, (name, _) in enumerate(_OVERVIEW_COLUMNS[statement])
+            for index, (name, _) in enumerate(overview_columns)
             if name in _OUTGOING_COLUMNS and _mostly_negative(all_cells, index, width)
         }
         for code, (page, cells) in areas.items():
             units = [
                 unit
                 for unit in leaves.units
-                if _in_area(self.release.units[(year, unit)].code, code)
+                if self.profile.framework_code_in_area(self.release.units[(year, unit)].code, code)
             ]
             # Check blank cells too (as 0) on populated rows; a heading line
             # carrying only a single stray figure keeps its lone cell.
@@ -361,14 +361,14 @@ class Checker:
             for position in positions:
                 cents = cells.get(position, 0)
                 index, offset = position % width, position // width
-                name, rows = _OVERVIEW_COLUMNS[statement][index]
+                name, rows = overview_columns[index]
                 if extra and name == "expenses":
                     cents += cells.get(position + 1, 0)
                 if index in negative:
                     cents = -cents
                 signed = dict.fromkeys(rows, 1)
                 if name == "result":
-                    income, expenses = (rows for _, rows in _OVERVIEW_COLUMNS[statement][:2])
+                    income, expenses = (rows for _, rows in overview_columns[:2])
                     signed = dict.fromkeys(income, 1) | dict.fromkeys(expenses, -1)
                 period = year - OVERVIEW_YEARS + 1 + offset
                 released = terms = amended = 0
@@ -401,23 +401,24 @@ class Checker:
 
     def supplement(self, year: int, table: Table) -> None:
         """Compare a supplement's overall plan, before and after, with the release."""
-        printed = printed_table(table)
+        printed = printed_table(table, profile=self.profile)
         statement = printed.statement
         check = f"supplement {statement}"
         self._unreadable(year, check, printed.unplaced)
         released = self._whole(year, statement)
         leaves = self.leaves(year, statement)
+        summable = self.profile.proof_summable_rows[statement]
         # The first column is the plan so far, the last the plan as amended.
         sides = {printed.columns[0]: ("previous", False), printed.columns[-1]: ("new", True)}
         if released is None:
             for row, cells in printed.rows.items():
-                if row not in _SUMMABLE[statement]:
+                if row not in summable:
                     reason = f"row {row} is not in the release files"
                     self.outcome.skip(year, check, reason, len(sides.keys() & cells.keys()))
         else:
             self._supplement_whole(year, check, printed, released, sides)
         for column, (name, in_force) in sides.items():
-            for row in sorted(_SUMMABLE[statement]):
+            for row in sorted(summable):
                 cell = printed.rows.get(row, {}).get(column)
                 total, terms = leaves.total(row, year, in_force=in_force)
                 # A row the supplement leaves blank must be nothing in the leaves too.
@@ -428,7 +429,7 @@ class Checker:
                     value, page = cell
                     value -= sum(
                         printed.rows.get(other, {}).get(column, (0, 0))[0]
-                        for other in _WHOLE_ONLY_TERMS.get((statement, row), ())
+                        for other in self.profile.proof_whole_only_terms.get((statement, row), ())
                     )
                 self.outcome.add(
                     year,
@@ -489,7 +490,9 @@ class Checker:
                 years; else the header's years say it.
         """
         # Accounts keep the signs they print; a budget unit reads like its plan.
-        printed = printed_table(table, positive_outflows=table.unit_level is not None)
+        printed = printed_table(
+            table, positive_outflows=table.unit_level is not None, profile=self.profile
+        )
         self._unreadable(year, check, printed.unplaced)
         rows = printed.rows
         periods = printed.periods if periods is None else periods
@@ -676,8 +679,3 @@ def _mostly_negative(rows: Iterable[Mapping[int, int]], index: int, width: int) 
         if position % width == index and cents
     ]
     return sum(value < 0 for value in values) > len(values) / 2
-
-
-def _in_area(code: str, area: str) -> bool:
-    """Say whether a unit of framework code ``code`` belongs to an overview's area."""
-    return framework_code_in_area(code, area)

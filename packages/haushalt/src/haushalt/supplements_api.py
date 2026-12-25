@@ -12,13 +12,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from budget_pdf.state_forms import (
-    OVERALL_RESULT_FORM,
-    PARTIAL_FINANCIAL_FORM,
-    PARTIAL_RESULT_27_FORM,
-    PARTIAL_RESULT_FORM,
-    financing_row_for_account,
-)
 from haushalt.caveats import figure_kind_for_column
 from haushalt.income import (
     available_income_years,
@@ -32,6 +25,7 @@ from haushalt.series import (
     build_series_answer,
     build_series_answer_from_loaders,
 )
+from haushaltsrecht import StateProfile
 
 if TYPE_CHECKING:
     from haushalt.answers import PublishedRelease, SupplementCheckRow
@@ -282,29 +276,23 @@ def _build_comparison_row(
     }
 
 
-_OVERALL_RESULT_ROW_BY_KEY: dict[str, int] = dict(OVERALL_RESULT_FORM.summary_fields)
-_OVERALL_RESULT_KEY_BY_ROW: dict[int, str] = {
-    row: key for key, row in OVERALL_RESULT_FORM.summary_fields
-}
-_PARTIAL_RESULT_KEY_BY_ROW: dict[int, str] = {
-    row: key for key, row in PARTIAL_RESULT_FORM.summary_fields
-}
-_PARTIAL_RESULT_27_KEY_BY_ROW: dict[int, str] = {
-    row: key for key, row in PARTIAL_RESULT_27_FORM.summary_fields
-}
-_FINANCIAL_ROW_BY_KEY: dict[str, int] = dict(PARTIAL_FINANCIAL_FORM.summary_fields)
-_FINANCIAL_KEY_BY_ROW: dict[int, str] = {row: key for key, row in _FINANCIAL_ROW_BY_KEY.items()}
-
-
 def _extract_unit_metric_pages(
     detail: Mapping[str, Any] | None,
     *,
     plan_year: int,
     is_whole_budget: bool = False,
+    profile: StateProfile,
 ) -> dict[str, tuple[int | None, int | None]]:
     """Extract per-metric ``(original_page, supplement_page)`` from all tables of a unit detail."""
     if not isinstance(detail, Mapping):
         return {}
+
+    overall_result_key_by_row = {row: key for key, row in profile.overall_result.summary_fields}
+    partial_result_key_by_row = {row: key for key, row in profile.partial_result.summary_fields}
+    partial_result_27_key_by_row = {
+        row: key for key, row in profile.partial_result_27.summary_fields
+    }
+    financial_key_by_row = {row: key for key, row in profile.partial_financial.summary_fields}
 
     orig_pages_by_key: dict[str, list[int]] = {}
     supp_pages_by_key: dict[str, list[int]] = {}
@@ -326,14 +314,14 @@ def _extract_unit_metric_pages(
         result_key_by_row: Mapping[int, str]
         if stmt == "result":
             if is_whole_budget:
-                result_key_by_row = _OVERALL_RESULT_KEY_BY_ROW
+                result_key_by_row = overall_result_key_by_row
             else:
                 is_partial_27 = any(
-                    int(ln["row"]) == PARTIAL_RESULT_27_FORM.last_row and ln.get("item") is None
+                    int(ln["row"]) == profile.partial_result_27.last_row and ln.get("item") is None
                     for ln in lines
                 )
                 result_key_by_row = (
-                    _PARTIAL_RESULT_27_KEY_BY_ROW if is_partial_27 else _PARTIAL_RESULT_KEY_BY_ROW
+                    partial_result_27_key_by_row if is_partial_27 else partial_result_key_by_row
                 )
         else:
             result_key_by_row = {}
@@ -371,15 +359,18 @@ def _extract_unit_metric_pages(
                     _record(m_key, plan_col_idx)
             elif stmt == "financial":
                 if item_str is None:
-                    m_key = _FINANCIAL_KEY_BY_ROW.get(row_no)
+                    m_key = financial_key_by_row.get(row_no)
                     if m_key is not None and plan_col_idx is not None:
                         _record(m_key, plan_col_idx)
-                    if row_no == PARTIAL_FINANCIAL_FORM.investing_out and comm_col_idx is not None:
+                    if (
+                        row_no == profile.partial_financial.investing_out
+                        and comm_col_idx is not None
+                    ):
                         _record("commitment", comm_col_idx)
                 elif plan_col_idx is not None:
-                    fin_row = financing_row_for_account(item_str)
+                    fin_row = profile.financing_row_for_account(item_str)
                     if fin_row is not None:
-                        m_key = _FINANCIAL_KEY_BY_ROW.get(fin_row)
+                        m_key = financial_key_by_row.get(fin_row)
                         if m_key is not None:
                             _record(m_key, plan_col_idx)
 
@@ -528,6 +519,7 @@ def _build_unit_detail_supplements(
     known_tov_by_row: Mapping[int, Mapping[str, tuple[int, int]]],
     stored_tov_verdicts: Mapping[tuple[str, str, int, int, str, int], bool] | None = None,
     out_tov_verdicts: list[dict[str, Any]] | None = None,
+    profile: StateProfile,
 ) -> tuple[dict[str, Any] | None, int, int, int, int]:
     """Compute per-unit chart changes, per-table line changes and dropped accounts.
 
@@ -652,6 +644,7 @@ def _build_unit_detail_supplements(
                     raw_label,
                     line.get("display_label"),
                     line.get("label_truncated"),
+                    profile=profile,
                 )
                 is_total = bool(line.get("total"))
                 is_signed = is_total and block in SIGNED_TOTAL_BLOCKS
@@ -1167,6 +1160,7 @@ def _compute_plan_supplement_summary(
     | None = None,
     stored_tov_verdicts: Mapping[tuple[str, str, int, int, str, int], bool] | None = None,
     out_tov_verdicts: list[dict[str, Any]] | None = None,
+    profile: StateProfile,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """Compute one plan year's SupplementPlanSummary (or None) and its SupplementCheckSummary dict."""
     raw_supps = sorted(
@@ -1208,10 +1202,13 @@ def _compute_plan_supplement_summary(
             overall_unit_uses_muster_1 = u_obj.get("level") == OVERALL_PLAN_UNIT.level
             break
     overall_detail = load_unit(plan_year, overall_unit_slug) if overall_unit_slug else None
+    overall_result_row_by_key = dict(profile.overall_result.summary_fields)
+    financial_row_by_key = dict(profile.partial_financial.summary_fields)
     overall_unit_pages = _extract_unit_metric_pages(
         overall_detail,
         plan_year=plan_year,
         is_whole_budget=overall_unit_uses_muster_1,
+        profile=profile,
     )
 
     def _overall_row_pages(
@@ -1234,13 +1231,13 @@ def _compute_plan_supplement_summary(
             supp_sha = str(supp_ref["sha256"])
             candidate_rows: tuple[int, ...] = ()
             if statement == "result":
-                if key in _OVERALL_RESULT_ROW_BY_KEY:
-                    candidate_rows = (_OVERALL_RESULT_ROW_BY_KEY[key],)
+                if key in overall_result_row_by_key:
+                    candidate_rows = (overall_result_row_by_key[key],)
             elif statement == "financial":
                 if key == "commitment":
-                    candidate_rows = (PARTIAL_FINANCIAL_FORM.investing_out,)
-                elif key in _FINANCIAL_ROW_BY_KEY:
-                    candidate_rows = (_FINANCIAL_ROW_BY_KEY[key],)
+                    candidate_rows = (profile.partial_financial.investing_out,)
+                elif key in financial_row_by_key:
+                    candidate_rows = (financial_row_by_key[key],)
             for rno in candidate_rows:
                 hit = overall_supp_pages.get((statement, supp_no, supp_sha, col_key, rno))
                 if hit is not None:
@@ -1554,6 +1551,7 @@ def _compute_plan_supplement_summary(
             u_detail_for_pages,
             plan_year=plan_year,
             is_whole_budget=is_overall_form_unit,
+            profile=profile,
         )
 
         u_changes: list[dict[str, Any]] = []
@@ -1588,7 +1586,7 @@ def _compute_plan_supplement_summary(
                 is_commitment = measure_key == "commitment"
                 orig_p, supp_p = _overall_row_pages(
                     statement=(
-                        "result" if measure_key in _OVERALL_RESULT_ROW_BY_KEY else "financial"
+                        "result" if measure_key in overall_result_row_by_key else "financial"
                     ),
                     key=measure_key,
                     col_key=(None, "commitment") if is_commitment else (plan_year, "plan"),
@@ -1754,6 +1752,7 @@ def _compute_plan_supplement_summary(
             known_tov_by_row=known_tov,
             stored_tov_verdicts=stored_tov_verdicts,
             out_tov_verdicts=out_tov_verdicts,
+            profile=profile,
         )
         total_changed_tables += tbl_cnt
         total_dropped_items += drop_cnt
@@ -1841,6 +1840,7 @@ def _compute_multi_year_sections(
         int, Mapping[tuple[str, str, int, int, str, int], bool]
     ]
     | None = None,
+    profile: StateProfile,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Compute overview_years, trend_nodes, and income_kind_years multi-year entries."""
     plan_summary_by_year: dict[int, Mapping[str, Any]] = {
@@ -2170,6 +2170,7 @@ def _compute_multi_year_sections(
                                 raw_label,
                                 ln.get("display_label"),
                                 ln.get("label_truncated"),
+                                profile=profile,
                             )
                             entries.append(
                                 _make_multi_year_entry(
@@ -2236,6 +2237,7 @@ def build_supplements_answer_from_loaders(
         int, Mapping[tuple[str, int, str, tuple[int | None, str], int], int]
     ]
     | None = None,
+    profile: StateProfile,
 ) -> dict[str, Any]:
     """Assemble ``GET /v1/budget/{ars}/supplements`` from preloaded read-API structures."""
     release_label = str(release.get("label") or "")
@@ -2279,6 +2281,7 @@ def build_supplements_answer_from_loaders(
                 None if overall_supp_pages_by_year is None else overall_supp_pages_by_year.get(py)
             ),
             stored_tov_verdicts=stored_tov_map,
+            profile=profile,
         )
         if stored is not None:
             stored_dict = _check_dict_from_row(stored)
@@ -2312,6 +2315,7 @@ def build_supplements_answer_from_loaders(
             plans_by_year=plans_by_year,
             task_trees_by_plan_year=task_trees_by_plan_year,
             accounts_docs_by_year=accounts_docs_by_year or {},
+            profile=profile,
         )
     )
 
@@ -2323,6 +2327,7 @@ def build_supplements_answer_from_loaders(
         income_by_year=income_by_year,
         load_unit=load_unit,
         stored_tov_verdicts_by_plan_year=stored_tov_by_year or None,
+        profile=profile,
     )
 
     return {
@@ -2360,10 +2365,9 @@ def _collect_release_inputs(
         get_plan,
         get_tax_overview,
         get_unit,
-        load_product_areas,
     )
 
-    areas_table = load_product_areas() if product_areas is None else product_areas
+    areas_table = dict(data.profile.product_areas) if product_areas is None else product_areas
     budget = context.budget if context is not None else get_budget(data, ars)
     plans_by_year: dict[int, Mapping[str, Any]] = (
         dict(context.plans_by_year) if context is not None else {}
@@ -2546,6 +2550,7 @@ def compute_supplement_checks(
             load_unit=inputs["load_unit"],
             overall_supp_pages=inputs["overall_supp_pages_by_year"].get(py),
             out_tov_verdicts=verdicts,
+            profile=data.profile,
         )
         rows.append(
             SupplementCheckRow(
@@ -2614,4 +2619,5 @@ def build_supplements_answer(
         stored_checks=stored_checks,
         require_stored_checks=require_stored_checks,
         overall_supp_pages_by_year=inputs["overall_supp_pages_by_year"],
+        profile=data.profile,
     )

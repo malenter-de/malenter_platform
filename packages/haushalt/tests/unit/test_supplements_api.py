@@ -31,6 +31,7 @@ from haushalt.supplements_api import (
     build_supplements_answer_from_loaders,
     compute_supplement_checks,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -477,6 +478,7 @@ def _sample_supplemented_release() -> PublishedRelease:
             documents=docs,
             units=units,
             amounts=amounts,
+            profile=SCHLESWIG_HOLSTEIN,
         )
     )
 
@@ -817,6 +819,7 @@ def test_dropped_accounts_and_tax_overview_rounding_check_in_backend(
         load_unit=lambda py, slug: (
             unit_detail if (py, slug) == (2026, "produktbudget-61100") else None
         ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     validator.validate("getSupplements", f"/v1/budget/{ars}/supplements", payload)
 
@@ -1385,6 +1388,7 @@ def test_freeze_uses_stored_tax_overview_verdicts_without_reapplying_rounding_ru
         ),
         stored_checks={2026: stored_row},
         require_stored_checks=True,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     tbl = payload["plans"][0]["units"][0]["tables"][0]
     assert tbl["dropped_accounts"][0]["within_tax_overview_precision"] is True
@@ -1532,6 +1536,7 @@ def test_review_1_m3_derived_status_and_derived_page_suppression() -> None:
         load_unit=lambda py, slug: (
             unit_detail if (py, slug) == (2026, "produktbudget-11101") else None
         ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert summary is not None
     assert chk["status"] == "derived"
@@ -1596,6 +1601,7 @@ def test_review_1_m3_missing_original_two_supplements_zero_drop_and_multiyear_ru
         original_dept_tree=None,
         income_for_plan_year=None,
         load_unit=lambda *_: None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert summary_no_orig is not None
     assert [r["original_eur"] for r in summary_no_orig["result_totals"]["rows"]] == [
@@ -1665,6 +1671,7 @@ def test_review_1_m3_missing_original_two_supplements_zero_drop_and_multiyear_ru
         detail=zero_detail,
         plan_year=2026,
         known_tov_by_row={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert u_det is None
     assert tbl_cnt == 0
@@ -1851,6 +1858,7 @@ def test_review_1_m3_missing_original_two_supplements_zero_drop_and_multiyear_ru
             gf_unit_2026 if (py, slug) == (2026, "produktbudget-61100") else None
         ),
         series_payload={"nodes": [{"id": "root", "kind": "root"}], "investments_years": []},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     # overview_years must include only 2026 (plan), never 2025 (actual/accounts).
     assert [e["fiscal_year"] for e in payload["overview_years"]] == [2026]
@@ -1981,7 +1989,9 @@ def test_review_2_m1_unit_pages_follow_27_row_partial_result_form() -> None:
             }
         ]
     }
-    pages = _extract_unit_metric_pages(detail_27, plan_year=2026, is_whole_budget=False)
+    pages = _extract_unit_metric_pages(
+        detail_27, plan_year=2026, is_whole_budget=False, profile=SCHLESWIG_HOLSTEIN
+    )
     assert pages["income"] == (38, 12)
     assert pages["expenses"] == (39, 13)
     assert pages["result"] == (40, 14)
@@ -2040,6 +2050,7 @@ def test_review_2_m2_income_kind_years_follow_stored_verdict(
         income_by_year={2026: {"default": view}},
         load_unit=lambda *_: unit,
         stored_tov_verdicts_by_plan_year={2026: {vkey: within}},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(kinds) == (0 if within else 1)
 
@@ -2129,6 +2140,7 @@ def test_review_2_l2_non_total_line_in_signed_block_is_not_signed() -> None:
         detail=detail,
         plan_year=2026,
         known_tov_by_row={},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert u_detail is not None
     changes_by_row = {c["row"]: c for c in u_detail["tables"][0]["changes"]}
@@ -2216,6 +2228,7 @@ def test_review_2_l2_income_kind_years_suppresses_dropped_items_when_all_dropped
         series_payload={},
         income_by_year={2026: {"default": view}},
         load_unit=lambda *_: unit,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(kinds) == 1
     assert [e["item"] for e in kinds[0]["entries"]] == [None]
@@ -2392,6 +2405,7 @@ def test_review_2_l2_multi_year_non_root_uses_planned_only_on_accounts_only_actu
         series_payload={"nodes": [{"id": "area-1", "kind": "area"}], "investments_years": []},
         income_by_year={},
         load_unit=lambda *_: None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(trend_nodes) == 1
     entries = trend_nodes[0]["result_entries"]
@@ -2466,6 +2480,7 @@ def test_whole_budget_unit_names_the_page_the_overall_plan_prints() -> None:
         income_by_year={},
         load_unit=lambda *_: {"tables": []},
         overall_supp_pages_by_year={2026: {page_key(34): 29, page_key(37): 30}},
+        profile=SCHLESWIG_HOLSTEIN,
     )
     [plan_answer] = answer["plans"]
     overall = {
@@ -2514,8 +2529,8 @@ def test_preliminary_report_covers_transfers_in_tax_overview_verdicts() -> None:
 
 def test_extract_unit_metric_pages_picks_lower_page_when_row_spans_two_pages() -> None:
     """Requirement 8b: a metric row printed on two pages is answered with the lower page."""
-    from budget_pdf.state_forms import PARTIAL_RESULT_FORM
     from haushalt.supplements_api import _extract_unit_metric_pages
+    from haushaltsrecht.state_forms import PARTIAL_RESULT_FORM
 
     cols = [{"fiscal_year": 2026, "role": "plan"}]
     unit_detail: dict[str, Any] = {
@@ -2548,13 +2563,15 @@ def test_extract_unit_metric_pages_picks_lower_page_when_row_spans_two_pages() -
             },
         ],
     }
-    pages = _extract_unit_metric_pages(unit_detail, plan_year=2026, is_whole_budget=False)
+    pages = _extract_unit_metric_pages(
+        unit_detail, plan_year=2026, is_whole_budget=False, profile=SCHLESWIG_HOLSTEIN
+    )
     assert pages["expenses"] == (41, 12)
 
 
 def test_overall_plan_form_decides_whole_budget_unit_pages() -> None:
     """Requirement 8c: overall plan's statutory form (Muster 1 vs partial) decides whole-budget pages."""
-    from budget_pdf.state_forms import OVERALL_RESULT_FORM, PARTIAL_RESULT_FORM
+    from haushaltsrecht.state_forms import OVERALL_RESULT_FORM, PARTIAL_RESULT_FORM
 
     orig_sha, supp_sha = "1" * 64, "2" * 64
     doc = {"plan_year": 2026, "sha256": orig_sha, "title": "P", "official_url": "x", "pages": 90}
@@ -2613,6 +2630,7 @@ def test_overall_plan_form_decides_whole_budget_unit_pages() -> None:
             orig_dept_trees_by_plan_year={},
             income_by_year={},
             load_unit=lambda *_: unit_detail,
+            profile=SCHLESWIG_HOLSTEIN,
         )
         [plan_answer] = answer["plans"]
         return {
@@ -2727,8 +2745,8 @@ def test_overall_plan_form_decides_whole_budget_unit_pages() -> None:
 
 def test_review2_l3_changed_unit_with_overall_form_level_uses_overall_rows() -> None:
     """Review 2 L3: a second Gesamthaushalt-level unit in changed_units reads overall-form rows 17/22."""
-    from budget_pdf.state_forms import OVERALL_RESULT_FORM, PARTIAL_RESULT_FORM
     from haushalt.supplements_api import build_supplements_answer_from_loaders
+    from haushaltsrecht.state_forms import OVERALL_RESULT_FORM, PARTIAL_RESULT_FORM
 
     # First whole-budget unit is `gesamtbudget` (is_whole_budget=True, level="Gesamtbudget"),
     # so overall_unit_slug="gesamtbudget". A second unit in dept_tree has level="Gesamthaushalt"
@@ -2914,6 +2932,7 @@ def test_review2_l3_changed_unit_with_overall_form_level_uses_overall_rows() -> 
         income_by_year={},
         stored_checks={},
         require_stored_checks=False,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     extra_cu = next(
         u for u in ans["plans"][0]["changed_units"] if u["slug"] == "gesamthaushalt-extra"

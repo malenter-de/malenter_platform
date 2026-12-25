@@ -52,6 +52,7 @@ from haushalt.release import (
     write_release_files,
 )
 from haushalt.structure import ResultTotals
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.integration
@@ -103,8 +104,8 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
     loads: dict[int, MappedReading] = {}
     plans: list[_LoadedPlan] = []
     for load_id, year in enumerate(expected_plan_years, start=1):
-        reading, digest, _ = read_pdf(pdfs_by_year[year])
-        loads[load_id] = map_reading(reading)
+        reading, digest, _ = read_pdf(pdfs_by_year[year], profile=SCHLESWIG_HOLSTEIN)
+        loads[load_id] = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
         plans.append(
             _LoadedPlan(
                 load_id=load_id,
@@ -301,6 +302,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
         documents=tuple(docs),
         units=tuple(units),
         amounts=tuple(amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     task_nodes_by_plan: dict[int, dict[str, dict[str, Any]]] = {}

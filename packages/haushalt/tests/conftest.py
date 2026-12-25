@@ -860,12 +860,14 @@ def build_sample_release() -> PublishedRelease:
         compute_result_checks,
     )
     from haushalt.supplements_api import compute_supplement_checks
+    from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
     base = PublishedRelease(
         release=release,
         documents=documents,
         units=units,
         amounts=tuple(amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     return replace(
         base,

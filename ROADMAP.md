@@ -117,7 +117,8 @@ own commits, not before.)*
 
 **Do**, in two lanes that run side by side; built and off the list on
 2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
-`hh-ui-per-resident`, `hh-arch-history` and `hh-ui-notices`. The portal's lane:
+`hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`.
+The portal's lane:
 
 | Step | Package | What a resident gets |
 |---|---|---|
@@ -128,12 +129,11 @@ The platform's lane:
 
 | Step | Package | What changes |
 |---|---|---|
-| 1 | `hh-core-law` | The state's rules leave `budget_pdf` for a package of their own, one profile per state; a gate stage keeps the imports apart |
-| 2 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
-| 3 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
-| 4 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
+| 1 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
+| 2 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
+| 3 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
 
-Between its first and second row runs `hh-safe-intake` (Kyell, 2026-12-25): a
+Before its first row runs `hh-safe-intake` (Kyell, 2026-12-25): a
 downloaded file is checked for active content and then read in a sandbox
 without network, keys or database. **Why:** the readers open files from the
 web with the user's own rights, and a PDF library has had a flaw that let a
@@ -148,7 +148,7 @@ be shown, and the corrections must be right), both done:
   which printed tables the portal does not show.
 
 The second is cut into these packages, in this order, `hh-all-statements`
-between the first and the second row of the platform's lane, the rest behind
+before the first row of the platform's lane as well, the rest behind
 `hh-core-handover`:
 
 | Package | Holds |

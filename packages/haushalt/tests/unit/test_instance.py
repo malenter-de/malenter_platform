@@ -23,14 +23,16 @@ from haushalt.instance import (
     load_source,
     validate_corrections,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
 
-def _write_instance(root: Path, toml_text: str) -> Path:
+def _write_instance(root: Path, toml_text: str, *, with_state: bool = True) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     path = root / "instance.toml"
-    path.write_text(toml_text, encoding="utf-8")
+    body = f'state = "SH"\n{toml_text}' if with_state and "state =" not in toml_text else toml_text
+    path.write_text(body, encoding="utf-8")
     return path
 
 
@@ -403,40 +405,44 @@ def test_load_instance_requires_root_levels_and_accepts_top_or_framework(tmp_pat
     [
         ('framework = "bad"\n', "", "framework"),
         (
-            'root_levels = ["Gesamtbudget"]\n',
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n',
             '[framework]\nkey_levels = "Produkt"\n',
             "framework.key_levels",
         ),
         (
-            'root_levels = ["Gesamtbudget"]\n',
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n',
             '[framework]\nkey_levels = [""]\n',
             "framework.key_levels[0]",
         ),
         (
-            'root_levels = ["Gesamtbudget"]\n',
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n',
             "[framework]\nkey_levels = [123]\n",
             "framework.key_levels[0]",
         ),
         (
-            'root_levels = ["Gesamtbudget"]\n',
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n',
             '[framework]\nareas_en = "bad"\n',
             "framework.areas_en",
         ),
         (
-            'root_levels = ["Gesamtbudget"]\n',
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n',
             '[framework.areas_en]\n"1" = ""\n',
             "framework.areas_en.1",
         ),
         (
-            'root_levels = ["Gesamtbudget"]\n',
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n',
             '[framework.areas_en]\n"1" = 42\n',
             "framework.areas_en.1",
         ),
         ('root_levels = "Gesamtbudget"\n', "", "root_levels"),
         ('root_levels = ["  "]\n', "", "root_levels[0]"),
         ('root_levels = ["A"]\n', '[framework]\nroot_levels = ["B"]\n', "root_levels"),
-        ('root_levels = ["Gesamtbudget"]\nproject = "bad"\n', "", "project"),
-        ('root_levels = ["Gesamtbudget"]\n', '[project]\nname = ""\n', "project.name"),
+        ('state = "SH"\nroot_levels = ["Gesamtbudget"]\nproject = "bad"\n', "", "project"),
+        (
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n',
+            '[project]\nname = ""\n',
+            "project.name",
+        ),
     ],
 )
 def test_load_instance_optional_section_errors(
@@ -452,7 +458,7 @@ def test_load_instance_optional_section_errors(
 
 
 def test_load_corrections_absent_and_valid(tmp_path: Path) -> None:
-    assert load_corrections(tmp_path) == ()
+    assert load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN) == ()
 
     corrections_path = tmp_path / "corrections.toml"
     corrections_path.write_text(
@@ -471,7 +477,7 @@ def test_load_corrections_absent_and_valid(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2026,
@@ -545,7 +551,7 @@ def test_load_corrections_rejects_invalid_entries(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     if expected_fragment == "failed to parse TOML":
@@ -566,7 +572,7 @@ def test_load_corrections_allows_omitting_key_for_keyless_unit(tmp_path: Path) -
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2026,
@@ -596,7 +602,7 @@ def test_load_corrections_accepts_slug_alone_or_alongside_level_and_key(tmp_path
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2026,
@@ -618,7 +624,7 @@ def test_load_corrections_accepts_slug_alone_or_alongside_level_and_key(tmp_path
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert "field 'hold_back[0].slug'" in str(exc_info.value)
 
 
@@ -684,7 +690,7 @@ def test_load_corrections_parses_refile_alongside_hold_back(tmp_path: Path) -> N
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2025,
@@ -835,7 +841,7 @@ def test_load_corrections_rejects_invalid_refile_entries(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_fragment}'" in message
@@ -944,7 +950,7 @@ def test_load_corrections_rejects_invalid_amend_entries(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_fragment}'" in message
@@ -980,7 +986,7 @@ def test_load_corrections_rejects_duplicate_amend_for_same_cell(tmp_path: Path) 
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert "duplicate amend" in message
     assert "row=24" in message
@@ -1017,7 +1023,7 @@ def test_load_corrections_reads_valid_assign_entries(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         Assign(
             plan_year=2026,
@@ -1150,7 +1156,7 @@ def test_load_corrections_rejects_invalid_assign_entries(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_fragment}'" in message
@@ -1174,7 +1180,7 @@ def test_load_corrections_rejects_duplicate_assign_for_same_unit(tmp_path: Path)
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert "duplicate assign" in message
     assert "slug='unit-a'" in message
@@ -1182,7 +1188,7 @@ def test_load_corrections_rejects_duplicate_assign_for_same_unit(tmp_path: Path)
 
 def test_load_instance_reads_datasets_table_and_defaults_empty(tmp_path: Path) -> None:
     area = (
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
     )
     _write_instance(tmp_path, area)
@@ -1252,7 +1258,7 @@ def test_load_instance_rejects_invalid_datasets_entries(
     tmp_path: Path, top_toml: str, tail_toml: str, expected_field: str
 ) -> None:
     area = (
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
     )
     path = _write_instance(tmp_path, top_toml + area + tail_toml)
@@ -1265,7 +1271,7 @@ def test_load_instance_rejects_invalid_datasets_entries(
 
 def test_load_instance_reads_portal_languages_and_defaults_empty(tmp_path: Path) -> None:
     area = (
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
     )
     framework_de_en = (
@@ -1328,7 +1334,7 @@ def test_load_instance_rejects_invalid_portal_section(
     tmp_path: Path, top_toml: str, tail_toml: str, expected_field: str
 ) -> None:
     area = (
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
     )
     path = _write_instance(tmp_path, top_toml + area + tail_toml)
@@ -1378,7 +1384,7 @@ def test_load_corrections_accepts_optional_note_en_on_every_entry_kind(tmp_path:
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         HoldBack(
             plan_year=2025,
@@ -1452,7 +1458,7 @@ def test_load_corrections_rejects_blank_or_non_string_note_en(
     path = tmp_path / "corrections.toml"
     path.write_text(toml_text, encoding="utf-8")
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(path) in message
     assert f"field '{expected_field}'" in message
@@ -1513,7 +1519,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     )
     _write_instance(
         tmp_path,
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
         + framework_de_en
         + f'\n[portal]\nlanguages = ["de", "{english_lang}"]\n',
@@ -1522,7 +1528,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     corr_path.write_text(toml_text, encoding="utf-8")
 
     with pytest.raises(CorrectionsError) as exc_info:
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     message = str(exc_info.value)
     assert str(corr_path) in message
     assert f"field '{expected_field}'" in message
@@ -1531,12 +1537,12 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     # When the instance declares only German, the same file validates without note_en.
     _write_instance(
         tmp_path,
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
         + framework_de
         + '\n[portal]\nlanguages = ["de"]\n',
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert len(entries) == 1
     assert entries[0].note_en is None
 
@@ -1544,7 +1550,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     de_instance = load_instance(tmp_path)
     _write_instance(
         tmp_path,
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
         + framework_de_en
         + f'\n[portal]\nlanguages = ["de", "{english_lang}"]\n',
@@ -1579,7 +1585,7 @@ def test_parse_supplement_unit_entries_and_source_date(tmp_path: Path) -> None:
 
     _write_instance(
         tmp_path,
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n',
     )
     (tmp_path / "corrections.toml").write_text(
@@ -1594,7 +1600,7 @@ def test_parse_supplement_unit_entries_and_source_date(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         SupplementUnit(
             plan_year=2026,
@@ -1675,7 +1681,7 @@ def test_supplement_unit_unamended_rows_parsing_and_validation(tmp_path: Path) -
         ),
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     assert entries == (
         SupplementUnit(
             plan_year=2026,
@@ -1721,7 +1727,7 @@ def test_supplement_unit_unamended_rows_parsing_and_validation(tmp_path: Path) -
     ):
         (tmp_path / "corrections.toml").write_text(bad_toml, encoding="utf-8")
         with pytest.raises(CorrectionsError) as exc_info:
-            load_corrections(tmp_path)
+            load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
         assert f"field '{expected}'" in str(exc_info.value)
 
 
@@ -1731,6 +1737,7 @@ def test_load_instance_parses_level_names_department_heading_and_unit_relations(
     """``load_instance`` parses and validates level names, department headings and unit relations."""
     (tmp_path / "instance.toml").write_text(
         """
+state = "SH"
 root_levels = ["Gesamtbudget"]
 
 [area]
@@ -1790,7 +1797,7 @@ task_slug = "produktbudget-440101"
 def test_load_instance_rejects_malformed_level_names_and_unit_relations(tmp_path: Path) -> None:
     """Malformed level names, headings, moved units or building relations fail with field names."""
     base = (
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
     )
     cases = (
@@ -1855,7 +1862,7 @@ def test_real_instances_parse_level_names_headings_and_unit_relations(
 def test_load_instance_parses_moved_note_template_and_rejects_invalid(tmp_path: Path) -> None:
     """Director Req 1: [framework] moved_note is parsed strictly as a template with {year} and {key}."""
     base = (
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
     )
     (tmp_path / "instance.toml").write_text(
@@ -1885,7 +1892,7 @@ def test_load_instance_parses_moved_note_template_and_rejects_invalid(tmp_path: 
 def test_load_instance_parses_building_from_plan_year_and_to_plan_year(tmp_path: Path) -> None:
     """Director Req 3: [[units.buildings]] uses from_plan_year and optional to_plan_year."""
     base = (
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
     )
     (tmp_path / "instance.toml").write_text(
@@ -1930,7 +1937,7 @@ def test_load_instance_requires_level_names_and_department_heading_for_portal_la
 ) -> None:
     """Review 2 L3: every language listed in [portal] languages needs level_names and department_heading."""
     base = (
-        'root_levels = ["Gesamtbudget"]\n'
+        'state = "SH"\nroot_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
         '[framework.level_names.de]\nProduktbudget = "Produkt"\n\n'
         "[framework.department_heading.de]\n"
@@ -1975,7 +1982,7 @@ group = "plan-2024-overall-50000"
 """,
         encoding="utf-8",
     )
-    entries = load_corrections(tmp_path)
+    entries = load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
     groups = [e for e in entries if isinstance(e, CorrectionGroup)]
     amends = [e for e in entries if isinstance(e, Amend)]
     assert len(groups) == 1
@@ -2004,7 +2011,7 @@ group = "missing-group"
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError, match="unknown correction_group"):
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
 
     # Plan year mismatch between group and amend is rejected.
     (tmp_path / "corrections.toml").write_text(
@@ -2030,7 +2037,7 @@ group = "other-year"
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError, match="plan_year 2023, not 2024"):
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
 
     # Unreferenced group is rejected.
     (tmp_path / "corrections.toml").write_text(
@@ -2044,7 +2051,7 @@ reason = "Grund"
         encoding="utf-8",
     )
     with pytest.raises(CorrectionsError, match="unreferenced group"):
-        load_corrections(tmp_path)
+        load_corrections(tmp_path, profile=SCHLESWIG_HOLSTEIN)
 
     # Missing title_en / reason_en is rejected when English portal is declared.
     import tomllib
@@ -2076,6 +2083,7 @@ group = "g1"
             tomllib.loads(missing_en_toml),
             tmp_path / "corrections.toml",
             portal_languages=("de", "en"),
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
 
@@ -2122,3 +2130,34 @@ def test_review1_h1_malente_financial_sign_group_matches_members_and_column() ->
         assert "2021" not in text, (
             f"plan-2020-financial-sign.{field_name} falsely names 2021 for commitment column 7: {text!r}"
         )
+
+
+def test_load_instance_requires_known_state_and_attaches_profile(tmp_path: Path) -> None:
+    from haushaltsrecht import SCHLESWIG_HOLSTEIN
+
+    base_area = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    )
+    # Missing state field fails naming instance.toml and field 'state'.
+    path = _write_instance(tmp_path, base_area, with_state=False)
+    with pytest.raises(InstanceConfigError) as missing_exc:
+        load_instance(tmp_path)
+    assert str(path) in str(missing_exc.value)
+    assert "field 'state'" in str(missing_exc.value)
+
+    # Unknown state fails with a sentence naming the state and supported states.
+    _write_instance(tmp_path, 'state = "BW"\n' + base_area, with_state=False)
+    with pytest.raises(InstanceConfigError) as unknown_exc:
+        load_instance(tmp_path)
+    msg = str(unknown_exc.value)
+    assert str(path) in msg
+    assert "'BW'" in msg
+    assert "SH" in msg
+    assert msg.endswith(".")
+
+    # Case-insensitive valid state normalises to canonical code and attaches profile.
+    _write_instance(tmp_path, 'state = "sh"\n' + base_area, with_state=False)
+    cfg = load_instance(tmp_path)
+    assert cfg.state == "SH"
+    assert cfg.profile is SCHLESWIG_HOLSTEIN

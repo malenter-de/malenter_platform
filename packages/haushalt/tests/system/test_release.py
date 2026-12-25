@@ -22,7 +22,6 @@ import polars as pl
 import psycopg
 import pytest
 
-from budget_pdf.forms import RULES
 from budget_pdf.plans import Column, Reading, Row, Table, Unit
 from haushalt import release as release_mod
 from haushalt.instance import load_instance, load_source
@@ -33,6 +32,8 @@ from haushalt.release import (
     UNITS_COLUMNS,
     release,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from haushaltsrecht.forms import RULES
 from malenter import db
 
 
@@ -112,7 +113,7 @@ def _create_test_instance(root: Path, *, corrections_toml: str | None = None) ->
     root.mkdir(parents=True, exist_ok=True)
     (root / "instance.toml").write_text(
         (
-            'root_levels = ["Gesamtbudget"]\n\n'
+            'state = "SH"\nroot_levels = ["Gesamtbudget"]\n\n'
             "[area]\n"
             'ars = "999990000000"\n'
             'name = "Musterstadt"\n'
@@ -194,7 +195,7 @@ def _build_valid_plan_reading(year: int, *, multiplier: int = 1) -> Reading:
     unit_printed_parent = Unit("Budgetgruppe", "21", None, "Bildung")
     unit_printed = Unit("Produkt", "21100", "2.1.1.99", "Schulen")
     unit_b = Unit("Produkt", "61100", None, "Steuern und Zuweisungen")
-    unit_fin_only = Unit("Produkt", "71100", None, "Nur Finanzplan")
+    unit_fin_only = Unit("Produkt", "51100", None, "Nur Finanzplan")
     unit_incomplete = Unit("Produktbudget", "880101", None, "Unvollstaendiges Produkt")
     unit_failed = Unit("Produktbudget", "990101", None, "Fehlerhaftes Produkt")
 
@@ -512,7 +513,7 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
     assert reasons[("produktgruppe-111", "financial")] == (
         "Reviewed: source page has misprinted heading"
     )
-    assert "failed" in reasons[("produkt-71100", "result")]
+    assert "failed" in reasons[("produkt-51100", "result")]
     assert "incomplete" in reasons[("produktbudget-880101", "financial")]
     assert "failed" in reasons[("produktbudget-990101", "result")]
 
@@ -551,7 +552,7 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
             (res.release_id,),
         ).fetchall()
         assert [(row[0], row[1], row[2], row[3]) for row in pub_held] == [
-            ("1" * 64, "produkt-71100", "result", 1),
+            ("1" * 64, "produkt-51100", "result", 1),
             ("1" * 64, "produktbudget-880101", "financial", 1),
             ("1" * 64, "produktbudget-990101", "result", 1),
             ("1" * 64, "produktgruppe-111", "financial", 1),
@@ -560,7 +561,7 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
 
         # Exercises root fallback (gesamtbudget), key-prefix parent (budgetgruppe-11),
         # printed parent (budgetgruppe-21), derived codes, preserved printed code and
-        # financial-only unit (produkt-71100).
+        # financial-only unit (produkt-51100).
         pub_units = conn.execute(
             "SELECT slug, code, parent_slug FROM published.haushalt_unit "
             "WHERE release_id = %s ORDER BY slug",
@@ -571,8 +572,8 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
             ("budgetgruppe-21", None, "gesamtbudget"),
             ("gesamtbudget", None, None),
             ("produkt-21100", "2.1.1.99", "budgetgruppe-21"),
+            ("produkt-51100", "5.1.1.00", "gesamtbudget"),
             ("produkt-61100", "6.1.1.00", "gesamtbudget"),
-            ("produkt-71100", "7.1.1.00", "gesamtbudget"),
             ("produktgruppe-111", "1.1.1", "budgetgruppe-11"),
         ]
 
@@ -602,9 +603,9 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
             ("budgetgruppe-11", "result", "exact"),
             ("gesamtbudget", "result", "exact"),
             ("produkt-21100", "result", "exact"),
+            ("produkt-51100", "financial", "exact"),
             ("produkt-61100", "financial", "exact"),
             ("produkt-61100", "result", "rounding"),
-            ("produkt-71100", "financial", "exact"),
             ("produktgruppe-111", "result", "exact"),
         ]
 
@@ -665,7 +666,7 @@ def test_release_end_to_end_under_release_role_with_files_and_hold_backs(
         "part": 1,
         "reason": "Reviewed: source page has misprinted heading",
     }
-    assert "failed" in manifest_held_by_key[(2026, "produkt-71100", "result", 1)]["reason"]
+    assert "failed" in manifest_held_by_key[(2026, "produkt-51100", "result", 1)]["reason"]
     assert (
         "incomplete"
         in manifest_held_by_key[(2026, "produktbudget-880101", "financial", 1)]["reason"]
@@ -1395,7 +1396,13 @@ def test_release_and_freeze_roundtrip_note_en_for_all_four_correction_kinds(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     docs_json = json.loads(
         (api_dir / f"v1/budget/{instance.area.ars}/documents.json").read_text("utf-8")
@@ -1416,8 +1423,8 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
     tmp_path: Path,
 ) -> None:
     """Full PostgreSQL round-trip: load plan + supplement -> release -> freeze -> OpenAPI validation."""
-    from budget_pdf.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE
     from haushalt.freeze import freeze_release
+    from haushaltsrecht.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE
 
     db.upgrade(database_url, "head")
     instance_dir = _create_test_instance(tmp_path / "instance")
@@ -1665,7 +1672,13 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = instance.area.ars
     plan_json = json.loads((api_dir / f"v1/budget/{ars}/plans/2026.json").read_text("utf-8"))
@@ -1786,9 +1799,9 @@ def test_archived_2026_supplementary_budget_in_postgres(
         if c.plan_year == 2026
     )
 
-    reading_2026, sha_2026, bytes_2026 = read_pdf(pdf_2026)
-    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp)
-    mapped_supp = map_reading(reading_supp)
+    reading_2026, sha_2026, bytes_2026 = read_pdf(pdf_2026, profile=SCHLESWIG_HOLSTEIN)
+    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp, profile=SCHLESWIG_HOLSTEIN)
+    mapped_supp = map_reading(reading_supp, profile=SCHLESWIG_HOLSTEIN)
     assert len(mapped_supp.tables) == 71
     assert all(t.check_status == "exact" for t in mapped_supp.tables)
 
@@ -1843,7 +1856,13 @@ def test_archived_2026_supplementary_budget_in_postgres(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = instance.area.ars
     dept_lens = json.loads(
@@ -1915,10 +1934,10 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
     tmp_path: Path,
 ) -> None:
     """M3 + M1 + L3: codeless (level, key) pairing and overall_attribution financing rows in PostgreSQL."""
-    from budget_pdf.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE
     from budget_pdf.plans import Item
     from haushalt.freeze import freeze_release
     from haushalt.instance import load_corrections
+    from haushaltsrecht.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE
 
     db.upgrade(database_url, "head")
     instance_dir = _create_test_instance(
@@ -2251,7 +2270,13 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = instance.area.ars
     dept_lens = json.loads(
@@ -2319,9 +2344,9 @@ def test_archived_2025_supplementary_budget_in_postgres(
         if c.plan_year == 2025
     )
 
-    reading_2025, sha_2025, bytes_2025 = read_pdf(pdf_2025)
-    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp)
-    mapped_supp = map_reading(reading_supp)
+    reading_2025, sha_2025, bytes_2025 = read_pdf(pdf_2025, profile=SCHLESWIG_HOLSTEIN)
+    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp, profile=SCHLESWIG_HOLSTEIN)
+    mapped_supp = map_reading(reading_supp, profile=SCHLESWIG_HOLSTEIN)
     assert len(mapped_supp.tables) == 14
     assert all(t.check_status == "exact" for t in mapped_supp.tables)
 
@@ -2374,7 +2399,13 @@ def test_archived_2025_supplementary_budget_in_postgres(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = instance.area.ars
     dept_lens = json.loads(
@@ -2528,7 +2559,13 @@ def test_release_persists_unit_relations_and_rejects_unmatched_instance_entry(
         assert db_units[second_slug] == (False, None, None, None)
 
         api_dir = tmp_path / "api_good"
-        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = good_instance.area.ars
     unit_json = json.loads(
