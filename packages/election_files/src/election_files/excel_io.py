@@ -19,6 +19,7 @@ from typing import Any
 from python_calamine import CalamineError, CalamineWorkbook, PasswordError, XmlError, ZipError
 
 from election_files.reading import ElectionFileError, ZipLimitError
+from election_files.xls_formulas import inspect_xls_formulas
 from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES, ZIP_CORRUPT_ERRORS, read_zip_member
 
 DEFAULT_MAX_XLSX_XML_BYTES = 128 * 1024 * 1024  # 128 MiB streaming cap for wide XLSX sheets
@@ -314,13 +315,26 @@ def read_workbook_sheets(
         else max_member_bytes
     )
     xml_meta = _inspect_xlsx_xml(path, max_member_bytes=xml_limit) if suffix == ".xlsx" else {}
+    xls_formulas = inspect_xls_formulas(path) if suffix == ".xls" else {}
     try:
         wb = CalamineWorkbook.from_path(str(path))
         sheets: list[SheetData] = []
         for sname in wb.sheet_names:
             raw_rows = wb.get_sheet_by_name(sname).to_python()
             trimmed = tuple(_trim_row(r) for r in raw_rows)
-            merges, formulas_by_row, drawing_texts = xml_meta.get(sname, ((), {}, ()))
+            if suffix == ".xlsx":
+                merges, formulas_by_row, drawing_texts = xml_meta.get(sname, ((), {}, ()))
+            else:
+                merges = ()
+                drawing_texts = ()
+                raw_xls_f = xls_formulas.get(sname, {})
+                formulas_by_row = {
+                    rno: tuple(
+                        FormulaCell(row_no=r, col_idx=c, ref=ref, formula=lbl)
+                        for r, c, ref, lbl in items
+                    )
+                    for rno, items in raw_xls_f.items()
+                }
             sheets.append(
                 SheetData(
                     name=sname,
