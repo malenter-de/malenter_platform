@@ -1537,6 +1537,8 @@ _HISTORY_CLIENT_HEURISTICS_RE = re.compile(
     r"|\bdept(?:Unit)?Node\s*(?:\?\.|\.)\s*financial\b"
     # Regex extraction of census years from population basis or indicator source_wording
     r"|\.(?:basis|source_wording)\s*(?:\?\.|\.)\s*match\s*\([^)\n]*(?:zensus|volkszählung|census)"
+    # Source-key comparison in portal to choose or pair series (roles live in history.debt)
+    r"|\.source_key\s*(?:===?|!==?)"
     r")",
     re.IGNORECASE,
 )

@@ -5893,6 +5893,8 @@
 			"total_code": "debt_core_total",
 			"per_resident_code": "wegweiser_debt_core_per_resident",
 			"per_resident_alt_code": "debt_core_per_resident",
+			"per_resident_total_source_code": "debt_core_per_resident",
+			"per_resident_other_source_code": "wegweiser_debt_core_per_resident",
 			"non_public_code": "debt_non_public_total",
 			"yoy_code": "debt_core_yoy_pct",
 			"sentence_series_code": "debt_core_total",

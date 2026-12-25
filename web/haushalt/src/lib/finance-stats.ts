@@ -1132,14 +1132,12 @@ export function prepareFinanceStatsPageModel(
 	const primaryDebtSeries = debtHist.per_resident_code ? (byCode.get(debtHist.per_resident_code) ?? null) : null;
 	const altDebtPerRes = debtHist.per_resident_alt_code ? byCode.get(debtHist.per_resident_alt_code) : undefined;
 	const hasBothPerResidentSources = Boolean(primaryDebtSeries && altDebtPerRes);
-	const totalSourceKey = debtTotalEur?.source_key ?? debtNonPublicEur?.source_key ?? null;
-	const statOfficeDebtPerRes =
-		altDebtPerRes && (totalSourceKey === null || altDebtPerRes.source_key === totalSourceKey)
-			? altDebtPerRes
-			: primaryDebtSeries && totalSourceKey !== null && primaryDebtSeries.source_key === totalSourceKey
-				? primaryDebtSeries
-				: altDebtPerRes;
-	const wegweiserDebt = primaryDebtSeries && primaryDebtSeries !== statOfficeDebtPerRes ? primaryDebtSeries : undefined;
+	const statOfficeDebtPerRes = debtHist.per_resident_total_source_code
+		? byCode.get(debtHist.per_resident_total_source_code)
+		: undefined;
+	const wegweiserDebt = debtHist.per_resident_other_source_code
+		? byCode.get(debtHist.per_resident_other_source_code)
+		: undefined;
 
 	const debtSpan = collectSeriesYearSpan(
 		[primaryDebtSeries, wegweiserDebt, statOfficeDebtPerRes, debtTotalEur, debtNonPublicEur].filter(

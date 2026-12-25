@@ -756,10 +756,35 @@ def build_area_history(
         tail_to_year = int(sentence_series.summary["unbroken_tail"]["to"]["fiscal_year"])
         sentence_pr_pt = next((pt for pt in debt_pr.points if pt.fiscal_year == tail_to_year), None)
 
+    total_source_key = (
+        debt_total.source_key
+        if debt_total is not None
+        else (debt_np.source_key if debt_np is not None else None)
+    )
+    if debt_pr_alt is not None and (
+        total_source_key is None or debt_pr_alt.source_key == total_source_key
+    ):
+        pr_total_source = debt_pr_alt
+    elif (
+        debt_pr is not None
+        and total_source_key is not None
+        and debt_pr.source_key == total_source_key
+    ):
+        pr_total_source = debt_pr
+    else:
+        pr_total_source = debt_pr_alt
+    pr_other_source = debt_pr if (debt_pr is not None and debt_pr is not pr_total_source) else None
+
     debt_meta: dict[str, Any] = {
         "total_code": debt_total.code if debt_total is not None else None,
         "per_resident_code": debt_pr.code if debt_pr is not None else None,
         "per_resident_alt_code": debt_pr_alt.code if debt_pr_alt is not None else None,
+        "per_resident_total_source_code": (
+            pr_total_source.code if pr_total_source is not None else None
+        ),
+        "per_resident_other_source_code": (
+            pr_other_source.code if pr_other_source is not None else None
+        ),
         "non_public_code": debt_np.code if debt_np is not None else None,
         "yoy_code": debt_yoy.code if debt_yoy is not None else None,
         "sentence_series_code": sentence_series.code if sentence_series is not None else None,

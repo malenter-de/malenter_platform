@@ -549,15 +549,12 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	const debtTotal = debtHist.total_code ? (byCode.get(debtHist.total_code) ?? null) : null;
 	const debtNonPublic = debtHist.non_public_code ? (byCode.get(debtHist.non_public_code) ?? null) : null;
 	const primaryDebtPerRes = debtHist.per_resident_code ? (byCode.get(debtHist.per_resident_code) ?? null) : null;
-	const altDebtPerRes = debtHist.per_resident_alt_code ? (byCode.get(debtHist.per_resident_alt_code) ?? null) : null;
-	const totalSourceKey = debtTotal?.source_key ?? debtNonPublic?.source_key ?? null;
-	const debtStatPerRes =
-		altDebtPerRes && (totalSourceKey === null || altDebtPerRes.source_key === totalSourceKey)
-			? altDebtPerRes
-			: primaryDebtPerRes && totalSourceKey !== null && primaryDebtPerRes.source_key === totalSourceKey
-				? primaryDebtPerRes
-				: altDebtPerRes;
-	const debtWegweiser = primaryDebtPerRes && primaryDebtPerRes !== debtStatPerRes ? primaryDebtPerRes : null;
+	const debtStatPerRes = debtHist.per_resident_total_source_code
+		? (byCode.get(debtHist.per_resident_total_source_code) ?? null)
+		: null;
+	const debtWegweiser = debtHist.per_resident_other_source_code
+		? (byCode.get(debtHist.per_resident_other_source_code) ?? null)
+		: null;
 	// Draw the single primary per-resident series chosen by `finanzstatistik`.
 	const drawnPerResSeries = primaryDebtPerRes;
 
