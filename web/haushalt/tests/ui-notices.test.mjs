@@ -547,9 +547,109 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					);
 				}
 			}
+			// Req 12 & 13: spot-check supplemented pages explain "Nachtrag"/"supplement" at first appearance via popover
+			// Review 5 M1: on every page tagged "inkl. 1. Nachtrag" / "incl. 1st supplement", [data-source-line] names the supplement.
+			const mainVisibleText = stripTags(mainHtml);
+			if (/inkl\.\s+\d+\.\s+Nachtrag|incl\.\s+\d+(?:st|nd|rd|th)\s+supplement/i.test(mainVisibleText)) {
+				const sourceLineMatch = mainHtml.match(/<p\b[^>]*data-source-line[^>]*>([\s\S]*?)<\/p>/i);
+				if (sourceLineMatch) {
+					const sourceLineText = stripTags(sourceLineMatch[1]);
+					assert.match(
+						sourceLineText,
+						/Nachtrag|supplement/i,
+						`${rel}: Review 5 M1 — visible [data-source-line] must name the supplement on a supplemented page (got "${sourceLineText}")`,
+					);
+				}
+			}
+
+			// Review 5 M3: every first cell of .supplement-table tbody tr names a measure or item, never bare "2026 (1.)" / "2026 (1st)".
+			for (const tblMatch of mainHtml.matchAll(
+				/<table\b[^>]*class="[^"]*\bsupplement-table\b[^"]*"[^>]*>([\s\S]*?)<\/table>/gi,
+			)) {
+				for (const trMatch of tblMatch[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+					const firstTd = trMatch[1].match(/<td\b[^>]*>([\s\S]*?)<\/td>/i);
+					if (!firstTd) continue;
+					const firstCell = stripTags(firstTd[1]);
+					assert.doesNotMatch(
+						firstCell,
+						/^\d{4}\s*\(\d+(?:\.|st|nd|rd|th)\)$/i,
+						`${rel}: Review 5 M3 — supplement table row must name the measure or item, got "${firstCell}"`,
+					);
+				}
+			}
 		}
 		assert.equal(methodPagesChecked, 2, "must have verified both /methode/ and /en/method/");
 		assert.ok(sourceNoticesChecked >= 100, `expected >= 100 SourceNotice pages checked, got ${sourceNoticesChecked}`);
+
+		// Review 5 M2: DE and EN supplement fold counts match on paired pages, and no page repeats the same total across hero/chart/table.
+		const pairedSupplementRoutes = [
+			["/", "/en/"],
+			["/2026/", "/en/2026/"],
+			["/2026/einheit/produktbudget-11101/", "/en/2026/unit/produktbudget-11101/"],
+			["/2026/einheit/produktbudget-21101/", "/en/2026/unit/produktbudget-21101/"],
+		];
+		for (const [deRoute, enRoute] of pairedSupplementRoutes) {
+			const countRows = async (route) => {
+				const fp = path.join(distDir, route === "/" ? "index.html" : `${route.slice(1)}index.html`);
+				const html = await readFile(fp, "utf8");
+				const fold = html.match(/<details\b[^>]*data-supplement-notice[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+				const rows = [...fold.matchAll(/<tr\b[^>]*data-supplement-row[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) =>
+					[...m[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((td) => stripTags(td[1])),
+				);
+				const summary = stripTags(fold.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ?? "");
+				return { rows, summary };
+			};
+			const de = await countRows(deRoute);
+			const en = await countRows(enRoute);
+			assert.equal(
+				de.rows.length,
+				en.rows.length,
+				`Review 5 M2: DE (${deRoute}: ${de.rows.length}) and EN (${enRoute}: ${en.rows.length}) supplement row counts must match`,
+			);
+			const deNum = de.summary.match(/:\s*(\d+)\s+Betr/i)?.[1];
+			const enNum = en.summary.match(/:\s*(\d+)\s+figure/i)?.[1];
+			assert.equal(
+				deNum,
+				enNum,
+				`Review 5 M2: DE ("${de.summary}") and EN ("${en.summary}") summary counts must match`,
+			);
+		}
+		{
+			const u11101Html = await readFile(path.join(distDir, "2026/einheit/produktbudget-11101/index.html"), "utf8");
+			const u11101Fold =
+				u11101Html.match(/<details\b[^>]*data-supplement-notice[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			const exp2800Count = [...u11101Fold.matchAll(/2\.800\.000/g)].length;
+			assert.equal(
+				exp2800Count,
+				1,
+				`Review 5 M2: unit 11101 expense total 2.800.000 -> 3.000.000 must appear once in fold, got ${exp2800Count}`,
+			);
+			const homeHtml = await readFile(path.join(distDir, "index.html"), "utf8");
+			const homeFold = homeHtml.match(/<details\b[^>]*data-supplement-notice[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			const exp20400Count = [...homeFold.matchAll(/20\.400\.000/g)].length;
+			assert.equal(
+				exp20400Count,
+				1,
+				`Review 5 M2: home expense total 20.400.000 -> 20.000.000 must appear once in fold, got ${exp20400Count}`,
+			);
+		}
+
+		// Review 5 L2: trend years section heading or table caption carries "inkl. 1. Nachtrag" / "incl. 1st supplement".
+		for (const [route, expectedTag] of [
+			["/verlauf/aufgabe/", /inkl\.\s+1\.\s+Nachtrag/i],
+			["/en/trend/task/", /incl\.\s+1st\s+supplement/i],
+			["/verlauf/aufgabe/area-1/", /inkl\.\s+1\.\s+Nachtrag/i],
+			["/en/trend/task/area-1/", /incl\.\s+1st\s+supplement/i],
+		]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			const heading = stripTags(html.match(/<h2\b[^>]*id="trend-years-heading"[^>]*>([\s\S]*?)<\/h2>/i)?.[1] ?? "");
+			const caption = stripTags(html.match(/<p\b[^>]*id="trend-years-table-caption"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+			assert.match(
+				`${heading} | ${caption}`,
+				expectedTag,
+				`${route}: Review 5 L2 — trend years heading or caption must carry supplement tag (heading="${heading}", caption="${caption}")`,
+			);
+		}
 
 		// Req 12 & 13: spot-check supplemented pages explain "Nachtrag"/"supplement" at first appearance via popover
 		// and omit bracketed official names from TotalsStrip and Home cards.

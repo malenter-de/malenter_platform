@@ -614,6 +614,28 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 				`${route}: topic page must carry at most 1 supplement explanation`,
 			);
 			assert.ok(partsNotice, `${route}: expected topic-parts supplement disclosure`);
+			// Review 5 L6 & M3: restored interest years assertions inside the unified fold —
+			// must show the root interest figures (589,100 vs 908,200) with a named row, never 5.8M ordinary expenses.
+			assert.doesNotMatch(
+				partsNotice,
+				/5,8\s*Mio\.|€5\.8\s*million|5[.,]780[.,]000|5[.,]785[.,]000/i,
+				`${route}: interest fold must NEVER show 5.8M ordinary expenses (got: "${partsNotice}")`,
+			);
+			assert.match(
+				partsNotice,
+				/589[.,]100/,
+				`${route}: interest fold must report years-level interest in force 589,100 (got: "${partsNotice}")`,
+			);
+			assert.match(
+				partsNotice,
+				/908[.,]200/,
+				`${route}: interest fold must report years-level original interest 908,200 (got: "${partsNotice}")`,
+			);
+			assert.doesNotMatch(
+				partsNotice,
+				/\b2026\s*\(1(?:\.|st)\)/i,
+				`${route}: interest fold row must name the topic/measure rather than bare "2026 (1.)" (got: "${partsNotice}")`,
+			);
 			assert.match(
 				partsNotice,
 				/586[.,]600/,
