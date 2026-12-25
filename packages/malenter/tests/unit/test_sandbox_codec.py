@@ -208,6 +208,43 @@ def test_build_bwrap_command_never_binds_home_when_on_sys_path(
         assert not home_resolved.is_relative_to(src_path)
 
 
+def test_l5_build_bwrap_command_never_binds_home_or_dot_local_via_pyvenv_cfg(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L5: pyvenv.cfg ``home = ~/bin`` or ``home = ~/.local/bin`` must never bind $HOME or ~/.local."""
+    fake_home = tmp_path / "home"
+    (fake_home / ".ssh").mkdir(parents=True)
+    (fake_home / "bin").mkdir()
+    (fake_home / ".local" / "bin").mkdir(parents=True)
+    dot_local_resolved = (fake_home / ".local").resolve()
+    home_resolved = fake_home.resolve()
+
+    target = tmp_path / "sample.csv"
+    target.write_text("a;b\n1;2\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", classmethod(lambda _cls: fake_home))
+
+    for label, home_bin in (
+        ("home_bin", fake_home / "bin"),
+        ("dot_local_bin", fake_home / ".local" / "bin"),
+    ):
+        venv = tmp_path / f"venv_{label}"
+        venv.mkdir()
+        (venv / "pyvenv.cfg").write_text(f"home = {home_bin}\n", encoding="utf-8")
+        monkeypatch.setattr(sys, "prefix", str(venv))
+
+        cmd, _sandbox_input = build_bwrap_command(
+            target,
+            [sys.executable, "-I", "-m", "malenter._sandbox_worker"],
+            bwrap_path="/usr/bin/bwrap",
+        )
+        ro_pairs = [(cmd[i + 1], cmd[i + 2]) for i in range(len(cmd) - 2) if cmd[i] == "--ro-bind"]
+        for src, _dst in ro_pairs:
+            src_path = Path(src).resolve()
+            assert src_path != home_resolved, f"{label} bound $HOME: {ro_pairs}"
+            assert not home_resolved.is_relative_to(src_path), f"{label} bound ancestor of $HOME"
+            assert src_path != dot_local_resolved, f"{label} bound ~/.local: {ro_pairs}"
+
+
 def test_sandbox_prints_exception_reason_to_stderr(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
