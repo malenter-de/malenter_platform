@@ -408,16 +408,18 @@ first screen is simple, and nothing is hidden behind it.
    pages); official accounting names stand in tables, the glossary, and
    *"Für Fachleute"*, not in brackets beside the everyday name.
 9. **Every number shows where it comes from:** the source stands as
-   **one visible line** — document, page, state of the figure, and link
-   to the publisher's own file with the notice that it leaves malenter.de
-   (multi-document overview and trend source lines on `/` and
-   `/verlauf/aufgabe/` list the documents read with the publisher link
-   and omit a single page number and single-year state by design because
-   their figures span multiple documents and years) —
+   **one visible line** — document, page, state of the figure (including
+   any applied supplement such as *"inkl. 1. Nachtrag"*), and link to the
+   publisher's own file with the notice that it leaves malenter.de —
    while specialist details (frozen API addresses, unit metadata, method
    and data links, check and held-back notes) open under *"Für
    Fachleute"* (*"For specialists"*, `<details data-print-expand>`),
    with no raw web address in visible running text (Kyell, 2026-12-24).
+   *Builder's choice (open for Kyell to confirm):* multi-document
+   overview and trend source lines on `/` and `/verlauf/aufgabe/` list
+   the documents read (naming applied supplements) with the publisher
+   link and omit a single page number and single-year state because their
+   figures span multiple documents and years.
    Release labels and release dates stand on `/daten/` (and
    in the machine files) rather than on every page, while document and
    figure dates stay wherever they are part of an answer (Kyell,
@@ -442,9 +444,10 @@ first screen is simple, and nothing is hidden behind it.
    cause is collected **once per page** in one foldable form carrying
    *"berichtigt"* (*"corrected"*, never a `*` mark beside a number): at
    most one disclosure **above** the picture/chart when the API reports
-   that the rounded headline short form changed, and at most one
-   disclosure **below** for all other causes on the page (Kyell,
-   2026-12-24). Opened (and expanded automatically when printed), it says
+   that the rounded headline short form changed, and **below** the
+   affected picture or table for all other causes on the page (causes
+   concerning only a specific unit table stand directly below that table;
+   Kyell, 2026-12-24). Opened (and expanded automatically when printed), it says
    in two or three sentences what was wrong and what that changes,
    followed by a four-column table (row, printed, shown, PDF page link —
    stacked vertically on narrow screens so nothing clips) and the link to
