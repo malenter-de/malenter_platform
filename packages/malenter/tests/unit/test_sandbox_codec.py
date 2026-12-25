@@ -94,6 +94,12 @@ def test_typed_json_codec_round_trips_nested_dataclasses_and_rejects_bad_data() 
     with pytest.raises(CodecError, match="Invalid JSON"):
         loads_typed("{not json", _SamplePayload)
 
+    # F9: huge integer (>4,300 digits) and deeply nested JSON raise CodecError, never bare ValueError/RecursionError.
+    with pytest.raises(CodecError, match="Invalid JSON"):
+        loads_typed("9" * 5000, int)
+    with pytest.raises(CodecError, match="Invalid JSON"):
+        loads_typed("[" * 5000 + "]" * 5000, list[object])
+
 
 def test_build_bwrap_command_isolates_network_env_home_tmp_and_single_input(tmp_path: Path) -> None:
     secret_sibling = tmp_path / "other_secret.txt"

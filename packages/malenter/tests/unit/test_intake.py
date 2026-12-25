@@ -433,3 +433,157 @@ def test_sha256_exception_allows_exact_file_and_instance_toml_validates_entries(
     )
     with pytest.raises(InstanceConfigError, match=r"intake\.exceptions\[0\]\.reason"):
         load_instance(inst_dir)
+
+
+# ---------------------------------------------------------------------------
+# Review 1 regressions: F1, F3, F6, F9
+# ---------------------------------------------------------------------------
+
+
+def _build_f1_objstm(
+    *,
+    sep: bytes = b"\n",
+    kw: bytes = b"stream\n",
+    end: bytes = b"\nendstream\nendobj\n",
+    extra: bytes = b"",
+) -> bytes:
+    header = b"4 0 "
+    payload = header + b"<< /S /JavaScript /JS (app.alert(1)) >>"
+    compressed = zlib.compress(payload)
+    return (
+        b"10 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode "
+        + f"/Length {len(compressed)} ".encode("ascii")
+        + extra
+        + b">>"
+        + sep
+        + kw
+        + compressed
+        + end
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        (
+            "unbalanced_paren_before_js.pdf",
+            b"( \n4 0 obj << /S /JavaScript /JS (app.alert(1)) >> endobj\n",
+        ),
+        (
+            "stream_without_endstream_then_js.pdf",
+            b"9 0 obj << /Length 2 >>\nstream\nhi\nendobj\n"
+            b"4 0 obj << /S /JavaScript /JS (app.alert(1)) >> endobj\n",
+        ),
+        (
+            "objstm_no_endstream.pdf",
+            _build_f1_objstm(end=b"\nendobj\n"),
+        ),
+        (
+            "objstm_comment_before_stream.pdf",
+            _build_f1_objstm(sep=b" %x\n"),
+        ),
+        (
+            "objstm_stream_space_newline.pdf",
+            _build_f1_objstm(kw=b"stream \n"),
+        ),
+        (
+            "objstm_dict_padded_20k.pdf",
+            _build_f1_objstm(extra=b"/P (" + b"a" * 20000 + b") "),
+        ),
+    ],
+)
+def test_f1_pdf_refuses_obfuscated_javascript_variants(
+    tmp_path: Path, name: str, body: bytes
+) -> None:
+    """F1: malformed delimiters/comments/padding must fail closed, never hide JavaScript."""
+    pdf = tmp_path / name
+    pdf.write_bytes(_minimal_pdf(body))
+    with pytest.raises(IntakeError, match=name.replace(".", r"\.")):
+        check_file(pdf)
+
+
+def test_f1_pdf_refuses_unbalanced_paren_hiding_openaction_catalog(tmp_path: Path) -> None:
+    """F1: an unbalanced '(' between objects must not hide an auto-run /OpenAction catalog."""
+    pdf = tmp_path / "openaction_hidden.pdf"
+    pdf.write_bytes(
+        b"%PDF-1.7\n"
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >> endobj\n"
+        b"( \n"
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >> endobj\n"
+        b"4 0 obj << /S /JavaScript /JS (app.alert\\(1\\)) >> endobj\n"
+        b"trailer << /Size 5 /Root 1 0 R >>\n%%EOF\n"
+    )
+    with pytest.raises(IntakeError, match=r"openaction_hidden\.pdf"):
+        check_file(pdf)
+
+
+def test_f3_pdf_refuses_oversized_object_stream_without_exhausting_memory(tmp_path: Path) -> None:
+    """F3: a small PDF whose /ObjStm unpacks to millions of tokens is refused quickly."""
+    # 5 MB of "1 " = 2.5M tokens in ~10 KB compressed; pad file with 40 KB incompressible stream
+    # so 200x ratio (~10 MB) alone would not catch it.
+    body = b"4 0 " + b"1 " * 2_500_000
+    compressed = zlib.compress(body, 9)
+    pad = bytes((i * 131 + 17) & 0xFF for i in range(40_000))
+    pdf = tmp_path / "token_flood.pdf"
+    pdf.write_bytes(
+        b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n"
+        + f"9 0 obj << /Length {len(pad)} >>\nstream\n".encode("ascii")
+        + pad
+        + b"\nendstream\nendobj\n"
+        + f"10 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length {len(compressed)} >>\nstream\n".encode(
+            "ascii"
+        )
+        + compressed
+        + b"\nendstream\nendobj\n%%EOF\n"
+    )
+    with pytest.raises(IntakeError, match=r"token_flood\.pdf"):
+        check_file(pdf)
+
+
+def test_f6_xlsx_refuses_dtd_in_non_xml_part_and_charref_macro_relationship(
+    tmp_path: Path,
+) -> None:
+    """F6: DTDs in non-.xml OOXML parts and XML-escaped macro relationships must be refused."""
+    dtd_dat = _write_xlsx(
+        tmp_path / "dtd_dat.xlsx",
+        extra_entries={"xl/worksheets/sheet1.dat": b'<!DOCTYPE a [<!ENTITY e "x">]><worksheet/>'},
+    )
+    with pytest.raises(IntakeError, match=r"dtd_dat\.xlsx.*DTD"):
+        check_file(dtd_dat)
+
+    charref_vba = _write_xlsx(
+        tmp_path / "charref_vba.xlsx",
+        extra_entries={
+            "xl/m.bin": b"VBA",
+            "xl/_rels/workbook.xml.rels": (
+                b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                b'<Relationship Id="rId1" '
+                b'Type="http://schemas.microsoft.com/office/2006/relationships/vba&#80;roject" '
+                b'Target="m.bin"/></Relationships>'
+            ),
+        },
+    )
+    with pytest.raises(IntakeError, match=r"charref_vba\.xlsx.*macro"):
+        check_file(charref_vba)
+
+
+def test_f9_malformed_deep_pdf_and_corrupt_bz2_lzma_zip_raise_intake_error(
+    tmp_path: Path,
+) -> None:
+    """F9: deeply nested PDFs and corrupt bz2/lzma ZIPs raise IntakeError naming the file."""
+    deep = tmp_path / "deep_nesting.pdf"
+    deep.write_bytes(_minimal_pdf(b"5 0 obj " + b"[" * 20000 + b" endobj\n"))
+    with pytest.raises(IntakeError, match=r"deep_nesting\.pdf"):
+        check_file(deep)
+
+    for method, label in ((zipfile.ZIP_BZIP2, "bz2"), (zipfile.ZIP_LZMA, "lzma")):
+        corrupt = tmp_path / f"corrupt_{label}.zip"
+        with zipfile.ZipFile(corrupt, "w", compression=method) as zf:
+            zf.writestr("a.txt", bytes(range(256)) * 20)
+        raw = bytearray(corrupt.read_bytes())
+        for i in range(45, min(80, len(raw))):
+            raw[i] ^= 0x5A
+        corrupt.write_bytes(bytes(raw))
+        with pytest.raises(IntakeError, match=rf"corrupt_{label}\.zip"):
+            check_file(corrupt)
