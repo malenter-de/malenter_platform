@@ -2163,9 +2163,31 @@ def test_l1_test_db_recipe_fails_when_dataset_discovery_fails(tmp_path: Path) ->
     assert res.returncode != 0, (
         f"just test-db silently succeeded despite discovery failure; calls={just_calls.read_text('utf-8') if just_calls.is_file() else 'none'}"
     )
+    assert "broken manifest" in res.stderr, (
+        f"the recipe must fail at the discovery, not before it: {res.stderr}"
+    )
     assert not just_calls.is_file(), (
         f"just test-system must not run after discovery failure: {just_calls.read_text('utf-8')}"
     )
+
+
+def test_skip_report_names_an_archive_that_was_not_checked_for_unlisted_files() -> None:
+    """A skipped source without a document list exempts its archive; the report must say so."""
+    from malenter.pipeline import SkippedDatasetSource, format_skipped_datasets
+
+    unlisted = SkippedDatasetSource(
+        dataset="new",
+        toml_path=Path("sources/new.toml"),
+        reason="unknown",
+        archive_key="shared",
+        unlisted_check_exempt=True,
+    )
+    listed = SkippedDatasetSource(
+        dataset="other", toml_path=Path("sources/other.toml"), reason="unknown", archive_key="own"
+    )
+    report = format_skipped_datasets((unlisted, listed))
+    assert "archive 'shared' was not checked" in report
+    assert "'own'" not in report
 
 
 def test_l2_generic_register_stays_when_custom_register_does_not_cover_other_datasets(

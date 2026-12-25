@@ -1373,6 +1373,11 @@ def format_skipped_datasets(skipped: Sequence[SkippedDatasetSource]) -> str:
     lines = [f"Skipped datasets ({len(skipped)} source file(s)):"]
     for item in skipped:
         lines.append(f"  - {item.dataset} ({item.toml_path}): {item.reason}")
+        if item.unlisted_check_exempt:
+            lines.append(
+                f"    it lists no documents, so archive {item.archive_key!r} was not checked for "
+                "files no source lists"
+            )
     return "\n".join(lines)
 
 

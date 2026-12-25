@@ -293,7 +293,7 @@ just budget-load \
   path/to/Haushaltsplan_<year>.pdf
 ```
 
-This runs `uv run --locked python -m haushalt load ...`, parses the PDF with
+This runs `python -m haushalt load ...`, parses the PDF with
 `budget_pdf`, matches the file against `instances/<name>/sources/<id>.state.json`,
 and writes the reading in one transaction. Loading the same document again
 creates a new `haushalt.load` row while leaving earlier loads untouched;
@@ -320,7 +320,7 @@ just budget-release \
 
 `--released-by` is required: who released is said, never guessed.
 
-This runs `uv run --locked python -m haushalt.release ...` inside a single
+This runs `python -m haushalt.release ...` inside a single
 transaction after switching to `SET LOCAL ROLE malenter_release` so the release
 cannot write to `haushalt.*` or `core.*` beyond `core.release`. For each loaded
 plan year it takes the latest current load, leaves out tables whose check is
@@ -336,7 +336,8 @@ under `<out>/haushalt/<label>/` (see
 [spec/release/haushalt/README.md](../../spec/release/haushalt/README.md)). A
 second release creates a new release label (`YYYY-MM-DD.<counter>`) and leaves
 earlier releases untouched. The command exits `0` when at least one plan was
-released and `1` otherwise.
+released and `1` otherwise; with `--require-complete`, which `just pipeline`
+passes, it also exits `1` when a plan or a supplementary budget was left out.
 
 ## Running the database tests
 
