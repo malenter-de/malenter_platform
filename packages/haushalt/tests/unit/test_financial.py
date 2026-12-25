@@ -2135,3 +2135,121 @@ def test_single_part_detailed_unheaded_financing_items_and_explicit_part2_rows()
     f_root = next(f for f in by_id["root"]["financial"] if f["fiscal_year"] == 2026)
     assert f_root["borrowing"] == 5_000 + (20 * 37 + 6)
     assert f_root["repayment"] == 1_200 + (20 * 40 + 6)
+
+
+def test_branch_unit_with_financial_child_matches_across_task_and_department_lenses() -> None:
+    """Req 7: a branch unit whose child carries the financial plan answers identical figures in both lenses."""
+    ars = "999990000000"
+    sha = "a" * 64
+    cols: tuple[tuple[int, str, int | None], ...] = (
+        (1, "result", 2022),
+        (2, "plan", 2023),
+        (3, "plan", 2024),
+    )
+    units = (
+        UnitRow(2024, "bereich-6", "Sachbereich", "6", None, "Allgemeine Finanzen", None),
+        UnitRow(
+            2024,
+            "gruppe-6101",
+            "Budgetgruppe",
+            "6101",
+            "6.1.1",
+            "Allgemeine Finanzwirtschaft",
+            "bereich-6",
+        ),
+        UnitRow(
+            2024,
+            "produkt-610101",
+            "Produktbudget",
+            "610101",
+            "6.1.1.00",
+            "Steuern und Kredite",
+            "gruppe-6101",
+        ),
+    )
+    amounts: list[AmountRow] = []
+    # Branch unit carries the result table (so it is a result leaf in the task lens),
+    # while its child unit carries the sole financial plan (no result table of its own).
+    for row_no, is_total, label, val in (
+        (1, False, "Steuern", 400_000),
+        (10, True, "Ordentliche Ertraege", 400_000),
+        (11, False, "Personalaufwendungen", 100_000),
+        (18, True, "Ordentliche Aufwendungen", 100_000),
+        (26, True, "Jahresergebnis", 300_000),
+    ):
+        for col_no, kind, fy in cols:
+            amounts.append(
+                AmountRow(
+                    ars=ars,
+                    plan_year=2024,
+                    statement="result",
+                    unit_slug="gruppe-6101",
+                    part=1,
+                    position=row_no,
+                    row_no=row_no,
+                    item_no=None,
+                    breakdown=None,
+                    is_total=is_total,
+                    account_groups=(),
+                    label=label,
+                    column_no=col_no,
+                    kind=kind,
+                    fiscal_year=fy,
+                    amount_eur=val,
+                    check_status="exact",
+                    document_sha256=sha,
+                    page=10,
+                )
+            )
+
+    amounts.extend(
+        _full_financial_table_amounts(
+            unit_slug="produkt-610101",
+            part=1,
+            base=100,
+            cols=cols,
+            include_financing=True,
+            plan_year=2024,
+        )
+    )
+
+    rel = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-25.1",
+            released_at=datetime(2026, 12, 25, 9, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2024,
+                kind="budget_plan",
+                title="Haushaltsplan 2024",
+                official_url="https://example.invalid/plan_2024.pdf",
+                sha256=sha,
+                pages=20,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=2,
+                held_back=0,
+            ),
+        ),
+        units=units,
+        amounts=tuple(amounts),
+    )
+
+    task_by_id = {n["id"]: n for n in get_lens(rel, ars, 2024, "task")["nodes"]}
+    dept_by_id = {n["id"]: n for n in get_lens(rel, ars, 2024, "department")["nodes"]}
+
+    assert "gruppe-6101" in task_by_id
+    assert "gruppe-6101" in dept_by_id
+    assert len(dept_by_id["gruppe-6101"]["financial"]) == len(cols)
+    assert task_by_id["gruppe-6101"]["financial"] == dept_by_id["gruppe-6101"]["financial"]
+    assert (
+        task_by_id["gruppe-6101"]["financial_kinds"] == dept_by_id["gruppe-6101"]["financial_kinds"]
+    )
+    # Group, area, and root agree with department root (no double counting).
+    assert task_by_id["group-6-1-1"]["financial"] == dept_by_id["gruppe-6101"]["financial"]
+    assert task_by_id["root"]["financial"] == dept_by_id["root"]["financial"]
