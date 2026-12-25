@@ -516,12 +516,12 @@ components:
         seats: {$ref: "#/components/schemas/Seats"}
         members:
           type: array
-          description: Empty while names are not shown.
+          description: Who sits in the council today. No contact data; `profile_url` leads to the official page that has it.
           items:
             type: object
             additionalProperties: false
-            required: [name, group, role, since]
-            properties: {name: {type: string}, group: {type: string}, role: {type: [string, "null"]}, since: {type: string, format: date}}
+            required: [name, group, role, since, profile_url]
+            properties: {name: {type: string}, group: {type: string}, role: {type: [string, "null"]}, since: {type: string, format: date}, profile_url: {type: [string, "null"], format: uri}}
         changes:
           type: array
           description: Seats that changed hands since the election, newest first.

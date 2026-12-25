@@ -104,8 +104,10 @@ only after a person has confirmed it.
 
 ## Persons
 
-Members appear with their office, as in
-[wahlen-portal.md](wahlen-portal.md). The minutes also name residents who
+Members appear by name with their office, as in
+[wahlen-portal.md](wahlen-portal.md). Address, telephone and mail are not
+even read into a table; the member's page in the council's information
+system is linked instead. The minutes also name residents who
 asked a question, applicants, guests and staff. Those names stay in the
 archive: no table, no search and no text on a page carries them. A page
 quotes the decision and links to the official minutes; it does not

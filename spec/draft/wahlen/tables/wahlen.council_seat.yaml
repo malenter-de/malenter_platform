@@ -2,7 +2,8 @@ table: wahlen.council_seat
 description: >-
   One seat of the council and who holds it for a time. Kept by hand in the
   instance from official notices; moves to the council's dataset once there
-  is one. Holds nothing about a person beyond the public office.
+  is one. Holds nothing about a person beyond the public office: no address,
+  no telephone, no mail; `profile_url` leads to where these stand.
 primary_key: [id]
 columns:
   - name: id
@@ -25,7 +26,13 @@ columns:
     type: text
     nullable: true
     description: >-
-      The name as the notice prints it; null while names are not shown.
+      The name as the notice prints it; null for a seat that is vacant.
+  - name: profile_url
+    type: text
+    nullable: true
+    description: >-
+      The member's own page in the council's information system, for whoever
+      wants to get in touch; null when there is none.
   - name: role
     type: text
     nullable: true

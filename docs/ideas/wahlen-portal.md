@@ -185,6 +185,10 @@ each change with its official notice. Then four cards that lead to the
 official pages of Kreistag, Landtag, Bundestag and European Parliament.
 Nothing is copied from those.
 
+The table names every member with group, functions and term. Address,
+telephone and mail are not shown; each name links to the member's page in
+the council's information system ("Kontakt im Ratsinformationssystem").
+
 ## How it looks
 
 - The same design as the budget portal: `arbo_design` tokens, the same
@@ -302,7 +306,7 @@ streams looks precise and would, for Malente, be made up to a good part.
 | 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on;** older ones possibly later. The files back to 1980 are archived all the same | the years people remember, and one style of file; what is missing from 2000 on: [the gaps](../research/elections-2026-12.md) |
 | 2 | Nine places, the centre as one? | Yes | the only cut that carries a series; single districts open below it |
 | 3 | An estimate of transitions? | Not in the first version; a study later | see above |
-| 4 | Members of the council by name? | **Decided 2026-12-25: yes, with what public documents say of the office:** name, group, functions, committees, term, each change with its notice. Proposal: address, telephone and mail stay out even where a public page shows them | it is a public office and the question residents ask; published is not the same as free to republish, and a private address answers no question about the council. (The rule "no person" of 2026-12-25 is about the bodies of enterprises) |
+| 4 | Members of the council by name? | **Decided 2026-12-25: yes, with what public documents say of the office:** name, group, functions, committees, term, each change with its notice. **Address, telephone and mail stay out;** whoever needs them follows the link to the member's page in the council's information system | it is a public office and the question residents ask; published is not the same as free to republish, and a private address answers no question about the council. (The rule "no person" of 2026-12-25 is about the bodies of enterprises) |
 | 5 | Preliminary results? | Only from the day after an election, marked, until the final one | the night belongs to the returning officers |
 | 6 | Mirrored files (state 2000, county 2013)? | Use them, marked as such, until the office sends its own | the totals agree with official ones |
 | 7 | When? | Online as a prototype before the state election on 18 April 2027 | that is when people look, and the first test of adding an election |
