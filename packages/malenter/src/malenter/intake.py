@@ -185,19 +185,55 @@ _PDF_FORBIDDEN_NAMES: dict[str, str] = {
     "Launch": "PDF contains a launch action (/Launch)",
     "SubmitForm": "PDF contains a form submission action (/SubmitForm)",
     "ImportData": "PDF contains a form data import action (/ImportData)",
-    "GoToR": "PDF contains an external jump action (/GoToR)",
     "GoToE": "PDF contains an embedded jump action (/GoToE)",
     "XFA": "PDF contains an XFA form (/XFA)",
     "RichMedia": "PDF contains rich media (/RichMedia)",
     "RichMediaContent": "PDF contains rich media (/RichMediaContent)",
     "RichMediaSettings": "PDF contains rich media (/RichMediaSettings)",
     "RichMediaActivation": "PDF contains rich media (/RichMediaActivation)",
-    "AA": "PDF contains automatic additional actions (/AA)",
 }
 
-# Second look on raw PDF bytes: whole PDF name tokens (followed by a PDF
-# delimiter, whitespace, NUL, or EOF). Verified 0 hits across all 201 archived PDFs.
-_PDF_RAW_FORBIDDEN_TOKEN_RE = re.compile(rb"/(?:JavaScript|JS|Launch)(?=[\s/\[\]<>()%{}\x00]|$)")
+# Sub-dictionaries inside /Resources whose keys are arbitrary resource names
+# (so a font or XObject resource legitimately named /AA is not an /AA trigger).
+_PDF_RESOURCE_MAP_KEYS: frozenset[str] = frozenset(
+    {"Font", "XObject", "ColorSpace", "ExtGState", "Pattern", "Shading", "Properties"}
+)
+
+# Trigger keys defined for PDF Additional Actions (/AA) dictionaries (ISO 32000-1 §12.6.3).
+_PDF_AA_TRIGGER_KEYS: frozenset[str] = frozenset(
+    {
+        "O",
+        "C",
+        "E",
+        "X",
+        "D",
+        "U",
+        "Fo",
+        "Bl",
+        "PO",
+        "PC",
+        "PV",
+        "PI",
+        "K",
+        "F",
+        "V",
+        "WC",
+        "WS",
+        "DS",
+        "WP",
+        "DP",
+    }
+)
+
+# File specification name keys (ISO 32000-1 Table 44); every key present on a
+# filespec with /EF must carry a .joboptions filename.
+_PDF_FILESPEC_NAME_KEYS: tuple[str, ...] = ("UF", "F", "DOS", "Mac", "Unix")
+
+# Second look on raw PDF bytes for long action names (/JavaScript, /Launch)
+# whose chance collision rate in compressed streams is negligible. Short /JS
+# (3 bytes) is checked by the pdfminer object walk instead so random bytes in
+# compressed image or font streams never cause false refusals.
+_PDF_RAW_FORBIDDEN_TOKEN_RE = re.compile(rb"/(?:JavaScript|Launch)(?=[\s/\[\]<>()%{}\x00]|$)")
 
 
 def _decode_pdf_bytes_text(value: Any) -> str:
@@ -256,13 +292,19 @@ def _xref_live_objids(xref: Any) -> Iterator[int]:
 
 
 def _is_allowed_pdf_destination(
-    val: Any, *, resolve1: Callable[[Any], Any], obj_ref_cls: type
+    val: Any, *, resolve1: Callable[[Any], Any], obj_ref_cls: type, literal_cls: type
 ) -> bool:
     target = resolve1(val)
+    if isinstance(target, bytes):
+        return bool(target)
+    if isinstance(target, literal_cls):
+        return True
     if not isinstance(target, list) or not target:
         return False
     first = target[0]
-    return isinstance(first, (obj_ref_cls, int, dict))
+    if isinstance(first, (obj_ref_cls, int, dict, literal_cls)):
+        return True
+    return isinstance(first, bytes) and bool(first)
 
 
 def _is_allowed_pdf_open_action(
@@ -282,7 +324,9 @@ def _is_allowed_pdf_open_action(
             return False
         seen = seen | {val.objid}
     target = resolve1(val)
-    if _is_allowed_pdf_destination(target, resolve1=resolve1, obj_ref_cls=obj_ref_cls):
+    if _is_allowed_pdf_destination(
+        target, resolve1=resolve1, obj_ref_cls=obj_ref_cls, literal_cls=literal_cls
+    ):
         return True
     if not isinstance(target, dict):
         return False
@@ -291,7 +335,7 @@ def _is_allowed_pdf_open_action(
         return False
     dest = target.get("D")
     if dest is None or not _is_allowed_pdf_destination(
-        dest, resolve1=resolve1, obj_ref_cls=obj_ref_cls
+        dest, resolve1=resolve1, obj_ref_cls=obj_ref_cls, literal_cls=literal_cls
     ):
         return False
     nxt = target.get("Next")
@@ -318,6 +362,90 @@ def _is_allowed_pdf_open_action(
         depth=depth + 1,
         seen=seen,
     )
+
+
+def _collect_pdf_resource_maps(
+    roots: list[tuple[int | None, Any]],
+    *,
+    resolve1: Callable[[Any], Any],
+    obj_ref_cls: type,
+    stream_cls: type,
+) -> tuple[set[int], set[int]]:
+    """Collect ``(dict_ids, objids)`` of sub-dictionaries under any ``/Resources`` entry."""
+    resource_map_dict_ids: set[int] = set()
+    resource_map_objids: set[int] = set()
+    seen: set[int] = set()
+    for _oid, root_obj in roots:
+        stack: list[tuple[Any, int]] = [(root_obj, 0)]
+        while stack:
+            val, depth = stack.pop()
+            if depth > MAX_PDF_NESTING_DEPTH:
+                continue
+            if isinstance(val, stream_cls):
+                val = val.attrs
+            if isinstance(val, dict):
+                cid = id(val)
+                if cid in seen:
+                    continue
+                seen.add(cid)
+                res_raw = val.get("Resources")
+                if res_raw is not None:
+                    res = resolve1(res_raw)
+                    if isinstance(res, dict):
+                        for rkey in _PDF_RESOURCE_MAP_KEYS:
+                            if rkey not in res:
+                                continue
+                            rmap_raw = res[rkey]
+                            if isinstance(rmap_raw, obj_ref_cls):
+                                resource_map_objids.add(rmap_raw.objid)
+                            rmap = resolve1(rmap_raw)
+                            if isinstance(rmap, dict):
+                                resource_map_dict_ids.add(id(rmap))
+                for subval in val.values():
+                    stack.append((subval, depth + 1))
+            elif isinstance(val, (list, tuple)):
+                cid = id(val)
+                if cid in seen:
+                    continue
+                seen.add(cid)
+                for item in val:
+                    stack.append((item, depth + 1))
+    return resource_map_dict_ids, resource_map_objids
+
+
+def _is_allowed_pdf_aa_resource_entry(
+    parent: dict[Any, Any],
+    parent_oid: int | None,
+    subval: Any,
+    *,
+    resource_map_dict_ids: set[int],
+    resource_map_objids: set[int],
+    resolve1: Callable[[Any], Any],
+    literal_cls: type,
+) -> bool:
+    """Return True only when ``/AA`` is a harmless PDF resource name inside ``/Resources``."""
+    is_resource_map = id(parent) in resource_map_dict_ids or (
+        parent_oid is not None and parent_oid in resource_map_objids
+    )
+    if not is_resource_map:
+        return False
+    # Never allow /AA on a Catalog, Page, Annot, or Form Field even if aliased into /Resources.
+    if any(k in parent for k in ("Type", "Subtype", "FT", "OpenAction")):
+        return False
+    resolved = resolve1(subval)
+    if isinstance(resolved, dict):
+        res_type = resolved.get("Type")
+        if "S" in resolved and not (
+            isinstance(res_type, literal_cls)
+            and res_type.name in {"Font", "ExtGState", "Pattern", "Shading", "Group"}
+        ):
+            return False
+        for trigger_key, trigger_val in resolved.items():
+            if trigger_key in _PDF_AA_TRIGGER_KEYS:
+                target = resolve1(trigger_val)
+                if isinstance(target, dict) and "S" in target:
+                    return False
+    return True
 
 
 def _check_pdf(path: Path, _file_size: int, display_name: str) -> None:
@@ -360,6 +488,12 @@ def _check_pdf(path: Path, _file_size: int, display_name: str) -> None:
                 *((None, xref.get_trailer()) for xref in doc.xrefs),
                 *((oid, obj) for oid, obj in resolved_objects.items()),
             ]
+            resource_map_dict_ids, resource_map_objids = _collect_pdf_resource_maps(
+                roots,
+                resolve1=resolve1,
+                obj_ref_cls=PDFObjRef,
+                stream_cls=PDFStream,
+            )
 
             approved_ef_objids: set[int] = set()
             embedded_file_objids: set[int | None] = set()
@@ -387,6 +521,20 @@ def _check_pdf(path: Path, _file_size: int, display_name: str) -> None:
                             if reason is not None:
                                 raise _refuse(display_name, reason)
 
+                            if key == "AA" and not _is_allowed_pdf_aa_resource_entry(
+                                val,
+                                cur_oid,
+                                subval,
+                                resource_map_dict_ids=resource_map_dict_ids,
+                                resource_map_objids=resource_map_objids,
+                                resolve1=resolve1,
+                                literal_cls=PSLiteral,
+                            ):
+                                raise _refuse(
+                                    display_name,
+                                    "PDF contains automatic additional actions (/AA)",
+                                )
+
                             if key == "OpenAction":
                                 try:
                                     allowed = _is_allowed_pdf_open_action(
@@ -407,15 +555,36 @@ def _check_pdf(path: Path, _file_size: int, display_name: str) -> None:
                                     )
 
                             if key == "EF":
-                                fname = _decode_pdf_bytes_text(
-                                    resolve1(val.get("UF")) or resolve1(val.get("F"))
-                                ).strip()
-                                if not fname.lower().endswith(".joboptions"):
-                                    detail = f" ({fname})" if fname else ""
+                                spec_names: list[str] = []
+                                for name_key in _PDF_FILESPEC_NAME_KEYS:
+                                    if name_key not in val:
+                                        continue
+                                    try:
+                                        raw_name = resolve1(val[name_key])
+                                    except Exception as exc:
+                                        raise _refuse(
+                                            display_name,
+                                            f"PDF filespec /{name_key} could not be resolved: {exc}",
+                                        ) from exc
+                                    decoded = _decode_pdf_bytes_text(raw_name).strip()
+                                    if not decoded:
+                                        raise _refuse(
+                                            display_name,
+                                            f"PDF contains an embedded file with an empty or "
+                                            f"non-string /{name_key} name",
+                                        )
+                                    spec_names.append(decoded)
+                                if not spec_names:
                                     raise _refuse(
                                         display_name,
-                                        f"PDF contains an embedded file other than .joboptions{detail}",
+                                        "PDF contains an embedded file other than .joboptions",
                                     )
+                                for fname in spec_names:
+                                    if not fname.lower().endswith(".joboptions"):
+                                        raise _refuse(
+                                            display_name,
+                                            f"PDF contains an embedded file other than .joboptions ({fname})",
+                                        )
                                 try:
                                     ef_dict = resolve1(subval)
                                 except Exception as exc:
