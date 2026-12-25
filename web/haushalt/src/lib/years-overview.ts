@@ -382,3 +382,35 @@ export function formatGroupedBudgetSources(names: readonly string[], locale: Loc
 		...other,
 	].join(", ");
 }
+
+/** Build the hero lead sentence naming only the sections actually present on `/verlauf/`. */
+export function buildYearsHeroLead(
+	sections: {
+		hasDebt: boolean;
+		hasTaxes: boolean;
+		hasTaxRates: boolean;
+		hasDistrictState: boolean;
+		hasTasks: boolean;
+	},
+	locale: Locale,
+): string {
+	const tr = copy[locale].trend;
+	const hasAnyStats = sections.hasDebt || sections.hasTaxes || sections.hasTaxRates || sections.hasDistrictState;
+	if (!hasAnyStats) return tr.unifiedLeadBudgetOnly;
+
+	const items: string[] = [tr.unifiedLeadResult];
+	if (sections.hasDebt) items.push(tr.unifiedLeadDebt);
+	if (sections.hasTaxes && sections.hasTaxRates) items.push(tr.unifiedLeadTaxesBoth);
+	else if (sections.hasTaxes) items.push(tr.unifiedLeadTaxesOnly);
+	else if (sections.hasTaxRates) items.push(tr.unifiedLeadTaxRatesOnly);
+	if (sections.hasDistrictState) items.push(tr.unifiedLeadDistrictState);
+	if (sections.hasTasks) items.push(tr.unifiedLeadTasks);
+
+	const joined =
+		items.length === 1
+			? items[0]
+			: items.length === 2
+				? `${items[0]}${tr.unifiedLeadJoinPair}${items[1]}`
+				: `${items.slice(0, -1).join(", ")}${tr.unifiedLeadJoinLast}${items[items.length - 1]}`;
+	return fill(tr.unifiedLeadTemplate, { items: joined });
+}

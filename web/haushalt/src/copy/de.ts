@@ -1042,8 +1042,16 @@ export const de = {
 		breadcrumbRoot: "Über die Jahre",
 		headingRoot: "Über die Jahre: Wie entwickelt sich der Haushalt von {municipality}?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
-		unifiedLead:
-			"Ergebnis, Schulden, Steuern und Steuersätze, Kreis und Land sowie die einzelnen Aufgaben über die Jahre auf einer Seite.",
+		unifiedLeadTemplate: "{items} über die Jahre auf einer Seite.",
+		unifiedLeadJoinLast: " sowie ",
+		unifiedLeadJoinPair: " und ",
+		unifiedLeadResult: "Ergebnis",
+		unifiedLeadDebt: "Schulden",
+		unifiedLeadTaxesBoth: "Steuern und Steuersätze",
+		unifiedLeadTaxesOnly: "Steuern",
+		unifiedLeadTaxRatesOnly: "Steuersätze",
+		unifiedLeadDistrictState: "Kreis und Land",
+		unifiedLeadTasks: "die einzelnen Aufgaben",
 		unifiedLeadBudgetOnly:
 			"Einnahmen, Ausgaben, Ergebnis und die einzelnen Aufgaben über alle veröffentlichten Haushaltsjahre.",
 		jumpResult: "Haushaltsergebnis",

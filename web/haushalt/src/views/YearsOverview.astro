@@ -56,6 +56,7 @@ import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 import {
 	buildResultAnswerSentence,
+	buildYearsHeroLead,
 	buildYearsOverviewTermIds,
 	formatGroupedBudgetSources,
 	resolveSectionSources,
@@ -228,6 +229,16 @@ const leadTemplate =
 				: null;
 
 const resultAnswerSentence = buildResultAnswerSentence(trend, locale);
+const heroLeadText = buildYearsHeroLead(
+	{
+		hasDebt: Boolean(devModel?.debt),
+		hasTaxes: Boolean(devModel?.taxes),
+		hasTaxRates: Boolean(devModel?.taxRates),
+		hasDistrictState: Boolean(devModel?.districtState),
+		hasTasks: trend.parts.length > 0,
+	},
+	locale,
+);
 const budgetSourcesText = formatGroupedBudgetSources(trend.sourcePlanNames, locale);
 const trendPlanHeader = await buildTrendPlanHeader(selected.area.ars, budget, "root", "root", meta.trail, locale);
 const distributionLink = {
@@ -275,7 +286,7 @@ const primaryApiUrl = financeStats
 						) : null,
 					)}
 				</h1>
-				<p class="lead hero-lead" data-dev-lead>{devModel ? tr.unifiedLead : tr.unifiedLeadBudgetOnly}</p>
+				<p class="lead hero-lead" data-dev-lead>{heroLeadText}</p>
 				<p class="inflation-notice" data-inflation-notice>{dev.inflationNotice}</p>
 
 				<nav class="dev-jump-nav" aria-label={dev.jumpNavLabel} data-years-jump-nav data-dev-jump-nav>
