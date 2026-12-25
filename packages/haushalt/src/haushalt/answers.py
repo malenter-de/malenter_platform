@@ -24,12 +24,19 @@ import psycopg
 
 from haushalt.caveats import figure_kind_for_column
 from haushalt.kinds import (
+    _insert_subrows_before_balance,
     attach_kinds,
+    financial_subrow_kinds,
     form_kinds,
     resolve_statement_leaves,
     supplemental_financing_rows,
 )
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
+from haushalt.statement_checks import (
+    AccountsColumnCheckRow,
+    CashCheckRow,
+    cash_check_basis_by_column,
+)
 from haushalt.tax_overview import TaxOverviewSourceRef, parse_calculated_sources
 from haushalt.years import fiscal_years
 from haushaltsrecht import StateProfile
@@ -143,6 +150,10 @@ class CorrectionRow:
     group_title_en: str | None = None
     group_reason: str | None = None
     group_reason_en: str | None = None
+    printed_pages: tuple[int, ...] = ()
+    evidence_pages: tuple[int, ...] = ()
+    printed_source: str | None = None
+    printed_totals: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -162,6 +173,9 @@ class DocumentRow:
     corrections: tuple[CorrectionRow, ...] = ()
     supplement: int | None = None
     source_date: date | str | None = None
+    skipped_pages: tuple[dict[str, Any], ...] = ()
+    outlined_pages: tuple[int, ...] = ()
+    tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -498,6 +512,8 @@ class PublishedRelease:
     supplement_checks: tuple[SupplementCheckRow, ...] = ()
     caveat_checks: tuple[CaveatCheckRow, ...] = ()
     lens_unit_checks: tuple[LensUnitCheckRow, ...] = ()
+    cash_checks: tuple[CashCheckRow, ...] = ()
+    accounts_column_checks: tuple[AccountsColumnCheckRow, ...] = ()
     topics: tuple[PublishedTopicRow, ...] = ()
     question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
     topics_released: bool = True
@@ -516,14 +532,25 @@ class _ColumnSpec:
     fiscal_year: int | None
     role: str
 
-    def to_dict(self, *, doc_kind: str = "budget_plan") -> dict[str, Any]:
-        return {
+    def to_dict(
+        self,
+        *,
+        doc_kind: str = "budget_plan",
+        unfilled: bool = False,
+        basis: str | None = None,
+    ) -> dict[str, Any]:
+        out: dict[str, Any] = {
             "column": self.column_no,
             "kind": self.kind,
             "role": self.role,
             "figure_kind": figure_kind_for_column(doc_kind, self.role),
             "fiscal_year": self.fiscal_year,
         }
+        if unfilled:
+            out["unfilled"] = True
+        if basis is not None:
+            out["basis"] = basis
+        return out
 
 
 @dataclass(frozen=True)
@@ -647,6 +674,8 @@ def _load_release_scoped(
     include_supplement_checks: bool = False,
     include_caveat_checks: bool = False,
     include_lens_unit_checks: bool = False,
+    include_cash_checks: bool = False,
+    include_accounts_column_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -656,7 +685,8 @@ def _load_release_scoped(
         doc_rows = cur.execute(
             """
             SELECT plan_year, kind, title, official_url, sha256, pages, fetched_at, tables,
-                   held_back, supplement, source_date
+                   held_back, supplement, source_date,
+                   tax_overview_unreadable, skipped_pages, outlined_pages
             FROM published.haushalt_document
             WHERE release_id = %s
             ORDER BY plan_year DESC, fetched_at DESC, sha256 ASC
@@ -695,7 +725,8 @@ def _load_release_scoped(
                    row_no, item_no, label, column_no, fiscal_year, column_kind,
                    printed_eur, corrected_eur, note, note_en,
                    unit_is_whole_budget, printed_code, printed_unit_slug,
-                   group_id, group_title, group_title_en, group_reason, group_reason_en
+                   group_id, group_title, group_title_en, group_reason, group_reason_en,
+                   printed_pages, evidence_pages, printed_source, printed_totals
             FROM published.haushalt_correction
             WHERE release_id = %s
             ORDER BY sha256 ASC, position ASC
@@ -704,6 +735,9 @@ def _load_release_scoped(
         ).fetchall()
         corr_by_sha: dict[str, list[CorrectionRow]] = {}
         for c in corr_rows:
+            raw_pt = None if len(c) <= 33 else c[33]
+            if isinstance(raw_pt, str):
+                raw_pt = json.loads(raw_pt)
             corr_by_sha.setdefault(str(c[0]).strip(), []).append(
                 CorrectionRow(
                     kind=str(c[1]),
@@ -735,8 +769,23 @@ def _load_release_scoped(
                     group_title_en=(None if len(c) <= 27 or c[27] is None else str(c[27])),
                     group_reason=(None if len(c) <= 28 or c[28] is None else str(c[28])),
                     group_reason_en=(None if len(c) <= 29 or c[29] is None else str(c[29])),
+                    printed_pages=(tuple(int(p) for p in c[30]) if len(c) > 30 and c[30] else ()),
+                    evidence_pages=(tuple(int(p) for p in c[31]) if len(c) > 31 and c[31] else ()),
+                    printed_source=(None if len(c) <= 32 or c[32] is None else str(c[32])),
+                    printed_totals=(
+                        tuple(dict(item) for item in raw_pt) if isinstance(raw_pt, list) else ()
+                    ),
                 )
             )
+
+        def _parse_json_page_list(raw_val: Any) -> tuple[dict[str, Any], ...]:
+            if raw_val is None:
+                return ()
+            parsed = json.loads(raw_val) if isinstance(raw_val, str) else raw_val
+            if not isinstance(parsed, list):
+                return ()
+            return tuple(dict(item) for item in parsed if isinstance(item, Mapping))
+
         documents = tuple(
             DocumentRow(
                 plan_year=int(r[0]),
@@ -752,6 +801,9 @@ def _load_release_scoped(
                 corrections=tuple(corr_by_sha.get(str(r[4]).strip(), ())),
                 supplement=None if len(r) <= 9 or r[9] is None else int(r[9]),
                 source_date=None if len(r) <= 10 else r[10],
+                tax_overview_unreadable=_parse_json_page_list(r[11]) if len(r) > 11 else (),
+                skipped_pages=_parse_json_page_list(r[12]) if len(r) > 12 else (),
+                outlined_pages=(tuple(int(p) for p in r[13]) if len(r) > 13 and r[13] else ()),
             )
             for r in doc_rows
         )
@@ -1370,6 +1422,76 @@ def _load_release_scoped(
                 for r in lu_rows
             )
 
+        cash_checks: tuple[CashCheckRow, ...] = ()
+        if include_cash_checks:
+            cc_rows = cur.execute(
+                """
+                SELECT sha256, doc_kind, plan_year, status, rolls_forward,
+                       opening_unpopulated, columns, breaks
+                FROM published.haushalt_cash_check
+                WHERE release_id = %s
+                ORDER BY plan_year DESC, doc_kind ASC, sha256 ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            cash_checks = tuple(
+                CashCheckRow(
+                    sha256=str(r[0]).strip(),
+                    doc_kind=str(r[1]),
+                    plan_year=int(r[2]),
+                    status=str(r[3]),
+                    rolls_forward=bool(r[4]),
+                    opening_unpopulated=bool(r[5]),
+                    columns=tuple(
+                        dict(c)
+                        for c in (json.loads(r[6]) if isinstance(r[6], str) else (r[6] or ()))
+                    ),
+                    breaks=tuple(
+                        dict(b)
+                        for b in (json.loads(r[7]) if isinstance(r[7], str) else (r[7] or ()))
+                    ),
+                )
+                for r in cc_rows
+            )
+
+        accounts_column_checks: tuple[AccountsColumnCheckRow, ...] = ()
+        if include_accounts_column_checks:
+            if plan_year is None:
+                acc_col_rows = cur.execute(
+                    """
+                    SELECT fiscal_year, column_no, column_fiscal_year, role,
+                           cell_count, nonzero_count, filled, reason
+                    FROM published.haushalt_accounts_column_check
+                    WHERE release_id = %s
+                    ORDER BY fiscal_year DESC, column_no ASC
+                    """,
+                    (release_obj.release_id,),
+                ).fetchall()
+            else:
+                acc_col_rows = cur.execute(
+                    """
+                    SELECT fiscal_year, column_no, column_fiscal_year, role,
+                           cell_count, nonzero_count, filled, reason
+                    FROM published.haushalt_accounts_column_check
+                    WHERE release_id = %s AND fiscal_year = %s
+                    ORDER BY fiscal_year DESC, column_no ASC
+                    """,
+                    (release_obj.release_id, plan_year),
+                ).fetchall()
+            accounts_column_checks = tuple(
+                AccountsColumnCheckRow(
+                    fiscal_year=int(r[0]),
+                    column_no=int(r[1]),
+                    column_fiscal_year=None if r[2] is None else int(r[2]),
+                    role=str(r[3]),
+                    cell_count=int(r[4]),
+                    nonzero_count=int(r[5]),
+                    filled=bool(r[6]),
+                    reason=None if r[7] is None else str(r[7]),
+                )
+                for r in acc_col_rows
+            )
+
         topics: tuple[PublishedTopicRow, ...] = ()
         question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
         topics_released = True
@@ -1455,6 +1577,8 @@ def _load_release_scoped(
         supplement_checks=supplement_checks,
         caveat_checks=caveat_checks,
         lens_unit_checks=lens_unit_checks,
+        cash_checks=cash_checks,
+        accounts_column_checks=accounts_column_checks,
         topics=topics,
         question_slots=question_slots,
         topics_released=topics_released,
@@ -1505,6 +1629,8 @@ def load_release(
         include_supplement_checks=True,
         include_caveat_checks=True,
         include_lens_unit_checks=True,
+        include_cash_checks=True,
+        include_accounts_column_checks=True,
         include_topics=True,
         plan_year=None,
     )
@@ -1577,6 +1703,8 @@ def _resolve_release(
     include_supplement_checks: bool = False,
     include_caveat_checks: bool = False,
     include_lens_unit_checks: bool = False,
+    include_cash_checks: bool = False,
+    include_accounts_column_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1599,6 +1727,8 @@ def _resolve_release(
         include_supplement_checks=include_supplement_checks,
         include_caveat_checks=include_caveat_checks,
         include_lens_unit_checks=include_lens_unit_checks,
+        include_cash_checks=include_cash_checks,
+        include_accounts_column_checks=include_accounts_column_checks,
         include_topics=include_topics,
         plan_year=plan_year,
     )
@@ -1819,6 +1949,11 @@ def _correction_dict(
         out["group_reason"] = corr.group_reason
     if corr.group_reason_en is not None:
         out["group_reason_en"] = corr.group_reason_en
+    if corr.kind == "zero_table":
+        out["printed_pages"] = list(corr.printed_pages)
+        out["evidence_pages"] = list(corr.evidence_pages)
+        out["printed_source"] = corr.printed_source
+        out["printed_totals"] = [dict(item) for item in corr.printed_totals]
     return out
 
 
@@ -1878,7 +2013,54 @@ def _document_dict(
         out["supplement"] = doc.supplement
     if doc.source_date is not None:
         out["source_date"] = _format_date(doc.source_date)
+    if doc.tax_overview_unreadable:
+        out["tax_overview_unreadable"] = [dict(item) for item in doc.tax_overview_unreadable]
+    if doc.skipped_pages:
+        out["skipped_pages"] = [dict(item) for item in doc.skipped_pages]
+    if doc.outlined_pages:
+        out["outlined_pages"] = list(doc.outlined_pages)
     return out
+
+
+CASH_CHECK_REFREEZE_HINT = (
+    "This release predates published.haushalt_cash_check. "
+    "Re-run `just budget-release` and `just budget-freeze` before freezing or building."
+)
+ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT = (
+    "This release predates published.haushalt_accounts_column_check. "
+    "Re-run `just budget-release` and `just budget-freeze` before freezing or building."
+)
+
+
+def _cash_check_for_doc(data: PublishedRelease, sha256: str) -> CashCheckRow | None:
+    return next((chk for chk in data.cash_checks if chk.sha256 == sha256), None)
+
+
+def require_statement_checks(data: PublishedRelease) -> None:
+    """Abort freezing when a release predates cash or annual-accounts column checks."""
+    cash_by_sha = {chk.sha256 for chk in data.cash_checks}
+    missing_cash = [
+        doc
+        for doc in data.documents
+        if doc.kind in ("budget_plan", "annual_accounts") and doc.sha256 not in cash_by_sha
+    ]
+    if missing_cash:
+        raise ProblemError(
+            code="missing_cash_check",
+            title="Cash checks missing",
+            detail=CASH_CHECK_REFREEZE_HINT,
+            status=500,
+        )
+    acc_years = {doc.plan_year for doc in data.documents if doc.kind == "annual_accounts"}
+    if acc_years:
+        checked_years = {chk.fiscal_year for chk in data.accounts_column_checks}
+        if not acc_years.issubset(checked_years):
+            raise ProblemError(
+                code="missing_accounts_column_check",
+                title="Annual accounts column checks missing",
+                detail=ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT,
+                status=500,
+            )
 
 
 def _supplement_ref_dict(doc: DocumentRow) -> dict[str, Any]:
@@ -3247,6 +3429,7 @@ def _build_unit_tables(
     *,
     profile: StateProfile,
     overall: bool = False,
+    cash_check: CashCheckRow | None = None,
 ) -> list[dict[str, Any]]:
     tables_by_key: dict[tuple[str, int], list[AmountRow]] = defaultdict(list)
     for row in unit_amounts:
@@ -3405,17 +3588,32 @@ def _build_unit_tables(
                 line_dict["replaced"] = [replaced_by_col.get(col.column_no) for col in columns]
             lines.append(line_dict)
 
-        tables.append(
-            {
-                "statement": statement,
-                "part": part,
-                "detailed": detailed,
-                "pages": pages,
-                "check": check_status,
-                "columns": [col.to_dict() for col in columns],
-                "lines": lines,
-            }
-        )
+        table_dict: dict[str, Any] = {
+            "statement": statement,
+            "part": part,
+            "detailed": detailed,
+            "pages": pages,
+            "check": check_status,
+            "columns": [
+                col.to_dict(
+                    basis=(
+                        cash_check_basis_by_column(cash_check).get(col.column_no)
+                        if overall and statement == "financial" and cash_check is not None
+                        else None
+                    )
+                )
+                for col in columns
+            ],
+            "lines": lines,
+        }
+        if (
+            overall
+            and statement == "financial"
+            and cash_check is not None
+            and cash_check.status != "absent"
+        ):
+            table_dict["cash_check"] = cash_check.to_api_dict()
+        tables.append(table_dict)
     return tables
 
 
@@ -3466,6 +3664,29 @@ def _accounts_first_statement_rows(
     return tuple(by_part[min(by_part)])
 
 
+def _accounts_first_statement_subrows(
+    data: PublishedRelease,
+    doc: DocumentRow,
+    statement: str,
+) -> tuple[AmountRow, ...]:
+    """Return statutory financial sub-rows (e.g. ``35a``–``35c``) from part 1 of ``statement``."""
+    ars = data.release.ars
+    subrow_codes = data.profile.financial_subrow_specs
+    by_part: dict[int, list[AmountRow]] = defaultdict(list)
+    for row in data.amounts:
+        if (
+            row.ars == ars
+            and row.document_sha256 == doc.sha256
+            and row.statement == statement
+            and row.item_no is not None
+            and row.item_no in subrow_codes
+        ):
+            by_part[row.part].append(row)
+    if not by_part:
+        return ()
+    return tuple(by_part[min(by_part)])
+
+
 def _accounts_statement_items(
     data: PublishedRelease,
     doc: DocumentRow,
@@ -3480,6 +3701,7 @@ def _accounts_statement_items(
     """
     ars = data.release.ars
     closing_year = doc.plan_year
+    subrow_codes = data.profile.financial_subrow_specs
     by_part: dict[int, list[AmountRow]] = defaultdict(list)
     for row in data.amounts:
         if (
@@ -3487,6 +3709,7 @@ def _accounts_statement_items(
             and row.document_sha256 == doc.sha256
             and row.statement == statement
             and row.item_no is not None
+            and row.item_no not in subrow_codes
             and row.breakdown is not False
             and not row.is_total
         ):
@@ -3800,6 +4023,7 @@ def _accounts_kinds_for_statement(
     *,
     profile: StateProfile,
     item_rows: Sequence[AmountRow] = (),
+    subrow_rows: Sequence[AmountRow] = (),
     statement: str,
     closing_year: int,
     target_columns: Sequence[_ColumnSpec],
@@ -3964,6 +4188,24 @@ def _accounts_kinds_for_statement(
                 updated_plan_idx=updated_plan_idx,
             )
         )
+    if statement == "financial" and subrow_rows:
+        sub_entries = [
+            enrich_accounts_kind_figures(
+                {**entry, "items": []},
+                actual_idx=actual_idx,
+                updated_plan_idx=updated_plan_idx,
+            )
+            for entry in financial_subrow_kinds(
+                subrow_rows,
+                target_columns=target_keys,
+                plan_year=closing_year,
+                profile=profile,
+                accounts=True,
+            )
+        ]
+        kinds = _insert_subrows_before_balance(
+            kinds, sub_entries, balance_row=profile.accounts_financial.balance
+        )
     return kinds
 
 
@@ -3978,7 +4220,13 @@ def get_accounts(
 ) -> dict[str, Any]:
     """Answer ``getAccounts`` (``GET /v1/budget/{ars}/accounts/{fiscal_year}``)."""
     data = _resolve_release(
-        source, release, profile=profile, include_units=False, plan_year=fiscal_year
+        source,
+        release,
+        profile=profile,
+        include_units=False,
+        include_cash_checks=True,
+        include_accounts_column_checks=True,
+        plan_year=fiscal_year,
     )
     _require_area(data, ars)
     _require_accounts_year(data, fiscal_year)
@@ -3987,6 +4235,7 @@ def get_accounts(
     doc = _select_accounts_document(data.documents, fiscal_year)
     res_rows = _accounts_first_statement_rows(data, doc, "result")
     fin_rows = _accounts_first_statement_rows(data, doc, "financial")
+    fin_subrows = _accounts_first_statement_subrows(data, doc, "financial")
     res_items = _accounts_statement_items(data, doc, "result", mismatches=found_mismatches)
     fin_items = _accounts_statement_items(data, doc, "financial", mismatches=found_mismatches)
 
@@ -4010,6 +4259,7 @@ def get_accounts(
         fin_rows,
         profile=data.profile,
         item_rows=fin_items,
+        subrow_rows=fin_subrows,
         statement="financial",
         closing_year=fiscal_year,
         target_columns=unified_columns,
@@ -4052,20 +4302,41 @@ def get_accounts(
         for row in plan_cmp_rows
     ]
 
+    col_checks = sorted(
+        (c for c in data.accounts_column_checks if c.fiscal_year == fiscal_year),
+        key=lambda c: c.column_no,
+    )
+    unfilled_cols = {c.column_no for c in col_checks if not c.filled}
+    cash_check = _cash_check_for_doc(data, doc.sha256)
+    basis_by_col = cash_check_basis_by_column(cash_check)
+    checks_obj: dict[str, Any] = {
+        "previous_year": previous_year_check,
+        "plan_comparisons": plan_comparisons,
+    }
+    if col_checks:
+        checks_obj["column_checks"] = [c.to_api_dict() for c in col_checks]
+
     layout = _table_layout_info(data)
-    return {
+    out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "fiscal_year": fiscal_year,
         "document": _document_dict(doc, profile=data.profile, layout=layout),
-        "columns": [col.to_dict(doc_kind="annual_accounts") for col in unified_columns],
+        "columns": [
+            col.to_dict(
+                doc_kind="annual_accounts",
+                unfilled=(col.column_no in unfilled_cols),
+                basis=basis_by_col.get(col.column_no),
+            )
+            for col in unified_columns
+        ],
         "result": result_kinds,
         "financial": financial_kinds,
-        "checks": {
-            "previous_year": previous_year_check,
-            "plan_comparisons": plan_comparisons,
-        },
+        "checks": checks_obj,
     }
+    if cash_check is not None and cash_check.status != "absent":
+        out["cash_check"] = cash_check.to_api_dict()
+    return out
 
 
 def list_budgets(
@@ -4100,7 +4371,7 @@ def get_budget(
     profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Answer ``getBudget`` (``GET /v1/budget/{ars}``)."""
-    data = _resolve_release(source, release, profile=profile)
+    data = _resolve_release(source, release, profile=profile, include_cash_checks=True)
     _require_area(data, ars)
 
     layout = _table_layout_info(data)
@@ -4115,6 +4386,9 @@ def get_budget(
         }
         if ctx.supplements:
             plan_entry["supplements"] = [_supplement_ref_dict(s) for s in ctx.supplements]
+        cash_check = _cash_check_for_doc(data, ctx.document.sha256)
+        if cash_check is not None and cash_check.status != "absent":
+            plan_entry["cash_check"] = cash_check.to_api_dict()
         plans.append(plan_entry)
     return {
         "release": _release_dict(data.release),
@@ -4160,24 +4434,30 @@ def get_plan(
     profile: StateProfile | None = None,
 ) -> dict[str, Any]:
     """Answer ``getPlan`` (``GET /v1/budget/{ars}/plans/{plan_year}``)."""
-    data = _resolve_release(source, release, profile=profile, plan_year=plan_year)
+    data = _resolve_release(
+        source, release, profile=profile, include_cash_checks=True, plan_year=plan_year
+    )
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
 
     layout = _table_layout_info(data)
     ctx = _get_plan_context(data, plan_year)
+    cash_check = _cash_check_for_doc(data, ctx.document.sha256)
+    basis_by_col = cash_check_basis_by_column(cash_check)
     out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
         "document": _document_dict(ctx.document, profile=data.profile, layout=layout),
         "units": len(ctx.units_by_slug),
-        "columns": [col.to_dict() for col in ctx.plan_columns],
+        "columns": [col.to_dict(basis=basis_by_col.get(col.column_no)) for col in ctx.plan_columns],
         "totals": _figures_to_dicts(ctx.totals),
         "lenses": list(LENSES),
     }
     if ctx.supplements:
         out["supplements"] = [_supplement_ref_dict(s) for s in ctx.supplements]
+    if cash_check is not None and cash_check.status != "absent":
+        out["cash_check"] = cash_check.to_api_dict()
     return out
 
 
@@ -4451,6 +4731,7 @@ def _build_lens_nodes_raw(
         leaf_units=ctx.financial_leaves,
         extra_leaves=extra_fin_leaves,
         extra_leaf_columns=extra_fin_cols,
+        overall_levels=(OVERALL_PLAN_UNIT.level,),
     )
     nodes = _apply_overall_kinds_provenance(nodes, ctx, statement="financial", profile=data.profile)
     return nodes
@@ -4624,7 +4905,9 @@ def get_unit(
     product_areas: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Answer ``getUnit`` (``GET /v1/budget/{ars}/plans/{plan_year}/units/{slug}``)."""
-    data = _resolve_release(source, release, profile=profile, plan_year=plan_year)
+    data = _resolve_release(
+        source, release, profile=profile, include_cash_checks=True, plan_year=plan_year
+    )
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
 
@@ -4707,6 +4990,7 @@ def get_unit(
     layout = _table_layout_info(data)
     doc = ctx.document
 
+    cash_check = _cash_check_for_doc(data, doc.sha256)
     out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
@@ -4724,6 +5008,7 @@ def get_unit(
             unit_dropped_items,
             profile=data.profile,
             overall=_table_uses_overall_form(unit.level),
+            cash_check=cash_check,
         ),
     }
     if ctx.supplements:

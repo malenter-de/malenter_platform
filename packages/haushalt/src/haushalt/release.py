@@ -70,6 +70,7 @@ from haushalt.instance import (
     TaxOverviewColumn,
     TopicConfig,
     TopicsConfigError,
+    ZeroTable,
     load_corrections,
     load_instance,
     load_topics_config,
@@ -81,6 +82,12 @@ from haushalt.series import (
     compute_flow_checks,
     compute_investment_checks,
     compute_result_checks,
+)
+from haushalt.statement_checks import (
+    AccountsColumnCheckRow,
+    CashCheckRow,
+    compute_accounts_column_checks,
+    compute_cash_checks,
 )
 from haushalt.structure import (
     ColumnKey,
@@ -102,7 +109,9 @@ from haushalt.structure import (
     match_refiles,
     match_unit_buildings,
     match_unit_moves,
+    match_zero_tables,
     plan_totals,
+    prove_and_zero_table,
     resolve_refiled_check_status,
 )
 from haushalt.supplement import (
@@ -240,6 +249,9 @@ DOCUMENTS_COLUMNS: tuple[str, ...] = (
     "held_back",
     "supplement",
     "source_date",
+    "tax_overview_unreadable",
+    "skipped_pages",
+    "outlined_pages",
 )
 
 TAX_OVERVIEW_COLUMNS: tuple[str, ...] = (
@@ -452,6 +464,55 @@ class AmendedCell:
 
 
 @dataclass(frozen=True)
+class ZeroedTable:
+    """One proven ``[[zero_table]]`` correction applied during a release."""
+
+    plan_year: int
+    document_sha256: str
+    unit_slug: str
+    unit_level: str
+    unit_key: str | None
+    unit_name: str
+    statement: str
+    part: int
+    pages: tuple[int, ...]
+    printed_source: str
+    evidence_pages: tuple[int, ...]
+    reason: str
+    note: str
+    note_en: str | None = None
+    group_id: str | None = None
+    group_title: str | None = None
+    group_title_en: str | None = None
+    group_reason: str | None = None
+    group_reason_en: str | None = None
+    printed_totals: tuple[dict[str, Any], ...] = ()
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this applied zero-table entry for ``manifest.json``."""
+        entry: dict[str, Any] = {
+            "plan_year": self.plan_year,
+            "document": self.document_sha256,
+            "unit": {
+                "slug": self.unit_slug,
+                "level": self.unit_level,
+                "key": self.unit_key,
+                "name": self.unit_name,
+            },
+            "statement": self.statement,
+            "part": self.part,
+            "pages": list(self.pages),
+            "printed_source": self.printed_source,
+            "evidence_pages": list(self.evidence_pages),
+            "reason": self.reason,
+            "note": self.note,
+        }
+        if self.note_en is not None:
+            entry["note_en"] = self.note_en
+        return entry
+
+
+@dataclass(frozen=True)
 class AssignedCode:
     """One unit given a reviewed product-framework code during a release."""
 
@@ -541,10 +602,14 @@ class PlanReleaseSummary:
     kind: str = "budget_plan"
     refiled_tables: tuple[RefiledTable, ...] = ()
     amended_cells: tuple[AmendedCell, ...] = ()
+    zeroed_tables: tuple[ZeroedTable, ...] = ()
     assigned_codes: tuple[AssignedCode, ...] = ()
     applied_supplements: tuple[AppliedSupplement, ...] = ()
     held_back_supplements: tuple[HeldBackSupplement, ...] = ()
     warnings: tuple[str, ...] = ()
+    skipped_pages: tuple[dict[str, Any], ...] = ()
+    outlined_pages: tuple[int, ...] = ()
+    tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -568,6 +633,8 @@ class ReleaseResult:
     supplement_checks: tuple[SupplementCheckRow, ...] = ()
     caveat_checks: tuple[CaveatCheckRow, ...] = ()
     lens_unit_checks: tuple[LensUnitCheckRow, ...] = ()
+    cash_checks: tuple[CashCheckRow, ...] = ()
+    accounts_column_checks: tuple[AccountsColumnCheckRow, ...] = ()
     topics_count: int = 0
     topics_validated: bool = True
     tax_overview_rows: int = 0
@@ -669,6 +736,9 @@ class _LoadedPlan:
     supplement: int | None = None
     amends_load_id: int | None = None
     source_date: date | None = None
+    skipped_pages: tuple[dict[str, Any], ...] = ()
+    outlined_pages: tuple[int, ...] = ()
+    tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -807,12 +877,16 @@ def _populate_release_dir(
     held_back_supplements: Sequence[HeldBackSupplement] = (),
     refiled: Sequence[RefiledTable] = (),
     amended: Sequence[AmendedCell] = (),
+    zeroed_tables: Sequence[ZeroedTable] = (),
     assigned: Sequence[AssignedCode] = (),
     supplements: Sequence[AppliedSupplement] = (),
     supplement_units: Sequence[AppliedSupplementUnit] = (),
     tax_overview_rows: Sequence[Sequence[Any]] = (),
     tax_overview_corrections: Sequence[TaxOverviewCorrectionRecord] = (),
     tax_overview_accounts_diffs: Sequence[TaxOverviewAccountsDiff] = (),
+    tax_overview_unreadable: Sequence[Mapping[str, Any]] = (),
+    skipped_pages: Sequence[Mapping[str, Any]] = (),
+    outlined_pages: Sequence[Mapping[str, Any]] = (),
     spec_tables_dir: Path | None = None,
 ) -> None:
     table_specs = _load_published_table_specs(spec_tables_dir)
@@ -944,6 +1018,18 @@ def _populate_release_dir(
         manifest_extra["tax_overview_accounts_diffs"] = [
             item.to_manifest_dict() for item in tax_overview_accounts_diffs
         ]
+    if zeroed_tables:
+        ordered_zeroed = sorted(
+            zeroed_tables,
+            key=lambda item: (item.plan_year, item.unit_slug, item.statement, item.part),
+        )
+        manifest_extra["zeroed_tables"] = [item.to_manifest_dict() for item in ordered_zeroed]
+    if tax_overview_unreadable:
+        manifest_extra["tax_overview_unreadable"] = [dict(item) for item in tax_overview_unreadable]
+    if skipped_pages:
+        manifest_extra["skipped_pages"] = [dict(item) for item in skipped_pages]
+    if outlined_pages:
+        manifest_extra["outlined_pages"] = [dict(item) for item in outlined_pages]
     write_manifest(
         target_dir / "manifest.json",
         dataset_id=DATASET_ID,
@@ -975,12 +1061,16 @@ def _stage_release_files(
     held_back_supplements: Sequence[HeldBackSupplement] = (),
     refiled: Sequence[RefiledTable] = (),
     amended: Sequence[AmendedCell] = (),
+    zeroed_tables: Sequence[ZeroedTable] = (),
     assigned: Sequence[AssignedCode] = (),
     supplements: Sequence[AppliedSupplement] = (),
     supplement_units: Sequence[AppliedSupplementUnit] = (),
     tax_overview_rows: Sequence[Sequence[Any]] = (),
     tax_overview_corrections: Sequence[TaxOverviewCorrectionRecord] = (),
     tax_overview_accounts_diffs: Sequence[TaxOverviewAccountsDiff] = (),
+    tax_overview_unreadable: Sequence[Mapping[str, Any]] = (),
+    skipped_pages: Sequence[Mapping[str, Any]] = (),
+    outlined_pages: Sequence[Mapping[str, Any]] = (),
     spec_tables_dir: Path | None = None,
 ) -> tuple[Path, Path]:
     return stage_release_dir(
@@ -1003,12 +1093,16 @@ def _stage_release_files(
             held_back_supplements=held_back_supplements,
             refiled=refiled,
             amended=amended,
+            zeroed_tables=zeroed_tables,
             assigned=assigned,
             supplements=supplements,
             supplement_units=supplement_units,
             tax_overview_rows=tax_overview_rows,
             tax_overview_corrections=tax_overview_corrections,
             tax_overview_accounts_diffs=tax_overview_accounts_diffs,
+            tax_overview_unreadable=tax_overview_unreadable,
+            skipped_pages=skipped_pages,
+            outlined_pages=outlined_pages,
             spec_tables_dir=spec_tables_dir,
         ),
     )
@@ -1105,6 +1199,31 @@ def _parse_optional_date(raw: Any) -> date | None:
     return None
 
 
+def _parse_json_page_list(raw: Any) -> tuple[dict[str, Any], ...]:
+    if raw is None:
+        return ()
+    parsed = json.loads(raw) if isinstance(raw, str) else raw
+    if not isinstance(parsed, list):
+        return ()
+    return tuple(dict(item) for item in parsed if isinstance(item, Mapping))
+
+
+def _parse_int_list(raw: Any) -> tuple[int, ...]:
+    if raw is None:
+        return ()
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s or s in ("[]", "{}"):
+            return ()
+        if s.startswith("["):
+            parsed = json.loads(s)
+            return tuple(int(p) for p in parsed) if isinstance(parsed, list) else ()
+        if s.startswith("{") and s.endswith("}"):
+            return tuple(int(p) for p in s[1:-1].split(",") if p.strip())
+        return ()
+    return tuple(int(p) for p in raw)
+
+
 def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
     return _LoadedPlan(
         load_id=int(row[0]),
@@ -1121,6 +1240,9 @@ def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
         supplement=None if len(row) <= 11 or row[11] is None else int(row[11]),
         amends_load_id=None if len(row) <= 12 or row[12] is None else int(row[12]),
         source_date=None if len(row) <= 13 else _parse_optional_date(row[13]),
+        skipped_pages=_parse_json_page_list(row[14]) if len(row) > 14 else (),
+        outlined_pages=_parse_int_list(row[15]) if len(row) > 15 else (),
+        tax_overview_unreadable=_parse_json_page_list(row[16]) if len(row) > 16 else (),
     )
 
 
@@ -1141,7 +1263,10 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             cl.parser_version,
             cl.supplement,
             cl.amends_load_id,
-            d.source_date
+            d.source_date,
+            cl.skipped_pages,
+            cl.outlined_pages,
+            cl.tax_overview_unreadable
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -1175,7 +1300,10 @@ def _fetch_current_supplements(cur: psycopg.Cursor[Any], ars: str) -> list[_Load
             cl.parser_version,
             cl.supplement,
             cl.amends_load_id,
-            d.source_date
+            d.source_date,
+            cl.skipped_pages,
+            cl.outlined_pages,
+            cl.tax_overview_unreadable
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -1667,6 +1795,7 @@ def _evaluate_plans(
     assigns: Sequence[Assign] = (),
     supplements: Sequence[_LoadedPlan] = (),
     supplement_units: Sequence[SupplementUnit] = (),
+    zero_tables: Sequence[ZeroTable] = (),
 ) -> list[_EvaluatedPlan]:
     units_by_load: dict[int, list[_LoadedUnit]] = {}
     tables_by_load: dict[int, list[_LoadedTable]] = {}
@@ -2012,6 +2141,168 @@ def _evaluate_plans(
         )
         msg = f"Table matched by both hold_back and amend entries in corrections.toml: {details}"
         raise CorrectionsError(msg)
+
+    # Validates and proves every [[zero_table]] entry (both printed == overall and
+    # parent - other non-zeroed children == 0); raises CorrectionsError on failure.
+    matched_zero_tables = match_zero_tables(all_effective_refs, zero_tables)
+    zero_hb_conflict = sorted(set(matched_zero_tables) & set(matched_hold_backs))
+    if zero_hb_conflict:
+        details = "; ".join(matched_zero_tables[idx].describe() for idx in zero_hb_conflict)
+        msg = (
+            f"Table matched by both hold_back and zero_table entries in corrections.toml: {details}"
+        )
+        raise CorrectionsError(msg)
+    zero_amend_conflict = sorted(set(matched_zero_tables) & set(matched_amends))
+    if zero_amend_conflict:
+        details = "; ".join(matched_zero_tables[idx].describe() for idx in zero_amend_conflict)
+        msg = f"Table matched by both amend and zero_table entries in corrections.toml: {details}"
+        raise CorrectionsError(msg)
+
+    zeroed_records_by_load: dict[int, list[ZeroedTable]] = {plan.load_id: [] for plan in plans}
+    if matched_zero_tables:
+        for plan in plans:
+            units = units_by_load[plan.load_id]
+            tables = effective_tables_by_load[plan.load_id]
+            unit_by_id = {unit.unit_id: unit for unit in units}
+            overrides = table_overrides_by_load[plan.load_id]
+            plan_zero_ids = {
+                table.table_id
+                for table in tables
+                if eff_ref_index_by_table_id[table.table_id] in matched_zero_tables
+            }
+            if not plan_zero_ids:
+                continue
+
+            # Index first-part table per (unit_id, statement) and overall table per statement.
+            first_by_unit_stmt: dict[tuple[int, str], _LoadedTable] = {}
+            overall_by_stmt: dict[str, _LoadedTable] = {}
+            for table in sorted(tables, key=lambda t: (t.part, t.table_id)):
+                u = unit_by_id[table.unit_id]
+                first_by_unit_stmt.setdefault((table.unit_id, table.statement), table)
+                if u.level == OVERALL_PLAN_UNIT.level:
+                    overall_by_stmt.setdefault(table.statement, table)
+
+            # Determine every table id whose lines are needed for the two-half proof.
+            needed_ids: set[int] = set(plan_zero_ids)
+            for table in tables:
+                if table.table_id not in plan_zero_ids:
+                    continue
+                unit = unit_by_id[table.unit_id]
+                ov_tbl = overall_by_stmt.get(table.statement)
+                if ov_tbl is not None:
+                    needed_ids.add(ov_tbl.table_id)
+                if unit.parent_id is not None:
+                    parent_tbl = first_by_unit_stmt.get((unit.parent_id, table.statement))
+                    if parent_tbl is not None:
+                        needed_ids.add(parent_tbl.table_id)
+                    for sib_u in units:
+                        if sib_u.parent_id != unit.parent_id:
+                            continue
+                        sib_tbl = first_by_unit_stmt.get((sib_u.unit_id, table.statement))
+                        if sib_tbl is None:
+                            continue
+                        sib_ref_idx = eff_ref_index_by_table_id[sib_tbl.table_id]
+                        if (
+                            sib_tbl.table_id not in plan_zero_ids
+                            and sib_ref_idx not in matched_hold_backs
+                        ):
+                            needed_ids.add(sib_tbl.table_id)
+
+            unfetched_ids = [
+                tid
+                for tid in sorted(needed_ids)
+                if tid not in overrides or overrides[tid].amended_lines is None
+            ]
+            fetched_lines = _fetch_table_lines(cur, unfetched_ids) if unfetched_ids else {}
+
+            def _lines_for(
+                tid: int,
+                _overrides: Mapping[int, _TableOverride] = overrides,
+                _fetched: Mapping[int, tuple[TableLine, ...]] = fetched_lines,
+            ) -> tuple[TableLine, ...]:
+                ov = _overrides.get(tid)
+                if ov is not None and ov.amended_lines is not None:
+                    return ov.amended_lines
+                return _fetched.get(tid, ())
+
+            updated_plan_tables_zero: list[_LoadedTable] = []
+            for table in tables:
+                eff_idx = eff_ref_index_by_table_id[table.table_id]
+                z_entry = matched_zero_tables.get(eff_idx)
+                if z_entry is None:
+                    updated_plan_tables_zero.append(table)
+                    continue
+                unit = unit_by_id[table.unit_id]
+                ov_tbl = overall_by_stmt.get(table.statement)
+                parent_tbl = (
+                    first_by_unit_stmt.get((unit.parent_id, table.statement))
+                    if unit.parent_id is not None
+                    else None
+                )
+                sib_lines: list[tuple[TableLine, ...]] = []
+                if unit.parent_id is not None:
+                    for sib_u in units:
+                        if sib_u.parent_id != unit.parent_id:
+                            continue
+                        sib_tbl = first_by_unit_stmt.get((sib_u.unit_id, table.statement))
+                        if sib_tbl is None:
+                            continue
+                        sib_ref_idx = eff_ref_index_by_table_id[sib_tbl.table_id]
+                        if (
+                            sib_tbl.table_id not in plan_zero_ids
+                            and sib_ref_idx not in matched_hold_backs
+                        ):
+                            sib_lines.append(_lines_for(sib_tbl.table_id))
+                zero_res = prove_and_zero_table(
+                    entry=z_entry,
+                    target_lines=_lines_for(table.table_id),
+                    overall_lines=None if ov_tbl is None else _lines_for(ov_tbl.table_id),
+                    parent_lines=None if parent_tbl is None else _lines_for(parent_tbl.table_id),
+                    sibling_lines_list=sib_lines,
+                    profile=instance.profile,
+                )
+                updated_tbl = _LoadedTable(
+                    table_id=table.table_id,
+                    unit_id=table.unit_id,
+                    statement=table.statement,
+                    part=table.part,
+                    check_status=zero_res.check_status,
+                    check_notes=table.check_notes,
+                    pages=table.pages,
+                )
+                updated_plan_tables_zero.append(updated_tbl)
+                overrides[table.table_id] = _TableOverride(
+                    unit_slug=unit.slug,
+                    part=updated_tbl.part,
+                    check_status=zero_res.check_status,
+                    statement=updated_tbl.statement,
+                    amended_lines=zero_res.lines,
+                )
+                zeroed_records_by_load[plan.load_id].append(
+                    ZeroedTable(
+                        plan_year=plan.plan_year,
+                        document_sha256=plan.sha256,
+                        unit_slug=unit.slug,
+                        unit_level=unit.level,
+                        unit_key=unit.key,
+                        unit_name=unit.name,
+                        statement=table.statement,
+                        part=updated_tbl.part,
+                        pages=table.pages,
+                        printed_source=z_entry.printed_source,
+                        evidence_pages=z_entry.evidence_pages,
+                        reason=z_entry.reason,
+                        note=z_entry.note,
+                        note_en=z_entry.note_en,
+                        group_id=z_entry.group,
+                        group_title=z_entry.group_title,
+                        group_title_en=z_entry.group_title_en,
+                        group_reason=z_entry.group_reason,
+                        group_reason_en=z_entry.group_reason_en,
+                        printed_totals=zero_res.printed_totals,
+                    )
+                )
+            effective_tables_by_load[plan.load_id] = updated_plan_tables_zero
 
     effective_root_levels = (OVERALL_PLAN_UNIT.level, *instance.root_levels)
 
@@ -2412,10 +2703,14 @@ def _evaluate_plans(
             kind=plan.kind,
             refiled_tables=tuple(refiled_records_by_load[plan.load_id]),
             amended_cells=tuple(amended_records_by_load[plan.load_id]),
+            zeroed_tables=tuple(zeroed_records_by_load[plan.load_id]),
             assigned_codes=tuple(assigned_records),
             applied_supplements=applied_supps,
             held_back_supplements=held_back_supps,
             warnings=tuple(plan_warnings),
+            skipped_pages=plan.skipped_pages,
+            outlined_pages=plan.outlined_pages,
+            tax_overview_unreadable=plan.tax_overview_unreadable,
         )
         evaluated.append(
             _EvaluatedPlan(
@@ -2544,9 +2839,10 @@ def _insert_published_plan(
         """
         INSERT INTO published.haushalt_document (
             release_id, plan_year, kind, title, official_url,
-            sha256, pages, fetched_at, tables, held_back, supplement, source_date
+            sha256, pages, fetched_at, tables, held_back, supplement, source_date,
+            tax_overview_unreadable, skipped_pages, outlined_pages
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
         """,
         (
             release_id,
@@ -2561,6 +2857,9 @@ def _insert_published_plan(
             len(evaluated.summary.held_back_tables),
             None,
             loaded.source_date,
+            json.dumps(list(loaded.tax_overview_unreadable), ensure_ascii=False),
+            json.dumps(list(loaded.skipped_pages), ensure_ascii=False),
+            list(loaded.outlined_pages),
         ),
     )
     for app_supp in evaluated.summary.applied_supplements:
@@ -2568,9 +2867,10 @@ def _insert_published_plan(
             """
             INSERT INTO published.haushalt_document (
                 release_id, plan_year, kind, title, official_url,
-                sha256, pages, fetched_at, tables, held_back, supplement, source_date
+                sha256, pages, fetched_at, tables, held_back, supplement, source_date,
+                tax_overview_unreadable, skipped_pages, outlined_pages
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
             """,
             (
                 release_id,
@@ -2585,6 +2885,9 @@ def _insert_published_plan(
                 0,
                 app_supp.supplement,
                 app_supp.source_date,
+                "[]",
+                "[]",
+                [],
             ),
         )
     held_rows = sorted(
@@ -2677,6 +2980,10 @@ def _insert_published_plan(
                 ref.group_title_en,
                 ref.group_reason,
                 ref.group_reason_en,
+                None,
+                None,
+                None,
+                None,
             )
         )
     for am in ordered_amends:
@@ -2715,6 +3022,56 @@ def _insert_published_plan(
                 am.group_title_en,
                 am.group_reason,
                 am.group_reason_en,
+                None,
+                None,
+                None,
+                None,
+            )
+        )
+    ordered_zeroed = sorted(
+        evaluated.summary.zeroed_tables,
+        key=lambda item: (item.unit_slug, item.statement, item.part),
+    )
+    for zt in ordered_zeroed:
+        corr_position += 1
+        correction_rows.append(
+            (
+                release_id,
+                loaded.sha256,
+                corr_position,
+                "zero_table",
+                zt.unit_slug,
+                zt.unit_level,
+                zt.unit_key,
+                zt.unit_name,
+                zt.statement,
+                zt.part,
+                zt.pages[0],
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                zt.note,
+                zt.note_en,
+                zt.unit_level in whole_budget_levels,
+                None,
+                None,
+                zt.group_id,
+                zt.group_title,
+                zt.group_title_en,
+                zt.group_reason,
+                zt.group_reason_en,
+                list(zt.pages),
+                list(zt.evidence_pages),
+                zt.printed_source,
+                json.dumps(list(zt.printed_totals), ensure_ascii=False),
             )
         )
     if correction_rows:
@@ -2728,7 +3085,8 @@ def _insert_published_plan(
                 row_no, item_no, label, column_no, fiscal_year, column_kind,
                 printed_eur, corrected_eur, note, note_en,
                 unit_is_whole_budget, printed_code, printed_unit_slug,
-                group_id, group_title, group_title_en, group_reason, group_reason_en
+                group_id, group_title, group_title_en, group_reason, group_reason_en,
+                printed_pages, evidence_pages, printed_source, printed_totals
             )
             VALUES (
                 %s, %s, %s, %s,
@@ -2738,7 +3096,8 @@ def _insert_published_plan(
                 %s, %s, %s, %s, %s, %s,
                 %s, %s, %s, %s,
                 %s, %s, %s,
-                %s, %s, %s, %s, %s
+                %s, %s, %s, %s, %s,
+                %s, %s, %s, %s::jsonb
             )
             """,
             correction_rows,
@@ -3296,6 +3655,9 @@ def _build_snapshot_for_income_checks(
             corrections=tuple(corr_map.get(str(r[4]).strip(), ())),
             supplement=None if len(r) <= 9 or r[9] is None else int(r[9]),
             source_date=None if len(r) <= 10 else r[10],
+            tax_overview_unreadable=_parse_json_page_list(r[11]) if len(r) > 11 else (),
+            skipped_pages=_parse_json_page_list(r[12]) if len(r) > 12 else (),
+            outlined_pages=_parse_int_list(r[13]) if len(r) > 13 else (),
         )
         for r in documents_rows
     )
@@ -3785,6 +4147,76 @@ def _insert_lens_unit_checks(
     )
 
 
+def _insert_cash_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    ars: str,
+    checks: Sequence[CashCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_cash_check (
+            release_id, ars, sha256, doc_kind, plan_year, status,
+            rolls_forward, opening_unpopulated, columns, breaks
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb)
+        """,
+        [
+            (
+                release_id,
+                ars,
+                c.sha256,
+                c.doc_kind,
+                c.plan_year,
+                c.status,
+                c.rolls_forward,
+                c.opening_unpopulated,
+                json.dumps(list(c.columns), ensure_ascii=False),
+                json.dumps(list(c.breaks), ensure_ascii=False),
+            )
+            for c in checks
+        ],
+    )
+
+
+def _insert_accounts_column_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    ars: str,
+    checks: Sequence[AccountsColumnCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_accounts_column_check (
+            release_id, ars, fiscal_year, column_no, column_fiscal_year,
+            role, cell_count, nonzero_count, filled, reason
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        [
+            (
+                release_id,
+                ars,
+                c.fiscal_year,
+                c.column_no,
+                c.column_fiscal_year,
+                c.role,
+                c.cell_count,
+                c.nonzero_count,
+                c.filled,
+                c.reason,
+            )
+            for c in checks
+        ],
+    )
+
+
 def _insert_published_topics(
     cur: psycopg.Cursor[Any],
     *,
@@ -4008,7 +4440,8 @@ def _fetch_published_export_rows(
         """
         SELECT
             plan_year, kind, title, official_url, sha256, pages, fetched_at,
-            tables, held_back, supplement, source_date
+            tables, held_back, supplement, source_date,
+            tax_overview_unreadable, skipped_pages, outlined_pages
         FROM published.haushalt_document
         WHERE release_id = %s
         ORDER BY plan_year, sha256
@@ -4086,6 +4519,7 @@ def release(
     tax_overview_cells = tuple(
         item for item in all_corrections if isinstance(item, TaxOverviewCell)
     )
+    zero_tables = tuple(item for item in all_corrections if isinstance(item, ZeroTable))
 
     staging_dir: Path | None = None
     target_dir: Path | None = None
@@ -4106,6 +4540,7 @@ def release(
                 assigns,
                 loaded_supplements,
                 supplement_units,
+                zero_tables=zero_tables,
             )
             passing = [item for item in evaluated if item.summary.released]
             summaries = tuple(item.summary for item in evaluated)
@@ -4335,6 +4770,47 @@ def release(
                             group_reason_en=am.group_reason_en,
                         )
                     )
+                for zt in sorted(
+                    item.summary.zeroed_tables,
+                    key=lambda z: (z.unit_slug, z.statement, z.part),
+                ):
+                    corr_list.append(
+                        CorrectionRow(
+                            kind="zero_table",
+                            unit_slug=zt.unit_slug,
+                            unit_level=zt.unit_level,
+                            unit_key=zt.unit_key,
+                            unit_name=zt.unit_name,
+                            statement=zt.statement,
+                            part=zt.part,
+                            page=zt.pages[0],
+                            printed_level=None,
+                            printed_key=None,
+                            printed_name=None,
+                            row_no=None,
+                            item_no=None,
+                            label=None,
+                            column_no=None,
+                            fiscal_year=None,
+                            column_kind=None,
+                            printed_eur=None,
+                            corrected_eur=None,
+                            note=zt.note,
+                            note_en=zt.note_en,
+                            unit_is_whole_budget=zt.unit_level in whole_budget_levels,
+                            printed_code=None,
+                            printed_unit_slug=None,
+                            group_id=zt.group_id,
+                            group_title=zt.group_title,
+                            group_title_en=zt.group_title_en,
+                            group_reason=zt.group_reason,
+                            group_reason_en=zt.group_reason_en,
+                            printed_pages=zt.pages,
+                            evidence_pages=zt.evidence_pages,
+                            printed_source=zt.printed_source,
+                            printed_totals=zt.printed_totals,
+                        )
+                    )
                 if corr_list:
                     snapshot_corr_by_sha[sha] = corr_list
             snapshot = _build_snapshot_for_income_checks(
@@ -4355,6 +4831,43 @@ def release(
                 held_back_by_sha=snapshot_held_by_sha,
                 corrections_by_sha=snapshot_corr_by_sha,
             )
+            accounts_column_checks = (
+                compute_accounts_column_checks(
+                    documents=snapshot.documents,
+                    amounts=snapshot.amounts,
+                )
+                if snapshot is not None
+                else ()
+            )
+            _insert_accounts_column_checks(
+                cur,
+                release_id=release_id,
+                ars=instance.area.ars,
+                checks=accounts_column_checks,
+            )
+            cash_checks = (
+                compute_cash_checks(
+                    documents=snapshot.documents,
+                    units=snapshot.units,
+                    amounts=snapshot.amounts,
+                    accounts_column_checks=accounts_column_checks,
+                    profile=instance.profile,
+                )
+                if snapshot is not None
+                else ()
+            )
+            _insert_cash_checks(
+                cur,
+                release_id=release_id,
+                ars=instance.area.ars,
+                checks=cash_checks,
+            )
+            if snapshot is not None:
+                snapshot = replace(
+                    snapshot,
+                    cash_checks=cash_checks,
+                    accounts_column_checks=accounts_column_checks,
+                )
             income_checks = compute_income_checks(snapshot) if snapshot is not None else ()
             _insert_income_checks(cur, release_id=release_id, checks=income_checks)
             series_ctx = (
@@ -4446,6 +4959,9 @@ def release(
                 released_amended = [
                     entry for item in passing for entry in item.summary.amended_cells
                 ]
+                released_zeroed = [
+                    entry for item in passing for entry in item.summary.zeroed_tables
+                ]
                 released_assigned = [
                     entry for item in passing for entry in item.summary.assigned_codes
                 ]
@@ -4454,6 +4970,41 @@ def release(
                 ]
                 released_supplement_units = [
                     su for supp in released_supplements for su in supp.paired_units
+                ]
+                released_tax_unreadable = [
+                    {
+                        "plan_year": item.loaded.plan_year,
+                        "supplement": item.loaded.supplement,
+                        "document": item.loaded.sha256,
+                        "title": item.loaded.title,
+                        "page": int(u["page"]),
+                        "reason": str(u["reason"]),
+                    }
+                    for item in passing
+                    for u in item.loaded.tax_overview_unreadable
+                ]
+                released_skipped_pages = [
+                    {
+                        "plan_year": item.loaded.plan_year,
+                        "supplement": item.loaded.supplement,
+                        "document": item.loaded.sha256,
+                        "title": item.loaded.title,
+                        "page": int(s["page"]),
+                        "reason": str(s["reason"]),
+                    }
+                    for item in passing
+                    for s in item.loaded.skipped_pages
+                ]
+                released_outlined_pages = [
+                    {
+                        "plan_year": item.loaded.plan_year,
+                        "supplement": item.loaded.supplement,
+                        "document": item.loaded.sha256,
+                        "title": item.loaded.title,
+                        "pages": list(item.loaded.outlined_pages),
+                    }
+                    for item in passing
+                    if item.loaded.outlined_pages
                 ]
                 staging_dir, target_dir = _stage_release_files(
                     out_dir,
@@ -4471,12 +5022,16 @@ def release(
                     held_back_supplements=released_held_back_supplements,
                     refiled=released_refiled,
                     amended=released_amended,
+                    zeroed_tables=released_zeroed,
                     assigned=released_assigned,
                     supplements=released_supplements,
                     supplement_units=released_supplement_units,
                     tax_overview_rows=tax_overview_csv_rows,
                     tax_overview_corrections=tax_reconciled.corrections,
                     tax_overview_accounts_diffs=tax_reconciled.accounts_diffs,
+                    tax_overview_unreadable=released_tax_unreadable,
+                    skipped_pages=released_skipped_pages,
+                    outlined_pages=released_outlined_pages,
                     spec_tables_dir=spec_tables_dir,
                 )
     except Exception:
@@ -4511,6 +5066,8 @@ def release(
         supplement_checks=supplement_checks,
         caveat_checks=caveat_checks,
         lens_unit_checks=lens_unit_checks,
+        cash_checks=cash_checks,
+        accounts_column_checks=accounts_column_checks,
         topics_count=len(all_topics),
         topics_validated=topics_validated,
         tax_overview_rows=len(tax_reconciled.rows),
@@ -4604,6 +5161,15 @@ def format_release_summary(result: ReleaseResult) -> str:
                     f"col {am.column}): {printed_part} -> {am.corrected}: {am.note}"
                 )
 
+        if plan.zeroed_tables:
+            lines.append("  zeroed:")
+            for zt in plan.zeroed_tables:
+                pages_str = ", ".join(str(p) for p in zt.pages)
+                lines.append(
+                    f"    - {zt.unit_slug} ({zt.statement} pp.{pages_str}, "
+                    f"printed={zt.printed_source}): {zt.reason}"
+                )
+
         if plan.assigned_codes:
             lines.append("  assigned:")
             for asgn in plan.assigned_codes:
@@ -4633,6 +5199,23 @@ def format_release_summary(result: ReleaseResult) -> str:
                     f"    - {held.level}{key_part} ({held.statement} part {held.part}): "
                     f"{held.reason}"
                 )
+
+        if plan.tax_overview_unreadable:
+            lines.append("  unreadable tax overview:")
+            for item in plan.tax_overview_unreadable:
+                lines.append(f"    - page {item['page']}: {item['reason']}")
+
+        if plan.skipped_pages:
+            lines.append("  skipped statement pages:")
+            for item in plan.skipped_pages:
+                lines.append(f"    - page {item['page']}: {item['reason']}")
+
+        if plan.outlined_pages:
+            lines.append(
+                f"  outlined pages ({len(plan.outlined_pages)}): "
+                f"{', '.join(str(p) for p in plan.outlined_pages[:10])}"
+                f"{' ...' if len(plan.outlined_pages) > 10 else ''}"
+            )
 
         if plan.warnings:
             lines.append("  warnings:")

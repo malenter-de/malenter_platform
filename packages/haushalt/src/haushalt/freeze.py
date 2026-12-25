@@ -37,6 +37,7 @@ from haushalt.answers import (
     list_budgets,
     list_documents,
     load_release,
+    require_statement_checks,
 )
 from haushalt.caveats import build_caveats_answer
 from haushalt.income import available_income_years, build_income_answer
@@ -577,6 +578,7 @@ def build_frozen_answers(
                     ),
                 )
             )
+        require_statement_checks(data)
 
     if warnings is not None:
         warnings.extend(found_warnings)

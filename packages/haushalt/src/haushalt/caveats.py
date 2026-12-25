@@ -137,7 +137,7 @@ def column_kind_matches_role(column_kind: str | None, role: str) -> bool:
 
 def correction_touches_column(corr: Mapping[str, Any], fiscal_year: int | None, role: str) -> bool:
     """Return True when a correction applies to ``(fiscal_year, role)``."""
-    if corr.get("kind") == "refile":
+    if corr.get("kind") in ("refile", "zero_table"):
         return True
     if role == "commitment":
         return corr.get("column_kind") == "commitment"
@@ -150,7 +150,7 @@ def correction_affects_total(corr: Mapping[str, Any], total: str) -> bool:
     """Return True when a result-statement correction can affect ``income``, ``expenses``, or ``result``."""
     if corr.get("statement") != "result":
         return False
-    if corr.get("kind") == "refile" or corr.get("row") is None:
+    if corr.get("kind") in ("refile", "zero_table") or corr.get("row") is None:
         return True
     block = corr.get("block")
     if block == "ordinary_income":
@@ -439,6 +439,10 @@ def scope_node_result_corrections(
         c_slug = str(c_unit.get("slug") or "")
         if u_slug is not None and c_slug == u_slug:
             continue
+        if c.get("kind") == "zero_table":
+            # A zeroed table only affects its own unit; parent/area/root printed totals
+            # already exclude the misprinted whole-budget duplicate.
+            continue
         if c.get("kind") == "refile":
             if refile_cancels_in_node_tree(
                 c,
@@ -560,6 +564,10 @@ def scope_node_financial_corrections(
             continue
         c_slug = str(c_unit.get("slug") or "")
         if u_slug is not None and c_slug == u_slug:
+            continue
+        if c.get("kind") == "zero_table":
+            # A zeroed table only affects its own unit; parent/area/root printed totals
+            # already exclude the misprinted whole-budget duplicate.
             continue
         if c.get("kind") == "refile":
             if refile_cancels_in_node_tree(
@@ -769,6 +777,10 @@ def _assign_document_groups(
             if rep.get("kind") == "refile":
                 title_de = f"Zugeordnete Tabelle: {unit_name}"
                 title_en = f"Refiled table: {unit_name}"
+            elif rep.get("kind") == "zero_table":
+                # German portal heading when a zero_table entry is not in an explicit group.
+                title_de = f"Auf 0 € gesetzte Tabelle: {unit_name}"
+                title_en = f"Zeroed table: {unit_name}"
             else:
                 lbl = str(rep.get("label") or "").strip()
                 title_de = f"{unit_name}: {lbl}" if lbl else unit_name
@@ -1499,9 +1511,17 @@ def _build_plan_caveats(
             amend_groups.setdefault(k, []).append(str(c["group_id"]))
             summary_amend_corrs.setdefault(k, []).append(c)
 
-    # Collect first-part refiles.
+    # Collect first-part refiles and zero_table corrections.
     part1_refiles: list[tuple[dict[str, Any], str, str | None, str]] = []
+    part1_zero_tables: dict[tuple[str, str], dict[str, Any]] = {}
     for idx, c in enumerate(enriched_corrs):
+        if c.get("kind") == "zero_table":
+            z_slug = str((c.get("unit") or {}).get("slug") or "")
+            z_stmt = str(c.get("statement") or "")
+            expected_part = unit_first_part.get(z_slug, {}).get(z_stmt, 1)
+            if z_slug and int(c.get("part") or 1) == expected_part:
+                part1_zero_tables[(z_slug, z_stmt)] = c
+            continue
         if c.get("kind") != "refile":
             continue
         to_slug = str((c.get("unit") or {}).get("slug") or "")
@@ -1607,6 +1627,37 @@ def _build_plan_caveats(
         k = (u_slug, col, measure)
         gids: list[str] = []
         local_corrs: list[dict[str, Any]] = []
+
+        # 0. Check proven zero_table replacing this unit's entire table with 0 EUR.
+        zero_corr = part1_zero_tables.get((u_slug, stmt))
+        if zero_corr is not None:
+            printed_val: int | None = None
+            raw_totals = zero_corr.get("printed_totals")
+            if isinstance(raw_totals, Sequence):
+                for pt in raw_totals:
+                    if not isinstance(pt, Mapping):
+                        continue
+                    pt_kind = pt.get("kind")
+                    pt_fy = pt.get("fiscal_year")
+                    if col[1] == "commitment":
+                        if pt_kind != "commitment":
+                            continue
+                    elif pt_fy != col[0] or not column_kind_matches_role(
+                        None if pt_kind is None else str(pt_kind), col[1]
+                    ):
+                        continue
+                    raw_m = pt.get(f"{measure}_eur")
+                    if isinstance(raw_m, int) and not isinstance(raw_m, bool):
+                        printed_val = raw_m
+                    break
+            impact = _compute_measure_impact(
+                measure,
+                printed_eur=printed_val,
+                sum_of_printed_parts_eur=None,
+                shown_eur=shown_val,
+                group_ids=[str(zero_corr["group_id"])],
+            )
+            return impact, [zero_corr]
 
         # 1. Check refiles moving a part-1 table INTO this unit.
         moved_in = [
@@ -2347,7 +2398,7 @@ def _build_plan_caveats(
         "held_back_financial_count": hb_summary["financial_count"],
         "confirmed_complete_columns": confirmed_complete_cols,
     }
-    caveat_doc = {
+    caveat_doc: dict[str, Any] = {
         "sha256": doc_sha,
         "plan_year": plan_year,
         "kind": "budget_plan",
@@ -2359,6 +2410,8 @@ def _build_plan_caveats(
         "held_back": hb_summary,
         "check": check_dict,
     }
+    if isinstance(plan_payload.get("cash_check"), Mapping):
+        caveat_doc["cash_check"] = dict(plan_payload["cash_check"])
     caveat_plan = {
         "plan_year": plan_year,
         "document_sha256": doc_sha,
@@ -2612,7 +2665,7 @@ def _build_accounts_caveats(
         "held_back_financial_count": hb_summary["financial_count"],
         "confirmed_complete_columns": [],
     }
-    caveat_doc = {
+    caveat_doc: dict[str, Any] = {
         "sha256": doc_sha,
         "plan_year": fiscal_year,
         "kind": "annual_accounts",
@@ -2624,6 +2677,8 @@ def _build_accounts_caveats(
         "held_back": hb_summary,
         "check": check_dict,
     }
+    if isinstance(accounts_payload.get("cash_check"), Mapping):
+        caveat_doc["cash_check"] = dict(accounts_payload["cash_check"])
     acc_gids: list[str] = []
     seen_g: set[str] = set()
     for imp in impacts:
@@ -2912,6 +2967,7 @@ def build_caveats_answer_from_loaders(
     unit_parent_by_plan_year: Mapping[int, Mapping[str, str | None]] | None = None,
     financial_leaves_by_plan_year: Mapping[int, Collection[str]] | None = None,
     own_financial_slugs_by_plan_year: Mapping[int, Collection[str]] | None = None,
+    cash_checks_by_sha: Mapping[str, Mapping[str, Any]] | None = None,
     profile: StateProfile,
 ) -> dict[str, Any]:
     """Assemble ``GET /v1/budget/{ars}/caveats`` from prebuilt answers and loaders."""
@@ -2955,6 +3011,8 @@ def build_caveats_answer_from_loaders(
             require_stored_checks=require_stored_checks,
         )
         c_doc["check"] = chk_dict
+        if cash_checks_by_sha is not None and sha in cash_checks_by_sha:
+            c_doc["cash_check"] = dict(cash_checks_by_sha[sha])
         caveat_plans.append(c_plan)
         caveat_plans_by_year[py] = c_plan
         caveat_docs.append(c_doc)
@@ -2996,6 +3054,8 @@ def build_caveats_answer_from_loaders(
             require_stored_checks=require_stored_checks,
         )
         c_doc["check"] = chk_dict
+        if cash_checks_by_sha is not None and sha in cash_checks_by_sha:
+            c_doc["cash_check"] = dict(cash_checks_by_sha[sha])
         caveat_accounts.append(c_acc)
         caveat_accounts_by_year[fy] = c_acc
         caveat_docs.append(c_doc)
@@ -3317,6 +3377,9 @@ def build_caveats_answer(
         if data.caveat_checks
         else None
     )
+    cash_map = (
+        {row.sha256: row.to_api_dict() for row in data.cash_checks} if data.cash_checks else None
+    )
     extra_docs = list_documents(data, ars).get("documents") or ()
     return build_caveats_answer_from_loaders(
         release=budget["release"],
@@ -3334,5 +3397,6 @@ def build_caveats_answer(
         unit_parent_by_plan_year=unit_parent_by_py,
         financial_leaves_by_plan_year=fin_leaves_by_py,
         own_financial_slugs_by_plan_year=own_fin_by_py,
+        cash_checks_by_sha=cash_map,
         profile=data.profile,
     )

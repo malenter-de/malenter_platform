@@ -44,18 +44,23 @@ def format_summary(result: LoadResult) -> str:
         if result.supplement is not None
         else ""
     )
-    tax_parts: list[str] = []
+    diagnostics: list[str] = []
     if result.tax_overview_tables:
-        tax_parts.append(f"{result.tax_overview_tables} tax overview table(s)")
+        diagnostics.append(f"{result.tax_overview_tables} tax overview table(s)")
     if result.tax_overview_unreadable:
         pages_desc = ", ".join(
             f"page {p} ({reason})" for p, reason in result.tax_overview_unreadable
         )
-        tax_parts.append(f"unreadable tax overview: {pages_desc}")
-    tax_suffix = f"; {'; '.join(tax_parts)}" if tax_parts else ""
+        diagnostics.append(f"unreadable tax overview: {pages_desc}")
+    if result.skipped_pages:
+        skipped_desc = ", ".join(f"page {p} ({reason})" for p, reason in result.skipped_pages)
+        diagnostics.append(f"skipped statement pages: {skipped_desc}")
+    if result.outlined_pages:
+        diagnostics.append(f"{len(result.outlined_pages)} outlined page(s)")
+    diag_suffix = f"; {'; '.join(diagnostics)}" if diagnostics else ""
     return (
         f"load {result.load_id}{supp_part}: {result.units} units, {result.tables} tables "
-        f"({statuses}), {result.lines} lines, {result.amounts} amounts{tax_suffix}"
+        f"({statuses}), {result.lines} lines, {result.amounts} amounts{diag_suffix}"
     )
 
 

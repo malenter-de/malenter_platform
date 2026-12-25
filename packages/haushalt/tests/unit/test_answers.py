@@ -804,6 +804,32 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                 )
                 for c in sample_release.lens_unit_checks
             ],
+            [
+                (
+                    f"{c.sha256} ",
+                    c.doc_kind,
+                    c.plan_year,
+                    c.status,
+                    c.rolls_forward,
+                    c.opening_unpopulated,
+                    list(c.columns),
+                    list(c.breaks),
+                )
+                for c in sample_release.cash_checks
+            ],
+            [
+                (
+                    c.fiscal_year,
+                    c.column_no,
+                    c.column_fiscal_year,
+                    c.role,
+                    c.cell_count,
+                    c.nonzero_count,
+                    c.filled,
+                    c.reason,
+                )
+                for c in sample_release.accounts_column_checks
+            ],
             (0,),
             [],
             [],
@@ -811,7 +837,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
     )
     loaded = load_release(conn_ok, release="latest", profile=SCHLESWIG_HOLSTEIN)
     assert loaded == sample_release
-    assert len(executed_sql) == 18
+    assert len(executed_sql) == 20
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query
@@ -1127,6 +1153,34 @@ def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_
                         )
                         for c in sample_release.lens_unit_checks
                     ]
+            elif "FROM published.haushalt_cash_check" in compact:
+                self._all = [
+                    (
+                        c.sha256,
+                        c.doc_kind,
+                        c.plan_year,
+                        c.status,
+                        c.rolls_forward,
+                        c.opening_unpopulated,
+                        list(c.columns),
+                        list(c.breaks),
+                    )
+                    for c in sample_release.cash_checks
+                ]
+            elif "FROM published.haushalt_accounts_column_check" in compact:
+                self._all = [
+                    (
+                        c.fiscal_year,
+                        c.column_no,
+                        c.column_fiscal_year,
+                        c.role,
+                        c.cell_count,
+                        c.nonzero_count,
+                        c.filled,
+                        c.reason,
+                    )
+                    for c in sample_release.accounts_column_checks
+                ]
             elif "FROM published.haushalt_amount" in compact:
                 self._all = amount_rows_2026
             return self
@@ -1312,6 +1366,34 @@ def test_scoped_connection_queries_match_in_memory_and_borrow_cross_year_group_n
                         )
                         for c in sample_release.lens_unit_checks
                     ]
+            elif "FROM published.haushalt_cash_check" in compact:
+                self._all = [
+                    (
+                        c.sha256,
+                        c.doc_kind,
+                        c.plan_year,
+                        c.status,
+                        c.rolls_forward,
+                        c.opening_unpopulated,
+                        list(c.columns),
+                        list(c.breaks),
+                    )
+                    for c in sample_release.cash_checks
+                ]
+            elif "FROM published.haushalt_accounts_column_check" in compact:
+                self._all = [
+                    (
+                        c.fiscal_year,
+                        c.column_no,
+                        c.column_fiscal_year,
+                        c.role,
+                        c.cell_count,
+                        c.nonzero_count,
+                        c.filled,
+                        c.reason,
+                    )
+                    for c in sample_release.accounts_column_checks
+                ]
             elif "FROM published.haushalt_amount" in compact:
                 if "plan_year = %s" in compact:
                     target_year = int(params[1])

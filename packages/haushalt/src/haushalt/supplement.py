@@ -1191,19 +1191,28 @@ def _recompute_upper_tables(
             else:
                 supp_res_closing_by_role[role] = (sline, new_vals)
 
-    supp_fin_cash_by_row: dict[int, tuple[SupplementLine, dict[tuple[str, int | None], int]]] = {}
+    supp_fin_cash_by_row: dict[
+        int,
+        tuple[SupplementLine, dict[tuple[str, int | None], int], dict[tuple[str, int | None], int]],
+    ] = {}
     if ov_fin_tbl is not None:
         ov_fin_pairs = _extract_supplement_column_pairs(ov_fin_tbl)
+        ov_fin_prev_cols = {prev_c: ckey for ckey, (prev_c, _n) in ov_fin_pairs.items()}
         ov_fin_new_cols = {new_c: ckey for ckey, (_p, new_c) in ov_fin_pairs.items()}
         for sline in ov_fin_tbl.lines:
             if sline.item_no is not None or not profile.is_overall_financial_cash_row(sline.row_no):
                 continue
+            prev_vals = {
+                ov_fin_prev_cols[c.column_no]: c.amount_eur
+                for c in sline.cells
+                if c.column_no in ov_fin_prev_cols
+            }
             new_vals = {
                 ov_fin_new_cols[c.column_no]: c.amount_eur
                 for c in sline.cells
                 if c.column_no in ov_fin_new_cols
             }
-            supp_fin_cash_by_row[sline.row_no] = (sline, new_vals)
+            supp_fin_cash_by_row[sline.row_no] = (sline, prev_vals, new_vals)
 
     dropped_items = 0
     dropped_cells: list[DroppedItemCell] = []
@@ -1431,8 +1440,13 @@ def _recompute_upper_tables(
         # Overall financial cash rows: never leaf sums.
         if is_overall_financial:
             cash_change_row = profile.overall_financial.cash_change
+            cash_opening_row = profile.overall_financial.cash_opening
             cash_closing_row = profile.overall_financial.cash_closing
-            assert cash_change_row is not None and cash_closing_row is not None
+            assert (
+                cash_change_row is not None
+                and cash_opening_row is not None
+                and cash_closing_row is not None
+            )
             plan_cash_line_by_row: dict[int, PlanLineState] = {
                 line.row_no: line
                 for line in tbl.lines
@@ -1453,25 +1467,42 @@ def _recompute_upper_tables(
                 )
 
                 cash_in_force: dict[int, int] = {}
+                opening_preserved = False
                 for rn in profile.overall_financial.cash_carry_rows:
+                    plan_val: int | None = None
+                    if rn in plan_cash_line_by_row:
+                        for c in plan_cash_line_by_row[rn].cells:
+                            if _col_match_key(c.kind, c.fiscal_year) == ckey:
+                                plan_val = c.amount_eur
+                                break
                     supp_entry = supp_fin_cash_by_row.get(rn)
-                    if supp_entry is not None and ckey in supp_entry[1]:
-                        val = supp_entry[1][ckey]
+                    if supp_entry is not None and ckey in supp_entry[2]:
+                        supp_prev = supp_entry[1].get(ckey)
+                        val = supp_entry[2][ckey]
+                        # Never let an unpopulated opening-cash row (previous=0, new=0)
+                        # overwrite a printed non-zero opening balance from the plan.
+                        if (
+                            rn == cash_opening_row
+                            and supp_prev == 0
+                            and val == 0
+                            and plan_val is not None
+                            and plan_val != 0
+                        ):
+                            cash_in_force[rn] = plan_val
+                            opening_preserved = True
+                            continue
                         cash_in_force[rn] = val
                         if rn in plan_cash_line_by_row:
                             target_by_pos[(plan_cash_line_by_row[rn].position, ckey)] = (
                                 val,
                                 supp_entry[0].page,
                             )
-                    elif rn in plan_cash_line_by_row:
-                        for c in plan_cash_line_by_row[rn].cells:
-                            if _col_match_key(c.kind, c.fiscal_year) == ckey:
-                                cash_in_force[rn] = c.amount_eur
-                                break
+                    elif plan_val is not None:
+                        cash_in_force[rn] = plan_val
 
                 supp_change = supp_fin_cash_by_row.get(cash_change_row)
-                if supp_change is not None and ckey in supp_change[1]:
-                    change_val = supp_change[1][ckey]
+                if supp_change is not None and ckey in supp_change[2]:
+                    change_val = supp_change[2][ckey]
                     change_pg: int | None = supp_change[0].page
                 else:
                     change_val = bal_in_force + fin_bal_in_force
@@ -1488,21 +1519,29 @@ def _recompute_upper_tables(
 
                 if cash_closing_row in plan_cash_line_by_row:
                     supp_closing = supp_fin_cash_by_row.get(cash_closing_row)
-                    if supp_closing is not None and ckey in supp_closing[1]:
-                        closing_val = supp_closing[1][ckey]
+                    if (
+                        not opening_preserved
+                        and supp_closing is not None
+                        and ckey in supp_closing[2]
+                    ):
+                        closing_val = supp_closing[2][ckey]
                         closing_pg: int | None = supp_closing[0].page
                     else:
                         closing_val = profile.compute_overall_cash_closing(cash_in_force)
-                        closing_pg = overall_supp_pages.get(
-                            ("financial", cash_change_row),
-                            overall_supp_pages.get(("financial", 0), 1),
+                        closing_pg = (
+                            supp_closing[0].page
+                            if supp_closing is not None
+                            else overall_supp_pages.get(
+                                ("financial", cash_change_row),
+                                overall_supp_pages.get(("financial", 0), 1),
+                            )
                         )
                     target_by_pos[(plan_cash_line_by_row[cash_closing_row].position, ckey)] = (
                         closing_val,
                         closing_pg,
                     )
 
-            for rn, (sline, new_vals) in sorted(supp_fin_cash_by_row.items()):
+            for rn, (sline, _prev_vals, new_vals) in sorted(supp_fin_cash_by_row.items()):
                 if rn in plan_cash_line_by_row:
                     continue
                 nonzero = [(ck, v) for ck, v in new_vals.items() if v != 0]
@@ -1793,6 +1832,7 @@ def _check_overall_new_against_leaves(
     errors: list[str] = []
     for ov_tbl in overall_tables:
         col_pairs = _extract_supplement_column_pairs(ov_tbl)
+        prev_col_to_key = {prev_col: ckey for ckey, (prev_col, _new_col) in col_pairs.items()}
         new_col_to_key = {new_col: ckey for ckey, (_prev_col, new_col) in col_pairs.items()}
 
         if ov_tbl.statement == "result":
@@ -1925,8 +1965,33 @@ def _check_overall_new_against_leaves(
                 and cash_other_in_row is not None
                 and cash_closing_row is not None
             )
+            supp_cash_prev_vals: dict[tuple[int, tuple[str, int | None]], int] = {}
             supp_cash_vals: dict[tuple[int, tuple[str, int | None]], int] = {}
-            checked_ckeys = set()
+            checked_ckeys: set[tuple[str, int | None]] = set()
+            for line in ov_tbl.lines:
+                if line.item_no is not None or not profile.is_overall_financial_cash_row(
+                    line.row_no
+                ):
+                    continue
+                for cell in line.cells:
+                    prev_ckey = prev_col_to_key.get(cell.column_no)
+                    if prev_ckey is not None:
+                        supp_cash_prev_vals[(line.row_no, prev_ckey)] = cell.amount_eur
+                    new_ckey = new_col_to_key.get(cell.column_no)
+                    if new_ckey is not None:
+                        supp_cash_vals[(line.row_no, new_ckey)] = cell.amount_eur
+                        checked_ckeys.add(new_ckey)
+
+            preserved_opening_ckeys: set[tuple[str, int | None]] = set()
+            if overall_plan_fin_tbl is not None:
+                for ckey in checked_ckeys:
+                    if (
+                        supp_cash_prev_vals.get((cash_opening_row, ckey)) == 0
+                        and supp_cash_vals.get((cash_opening_row, ckey)) == 0
+                        and in_force_fin_rows.get((cash_opening_row, ckey), 0) != 0
+                    ):
+                        preserved_opening_ckeys.add(ckey)
+
             for line in ov_tbl.lines:
                 if line.item_no is not None:
                     continue
@@ -1952,8 +2017,12 @@ def _check_overall_new_against_leaves(
                                     f"{cell.amount_eur} != gesamthaushalt in force {if_val}"
                                 )
                     else:
-                        supp_cash_vals[(line.row_no, ckey)] = cell.amount_eur
                         if overall_plan_fin_tbl is not None:
+                            if ckey in preserved_opening_ckeys and line.row_no in (
+                                cash_opening_row,
+                                cash_closing_row,
+                            ):
+                                continue
                             if_val = in_force_fin_rows.get((line.row_no, ckey))
                             if if_val != cell.amount_eur:
                                 errors.append(
@@ -2007,6 +2076,23 @@ def _check_overall_new_against_leaves(
                             f"{cash_other_out_row} ({c_out}) + row {cash_other_in_row} ({c_in}) = "
                             f"{expected_closing}"
                         )
+                    if overall_plan_fin_tbl is not None and ckey in preserved_opening_ckeys:
+                        preserved_open = in_force_fin_rows.get((cash_opening_row, ckey), 0)
+                        expected_in_force_closing = profile.compute_overall_cash_closing(
+                            {
+                                cash_change_row: c_change,
+                                cash_opening_row: preserved_open,
+                                cash_other_out_row: c_out,
+                                cash_other_in_row: c_in,
+                            }
+                        )
+                        actual_in_force_closing = in_force_fin_rows.get((cash_closing_row, ckey))
+                        if actual_in_force_closing != expected_in_force_closing:
+                            errors.append(
+                                f"overall financial row {cash_closing_row}: gesamthaushalt in force "
+                                f"{actual_in_force_closing} != preserved opening ({preserved_open}) "
+                                f"+ cash change ({c_change}) = {expected_in_force_closing}"
+                            )
 
     return errors
 

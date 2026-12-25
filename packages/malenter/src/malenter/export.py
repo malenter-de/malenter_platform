@@ -277,6 +277,10 @@ def polars_dtype_for_pg_type(pg_type: str) -> pl.DataType:
         return pl.Boolean()
     if normalized == "text[]":
         return pl.List(pl.String())
+    if normalized == "integer[]":
+        return pl.List(pl.Int32())
+    if normalized == "jsonb":
+        return pl.String()
     if normalized == "date":
         return pl.Date()
     if normalized == "timestamptz":
@@ -458,7 +462,7 @@ def frictionless_field_from_column(col: ColumnSpec) -> dict[str, Any]:
         field["format"] = "any"
     elif _parse_numeric_type(normalized) is not None:
         field["type"] = "number"
-    elif normalized in {"text", "text[]"} or char_match is not None:
+    elif normalized in {"text", "text[]", "integer[]", "jsonb"} or char_match is not None:
         field["type"] = "string"
     else:
         msg = f"Unsupported PostgreSQL column type for Frictionless Table Schema: {col.pg_type!r}"
@@ -468,9 +472,9 @@ def frictionless_field_from_column(col: ColumnSpec) -> dict[str, Any]:
         field["unit"] = col.unit
 
     constraints: dict[str, Any] = {}
-    # Empty text[] values serialize as "" in CSV, which matches missingValues=[""],
-    # so text[] columns are not marked required in the CSV Table Schema.
-    if not col.nullable and normalized != "text[]":
+    # Empty array values serialize as "" in CSV, which matches missingValues=[""],
+    # so array columns are not marked required in the CSV Table Schema.
+    if not col.nullable and normalized not in {"text[]", "integer[]"}:
         constraints["required"] = True
     if char_match is not None:
         length = int(char_match.group(1))

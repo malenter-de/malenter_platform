@@ -10,6 +10,7 @@ import logging
 import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from budget_pdf.checks import check as check_table
 from budget_pdf.plans import OVERALL_UNIT, SUBROW, Column, Item, Row, SubRow, Table
@@ -22,6 +23,7 @@ from haushalt.instance import (
     InstanceConfigError,
     MovedUnit,
     Refile,
+    ZeroTable,
     parse_moved_note,
     resembles_moved_note,
 )
@@ -1476,4 +1478,309 @@ def apply_amends_to_table(
         lines=updated_lines,
         applied=tuple(applied),
         check_status=verdict.status,
+    )
+
+
+@dataclass(frozen=True)
+class ZeroedTableResult:
+    """Outcome of proving and zero-replacing one table under ``[[zero_table]]``."""
+
+    entry: ZeroTable
+    lines: tuple[TableLine, ...]
+    check_status: str
+    printed_totals: tuple[dict[str, Any], ...]
+    overview_proved_columns: tuple[int | None, ...]
+
+
+def match_zero_tables(
+    tables: Sequence[TableRef],
+    zero_tables: Sequence[ZeroTable],
+) -> dict[int, ZeroTable]:
+    """Match reviewed ``[[zero_table]]`` entries against loaded plan tables.
+
+    Args:
+        tables: Loaded tables across all plans considered for release.
+        zero_tables: Validated :class:`ZeroTable` entries from ``corrections.toml``.
+
+    Returns:
+        Mapping from table index (into ``tables``) to its matching :class:`ZeroTable`.
+
+    Raises:
+        CorrectionsError: If any entry matches zero or more than one table, or if
+            two entries target the same table, or if ``pages`` does not match the
+            table's printed pages.
+    """
+    if not zero_tables:
+        return {}
+
+    matched: dict[int, ZeroTable] = {}
+    for entry in zero_tables:
+        hits: list[int] = []
+        for index, table in enumerate(tables):
+            if table.plan_year != entry.plan_year or table.statement != entry.statement:
+                continue
+            if entry.slug is not None:
+                if table.slug != entry.slug:
+                    continue
+                if entry.level is not None and table.level != entry.level:
+                    continue
+                if entry.key is not None and table.key != entry.key:
+                    continue
+            elif table.level != entry.level or table.key != entry.key:
+                continue
+            if tuple(table.pages) != entry.pages:
+                continue
+            hits.append(index)
+        if not hits:
+            msg = (
+                "Unknown zero_table entry in corrections.toml (matches no loaded table): "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        if len(hits) > 1:
+            msg = (
+                f"Ambiguous zero_table entry in corrections.toml (matches {len(hits)} tables; "
+                f"add slug to disambiguate): {entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        idx = hits[0]
+        if idx in matched:
+            msg = (
+                "Duplicate zero_table entries target the same table in corrections.toml: "
+                f"{entry.describe()}"
+            )
+            raise CorrectionsError(msg)
+        matched[idx] = entry
+    return matched
+
+
+def _row_amounts_by_col_key(
+    lines: Sequence[TableLine],
+) -> tuple[
+    dict[int, dict[tuple[str, int | None], int]],
+    dict[str, dict[tuple[str, int | None], int]],
+]:
+    """Index row amounts and subrow amounts by ``(kind, fiscal_year)``."""
+    rows: dict[int, dict[tuple[str, int | None], int]] = {}
+    subrows: dict[str, dict[tuple[str, int | None], int]] = {}
+    for line in lines:
+        if line.item_no is not None:
+            if SUBROW.fullmatch(line.item_no):
+                subrows[line.item_no] = {
+                    (amt.kind, amt.fiscal_year): amt.amount_eur for amt in line.amounts
+                }
+            continue
+        rows[line.row_no] = {(amt.kind, amt.fiscal_year): amt.amount_eur for amt in line.amounts}
+    return rows, subrows
+
+
+def _build_zero_table_printed_totals(
+    lines: Sequence[TableLine],
+    *,
+    statement: str,
+    profile: StateProfile,
+) -> tuple[dict[str, Any], ...]:
+    """Capture per-column headline printed totals before zeroing a table."""
+    row_lines: dict[int, dict[int, int]] = {}
+    cols_meta: dict[int, tuple[str, int | None]] = {}
+    for line in lines:
+        if line.item_no is not None:
+            continue
+        row_lines[line.row_no] = {amt.column_no: amt.amount_eur for amt in line.amounts}
+        for amt in line.amounts:
+            cols_meta.setdefault(amt.column_no, (amt.kind, amt.fiscal_year))
+
+    if statement == "result":
+        form = profile.partial_result_form(
+            extended=profile.is_extended_partial_result(set(row_lines))
+        )
+        summary_fields = form.summary_fields
+    else:
+        summary_fields = profile.partial_financial.summary_fields
+
+    totals: list[dict[str, Any]] = []
+    for col_no in sorted(cols_meta):
+        kind, fiscal_year = cols_meta[col_no]
+        entry: dict[str, Any] = {
+            "column": col_no,
+            "kind": kind,
+            "fiscal_year": fiscal_year,
+        }
+        for field_name, row_no in summary_fields:
+            if row_no in row_lines and col_no in row_lines[row_no]:
+                entry[f"{field_name}_eur"] = row_lines[row_no][col_no]
+        totals.append(entry)
+    return tuple(totals)
+
+
+def prove_and_zero_table(
+    *,
+    entry: ZeroTable,
+    target_lines: Sequence[TableLine],
+    overall_lines: Sequence[TableLine] | None,
+    parent_lines: Sequence[TableLine] | None,
+    sibling_lines_list: Sequence[Sequence[TableLine]],
+    profile: StateProfile,
+) -> ZeroedTableResult:
+    """Prove both halves of a ``[[zero_table]]`` correction and return zeroed lines.
+
+    Both halves must hold before the release accepts the correction:
+    1. Every mapped row and shared column of the printed table equals the
+       overall plan (accounting for whole-only balance sub-rows on the
+       financial balance row).
+    2. The parent unit minus its other non-zeroed children equals 0 in every
+       row and plan/commitment column; any historical ``result`` column not
+       proven by the parent sum requires ``overview_pages`` in the entry.
+
+    Raises:
+        CorrectionsError: If either proof half fails.
+    """
+    if entry.printed_source != "overall":
+        msg = (
+            f"zero_table proof failed ({entry.describe()}): unsupported printed_source "
+            f"{entry.printed_source!r}"
+        )
+        raise CorrectionsError(msg)
+    if overall_lines is None:
+        msg = (
+            f"zero_table proof failed ({entry.describe()}): plan {entry.plan_year} has no "
+            f"overall {entry.statement} plan to compare the printed table against"
+        )
+        raise CorrectionsError(msg)
+    if parent_lines is None:
+        msg = (
+            f"zero_table proof failed ({entry.describe()}): target unit has no parent "
+            f"{entry.statement} table to prove zero residual"
+        )
+        raise CorrectionsError(msg)
+
+    target_rows, _ = _row_amounts_by_col_key(target_lines)
+    overall_rows, overall_subrows = _row_amounts_by_col_key(overall_lines)
+    target_col_keys: set[tuple[str, int | None]] = {
+        ck for row_map in target_rows.values() for ck in row_map
+    }
+    overall_col_keys: set[tuple[str, int | None]] = {
+        ck for row_map in overall_rows.values() for ck in row_map
+    }
+    shared_col_keys = sorted(
+        target_col_keys & overall_col_keys,
+        key=lambda ck: (ck[1] is None, ck[1] or 0, ck[0]),
+    )
+    if not shared_col_keys:
+        msg = (
+            f"zero_table proof failed ({entry.describe()}): printed table shares no columns "
+            f"with the overall {entry.statement} plan"
+        )
+        raise CorrectionsError(msg)
+
+    # Half 1: printed table equals overall plan on all mapped rows and shared columns.
+    if entry.statement == "result":
+        extended = profile.is_extended_partial_result(set(target_rows))
+        row_map = (
+            profile.overall_to_partial_result_rows_27
+            if extended
+            else profile.overall_to_partial_result_rows_26
+        )
+        for overall_rn, partial_rn in sorted(row_map.items()):
+            if overall_rn not in overall_rows or partial_rn not in target_rows:
+                continue
+            for ck in shared_col_keys:
+                if ck not in target_rows[partial_rn] or ck not in overall_rows[overall_rn]:
+                    continue
+                t_val = target_rows[partial_rn][ck]
+                o_val = overall_rows[overall_rn][ck]
+                if t_val != o_val:
+                    msg = (
+                        f"zero_table proof failed ({entry.describe()}): printed row {partial_rn} "
+                        f"column {ck} ({t_val}) does not match overall row {overall_rn} ({o_val})"
+                    )
+                    raise CorrectionsError(msg)
+    else:
+        bal_row = profile.overall_financial.balance
+        balance_subrows = profile.overall_financial.whole_only_balance_subrows
+        for rn in sorted(target_rows):
+            if rn not in overall_rows:
+                continue
+            for ck in shared_col_keys:
+                if ck not in target_rows[rn] or ck not in overall_rows[rn]:
+                    continue
+                t_val = target_rows[rn][ck]
+                expected = overall_rows[rn][ck]
+                if rn == bal_row:
+                    expected -= sum(
+                        overall_subrows.get(sr, {}).get(ck, 0) for sr in balance_subrows
+                    )
+                if t_val != expected:
+                    msg = (
+                        f"zero_table proof failed ({entry.describe()}): printed row {rn} "
+                        f"column {ck} ({t_val}) does not match overall plan ({expected})"
+                    )
+                    raise CorrectionsError(msg)
+
+    # Half 2: parent less other non-zeroed children equals 0 in every row and column.
+    parent_rows, _ = _row_amounts_by_col_key(parent_lines)
+    sibling_row_maps = [_row_amounts_by_col_key(sib)[0] for sib in sibling_lines_list]
+    overview_proved_cols: list[int | None] = []
+    for ck in sorted(target_col_keys, key=lambda c: (c[1] is None, c[1] or 0, c[0])):
+        kind, fiscal_year = ck
+        mismatches: list[tuple[int, int, int]] = []
+        for rn, p_cols in sorted(parent_rows.items()):
+            if ck not in p_cols:
+                continue
+            p_val = p_cols[ck]
+            sib_sum = sum(sib.get(rn, {}).get(ck, 0) for sib in sibling_row_maps)
+            if p_val != sib_sum:
+                mismatches.append((rn, p_val, sib_sum))
+        if mismatches:
+            rn, p_val, sib_sum = mismatches[0]
+            if kind == "result":
+                if not entry.overview_pages:
+                    msg = (
+                        f"zero_table proof failed ({entry.describe()}): parent less other children "
+                        f"leaves non-zero residual in historical result column {fiscal_year} "
+                        f"(row {rn}: parent {p_val} vs other children {sib_sum}) and no "
+                        f"overview_pages are given to prove zero"
+                    )
+                    raise CorrectionsError(msg)
+                overview_proved_cols.append(fiscal_year)
+            else:
+                msg = (
+                    f"zero_table proof failed ({entry.describe()}): parent less other children "
+                    f"leaves non-zero residual in column {ck} (row {rn}: parent {p_val} vs "
+                    f"other children {sib_sum})"
+                )
+                raise CorrectionsError(msg)
+
+    printed_totals = _build_zero_table_printed_totals(
+        target_lines, statement=entry.statement, profile=profile
+    )
+    zeroed_lines = tuple(
+        TableLine(
+            line_id=line.line_id,
+            position=line.position,
+            row_no=line.row_no,
+            item_no=line.item_no,
+            breakdown=line.breakdown,
+            is_total=line.is_total,
+            account_groups=line.account_groups,
+            label=line.label,
+            page=line.page,
+            amounts=tuple(
+                TableAmount(
+                    column_no=amt.column_no,
+                    kind=amt.kind,
+                    fiscal_year=amt.fiscal_year,
+                    amount_eur=0,
+                )
+                for amt in line.amounts
+            ),
+        )
+        for line in target_lines
+    )
+    return ZeroedTableResult(
+        entry=entry,
+        lines=zeroed_lines,
+        check_status="exact",
+        printed_totals=printed_totals,
+        overview_proved_columns=tuple(overview_proved_cols),
     )

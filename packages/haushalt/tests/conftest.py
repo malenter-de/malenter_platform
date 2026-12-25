@@ -8,6 +8,7 @@ directly without copying their implementations.
 from __future__ import annotations
 
 import importlib.util
+import json
 from collections.abc import Callable, Collection
 from dataclasses import replace as dc_replace
 from datetime import UTC, datetime
@@ -158,8 +159,8 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
             """
             INSERT INTO published.haushalt_document
                 (release_id, plan_year, kind, title, official_url, sha256, pages, fetched_at,
-                 tables, held_back)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 tables, held_back, tax_overview_unreadable, skipped_pages, outlined_pages)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
             """,
             [
                 (
@@ -173,6 +174,9 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     doc.fetched_at,
                     doc.tables,
                     doc.held_back,
+                    json.dumps(list(doc.tax_overview_unreadable), ensure_ascii=False),
+                    json.dumps(list(doc.skipped_pages), ensure_ascii=False),
+                    list(doc.outlined_pages),
                 )
                 for doc in sample.documents
             ],
@@ -237,6 +241,12 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                 corr.group_title_en,
                 corr.group_reason,
                 corr.group_reason_en,
+                list(corr.printed_pages) if corr.printed_pages else None,
+                list(corr.evidence_pages) if corr.evidence_pages else None,
+                corr.printed_source,
+                json.dumps(list(corr.printed_totals), ensure_ascii=False)
+                if corr.printed_totals
+                else None,
             )
             for doc in sample.documents
             for pos, corr in enumerate(doc.corrections, start=1)
@@ -252,7 +262,8 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     row_no, item_no, label, column_no, fiscal_year, column_kind,
                     printed_eur, corrected_eur, note, note_en,
                     unit_is_whole_budget, printed_code, printed_unit_slug,
-                    group_id, group_title, group_title_en, group_reason, group_reason_en
+                    group_id, group_title, group_title_en, group_reason, group_reason_en,
+                    printed_pages, evidence_pages, printed_source, printed_totals
                 )
                 VALUES (
                     %s, %s, %s, %s,
@@ -262,7 +273,8 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     %s, %s, %s, %s, %s, %s,
                     %s, %s, %s, %s,
                     %s, %s, %s,
-                    %s, %s, %s, %s, %s
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s::jsonb
                 )
                 """,
                 correction_rows,
@@ -332,17 +344,37 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         from haushalt.answers import compute_lens_unit_checks
         from haushalt.caveats import compute_caveat_checks
         from haushalt.release import (
+            _insert_accounts_column_checks,
+            _insert_cash_checks,
             _insert_caveat_checks,
             _insert_lens_unit_checks,
             _insert_supplement_checks,
         )
+        from haushalt.statement_checks import compute_accounts_column_checks, compute_cash_checks
         from haushalt.supplements_api import compute_supplement_checks
 
-        supp_checks = sample.supplement_checks or compute_supplement_checks(sample)
+        acc_col_checks = sample.accounts_column_checks or compute_accounts_column_checks(
+            documents=sample.documents, amounts=sample.amounts
+        )
+        _insert_accounts_column_checks(
+            cur, release_id=rel.release_id, ars=rel.ars, checks=acc_col_checks
+        )
+        cash_checks = sample.cash_checks or compute_cash_checks(
+            documents=sample.documents,
+            units=sample.units,
+            amounts=sample.amounts,
+            accounts_column_checks=acc_col_checks,
+            profile=sample.profile,
+        )
+        _insert_cash_checks(cur, release_id=rel.release_id, ars=rel.ars, checks=cash_checks)
+        enriched_sample = dc_replace(
+            sample, cash_checks=cash_checks, accounts_column_checks=acc_col_checks
+        )
+        supp_checks = sample.supplement_checks or compute_supplement_checks(enriched_sample)
         _insert_supplement_checks(cur, release_id=rel.release_id, checks=supp_checks)
-        cav_checks = sample.caveat_checks or compute_caveat_checks(sample)
+        cav_checks = sample.caveat_checks or compute_caveat_checks(enriched_sample)
         _insert_caveat_checks(cur, release_id=rel.release_id, checks=cav_checks)
-        lu_checks = sample.lens_unit_checks or compute_lens_unit_checks(sample)
+        lu_checks = sample.lens_unit_checks or compute_lens_unit_checks(enriched_sample)
         _insert_lens_unit_checks(cur, release_id=rel.release_id, checks=lu_checks)
         _insert_published_topics(
             cur,
@@ -859,6 +891,7 @@ def build_sample_release() -> PublishedRelease:
         compute_investment_checks,
         compute_result_checks,
     )
+    from haushalt.statement_checks import compute_accounts_column_checks, compute_cash_checks
     from haushalt.supplements_api import compute_supplement_checks
     from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
@@ -869,15 +902,28 @@ def build_sample_release() -> PublishedRelease:
         amounts=tuple(amounts),
         profile=SCHLESWIG_HOLSTEIN,
     )
-    return replace(
+    acc_col_checks = compute_accounts_column_checks(documents=base.documents, amounts=base.amounts)
+    cash_checks = compute_cash_checks(
+        documents=base.documents,
+        units=base.units,
+        amounts=base.amounts,
+        accounts_column_checks=acc_col_checks,
+        profile=base.profile,
+    )
+    enriched = replace(
         base,
-        income_checks=compute_income_checks(base),
-        flow_checks=compute_flow_checks(base),
-        investment_checks=compute_investment_checks(base),
-        result_checks=compute_result_checks(base),
-        supplement_checks=compute_supplement_checks(base),
-        caveat_checks=compute_caveat_checks(base),
-        lens_unit_checks=compute_lens_unit_checks(base),
+        cash_checks=cash_checks,
+        accounts_column_checks=acc_col_checks,
+    )
+    return replace(
+        enriched,
+        income_checks=compute_income_checks(enriched),
+        flow_checks=compute_flow_checks(enriched),
+        investment_checks=compute_investment_checks(enriched),
+        result_checks=compute_result_checks(enriched),
+        supplement_checks=compute_supplement_checks(enriched),
+        caveat_checks=compute_caveat_checks(enriched),
+        lens_unit_checks=compute_lens_unit_checks(enriched),
     )
 
 
