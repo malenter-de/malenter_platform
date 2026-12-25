@@ -2500,32 +2500,32 @@ ALLOWED_SAFE_INTAKE_EXCEPTIONS: dict[tuple[str, str], str] = {
     ): "Opens election ZIP archives directly until moved behind malenter.intake and malenter.sandbox",
 }
 
-_SUBPROCESS_CALL_NAMES = frozenset({"run", "Popen", "check_output", "check_call", "call", "system"})
+_SUBPROCESS_CALL_NAMES = frozenset(
+    {"run", "Popen", "check_output", "check_call", "call", "system", "popen"}
+)
 
 
-def _call_contains_pdftotext(node: ast.Call) -> bool:
-    """Return whether a subprocess/os call executes ``pdftotext`` directly."""
+def _is_subprocess_exec_call(node: ast.Call) -> bool:
+    """Return whether ``node`` invokes a subprocess/os command-execution API."""
     func = node.func
-    is_exec_call = False
-    if (
-        (isinstance(func, ast.Attribute) and func.attr in _SUBPROCESS_CALL_NAMES)
-        or (isinstance(func, ast.Name) and func.id in _SUBPROCESS_CALL_NAMES)
-        or (isinstance(func, ast.Attribute) and func.attr.startswith("exec"))
-    ):
-        is_exec_call = True
-    if not is_exec_call:
-        return False
+    if isinstance(func, ast.Attribute):
+        return (
+            func.attr in _SUBPROCESS_CALL_NAMES
+            or func.attr.startswith("exec")
+            or func.attr.startswith("spawn")
+        )
+    if isinstance(func, ast.Name):
+        return func.id in _SUBPROCESS_CALL_NAMES
+    return False
 
-    for arg in [*node.args, *(kw.value for kw in node.keywords)]:
-        for sub in ast.walk(arg):
-            if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
-                text = sub.value.strip()
-                if (
-                    text == "pdftotext"
-                    or text.startswith("pdftotext ")
-                    or text.endswith("/pdftotext")
-                ):
-                    return True
+
+def _node_mentions_pdftotext(node: ast.AST) -> bool:
+    """Return whether any string literal inside ``node`` names ``pdftotext``."""
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+            text = sub.value.strip()
+            if text == "pdftotext" or text.startswith("pdftotext ") or text.endswith("/pdftotext"):
+                return True
     return False
 
 
@@ -2627,11 +2627,17 @@ def find_safe_intake_violations(
 
             import_nodes: list[ast.Import | ast.ImportFrom] = []
             call_nodes: list[ast.Call] = []
+            name_nodes: list[ast.Name] = []
+            attr_nodes: list[ast.Attribute] = []
             for node in ast.walk(tree):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     import_nodes.append(node)
                 elif isinstance(node, ast.Call):
                     call_nodes.append(node)
+                elif isinstance(node, ast.Name):
+                    name_nodes.append(node)
+                elif isinstance(node, ast.Attribute):
+                    attr_nodes.append(node)
 
             # 1. Downloaded-file parser imports
             for lineno, top_pkg, _full_mod, _symbol in _iter_imported_entries(tree):
@@ -2651,50 +2657,63 @@ def find_safe_intake_violations(
                     )
 
             # 2. Direct pdftotext subprocess execution outside sandbox helper
-            if rel_path not in sandbox_helper_files and "pdftotext" in source:
+            # (covers both inline lists and variable-built command lists like the removed proof/text.py).
+            if (
+                rel_path not in sandbox_helper_files
+                and "pdftotext" in source
+                and _node_mentions_pdftotext(tree)
+            ):
                 for call_node in call_nodes:
-                    if _call_contains_pdftotext(call_node):
+                    if _is_subprocess_exec_call(call_node):
                         violations.append(
                             f"{rel_path}:{call_node.lineno}: direct invocation of 'pdftotext' "
                             "bypasses malenter.sandbox; use run_command_in_sandbox"
                         )
 
-            # 3. Direct calls to reader functions outside reader modules & sandbox helper
+            # 3. Direct or indirect references to reader functions outside reader modules & sandbox helper
             if rel_path in reader_modules or rel_path in sandbox_helper_files:
                 continue
             own_mod = _module_name_from_src_path(rel_path, pkg_dir.name)
             own_pkg = pkg_dir.name
+            is_pkg_init = py_file.name == "__init__.py" and own_mod == own_pkg
             fn_aliases, mod_aliases = _collect_reader_bindings(
                 import_nodes, reader_functions=reader_functions
             )
-            for call_node in call_nodes:
-                func = call_node.func
-                if isinstance(func, ast.Name) and func.id in fn_aliases:
-                    qual = fn_aliases[func.id]
+            if not is_pkg_init:
+                for name_node in name_nodes:
+                    if not isinstance(name_node.ctx, ast.Load):
+                        continue
+                    if name_node.id not in fn_aliases:
+                        continue
+                    qual = fn_aliases[name_node.id]
                     target_pkg = qual.split(".", 1)[0]
                     if rel_path in internal_reader_callers and target_pkg == own_pkg:
                         continue
                     if own_mod and qual.startswith(f"{own_mod}."):
                         continue
                     violations.append(
-                        f"{rel_path}:{call_node.lineno}: direct call to reader {qual!r} outside "
-                        "malenter.sandbox; route downloaded files through run_reader_in_sandbox"
+                        f"{rel_path}:{name_node.lineno}: direct reference to reader {qual!r} "
+                        "outside malenter.sandbox; route downloaded files through "
+                        "run_reader_in_sandbox"
                     )
-                elif isinstance(func, ast.Attribute):
+                for attr_node in attr_nodes:
                     if (
-                        isinstance(func.value, ast.Name)
-                        and func.value.id in mod_aliases
-                        and func.attr in mod_aliases[func.value.id]
+                        isinstance(attr_node.value, ast.Name)
+                        and attr_node.value.id in mod_aliases
+                        and attr_node.attr in mod_aliases[attr_node.value.id]
                     ):
                         violations.append(
-                            f"{rel_path}:{call_node.lineno}: direct call to reader "
-                            f"{func.value.id}.{func.attr!r} outside malenter.sandbox; "
+                            f"{rel_path}:{attr_node.lineno}: direct reference to reader "
+                            f"{attr_node.value.id}.{attr_node.attr!r} outside malenter.sandbox; "
                             "route downloaded files through run_reader_in_sandbox"
                         )
-                    elif isinstance(func.value, ast.Call) and func.attr in all_reader_fn_names:
+                    elif (
+                        isinstance(attr_node.value, ast.Call)
+                        and attr_node.attr in all_reader_fn_names
+                    ):
                         violations.append(
-                            f"{rel_path}:{call_node.lineno}: dynamic direct call to reader "
-                            f"{func.attr!r} outside malenter.sandbox; "
+                            f"{rel_path}:{attr_node.lineno}: dynamic direct reference to reader "
+                            f"{attr_node.attr!r} outside malenter.sandbox; "
                             "route downloaded files through run_reader_in_sandbox"
                         )
 
