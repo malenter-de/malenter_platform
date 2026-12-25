@@ -1,0 +1,195 @@
+{
+	"release": { "label": "2026-03-01.1", "released_at": "2026-03-01T10:00:00Z", "licence": "CC-BY-4.0" },
+	"area": { "ars": "039990001001", "name": "Erlenhagen" },
+	"election": {
+		"slug": "bundestagswahl-2021",
+		"kind": "federal",
+		"date": "2021-09-26",
+		"round": 1,
+		"title": { "de": "Bundestagswahl 2021", "en": "Federal election 2021" },
+		"result_status": "final",
+		"coverage": "districts"
+	},
+	"previous": null,
+	"next": "bundestagswahl-2025",
+	"result": [
+		{
+			"kind": "second_vote",
+			"leads": true,
+			"question": null,
+			"votes_per_voter": 1,
+			"turnout": { "basis": "all", "entitled": 4950, "voters": 3861, "turnout_percent": 78.0, "ballot_box_percent": null, "with_card": 1386, "with_card_percent": 28.0, "invalid": 41, "valid": 3820 },
+			"options": [
+				{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 1146, "share_percent": 30.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.", "en": "No earlier federal election is included in this release." } }, "folded": false },
+				{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 1070, "share_percent": 28.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.", "en": "No earlier federal election is included in this release." } }, "folded": false },
+				{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 611, "share_percent": 16.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.", "en": "No earlier federal election is included in this release." } }, "folded": false },
+				{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 458, "share_percent": 12.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.", "en": "No earlier federal election is included in this release." } }, "folded": false },
+				{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 306, "share_percent": 8.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.", "en": "No earlier federal election is included in this release." } }, "folded": false },
+				{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 115, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.", "en": "No earlier federal election is included in this release." } }, "folded": true },
+				{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 57, "share_percent": 1.5, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.", "en": "No earlier federal election is included in this release." } }, "folded": true },
+				{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 38, "share_percent": 1.0, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.", "en": "No earlier federal election is included in this release." } }, "folded": true },
+				{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 19, "share_percent": 0.5, "comparison": { "with": null, "points": null, "votes": null, "reason": { "de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.", "en": "No earlier federal election is included in this release." } }, "folded": true }
+			]
+		},
+		{
+			"kind": "first_vote",
+			"leads": false,
+			"question": null,
+			"votes_per_voter": 1,
+			"turnout": { "basis": "all", "entitled": 4950, "voters": 3861, "turnout_percent": 78.0, "ballot_box_percent": null, "with_card": 1386, "with_card_percent": 28.0, "invalid": 49, "valid": 3812 },
+			"options": [
+				{ "printed_name": "Martin Voss (SPD)", "printed_short": "SPD · M. Voss", "kind": "candidate", "party_key": "spd", "votes": 1258, "share_percent": 33.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Klara Brandt (CDU)", "printed_short": "CDU · K. Brandt", "kind": "candidate", "party_key": "cdu", "votes": 1182, "share_percent": 31.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Nora Lindner (GRÜNE)", "printed_short": "GRÜNE · N. Lindner", "kind": "candidate", "party_key": "gruene", "votes": 572, "share_percent": 15.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Timo Becker (FDP)", "printed_short": "FDP · T. Becker", "kind": "candidate", "party_key": "fdp", "votes": 381, "share_percent": 10.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Holger Stein (AfD)", "printed_short": "AfD · H. Stein", "kind": "candidate", "party_key": "afd", "votes": 305, "share_percent": 8.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Lukas Berg (Die Linke)", "printed_short": "Die Linke · L. Berg", "kind": "candidate", "party_key": "die-linke", "votes": 114, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+			]
+		}
+	],
+	"ballot_box_result": [
+		{
+			"kind": "second_vote",
+			"leads": true,
+			"question": null,
+			"votes_per_voter": 1,
+			"turnout": { "basis": "ballot_box", "entitled": 4950, "voters": 2475, "turnout_percent": null, "ballot_box_percent": 50.0, "with_card": 1386, "with_card_percent": 28.0, "invalid": 25, "valid": 2450 },
+			"options": [
+				{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 735, "share_percent": 30.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 637, "share_percent": 26.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 368, "share_percent": 15.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 294, "share_percent": 12.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 245, "share_percent": 10.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+				{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 74, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+				{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 49, "share_percent": 2.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+				{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 29, "share_percent": 1.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+				{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 19, "share_percent": 0.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+			]
+		}
+	],
+	"places": [
+		{
+			"slug": "oberdorf",
+			"name": "Oberdorf",
+			"basis": "ballot_box",
+			"unit_numbers": ["1"],
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 990, "voters": 510, "turnout_percent": null, "ballot_box_percent": 51.5, "with_card": 260, "with_card_percent": 26.3, "invalid": 5, "valid": 505 },
+					"options": [
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 150, "share_percent": 29.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 145, "share_percent": 28.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 70, "share_percent": 13.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 58, "share_percent": 11.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 50, "share_percent": 9.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 14, "share_percent": 2.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 9, "share_percent": 1.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 5, "share_percent": 1.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 4, "share_percent": 0.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"slug": "seefeld",
+			"name": "Seefeld",
+			"basis": "ballot_box",
+			"unit_numbers": ["2"],
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 1190, "voters": 605, "turnout_percent": null, "ballot_box_percent": 50.8, "with_card": 330, "with_card_percent": 27.7, "invalid": 6, "valid": 599 },
+					"options": [
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 180, "share_percent": 30.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 157, "share_percent": 26.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 90, "share_percent": 15.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 72, "share_percent": 12.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 60, "share_percent": 10.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 18, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 11, "share_percent": 1.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 7, "share_percent": 1.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 4, "share_percent": 0.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		},
+		{
+			"slug": "erlenhagen-mitte",
+			"name": "Erlenhagen-Mitte",
+			"basis": "ballot_box",
+			"unit_numbers": ["3", "4"],
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "ballot_box", "entitled": 2770, "voters": 1360, "turnout_percent": null, "ballot_box_percent": 49.1, "with_card": 796, "with_card_percent": 28.7, "invalid": 14, "valid": 1346 },
+					"options": [
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 405, "share_percent": 30.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 335, "share_percent": 24.9, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 208, "share_percent": 15.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 164, "share_percent": 12.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 135, "share_percent": 10.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 42, "share_percent": 3.1, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 29, "share_percent": 2.2, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 17, "share_percent": 1.3, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Ökologisch-Demokratische Partei", "printed_short": "ÖDP", "kind": "list", "party_key": "oedp", "votes": 11, "share_percent": 0.8, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		}
+	],
+	"units": [
+		{
+			"number": "901",
+			"printed_name": "Briefwahlbezirk",
+			"basis": "postal",
+			"contests": [
+				{
+					"kind": "second_vote",
+					"leads": true,
+					"question": null,
+					"votes_per_voter": 1,
+					"turnout": { "basis": "postal", "entitled": null, "voters": 1386, "turnout_percent": null, "ballot_box_percent": null, "with_card": null, "with_card_percent": null, "invalid": 16, "valid": 1370 },
+					"options": [
+						{ "printed_name": "Christlich Demokratische Union Deutschlands", "printed_short": "CDU", "kind": "list", "party_key": "cdu", "votes": 433, "share_percent": 31.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Sozialdemokratische Partei Deutschlands", "printed_short": "SPD", "kind": "list", "party_key": "spd", "votes": 411, "share_percent": 30.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "BÜNDNIS 90/DIE GRÜNEN", "printed_short": "GRÜNE", "kind": "list", "party_key": "gruene", "votes": 243, "share_percent": 17.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Freie Demokratische Partei", "printed_short": "FDP", "kind": "list", "party_key": "fdp", "votes": 164, "share_percent": 12.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Alternative für Deutschland", "printed_short": "AfD", "kind": "list", "party_key": "afd", "votes": 61, "share_percent": 4.5, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": false },
+						{ "printed_name": "Die Linke", "printed_short": "Die Linke", "kind": "list", "party_key": "die-linke", "votes": 41, "share_percent": 3.0, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "Volt Deutschland", "printed_short": "Volt", "kind": "list", "party_key": "volt", "votes": 9, "share_percent": 0.7, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true },
+						{ "printed_name": "FREIE WÄHLER", "printed_short": "FREIE WÄHLER", "kind": "list", "party_key": "freie-waehler", "votes": 8, "share_percent": 0.6, "comparison": { "with": null, "points": null, "votes": null, "reason": null }, "folded": true }
+					]
+				}
+			]
+		}
+	],
+	"seats": null,
+	"checks": [
+		{ "name": "votes_equal_valid", "passed": true, "note": null },
+		{ "name": "ballots_equal_voters", "passed": true, "note": null },
+		{ "name": "units_equal_total", "passed": true, "note": null }
+	],
+	"sources": [
+		{
+			"id": "bwl-btw21",
+			"publisher": "Die Bundeswahlleiterin (Testquelle)",
+			"title": "Bundestagswahl 2021 – Wahlbezirksergebnisse Erlenhagen",
+			"official_url": "https://wahlen.example.org/btw21/erlenhagen-wbz.csv",
+			"sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+			"retrieved_on": "2026-02-15",
+			"licence": "CC-BY-4.0",
+			"channel": "official",
+			"role": "primary"
+		}
+	]
+}

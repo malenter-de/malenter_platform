@@ -1,15 +1,15 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: in work (updated 2026-12-25).** The federal reader
-> (`packages/election_files`, against
-> [`spec/readings/election_files.md`](../../spec/readings/election_files.md))
-> and the places, checks, answers and freeze package (`packages/wahlen`,
-> against [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml))
-> are built; the remaining readers, the database schema and the static portal
-> are still planned. What is decided already stands in
-> [ARCHITECTURE.md](../../ARCHITECTURE.md); what this plan proposes beyond
-> that is listed in "What Kyell decides" and holds only once he has. The
-> sources and how far they reach:
+> **Status: PARTIALLY BUILT (updated 2026-12-25).** Built are the federal
+> reader (`packages/election_files`, against
+> [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
+> the places, checks, answers and freeze (`packages/wahlen`, against
+> [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
+> the portal's frame with Start, All elections and One election
+> (`web/wahlen`). The remaining readers, the database and the other views are
+> still to come. What is decided already stands in
+> [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
+> answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
 > work: [ROADMAP.md](../../ROADMAP.md), "The elections portal". The remaining
 > table and release drafts: [spec/draft/wahlen/](../../spec/draft/wahlen/README.md).

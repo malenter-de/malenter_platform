@@ -1,0 +1,187 @@
+{
+	"release": {
+		"label": "2026-03-01.1",
+		"released_at": "2026-03-01T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": { "ars": "039990001001", "name": "Erlenhagen" },
+	"election": {
+		"slug": "europawahl-2024",
+		"kind": "european",
+		"date": "2024-06-09",
+		"round": 1,
+		"title": { "de": "Europawahl 2024", "en": "European election 2024" },
+		"result_status": "final",
+		"coverage": "municipality"
+	},
+	"previous": null,
+	"next": null,
+	"result": [
+		{
+			"kind": "single",
+			"leads": true,
+			"question": null,
+			"votes_per_voter": 1,
+			"turnout": {
+				"basis": "without_postal",
+				"entitled": 5020,
+				"voters": 2300,
+				"turnout_percent": null,
+				"ballot_box_percent": null,
+				"with_card": null,
+				"with_card_percent": null,
+				"invalid": 20,
+				"valid": 2280
+			},
+			"options": [
+				{
+					"printed_name": "Christlich Demokratische Union Deutschlands",
+					"printed_short": "CDU",
+					"kind": "list",
+					"party_key": "cdu",
+					"votes": 730,
+					"share_percent": 32.0,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					},
+					"folded": false
+				},
+				{
+					"printed_name": "Sozialdemokratische Partei Deutschlands",
+					"printed_short": "SPD",
+					"kind": "list",
+					"party_key": "spd",
+					"votes": 456,
+					"share_percent": 20.0,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					},
+					"folded": false
+				},
+				{
+					"printed_name": "BÜNDNIS 90/DIE GRÜNEN",
+					"printed_short": "GRÜNE",
+					"kind": "list",
+					"party_key": "gruene",
+					"votes": 365,
+					"share_percent": 16.0,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					},
+					"folded": false
+				},
+				{
+					"printed_name": "Alternative für Deutschland",
+					"printed_short": "AfD",
+					"kind": "list",
+					"party_key": "afd",
+					"votes": 342,
+					"share_percent": 15.0,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					},
+					"folded": false
+				},
+				{
+					"printed_name": "Freie Demokratische Partei",
+					"printed_short": "FDP",
+					"kind": "list",
+					"party_key": "fdp",
+					"votes": 160,
+					"share_percent": 7.0,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					},
+					"folded": false
+				},
+				{
+					"printed_name": "Volt Deutschland",
+					"printed_short": "Volt",
+					"kind": "list",
+					"party_key": "volt",
+					"votes": 137,
+					"share_percent": 6.0,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					},
+					"folded": true
+				},
+				{
+					"printed_name": "Ökologisch-Demokratische Partei",
+					"printed_short": "ÖDP",
+					"kind": "list",
+					"party_key": "oedp",
+					"votes": 90,
+					"share_percent": 3.9,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					},
+					"folded": true
+				}
+			]
+		}
+	],
+	"ballot_box_result": [],
+	"places": [],
+	"units": [],
+	"seats": null,
+	"checks": [
+		{ "name": "votes_equal_valid", "passed": true, "note": null },
+		{ "name": "ballots_equal_voters", "passed": true, "note": null }
+	],
+	"sources": [
+		{
+			"id": "lsn-ew24",
+			"publisher": "Landesamt für Statistik Niedersachsen (Testquelle)",
+			"title": "Europawahl 2024 – Gemeindeergebnis Erlenhagen (ohne Briefwahl)",
+			"official_url": "https://wahlen.example.org/ew24/erlenhagen.csv",
+			"sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+			"retrieved_on": "2026-02-10",
+			"licence": "DL-DE-BY-2.0",
+			"channel": "official",
+			"role": "primary"
+		}
+	]
+}
