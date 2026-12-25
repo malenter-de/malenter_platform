@@ -1,0 +1,260 @@
+"""Regression tests for review_1 findings 1, 2, 4 and 5 (series changes, ordering, override place)."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from termine.load import load_reading
+
+pytestmark = pytest.mark.unit
+
+BERLIN = ZoneInfo("Europe/Berlin")
+
+
+class TestSeriesRuleChanges:
+    """Findings 1 and 2: series time/weekday moves and shortened rules."""
+
+    def test_series_time_change_updates_dates_instead_of_duplicating(
+        self, make_termine_db: Any, termine_helpers: Any
+    ) -> None:
+        """Moving a weekly series from 18:00 to 19:00 updates existing dates with changed_from."""
+        db = make_termine_db()
+        src = termine_helpers.make_source("neubach_club", default_category="vereine")
+        t1 = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
+        t2 = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
+        t3 = datetime(2026, 12, 26, 16, 0, tzinfo=UTC)
+
+        rec_18 = termine_helpers.make_record(
+            "club-weekly",
+            "Vereinsabend",
+            termine_helpers.berlin_dt(2027, 1, 7, 18, 0),
+            end=termine_helpers.berlin_dt(2027, 1, 7, 20, 0),
+            rule="FREQ=WEEKLY;BYDAY=TH;COUNT=4",
+        )
+        load_reading(db, termine_helpers.make_reading([rec_18], fetched_at=t1), source=src)
+
+        rec_19 = termine_helpers.make_record(
+            "club-weekly",
+            "Vereinsabend",
+            termine_helpers.berlin_dt(2027, 1, 7, 19, 0),
+            end=termine_helpers.berlin_dt(2027, 1, 7, 21, 0),
+            rule="FREQ=WEEKLY;BYDAY=TH;COUNT=4",
+        )
+        r2 = load_reading(db, termine_helpers.make_reading([rec_19], fetched_at=t2), source=src)
+        assert r2.held is False
+        assert r2.occurrences_created == 0
+        assert r2.occurrences_updated == 4
+
+        rows = db.execute(
+            """
+            SELECT original_starts_on, original_start_time, starts_on, starts_at,
+                   status, changed_at, changed_from
+            FROM termine.occurrence
+            ORDER BY starts_on, starts_at
+            """
+        ).fetchall()
+        assert len(rows) == 4
+        for row in rows:
+            assert row[1] == time(18, 0)
+            assert row[3].astimezone(BERLIN).hour == 19
+            assert row[4] == "confirmed"
+            assert row[5] == t2
+            assert row[6] is not None
+            assert row[6]["starts_at"].endswith("T18:00:00+01:00")
+
+        # Re-loading the same 19:00 reading at a later time changes no event or occurrence.
+        snap_before = db.execute(
+            "SELECT id, starts_at, status, changed_at, changed_from FROM termine.occurrence ORDER BY id"
+        ).fetchall()
+        r3 = load_reading(db, termine_helpers.make_reading([rec_19], fetched_at=t3), source=src)
+        assert r3.held is False
+        assert r3.events_updated == 0
+        assert r3.occurrences_created == 0
+        assert r3.occurrences_updated == 0
+        assert (
+            db.execute(
+                "SELECT id, starts_at, status, changed_at, changed_from FROM termine.occurrence ORDER BY id"
+            ).fetchall()
+            == snap_before
+        )
+
+    def test_series_dates_dropped_by_shortened_rule_are_withdrawn(
+        self, make_termine_db: Any, termine_helpers: Any
+    ) -> None:
+        """Dates dropped by shortening COUNT/UNTIL withdraw after two good readings >=6h apart."""
+        db = make_termine_db()
+        src = termine_helpers.make_source("neubach_club", default_category="vereine")
+        t0 = datetime(2026, 12, 25, 8, 0, tzinfo=UTC)
+
+        rec_6 = termine_helpers.make_record(
+            "club-weekly",
+            "Vereinsabend",
+            termine_helpers.berlin_dt(2027, 1, 7, 18, 0),
+            rule="FREQ=WEEKLY;BYDAY=TH;COUNT=6",
+        )
+        load_reading(db, termine_helpers.make_reading([rec_6], fetched_at=t0), source=src)
+
+        rec_4 = termine_helpers.make_record(
+            "club-weekly",
+            "Vereinsabend",
+            termine_helpers.berlin_dt(2027, 1, 7, 18, 0),
+            rule="FREQ=WEEKLY;BYDAY=TH;COUNT=4",
+        )
+        # 1st shortened reading: dropped dates stay confirmed.
+        t1 = t0 + timedelta(hours=3)
+        r1 = load_reading(db, termine_helpers.make_reading([rec_4], fetched_at=t1), source=src)
+        assert r1.held is False
+        assert r1.occurrences_withdrawn == 0
+        statuses_1 = db.execute(
+            "SELECT starts_on, status FROM termine.occurrence ORDER BY starts_on"
+        ).fetchall()
+        assert [s for _, s in statuses_1] == ["confirmed"] * 6
+
+        # 2nd shortened reading only 4 hours later: still confirmed.
+        t2 = t1 + timedelta(hours=4)
+        r2 = load_reading(db, termine_helpers.make_reading([rec_4], fetched_at=t2), source=src)
+        assert r2.occurrences_withdrawn == 0
+
+        # 3rd shortened reading 9 hours after t1: last two dates become withdrawn.
+        t3 = t1 + timedelta(hours=9)
+        r3 = load_reading(db, termine_helpers.make_reading([rec_4], fetched_at=t3), source=src)
+        assert r3.held is False
+        assert r3.occurrences_withdrawn == 2
+        statuses_3 = db.execute(
+            "SELECT starts_on, status FROM termine.occurrence ORDER BY starts_on"
+        ).fetchall()
+        assert [s for _, s in statuses_3] == [
+            "confirmed",
+            "confirmed",
+            "confirmed",
+            "confirmed",
+            "withdrawn",
+            "withdrawn",
+        ]
+
+        # Extending back to COUNT=6 restores them to confirmed with the same rows.
+        t4 = t3 + timedelta(hours=3)
+        r4 = load_reading(db, termine_helpers.make_reading([rec_6], fetched_at=t4), source=src)
+        assert r4.occurrences_created == 0
+        assert r4.occurrences_updated == 2
+        statuses_4 = db.execute(
+            "SELECT starts_on, status FROM termine.occurrence ORDER BY starts_on"
+        ).fetchall()
+        assert [s for _, s in statuses_4] == ["confirmed"] * 6
+
+    def test_series_weekday_change_does_not_hold_source_forever(
+        self, make_termine_db: Any, termine_helpers: Any
+    ) -> None:
+        """Moving a club's sole weekly series from Thursday to Friday applies instead of holding."""
+        db = make_termine_db()
+        src = termine_helpers.make_source("neubach_club", default_category="vereine")
+        t0 = datetime(2026, 12, 25, 8, 0, tzinfo=UTC)
+
+        rec_thu = termine_helpers.make_record(
+            "club-weekly",
+            "Training",
+            termine_helpers.berlin_dt(2027, 1, 7, 18, 0),
+            rule="FREQ=WEEKLY;BYDAY=TH;COUNT=8",
+        )
+        load_reading(db, termine_helpers.make_reading([rec_thu], fetched_at=t0), source=src)
+
+        rec_fri = termine_helpers.make_record(
+            "club-weekly",
+            "Training",
+            termine_helpers.berlin_dt(2027, 1, 8, 18, 0),
+            rule="FREQ=WEEKLY;BYDAY=FR;COUNT=8",
+        )
+        t1 = t0 + timedelta(hours=3)
+        r1 = load_reading(db, termine_helpers.make_reading([rec_fri], fetched_at=t1), source=src)
+        assert r1.held is False
+        assert r1.occurrences_updated == 8
+
+        rows = db.execute(
+            "SELECT original_starts_on, starts_on, status, changed_from FROM termine.occurrence ORDER BY starts_on"
+        ).fetchall()
+        assert len(rows) == 8
+        assert rows[0][0] == date(2027, 1, 7)
+        assert rows[0][1] == date(2027, 1, 8)
+        assert rows[0][2] == "confirmed"
+        assert rows[0][3] is not None
+        assert rows[0][3]["starts_on"] == "2027-01-07"
+
+
+class TestOutOfOrderReadingsAndOverridePlace:
+    """Findings 4 and 5: older readings never undo newer state; place-only overrides leave a trace."""
+
+    def test_older_reading_after_newer_does_not_undo_newer_state(
+        self, make_termine_db: Any, termine_helpers: Any
+    ) -> None:
+        """Loading an 08:00 reading after a 14:00 reading holds it and keeps the 14:00 state."""
+        db = make_termine_db()
+        src = termine_helpers.make_source("neubach_rat")
+        t_earlier = datetime(2026, 12, 25, 8, 0, tzinfo=UTC)
+        t_later = datetime(2026, 12, 25, 14, 0, tzinfo=UTC)
+
+        rec_19 = termine_helpers.make_record(
+            "ALLRIS-Sitzung-101", "Hauptausschuss", termine_helpers.berlin_dt(2027, 1, 21, 19, 0)
+        )
+        load_reading(db, termine_helpers.make_reading([rec_19], fetched_at=t_later), source=src)
+        snap = db.snapshot_tables()
+
+        rec_18 = termine_helpers.make_record(
+            "ALLRIS-Sitzung-101", "Hauptausschuss", termine_helpers.berlin_dt(2027, 1, 21, 18, 0)
+        )
+        stale_report = load_reading(
+            db, termine_helpers.make_reading([rec_18], fetched_at=t_earlier), source=src
+        )
+        assert stale_report.held is True
+        assert any(f.code == "older_than_last_applied" for f in stale_report.findings)
+        assert db.snapshot_tables() == snap
+
+    def test_override_only_place_change_of_one_series_date(
+        self, make_termine_db: Any, termine_helpers: Any
+    ) -> None:
+        """A RECURRENCE-ID override changing only the room records changed_from['place'] and updates event."""
+        db = make_termine_db()
+        src = termine_helpers.make_source("neubach_rat")
+        t1 = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
+        t2 = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
+
+        master = termine_helpers.make_record(
+            "ALLRIS-Sitzung-403",
+            "Ortsbeirat",
+            termine_helpers.berlin_dt(2027, 3, 4, 19, 0),
+            location_text="Rathaus, Sitzungssaal",
+            rule="FREQ=MONTHLY;BYDAY=1TH;COUNT=3",
+        )
+        load_reading(db, termine_helpers.make_reading([master], fetched_at=t1), source=src)
+
+        override_room = termine_helpers.make_record(
+            "ALLRIS-Sitzung-403#2027-04-01T19:00:00+02:00",
+            "Ortsbeirat",
+            termine_helpers.berlin_dt(2027, 4, 1, 19, 0),
+            event_key="ALLRIS-Sitzung-403",
+            recurrence_id=termine_helpers.berlin_dt(2027, 4, 1, 19, 0),
+            location_text="Dorfgemeinschaftshaus",
+        )
+        r2 = load_reading(
+            db, termine_helpers.make_reading([master, override_room], fetched_at=t2), source=src
+        )
+        assert r2.events_updated == 1
+        assert r2.occurrences_updated == 1
+
+        apr_occ = db.execute(
+            """
+            SELECT changed_at, changed_from
+            FROM termine.occurrence
+            WHERE original_starts_on = '2027-04-01'
+            """
+        ).fetchone()
+        assert apr_occ is not None
+        assert apr_occ[0] == t2
+        assert apr_occ[1] == {
+            "starts_on": None,
+            "starts_at": None,
+            "place": "Rathaus, Sitzungssaal",
+        }
