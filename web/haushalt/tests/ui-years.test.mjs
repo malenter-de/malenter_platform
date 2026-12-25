@@ -970,20 +970,41 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				`F2 (${route}): tasks CSV must mark held-back figures:\n${csvText}`,
 			);
 
-			// F2 + F7: tasks sentence shows development across actual -> planned years AND carries held-back mark
+			// F2 + F7 + Point 3: tasks sentence is a whole sentence with no space before punctuation, carries held-back mark
 			const tasksSentenceHtml = html.match(/<p\b[^>]*data-question-sentence="tasks"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(
 				tasksSentenceHtml.includes("data-held-back-mark"),
 				`F2 (${route}): tasks sentence must carry held-back mark when top area is held back`,
 			);
-			const tasksSentenceText = tasksSentenceHtml
-				.replace(/<[^>]+>/g, " ")
-				.replace(/\s+/g, " ")
-				.trim();
+			const stripVisibleInlineText = (fragment) =>
+				fragment
+					.replace(/<span\b[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi, "")
+					.replace(/<[^>]+>/g, "")
+					.replace(/[ \t\r\n]+/g, " ")
+					.trim();
+			const tasksVisibleText = stripVisibleInlineText(tasksSentenceHtml);
 			assert.ok(
-				tasksSentenceText.includes("2024") && tasksSentenceText.includes("2026"),
-				`F7 (${route}): tasks answer must describe development across years (2024 -> 2026): ${tasksSentenceText}`,
+				tasksVisibleText.includes("2024") && tasksVisibleText.includes("2026"),
+				`F7 (${route}): tasks answer must describe development across years (2024 -> 2026): ${tasksVisibleText}`,
 			);
+			assert.match(
+				tasksVisibleText,
+				locale === "de"
+					? /^Am meisten kostet .+:\s+.+ im Jahr 2024 \(vorläufiges Ergebnis\),\s+.+ sind für 2026 geplant\.$/
+					: /^Most goes to .+:\s+.+ in 2024 \(provisional result\),\s+with .+ planned for 2026\.$/,
+				`Point 3 (${route}): tasks answer must be a whole sentence without stray punctuation spaces, got "${tasksVisibleText}"`,
+			);
+
+			// Point 3 whole-page punctuation rule: no space before ',', ';', or '.' in any visible sentence inside <main>
+			const mainForPunct = html.match(/<main[\s\S]*?<\/main>/i)?.[0] ?? html;
+			for (const pMatch of mainForPunct.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)) {
+				const visibleP = stripVisibleInlineText(pMatch[1]);
+				assert.doesNotMatch(
+					visibleP,
+					/\s+[,;.]/,
+					`Point 3 (${route}): visible sentence must have no space before ',', ';', or '.': "${visibleP}"`,
+				);
+			}
 
 			// F7: levies section answer sentence is never empty on the fixture
 			const leviesSentenceText = (
