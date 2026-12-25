@@ -10,6 +10,7 @@ import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
+import TotalsStrip from "../components/TotalsStrip.astro";
 import TrendPartsList from "../components/TrendPartsList.svelte";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
@@ -43,7 +44,7 @@ import { buildTrendPlanHeader } from "../lib/plan-header.ts";
 import { formatMultiYearSupplementEntries } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes } from "../lib/view-helpers.ts";
+import { buildTermNotes, type TotalsStripItem } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -203,6 +204,41 @@ const trendTermNotes = buildTermNotes(trendTermIds, locale);
 const leadTemplate =
 	newestActual && newestPlan ? tr.leadBoth : newestActual ? tr.leadActualOnly : newestPlan ? tr.leadPlanOnly : null;
 
+const trendStripItems: TotalsStripItem[] = [
+	...(newestActual
+		? [
+				{
+					kind: "actual" as const,
+					label: fill(tr.stripActualLabel, { year: newestActual.year }),
+					amountShort: newestActual.amountShort,
+					amountExact: newestActual.amountExact,
+					missingLabel: t.lensView.notReported,
+					heldBackAlt: newestActual.heldBack ? newestActual.heldBackAlt : null,
+					perCapita: newestActual.perCapita
+						? { roundedLabel: newestActual.perCapita.roundedLabel, exactLabel: newestActual.perCapita.exactLabel }
+						: null,
+					isHeadline: !newestPlan,
+				},
+			]
+		: []),
+	...(newestPlan
+		? [
+				{
+					kind: "plan" as const,
+					label: fill(tr.stripPlanLabel, { year: newestPlan.year }),
+					amountShort: newestPlan.amountShort,
+					amountExact: newestPlan.amountExact,
+					missingLabel: t.lensView.notReported,
+					heldBackAlt: newestPlan.heldBack ? newestPlan.heldBackAlt : null,
+					perCapita: newestPlan.perCapita
+						? { roundedLabel: newestPlan.perCapita.roundedLabel, exactLabel: newestPlan.perCapita.exactLabel }
+						: null,
+					isHeadline: true,
+				},
+			]
+		: []),
+];
+
 const trendPlanHeader = await buildTrendPlanHeader(selected.area.ars, budget, meta.id, meta.kind, meta.trail, locale);
 const distributionLink = {
 	href: trend.newestLevelHref,
@@ -322,6 +358,8 @@ const distributionLink = {
 					)}
 				</p>
 			)}
+
+			{trendStripItems.length > 0 && <TotalsStrip ariaLabel={tr.stripAriaLabel} items={trendStripItems} />}
 
 			{trend.newestYearNote && (
 				<p class="trend-newest-note" data-trend-newest-note={trend.newestYearNote.kind}>

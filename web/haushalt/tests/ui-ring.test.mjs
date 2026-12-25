@@ -1023,7 +1023,9 @@ ${malenteHintsRaw}
 			["/2024/aufgabe/area-2/", 752, 707],
 			["/2024/aufgabe/group-1-2/", 773, 729],
 			["/en/2026/department/", 896, 862],
-			["/en/2024/plan/unit/produktbudget-11201/", 671, 650],
+			// Unit pages carry per-resident lines under each main figure since hh-ui-per-resident (Decision 9, Kyell 2026-12-24),
+			// adding 3 compact lines (~42 px) to the mobile totals strip while staying well inside the 812 px first screen.
+			["/en/2024/plan/unit/produktbudget-11201/", 715, 695],
 		]) {
 			await browser.goto(`${server.origin}${route}`);
 			const pos = await browser.eval(`(() => {

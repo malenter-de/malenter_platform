@@ -14,9 +14,11 @@ import DroppedOriginalItemsTable from "../components/DroppedOriginalItemsTable.a
 import ItemsYearsCourse from "../components/ItemsYearsCourse.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TotalsStrip from "../components/TotalsStrip.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -44,6 +46,7 @@ import {
 	getBudget,
 	getFinanceStats,
 	getPlan,
+	getPopulation,
 	getSupplements,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
@@ -69,6 +72,7 @@ import {
 } from "../lib/income.ts";
 import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
+import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
 	formatMultiYearSupplementEntries,
@@ -77,7 +81,7 @@ import {
 	type SupplementNoticeData,
 } from "../lib/supplements.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
+import { buildTermNotes, formatPages, type TotalsStripItem, type TrailStep } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -101,9 +105,10 @@ const planningYears = getPlanningYears(budget);
 const allBudgetYears = [...navigableYears, ...planningYears].map((fy) => fy.fiscal_year);
 const accountsYears = navigableYears.filter((fy) => hasAccountsResult(fy) && fy.accounts != null);
 
-const [plan, supplementsPayload, financeStats, incomeByYear, loadedAccountsPairs] = await Promise.all([
+const [plan, supplementsPayload, population, financeStats, incomeByYear, loadedAccountsPairs] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getSupplements(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadIncomeByYear(selected.area.ars, allBudgetYears),
 	Promise.all(
@@ -290,6 +295,29 @@ if (useAccountsMode && currentAccounts) {
 
 const isActual = useAccountsMode || ctx.isPartsActual;
 const mode: FigureMode = isActual ? "actual" : "planned";
+const basisWord = isActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
+const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
+const headlinePerCapita = computePerCapitaAmount(headlineAmount, popDenom, locale, false);
+const kindStripItems: TotalsStripItem[] =
+	headlineAmount !== null
+		? [
+				{
+					kind: "income",
+					label: fill(inc.kindTotalLabel, { kindName: kindLabel, year: fiscalYear, basis: basisWord }),
+					labelLang: kindLabelLang,
+					amountShort: formatEuroShort(headlineAmount, locale),
+					amountExact: formatEuroExact(headlineAmount, locale),
+					missingLabel: t.lensView.notReported,
+					perCapita: headlinePerCapita
+						? { roundedLabel: headlinePerCapita.roundedLabel, exactLabel: headlinePerCapita.exactLabel }
+						: null,
+					isHeadline: true,
+				},
+			]
+		: [];
+const kindStripAriaLabel = fill(t.totalsStrip.ariaLabel, { year: fiscalYear, basis: basisWord });
+const perCapitaNote =
+	population && popDenom && headlinePerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 
 const itemsCourse = prepareIncomeKindItemsCourse({
 	slugEn: currentKind.slug_en,
@@ -382,6 +410,9 @@ const termIds: GlossaryTermId[] = [
 if (!useAccountsMode && (plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
 }
+if (perCapitaNote) {
+	termIds.push("einwohner-amtlich");
+}
 const allTermNotes = buildTermNotes(termIds, locale);
 ---
 
@@ -395,6 +426,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 	release={useAccountsMode && currentAccounts ? currentAccounts.release : plan.release}
 	bleed={true}
 	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-level-head data-income-kind={String(row)}>
 		<div class="wrap hero-stack">
@@ -438,6 +470,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					)}
 				</p>
 			)}
+
+			{kindStripItems.length > 0 && <TotalsStrip ariaLabel={kindStripAriaLabel} items={kindStripItems} />}
 
 			<ControlBar
 				ariaLabel={t.ui.controlBarLabel}
@@ -561,6 +595,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					))}
 				</p>
 			)}
+
+			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
 		</div>
 	</section>
 

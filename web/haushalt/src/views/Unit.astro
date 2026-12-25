@@ -12,6 +12,7 @@ import Explain from "../components/Explain.svelte";
 import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
+import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import Term from "../components/Term.astro";
@@ -46,6 +47,7 @@ import {
 	getComparisons,
 	getLens,
 	getPlan,
+	getPopulation,
 	getSupplements,
 	getTopics,
 	getUnit,
@@ -99,6 +101,7 @@ import { resolveOutsideCoreBudgetNote } from "../lib/instance-config.ts";
 import { getColumnFinancial, prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildDistinctTitle, formatUnitIdentifier, shortBasisWord } from "../lib/page-meta.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
+import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
 	buildSourceSupplementItems,
@@ -145,9 +148,10 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, supplementsPayload, areasEn, levelConfig, outsideCoreNotes, topicsList] = await Promise.all([
+const [budget, supplementsPayload, population, areasEn, levelConfig, outsideCoreNotes, topicsList] = await Promise.all([
 	getBudget(selected.area.ars),
 	getSupplements(selected.area.ars),
+	getPopulation(selected.area.ars, selected.area.name),
 	loadAreaEnglishNames(selected.area.ars),
 	loadLevelConfig(selected.area.ars),
 	loadOutsideCoreBudgetNotes(selected.area.ars),
@@ -446,6 +450,11 @@ const unitResultBridge = buildResultBridgeLine({
 	locale,
 });
 
+const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
+const incomePerCapita = computePerCapitaAmount(activeIncome, popDenom, locale, false);
+const expensesPerCapita = computePerCapitaAmount(activeExpenses, popDenom, locale, false);
+const resultPerCapita = computePerCapitaAmount(activeResult, popDenom, locale, true);
+
 const totalsStrip = buildTotalsStripItems({
 	income: activeIncome,
 	expenses: activeExpenses,
@@ -453,11 +462,17 @@ const totalsStrip = buildTotalsStripItems({
 	fiscalYear,
 	isActual: unitIsActual,
 	locale,
+	incomePerCapita,
+	expensesPerCapita,
+	resultPerCapita,
 	resultBridge: unitResultBridge,
 	termTracker: heroTermTracker,
 	supplementNumber: !unitIsActual ? (activeFig?.replaced?.supplement ?? latestUnitSupplement?.number ?? null) : null,
 	replaced: !unitIsActual ? (activeFig?.replaced ?? null) : null,
 });
+const hasPerCapita = totalsStrip.items.some((item) => Boolean(item.perCapita));
+const perCapitaNote =
+	population && popDenom && hasPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 const outsideCoreBudgetNote =
 	activeExpenses === 0 ? resolveOutsideCoreBudgetNote(detail.unit, outsideCoreNotes, locale) : null;
 const outsideCoreBudgetNoteSegments = outsideCoreBudgetNote
@@ -694,6 +709,9 @@ if (rawInternalCharges !== null || explainProps !== null || hasInternalTableLine
 if (unitSupplements.length > 0) {
 	unitHeroTermIds.push("nachtragshaushalt");
 }
+if (perCapitaNote) {
+	unitHeroTermIds.push("einwohner-amtlich");
+}
 const unitShownCorrections = detail.tables.flatMap((tbl) =>
 	unitTableCorrections(detail.document, slug, tbl.statement, tbl.part),
 );
@@ -776,6 +794,7 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 		Astro.site,
 		`/v1/budget/${detail.area.ars}/plans/${sourcePlanYear}/units/${slug}`,
 	)}
+	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero">
 		<div class="wrap hero-stack">
@@ -938,6 +957,7 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 			)}
 
 			{!hasPrimaryPictureSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
+			{!hasPrimaryPictureSection && perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
 		</div>
 	</section>
 
@@ -1070,6 +1090,7 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 					</p>
 				)}
 				{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
+				{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
 				<DirectoryLink
 					prompt={t.directory.prompt}
 					label={t.directory.linkLabel}
@@ -1203,6 +1224,7 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 					</p>
 				)}
 				{!hasUnitPartsSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
+				{!hasUnitPartsSection && perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
 				{!hasUnitPartsSection && (
 					<DirectoryLink
 						prompt={t.directory.prompt}

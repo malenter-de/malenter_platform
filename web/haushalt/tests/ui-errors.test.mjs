@@ -1012,32 +1012,29 @@ codes = ["1.2"]
 				),
 			];
 			assert.ok(chartHeldBackYears.length >= 1, `${route}: expected at least one held-back year in the overview chart`);
-			for (const kind of ["total", "per-capita"]) {
-				const fold = html.match(
-					new RegExp(`<details\\b([^>]*data-overview-years-details="${kind}"[^>]*)>([\\s\\S]*?)<\\/details>`, "i"),
+			const fold = html.match(/<details\b([^>]*data-overview-years-details="total"[^>]*)>([\s\S]*?)<\/details>/i);
+			assert.ok(fold, `${route}: expected closed <details data-overview-years-details="total"> on start page`);
+			assert.doesNotMatch(fold[1], /\bopen\b/i, `${route}: start-page years table fold must start closed`);
+			assert.match(fold[2], /<table\b/i, `${route}: start-page years fold must contain a <table>`);
+			assert.match(
+				fold[2],
+				/data-overview-per-capita/,
+				`${route}: start-page years table must keep per-resident column`,
+			);
+			for (const yr of ["2023", "2024", "2025", "2026"]) {
+				assert.ok(fold[2].includes(yr), `${route}: start-page years table must list year ${yr}`);
+			}
+			assert.match(fold[2], /€/, `${route}: start-page years table must show euro amounts`);
+			const rows = [...fold[2].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[0]);
+			for (const yr of chartHeldBackYears) {
+				const row = rows.find((r) => new RegExp(`>${yr}<`).test(r));
+				assert.ok(row, `${route}: expected table row for held-back year ${yr}`);
+				assert.match(row, /data-held-back-mark/i, `${route}: held-back year ${yr} row must carry data-held-back-mark`);
+				assert.match(
+					row,
+					/class="sr-only"[^>]*>[^<]*[a-zäöü]{4,}/i,
+					`${route}: held-back year ${yr} row must carry accessible held-back text`,
 				);
-				assert.ok(fold, `${route}: expected closed <details data-overview-years-details="${kind}"> on start page`);
-				assert.doesNotMatch(fold[1], /\bopen\b/i, `${route}: start-page years table fold (${kind}) must start closed`);
-				assert.match(fold[2], /<table\b/i, `${route}: start-page years fold (${kind}) must contain a <table>`);
-				for (const yr of ["2023", "2024", "2025", "2026"]) {
-					assert.ok(fold[2].includes(yr), `${route}: start-page years table (${kind}) must list year ${yr}`);
-				}
-				assert.match(fold[2], /€/, `${route}: start-page years table (${kind}) must show euro amounts`);
-				const rows = [...fold[2].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[0]);
-				for (const yr of chartHeldBackYears) {
-					const row = rows.find((r) => new RegExp(`>${yr}<`).test(r));
-					assert.ok(row, `${route} (${kind}): expected table row for held-back year ${yr}`);
-					assert.match(
-						row,
-						/data-held-back-mark/i,
-						`${route} (${kind}): held-back year ${yr} row must carry data-held-back-mark`,
-					);
-					assert.match(
-						row,
-						/class="sr-only"[^>]*>[^<]*[a-zäöü]{4,}/i,
-						`${route} (${kind}): held-back year ${yr} row must carry accessible held-back text`,
-					);
-				}
 			}
 		}
 

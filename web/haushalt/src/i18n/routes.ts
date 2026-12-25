@@ -824,22 +824,6 @@ export const machineJsonRoutes = {
 	topics: "/themen.json",
 } as const;
 
-/** Query parameter and CSS :target anchor for the overview per-resident choice. */
-export const overviewPerCapitaQuery = {
-	de: { param: "je", value: "einwohner", hash: "je-einwohner" },
-	en: { param: "per", value: "resident", hash: "per-resident" },
-} as const satisfies Record<Locale, { param: string; value: string; hash: string }>;
-
-/** Address for the overview years view choice ("total" or "per-capita"), working without JavaScript via :target. */
-export function overviewUnitHref(locale: Locale, mode: "total" | "per-capita"): string {
-	const base = routes.home[locale];
-	if (mode === "total") {
-		return `${base}#years-overview-heading`;
-	}
-	const q = overviewPerCapitaQuery[locale];
-	return `${base}?${q.param}=${q.value}#${q.hash}`;
-}
-
 /** Address of the data page's official source documents section. */
 export function dataDocumentsRoute(locale: Locale): string {
 	return `${routes.data[locale]}#documents`;

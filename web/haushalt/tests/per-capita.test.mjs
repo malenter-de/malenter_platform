@@ -1,8 +1,8 @@
-// Built-site and behavioural verification for hh-web-percapita:
+// Built-site and behavioural verification for per-resident figures (updated for hh-ui-per-resident):
 // Req 1: BEVOELKERUNG_API_DIR optional (unset = as today), fails naming area when absent
 // Req 2: Denominator = 31 Dec prior year, fallback to newest earlier (naming day), never post-start
-// Req 3: Level pages (root & every level), overview table & chart choice (?je=einwohner / ?per=resident
-//        working without script via :target + progressive enhancement), trend column; NOT on unit pages
+// Req 3: Per-resident via shared component on start, level, unit (>= 1 EUR), topic, kind, investments, trend;
+//        overview chart shows totals without a switch (?je=einwohner / ?per=resident removed) and folded table keeps per-resident column
 // Req 4: One attribution sentence wherever per-resident figures stand (day, count, publisher, DL-DE-BY-2.0)
 
 import assert from "node:assert/strict";
@@ -10,7 +10,6 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import vm from "node:vm";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";
 
@@ -120,7 +119,7 @@ test("Req 1: build without BEVOELKERUNG_API_DIR shows no per-resident figures, a
 	}
 });
 
-test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-resident figures on level pages, overview choice, trend column, and never on unit pages", async () => {
+test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-resident figures across level and unit pages, overview cards & folded table, and trend column (no overview switch)", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const distDir = await mkdtemp(path.join(astroCache, "test-percap-full-"));
@@ -220,7 +219,8 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 		}
 
 		// 2. Unit pages (both Unit.astro /einheit/ routes AND LensNode.astro branch unit-* routes)
-		//    and table rows must NEVER carry per-resident figures (Review 1 M1).
+		//    carry per-resident figures for main amounts >= 1 EUR/resident (hh-ui-per-resident)
+		//    and omit them below 1 EUR/resident or on single table rows.
 		const allFiles = await collectFiles(distDir);
 		const lensUnitFiles = allFiles.filter((f) => /\/(?:aufgabe|amt|task|department)\/unit-[^/]+\/index\.html$/.test(f));
 		assert.ok(lensUnitFiles.length > 0, "fixture must emit at least one branch unit page under a lens");
@@ -234,85 +234,21 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 		];
 		for (const relFile of unitCheckFiles) {
 			const html = await readFile(path.join(distDir, relFile), "utf8");
-			assert.doesNotMatch(html, /data-per-capita/, `${relFile}: unit page must have no per-capita figures`);
-			assert.doesNotMatch(html, /data-per-capita-note/, `${relFile}: unit page must have no per-capita attribution`);
-			assert.equal(
-				html.includes("je Einwohnerin und Einwohner"),
-				false,
-				`${relFile}: must not show German per-resident label`,
-			);
-			assert.equal(html.includes("per resident"), false, `${relFile}: must not show English per-resident label`);
+			if (html.includes('http-equiv="refresh"')) continue;
+			assert.match(html, /data-per-capita\b/, `${relFile}: unit page with >= 1 EUR/resident must show per-capita line`);
+			assert.match(html, /data-per-capita-note/, `${relFile}: unit page must carry per-capita attribution once`);
 		}
 
-		// 3. Overview page (/ and /en/): choice "gesamt | je Einwohnerin und Einwohner" / "total | per resident"
-		//    with ?je=einwohner / ?per=resident links that work without script via :target.
-		const allCss = (
-			await Promise.all([
-				...allFiles.filter((f) => f.endsWith(".css")).map((f) => readFile(path.join(distDir, f), "utf8")),
-				readFile(routeToDistFile(distDir, "/"), "utf8"),
-				readFile(routeToDistFile(distDir, "/en/"), "utf8"),
-			])
-		).join("\n");
-		assert.match(
-			allCss,
-			/:target/,
-			"CSS must wire :target so the overview per-resident switch works without JavaScript",
-		);
-
-		for (const [locale, route, totalLabel, perCapLabel, queryPart, hashId, expected2026, expected2026Title] of [
-			[
-				"de",
-				"/",
-				"gesamt",
-				"je Einwohnerin und Einwohner",
-				"?je=einwohner",
-				"je-einwohner",
-				`1.942${NBSP}€`,
-				`1.941,75${NBSP}€`,
-			],
-			["en", "/en/", "total", "per resident", "?per=resident", "per-resident", "€1,942", "€1,941.75"],
+		// 3. Overview page (/ and /en/): no switch (?je=einwohner / ?per=resident removed);
+		//    both cards show per-resident lines, year chart shows totals, and folded table keeps per-resident column.
+		for (const [locale, route, expected2026, expected2026Title] of [
+			["de", "/", `1.942${NBSP}€`, `1.941,75${NBSP}€`],
+			["en", "/en/", "€1,942", "€1,941.75"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			assert.match(html, /data-per-capita-switch/, `${route}: missing overview unit choice`);
-			const switchHtml = html.match(/<nav\b[^>]*data-per-capita-switch[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
-			assert.ok(switchHtml.includes(totalLabel), `${route}: switch must label "${totalLabel}"`);
-			assert.ok(switchHtml.includes(perCapLabel), `${route}: switch must label "${perCapLabel}"`);
-			assert.ok(switchHtml.includes(queryPart), `${route}: per-resident choice link must include ${queryPart}`);
-			assert.ok(
-				switchHtml.includes(`#${hashId}`),
-				`${route}: per-resident choice link must include #${hashId} for no-JS :target`,
-			);
-			assert.match(html, new RegExp(`id="${hashId}"`), `${route}: missing :target anchor #${hashId}`);
-
-			// Review 1 L3: no-script :target state must expose aria-current="page" on per-capita
-			// (and hide the total-active list) without JavaScript.
-			const totalSwitchList =
-				switchHtml.match(/<ul\b[^>]*data-unit-switch-state="total"[^>]*>[\s\S]*?<\/ul>/i)?.[0] ?? "";
-			const perCapSwitchList =
-				switchHtml.match(/<ul\b[^>]*data-unit-switch-state="per-capita"[^>]*>[\s\S]*?<\/ul>/i)?.[0] ?? "";
-			assert.ok(
-				totalSwitchList.length > 0,
-				`${route}: switch must render total-active list for no-script aria-current`,
-			);
-			assert.ok(
-				perCapSwitchList.length > 0,
-				`${route}: switch must render per-capita-active list for no-script aria-current`,
-			);
-			assert.match(
-				totalSwitchList,
-				/aria-current="page"[^>]*data-per-capita-choice="total"|data-per-capita-choice="total"[^>]*aria-current="page"/,
-				`${route}: total-active switch list must mark total as aria-current="page"`,
-			);
-			assert.match(
-				perCapSwitchList,
-				/aria-current="page"[^>]*data-per-capita-choice="per-capita"|data-per-capita-choice="per-capita"[^>]*aria-current="page"/,
-				`${route}: per-capita-active switch list must mark per-capita as aria-current="page"`,
-			);
-			assert.doesNotMatch(
-				perCapSwitchList,
-				/aria-current="page"[^>]*data-per-capita-choice="total"|data-per-capita-choice="total"[^>]*aria-current="page"/,
-				`${route}: per-capita-active switch list must not mark total as aria-current`,
-			);
+			assert.doesNotMatch(html, /data-per-capita-switch/, `${route}: overview unit switch must be removed`);
+			assert.doesNotMatch(html, /je=einwohner|per=resident/, `${route}: query parameter switch must be removed`);
+			assert.doesNotMatch(html, /data-overview-unit-view="per-capita"/, `${route}: duplicate per-capita chart removed`);
 
 			// Both cards carry per-resident second lines when population answers are present (hh-web-home Req 1).
 			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
@@ -334,19 +270,12 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 				`${route}: actual card must show per-resident second lines on all 3 figures`,
 			);
 
-			// Both total and per-capita chart views exist in static HTML without JavaScript (no overview table on /).
-			assert.match(html, /data-overview-unit-view="total"/, `${route}: missing total view container`);
-			const perCapView =
-				html.match(
-					/<div\b[^>]*data-overview-unit-view="per-capita"[^>]*>([\s\S]*?)<\/div>\s*(?=<p\b[^>]*class="(?:planning-note|years-trend-row))/i,
-				)?.[1] ?? "";
-			assert.ok(perCapView.length > 0, `${route}: missing per-capita view container`);
-			assert.match(
-				perCapView,
-				/<figure\b[^>]*data-years-chart/,
-				`${route}: per-capita view must include overview chart`,
-			);
-			assert.ok(perCapView.includes(expected2026), `${route}: per-capita chart 2026 slot must show ${expected2026}`);
+			// Single totals chart and single closed table fold carrying per-resident column.
+			assert.match(html, /<figure\b[^>]*data-years-chart/, `${route}: missing overview years chart`);
+			const yearsFold =
+				html.match(/<details\b[^>]*data-overview-years-details="total"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.ok(yearsFold.length > 0, `${route}: missing overview years table fold`);
+			assert.ok(yearsFold.includes(expected2026), `${route}: folded table must carry ${expected2026} per resident`);
 			assert.match(html, /data-per-capita-note/, `${route}: start page must carry attribution sentence`);
 			assert.ok(html.includes("DL-DE-BY-2.0"), `${route}: start page must name DL-DE-BY-2.0`);
 			assert.ok(html.includes("Statistisches Landesamt Musterland"), `${route}: start page must name publisher`);
@@ -430,7 +359,7 @@ test("Req 2: missing 31 Dec prior-year falls back to newest earlier figure namin
 		}
 
 		// Overview start page: 2026 plan card uses 2024-12-31 fallback (1.961 €), 2024 actual card has NO per-capita figure,
-		// and the per-capita chart marks 2024 as absent rather than inventing a figure from 2024-12-31.
+		// and the folded years table leaves 2024's per-resident cell empty ("—") rather than inventing a figure from 2024-12-31.
 		const deHome = await readFile(routeToDistFile(distDir, "/"), "utf8");
 		const planCard = deHome.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
 		assert.ok(
@@ -444,12 +373,18 @@ test("Req 2: missing 31 Dec prior-year falls back to newest earlier figure namin
 			/data-per-capita/,
 			"overview 2024 actual card must not invent a per-resident figure from 2024-12-31",
 		);
-		const perCapChart =
-			deHome.match(/<div\b[^>]*data-overview-unit-view="per-capita"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-		assert.match(
-			perCapChart,
-			/data-year-slot="2024"\s+data-year-present="false"/,
-			"overview per-capita chart must leave 2024 absent when no prior resident count exists",
+		const yearsFold =
+			deHome.match(/<details\b[^>]*data-overview-years-details="total"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+		const tbody = yearsFold.match(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i)?.[1] ?? "";
+		const row2024 =
+			[...tbody.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)].map((m) => m[0]).find((tr) => tr.includes(">2024<")) ?? "";
+		assert.ok(row2024.length > 0, "overview folded table must contain 2024 row");
+		const pcCell2024 = row2024.match(/<td\b[^>]*data-overview-per-capita[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+		assert.ok(pcCell2024.includes("—"), "overview folded table must show em-dash for 2024 per-resident");
+		assert.doesNotMatch(
+			pcCell2024,
+			/€/,
+			"overview folded table must leave 2024 per-resident empty when no prior resident count exists",
 		);
 		const homeNote = stripTags(deHome.match(/<p\b[^>]*data-per-capita-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
 		assert.ok(
@@ -474,90 +409,18 @@ test("Req 2: missing 31 Dec prior-year falls back to newest earlier figure namin
 	}
 });
 
-test("Req 3 (progressive enhancement): OverviewUnitScript activates per-capita on bare ?je=einwohner / ?per=resident and updates URL on click", async () => {
-	const src = await readFile(path.join(pkgRoot, "src/components/OverviewUnitScript.astro"), "utf8");
-	const scriptMatch = src.match(/<script\b([^>]*)>([\s\S]*?)<\/script>/i);
-	assert.ok(scriptMatch, "OverviewUnitScript.astro must contain an inline <script>");
-	assert.match(scriptMatch[1], /\bis:inline\b/, "OverviewUnitScript must be inline");
-	assert.ok(src.split("\n").length <= 60, "OverviewUnitScript must stay small and focused");
-	assert.doesNotMatch(scriptMatch[2], /\bfetch\s*\(|innerHTML|insertAdjacentHTML/, "no network or HTML injection");
-
-	// Execute script in a minimal DOM sandbox with bare ?je=einwohner (no hash).
-	const linkTotal = {
-		dataset: { perCapitaChoice: "total" },
-		attrs: { "aria-current": "page" },
-		setAttribute(k, v) {
-			this.attrs[k] = v;
-		},
-		removeAttribute(k) {
-			delete this.attrs[k];
-		},
-		addEventListener(ev, fn) {
-			this._onClick = ev === "click" ? fn : this._onClick;
-		},
-	};
-	const linkPer = {
-		dataset: { perCapitaChoice: "per-capita" },
-		attrs: {},
-		setAttribute(k, v) {
-			this.attrs[k] = v;
-		},
-		removeAttribute(k) {
-			delete this.attrs[k];
-		},
-		addEventListener(ev, fn) {
-			this._onClick = ev === "click" ? fn : this._onClick;
-		},
-	};
-	const wrap = {
-		dataset: {
-			perCapitaParam: "je",
-			perCapitaValue: "einwohner",
-			perCapitaHash: "je-einwohner",
-			perCapitaBase: "/",
-		},
-		querySelectorAll(sel) {
-			return sel === "[data-per-capita-choice]" ? [linkTotal, linkPer] : [];
-		},
-	};
-	const replacedUrls = [];
-	const sandbox = {
-		URLSearchParams,
-		location: { search: "?je=einwohner", hash: "" },
-		history: {
-			replaceState(_s, _t, url) {
-				replacedUrls.push(url);
-			},
-		},
-		document: {
-			querySelectorAll(sel) {
-				return sel === "[data-overview-years-wrap]" ? [wrap] : [];
-			},
-		},
-		window: { addEventListener() {} },
-	};
-	vm.runInNewContext(scriptMatch[2], sandbox);
-
-	assert.equal(wrap.dataset.unitActive, "per-capita", "bare ?je=einwohner must activate per-capita mode");
-	assert.equal(linkPer.attrs["aria-current"], "page", "per-capita link must carry aria-current='page'");
-	assert.equal(linkTotal.attrs["aria-current"], undefined, "total link must clear aria-current");
-
-	// Clicking total switches back to total and updates URL to '/'.
-	let prevented = false;
-	linkTotal._onClick({
-		preventDefault() {
-			prevented = true;
-		},
-	});
-	assert.equal(prevented, true);
-	assert.equal(wrap.dataset.unitActive, "total");
-	assert.equal(replacedUrls[replacedUrls.length - 1], "/");
-
-	// Clicking per-capita switches to per-capita and keeps #je-einwohner in URL so
-	// sharing the address still opens per-resident view for readers without JavaScript (L3).
-	linkPer._onClick({ preventDefault() {} });
-	assert.equal(wrap.dataset.unitActive, "per-capita");
-	assert.equal(replacedUrls[replacedUrls.length - 1], "/?je=einwohner#je-einwohner");
+test("Req 3 (hh-ui-per-resident): OverviewUnitScript.astro is removed along with the overview switch", async () => {
+	const files = await readdir(path.join(pkgRoot, "src/components"));
+	assert.equal(
+		files.includes("OverviewUnitScript.astro"),
+		false,
+		"OverviewUnitScript.astro must be deleted when the overview switch is removed",
+	);
+	assert.equal(
+		files.includes("PerResidentAmount.astro"),
+		true,
+		"PerResidentAmount.astro must exist as the single shared per-resident component",
+	);
 });
 
 test("Req 4, 5, 6: Data page lists population release & planning mark, llms.txt names it, Method explains per-resident plainly, Glossary adds Einwohnerinnen und Einwohner (amtlich), and a11y landmarks/links stay unique", async () => {
@@ -800,7 +663,7 @@ test("no Astro or Svelte component under src/components/ imports a catalogue or 
 			`${file} must not import a catalogue or a formatter`,
 		);
 	}
-	for (const file of ["PerCapitaNote.astro", "OverviewUnitScript.astro"]) {
+	for (const file of ["PerCapitaNote.astro", "PerResidentAmount.astro"]) {
 		const source = await readFile(path.join(componentsDir, file), "utf8");
 		assert.doesNotMatch(source, /from\s+["'][^"']*(?:copy|i18n|format)/, `${file} must not import copy/i18n/format`);
 	}
@@ -841,14 +704,14 @@ test("docs/ideas/haushalt-portal.md documents per-resident rules in rule 7 and v
 
 	const rule7 = norm(doc.split("\n7. ")[1]?.split("\n8. ")[0] ?? "");
 	assert.match(rule7, /31 December of the year before/i, "rule 7 must name 31 December of the year before");
-	assert.match(rule7, /\?je=einwohner/, "rule 7 must name ?je=einwohner");
-	assert.match(rule7, /\?per=resident/, "rule 7 must name ?per=resident");
+	assert.match(rule7, /PerResidentAmount/, "rule 7 must name the shared PerResidentAmount component");
+	assert.match(rule7, /below 1 €/i, "rule 7 must state the 1 EUR omission threshold");
+	assert.match(rule7, /removed/i, "rule 7 must document removal of the overview switch");
 	assert.match(rule7, /DL-DE-BY-2\.0/, "rule 7 must name DL-DE-BY-2.0");
-	assert.match(rule7, /unit pages/i, "rule 7 must state per-resident is omitted on unit pages");
 
 	const views = doc.split("## The views")[1]?.split("## ")[0] ?? "";
 	assert.match(views, /bevoelkerung|population/i, "views table must mention population release on Data");
-	assert.match(views, /\?je=einwohner/, "views table must mention overview per-resident switch");
+	assert.doesNotMatch(views, /\?je=einwohner/, "views table must not keep the removed overview switch query");
 });
 
 test("hh-web-order Req 9: multi-year per-resident views state the census break when a series crosses Zensus 2011 -> Zensus 2022", async () => {

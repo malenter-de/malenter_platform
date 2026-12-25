@@ -12,8 +12,8 @@
 import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
-import OverviewUnitScript from "../components/OverviewUnitScript.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
+import PerResidentAmount from "../components/PerResidentAmount.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
@@ -30,8 +30,6 @@ import {
 	type GlossaryTermId,
 	incomeRoute,
 	investmentsRoute,
-	overviewPerCapitaQuery,
-	overviewUnitHref,
 	routes,
 	statisticsRoute,
 	trendRoute,
@@ -90,7 +88,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "../lib/format.ts";
-import { computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
 	findNodeSupplementChanges,
@@ -168,7 +166,6 @@ const overviewYears = prepareOverviewYears(
 	taskIndicesByPlanYear,
 	accountsDocsByYear,
 );
-const unitQuery = overviewPerCapitaQuery[locale];
 
 const planSummaryByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan]));
 const planDocByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan.document]));
@@ -636,7 +633,15 @@ if (featuredInternalCharges !== null) {
 if (overviewYears.hasAnyPlanning) {
 	overviewTermIds.push("finanzplanung");
 }
-if (overviewYears.perCapita !== null) {
+if (
+	overviewYears.hasPerCapita ||
+	planIncomePerCapita ||
+	planExpensesPerCapita ||
+	planResultPerCapita ||
+	actualIncomePerCapita ||
+	actualExpensesPerCapita ||
+	actualResultPerCapita
+) {
 	overviewTermIds.push("einwohner-amtlich");
 }
 if (newestDebtStats !== null) {
@@ -680,7 +685,7 @@ const description = fill(t.meta.homeDescription, {
 });
 
 const hasHomePerCapita = Boolean(
-	overviewYears.perCapita ||
+	overviewYears.hasPerCapita ||
 		planIncomePerCapita ||
 		planExpensesPerCapita ||
 		planResultPerCapita ||
@@ -688,6 +693,11 @@ const hasHomePerCapita = Boolean(
 		actualExpensesPerCapita ||
 		actualResultPerCapita,
 );
+const homePerCapitaNote =
+	overviewYears.perCapitaNote ??
+	(hasHomePerCapita && population && (planDenom ?? actualDenom)
+		? buildPerCapitaSourceNote(population, (planDenom ?? actualDenom)!, locale)
+		: null);
 ---
 
 <Layout
@@ -881,9 +891,12 @@ const hasHomePerCapita = Boolean(
 											</dd>
 										)}
 										{planIncomePerCapita && (
-											<dd class="card-per-capita" title={planIncomePerCapita.exactLabel} data-per-capita>
-												{planIncomePerCapita.roundedLabel}
-											</dd>
+											<PerResidentAmount
+												tag="dd"
+												class="card-per-capita"
+												roundedLabel={planIncomePerCapita.roundedLabel}
+												exactLabel={planIncomePerCapita.exactLabel}
+											/>
 										)}
 									</>
 								) : (
@@ -920,9 +933,12 @@ const hasHomePerCapita = Boolean(
 											</dd>
 										)}
 										{planExpensesPerCapita && (
-											<dd class="card-per-capita" title={planExpensesPerCapita.exactLabel} data-per-capita>
-												{planExpensesPerCapita.roundedLabel}
-											</dd>
+											<PerResidentAmount
+												tag="dd"
+												class="card-per-capita"
+												roundedLabel={planExpensesPerCapita.roundedLabel}
+												exactLabel={planExpensesPerCapita.exactLabel}
+											/>
 										)}
 									</>
 								) : (
@@ -956,9 +972,12 @@ const hasHomePerCapita = Boolean(
 											</dd>
 										)}
 										{planResultPerCapita && (
-											<dd class="card-per-capita" title={planResultPerCapita.exactLabel} data-per-capita>
-												{planResultPerCapita.roundedLabel}
-											</dd>
+											<PerResidentAmount
+												tag="dd"
+												class="card-per-capita"
+												roundedLabel={planResultPerCapita.roundedLabel}
+												exactLabel={planResultPerCapita.exactLabel}
+											/>
 										)}
 									</>
 								) : (
@@ -1025,9 +1044,12 @@ const hasHomePerCapita = Boolean(
 											)}
 										</dd>
 										{actualIncomePerCapita && (
-											<dd class="card-per-capita" title={actualIncomePerCapita.exactLabel} data-per-capita>
-												{actualIncomePerCapita.roundedLabel}
-											</dd>
+											<PerResidentAmount
+												tag="dd"
+												class="card-per-capita"
+												roundedLabel={actualIncomePerCapita.roundedLabel}
+												exactLabel={actualIncomePerCapita.exactLabel}
+											/>
 										)}
 									</>
 								) : (
@@ -1059,9 +1081,12 @@ const hasHomePerCapita = Boolean(
 											)}
 										</dd>
 										{actualExpensesPerCapita && (
-											<dd class="card-per-capita" title={actualExpensesPerCapita.exactLabel} data-per-capita>
-												{actualExpensesPerCapita.roundedLabel}
-											</dd>
+											<PerResidentAmount
+												tag="dd"
+												class="card-per-capita"
+												roundedLabel={actualExpensesPerCapita.roundedLabel}
+												exactLabel={actualExpensesPerCapita.exactLabel}
+											/>
 										)}
 									</>
 								) : (
@@ -1090,9 +1115,12 @@ const hasHomePerCapita = Boolean(
 											)}
 										</dd>
 										{actualResultPerCapita && (
-											<dd class="card-per-capita" title={actualResultPerCapita.exactLabel} data-per-capita>
-												{actualResultPerCapita.roundedLabel}
-											</dd>
+											<PerResidentAmount
+												tag="dd"
+												class="card-per-capita"
+												roundedLabel={actualResultPerCapita.roundedLabel}
+												exactLabel={actualResultPerCapita.exactLabel}
+											/>
 										)}
 									</>
 								) : (
@@ -1281,350 +1309,167 @@ const hasHomePerCapita = Boolean(
 	)}
 
 	<section class="section rule-top years-section" aria-labelledby="years-overview-heading">
-		{overviewYears.showChart && overviewYears.perCapita ? (
-			<>
-				<div
-					class="wrap section-stack years-overview-wrap"
-					data-overview-years-wrap
-					data-per-capita-param={unitQuery.param}
-					data-per-capita-value={unitQuery.value}
-					data-per-capita-hash={unitQuery.hash}
-					data-per-capita-base={routes.home[locale]}
-				>
-					<span id={unitQuery.hash} class="unit-target" aria-hidden="true"></span>
-					<div class="years-head">
-						<h2 id="years-overview-heading" class="display-md">
-							{ov.yearsHeading}
-						</h2>
-						<nav class="unit-switch" aria-label={t.perCapita.unitSwitchLabel} data-per-capita-switch>
-							<ul data-unit-switch-state="total">
-								<li>
-									<a href={overviewUnitHref(locale, "total")} aria-current="page" data-per-capita-choice="total">
-										{t.perCapita.choiceTotal}
-									</a>
-								</li>
-								<li>
-									<a href={overviewUnitHref(locale, "per-capita")} data-per-capita-choice="per-capita">
-										{t.perCapita.choicePerCapita}
-									</a>
-								</li>
-							</ul>
-							<ul data-unit-switch-state="per-capita">
-								<li>
-									<a href={overviewUnitHref(locale, "total")} data-per-capita-choice="total">
-										{t.perCapita.choiceTotal}
-									</a>
-								</li>
-								<li>
-									<a
-										href={overviewUnitHref(locale, "per-capita")}
-										aria-current="page"
-										data-per-capita-choice="per-capita"
-									>
-										{t.perCapita.choicePerCapita}
-									</a>
-								</li>
-							</ul>
-						</nav>
-					</div>
+		<div class="wrap section-stack">
+			<h2 id="years-overview-heading" class="display-md">
+				{ov.yearsHeading}
+			</h2>
 
-					{overviewYears.correctionNotices.length > 0 && (
-						<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" compact={true} />
-					)}
-					{overviewYearsSupplementNotice && (
-						<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
-					)}
+			{overviewYears.correctionNotices.length > 0 && (
+				<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" compact={true} />
+			)}
+			{overviewYearsSupplementNotice && (
+				<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
+			)}
 
-					<div class="years-unit-view" data-overview-unit-view="total">
-						<YearsOverviewChart
-							idPrefix={`overview-years-${locale}`}
-							captionTitle={ov.chartCaptionTitle}
-							altSentence={overviewYears.chartAltSentence}
-							legendActual={t.chartTextures.actual}
-							legendPlanned={t.chartTextures.plan}
-							legendPlanning={t.chartTextures.planning}
-							hasAnyPlanning={overviewYears.hasAnyPlanning}
-							legendHeldBack={ov.chartLegendHeldBack}
-							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-							colorSlot="neutral"
-							slots={overviewYears.slots}
-						/>
-						<details class="overview-years-details arbo-surface" data-overview-years-details="total">
-							<summary class="overview-years-summary">{ov.yearsTableSummary}</summary>
-							<div class="overview-years-panel">
-								<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-								<section class="years-table-wrap" tabindex="0" aria-label={ov.tableRegionLabel}>
-									<table class="overview-years-table tnum">
-										<caption class="sr-only">{ov.chartCaptionTitle}</caption>
-										<thead>
-											<tr>
-												<th scope="col">{ov.tableColYear}</th>
+			{overviewYears.showChart && (
+				<>
+					<YearsOverviewChart
+						idPrefix={`overview-years-${locale}`}
+						captionTitle={ov.chartCaptionTitle}
+						altSentence={overviewYears.chartAltSentence}
+						legendActual={t.chartTextures.actual}
+						legendPlanned={t.chartTextures.plan}
+						legendPlanning={t.chartTextures.planning}
+						hasAnyPlanning={overviewYears.hasAnyPlanning}
+						legendHeldBack={ov.chartLegendHeldBack}
+						hasAnyHeldBack={overviewYears.hasAnyHeldBack}
+						colorSlot="neutral"
+						slots={overviewYears.slots}
+					/>
+					<details class="overview-years-details arbo-surface" data-overview-years-details="total">
+						<summary class="overview-years-summary">{ov.yearsTableSummary}</summary>
+						<div class="overview-years-panel">
+							<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+							<section class="years-table-wrap" tabindex="0" aria-label={ov.tableRegionLabel}>
+								<table class="overview-years-table tnum">
+									<caption class="sr-only">{ov.chartCaptionTitle}</caption>
+									<thead>
+										<tr>
+											<th scope="col">{ov.tableColYear}</th>
+											<th scope="col" class="num">
+												{ov.tableColActual}
+											</th>
+											<th scope="col" class="num">
+												{ov.tableColPlanned}
+											</th>
+											{overviewYears.hasAnyPlanning && (
 												<th scope="col" class="num">
-													{ov.tableColActual}
+													{t.trend.tableColPlanning}
 												</th>
+											)}
+											{overviewYears.hasPerCapita && (
 												<th scope="col" class="num">
-													{ov.tableColPlanned}
+													{t.perCapita.tableColPerCapita}
 												</th>
-												{overviewYears.hasAnyPlanning && (
-													<th scope="col" class="num">
-														{t.trend.tableColPlanning}
-													</th>
-												)}
-											</tr>
-										</thead>
-										<tbody>
-											{overviewYears.slots.map((slot) => (
-												<tr data-held-back={slot.hasHeldBack ? "true" : undefined}>
-													<th scope="row">
-														{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
-														{slot.hasHeldBack && slot.heldBackText && (
-															<span class="held-back-mark" data-held-back-mark title={slot.heldBackText}>
-																{" "}
-																<span aria-hidden="true">⚠</span>
-																<span class="sr-only"> {slot.heldBackText}</span>
-															</span>
-														)}
-													</th>
-													<td class="num">
-														{slot.actualExpenses !== null ? formatEuroExact(slot.actualExpenses, locale) : "—"}
-													</td>
-													<td class="num">
-														{slot.plannedExpenses !== null ? formatEuroExact(slot.plannedExpenses, locale) : "—"}
-													</td>
-													{overviewYears.hasAnyPlanning && (
-														<td class="num">
-															{slot.planningExpenses != null ? formatEuroExact(slot.planningExpenses, locale) : "—"}
-														</td>
+											)}
+										</tr>
+									</thead>
+									<tbody>
+										{overviewYears.slots.map((slot) => (
+											<tr data-held-back={slot.hasHeldBack ? "true" : undefined}>
+												<th scope="row">
+													{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
+													{slot.hasHeldBack && slot.heldBackText && (
+														<span class="held-back-mark" data-held-back-mark title={slot.heldBackText}>
+															{" "}
+															<span aria-hidden="true">⚠</span>
+															<span class="sr-only"> {slot.heldBackText}</span>
+														</span>
 													)}
-												</tr>
-											))}
-										</tbody>
-									</table>
-								</section>
-							</div>
-						</details>
-					</div>
-
-					<div class="years-unit-view" data-overview-unit-view="per-capita">
-						<YearsOverviewChart
-							idPrefix={`overview-years-per-capita-${locale}`}
-							captionTitle={t.perCapita.overviewChartCaptionTitle}
-							altSentence={overviewYears.perCapita.chartAltSentence}
-							legendActual={t.chartTextures.actual}
-							legendPlanned={t.chartTextures.plan}
-							legendPlanning={t.chartTextures.planning}
-							hasAnyPlanning={overviewYears.hasAnyPlanning}
-							legendHeldBack={ov.chartLegendHeldBack}
-							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-							colorSlot="neutral"
-							slots={overviewYears.perCapita.slots}
-						/>
-						<details class="overview-years-details arbo-surface" data-overview-years-details="per-capita">
-							<summary class="overview-years-summary">{ov.yearsTableSummary}</summary>
-							<div class="overview-years-panel">
-								<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-								<section class="years-table-wrap" tabindex="0" aria-label={t.perCapita.overviewTableRegionLabel}>
-									<table class="overview-years-table tnum">
-										<caption class="sr-only">{t.perCapita.overviewChartCaptionTitle}</caption>
-										<thead>
-											<tr>
-												<th scope="col">{ov.tableColYear}</th>
-												<th scope="col" class="num">
-													{ov.tableColActual}
 												</th>
-												<th scope="col" class="num">
-													{ov.tableColPlanned}
-												</th>
+												<td class="num">
+													{slot.actualExpenses !== null ? formatEuroExact(slot.actualExpenses, locale) : "—"}
+												</td>
+												<td class="num">
+													{slot.plannedExpenses !== null ? formatEuroExact(slot.plannedExpenses, locale) : "—"}
+												</td>
 												{overviewYears.hasAnyPlanning && (
-													<th scope="col" class="num">
-														{t.trend.tableColPlanning}
-													</th>
+													<td class="num">
+														{slot.planningExpenses != null ? formatEuroExact(slot.planningExpenses, locale) : "—"}
+													</td>
+												)}
+												{overviewYears.hasPerCapita && (
+													<td class="num" data-overview-per-capita>
+														{slot.perCapitaShort && slot.perCapitaTitle ? (
+															<>
+																<span title={slot.perCapitaTitle}>
+																	<span aria-hidden="true">{slot.perCapitaShort}</span>
+																	<span class="sr-only">{slot.perCapitaTitle}</span>
+																</span>
+																{slot.perCapitaIsPlanned && (
+																	<span class="per-capita-tag"> ({t.perCapita.trendCellPlannedTag})</span>
+																)}
+																{slot.perCapitaIsPlanning && slot.perCapitaPlanningAlt && (
+																	<span class="planning-pop-mark" data-planning-pop-mark>
+																		<span aria-hidden="true">*</span>
+																		<span class="sr-only"> {slot.perCapitaPlanningAlt}</span>
+																	</span>
+																)}
+																{slot.perCapitaFallbackDate && (
+																	<span class="per-capita-tag" data-fallback-date-note>
+																		{" "}
+																		({slot.perCapitaFallbackDate})
+																	</span>
+																)}
+															</>
+														) : (
+															<>
+																<span aria-hidden="true">—</span>
+																<span class="sr-only">{slot.perCapitaAbsentLabel ?? t.lensView.notReported}</span>
+															</>
+														)}
+													</td>
 												)}
 											</tr>
-										</thead>
-										<tbody>
-											{overviewYears.perCapita.slots.map((slot) => (
-												<tr data-held-back={slot.hasHeldBack ? "true" : undefined}>
-													<th scope="row">
-														{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
-														{slot.hasHeldBack && slot.heldBackText && (
-															<span class="held-back-mark" data-held-back-mark title={slot.heldBackText}>
-																{" "}
-																<span aria-hidden="true">⚠</span>
-																<span class="sr-only"> {slot.heldBackText}</span>
-															</span>
-														)}
-													</th>
-													<td class="num">{slot.actualShort ?? "—"}</td>
-													<td class="num">{slot.plannedShort ?? "—"}</td>
-													{overviewYears.hasAnyPlanning && <td class="num">{slot.planningShort ?? "—"}</td>}
-												</tr>
-											))}
-										</tbody>
-									</table>
-								</section>
-							</div>
-						</details>
-					</div>
-
-					{overviewYears.hasAnyPlanning && (
-						<p class="planning-note" data-planning-note>
-							{homePlanningNoteSegments ? <TermText segments={homePlanningNoteSegments} /> : ov.planningNote}{" "}
-							<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
-								{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
-							</a>
-						</p>
-					)}
-
-					{homeAccountingSwitchText && (
-						<p class="planning-note" data-accounting-switch-note>
-							{homeAccountingSwitchSegments ? (
-								<TermText segments={homeAccountingSwitchSegments} />
-							) : (
-								homeAccountingSwitchText
+										))}
+									</tbody>
+								</table>
+							</section>
+							{overviewYears.planningPopLegend && (
+								<p class="planning-pop-legend" data-planning-pop-legend>
+									{overviewYears.planningPopLegend}
+								</p>
 							)}
-						</p>
-					)}
+						</div>
+					</details>
+				</>
+			)}
 
-					<p class="years-trend-row" data-overview-trend-link>
-						<span>{ov.trendLinkPrefix}</span>{" "}
-						<a class="years-trend-link" href={trendRoute(locale)}>
-							{ov.trendLink}
-						</a>
-					</p>
-
-					{financeStats && financeStatsFirstYear !== null && (
-						<p class="years-trend-row" data-overview-development-link>
-							<span>{fill(t.development.crossLinkFromHome, { firstYear: financeStatsFirstYear })}</span>{" "}
-							<a class="years-trend-link" href={developmentRoute(locale)}>
-								{t.nav.development}
-							</a>
-						</p>
-					)}
-				</div>
-				<OverviewUnitScript />
-			</>
-		) : (
-			<div class="wrap section-stack">
-				<h2 id="years-overview-heading" class="display-md">
-					{ov.yearsHeading}
-				</h2>
-
-				{overviewYears.correctionNotices.length > 0 && (
-					<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" compact={true} />
-				)}
-				{overviewYearsSupplementNotice && (
-					<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
-				)}
-
-				{overviewYears.showChart && (
-					<>
-						<YearsOverviewChart
-							idPrefix={`overview-years-${locale}`}
-							captionTitle={ov.chartCaptionTitle}
-							altSentence={overviewYears.chartAltSentence}
-							legendActual={t.chartTextures.actual}
-							legendPlanned={t.chartTextures.plan}
-							legendPlanning={t.chartTextures.planning}
-							hasAnyPlanning={overviewYears.hasAnyPlanning}
-							legendHeldBack={ov.chartLegendHeldBack}
-							hasAnyHeldBack={overviewYears.hasAnyHeldBack}
-							colorSlot="neutral"
-							slots={overviewYears.slots}
-						/>
-						<details class="overview-years-details arbo-surface" data-overview-years-details="total">
-							<summary class="overview-years-summary">{ov.yearsTableSummary}</summary>
-							<div class="overview-years-panel">
-								<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-								<section class="years-table-wrap" tabindex="0" aria-label={ov.tableRegionLabel}>
-									<table class="overview-years-table tnum">
-										<caption class="sr-only">{ov.chartCaptionTitle}</caption>
-										<thead>
-											<tr>
-												<th scope="col">{ov.tableColYear}</th>
-												<th scope="col" class="num">
-													{ov.tableColActual}
-												</th>
-												<th scope="col" class="num">
-													{ov.tableColPlanned}
-												</th>
-												{overviewYears.hasAnyPlanning && (
-													<th scope="col" class="num">
-														{t.trend.tableColPlanning}
-													</th>
-												)}
-											</tr>
-										</thead>
-										<tbody>
-											{overviewYears.slots.map((slot) => (
-												<tr data-held-back={slot.hasHeldBack ? "true" : undefined}>
-													<th scope="row">
-														{slot.href ? <a href={slot.href}>{slot.year}</a> : <span>{slot.year}</span>}
-														{slot.hasHeldBack && slot.heldBackText && (
-															<span class="held-back-mark" data-held-back-mark title={slot.heldBackText}>
-																{" "}
-																<span aria-hidden="true">⚠</span>
-																<span class="sr-only"> {slot.heldBackText}</span>
-															</span>
-														)}
-													</th>
-													<td class="num">
-														{slot.actualExpenses !== null ? formatEuroExact(slot.actualExpenses, locale) : "—"}
-													</td>
-													<td class="num">
-														{slot.plannedExpenses !== null ? formatEuroExact(slot.plannedExpenses, locale) : "—"}
-													</td>
-													{overviewYears.hasAnyPlanning && (
-														<td class="num">
-															{slot.planningExpenses != null ? formatEuroExact(slot.planningExpenses, locale) : "—"}
-														</td>
-													)}
-												</tr>
-											))}
-										</tbody>
-									</table>
-								</section>
-							</div>
-						</details>
-					</>
-				)}
-
-				{overviewYears.hasAnyPlanning && (
-					<p class="planning-note" data-planning-note>
-						{ov.planningNote}{" "}
-						<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
-							{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
-						</a>
-					</p>
-				)}
-
-				{homeAccountingSwitchText && (
-					<p class="planning-note" data-accounting-switch-note>
-						{homeAccountingSwitchSegments ? (
-							<TermText segments={homeAccountingSwitchSegments} />
-						) : (
-							homeAccountingSwitchText
-						)}
-					</p>
-				)}
-
-				<p class="years-trend-row" data-overview-trend-link>
-					<span>{ov.trendLinkPrefix}</span>{" "}
-					<a class="years-trend-link" href={trendRoute(locale)}>
-						{ov.trendLink}
+			{overviewYears.hasAnyPlanning && (
+				<p class="planning-note" data-planning-note>
+					{homePlanningNoteSegments ? <TermText segments={homePlanningNoteSegments} /> : ov.planningNote}{" "}
+					<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
+						{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
 					</a>
 				</p>
+			)}
 
-				{financeStats && financeStatsFirstYear !== null && (
-					<p class="years-trend-row" data-overview-development-link>
-						<span>{fill(t.development.crossLinkFromHome, { firstYear: financeStatsFirstYear })}</span>{" "}
-						<a class="years-trend-link" href={developmentRoute(locale)}>
-							{t.nav.development}
-						</a>
-					</p>
-				)}
-			</div>
-		)}
+			{homeAccountingSwitchText && (
+				<p class="planning-note" data-accounting-switch-note>
+					{homeAccountingSwitchSegments ? (
+						<TermText segments={homeAccountingSwitchSegments} />
+					) : (
+						homeAccountingSwitchText
+					)}
+				</p>
+			)}
+
+			<p class="years-trend-row" data-overview-trend-link>
+				<span>{ov.trendLinkPrefix}</span>{" "}
+				<a class="years-trend-link" href={trendRoute(locale)}>
+					{ov.trendLink}
+				</a>
+			</p>
+
+			{financeStats && financeStatsFirstYear !== null && (
+				<p class="years-trend-row" data-overview-development-link>
+					<span>{fill(t.development.crossLinkFromHome, { firstYear: financeStatsFirstYear })}</span>{" "}
+					<a class="years-trend-link" href={developmentRoute(locale)}>
+						{t.nav.development}
+					</a>
+				</p>
+			)}
+		</div>
 	</section>
 
 	<section class="section rule-top links-section">
@@ -1646,7 +1491,7 @@ const hasHomePerCapita = Boolean(
 				</a>
 			</p>
 
-			{overviewYears.perCapita && <PerCapitaNote {...overviewYears.perCapita.note} />}
+			{homePerCapitaNote && <PerCapitaNote {...homePerCapitaNote} />}
 
 			<TermNotes heading={t.ui.termsHeading} items={overviewTermNotes} />
 		</div>
@@ -1898,7 +1743,7 @@ const hasHomePerCapita = Boolean(
 	white-space: nowrap;
 }
 
-.card-fig .card-per-capita,
+.card-fig :global(.card-per-capita),
 .card-fig .card-original {
 	grid-column: 1 / -1;
 	margin: 0;
@@ -1909,14 +1754,14 @@ const hasHomePerCapita = Boolean(
 	color: var(--muted);
 }
 
-.card-fig:has(.card-original):has(.card-per-capita) .card-original {
+.card-fig:has(.card-original):has(:global(.card-per-capita)) .card-original {
 	grid-column: 1;
 	grid-row: 2;
 	text-align: left;
 	white-space: nowrap;
 }
 
-.card-fig:has(.card-original):has(.card-per-capita) .card-per-capita {
+.card-fig:has(.card-original):has(:global(.card-per-capita)) :global(.card-per-capita) {
 	grid-column: 2;
 	grid-row: 2;
 	text-align: right;
@@ -1924,14 +1769,14 @@ const hasHomePerCapita = Boolean(
 }
 
 @container (max-width: 24rem) {
-	.card-fig:has(.card-original):has(.card-per-capita) .card-original {
+	.card-fig:has(.card-original):has(:global(.card-per-capita)) .card-original {
 		grid-column: 1 / -1;
 		grid-row: 2;
 		text-align: right;
 		white-space: normal;
 	}
 
-	.card-fig:has(.card-original):has(.card-per-capita) .card-per-capita {
+	.card-fig:has(.card-original):has(:global(.card-per-capita)) :global(.card-per-capita) {
 		grid-column: 1 / -1;
 		grid-row: 3;
 		text-align: right;
@@ -2105,79 +1950,6 @@ const hasHomePerCapita = Boolean(
 	color: var(--blue-hover);
 }
 
-.years-overview-wrap {
-	position: relative;
-}
-
-.unit-target {
-	position: absolute;
-	width: 0;
-	height: 0;
-	overflow: hidden;
-	scroll-margin-top: 5.5rem;
-}
-
-.years-head {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.65rem 1.25rem;
-}
-
-.years-head h2 {
-	scroll-margin-top: 5.5rem;
-}
-
-.unit-switch ul {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.4rem;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.unit-switch a {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-height: var(--arbo-target);
-	padding: 0 1rem;
-	border-radius: 999px;
-	border: 1px solid var(--arbo-border-strong);
-	background: var(--surface);
-	color: var(--ink);
-	text-decoration: none;
-	font-size: 0.92rem;
-	font-weight: 560;
-}
-
-.unit-switch a:hover {
-	background: var(--surface-2);
-}
-
-.unit-switch a[aria-current="page"] {
-	background: var(--blue);
-	border-color: var(--blue);
-	color: var(--on-blue);
-	font-weight: 620;
-}
-
-.unit-switch a[aria-current="page"]::before {
-	content: "✓ ";
-	white-space: pre;
-}
-
-.unit-switch ul[data-unit-switch-state="per-capita"] {
-	display: none;
-}
-
-.years-unit-view {
-	display: grid;
-	gap: 0.75rem;
-}
-
 .overview-years-details {
 	max-width: 58rem;
 	padding: 0.2rem 1rem;
@@ -2241,47 +2013,21 @@ const hasHomePerCapita = Boolean(
 	font-weight: 600;
 }
 
-[data-overview-unit-view="per-capita"] {
-	display: none;
+.per-capita-tag {
+	font-size: 0.78rem;
+	color: var(--muted);
 }
 
-.unit-target:target ~ [data-overview-unit-view="total"],
-.unit-target:target ~ .years-head .unit-switch ul[data-unit-switch-state="total"] {
-	display: none;
+.planning-pop-mark {
+	font-weight: 600;
+	color: var(--muted);
 }
 
-.unit-target:target ~ [data-overview-unit-view="per-capita"] {
-	display: grid;
-}
-
-.unit-target:target ~ .years-head .unit-switch ul[data-unit-switch-state="per-capita"] {
-	display: flex;
-}
-
-.years-overview-wrap[data-unit-active="per-capita"] [data-overview-unit-view="total"],
-.years-overview-wrap[data-unit-active="per-capita"] .unit-switch ul[data-unit-switch-state="total"] {
-	display: none;
-}
-
-.years-overview-wrap[data-unit-active="per-capita"] [data-overview-unit-view="per-capita"] {
-	display: grid;
-}
-
-.years-overview-wrap[data-unit-active="per-capita"] .unit-switch ul[data-unit-switch-state="per-capita"] {
-	display: flex;
-}
-
-.years-overview-wrap[data-unit-active="total"] [data-overview-unit-view="total"] {
-	display: grid;
-}
-
-.years-overview-wrap[data-unit-active="total"] .unit-switch ul[data-unit-switch-state="total"] {
-	display: flex;
-}
-
-.years-overview-wrap[data-unit-active="total"] [data-overview-unit-view="per-capita"],
-.years-overview-wrap[data-unit-active="total"] .unit-switch ul[data-unit-switch-state="per-capita"] {
-	display: none;
+.planning-pop-legend {
+	margin: 0.5rem 0 0;
+	font-size: 0.82rem;
+	color: var(--muted);
+	max-width: 70ch;
 }
 
 .section-stack {
@@ -2562,7 +2308,7 @@ const hasHomePerCapita = Boolean(
 		white-space: normal;
 	}
 
-	.card-fig .card-per-capita,
+	.card-fig :global(.card-per-capita),
 	.card-fig .card-original {
 		flex: 1 0 100%;
 		text-align: right;
@@ -2672,18 +2418,6 @@ const hasHomePerCapita = Boolean(
 		font-size: 0.8rem;
 	}
 
-	.years-head {
-		gap: 0.35rem 0.55rem;
-	}
-
-	.years-head .display-md {
-		font-size: 1.05rem;
-	}
-
-	.years-unit-view {
-		gap: 0.5rem;
-	}
-
 	.years-section :global(.years-chart) {
 		padding: 0.55rem 0.7rem;
 	}
@@ -2730,12 +2464,6 @@ const hasHomePerCapita = Boolean(
 	.planning-note {
 		font-size: 0.78rem;
 		line-height: 1.3;
-	}
-
-	.unit-switch a {
-		min-height: 2rem;
-		padding: 0 0.65rem;
-		font-size: 0.82rem;
 	}
 
 	.overview-source {

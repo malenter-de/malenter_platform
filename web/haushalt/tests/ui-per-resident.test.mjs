@@ -474,8 +474,8 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 				// Old links with ?je=einwohner / ?per=resident load cleanly with HTTP 200 and show totals chart + per-resident lines.
 				for (const oldPath of [
 					"/?je=einwohner",
-					"/?je=einwohner#je-einwohner",
 					"/en/?per=resident",
+					"/?je=einwohner#je-einwohner",
 					"/en/?per=resident#per-resident",
 				]) {
 					await browser.setViewport(1280, 900);

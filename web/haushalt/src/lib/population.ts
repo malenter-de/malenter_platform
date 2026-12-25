@@ -17,6 +17,14 @@ import {
 import { fileNameFromUrl, resolveLicence } from "./licences.ts";
 import { fill, tokenize } from "./text.ts";
 
+/**
+ * Minimum absolute amount per resident (in euros) required to display a
+ * per-resident figure. Below 1 € per resident, a whole-euro figure would either
+ * round to 0 € or exaggerate cents to 1 € and say nothing to a resident; omit
+ * it instead (Kyell, 2026-12-24).
+ */
+export const MIN_PER_CAPITA_EUR = 1;
+
 /** Resolved official population denominator for a single fiscal year. */
 export interface ResolvedDenominator {
 	figure: PopulationFigure;
@@ -110,6 +118,13 @@ export function computePerCapitaAmount(
 		return null;
 	}
 	const quotient = amountEur / denominator.residents;
+	const belowMin =
+		Number.isInteger(amountEur) && Number.isInteger(denominator.residents)
+			? Math.abs(amountEur) < denominator.residents * MIN_PER_CAPITA_EUR
+			: Math.abs(quotient) < MIN_PER_CAPITA_EUR;
+	if (belowMin) {
+		return null;
+	}
 	const roundedAbs =
 		Number.isInteger(amountEur) && Number.isInteger(denominator.residents)
 			? Math.floor((Math.abs(amountEur) * 2 + denominator.residents) / (denominator.residents * 2))

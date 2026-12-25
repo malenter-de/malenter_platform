@@ -450,9 +450,9 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 				assert.ok(unitMeta.includes(expectedCode), `${route}: Req 5 framework code in source block`);
 			}
 
-			// Same TotalsStrip component, no per-resident figures, no standalone InternalChargesNote.
+			// Same TotalsStrip component with per-resident lines (when >= 1 EUR/resident), no standalone InternalChargesNote.
 			assert.match(html, /data-totals-strip/, `${route}: Req 3 must use TotalsStrip`);
-			assert.doesNotMatch(html, /data-per-capita/, `${route}: unit strip must not show per-resident`);
+			assert.match(html, /data-per-capita/, `${route}: unit strip shows per-resident for amounts >= 1 EUR/resident`);
 			assert.doesNotMatch(html, /data-internal-charges/, `${route}: Req 3 must not render InternalChargesNote`);
 
 			// Internal charges stand in the Explain bridge "Von den Einnahmen zum Ergebnis".

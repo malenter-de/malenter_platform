@@ -131,11 +131,14 @@ test("computePerCapitaAmount rounds to whole euros and preserves exact cents quo
 	assert.equal(enResNeg.roundedFormatted, "\u2212€49");
 	assert.equal(enResNeg.exactFormatted, "\u2212€48.54");
 
-	// Zero stays unsigned.
-	const zero = computePerCapitaAmount(0, denom, "de", true);
-	assert.ok(zero);
-	assert.equal(zero.roundedFormatted, `0${NBSP}€`);
-	assert.equal(zero.exactFormatted, `0,00${NBSP}€`);
+	// Below MIN_PER_CAPITA_EUR (1 EUR/resident), including 0 EUR, returns null.
+	assert.equal(computePerCapitaAmount(0, denom, "de", true), null);
+	assert.equal(computePerCapitaAmount(10_299, denom, "de", false), null);
+	assert.equal(computePerCapitaAmount(-10_299, denom, "de", true), null);
+	// Exactly 1 EUR/resident is kept.
+	const exactOne = computePerCapitaAmount(10_300, denom, "de", false);
+	assert.ok(exactOne);
+	assert.equal(exactOne.roundedEur, 1);
 
 	// Null amount or null denominator -> null.
 	assert.equal(computePerCapitaAmount(null, denom, "de"), null);
@@ -155,13 +158,15 @@ test("computePerCapitaAmount rounds exact halves symmetrically away from zero (L
 	assert.equal(negHalf.roundedFormatted, `\u221249${NBSP}€`);
 	assert.equal(negHalf.exactFormatted, `\u221248,50${NBSP}€`);
 
-	// Exact negative half below zero (-0.5 -> -1) and small negative below half (-0.4999 -> 0, not -0).
-	const negUnitHalf = computePerCapitaAmount(-5_000, denom, "de", true);
-	const negBelowHalf = computePerCapitaAmount(-4_999, denom, "de", true);
-	assert.ok(negUnitHalf && negBelowHalf);
-	assert.equal(negUnitHalf.roundedEur, -1);
-	assert.equal(negBelowHalf.roundedEur, 0);
-	assert.equal(Object.is(negBelowHalf.roundedEur, -0), false);
+	// Exact negative half above the 1 EUR threshold (-1.5 -> -2) and positive (+1.5 -> +2).
+	const posLowHalf = computePerCapitaAmount(15_000, denom, "de", true);
+	const negLowHalf = computePerCapitaAmount(-15_000, denom, "de", true);
+	assert.ok(posLowHalf && negLowHalf);
+	assert.equal(posLowHalf.roundedEur, 2);
+	assert.equal(negLowHalf.roundedEur, -2);
+	// Sub-euro values (-0.5 and -0.4999) are omitted (< MIN_PER_CAPITA_EUR).
+	assert.equal(computePerCapitaAmount(-5_000, denom, "de", true), null);
+	assert.equal(computePerCapitaAmount(-4_999, denom, "de", true), null);
 });
 
 test("format helpers format resident counts, euro cents, and ISO calendar dates", () => {

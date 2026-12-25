@@ -394,8 +394,9 @@ assertTopicHeadlineNotZeroWhenUnitNonZero({
 	allowCutToZeroBySupplement: Boolean(accountParts?.cut_to_zero_by_supplement),
 });
 
+const hasPerCapita = totalsStrip.items.some((item) => Boolean(item.perCapita));
 const perCapitaNote =
-	population && popDenom && hasAnyFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
+	population && popDenom && hasPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;

@@ -25,8 +25,9 @@ export interface ResultBridgeLine {
 }
 
 export interface TotalsStripItem {
-	kind: "income" | "expenses" | "result";
+	kind: "income" | "expenses" | "result" | "investing_out" | "borrowing" | "repayment" | "actual" | "plan";
 	label: string;
+	labelLang?: string;
 	labelSegments?: TermTextSegment[];
 	amountShort: string | null;
 	amountExact: string | null;
@@ -34,13 +35,15 @@ export interface TotalsStripItem {
 	/** Word naming the sign of the result ("Überschuss" / "Fehlbetrag" / "ausgeglichen"). */
 	resultWord?: string | null;
 	resultWordSegments?: TermTextSegment[];
+	/** Accessible label when a held-back table affects this total (renders ⚠ beside the figure). */
+	heldBackAlt?: string | null;
 	/** Short supplement label when an applied supplementary budget sets this figure (e.g. "inkl. 1. Nachtrag"). */
 	supplementTag?: string | null;
 	/** Original first-decided amount before the supplementary budget (e.g. "ursprünglich −2.695.800 €"). */
 	originalLabel?: string | null;
 	/** Exact tooltip text for the original amount. */
 	originalExact?: string | null;
-	/** Per-resident figure shown on level pages (omitted on unit pages). */
+	/** Per-resident figure shown below the main amount when >= 1 EUR per resident. */
 	perCapita?: {
 		roundedLabel: string;
 		exactLabel: string;
@@ -129,6 +132,7 @@ import {
 	formatDate,
 	formatEuroExact,
 	formatEuroShort,
+	formatInteger,
 	formatOrdinal,
 	formatPartShare,
 	formatSignedChange,
@@ -1587,6 +1591,13 @@ export interface OverviewChartSlot {
 	hasCorrected?: boolean;
 	correctedText?: string | null;
 	markAlt: string;
+	perCapitaShort?: string | null;
+	perCapitaTitle?: string | null;
+	perCapitaIsPlanned?: boolean;
+	perCapitaIsPlanning?: boolean;
+	perCapitaPlanningAlt?: string | null;
+	perCapitaFallbackDate?: string | null;
+	perCapitaAbsentLabel?: string | null;
 }
 
 export interface OverviewSourceEntry {
@@ -1632,15 +1643,6 @@ export interface OverviewDecadeGroup {
 	rows: OverviewYearTableRow[];
 }
 
-export interface PreparedOverviewPerCapita {
-	slots: OverviewChartSlot[];
-	chartAltSentence: string;
-	allRows: OverviewYearTableRow[];
-	openRows: OverviewYearTableRow[];
-	decadeGroups: OverviewDecadeGroup[];
-	note: PerCapitaNoteProps;
-}
-
 export interface PreparedOverviewYears {
 	showChart: boolean;
 	hasAnyPlanning: boolean;
@@ -1652,7 +1654,9 @@ export interface PreparedOverviewYears {
 	allRows: OverviewYearTableRow[];
 	openRows: OverviewYearTableRow[];
 	decadeGroups: OverviewDecadeGroup[];
-	perCapita: PreparedOverviewPerCapita | null;
+	hasPerCapita: boolean;
+	perCapitaNote: PerCapitaNoteProps | null;
+	planningPopLegend: string | null;
 	csvHref: string;
 	csvFileName: string;
 	sourcePlanNames: string[];
@@ -1966,35 +1970,16 @@ export function prepareOverviewYears(
 		};
 
 		const denom = resolvePopulationDenominator(population, yr.fiscal_year, yr.status);
-		if (denom) usedDenominators.push(denom);
 		const pcActual = computePerCapitaAmount(actualVal, denom, locale, false);
 		const pcPlanned = computePerCapitaAmount(plannedVal, denom, locale, false);
-		const pcDiff = computePerCapitaAmount(diffVal, denom, locale, true);
-		const fallbackDateNote = denom?.isFallbackDate
-			? fill(pc.fallbackDateTag, { date: formatDate(denom.referenceDate, locale) })
-			: null;
-
-		const pcRow: OverviewYearTableRow = {
-			year: yr.fiscal_year,
-			href: yearRoute(locale, yr.fiscal_year, "default"),
-			status: isActual ? "actual" : "plan",
-			actualShort: pcActual ? pcActual.roundedFormatted : null,
-			actualExact: pcActual ? pcActual.exactFormatted : null,
-			actualAbsentLabel: !denom ? pc.noPopulationForYear : isActual ? t.lensView.notReported : ov.planYearNoResultYet,
-			actualHeldBack: pcActual !== null && actualHeldBack,
-			plannedShort: pcPlanned ? pcPlanned.roundedFormatted : null,
-			plannedExact: pcPlanned ? pcPlanned.exactFormatted : null,
-			plannedAbsentLabel: !denom ? pc.noPopulationForYear : t.lensView.notReported,
-			plannedHeldBack: pcPlanned !== null && plannedHeldBack,
-			diffShort: pcDiff ? (diffVal === 0 ? t.compare.diffSame : pcDiff.roundedFormatted) : null,
-			diffExact: pcDiff ? pcDiff.exactFormatted : null,
-			diffPct: pcDiff ? diffPct : null,
-			diffAbsentLabel: !denom ? pc.noPopulationForYear : isActual ? t.lensView.notReported : ov.planYearNoDiffYet,
-			diffHeldBack: pcDiff !== null && diffHeldBack,
-			hasHeldBack: (pcActual !== null || pcPlanned !== null) && hasHeldBack,
-			sources,
-			fallbackDateNote,
-		};
+		const bestForPerCapita = actualVal !== null ? actualVal : plannedVal;
+		const pcBest = computePerCapitaAmount(bestForPerCapita, denom, locale, false);
+		if (denom && pcBest !== null) usedDenominators.push(denom);
+		const pcBestIsPlanned = actualVal === null && plannedVal !== null;
+		const pcDateFormatted = denom ? formatDate(denom.referenceDate, locale) : null;
+		const pcBasisWord = pcBestIsPlanned ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
+		const fallbackDateNote =
+			pcBest && denom?.isFallbackDate && pcDateFormatted ? fill(pc.fallbackDateTag, { date: pcDateFormatted }) : null;
 
 		const diffPctCsv =
 			diffVal !== null && !diffHeldBack && plannedVal !== null && plannedVal > 0
@@ -2053,51 +2038,33 @@ export function prepareOverviewYears(
 			hasCorrected,
 			correctedText,
 			markAlt: `${yr.fiscal_year}: ${markParts.join(", ")}`,
+			perCapitaShort: pcBest ? pcBest.roundedFormatted : null,
+			perCapitaTitle:
+				pcBest && pcDateFormatted
+					? fill(pc.trendCellTitle, {
+							exact: pcBest.exactLabel,
+							basis: pcBasisWord,
+							date: pcDateFormatted,
+						})
+					: null,
+			perCapitaIsPlanned: pcBest !== null && pcBestIsPlanned,
+			perCapitaIsPlanning: false,
+			perCapitaPlanningAlt: null,
+			perCapitaFallbackDate: fallbackDateNote,
+			perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
 		};
 
-		const pcMarkParts: string[] = [];
-		if (pcActual) {
-			pcMarkParts.push(fill(ov.chartPointActual, { amount: pcActual.roundedFormatted }));
-		}
-		if (pcPlanned) {
-			pcMarkParts.push(fill(ov.chartPointPlanned, { amount: pcPlanned.roundedFormatted }));
-		}
-		if (heldBackText && (pcActual || pcPlanned)) {
-			pcMarkParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
-		}
-		if (correctedText && (pcActual || pcPlanned)) {
-			pcMarkParts.push(`${t.corrections.markAlt} (${correctedText})`);
-		}
-		const pcSlot: OverviewChartSlot = {
-			year: yr.fiscal_year,
-			present: pcActual !== null || pcPlanned !== null,
-			href: pcActual !== null || pcPlanned !== null ? yearRoute(locale, yr.fiscal_year, "default") : undefined,
-			actualExpenses: pcActual ? pcActual.quotient : null,
-			actualShort: pcActual ? pcActual.roundedFormatted : null,
-			plannedExpenses: pcPlanned ? pcPlanned.quotient : null,
-			plannedShort: pcPlanned ? pcPlanned.roundedFormatted : null,
-			hasHeldBack: (pcActual !== null || pcPlanned !== null) && hasHeldBack,
-			heldBackText: pcActual !== null || pcPlanned !== null ? heldBackText : null,
-			hasCorrected: (pcActual !== null || pcPlanned !== null) && hasCorrected,
-			correctedText: pcActual !== null || pcPlanned !== null ? correctedText : null,
-			markAlt:
-				pcMarkParts.length > 0
-					? `${yr.fiscal_year}: ${pcMarkParts.join(", ")}`
-					: `${yr.fiscal_year}: ${pc.noPopulationForYear}`,
-		};
-
-		return { row, pcRow, csvRow, slot, pcSlot };
+		return { row, csvRow, slot };
 	};
 
 	const built = navSeriesDesc.map(buildRowAndSlotData);
 	const allRows = built.map((b) => b.row);
-	const pcAllRows = built.map((b) => b.pcRow);
 	const csvRows = built.map((b) => b.csvRow);
 	const slotByYear = new Map(built.map((b) => [b.slot.year, b.slot]));
-	const pcSlotByYear = new Map(built.map((b) => [b.pcSlot.year, b.pcSlot]));
 
 	let planningHasAnyHeldBack = false;
 	let planningHasAnyCorrected = false;
+	let newestPlanningPopDenom: ResolvedDenominator | null = null;
 	for (const yr of planningSeriesAsc) {
 		const planning = yr.planning;
 		if (!planning) continue;
@@ -2136,6 +2103,14 @@ export function prepareOverviewYears(
 		if (heldBackText) markParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
 		if (correctedText) markParts.push(`${t.corrections.markAlt} (${correctedText})`);
 
+		const denom = resolvePopulationDenominator(population, yr.fiscal_year, "planning");
+		const pcPlanning = computePerCapitaAmount(planningVal, denom, locale, false);
+		if (denom && pcPlanning !== null) {
+			usedDenominators.push(denom);
+			newestPlanningPopDenom = denom;
+		}
+		const pcDateFormatted = denom ? formatDate(denom.referenceDate, locale) : null;
+
 		slotByYear.set(yr.fiscal_year, {
 			year: yr.fiscal_year,
 			present: planningVal !== null,
@@ -2151,39 +2126,20 @@ export function prepareOverviewYears(
 			hasCorrected: planningVal !== null && hasCorrected,
 			correctedText: planningVal !== null ? correctedText : null,
 			markAlt: `${yr.fiscal_year}: ${markParts.join(", ")}`,
-		});
-
-		const denom = resolvePopulationDenominator(population, yr.fiscal_year, "planning");
-		if (denom && planningVal !== null) usedDenominators.push(denom);
-		const pcPlanning = computePerCapitaAmount(planningVal, denom, locale, false);
-		const pcMarkParts: string[] = [];
-		if (pcPlanning) {
-			pcMarkParts.push(fill(ov.chartPointPlanning, { amount: pcPlanning.roundedFormatted }));
-			if (denom) {
-				pcMarkParts.push(fill(pc.planningMarkAlt, { date: formatDate(denom.referenceDate, locale) }));
-			}
-		}
-		if (heldBackText && pcPlanning) pcMarkParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
-		if (correctedText && pcPlanning) pcMarkParts.push(`${t.corrections.markAlt} (${correctedText})`);
-
-		pcSlotByYear.set(yr.fiscal_year, {
-			year: yr.fiscal_year,
-			present: pcPlanning !== null,
-			href: undefined,
-			actualExpenses: null,
-			actualShort: null,
-			plannedExpenses: null,
-			plannedShort: null,
-			planningExpenses: pcPlanning ? pcPlanning.quotient : null,
-			planningShort: pcPlanning ? pcPlanning.roundedFormatted : null,
-			hasHeldBack: pcPlanning !== null && hasHeldBack,
-			heldBackText: pcPlanning !== null ? heldBackText : null,
-			hasCorrected: pcPlanning !== null && hasCorrected,
-			correctedText: pcPlanning !== null ? correctedText : null,
-			markAlt:
-				pcMarkParts.length > 0
-					? `${yr.fiscal_year}: ${pcMarkParts.join(", ")}`
-					: `${yr.fiscal_year}: ${pc.noPopulationForYear}`,
+			perCapitaShort: pcPlanning ? pcPlanning.roundedFormatted : null,
+			perCapitaTitle:
+				pcPlanning && pcDateFormatted
+					? fill(pc.trendCellTitle, {
+							exact: pcPlanning.exactLabel,
+							basis: t.trend.planningRowTag,
+							date: pcDateFormatted,
+						})
+					: null,
+			perCapitaIsPlanned: false,
+			perCapitaIsPlanning: pcPlanning !== null,
+			perCapitaPlanningAlt: pcPlanning && pcDateFormatted ? fill(pc.planningMarkAlt, { date: pcDateFormatted }) : null,
+			perCapitaFallbackDate: null,
+			perCapitaAbsentLabel: population && !denom ? pc.noPopulationForYear : null,
 		});
 
 		const sourceNotes = [heldBackText, correctedText].filter((d): d is string => Boolean(d));
@@ -2203,7 +2159,6 @@ export function prepareOverviewYears(
 
 	const showChart = navigable.length >= OVERVIEW_CHART_MIN_YEARS;
 	const slots: OverviewChartSlot[] = [];
-	const pcSlots: OverviewChartSlot[] = [];
 	const allChartYears = [...navSeriesDesc.map((y) => y.fiscal_year), ...planningSeriesAsc.map((y) => y.fiscal_year)];
 	if (allChartYears.length > 0) {
 		const minYear = Math.min(...allChartYears);
@@ -2212,22 +2167,6 @@ export function prepareOverviewYears(
 			const existing = slotByYear.get(year);
 			slots.push(
 				existing ?? {
-					year,
-					present: false,
-					actualExpenses: null,
-					actualShort: null,
-					plannedExpenses: null,
-					plannedShort: null,
-					planningExpenses: null,
-					planningShort: null,
-					hasHeldBack: false,
-					heldBackText: null,
-					markAlt: String(year),
-				},
-			);
-			const pcExisting = pcSlotByYear.get(year);
-			pcSlots.push(
-				pcExisting ?? {
 					year,
 					present: false,
 					actualExpenses: null,
@@ -2273,20 +2212,14 @@ export function prepareOverviewYears(
 	const openRows = foldTable ? allRows.slice(0, OVERVIEW_TABLE_OPEN_COUNT) : allRows;
 	const decadeGroups = foldTable ? buildDecades(allRows, ov.tableDecadeCaption) : [];
 
-	const pcNote = population ? buildPerCapitaMultiYearNote(population, usedDenominators, locale) : null;
-	const perCapita: PreparedOverviewPerCapita | null =
-		population && pcNote
-			? {
-					slots: pcSlots,
-					chartAltSentence: `${pc.overviewChartAltPrefix} ${pcSlots
-						.filter((s) => s.present)
-						.map((s) => s.markAlt)
-						.join("; ")}.`,
-					allRows: pcAllRows,
-					openRows: foldTable ? pcAllRows.slice(0, OVERVIEW_TABLE_OPEN_COUNT) : pcAllRows,
-					decadeGroups: foldTable ? buildDecades(pcAllRows, pc.overviewTableDecadeCaption) : [],
-					note: pcNote,
-				}
+	const perCapitaNote = population ? buildPerCapitaMultiYearNote(population, usedDenominators, locale) : null;
+	const hasPerCapita = population !== null && perCapitaNote !== null;
+	const planningPopLegend =
+		hasPerCapita && newestPlanningPopDenom
+			? fill(pc.planningMarkLegend, {
+					date: formatDate(newestPlanningPopDenom.referenceDate, locale),
+					residents: formatInteger(newestPlanningPopDenom.residents, locale),
+				})
 			: null;
 
 	const extraCsvColumns: string[] = [
@@ -2333,7 +2266,9 @@ export function prepareOverviewYears(
 		allRows,
 		openRows,
 		decadeGroups,
-		perCapita,
+		hasPerCapita,
+		perCapitaNote,
+		planningPopLegend,
 		csvHref: tableCsvDataHref(csvText),
 		csvFileName: overviewYearsCsvFileName(locale),
 		sourcePlanNames,
