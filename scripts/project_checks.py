@@ -2530,18 +2530,18 @@ def _call_contains_pdftotext(node: ast.Call) -> bool:
 
 
 def _collect_reader_bindings(
-    tree: ast.AST,
+    import_nodes: list[ast.Import | ast.ImportFrom],
     *,
     reader_functions: Mapping[str, frozenset[str]],
 ) -> tuple[dict[str, str], dict[str, set[str]]]:
-    """Return ``(direct_fn_aliases, module_aliases_to_fn_names)`` for a module AST."""
+    """Return ``(direct_fn_aliases, module_aliases_to_fn_names)`` for a module's imports."""
     by_pkg: dict[str, set[str]] = collections.defaultdict(set)
     for mod, fns in reader_functions.items():
         by_pkg[mod.split(".", 1)[0]].update(fns)
 
     fn_aliases: dict[str, str] = {}
     mod_aliases: dict[str, set[str]] = {}
-    for node in ast.walk(tree):
+    for node in import_nodes:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 bound = alias.asname or alias.name
@@ -2600,6 +2600,15 @@ def find_safe_intake_violations(
         return violations
 
     all_reader_fn_names: set[str] = {fn for fns in reader_functions.values() for fn in fns}
+    quick_tokens: tuple[str, ...] = (
+        *sorted(parser_packages),
+        "pdftotext",
+        *sorted(all_reader_fn_names),
+        "importlib",
+        "__import__",
+        "resolve_name",
+        "sys.modules",
+    )
 
     for pkg_dir in sorted(packages_dir.iterdir()):
         if not pkg_dir.is_dir() or pkg_dir.name.startswith("."):
@@ -2611,7 +2620,18 @@ def find_safe_intake_violations(
             if "__pycache__" in py_file.parts:
                 continue
             rel_path = py_file.relative_to(root).as_posix()
-            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+            source = py_file.read_text(encoding="utf-8")
+            if not any(tok in source for tok in quick_tokens):
+                continue
+            tree = ast.parse(source, filename=rel_path)
+
+            import_nodes: list[ast.Import | ast.ImportFrom] = []
+            call_nodes: list[ast.Call] = []
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    import_nodes.append(node)
+                elif isinstance(node, ast.Call):
+                    call_nodes.append(node)
 
             # 1. Downloaded-file parser imports
             for lineno, top_pkg, _full_mod, _symbol in _iter_imported_entries(tree):
@@ -2631,11 +2651,11 @@ def find_safe_intake_violations(
                     )
 
             # 2. Direct pdftotext subprocess execution outside sandbox helper
-            if rel_path not in sandbox_helper_files:
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.Call) and _call_contains_pdftotext(node):
+            if rel_path not in sandbox_helper_files and "pdftotext" in source:
+                for call_node in call_nodes:
+                    if _call_contains_pdftotext(call_node):
                         violations.append(
-                            f"{rel_path}:{node.lineno}: direct invocation of 'pdftotext' "
+                            f"{rel_path}:{call_node.lineno}: direct invocation of 'pdftotext' "
                             "bypasses malenter.sandbox; use run_command_in_sandbox"
                         )
 
@@ -2645,12 +2665,10 @@ def find_safe_intake_violations(
             own_mod = _module_name_from_src_path(rel_path, pkg_dir.name)
             own_pkg = pkg_dir.name
             fn_aliases, mod_aliases = _collect_reader_bindings(
-                tree, reader_functions=reader_functions
+                import_nodes, reader_functions=reader_functions
             )
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.Call):
-                    continue
-                func = node.func
+            for call_node in call_nodes:
+                func = call_node.func
                 if isinstance(func, ast.Name) and func.id in fn_aliases:
                     qual = fn_aliases[func.id]
                     target_pkg = qual.split(".", 1)[0]
@@ -2659,7 +2677,7 @@ def find_safe_intake_violations(
                     if own_mod and qual.startswith(f"{own_mod}."):
                         continue
                     violations.append(
-                        f"{rel_path}:{node.lineno}: direct call to reader {qual!r} outside "
+                        f"{rel_path}:{call_node.lineno}: direct call to reader {qual!r} outside "
                         "malenter.sandbox; route downloaded files through run_reader_in_sandbox"
                     )
                 elif isinstance(func, ast.Attribute):
@@ -2669,13 +2687,13 @@ def find_safe_intake_violations(
                         and func.attr in mod_aliases[func.value.id]
                     ):
                         violations.append(
-                            f"{rel_path}:{node.lineno}: direct call to reader "
+                            f"{rel_path}:{call_node.lineno}: direct call to reader "
                             f"{func.value.id}.{func.attr!r} outside malenter.sandbox; "
                             "route downloaded files through run_reader_in_sandbox"
                         )
                     elif isinstance(func.value, ast.Call) and func.attr in all_reader_fn_names:
                         violations.append(
-                            f"{rel_path}:{node.lineno}: dynamic direct call to reader "
+                            f"{rel_path}:{call_node.lineno}: dynamic direct call to reader "
                             f"{func.attr!r} outside malenter.sandbox; "
                             "route downloaded files through run_reader_in_sandbox"
                         )

@@ -58,8 +58,8 @@ class SandboxLimits:
     """Resource limits enforced on every sandboxed reader invocation."""
 
     memory_bytes: int = 2 * 1024 * 1024 * 1024  # 2 GiB virtual address space
-    cpu_seconds: int = 300  # 5 min processor time
-    timeout_seconds: float = 300.0  # 5 min wall-clock timeout
+    cpu_seconds: int = 900  # 15 min processor time (full 700+ page budget plans need ~6 min)
+    timeout_seconds: float = 900.0  # 15 min wall-clock timeout
     max_output_bytes: int = 128 * 1024 * 1024  # 128 MiB stdout JSON/text cap
     max_fsize_bytes: int = 64 * 1024 * 1024  # 64 MiB private /tmp write cap
 
