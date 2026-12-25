@@ -21,7 +21,9 @@ import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "no
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { copy } from "../src/copy/index.ts";
 import * as routesMod from "../src/i18n/routes.ts";
+import { formatEuroExact } from "../src/lib/format.ts";
 import * as popMod from "../src/lib/population.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
@@ -254,6 +256,56 @@ test("Req 1, 2, 3, L3 (unit): MIN_PER_CAPITA_EUR constant, < 1 EUR screen omissi
 		"L3: null population exports null (empty CSV cell)",
 	);
 
+	// Review 1 L3: the 1 EUR display limit is sourced from MIN_PER_CAPITA_EUR, never typed by hand in copy.
+	assert.equal(
+		typeof popMod.formatPerCapitaBelowThreshold,
+		"function",
+		"L3: formatPerCapitaBelowThreshold helper must be exported from population.ts",
+	);
+	for (const locale of ["de", "en"]) {
+		const limitFormatted = formatEuroExact(popMod.MIN_PER_CAPITA_EUR, locale);
+		assert.match(
+			copy[locale].perCapita.belowThreshold,
+			/\{limit\}/,
+			`L3 (${locale}): copy.perCapita.belowThreshold must use {limit} slot instead of hardcoding the threshold`,
+		);
+		assert.match(
+			copy[locale].pages.method.perCapitaSection.body,
+			/\{limit\}/,
+			`L3 (${locale}): method perCapitaSection.body must use {limit} slot instead of hardcoding the threshold`,
+		);
+		assert.ok(
+			popMod.formatPerCapitaBelowThreshold(locale).includes(limitFormatted),
+			`L3 (${locale}): formatPerCapitaBelowThreshold must include "${limitFormatted}"`,
+		);
+		const methodBody = popMod.buildPerCapitaMethodBody(
+			{
+				area: { ars: "999990000000", name: "Musterstadt" },
+				publisher: "Statistisches Landesamt",
+				licence: { id: "dl-de/by-2-0", name: "DL-DE-BY-2.0", url: "https://example.invalid" },
+				figures: [denom.figure],
+			},
+			locale,
+		);
+		assert.ok(
+			methodBody.includes(limitFormatted),
+			`L3 (${locale}): buildPerCapitaMethodBody must fill {limit} with "${limitFormatted}"`,
+		);
+		assert.doesNotMatch(methodBody, /\{limit\}/, `L3 (${locale}): method body must not leak raw {limit}`);
+	}
+
+	// Review 1 L4: German years-page per-resident sentence must not collide year and amount side-by-side.
+	assert.doesNotMatch(
+		copy.de.trend.leadPerCapitaBoth,
+		/\{actualYear\}\s+\{actualPerCapita\}|\{planYear\}\s+\{planPerCapita\}/,
+		"L4: German leadPerCapitaBoth must not place year directly before the amount",
+	);
+	assert.doesNotMatch(
+		copy.de.trend.leadPerCapitaOne,
+		/\{year\}\s+\{perCapita\}/,
+		"L4: German leadPerCapitaOne must not place year directly before the amount",
+	);
+
 	// Req 1 & L4: ONE shared component PerResidentAmount.svelte carrying data-per-resident-component, no copy/i18n/format imports.
 	const perResSrc = await readFile(path.join(pkgRoot, "src/components/PerResidentAmount.svelte"), "utf8");
 	assert.match(
@@ -299,6 +351,10 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 		);
 		const inc2026 = JSON.parse(await readFile(path.join(apiDir, "v1/budget/999990000000/income/2026.json"), "utf8"));
 		const acc2025 = JSON.parse(await readFile(path.join(apiDir, "v1/budget/999990000000/accounts/2025.json"), "utf8"));
+		const topicsJson = JSON.parse(await readFile(path.join(apiDir, "v1/budget/999990000000/topics.json"), "utf8"));
+		const topicVerw2026 = topicsJson.topics
+			.find((tp) => tp.id === "verwaltung")
+			.years.find((y) => y.fiscal_year === 2026);
 
 		const residentsFor = (fiscalYear) =>
 			popJson.figures.find((f) => f.reference_date === `${fiscalYear - 1}-12-31`).residents;
@@ -333,14 +389,18 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 					formatExpectedPerCapita(y2026Totals.income, res2026, "de"),
 					formatExpectedPerCapita(y2026Totals.expenses, res2026, "de"),
 					formatExpectedPerCapita(y2026Totals.result, res2026, "de", true),
+					formatExpectedPerCapita(y2025Totals.income, res2025, "de"),
 					formatExpectedPerCapita(y2025Totals.expenses, res2025, "de"),
+					formatExpectedPerCapita(y2025Totals.result, res2025, "de", true),
 				],
 				expectedEn: [
 					`That is ${formatExpectedPerCapita(y2026Totals.expenses, res2026, "en")} (planned).`,
 					formatExpectedPerCapita(y2026Totals.income, res2026, "en"),
 					formatExpectedPerCapita(y2026Totals.expenses, res2026, "en"),
 					formatExpectedPerCapita(y2026Totals.result, res2026, "en", true),
+					formatExpectedPerCapita(y2025Totals.income, res2025, "en"),
 					formatExpectedPerCapita(y2025Totals.expenses, res2025, "en"),
+					formatExpectedPerCapita(y2025Totals.result, res2025, "en", true),
 				],
 			},
 			{
@@ -366,8 +426,16 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 				en: "/en/2026/task/area-1/",
 				exactCount: 3,
 				expectBelowRing: false,
-				expectedDe: [formatExpectedPerCapita(area1Fig.expenses, res2026, "de")],
-				expectedEn: [formatExpectedPerCapita(area1Fig.expenses, res2026, "en")],
+				expectedDe: [
+					formatExpectedPerCapita(area1Fig.income, res2026, "de"),
+					formatExpectedPerCapita(area1Fig.expenses, res2026, "de"),
+					formatExpectedPerCapita(area1Fig.result, res2026, "de", true),
+				],
+				expectedEn: [
+					formatExpectedPerCapita(area1Fig.income, res2026, "en"),
+					formatExpectedPerCapita(area1Fig.expenses, res2026, "en"),
+					formatExpectedPerCapita(area1Fig.result, res2026, "en", true),
+				],
 			},
 			{
 				kind: "department root",
@@ -375,8 +443,16 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 				en: "/en/2026/department/",
 				exactCount: 3,
 				expectBelowRing: false,
-				expectedDe: [formatExpectedPerCapita(y2026Totals.expenses, res2026, "de")],
-				expectedEn: [formatExpectedPerCapita(y2026Totals.expenses, res2026, "en")],
+				expectedDe: [
+					formatExpectedPerCapita(y2026Totals.income, res2026, "de"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "de"),
+					formatExpectedPerCapita(y2026Totals.result, res2026, "de", true),
+				],
+				expectedEn: [
+					formatExpectedPerCapita(y2026Totals.income, res2026, "en"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "en"),
+					formatExpectedPerCapita(y2026Totals.result, res2026, "en", true),
+				],
 			},
 			{
 				kind: "unit",
@@ -401,8 +477,16 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 				en: "/en/2026/topics/verwaltung/",
 				exactCount: 3,
 				expectBelowRing: false,
-				expectedDe: [formatExpectedPerCapita(unit11101Fig.expenses, res2026, "de")],
-				expectedEn: [formatExpectedPerCapita(unit11101Fig.expenses, res2026, "en")],
+				expectedDe: [
+					formatExpectedPerCapita(topicVerw2026.amount_eur, res2026, "de"),
+					formatExpectedPerCapita(topicVerw2026.own_income_eur, res2026, "de"),
+					formatExpectedPerCapita(Math.abs(topicVerw2026.subsidy_eur), res2026, "de"),
+				],
+				expectedEn: [
+					formatExpectedPerCapita(topicVerw2026.amount_eur, res2026, "en"),
+					formatExpectedPerCapita(topicVerw2026.own_income_eur, res2026, "en"),
+					formatExpectedPerCapita(Math.abs(topicVerw2026.subsidy_eur), res2026, "en"),
+				],
 			},
 			{
 				kind: "income overview",
@@ -410,8 +494,16 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 				en: "/en/2026/income/",
 				exactCount: 3,
 				expectBelowRing: false,
-				expectedDe: [formatExpectedPerCapita(y2026Totals.income, res2026, "de")],
-				expectedEn: [formatExpectedPerCapita(y2026Totals.income, res2026, "en")],
+				expectedDe: [
+					formatExpectedPerCapita(y2026Totals.income, res2026, "de"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "de"),
+					formatExpectedPerCapita(y2026Totals.result, res2026, "de", true),
+				],
+				expectedEn: [
+					formatExpectedPerCapita(y2026Totals.income, res2026, "en"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "en"),
+					formatExpectedPerCapita(y2026Totals.result, res2026, "en", true),
+				],
 			},
 			{
 				kind: "income kind",
@@ -744,8 +836,43 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 						}
 					}
 
+					// Review 1 M1: phone text sizes on every totals strip must stay at origin/main scale
+					// (.fig-amount >= 16 px, dt >= 12.48 px = 0.78 rem, non-original .fig-per-capita >= 12 px = 0.75 rem).
+					for (const stripRoute of [
+						"/2026/",
+						"/2026/einheit/produktbudget-11101/",
+						"/2025/einheit/produktbudget-11101/",
+					]) {
+						for (const width of [320, 375]) {
+							await browser.setViewport(width, 812);
+							await browser.goto(`${srv.origin}${stripRoute}`);
+							const sizes = await browser.eval(`(() => {
+								const strip = document.querySelector("[data-totals-strip]");
+								const hasOriginal = strip?.hasAttribute("data-has-original") ?? false;
+								const amtFs = [...document.querySelectorAll(".fig-strip .fig-amount")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+								const dtFs = [...document.querySelectorAll(".fig-strip dt")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+								const pcFs = [...document.querySelectorAll(".fig-strip .fig-per-capita:not(.fig-per-capita-empty)")].map((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+								return { hasOriginal, minAmt: Math.min(...amtFs), minDt: Math.min(...dtFs), minPc: Math.min(...pcFs) };
+							})()`);
+							assert.ok(
+								sizes.minAmt >= 15.99,
+								`M1 ${width}px ${stripRoute}: .fig-strip .fig-amount font-size ${sizes.minAmt}px must be >= 16px`,
+							);
+							assert.ok(
+								sizes.minDt >= 12.47,
+								`M1 ${width}px ${stripRoute}: .fig-strip dt font-size ${sizes.minDt}px must be >= 12.48px (0.78rem)`,
+							);
+							if (!sizes.hasOriginal) {
+								assert.ok(
+									sizes.minPc >= 11.99,
+									`M1 ${width}px ${stripRoute}: .fig-strip .fig-per-capita font-size ${sizes.minPc}px must be >= 12px (0.75rem)`,
+								);
+							}
+						}
+					}
+
 					// Inspect all key changed page kinds at 320, 375 and 1280 px in light + dark, WCAG 1.4.12 spacing,
-					// forced-colors, print, and axe-core.
+					// forced-colors, print, computed AAA >= 7:1 contrast, and axe-core.
 					const visualRoutes = [
 						"/",
 						"/2026/einheit/produktbudget-11101/",
@@ -835,6 +962,49 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 						await browser.eval(axeBundle.source);
 						for (const theme of ["light", "dark"]) {
 							await browser.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+							const contrastRes = await browser.eval(`(() => {
+								const parseRgb = (s) => {
+									const m = s.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+									return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] !== undefined ? Number(m[4]) : 1] : null;
+								};
+								const relLum = ([r, g, b]) => {
+									const ch = [r, g, b].map((v) => {
+										const c = v / 255;
+										return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+									});
+									return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+								};
+								const ratio = (fg, bg) => {
+									const l1 = relLum(fg);
+									const l2 = relLum(bg);
+									return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+								};
+								const effBg = (el) => {
+									let cur = el;
+									while (cur) {
+										const bg = parseRgb(getComputedStyle(cur).backgroundColor);
+										if (bg && bg[3] > 0.01) return bg;
+										cur = cur.parentElement;
+									}
+									return [255, 255, 255, 1];
+								};
+								const lows = [];
+								for (const el of document.querySelectorAll("[data-per-capita], [data-per-capita-note]")) {
+									const r = el.getBoundingClientRect();
+									if (r.width === 0 || r.height === 0) continue;
+									const fg = parseRgb(getComputedStyle(el).color);
+									const bg = effBg(el);
+									if (!fg || !bg) continue;
+									const cr = ratio(fg, bg);
+									if (cr < 7.0) lows.push({ text: el.textContent?.trim().slice(0, 40), cr: Math.round(cr * 100) / 100 });
+								}
+								return lows;
+							})()`);
+							assert.deepEqual(
+								contrastRes,
+								[],
+								`${route} (${theme}): per-resident text/note contrast must meet WCAG AAA >= 7:1`,
+							);
 							const axeRes = await browser.eval(
 								`axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })`,
 							);
@@ -890,6 +1060,14 @@ test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves
 						fig.expenses = 5_000;
 						fig.income = 0;
 						fig.result = -5_000;
+					}
+				}
+			}
+			const rootNode = task.nodes.find((n) => n.kind === "root");
+			if (rootNode) {
+				for (const fig of rootNode.figures) {
+					if (fig.fiscal_year === 2023) {
+						fig.expenses = 0;
 					}
 				}
 			}
@@ -962,6 +1140,17 @@ test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves
 			assert.doesNotMatch(row2023, forbiddenRe, `L2 ${route}: 2023 0 EUR row must NOT say no population`);
 		}
 
+		// L3/L5: Start page `/` overview CSV also exports "0" for the reported 2023 = 0 EUR row.
+		{
+			const homeA = await readFile(routeToDistFile(distA, "/"), "utf8");
+			const homeCsv = decodeDataCsvHref(homeA);
+			const homeLines = homeCsv.trim().split(/\r?\n/);
+			const homePcIdx = parseCsvLine(homeLines[0]).findIndex((c) => /je Einwohnerin und Einwohner/i.test(c));
+			assert.ok(homePcIdx >= 0, `L3 /: overview CSV missing per-resident column in "${homeLines[0]}"`);
+			const homeRow2023 = homeLines.find((l) => l.startsWith("2023,"));
+			assert.equal(parseCsvLine(homeRow2023)[homePcIdx], "0", 'L3 /: 2023 0 EUR must export "0" in overview CSV');
+		}
+
 		// Part B (L4): Year without a population figure across ALL page kinds (population only on 2025-12-31,
 		// so 2026 has population while 2024 and 2025 have none).
 		const apiB = await buildComprehensiveFixture(path.join(tmpBase, "b-src"));
@@ -1013,6 +1202,33 @@ test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves
 		assert.ok(pcIdxB >= 0, `L3/L4: trend CSV must include per-resident column in "${csvBLines[0]}"`);
 		const row2025B = csvBLines.find((l) => l.startsWith("2025,"));
 		assert.equal(parseCsvLine(row2025B)[pcIdxB], "", "L3/L4: year without population must export empty CSV cell");
+		// L5: Multi-year tables on /verlauf/aufgabe/ and / announce noPopulationForYear for 2024 and 2025,
+		// and / overview CSV exports "" for years without population.
+		for (const missingYr of ["2024", "2025"]) {
+			const trRow = trendB.match(new RegExp(`<tr\\b[^>]*data-trend-year="${missingYr}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i"));
+			assert.ok(trRow, `L5 /verlauf/aufgabe/: missing row for ${missingYr}`);
+			assert.match(
+				trRow[1],
+				/keine amtliche Einwohnerzahl vor Jahresbeginn/i,
+				`L5 /verlauf/aufgabe/ (${missingYr}): must announce noPopulationForYear`,
+			);
+		}
+		const homeB = await readFile(routeToDistFile(distB, "/"), "utf8");
+		const homeDetailsB =
+			homeB.match(/<details\b[^>]*data-overview-years-details="total"[^>]*>[\s\S]*?<\/details>/i)?.[0] ?? "";
+		assert.match(
+			homeDetailsB,
+			/keine amtliche Einwohnerzahl vor Jahresbeginn/i,
+			"L5 /: overview years table must announce noPopulationForYear for years without prior population",
+		);
+		const homeCsvB = decodeDataCsvHref(homeB);
+		const homeCsvBLines = homeCsvB.trim().split(/\r?\n/);
+		const homePcIdxB = parseCsvLine(homeCsvBLines[0]).findIndex((c) => /je Einwohnerin und Einwohner/i.test(c));
+		assert.equal(
+			parseCsvLine(homeCsvBLines.find((l) => l.startsWith("2025,")))[homePcIdxB],
+			"",
+			"L5 /: overview CSV must export empty cell for year without population",
+		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
