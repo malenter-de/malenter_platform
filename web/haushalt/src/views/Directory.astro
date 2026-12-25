@@ -195,10 +195,7 @@ function annotateProvisionalOnly(text: string) {
 			: seg,
 	);
 }
-const controlBarNote: ControlBarNote | null =
-	basisControl.kind === "note"
-		? { ...basisControl, textBeforeSegments: annotateProvisionalOnly(basisControl.textBefore) }
-		: null;
+const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 const rawStatusTag = planHeader.basisLabel ?? (ctx.isPartsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
 const statusTag = rawStatusTag === t.ui.yearStatusActualProvisional ? t.explorer.answer.basisProvisional : rawStatusTag;
 const primaryApiPath = `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;

@@ -122,7 +122,7 @@ function assertFoldedSupplementBelow(html, scope, targetPattern, label) {
 	if (/^<div\b/i.test(targetMatch[0])) {
 		const balanced = extractBalancedDiv(html, targetMatch.index);
 		assert.ok(balanced, `${label}: unbalanced <div> for target ${targetPattern}`);
-		targetEndIdx = balanced.end;
+		targetEndIdx = balanced.endIndex;
 	}
 	assert.ok(
 		targetEndIdx <= openMatch.index,
