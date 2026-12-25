@@ -887,3 +887,18 @@ test("Review 2 H1 & L1 (unit): collectPageCorrections merges causes across table
 		);
 	}
 });
+
+test("Review 2 live-build polish #3 (unit): subCompareYear keeps year label glued to amount with NBSP", () => {
+	for (const locale of ["de", "en"]) {
+		assert.match(
+			copy[locale].explorer.subCompareYear,
+			/:\u00A0\{amount\}/,
+			`${locale}: subCompareYear must join year and amount with NBSP: "${copy[locale].explorer.subCompareYear}"`,
+		);
+		assert.match(
+			copy[locale].explorer.subCompareYearWithBasis,
+			/:\u00A0\{amount\}/,
+			`${locale}: subCompareYearWithBasis must join year/basis and amount with NBSP: "${copy[locale].explorer.subCompareYearWithBasis}"`,
+		);
+	}
+});

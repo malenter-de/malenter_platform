@@ -89,39 +89,10 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			if (!mainMatch) continue;
 			const mainHtml = mainMatch[1];
 
-			// Check remark words before the first figure inside <main> (Req 8 / L6: <= 15 words).
-			// Broad DOM scan counting ALL visible <p>, <details> summary, <aside>, and [role="note"] blocks
-			// before the first figure (excluding only structural chrome like eyebrow, trails, headings, and jump links).
-			const firstFigIdx = mainHtml.search(
-				/data-totals-strip\b|data-headline-figure\b|data-trend-lead\b|data-level-explorer\b|data-years-chart\b|data-investments-summary\b/,
-			);
-			if (firstFigIdx > 0) {
-				const beforeFirstFig = mainHtml
-					.slice(0, firstFigIdx)
-					.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, "")
-					.replace(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi, "");
-				const structuralBeforeSkip =
-					/\b(?:eyebrow|page-trails|source-jump|trail-details|home-toolbar|control-bar|subtitle|questions-intro|ask-ai-way|data-lead|method-lead|glossary-lead|lead\b|hero-lead|dir-lead|topic-explainer)\b/i;
-				const remarkMatches = [...beforeFirstFig.matchAll(/<(p|details|aside|div)\b([^>]*)>([\s\S]*?)<\/\1>/gi)];
-				let remarkWords = 0;
-				for (const m of remarkMatches) {
-					const tag = m[1].toLowerCase();
-					const attrs = m[2];
-					if (tag === "div" && !/\brole="note"\b/i.test(attrs)) continue;
-					if (structuralBeforeSkip.test(attrs)) continue;
-					// For closed <details>, only visible <summary> counts as visible remark text before clicking.
-					const inner = tag === "details" ? (m[3].match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ?? "") : m[3];
-					remarkWords += countWords(stripTags(inner));
-				}
-				assert.ok(
-					remarkWords <= 15,
-					`${rel}: expected at most 15 words of remark before first figure, found ${remarkWords}`,
-				);
-			}
-
 			// Check remarks between headline (TotalsStrip) and picture (LevelExplorer / InvestmentsSummary):
 			// Req 8 / L6: broad scan counting ALL visible remark blocks (<p>, <details>, <aside>, [role="note"])
 			// outside structural controls/leads/links — at most 1 remark line between headline and picture.
+			// (Visible remark words before the first figure are verified via a real Chromium DOM walker below — Review 2 M4.)
 			const totalsEndMatch = mainHtml.match(/<dl\b[^>]*data-totals-strip[^>]*>[\s\S]*?<\/dl>/i);
 			const picStartIdx = mainHtml.search(/data-level-explorer\b|data-investments-summary\b/);
 			if (totalsEndMatch && totalsEndMatch.index !== undefined && picStartIdx > totalsEndMatch.index) {
@@ -241,44 +212,112 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				);
 			}
 
-			// L1: on pages carrying "Nachtrag" / "supplement", the first visible occurrence in main content
-			// (outside nav, trails, term-notes, popovers, sr-only, and interactive <summary>/<h1>) must open the glossary term.
-			const isL1Page =
+			// Review 2 M1: when no annual accounts exist on the default fixture, table captions and column
+			// headers must not call provisional plan results "tatsächliche Ergebnisse" / "actual results" / "Ist".
+			const isM1TablePage =
+				rel === "/" ||
+				rel === "/en/" ||
+				rel === "/verlauf/aufgabe/" ||
+				rel === "/en/trend/task/" ||
+				rel === "/verlauf/aufgabe/area-1/" ||
+				rel === "/en/trend/task/area-1/" ||
+				rel.startsWith("/2026/thema/") ||
+				rel.startsWith("/en/2026/topic/");
+			if (isM1TablePage) {
+				for (const capMatch of mainHtml.matchAll(/<p\b[^>]*data-table-caption[^>]*>([\s\S]*?)<\/p>/gi)) {
+					const capText = stripTags(capMatch[1]);
+					assert.doesNotMatch(
+						capText,
+						/tatsächliche Ergebnisse|\bactual results\b/i,
+						`${rel}: Review 2 M1 — provisional table caption must not claim actual results: "${capText}"`,
+					);
+				}
+				for (const thMatch of mainHtml.matchAll(/<th\b[^>]*scope="col"[^>]*>([\s\S]*?)<\/th>/gi)) {
+					const thText = stripTags(thMatch[1]);
+					assert.doesNotMatch(
+						thText,
+						/\(Ist,\s*sonst\s*Plan\)|\(actual,\s*else\s*plan\)/i,
+						`${rel}: Review 2 M1 — provisional per-capita header must not say (Ist/actual, else plan): "${thText}"`,
+					);
+				}
+			}
+
+			// Review 2 live-build polish #1: on /{year}/einnahmen/ and /en/{year}/income/, "Quelle ↓" sits
+			// inside .hero-title-row beside <h1> rather than on a standalone ControlBar row.
+			if (rel === "/2026/einnahmen/" || rel === "/en/2026/income/") {
+				const titleRow = mainHtml.match(/<div\b[^>]*class="[^"]*\bhero-title-row\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+				assert.ok(titleRow, `${rel}: live-build polish #1 — expected .hero-title-row wrapping <h1> and Quelle ↓`);
+				assert.match(
+					titleRow[1],
+					/data-source-jump/,
+					`${rel}: live-build polish #1 — Quelle ↓ must sit inside .hero-title-row beside <h1>`,
+				);
+				assert.doesNotMatch(
+					mainHtml,
+					/class="[^"]*\bcontrol-source-jump\b[^"]*"/,
+					`${rel}: live-build polish #1 — ControlBar must not render a separate source-jump row`,
+				);
+			}
+
+			// Review 2 L2 (expanded): on pages carrying "Nachtrag" / "supplement", the first visible occurrence
+			// in main content must carry a <Term> popover trigger for "nachtragshaushalt".
+			// Rule: plain "Nachtrag" / "supplement" inside an interactive <summary> is permitted (nested <button>
+			// inside <summary> is invalid HTML) ONLY when the first line inside that opened <details> body carries
+			// a <button data-term-trigger="nachtragshaushalt">.
+			const isL2Page =
 				rel === "/" ||
 				rel === "/en/" ||
 				rel === "/2024/amt/" ||
 				rel === "/en/2024/department/" ||
+				rel === "/2024/einheit/produktbudget-11101/" ||
+				rel === "/en/2024/unit/produktbudget-11101/" ||
+				rel === "/2026/verzeichnis/" ||
+				rel === "/en/2026/index/" ||
 				rel === "/verlauf/aufgabe/" ||
 				rel === "/en/trend/task/" ||
 				rel === "/verlauf/aufgabe/area-1/" ||
 				rel === "/en/trend/task/area-1/" ||
 				rel === "/fragen/" ||
 				rel === "/en/questions/";
-			if (isL1Page) {
+			if (isL2Page) {
 				const isEn = rel.startsWith("/en/");
 				const wordRe = isEn ? /\bsupplement(?:ary|s)?\b/i : /\bNachtrag\w*\b/;
-				const cleanedForL1 = mainHtml
+				const cleanedForL2 = mainHtml
 					.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
 					.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
 					.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, "")
-					.replace(/<summary\b[^>]*>[\s\S]*?<\/summary>/gi, "")
 					.replace(/<details\b[^>]*class="[^"]*\bterm-notes\b[^"]*"[^>]*>[\s\S]*?<\/details>/gi, "")
 					.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "")
 					.replace(/<span\b[^>]*\bclass="sr-only"[^>]*>[\s\S]*?<\/span>/gi, "");
-				// Replace annotated nachtragshaushalt triggers with a sentinel so we can see whether the first hit is annotated.
-				const withSentinel = cleanedForL1.replace(
+
+				// Strip only <summary> elements whose parent <details> body's FIRST visible paragraph carries
+				// data-term-trigger="nachtragshaushalt" (explaining the term immediately when opened).
+				const cleanedWithSummaryRule = cleanedForL2.replace(
+					/<details\b([^>]*)>([\s\S]*?)<\/details>/gi,
+					(fullMatch, attrs, inner) => {
+						const sumMatch = inner.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i);
+						if (!sumMatch || !wordRe.test(stripTags(sumMatch[1]))) return fullMatch;
+						const afterSummary = inner.slice((sumMatch.index ?? 0) + sumMatch[0].length);
+						const firstPara = afterSummary.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+						if (/data-term-trigger="nachtragshaushalt"/i.test(firstPara)) {
+							return `<details${attrs}>${afterSummary}</details>`;
+						}
+						return fullMatch;
+					},
+				);
+
+				const withSentinel = cleanedWithSummaryRule.replace(
 					/<button\b[^>]*data-term-trigger="nachtragshaushalt"[^>]*>[\s\S]*?<\/button>/gi,
 					" __TERM_NACHTRAG__ ",
 				);
-				const plainForL1 = stripTags(withSentinel);
-				const firstToken = plainForL1.match(
+				const plainForL2 = stripTags(withSentinel);
+				const firstToken = plainForL2.match(
 					isEn ? /__TERM_NACHTRAG__|\bsupplement(?:ary|s)?\b/i : /__TERM_NACHTRAG__|\bNachtrag\w*\b/,
 				);
 				assert.ok(
 					firstToken && firstToken[0] === "__TERM_NACHTRAG__",
-					`${rel}: L1 — first visible Nachtrag/supplement must carry <Term> popover trigger, got "${firstToken?.[0] ?? "none"}" (context: "${plainForL1.slice(Math.max(0, (firstToken?.index ?? 0) - 40), (firstToken?.index ?? 0) + 60)}")`,
+					`${rel}: Review 2 L2 — first visible Nachtrag/supplement must carry <Term> popover trigger (or be in <summary> whose first body line triggers nachtragshaushalt), got "${firstToken?.[0] ?? "none"}" (context: "${plainForL2.slice(Math.max(0, (firstToken?.index ?? 0) - 40), (firstToken?.index ?? 0) + 60)}")`,
 				);
-				void wordRe;
 			}
 
 			// Req 14: method pages carry linkable id="..." headings for every moved topic.
@@ -472,7 +511,18 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			assert.doesNotMatch(leadRaw, /\(\s+<span\b/, `${route}: lead must not emit whitespace after '('`);
 		}
 
-		// 3. Headless Chrome checks: Req 7 (print expansion + desktop ring in print) & 1280 px income gap.
+		// Review 2 M1: assistant text-file legends must not say "Ist = tatsächlich" / "actual = actual" when no annual accounts exist.
+		for (const txtRel of ["haushalt-kompakt.txt", "en/budget-brief.txt"]) {
+			const txtContent = await readFile(path.join(distDir, txtRel), "utf8");
+			assert.doesNotMatch(
+				txtContent,
+				/Ist\s*=\s*tatsächlich|\bactual\s*=\s*actual\b/i,
+				`${txtRel}: Review 2 M1 — provisional brief legend must not claim Ist = tatsächlich / actual = actual`,
+			);
+		}
+
+		// 3. Headless Chrome checks: Req 7 (print expansion + desktop ring in print), 1280 px income gap,
+		//    Review 2 M2/M4/L3, and live-build polish #2.
 		const chromeBin = findHeadlessChrome();
 		if (chromeBin) {
 			const server = await startDistServer(distDir);
@@ -597,6 +647,165 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 							);
 						}
 					}
+				}
+				await browser.setViewport(1280, 900);
+
+				// 3a-iii. Review 2 M4: real DOM walker in Chromium counting visible remark words before the first figure
+				// across every page kind, plus a self-check proving a nested wrapped 25-word remark is caught.
+				await browser.setViewport(1280, 900);
+				const domRemarkWalkerFn = `function countRemarkWordsBeforeFirstFigure() {
+					const main = document.querySelector("main");
+					if (!main) return 0;
+					const firstFig = main.querySelector(
+						"[data-totals-strip], [data-headline-figure], [data-trend-lead], [data-level-explorer], [data-years-chart], [data-investments-summary]"
+					);
+					if (!firstFig) return 0;
+					const skipSelector = [
+						"nav", "h1", "h2", "h3", "h4", "h5", "h6", "script", "style",
+						"[popover]", ".sr-only",
+						".eyebrow", "[data-page-trails]", "[data-source-jump]", ".source-jump-row",
+						".home-toolbar", "[data-control-bar-wrap]", ".subtitle",
+						".questions-intro", ".ask-ai-way", ".data-lead", ".method-lead", ".glossary-lead",
+						".hero-lead", ".dir-lead", ".topic-explainer", ".trend-dev-banner"
+					].join(", ");
+					const isHiddenByDetails = (el) => {
+						let cur = el;
+						while (cur && cur !== main) {
+							const parent = cur.parentElement;
+							if (parent && parent.tagName === "DETAILS" && !parent.open && cur.tagName !== "SUMMARY") {
+								return true;
+							}
+							cur = parent;
+						}
+						return false;
+					};
+					const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+					let words = 0;
+					let node;
+					while ((node = walker.nextNode())) {
+						if (node.compareDocumentPosition(firstFig) & Node.DOCUMENT_POSITION_PRECEDING) break;
+						if (firstFig.contains(node)) break;
+						const el = node.parentElement;
+						if (!el) continue;
+						if (el.closest(skipSelector)) continue;
+						if (isHiddenByDetails(el)) continue;
+						const cs = getComputedStyle(el);
+						if (cs.display === "none" || cs.visibility === "hidden") continue;
+						const rect = el.getBoundingClientRect();
+						if (rect.width === 0 && rect.height === 0) continue;
+						const text = (node.nodeValue || "").trim();
+						if (!text) continue;
+						words += text.split(/\\s+/).filter(Boolean).length;
+					}
+					return words;
+				}`;
+
+				for (const route of [
+					"/",
+					"/en/",
+					"/2026/",
+					"/en/2026/",
+					"/2024/",
+					"/2024/plan/",
+					"/2026/einheit/produktbudget-11101/",
+					"/2026/einnahmen/",
+					"/2026/investitionen/",
+					"/verlauf/aufgabe/",
+				]) {
+					await browser.goto(`${server.origin}${route}`);
+					await browser.waitForFonts();
+					const remarkWords = await browser.eval(
+						`(() => { ${domRemarkWalkerFn}; return countRemarkWordsBeforeFirstFigure(); })()`,
+					);
+					assert.ok(
+						remarkWords <= 15,
+						`${route}: Review 2 M4 — DOM walker counted ${remarkWords} visible remark words before first figure (max 15)`,
+					);
+				}
+
+				// M4 self-check: injecting a deeply nested 25-word remark before the first figure MUST be caught by the walker.
+				await browser.goto(`${server.origin}/2026/`);
+				await browser.waitForFonts();
+				const selfCheckWords = await browser.eval(`(() => {
+					${domRemarkWalkerFn}
+					const firstFig = document.querySelector("main [data-totals-strip]");
+					const outer = document.createElement("div");
+					outer.className = "wrap";
+					const inner = document.createElement("div");
+					inner.className = "box";
+					const p = document.createElement("p");
+					p.className = "supplement-lead";
+					p.textContent = "Dies ist ein kuenstlich eingefuegter langer Hinweistext mit fuenfundzwanzig sichtbaren Woertern der tief in zwei verschachtelten Containern direkt vor der ersten Zahl auf dieser Seite steht.";
+					inner.appendChild(p);
+					outer.appendChild(inner);
+					firstFig.parentElement.insertBefore(outer, firstFig);
+					return countRemarkWordsBeforeFirstFigure();
+				})()`);
+				assert.ok(
+					selfCheckWords >= 25,
+					`Review 2 M4 self-check: nested 25-word remark before first figure must be caught by DOM walker (got ${selfCheckWords})`,
+				);
+
+				// 3a-iv. Review 2 L3: at 320 px with WCAG 1.4.12 text spacing, every link inside opened
+				// [data-source-specialists] ("Für Fachleute") on / and /verlauf/aufgabe/ must be >= 44 px tall.
+				await browser.setViewport(320, 900);
+				for (const route of ["/", "/en/", "/verlauf/aufgabe/", "/en/trend/task/"]) {
+					await browser.goto(`${server.origin}${route}`);
+					await browser.waitForFonts();
+					const badSpecLinks = await browser.eval(`(() => {
+						const style = document.createElement("style");
+						style.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+						document.head.appendChild(style);
+						const spec = document.querySelector("main details[data-source-specialists]");
+						if (!spec) return [{ text: "MISSING", height: 0 }];
+						spec.open = true;
+						const bad = [];
+						for (const a of spec.querySelectorAll("a")) {
+							const r = a.getBoundingClientRect();
+							if (r.height < 43.5) {
+								bad.push({ text: a.textContent?.trim(), height: Math.round(r.height * 10) / 10 });
+							}
+						}
+						return bad;
+					})()`);
+					assert.deepEqual(
+						badSpecLinks,
+						[],
+						`${route}: Review 2 L3 (320px WCAG 1.4.12) — links inside Für Fachleute must be >= 44 px tall: ${JSON.stringify(badSpecLinks)}`,
+					);
+				}
+
+				// 3a-v. Review 2 live-build polish #2: at 375 px, LeadCompare's opening "(" before .cmp-source-link
+				// must never strand alone at the end of a line.
+				await browser.setViewport(375, 900);
+				for (const route of ["/2024/plan/", "/en/2024/plan/"]) {
+					await browser.goto(`${server.origin}${route}`);
+					await browser.waitForFonts();
+					const orphanParens = await browser.eval(`(() => {
+						const issues = [];
+						for (const span of document.querySelectorAll("main [data-compare-source]")) {
+							const a = span.querySelector("a.cmp-source-link");
+							if (!a) continue;
+							const firstNode = span.firstChild;
+							if (!firstNode || firstNode.nodeType !== Node.TEXT_NODE) continue;
+							const idx = (firstNode.nodeValue || "").lastIndexOf("(");
+							if (idx < 0) continue;
+							const range = document.createRange();
+							range.setStart(firstNode, idx);
+							range.setEnd(firstNode, idx + 1);
+							const parenRect = range.getBoundingClientRect();
+							const linkRect = a.getClientRects()[0] || a.getBoundingClientRect();
+							if (Math.abs(parenRect.top - linkRect.top) > 6) {
+								issues.push({ text: span.textContent?.trim(), parenTop: Math.round(parenRect.top), linkTop: Math.round(linkRect.top) });
+							}
+						}
+						return issues;
+					})()`);
+					assert.deepEqual(
+						orphanParens,
+						[],
+						`${route}: live-build polish #2 (375px) — opening "(" must stay on same line as .cmp-source-link: ${JSON.stringify(orphanParens)}`,
+					);
 				}
 				await browser.setViewport(1280, 900);
 
