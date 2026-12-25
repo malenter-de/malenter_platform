@@ -63,6 +63,11 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         sys.stdout.write(reading_to_json(reading, indent=args.indent))
         sys.stdout.write("\n")
+        if any(note.code == "key_not_found" for note in reading.notes):
+            sys.stderr.write(
+                f"error: official key {args.key!r} matched no rows in {args.file.name}\n"
+            )
+            return 1
         return 0
     parser.error(f"Unknown command: {args.command}")
     return 2

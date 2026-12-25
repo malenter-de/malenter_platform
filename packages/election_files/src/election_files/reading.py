@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 SCHEMA_VERSION = 1
@@ -146,7 +146,9 @@ class ElectionMeta:
     def __post_init__(self) -> None:
         if self.kind is not None:
             require_literal(self.kind, ELECTION_KINDS, "election.kind")
-        if self.election_date is not None and not isinstance(self.election_date, date):
+        if self.election_date is not None and (
+            not isinstance(self.election_date, date) or isinstance(self.election_date, datetime)
+        ):
             raise ReadingValidationError(
                 f"election.election_date must be date or None, got {type(self.election_date).__name__}"
             )
@@ -311,9 +313,9 @@ class Unit:
                 raise ReadingValidationError(
                     f"ballot_box unit requires postal_mode in ('included', 'separate'), got {self.postal_mode!r}"
                 )
-        elif self.kind == "total" and self.postal_mode not in {"included", "excluded"}:
+        elif self.kind == "total" and self.postal_mode not in {"included", "excluded", None}:
             raise ReadingValidationError(
-                f"total unit requires postal_mode in ('included', 'excluded'), got {self.postal_mode!r}"
+                f"total unit requires postal_mode in ('included', 'excluded', None), got {self.postal_mode!r}"
             )
         require_str(self.source_ref, "unit.source_ref", non_empty=True)
         if not isinstance(self.areas, tuple) or not all(isinstance(a, AreaRef) for a in self.areas):
