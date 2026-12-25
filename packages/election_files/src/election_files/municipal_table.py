@@ -265,9 +265,7 @@ def read_municipal_table(
 
     key_col = roles["municipality_key"]
     notes: list[ReadingNote] = []
-    matched_rows: list[
-        tuple[str, str, tuple[Any, ...], int, int | None, int | None, list[OptionSeat]]
-    ] = []
+    matched_rows: list[tuple[str, str, tuple[Any, ...], int]] = []
     check_inputs: list[RowCheckInput] = []
 
     for r_idx in range(sub_idx + 1, len(sheet.rows)):
@@ -359,26 +357,24 @@ def read_municipal_table(
                     OptionSeat(option_position=blk.option.position, women=w_int, men=m_int)
                 )
 
+        reg_seats = _int_role("seats_regular")
+        aw_seats = _int_role("seats_awarded")
+        seat_alloc = (
+            SeatAllocation(regular=reg_seats, awarded=aw_seats, options=tuple(raw_seats))
+            if (reg_seats is not None or aw_seats is not None or raw_seats)
+            else None
+        )
         uc = UnitContestResult(
             contest_kind="single",
             contest_position=1,
             turnout=turnout,
             votes=tuple(votes),
+            seats=seat_alloc,
         )
-        matched_rows.append(
-            (
-                ags,
-                source_ref,
-                row,
-                row_no,
-                _int_role("seats_regular"),
-                _int_role("seats_awarded"),
-                raw_seats,
-            )
-        )
+        matched_rows.append((ags, source_ref, row, row_no))
         check_inputs.append(RowCheckInput(source_ref=source_ref, contest_results=(uc,)))
 
-    # Validate option sums and drop columns empty in every row read; remap OptionSeat positions too.
+    # Validate option sums and drop options with neither votes nor seats in any row read.
     initial_contest = Contest(
         kind="single",
         position=1,
@@ -390,44 +386,11 @@ def read_municipal_table(
     )
     notes.extend(val_notes)
 
-    # Build old_pos -> new_pos mapping from source_column for remapping seats.
-    new_pos_by_col = {opt.source_column: opt.position for opt in checked_contests[0].options}
-    old_to_new: dict[int, int] = {
-        b.option.position: new_pos_by_col[b.option.source_column]
-        for b in blocks
-        if b.option.source_column in new_pos_by_col
-    }
-
     printed_totals: list[Unit] = []
-    for (ags, source_ref, row, row_no, reg_seats, aw_seats, raw_seats), ucs in zip(
-        matched_rows, checked_ucs, strict=True
-    ):
-        uc0 = ucs[0]
-        remapped_seats = tuple(
-            OptionSeat(
-                option_position=old_to_new[s.option_position],
-                seats=s.seats,
-                direct_seats=s.direct_seats,
-                women=s.women,
-                men=s.men,
-            )
-            for s in raw_seats
-            if s.option_position in old_to_new
-        )
-        seat_alloc = (
-            SeatAllocation(regular=reg_seats, awarded=aw_seats, options=remapped_seats)
-            if (reg_seats is not None or aw_seats is not None or remapped_seats)
-            else None
-        )
-        final_uc = UnitContestResult(
-            contest_kind=uc0.contest_kind,
-            contest_position=uc0.contest_position,
-            turnout=uc0.turnout,
-            votes=uc0.votes,
-            seats=seat_alloc,
-        )
+    for (ags, source_ref, row, row_no), ucs in zip(matched_rows, checked_ucs, strict=True):
+        final_uc = ucs[0]
         postal_mode: PostalMode | None
-        if uc0.turnout.voters_postal is not None:
+        if final_uc.turnout.voters_postal is not None:
             postal_mode = "included"
         else:
             postal_mode = None
