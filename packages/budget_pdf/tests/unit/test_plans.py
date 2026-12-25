@@ -798,3 +798,29 @@ def test_dated_overall_result_plan_is_read_even_when_whole_budget_partial_exists
     assert check(ov_table).status == "exact"
     assert (root_table.overall, root_table.unit.level) == (False, root_level)
     assert (part_table.overall, part_table.unit.level) == (False, "Budgetgruppe")
+
+
+def test_plans_reader_keeps_no_state_framework_regexes_or_hardcoded_max_row() -> None:
+    """L5: product-framework code patterns and max_form_row come from StateProfile, not plans.py."""
+    import ast
+    from pathlib import Path
+
+    from budget_pdf import plans
+
+    for forbidden in (
+        "FRAMEWORK_TOP",
+        "FRAMEWORK_AREA",
+        "FRAMEWORK_GROUP",
+        "FRAMEWORK_PRODUCT",
+        "CODE",
+    ):
+        assert not hasattr(plans, forbidden), f"plans.py must read {forbidden} from StateProfile"
+
+    source = Path(plans.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=plans.__file__)
+    literal_48 = [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and not isinstance(node.value, bool) and node.value == 48
+    ]
+    assert literal_48 == [], f"plans.py hardcodes max form row 48 at lines {literal_48}"
