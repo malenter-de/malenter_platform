@@ -45,7 +45,9 @@ import jsonschema
 import pytest
 
 from haushalt.answers import (
+    AccountsColumnCheckRow,
     AmountRow,
+    CashCheckRow,
     CaveatCheckRow,
     CorrectionRow,
     DocumentRow,
@@ -133,6 +135,8 @@ class _InMemoryReleaseDB:
         self.published_supplement_checks: list[tuple[Any, ...]] = []
         self.published_caveat_checks: list[tuple[Any, ...]] = []
         self.published_lens_unit_checks: list[tuple[Any, ...]] = []
+        self.published_cash_checks: list[tuple[Any, ...]] = []
+        self.published_accounts_column_checks: list[tuple[Any, ...]] = []
         self.published_topics: list[tuple[Any, ...]] = []
         self.published_question_slots: list[tuple[Any, ...]] = []
         self.published_topic_releases: list[tuple[Any, ...]] = []
@@ -423,6 +427,10 @@ class _InMemoryReleaseDB:
                     db.published_caveat_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_lens_unit_check" in sql:
                     db.published_lens_unit_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_cash_check" in sql:
+                    db.published_cash_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_accounts_column_check" in sql:
+                    db.published_accounts_column_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_topic" in sql:
                     db.published_topics.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_question_slot" in sql:
@@ -681,6 +689,36 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_lens_unit_checks
         )
+        cash_checks = tuple(
+            CashCheckRow(
+                sha256=str(r[2]),
+                doc_kind=str(r[3]),
+                plan_year=int(r[4]),
+                status=str(r[5]),
+                rolls_forward=bool(r[6]),
+                opening_unpopulated=bool(r[7]),
+                columns=tuple(
+                    dict(c) for c in (json.loads(r[8]) if isinstance(r[8], str) else (r[8] or ()))
+                ),
+                breaks=tuple(
+                    dict(b) for b in (json.loads(r[9]) if isinstance(r[9], str) else (r[9] or ()))
+                ),
+            )
+            for r in self.published_cash_checks
+        )
+        accounts_column_checks = tuple(
+            AccountsColumnCheckRow(
+                fiscal_year=int(r[2]),
+                column_no=int(r[3]),
+                column_fiscal_year=None if r[4] is None else int(r[4]),
+                role=str(r[5]),
+                cell_count=int(r[6]),
+                nonzero_count=int(r[7]),
+                filled=bool(r[8]),
+                reason=None if r[9] is None else str(r[9]),
+            )
+            for r in self.published_accounts_column_checks
+        )
         published_topics = tuple(
             PublishedTopicRow(
                 ars=str(r[1]),
@@ -734,6 +772,8 @@ class _InMemoryReleaseDB:
             supplement_checks=supplement_checks,
             caveat_checks=caveat_checks,
             lens_unit_checks=lens_unit_checks,
+            cash_checks=cash_checks,
+            accounts_column_checks=accounts_column_checks,
             topics=published_topics,
             question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),
