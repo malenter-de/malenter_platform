@@ -12,9 +12,15 @@ import pytest
 from malenter.freeze import ContractValidator
 from wahlen.answers import get_coming_elections, get_council, prepare_wahlen_data
 from wahlen.cli import main as wahlen_main
-from wahlen.freeze import freeze_prepared_data
-from wahlen.instance import load_elections_instance
-from wahlen.model import ReleaseMeta
+from wahlen.council import parse_council_config
+from wahlen.freeze import default_release_meta, freeze_prepared_data
+from wahlen.instance import (
+    ElectionDecl,
+    ElectionsInstanceConfig,
+    ElectionSourceDecl,
+    load_elections_instance,
+)
+from wahlen.model import BilingualText, ReleaseMeta
 from wahlen.parties import load_party_registry
 from wahlen.places import parse_places_config
 from wahlen.records import (
@@ -376,3 +382,100 @@ def test_malente_real_records_valid_and_cli_records(
     assert "past (due by 2027-04-18)" in out
     assert "https://www.bundeswahlleiterin.de/service/wahltermine.html" in out
     assert "https://www.malente.sitzung-online.de/public/gr020?GRLFDNR=1" in out
+
+
+def test_future_checked_on_and_as_of_do_not_move_release_date(helpers: Any) -> None:
+    future_coming = parse_coming_config(
+        {
+            "coming": [
+                {
+                    "kind": "state",
+                    "certainty": "fixed",
+                    "date": date(2027, 4, 18),
+                    "title": {"de": "Landtagswahl", "en": "State election"},
+                    "when": {"de": "18. April 2027", "en": "18 April 2027"},
+                    "source_url": "https://example.invalid/state",
+                    "checked_on": date(2027, 12, 25),
+                }
+            ]
+        },
+        Path("coming.toml"),
+    )
+    future_council = parse_council_config(
+        {
+            "as_of": date(2028, 1, 15),
+            "election": "gemeindewahl-2023",
+            "total": 1,
+            "source_url": "https://council.example.invalid/members",
+            "group": [{"name": "CDU", "party": "cdu", "seats": 1}],
+            "member": [{"name": "Ada Eins", "group": "CDU"}],
+        },
+        Path("council.toml"),
+        party_registry=load_party_registry(),
+    )
+    decl = ElectionDecl(
+        slug="bundestagswahl-2025",
+        kind="federal",
+        election_date=date(2025, 2, 23),
+        round=1,
+        title=BilingualText(de="Bundestagswahl 2025", en="Federal election 2025"),
+        sources=(
+            ElectionSourceDecl(
+                meta=helpers.make_source("src-btw-2025", retrieved_on=date(2026, 12, 25)),
+                format="federal_zip",
+                file="btw25.zip",
+            ),
+        ),
+    )
+    cfg = ElectionsInstanceConfig(
+        root=Path("instances/test"),
+        area=helpers.invented_area,
+        licence="CC-BY-4.0",
+        elections=(decl,),
+        places=_empty_places(),
+        parties=load_party_registry(),
+        gaps=(),
+        accepted_checks=(),
+        coming=future_coming,
+        council=future_council,
+    )
+    rel = default_release_meta(cfg)
+    assert rel.label == "2026-12-25.1"
+    assert rel.released_at == "2026-12-25T00:00:00Z"
+
+
+def test_future_checked_on_and_as_of_reported_by_records() -> None:
+    future_coming = parse_coming_config(
+        {
+            "coming": [
+                {
+                    "kind": "state",
+                    "certainty": "fixed",
+                    "date": date(2027, 4, 18),
+                    "title": {"de": "Landtagswahl", "en": "State election"},
+                    "when": {"de": "18. April 2027", "en": "18 April 2027"},
+                    "source_url": "https://example.invalid/state",
+                    "checked_on": date(2027, 12, 25),
+                }
+            ]
+        },
+        Path("coming.toml"),
+    )
+    future_council = parse_council_config(
+        {
+            "as_of": date(2027, 12, 25),
+            "election": "gemeindewahl-2023",
+            "total": 1,
+            "source_url": "https://council.example.invalid/members",
+            "group": [{"name": "CDU", "party": "cdu", "seats": 1}],
+            "member": [{"name": "Ada Eins", "group": "CDU"}],
+        },
+        Path("council.toml"),
+        party_registry=load_party_registry(),
+    )
+    findings = find_stale_or_past_records(future_coming, future_council, today=date(2026, 12, 25))
+    assert len(findings) == 2
+    assert "future" in findings[0].format_line()
+    assert "https://example.invalid/state" in findings[0].format_line()
+    assert "future" in findings[1].format_line()
+    assert "https://council.example.invalid/members" in findings[1].format_line()
