@@ -186,8 +186,8 @@ def validate_http_url(raw: Any, path: Path, entry: str, field: str) -> str:
         raise rec_error(
             path, entry, f"field {field!r} must be an absolute http(s) address, got {url!r}."
         )
-    parts = urlsplit(url)
     try:
+        parts = urlsplit(url)
         _ = parts.port
     except ValueError as exc:
         raise rec_error(
