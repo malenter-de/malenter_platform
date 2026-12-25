@@ -58,25 +58,39 @@ def split_constituency_ref(
     *,
     election_kind: ElectionKind | None,
     state_code: str,
-) -> tuple[str | None, str | None]:
-    """Normalize a constituency field into ``(canonical_key, optional_name)``."""
+    county_key: str | None = None,
+) -> tuple[str | None, str | None, str | None]:
+    """Normalize a constituency field into ``(area_level, number_key, optional_name)``."""
     if not raw:
-        return None, None
+        return None, None, None
     text = raw.strip()
     if not text:
-        return None, None
+        return None, None, None
+    if election_kind == "federal":
+        level = "federal_constituency"
+    elif election_kind == "state":
+        level = "state_constituency"
+    elif election_kind == "district_council":
+        level = "county_constituency"
+    else:
+        level = "constituency"
+
     match = _WK_LABEL_RE.fullmatch(text)
     if match:
         num, name = match.group(1), match.group(2).strip()
-        key = num.zfill(3) if election_kind == "federal" else str(int(num))
-        return key, name or None
+        return level, num, name or None
     if text.isascii() and text.isdigit():
         if election_kind == "state" and len(text) == 4 and text.startswith(state_code):
-            return str(int(text[2:])), None
-        if election_kind == "federal":
-            return text.zfill(3), None
-        return text, None
-    return text, None
+            return level, str(int(text[2:])), None
+        if (
+            election_kind == "district_council"
+            and county_key is not None
+            and len(text) == 7
+            and text.startswith(county_key)
+        ):
+            return level, str(int(text[5:])), None
+        return level, text, None
+    return level, text, None
 
 
 def normalize_stat_association_key(raw: str | None, *, ags: str) -> str | None:
@@ -336,8 +350,12 @@ def build_state_areas(
     association_key: str | None = None,
     association_name: str | None = None,
     municipality_name: str | None = None,
-    constituency_key: str | None = None,
-    constituency_name: str | None = None,
+    state_constituency_key: str | None = None,
+    state_constituency_name: str | None = None,
+    federal_constituency_key: str | None = None,
+    federal_constituency_name: str | None = None,
+    county_constituency_key: str | None = None,
+    county_constituency_name: str | None = None,
     ward_key: str | None = None,
 ) -> tuple[AreaRef, ...]:
     """Build ordered administrative and electoral ``AreaRef`` entries for one unit."""
@@ -349,8 +367,30 @@ def build_state_areas(
     if association_key:
         areas.append(AreaRef(level="association", key=association_key, name=association_name))
     areas.append(AreaRef(level="municipality", key=area_key, name=municipality_name))
-    if constituency_key:
-        areas.append(AreaRef(level="constituency", key=constituency_key, name=constituency_name))
+    if federal_constituency_key:
+        areas.append(
+            AreaRef(
+                level="federal_constituency",
+                key=federal_constituency_key,
+                name=federal_constituency_name,
+            )
+        )
+    if state_constituency_key:
+        areas.append(
+            AreaRef(
+                level="state_constituency",
+                key=state_constituency_key,
+                name=state_constituency_name,
+            )
+        )
+    if county_constituency_key:
+        areas.append(
+            AreaRef(
+                level="county_constituency",
+                key=county_constituency_key,
+                name=county_constituency_name,
+            )
+        )
     if ward_key:
         areas.append(AreaRef(level="ward", key=ward_key, name=None))
     return tuple(areas)

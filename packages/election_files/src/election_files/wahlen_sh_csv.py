@@ -303,8 +303,11 @@ def read_wahlen_sh_csv(
         assoc_key = (
             ident.area_key[:9] if ident.association and ident.association.strip("0") else None
         )
-        wk_key, wk_name = split_constituency_ref(
-            ident.constituency, election_kind=el_kind, state_code=ident.ags[:2]
+        wk_level, wk_key, wk_name = split_constituency_ref(
+            ident.constituency,
+            election_kind=el_kind,
+            state_code=ident.ags[:2],
+            county_key=ident.county_key,
         )
         areas = build_state_areas(
             ags=ident.ags,
@@ -314,8 +317,12 @@ def read_wahlen_sh_csv(
             association_key=assoc_key,
             association_name=ident.association_name,
             municipality_name=ident.municipality_name,
-            constituency_key=wk_key,
-            constituency_name=wk_name,
+            federal_constituency_key=wk_key if wk_level == "federal_constituency" else None,
+            federal_constituency_name=wk_name if wk_level == "federal_constituency" else None,
+            state_constituency_key=wk_key if wk_level == "state_constituency" else None,
+            state_constituency_name=wk_name if wk_level == "state_constituency" else None,
+            county_constituency_key=wk_key if wk_level == "county_constituency" else None,
+            county_constituency_name=wk_name if wk_level == "county_constituency" else None,
             ward_key=ident.ward,
         )
         u_el_kind = unit_election_kind_for_area(

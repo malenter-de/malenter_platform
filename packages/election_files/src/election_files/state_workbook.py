@@ -489,12 +489,6 @@ def read_state_workbook(
                 )
             )
 
-        wk_key = _str_role("state_constituency_no") or _str_role("federal_constituency_no")
-        wk_name = (
-            _str_role("state_constituency_name")
-            if _str_role("state_constituency_no") is not None
-            else _str_role("federal_constituency_name")
-        )
         areas = build_state_areas(
             ags=ags,
             area_key=ags,
@@ -502,8 +496,10 @@ def read_state_workbook(
             association_key=f"{ags[:5]}{amt_norm.zfill(2)}" if amt_norm else None,
             association_name=_str_role("association_name"),
             municipality_name=_str_role("municipality_name"),
-            constituency_key=wk_key,
-            constituency_name=wk_name,
+            state_constituency_key=_str_role("state_constituency_no"),
+            state_constituency_name=_str_role("state_constituency_name"),
+            federal_constituency_key=_str_role("federal_constituency_no"),
+            federal_constituency_name=_str_role("federal_constituency_name"),
         )
         u_el_kind = unit_election_kind_for_area(
             spec.election_kind, mixed_kreisfreie=spec.mixed_kreisfreie, ags=ags

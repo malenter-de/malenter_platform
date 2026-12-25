@@ -184,7 +184,7 @@ class LeitbandIndex:
             if wk_note is not None:
                 notes.append(wk_note)
             areas.append(
-                AreaRef(level="constituency", key=row_key.constituency, name=wk_name),
+                AreaRef(level="federal_constituency", key=row_key.constituency, name=wk_name),
             )
         return tuple(areas), notes
 
