@@ -22,7 +22,7 @@ Each feed was fetched once *(verified)*. "Ahead" counts dates after
 | CDU Malente, `.ics` | 2 | 2027-01-16 | No `UID`; times are true UTC (compared with the page) |
 | Landfrauen, RSS | 2 | 2027-01-29 | `pubDate` is the start in local time, labelled `+0000` |
 | Blood donation, RSS | 9 within 10 km | | Start and end only in the title's text; refuses sapling's address (403) |
-| Dorfverein Timmdorf, `.ics` | 0 | | 16 past ones. Answers HTML instead of a calendar while nothing is ahead |
+| Dorfverein Timmdorf, `.ics` | 0, later that day 13 | 2027-11-28 | 16 past ones. Answers HTML instead of a calendar while nothing is ahead; a calendar again once its dates for 2027 were entered. One yearly meeting ends a year late (2028), one monthly meeting stands as a single event of eleven months |
 | Motor-Club, `.ics` | 0 | | 47 past ones, among them "Strecke gesperrt", which is no event |
 | `malente.de/veranstaltungen/feed` | 0 | | Empty that day |
 

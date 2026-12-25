@@ -342,6 +342,7 @@ to guard, for perhaps a dozen clubs.
 | No more than half of a source's coming dates have vanished | the same |
 | Every date has a title, a start in Europe/Berlin and a source | that date is left out and reported |
 | Start lies before end, and within two years | the end, or the date, is left out and reported |
+| The end lies no more than 30 days after the start | the end is left out and reported; it is mostly a wrong year, or a series entered as one long event |
 | Every feed can be read by a second, independent parser | nothing is uploaded |
 | Every place belongs to a village or says that it lies outside | shown without a village, reported |
 | A source has not been read well for two days | the page says "zuletzt gelesen am …" at its dates |
