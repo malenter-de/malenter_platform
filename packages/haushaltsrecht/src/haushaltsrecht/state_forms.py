@@ -874,7 +874,7 @@ PRODUCT_FRAMEWORK = ProductFrameworkSpec(
     name="product_framework",
     source="VV-Produktrahmen SH (Schleswig-Holstein municipal product framework)",
     code_pattern=re.compile(r"^[1-9](?:\.[0-9](?:\.[0-9](?:\.[0-9]{1,2})?)?)?$"),
-    heading_code_pattern=re.compile(r"(?<![\d.,])[1-6]\.\d(?:\.\d{1,2}){0,2}(?=\.?(?![\d,.]))"),
+    heading_code_pattern=re.compile(r"(?<![\d.,])[1-9]\.\d(?:\.\d{1,2}){0,2}(?=\.?(?![\d,.]))"),
     numeric_key_pattern=re.compile(r"^[1-6][0-9]{2,4}$"),
     group_part_count=3,
     area_range_pattern=re.compile(r"^[1-6]\.[0-9]-[1-6]\.[0-9]$"),
