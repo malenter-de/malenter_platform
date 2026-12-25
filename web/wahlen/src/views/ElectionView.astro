@@ -16,6 +16,7 @@ import {
 	homePath,
 	pickLeadingContestIndex,
 } from "../lib/pages.ts";
+import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
 import {
 	buildBarItems,
 	buildElectionTitleIndex,
@@ -57,7 +58,8 @@ const placesModel = activeContest
 	: null;
 const fallbackCsv =
 	activeContest && !placesModel ? buildOverallResultsCsv(detail, activeContest, locale, activeIndex) : null;
-const seatsCsv = !activeContest && detail.seats ? buildSeatsCsv(detail, locale) : null;
+const seatsCsv = detail.seats ? buildSeatsCsv(detail, locale) : null;
+const portal = loadWahlenPortalConfigSync();
 const hasUnits = detail.units.length > 0;
 
 const prevTitle = detail.previous ? (titleIndex.get(detail.previous) ?? detail.previous) : null;
@@ -303,7 +305,9 @@ const methodBody = !activeContest
 					total: detail.seats.total,
 					majority: detail.seats.majority,
 				})}
-				municipalNote={detail.election.kind === "municipal_council" ? t.election.seatsMunicipalNote : null}
+				municipalNote={
+					detail.election.kind === "municipal_council" ? (portal.seatsMunicipalNote?.[locale] ?? null) : null
+				}
 				colGroup={t.election.colGroup}
 				colSeats={t.election.colSeats}
 				colDirectSeats={t.election.colDirectSeats}

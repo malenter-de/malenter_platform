@@ -7,7 +7,7 @@ import { copy } from "../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionKind, ElectionRef } from "../lib/api/client.ts";
 import { formatGapPeriod, formatIsoDate, isoYear } from "../lib/format.ts";
 import { activeElectionKinds, electionPath, electionsPath, homePath } from "../lib/pages.ts";
-import { buildStrongestThree } from "../lib/view-models.ts";
+import { buildStrongestThree, pickLeadingContest } from "../lib/view-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -88,6 +88,8 @@ const trailItems = filterKind
 						<ul class="election-cards">
 							{group.items.map((ref) => {
 								const detail = detailsBySlug.get(ref.slug);
+								const leading = detail ? pickLeadingContest(detail) : null;
+								const basisLabel = leading ? t.basisShort[leading.turnout.basis] : null;
 								const strongest = detail ? buildStrongestThree(detail, catalogue.parties, locale) : [];
 								return (
 									<li class="election-item arbo-surface" data-election-row={ref.slug}>
@@ -120,6 +122,11 @@ const trailItems = filterKind
 														<span class="top-votes">({entry.votesText})</span>
 													</span>
 												))}
+												{basisLabel && (
+													<span class="summary-basis" data-summary-basis>
+														{basisLabel}
+													</span>
+												)}
 											</div>
 										)}
 									</li>
@@ -306,6 +313,14 @@ const trailItems = filterKind
 .top-votes {
 	font-size: 0.82rem;
 	color: var(--muted);
+}
+
+.summary-basis {
+	font-size: 0.78rem;
+	color: var(--muted);
+	padding: 0.05rem 0.45rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: 999px;
 }
 
 .gap-kind {

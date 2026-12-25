@@ -203,10 +203,12 @@ export const de = {
 		csvMeta: "UTF-8, RFC 4180 – exakt die Zahlen dieser Seite",
 		csvIncludesFoldedNote:
 			"Die CSV-Datei enthält alle Wahlvorschläge dieser Stimmart – einschließlich der unter „Übrige“ zusammengefassten.",
+		csvColBasis: "Zählgrundlage",
+		csvColPartyKey: "Partei-Schlüssel",
+		csvColPointsChange: "Veränderung (Prozentpunkte)",
+		csvColVotesChange: "Veränderung (Stimmen)",
 		seatsHeading: "Sitzverteilung",
 		seatsSummary: "{total} Sitze insgesamt · Mehrheit ab {majority} Sitzen",
-		seatsMunicipalNote:
-			"Bei der Gemeindewahl wählen Wählerinnen und Wähler in den Wahlkreisen Personen, deren Stimmen zugleich für ihre Liste zählen.",
 		colGroup: "Partei / Wählergruppe",
 		colSeats: "Sitze",
 		colDirectSeats: "davon Direktmandate",

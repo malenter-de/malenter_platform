@@ -10,6 +10,11 @@ import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { resolveOptionalApiDir } from "../shared/frozen.ts";
 import { type PortalConfig, parseInstanceArs, parsePortalConfig } from "../shared/instance-config.ts";
+import type { Locale } from "../shared/locales.ts";
+
+export interface WahlenPortalConfig extends PortalConfig {
+	readonly seatsMunicipalNote?: Readonly<Record<Locale, string>>;
+}
 
 export type { PortalConfig };
 
@@ -31,7 +36,30 @@ function requireHttpUrl(table: Record<string, unknown>, key: string, fieldPath: 
 	return trimmed;
 }
 
-function parseWahlenPortalOverrides(raw: string, source: string): Pick<PortalConfig, "site" | "feedback"> {
+function parseOptionalLocalizedText(
+	table: Record<string, unknown>,
+	key: string,
+	fieldPath: string,
+	source: string,
+): Readonly<Record<Locale, string>> | undefined {
+	const raw = table[key];
+	if (raw === undefined) return undefined;
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+		throw new Error(`${source}: "${fieldPath}" must be a table with "de" and "en" entries.`);
+	}
+	const rec = raw as Record<string, unknown>;
+	const de = typeof rec.de === "string" ? rec.de.trim() : "";
+	const en = typeof rec.en === "string" ? rec.en.trim() : "";
+	if (!de || !en) {
+		throw new Error(`${source}: "${fieldPath}" must set non-empty "de" and "en" strings.`);
+	}
+	return { de, en };
+}
+
+function parseWahlenPortalOverrides(
+	raw: string,
+	source: string,
+): Pick<WahlenPortalConfig, "site" | "feedback" | "seatsMunicipalNote"> {
 	const doc = parseToml(raw);
 	const portals = doc.portals;
 	if (typeof portals !== "object" || portals === null || Array.isArray(portals)) {
@@ -48,12 +76,19 @@ function parseWahlenPortalOverrides(raw: string, source: string): Pick<PortalCon
 		throw new Error(`${source}: missing required [portals.wahlen.feedback] table.`);
 	}
 	const fb = feedbackRaw as Record<string, unknown>;
+	const seatsMunicipalNote = parseOptionalLocalizedText(
+		rec,
+		"seats_municipal_note",
+		"portals.wahlen.seats_municipal_note",
+		source,
+	);
 	return {
 		site,
 		feedback: {
 			de: requireHttpUrl(fb, "de", "portals.wahlen.feedback.de", source),
 			en: requireHttpUrl(fb, "en", "portals.wahlen.feedback.en", source),
 		},
+		seatsMunicipalNote,
 	};
 }
 
@@ -134,7 +169,7 @@ function resolveInstanceFileSync(ars: string | null): string | null {
  * Load `[portal]` links and origin from the active municipality's `instance.toml`.
  * Never hardcodes a municipality domain.
  */
-export function loadWahlenPortalConfigSync(): PortalConfig {
+export function loadWahlenPortalConfigSync(): WahlenPortalConfig {
 	const apiDir = resolveOptionalApiDir("WAHLEN_API_DIR");
 	const activeArs = process.env.WAHLEN_ARS?.trim() || (apiDir ? readSingleElectionArsSync(apiDir) : null);
 	const filePath = resolveInstanceFileSync(activeArs);
@@ -152,6 +187,7 @@ export function loadWahlenPortalConfigSync(): PortalConfig {
 		...shared,
 		site: wahlen.site,
 		feedback: wahlen.feedback,
+		seatsMunicipalNote: wahlen.seatsMunicipalNote,
 	};
 }
 

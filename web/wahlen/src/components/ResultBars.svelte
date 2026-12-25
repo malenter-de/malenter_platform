@@ -32,7 +32,7 @@ const foldedItems = $derived(items.filter((item) => item.folded));
 					</span>
 					<span class="bar-figures tnum">
 						<span class="bar-share">{item.shareText}</span>
-						<span class="bar-votes">{item.votesText} {item.votesUnit}</span>
+						<span class="bar-votes">{item.votesUnit ? `${item.votesText} ${item.votesUnit}` : item.votesText}</span>
 					</span>
 				</div>
 				<div class="bar-track-wrap" aria-hidden="true">
@@ -74,7 +74,7 @@ const foldedItems = $derived(items.filter((item) => item.folded));
 							</span>
 							<span class="bar-figures tnum">
 								<span class="bar-share">{item.shareText}</span>
-								<span class="bar-votes">{item.votesText} {item.votesUnit}</span>
+								<span class="bar-votes">{item.votesUnit ? `${item.votesText} ${item.votesUnit}` : item.votesText}</span>
 							</span>
 						</div>
 						<div class="bar-track-wrap" aria-hidden="true">

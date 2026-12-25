@@ -41,6 +41,7 @@ const latestTurnoutLine = latestContest ? formatHomeTurnoutLine(latestContest, l
 
 const earlierElections = catalogue.elections.slice(1).map((ref) => {
 	const detail = detailsBySlug.get(ref.slug);
+	const leading = detail ? pickLeadingContest(detail) : null;
 	return {
 		ref,
 		href: electionPath(locale, ref.slug),
@@ -48,6 +49,7 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 		dateLabel: formatIsoDate(ref.date, locale),
 		kindLabel: t.kindsShort[ref.kind],
 		coverageLabel: t.coverage[ref.coverage] ?? ref.coverage,
+		basisLabel: leading ? t.basisShort[leading.turnout.basis] : null,
 		strongest: detail ? buildStrongestThree(detail, catalogue.parties, locale) : [],
 		seatsTotal: detail?.seats?.total ?? null,
 	};
@@ -175,16 +177,23 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 						</div>
 						<div class="earlier-top tnum">
 							{item.strongest.length > 0 ? (
-								item.strongest.map((top) => (
-									<span class="top-chip">
-										<span class={`top-dot ${top.colourClass}`} aria-hidden="true"></span>
-										<span class="top-name" lang={dataLang}>
-											{top.label}
+								<>
+									{item.strongest.map((top) => (
+										<span class="top-chip">
+											<span class={`top-dot ${top.colourClass}`} aria-hidden="true"></span>
+											<span class="top-name" lang={dataLang}>
+												{top.label}
+											</span>
+											<span class="top-share">{top.shareText}</span>
+											<span class="top-votes">({top.votesText})</span>
 										</span>
-										<span class="top-share">{top.shareText}</span>
-										<span class="top-votes">({top.votesText})</span>
-									</span>
-								))
+									))}
+									{item.basisLabel && (
+										<span class="summary-basis" data-summary-basis>
+											{item.basisLabel}
+										</span>
+									)}
+								</>
 							) : item.seatsTotal !== null ? (
 								<span class="earlier-meta">{fill(t.home.seatsSummary, { total: item.seatsTotal })}</span>
 							) : null}
@@ -363,5 +372,13 @@ const earlierElections = catalogue.elections.slice(1).map((ref) => {
 .top-votes {
 	font-size: 0.8rem;
 	color: var(--muted);
+}
+
+.summary-basis {
+	font-size: 0.78rem;
+	color: var(--muted);
+	padding: 0.05rem 0.45rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: 999px;
 }
 </style>

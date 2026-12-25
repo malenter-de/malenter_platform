@@ -147,6 +147,12 @@ site = "https://wahlen.malenter.de"
 de = "https://malenter.de/#wahlen"
 en = "https://malenter.de/en/#elections"
 
+[portals.wahlen.seats_municipal_note]
+# Schleswig-Holstein municipal election law (GKWG SH); state-specific notes
+# stay in instance configuration, never in municipality-agnostic package code.
+de = "Bei der Gemeindewahl wählen Wählerinnen und Wähler in den Wahlkreisen Personen, deren Stimmen zugleich für ihre Liste zählen."
+en = "In municipal elections, voters in each ward vote for candidates whose votes also count towards their list."
+
 [archives]
 # Default archive directories for this instance (leading ~ expands to the home
 # directory). Each dataset key points to its dataset root so new dated versions

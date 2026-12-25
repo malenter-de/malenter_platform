@@ -66,6 +66,10 @@ test("H1: real instance.toml resolves elections portal origin and feedback, not 
 		assert.notEqual(cfg.site, budgetSite, `Elections portal must not inherit budget portal site (${budgetSite})`);
 		assert.doesNotMatch(cfg.feedback.de, /#haushalt$/, "DE feedback link must not point to #haushalt");
 		assert.doesNotMatch(cfg.feedback.en, /#budget$/, "EN feedback link must not point to #budget");
+		assert.ok(
+			cfg.seatsMunicipalNote?.de && cfg.seatsMunicipalNote?.en,
+			"Expected instance municipal note in real config",
+		);
 	} finally {
 		if (prevInst === undefined) delete process.env.WAHLEN_INSTANCE_FILE;
 		else process.env.WAHLEN_INSTANCE_FILE = prevInst;
@@ -109,7 +113,10 @@ test("M2: buildPlacesTable honours each place's own counting basis and turnout i
 	const csvText = decodeURIComponent(table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	const csvLine = csvText.split("\r\n").find((line) => line.startsWith(`${mixedPlace.name},`));
 	assert.ok(csvLine, `Expected CSV row for ${mixedPlace.name}`);
-	assert.ok(csvLine.startsWith(`${mixedPlace.name},all,`), `Expected CSV row basis 'all', got: ${csvLine}`);
+	assert.ok(
+		csvLine.startsWith(`${mixedPlace.name},Urne und Brief,`),
+		`Expected CSV row basis 'Urne und Brief', got: ${csvLine}`,
+	);
 	assert.ok(csvLine.includes(",81.5,"), `Expected CSV row to carry turnout 81.5, got: ${csvLine}`);
 });
 

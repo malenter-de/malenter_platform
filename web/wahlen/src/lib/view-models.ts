@@ -129,8 +129,8 @@ function findMatchingContest(
 	return sameKind[0];
 }
 
-export function optionLookupKey(option: Pick<OptionResult, "party_key" | "printed_name">): string {
-	return option.party_key ?? option.printed_name;
+export function optionLookupKey(option: Pick<OptionResult, "kind" | "party_key" | "printed_name">): string {
+	return `${option.kind}\0${option.party_key ?? ""}\0${option.printed_name}`;
 }
 
 /** Resolve a single comparison banner above the bars when options share one reference election. */
@@ -168,7 +168,7 @@ export function buildBarItems(
 	return contest.options.map((opt, idx) => {
 		const shortName = opt.printed_short ?? opt.printed_name;
 		const votesText = opt.votes !== null ? formatCount(opt.votes, locale) : t.election.notReported;
-		const votesUnit = opt.votes === 1 ? t.election.voteSingular : t.election.votesUnit;
+		const votesUnit = opt.votes === null ? "" : opt.votes === 1 ? t.election.voteSingular : t.election.votesUnit;
 		let comparisonText: string | null = null;
 		let comparisonReason: string | null = null;
 
@@ -486,7 +486,7 @@ export function buildPlacesTable(
 
 	const csvHeaders = [
 		t.election.colPlace,
-		"basis",
+		t.election.csvColBasis,
 		...allCsvPartyCols.flatMap((p) => [`${p.shortName} (%)`, `${p.shortName} (${t.election.votesUnit})`]),
 		`${primaryTurnoutHeader} (%)`,
 		t.election.colVoters,
@@ -496,7 +496,7 @@ export function buildPlacesTable(
 		const fullCells = csvRowCells.get(r.id) ?? r.cells;
 		return [
 			r.label,
-			r.basis,
+			t.basisShort[r.basis],
 			...fullCells.flatMap((c) => [c.rawShare, c.rawVotes]),
 			r.rawPrimaryTurnout,
 			r.rawVoters,
@@ -532,7 +532,14 @@ export function buildOverallResultsCsv(
 	const { ordinal, totalOfKind } =
 		resolvedIdx >= 0 ? contestOrdinalInKind(detail.result, resolvedIdx) : { ordinal: 1, totalOfKind: 1 };
 	const csvContestSuffix = totalOfKind > 1 ? `${activeContest.kind}-${ordinal}` : activeContest.kind;
-	const headers = [t.election.colGroup, "party_key", "%", t.election.votesUnit, "points_change", "votes_change"];
+	const headers = [
+		t.election.colGroup,
+		t.election.csvColPartyKey,
+		"%",
+		t.election.votesUnit,
+		t.election.csvColPointsChange,
+		t.election.csvColVotesChange,
+	];
 	const rows = activeContest.options.map((opt) => [
 		opt.printed_name,
 		opt.party_key,
@@ -551,7 +558,7 @@ export function buildOverallResultsCsv(
 export function buildSeatsCsv(detail: ElectionDetail, locale: Locale): { csvHref: string; csvFileName: string } | null {
 	if (!detail.seats) return null;
 	const t = copy[locale];
-	const headers = [t.election.colGroup, "party_key", t.election.colSeats, t.election.colDirectSeats];
+	const headers = [t.election.colGroup, t.election.csvColPartyKey, t.election.colSeats, t.election.colDirectSeats];
 	const rows = detail.seats.groups.map((g) => [g.name, g.party_key, g.seats, g.direct_seats]);
 	return {
 		csvHref: csvDataHref(serializeCsv({ headers, rows })),
