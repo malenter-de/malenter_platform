@@ -16,6 +16,8 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
 import { trendAlternates, trendRoute } from "../src/i18n/routes.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
@@ -371,6 +373,26 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 		planOnlyDefDe?.short ?? "",
 		/^Ja: Für 2026 plant die Gemeinde mit 200 Tsd\. € mehr Ausgaben als Einnahmen\.$/,
 	);
+
+	// Session Point 2: German expenses lead templates explicitly name expenses ("Ausgegeben"/"Ausgaben")
+	for (const key of [
+		"leadBoth",
+		"leadBothProvisional",
+		"leadActualOnly",
+		"leadActualOnlyProvisional",
+		"leadPlanOnly",
+	]) {
+		assert.match(
+			de.trend[key],
+			/Ausgegeben|Ausgaben/,
+			`Point 2: de.trend.${key} must explicitly name expenses, got "${de.trend[key]}"`,
+		);
+		assert.match(
+			en.trend[key],
+			/expenses/i,
+			`Point 2: en.trend.${key} must explicitly name expenses, got "${en.trend[key]}"`,
+		);
+	}
 });
 
 test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async () => {
