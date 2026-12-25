@@ -20,6 +20,7 @@ import { trendAlternates, trendRoute } from "../src/i18n/routes.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
 import { prepareIncomeKindExplorer } from "../src/lib/income.ts";
+import { buildResultAnswerSentence } from "../src/lib/years-overview.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -231,6 +232,145 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 		"/2025/einheit/produktbudget-61101/#bild",
 		"D5: other_units must link to /2025/einheit/..., never redirecting /2025/plan/einheit/...",
 	);
+
+	// Review 2 H1 + Session Point 1: result answer produces whole Ja/Nein (Yes/No) sentences for every combination
+	const makeTrendStub = ({ actual, plan }) => ({
+		newestActual: actual
+			? {
+					year: actual.year,
+					isProvisional: Boolean(actual.provisional),
+					amountShort: "",
+					amountExact: "",
+					heldBack: Boolean(actual.heldBack),
+					heldBackAlt: "unvollständig",
+					perCapita: null,
+				}
+			: null,
+		newestPlan: plan
+			? {
+					year: plan.year,
+					amountShort: "",
+					amountExact: "",
+					heldBack: Boolean(plan.heldBack),
+					heldBackAlt: "unvollständig",
+					perCapita: null,
+				}
+			: null,
+		rows: [
+			...(actual
+				? [
+						{
+							year: actual.year,
+							isPlanning: false,
+							bestResult: actual.result,
+							bestResultShort: actual.short,
+							bestResultExact: actual.exact,
+							hasHeldBack: Boolean(actual.heldBack),
+							actualHeldBack: Boolean(actual.heldBack),
+							plannedHeldBack: false,
+						},
+					]
+				: []),
+			...(plan
+				? [
+						{
+							year: plan.year,
+							isPlanning: false,
+							bestResult: plan.result,
+							bestResultShort: plan.short,
+							bestResultExact: plan.exact,
+							hasHeldBack: Boolean(plan.heldBack),
+							actualHeldBack: false,
+							plannedHeldBack: Boolean(plan.heldBack),
+						},
+					]
+				: []),
+		],
+	});
+
+	// 1. Surplus final actual + deficit plan (DE & EN)
+	const surDefDe = buildResultAnswerSentence(
+		makeTrendStub({
+			actual: { year: 2025, result: 2500000, short: "+2,5 Mio. €", exact: "+2.500.000 €" },
+			plan: { year: 2026, result: -979000, short: "−979 Tsd. €", exact: "−979.000 €" },
+		}),
+		"de",
+	);
+	assert.equal(
+		surDefDe?.short,
+		"Nein: 2025 nahm die Gemeinde 2,5 Mio. € mehr ein, als sie ausgab. Für 2026 plant sie mit 979 Tsd. € mehr Ausgaben als Einnahmen.",
+		"Point 1: surplus actual + deficit plan DE must be whole Nein: sentence",
+	);
+	const surDefEn = buildResultAnswerSentence(
+		makeTrendStub({
+			actual: { year: 2025, result: 2500000, short: "+€2.5 million", exact: "+€2,500,000" },
+			plan: { year: 2026, result: -979000, short: "−€979,000", exact: "−€979,000" },
+		}),
+		"en",
+	);
+	assert.match(
+		surDefEn?.short ?? "",
+		/^No: in 2025,.*more than it spent\..*For 2026,.*more in expenses than income\.$/,
+		`Point 1: surplus actual + deficit plan EN mismatch: ${surDefEn?.short}`,
+	);
+
+	// 2. Deficit actual -> Ja: / Yes:
+	const defSurDe = buildResultAnswerSentence(
+		makeTrendStub({
+			actual: { year: 2025, result: -400000, short: "−400 Tsd. €", exact: "−400.000 €" },
+			plan: { year: 2026, result: 100000, short: "+100 Tsd. €", exact: "+100.000 €" },
+		}),
+		"de",
+	);
+	assert.match(
+		defSurDe?.short ?? "",
+		/^Ja: 2025 gab die Gemeinde 400 Tsd\. € mehr aus, als sie einnahm\. Für 2026 plant sie mit 100 Tsd\. € mehr Einnahmen als Ausgaben\.$/,
+	);
+
+	// 3. Provisional actual + held-back flag (H1)
+	const provHbDe = buildResultAnswerSentence(
+		makeTrendStub({
+			actual: {
+				year: 2024,
+				result: 600000,
+				short: "+600 Tsd. €",
+				exact: "+600.000 €",
+				provisional: true,
+				heldBack: true,
+			},
+			plan: { year: 2026, result: 500000, short: "+500 Tsd. €", exact: "+500.000 €", heldBack: true },
+		}),
+		"de",
+	);
+	assert.match(provHbDe?.short ?? "", /^Nein: 2024 nahm die Gemeinde laut vorläufigem Ergebnis/);
+	assert.equal(provHbDe?.clauses?.[0]?.heldBack, true, "H1: actual clause must carry heldBack=true");
+	assert.equal(provHbDe?.clauses?.[1]?.heldBack, true, "H1: plan clause must carry heldBack=true");
+
+	// 4. Zero / balanced actual & zero plan
+	const zeroDe = buildResultAnswerSentence(
+		makeTrendStub({
+			actual: { year: 2025, result: 0, short: "0 €", exact: "0 €" },
+			plan: { year: 2026, result: 0, short: "0 €", exact: "0 €" },
+		}),
+		"de",
+	);
+	assert.match(zeroDe?.short ?? "", /^Nein: 2025 hielten sich Einnahmen und Ausgaben die Waage/);
+	assert.match(zeroDe?.short ?? "", /Für 2026 plant sie einen ausgeglichenen Haushalt/);
+
+	// 5. Missing plan (actual only) and missing actual (plan only, deficit)
+	const actualOnlyDe = buildResultAnswerSentence(
+		makeTrendStub({ actual: { year: 2025, result: 300000, short: "+300 Tsd. €", exact: "+300.000 €" }, plan: null }),
+		"de",
+	);
+	assert.equal(actualOnlyDe?.clauses?.length, 1);
+	const planOnlyDefDe = buildResultAnswerSentence(
+		makeTrendStub({ actual: null, plan: { year: 2026, result: -200000, short: "−200 Tsd. €", exact: "−200.000 €" } }),
+		"de",
+	);
+	assert.match(
+		planOnlyDefDe?.short ?? "",
+		/^Ja: Für 2026 plant die Gemeinde mit 200 Tsd\. € mehr Ausgaben als Einnahmen\.$/,
+	);
 });
 
 test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async () => {
@@ -332,6 +472,31 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				html,
 				/<details\b(?![^>]*\bopen\b)[^>]*data-years-table="result"/i,
 				`${route}: result table must open on demand`,
+			);
+
+			// Review 2 H1 + Session Point 1: built [data-result-answer] begins with Nein:/No:, states whole sentences, and carries held-back marks for held-back years
+			const resultAnswerHtml = html.match(/<p\b[^>]*data-result-answer[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const resultAnswerPlain = resultAnswerHtml
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			assert.match(
+				resultAnswerPlain,
+				locale === "de" ? /^Nein:\s+2024\b/ : /^No:\s+in 2024\b/i,
+				`Point 1 (${route}): result answer must start with Nein:/No: sentence, got "${resultAnswerPlain}"`,
+			);
+			const resultAnswerMarks = (resultAnswerHtml.match(/data-held-back-mark/g) ?? []).length;
+			assert.equal(
+				resultAnswerMarks,
+				2,
+				`H1 (${route}): [data-result-answer] must carry data-held-back-mark for both held-back years (2024 & 2026), got ${resultAnswerMarks}`,
+			);
+			const resultTableRow2024 = html.match(/<tr\b[^>]*data-trend-year="2024"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			const resultCell2024 =
+				resultTableRow2024.match(/<td\b[^>]*data-trend-result-cell[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? "";
+			assert.ok(
+				resultCell2024.includes("data-held-back-mark"),
+				`H1 (${route}): held-back row's result cell must carry data-held-back-mark`,
 			);
 
 			// Review 1 F4: verify each section actually renders its question heading (ending in "?"),
