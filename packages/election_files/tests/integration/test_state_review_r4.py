@@ -327,3 +327,69 @@ def test_formula_cell_without_reference_attribute(tmp_path: Path) -> None:
 
     with pytest.raises(ElectionFileError, match=r"f_without_ref\.xlsx.*sheet1\.xml"):
         read_election_file(no_ref, state_prefix="990")
+
+
+def test_impossible_title_date_is_clean_error(tmp_path: Path) -> None:
+    """Reproduce L3: impossible title dates must raise ElectionFileError in both workbook forms."""
+    state_bad = _write_state_wb(
+        tmp_path / "bad_date_state.xlsx",
+        "Landtagswahl am 31. Februar 2017",
+        [["77042001", "K", "N", "N 001", 43, "N", 260, 40, 300, 150, 30, 180, 2, 178, 90, 88]],
+    )
+    with pytest.raises(ElectionFileError, match=r"31\. Februar 2017.*bad_date_state\.xlsx"):
+        read_election_file(state_bad, state_prefix="990")
+
+    muni_bad = write_minimal_xlsx(
+        tmp_path / "bad_date_muni.xlsx",
+        [
+            (
+                "Tabelle1",
+                [
+                    ["Kommunalwahl am 31. Februar 2018"],
+                    ["Endgültige Ergebnisse der Gemeindewahlen"],
+                    [],
+                    [
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        1,
+                        "CDU",
+                        "Partei",
+                        2,
+                        "SPD",
+                        "Partei",
+                    ],
+                    [
+                        "Lfd. Nr",
+                        "Gemeindekennziffer",
+                        "Gemeindename",
+                        "Regulär zu vergebende Sitze",
+                        "Tatsächlich vergebene Sitze",
+                        "Wahlberechtigte",
+                        "Wähler insgesamt",
+                        "darunter Briefwähler",
+                        "Ungültige Stimmen",
+                        "Gültige Stimmen",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                    ],
+                    [1, 99077042, "Neuburg", 4, 4, 200, 120, 20, 2, 118, 70, 1, 1, 48, 1, 1],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    with pytest.raises(ElectionFileError, match=r"31\. Februar 2018.*bad_date_muni\.xlsx"):
+        read_election_file(muni_bad)
