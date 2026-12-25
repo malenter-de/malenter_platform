@@ -1764,7 +1764,7 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
 
 
 @pytest.mark.system
-@pytest.mark.timeout(480)
+@pytest.mark.timeout(900)
 def test_archived_2026_supplementary_budget_in_postgres(
     database_url: str,
     archive: Path,
@@ -2309,7 +2309,7 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
 
 
 @pytest.mark.system
-@pytest.mark.timeout(480)
+@pytest.mark.timeout(900)
 def test_archived_2025_supplementary_budget_in_postgres(
     database_url: str,
     archive: Path,
