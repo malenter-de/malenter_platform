@@ -482,6 +482,32 @@ def _compare_seat_tables(
     c_map = {_seat_group_key(g): g for g in council_seats.groups}
     e_map = {_seat_group_key(g): g for g in election_seats.groups}
     if set(c_map) != set(e_map):
+        unmatched_c = {normalize_name(c_map[k].name): c_map[k] for k in set(c_map) - set(e_map)}
+        unmatched_e = {normalize_name(e_map[k].name): e_map[k] for k in set(e_map) - set(c_map)}
+        shared_names = sorted(set(unmatched_c) & set(unmatched_e))
+        if shared_names:
+            cg = unmatched_c[shared_names[0]]
+            eg = unmatched_e[shared_names[0]]
+            if cg.party_key is None and eg.party_key is not None:
+                raise rec_error(
+                    path,
+                    entry,
+                    f"group {cg.name!r} has no 'party' key in council.toml while election "
+                    f"carries party_key {eg.party_key!r}.",
+                )
+            if cg.party_key is not None and eg.party_key is None:
+                raise rec_error(
+                    path,
+                    entry,
+                    f"group {cg.name!r} sets 'party = {cg.party_key!r}' in council.toml while "
+                    "election has no party_key.",
+                )
+            raise rec_error(
+                path,
+                entry,
+                f"group {cg.name!r} sets 'party = {cg.party_key!r}' in council.toml while "
+                f"election carries party_key {eg.party_key!r}.",
+            )
         only_c = sorted(c_map[k].name for k in set(c_map) - set(e_map))
         only_e = sorted(e_map[k].name for k in set(e_map) - set(c_map))
         raise rec_error(
