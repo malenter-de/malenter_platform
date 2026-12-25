@@ -2275,6 +2275,49 @@ def _unique_column_keys(
     return tuple(ordered)
 
 
+def compute_financial_leaves(
+    unit_parent_by_slug: Mapping[str, str | None],
+    own_financial_slugs: Collection[str],
+) -> frozenset[str]:
+    """Identify financial leaf units: units with an own financial table and no financial descendant.
+
+    Single shared definition used by both ``_build_plan_context`` (figure attachment)
+    and ``haushalt.caveats`` (measure impact scoping) so the two can never drift.
+    """
+    own_set = frozenset(own_financial_slugs)
+    children_map: dict[str | None, list[str]] = defaultdict(list)
+    for slug, parent_slug in unit_parent_by_slug.items():
+        children_map[parent_slug].append(slug)
+
+    memo: dict[str, bool] = {}
+    leaves: set[str] = set()
+
+    def _visit(slug: str, visiting: set[str]) -> bool:
+        if slug in memo:
+            return memo[slug]
+        if slug in visiting:
+            return slug in own_set
+        visiting.add(slug)
+        child_has = False
+        for child_slug in children_map.get(slug, ()):
+            if _visit(child_slug, visiting):
+                child_has = True
+        visiting.remove(slug)
+        has_own = slug in own_set
+        if has_own and not child_has:
+            leaves.add(slug)
+        result = has_own or child_has
+        memo[slug] = result
+        return result
+
+    for slug in sorted(unit_parent_by_slug):
+        _visit(slug, set())
+    for slug in own_set:
+        if slug not in unit_parent_by_slug:
+            leaves.add(slug)
+    return frozenset(leaves)
+
+
 def extra_financial_leaves_by_node(
     nodes: Sequence[Mapping[str, Any]],
     *,
@@ -2873,13 +2916,11 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         include_commitment=True,
     )
 
-    # Walk bottom-up to detect cycles, identify result and financial leaves, and compute figures.
+    # Walk bottom-up to detect cycles, identify result leaves, and compute figures.
     visiting: set[str] = set()
     visited: set[str] = set()
     has_figures: dict[str, bool] = {}
     is_leaf: dict[str, bool] = {}
-    has_fin_figures: dict[str, bool] = {}
-    is_fin_leaf: dict[str, bool] = {}
     descendant_leaves: dict[str, tuple[str, ...]] = {}
     unit_figures: dict[str, tuple[_StatementFigures, ...]] = {}
 
@@ -2900,11 +2941,6 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         has_figures[slug] = has_own_result or child_has_figs
         leaf = has_own_result and not child_has_figs
         is_leaf[slug] = leaf
-
-        has_own_fin = slug in own_financial
-        child_has_fin = any(has_fin_figures[child.slug] for child in children)
-        has_fin_figures[slug] = has_own_fin or child_has_fin
-        is_fin_leaf[slug] = has_own_fin and not child_has_fin
 
         if leaf:
             descendant_leaves[slug] = (slug,)
@@ -2960,7 +2996,10 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         overall_supp_rows=overall_supp_rows,
     )
 
-    financial_leaves = frozenset(slug for slug, leaf in is_fin_leaf.items() if leaf)
+    financial_leaves = compute_financial_leaves(
+        {slug: unit.parent_slug for slug, unit in units_by_slug.items()},
+        own_financial,
+    )
 
     return _PlanContext(
         plan_year=plan_year,

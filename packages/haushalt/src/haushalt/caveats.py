@@ -22,7 +22,7 @@ Single backend source of truth for:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Any
@@ -819,18 +819,21 @@ def _extract_unit_shown_figures(
     dict[tuple[int | None, str], dict[str, int | None]],
     dict[tuple[int | None, str], dict[str, int | None]],
     bool,
-    set[str],
+    dict[str, int],
     set[tuple[tuple[int | None, str], str]],
     set[tuple[tuple[int | None, str], str]],
 ]:
     """Extract per-column shown result and financial summary measures for one unit.
 
+    Uses the first part present per statement (``min(part)``), matching
+    ``haushalt.answers._build_plan_context``.
+
     Returns ``(result_by_col, financial_by_col, is_extended_partial_result,
-    existing_statements, explicit_fin_measures, supplement_replaced_measures)``.
+    first_part_by_statement, explicit_fin_measures, supplement_replaced_measures)``.
     """
     res_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
     fin_by_col: dict[tuple[int | None, str], dict[str, int | None]] = {}
-    existing_statements: set[str] = set()
+    first_part_by_stmt: dict[str, int] = {}
     explicit_fin_measures: set[tuple[tuple[int | None, str], str]] = set()
     supp_replaced_measures: set[tuple[tuple[int | None, str], str]] = set()
     is_extended_partial = False
@@ -846,7 +849,7 @@ def _extract_unit_shown_figures(
             res_by_col[key] = {
                 m: (None if fig.get(m) is None else int(fig[m])) for m in RESULT_MEASURES
             }
-            existing_statements.add("result")
+            first_part_by_stmt.setdefault("result", 1)
             rep = fig.get("replaced")
             if isinstance(rep, Mapping):
                 for m in RESULT_MEASURES:
@@ -864,7 +867,7 @@ def _extract_unit_shown_figures(
             fin_by_col[key] = {
                 m: (None if fin.get(m) is None else int(fin[m])) for m in FINANCIAL_MEASURES
             }
-            existing_statements.add("financial")
+            first_part_by_stmt.setdefault("financial", 1)
             rep = fin.get("replaced")
             if isinstance(rep, Mapping):
                 for m in FINANCIAL_MEASURES:
@@ -880,17 +883,25 @@ def _extract_unit_shown_figures(
         )
         tables = [t for t in (unit_detail.get("tables") or ()) if isinstance(t, Mapping)]
         # When unit detail tables are present, they are the authoritative record of
-        # which statements this unit holds as tables of its own (part 1 carries summary rows).
-        existing_statements = set()
+        # which statements this unit holds; pick the first part present per statement
+        # (matching `answers._build_plan_context`).
+        first_part_by_stmt = {}
+        for tbl in tables:
+            stmt = str(tbl.get("statement") or "")
+            if not stmt:
+                continue
+            part = int(tbl.get("part") or 1)
+            prev_min = first_part_by_stmt.get(stmt)
+            if prev_min is None or part < prev_min:
+                first_part_by_stmt[stmt] = part
         for tbl in tables:
             stmt = str(tbl.get("statement") or "")
             part = int(tbl.get("part") or 1)
-            if part == 1:
-                existing_statements.add(stmt)
+            if first_part_by_stmt.get(stmt) != part:
+                continue
             lines = [ln for ln in (tbl.get("lines") or ()) if isinstance(ln, Mapping)]
             if (
                 stmt == "result"
-                and part == 1
                 and not is_overall
                 and any(
                     ln.get("item") is None and ln.get("row") == PARTIAL_RESULT_27_FORM.last_row
@@ -898,11 +909,11 @@ def _extract_unit_shown_figures(
                 )
             ):
                 is_extended_partial = True
-        # Authoritative part-1 table rows override lens-node figures when present on the unit.
+        # Authoritative first-part table rows override lens-node figures when present on the unit.
         for tbl in tables:
             stmt = str(tbl.get("statement") or "")
             part = int(tbl.get("part") or 1)
-            if part != 1:
+            if first_part_by_stmt.get(stmt) != part:
                 continue
             target_map = res_by_col if stmt == "result" else fin_by_col
             cols = [c for c in (tbl.get("columns") or ()) if isinstance(c, Mapping)]
@@ -949,7 +960,7 @@ def _extract_unit_shown_figures(
         res_by_col,
         fin_by_col,
         is_extended_partial,
-        existing_statements,
+        first_part_by_stmt,
         explicit_fin_measures,
         supp_replaced_measures,
     )
@@ -1243,6 +1254,9 @@ def _build_plan_caveats(
     task_tree: Mapping[str, Any] | None,
     dept_tree: Mapping[str, Any] | None,
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    prebuilt_financial_leaves: Collection[str] | None = None,
+    prebuilt_own_financial_slugs: Collection[str] | None = None,
+    prebuilt_unit_parent_by_slug: Mapping[str, str | None] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Build ``(caveat_plan, caveat_doc, caveat_check_dict)`` for one released budget plan."""
     doc = plan_payload.get("document") or {}
@@ -1327,16 +1341,18 @@ def _build_plan_caveats(
     unit_fin_shown: dict[str, dict[tuple[int | None, str], dict[str, int | None]]] = {}
     unit_ext_partial: dict[str, bool] = {}
     unit_existing_stmts: dict[str, set[str]] = {}
+    unit_first_part: dict[str, dict[str, int]] = {}
     unit_explicit_fin_measures: dict[str, set[tuple[tuple[int | None, str], str]]] = {}
     unit_supp_replaced: dict[str, set[tuple[tuple[int | None, str], str]]] = {}
     for slug in sorted(loaded_unit_slugs):
-        r_map, f_map, ext_p, stmts, exp_fin, supp_rep = _extract_unit_shown_figures(
+        r_map, f_map, ext_p, first_parts, exp_fin, supp_rep = _extract_unit_shown_figures(
             unit_details.get(slug), unit_nodes.get(slug)
         )
         unit_res_shown[slug] = r_map
         unit_fin_shown[slug] = f_map
         unit_ext_partial[slug] = ext_p
-        unit_existing_stmts[slug] = stmts
+        unit_first_part[slug] = first_parts
+        unit_existing_stmts[slug] = set(first_parts)
         unit_explicit_fin_measures[slug] = exp_fin
         unit_supp_replaced[slug] = supp_rep
 
@@ -1431,7 +1447,8 @@ def _build_plan_caveats(
             continue
         stmt = str(c.get("statement") or "")
         part = int(c.get("part") or 1)
-        if part != 1:
+        expected_part = unit_first_part.get(u_slug, {}).get(stmt, 1)
+        if part != expected_part:
             continue
         is_overall = bool(u_obj.get("is_whole_budget")) or _is_overall_form_level(
             u_obj.get("level")
@@ -1480,16 +1497,17 @@ def _build_plan_caveats(
             amend_groups.setdefault(k, []).append(str(c["group_id"]))
             summary_amend_corrs.setdefault(k, []).append(c)
 
-    # Collect part-1 refiles.
+    # Collect first-part refiles.
     part1_refiles: list[tuple[dict[str, Any], str, str | None, str]] = []
     for idx, c in enumerate(enriched_corrs):
         if c.get("kind") != "refile":
             continue
-        if int(c.get("part") or 1) != 1:
-            continue
         to_slug = str((c.get("unit") or {}).get("slug") or "")
         from_slug = refile_from_by_pos.get(idx)
         stmt = str(c.get("statement") or "")
+        expected_part = unit_first_part.get(to_slug, {}).get(stmt, 1)
+        if int(c.get("part") or 1) != expected_part:
+            continue
         if to_slug:
             part1_refiles.append((c, to_slug, from_slug, stmt))
 
@@ -2014,20 +2032,20 @@ def _build_plan_caveats(
             )
 
     # 2. Build per-lens, per-node, per-column caveats.
-    # M1: resolve plan-wide financial leaves using the exact same rules as `_attach_financial`
-    # (`resolve_statement_leaves` + `extra_financial_leaves_by_node`), so off-tree financial
-    # units and reverse cases (result leaf without own financial plan, or financial child below
-    # a result leaf) match the lens financial figures on every node.
-    from haushalt.answers import extra_financial_leaves_by_node
+    # M1 / Review 1 L-4: share `compute_financial_leaves` and `extra_financial_leaves_by_node`
+    # directly with `haushalt.answers` (and accept precomputed plan-context leaves when built
+    # from PublishedRelease) so caveat financial leaf sets can never drift from `_attach_financial`.
+    from haushalt.answers import compute_financial_leaves, extra_financial_leaves_by_node
     from haushalt.kinds import resolve_statement_leaves
 
     hier_graph = dept_graph if dept_graph is not None else task_graph
     unit_parent_by_slug: dict[str, str | None] = {}
     unit_code_by_slug: dict[str, str | None] = {}
-    children_slugs_map: dict[str | None, list[str]] = {}
-    own_fin_slugs: set[str] = {
-        s for s, stmts in unit_existing_stmts.items() if "financial" in stmts
-    }
+    own_fin_slugs: set[str] = (
+        set(prebuilt_own_financial_slugs)
+        if prebuilt_own_financial_slugs is not None
+        else {s for s, stmts in unit_existing_stmts.items() if "financial" in stmts}
+    )
     if hier_graph is not None:
         for slug, unode in hier_graph.unit_node_by_slug.items():
             parent_id = unode.get("parent")
@@ -2042,43 +2060,30 @@ def _build_plan_caveats(
                 else None
             )
             unit_parent_by_slug[slug] = parent_slug
-            children_slugs_map.setdefault(parent_slug, []).append(slug)
             u_meta_node = unode.get("unit")
             raw_code = u_meta_node.get("code") if isinstance(u_meta_node, Mapping) else None
             unit_code_by_slug[slug] = None if raw_code is None else str(raw_code)
-            if slug not in unit_existing_stmts and bool(unode.get("financial")):
+            if (
+                prebuilt_own_financial_slugs is None
+                and slug not in unit_existing_stmts
+                and bool(unode.get("financial"))
+            ):
                 own_fin_slugs.add(slug)
 
-    children_slugs_by_parent: dict[str | None, tuple[str, ...]] = {
-        k: tuple(v) for k, v in children_slugs_map.items()
-    }
-    _fin_subtree_memo: dict[str, bool] = {}
-    _fin_leaf_set: set[str] = set()
+    if prebuilt_unit_parent_by_slug is not None:
+        for slug, p_slug in prebuilt_unit_parent_by_slug.items():
+            unit_parent_by_slug[slug] = p_slug
 
-    def _visit_fin(u_slug: str, visiting: set[str]) -> bool:
-        if u_slug in _fin_subtree_memo:
-            return _fin_subtree_memo[u_slug]
-        if u_slug in visiting:
-            return u_slug in own_fin_slugs
-        visiting.add(u_slug)
-        child_has = False
-        for c_slug in children_slugs_by_parent.get(u_slug, ()):
-            if _visit_fin(c_slug, visiting):
-                child_has = True
-        visiting.remove(u_slug)
-        has_own = u_slug in own_fin_slugs
-        if has_own and not child_has:
-            _fin_leaf_set.add(u_slug)
-        res = has_own or child_has
-        _fin_subtree_memo[u_slug] = res
-        return res
+    children_slugs_by_parent: dict[str | None, list[str]] = {}
+    for slug, p_slug in unit_parent_by_slug.items():
+        if p_slug is not None:
+            children_slugs_by_parent.setdefault(p_slug, []).append(slug)
 
-    for slug in sorted(unit_parent_by_slug):
-        _visit_fin(slug, set())
-    for slug in own_fin_slugs:
-        if slug not in unit_parent_by_slug:
-            _fin_leaf_set.add(slug)
-    plan_financial_leaves = frozenset(_fin_leaf_set)
+    plan_financial_leaves = (
+        frozenset(prebuilt_financial_leaves)
+        if prebuilt_financial_leaves is not None
+        else compute_financial_leaves(unit_parent_by_slug, own_fin_slugs)
+    )
 
     lenses_out: dict[str, list[dict[str, Any]]] = {}
     root_res_affected = 0
@@ -2890,6 +2895,8 @@ def build_caveats_answer_from_loaders(
     stored_checks: Mapping[str, Any] | None = None,
     require_stored_checks: bool = False,
     unit_parent_by_plan_year: Mapping[int, Mapping[str, str | None]] | None = None,
+    financial_leaves_by_plan_year: Mapping[int, Collection[str]] | None = None,
+    own_financial_slugs_by_plan_year: Mapping[int, Collection[str]] | None = None,
 ) -> dict[str, Any]:
     """Assemble ``GET /v1/budget/{ars}/caveats`` from prebuilt answers and loaders."""
     caveat_plans: list[dict[str, Any]] = []
@@ -2906,6 +2913,19 @@ def build_caveats_answer_from_loaders(
             task_tree=task_trees_by_plan_year.get(py),
             dept_tree=dept_trees_by_plan_year.get(py),
             load_unit=load_unit,
+            prebuilt_financial_leaves=(
+                financial_leaves_by_plan_year.get(py)
+                if financial_leaves_by_plan_year is not None
+                else None
+            ),
+            prebuilt_own_financial_slugs=(
+                own_financial_slugs_by_plan_year.get(py)
+                if own_financial_slugs_by_plan_year is not None
+                else None
+            ),
+            prebuilt_unit_parent_by_slug=(
+                unit_parent_by_plan_year.get(py) if unit_parent_by_plan_year is not None else None
+            ),
         )
         sha = c_doc["sha256"]
         chk_dict = _resolve_stored_check(
@@ -3118,9 +3138,17 @@ def compute_caveat_checks(
                 unit_cache[key] = None
         return unit_cache[key]
 
+    from haushalt.answers import _get_plan_context
+
     unit_parent_by_py: dict[int, dict[str, str | None]] = {}
     for u_row in data.units:
         unit_parent_by_py.setdefault(u_row.plan_year, {})[u_row.slug] = u_row.parent_slug
+    fin_leaves_by_py: dict[int, frozenset[str]] = {}
+    own_fin_by_py: dict[int, frozenset[str]] = {}
+    for py in plans_by_year:
+        p_ctx = _get_plan_context(data, py)
+        fin_leaves_by_py[py] = p_ctx.financial_leaves
+        own_fin_by_py[py] = frozenset(p_ctx.own_financial)
 
     extra_docs = list_documents(data, ars).get("documents") or ()
     payload = build_caveats_answer_from_loaders(
@@ -3137,6 +3165,8 @@ def compute_caveat_checks(
         stored_checks=None,
         require_stored_checks=False,
         unit_parent_by_plan_year=unit_parent_by_py,
+        financial_leaves_by_plan_year=fin_leaves_by_py,
+        own_financial_slugs_by_plan_year=own_fin_by_py,
     )
 
     rows: list[Any] = []
@@ -3252,9 +3282,17 @@ def build_caveats_answer(
                 unit_cache[key] = None
         return unit_cache[key]
 
+    from haushalt.answers import _get_plan_context
+
     unit_parent_by_py: dict[int, dict[str, str | None]] = {}
     for u_row in data.units:
         unit_parent_by_py.setdefault(u_row.plan_year, {})[u_row.slug] = u_row.parent_slug
+    fin_leaves_by_py: dict[int, frozenset[str]] = {}
+    own_fin_by_py: dict[int, frozenset[str]] = {}
+    for py in plans_by_year:
+        p_ctx = _get_plan_context(data, py)
+        fin_leaves_by_py[py] = p_ctx.financial_leaves
+        own_fin_by_py[py] = frozenset(p_ctx.own_financial)
 
     stored_map = (
         {row.sha256: row for row in data.caveat_checks if row.ars == ars}
@@ -3276,4 +3314,6 @@ def build_caveats_answer(
         stored_checks=stored_map,
         require_stored_checks=require_stored_checks,
         unit_parent_by_plan_year=unit_parent_by_py,
+        financial_leaves_by_plan_year=fin_leaves_by_py,
+        own_financial_slugs_by_plan_year=own_fin_by_py,
     )

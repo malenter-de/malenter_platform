@@ -4292,11 +4292,20 @@ def test_review1_l4_part2_financial_table_leaves_match_answers_and_surface_in_ca
         imp = next((m for m in col["measures"] if m["measure"] == "operating_out"), None)
         return None if imp is None else int(imp["diff_eur"])
 
+    def _fin_desc_slugs(node: dict[str, object]) -> list[str]:
+        cols_list = node.get("columns")
+        assert isinstance(cols_list, list)
+        col = next((c for c in cols_list if c["fiscal_year"] == 2026), None)
+        assert col is not None
+        return list(col["financial_descendant_unit_slugs"])
+
     # Every node whose financial total sums these part-2 financial leaves must report their exact delta.
     assert _op_out_diff(task_nodes["produktbudget-11110"]) == -100_000
     assert _op_out_diff(task_nodes["area-1"]) == -100_000
     assert _op_out_diff(task_nodes["gruppe-2101"]) == -100_000
     assert _op_out_diff(task_nodes["area-2"]) == -100_000
-    assert _op_out_diff(task_nodes["root"]) == -200_000
+    assert set(_fin_desc_slugs(task_nodes["root"])) == {"finanz-210101", "produktbudget-11110"}
+    assert _op_out_diff(dept_nodes["produktbudget-11110"]) == -100_000
     assert _op_out_diff(dept_nodes["gruppe-2101"]) == -100_000
-    assert _op_out_diff(dept_nodes["root"]) == -200_000
+    assert _op_out_diff(dept_nodes["finanz-210101"]) == -100_000
+    assert set(_fin_desc_slugs(dept_nodes["root"])) == {"finanz-210101", "produktbudget-11110"}
