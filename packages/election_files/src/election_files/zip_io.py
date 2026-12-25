@@ -10,6 +10,7 @@ import csv
 import hashlib
 import io
 import zipfile
+import zlib
 from pathlib import Path
 
 from pdfminer.high_level import extract_text
@@ -52,17 +53,22 @@ def read_zip_member(
             f"ZIP member {member_name!r} declares {info.file_size} bytes, exceeding limit {max_bytes}"
         )
     buf = bytearray()
-    with archive.open(info, "r") as stream:
-        while True:
-            remaining = max_bytes - len(buf) + 1
-            chunk = stream.read(min(_READ_CHUNK_BYTES, remaining))
-            if not chunk:
-                break
-            buf.extend(chunk)
-            if len(buf) > max_bytes:
-                raise ZipLimitError(
-                    f"ZIP member {member_name!r} decompressed past limit of {max_bytes} bytes"
-                )
+    try:
+        with archive.open(info, "r") as stream:
+            while True:
+                remaining = max_bytes - len(buf) + 1
+                chunk = stream.read(min(_READ_CHUNK_BYTES, remaining))
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                if len(buf) > max_bytes:
+                    raise ZipLimitError(
+                        f"ZIP member {member_name!r} decompressed past limit of {max_bytes} bytes"
+                    )
+    except ZipLimitError:
+        raise
+    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError) as exc:
+        raise ElectionFileError(f"Cannot read ZIP member {member_name!r}: {exc}") from exc
     return bytes(buf)
 
 

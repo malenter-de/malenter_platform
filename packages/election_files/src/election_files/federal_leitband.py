@@ -2,6 +2,7 @@
 
 Attaches official names for administrative and electoral areas above a unit,
 and district-level names whenever a ``Leitband`` carries a ``Wahlbezirk`` column.
+A less exact fallback key is used only when it is the sole candidate (M4).
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ import csv
 from dataclasses import dataclass, field
 
 from election_files.federal_columns import RowKey, clean_optional_label
-from election_files.reading import AreaRef, ElectionFileError, UnknownColumnError
+from election_files.reading import AreaRef, ElectionFileError, ReadingNote, UnknownColumnError
 from election_files.zip_io import detect_delimiter, split_preamble_and_header
 
 LEITBAND_HEADINGS: dict[str, str] = {
@@ -50,7 +51,7 @@ class LeitbandIndex:
     districts: dict[tuple[str, str, str], str] = field(default_factory=dict)
     associations: dict[tuple[str, str, str, str], str] = field(default_factory=dict)
     municipalities: dict[tuple[str, str, str, str, str], str] = field(default_factory=dict)
-    municipalities_by_ags: dict[str, str] = field(default_factory=dict)
+    municipalities_by_ags: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
     constituencies: dict[str, str] = field(default_factory=dict)
     units_by_kind: dict[tuple[str, str, str], str] = field(default_factory=dict)
     units_by_number: dict[tuple[str, str], str] = field(default_factory=dict)
@@ -74,8 +75,9 @@ class LeitbandIndex:
         row_key: RowKey,
         *,
         fallback_municipality_name: str | None = None,
-    ) -> tuple[AreaRef, ...]:
-        """Build the ordered tuple of areas above/at a unit with Leitband names attached."""
+        source_ref: str | None = None,
+    ) -> tuple[tuple[AreaRef, ...], ReadingNote | None]:
+        """Build areas above/at a unit with Leitband names; note ambiguous fallbacks (M4)."""
         areas: list[AreaRef] = [
             AreaRef(
                 level="state",
@@ -110,7 +112,11 @@ class LeitbandIndex:
                     ),
                 )
             )
-        muni_name = self._lookup_municipality_name(row_key) or fallback_municipality_name
+        muni_name, ambig_note = self._lookup_municipality_name(row_key, source_ref=source_ref)
+        if muni_name is None:
+            muni_name = fallback_municipality_name
+            if muni_name is not None:
+                ambig_note = None
         areas.append(AreaRef(level="municipality", key=row_key.area_key, name=muni_name))
         if row_key.constituency is not None and row_key.constituency != "000":
             areas.append(
@@ -120,16 +126,36 @@ class LeitbandIndex:
                     name=self.constituencies.get(row_key.constituency),
                 )
             )
-        return tuple(areas)
+        return tuple(areas), ambig_note
 
-    def _lookup_municipality_name(self, row_key: RowKey) -> str | None:
+    def _lookup_municipality_name(
+        self,
+        row_key: RowKey,
+        *,
+        source_ref: str | None = None,
+    ) -> tuple[str | None, ReadingNote | None]:
         assoc_norm = (row_key.association or "").lstrip("0")
         exact = self.municipalities.get(
             (row_key.state, row_key.region, row_key.district, assoc_norm, row_key.municipality)
         )
         if exact is not None:
-            return exact
-        return self.municipalities_by_ags.get(row_key.ags)
+            return exact, None
+        candidates = self.municipalities_by_ags.get(row_key.ags)
+        if not candidates:
+            return None, None
+        if len(candidates) == 1:
+            return next(iter(candidates))[1], None
+        return (
+            None,
+            ReadingNote(
+                code="ambiguous_leitband_name",
+                message=(
+                    f"Leitband has {len(candidates)} municipality name candidates for "
+                    f"{row_key.area_key}; no name attached"
+                ),
+                source_ref=source_ref,
+            ),
+        )
 
 
 def _cell(row: list[str], roles: dict[str, int], role: str) -> str:
@@ -137,6 +163,20 @@ def _cell(row: list[str], roles: dict[str, int], role: str) -> str:
     if idx is None or idx >= len(row):
         return ""
     return row[idx].strip()
+
+
+def _record_municipality(
+    index: LeitbandIndex,
+    land: str,
+    rb: str,
+    kr: str,
+    vg_norm: str,
+    gem: str,
+    name: str,
+) -> None:
+    ags = f"{land}{rb}{kr}{gem}"
+    index.municipalities[(land, rb, kr, vg_norm, gem)] = name
+    index.municipalities_by_ags.setdefault(ags, set()).add((vg_norm, name))
 
 
 def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
@@ -166,10 +206,16 @@ def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
     if "municipality" not in roles and "association_and_municipality" not in roles:
         raise ElectionFileError(f"Leitband {member_name!r} missing municipality column")
 
+    expected_width = len(header_cells)
     index = LeitbandIndex(preamble=tuple(preamble))
-    for row in csv.reader(lines[hdr_line:], delimiter=delimiter):
+    for lineno, row in enumerate(csv.reader(lines[hdr_line:], delimiter=delimiter), hdr_line + 1):
         if not row or not any(c.strip() for c in row):
             continue
+        if len(row) != expected_width:
+            raise ElectionFileError(
+                f"Row has {len(row)} columns, expected {expected_width} "
+                f"({member_name}:line {lineno})"
+            )
         name = clean_optional_label(_cell(row, roles, "name"))
         if name is None:
             continue
@@ -210,9 +256,7 @@ def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
             if vg_norm:
                 index.associations[(land, rb, kr, vg_norm)] = name
         elif satz in {"60", "1"}:
-            ags = f"{land}{rb}{kr}{gem}"
-            index.municipalities[(land, rb, kr, vg_norm, gem)] = name
-            index.municipalities_by_ags.setdefault(ags, name)
+            _record_municipality(index, land, rb, kr, vg_norm, gem, name)
         else:
             _index_untyped_row(index, land, rb, kr, vg_norm, gem, wk, name)
 
@@ -230,18 +274,13 @@ def _index_untyped_row(
     name: str,
 ) -> None:
     if gem != "000":
-        ags = f"{land}{rb}{kr}{gem}"
-        index.municipalities[(land, rb, kr, vg_norm, gem)] = name
-        index.municipalities_by_ags.setdefault(ags, name)
+        _record_municipality(index, land, rb, kr, vg_norm, gem, name)
         return
     if wk != "000" and kr == "00":
         index.constituencies[wk] = name
         return
     if wk != "000" and kr != "00":
-        # Independent city (kreisfreie Stadt, Gemeinde == 000) under its Wahlkreis.
-        ags = f"{land}{rb}{kr}{gem}"
-        index.municipalities[(land, rb, kr, vg_norm, gem)] = name
-        index.municipalities_by_ags.setdefault(ags, name)
+        _record_municipality(index, land, rb, kr, vg_norm, gem, name)
         index.districts.setdefault((land, rb, kr), name)
         return
     if vg_norm:

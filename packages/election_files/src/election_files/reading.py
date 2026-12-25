@@ -311,9 +311,9 @@ class Unit:
                 raise ReadingValidationError(
                     f"ballot_box unit requires postal_mode in ('included', 'separate'), got {self.postal_mode!r}"
                 )
-        elif self.kind == "total" and self.postal_mode not in {"included", "excluded"}:
+        elif self.kind == "total" and self.postal_mode not in {"included", "excluded", None}:
             raise ReadingValidationError(
-                f"total unit requires postal_mode in ('included', 'excluded'), got {self.postal_mode!r}"
+                f"total unit requires postal_mode in ('included', 'excluded', None), got {self.postal_mode!r}"
             )
         require_str(self.source_ref, "unit.source_ref", non_empty=True)
         if not isinstance(self.areas, tuple) or not all(isinstance(a, AreaRef) for a in self.areas):
