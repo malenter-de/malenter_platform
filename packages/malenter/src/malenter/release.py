@@ -350,6 +350,10 @@ def write_manifest(
         "files": list(files),
     }
     if extra is not None:
+        reserved = sorted(key for key in extra if key in manifest)
+        if reserved:
+            msg = f"manifest extra cannot overwrite core manifest key(s): {', '.join(reserved)}"
+            raise ReleaseError(msg)
         for key, value in extra.items():
             manifest[key] = value
     path.write_text(
