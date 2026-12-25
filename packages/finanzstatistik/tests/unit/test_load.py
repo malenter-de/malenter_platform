@@ -188,7 +188,7 @@ class _InMemoryFinanceCursor:
 
         if upper.startswith("INSERT INTO CORE.AREA"):
             self._db._require_loader_role("INSERT core.area")
-            level, ars, name = params
+            level, _key_scheme, _key, ars, name = params
             area_id = self._db._next_area_id
             self._db._next_area_id += 1
             self._db.areas[ars] = (area_id, level, name)

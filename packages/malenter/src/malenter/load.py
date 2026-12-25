@@ -130,11 +130,11 @@ def ensure_area(cur: psycopg.Cursor[Any], area: AreaConfig) -> int:
         return int(existing[0])
     created = cur.execute(
         """
-        INSERT INTO core.area (level, ars, name)
-        VALUES (%s, %s, %s)
+        INSERT INTO core.area (level, key_scheme, key, ars, name)
+        VALUES (%s, %s, %s, %s, %s)
         RETURNING id
         """,
-        (area.level, area.ars, area.name),
+        (area.level, "ars", area.ars, area.ars, area.name),
     ).fetchone()
     if created is None:
         msg = "INSERT INTO core.area did not return an id"
