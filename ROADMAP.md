@@ -138,6 +138,37 @@ be shown, and the corrections must be right):
 | `hh-audit-coverage` | Which printed tables the portal does not show, held back or silently dropped, and which can honestly be taken in. Known already: the overall financial plans of 2021 and 2023 to 2026 are read and dropped without a word |
 | `hh-audit-corrections` | Whether every correction is right, provable and well explained, recomputed from the originals by a model that wrote and read none of them |
 
+The first audit's report is not merged yet; what it found so far is cut into
+these packages, in this order, `hh-all-statements` between the first and the
+second row of the platform's lane, the rest behind `hh-core-handover`:
+
+| Package | Holds |
+|---|---|
+| `hh-all-statements` | The five overall financial plans (2021, 2023 to 2026) that the reader dropped; the four held-back tables of 2025, released as the proven 0; what cannot be read is named |
+| `hh-ui-cash` | Cash at the end of each year, funds carried over and the whole budget's own tables: released or about to be, but on no page |
+| `bt-data`, then `bt-ui` | **The municipality's own enterprises** (Kyell, 2026-12-25): a dataset of its own, `beteiligungen`, beside the budget; see below |
+| `hh-projects` | The single investments with their amounts per year |
+| `hh-debt` | Debt, reserves and the balance sheets since 2019 |
+| `hh-grants` | Grants to associations and memberships, by recipient |
+| `hh-staffing` | Posts by department and pay grade |
+
+**Enterprises.** The annexes of the plans and supplements hold business plans
+and annual accounts of the utility (`Gemeindewerke Malente AöR`), the energy
+company (`Gemeindewerke Malente GmbH`), the tourism company (`MaTS GmbH`) and
+the former `Kurverwaltung`, which went back into the budget at the end of 2023.
+The budget holds one line for each payment, so no detail can come from it. Three
+rules:
+
+- A dataset stands alone ([ARCHITECTURE.md](ARCHITECTURE.md)): no figure of an
+  enterprise enters a table, a total or the ring of the budget. **Why:** the
+  grant to the tourism company is an expense of the budget and an income of the
+  company, and would be counted twice. A page joins the two and says so.
+- Released are the statements: income and expense, balance sheet, plan, debt.
+  **Never a name, never one person's pay or fee,** although the accounts print
+  both.
+- Of holdings below 20 % (the `Zweckverband Ostholstein` and four small ones) only share, result and
+  link are shown: their accounts are about a whole district, not Malente.
+
 **Later**, none before the packages above:
 
 - a small comparison with municipalities of similar size: tax rates and debt
