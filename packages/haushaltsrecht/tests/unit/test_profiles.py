@@ -259,3 +259,17 @@ def test_state_profile_closing_and_unnumbered_total_methods_read_own_fields() ->
     assert custom.place_unnumbered_total("result", "Erträge", 9, 11, set()) is None
     assert custom.classify_result_closing_label("Entnahme aus der Ausgleichsrücklage") is None
     assert custom.classify_financial_closing_label(46, "Anfangsbestand an Kassenkrediten") is None
+
+
+def test_state_profile_derives_summary_field_names_from_forms() -> None:
+    """L5: summary field names come from the profile's model forms, not hardcoded tuples."""
+    assert SCHLESWIG_HOLSTEIN.result_summary_field_names == tuple(
+        name for name, _ in SCHLESWIG_HOLSTEIN.partial_result.summary_fields
+    )
+    assert SCHLESWIG_HOLSTEIN.financial_summary_field_names == tuple(
+        name for name, _ in SCHLESWIG_HOLSTEIN.partial_financial.summary_fields
+    )
+    assert SCHLESWIG_HOLSTEIN.all_summary_field_names == (
+        SCHLESWIG_HOLSTEIN.result_summary_field_names
+        + SCHLESWIG_HOLSTEIN.financial_summary_field_names
+    )

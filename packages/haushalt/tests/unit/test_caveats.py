@@ -4397,3 +4397,14 @@ def test_review1_l4_part2_financial_table_leaves_match_answers_and_surface_in_ca
     assert _op_out_diff(dept_nodes["gruppe-2101"]) == -100_000
     assert _op_out_diff(dept_nodes["finanz-210101"]) == -100_000
     assert set(_fin_desc_slugs(dept_nodes["root"])) == {"finanz-210101", "produktbudget-11110"}
+
+
+def test_answers_and_caveats_derive_summary_fields_from_profile_not_copies() -> None:
+    """L5: answers.py and caveats.py do not duplicate summary field name lists from state_forms."""
+    from haushalt import answers, caveats
+
+    assert not hasattr(answers, "_RESULT_FIELD_NAMES")
+    assert not hasattr(answers, "_FINANCIAL_FIELD_NAMES")
+    assert not hasattr(caveats, "RESULT_MEASURES")
+    assert not hasattr(caveats, "FINANCIAL_MEASURES")
+    assert not hasattr(caveats, "ALL_MEASURES")
