@@ -391,3 +391,86 @@ def test_xls_shifted_merged_heading_is_refused(tmp_path: Path) -> None:
     )
     with pytest.raises(ElectionFileError, match=r"shifted over codes.*shifted_merge\.xls"):
         read_election_file(shifted_xls, key="99077042", state_prefix="990")
+
+
+def test_extra_non_empty_data_sheet_emits_note_in_workbooks(tmp_path: Path) -> None:
+    """Reproduce L5: unread non-empty extra worksheets must emit an extra_sheet_ignored note."""
+    state_rows: list[list[object]] = [
+        ["Landtagswahl 2017"],
+        [
+            "Statistische Kennziffer",
+            "Wahlberechtigte",
+            "",
+            "",
+            "Wähler",
+            "",
+            "",
+            "Stimmen",
+            "",
+            "Von den gültigen Stimmen entfielen auf",
+            "",
+        ],
+        [
+            "",
+            "ohne Sperrvermerk",
+            "mit Sperrvermerk",
+            "insgesamt",
+            "ohne Wahlschein",
+            "Briefwähler",
+            "insgesamt",
+            "ungültig",
+            "gültig",
+            "CDU",
+            "SPD",
+        ],
+        ["", "A1", "A2", "A", "B1", "B2b", "B", "C", "D", "D1", "D2"],
+        ["77042001", 200, 50, 250, 120, 30, 150, 2, 148, 80, 68],
+    ]
+    state_xlsx = write_minimal_xlsx(
+        tmp_path / "state_two_sheets.xlsx",
+        [
+            ("Kreis1", state_rows, None, None),
+            ("Kreis2", state_rows, None, None),
+            ("Leer", [], None, None),
+        ],
+    )
+    r_state = read_election_file(state_xlsx, key=None, state_prefix="990")
+    extra_state = [n for n in r_state.notes if n.code == "extra_sheet_ignored"]
+    assert [n.source_ref for n in extra_state] == ["Kreis2"]
+
+    muni_rows: list[list[object]] = [
+        ["Kommunalwahl am 6. Mai 2018"],
+        ["Endgültige Ergebnisse der Gemeindewahlen"],
+        [],
+        ["", "", "", "", "", "", "", "", "", "", 1, "CDU", "Partei", 2, "SPD", "Partei"],
+        [
+            "Lfd. Nr",
+            "Gemeindekennziffer",
+            "Gemeindename",
+            "Regulär zu vergebende Sitze",
+            "Tatsächlich vergebene Sitze",
+            "Wahlberechtigte",
+            "Wähler insgesamt",
+            "darunter Briefwähler",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "Stimmen",
+            "Mandate Frauen",
+            "Mandate Männer",
+            "Stimmen",
+            "Mandate Frauen",
+            "Mandate Männer",
+        ],
+        [1, 99077042, "Neuburg", 4, 4, 200, 120, 20, 2, 118, 70, 1, 1, 48, 1, 1],
+    ]
+    muni_xlsx = write_minimal_xlsx(
+        tmp_path / "muni_two_sheets.xlsx",
+        [
+            ("Tabelle1", muni_rows, None, None),
+            ("Tabelle2", muni_rows, None, None),
+            ("Leer", [], None, None),
+        ],
+    )
+    r_muni = read_election_file(muni_xlsx, key=None)
+    extra_muni = [n for n in r_muni.notes if n.code == "extra_sheet_ignored"]
+    assert [n.source_ref for n in extra_muni] == ["Tabelle2"]
