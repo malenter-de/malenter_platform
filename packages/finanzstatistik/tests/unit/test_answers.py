@@ -804,7 +804,7 @@ def test_load_release_preserves_non_null_page_into_answers() -> None:
 
 def test_history_selections_exact_values_transitions_breaks_and_checks() -> None:
     """Req 1, 2, 3, 6: primary selection from declarations, exact amounts, transitions, breaks, extrema, checks."""
-    from finanzstatistik.history import HistoryCheckRow, SeriesPointInput, compare_series_years
+    from finanzstatistik.history import HistoryCheckRow
 
     validator = load_contract_validator(OPENAPI_SPEC)
     realsteuer_src = SourceInfo(
@@ -1151,21 +1151,6 @@ def test_history_selections_exact_values_transitions_breaks_and_checks() -> None
     assert weg_sum["unbroken_tail"]["diff_exact"] == "40.15"
     assert weg_sum["unbroken_tail"]["diff_cents"] == 4015
 
-    # Arbitrary two-year comparison respects breaks.
-    pts = [
-        SeriesPointInput(2020, Decimal("1100.25"), "s", "statistics"),
-        SeriesPointInput(2022, Decimal("1245.60"), "s", "statistics"),
-        SeriesPointInput(2024, Decimal("1285.75"), "s", "statistics"),
-    ]
-    brks = [breaks[0].to_dict()]
-    cmp_blocked = compare_series_years(pts, brks, "EUR_per_resident", 2020, 2024)
-    assert cmp_blocked["comparable"] is False
-    assert cmp_blocked["diff_exact"] is None
-    cmp_ok = compare_series_years(pts, brks, "EUR_per_resident", 2022, 2024)
-    assert cmp_ok["comparable"] is True
-    assert cmp_ok["diff_exact"] == "40.15"
-    assert cmp_ok["diff_cents"] == 4015
-
     # Area history: debt, taxes, tax_rates, source transitions.
     hist = payload["history"]
     assert hist["debt"]["per_resident_code"] == "wegweiser_debt_core_per_resident"
@@ -1412,3 +1397,53 @@ def test_review1_m2_debt_per_resident_source_roles_declared_in_api() -> None:
         ans_weg["history"]["debt"]["per_resident_other_source_code"]
         == "wegweiser_debt_core_per_resident"
     )
+
+
+@pytest.mark.parametrize(
+    ("bylaw_years", "shared"), [((2025,), []), ((2023, 2025), [2023])], ids=["none", "one"]
+)
+def test_transition_is_verified_only_where_both_sources_share_a_year(
+    bylaw_years: tuple[int, ...], shared: list[int]
+) -> None:
+    """Two sources that never report the same year have not been compared."""
+    from finanzstatistik.history import (
+        PreparedSeriesInfo,
+        SeriesPointInput,
+        build_area_history,
+        build_series_points_and_summary,
+    )
+    from finanzstatistik.indicators import require_indicator
+
+    def series(code: str, source_key: str, years: tuple[int, ...]) -> PreparedSeriesInfo:
+        meta = require_indicator(code)
+        points = tuple(
+            SeriesPointInput(year, Decimal(380), source_key, meta.source_role) for year in years
+        )
+        _, summary = build_series_points_and_summary(points, (), meta.unit)
+        return PreparedSeriesInfo(
+            code=code,
+            source_key=source_key,
+            unit=meta.unit,
+            subject=meta.subject,
+            side=meta.side,
+            primary_rank=meta.primary_rank,
+            source_role=meta.source_role,
+            is_change=meta.is_change,
+            key_indicator_order=meta.key_indicator_order,
+            label_de=meta.label_de,
+            label_en=meta.label_en,
+            points=points,
+            breaks=(),
+            summary=summary,
+        )
+
+    history, _, _ = build_area_history(
+        "999950028028",
+        [
+            series("property_tax_b_rate", "statistics", (2022, 2023)),
+            series("bylaw_property_tax_b_rate", "bylaws", bylaw_years),
+        ],
+    )
+    transition = history["tax_rates"]["source_transition"]
+    assert transition["overlap_years"] == shared
+    assert transition["verified_exact"] is bool(shared)

@@ -129,35 +129,6 @@ def _year_change_dict(
     return out
 
 
-def compare_series_years(
-    points: Sequence[SeriesPointInput],
-    breaks: Sequence[Mapping[str, Any]],
-    unit: str,
-    from_year: int,
-    to_year: int,
-) -> dict[str, Any]:
-    """Compare two reported fiscal years of a series, respecting documented breaks."""
-    by_year = {pt.fiscal_year: pt for pt in points}
-    if from_year not in by_year:
-        msg = f"Fiscal year {from_year} not present in series"
-        raise KeyError(msg)
-    if to_year not in by_year:
-        msg = f"Fiscal year {to_year} not present in series"
-        raise KeyError(msg)
-    lo, hi = (from_year, to_year) if from_year <= to_year else (to_year, from_year)
-    blocking = [
-        dict(b)
-        for b in sorted(breaks, key=lambda item: (int(item["fiscal_year"]), str(item["kind"])))
-        if lo < int(b["fiscal_year"]) <= hi
-    ]
-    return _year_change_dict(
-        from_pt=by_year[from_year],
-        to_pt=by_year[to_year],
-        unit=unit,
-        blocking_breaks=blocking,
-    )
-
-
 def build_series_points_and_summary(
     points: Sequence[SeriesPointInput],
     breaks: Sequence[Mapping[str, Any]],
@@ -594,7 +565,7 @@ def _build_combined_tax_rates(
             "from_last_year": stat_last_year,
             "to_first_year": bylaw_first_cont_year,
             "overlap_years": sorted(overlap_years),
-            "verified_exact": True,
+            "verified_exact": bool(overlap_years),
         }
         transitions.append(source_transition)
 
