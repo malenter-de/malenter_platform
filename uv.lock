@@ -215,7 +215,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "haushaltsrecht", editable = "packages/haushaltsrecht" },
-    { name = "pdfminer-six", specifier = ">=20250506" },
+    { name = "pdfminer-six", specifier = ">=20251230" },
 ]
 
 [[package]]
@@ -547,7 +547,7 @@ dependencies = [
 requires-dist = [
     { name = "malenter-platform", editable = "packages/malenter" },
     { name = "openpyxl", specifier = ">=3.1.5" },
-    { name = "pdfminer-six", specifier = ">=20250506" },
+    { name = "pdfminer-six", specifier = ">=20251230" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
 ]
 
@@ -1064,7 +1064,7 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.13" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "pdfminer-six", specifier = ">=20250506" },
+    { name = "pdfminer-six", specifier = ">=20251230" },
     { name = "polars", specifier = ">=2.2.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pyyaml", specifier = ">=6.0.5" },

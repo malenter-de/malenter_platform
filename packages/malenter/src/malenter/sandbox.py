@@ -149,7 +149,25 @@ def _collect_python_ro_binds(
     if str(prefix) != str(resolved_prefix):
         add_bind(resolved_prefix, prefix)
 
-    # Parse pyvenv.cfg `home = ...` so Python finds its stdlib at startup.
+    # Parse pyvenv.cfg `home = ...` so Python finds its stdlib at startup,
+    # while never mounting $HOME, an ancestor of $HOME, or ~/.local.
+    try:
+        home_resolved: Path | None = Path.home().resolve()
+    except RuntimeError:
+        home_resolved = None
+    dot_local_resolved: Path | None = (
+        (home_resolved / ".local").resolve() if home_resolved is not None else None
+    )
+
+    def _is_unsafe_mount_root(resolved: Path) -> bool:
+        if resolved in (Path("/"), Path("/tmp"), Path("/var/tmp")):
+            return True
+        if home_resolved is not None and (
+            resolved == home_resolved or home_resolved.is_relative_to(resolved)
+        ):
+            return True
+        return dot_local_resolved is not None and resolved == dot_local_resolved
+
     pyvenv_cfg = resolved_prefix / "pyvenv.cfg"
     if pyvenv_cfg.is_file():
         for line in pyvenv_cfg.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -158,15 +176,13 @@ def _collect_python_ro_binds(
                 home_bin = Path(val.strip())
                 home_root = home_bin.parent
                 if home_root.exists():
-                    add_bind(home_root.resolve(), home_root)
+                    resolved_root = home_root.resolve()
+                    if not _is_unsafe_mount_root(resolved_root):
+                        add_bind(resolved_root, home_root)
                 break
 
-    # Mount editable package source directories referenced on sys.path (skip cwd, /tmp, $HOME).
+    # Mount editable package source directories referenced on sys.path (skip cwd, /tmp, $HOME, ~/.local).
     cwd_resolved = Path.cwd().resolve()
-    try:
-        home_resolved: Path | None = Path.home().resolve()
-    except RuntimeError:
-        home_resolved = None
     for raw_entry in sys.path:
         if not raw_entry:
             continue
@@ -174,11 +190,7 @@ def _collect_python_ro_binds(
         if not entry.is_dir():
             continue
         resolved = entry.resolve()
-        if resolved in (cwd_resolved, Path("/"), Path("/tmp"), Path("/var/tmp")):
-            continue
-        if home_resolved is not None and (
-            resolved == home_resolved or home_resolved.is_relative_to(resolved)
-        ):
+        if resolved == cwd_resolved or _is_unsafe_mount_root(resolved):
             continue
         if resolved in (resolved_prefix, resolved_base):
             continue
@@ -581,13 +593,19 @@ def run_reader_in_sandbox[T](
     limits: SandboxLimits = DEFAULT_LIMITS,
     extra_ro_binds: Sequence[Path] = (),
 ) -> T:
-    """Check ``path`` with :func:`malenter.intake.check_file` and run ``target`` in ``bwrap``.
+    """Preflight ``path`` in the parent, then run intake and ``target`` inside ``bwrap``.
+
+    The parent runs only :func:`malenter.intake.preflight_file` (size, leading
+    magic bytes, SHA-256 exception lookup). The sandboxed worker then runs
+    :func:`malenter.intake.check_file_contents` and ``target`` in one
+    ``bwrap`` invocation.
 
     Args:
         path: Local path to the downloaded file to read.
         target: Dotted reader entry point ``"package.module:callable"``.
         return_type: Declared return type validated against the returned JSON.
-        kind: Optional expected file kind passed to :func:`check_file`.
+        kind: Optional expected file kind passed to :func:`malenter.intake.preflight_file`
+            and :func:`malenter.intake.check_file_contents`.
         kwargs: Optional JSON-serializable keyword arguments for ``target``.
         exceptions: Reviewed instance SHA-256 intake exceptions.
         error_types: Expected reader domain exception classes to re-raise cleanly
@@ -672,9 +690,11 @@ def run_command_in_sandbox(
     exceptions: Sequence[IntakeException] | Mapping[str, str] = (),
     limits: SandboxLimits = DEFAULT_LIMITS,
 ) -> bytes:
-    """Check ``path`` with :func:`malenter.intake.check_file` and run an external tool in ``bwrap``.
+    """Preflight ``path`` in the parent, then run intake and an external tool inside ``bwrap``.
 
-    Every occurrence of :data:`SANDBOX_INPUT_PLACEHOLDER` in
+    The parent runs only :func:`malenter.intake.preflight_file`; the worker
+    runs :func:`malenter.intake.check_file_contents` before executing the
+    command. Every occurrence of :data:`SANDBOX_INPUT_PLACEHOLDER` in
     ``command_template`` is replaced by the read-only ``/input/<filename>``
     mount inside the sandbox. The tool executes under the same ``bwrap``
     isolation and ``RLIMIT_AS`` / ``RLIMIT_CPU`` / ``RLIMIT_FSIZE`` / output
