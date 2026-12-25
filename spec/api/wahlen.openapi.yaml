@@ -1,10 +1,12 @@
 openapi: 3.1.0
 info:
-  title: Elections, read API (draft)
+  title: Elections, read API
   version: 0.0.1
   summary: The released official election results of a municipality and its places.
   description: |
-    Draft of 2026-12-25, followed by no code (see `README.md` beside it).
+    Read API contract for the elections portal (promoted from
+    `spec/draft/wahlen/` on 2026-12-25; see `spec/draft/wahlen/README.md`
+    for the remaining draft files).
 
     Every answer comes from one release of the dataset `wahlen` and names
     it. Operations marked `x-frozen: true` take no query parameters; a

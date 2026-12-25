@@ -1,12 +1,16 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: TO-BE, plan of 2026-12-25.** Nothing is built. What is decided
-> already stands in [ARCHITECTURE.md](../../ARCHITECTURE.md); what this plan
-> proposes beyond that is listed in "What Kyell decides" and holds only once
-> he has. The sources and how far they reach:
+> **Status: PARTIALLY BUILT, plan of 2026-12-25.** The read-API contract
+> ([`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) is
+> promoted and `web/wahlen` provides the portal frame plus Start, All
+> elections and One election against frozen answers; readers, loader,
+> database release, remaining views and Malente's real answers are still to
+> come. What is decided already stands in
+> [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
+> answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
-> work: [ROADMAP.md](../../ROADMAP.md), "The elections portal". The contract
-> as a draft: [spec/draft/wahlen/](../../spec/draft/wahlen/README.md).
+> work: [ROADMAP.md](../../ROADMAP.md), "The elections portal". The remaining
+> draft contract files: [spec/draft/wahlen/](../../spec/draft/wahlen/README.md).
 
 ## What it is for
 
