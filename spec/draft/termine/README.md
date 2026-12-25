@@ -45,9 +45,13 @@ both languages and its rule (categories, areas, sources, excluded feeds).
 | `/api/v1/sources.json` | the sources with terms and last good reading |
 
 A calendar carries `VTIMEZONE`, `X-WR-CALNAME`, `REFRESH-INTERVAL` and
-`X-PUBLISHED-TTL` of one hour. An event carries `UID`, `DTSTAMP`,
-`LAST-MODIFIED`, `SUMMARY`, `DTSTART`, `DTEND` only where it is known,
-`LOCATION`, `GEO` where known, `STATUS`, `CATEGORIES`, `URL` (its page), and a
+`X-PUBLISHED-TTL` of one hour. An event carries `UID`
+(`<public_id>@<the portal's domain>`, with `RECURRENCE-ID` for a single date
+moved out of a series), `DTSTAMP`, `LAST-MODIFIED`, `SUMMARY`, `DTSTART`,
+`DTEND` only where it is known, `LOCATION`, `GEO` where known, `STATUS`
+(a `withdrawn` date is emitted as `STATUS:CANCELLED` with the note that the
+source no longer lists it), `CATEGORIES`, `URL` (its page; a council meeting
+links to the council system's calendar day until its agenda is public), and a
 `DESCRIPTION` of our own with the source's name and address and, where the
 licence asks for it, the licence.
 

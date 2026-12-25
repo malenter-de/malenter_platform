@@ -7,7 +7,8 @@ declarations live in [spec/tables/](tables/), the neutral feed reading in
 
 ## A source's declaration
 
-`instances/<instance>/calendar/sources/<id>.toml`:
+`instances/<instance>/calendar/sources/<id>.toml` (the declared `id` must
+match the filename stem `<id>`):
 
 ```toml
 id = "kirche"
@@ -18,7 +19,7 @@ address = "https://kirche-malente.de/events/?ical=1"
 lane = "direct"                  # direct | proposal
 every = "6h"
 rank = 1                         # 1 organiser, 2 municipality, 3 tourist office, 4 collector
-feeds = ["kirche"]
+feeds = ["kirche"]               # at least one feed slug
 default_category = "kirche"
 
 [terms]
@@ -28,7 +29,7 @@ note = "..."
 asked_on = 2027-01-04            # optional
 answer = "..."                   # optional; what the publisher replied
 
-[release]                        # optional; the one check when a source is cleared for direct release
+[release]                        # required before lane "direct" loads events; omit while awaiting human sign-off
 by = "..."
 on = 2027-01-05
 
@@ -51,7 +52,10 @@ allowed_contacts = []            # functional addresses, spelled exactly
 ```
 
 A quirk is a fact about one source and stands here, never in code. Any
-unknown key, unknown format or malformed value fails naming the file.
+unknown key, unknown format, mismatched filename/`id`, empty `feeds`, or
+malformed value fails naming the file. A `lane = "direct"` declaration without
+`[release]` validates as pending sign-off, and the loader holds its readings
+(`unreleased_direct_source`) until `[release]` is recorded.
 
 ## Identity
 
@@ -65,26 +69,25 @@ unknown key, unknown format or malformed value fails naming the file.
 - `event.public_id` is a version 5 UUID of the source's id and `record.event_key`
   of the event that founded it, so adding or moving a date never changes the
   event. It never changes, also when a better source takes the lead.
-- In a feed, `UID` is `<public_id>@<the portal's domain>`, and a single date
-  moved out of a series carries `RECURRENCE-ID`.
 
 ## Changes
 
 Compared with the last good reading of the same source. A field that
-differs on every fetch (`DTSTAMP`) is not compared. Missing-state for
-coming dates is tracked per occurrence (`termine.occurrence.missing_since`)
-so sibling records of the same event or shortened/dropped rules never
-withdraw a date on its first missing reading.
+differs on every fetch (`DTSTAMP`) is not compared. Datetime comparisons use
+UTC instants so dates in the repeated autumn DST hour stay idempotent.
+Missing-state for coming dates is tracked per occurrence
+(`termine.occurrence.missing_since`) so sibling records of the same event or
+shortened/dropped rules never withdraw a date on its first missing reading.
 
 | Seen | Then |
 |---|---|
-| New record | event and occurrences are made; out at once in lane `direct`, deferred without events in lane `proposal` |
-| Title, time or place differ | occurrence is updated; old value kept in `changed_from`, shown for 14 days |
+| New record | event and occurrences are made in lane `direct` (once `[release]` is recorded); deferred without events in lane `proposal` |
+| Title, time or place differ | occurrence is updated; old value kept in `changed_from`, shown for 14 days (a second change within 14 days preserves earlier still-recent fields) |
 | Source says cancelled | `cancelled` |
-| Coming date missing in two good readings in a row, the later at least 6 hours after the first | `withdrawn`; `STATUS:CANCELLED` in the feed, with the note that the source no longer lists it |
+| Coming date missing in two good readings in a row, the later at least 6 hours after the first | `withdrawn` |
 | It comes back | `confirmed` again, same identity |
 | Past date missing | nothing |
-| Reading not `ok`, older than the last applied reading, or more than half of the coming dates missing | the reading is held, nothing changes, a report is written |
+| Reading not `ok`, older than the last applied reading, direct source without `[release]`, or more than half of the coming dates missing | the reading is held, nothing changes, a report is written |
 
 ## A council meeting
 
@@ -94,6 +97,3 @@ the source** that gives it, never the number alone, because municipality and
 district count separately. This pair is the only thing the calendar and the
 council's dataset share: the calendar says when a meeting is, the council's
 dataset what it dealt with, and neither reads the other.
-
-An agenda has a page only once it is public. Until then the event links to
-the day in the council system's own calendar, which the feed names.
