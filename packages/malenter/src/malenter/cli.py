@@ -27,8 +27,10 @@ from malenter.freeze import (
     resolve_default_spec,
 )
 from malenter.instance import InstanceConfig, InstanceConfigError, load_instance
+from malenter.intake import IntakeError
 from malenter.load import LoadError, parse_fetched_at
 from malenter.release import ReleaseError, validate_released_by
+from malenter.sandbox import SandboxError
 
 
 @dataclass(frozen=True)
@@ -233,6 +235,8 @@ def run_dataset_cli(spec: DatasetCliSpec, argv: Sequence[str] | None = None) -> 
     caught: tuple[type[BaseException], ...] = (
         config.ConfigError,
         InstanceConfigError,
+        IntakeError,
+        SandboxError,
         LoadError,
         ReleaseError,
         ProblemError,

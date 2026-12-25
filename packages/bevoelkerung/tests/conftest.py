@@ -32,9 +32,11 @@ def _load_sibling_conftest(package: str) -> ModuleType:
 
 _malenter_conftest = _load_sibling_conftest("malenter")
 
-# Re-export the shared PostgreSQL database fixtures from packages/malenter/tests/conftest.py.
+# Re-export the shared PostgreSQL database & sandbox-worker fixtures from packages/malenter/tests/conftest.py.
 database_url = _malenter_conftest.database_url
 cli_database_env = _malenter_conftest.cli_database_env
+sandbox_worker_if_no_bwrap = _malenter_conftest.sandbox_worker_if_no_bwrap
+sandbox_worker_without_bwrap = _malenter_conftest.sandbox_worker_without_bwrap
 
 
 @pytest.fixture

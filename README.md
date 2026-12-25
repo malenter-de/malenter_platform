@@ -42,7 +42,11 @@ Why it exists: [VISION.md](VISION.md); what comes:
 
 This repository is operated through [just](https://github.com/casey/just)
 (with [uv](https://github.com/astral-sh/uv) for Python and pnpm for the
-web packages).
+web packages). Reading or loading downloaded files (budget PDFs, official
+workbooks/CSVs and proof checks) also requires
+[bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`, installed via
+`sudo dnf install bubblewrap` on Fedora or `sudo apt install bubblewrap` on
+Debian/Ubuntu) with unprivileged user namespaces enabled.
 
 ```bash
 # 1. Build the virtual environment, install web dependencies and wire git hooks

@@ -30,6 +30,7 @@ from malenter.instance import (
     InstanceConfigError,
     open_source_toml,
     parse_area,
+    parse_intake_exceptions,
     parse_project_name,
     parse_source_header,
 )
@@ -48,6 +49,7 @@ from malenter.instance import (
 from malenter.instance import (
     require_non_empty_str as _require_non_empty_str,
 )
+from malenter.intake import IntakeException
 from malenter.register import (
     DATASET_CADENCES,
     SPDX_LICENCE_PATTERN,
@@ -447,6 +449,7 @@ class InstanceConfig:
     portal: PortalConfig = PortalConfig()
     units: UnitsConfig = UnitsConfig()
     questions: tuple[QuestionSlotConfig, ...] = ()
+    intake_exceptions: tuple[IntakeException, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1340,6 +1343,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
 
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
     questions = parse_questions_table(raw, path)
+    intake_exceptions = parse_intake_exceptions(raw, path)
 
     return InstanceConfig(
         root=instance_dir,
@@ -1369,6 +1373,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         ),
         units=UnitsConfig(moved=tuple(moved_units), buildings=tuple(building_units)),
         questions=questions,
+        intake_exceptions=intake_exceptions,
     )
 
 

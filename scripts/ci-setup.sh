@@ -12,6 +12,11 @@ set -euo pipefail
 
 echo "REQUIRE_AXE=1" >>"$GITHUB_ENV"
 
+if ! command -v bwrap >/dev/null 2>&1; then
+    sudo apt-get update -qq
+    sudo apt-get install -y --no-install-recommends bubblewrap
+fi
+
 [ "${GITHUB_JOB:-}" = full ] || exit 0
 
 password=$(openssl rand -hex 16)

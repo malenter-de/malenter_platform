@@ -16,7 +16,7 @@ requires-python = ">=3.15"
 license = "MIT"
 dependencies = [
     "haushaltsrecht",
-    "pdfminer.six>=20250506",
+    "pdfminer.six>=20251230",
 ]
 
 [build-system]
