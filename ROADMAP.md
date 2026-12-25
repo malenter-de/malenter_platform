@@ -128,7 +128,7 @@ The platform's lane:
 | 1 | `hh-core-law` | The state's rules leave `budget_pdf` for a package of their own, one profile per state; a gate stage keeps the imports apart |
 | 2 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
 | 3 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
-| 4 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. No page and no real municipality: a second one is still not built |
+| 4 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
 
 Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
 be shown, and the corrections must be right):
@@ -146,7 +146,9 @@ second row of the platform's lane, the rest behind `hh-core-handover`:
 |---|---|
 | `hh-all-statements` | The five overall financial plans (2021, 2023 to 2026) that the reader dropped; the four held-back tables of 2025, released as the proven 0; what cannot be read is named |
 | `hh-ui-cash` | Cash at the end of each year, funds carried over and the whole budget's own tables: released or about to be, but on no page |
-| `bt-data`, then `bt-ui` | **The municipality's own enterprises** (Kyell, 2026-12-25): a dataset of its own, `beteiligungen`, beside the budget; see below |
+| `core-organisations` | Organisations and who holds them, in the core beside the areas; shares, results and debts of the holdings from the overviews in plans and accounts ([ARCHITECTURE.md](ARCHITECTURE.md), "Organisations") |
+| `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
+| `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |
 | `hh-projects` | The single investments with their amounts per year |
 | `hh-debt` | Debt, reserves and the balance sheets since 2019 |
 | `hh-grants` | Grants to associations and memberships, by recipient |

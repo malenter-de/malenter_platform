@@ -297,6 +297,58 @@ polling district follows streets, not village boundaries.
   the polling districts from the municipality; each seed is a source
   like any other.
 
+## Organisations
+
+*(TO-BE, decided by Kyell on 2026-12-25; not built. Packages:
+[ROADMAP.md](ROADMAP.md), `core-organisations`, `bt-data`, `bt-ui`.)*
+
+A utility, a tourism company or a special-purpose association is no area
+and no part of the budget: it keeps accounts of its own, may belong to
+several municipalities, and other domains will name it too (a council
+decision, a tender). So the core knows organisations as it knows areas:
+
+| Table | Holds |
+|---|---|
+| `core.organisation` | One row per organisation and period of validity: its official key where it has one (register court and number) and a stable key of the instance, its kind, its name, its purpose, the area of its seat |
+| `core.organisation_relation` | Holder, held, kind (`share`, `membership`, `successor`), share in percent, capital, period of validity, and the document that says so |
+
+- **The municipality is an organisation as well**, tied to its area. A
+  holder is an organisation like any other, so a company of the
+  municipality's company, or an association of forty municipalities, needs
+  no case of its own. The relations are a network, not a tree.
+- **The kinds are what an organisation is, in a list that fits every
+  state** (municipality, municipal enterprise without legal personality,
+  institution under public law, company, cooperative, special-purpose
+  association, special fund). The name a state's law gives a kind is a
+  label in the state's profile.
+- **Validity, not overwriting:** an enterprise that is dissolved, changes
+  its legal form or goes back into the budget keeps its years; `successor`
+  leads to what followed.
+- **Every accounting dataset names whose accounts they are.** The budget
+  keeps the area as its key; the enterprises' statements are a dataset of
+  their own (`beteiligungen`), keyed by organisation. Payments between the
+  two are a link (organisation, budget unit, account, direction), never a
+  copied amount, and nothing adds the two up. **Why:** the municipality's
+  grant is the company's income and would be counted twice.
+- **No person.** Bodies, their members and what a single person is paid
+  are never read into any schema.
+
+**Readers of statements** are readers like the others: one per layout,
+handed the form it looks for (rows of the commercial code or of a state's
+rules for enterprises), returning the core's neutral format with a page or
+a line as evidence. They know no organisation, no municipality and no
+database. Which file holds whose statement on which pages is
+configuration of the instance. What two readers need alike (words with
+their position, columns, decoding) is one package both import.
+
+**The portal knows statements, not enterprises.** A page takes a statement
+in one neutral shape (whose, which year, planned or actual, parts with
+amounts, sources); one adapter per dataset fills that shape from the read
+API. The same pictures, tables, notices and source lines serve the budget
+and an enterprise. Which organisations exist, their names and addresses
+come from the answers: an instance without enterprises has neither pages
+nor links for them, without a switch in the code.
+
 ## Release
 
 A dataset version leaves the internal database only when a person has
