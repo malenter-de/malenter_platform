@@ -189,18 +189,22 @@ def _stream_sheet_xml(
                 elif elem.tag == tag_c:
                     f_el = elem.find(tag_f)
                     if f_el is not None:
-                        ref = elem.attrib.get("r", "")
-                        if ref:
-                            row_no, col_idx = parse_cell_ref(ref)
-                            formula_text = (f_el.text or "").strip()
-                            formulas_by_row.setdefault(row_no, []).append(
-                                FormulaCell(
-                                    row_no=row_no,
-                                    col_idx=col_idx,
-                                    ref=ref,
-                                    formula=formula_text,
-                                )
+                        ref = elem.attrib.get("r", "").strip()
+                        formula_text = (f_el.text or "").strip()
+                        if not ref:
+                            raise ElectionFileError(
+                                f"Formula {formula_text!r} in cell without reference attribute "
+                                f"in {filename} ({member})"
                             )
+                        row_no, col_idx = parse_cell_ref(ref)
+                        formulas_by_row.setdefault(row_no, []).append(
+                            FormulaCell(
+                                row_no=row_no,
+                                col_idx=col_idx,
+                                ref=ref,
+                                formula=formula_text,
+                            )
+                        )
                     elem.clear()
                 elif elem.tag == tag_row:
                     elem.clear()
