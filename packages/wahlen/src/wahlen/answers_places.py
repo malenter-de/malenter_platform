@@ -179,6 +179,7 @@ def build_get_place(
                     muni_contests,
                     basis=muni_basis,
                     counted_with_other=pe.anomalies.counted_with_other_global,
+                    joint_postal=(muni_basis != "ballot_box" and pe.anomalies.has_joint_postal),
                 )
             )
 

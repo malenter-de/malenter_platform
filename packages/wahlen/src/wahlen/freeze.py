@@ -153,11 +153,12 @@ def build_frozen_answers(
 ) -> list[tuple[str, str, dict[str, Any]]]:
     """Build every frozen answer tuple ``(operation_id, address, payload)``."""
     ars = data.area.ars
+    place_list = list_places(data, ars)
     answers: list[tuple[str, str, dict[str, Any]]] = [
         ("listElectionAreas", "/v1/elections", list_election_areas(data)),
         ("getElections", f"/v1/elections/{ars}", get_elections(data, ars)),
         ("getTurnoutHistory", f"/v1/elections/{ars}/turnout", get_turnout_history(data, ars)),
-        ("listPlaces", f"/v1/elections/{ars}/places", list_places(data, ars)),
+        ("listPlaces", f"/v1/elections/{ars}/places", place_list),
     ]
 
     for pe in data.elections:
@@ -180,7 +181,6 @@ def build_frozen_answers(
             )
         )
 
-    place_list = list_places(data, ars)
     for place_entry in place_list["places"]:
         p_slug = str(place_entry["slug"])
         answers.append(
