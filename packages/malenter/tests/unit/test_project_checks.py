@@ -1974,6 +1974,21 @@ def test_wahlen_no_arithmetic_stage_passes_on_repository_and_catches_math(
             "web/wahlen/src/lib/multiline.ts",
             'export { fill } from\n\t"../../../haushalt/src/lib/text.ts";\n',
         ),
+        (
+            "astro_config_import",
+            "web/wahlen/astro.config.mjs",
+            'import { fill } from "../haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "scripts_import",
+            "web/wahlen/scripts/helper.mjs",
+            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "package_name_import",
+            "web/wahlen/src/lib/pkg.ts",
+            'import { fill } from "haushalt/src/lib/text.ts";\n',
+        ),
     ],
 )
 def test_wahlen_shared_imports_refuses_all_import_forms(
@@ -2041,3 +2056,49 @@ def test_wahlen_no_arithmetic_refuses_ordinary_expressions(
 
     violations = mod.find_wahlen_arithmetic_violations(tmp_path)
     assert violations, f"expected Wahlen No Arithmetic violation for {name}, got []"
+
+
+@pytest.mark.parametrize(
+    ("name", "rel_path", "snippet"),
+    [
+        (
+            "astro_comment_apostrophe",
+            "web/wahlen/src/views/Bad.astro",
+            "---\nconst a = 1;\nconst b = 2;\n---\n{/* the party's share */}\n<p>{a / b}</p>\n",
+        ),
+        (
+            "astro_jsx_text_apostrophe",
+            "web/wahlen/src/views/Bad.astro",
+            "---\nconst show = true;\nconst a = 1;\nconst b = 2;\n---\n{show && <p>Voters' share</p>}\n<p>{a / b}</p>\n",
+        ),
+        (
+            "astro_regex_apostrophe",
+            "web/wahlen/src/views/Bad.astro",
+            "---\nconst x = 'a';\nconst a = 1;\nconst b = 2;\n---\n<p>{x.replace(/'/g, '')}</p>\n<p>{a / b}</p>\n",
+        ),
+        (
+            "svelte_comment_apostrophe",
+            "web/wahlen/src/components/Bad.svelte",
+            '<script lang="ts">\nconst a = 1;\nconst b = 2;\n</script>\n<p>{/* the party\'s share */ a / b}</p>\n',
+        ),
+        (
+            "astro_client_script",
+            "web/wahlen/src/views/Bad.astro",
+            "---\nconst label = 'ok';\n---\n<p>{label}</p>\n<script>const x = 1 + 2;</script>\n",
+        ),
+    ],
+)
+def test_wahlen_no_arithmetic_refuses_template_apostrophes_and_client_script(
+    tmp_path: Path,
+    name: str,
+    rel_path: str,
+    snippet: str,
+) -> None:
+    """Review 2 M3: arithmetic after apostrophes in comments/JSX/regex or in Astro client <script>."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_wahlen_arithmetic_violations(tmp_path)
+    assert violations, f"expected Wahlen No Arithmetic violation for {name} in {rel_path}, got []"
