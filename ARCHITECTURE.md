@@ -652,12 +652,22 @@ nothing else.
 
 | Today | On the platform host |
 |---|---|
-| Only Postgres is a service of the compose file; loading and releasing are commands typed on the workstation | A container that runs the same commands as jobs, started over the tailnet or by a schedule |
+| Only Postgres is a service of the compose file; loading and releasing run in the workstation's own Python | The same image as on the workstation, started over the tailnet or by a schedule |
 | The original files lie in the workstation's dataset archive | The raw store holds a copy, pulled from the archive's mirror and checked against its SHA-256 lists; the folder is a setting (`[archives]` in the instance, `--archive-root`) |
 | A release reaches GitHub by `gh release create` with a person's login | A token of the platform host, limited to this repository's releases |
 | The backup is the rebuild from the archive | The same, and a nightly dump off the machine for what cannot be rebuilt: decisions and corrections |
 
-The move is proved by a rebuild, not by a list: ROADMAP.md, `platform-host`.
+**The containers come first, on the workstation** (Kyell, 2026-12-25). It
+runs Podman, so loader, release and API become services of the compose file
+there, before any server stands; a person starts them when they are needed,
+and they run as long as the machine does. The archive is mounted read-only,
+the image holds neither data nor a login. **Why:** what the platform host
+will run is then what is used every day, and the move changes a machine, not
+a way of working. While writing code the same commands still run without a
+container; a release comes from the image.
+
+Both steps are proved by a rebuild, not by a list: ROADMAP.md,
+`platform-containers` and `platform-host`.
 
 ## Patterns to take from arbosphere
 
