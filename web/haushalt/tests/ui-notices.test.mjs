@@ -130,6 +130,22 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				);
 			}
 
+			// M3: no data-correction-compact may appear outside a <details> on any page.
+			const outsideDetailsHtml = mainHtml.replace(/<details\b[\s\S]*?<\/details>/gi, "");
+			assert.doesNotMatch(
+				outsideDetailsHtml,
+				/\bdata-correction-compact\b/i,
+				`${rel}: M3 — data-correction-compact must never render outside <details>`,
+			);
+
+			// L2: each correction cause (group_id) appears at most once per page (never duplicated at hero and table).
+			const pageGroupIds = [...mainHtml.matchAll(/\bdata-correction-group="([^"]+)"/gi)].map((m) => m[1]);
+			assert.equal(
+				pageGroupIds.length,
+				new Set(pageGroupIds).size,
+				`${rel}: L2 — duplicate correction group_id on one page: ${pageGroupIds.join(", ")}`,
+			);
+
 			// Req 9 & 15: none of the seven moved Stage 3 sentences appear on any page except /methode/ and /en/method/
 			// (and out-of-scope /statistik/, /en/statistics/).
 			const isMethodPage = rel === "/methode/" || rel === "/en/method/";
@@ -397,6 +413,35 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					/\(\s/,
 					`/verlauf/aufgabe/ visible table must not have "( ": ${trendText.table}`,
 				);
+
+				// 3a-ii. M4 touch-target check: links inside opened correction disclosures must be >= 44 px tall at 320, 375 and 1280 px.
+				for (const vp of [320, 375, 1280]) {
+					await browser.setViewport(vp, 900);
+					for (const unitRoute of ["/2026/einheit/produktbudget-11101/", "/2026/einheit/produktbudget-11201/"]) {
+						await browser.goto(`${server.origin}${unitRoute}`);
+						await browser.waitForFonts();
+						const badLinks = await browser.eval(`(() => {
+							const details = [...document.querySelectorAll("main details[data-correction-disclosure]")];
+							for (const d of details) d.open = true;
+							const bad = [];
+							for (const d of details) {
+								for (const a of d.querySelectorAll("a.correction-link, a.correction-summary-link")) {
+									const rect = a.getBoundingClientRect();
+									if (rect.height < 43.5) {
+										bad.push({ text: a.textContent?.trim(), height: Math.round(rect.height * 10) / 10 });
+									}
+								}
+							}
+							return bad;
+						})()`);
+						assert.deepEqual(
+							badLinks,
+							[],
+							`M4 (${vp}px ${unitRoute}): links inside opened correction disclosures must be >= 44 px tall: ${JSON.stringify(badLinks)}`,
+						);
+					}
+				}
+				await browser.setViewport(1280, 900);
 
 				// 3b. Print check (Req 7 & ring print): /2026/ and /2026/einheit/produktbudget-11101/
 				await browser.send("Emulation.setEmulatedMedia", { media: "print" });

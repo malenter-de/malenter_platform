@@ -11,6 +11,7 @@ import { copy } from "../src/copy/index.ts";
 import { buildAskAiPrompt, buildExampleQuestionPrompt } from "../src/lib/ask-ai.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { MAX_BRIEF_FILE_CHARS, MAX_BRIEF_HEAD_CHARS, renderCompactBriefs } from "../src/lib/compact-brief.ts";
+import * as corrMod from "../src/lib/corrections.ts";
 import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
 import { sumSentence } from "../src/lib/sum-sentence.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
@@ -610,4 +611,209 @@ test("Req 16: overview splits cleanly into numbered parts + base index when grow
 			assert.ok(f.chars <= MAX_BRIEF_FILE_CHARS, `${locale} ${f.path}: exceeded ${MAX_BRIEF_FILE_CHARS} (${f.chars})`);
 		}
 	}
+});
+
+test("Review 1 M1, M2, L3, L4 (unit): impact suffix scoping, uncorrected discrepancy summary, expenses-only home filter, and API diff_eur", () => {
+	const doc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: "b".repeat(64),
+		pages: 100,
+		fetched_at: "2026-01-10T00:00:00Z",
+		tables: 10,
+		held_back: 0,
+	};
+	const amendCorr = {
+		kind: "amend",
+		group_id: "grp-amend",
+		unit: { slug: "u1", level: "Produktbudget", key: "11101", name: "Verwaltung" },
+		statement: "result",
+		part: 1,
+		page: 40,
+		printed_unit: null,
+		row: 11,
+		item: null,
+		label: "Personalaufwendungen",
+		column: 3,
+		fiscal_year: 2026,
+		column_kind: "plan",
+		printed_eur: 100000,
+		corrected_eur: 150000,
+		note: "Zeile 11 wurde im Original um 50.000 EUR zu niedrig gedruckt.",
+		note_en: "Row 11 was printed EUR 50,000 too low in the original.",
+	};
+	const refileCorr = {
+		kind: "refile",
+		group_id: "grp-refile",
+		unit: { slug: "u2", level: "Produktbudget", key: "11201", name: "Bürgerbüro" },
+		statement: "result",
+		part: 1,
+		page: 42,
+		printed_unit: { level: "Produktbudget", key: "11101", name: "Verwaltung" },
+		row: null,
+		item: null,
+		label: null,
+		column: null,
+		fiscal_year: null,
+		column_kind: null,
+		printed_eur: null,
+		corrected_eur: null,
+		note: "Tabelle stand unter falscher Überschrift.",
+		note_en: "Table stood under the wrong heading.",
+	};
+	const caveats = {
+		documents: [
+			{
+				sha256: doc.sha256,
+				plan_year: 2026,
+				kind: "budget_plan",
+				title: doc.title,
+				groups: [
+					{
+						id: "grp-amend",
+						reason_de: amendCorr.note,
+						reason_en: amendCorr.note_en,
+					},
+					{
+						id: "grp-refile",
+						reason_de: refileCorr.note,
+						reason_en: refileCorr.note_en,
+					},
+				],
+			},
+		],
+	};
+
+	for (const locale of ["de", "en"]) {
+		// M1: measures names ONLY grp-amend (changes_short_form: true); grp-refile must NOT receive the headline-changed suffix.
+		const multi = corrMod.buildFoldableCorrectionDisclosure({
+			entries: [{ doc, corrections: [amendCorr, refileCorr] }],
+			caveats,
+			measures: [
+				{
+					measure: "expenses",
+					printed_eur: 100000,
+					shown_eur: 150000,
+					diff_eur: 50000,
+					changes_short_form: true,
+					group_ids: ["grp-amend"],
+				},
+			],
+			anyShortFormChanged: true,
+			locale,
+		});
+		assert.ok(multi, `${locale}: expected disclosure`);
+		const gAmend = multi.groups.find((g) => g.id === "grp-amend");
+		const gRefile = multi.groups.find((g) => g.id === "grp-refile");
+		assert.ok(gAmend && gRefile, `${locale}: expected both groups`);
+		assert.ok(
+			gAmend.explanation.includes(copy[locale].corrections.foldHeadlineChanged),
+			`${locale}: M1 — grp-amend must carry headline-changed suffix`,
+		);
+		assert.ok(
+			!gRefile.explanation.includes(copy[locale].corrections.foldHeadlineChanged),
+			`${locale}: M1 — unrelated grp-refile must NOT carry headline-changed suffix: "${gRefile.explanation}"`,
+		);
+
+		// M2: plainNotes-only discrepancy (nothing corrected) must NOT carry "berichtigt" / "corrected".
+		const wholeDiff = corrMod.buildFoldableCorrectionDisclosure({
+			entries: [],
+			plainNotes: ["Die Teilpläne weichen vom gedruckten Gesamthaushalt ab."],
+			anyShortFormChanged: false,
+			locale,
+		});
+		assert.ok(wholeDiff, `${locale}: expected plainNotes disclosure`);
+		assert.doesNotMatch(
+			wholeDiff.summary,
+			/berichtigt|corrected/i,
+			`${locale}: M2 — uncorrected whole-budget discrepancy summary must not say berichtigt/corrected: "${wholeDiff.summary}"`,
+		);
+
+		// L4: uniform delta in summary reads API measures[].diff_eur even when correction.printed_eur is null.
+		const nullPrintedAmend = { ...amendCorr, printed_eur: null, corrected_eur: 50000 };
+		const fromApiDiff = corrMod.buildFoldableCorrectionDisclosure({
+			entries: [{ doc, corrections: [nullPrintedAmend] }],
+			caveats,
+			measures: [
+				{
+					measure: "expenses",
+					printed_eur: null,
+					shown_eur: 50000,
+					diff_eur: 50000,
+					changes_short_form: true,
+					group_ids: ["grp-amend"],
+				},
+			],
+			anyShortFormChanged: true,
+			locale,
+		});
+		assert.ok(fromApiDiff, `${locale}: expected api diff_eur disclosure`);
+		assert.match(
+			fromApiDiff.summary,
+			/50[.,]000/,
+			`${locale}: L4 — summary must use API measures[].diff_eur (50,000): "${fromApiDiff.summary}"`,
+		);
+	}
+
+	// L3: Home ring filter includes ONLY corrections touching the requested measure ("expenses"), ignoring income-only corrections.
+	assert.equal(
+		typeof corrMod.selectMeasureCorrections,
+		"function",
+		"L3 — corrections.ts must export selectMeasureCorrections(col, measure)",
+	);
+	const incomeOnlyCol = {
+		fiscal_year: 2026,
+		role: "plan",
+		figure_kind: "planned",
+		any_short_form_changed: false,
+		direct_corrections: [],
+		descendant_corrections: [amendCorr],
+		descendant_unit_slugs: ["u1"],
+		measures: [
+			{
+				measure: "income",
+				printed_eur: 100000,
+				shown_eur: 150000,
+				diff_eur: 50000,
+				changes_short_form: true,
+				group_ids: ["grp-amend"],
+			},
+		],
+	};
+	const expFromIncomeOnly = corrMod.selectMeasureCorrections(incomeOnlyCol, "expenses");
+	assert.equal(
+		expFromIncomeOnly.corrections.length,
+		0,
+		"L3 — income-only area correction must not leak into expenses ring",
+	);
+	const mixedCol = {
+		...incomeOnlyCol,
+		descendant_corrections: [amendCorr, refileCorr],
+		measures: [
+			{
+				measure: "income",
+				printed_eur: 100000,
+				shown_eur: 150000,
+				diff_eur: 50000,
+				changes_short_form: false,
+				group_ids: ["grp-refile"],
+			},
+			{
+				measure: "expenses",
+				printed_eur: 100000,
+				shown_eur: 150000,
+				diff_eur: 50000,
+				changes_short_form: true,
+				group_ids: ["grp-amend"],
+			},
+		],
+	};
+	const expFromMixed = corrMod.selectMeasureCorrections(mixedCol, "expenses");
+	assert.deepEqual(
+		expFromMixed.corrections.map((c) => c.group_id),
+		["grp-amend"],
+		"L3 — only corrections belonging to expenses measures are returned",
+	);
 });
