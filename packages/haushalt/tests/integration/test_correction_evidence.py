@@ -16,13 +16,12 @@ proven when, with all amends applied,
 
 A table that adds up as printed does not show by itself that it is wrong. In the
 plan's own year the next year's plan must then name the amounts, unless the other
-statement does; a later year needs the same correction in the own year. Results
+statement does; another planned year needs the same correction in the own year. Results
 of an earlier year are never amended to match a sum.
 
 Where this ends: the test proves the entries that exist and finds a wrong or an
 unproven one. It is no defence against a set of entries built to deceive it. For
-the column of the year before the plan's own, and for commitments, it asks for no
-second document.
+commitments it asks for no second document.
 
 Skipped cleanly when ``BUDGET_PDF_ARCHIVE`` is unset.
 """
@@ -646,7 +645,7 @@ def _unproven(plan: Plan, following: list[Table]) -> list[str]:
             named = _named_by_next_plan(table, amended, other, rows, period)
             missing = rows - named - _follow(table, rows, elsewhere)
             problems += [f"{_name(amends[row])}: not in the next plan" for row in missing]
-        if not table.broken(column) and period > own_year:
+        if not table.broken(column) and period not in (_COMMITMENT, own_year):
             problems += [
                 f"{_name(amends[row])}: not corrected in {own_year}"
                 for row in rows
@@ -701,9 +700,7 @@ def _misquoted(plan: Plan) -> list[str]:
         table, row = plan.table_of(amend), str(amend["row"])
         printed = table.rows.get(row, {}).get(amend["column"])
         quoted = (None if printed is None else _euros(printed)) == amend.get("printed")
-        if printed is not None:
-            quoted = quoted and table.page_of[row] == amend["page"]
-        if not quoted:
+        if not quoted or table.page_of.get(row) != amend["page"]:
             found.append(_name(amend))
     return found
 
@@ -927,8 +924,19 @@ def _not_contained(plan: Plan) -> tuple[int, list[str]]:
         if 2 * sum(amend["corrected"] == 0 for amend in amends) > len(amends)
     }
     problems = []
+    after, own_year = plan.amended(), plan.amends[0]["plan_year"]
     for position, amends in zeroed.items():
         table = plan.printed[position]
+        amended = {(str(amend["row"]), amend["column"]) for amend in amends}
+        if any(table.period(column) == own_year for _, column in amended):
+            # The unit has no plan any more: nothing planned may be left in it.
+            problems += [
+                f"p. {table.page_of[row]} row {row} column {column}: left standing"
+                for row, cells in after[position].rows.items()
+                for column, cents in cells.items()
+                if cents and (row, column) not in amended
+                if table.period(column) == _COMMITMENT or table.period(column) >= own_year
+            ]
         financial = [
             other
             for index, other in enumerate(plan.printed)
@@ -1063,6 +1071,27 @@ def _unit_table(tables: list[Table], entry: dict[str, Any], statement: str = "re
     return found[0]
 
 
+def _listed_results(path: Path, key: str, code: str, year: int) -> list[int]:
+    """Return a year's results of a unit's product with this code, from the list of products.
+
+    A line of the list names the product's number, which starts with the unit's
+    key, its code, and one result for every year in the head of the page.
+    """
+    found = []
+    for lines in _pages(path).values():
+        years: list[int] = []
+        for line in lines:
+            words = [word[4] for word in line]
+            head = [int(word) for word in words if re.fullmatch(r"20\d\d", word)]
+            if len(head) >= 4 and head == list(range(head[0], head[0] + len(head))):
+                years = head
+            elif words[0].isdigit() and words[0].startswith(key) and words[1:2] == [code]:
+                results = [_cents(word) for word in words[2:] if _NUMBER.fullmatch(word)]
+                if year in years and len(results) == len(years):
+                    found.append(results[years.index(year)])
+    return found
+
+
 def _unfounded_codes(archive: Path, entries: list[dict[str, Any]]) -> list[str]:
     """Return the assigned units whose code no plan shows."""
     problems = []
@@ -1073,16 +1102,9 @@ def _unfounded_codes(archive: Path, entries: list[dict[str, Any]]) -> list[str]:
         table = _unit_table(_tables(path), entry)
         previous = before.get((entry["code"], year - 1))
         if previous is None:
-            result = abs(table.by_period("26", year))
-            shares = [
-                abs(_cents(word[4])) / result
-                for lines in _pages(path).values()
-                for line in lines
-                if entry["code"] in {word[4] for word in line}
-                for word in line
-                if _NUMBER.fullmatch(word[4])
-            ]
-            founded = any(0.98 <= share <= 1 for share in shares)
+            result = table.by_period("26", year)
+            listed = _listed_results(path, entry["key"], entry["code"], year)
+            founded = result != 0 and any(0.98 <= cents / result <= 1 for cents in listed)
         else:
             founded = all(
                 table.by_period(row, year - 1) == previous.by_period(row, year - 1) != 0
@@ -1090,6 +1112,7 @@ def _unfounded_codes(archive: Path, entries: list[dict[str, Any]]) -> list[str]:
             )
         if not founded:
             problems.append(f"{year} {entry['level']} {entry['key']}: {entry['code']}")
+            continue
         before[entry["code"], year] = table
     return problems
 
