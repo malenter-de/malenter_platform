@@ -417,9 +417,9 @@ test("Req 3 (hh-ui-per-resident): OverviewUnitScript.astro is removed along with
 		"OverviewUnitScript.astro must be deleted when the overview switch is removed",
 	);
 	assert.equal(
-		files.includes("PerResidentAmount.astro"),
+		files.includes("PerResidentAmount.svelte"),
 		true,
-		"PerResidentAmount.astro must exist as the single shared per-resident component",
+		"PerResidentAmount.svelte must exist as the single shared per-resident component",
 	);
 });
 
@@ -663,7 +663,7 @@ test("no Astro or Svelte component under src/components/ imports a catalogue or 
 			`${file} must not import a catalogue or a formatter`,
 		);
 	}
-	for (const file of ["PerCapitaNote.astro", "PerResidentAmount.astro"]) {
+	for (const file of ["PerCapitaNote.astro", "PerResidentAmount.svelte"]) {
 		const source = await readFile(path.join(componentsDir, file), "utf8");
 		assert.doesNotMatch(source, /from\s+["'][^"']*(?:copy|i18n|format)/, `${file} must not import copy/i18n/format`);
 	}

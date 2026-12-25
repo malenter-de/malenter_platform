@@ -1,17 +1,20 @@
-// Verification tests for hh-ui-per-resident (Decision 9):
+// Verification tests for hh-ui-per-resident (Decision 9 + Review 2 decisions):
 // - Req 1: Per-resident amount below every large main amount across all 9 page kinds
 //          (start, year, task, department root, unit, topic, kinds of income and
-//          expenditure, investments, years page) via one component and one wording.
-// - Req 2: Omitted below 1 EUR per resident (one exported constant with its reason),
-//          for years without a population figure, and for single rows of a table.
+//          expenditure, investments, years page) via ONE component (PerResidentAmount.svelte,
+//          marked with data-per-resident-component in HTML) and one wording; NO new cards
+//          on trend, investments, income-kind, or expense-kind pages.
+// - Req 2: Omitted on screen below 1 EUR per resident (one exported constant with its reason),
+//          for years without a population figure, and for single rows of a table;
+//          CSV exports 0 for 0 EUR, rounded quotient for any other amount, and empty without population.
 // - Req 3: Switch "gesamt | je Einwohnerin und Einwohner" and ?je=einwohner /
 //          ?per=resident removed; old links with the parameter render the page as is;
 //          overview year chart shows totals and its folded table keeps a per-resident column.
 // - Req 4: Population used and its date (31 December of the year before) stay as defined
 //          and are named once on every page that shows per-resident figures.
-// - Req 5: Every kind of page has the line, a small amount has none, no switch is left,
-//          amounts equal those of the answers, and browser checks pass at 320/375/1280 px
-//          in light, dark, forced-colors, WCAG 1.4.12 spacing, and print.
+// - Req 5: Exact count per page kind (fewer and more both fail), year without population,
+//          Data.astro below-1-EUR label, no switch left, amounts equal answers, and browser
+//          checks pass at 320/375/1280 px in light, dark, forced-colors, WCAG 1.4.12 spacing, and print.
 
 import assert from "node:assert/strict";
 import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -26,7 +29,6 @@ import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers
 import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = path.resolve(pkgRoot, "../..");
 const taxesFixtureApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const plainFixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
@@ -62,11 +64,19 @@ function formatExpectedPerCapita(amountEur, residents, locale, signed = false) {
 	return locale === "de" ? `${amt} je Einwohnerin und Einwohner` : `${amt} per resident`;
 }
 
+function decodeDataCsvHref(html) {
+	const m = html.match(/href="(data:text\/csv[^"]+)"/i);
+	assert.ok(m, "expected data:text/csv download link");
+	const commaIdx = m[1].indexOf(",");
+	return decodeURIComponent(m[1].slice(commaIdx + 1)).replace(/^\uFEFF/, "");
+}
+
 /**
  * Prepare a comprehensive fixture copy with:
  * - all budget plans (2025, 2026) and annual accounts (2024, 2025)
  * - expense-kind items on 2025 annual accounts (for /2025/ausgaben/personal/ & /en/2025/expenses/staff/)
- * - a small unit whose amounts are below 1 EUR per resident (5,000 EUR / 10,300 = 0.49 EUR)
+ * - a small unit whose amounts are below 1 EUR per resident (2,000 / 5,000 / -3,000 EUR)
+ * - 2026 root financial figures (investing_out 300,000, borrowing 150,000, repayment 50,000)
  * - a curated topic (`verwaltung`) via topics.toml
  */
 async function buildComprehensiveFixture(tmpBase) {
@@ -163,8 +173,7 @@ featured = true
 	return apiDir;
 }
 
-test("Req 1, 2, 3 (unit): MIN_PER_CAPITA_EUR constant with reason, < 1 EUR omission, one component, no switch module or route helper", async () => {
-	// Req 2: one exported constant MIN_PER_CAPITA_EUR === 1 with its reason in src/lib/population.ts.
+test("Req 1, 2, 3, L3 (unit): MIN_PER_CAPITA_EUR constant, < 1 EUR screen omission, CSV preserves 0 and rounded values, one Svelte component, no switch", async () => {
 	assert.equal(popMod.MIN_PER_CAPITA_EUR, 1, "MIN_PER_CAPITA_EUR must be exported and equal 1");
 	const popSrc = await readFile(path.join(pkgRoot, "src/lib/population.ts"), "utf8");
 	assert.match(
@@ -189,14 +198,14 @@ test("Req 1, 2, 3 (unit): MIN_PER_CAPITA_EUR constant with reason, < 1 EUR omiss
 		isPlanning: false,
 	};
 
-	// Below 1 EUR per resident -> null (positive, negative, and zero).
-	assert.equal(popMod.computePerCapitaAmount(0, denom, "de", false), null, "0 EUR must be omitted");
-	assert.equal(popMod.computePerCapitaAmount(0, denom, "en", true), null, "signed 0 EUR must be omitted");
+	// Screen display: below 1 EUR per resident -> null.
+	assert.equal(popMod.computePerCapitaAmount(0, denom, "de", false), null, "0 EUR must be omitted on screen");
+	assert.equal(popMod.computePerCapitaAmount(0, denom, "en", true), null, "signed 0 EUR must be omitted on screen");
 	assert.equal(popMod.computePerCapitaAmount(5_000, denom, "de", false), null, "0.49 EUR/resident must be omitted");
 	assert.equal(popMod.computePerCapitaAmount(10_299, denom, "de", false), null, "0.9999 EUR/resident must be omitted");
 	assert.equal(popMod.computePerCapitaAmount(-10_299, denom, "en", true), null, "-0.9999 EUR/resident must be omitted");
 
-	// Exactly 1 EUR per resident and above -> formatted.
+	// Exactly 1 EUR per resident and above -> shown.
 	const oneDe = popMod.computePerCapitaAmount(10_300, denom, "de", false);
 	assert.ok(oneDe, "exact 1.00 EUR/resident must be shown");
 	assert.equal(oneDe.roundedLabel, `1${NBSP}€ je Einwohnerin und Einwohner`);
@@ -204,17 +213,35 @@ test("Req 1, 2, 3 (unit): MIN_PER_CAPITA_EUR constant with reason, < 1 EUR omiss
 	assert.ok(negOneEn, "exact -1.00 EUR/resident must be shown");
 	assert.equal(negOneEn.roundedLabel, "\u2212€1 per resident");
 
-	// Req 1: one shared component PerResidentAmount.astro used by both TotalsStrip.astro and Home.astro.
-	const perResSrc = await readFile(path.join(pkgRoot, "src/components/PerResidentAmount.astro"), "utf8");
+	// L3: CSV export preserves 0 for 0 EUR, rounded quotient for any other amount, and null without population.
+	assert.equal(typeof popMod.computePerCapitaCsvEur, "function", "computePerCapitaCsvEur must be exported (L3)");
+	assert.equal(popMod.computePerCapitaCsvEur(0, denom), 0, "L3: 0 EUR exports 0 in CSV");
+	assert.equal(popMod.computePerCapitaCsvEur(5_000, denom), 0, "L3: 0.485 EUR/resident rounds to 0 in CSV");
+	assert.equal(popMod.computePerCapitaCsvEur(6_000, denom), 1, "L3: 0.583 EUR/resident rounds to 1 in CSV");
+	assert.equal(popMod.computePerCapitaCsvEur(-6_000, denom), -1, "L3: -0.583 EUR/resident rounds to -1 in CSV");
+	assert.equal(popMod.computePerCapitaCsvEur(null, denom), null, "L3: null amount exports null (empty CSV cell)");
+	assert.equal(
+		popMod.computePerCapitaCsvEur(20_000_000, null),
+		null,
+		"L3: null population exports null (empty CSV cell)",
+	);
+
+	// Req 1 & L4: ONE shared component PerResidentAmount.svelte carrying data-per-resident-component, no copy/i18n/format imports.
+	const perResSrc = await readFile(path.join(pkgRoot, "src/components/PerResidentAmount.svelte"), "utf8");
+	assert.match(
+		perResSrc,
+		/data-per-resident-component/,
+		"PerResidentAmount.svelte must emit data-per-resident-component",
+	);
 	assert.doesNotMatch(
 		perResSrc,
 		/from\s+["'][^"']*(?:copy|i18n|format)/,
-		"PerResidentAmount.astro must not import copy/i18n/format",
+		"PerResidentAmount.svelte must not import copy/i18n/format",
 	);
-	const totalsStripSrc = await readFile(path.join(pkgRoot, "src/components/TotalsStrip.astro"), "utf8");
-	const homeSrc = await readFile(path.join(pkgRoot, "src/views/Home.astro"), "utf8");
-	assert.match(totalsStripSrc, /PerResidentAmount\.astro/, "TotalsStrip.astro must use PerResidentAmount.astro");
-	assert.match(homeSrc, /PerResidentAmount\.astro/, "Home.astro must use PerResidentAmount.astro");
+	await assert.rejects(
+		access(path.join(pkgRoot, "src/components/PerResidentAmount.astro")),
+		"PerResidentAmount.astro must be replaced by single shared PerResidentAmount.svelte",
+	);
 
 	// Req 3: OverviewUnitScript.astro and switch route helpers are gone.
 	await assert.rejects(
@@ -225,7 +252,7 @@ test("Req 1, 2, 3 (unit): MIN_PER_CAPITA_EUR constant with reason, < 1 EUR omiss
 	assert.equal("overviewUnitHref" in routesMod, false, "overviewUnitHref must be removed from routes.ts");
 });
 
-test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching answers, small amounts omit it, no switch anywhere, population named once", async (t) => {
+test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kind, one HTML component mark, no new cards, ring-below lines, no switch", async (t) => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-per-resident-"));
@@ -242,211 +269,333 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 		const task2026 = JSON.parse(
 			await readFile(path.join(apiDir, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
 		);
-		const inv2026 = JSON.parse(
-			await readFile(path.join(apiDir, "v1/budget/999990000000/investments/2026.json"), "utf8"),
-		);
 		const inc2026 = JSON.parse(await readFile(path.join(apiDir, "v1/budget/999990000000/income/2026.json"), "utf8"));
 		const acc2025 = JSON.parse(await readFile(path.join(apiDir, "v1/budget/999990000000/accounts/2025.json"), "utf8"));
 
-		const resForYear = (fy) => popJson.figures.find((f) => f.reference_date === `${fy - 1}-12-31`).residents;
-		const res2026 = resForYear(2026); // 10,300
-		const res2025 = resForYear(2025); // 10,200
-		const res2024 = resForYear(2024); // 10,000
+		const residentsFor = (fiscalYear) =>
+			popJson.figures.find((f) => f.reference_date === `${fiscalYear - 1}-12-31`).residents;
+		const res2026 = residentsFor(2026);
+		const res2025 = residentsFor(2025);
 
-		const fy2026Totals = budgetJson.years.find((y) => y.fiscal_year === 2026).best.totals;
+		const y2026Totals = budgetJson.years.find((y) => y.fiscal_year === 2026).best.totals;
+		const y2025Totals = budgetJson.years.find((y) => y.fiscal_year === 2025).accounts.totals;
 		const area1Fig = task2026.nodes
 			.find((n) => n.id === "area-1")
 			.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
 		const unit11101Fig = task2026.nodes
 			.find((n) => n.unit?.slug === "produktbudget-11101")
 			.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
-		const taxesAmount = inc2026.default.kinds.find((k) => k.slug_en === "taxes").amount_eur;
-		const staffActual = acc2025.result.find((r) => r.row === 11).amounts[2];
-		const invOut2026 = inv2026.default.figures.investing_out;
-		const invBor2026 = inv2026.default.figures.borrowing;
+		const taxKind = inc2026.default.kinds.find((k) => k.slug_en === "taxes");
+		const taxAmount = taxKind.plan_amount_eur ?? taxKind.amount_eur;
+		const staffAmount = acc2025.result.find((r) => r.row === 11).amounts[2];
+		const inv2026Fin = task2026.nodes.find((n) => n.kind === "root").financial[0];
 
-		// 1. Check all 9 page kinds in DE and EN:
-		const pageChecks = [
-			// (1) Start
+		// 1. Exact count of [data-per-capita] per page kind (L4: fewer and more both fail!),
+		//    exact answers match, zero new cards on F1/F3 pages, and exactly 1 attribution note.
+		const pageKindCases = [
 			{
 				kind: "start",
 				de: "/",
 				en: "/en/",
-				expected: [{ amount: fy2026Totals.expenses, residents: res2026, signed: false }],
+				exactCount: 7, // 1 directly below ring (planned) + 3 in plan card + 3 in actual card
+				expectNoStrip: true,
+				expectBelowRing: true,
+				expectedDe: [
+					`Das sind ${formatExpectedPerCapita(y2026Totals.expenses, res2026, "de")} (geplant).`,
+					formatExpectedPerCapita(y2026Totals.income, res2026, "de"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "de"),
+					formatExpectedPerCapita(y2026Totals.result, res2026, "de", true),
+					formatExpectedPerCapita(y2025Totals.expenses, res2025, "de"),
+				],
+				expectedEn: [
+					`That is ${formatExpectedPerCapita(y2026Totals.expenses, res2026, "en")} (planned).`,
+					formatExpectedPerCapita(y2026Totals.income, res2026, "en"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "en"),
+					formatExpectedPerCapita(y2026Totals.result, res2026, "en", true),
+					formatExpectedPerCapita(y2025Totals.expenses, res2025, "en"),
+				],
 			},
-			// (2) Year
 			{
 				kind: "year",
 				de: "/2026/",
 				en: "/en/2026/",
-				expected: [
-					{ amount: fy2026Totals.income, residents: res2026, signed: false },
-					{ amount: fy2026Totals.expenses, residents: res2026, signed: false },
-					{ amount: fy2026Totals.result, residents: res2026, signed: true },
+				exactCount: 3, // in TotalsStrip only (0 below ring)
+				expectBelowRing: false,
+				expectedDe: [
+					formatExpectedPerCapita(y2026Totals.income, res2026, "de"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "de"),
+					formatExpectedPerCapita(y2026Totals.result, res2026, "de", true),
+				],
+				expectedEn: [
+					formatExpectedPerCapita(y2026Totals.income, res2026, "en"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "en"),
+					formatExpectedPerCapita(y2026Totals.result, res2026, "en", true),
 				],
 			},
-			// (3) Task (area)
 			{
 				kind: "task",
 				de: "/2026/aufgabe/area-1/",
 				en: "/en/2026/task/area-1/",
-				expected: [{ amount: area1Fig.expenses, residents: res2026, signed: false }],
+				exactCount: 3,
+				expectBelowRing: false,
+				expectedDe: [formatExpectedPerCapita(area1Fig.expenses, res2026, "de")],
+				expectedEn: [formatExpectedPerCapita(area1Fig.expenses, res2026, "en")],
 			},
-			// (4) Department root
 			{
-				kind: "department-root",
+				kind: "department root",
 				de: "/2026/amt/",
 				en: "/en/2026/department/",
-				expected: [{ amount: fy2026Totals.expenses, residents: res2026, signed: false }],
+				exactCount: 3,
+				expectBelowRing: false,
+				expectedDe: [formatExpectedPerCapita(y2026Totals.expenses, res2026, "de")],
+				expectedEn: [formatExpectedPerCapita(y2026Totals.expenses, res2026, "en")],
 			},
-			// (5) Unit
 			{
 				kind: "unit",
 				de: "/2026/einheit/produktbudget-11101/",
 				en: "/en/2026/unit/produktbudget-11101/",
-				expected: [
-					{ amount: unit11101Fig.expenses, residents: res2026, signed: false },
-					{ amount: unit11101Fig.result, residents: res2026, signed: true },
+				exactCount: 3,
+				expectBelowRing: false,
+				expectedDe: [
+					formatExpectedPerCapita(unit11101Fig.income, res2026, "de"),
+					formatExpectedPerCapita(unit11101Fig.expenses, res2026, "de"),
+					formatExpectedPerCapita(unit11101Fig.result, res2026, "de", true),
+				],
+				expectedEn: [
+					formatExpectedPerCapita(unit11101Fig.income, res2026, "en"),
+					formatExpectedPerCapita(unit11101Fig.expenses, res2026, "en"),
+					formatExpectedPerCapita(unit11101Fig.result, res2026, "en", true),
 				],
 			},
-			// (6) Topic
 			{
 				kind: "topic",
 				de: "/2026/themen/verwaltung/",
 				en: "/en/2026/topics/verwaltung/",
-				expected: [{ amount: unit11101Fig.expenses, residents: res2026, signed: false }],
+				exactCount: 3,
+				expectBelowRing: false,
+				expectedDe: [formatExpectedPerCapita(unit11101Fig.expenses, res2026, "de")],
+				expectedEn: [formatExpectedPerCapita(unit11101Fig.expenses, res2026, "en")],
 			},
-			// (7a) Income overview
 			{
-				kind: "income-overview",
+				kind: "income overview",
 				de: "/2026/einnahmen/",
 				en: "/en/2026/income/",
-				expected: [{ amount: fy2026Totals.income, residents: res2026, signed: false }],
+				exactCount: 3,
+				expectBelowRing: false,
+				expectedDe: [formatExpectedPerCapita(y2026Totals.income, res2026, "de")],
+				expectedEn: [formatExpectedPerCapita(y2026Totals.income, res2026, "en")],
 			},
-			// (7b) Kind of income
 			{
-				kind: "income-kind",
+				kind: "income kind",
 				de: "/2026/einnahmen/steuern/",
 				en: "/en/2026/income/taxes/",
-				expected: [{ amount: taxesAmount, residents: res2026, signed: false }],
+				exactCount: 1, // directly below ring; NO card strip (F3)
+				expectNoStrip: true,
+				expectBelowRing: true,
+				expectedDe: [`Das sind ${formatExpectedPerCapita(taxAmount, res2026, "de")}.`],
+				expectedEn: [`That is ${formatExpectedPerCapita(taxAmount, res2026, "en")}.`],
 			},
-			// (7c) Kind of expenditure
 			{
-				kind: "expense-kind",
+				kind: "expense kind",
 				de: "/2025/ausgaben/personal/",
 				en: "/en/2025/expenses/staff/",
-				expected: [{ amount: staffActual, residents: res2025, signed: false }],
+				exactCount: 1, // directly below ring; NO card strip (F3)
+				expectNoStrip: true,
+				expectBelowRing: true,
+				expectedDe: [`Das sind ${formatExpectedPerCapita(staffAmount, res2025, "de")}.`],
+				expectedEn: [`That is ${formatExpectedPerCapita(staffAmount, res2025, "en")}.`],
 			},
-			// (8) Investments
 			{
 				kind: "investments",
 				de: "/2026/investitionen/",
 				en: "/en/2026/investments/",
-				expected: [
-					{ amount: invOut2026, residents: res2026, signed: false },
-					{ amount: invBor2026, residents: res2026, signed: false },
+				exactCount: 1, // investing_out ONLY, below chart; nothing for borrowing/repayment; NO card strip (F1/F3)
+				expectNoStrip: true,
+				expectedDe: [formatExpectedPerCapita(inv2026Fin.investing_out, res2026, "de")],
+				expectedEn: [formatExpectedPerCapita(inv2026Fin.investing_out, res2026, "en")],
+				forbiddenDe: [
+					formatExpectedPerCapita(inv2026Fin.borrowing, res2026, "de"),
+					formatExpectedPerCapita(inv2026Fin.repayment, res2026, "de"),
+				],
+				forbiddenEn: [
+					formatExpectedPerCapita(inv2026Fin.borrowing, res2026, "en"),
+					formatExpectedPerCapita(inv2026Fin.repayment, res2026, "en"),
 				],
 			},
-			// (9) Years page
 			{
-				kind: "years",
+				kind: "years page",
 				de: "/verlauf/aufgabe/",
 				en: "/en/trend/task/",
-				expected: [
-					{ amount: fy2026Totals.expenses, residents: res2026, signed: false },
-					{
-						amount: budgetJson.years.find((y) => y.fiscal_year === 2025).accounts.totals.expenses,
-						residents: res2025,
-						signed: false,
-					},
+				exactCount: 2, // one quiet line below lead for the 2 headline years; NO card strip (F3)
+				expectNoStrip: true,
+				expectedDe: [
+					formatExpectedPerCapita(y2025Totals.expenses, res2025, "de"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "de"),
+				],
+				expectedEn: [
+					formatExpectedPerCapita(y2025Totals.expenses, res2025, "en"),
+					formatExpectedPerCapita(y2026Totals.expenses, res2026, "en"),
 				],
 			},
 		];
 
-		for (const check of pageChecks) {
-			for (const locale of ["de", "en"]) {
-				const route = check[locale];
+		for (const c of pageKindCases) {
+			for (const [locale, route, expectedList, forbiddenList] of [
+				["de", c.de, c.expectedDe, c.forbiddenDe ?? []],
+				["en", c.en, c.expectedEn, c.forbiddenEn ?? []],
+			]) {
 				const html = await readFile(routeToDistFile(distDir, route), "utf8");
-				const perCapEls = [...html.matchAll(/data-per-capita\b[^>]*>([^<]+)</g)].map((m) => m[1].trim());
-				assert.ok(perCapEls.length >= 1, `${check.kind} (${route}): must render at least one [data-per-capita] line`);
-
-				// Every expected answer-derived per-resident string appears verbatim.
-				for (const exp of check.expected) {
-					const expectedText = formatExpectedPerCapita(exp.amount, exp.residents, locale, exp.signed);
-					assert.ok(
-						perCapEls.includes(expectedText),
-						`${check.kind} (${route}): expected "${expectedText}" in [${perCapEls.join(" | ")}]`,
-					);
-				}
-
-				// Req 4: population and date named ONCE on the page.
-				const noteCount = [...html.matchAll(/data-per-capita-note\b/g)].length;
+				const pcCount = (html.match(/\bdata-per-capita\b/g) ?? []).length;
 				assert.equal(
-					noteCount,
-					1,
-					`${check.kind} (${route}): must carry data-per-capita-note exactly once (got ${noteCount})`,
+					pcCount,
+					c.exactCount,
+					`${c.kind} (${route}): expected EXACTLY ${c.exactCount} [data-per-capita] elements, got ${pcCount}`,
 				);
-
-				// Req 2: single rows of tables never carry data-per-capita.
-				const tableMatches = [...html.matchAll(/<table\b([^>]*)>([\s\S]*?)<\/table>/gi)];
-				for (const [, attrs, body] of tableMatches) {
-					if (/data-trend-years-table|data-fiscal-years-table|overview-years-table/.test(attrs)) continue;
+				if (c.expectNoStrip) {
 					assert.doesNotMatch(
-						body,
-						/data-per-capita\b/,
-						`${check.kind} (${route}): single rows of detail tables must never carry data-per-capita`,
+						html,
+						/data-totals-strip/,
+						`${c.kind} (${route}): must NOT add a TotalsStrip card block (F1/F3)`,
 					);
 				}
+				const explorerMatch = html.match(
+					/<div\b[^>]*data-level-explorer[^>]*>([\s\S]*?)<div\b[^>]*class="explorer-list/i,
+				);
+				if (c.expectBelowRing === true) {
+					assert.ok(explorerMatch, `${c.kind} (${route}): missing LevelExplorer before .explorer-list`);
+					const belowRingCount = (explorerMatch[1].match(/\bdata-per-capita\b/g) ?? []).length;
+					assert.equal(
+						belowRingCount,
+						1,
+						`${c.kind} (${route}): expected exactly 1 [data-per-capita] directly below ring (above .explorer-list), got ${belowRingCount}`,
+					);
+					const picsEnd = explorerMatch[1].indexOf("</div></div>");
+					const pcPos = explorerMatch[1].indexOf("data-per-capita");
+					assert.ok(
+						pcPos > picsEnd && picsEnd >= 0,
+						`${c.kind} (${route}): line must sit AFTER ring (.pics), BEFORE .explorer-list`,
+					);
+				} else if (c.expectBelowRing === false && explorerMatch) {
+					assert.doesNotMatch(
+						explorerMatch[1],
+						/\bdata-per-capita\b/,
+						`${c.kind} (${route}): page with TotalsStrip must NOT repeat per-resident below the ring (F2)`,
+					);
+				}
+
+				if (c.kind === "investments") {
+					const chartEnd = html.indexOf("</figure>");
+					const pcIdx = html.indexOf("data-per-capita");
+					const detailsIdx = html.indexOf("data-investments-table-details");
+					assert.ok(
+						chartEnd > 0 && pcIdx > chartEnd && pcIdx < detailsIdx,
+						`${route}: investments per-resident line must sit directly below the chart figure and above the folded table`,
+					);
+				}
+				if (c.kind === "years page") {
+					const leadEnd = html.indexOf("</p>", html.indexOf("data-trend-lead"));
+					const pcLineIdx = html.indexOf("data-trend-per-capita-lead");
+					assert.ok(
+						leadEnd > 0 && pcLineIdx > leadEnd,
+						`${route}: trend per-resident line must sit directly below data-trend-lead`,
+					);
+					// F3: each headline amount appears once in the hero (not repeated in cards).
+					const heroHtml = html.match(/<section\b[^>]*class="section hero"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+					const planExact = locale === "de" ? "20.000.000" : "€20,000,000";
+					const planExactMatches = (
+						heroHtml.match(new RegExp(planExact.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []
+					).length;
+					// Appears in title="..." and sr-only of the single <strong> in the lead (2 attr/span hits in 1 <strong>), never a second time.
+					assert.ok(
+						planExactMatches <= 2,
+						`${route}: hero must not duplicate headline amount (found ${planExactMatches} occurrences of ${planExact})`,
+					);
+				}
+
+				for (const expected of expectedList) {
+					assert.ok(html.includes(expected), `${c.kind} (${route}, ${locale}): missing expected "${expected}"`);
+				}
+				for (const forbidden of forbiddenList) {
+					assert.equal(
+						html.includes(forbidden),
+						false,
+						`${c.kind} (${route}, ${locale}): must NOT show "${forbidden}" (borrowing/repayment excluded)`,
+					);
+				}
+
+				// Req 4: population and date named ONCE on every page showing per-resident figures.
+				const noteCount = (html.match(/\bdata-per-capita-note\b/g) ?? []).length;
+				assert.equal(noteCount, 1, `${c.kind} (${route}): expected exactly 1 [data-per-capita-note], got ${noteCount}`);
 			}
 		}
 
-		// 2. Req 2: Small amount (< 1 EUR/resident) has NO per-resident line and NO attribution note when all figures are below limit.
-		for (const route of ["/2026/einheit/produktbudget-11203/", "/en/2026/unit/produktbudget-11203/"]) {
-			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+		// 2. Req 2: Small amount (< 1 EUR/resident) has NO per-resident line and NO per-capita note.
+		for (const smallRoute of ["/2026/einheit/produktbudget-11203/", "/en/2026/unit/produktbudget-11203/"]) {
+			const html = await readFile(routeToDistFile(distDir, smallRoute), "utf8");
+			assert.doesNotMatch(html, /\bdata-per-capita\b/, `${smallRoute}: amounts < 1 EUR/resident must show no line`);
 			assert.doesNotMatch(
 				html,
-				/data-per-capita\b/,
-				`${route}: small unit (< 1 EUR/resident) must show no per-resident line`,
+				/\bdata-per-capita-note\b/,
+				`${smallRoute}: page with 0 per-resident lines must show no attribution note`,
 			);
 			assert.doesNotMatch(
 				html,
-				/data-per-capita-note\b/,
-				`${route}: small unit with zero per-resident figures must show no per-capita attribution note`,
+				/data-footer-population-attribution/,
+				`${smallRoute}: page with 0 per-resident lines must show no footer population attribution`,
 			);
 		}
 
-		// 3. Req 2: On 2024 investments, borrowing is 0 EUR (< 1 EUR/resident) -> borrowing card has NO per-resident line,
-		//    while investing_out (1,500,000 / 10,000 = 150 EUR) DOES!
-		const inv2024De = await readFile(routeToDistFile(distDir, "/2024/investitionen/"), "utf8");
-		const borCard = inv2024De.match(/<div\b[^>]*data-totals-item="borrowing"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-		assert.ok(borCard.length > 0, "/2024/investitionen/: expected borrowing card");
-		assert.doesNotMatch(
-			borCard,
-			/data-per-capita\b/,
-			"/2024/investitionen/: 0 EUR borrowing must omit per-resident line",
-		);
-		assert.ok(
-			inv2024De.includes(formatExpectedPerCapita(1_500_000, res2024, "de", false)),
-			"/2024/investitionen/: investing_out must show per-resident line",
-		);
+		// 3. Req 2 (single rows of a table): unit tables & accounts-items tables never render data-per-capita.
+		for (const tableRoute of [
+			"/2026/einheit/produktbudget-11101/",
+			"/2026/einnahmen/steuern/",
+			"/2025/ausgaben/personal/",
+		]) {
+			const html = await readFile(routeToDistFile(distDir, tableRoute), "utf8");
+			for (const tbl of html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)) {
+				assert.doesNotMatch(
+					tbl[1],
+					/\bdata-per-capita\b/,
+					`${tableRoute}: single table rows must never show per-capita`,
+				);
+			}
+		}
 
-		// 4. Req 3: No switch left ANYWHERE in the built site, and start page has ONE totals chart + folded table with per-resident column.
-		const allHtml = await collectHtmlFiles(distDir);
-		for (const rel of allHtml) {
+		// 4. L4 + Req 3: Scan EVERY HTML file in the entire built site:
+		//    - Zero switch/query markup anywhere
+		//    - Every single [data-per-capita] carries [data-per-resident-component] (exact count match!)
+		const allHtmlFiles = await collectHtmlFiles(distDir);
+		assert.ok(allHtmlFiles.length > 50, `expected built site pages, got ${allHtmlFiles.length}`);
+		for (const rel of allHtmlFiles) {
 			const html = await readFile(path.join(distDir, rel), "utf8");
-			assert.doesNotMatch(html, /data-per-capita-switch/, `${rel}: switch must be removed`);
-			assert.doesNotMatch(html, /data-overview-unit-view/, `${rel}: dual overview unit view must be removed`);
-			assert.doesNotMatch(html, /\?je=einwohner|\?per=resident/, `${rel}: old query parameter link must be removed`);
+			assert.doesNotMatch(html, /data-per-capita-switch/, `${rel}: overview switch must be removed`);
+			assert.doesNotMatch(html, /je=einwohner|per=resident/, `${rel}: switch query parameter must be removed`);
+			assert.doesNotMatch(
+				html,
+				/data-overview-unit-view="per-capita"/,
+				`${rel}: duplicate per-capita chart must be removed`,
+			);
+			const pcHits = (html.match(/\bdata-per-capita\b/g) ?? []).length;
+			const compHits = (html.match(/\bdata-per-resident-component\b/g) ?? []).length;
+			assert.equal(
+				pcHits,
+				compHits,
+				`L4 ${rel}: every [data-per-capita] (${pcHits}) must come from PerResidentAmount.svelte (${compHits} data-per-resident-component)`,
+			);
 		}
-		for (const [locale, route, colHeader] of [
-			["de", "/", "je Einwohnerin und Einwohner"],
-			["en", "/en/", "per resident"],
+
+		// Start page overview year chart shows totals (1 chart), folded table keeps per-resident column.
+		for (const [locale, route] of [
+			["de", "/"],
+			["en", "/en/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const yearCharts = [...html.matchAll(/<figure\b[^>]*data-years-chart\b/g)];
-			assert.equal(yearCharts.length, 1, `${route}: start page must have exactly ONE year chart (totals)`);
-			const foldMatch = html.match(/<details\b[^>]*data-overview-years-details[^>]*>([\s\S]*?)<\/details>/i);
-			assert.ok(foldMatch, `${route}: start page must keep folded years table`);
+			const chartCount = (html.match(/<figure\b[^>]*data-years-chart/gi) ?? []).length;
+			assert.equal(chartCount, 1, `${route}: expected exactly 1 overview totals chart, got ${chartCount}`);
+			const foldMatch = html.match(/<details\b[^>]*data-overview-years-details="total"[^>]*>([\s\S]*?)<\/details>/i);
+			assert.ok(foldMatch, `${route}: missing overview years table fold`);
+			const colHeader =
+				locale === "de" ? "je Einwohnerin und Einwohner (Ist, sonst Plan)" : "per resident (actual, else plan)";
 			assert.ok(
 				foldMatch[1].includes(colHeader),
 				`${route}: start page folded years table must keep "${colHeader}" column`,
@@ -458,17 +607,10 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 			);
 		}
 
-		// 5. Docs rule 7 updated with (Kyell, 2026-12-24), switch removed, unit pages included.
-		const portalDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
-		const rule7 = (portalDoc.split("\n7. ")[1]?.split("\n8. ")[0] ?? "").replace(/\s+/g, " ");
-		assert.match(rule7, /2026-12-24/, "rule 7 must note (Kyell, 2026-12-24)");
-		assert.doesNotMatch(rule7, /\?je=einwohner|\?per=resident/, "rule 7 must remove old switch query parameters");
-		assert.doesNotMatch(rule7, /never on unit pages/i, "rule 7 must remove old unit-page exclusion");
-
-		// 6. Browser checks (Chromium CDP): old query links, open years table at 320/375 px (Review 1 F1),
-		//    WCAG 1.4.12 text spacing, forced-colors, print, and axe-core in light/dark (Review 1 F3).
+		// 5. Browser checks (Chromium CDP): old query links, F2 ring-below visibility on /, open years table at 320/375 px,
+		//    WCAG 1.4.12 text spacing, forced-colors, print, and axe-core in light/dark.
 		await t.test(
-			"Browser checks (Chromium CDP): old links, open years table, 320/375/1280, WCAG 1.4.12, forced-colors, print, axe",
+			"Browser checks (Chromium CDP): old links, start ring line, open years table, 320/375/1280, WCAG 1.4.12, forced-colors, print, axe",
 			async (st) => {
 				const chromeBin = findHeadlessChrome();
 				if (!chromeBin) {
@@ -491,16 +633,39 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 						assert.equal(resp.status, 200, `${oldPath}: old link must return HTTP 200`);
 						await browser.goto(`${srv.origin}${oldPath}`);
 						const state = await browser.eval(`(() => ({
-						charts: document.querySelectorAll("[data-years-chart]").length,
-						switches: document.querySelectorAll("[data-per-capita-switch]").length,
-						perCap: document.querySelectorAll("[data-per-capita]").length,
-						sw: document.documentElement.scrollWidth,
-						vw: document.documentElement.clientWidth,
-					}))()`);
+							charts: document.querySelectorAll("[data-years-chart]").length,
+							switches: document.querySelectorAll("[data-per-capita-switch]").length,
+							perCap: document.querySelectorAll("[data-per-capita]").length,
+							sw: document.documentElement.scrollWidth,
+							vw: document.documentElement.clientWidth,
+						}))()`);
 						assert.equal(state.charts, 1, `${oldPath}: must show one totals chart`);
 						assert.equal(state.switches, 0, `${oldPath}: must show no switch`);
-						assert.ok(state.perCap >= 6, `${oldPath}: must show per-resident lines on cards`);
+						assert.equal(state.perCap, 7, `${oldPath}: must show 7 per-resident lines (1 below ring + 6 in cards)`);
 						assert.ok(state.sw <= state.vw, `${oldPath}: zero horizontal overflow`);
+					}
+
+					// F2: on / at 375x812 and 1280x900, the first [data-per-capita] stands directly below the ring (not down in cards).
+					for (const [w, h] of [
+						[375, 812],
+						[1280, 900],
+					]) {
+						await browser.setViewport(w, h);
+						await browser.goto(`${srv.origin}/`);
+						const pos = await browser.eval(`(() => {
+							const ring = document.querySelector("[data-level-explorer] .pics");
+							const firstPc = document.querySelector("[data-per-capita]");
+							const list = document.querySelector("[data-level-explorer] .explorer-list");
+							const rr = ring.getBoundingClientRect();
+							const pr = firstPc.getBoundingClientRect();
+							const lr = list.getBoundingClientRect();
+							return { ringBottom: Math.round(rr.bottom), pcTop: Math.round(pr.top), pcBottom: Math.round(pr.bottom), listTop: Math.round(lr.top), inExplorer: Boolean(firstPc.closest("[data-level-explorer]")) };
+						})()`);
+						assert.equal(pos.inExplorer, true, `F2 ${w}x${h} /: first [data-per-capita] must be inside LevelExplorer`);
+						assert.ok(
+							pos.pcTop >= pos.ringBottom - 4 && pos.pcBottom <= pos.listTop + 4,
+							`F2 ${w}x${h} /: per-resident line (${pos.pcTop}..${pos.pcBottom}) must sit directly between ring (${pos.ringBottom}) and list (${pos.listTop})`,
+						);
 					}
 
 					// Review 1 Finding 1: opening the start-page years table fold on 320 px and 375 px
@@ -510,9 +675,9 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 							await browser.setViewport(width, 900);
 							await browser.goto(`${srv.origin}${homeRoute}`);
 							await browser.eval(`(() => {
-							const d = document.querySelector('[data-overview-years-details="total"]');
-							if (d) d.open = true;
-						})()`);
+								const d = document.querySelector('[data-overview-years-details="total"]');
+								if (d) d.open = true;
+							})()`);
 							const openNormal = await browser.eval(
 								`({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth })`,
 							);
@@ -522,11 +687,11 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 							);
 
 							await browser.eval(`(() => {
-							const st = document.createElement("style");
-							st.id = "wcag-spacing-test";
-							st.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
-							document.head.appendChild(st);
-						})()`);
+								const st = document.createElement("style");
+								st.id = "wcag-spacing-test";
+								st.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+								document.head.appendChild(st);
+							})()`);
 							const openSpacing = await browser.eval(
 								`({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth })`,
 							);
@@ -551,11 +716,12 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 						}
 					}
 
-					// Inspect key changed page kinds at 320, 375 and 1280 px in light + dark, WCAG 1.4.12 spacing,
+					// Inspect all key changed page kinds at 320, 375 and 1280 px in light + dark, WCAG 1.4.12 spacing,
 					// forced-colors, print, and axe-core.
 					const visualRoutes = [
 						"/",
 						"/2026/einheit/produktbudget-11101/",
+						"/2026/themen/verwaltung/",
 						"/2026/einnahmen/steuern/",
 						"/2025/ausgaben/personal/",
 						"/2026/investitionen/",
@@ -566,14 +732,14 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 							await browser.setViewport(width, 900);
 							await browser.goto(`${srv.origin}${route}`);
 							const check = await browser.eval(`(() => {
-							const sw = document.documentElement.scrollWidth;
-							const vw = document.documentElement.clientWidth;
-							const pcs = [...document.querySelectorAll("[data-per-capita]")].map((el) => {
-								const r = el.getBoundingClientRect();
-								return { w: r.width, h: r.height, left: r.left, right: r.right, text: el.textContent?.trim() };
-							});
-							return { sw, vw, pcs };
-						})()`);
+								const sw = document.documentElement.scrollWidth;
+								const vw = document.documentElement.clientWidth;
+								const pcs = [...document.querySelectorAll("[data-per-capita]")].map((el) => {
+									const r = el.getBoundingClientRect();
+									return { w: r.width, h: r.height, left: r.left, right: r.right, text: el.textContent?.trim() };
+								});
+								return { sw, vw, pcs };
+							})()`);
 							assert.ok(check.sw <= check.vw, `${width}px ${route}: overflow ${check.sw} > ${check.vw}`);
 							assert.ok(check.pcs.length >= 1, `${width}px ${route}: expected visible per-capita lines`);
 							for (const pc of check.pcs) {
@@ -581,32 +747,32 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 							}
 							if (width === 320) {
 								await browser.eval(`(() => {
-								const st = document.createElement("style");
-								st.id = "wcag-spacing-test";
-								st.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
-								document.head.appendChild(st);
-							})()`);
+									const st = document.createElement("style");
+									st.id = "wcag-spacing-test";
+									st.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+									document.head.appendChild(st);
+								})()`);
 								const spaced = await browser.eval(`(() => {
-								const sw = document.documentElement.scrollWidth;
-								const vw = document.documentElement.clientWidth;
-								const cardOverlaps = [];
-								for (const card of document.querySelectorAll(".fig-card, .card-fig")) {
-									const kids = [...card.children].filter((c) => {
-										const r = c.getBoundingClientRect();
-										return r.width > 0 && r.height > 0 && getComputedStyle(c).display !== "none";
-									});
-									for (let i = 0; i < kids.length; i++) {
-										for (let j = i + 1; j < kids.length; j++) {
-											const a = kids[i].getBoundingClientRect();
-											const b = kids[j].getBoundingClientRect();
-											if (!(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)) {
-												cardOverlaps.push([kids[i].className, kids[j].className]);
+									const sw = document.documentElement.scrollWidth;
+									const vw = document.documentElement.clientWidth;
+									const cardOverlaps = [];
+									for (const card of document.querySelectorAll(".fig-card, .card-fig")) {
+										const kids = [...card.children].filter((c) => {
+											const r = c.getBoundingClientRect();
+											return r.width > 0 && r.height > 0 && getComputedStyle(c).display !== "none";
+										});
+										for (let i = 0; i < kids.length; i++) {
+											for (let j = i + 1; j < kids.length; j++) {
+												const a = kids[i].getBoundingClientRect();
+												const b = kids[j].getBoundingClientRect();
+												if (!(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)) {
+													cardOverlaps.push([kids[i].className, kids[j].className]);
+												}
 											}
 										}
 									}
-								}
-								return { sw, vw, cardOverlaps };
-							})()`);
+									return { sw, vw, cardOverlaps };
+								})()`);
 								assert.ok(spaced.sw <= spaced.vw, `320px WCAG 1.4.12 ${route}: overflow ${spaced.sw} > ${spaced.vw}`);
 								assert.deepEqual(spaced.cardOverlaps, [], `320px WCAG 1.4.12 ${route}: card overlaps`);
 								await browser.eval(`document.getElementById("wcag-spacing-test")?.remove()`);
@@ -662,20 +828,22 @@ test("Req 1–5 (built site): all 9 page kinds carry per-resident lines matching
 	}
 });
 
-test("Review 1 findings 2, 4, 6, 7: below-1-EUR table sr-only label, supplemented trend strip, unified trend labels, and start-page column header", async () => {
+test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves 0 and rounded values, and year without population omits lines across all page kinds", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
-	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-per-resident-r1-"));
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-per-resident-r2-"));
 
 	try {
-		const apiDir = path.join(tmpBase, "api");
-		await cp(plainFixtureApiRoot, apiDir, { recursive: true });
+		// Part A: sub-euro HTML labels on TrendNode & Data.astro + CSV 0/1 preservation (L2 & L3).
+		const apiA = path.join(tmpBase, "api-a");
+		await cp(plainFixtureApiRoot, apiA, { recursive: true });
 		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
 		await cp(path.join(pkgRoot, "tests/fixture/manifest.json"), path.join(tmpBase, "manifest.json"));
 
-		// Seed group-1-2 with 0 EUR in 2024 (actual) and 5,000 EUR in 2026 (plan), both reported but < 1 EUR/resident.
+		// Seed group-1-2 with 0 EUR (2024 actual), 6,000 EUR (2025 plan -> 0.588 -> rounds to 1 in CSV), 5,000 EUR (2026 plan -> 0.485 -> rounds to 0 in CSV).
+		// Also seed 2023 whole-budget actual expenses = 0 EUR so Data.astro renders a reported 0 EUR row with a valid population denominator (L2).
 		for (const planYear of [2025, 2026]) {
-			const taskPath = path.join(apiDir, `v1/budget/999990000000/plans/${planYear}/lenses/task.json`);
+			const taskPath = path.join(apiA, `v1/budget/999990000000/plans/${planYear}/lenses/task.json`);
 			const task = JSON.parse(await readFile(taskPath, "utf8"));
 			const g = task.nodes.find((n) => n.id === "group-1-2");
 			if (g) {
@@ -684,6 +852,11 @@ test("Review 1 findings 2, 4, 6, 7: below-1-EUR table sr-only label, supplemente
 						fig.expenses = 0;
 						fig.income = 0;
 						fig.result = 0;
+					}
+					if (fig.fiscal_year === 2025 && (fig.role === "plan" || fig.role === "previous_plan")) {
+						fig.expenses = 6_000;
+						fig.income = 0;
+						fig.result = -6_000;
 					}
 					if (fig.fiscal_year === 2026 && fig.role === "plan") {
 						fig.expenses = 5_000;
@@ -694,14 +867,22 @@ test("Review 1 findings 2, 4, 6, 7: below-1-EUR table sr-only label, supplemente
 			}
 			await writeFile(taskPath, JSON.stringify(task, null, 2), "utf8");
 		}
-		await enrichApiDir(apiDir);
+		const budgetAPath = path.join(apiA, "v1/budget/999990000000.json");
+		const budgetA = JSON.parse(await readFile(budgetAPath, "utf8"));
+		const y2023 = budgetA.years.find((y) => y.fiscal_year === 2023);
+		if (y2023) y2023.best.totals.expenses = 0;
+		await writeFile(budgetAPath, JSON.stringify(budgetA, null, 2), "utf8");
+		const plan2025Path = path.join(apiA, "v1/budget/999990000000/plans/2025.json");
+		const plan2025 = JSON.parse(await readFile(plan2025Path, "utf8"));
+		const t2023 = plan2025.totals.find((x) => x.fiscal_year === 2023);
+		if (t2023) t2023.expenses = 0;
+		await writeFile(plan2025Path, JSON.stringify(plan2025, null, 2), "utf8");
+		await enrichApiDir(apiA);
 
-		const distDir = path.join(tmpBase, "dist");
-		const res = buildSiteToOutDir(apiDir, distDir, { BEVOELKERUNG_API_DIR: popFixtureApiRoot }, { allowFailure: true });
-		assert.equal(res.status, 0, `review-1 fixture build failed:\n${res.stdout}\n${res.stderr}`);
+		const distA = path.join(tmpBase, "dist-a");
+		const resA = buildSiteToOutDir(apiA, distA, { BEVOELKERUNG_API_DIR: popFixtureApiRoot }, { allowFailure: true });
+		assert.equal(resA.status, 0, `Part A build failed:\n${resA.stdout}\n${resA.stderr}`);
 
-		// Finding 2: reported amounts below 1 EUR/resident (0 EUR and 5,000 EUR) must NOT be announced
-		// as "nicht ausgewiesen" / "not reported" in TrendNode table cells; they must carry the below-1-EUR label.
 		for (const [locale, route, forbidden, expectedRe] of [
 			[
 				"de",
@@ -711,84 +892,97 @@ test("Review 1 findings 2, 4, 6, 7: below-1-EUR table sr-only label, supplemente
 			],
 			["en", "/en/trend/task/group-1-2/", "not reported", /below\s+€1\s+per resident/i],
 		]) {
-			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const html = await readFile(routeToDistFile(distA, route), "utf8");
 			for (const yr of ["2024", "2026"]) {
 				const rowMatch = html.match(new RegExp(`<tr\\b[^>]*data-trend-year="${yr}"[^>]*>([\\s\\S]*?)<\\/tr>`, "i"));
 				assert.ok(rowMatch, `${route}: missing row for ${yr}`);
 				const cellMatch = rowMatch[1].match(/<td\b[^>]*data-trend-per-capita[^>]*>([\s\S]*?)<\/td>/i);
 				assert.ok(cellMatch, `${route} (${yr}): missing per-capita cell`);
 				const srText = cellMatch[1].match(/<span\b[^>]*class="sr-only"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "";
-				assert.equal(
-					srText.toLowerCase().includes(forbidden),
-					false,
-					`Review 1 F2 ${route} (${yr}, ${locale}): reported sub-euro cell must not announce "${forbidden}" (got "${srText}")`,
-				);
+				assert.equal(srText.toLowerCase().includes(forbidden), false, `${route} (${yr}): must not say "${forbidden}"`);
 				assert.match(
 					srText,
 					expectedRe,
-					`Review 1 F2 ${route} (${yr}, ${locale}): expected below-1-EUR sr-only text, got "${srText}"`,
+					`${route} (${yr}, ${locale}): expected belowThreshold sr-only, got "${srText}"`,
 				);
 			}
+			// L3: CSV exports 0 for 0 EUR (2024), 1 for 6,000/10,200 (2025), and 0 for 5,000/10,300 (2026).
+			const csv = decodeDataCsvHref(html);
+			const csvLines = csv.trim().split(/\r?\n/);
+			const headerCols = csvLines[0].split(",");
+			const pcColIdx = headerCols.findIndex((c) => /je Einwohnerin und Einwohner|per resident/i.test(c));
+			assert.ok(pcColIdx >= 0, `${route}: CSV missing per-resident column in "${csvLines[0]}"`);
+			const csvValFor = (yr) => {
+				const line = csvLines.find((l) => l.startsWith(`${yr},`));
+				assert.ok(line, `${route}: CSV missing row for ${yr}`);
+				return line.split(",")[pcColIdx];
+			};
+			assert.equal(csvValFor("2024"), "0", `L3 ${route}: 0 EUR must export "0" in CSV`);
+			assert.equal(csvValFor("2025"), "1", `L3 ${route}: 6,000 / 10,200 must export "1" in CSV`);
+			assert.equal(csvValFor("2026"), "0", `L3 ${route}: 5,000 / 10,300 must export "0" in CSV`);
 		}
 
-		// Finding 4 & 6: TrendNode strip marks supplemented 2026 plan figure with supplement tag + original amount,
-		// and uses the same "Label · {year}, {basis}" label style as all other TotalsStrips.
-		for (const [locale, route, expectedTag, expectedOrig, expectedActualLbl, expectedPlanLbl] of [
-			[
-				"de",
-				"/verlauf/aufgabe/",
-				"inkl. 1. Nachtrag",
-				"ursprünglich 20.400.000",
-				"Ausgaben · 2024, tatsächlich",
-				"Ausgaben · 2026, geplant",
-			],
-			[
-				"en",
-				"/en/trend/task/",
-				"incl. 1st supplement",
-				"originally €20,400,000",
-				"Expenses · 2024, actual",
-				"Expenses · 2026, planned",
-			],
+		// L2: Data.astro announces belowThreshold (not noPopulationForYear) for reported 2023 = 0 EUR with valid denominator.
+		for (const [route, expectedRe, forbiddenRe] of [
+			["/daten/", /unter\s+1[\s\u00A0]€\s+je Einwohnerin und Einwohner/i, /keine amtliche Einwohnerzahl/i],
+			["/en/data/", /below\s+€1\s+per resident/i, /no official resident count/i],
 		]) {
-			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const stripMatch = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i);
-			assert.ok(stripMatch, `${route}: missing TotalsStrip`);
-			const stripHtml = stripMatch[1];
-			assert.ok(
-				stripHtml.includes(expectedActualLbl),
-				`Review 1 F6 ${route} (${locale}): expected unified actual label "${expectedActualLbl}"`,
-			);
-			assert.ok(
-				stripHtml.includes(expectedPlanLbl),
-				`Review 1 F6 ${route} (${locale}): expected unified plan label "${expectedPlanLbl}"`,
-			);
-			assert.match(stripHtml, /data-supplement-tag/, `Review 1 F4 ${route}: plan card must carry data-supplement-tag`);
-			assert.ok(stripHtml.includes(expectedTag), `Review 1 F4 ${route}: plan card must show "${expectedTag}"`);
-			assert.match(
-				stripHtml,
-				/data-supplement-original/,
-				`Review 1 F4 ${route}: plan card must carry data-supplement-original`,
-			);
-			assert.ok(stripHtml.includes(expectedOrig), `Review 1 F4 ${route}: plan card must show "${expectedOrig}"`);
+			const html = await readFile(routeToDistFile(distA, route), "utf8");
+			const row2023 = html.match(/<tr\b[^>]*data-fiscal-year="2023"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
+			assert.ok(row2023.length > 0, `L2 ${route}: missing 2023 row in fiscal-years table`);
+			assert.match(row2023, expectedRe, `L2 ${route}: 2023 0 EUR row must announce belowThreshold`);
+			assert.doesNotMatch(row2023, forbiddenRe, `L2 ${route}: 2023 0 EUR row must NOT say no population`);
 		}
 
-		// Finding 7: start-page folded years table per-resident column header states which figure it divides.
-		for (const [route, expectedHeaderRe] of [
-			["/", /je Einwohnerin und Einwohner\s*\(Ist,\s*sonst\s*Plan\)/i],
-			["/en/", /per resident\s*\(actual,\s*else\s*plan\)/i],
+		// Part B (L4): Year without a population figure across ALL page kinds (population only on 2025-12-31,
+		// so 2026 has population while 2024 and 2025 have none).
+		const apiB = await buildComprehensiveFixture(path.join(tmpBase, "b-src"));
+		const popOnly2025 = path.join(tmpBase, "pop-only-2025/api");
+		await cp(popFixtureApiRoot, popOnly2025, { recursive: true });
+		const popAreaPath = path.join(popOnly2025, "v1/population/999990000000.json");
+		const popArea = JSON.parse(await readFile(popAreaPath, "utf8"));
+		popArea.figures = popArea.figures.filter((f) => f.reference_date === "2025-12-31");
+		await writeFile(popAreaPath, JSON.stringify(popArea, null, 2), "utf8");
+
+		const distB = path.join(tmpBase, "dist-b");
+		const resB = buildSiteToOutDir(apiB, distB, { BEVOELKERUNG_API_DIR: popOnly2025 }, { allowFailure: true });
+		assert.equal(resB.status, 0, `Part B build failed:\n${resB.stdout}\n${resB.stderr}`);
+
+		for (const noPopRoute of [
+			"/2024/",
+			"/en/2024/",
+			"/2024/aufgabe/area-1/",
+			"/2024/amt/",
+			"/2024/einheit/produktbudget-11101/",
+			"/2024/einnahmen/",
+			"/2024/einnahmen/steuern/",
+			"/2025/ausgaben/personal/",
+			"/2024/investitionen/",
 		]) {
-			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const thead =
-				html.match(
-					/<details\b[^>]*data-overview-years-details="total"[^>]*>[\s\S]*?<thead[^>]*>([\s\S]*?)<\/thead>/i,
-				)?.[1] ?? "";
-			assert.match(
-				thead,
-				expectedHeaderRe,
-				`Review 1 F7 ${route}: start-page per-resident column header must clarify which figure is divided`,
+			const html = await readFile(routeToDistFile(distB, noPopRoute), "utf8");
+			assert.doesNotMatch(
+				html,
+				/\bdata-per-capita\b/,
+				`L4 ${noPopRoute}: year without population must show 0 per-capita lines`,
+			);
+			assert.doesNotMatch(
+				html,
+				/\bdata-per-capita-note\b/,
+				`L4 ${noPopRoute}: year without population must show 0 notes`,
 			);
 		}
+		// On /verlauf/aufgabe/, only 2026 has population -> exact count = 1, and CSV cell for 2024/2025 is empty "".
+		const trendB = await readFile(routeToDistFile(distB, "/verlauf/aufgabe/"), "utf8");
+		assert.equal(
+			(trendB.match(/\bdata-per-capita\b/g) ?? []).length,
+			1,
+			"L4 /verlauf/aufgabe/: with population only for 2026, lead must show exactly 1 per-resident span",
+		);
+		const csvB = decodeDataCsvHref(trendB);
+		const csvBLines = csvB.trim().split(/\r?\n/);
+		const pcIdxB = csvBLines[0].split(",").findIndex((c) => /je Einwohnerin und Einwohner/i.test(c));
+		const row2025B = csvBLines.find((l) => l.startsWith("2025,"));
+		assert.equal(row2025B.split(",")[pcIdxB], "", "L3/L4: year without population must export empty CSV cell");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
