@@ -4304,9 +4304,9 @@ def get_accounts(
 
     col_checks = sorted(
         (c for c in data.accounts_column_checks if c.fiscal_year == fiscal_year),
-        key=lambda c: c.column_no,
+        key=lambda c: (c.column_no, c.role),
     )
-    unfilled_cols = {c.column_no for c in col_checks if not c.filled}
+    unfilled_sem_keys = {(c.column_fiscal_year, c.role) for c in col_checks if not c.filled}
     cash_check = _cash_check_for_doc(data, doc.sha256)
     basis_by_col = cash_check_basis_by_column(cash_check)
     checks_obj: dict[str, Any] = {
@@ -4325,7 +4325,7 @@ def get_accounts(
         "columns": [
             col.to_dict(
                 doc_kind="annual_accounts",
-                unfilled=(col.column_no in unfilled_cols),
+                unfilled=((col.fiscal_year, col.role) in unfilled_sem_keys),
                 basis=basis_by_col.get(col.column_no),
             )
             for col in unified_columns

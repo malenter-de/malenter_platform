@@ -118,31 +118,43 @@ def compute_accounts_column_checks(
     results: list[AccountsColumnCheckRow] = []
     for doc in sorted(accounts_docs, key=lambda d: (d.plan_year, d.sha256)):
         doc_amounts = amounts_by_doc.get(doc.sha256, [])
-        col_meta: dict[int, tuple[int | None, str]] = {}
-        col_counts: dict[int, int] = defaultdict(int)
-        col_nonzero: dict[int, int] = defaultdict(int)
+        # Group by semantic column (fiscal_year, role) — matching get_accounts's
+        # _collect_statement_columns(..., by_key_max=True) — because annual accounts
+        # tables in one document can assign different printed column_no values to the
+        # same semantic column (e.g. JA 2019: col 4 is Plan 2019 on p. 93 and
+        # Result 2018 on p. 94 / Finanzrechnung).
+        col_max_no: dict[tuple[int | None, str], int] = {}
+        col_counts: dict[tuple[int | None, str], int] = defaultdict(int)
+        col_nonzero: dict[tuple[int | None, str], int] = defaultdict(int)
         for amt in doc_amounts:
             role = _accounts_column_role(amt.kind)
             if role is None:
                 continue
-            col_meta.setdefault(amt.column_no, (amt.fiscal_year, role))
-            col_counts[amt.column_no] += 1
+            sem_key = (amt.fiscal_year, role)
+            prev_no = col_max_no.get(sem_key)
+            if prev_no is None or amt.column_no > prev_no:
+                col_max_no[sem_key] = amt.column_no
+            col_counts[sem_key] += 1
             is_nonzero = (
                 amt.amount_cents != 0
                 if getattr(amt, "amount_cents", None) is not None
                 else amt.amount_eur != 0
             )
             if is_nonzero:
-                col_nonzero[amt.column_no] += 1
+                col_nonzero[sem_key] += 1
 
         has_nonzero_closing = any(
-            role == "actual" and col_fy == doc.plan_year and col_nonzero[col_no] > 0
-            for col_no, (col_fy, role) in col_meta.items()
+            role == "actual" and col_fy == doc.plan_year and col_nonzero[(col_fy, role)] > 0
+            for (col_fy, role) in col_max_no
         )
-        for col_no in sorted(col_meta):
-            col_fy, role = col_meta[col_no]
-            cell_count = col_counts[col_no]
-            nonzero_count = col_nonzero[col_no]
+        for sem_key in sorted(
+            col_max_no,
+            key=lambda k: (col_max_no[k], k[0] is None, k[0] or 0, k[1]),
+        ):
+            col_fy, role = sem_key
+            col_no = col_max_no[sem_key]
+            cell_count = col_counts[sem_key]
+            nonzero_count = col_nonzero[sem_key]
             unfilled = (
                 role == "actual"
                 and col_fy != doc.plan_year
@@ -208,8 +220,10 @@ def compute_cash_checks(
         return ()
 
     unit_level_by_key: dict[tuple[int, str], str] = {(u.plan_year, u.slug): u.level for u in units}
-    unfilled_acc_cols: set[tuple[int, int]] = {
-        (chk.fiscal_year, chk.column_no) for chk in accounts_column_checks if not chk.filled
+    unfilled_acc_cols: set[tuple[int, int | None, str]] = {
+        (chk.fiscal_year, chk.column_fiscal_year, chk.role)
+        for chk in accounts_column_checks
+        if not chk.filled
     }
 
     # Group amounts belonging to each base document's overall financial statement.
@@ -262,7 +276,7 @@ def compute_cash_checks(
             if doc.kind == "annual_accounts":
                 if amt.kind != "result":
                     continue
-                if (doc.plan_year, amt.column_no) in unfilled_acc_cols:
+                if (doc.plan_year, amt.fiscal_year, "actual") in unfilled_acc_cols:
                     continue
                 role = "actual"
             else:
@@ -381,6 +395,18 @@ def compute_cash_checks(
                     )
             elif exact_match:
                 curr_rec["rolls_forward_from_prev"] = True
+            elif not prev_rec["from_supplement"] and curr_rec["from_supplement"]:
+                curr_rec["rolls_forward_from_prev"] = False
+                breaks.append(
+                    {
+                        "from_year": prev_fy,
+                        "to_year": curr_fy,
+                        "prev_closing_eur": prev_close,
+                        "next_opening_eur": curr_open,
+                        "diff_eur": diff_eur,
+                        "kind": "pre_supplement_opening_update",
+                    }
+                )
             elif prev_rec["basis"] == "in_force" and curr_rec["basis"] == "original_plan":
                 curr_rec["rolls_forward_from_prev"] = False
                 breaks.append(

@@ -186,10 +186,16 @@ def test_prove_and_zero_table_proves_both_halves_and_catches_failures() -> None:
     parent_lines = (
         _make_line(1, {c_2023: 120, c_2025: 100, c_ve: 0}),
         _make_line(9, {c_2023: 120, c_2025: 100, c_ve: 0}, is_total=True),
+        _make_line(17, {c_2023: 120, c_2025: 100, c_ve: 0}, is_total=True),
+        _make_line(35, {c_2023: 0, c_2025: 0, c_ve: 0}, is_total=True),
+        _make_line(36, {c_2023: 120, c_2025: 100, c_ve: 0}, is_total=True),
     )
     sibling_lines = (
         _make_line(1, {c_2023: 100, c_2025: 100, c_ve: 0}),
         _make_line(9, {c_2023: 100, c_2025: 100, c_ve: 0}, is_total=True),
+        _make_line(17, {c_2023: 100, c_2025: 100, c_ve: 0}, is_total=True),
+        _make_line(35, {c_2023: 0, c_2025: 0, c_ve: 0}, is_total=True),
+        _make_line(36, {c_2023: 100, c_2025: 100, c_ve: 0}, is_total=True),
     )
 
     # Succeeds when overview_pages covers the historical 2023 residual.

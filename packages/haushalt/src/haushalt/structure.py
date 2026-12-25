@@ -1673,21 +1673,66 @@ def prove_and_zero_table(
         )
         raise CorrectionsError(msg)
 
-    # Half 1: printed table equals overall plan on all mapped rows and shared columns.
+    # Half 1: every cell of the printed table matches the overall plan on mapped rows
+    # and shared columns; any non-zero cell in an unmapped row or unshared column fails
+    # (except commitment authorisations on partial financial plans, which Muster 2 omits
+    # and Half 2 proves against the parent).
+    for rn, col_map in sorted(target_rows.items()):
+        for ck, t_val in sorted(
+            col_map.items(), key=lambda x: (x[0][1] is None, x[0][1] or 0, x[0][0])
+        ):
+            if ck not in overall_col_keys and t_val != 0:
+                if entry.statement == "financial" and ck[0] == "commitment":
+                    continue
+                msg = (
+                    f"zero_table proof failed ({entry.describe()}): printed row {rn} "
+                    f"column {ck} ({t_val}) is absent from the overall {entry.statement} plan"
+                )
+                raise CorrectionsError(msg)
+
     if entry.statement == "result":
         extended = profile.is_extended_partial_result(set(target_rows))
+        partial_form = profile.partial_result_27 if extended else profile.partial_result
         row_map = (
             profile.overall_to_partial_result_rows_27
             if extended
             else profile.overall_to_partial_result_rows_26
         )
-        for overall_rn, partial_rn in sorted(row_map.items()):
-            if overall_rn not in overall_rows or partial_rn not in target_rows:
-                continue
-            for ck in shared_col_keys:
-                if ck not in target_rows[partial_rn] or ck not in overall_rows[overall_rn]:
+        partial_to_overall = {partial_rn: overall_rn for overall_rn, partial_rn in row_map.items()}
+        partial_to_overall[partial_form.result] = profile.overall_result.result
+        internal_rows = {partial_form.internal_income, partial_form.internal_expenses}
+        for partial_rn, col_map in sorted(target_rows.items()):
+            overall_rn = partial_to_overall.get(partial_rn)
+            for ck, t_val in sorted(
+                col_map.items(), key=lambda x: (x[0][1] is None, x[0][1] or 0, x[0][0])
+            ):
+                if ck not in overall_col_keys:
                     continue
-                t_val = target_rows[partial_rn][ck]
+                if partial_rn in internal_rows:
+                    ilb_in = target_rows.get(partial_form.internal_income, {}).get(ck, 0)
+                    ilb_out = target_rows.get(partial_form.internal_expenses, {}).get(ck, 0)
+                    if ilb_in != ilb_out:
+                        msg = (
+                            f"zero_table proof failed ({entry.describe()}): printed internal "
+                            f"transfers on rows {partial_form.internal_income}/"
+                            f"{partial_form.internal_expenses} column {ck} do not net to 0 "
+                            f"({ilb_in} vs {ilb_out})"
+                        )
+                        raise CorrectionsError(msg)
+                    continue
+                if (
+                    overall_rn is None
+                    or overall_rn not in overall_rows
+                    or ck not in overall_rows[overall_rn]
+                ):
+                    if t_val != 0:
+                        msg = (
+                            f"zero_table proof failed ({entry.describe()}): printed row "
+                            f"{partial_rn} column {ck} ({t_val}) has no counterpart in the "
+                            "overall result plan"
+                        )
+                        raise CorrectionsError(msg)
+                    continue
                 o_val = overall_rows[overall_rn][ck]
                 if t_val != o_val:
                     msg = (
@@ -1698,13 +1743,20 @@ def prove_and_zero_table(
     else:
         bal_row = profile.overall_financial.balance
         balance_subrows = profile.overall_financial.whole_only_balance_subrows
-        for rn in sorted(target_rows):
-            if rn not in overall_rows:
-                continue
-            for ck in shared_col_keys:
-                if ck not in target_rows[rn] or ck not in overall_rows[rn]:
+        for rn, col_map in sorted(target_rows.items()):
+            for ck, t_val in sorted(
+                col_map.items(), key=lambda x: (x[0][1] is None, x[0][1] or 0, x[0][0])
+            ):
+                if ck not in overall_col_keys:
                     continue
-                t_val = target_rows[rn][ck]
+                if rn not in overall_rows or ck not in overall_rows[rn]:
+                    if t_val != 0:
+                        msg = (
+                            f"zero_table proof failed ({entry.describe()}): printed row {rn} "
+                            f"column {ck} ({t_val}) has no counterpart in the overall financial plan"
+                        )
+                        raise CorrectionsError(msg)
+                    continue
                 expected = overall_rows[rn][ck]
                 if rn == bal_row:
                     expected -= sum(
@@ -1718,27 +1770,35 @@ def prove_and_zero_table(
                     raise CorrectionsError(msg)
 
     # Half 2: parent less other non-zeroed children equals 0 in every row and column.
+    # Every row printed by the target or the parent is checked; a non-zero row or column
+    # absent from the parent is never skipped silently.
     parent_rows, _ = _row_amounts_by_col_key(parent_lines)
     sibling_row_maps = [_row_amounts_by_col_key(sib)[0] for sib in sibling_lines_list]
+    all_checked_rows = sorted(set(parent_rows) | set(target_rows))
     overview_proved_cols: list[int | None] = []
     for ck in sorted(target_col_keys, key=lambda c: (c[1] is None, c[1] or 0, c[0])):
         kind, fiscal_year = ck
-        mismatches: list[tuple[int, int, int]] = []
-        for rn, p_cols in sorted(parent_rows.items()):
+        mismatches: list[tuple[int, int | None, int]] = []
+        for rn in all_checked_rows:
+            p_cols = parent_rows.get(rn, {})
+            sib_sum = sum(sib.get(rn, {}).get(ck, 0) for sib in sibling_row_maps)
+            t_val = target_rows.get(rn, {}).get(ck, 0)
             if ck not in p_cols:
+                if t_val != 0 or sib_sum != 0:
+                    mismatches.append((rn, None, sib_sum))
                 continue
             p_val = p_cols[ck]
-            sib_sum = sum(sib.get(rn, {}).get(ck, 0) for sib in sibling_row_maps)
             if p_val != sib_sum:
                 mismatches.append((rn, p_val, sib_sum))
         if mismatches:
             rn, p_val, sib_sum = mismatches[0]
+            p_desc = "missing from parent" if p_val is None else f"parent {p_val}"
             if kind == "result":
                 if not entry.overview_pages:
                     msg = (
                         f"zero_table proof failed ({entry.describe()}): parent less other children "
                         f"leaves non-zero residual in historical result column {fiscal_year} "
-                        f"(row {rn}: parent {p_val} vs other children {sib_sum}) and no "
+                        f"(row {rn}: {p_desc} vs other children {sib_sum}) and no "
                         f"overview_pages are given to prove zero"
                     )
                     raise CorrectionsError(msg)
@@ -1746,7 +1806,7 @@ def prove_and_zero_table(
             else:
                 msg = (
                     f"zero_table proof failed ({entry.describe()}): parent less other children "
-                    f"leaves non-zero residual in column {ck} (row {rn}: parent {p_val} vs "
+                    f"leaves non-zero residual in column {ck} (row {rn}: {p_desc} vs "
                     f"other children {sib_sum})"
                 )
                 raise CorrectionsError(msg)

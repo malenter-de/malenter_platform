@@ -610,6 +610,7 @@ class PlanReleaseSummary:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    diagnostics_recorded: bool = True
 
 
 @dataclass(frozen=True)
@@ -739,6 +740,7 @@ class _LoadedPlan:
     skipped_pages: tuple[dict[str, Any], ...] = ()
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
+    diagnostics_recorded: bool = True
 
 
 @dataclass(frozen=True)
@@ -887,6 +889,7 @@ def _populate_release_dir(
     tax_overview_unreadable: Sequence[Mapping[str, Any]] = (),
     skipped_pages: Sequence[Mapping[str, Any]] = (),
     outlined_pages: Sequence[Mapping[str, Any]] = (),
+    tax_overview_omitted: Sequence[Mapping[str, Any]] = (),
     spec_tables_dir: Path | None = None,
 ) -> None:
     table_specs = _load_published_table_specs(spec_tables_dir)
@@ -1030,6 +1033,8 @@ def _populate_release_dir(
         manifest_extra["skipped_pages"] = [dict(item) for item in skipped_pages]
     if outlined_pages:
         manifest_extra["outlined_pages"] = [dict(item) for item in outlined_pages]
+    if tax_overview_omitted:
+        manifest_extra["tax_overview_omitted"] = [dict(item) for item in tax_overview_omitted]
     write_manifest(
         target_dir / "manifest.json",
         dataset_id=DATASET_ID,
@@ -1071,6 +1076,7 @@ def _stage_release_files(
     tax_overview_unreadable: Sequence[Mapping[str, Any]] = (),
     skipped_pages: Sequence[Mapping[str, Any]] = (),
     outlined_pages: Sequence[Mapping[str, Any]] = (),
+    tax_overview_omitted: Sequence[Mapping[str, Any]] = (),
     spec_tables_dir: Path | None = None,
 ) -> tuple[Path, Path]:
     return stage_release_dir(
@@ -1103,6 +1109,7 @@ def _stage_release_files(
             tax_overview_unreadable=tax_overview_unreadable,
             skipped_pages=skipped_pages,
             outlined_pages=outlined_pages,
+            tax_overview_omitted=tax_overview_omitted,
             spec_tables_dir=spec_tables_dir,
         ),
     )
@@ -1225,6 +1232,9 @@ def _parse_int_list(raw: Any) -> tuple[int, ...]:
 
 
 def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
+    diagnostics_recorded = (
+        len(row) > 16 and row[14] is not None and row[15] is not None and row[16] is not None
+    )
     return _LoadedPlan(
         load_id=int(row[0]),
         document_id=int(row[1]),
@@ -1243,6 +1253,7 @@ def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
         skipped_pages=_parse_json_page_list(row[14]) if len(row) > 14 else (),
         outlined_pages=_parse_int_list(row[15]) if len(row) > 15 else (),
         tax_overview_unreadable=_parse_json_page_list(row[16]) if len(row) > 16 else (),
+        diagnostics_recorded=diagnostics_recorded if len(row) > 16 else True,
     )
 
 
@@ -1782,6 +1793,9 @@ def _build_loaded_supplement(
         source_date=supp.source_date,
         tables=supp_tables,
         amends_load_id=supp.amends_load_id,
+        skipped_pages=supp.skipped_pages,
+        outlined_pages=supp.outlined_pages,
+        tax_overview_unreadable=supp.tax_overview_unreadable,
     )
 
 
@@ -2164,6 +2178,8 @@ def _evaluate_plans(
             units = units_by_load[plan.load_id]
             tables = effective_tables_by_load[plan.load_id]
             unit_by_id = {unit.unit_id: unit for unit in units}
+            unit_by_slug = {unit.slug: unit for unit in units}
+            slug_by_id_z = {unit.unit_id: unit.slug for unit in units}
             overrides = table_overrides_by_load[plan.load_id]
             plan_zero_ids = {
                 table.table_id
@@ -2172,6 +2188,32 @@ def _evaluate_plans(
             }
             if not plan_zero_ids:
                 continue
+
+            # Derive unit hierarchy via build_plan_tree so plans without printed parent
+            # headings (such as Plan 2025, where every unit has parent_id = None) resolve
+            # their parent department and siblings identically to the structure check.
+            effective_root_levels_z = (
+                (ACCOUNTS_UNIT.level,)
+                if plan.kind == "annual_accounts"
+                else (*instance.root_levels, OVERALL_PLAN_UNIT.level)
+            )
+            derived_tree = build_plan_tree(
+                [
+                    PlanUnit(
+                        slug=u.slug,
+                        level=u.level,
+                        key=u.key,
+                        code=u.code,
+                        name=u.name,
+                        printed_parent_slug=None
+                        if u.parent_id is None
+                        else slug_by_id_z[u.parent_id],
+                        result_figures=None,
+                    )
+                    for u in units
+                ],
+                root_levels=effective_root_levels_z,
+            )
 
             # Index first-part table per (unit_id, statement) and overall table per statement.
             first_by_unit_stmt: dict[tuple[int, str], _LoadedTable] = {}
@@ -2182,6 +2224,25 @@ def _evaluate_plans(
                 if u.level == OVERALL_PLAN_UNIT.level:
                     overall_by_stmt.setdefault(table.statement, table)
 
+            def _resolve_parent_and_siblings(
+                target_unit: _LoadedUnit,
+                _unit_by_id: Mapping[int, _LoadedUnit] = unit_by_id,
+                _unit_by_slug: Mapping[str, _LoadedUnit] = unit_by_slug,
+                _derived_tree: PlanTree = derived_tree,
+                _units: Sequence[_LoadedUnit] = units,
+            ) -> tuple[_LoadedUnit | None, list[_LoadedUnit]]:
+                parent_slug = _derived_tree.parent.get(target_unit.slug)
+                if parent_slug is not None and parent_slug in _unit_by_slug:
+                    parent_u = _unit_by_slug[parent_slug]
+                    sib_slugs = _derived_tree.children.get(parent_slug, ())
+                    sibs = [_unit_by_slug[s] for s in sib_slugs if s in _unit_by_slug]
+                    return parent_u, sibs
+                if target_unit.parent_id is not None and target_unit.parent_id in _unit_by_id:
+                    parent_u = _unit_by_id[target_unit.parent_id]
+                    sibs = [u for u in _units if u.parent_id == target_unit.parent_id]
+                    return parent_u, sibs
+                return None, []
+
             # Determine every table id whose lines are needed for the two-half proof.
             needed_ids: set[int] = set(plan_zero_ids)
             for table in tables:
@@ -2191,13 +2252,12 @@ def _evaluate_plans(
                 ov_tbl = overall_by_stmt.get(table.statement)
                 if ov_tbl is not None:
                     needed_ids.add(ov_tbl.table_id)
-                if unit.parent_id is not None:
-                    parent_tbl = first_by_unit_stmt.get((unit.parent_id, table.statement))
+                parent_u, sib_units = _resolve_parent_and_siblings(unit)
+                if parent_u is not None:
+                    parent_tbl = first_by_unit_stmt.get((parent_u.unit_id, table.statement))
                     if parent_tbl is not None:
                         needed_ids.add(parent_tbl.table_id)
-                    for sib_u in units:
-                        if sib_u.parent_id != unit.parent_id:
-                            continue
+                    for sib_u in sib_units:
                         sib_tbl = first_by_unit_stmt.get((sib_u.unit_id, table.statement))
                         if sib_tbl is None:
                             continue
@@ -2234,16 +2294,15 @@ def _evaluate_plans(
                     continue
                 unit = unit_by_id[table.unit_id]
                 ov_tbl = overall_by_stmt.get(table.statement)
+                parent_u, sib_units = _resolve_parent_and_siblings(unit)
                 parent_tbl = (
-                    first_by_unit_stmt.get((unit.parent_id, table.statement))
-                    if unit.parent_id is not None
+                    first_by_unit_stmt.get((parent_u.unit_id, table.statement))
+                    if parent_u is not None
                     else None
                 )
                 sib_lines: list[tuple[TableLine, ...]] = []
-                if unit.parent_id is not None:
-                    for sib_u in units:
-                        if sib_u.parent_id != unit.parent_id:
-                            continue
+                if parent_u is not None:
+                    for sib_u in sib_units:
                         sib_tbl = first_by_unit_stmt.get((sib_u.unit_id, table.statement))
                         if sib_tbl is None:
                             continue
@@ -2688,6 +2747,14 @@ def _evaluate_plans(
                 totals = supp_eval.totals_in_force
                 plan_year_total = totals.get(ColumnKey(kind="plan", fiscal_year=plan.plan_year))
 
+        if not plan.diagnostics_recorded:
+            warn_msg = (
+                f"Load {plan.load_id} ({plan.kind} {plan.plan_year}) has no page or tax-overview "
+                "diagnostics recorded (loaded before migration 0028); re-load to record them."
+            )
+            logging.getLogger(__name__).warning("%s", warn_msg)
+            plan_warnings.append(warn_msg)
+
         summary = PlanReleaseSummary(
             plan_year=plan.plan_year,
             load_id=plan.load_id,
@@ -2711,6 +2778,7 @@ def _evaluate_plans(
             skipped_pages=plan.skipped_pages,
             outlined_pages=plan.outlined_pages,
             tax_overview_unreadable=plan.tax_overview_unreadable,
+            diagnostics_recorded=plan.diagnostics_recorded,
         )
         evaluated.append(
             _EvaluatedPlan(
@@ -2885,9 +2953,9 @@ def _insert_published_plan(
                 0,
                 app_supp.supplement,
                 app_supp.source_date,
-                "[]",
-                "[]",
-                [],
+                json.dumps(list(app_supp.tax_overview_unreadable), ensure_ascii=False),
+                json.dumps(list(app_supp.skipped_pages), ensure_ascii=False),
+                list(app_supp.outlined_pages),
             ),
         )
     held_rows = sorted(
@@ -4972,39 +5040,89 @@ def release(
                     su for supp in released_supplements for su in supp.paired_units
                 ]
                 released_tax_unreadable = [
-                    {
-                        "plan_year": item.loaded.plan_year,
-                        "supplement": item.loaded.supplement,
-                        "document": item.loaded.sha256,
-                        "title": item.loaded.title,
-                        "page": int(u["page"]),
-                        "reason": str(u["reason"]),
-                    }
-                    for item in passing
-                    for u in item.loaded.tax_overview_unreadable
+                    *(
+                        {
+                            "plan_year": item.loaded.plan_year,
+                            "supplement": item.loaded.supplement,
+                            "document": item.loaded.sha256,
+                            "title": item.loaded.title,
+                            "page": int(u["page"]),
+                            "reason": str(u["reason"]),
+                        }
+                        for item in passing
+                        for u in item.loaded.tax_overview_unreadable
+                    ),
+                    *(
+                        {
+                            "plan_year": supp.plan_year,
+                            "supplement": supp.supplement,
+                            "document": supp.document_sha256,
+                            "title": supp.title,
+                            "page": int(u["page"]),
+                            "reason": str(u["reason"]),
+                        }
+                        for supp in released_supplements
+                        for u in supp.tax_overview_unreadable
+                    ),
                 ]
                 released_skipped_pages = [
-                    {
-                        "plan_year": item.loaded.plan_year,
-                        "supplement": item.loaded.supplement,
-                        "document": item.loaded.sha256,
-                        "title": item.loaded.title,
-                        "page": int(s["page"]),
-                        "reason": str(s["reason"]),
-                    }
-                    for item in passing
-                    for s in item.loaded.skipped_pages
+                    *(
+                        {
+                            "plan_year": item.loaded.plan_year,
+                            "supplement": item.loaded.supplement,
+                            "document": item.loaded.sha256,
+                            "title": item.loaded.title,
+                            "page": int(s["page"]),
+                            "reason": str(s["reason"]),
+                        }
+                        for item in passing
+                        for s in item.loaded.skipped_pages
+                    ),
+                    *(
+                        {
+                            "plan_year": supp.plan_year,
+                            "supplement": supp.supplement,
+                            "document": supp.document_sha256,
+                            "title": supp.title,
+                            "page": int(s["page"]),
+                            "reason": str(s["reason"]),
+                        }
+                        for supp in released_supplements
+                        for s in supp.skipped_pages
+                    ),
                 ]
                 released_outlined_pages = [
+                    *(
+                        {
+                            "plan_year": item.loaded.plan_year,
+                            "supplement": item.loaded.supplement,
+                            "document": item.loaded.sha256,
+                            "title": item.loaded.title,
+                            "pages": list(item.loaded.outlined_pages),
+                        }
+                        for item in passing
+                        if item.loaded.outlined_pages
+                    ),
+                    *(
+                        {
+                            "plan_year": supp.plan_year,
+                            "supplement": supp.supplement,
+                            "document": supp.document_sha256,
+                            "title": supp.title,
+                            "pages": list(supp.outlined_pages),
+                        }
+                        for supp in released_supplements
+                        if supp.outlined_pages
+                    ),
+                ]
+                released_tax_omitted = [
                     {
-                        "plan_year": item.loaded.plan_year,
-                        "supplement": item.loaded.supplement,
-                        "document": item.loaded.sha256,
-                        "title": item.loaded.title,
-                        "pages": list(item.loaded.outlined_pages),
+                        "plan_year": py,
+                        "supplement": sp,
+                        "page": pg,
+                        "reason": reason,
                     }
-                    for item in passing
-                    if item.loaded.outlined_pages
+                    for py, sp, pg, reason in tax_reconciled.skipped_tables
                 ]
                 staging_dir, target_dir = _stage_release_files(
                     out_dir,
@@ -5032,6 +5150,7 @@ def release(
                     tax_overview_unreadable=released_tax_unreadable,
                     skipped_pages=released_skipped_pages,
                     outlined_pages=released_outlined_pages,
+                    tax_overview_omitted=released_tax_omitted,
                     spec_tables_dir=spec_tables_dir,
                 )
     except Exception:

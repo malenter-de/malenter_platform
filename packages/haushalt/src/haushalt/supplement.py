@@ -148,6 +148,9 @@ class LoadedSupplement:
     source_date: date | None
     tables: tuple[SupplementTable, ...]
     amends_load_id: int | None = None
+    skipped_pages: tuple[dict[str, Any], ...] = ()
+    outlined_pages: tuple[int, ...] = ()
+    tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -241,6 +244,9 @@ class AppliedSupplement:
     tables_count: int
     dropped_items: int
     paired_units: tuple[AppliedSupplementUnit, ...] = ()
+    skipped_pages: tuple[dict[str, Any], ...] = ()
+    outlined_pages: tuple[int, ...] = ()
+    tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied supplement summary for ``manifest.json``."""
@@ -1453,6 +1459,13 @@ def _recompute_upper_tables(
                 if line.item_no is None and profile.is_overall_financial_cash_row(line.row_no)
             }
             for ckey in supp_cols:
+                # Years not printed in the supplement's overall financial cash rows
+                # (for example post-supplement financial-planning years) stay on the
+                # original plan's basis verbatim and are never recomputed.
+                if not any(
+                    ckey in new_vals for _sl, _pv, new_vals in supp_fin_cash_by_row.values()
+                ):
+                    continue
                 bal_in_force = sum(
                     leaf_rows.get((leaf_slug, "financial"), {}).get(
                         (profile.overall_financial.balance, ckey), 0
@@ -1586,9 +1599,15 @@ def _recompute_upper_tables(
                             )
                         )
 
+        subrow_specs = profile.financial_subrow_specs
         new_lines: list[PlanLineState] = []
         for line in tbl.lines:
             if line.item_no is not None:
+                # Statutory overall financial sub-rows (e.g. 35a-35f) are form rows,
+                # never droppable account items of a changed parent row.
+                if is_overall_financial and line.item_no in subrow_specs:
+                    new_lines.append(line)
+                    continue
                 if any(
                     (line.row_no, _col_match_key(c.kind, c.fiscal_year)) in changed_row_ckeys
                     for c in line.cells
@@ -3140,6 +3159,9 @@ def apply_supplements(
                 tables_count=len(supp.tables),
                 dropped_items=dropped_items,
                 paired_units=tuple(final_su_records),
+                skipped_pages=supp.skipped_pages,
+                outlined_pages=supp.outlined_pages,
+                tax_overview_unreadable=supp.tax_overview_unreadable,
             )
         )
 

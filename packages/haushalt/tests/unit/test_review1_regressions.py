@@ -793,7 +793,7 @@ def test_h2_and_h3_supplement_keeps_future_cash_rows_and_preserves_subrows_35a_3
 
     # H3: sub-rows 35a-35f must NOT be dropped in 2025 or 2026!
     assert dropped_items == 0
-    assert dropped_cells == ()
+    assert list(dropped_cells) == []
     subrow_lines = {ln.item_no: ln for ln in ov_after.lines if ln.item_no is not None}
     assert set(subrow_lines) == {"35a", "35b", "35c", "35d", "35e", "35f"}
     for code, ln in subrow_lines.items():
@@ -1310,5 +1310,35 @@ def test_l1_and_failed_plan_tables_named_in_summary_and_manifest(tmp_path: Path)
         for h in manifest["held_back"]
     )
     assert manifest.get("tax_overview_omitted") == [
-        {"plan_year": 2025, "supplement": None, "page": 22, "reason": "check_status='failed'"}
+        {"plan_year": 2025, "supplement": None, "page": 22, "reason": "total mismatch"}
     ]
+
+
+def test_l2_pre_migration_null_diagnostics_flags_missing_and_warns() -> None:
+    """L2: NULL diagnostic columns from pre-0028 loads are flagged as unrecorded, not clean empty lists."""
+    from haushalt.release import _row_to_loaded_plan
+
+    pre_0028_row = (
+        1,
+        1,
+        1,
+        2025,
+        "budget_plan",
+        "Haushaltsplan 2025",
+        "https://example.invalid/2025.pdf",
+        "a" * 64,
+        200,
+        NOW,
+        "0.2.0",
+        None,
+        None,
+        date(2025, 1, 1),
+        None,
+        None,
+        None,
+    )
+    post_0028_empty_row = (*pre_0028_row[:14], [], [], [])
+    pre_plan = _row_to_loaded_plan(pre_0028_row)
+    post_plan = _row_to_loaded_plan(post_0028_empty_row)
+    assert pre_plan.diagnostics_recorded is False
+    assert post_plan.diagnostics_recorded is True
