@@ -639,6 +639,33 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 		"Budget plan 2026 (incl. 1st supplement)",
 		"Point 5 (EN): single supplemented plan uses singular noun",
 	);
+
+	// Review 1 L1: hero lead names only the sections actually present on the page
+	assert.equal(
+		typeof yearsOverview.buildYearsHeroLead,
+		"function",
+		"L1: buildYearsHeroLead must be exported from years-overview.ts",
+	);
+	const debtOnlyLeadDe = yearsOverview.buildYearsHeroLead(
+		{ hasDebt: true, hasTaxes: false, hasTaxRates: false, hasDistrictState: false, hasTasks: true },
+		"de",
+	);
+	assert.ok(debtOnlyLeadDe.includes("Schulden"), `L1 (DE): debt-only lead must name Schulden, got "${debtOnlyLeadDe}"`);
+	assert.doesNotMatch(
+		debtOnlyLeadDe,
+		/Steuern|Steuersätze|Kreis/i,
+		`L1 (DE): debt-only lead must not promise absent taxes or district sections: "${debtOnlyLeadDe}"`,
+	);
+	const debtOnlyLeadEn = yearsOverview.buildYearsHeroLead(
+		{ hasDebt: true, hasTaxes: false, hasTaxRates: false, hasDistrictState: false, hasTasks: true },
+		"en",
+	);
+	assert.ok(debtOnlyLeadEn.includes("debt"), `L1 (EN): debt-only lead must name debt, got "${debtOnlyLeadEn}"`);
+	assert.doesNotMatch(
+		debtOnlyLeadEn,
+		/taxes|tax rates|district/i,
+		`L1 (EN): debt-only lead must not promise absent taxes or district sections: "${debtOnlyLeadEn}"`,
+	);
 });
 
 test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async () => {
@@ -1853,6 +1880,22 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 			!incomeDebtOnlyDe.includes('href="/verlauf/#steuern"'),
 			"F6: /2026/einnahmen/ must not link to dangling /verlauf/#steuern when no tax series exists",
 		);
+		// Review 1 L1: debt-only hero lead must not mention absent taxes or district sections
+		for (const [locale, route] of [
+			["de", "/verlauf/"],
+			["en", "/en/trend/"],
+		]) {
+			const debtOnlyHtml = await readFile(routeToDistFile(distDebtOnly, route), "utf8");
+			const heroLead = (debtOnlyHtml.match(/<p\b[^>]*data-dev-lead[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "")
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			assert.doesNotMatch(
+				heroLead,
+				locale === "de" ? /Steuern|Steuersätze|Kreis/i : /taxes|tax rates|district/i,
+				`L1 (${route}): debt-only hero lead must not name absent sections: "${heroLead}"`,
+			);
+		}
 
 		const chromeBin = findHeadlessChrome();
 		if (chromeBin) {
