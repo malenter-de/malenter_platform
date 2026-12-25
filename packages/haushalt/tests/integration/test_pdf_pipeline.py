@@ -2,23 +2,22 @@
 
 from __future__ import annotations
 
-import importlib
+import filecmp
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from budget_pdf.__main__ import main as budget_pdf_main
 from budget_pdf.export import amount_lines
 from budget_pdf.plans import read_document
-from haushalt import load as haushalt_load
+from haushalt.__main__ import main as haushalt_main
 from haushalt.instance import load_instance, load_source
 from haushalt.load import map_reading, read_pdf
 from haushalt.proof.text import pdf_pages, split_pages
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
-from malenter._sandbox_codec import dumps_typed, loads_typed
-from malenter.intake import check_file
 from malenter.sandbox import bwrap_available
 
 pytestmark = pytest.mark.integration
@@ -30,40 +29,16 @@ def _require_bwrap() -> None:
         pytest.skip(f"bwrap user namespaces unavailable in this environment: {reason}")
 
 
-def _install_inprocess_sandbox_if_needed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Use real bwrap when available; otherwise run intake + reader + JSON codec in-process."""
-    if bwrap_available()[0]:
-        return
-
-    def _run_local(
-        path: Path,
-        target: str,
-        return_type: Any,
-        *,
-        kind: str | None = None,
-        kwargs: dict[str, Any] | None = None,
-        exceptions: Sequence[Any] = (),
-        **_extra: Any,
-    ) -> Any:
-        check_file(path, kind=kind, exceptions=exceptions)
-        mod_name, _sep, attr_name = target.partition(":")
-        fn = getattr(importlib.import_module(mod_name), attr_name)
-        raw = fn(path, **(kwargs or {}))
-        return loads_typed(dumps_typed(raw), return_type)
-
-    monkeypatch.setattr(haushalt_load, "run_reader_in_sandbox", _run_local)
-
-
 def test_synthetic_budget_pdf_parses_and_maps_without_loss(
     tmp_path: Path,
     musterstadt_dir: Path,
     sheet: type[Any],
     table_rows: Callable[..., dict[int, list[int]]],
     plan_pdf: Callable[[Path, list[Any], str], Path],
-    monkeypatch: pytest.MonkeyPatch,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Build a multi-page synthetic PDF, parse it with budget_pdf and verify full mapping."""
-    _install_inprocess_sandbox_if_needed(monkeypatch)
+    _ = sandbox_worker_if_no_bwrap
     res_rows = table_rows("result", base=100)
     page1 = (
         sheet(
@@ -165,10 +140,10 @@ def test_synthetic_pdf_financing_rows_and_unheaded_loan_items_reach_answers(
     sheet: type[Any],
     table_rows: Callable[..., dict[int, list[int]]],
     plan_pdf: Callable[[Path, list[Any], str], Path],
-    monkeypatch: pytest.MonkeyPatch,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Synthetic PDF -> budget_pdf -> map_reading -> get_lens for both financing layouts."""
-    _install_inprocess_sandbox_if_needed(monkeypatch)
+    _ = sandbox_worker_if_no_bwrap
     from datetime import UTC, datetime
 
     from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow, get_lens
@@ -334,3 +309,58 @@ def test_sandbox_read_pdf_and_pdftotext_parity(
         capture_output=True,
     )
     assert pdf_pages(pdf_path) == split_pages(direct_out.stdout.decode("utf-8", errors="replace"))
+
+
+def test_haushalt_read_matches_budget_pdf_cli_on_synthetic_pdf(
+    tmp_path: Path,
+    sheet: type[Any],
+    table_rows: Callable[..., dict[int, list[int]]],
+    plan_pdf: Callable[[Path, list[Any], str], Path],
+    capsys: pytest.CaptureFixture[str],
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """N5: ``python -m haushalt read`` runs inspect_document via the worker and matches ``budget_pdf``."""
+    _ = sandbox_worker_if_no_bwrap
+    exact_page = (
+        sheet(
+            "result",
+            year=2026,
+            units=(("Produktbudget", "120101", "1.1.1.20", "Hauptamt"),),
+        )
+        .rows(table_rows("result", base=100))
+        .page(1)
+    )
+    incomplete_rows = dict(table_rows("financial", base=50))
+    del incomplete_rows[36]
+    incomplete_page = (
+        sheet(
+            "financial",
+            year=2026,
+            units=(("Produktbudget", "120102", "1.1.1.30", "Kämmerei"),),
+        )
+        .rows(incomplete_rows)
+        .page(2)
+    )
+
+    for stem, pages, expected_rc in (
+        ("exact_plan", [exact_page], 0),
+        ("mixed_plan", [exact_page, incomplete_page], 1),
+    ):
+        pdf_path = plan_pdf(tmp_path / f"{stem}.pdf", pages, "plain")
+        new_out = tmp_path / f"haushalt_{stem}"
+        old_out = tmp_path / f"budget_pdf_{stem}"
+
+        rc_new = haushalt_main(["read", "--out", str(new_out), str(pdf_path)])
+        out_new = capsys.readouterr().out
+        rc_old = budget_pdf_main([str(pdf_path), "--out", str(old_out)])
+        out_old = capsys.readouterr().out
+
+        assert rc_new == expected_rc
+        assert rc_old == expected_rc
+        assert out_new.replace(str(new_out), "<OUT>") == out_old.replace(str(old_out), "<OUT>")
+        for suffix in (".tables.csv", ".amounts.csv", ".outlined.csv"):
+            assert filecmp.cmp(
+                new_out / f"{stem}{suffix}",
+                old_out / f"{stem}{suffix}",
+                shallow=False,
+            )

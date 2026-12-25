@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import importlib
 import subprocess
 import sys
-from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -13,7 +11,6 @@ from typing import Any
 import pytest
 
 from finanzstatistik import __main__ as fs_cli
-from finanzstatistik import load as fs_load
 from finanzstatistik.bylaw_reader import (
     BylawTaxRates,
     TranscribedBylawTaxRates,
@@ -31,8 +28,6 @@ from finanzstatistik.realsteuer_reader import (
     read_real_tax_workbook,
 )
 from finanzstatistik.wegweiser_reader import WegweiserExport, read_wegweiser_csv
-from malenter._sandbox_codec import dumps_typed, loads_typed
-from malenter.intake import check_file
 from malenter.sandbox import bwrap_available, run_reader_in_sandbox
 
 
@@ -42,40 +37,16 @@ def _require_bwrap() -> None:
         pytest.skip(f"bwrap user namespaces unavailable in this environment: {reason}")
 
 
-def _install_inprocess_sandbox_if_needed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Use real bwrap when available; otherwise run intake + reader + JSON codec in-process."""
-    if bwrap_available()[0]:
-        return
-
-    def _run_local(
-        path: Path,
-        target: str,
-        return_type: Any,
-        *,
-        kind: str | None = None,
-        kwargs: dict[str, Any] | None = None,
-        exceptions: Sequence[Any] = (),
-        **_extra: Any,
-    ) -> Any:
-        check_file(path, kind=kind, exceptions=exceptions)
-        mod_name, _sep, attr_name = target.partition(":")
-        fn = getattr(importlib.import_module(mod_name), attr_name)
-        raw = fn(path, **(kwargs or {}))
-        return loads_typed(dumps_typed(raw), return_type)
-
-    monkeypatch.setattr(fs_load, "run_reader_in_sandbox", _run_local)
-
-
 @pytest.mark.integration
 def test_debt_and_wegweiser_prepare_pipeline_across_layout_variants(
     tmp_path: Path,
     musterstadt_dir: Path,
     build_debt_workbook: Any,
     build_wegweiser_csv: Any,
-    monkeypatch: pytest.MonkeyPatch,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Multi-year debt workbooks (thousands + whole euros) and Wegweiser CSV prepare cleanly."""
-    _install_inprocess_sandbox_if_needed(monkeypatch)
+    _ = sandbox_worker_if_no_bwrap
     debt_2022 = build_debt_workbook(
         tmp_path / "debt_2022.xlsx",
         year=2022,
@@ -213,6 +184,7 @@ def test_cli_refuses_wrong_wegweiser_area_and_unknown_indicator_before_connectin
     build_wegweiser_csv: Any,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Wrong area header or unknown indicator row fails before opening any database connection."""
     wrong_area = build_wegweiser_csv(
@@ -271,7 +243,7 @@ def test_cli_refuses_wrong_wegweiser_area_and_unknown_indicator_before_connectin
         assert r2.returncode == 1
         assert "Unbekannte Kennzahl" in r2.stderr
     else:
-        _install_inprocess_sandbox_if_needed(monkeypatch)
+        _ = sandbox_worker_if_no_bwrap
         monkeypatch.setenv("MALENTER_DATABASE_URL", bad_url)
         rc1 = fs_cli.main(argv_wrong)
         err1 = capsys.readouterr().err
@@ -292,10 +264,10 @@ def test_mixed_debt_pdf_xlsx_realsteuer_and_wegweiser_compare_pipeline(
     build_debt_workbook: Any,
     build_real_tax_workbook: Any,
     build_wegweiser_csv: Any,
-    monkeypatch: pytest.MonkeyPatch,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Debt PDF + XLSX, Realsteuer transcription + XLSX and Wegweiser prepare and compare cleanly."""
-    _install_inprocess_sandbox_if_needed(monkeypatch)
+    _ = sandbox_worker_if_no_bwrap
     from finanzstatistik.compare import compare_observations
 
     (musterstadt_dir / "sources" / "core_budget_debt.toml").write_text(
@@ -464,10 +436,10 @@ def test_bylaw_pdf_and_transcription_overlap_pipeline(
     musterstadt_dir: Path,
     build_text_pdf: Any,
     build_real_tax_workbook: Any,
-    monkeypatch: pytest.MonkeyPatch,
+    sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Budget bylaw PDF + transcription CSV prepare with pages and agree with Realsteuer."""
-    _install_inprocess_sandbox_if_needed(monkeypatch)
+    _ = sandbox_worker_if_no_bwrap
     from finanzstatistik.compare import verify_tax_rate_agreement
 
     (musterstadt_dir / "sources" / "real_tax_comparison.toml").write_text(
