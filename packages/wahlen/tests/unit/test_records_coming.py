@@ -230,11 +230,16 @@ def test_past_coming_elections_omitted_with_single_line_notice(
 
 
 @pytest.mark.parametrize(
-    ("mutate", "expected_fragment"),
+    ("mutate", "expected_entry", "expected_fragment"),
     [
-        (lambda r: r["coming"][0].update({"kind": "referendum_xyz"}), "unknown election kind"),
+        (
+            lambda r: r["coming"][0].update({"kind": "referendum_xyz"}),
+            "coming[0]",
+            "unknown election kind",
+        ),
         (
             lambda r: r["coming"][1].update({"from": date(2029, 4, 1), "to": date(2029, 3, 1)}),
+            "coming[1] (federal)",
             "after 'to'",
         ),
         (
@@ -242,49 +247,65 @@ def test_past_coming_elections_omitted_with_single_line_notice(
                 r["coming"][2].pop("date"),
                 r["coming"][2].update({"from": date(2027, 4, 18), "to": date(2027, 4, 25)}),
             ),
+            "coming[2] (state)",
             "fixed",
         ),
-        (lambda r: r["coming"][2].pop("date"), "fixed"),
+        (lambda r: r["coming"][2].pop("date"), "coming[2] (state)", "fixed"),
         (
             lambda r: r["coming"][2].update({"from": date(2027, 4, 18)}),
+            "coming[2] (state)",
             "fixed",
         ),
         (
             lambda r: r["coming"][0].update({"date": date(2029, 5, 1)}),
+            "coming[0] (european)",
             "announced",
         ),
         (
             lambda r: r["coming"][0].update({"source_url": "ftp://example.invalid/dates"}),
+            "coming[0] (european)",
             "absolute http(s)",
         ),
         (
             lambda r: r["coming"][0].update({"source_url": "/relative/path"}),
+            "coming[0] (european)",
             "absolute http(s)",
         ),
         (
             lambda r: r["coming"][0].update({"source_url": "https://"}),
+            "coming[0] (european)",
             "absolute http(s)",
         ),
         (
             lambda r: r["coming"][0].update({"source_url": "https://bad host/path"}),
+            "coming[0] (european)",
+            "absolute http(s)",
+        ),
+        (
+            lambda r: r["coming"][0].update({"source_url": "https://[bad/x"}),
+            "coming[0] (european)",
             "absolute http(s)",
         ),
         (
             lambda r: r["coming"][0].update({"telephone": "+49 40 1234"}),
+            "coming[0]",
             "unknown key 'telephone'",
         ),
         (
             lambda r: r.update({"extra": True}),
+            "top-level",
             "unknown key 'extra'",
         ),
         (
             lambda r: r["coming"][0]["title"].update({"fr": "Élection"}),
+            "coming[0] (european).title",
             "unknown key 'fr'",
         ),
     ],
 )
 def test_coming_validation_errors_name_file_and_entry(
     mutate: Any,
+    expected_entry: str,
     expected_fragment: str,
 ) -> None:
     raw = copy.deepcopy(_valid_coming_raw())
@@ -294,6 +315,7 @@ def test_coming_validation_errors_name_file_and_entry(
         parse_coming_config(raw, path)
     msg = str(exc_info.value)
     assert str(path) in msg
+    assert expected_entry in msg
     assert expected_fragment in msg
     assert "\n" not in msg
 
