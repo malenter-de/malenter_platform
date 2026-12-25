@@ -2489,3 +2489,40 @@ def test_f5_safe_intake_uses_single_exception_list_and_flags_budget_pdf_cli() ->
 
     violations = mod.find_safe_intake_violations(REPO_ROOT, allowed_exceptions={})
     assert any("budget_pdf/__main__.py" in v and "read_pages" in v for v in violations), violations
+
+
+def test_n4_safe_intake_stage_catches_relative_and_dotted_reader_imports(tmp_path: Path) -> None:
+    """N4: relative imports, dotted module imports and inspect_document must go red."""
+    mod = _load_project_checks()
+    bev_dir = tmp_path / "packages/bevoelkerung/src/bevoelkerung"
+    bev_dir.mkdir(parents=True)
+    (bev_dir / "rel_fn.py").write_text(
+        "from .reader import read_workbook\ndef go(p: object) -> object:\n    return read_workbook(p)\n",
+        encoding="utf-8",
+    )
+    (bev_dir / "rel_mod.py").write_text(
+        "from . import reader\ndef go(p: object) -> object:\n    return reader.read_workbook(p)\n",
+        encoding="utf-8",
+    )
+    (bev_dir / "dotted_own.py").write_text(
+        "import bevoelkerung.reader\ndef go(p: object) -> object:\n    return bevoelkerung.reader.read_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    hh_dir = tmp_path / "packages/haushalt/src/haushalt"
+    hh_dir.mkdir(parents=True)
+    (hh_dir / "dotted_cross.py").write_text(
+        "import budget_pdf.text\ndef go(p: object) -> object:\n    return budget_pdf.text.read_pages(p)\n",
+        encoding="utf-8",
+    )
+    (hh_dir / "direct_inspect.py").write_text(
+        "from budget_pdf.__main__ import inspect_document\ndef go(p: object) -> object:\n    return inspect_document(p)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("rel_fn.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("rel_mod.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("dotted_own.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("dotted_cross.py" in v and "read_pages" in v for v in violations), violations
+    assert any("direct_inspect.py" in v and "inspect_document" in v for v in violations), violations
