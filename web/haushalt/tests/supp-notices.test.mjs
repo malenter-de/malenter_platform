@@ -653,31 +653,27 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			}
 		}
 
-		// --- review_1 L1: Per-unit picture notice scopes strictly to FEEDS_ORDINARY_EXPENSES ---
+		// --- review_1 L1 + Review 4 H1: unit fold lists all changed figures of the page in one grouped table ---
 		{
 			const unit21102De = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-21102/"), "utf8");
 			const unit21102Notice = extractSupplementNoticeText(unit21102De, "unit-picture");
-			assert.ok(unit21102Notice, "unit 21102 (income-only change) must still show hero-totals entry notice");
+			assert.ok(unit21102Notice, "unit 21102 (income-only change) must still show unified supplement fold");
 			assert.match(
 				unit21102De,
-				/data-supplement-scope="unit-picture"[\s\S]*?data-supplement-originally/,
-				"unit 21102 (income-only change) must fall back to hero-totals notice (originally summary), not picture kinds",
+				/data-supplement-scope="unit-picture"[\s\S]*?data-supplement-table/,
+				"unit 21102 fold must render the unified 4-column table",
 			);
 			assert.doesNotMatch(
-				unit21102Notice,
-				/Zuwendungen und allgemeine Umlagen/,
-				`unit 21102 income-only change must NOT list income kind row above expenses ring (got: "${unit21102Notice}")`,
+				unit21102De,
+				/data-supplement-group="Wofür das Geld ausgegeben wird"/,
+				"unit 21102 (income-only change) must not include an expense-kinds group",
 			);
 
 			const unit21101De = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-21101/"), "utf8");
 			const unit21101Notice = extractSupplementNoticeText(unit21101De, "unit-picture");
-			assert.ok(unit21101Notice, "unit 21101 must show picture notice for changed expense kind");
-			assert.match(unit21101Notice, /Personalaufwendungen/, "unit 21101 picture notice must list changed expense kind");
-			assert.doesNotMatch(
-				unit21101Notice,
-				/Zuwendungen und allgemeine Umlagen/,
-				`unit 21101 picture notice must NOT list changed income kind above expenses ring (got: "${unit21101Notice}")`,
-			);
+			assert.ok(unit21101Notice, "unit 21101 must show unified supplement fold");
+			assert.match(unit21101Notice, /Personalaufwendungen/, "unit 21101 fold must list changed expense kind");
+			assert.match(unit21101Notice, /1\.820\.000/, "unit 21101 fold must preserve original 1.820.000 €");
 
 			const unitAstroSrc = await readFile(path.join(pkgRoot, "src/views/Unit.astro"), "utf8");
 			assert.doesNotMatch(
@@ -767,13 +763,18 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			assert.ok(partsNotice, `${route}: expected topic-parts ring disclosure for rows-fallback topic`);
 			assert.match(
 				partsNotice,
-				/Zuwendungen und allgemeine Umlagen[\s\S]*5[.,]000[.,]000[\s\S]*4[.,]700[.,]000/,
+				/Zuwendungen und allgemeine Umlagen[\s\S]*4[.,]700[.,]000[\s\S]*5[.,]000[.,]000/,
 				`${route}: rows-fallback ring disclosure must report row 2 total change (got: "${partsNotice}")`,
 			);
 			assert.match(
 				partsNotice,
-				/Steuern und ähnliche Abgaben[\s\S]*12[.,]500[.,]000[\s\S]*12[.,]300[.,]000/,
+				/Steuern und ähnliche Abgaben[\s\S]*12[.,]300[.,]000[\s\S]*12[.,]500[.,]000/,
 				`${route}: rows-fallback ring disclosure must report row 1 total change (got: "${partsNotice}")`,
+			);
+			assert.match(
+				partsNotice,
+				/17[.,]000[.,]000[\s\S]*17[.,]500[.,]000/,
+				`${route}: unified fold must also include the multi-year row (17.0M -> 17.5M)`,
 			);
 			assert.match(
 				html,
@@ -1610,8 +1611,8 @@ items = ["5372000", "5373000"]
 			assert.ok(partsNotice, `${route}: expected topic-parts supplement disclosure for lone item cut to 0`);
 			assert.match(
 				partsNotice,
-				locale === "de" ? /0\s*€\s+statt\s+2\.100\.000\s*€/ : /€0\s+instead of\s+€2,100,000/,
-				`${route}: parts disclosure must show 0 EUR instead of 2,100,000 EUR (got: "${partsNotice}")`,
+				locale === "de" ? /2\.100\.000\s*€[\s\S]*?0\s*€/ : /€2,100,000[\s\S]*?€0/,
+				`${route}: parts disclosure table must show original 2,100,000 EUR and in-force 0 EUR (got: "${partsNotice}")`,
 			);
 			assert.equal(
 				[...html.matchAll(/data-supplement-notice\b/g)].length,
@@ -1634,8 +1635,13 @@ items = ["5372000", "5373000"]
 			assert.ok(partsNotice, `${route}: expected topic-parts disclosure for mixed cut-to-0 topic`);
 			assert.match(
 				partsNotice,
-				locale === "de" ? /0\s*€\s+statt\s+2\.100\.000\s*€/ : /€0\s+instead of\s+€2,100,000/,
-				`${route}: parts disclosure must include the cut-to-0 item (got: "${partsNotice}")`,
+				locale === "de" ? /2\.100\.000\s*€[\s\S]*?0\s*€/ : /€2,100,000[\s\S]*?€0/,
+				`${route}: parts disclosure table must include the cut-to-0 item (got: "${partsNotice}")`,
+			);
+			assert.match(
+				partsNotice,
+				locale === "de" ? /2\.300\.000\s*€[\s\S]*?200\.000\s*€/ : /€2,300,000[\s\S]*?€200,000/,
+				`${route}: unified fold must also include the multi-year row (2.3M -> 200k)`,
 			);
 			const headSection = html.match(/<section[^>]*data-topic-head[\s\S]*?<\/section>/i)?.[0] ?? "";
 			assert.ok(

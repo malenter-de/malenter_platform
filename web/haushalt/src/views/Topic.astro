@@ -76,6 +76,7 @@ import { KIND_SLUG_TAXES } from "../lib/row-blocks.ts";
 import {
 	buildMultiYearSupplementNotice,
 	buildSourceSupplementItems,
+	collectPageSupplements,
 	formatPagesOrDerived,
 	formatSupplementShortTag,
 	getLatestSupplement,
@@ -422,6 +423,23 @@ const topicYearsSuppEntries = buildTopicYearsSupplementEntries({
 	locale,
 });
 const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
+const fg = t.supplements.foldGroupHeadings;
+const topicPageSuppNotice = topicPartsSuppNotice
+	? collectPageSupplements({
+			sections: [
+				{ heading: fg.parts, notice: topicPartsSuppNotice },
+				{ heading: fg.years, notice: topicYearsSuppNotice },
+			],
+			locale,
+		})
+	: null;
+const topicYearsOnlySuppNotice =
+	!topicPartsSuppNotice && topicYearsSuppNotice
+		? collectPageSupplements({
+				sections: [{ heading: fg.years, notice: topicYearsSuppNotice }],
+				locale,
+			})
+		: null;
 
 const planActualTable = !isNoItemFigure
 	? prepareTopicPlanActual({
@@ -796,9 +814,9 @@ const showBestBasisCol =
 				/>
 			)}
 
-			{topicPartsSuppNotice && (
+			{topicPageSuppNotice && (
 				<SupplementNotice
-					notice={topicPartsSuppNotice}
+					notice={topicPageSuppNotice}
 					scope={isPartialDropped ? "topic-partial-dropped" : "topic-parts"}
 					fold={true}
 				/>
@@ -856,7 +874,7 @@ const showBestBasisCol =
 			<div class="wrap section-stack topic-years-wrap">
 				<h2 id="topic-years-heading" class="display-md">
 					{tp.yearsHeading}
-					{topicYearsSuppNotice && topicPartsSuppNotice && (
+					{topicYearsSuppNotice && topicPageSuppNotice && (
 						<span class="section-supp-tag" data-section-supplement-tag>
 							{" · "}
 							{formatSupplementShortTag(topicYearsSuppNotice.supplementNumber, locale)}
@@ -933,8 +951,8 @@ const showBestBasisCol =
 					</p>
 				)}
 
-				{topicYearsSuppNotice && !topicPartsSuppNotice && (
-					<SupplementNotice notice={topicYearsSuppNotice} scope="topic-years" fold={true} />
+				{topicYearsOnlySuppNotice && (
+					<SupplementNotice notice={topicYearsOnlySuppNotice} scope="topic-years" fold={true} />
 				)}
 
 				<details class="topic-years-details" data-topic-years-details>

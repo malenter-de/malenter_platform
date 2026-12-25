@@ -577,6 +577,15 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			);
 			const picNotice = assertFoldedSupplementBelow(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
 			assert.ok(picNotice.includes(`href="${suppHref}"`), `${route}: folded disclosure must link to ${suppHref}`);
+			// Review 4 H1: restored original-figure assertions inside the single unified supplement fold.
+			for (const orig of _locale === "de"
+				? ["9.925.000", "5.800.000", "6.000.000", "1.100.000", "450.000", "350.000"]
+				: ["9,925,000", "5,800,000", "6,000,000", "1,100,000", "450,000", "350,000"]) {
+				assert.ok(picNotice.includes(orig), `${route}: unified fold must preserve original figure ${orig}`);
+			}
+			for (const pageNum of ["5", "6", "7", "9"]) {
+				assert.ok(picNotice.includes(`#page=${pageNum}`), `${route}: unified fold must keep PDF #page=${pageNum} link`);
+			}
 			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
 			assert.ok(cmpOpen, `${route}: expected compare section`);
 			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
@@ -586,9 +595,9 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 
 		// 3. Derived upper node (/2026/aufgabe/area-1/): single folded disclosure below #bild says "berechnet"/"calculated"
 		//    and omits any printed supplement page; CompareTable caption says "inkl. 1. Nachtrag".
-		for (const [locale, route, word] of [
-			["de", "/2026/aufgabe/area-1/", "berechnet"],
-			["en", "/en/2026/task/area-1/", "calculated"],
+		for (const [locale, route, word, expectedOrigs] of [
+			["de", "/2026/aufgabe/area-1/", "berechnet", ["4.650.000", "1.810.000", "900.000"]],
+			["en", "/en/2026/task/area-1/", "calculated", ["4,650,000", "1,810,000", "900,000"]],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.equal(
@@ -598,6 +607,9 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			);
 			const picNotice = assertFoldedSupplementBelow(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
 			assert.match(picNotice, new RegExp(word, "i"), `${route}: derived upper node notice must say "${word}"`);
+			for (const orig of expectedOrigs) {
+				assert.ok(picNotice.includes(orig), `${route}: unified fold must preserve original ${orig}`);
+			}
 			assert.doesNotMatch(
 				picNotice,
 				/nachtrag-1-2026\.pdf#page=/i,
@@ -639,6 +651,13 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				unitPicNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf"),
 				`${route}: unit supplement disclosure must link original plan PDF`,
 			);
+			// Review 4 H1: restored unit financial/result original figures and PDF pages inside the single fold.
+			for (const orig of locale === "de" ? ["2.100.000", "700.000", "450.000"] : ["2,100,000", "700,000", "450,000"]) {
+				assert.ok(unitPicNotice.includes(orig), `${route}: unified fold must preserve original ${orig}`);
+			}
+			for (const pageNum of ["14", "15", "12", "13"]) {
+				assert.ok(unitPicNotice.includes(`#page=${pageNum}`), `${route}: unified fold must link PDF #page=${pageNum}`);
+			}
 			assert.ok(html.includes(expectedTag), `${route}: unit table/chart captions must carry "${expectedTag}"`);
 			// No inline marks inside table cells (Kyell's rule: never beside numbers).
 			const tableMatches = [...html.matchAll(/<table\b[^>]*class="budget-table[^"]*"[^>]*>([\s\S]*?)<\/table>/gi)];
@@ -1354,8 +1373,8 @@ test("Req 6 (computed whole-budget total): keeps 'berechnet' / 'calculated' and 
 			assert.match(notice, new RegExp(expectedWord, "i"), `${route}: computed disclosure must say "${expectedWord}"`);
 			assert.doesNotMatch(
 				notice,
-				/nachtrag-1-2026\.pdf#page=/i,
-				`${route}: computed whole-budget financial disclosure must not invent a supplement #page= link`,
+				/nachtrag-1-2026\.pdf#page=6\b/i,
+				`${route}: computed whole-budget financial disclosure must not invent removed supplement #page=6 link`,
 			);
 		}
 	} finally {

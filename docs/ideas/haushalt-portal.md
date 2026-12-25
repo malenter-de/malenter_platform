@@ -480,8 +480,12 @@ first screen is simple, and nothing is hidden behind it.
    figure *"inkl. 1. Nachtrag · ursprünglich …"* stays as above, and
    **below the ring** (or below the main chart/summary where a page has
    no ring) stands one closed foldable `<details data-print-expand>`
-   line that opens to show the original figures, the changed rows, and
-   the links to `/{year}/nachtrag/` (`/en/{year}/supplement/`) and both
+   line whose short summary counts the changed figures on that page
+   (*"1. Nachtrag 2026: 14 Beträge auf dieser Seite sind geändert"*)
+   and opens to show the dated explanation once, **every** changed
+   figure of that page grouped by section in a four-column table
+   (item, before, now, change — stacked vertically on narrow screens),
+   and the links to `/{year}/nachtrag/` (`/en/{year}/supplement/`) and both
    official PDFs (expanding automatically when printed). Separate boxes
    above money flow, investments, comparisons and tables are removed;
    their heading or caption says *"inkl. 1. Nachtrag"* (*"incl. 1st

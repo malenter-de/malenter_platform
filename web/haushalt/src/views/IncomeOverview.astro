@@ -76,6 +76,7 @@ import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
+	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChangeGroupSupplementNotice,
@@ -255,7 +256,15 @@ const incomeKindsSuppNotice =
 				locale,
 			})
 		: null;
-const incomeEntrySuppNotice = incomeKindsSuppNotice ?? incomeHeroSuppNotice ?? leviesSupplementNotice;
+const fg = t.supplements.foldGroupHeadings;
+const incomeEntrySuppNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.incomeKinds, notice: incomeKindsSuppNotice },
+		{ heading: fg.levies, notice: leviesSupplementNotice },
+		{ heading: fg.totals, notice: incomeHeroSuppNotice },
+	],
+	locale,
+});
 const leviesSuppTag = leviesSupplementNotice
 	? formatSupplementShortTag(leviesSupplementNotice.supplementNumber, locale)
 	: null;

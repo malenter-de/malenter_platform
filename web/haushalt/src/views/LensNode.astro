@@ -119,6 +119,7 @@ import { buildLensContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
+	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChangeGroupSupplementNotice,
@@ -126,6 +127,7 @@ import {
 	formatSupplementShortTag,
 	formatTotalsSupplementNotice,
 	getLatestSupplement,
+	splitChangeGroupByBlock,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -267,24 +269,52 @@ const pictureSupplementNotice = !partsIsActual
 			index,
 		})
 	: null;
-const entrySupplementNotice = pictureSupplementNotice ?? heroSupplementNotice;
 const currentColIdx = getColumnFigureIndex(currentNode.figures, ctx.column);
-const flowSupplementNotice =
-	isRoot && lens === "task" && !useAccountsAtHero && !heroIsActual
-		? (formatChangeGroupSupplementNotice({
-				planSummary: planSuppSummary,
-				group: rootNodeSupp?.result_kinds,
-				locale,
-			}) ?? heroSupplementNotice)
-		: null;
-const explainSupplementNotice =
+const activeResultKindsGroup =
 	!useAccountsAtHero && !heroIsActual
-		? formatChangeGroupSupplementNotice({
-				planSummary: planSuppSummary,
-				group: currentNodeSupp?.result_kinds,
-				locale,
-			})
+		? isRoot && lens === "task"
+			? rootNodeSupp?.result_kinds
+			: currentNodeSupp?.result_kinds
 		: null;
+const splitResultKinds = splitChangeGroupByBlock(activeResultKindsGroup);
+const incomeKindsSupplementNotice = formatChangeGroupSupplementNotice({
+	planSummary: planSuppSummary,
+	group: splitResultKinds.income,
+	locale,
+});
+const expenseKindsSupplementNotice = formatChangeGroupSupplementNotice({
+	planSummary: planSuppSummary,
+	group: splitResultKinds.expenses,
+	locale,
+});
+const otherKindsSupplementNotice = formatChangeGroupSupplementNotice({
+	planSummary: planSuppSummary,
+	group: splitResultKinds.other,
+	locale,
+});
+const hasFlowSupplement =
+	isRoot &&
+	lens === "task" &&
+	!useAccountsAtHero &&
+	!heroIsActual &&
+	Boolean(
+		incomeKindsSupplementNotice || expenseKindsSupplementNotice || otherKindsSupplementNotice || heroSupplementNotice,
+	);
+const hasExplainSupplement =
+	!useAccountsAtHero &&
+	!heroIsActual &&
+	Boolean(incomeKindsSupplementNotice || expenseKindsSupplementNotice || otherKindsSupplementNotice);
+const flowSuppNumber =
+	incomeKindsSupplementNotice?.supplementNumber ??
+	expenseKindsSupplementNotice?.supplementNumber ??
+	otherKindsSupplementNotice?.supplementNumber ??
+	heroSupplementNotice?.supplementNumber ??
+	null;
+const explainSuppNumber =
+	incomeKindsSupplementNotice?.supplementNumber ??
+	expenseKindsSupplementNotice?.supplementNumber ??
+	otherKindsSupplementNotice?.supplementNumber ??
+	null;
 const sourceSupplementItems = !useAccountsAtHero
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
@@ -498,6 +528,34 @@ const rootInvestmentsSupplementNotice =
 				group: rootNodeSupp?.financial_totals,
 				locale,
 				partition: true,
+			})
+		: null;
+const fg = t.supplements.foldGroupHeadings;
+const hasNonInvestmentsSupplement = Boolean(
+	pictureSupplementNotice ||
+		expenseKindsSupplementNotice ||
+		incomeKindsSupplementNotice ||
+		otherKindsSupplementNotice ||
+		heroSupplementNotice,
+);
+const entrySupplementNotice = hasNonInvestmentsSupplement
+	? collectPageSupplements({
+			sections: [
+				{ heading: lens === "department" ? fg.departments : fg.tasks, notice: pictureSupplementNotice },
+				{ heading: fg.expensesKinds, notice: expenseKindsSupplementNotice },
+				{ heading: fg.incomeKinds, notice: incomeKindsSupplementNotice },
+				{ heading: fg.otherKinds, notice: otherKindsSupplementNotice },
+				{ heading: fg.investments, notice: rootInvestmentsSupplementNotice },
+				{ heading: fg.totals, notice: heroSupplementNotice },
+			],
+			locale,
+		})
+	: null;
+const investmentsOnlySupplementNotice =
+	!hasNonInvestmentsSupplement && rootInvestmentsSupplementNotice
+		? collectPageSupplements({
+				sections: [{ heading: fg.investments, notice: rootInvestmentsSupplementNotice }],
+				locale,
 			})
 		: null;
 const rootInvestmentsModel = rootInvView
@@ -1241,10 +1299,10 @@ const primaryApiPath =
 			<div class="wrap section-stack">
 				<h2 id="flow-heading" class="display-md">
 					{flowModel.heading}
-					{flowSupplementNotice && (
+					{hasFlowSupplement && flowSuppNumber !== null && (
 						<span class="section-supp-tag" data-section-supplement-tag>
 							{" · "}
-							{formatSupplementShortTag(flowSupplementNotice.supplementNumber, locale)}
+							{formatSupplementShortTag(flowSuppNumber, locale)}
 						</span>
 					)}
 				</h2>
@@ -1260,10 +1318,13 @@ const primaryApiPath =
 				<Explain
 					{...explainProps}
 					composition={
-						explainProps.composition && explainSupplementNotice && !(flowModel && flowSupplementNotice)
+						explainProps.composition &&
+						hasExplainSupplement &&
+						explainSuppNumber !== null &&
+						!(flowModel && hasFlowSupplement)
 							? {
 									...explainProps.composition,
-									heading: `${explainProps.composition.heading} · ${formatSupplementShortTag(explainSupplementNotice.supplementNumber, locale)}`,
+									heading: `${explainProps.composition.heading} · ${formatSupplementShortTag(explainSuppNumber, locale)}`,
 								}
 							: explainProps.composition
 					}
@@ -1290,8 +1351,8 @@ const primaryApiPath =
 					)}
 				</h2>
 				<InvestmentsSummary idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`} model={rootInvestmentsModel} />
-				{rootInvestmentsSupplementNotice && !entrySupplementNotice && (
-					<SupplementNotice notice={rootInvestmentsSupplementNotice} scope="lens-investments" fold={true} />
+				{investmentsOnlySupplementNotice && (
+					<SupplementNotice notice={investmentsOnlySupplementNotice} scope="lens-investments" fold={true} />
 				)}
 				{rootInvestmentsWholeDiffDisclosure && (
 					<CorrectionDisclosure disclosure={rootInvestmentsWholeDiffDisclosure} scope="lens-investments" />

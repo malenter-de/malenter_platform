@@ -33,7 +33,9 @@ const entrySuppLink =
 const resolvedOneLineLead =
 	oneLine && notice ? (oneLineLead ?? notice.compactLead ?? notice.entryLead ?? notice.lead) : "";
 const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.allChanges : notice.topChanges) : [];
-const foldSummaryText = fold && notice ? (oneLineLead ?? notice.entryLead ?? notice.lead) : "";
+const foldGroups = fold && notice?.groups && notice.groups.length > 0 ? notice.groups : null;
+const foldHeaders = notice?.foldTableHeaders ?? null;
+const foldSummaryText = fold && notice ? (oneLineLead ?? notice.foldSummary ?? notice.entryLead ?? notice.lead) : "";
 ---
 
 {notice && fold ? (
@@ -53,19 +55,72 @@ const foldSummaryText = fold && notice ? (oneLineLead ?? notice.entryLead ?? not
 			<p class="supplement-lead" data-supplement-fold-lead>
 				{notice.leadSegments ? <TermText segments={notice.leadSegments} /> : notice.lead}
 			</p>
-			{notice.originallySummary && (
-				<p class="supplement-originally tnum" data-supplement-originally>
-					{notice.originallySummary}
-				</p>
-			)}
-			{entryChanges.length > 0 && !notice.originallySummary && (
-				<ul class="supplement-changes supplement-all-list tnum" data-supplement-changes>
-					{entryChanges.map((item) => (
-						<li class="supplement-change-item" data-supplement-derived-item={item.isDerived ? "true" : undefined}>
-							{item.labelLang ? <span lang={item.labelLang}>{item.formattedLine}</span> : item.formattedLine}
-						</li>
-					))}
-				</ul>
+			{foldGroups && foldHeaders ? (
+				/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
+				<div class="supplement-table-wrap" tabindex="0">
+					<table class="supplement-table tnum" data-supplement-table>
+						<caption class="sr-only">{notice.foldTableCaption ?? foldSummaryText}</caption>
+						<thead>
+							<tr>
+								<th scope="col">{foldHeaders.name}</th>
+								<th scope="col" class="num">
+									{foldHeaders.original}
+								</th>
+								<th scope="col" class="num">
+									{foldHeaders.inForce}
+								</th>
+								<th scope="col" class="num">
+									{foldHeaders.diff}
+								</th>
+							</tr>
+						</thead>
+						{foldGroups.map((group) => (
+							<tbody data-supplement-group={group.heading}>
+								{foldGroups.length > 1 && (
+									<tr class="supplement-group-row">
+										<th scope="colgroup" colspan="4">
+											{group.heading}
+										</th>
+									</tr>
+								)}
+								{group.rows.map((row) => (
+									<tr data-supplement-derived-item={row.isDerived ? "true" : undefined}>
+										<td data-label={foldHeaders.name}>
+											{row.labelLang ? <span lang={row.labelLang}>{row.label}</span> : row.label}
+											{row.noteSuffix && <span class="supplement-row-note"> ({row.noteSuffix})</span>}
+										</td>
+										<td data-label={foldHeaders.original} class="num">
+											{row.originalText}
+										</td>
+										<td data-label={foldHeaders.inForce} class="num">
+											{row.inForceText}
+										</td>
+										<td data-label={foldHeaders.diff} class="num">
+											{row.diffText}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						))}
+					</table>
+				</div>
+			) : (
+				<>
+					{notice.originallySummary && (
+						<p class="supplement-originally tnum" data-supplement-originally>
+							{notice.originallySummary}
+						</p>
+					)}
+					{entryChanges.length > 0 && !notice.originallySummary && (
+						<ul class="supplement-changes supplement-all-list tnum" data-supplement-changes>
+							{entryChanges.map((item) => (
+								<li class="supplement-change-item" data-supplement-derived-item={item.isDerived ? "true" : undefined}>
+									{item.labelLang ? <span lang={item.labelLang}>{item.formattedLine}</span> : item.formattedLine}
+								</li>
+							))}
+						</ul>
+					)}
+				</>
 			)}
 			{notice.derivedNote && (
 				<p class="supplement-derived-note" data-supplement-derived>

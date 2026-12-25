@@ -61,6 +61,7 @@ import { buildInvestmentsContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
+	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChangeGroupSupplementNotice,
@@ -152,7 +153,15 @@ const invKindsSupplementNotice =
 				locale,
 			})
 		: null;
-const invPageSupplementNotice = invSupplementNotice ?? invUnitsSupplementNotice ?? invKindsSupplementNotice;
+const fg = t.supplements.foldGroupHeadings;
+const invPageSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.investments, notice: invSupplementNotice },
+		{ heading: fg.investmentUnits, notice: invUnitsSupplementNotice },
+		{ heading: fg.investmentKinds, notice: invKindsSupplementNotice },
+	],
+	locale,
+});
 const invUnitsSuppTag = invUnitsSupplementNotice
 	? formatSupplementShortTag(invUnitsSupplementNotice.supplementNumber, locale)
 	: null;

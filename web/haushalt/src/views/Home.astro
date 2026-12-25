@@ -99,6 +99,7 @@ import { findDocumentHeldBack } from "../lib/held-back.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
+	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	formatChildrenSupplementNotice,
@@ -585,25 +586,35 @@ const featuredPlanSummary = planSummaryByYear.get(featuredSource.plan_year);
 const featuredDoc = featuredPlanSummary?.document;
 const featuredSuppPlan = findSupplementPlan(supplementsPayload, featuredSource.plan_year);
 const featuredNodeSupp = findNodeSupplementChanges(featuredSuppPlan, "task", featuredTaskIndex.root.id, featuredCol);
-const featuredSupplementNotice = !featuredIsActual
-	? (formatChildrenSupplementNotice({
+const featuredChildrenSuppNotice = !featuredIsActual
+	? formatChildrenSupplementNotice({
 			planSummary: featuredSuppPlan,
 			group: featuredNodeSupp?.children_expenses,
 			locale,
 			index: featuredTaskIndex,
-		}) ??
-		formatTotalsSupplementNotice({
+		})
+	: null;
+const featuredTotalsSuppNotice = !featuredIsActual
+	? formatTotalsSupplementNotice({
 			planSummary: featuredSuppPlan,
 			group: featuredNodeSupp?.result_totals,
 			locale,
-		}))
+		})
 	: null;
-
 const overviewYearsSupplementNotice = formatMultiYearSupplementEntries(
 	supplementsPayload.overview_years,
 	supplementsPayload,
 	locale,
 );
+const fg = t.supplements.foldGroupHeadings;
+const featuredSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.tasks, notice: featuredChildrenSuppNotice },
+		{ heading: fg.totals, notice: featuredTotalsSuppNotice },
+		{ heading: fg.years, notice: overviewYearsSupplementNotice },
+	],
+	locale,
+});
 const featuredRootCaveatCol = findCaveatNodeColumn(
 	findCaveatNode(caveatsPayload, featuredSource.plan_year, "task", "root"),
 	featuredCol,

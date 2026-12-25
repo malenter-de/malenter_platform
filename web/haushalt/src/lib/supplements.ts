@@ -65,9 +65,31 @@ export interface SupplementChangeItem {
 	diffText: string | null;
 	isDropped?: boolean;
 	isDerived?: boolean;
+	isTaxOverviewRounded?: boolean;
 	absDelta: number;
 	formattedLine: string;
 	compactLine?: string;
+}
+
+export interface SupplementFoldRow {
+	label: string;
+	labelLang?: string;
+	originalText: string;
+	inForceText: string;
+	diffText: string;
+	isDerived?: boolean;
+	isDropped?: boolean;
+	noteSuffix?: string;
+}
+
+export interface SupplementFoldGroup {
+	heading: string;
+	rows: SupplementFoldRow[];
+}
+
+export interface SupplementFoldSectionInput {
+	heading: string;
+	notice: SupplementNoticeData | null | undefined;
 }
 
 export interface SupplementNoticeData {
@@ -77,6 +99,16 @@ export interface SupplementNoticeData {
 	leadSegments?: TermTextSegment[];
 	entryLead?: string;
 	entryFoldSummary?: string;
+	foldSummary?: string;
+	foldTableCaption?: string;
+	foldTableHeaders?: {
+		name: string;
+		original: string;
+		inForce: string;
+		diff: string;
+	};
+	groups?: SupplementFoldGroup[];
+	multiYearLabel?: string;
 	compactLead?: string;
 	compactText?: string;
 	originallySummary?: string;
@@ -595,6 +627,7 @@ function makeChangeItem(params: {
 		diffText,
 		isDropped: false,
 		isDerived,
+		isTaxOverviewRounded,
 		absDelta: params.absDelta ?? (delta !== null ? Math.abs(delta) : Math.abs(inForce ?? original ?? 0)),
 		formattedLine: suffixes.length > 0 ? `${base} (${suffixes.join("; ")})` : base,
 		compactLine,
@@ -1090,6 +1123,7 @@ export function buildMultiYearSupplementNotice(
 			lead: isMultiYear
 				? fill(s.noticeMultiYearLead, { years: yearsList })
 				: buildLeadSentence(supp, latest.planYear, locale),
+			multiYearLabel: isMultiYear ? yearsList : undefined,
 			compactLead: isMultiYear
 				? fill(s.noticeMultiYearCompactLead, { years: yearsList })
 				: buildCompactLead(supp, latest.planYear, locale),
@@ -1152,6 +1186,197 @@ export function formatMultiYearSupplementEntries(
 	return buildMultiYearSupplementNotice(viewEntries, locale);
 }
 
+/**
+ * Split a backend `result_kinds` `SupplementChangeGroup` into income, expense,
+ * and other subsets strictly by each item's API `block` field so a page's
+ * unified supplement fold groups rows under "Woher das Geld kommt" and
+ * "Wofür das Geld ausgegeben wird".
+ */
+export function splitChangeGroupByBlock(group: SupplementChangeGroup | null | undefined): {
+	income: SupplementChangeGroup | null;
+	expenses: SupplementChangeGroup | null;
+	other: SupplementChangeGroup | null;
+} {
+	if (!group || group.changes.length === 0) {
+		return { income: null, expenses: null, other: null };
+	}
+	const incomeChanges = group.changes.filter((c) => c.block === "ordinary_income");
+	const expenseChanges = group.changes.filter((c) => c.block === "ordinary_expenses");
+	const otherChanges = group.changes.filter((c) => c.block !== "ordinary_income" && c.block !== "ordinary_expenses");
+	const wrap = (changes: SupplementChangeGroup["changes"]): SupplementChangeGroup | null =>
+		changes.length > 0
+			? {
+					...group,
+					changes,
+					any_derived: changes.some((c) => c.derived),
+					all_derived: changes.every((c) => c.derived),
+				}
+			: null;
+	return {
+		income: wrap(incomeChanges),
+		expenses: wrap(expenseChanges),
+		other: wrap(otherChanges),
+	};
+}
+
+function mergeSupplementLinks(notices: readonly SupplementNoticeData[]): SupplementNoticeLink[] {
+	const pageLinks = new Map<string, SupplementNoticeLink>();
+	const docLinksByKindAndBase = new Map<string, SupplementNoticeLink[]>();
+	const baseUrlOf = (href: string) => href.split("#")[0];
+
+	for (const notice of notices) {
+		for (const link of notice.links) {
+			if (link.kind === "supplement-page") {
+				if (!pageLinks.has(link.href)) pageLinks.set(link.href, link);
+				continue;
+			}
+			const bucketKey = `${link.kind}::${baseUrlOf(link.href)}`;
+			const list = docLinksByKindAndBase.get(bucketKey) ?? [];
+			if (!list.some((existing) => existing.href === link.href)) {
+				list.push(link);
+			}
+			docLinksByKindAndBase.set(bucketKey, list);
+		}
+	}
+
+	const mergedDocs: SupplementNoticeLink[] = [];
+	for (const list of docLinksByKindAndBase.values()) {
+		const withPage = list.filter((l) => l.href.includes("#page="));
+		const chosen = withPage.length > 0 ? withPage : list.slice(0, 1);
+		chosen.sort((a, b) => {
+			const pa = Number(a.href.match(/#page=(\d+)/)?.[1] ?? 0);
+			const pb = Number(b.href.match(/#page=(\d+)/)?.[1] ?? 0);
+			return pa - pb;
+		});
+		mergedDocs.push(...chosen);
+	}
+
+	return [...pageLinks.values(), ...mergedDocs];
+}
+
+/**
+ * Collect every supplement section of a page into ONE unified foldable
+ * `SupplementNoticeData` (Review 4 H1 & L4):
+ * - one short summary stating how many figures on this page changed (<= 2 lines at 375 px)
+ * - one inner explanation sentence with date and glossary trigger
+ * - one grouped 4-column table (Name, Before, Now, Change), omitting empty groups
+ * - deduplicated derived/dropped notes and PDF page links across all sections.
+ */
+export function collectPageSupplements(params: {
+	sections: readonly SupplementFoldSectionInput[];
+	locale: Locale;
+}): SupplementNoticeData | null {
+	const { sections, locale } = params;
+	const activeSections = sections.filter(
+		(sec): sec is { heading: string; notice: SupplementNoticeData } => sec.notice != null,
+	);
+	if (activeSections.length === 0) return null;
+
+	const s = copy[locale].supplements;
+	const notices = activeSections.map((sec) => sec.notice);
+	// Prefer a notice that already carries a specific date in its lead (or multi-year lead).
+	const multiYearNotice = notices.find((n) => Boolean(n.multiYearLabel));
+	const primary =
+		multiYearNotice ??
+		[...notices].sort((a, b) => b.planYear - a.planYear || b.supplementNumber - a.supplementNumber)[0];
+
+	const distinctPlanYears = [...new Set(notices.map((n) => n.planYear))].sort((a, b) => b - a);
+	const isMultiYear = Boolean(multiYearNotice) || distinctPlanYears.length > 1;
+	const yearsList =
+		multiYearNotice?.multiYearLabel ??
+		(distinctPlanYears.length <= 2
+			? distinctPlanYears.map(String).join(s.page.changedWhatJoinAnd)
+			: `${distinctPlanYears.slice(0, -1).map(String).join(", ")}${s.page.changedWhatJoinAnd}${distinctPlanYears[distinctPlanYears.length - 1]}`);
+
+	const seenRowKeys = new Set<string>();
+	const groups: SupplementFoldGroup[] = [];
+	const allItems: SupplementChangeItem[] = [];
+
+	for (const sec of activeSections) {
+		const items = sec.notice.allChanges.length > 0 ? sec.notice.allChanges : sec.notice.topChanges;
+		const rows: SupplementFoldRow[] = [];
+		for (const item of items) {
+			const dedupKey = `${item.label.trim().toLowerCase()}|${item.originalText}|${item.inForceText}`;
+			if (seenRowKeys.has(dedupKey)) continue;
+			seenRowKeys.add(dedupKey);
+			allItems.push(item);
+			const suffixParts: string[] = [];
+			if (item.isDerived) suffixParts.push(s.noticeItemDerivedSuffix);
+			if (item.isTaxOverviewRounded) suffixParts.push(s.noticeItemTaxOverviewSuffix);
+			rows.push({
+				label: item.label,
+				labelLang: item.labelLang,
+				originalText: item.originalText,
+				inForceText: item.inForceText,
+				diffText: item.diffText ?? "–",
+				isDerived: item.isDerived,
+				isDropped: item.isDropped,
+				noteSuffix: suffixParts.length > 0 ? suffixParts.join("; ") : undefined,
+			});
+		}
+		if (rows.length > 0) {
+			const existingGroup = groups.find((g) => g.heading === sec.heading);
+			if (existingGroup) {
+				existingGroup.rows.push(...rows);
+			} else {
+				groups.push({ heading: sec.heading, rows });
+			}
+		}
+	}
+
+	const totalCount = groups.reduce((sum, g) => sum + g.rows.length, 0);
+	const ordinal = formatOrdinal(primary.supplementNumber, locale);
+	const foldSummary = isMultiYear
+		? totalCount === 1
+			? fill(s.foldSummaryMultiYearOne, { years: yearsList })
+			: totalCount > 1
+				? fill(s.foldSummaryMultiYearMany, { years: yearsList, count: totalCount })
+				: fill(s.foldSummaryNoRows, { ordinal, year: primary.planYear })
+		: totalCount === 1
+			? fill(s.foldSummaryOne, { ordinal, year: primary.planYear })
+			: totalCount > 1
+				? fill(s.foldSummaryMany, { ordinal, year: primary.planYear, count: totalCount })
+				: fill(s.foldSummaryNoRows, { ordinal, year: primary.planYear });
+
+	const anyDerived = allItems.some((i) => i.isDerived) || notices.some((n) => Boolean(n.derivedNote));
+	const allDerived = allItems.length > 0 && allItems.every((i) => i.isDerived);
+	const derivedNote = anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined;
+	const derivedNoteSegments = derivedNote
+		? annotateSupplementOnly(derivedNote, locale, `supp-derived-merged-${primary.planYear}`)
+		: undefined;
+
+	const droppedNotes = [...new Set(notices.map((n) => n.droppedItemsNote).filter((v): v is string => Boolean(v)))];
+	const droppedItemsNote = droppedNotes.length > 0 ? droppedNotes.join(" ") : undefined;
+
+	const leadText = isMultiYear && !multiYearNotice ? fill(s.noticeMultiYearLead, { years: yearsList }) : primary.lead;
+	const leadSegments =
+		isMultiYear && !multiYearNotice
+			? annotateSupplementOnly(leadText, locale, `supp-lead-merged-${primary.planYear}`)
+			: (primary.leadSegments ?? annotateSupplementOnly(leadText, locale, `supp-lead-merged-${primary.planYear}`));
+
+	const partitioned = partitionChanges(allItems, locale);
+	return {
+		planYear: primary.planYear,
+		supplementNumber: primary.supplementNumber,
+		lead: leadText,
+		leadSegments,
+		entryLead: primary.entryLead,
+		entryFoldSummary: primary.entryFoldSummary,
+		foldSummary,
+		foldTableCaption: fill(s.foldTableAriaLabel, { ordinal, year: primary.planYear }),
+		foldTableHeaders: s.foldTableHeaders,
+		groups,
+		multiYearLabel: isMultiYear ? yearsList : undefined,
+		derivedNote,
+		derivedNoteSegments,
+		droppedItemsNote,
+		topChanges: partitioned.topChanges,
+		allChanges: partitioned.allChanges,
+		allChangesSummary: partitioned.allChangesSummary,
+		links: mergeSupplementLinks(notices),
+	};
+}
+
 /** Build a SupplementNotice for a year's A–Z directory from a `SupplementPlanSummary`. */
 export function buildDirectorySupplementNotice(params: {
 	planSummary: SupplementPlanSummary | null | undefined;
@@ -1161,14 +1386,16 @@ export function buildDirectorySupplementNotice(params: {
 	if (!planSummary) return null;
 	const supp = planSummary.latest_supplement;
 	const s = copy[locale].supplements;
+	const ordinal = formatOrdinal(supp.number, locale);
 	return withAnnotatedLead(
 		{
 			planYear: planSummary.plan_year,
 			supplementNumber: supp.number,
 			lead: fill(s.noticeDirectoryLead, {
-				ordinal: formatOrdinal(supp.number, locale),
+				ordinal,
 				year: planSummary.plan_year,
 			}),
+			foldSummary: fill(s.foldSummaryNoRows, { ordinal, year: planSummary.plan_year }),
 			topChanges: [],
 			allChanges: [],
 			links: buildNoticeLinks({

@@ -43,7 +43,11 @@ import { formatDate } from "../lib/format.ts";
 import { prepareTrendInvestments } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
-import { formatMultiYearSupplementEntries, formatSupplementShortTag } from "../lib/supplements.ts";
+import {
+	collectPageSupplements,
+	formatMultiYearSupplementEntries,
+	formatSupplementShortTag,
+} from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -110,7 +114,15 @@ const trendInvSupplementNotice = formatMultiYearSupplementEntries(
 	supplementsPayload,
 	locale,
 );
-const hasAnyTrendSupplement = Boolean(trendSupplementNotice || trendInvSupplementNotice);
+const fg = t.supplements.foldGroupHeadings;
+const trendPageSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.years, notice: trendSupplementNotice },
+		{ heading: fg.investments, notice: trendInvSupplementNotice },
+	],
+	locale,
+});
+const hasAnyTrendSupplement = Boolean(trendPageSupplementNotice);
 const alternates = trendAlternates(isRoot ? undefined : meta.id);
 const parentStep = trend.trailSteps[trend.trailSteps.length - 2];
 
@@ -825,7 +837,9 @@ const distributionLink = {
 
 			{trend.corrections.below && <CorrectionDisclosure disclosure={trend.corrections.below} scope="trend-years" />}
 
-			{trendSupplementNotice && <SupplementNotice notice={trendSupplementNotice} scope="trend-years" fold={true} />}
+			{trendPageSupplementNotice && (
+				<SupplementNotice notice={trendPageSupplementNotice} scope="trend-years" fold={true} />
+			)}
 
 			{trend.planningPopLegend && (
 				<p class="planning-pop-legend" data-planning-pop-legend>
@@ -855,7 +869,7 @@ const distributionLink = {
 			<div class="wrap section-stack">
 				<h2 id="trend-investments-heading" class="display-md">
 					{trendInvestments.heading}
-					{trendInvSupplementNotice && trendSupplementNotice && (
+					{trendInvSupplementNotice && trendPageSupplementNotice && (
 						<span class="section-supp-tag" data-section-supplement-tag>
 							{" · "}
 							{formatSupplementShortTag(trendInvSupplementNotice.supplementNumber, locale)}
@@ -879,10 +893,6 @@ const distributionLink = {
 							hasAnyPlanning={trendInvestments.hasAnyPlanning}
 							slots={trendInvestments.slots}
 						/>
-
-						{trendInvSupplementNotice && !trendSupplementNotice && (
-							<SupplementNotice notice={trendInvSupplementNotice} scope="trend-investments" fold={true} />
-						)}
 
 						<details class="inv-details arbo-surface" data-trend-investments-details>
 							<summary class="inv-details-summary">{trendInvestments.tableSummary}</summary>

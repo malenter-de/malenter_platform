@@ -107,6 +107,7 @@ import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDeno
 import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
 	buildSourceSupplementItems,
+	collectPageSupplements,
 	findNodeSupplementChanges,
 	findSupplementPlan,
 	findTableSupplementChanges,
@@ -439,7 +440,6 @@ const deptChildrenSupplementNotice =
 				index: deptIndex,
 			})
 		: null;
-const deptPartsEntrySupplementNotice = deptChildrenSupplementNotice ?? unitHeroSupplementNotice;
 const unitActiveColIdx = getColumnFigureIndex(nodeFigures, ctx.column);
 const unitPictureSupplementNotice = !unitIsActual
 	? formatChangeGroupSupplementNotice({
@@ -448,7 +448,6 @@ const unitPictureSupplementNotice = !unitIsActual
 			locale,
 		})
 	: null;
-const unitEntrySupplementNotice = unitPictureSupplementNotice ?? unitHeroSupplementNotice;
 const unitChartSupplementNotice = formatUnitChartSupplementNotice({
 	planSummary: unitSuppPlan,
 	chartChanges: unitSuppDetail?.chart_changes,
@@ -826,13 +825,17 @@ const sourceActualCaveatSegments = sourceActualCaveat
 	: undefined;
 const sourceExtraNote = !unitIsActual && hasTableActualColumn ? t.source.tableActualColumnCaveat : undefined;
 const sourceExtraNoteSegments = sourceExtraNote ? annotateTextWithTerms(sourceExtraNote, tablesTermTracker) : undefined;
-const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSupplementNotice : unitEntrySupplementNotice;
-const unitPageSupplementNotice =
-	(hasUnitPartsSection ? deptPartsEntrySupplementNotice : activeUnitPictureSupplementNotice) ??
-	unitHeroSupplementNotice ??
-	unitChartSupplementNotice ??
-	preparedTables.find((tbl) => tbl.supplementNotice)?.supplementNotice ??
-	null;
+const fg = t.supplements.foldGroupHeadings;
+const unitPageSupplementNotice = collectPageSupplements({
+	sections: [
+		{ heading: fg.departments, notice: deptChildrenSupplementNotice },
+		{ heading: fg.expensesKinds, notice: unitPictureSupplementNotice },
+		...preparedTables.map((tbl) => ({ heading: tbl.captionTitle, notice: tbl.supplementNotice })),
+		{ heading: fg.unitChart, notice: unitChartSupplementNotice },
+		{ heading: fg.totals, notice: unitHeroSupplementNotice },
+	],
+	locale,
+});
 const unitChartSuppTag = unitChartSupplementNotice
 	? formatSupplementShortTag(unitChartSupplementNotice.supplementNumber, locale)
 	: null;
