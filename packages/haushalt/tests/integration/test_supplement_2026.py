@@ -674,9 +674,10 @@ class _InMemoryReleaseDB:
             LensUnitCheckRow(
                 ars=str(r[1]),
                 plan_year=int(r[2]),
-                status=str(r[3]),
-                shared_unit_count=int(r[4]),
-                financial_unit_count=int(r[5]),
+                view=str(r[3]),
+                status=str(r[4]),
+                shared_unit_count=int(r[5]),
+                financial_unit_count=int(r[6]),
             )
             for r in self.published_lens_unit_checks
         )
