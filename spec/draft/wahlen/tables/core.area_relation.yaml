@@ -1,9 +1,15 @@
 table: core.area_relation
 description: >-
-  One area lies in another within one named hierarchy and for a time. A
-  polling district lies in the municipality, a municipality in its
-  constituency. What merely overlaps has no row.
-primary_key: [parent_id, child_id, hierarchy]
+  One area lies in another within one named hierarchy and for a time. What
+  merely overlaps has no row. Each hierarchy is a tree: on any day an area
+  has one parent in it at most. In `administrative` the parent is an
+  administrative area and the child any kind: a polling district lies in its
+  municipality, a postal district that serves several in what they share. In
+  the hierarchy of an election the parent is a constituency or ward of that
+  election, the child a municipality or a polling or postal district; so a
+  municipality cut in two hangs its districts, not itself, on the
+  constituencies.
+unique: [[parent_id, child_id, hierarchy, valid_from]]
 columns:
   - name: parent_id
     type: integer
@@ -16,8 +22,9 @@ columns:
   - name: hierarchy
     type: text
     description: >-
-      `administrative`, or the kind of election whose division it is.
-    codes: [administrative, federal, european, state, district, municipal]
+      `administrative`, or the kind of election whose division it is. The
+      European election has no division below the country.
+    codes: [administrative, federal, state, district, municipal]
   - name: valid_from
     type: date
     nullable: true
