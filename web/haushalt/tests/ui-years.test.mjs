@@ -2266,6 +2266,13 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 							s.markers,
 							`@${w}px: every narrow StepSeriesChart marker must carry its own <title>`,
 						);
+						for (const titleText of s.titleTexts) {
+							assert.match(
+								titleText,
+								/Grundsteuer|Gewerbesteuer/i,
+								`L3 @${w}px: narrow StepSeriesChart marker <title> must name its series, got "${titleText}"`,
+							);
+						}
 					}
 
 					await browser.goto(`${srv.origin}/statistik/`);

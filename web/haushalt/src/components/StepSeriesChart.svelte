@@ -476,14 +476,14 @@ const descId = $derived(`${idPrefix}-desc`);
 						{@const cls = pt.sourceKind === "bylaw" ? "step-marker is-bylaw" : "step-marker is-actual"}
 						{#if s.markerShape === "square"}
 							<rect class={cls} x={px - 3} y={py - 3} width="5" height="5">
-								<title>{`${pt.year}: ${pt.display}`}</title>
+								<title>{pt.markAlt}</title>
 							</rect>
 						{:else if s.markerShape === "diamond"}
 							<polygon class={cls} points={`${px},${py - 4} ${px + 4},${py} ${px},${py + 4} ${px - 4},${py}`}>
-								<title>{`${pt.year}: ${pt.display}`}</title>
+								<title>{pt.markAlt}</title>
 							</polygon>
 						{:else}
-							<circle class={cls} cx={px} cy={py} r="3"><title>{`${pt.year}: ${pt.display}`}</title></circle>
+							<circle class={cls} cx={px} cy={py} r="3"><title>{pt.markAlt}</title></circle>
 						{/if}
 					{/each}
 				</g>
