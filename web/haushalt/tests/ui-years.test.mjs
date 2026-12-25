@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { trendAlternates, trendRoute } from "../src/i18n/routes.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
+import { prepareIncomeKindExplorer } from "../src/lib/income.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -185,6 +186,51 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 		!unverifiedEn?.sourceTransition?.note.includes("overlapping year"),
 		`verified_exact=false EN must omit overlap clause: ${unverifiedEn?.sourceTransition?.note}`,
 	);
+
+	// Review 1 D5 / F8: prepareIncomeKindExplorer with subpageView="plan" and unitSubpageView="default"
+	// links other_units directly to /{year}/einheit/<slug>/#bild, never the redirecting /{year}/plan/einheit/<slug>/
+	const kindEntry = {
+		key: "steuern",
+		kind: "taxes",
+		label: "Steuern",
+		amount_eur: 4000000,
+		share_pct: 50,
+		sources: [],
+		accounts: [],
+		other_units: [
+			{
+				unit_slug: "produktbudget-61101",
+				unit_code: "61101",
+				unit_name: "Steuern und Zuweisungen",
+				amount_eur: 4000000,
+				share_pct: 100,
+			},
+		],
+	};
+	const kindModel = prepareIncomeKindExplorer({
+		kind: kindEntry,
+		kindLabel: "Steuern",
+		incomeView: {
+			total_eur: 8000000,
+			kinds: [kindEntry],
+			levies: null,
+			held_back_count: 0,
+			corrections: [],
+		},
+		fiscalYear: 2025,
+		locale: "de",
+		isActual: true,
+		rootView: "default",
+		subpageView: "plan",
+		unitSubpageView: "default",
+	});
+	const unitRows = kindModel.rows.filter((r) => r.href?.includes("produktbudget-61101"));
+	assert.equal(unitRows.length, 1, "D5: expected one unit link for other_units");
+	assert.equal(
+		unitRows[0].href,
+		"/2025/einheit/produktbudget-61101/#bild",
+		"D5: other_units must link to /2025/einheit/..., never redirecting /2025/plan/einheit/...",
+	);
 });
 
 test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async () => {
@@ -196,6 +242,8 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 	const budgetRichDir = path.join(tmpBase, "rich-budget-api");
 	const statsRichDir = path.join(tmpBase, "rich-stats-api");
 	const distRich = path.join(tmpBase, "dist-rich");
+	const statsDebtOnlyDir = path.join(tmpBase, "debt-only-stats-api");
+	const distDebtOnly = path.join(tmpBase, "dist-debt-only");
 
 	try {
 		// 1. Standard fixture build
@@ -285,6 +333,337 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				/<details\b(?![^>]*\bopen\b)[^>]*data-years-table="result"/i,
 				`${route}: result table must open on demand`,
 			);
+
+			// Review 1 F4: verify each section actually renders its question heading (ending in "?"),
+			// its answer sentence with fixture facts, its picture (SVG or task list), and its closed <details> table
+			const sectionChecks =
+				locale === "de"
+					? [
+							{
+								id: "ergebnis",
+								heading: "Wurde mehr ausgegeben als eingenommen?",
+								sentenceAttr: "data-result-answer",
+								sentenceSubstr: "2024",
+								pictureRe: /<svg\b/i,
+								tableAttr: 'data-years-table="result"',
+							},
+							{
+								id: "schulden",
+								heading: "Wie haben sich die Schulden entwickelt?",
+								sentenceAttr: 'data-question-sentence="debt"',
+								sentenceSubstr: "13,2 Mio. €",
+								pictureRe: /<svg\b/i,
+								tableAttr: 'data-dev-table="debt"',
+							},
+							{
+								id: "steuern",
+								heading: "Wie haben sich die Steuersätze geändert?",
+								sentenceAttr: 'data-question-sentence="tax-rates"',
+								sentenceSubstr: "420 %",
+								pictureRe: /<svg\b/i,
+								tableAttr: 'data-dev-table="tax-rates"',
+							},
+							{
+								id: "kreis-und-land",
+								heading: "Was geht an Kreis und Land – und was kommt zurück?",
+								sentenceAttr: 'data-question-sentence="district-state"',
+								sentenceSubstr: "425 €",
+								pictureRe: /<svg\b/i,
+								tableAttr: 'data-dev-table="district-state"',
+							},
+							{
+								id: "aufgaben",
+								heading: "Wie haben sich die einzelnen Aufgaben entwickelt?",
+								sentenceAttr: 'data-question-sentence="tasks"',
+								sentenceSubstr: "Schule und Kultur",
+								pictureRe: /data-trend-parts/i,
+								tableAttr: 'data-years-table="tasks"',
+							},
+						]
+					: [
+							{
+								id: "ergebnis",
+								heading: "Was more spent than taken in?",
+								sentenceAttr: "data-result-answer",
+								sentenceSubstr: "2024",
+								pictureRe: /<svg\b/i,
+								tableAttr: 'data-years-table="result"',
+							},
+							{
+								id: "schulden",
+								heading: "How have the debts developed?",
+								sentenceAttr: 'data-question-sentence="debt"',
+								sentenceSubstr: "€13.2 million",
+								pictureRe: /<svg\b/i,
+								tableAttr: 'data-dev-table="debt"',
+							},
+							{
+								id: "steuern",
+								heading: "How have the tax rates changed?",
+								sentenceAttr: 'data-question-sentence="tax-rates"',
+								sentenceSubstr: "420%",
+								pictureRe: /<svg\b/i,
+								tableAttr: 'data-dev-table="tax-rates"',
+							},
+							{
+								id: "kreis-und-land",
+								heading: "What goes to and comes from district and state?",
+								sentenceAttr: 'data-question-sentence="district-state"',
+								sentenceSubstr: "€425",
+								pictureRe: /<svg\b/i,
+								tableAttr: 'data-dev-table="district-state"',
+							},
+							{
+								id: "aufgaben",
+								heading: "How have individual tasks developed?",
+								sentenceAttr: 'data-question-sentence="tasks"',
+								sentenceSubstr: "Schools and culture",
+								pictureRe: /data-trend-parts/i,
+								tableAttr: 'data-years-table="tasks"',
+							},
+						];
+			for (let sIdx = 0; sIdx < sectionChecks.length; sIdx++) {
+				const sc = sectionChecks[sIdx];
+				const startPos = html.indexOf(`id="${sc.id}"`);
+				assert.ok(startPos > 0, `F4 (${route}): missing section #${sc.id}`);
+				const nextId = sectionChecks[sIdx + 1]?.id;
+				const endPos = nextId ? html.indexOf(`id="${nextId}"`, startPos + 1) : html.indexOf("</main>", startPos + 1);
+				const secHtml = html.slice(startPos, endPos > startPos ? endPos : undefined);
+				const headingText = (secHtml.match(/<h[23]\b[^>]*>([\s\S]*?)<\/h[23]>/i)?.[1] ?? "")
+					.replace(/<[^>]+>/g, " ")
+					.replace(/\s+/g, " ")
+					.trim();
+				assert.ok(
+					headingText.includes(sc.heading),
+					`F4 (${route} #${sc.id}): expected question heading "${sc.heading}", got "${headingText}"`,
+				);
+				const sentRe = new RegExp(`<p\\b[^>]*${sc.sentenceAttr}[^>]*>([\\s\\S]*?)<\\/p>`, "i");
+				const sentText = (secHtml.match(sentRe)?.[1] ?? "")
+					.replace(/<[^>]+>/g, " ")
+					.replace(/\s+/g, " ")
+					.trim();
+				assert.ok(
+					sentText.includes(sc.sentenceSubstr),
+					`F4 (${route} #${sc.id}): expected "${sc.sentenceSubstr}" in answer sentence "${sentText}"`,
+				);
+				assert.match(secHtml, sc.pictureRe, `F4 (${route} #${sc.id}): expected picture/list`);
+				assert.match(
+					secHtml,
+					new RegExp(`<details\\b(?![^>]*\\bopen\\b)[^>]*${sc.tableAttr}`, "i"),
+					`F4 (${route} #${sc.id}): expected closed <details> table (${sc.tableAttr})`,
+				);
+			}
+
+			// Req 7 / F4: every numeric figure on /verlauf/ (/en/trend/) existed on the base /verlauf/aufgabe/ or /entwicklung/ pages
+			const OLD_FIGURES_DE = new Set([
+				"+100 Tsd. €",
+				"+100.000 €",
+				"+200 Tsd. €",
+				"+200.000 €",
+				"+3,1 Mio. €",
+				"+3.100.000 €",
+				"+460 Tsd. €",
+				"+460.000 €",
+				"+500 Tsd. €",
+				"+500.000 €",
+				"+600 Tsd. €",
+				"+600.000 €",
+				"0 %",
+				"0 €",
+				"1.000 €",
+				"1.015,60 €",
+				"1.016 €",
+				"1.040 €",
+				"1.040,20 €",
+				"1.048 €",
+				"1.048,30 €",
+				"1.062,50 €",
+				"1.063 €",
+				"1.075,90 €",
+				"1.076 €",
+				"1.088,70 €",
+				"1.089 €",
+				"1.095,80 €",
+				"1.096 €",
+				"1.105 €",
+				"1.105,40 €",
+				"1.110 €",
+				"1.110,30 €",
+				"1.120 €",
+				"1.120,10 €",
+				"1.142,60 €",
+				"1.143 €",
+				"1.168 €",
+				"1.168,40 €",
+				"1.198 €",
+				"1.198,20 €",
+				"1.245,60 €",
+				"1.246 €",
+				"1.253 €",
+				"1.272 €",
+				"1.272,40 €",
+				"1.280 €",
+				"1.285,75 €",
+				"1.286 €",
+				"1.289 €",
+				"1.289,22 €",
+				"1.484,85 €",
+				"1.485 €",
+				"1.500 €",
+				"1.568,63 €",
+				"1.569 €",
+				"1.840 €",
+				"1.840,00 €",
+				"1.941,75 €",
+				"1.942 €",
+				"10 Mio. €",
+				"10,0 Mio. €",
+				"10.000.000 €",
+				"100 Tsd. €",
+				"100.000 €",
+				"11,8 Mio. €",
+				"11.800.000 €",
+				"12,4 Mio. €",
+				"12,8 Mio. €",
+				"12.050.000 €",
+				"12.400.000 €",
+				"12.450.000 €",
+				"12.800.000 €",
+				"13,2 Mio. €",
+				"13.150.000 €",
+				"14,7 Mio. €",
+				"14.700.000 €",
+				"15 Mio. €",
+				"15,2 Mio. €",
+				"15,3 Mio. €",
+				"15.160.000 €",
+				"15.300.000 €",
+				"150 Tsd. €",
+				"150.000 €",
+				"16,0 Mio. €",
+				"16,2 Mio. €",
+				"16.000.000 €",
+				"16.200.000 €",
+				"18,4 Mio. €",
+				"18.400.000 €",
+				"19,0 Mio. €",
+				"19.000.000 €",
+				"2.019 €",
+				"2.019,42 €",
+				"20,0 Mio. €",
+				"20,5 Mio. €",
+				"20,8 Mio. €",
+				"20,9 Mio. €",
+				"20.000.000 €",
+				"20.300.000 €",
+				"20.400.000 €",
+				"20.500.000 €",
+				"20.800.000 €",
+				"20.900.000 €",
+				"200 €",
+				"200.000 €",
+				"248 €",
+				"248,10 €",
+				"250 %",
+				"250 Tsd. €",
+				"250.000 €",
+				"256 €",
+				"256,40 €",
+				"264,80 €",
+				"265 €",
+				"268,90 €",
+				"269 €",
+				"272 €",
+				"272,30 €",
+				"282,50 €",
+				"283 €",
+				"290 €",
+				"290,10 €",
+				"298,60 €",
+				"299 €",
+				"3,47 €",
+				"300 Tsd. €",
+				"300.000 €",
+				"305 €",
+				"305,20 €",
+				"310 %",
+				"318 €",
+				"318,40 €",
+				"320 %",
+				"326,70 €",
+				"327 €",
+				"330 %",
+				"334,90 €",
+				"335 €",
+				"340 %",
+				"345 €",
+				"345,10 €",
+				"350 %",
+				"350.000 €",
+				"356,80 €",
+				"357 €",
+				"360 %",
+				"372 €",
+				"372,40 €",
+				"380 %",
+				"384 €",
+				"384,20 €",
+				"398,50 €",
+				"399 €",
+				"400 €",
+				"400.000 €",
+				"410 %",
+				"412,60 €",
+				"413 €",
+				"420 %",
+				"425 €",
+				"425,30 €",
+				"450.000 €",
+				"5 Mio. €",
+				"5,8 Mio. €",
+				"50 Tsd. €",
+				"50.000 €",
+				"500 %",
+				"500 €",
+				"6,3 Mio. €",
+				"6,4 Mio. €",
+				"6.400.000 €",
+				"600 €",
+				"7,0 Mio. €",
+				"7.000.000 €",
+				"9,0 Mio. €",
+				"9,2 Mio. €",
+				"9,7 Mio. €",
+				"9.200.000 €",
+				"920 €",
+				"920,40 €",
+				"955 €",
+				"955,20 €",
+				"980 €",
+				"980,00 €",
+			]);
+			if (locale === "de") {
+				const mainHtml = html.match(/<main[\s\S]*?<\/main>/i)?.[0] ?? html;
+				const plainText = mainHtml
+					.replace(/<script[\s\S]*?<\/script>/gi, "")
+					.replace(/<style[\s\S]*?<\/style>/gi, "")
+					.replace(/<[^>]+>/g, " ")
+					.replace(/\u00a0/g, " ")
+					.replace(/\s+/g, " ");
+				const found = [
+					...new Set(
+						(plainText.match(/[+-]?\d[\d.,]*\s*(?:Mio\.\s*€|Mrd\.\s*€|Tsd\.\s*€|€|%)/g) ?? []).map((s) =>
+							s.replace(/\s+/g, " ").trim(),
+						),
+					),
+				];
+				const unseen = found.filter((n) => !OLD_FIGURES_DE.has(n));
+				assert.deepEqual(
+					unseen,
+					[],
+					`Req 7 (${route}): no figure on /verlauf/ may be absent from the old /verlauf/aufgabe/ and /entwicklung/ pages`,
+				);
+			}
 		}
 
 		// Questions, llms.txt, briefs, sitemap point to /verlauf/ and never to redirects
@@ -645,6 +1024,63 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 		});
 		assert.equal(resRich.status, 0);
 
+		// Review 1 D5: also crawl distRich (multi-year + tax-overview) for 0 redirect links & 0 broken anchors
+		{
+			const files = await collectAllHtmlFiles(distRich);
+			const redirects = new Map();
+			const htmlByRoute = new Map();
+			for (const f of files) {
+				const route = f === "index.html" ? "/" : f.endsWith("/index.html") ? `/${f.slice(0, -10)}` : `/${f}`;
+				const html = await readFile(path.join(distRich, f), "utf8");
+				htmlByRoute.set(route, html);
+				const m = html.match(/<meta\s+http-equiv="refresh"\s+content="0;\s*url=([^"]+)"/i);
+				if (m) redirects.set(route, m[1]);
+			}
+			const redirectLinks = [];
+			const brokenAnchors = [];
+			for (const [route, html] of htmlByRoute) {
+				if (redirects.has(route)) continue;
+				for (const m of html.matchAll(/href="(\/[^"]*)"/g)) {
+					const [p, hash] = m[1].split("#");
+					if (redirects.has(p)) redirectLinks.push(`${route} -> ${m[1]}`);
+					if (hash && htmlByRoute.has(p) && !htmlByRoute.get(p).includes(`id="${hash}"`)) {
+						brokenAnchors.push(`${route} -> ${m[1]}`);
+					}
+				}
+			}
+			assert.deepEqual(redirectLinks, [], "distRich: internal links must not point at redirects");
+			assert.deepEqual(brokenAnchors, [], "distRich: internal anchor links must resolve to real ids");
+		}
+
+		// Review 1 F6: when finance-stats has debt only (no tax or tax-rate series), income pages must NOT emit a dangling #steuern anchor
+		await mkdir(path.join(statsDebtOnlyDir, "v1/finance-stats"), { recursive: true });
+		const debtOnlyStats = buildSyntheticFinanceStats({
+			release: baseStats.release,
+			area: baseStats.area,
+			sources: baseStats.sources,
+			indicators: baseStats.indicators.filter((i) => i.code === "debt_core_total"),
+		});
+		await writeFile(
+			path.join(statsDebtOnlyDir, "v1/finance-stats/999990000000.json"),
+			JSON.stringify(debtOnlyStats, null, 2),
+		);
+		await cp(
+			path.join(statsFixtureApiRoot, "v1/finance-stats.json"),
+			path.join(statsDebtOnlyDir, "v1/finance-stats.json"),
+		);
+		const resDebtOnly = buildSiteToOutDir(fixtureApiRoot, distDebtOnly, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			FINANZSTATISTIK_API_DIR: statsDebtOnlyDir,
+		});
+		assert.equal(resDebtOnly.status, 0);
+		const incomeDebtOnlyDe = await readFile(routeToDistFile(distDebtOnly, "/2026/einnahmen/"), "utf8");
+		const verlaufDebtOnlyDe = await readFile(routeToDistFile(distDebtOnly, "/verlauf/"), "utf8");
+		assert.ok(!verlaufDebtOnlyDe.includes('id="steuern"'), "F6 setup: debt-only /verlauf/ has no #steuern section");
+		assert.ok(
+			!incomeDebtOnlyDe.includes('href="/verlauf/#steuern"'),
+			"F6: /2026/einnahmen/ must not link to dangling /verlauf/#steuern when no tax series exists",
+		);
+
 		const chromeBin = findHeadlessChrome();
 		if (chromeBin) {
 			const srv = await startDistServer(distRich);
@@ -674,12 +1110,19 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 					`expected 2019 reference in debt answer: ${landedDebt.sentence}`,
 				);
 
-				// Redirect hash preservation: /entwicklung/#schulden -> /verlauf/#schulden
-				await browser.goto(`${srv.origin}/entwicklung/#schulden`);
-				await new Promise((r) => setTimeout(r, 250));
-				const afterRedir = await browser.eval("({ path: location.pathname, hash: location.hash })");
-				assert.equal(afterRedir.path, "/verlauf/");
-				assert.equal(afterRedir.hash, "#schulden");
+				// Redirect hash preservation for all four retired entry addresses
+				for (const [fromUrl, expectedPath, expectedHash] of [
+					["/entwicklung/#schulden", "/verlauf/", "#schulden"],
+					["/en/development/#schulden", "/en/trend/", "#schulden"],
+					["/verlauf/aufgabe/#aufgaben", "/verlauf/", "#aufgaben"],
+					["/en/trend/task/#aufgaben", "/en/trend/", "#aufgaben"],
+				]) {
+					await browser.goto(`${srv.origin}${fromUrl}`);
+					await new Promise((r) => setTimeout(r, 250));
+					const afterRedir = await browser.eval("({ path: location.pathname, hash: location.hash })");
+					assert.equal(afterRedir.path, expectedPath, `${fromUrl} must land on ${expectedPath}`);
+					assert.equal(afterRedir.hash, expectedHash, `${fromUrl} must preserve hash ${expectedHash}`);
+				}
 
 				// Small defect 1: at 320 px, "zusammen" caption on taxes chart must NOT touch any y-axis amount label
 				await browser.setViewport(320, 900);
@@ -851,10 +1294,12 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 						return {
 							history: hSvgs.map((svg) => ({
 								figH: Math.round(svg.closest("figure").getBoundingClientRect().height),
+								points: svg.querySelectorAll("[data-history-point]").length,
 								pointTitles: svg.querySelectorAll("[data-history-point] > title").length,
 								yearTicks: [...svg.querySelectorAll(".year-tick")].map((el) => el.textContent?.trim()),
 							})),
 							step: sSvgs.map((svg) => ({
+								markers: svg.querySelectorAll(".step-marker").length,
 								pointTitles: svg.querySelectorAll(".step-marker > title").length,
 								yearTicks: [...svg.querySelectorAll(".year-tick")].map((el) => el.textContent?.trim()),
 							})),
@@ -862,7 +1307,12 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 					})()`);
 					assert.ok(narrowCheck.history.length >= 2, `@${w}px: expected visible narrow HistoryChart SVGs`);
 					for (const h of narrowCheck.history) {
-						assert.ok(h.pointTitles > 0, `@${w}px: narrow HistoryChart points must carry <title>`);
+						assert.ok(h.points > 0, `@${w}px: narrow HistoryChart must render plotted points`);
+						assert.equal(
+							h.pointTitles,
+							h.points,
+							`@${w}px: every narrow HistoryChart point must carry its own <title>`,
+						);
 						if (w === 699) {
 							assert.ok(h.figH < 900, `@699px: HistoryChart figure height ${h.figH}px must be < 900px`);
 							assert.ok(
@@ -873,18 +1323,30 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 					}
 					assert.ok(narrowCheck.step.length >= 1, `@${w}px: expected visible narrow StepSeriesChart SVG`);
 					for (const s of narrowCheck.step) {
-						assert.ok(s.pointTitles > 0, `@${w}px: narrow StepSeriesChart points must carry <title>`);
+						assert.ok(s.markers > 0, `@${w}px: narrow StepSeriesChart must render step markers`);
+						assert.equal(
+							s.pointTitles,
+							s.markers,
+							`@${w}px: every narrow StepSeriesChart marker must carry its own <title>`,
+						);
 					}
 
 					await browser.goto(`${srv.origin}/statistik/`);
-					const barTitles = await browser.eval(`(() => {
+					const barTitleCheck = await browser.eval(`(() => {
 						const svg = [...document.querySelectorAll('[data-stats-debt-section] figure.years-chart svg.years-svg-narrow')].find(
 							(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
 						);
-						if (!svg) return 0;
-						return svg.querySelectorAll('rect > title, [data-narrow-year-slot] title').length;
+						if (!svg) return { bars: 0, titles: 0 };
+						const bars = svg.querySelectorAll("rect").length;
+						const titles = svg.querySelectorAll("rect > title").length;
+						return { bars, titles };
 					})()`);
-					assert.ok(barTitles > 0, `@${w}px: /statistik/ narrow bars must carry <title> per point`);
+					assert.ok(barTitleCheck.bars > 0, `@${w}px: expected visible bars in /statistik/ narrow chart`);
+					assert.equal(
+						barTitleCheck.titles,
+						barTitleCheck.bars,
+						`@${w}px: every /statistik/ narrow bar must carry its own <title>`,
+					);
 				}
 
 				// Axe-core accessibility check on /verlauf/ and /en/trend/ in light & dark

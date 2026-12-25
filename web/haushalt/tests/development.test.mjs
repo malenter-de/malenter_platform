@@ -939,10 +939,25 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 		const topicTaxesHtml = await readFile(routeToDistFile(distFull, "/2026/themen/steuern/"), "utf8");
 		const topicLevyHtml = await readFile(routeToDistFile(distFull, "/2026/themen/kreisumlage/"), "utf8");
 		const topicLevellingHtml = await readFile(routeToDistFile(distFull, "/2026/themen/levelling-grants/"), "utf8");
-		assert.ok(topicTaxesHtml.includes("data-topic-development-link"), "L2: steuern topic must link to /entwicklung/");
+		assert.ok(
+			topicTaxesHtml.includes("data-topic-development-link"),
+			"L2: steuern topic must link to /verlauf/#steuern",
+		);
+		assert.ok(
+			topicTaxesHtml.includes('href="/verlauf/#steuern"'),
+			"Review 1 F6: income tax topic must link to /verlauf/#steuern",
+		);
 		assert.ok(
 			topicLevyHtml.includes("data-topic-development-link"),
-			"L2: kreisumlage topic must link to /entwicklung/",
+			"L2: kreisumlage topic must link to /verlauf/#kreis-und-land",
+		);
+		assert.ok(
+			topicLevyHtml.includes('href="/verlauf/#kreis-und-land"'),
+			"Review 1 F6: expense levy topic must link to /verlauf/#kreis-und-land, not #steuern",
+		);
+		assert.ok(
+			!topicLevyHtml.includes('href="/verlauf/#steuern"'),
+			"Review 1 F6: expense levy topic must not land on #steuern",
 		);
 		assert.ok(
 			!topicLevellingHtml.includes("data-topic-development-link"),
