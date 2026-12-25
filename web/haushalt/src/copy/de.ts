@@ -1754,6 +1754,7 @@ export const de = {
 		slotPointAlt: "{year}: {display} (genau {exact})",
 		slotMissingAlt: "{year}: kein Wert veröffentlicht",
 		missingCellAlt: "kein Wert veröffentlicht",
+		allTableMissingLegend: "– heißt: kein Wert veröffentlicht.",
 		homeCardHeading: "Schulden laut amtlicher Statistik",
 		homeCardTotalInline: "{amount} gesamt",
 		homeCardDirectionUp: "gestiegen ({year}: {amount})",

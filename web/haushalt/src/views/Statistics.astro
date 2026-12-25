@@ -626,11 +626,14 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 						<p class="table-caption" data-table-caption aria-hidden="true">
 							{fs.allTableCaption}
 						</p>
+						<p class="table-caption" data-missing-dash-legend>
+							{fs.allTableMissingLegend}
+						</p>
 						<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for wide multi-year table (WCAG 2.1.1) -->
 						<section class="stats-table-wrap" tabindex="0" aria-label={fs.allTableRegionLabel}>
 							<table class="stats-table stats-all-table tnum" data-stats-all-table>
 								<caption class="sr-only">
-									{fs.allTableCaption}
+									{`${fs.allTableCaption} ${fs.allTableMissingLegend}`}
 								</caption>
 								<thead>
 									<tr>
@@ -687,9 +690,7 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 														)}
 													</td>
 												) : (
-													<td class="m" aria-label={fs.missingCellAlt}>
-														–
-													</td>
+													<td class="m">–</td>
 												);
 											})}
 											{model.allTable.hasAnyBreaks && (

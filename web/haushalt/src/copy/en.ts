@@ -1656,6 +1656,7 @@ export const en: Copy = {
 		slotPointAlt: "{year}: {display} (exact {exact})",
 		slotMissingAlt: "{year}: no value published",
 		missingCellAlt: "no value published",
+		allTableMissingLegend: "– means: no value published.",
 		homeCardHeading: "Debt according to official statistics",
 		homeCardTotalInline: "{amount} total",
 		homeCardDirectionUp: "up ({year}: {amount})",
