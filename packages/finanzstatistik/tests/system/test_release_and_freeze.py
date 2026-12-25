@@ -644,12 +644,16 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         stats_1 = get_finance_stats(conn, "999950028028", release=rel_1.label)
         validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", stats_1)
         by_code_1 = {ind["code"]: ind for ind in stats_1["indicators"]}
-        assert by_code_1["debt_core_total"]["values"] == [
-            {"fiscal_year": 2024, "value": 16400000.0}
-        ]
-        assert by_code_1["debt_non_public_total"]["values"] == [
-            {"fiscal_year": 2021, "value": 12000000.0},
-            {"fiscal_year": 2024, "value": 15400000.0},
+        assert [
+            (pt["fiscal_year"], pt["value"], pt["value_exact"], pt["value_cents"])
+            for pt in by_code_1["debt_core_total"]["values"]
+        ] == [(2024, 16400000.0, "16400000.00", 1640000000)]
+        assert [
+            (pt["fiscal_year"], pt["value"], pt["value_exact"], pt["value_cents"])
+            for pt in by_code_1["debt_non_public_total"]["values"]
+        ] == [
+            (2021, 12000000.0, "12000000.00", 1200000000),
+            (2024, 15400000.0, "15400000.00", 1540000000),
         ]
         assert by_code_1["debt_non_public_total"]["breaks"] == [
             {
@@ -663,10 +667,14 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         # debt_core_total only has 2024 so no breaks appear on it.
         assert "breaks" not in by_code_1["debt_core_total"]
         # 2023 k.A. omitted for hebesatz_grundsteuer_b.
-        assert by_code_1["hebesatz_grundsteuer_b"]["values"] == [
-            {"fiscal_year": 2022, "value": 420.0},
-            {"fiscal_year": 2024, "value": 444.0},
+        assert [
+            (pt["fiscal_year"], pt["value"], pt["value_exact"])
+            for pt in by_code_1["hebesatz_grundsteuer_b"]["values"]
+        ] == [
+            (2022, 420.0, "420.00"),
+            (2024, 444.0, "444.00"),
         ]
+        assert stats_1["history"]["check"]["status"] == "ok"
 
         with pytest.raises(ProblemError) as missing_area:
             get_finance_stats(conn, "999999999999", release=rel_1.label)
