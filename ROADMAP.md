@@ -130,6 +130,12 @@ The platform's lane:
 | 3 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
 | 4 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
 
+Between its first and second row runs `hh-safe-intake` (Kyell, 2026-12-25): a
+downloaded file is checked for active content and then read in a sandbox
+without network, keys or database. **Why:** the readers open files from the
+web with the user's own rights, and a PDF library has had a flaw that let a
+crafted file run code.
+
 Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
 be shown, and the corrections must be right):
 
