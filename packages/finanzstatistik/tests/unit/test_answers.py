@@ -1236,3 +1236,96 @@ def test_history_selections_exact_values_transitions_breaks_and_checks() -> None
         get_finance_stats(stale_rel, "999950028028", require_stored_checks=True)
     assert stale_exc.value.code == "stale_history_checks"
     assert "release and freeze" in stale_exc.value.detail.lower()
+
+
+def test_review1_l6_wegweiser_tax_rates_fallback_and_primary_property_tax_subject() -> None:
+    """Review 1 L-6: Wegweiser-only tax rates skip orphan bylaw A; primary_property_tax_subject checks all series."""
+    wegweiser_src = SourceInfo(
+        key="wegweiser",
+        title="Wegweiser Kommune",
+        publisher="Bertelsmann Stiftung",
+        address="https://wegweiser.example.invalid/daten",
+        licence="CC-BY-SA-4.0",
+    )
+    bylaw_src = SourceInfo(
+        key="bylaw_rates",
+        title="Haushaltssatzungen Musterstadt",
+        publisher="Gemeinde Musterstadt",
+        address="https://musterstadt.example.invalid/satzung",
+        licence="CC-BY-4.0",
+    )
+
+    def _row(
+        fy: int,
+        code: str,
+        val: str,
+        src: SourceInfo,
+        page: int | None = None,
+    ) -> IndicatorRow:
+        return IndicatorRow(
+            ars="999950028028",
+            area_name="Musterstadt",
+            fiscal_year=fy,
+            indicator=code,
+            value=Decimal(val),
+            unit="percent",
+            source_key=src.key,
+            source_title=src.title,
+            publisher=src.publisher,
+            licence=src.licence,
+            official_url=f"{src.address}/{fy}",
+            sha256="a" * 64,
+            page=page,
+        )
+
+    # Case (a): Wegweiser-only stats (Grundsteuer B + Gewerbesteuer) plus an orphan
+    # bylaw_property_tax_a_rate line must NOT pull property_tax_a_rate into the fallback.
+    base_release = _sample_release().release
+    rel_weg = PublishedFinanceStatsRelease(
+        release=base_release,
+        sources=(wegweiser_src, bylaw_src),
+        rows=(
+            _row(2023, "hebesatz_grundsteuer_b", "400.00", wegweiser_src),
+            _row(2024, "hebesatz_grundsteuer_b", "400.00", wegweiser_src),
+            _row(2023, "hebesatz_gewerbesteuer", "380.00", wegweiser_src),
+            _row(2024, "hebesatz_gewerbesteuer", "380.00", wegweiser_src),
+            _row(2025, "bylaw_property_tax_a_rate", "515.00", bylaw_src, page=2),
+            _row(2026, "bylaw_property_tax_a_rate", "515.00", bylaw_src, page=2),
+        ),
+        breaks=(),
+    )
+    ans_weg = get_finance_stats(rel_weg, "999950028028")
+    rates_weg = ans_weg["history"]["tax_rates"]
+    assert rates_weg is not None
+    assert [s["subject"] for s in rates_weg["series"]] == [
+        "property_tax_b_rate",
+        "trade_tax_rate",
+    ]
+    assert rates_weg["last_year"] == 2024
+
+    # Case (b): When property_tax_b_rate is present in the combined series but stops one year
+    # before property_tax_a_rate, primary_property_tax_subject still selects property_tax_b_rate.
+    realsteuer_src = SourceInfo(
+        key="stat_realsteuer",
+        title="Realsteuervergleich",
+        publisher="Statistisches Landesamt Musterland",
+        address="https://stats.example.invalid/realsteuer",
+        licence="DL-DE-BY-2.0",
+    )
+    rel_asym = PublishedFinanceStatsRelease(
+        release=base_release,
+        sources=(realsteuer_src, bylaw_src),
+        rows=(
+            _row(2023, "property_tax_b_rate", "400.00", realsteuer_src),
+            _row(2024, "property_tax_b_rate", "400.00", realsteuer_src),
+            _row(2023, "property_tax_a_rate", "350.00", realsteuer_src),
+            _row(2024, "property_tax_a_rate", "350.00", realsteuer_src),
+            _row(2025, "bylaw_property_tax_a_rate", "515.00", bylaw_src, page=2),
+        ),
+        breaks=(),
+    )
+    ans_asym = get_finance_stats(rel_asym, "999950028028")
+    rates_asym = ans_asym["history"]["tax_rates"]
+    assert rates_asym is not None
+    assert rates_asym["last_year"] == 2025
+    assert rates_asym["latest"]["primary_property_tax_subject"] == "property_tax_b_rate"
