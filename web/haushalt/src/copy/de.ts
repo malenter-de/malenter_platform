@@ -1817,6 +1817,7 @@ export const de = {
 		heldBackDocMany: "Hinweis: Aus diesem Dokument sind {detail} zurückgehalten.",
 		heldBackLinkLabel: "Dokumentdetails auf der Datenseite ansehen",
 		apiLabel: "Eingefrorene Antwort:",
+		specialistsSummary: "Für Fachleute",
 	},
 	corrections: {
 		amendBeforePage: "Korrigiert: Der {docLabel} druckt auf ",

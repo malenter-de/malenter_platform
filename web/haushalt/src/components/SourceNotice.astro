@@ -12,6 +12,7 @@ import TermText from "./TermText.astro";
 
 interface SupplementSourceItem {
 	label: string;
+	labelSegments?: TermTextSegment[];
 	officialUrl: string;
 	linkLabel: string;
 	pageHref: string;
@@ -127,7 +128,7 @@ const resolvedDataLabel = dataLabel ?? (isEn ? "Sources and data" : "Quellen und
 				<p class="source-supplements" data-source-supplements>
 					{supplements.map((s) => (
 						<span class="source-supplement-group">
-							<span>{s.label}:</span>
+							<span>{s.labelSegments ? <TermText segments={s.labelSegments} /> : s.label}:</span>
 							<a class="source-doc-entry" href={s.pageHref}>
 								{s.pageLinkLabel}
 							</a>

@@ -258,7 +258,7 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 				`${route}: Req 7 — 2023 slot (plan 2025 result hold-back) must carry mark`,
 			);
 			// Overview CSV carries exact accounts totals and sources for every year.
-			const sourceLine = html.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const sourceLine = html.match(/<aside\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 			const csvMatch = sourceLine.match(/href="data:text\/csv;charset=utf-8,([^"]+)"/i);
 			assert.ok(csvMatch, `${route}: missing overview CSV download`);
 			const csvText = decodeURIComponent(csvMatch[1].replaceAll("&amp;", "&"));

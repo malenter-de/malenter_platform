@@ -30,7 +30,7 @@ export type CompareCell =
 	| {
 			comparable: false;
 			notComparableLabel: string;
-			reasonText: string;
+			reasonText: string | null;
 	  };
 
 export interface CompareRow {
@@ -102,14 +102,10 @@ const {
 		<div class="compare-body">
 			<p class="compare-table-caption" data-table-caption aria-hidden={heldBackNotes.length === 0 ? "true" : undefined}>
 				{#if heldBackNotes.length === 0}
-					{caption}{#if supplementTag}
-						· {supplementTag}
-					{/if}
+					{supplementTag ? `${caption.replace(/\.$/, "")} · ${supplementTag}.` : caption}
 				{:else}
 					<span aria-hidden="true"
-						>{caption}{#if supplementTag}
-							· {supplementTag}
-						{/if}</span
+						>{supplementTag ? `${caption.replace(/\.$/, "")} · ${supplementTag}.` : caption}</span
 					>
 				{/if}
 				{#if heldBackNotes.length > 0}
@@ -215,7 +211,9 @@ const {
 											{/if}
 										{:else}
 											<span class="cmp-na">{row.otherBasis.notComparableLabel}</span>
-											<span class="cmp-reason"> ({row.otherBasis.reasonText})</span>
+											{#if row.otherBasis.reasonText}
+												<span class="cmp-reason"> ({row.otherBasis.reasonText})</span>
+											{/if}
 										{/if}
 									</td>
 								{/if}
@@ -259,7 +257,9 @@ const {
 										{/if}
 									{:else}
 										<span class="cmp-na">{row.prevYear.notComparableLabel}</span>
-										<span class="cmp-reason"> ({row.prevYear.reasonText})</span>
+										{#if row.prevYear.reasonText}
+											<span class="cmp-reason"> ({row.prevYear.reasonText})</span>
+										{/if}
 									{/if}
 								</td>
 							</tr>

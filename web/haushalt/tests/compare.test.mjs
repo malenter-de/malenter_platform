@@ -1310,8 +1310,8 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 					);
 				}
 
-				// Source line (hh-web-overview rule 7: every plan read, data page link, CSV download)
-				const srcLine = html.match(/<p\b[^>]*data-trend-source[^>]*>([\s\S]*?)<\/p>/i);
+				// Source line (hh-web-overview rule 7 & hh-ui-notices L7: one visible line + "Für Fachleute" fold with data/CSV links)
+				const srcLine = html.match(/<aside\b[^>]*data-trend-source[^>]*>([\s\S]*?)<\/aside>/i);
 				assert.ok(srcLine, `${route}: Req 8 — missing source line`);
 				assert.ok(
 					srcLine[1].includes("2025") && srcLine[1].includes("2026"),
@@ -1516,7 +1516,7 @@ test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines
 
 		// Req 8 & L6: trend page /verlauf/aufgabe/ has 12 rows in table, clean CSV diffPct is plain numeric, and part sparkline has AT MOST 10 points (2017..2026)!
 		const trendRootDe = await readFile(routeToDistFile(outDir, "/verlauf/aufgabe/"), "utf8");
-		const trendSrcLine = trendRootDe.match(/<p\b[^>]*data-trend-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+		const trendSrcLine = trendRootDe.match(/<aside\b[^>]*data-trend-source[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 		const trendCsvAnchor = parseAnchors(trendSrcLine).find(
 			(a) => a.href?.startsWith("data:text/csv;charset=utf-8,") && a.download?.endsWith(".csv"),
 		);

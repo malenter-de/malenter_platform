@@ -576,7 +576,7 @@ function buildCompareCell(
 		return {
 			comparable: false,
 			notComparableLabel: cmp.notComparable,
-			reasonText: cmp.reasons[reason],
+			reasonText: reason === "not_linked" ? null : cmp.reasons[reason],
 		};
 	}
 

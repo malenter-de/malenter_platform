@@ -43,6 +43,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { rowPlainName } from "./row-blocks.ts";
+import { annotateTextWithTerms, createSectionTermTracker, type TermTextSegment } from "./terms.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -79,6 +80,7 @@ export interface SupplementNoticeData {
 	compactText?: string;
 	originallySummary?: string;
 	derivedNote?: string;
+	derivedNoteSegments?: TermTextSegment[];
 	droppedItemsNote?: string;
 	topChanges: SupplementChangeItem[];
 	allChanges: SupplementChangeItem[];
@@ -662,6 +664,14 @@ export function formatTotalsSupplementNotice(params: {
 		entryFoldSummary: s.noticeEntryFoldSummary,
 		originallySummary: origParts.length > 0 ? `${s.noticeOriginallyPrefix} ${origParts.join(", ")}.` : undefined,
 		derivedNote: group.all_derived ? s.noticeDerivedSingleNote : group.any_derived ? s.noticeDerivedNote : undefined,
+		derivedNoteSegments:
+			group.all_derived || group.any_derived
+				? annotateSupplementOnly(
+						group.all_derived ? s.noticeDerivedSingleNote : s.noticeDerivedNote,
+						locale,
+						`supp-derived-${planSummary.plan_year}`,
+					)
+				: undefined,
 		topChanges: partitioned.topChanges,
 		allChanges: partitioned.allChanges,
 		allChangesSummary: partitioned.allChangesSummary,
@@ -723,6 +733,13 @@ export function formatChildrenSupplementNotice(params: {
 		compactLead: buildCompactLead(supp, planSummary.plan_year, locale),
 		compactText,
 		derivedNote: group.any_derived ? (group.all_derived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
+		derivedNoteSegments: group.any_derived
+			? annotateSupplementOnly(
+					group.all_derived ? s.noticeDerivedSingleNote : s.noticeDerivedNote,
+					locale,
+					`supp-derived-ch-${planSummary.plan_year}`,
+				)
+			: undefined,
 		topChanges,
 		allChanges,
 		allChangesSummary,
@@ -1699,10 +1716,18 @@ export function formatPlanWithSupplementLabel(
 
 export interface SourceSupplementItem {
 	label: string;
+	labelSegments?: TermTextSegment[];
 	officialUrl: string;
 	linkLabel: string;
 	pageHref: string;
 	pageLinkLabel: string;
+}
+
+function annotateSupplementOnly(text: string, locale: Locale, scopeId: string): TermTextSegment[] {
+	const tracker = createSectionTermTracker(locale, scopeId);
+	return annotateTextWithTerms(text, tracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt" ? { kind: "text", value: seg.term.label } : seg,
+	);
 }
 
 /** Build SourceNotice supplement entries for a plan's applied supplementary budgets. */
@@ -1713,14 +1738,17 @@ export function buildSourceSupplementItems(
 ): SourceSupplementItem[] {
 	if (!supplements || supplements.length === 0) return [];
 	const s = copy[locale].supplements;
+	const tracker = createSectionTermTracker(locale, `src-supp-${planYear}`);
 	return [...supplements]
 		.sort((a, b) => a.number - b.number)
 		.map((ref) => {
 			const ordinal = formatOrdinal(ref.number, locale);
 			const docLabel = formatSupplementDocLabel(ref.number, planYear, locale);
 			const host = urlHost(ref.official_url);
+			const label = fill(s.sourceIncludedNote, { ordinal, year: planYear });
 			return {
-				label: fill(s.sourceIncludedNote, { ordinal, year: planYear }),
+				label,
+				labelSegments: annotateTextWithTerms(label, tracker),
 				officialUrl: ref.official_url,
 				linkLabel: fill(s.noticeDocLink, { docLabel, host }),
 				pageHref: supplementRoute(locale, planYear),

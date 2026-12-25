@@ -9,6 +9,7 @@
 // (ring/bars + ranked list) -> year chart (neutral --hh-whole, no table,
 // linking to /verlauf/aufgabe/) -> further pages, source line with CSV,
 // per-resident attribution note and a closed glossary fold.
+import "../styles/notices.css";
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
@@ -1607,22 +1608,39 @@ const homePerCapitaNote =
 
 	<section class="section rule-top links-section">
 		<div class="wrap section-stack">
-			<p id="quelle" class="overview-source" data-overview-source data-source-line>
-				<strong>{ov.sourceLinePrefix}</strong> {overviewYears.sourcePlanNames.join(", ")}
-				{featuredDoc && (
-					<>
-						{" · "}
-						<a href={featuredDoc.official_url} rel="noopener noreferrer external">
-							{fill(t.source.linkLabel, { host: urlHost(featuredDoc.official_url) })}
-						</a>
-					</>
-				)}{" · "}
-				<a href={routes.method[locale]}>{t.source.methodLinkLabel}</a> ·{" "}
-				<a href={routes.data[locale]}>{t.nav.data}</a> ·{" "}
-				<a href={overviewYears.csvHref} download={overviewYears.csvFileName}>
-					{ov.sourceLineCsvLink}
-				</a>
-			</p>
+			<aside
+				id="quelle"
+				class="source-box arbo-surface overview-source"
+				data-source-notice
+				data-overview-source
+				aria-label={t.source.heading}
+			>
+				<p class="source-line" data-source-line>
+					<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
+					{overviewYears.sourcePlanNames.join(", ")}
+					{featuredDoc && (
+						<>
+							{" · "}
+							<a class="source-ext" href={featuredDoc.official_url} rel="noopener noreferrer external">
+								{fill(t.source.linkLabel, { host: urlHost(featuredDoc.official_url) })}
+							</a>{" "}
+							<span class="source-leaving">{`(${t.source.leavingNotice})`}</span>
+						</>
+					)}
+				</p>
+				<details class="source-specialists" data-source-specialists data-print-expand>
+					<summary class="source-specialists-summary">{t.source.specialistsSummary}</summary>
+					<div class="source-specialists-body">
+						<p class="source-method">
+							<a class="source-method-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
+							<a class="source-method-link" href={routes.data[locale]} data-source-data-link>{t.nav.data}</a>
+							<a class="source-method-link" href={overviewYears.csvHref} download={overviewYears.csvFileName}>
+								{ov.sourceLineCsvLink}
+							</a>
+						</p>
+					</div>
+				</details>
+			</aside>
 
 			{homePerCapitaNote && <PerCapitaNote {...homePerCapitaNote} />}
 

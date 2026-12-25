@@ -214,6 +214,7 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
 					.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
 					.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, "")
+					.replace(/<summary\b[^>]*>[\s\S]*?<\/summary>/gi, "")
 					.replace(/<details\b[^>]*class="[^"]*\bterm-notes\b[^"]*"[^>]*>[\s\S]*?<\/details>/gi, "")
 					.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "")
 					.replace(/<span\b[^>]*\bclass="sr-only"[^>]*>[\s\S]*?<\/span>/gi, "");

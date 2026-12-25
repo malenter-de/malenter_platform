@@ -2,6 +2,7 @@
 // Shared trend view across all released fiscal years for a task-lens node of
 // kind root, area, or group (requirements 8 & 9):
 // /verlauf/aufgabe/[{id}/] (de) and /en/trend/task/[{id}/] (en).
+import "../styles/notices.css";
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import InvestmentsYearsChart from "../components/InvestmentsYearsChart.svelte";
@@ -144,6 +145,26 @@ const heroTermTracker = createSectionTermTracker(locale, `trend-hero-${meta.id}`
 const yearsTermTracker = createSectionTermTracker(locale, `trend-years-${meta.id}`);
 const invTermTracker = createSectionTermTracker(locale, `trend-inv-${meta.id}`);
 const partsTermTracker = createSectionTermTracker(locale, `trend-parts-${meta.id}`);
+const trendSuppTracker = createSectionTermTracker(locale, `trend-supp-${meta.id}`);
+
+function splitSourceSupplementLabel(label: string) {
+	const match = label.match(/^(.+?)\s+(\([^)]*(?:Nachtrag|supplement)[^)]*\))$/i);
+	if (!match) return null;
+	const segments = annotateTextWithTerms(match[2], trendSuppTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+	return { base: match[1], parenSegments: segments };
+}
+
+function annotateTrendSupplementOnly(text: string) {
+	return annotateTextWithTerms(text, trendSuppTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+}
 
 const eyebrowSegments = annotateTextWithTerms(eyebrowText, heroTermTracker);
 const newestYearNoteSegments = trend.newestYearNote
@@ -731,27 +752,39 @@ const distributionLink = {
 										</td>
 									)}
 									<td class="sources-cell">
-										{row.sources.map((src, sIdx) => (
-											<>
-												{sIdx > 0 && " · "}
-												<span class="source-item">
-													{src.href ? (
-														<a class="source-doc-link" href={src.href}>
-															{src.label}
-														</a>
-													) : (
-														src.label
-													)}
-													{src.heldBackDetail && (
-														<span class="held-back-detail" data-held-back-mark>
-															{" "}
-															<span aria-hidden="true">⚠</span>
-															<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
-														</span>
-													)}
-												</span>
-											</>
-										))}
+										{row.sources.map((src, sIdx) => {
+											const splitSupp = splitSourceSupplementLabel(src.label);
+											return (
+												<>
+													{sIdx > 0 && " · "}
+													<span class="source-item">
+														{src.href ? (
+															splitSupp ? (
+																<>
+																	<a class="source-doc-link" href={src.href}>
+																		{splitSupp.base}
+																	</a>{" "}
+																	<TermText segments={splitSupp.parenSegments} />
+																</>
+															) : (
+																<a class="source-doc-link" href={src.href}>
+																	{src.label}
+																</a>
+															)
+														) : (
+															<TermText segments={annotateTrendSupplementOnly(src.label)} />
+														)}
+														{src.heldBackDetail && (
+															<span class="held-back-detail" data-held-back-mark>
+																{" "}
+																<span aria-hidden="true">⚠</span>
+																<span class="sr-only"> {ov.heldBackShortAlt}:</span> {src.heldBackDetail}
+															</span>
+														)}
+													</span>
+												</>
+											);
+										})}
 									</td>
 								</tr>
 							))}
@@ -942,23 +975,39 @@ const distributionLink = {
 
 			{trend.parts.length > 0 && <TrendPartsList idPrefix={`trend-parts-${locale}-${meta.id}`} parts={trend.parts} />}
 
-			<p id="quelle" class="trend-source" data-trend-source data-source-line>
-				<strong>{ov.sourceLinePrefix}</strong> {trend.sourcePlanNames.join(", ")}
-				{newestPlanDoc && (
-					<>
-						{" · "}
-						<a href={newestPlanDoc.official_url} rel="noopener noreferrer external">
-							{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
-						</a>
-					</>
-				)}{" · "}
-				<a href={routes.method[locale]}>{t.source.methodLinkLabel}</a> ·{" "}
-				<a href={routes.data[locale]}>{t.nav.data}</a> ·{" "}
-				<a href={trend.csvHref} download={trend.csvFileName}>
-					{ov.sourceLineCsvLink}
-				</a>
-				{hasAnyTrendSupplement && <> — {t.source.leavingNotice}</>}
-			</p>
+			<aside
+				id="quelle"
+				class="source-box arbo-surface trend-source"
+				data-source-notice
+				data-trend-source
+				aria-label={t.source.heading}
+			>
+				<p class="source-line" data-source-line>
+					<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
+					{trend.sourcePlanNames.join(", ")}
+					{newestPlanDoc && (
+						<>
+							{" · "}
+							<a class="source-ext" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
+								{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+							</a>{" "}
+							<span class="source-leaving">{`(${t.source.leavingNotice})`}</span>
+						</>
+					)}
+				</p>
+				<details class="source-specialists" data-source-specialists data-print-expand>
+					<summary class="source-specialists-summary">{t.source.specialistsSummary}</summary>
+					<div class="source-specialists-body">
+						<p class="source-method">
+							<a class="source-method-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a>
+							<a class="source-method-link" href={routes.data[locale]} data-source-data-link>{t.nav.data}</a>
+							<a class="source-method-link" href={trend.csvHref} download={trend.csvFileName}>
+								{ov.sourceLineCsvLink}
+							</a>
+						</p>
+					</div>
+				</details>
+			</aside>
 
 			<TermNotes heading={t.ui.termsHeading} items={trendTermNotes} />
 		</div>

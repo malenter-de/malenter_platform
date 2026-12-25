@@ -1717,6 +1717,7 @@ export const en: Copy = {
 		heldBackDocMany: "Note: {detail} from this document are held back.",
 		heldBackLinkLabel: "View document details on the data page",
 		apiLabel: "Frozen API answer:",
+		specialistsSummary: "For specialists",
 	},
 	corrections: {
 		amendBeforePage: "Corrected: On ",

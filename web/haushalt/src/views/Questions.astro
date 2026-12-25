@@ -5,6 +5,7 @@
 // answer: short intro (<= 5 sentences), Ask AI link at top and bottom, and the
 // ordered questions with live build-time figures, 1–2 plain sentences and a link to every page its figures stand on.
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -30,6 +31,7 @@ import {
 } from "../lib/api/index.ts";
 import { hasAccountsResult, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
 import { prepareQuestionsPageModel, validateQuestionsConfig } from "../lib/questions.ts";
+import { annotateTextWithTerms, createSectionTermTracker, type TermTextSegment } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
@@ -167,6 +169,22 @@ if (model.items.some((item) => item.id === "nachtrag")) {
 	termIds.push("nachtragshaushalt");
 }
 const termNotes = buildTermNotes(termIds, locale);
+const questionsSuppTracker = createSectionTermTracker(locale, "questions-supp");
+function annotateNachtragOnly(text: string): TermTextSegment[] {
+	return annotateTextWithTerms(text, questionsSuppTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt" ? { kind: "text", value: seg.term.label } : seg,
+	);
+}
+const renderedItems = model.items.map((item) => ({
+	...item,
+	figureSegments: item.figureRuns ? null : annotateNachtragOnly(item.figure),
+	renderedFigureRuns: item.figureRuns
+		? item.figureRuns.map((run) => ({
+				...run,
+				segments: run.lang ? null : annotateNachtragOnly(run.text),
+			}))
+		: null,
+}));
 ---
 
 <Layout
@@ -194,13 +212,25 @@ const termNotes = buildTermNotes(termIds, locale);
 		</p>
 
 		<ol class="questions-list" data-questions-list>
-			{model.items.map((item) => (
+			{renderedItems.map((item) => (
 				<li id={item.id} class="question-card arbo-surface" data-question-card={item.id}>
 					<h2 class="question-title">{item.question}</h2>
 					<p class="question-figure tnum" title={item.figureTitle} data-question-figure>
-						{item.figureRuns
-							? item.figureRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))
-							: item.figure}
+						{item.renderedFigureRuns ? (
+							item.renderedFigureRuns.map((run) =>
+								run.lang ? (
+									<span lang={run.lang}>{run.text}</span>
+								) : run.segments ? (
+									<TermText segments={run.segments} />
+								) : (
+									run.text
+								),
+							)
+						) : item.figureSegments ? (
+							<TermText segments={item.figureSegments} />
+						) : (
+							item.figure
+						)}
 					</p>
 					<p class="question-body" data-question-body>
 						{item.body}

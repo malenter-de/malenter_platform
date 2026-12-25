@@ -590,7 +590,7 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			assert.doesNotMatch(mainHtml, /data-overview-links/, `${route}: overview links block must be removed`);
 
 			// Req 7 & L2: source line prose (outside <a> tags, so CSV data URLs cannot false-pass) names every plan read.
-			const sourceLine = mainHtml.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const sourceLine = mainHtml.match(/<aside\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 			const sourceTextOutsideLinks = stripTags(sourceLine.replace(/<a\b[\s\S]*?<\/a>/gi, " "));
 			const planPrefix = locale === "de" ? "Haushaltsplan" : "Budget plan";
 			assert.ok(
@@ -909,7 +909,7 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			assert.equal(diff2024.includes("⚠"), false, `${route}: Req 5 — clean 2024 card diff must carry no warning mark`);
 
 			// L6: clean 2024 CSV row uses plain numeric diffPct (e.g. -5), no % or Unicode minus.
-			const gapSourceLine = html.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const gapSourceLine = html.match(/<aside\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 			const gapCsvAnchor = parseAnchors(gapSourceLine).find(
 				(a) => a.href?.startsWith("data:text/csv;charset=utf-8,") && a.download?.endsWith(".csv"),
 			);

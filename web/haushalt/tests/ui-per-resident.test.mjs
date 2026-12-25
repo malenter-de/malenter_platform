@@ -1253,7 +1253,7 @@ test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves
 			1,
 			"L4 /verlauf/aufgabe/: with population only for 2026, lead must show exactly 1 per-resident span",
 		);
-		const trendBSource = trendB.match(/<p\b[^>]*data-trend-source[^>]*>[\s\S]*?<\/p>/i)?.[0] ?? "";
+		const trendBSource = trendB.match(/<aside\b[^>]*data-trend-source[^>]*>[\s\S]*?<\/aside>/i)?.[0] ?? "";
 		const csvB = decodeDataCsvHref(trendBSource);
 		const csvBLines = csvB.trim().split(/\r?\n/);
 		const pcIdxB = parseCsvLine(csvBLines[0]).findIndex((c) => /je Einwohnerin und Einwohner/i.test(c));

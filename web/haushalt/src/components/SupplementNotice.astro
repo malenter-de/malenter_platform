@@ -9,6 +9,7 @@
 
 import "../styles/notices.css";
 import { assertNoEqualSupplementNoticeStrings, type SupplementNoticeData } from "../lib/supplements.ts";
+import TermText from "./TermText.astro";
 
 interface Props {
 	notice: SupplementNoticeData | null | undefined;
@@ -65,7 +66,7 @@ const foldSummaryText = fold && notice ? (oneLineLead ?? notice.entryLead ?? not
 			)}
 			{notice.derivedNote && (
 				<p class="supplement-derived-note" data-supplement-derived>
-					{notice.derivedNote}
+					{notice.derivedNoteSegments ? <TermText segments={notice.derivedNoteSegments} /> : notice.derivedNote}
 				</p>
 			)}
 			{notice.droppedItemsNote && (
@@ -166,7 +167,7 @@ const foldSummaryText = fold && notice ? (oneLineLead ?? notice.entryLead ?? not
 
 				{!compact && notice.derivedNote && (
 					<p class="supplement-derived-note" data-supplement-derived>
-						{notice.derivedNote}
+						{notice.derivedNoteSegments ? <TermText segments={notice.derivedNoteSegments} /> : notice.derivedNote}
 					</p>
 				)}
 
