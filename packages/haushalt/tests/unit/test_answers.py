@@ -2395,28 +2395,41 @@ def test_published_area_range_code_freezes_as_unassigned_without_raising(
     ]
 
 
-def test_answers_receives_profile_on_published_release_without_sh_module_globals() -> None:
-    """M1: PublishedRelease carries profile and answers.py imports no SH module constants."""
-    import ast
-    from dataclasses import fields
+def test_answers_reads_product_areas_and_row_labels_from_handed_profile(
+    sample_release: PublishedRelease,
+) -> None:
+    """M1/L6: get_lens and get_unit reflect product areas and row metadata from release.profile."""
+    ars = sample_release.release.ars
+    row1 = SCHLESWIG_HOLSTEIN.partial_result_row_specs[1]
+    custom_profile = replace(
+        SCHLESWIG_HOLSTEIN,
+        product_areas={**SCHLESWIG_HOLSTEIN.product_areas, "1": "Musterbereich Eins"},
+        partial_result_row_specs={
+            **SCHLESWIG_HOLSTEIN.partial_result_row_specs,
+            1: replace(row1, plain_de="Muster-Steuern"),
+        },
+    )
+    custom_rel = replace(sample_release, profile=custom_profile)
 
-    from haushalt import answers
+    lens = get_lens(custom_rel, ars, 2026, "task")
+    area_1 = next(n for n in lens["nodes"] if n["id"] == "area-1")
+    assert "Musterbereich Eins" in area_1["label"]
 
-    assert any(f.name == "profile" for f in fields(PublishedRelease))
-
-    tree = ast.parse(Path(answers.__file__).read_text(encoding="utf-8"), filename=answers.__file__)
-    imported_from_state_modules = {
-        alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom)
-        and node.module
-        in {
-            "haushaltsrecht.state_forms",
-            "haushaltsrecht.forms",
-            "haushaltsrecht.account_chart",
-        }
-        for alias in node.names
-    }
-    assert "PARTIAL_RESULT_FORM" not in imported_from_state_modules
-    assert "RULES" not in imported_from_state_modules
-    assert "parse_framework_code" not in imported_from_state_modules
+    target_slug = next(
+        u.slug
+        for u in custom_rel.units
+        if u.plan_year == 2026
+        and u.code
+        and not u.is_whole_budget
+        and any(
+            a.plan_year == 2026
+            and a.unit_slug == u.slug
+            and a.statement == "result"
+            and a.row_no == 1
+            for a in custom_rel.amounts
+        )
+    )
+    unit_doc = get_unit(custom_rel, ars, 2026, target_slug)
+    result_table = next(t for t in unit_doc["tables"] if t["statement"] == "result")
+    line_1 = next(ln for ln in result_table["lines"] if ln["row"] == 1)
+    assert line_1["plain_de"] == "Muster-Steuern"

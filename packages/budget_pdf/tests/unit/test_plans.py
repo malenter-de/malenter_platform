@@ -803,27 +803,38 @@ def test_dated_overall_result_plan_is_read_even_when_whole_budget_partial_exists
     assert (part_table.overall, part_table.unit.level) == (False, "Budgetgruppe")
 
 
-def test_plans_reader_keeps_no_state_framework_regexes_or_hardcoded_max_row() -> None:
-    """L5: product-framework code patterns and max_form_row come from StateProfile, not plans.py."""
-    import ast
-    from pathlib import Path
+def test_plans_reader_uses_handed_profile_framework_patterns_and_max_row(
+    sheet, table_rows, pivot_plan_sheet
+) -> None:
+    """L5/L6: read_tables obeys the handed StateProfile's framework regexes and max_form_row."""
+    import re
+    from dataclasses import replace
 
-    from budget_pdf import plans
+    custom_fw = replace(
+        SCHLESWIG_HOLSTEIN.product_framework,
+        printed_code_pattern=re.compile(r"^(X-\d+\.\d+)$"),
+    )
+    custom_code_profile = replace(SCHLESWIG_HOLSTEIN, product_framework=custom_fw)
+    page_with_custom_code = (
+        sheet("result", 2024, units=(("Budgetgruppe", "1201", "X-1.1", "Musteramt"),))
+        .rows(table_rows("result"))
+        .page(10)
+    )
+    sh_reading = read_tables([page_with_custom_code], profile=SCHLESWIG_HOLSTEIN)
+    custom_reading = read_tables([page_with_custom_code], profile=custom_code_profile)
+    assert sh_reading.tables[0].unit.code is None
+    assert custom_reading.tables[0].unit.code == "X-1.1"
 
-    for forbidden in (
-        "FRAMEWORK_TOP",
-        "FRAMEWORK_AREA",
-        "FRAMEWORK_GROUP",
-        "FRAMEWORK_PRODUCT",
-        "CODE",
-    ):
-        assert not hasattr(plans, forbidden), f"plans.py must read {forbidden} from StateProfile"
-
-    source = Path(plans.__file__).read_text(encoding="utf-8")
-    tree = ast.parse(source, filename=plans.__file__)
-    literal_48 = [
-        node.lineno
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and not isinstance(node.value, bool) and node.value == 48
-    ]
-    assert literal_48 == [], f"plans.py hardcodes max form row 48 at lines {literal_48}"
+    # A profile's max_form_row bounds swapped column-1/2 detection in read_tables:
+    # rows 11..15 paired with account groups 50..54 detect swapped columns under SH
+    # (max_form_row=48) and read row 11, whereas a profile capped at max_form_row=10 does not.
+    pivot = pivot_plan_sheet("result", 2022, units=("1 Sachbereich Hauptamt",))
+    for n, grp in ((11, "50"), (12, "51"), (13, "52"), (14, "53"), (15, "54")):
+        pivot.row(n, f"Aufwand {n}", [100] * 6, group=grp)
+    pivot_page = pivot.page(20)
+    sh_pivot = read_tables([pivot_page], profile=SCHLESWIG_HOLSTEIN).tables[0]
+    low_max_pivot = read_tables(
+        [pivot_page], profile=replace(SCHLESWIG_HOLSTEIN, max_form_row=10)
+    ).tables[0]
+    assert 11 in sh_pivot.rows
+    assert 11 not in low_max_pivot.rows
