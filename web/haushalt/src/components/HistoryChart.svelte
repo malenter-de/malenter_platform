@@ -46,12 +46,14 @@ const {
 
 const PANEL_HEIGHT_SINGLE = 248;
 const PANEL_HEIGHT_STACKED = 212;
-const NARROW_WIDTH = 360;
-const NARROW_PAD_LEFT = 114;
+const NARROW_WIDTH = 460;
+const NARROW_PAD_LEFT = 124;
 const NARROW_PAD_RIGHT = 24;
-const NARROW_PANEL_STACKED = 224;
+const NARROW_PANEL_STACKED = 204;
 const PANEL_GAP = 28;
+const NARROW_PANEL_GAP = 20;
 const PAD_BOTTOM = 44;
+const NARROW_PAD_BOTTOM = 48;
 
 /** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
 function splitLineSegments(points: readonly HistoryPoint[], breakYears: ReadonlySet<number>): HistoryPoint[][] {
@@ -88,7 +90,7 @@ function buildHistoryLayout(isNarrow: boolean) {
 		.range([padLeft, width - padRight]);
 
 	const sparseTicks = years.length > 12;
-	const minTickGapPx = isNarrow ? 54 : 48;
+	const minTickGapPx = isNarrow ? 50 : 48;
 	const lastYearTick = years[years.length - 1];
 	const lastTickX = lastYearTick !== undefined ? Math.round(xScale(lastYearTick) * 10) / 10 : 0;
 	const rawXTicks: { year: number; x: number }[] = [];
@@ -113,16 +115,12 @@ function buildHistoryLayout(isNarrow: boolean) {
 		}
 	}
 
-	const xTicks = isNarrow
-		? (() => {
-				if (rawXTicks.length <= 3) return rawXTicks;
-				const midIdx = Math.floor(rawXTicks.length / 2);
-				return [rawXTicks[0], rawXTicks[midIdx], rawXTicks[rawXTicks.length - 1]];
-			})()
-		: rawXTicks;
+	const xTicks = rawXTicks;
 
 	const multiPanel = model.panels.length > 1;
 	const basePanelHeight = multiPanel ? (isNarrow ? NARROW_PANEL_STACKED : PANEL_HEIGHT_STACKED) : PANEL_HEIGHT_SINGLE;
+	const panelGap = isNarrow ? NARROW_PANEL_GAP : PANEL_GAP;
+	const padBottom = isNarrow ? NARROW_PAD_BOTTOM : PAD_BOTTOM;
 
 	// Assign chronological 1-based numbers to every unique break year shown on this chart (Director 5).
 	const numberedBreakNotes: { num: number; year: number; kind: string; text: string }[] = [];
@@ -138,10 +136,10 @@ function buildHistoryLayout(isNarrow: boolean) {
 	let cursorY = 0;
 	const panels = model.panels.map((panel, pIdx) => {
 		const isLast = pIdx === model.panels.length - 1;
-		const titleOffset = panel.title ? (isNarrow ? 28 : 26) : 6;
-		const breakOffset = panel.breaks.length > 0 ? (isNarrow ? 34 : 32) : 14;
+		const titleOffset = panel.title ? (isNarrow ? 30 : 26) : 6;
+		const breakOffset = panel.breaks.length > 0 || panel.gapRange ? (isNarrow ? 38 : 32) : 14;
 		const padTop = cursorY + titleOffset + breakOffset;
-		const panelBottom = cursorY + basePanelHeight - (isLast ? PAD_BOTTOM : 14);
+		const panelBottom = cursorY + basePanelHeight - (isLast ? padBottom : 14);
 
 		const maxTick = panel.yTicks.length > 0 ? Math.max(...panel.yTicks.map((t) => t.value)) : 100;
 		const yScale = scaleLinear()
@@ -179,13 +177,22 @@ function buildHistoryLayout(isNarrow: boolean) {
 		}));
 
 		const gapRangeMark = panel.gapRange
-			? {
-					id: `${panel.gapRange.fromYear}-${panel.gapRange.toYear}`,
-					label: panel.gapRange.label,
-					x1: Math.round(xScale(panel.gapRange.fromYear) * 10) / 10,
-					x2: Math.round(xScale(panel.gapRange.toYear) * 10) / 10,
-					midX: Math.round(((xScale(panel.gapRange.fromYear) + xScale(panel.gapRange.toYear)) / 2) * 10) / 10,
-				}
+			? (() => {
+					const x1 = Math.round(xScale(panel.gapRange.fromYear) * 10) / 10;
+					const x2 = Math.round(xScale(panel.gapRange.toYear) * 10) / 10;
+					const midX = Math.round(((x1 + x2) / 2) * 10) / 10;
+					const charW = isNarrow ? 12.5 : 7.2;
+					const halfW = Math.ceil((panel.gapRange.label.length * charW) / 2) + 6;
+					const labelX = Math.round(Math.max(padLeft + halfW + 14, Math.min(width - padRight - halfW, midX)) * 10) / 10;
+					return {
+						id: `${panel.gapRange.fromYear}-${panel.gapRange.toYear}`,
+						label: panel.gapRange.label,
+						x1,
+						x2,
+						midX,
+						labelX,
+					};
+				})()
 			: null;
 
 		const renderedSeries = panel.series.map((s) => {
@@ -245,7 +252,7 @@ function buildHistoryLayout(isNarrow: boolean) {
 		}
 
 		const titleY = cursorY + 20;
-		cursorY += basePanelHeight + (isLast ? 0 : PANEL_GAP);
+		cursorY += basePanelHeight + (isLast ? 0 : panelGap);
 		return {
 			id: panel.id,
 			title: panel.title,
@@ -567,25 +574,25 @@ const descId = $derived(`${idPrefix}-desc`);
 						<line
 							x1={panel.gapRangeMark.x1}
 							x2={panel.gapRangeMark.x2}
-							y1={panel.padTop + 20}
-							y2={panel.padTop + 20}
+							y1={panel.padTop - 8}
+							y2={panel.padTop - 8}
 							class="history-gap-tick"
 						/>
 						<line
 							x1={panel.gapRangeMark.x1}
 							x2={panel.gapRangeMark.x1}
-							y1={panel.padTop + 20}
-							y2={panel.padTop + 28}
+							y1={panel.padTop - 8}
+							y2={panel.padTop - 2}
 							class="history-gap-tick"
 						/>
 						<line
 							x1={panel.gapRangeMark.x2}
 							x2={panel.gapRangeMark.x2}
-							y1={panel.padTop + 20}
-							y2={panel.padTop + 28}
+							y1={panel.padTop - 8}
+							y2={panel.padTop - 2}
 							class="history-gap-tick"
 						/>
-						<text class="history-gap-label" x={panel.gapRangeMark.midX} y={panel.padTop + 13} text-anchor="middle">
+						<text class="history-gap-label" x={panel.gapRangeMark.labelX} y={panel.padTop - 15} text-anchor="middle">
 							{panel.gapRangeMark.label}
 						</text>
 					{/if}
@@ -597,30 +604,33 @@ const descId = $derived(`${idPrefix}-desc`);
 							{/each}
 
 							{#each s.plottedPoints as pt (pt.year)}
-								{#if s.markerShape === "square"}
-									<rect
-										class={`history-marker is-${s.seriesKind}`}
-										x={pt.x - 2.6}
-										y={pt.y - 2.6}
-										width="5.2"
-										height="5.2"
-									/>
-								{:else if s.markerShape === "diamond"}
-									<polygon
-										class={`history-marker is-${s.seriesKind}`}
-										points={`${pt.x},${pt.y - 3.6} ${pt.x + 3.6},${pt.y} ${pt.x},${pt.y + 3.6} ${pt.x - 3.6},${pt.y}`}
-									/>
-								{:else if s.markerShape === "triangle"}
-									<polygon
-										class={`history-marker is-${s.seriesKind}`}
-										points={`${pt.x},${pt.y - 3.6} ${pt.x + 3.5},${pt.y + 2.8} ${pt.x - 3.5},${pt.y + 2.8}`}
-									/>
-								{:else}
-									<circle class={`history-marker is-${s.seriesKind}`} cx={pt.x} cy={pt.y} r="2.8" />
-								{/if}
-								{#if pt.isPlan}
-									<circle class="history-plan-halo" cx={pt.x} cy={pt.y} r="5.2" fill="none" />
-								{/if}
+								<g data-history-point={pt.year}>
+									<title>{pt.markAlt}</title>
+									{#if s.markerShape === "square"}
+										<rect
+											class={`history-marker is-${s.seriesKind}`}
+											x={pt.x - 2.6}
+											y={pt.y - 2.6}
+											width="5.2"
+											height="5.2"
+										/>
+									{:else if s.markerShape === "diamond"}
+										<polygon
+											class={`history-marker is-${s.seriesKind}`}
+											points={`${pt.x},${pt.y - 3.6} ${pt.x + 3.6},${pt.y} ${pt.x},${pt.y + 3.6} ${pt.x - 3.6},${pt.y}`}
+										/>
+									{:else if s.markerShape === "triangle"}
+										<polygon
+											class={`history-marker is-${s.seriesKind}`}
+											points={`${pt.x},${pt.y - 3.6} ${pt.x + 3.5},${pt.y + 2.8} ${pt.x - 3.5},${pt.y + 2.8}`}
+										/>
+									{:else}
+										<circle class={`history-marker is-${s.seriesKind}`} cx={pt.x} cy={pt.y} r="2.8" />
+									{/if}
+									{#if pt.isPlan}
+										<circle class="history-plan-halo" cx={pt.x} cy={pt.y} r="5.2" fill="none" />
+									{/if}
+								</g>
 							{/each}
 						</g>
 					{/each}
@@ -628,13 +638,7 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/each}
 
 			{#each narrowLayout.xTicks as xt (xt.year)}
-				<text
-					class="year-tick tnum"
-					x={xt.x}
-					y={narrowLayout.height - 12}
-					text-anchor="middle"
-					data-axis-year={xt.year}
-				>
+				<text class="year-tick tnum" x={xt.x} y={narrowLayout.height - 8} text-anchor="middle" data-axis-year={xt.year}>
 					{xt.year}
 				</text>
 			{/each}
@@ -926,25 +930,25 @@ const descId = $derived(`${idPrefix}-desc`);
 	}
 
 	.history-chart :global(.history-svg-narrow text) {
-		font-size: 10px;
+		font-size: 12px;
 	}
 }
 
 @media (max-width: 34.99rem) {
 	.history-chart :global(.history-svg-narrow text) {
-		font-size: 13px;
+		font-size: 16px;
 	}
 }
 
 @media (max-width: 25.99rem) {
 	.history-chart :global(.history-svg-narrow text) {
-		font-size: 14.5px;
+		font-size: 19px;
 	}
 }
 
 @media (max-width: 22.49rem) {
 	.history-chart :global(.history-svg-narrow text) {
-		font-size: 16.5px;
+		font-size: 22px;
 	}
 }
 </style>
