@@ -1,0 +1,243 @@
+"""Shared key parsing, election-kind resolution and column-driven postal-mode rules.
+
+Used by state workbooks, municipal tables and portal CSV readers so key matching
+never collides on suffixes, independent cities (kreisfreie Städte) are never
+mislabeled as county elections, and ``postal_mode`` always comes strictly from
+the file's own columns.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from election_files.federal_columns import QueryKey
+from election_files.reading import (
+    AreaRef,
+    ElectionFileError,
+    ElectionKind,
+    PostalMode,
+    ReadingNote,
+    Turnout,
+    Unit,
+)
+
+_STAT_KEY_RE = re.compile(r"^(\d{2})(\d{3})(.+)$")
+_HYPHEN_LOWER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[a-zäöüß])")
+_HYPHEN_UPPER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[A-ZÄÖÜ])")
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+@dataclass(frozen=True)
+class ParsedStatKey:
+    """Components extracted from an 8+ character statistical district key (``KKGGGNNN``)."""
+
+    county: str
+    municipality: str
+    district_number: str
+    is_postal_code: bool
+    is_special_district: bool
+
+
+def parse_statistical_key(raw: str, *, source_ref: str) -> ParsedStatKey:
+    """Split a statistical district key such as ``77042001`` or ``77044007/2``."""
+    text = raw.strip()
+    if text.isdigit() and len(text) < 8:
+        text = text.zfill(8)
+    match = _STAT_KEY_RE.fullmatch(text)
+    if not match:
+        raise ElectionFileError(f"Malformed statistical district key {raw!r} ({source_ref})")
+    county, municipality, suffix = match.group(1), match.group(2), match.group(3)
+    muni_num = int(municipality)
+    is_postal = muni_num >= 900
+    is_special = (not is_postal) and len(suffix) >= 1 and suffix[0] == "8"
+    return ParsedStatKey(
+        county=county,
+        municipality=municipality,
+        district_number=suffix,
+        is_postal_code=is_postal,
+        is_special_district=is_special,
+    )
+
+
+def normalize_portal_area_key(
+    raw: str,
+    *,
+    source_ref: str,
+) -> tuple[str, str, str | None, str | None]:
+    """Normalize a portal key (5, 7, 8, 12, or 14 digits) without suffix collisions.
+
+    Returns ``(area_key, ags, association_or_none, trailing_ward_or_none)``.
+    - 5 digits (e.g. ``01001``): independent city -> ``area_key="01001000"``, ``ags="01001000"``.
+    - 7 digits (e.g. ``0100201``): independent city + 2-digit sub-district -> ``"01002000"`` + ward ``"01"``.
+    - 8 digits (e.g. ``99077042``): AGS -> ``area_key="99077042"``, ``ags="99077042"``.
+    - 12 digits (e.g. ``990770042042``): ARS -> ``area_key=raw``, ``ags=raw[:5]+raw[9:12]``, ``assoc=raw[5:9]``.
+    - 14 digits (e.g. ``99077004204214``): 12-digit ARS + 2-digit constituency/ward suffix.
+    """
+    cleaned = raw.strip()
+    if not cleaned.isascii() or not cleaned.isdigit():
+        raise ElectionFileError(f"Malformed official area key {raw!r} ({source_ref})")
+    n = len(cleaned)
+    if n == 5:
+        ags = f"{cleaned}000"
+        return ags, ags, None, None
+    if n == 7:
+        ags = f"{cleaned[:5]}000"
+        return ags, ags, None, cleaned[5:7]
+    if n == 8:
+        return cleaned, cleaned, None, None
+    if n == 12:
+        ags = cleaned[:5] + cleaned[9:12]
+        return cleaned, ags, cleaned[5:9], None
+    if n == 14:
+        ars = cleaned[:12]
+        ags = ars[:5] + ars[9:12]
+        return ars, ags, ars[5:9], cleaned[12:14]
+    raise ElectionFileError(
+        f"Unsupported official area key length ({n}) for {raw!r} ({source_ref})"
+    )
+
+
+def ags_matches_query(query: QueryKey, ags: str) -> bool:
+    """Match strictly on the whole 8-digit AGS, never a trailing substring."""
+    return len(ags) == 8 and ags == query.ags
+
+
+def is_independent_city_ags(ags: str, *, association: str | None = None) -> bool:
+    """Return True when an 8-digit German AGS denotes an independent city (kreisfreie Stadt).
+
+    An association-level key (e.g. ``010545488000`` with non-zero association
+    ``5488`` and municipality ``000``) is an Amt, not an independent city.
+    """
+    if len(ags) != 8 or ags[5:8] != "000":
+        return False
+    return not (association is not None and association.strip("0"))
+
+
+def unit_election_kind_for_area(
+    base_kind: ElectionKind | None,
+    *,
+    mixed_kreisfreie: bool,
+    ags: str,
+    association: str | None = None,
+) -> ElectionKind | None:
+    """Return the per-unit election kind for mixed county/independent-city files."""
+    if not mixed_kreisfreie:
+        return None
+    if is_independent_city_ags(ags, association=association):
+        return "municipal_council"
+    return "district_council" if base_kind is None else base_kind
+
+
+def resolve_reading_election_kind(
+    base_kind: ElectionKind | None,
+    *,
+    mixed_kreisfreie: bool,
+    units: list[Unit],
+    printed_totals: list[Unit],
+    notes: list[ReadingNote],
+) -> ElectionKind | None:
+    """Determine top-level ``election.kind`` without collapsing mixed files into one kind."""
+    if not mixed_kreisfreie:
+        return base_kind
+    observed = {u.election_kind for u in (*units, *printed_totals) if u.election_kind is not None}
+    if len(observed) == 1:
+        return next(iter(observed))
+    if len(observed) > 1:
+        notes.append(
+            ReadingNote(
+                code="mixed_election_kinds",
+                message=(
+                    "File combines municipal council elections in independent cities "
+                    "(kreisfreie Städte) with county council elections in counties; "
+                    "election.kind is left null and each unit carries its own election_kind"
+                ),
+            )
+        )
+        return None
+    return None
+
+
+def resolve_ballot_box_postal_mode(
+    turnout: Turnout,
+    *,
+    has_postal_column: bool,
+    has_separate_postal_unit: bool,
+    area_key: str,
+    source_ref: str,
+    notes: list[ReadingNote],
+) -> PostalMode | None:
+    """Derive ``postal_mode`` for a polling district strictly from the file's columns.
+
+    Never inspects the year. Where the columns do not decide whether postal
+    votes are included or counted separately, returns ``None`` and records a
+    ``postal_mode_unstated`` note.
+    """
+    if has_separate_postal_unit:
+        if (turnout.voters_postal or 0) > 0:
+            notes.append(
+                ReadingNote(
+                    code="postal_voters_in_ballot_box_with_separate_postal",
+                    message=(
+                        f"Polling district in {area_key} records {turnout.voters_postal} postal "
+                        "voters even though separate postal district(s) exist for this area"
+                    ),
+                    source_ref=source_ref,
+                )
+            )
+        return "separate"
+
+    if has_postal_column:
+        if (turnout.voters_postal or 0) > 0:
+            return "included"
+        if turnout.voters_postal == 0 and turnout.entitled_with_card == 0:
+            return "included"
+
+    notes.append(
+        ReadingNote(
+            code="postal_mode_unstated",
+            message=(
+                f"File columns do not decide whether postal votes are included in polling "
+                f"district for {area_key} (voters_postal={turnout.voters_postal}, "
+                f"entitled_with_card={turnout.entitled_with_card}, no separate postal unit)"
+            ),
+            source_ref=source_ref,
+        )
+    )
+    return None
+
+
+def clean_wrapped_heading(raw: str) -> str:
+    """Normalize line-wrapped spreadsheet headings, preserving real hyphens."""
+    step1 = _HYPHEN_LOWER_BREAK_RE.sub("", raw)
+    step2 = _HYPHEN_UPPER_BREAK_RE.sub("-", step1)
+    return _WHITESPACE_RE.sub(" ", step2).strip()
+
+
+def build_state_areas(
+    *,
+    ags: str,
+    area_key: str,
+    association: str | None = None,
+    district_name: str | None = None,
+    association_key: str | None = None,
+    association_name: str | None = None,
+    municipality_name: str | None = None,
+    constituency_key: str | None = None,
+    constituency_name: str | None = None,
+    ward_key: str | None = None,
+) -> tuple[AreaRef, ...]:
+    """Build ordered administrative and electoral ``AreaRef`` entries for one unit."""
+    areas: list[AreaRef] = [AreaRef(level="state", key=ags[:2], name=None)]
+    if ags[2] != "0":
+        areas.append(AreaRef(level="region", key=ags[:3], name=None))
+    if not is_independent_city_ags(ags, association=association):
+        areas.append(AreaRef(level="district", key=ags[:5], name=district_name))
+    if association_key:
+        areas.append(AreaRef(level="association", key=association_key, name=association_name))
+    areas.append(AreaRef(level="municipality", key=area_key, name=municipality_name))
+    if constituency_key:
+        areas.append(AreaRef(level="constituency", key=constituency_key, name=constituency_name))
+    if ward_key:
+        areas.append(AreaRef(level="ward", key=ward_key, name=None))
+    return tuple(areas)

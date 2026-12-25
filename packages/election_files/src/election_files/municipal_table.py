@@ -1,0 +1,523 @@
+"""Reader for municipality-level municipal-election tables with seat allocations.
+
+Reads workbooks structured as one row per municipality with repeated 3-column
+option blocks ``(Stimmen, Mandate Frauen, Mandate Männer)`` under a top row
+carrying ``(seq_no, option_name, option_type)`` — such as the statistical
+office's final municipal-election table.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from election_files.excel_io import (
+    SheetData,
+    assert_row_has_no_formulas,
+    cell_at,
+    cell_to_clean_str,
+    parse_excel_int,
+    read_workbook_sheets,
+)
+from election_files.federal_checks import RowCheckInput, validate_contest_options
+from election_files.federal_columns import clean_optional_label, parse_query_key
+from election_files.reading import (
+    Contest,
+    DocumentMeta,
+    ElectionFileError,
+    ElectionMeta,
+    Option,
+    OptionKind,
+    OptionSeat,
+    OptionVote,
+    PostalMode,
+    Reading,
+    ReadingNote,
+    ResultStatus,
+    SeatAllocation,
+    Turnout,
+    Unit,
+    UnitContestResult,
+    UnknownColumnError,
+)
+from election_files.state_keys import (
+    ags_matches_query,
+    build_state_areas,
+    clean_wrapped_heading,
+)
+from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES, sha256_file
+
+_GERMAN_DATE_RE = re.compile(
+    r"\b(\d{1,2})\.\s*(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+(\d{4})\b",
+    re.IGNORECASE,
+)
+_MONTHS_DE: dict[str, int] = {
+    "januar": 1,
+    "februar": 2,
+    "märz": 3,
+    "april": 4,
+    "mai": 5,
+    "juni": 6,
+    "juli": 7,
+    "august": 8,
+    "september": 9,
+    "oktober": 10,
+    "november": 11,
+    "dezember": 12,
+}
+
+_META_SUBHEADERS: dict[str, str] = {
+    "lfd. nr": "seq_no",
+    "lfd. nr.": "seq_no",
+    "ämterschlüssel": "association_code",
+    "gemeinde / amt": "association_or_muni",
+    "gemeindekennziffer": "municipality_key",
+    "gemeindename": "municipality_name",
+    "regulär zu vergebende sitze nach § 8 gkwg": "seats_regular",
+    "regulär zu vergebende sitze": "seats_regular",
+    "tatsächlich vergebene sitze": "seats_awarded",
+    "gemeindegrößenklasse": "size_class",
+    "wahlberechtigte": "entitled",
+    "wähler insgesamt": "voters",
+    "wählende insgesamt": "voters",
+    "darunter briefwähler": "voters_postal",
+    "darunter briefwählende": "voters_postal",
+    "ungültige stimmen": "invalid",
+    "gültige stimmen": "valid",
+}
+
+_OPTION_TYPES: dict[str, OptionKind] = {
+    "partei": "list",
+    "wählergruppe": "list",
+    "einzelkandidat/in": "candidate",
+    "einzelbewerber/in": "candidate",
+    "einzelbewerber:in": "candidate",
+    "einzelbewerber": "candidate",
+}
+
+
+@dataclass(frozen=True)
+class _MunicipalOptionBlock:
+    votes_col: int
+    women_col: int
+    men_col: int
+    option: Option
+
+
+def is_municipal_seat_table(sheet: SheetData) -> bool:
+    """Return True when ``sheet`` carries the municipal seat-table sub-header row."""
+    for row in sheet.rows[:10]:
+        labels = {clean_wrapped_heading(str(c)).lower() for c in row if isinstance(c, str) and c}
+        if {"gemeindekennziffer", "mandate frauen", "mandate männer"}.issubset(labels):
+            return True
+    return False
+
+
+def _locate_header_row(sheet: SheetData, *, filename: str) -> int:
+    for idx in range(min(len(sheet.rows), 12)):
+        labels = {
+            clean_wrapped_heading(str(c)).lower()
+            for c in sheet.rows[idx]
+            if isinstance(c, str) and c.strip()
+        }
+        if "gemeindekennziffer" in labels and "gültige stimmen" in labels:
+            return idx
+    raise ElectionFileError(
+        f"Could not locate municipal table header row in {filename} ({sheet.name})"
+    )
+
+
+def _parse_headers(
+    sheet: SheetData,
+    sub_idx: int,
+    *,
+    filename: str,
+) -> tuple[dict[str, int], tuple[_MunicipalOptionBlock, ...]]:
+    if sub_idx == 0:
+        raise ElectionFileError(
+            f"Missing option-name header row above row 1 in {filename} ({sheet.name})"
+        )
+    top_row = sheet.rows[sub_idx - 1]
+    sub_row = sheet.rows[sub_idx]
+    roles: dict[str, int] = {}
+    idx = 0
+
+    while idx < len(sub_row):
+        raw_h = cell_at(sub_row, idx)
+        heading = clean_wrapped_heading(str(raw_h or ""))
+        low = heading.lower()
+        if low == "stimmen":
+            break
+        if not low:
+            raise ElectionFileError(
+                f"Blank structural header at column {idx + 1} in {filename} ({sheet.name})"
+            )
+        role = _META_SUBHEADERS.get(low)
+        if role is None:
+            raise UnknownColumnError(heading, member=f"{filename}:{sheet.name}")
+        if role in roles:
+            raise ElectionFileError(
+                f"Duplicate structural column {heading!r} in {filename} ({sheet.name})"
+            )
+        roles[role] = idx
+        idx += 1
+
+    for req in ("municipality_key", "entitled", "voters", "valid"):
+        if req not in roles:
+            raise ElectionFileError(f"Missing required column {req!r} in {filename} ({sheet.name})")
+
+    blocks: list[_MunicipalOptionBlock] = []
+    while idx < len(sub_row):
+        h0 = clean_wrapped_heading(str(cell_at(sub_row, idx) or "")).lower()
+        h1 = clean_wrapped_heading(str(cell_at(sub_row, idx + 1) or "")).lower()
+        h2 = clean_wrapped_heading(str(cell_at(sub_row, idx + 2) or "")).lower()
+        if (h0, h1, h2) != ("stimmen", "mandate frauen", "mandate männer"):
+            raise ElectionFileError(
+                f"Shifted or malformed option sub-headers {(h0, h1, h2)!r} at column "
+                f"{idx + 1} in {filename} ({sheet.name}:row {sub_idx + 1})"
+            )
+        top_seq = cell_at(top_row, idx)
+        top_name = clean_wrapped_heading(str(cell_at(top_row, idx + 1) or ""))
+        top_type = clean_wrapped_heading(str(cell_at(top_row, idx + 2) or ""))
+        # Verify the top header triple aligns strictly with the 3 sub-header columns.
+        seq_int = parse_excel_int(
+            top_seq,
+            filename=filename,
+            sheet=sheet.name,
+            row_no=sub_idx,
+            col_name=f"col {idx + 1} option number",
+        )
+        if seq_int is None or not top_name or top_type.lower() not in _OPTION_TYPES:
+            raise ElectionFileError(
+                f"Misaligned option header triple {(top_seq, top_name, top_type)!r} at "
+                f"column {idx + 1} in {filename} ({sheet.name}:row {sub_idx})"
+            )
+        opt = Option(
+            position=len(blocks) + 1,
+            kind=_OPTION_TYPES[top_type.lower()],
+            printed_name=top_name,
+            printed_short=top_name,
+            source_column=f"{seq_int}: {top_name} ({top_type})",
+        )
+        blocks.append(_MunicipalOptionBlock(idx, idx + 1, idx + 2, opt))
+        idx += 3
+
+    if not blocks:
+        raise ElectionFileError(f"No option columns found in {filename} ({sheet.name})")
+    return roles, tuple(blocks)
+
+
+def _infer_title_meta(
+    sheet: SheetData,
+    sub_idx: int,
+) -> tuple[date | None, int | None, ResultStatus]:
+    texts = [
+        clean_wrapped_heading(str(v))
+        for r in range(max(0, sub_idx - 1))
+        for v in sheet.rows[r]
+        if isinstance(v, str) and v.strip()
+    ]
+    joined = " ".join(texts)
+    low = joined.lower()
+    el_date: date | None = None
+    year: int | None = None
+    dm = _GERMAN_DATE_RE.search(joined)
+    if dm:
+        el_date = date(int(dm.group(3)), _MONTHS_DE[dm.group(2).lower()], int(dm.group(1)))
+        year = el_date.year
+    status: ResultStatus = (
+        "corrected"
+        if "berichtig" in low or "korrektur" in low
+        else "final"
+        if "endgültig" in low or "endgueltig" in low
+        else "preliminary"
+        if "vorläufig" in low or "vorlaeufig" in low
+        else "unstated"
+    )
+    return el_date, year, status
+
+
+def read_municipal_table(
+    path: Path,
+    *,
+    key: str | None = None,
+    publisher_url: str | None = None,
+    max_member_bytes: int = DEFAULT_MAX_MEMBER_BYTES,
+    _sheets: tuple[SheetData, ...] | None = None,
+) -> Reading:
+    """Read one municipality-per-row municipal-election workbook with seats."""
+    query_key = parse_query_key(key) if key is not None else None
+    digest = sha256_file(path)
+    sheets = (
+        _sheets
+        if _sheets is not None
+        else read_workbook_sheets(path, max_member_bytes=max_member_bytes)
+    )
+    sheet = sheets[0]
+    sub_idx = _locate_header_row(sheet, filename=path.name)
+    roles, blocks = _parse_headers(sheet, sub_idx, filename=path.name)
+    el_date, year, status = _infer_title_meta(sheet, sub_idx)
+
+    key_col = roles["municipality_key"]
+    notes: list[ReadingNote] = []
+    matched_rows: list[
+        tuple[str, str, tuple[Any, ...], int, int | None, int | None, list[OptionSeat]]
+    ] = []
+    check_inputs: list[RowCheckInput] = []
+
+    for r_idx in range(sub_idx + 1, len(sheet.rows)):
+        row = sheet.rows[r_idx]
+        row_no = r_idx + 1
+        if not row or not any(v not in (None, "") and str(v).strip() for v in row):
+            continue
+        first_text = clean_wrapped_heading(str(cell_at(row, 0) or ""))
+        if first_text.lower().endswith("gesamt"):
+            # State summary row (carries Excel SUM formulas); readers never emit synthetic sums.
+            continue
+        if first_text.lower().startswith("hinweis:"):
+            notes.append(
+                ReadingNote(
+                    code="source_remark",
+                    message=first_text,
+                    source_ref=f"{sheet.name}:row {row_no}",
+                )
+            )
+            continue
+
+        raw_key = cell_to_clean_str(
+            cell_at(row, key_col),
+            filename=path.name,
+            sheet=sheet.name,
+            row_no=row_no,
+            col_name="Gemeindekennziffer",
+        )
+        if not raw_key.isdigit():
+            raise ElectionFileError(
+                f"Malformed Gemeindekennziffer {raw_key!r} in {path.name} ({sheet.name}:row {row_no})"
+            )
+        ags = raw_key.zfill(8)
+        if query_key is not None and not ags_matches_query(query_key, ags):
+            continue
+
+        assert_row_has_no_formulas(sheet, row_no, filename=path.name)
+        source_ref = f"{sheet.name}:row {row_no}"
+
+        def _int_role(
+            role_name: str, _row: tuple[Any, ...] = row, _rno: int = row_no
+        ) -> int | None:
+            idx = roles.get(role_name)
+            if idx is None:
+                return None
+            return parse_excel_int(
+                cell_at(_row, idx),
+                filename=path.name,
+                sheet=sheet.name,
+                row_no=_rno,
+                col_name=role_name,
+            )
+
+        turnout = Turnout(
+            entitled=_int_role("entitled"),
+            voters=_int_role("voters"),
+            voters_postal=_int_role("voters_postal"),
+            invalid=_int_role("invalid"),
+            valid=_int_role("valid"),
+        )
+        votes: list[OptionVote] = []
+        raw_seats: list[OptionSeat] = []
+        for blk in blocks:
+            v_int = parse_excel_int(
+                cell_at(row, blk.votes_col),
+                filename=path.name,
+                sheet=sheet.name,
+                row_no=row_no,
+                col_name=f"{blk.option.printed_name} Stimmen",
+            )
+            if v_int is not None:
+                votes.append(OptionVote(option_position=blk.option.position, votes=v_int))
+            w_int = parse_excel_int(
+                cell_at(row, blk.women_col),
+                filename=path.name,
+                sheet=sheet.name,
+                row_no=row_no,
+                col_name=f"{blk.option.printed_name} Mandate Frauen",
+            )
+            m_int = parse_excel_int(
+                cell_at(row, blk.men_col),
+                filename=path.name,
+                sheet=sheet.name,
+                row_no=row_no,
+                col_name=f"{blk.option.printed_name} Mandate Männer",
+            )
+            if w_int is not None or m_int is not None:
+                raw_seats.append(
+                    OptionSeat(option_position=blk.option.position, women=w_int, men=m_int)
+                )
+
+        uc = UnitContestResult(
+            contest_kind="single",
+            contest_position=1,
+            turnout=turnout,
+            votes=tuple(votes),
+        )
+        matched_rows.append(
+            (
+                ags,
+                source_ref,
+                row,
+                row_no,
+                _int_role("seats_regular"),
+                _int_role("seats_awarded"),
+                raw_seats,
+            )
+        )
+        check_inputs.append(RowCheckInput(source_ref=source_ref, contest_results=(uc,)))
+
+    # Validate option sums and drop columns empty in every row read; remap OptionSeat positions too.
+    initial_contest = Contest(
+        kind="single",
+        position=1,
+        options=tuple(b.option for b in blocks),
+        votes_per_voter=None,
+    )
+    checked_contests, checked_ucs, val_notes = validate_contest_options(
+        (initial_contest,), check_inputs, member_name=f"{path.name}:{sheet.name}"
+    )
+    notes.extend(val_notes)
+
+    # Build old_pos -> new_pos mapping from source_column for remapping seats.
+    new_pos_by_col = {opt.source_column: opt.position for opt in checked_contests[0].options}
+    old_to_new: dict[int, int] = {
+        b.option.position: new_pos_by_col[b.option.source_column]
+        for b in blocks
+        if b.option.source_column in new_pos_by_col
+    }
+
+    printed_totals: list[Unit] = []
+    for (ags, source_ref, row, row_no, reg_seats, aw_seats, raw_seats), ucs in zip(
+        matched_rows, checked_ucs, strict=True
+    ):
+        uc0 = ucs[0]
+        remapped_seats = tuple(
+            OptionSeat(
+                option_position=old_to_new[s.option_position],
+                seats=s.seats,
+                direct_seats=s.direct_seats,
+                women=s.women,
+                men=s.men,
+            )
+            for s in raw_seats
+            if s.option_position in old_to_new
+        )
+        seat_alloc = (
+            SeatAllocation(regular=reg_seats, awarded=aw_seats, options=remapped_seats)
+            if (reg_seats is not None or aw_seats is not None or remapped_seats)
+            else None
+        )
+        final_uc = UnitContestResult(
+            contest_kind=uc0.contest_kind,
+            contest_position=uc0.contest_position,
+            turnout=uc0.turnout,
+            votes=uc0.votes,
+            seats=seat_alloc,
+        )
+        postal_mode: PostalMode | None
+        if uc0.turnout.voters_postal is not None:
+            postal_mode = "included"
+        else:
+            postal_mode = None
+            notes.append(
+                ReadingNote(
+                    code="postal_mode_unstated",
+                    message=(
+                        f"File does not state postal-vote coverage for municipality total {ags}"
+                    ),
+                    source_ref=source_ref,
+                )
+            )
+
+        muni_name = (
+            clean_optional_label(
+                cell_to_clean_str(
+                    cell_at(row, roles["municipality_name"]),
+                    filename=path.name,
+                    sheet=sheet.name,
+                    row_no=row_no,
+                    col_name="Gemeindename",
+                )
+            )
+            if "municipality_name" in roles
+            else None
+        )
+        assoc_code = (
+            clean_optional_label(
+                cell_to_clean_str(
+                    cell_at(row, roles["association_code"]),
+                    filename=path.name,
+                    sheet=sheet.name,
+                    row_no=row_no,
+                    col_name="Ämterschlüssel",
+                )
+            )
+            if "association_code" in roles
+            else None
+        )
+        assoc_name = (
+            clean_optional_label(
+                cell_to_clean_str(
+                    cell_at(row, roles["association_or_muni"]),
+                    filename=path.name,
+                    sheet=sheet.name,
+                    row_no=row_no,
+                    col_name="Gemeinde / Amt",
+                )
+            )
+            if "association_or_muni" in roles
+            else None
+        )
+        areas = build_state_areas(
+            ags=ags,
+            area_key=ags,
+            association_key=assoc_code,
+            association_name=assoc_name if assoc_name != muni_name else None,
+            municipality_name=muni_name,
+        )
+        printed_totals.append(
+            Unit(
+                area_key=ags,
+                number="",
+                printed_name=None,
+                kind="total",
+                postal_mode=postal_mode,
+                source_ref=source_ref,
+                areas=areas,
+                contests=(final_uc,),
+                election_kind="municipal_council",
+            )
+        )
+
+    if query_key is not None and not printed_totals:
+        notes.append(
+            ReadingNote(
+                code="key_not_found",
+                message=f"Official key {query_key.raw!r} matched no rows in {path.name}",
+            )
+        )
+
+    return Reading(
+        document=DocumentMeta(sha256=digest, filename=path.name, publisher_url=publisher_url),
+        election=ElectionMeta(
+            kind="municipal_council",
+            election_date=el_date,
+            year=year,
+            round=None,
+        ),
+        result_status=status,
+        contests=checked_contests,
+        units=(),
+        printed_totals=tuple(printed_totals),
+        notes=tuple(notes),
+    )

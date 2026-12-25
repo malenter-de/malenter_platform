@@ -14,10 +14,12 @@ from election_files import (
     DocumentMeta,
     ElectionMeta,
     Option,
+    OptionSeat,
     OptionVote,
     Reading,
     ReadingNote,
     ReadingValidationError,
+    SeatAllocation,
     Turnout,
     Unit,
     UnitContestResult,
@@ -163,8 +165,9 @@ def test_dataclasses_are_frozen() -> None:
 def test_unit_kind_and_postal_mode_invariants() -> None:
     with pytest.raises(ReadingValidationError, match="postal unit must have postal_mode=None"):
         Unit("99077042", "901", None, "postal", "included", "a.csv:line 2", (), ())
-    with pytest.raises(ReadingValidationError, match="ballot_box unit requires postal_mode"):
-        Unit("99077042", "001", None, "ballot_box", None, "a.csv:line 2", (), ())
+    # Contract allows postal_mode=None on ballot_box when columns do not decide it.
+    unstated_bb = Unit("99077042", "001", None, "ballot_box", None, "a.csv:line 2", (), ())
+    assert unstated_bb.postal_mode is None
     with pytest.raises(ReadingValidationError, match="ballot_box unit requires postal_mode"):
         Unit("99077042", "001", None, "ballot_box", "excluded", "a.csv:line 2", (), ())
     with pytest.raises(ReadingValidationError, match="total unit requires postal_mode"):
@@ -172,6 +175,61 @@ def test_unit_kind_and_postal_mode_invariants() -> None:
     # Contract allows postal_mode=None on a total when the file does not state it (M1).
     unstated_total = Unit("99077042", "", None, "total", None, "a.csv:line 2", (), ())
     assert unstated_total.postal_mode is None
+
+
+def test_seats_and_unit_election_kind_round_trip_and_validation() -> None:
+    seats = SeatAllocation(
+        regular=23,
+        awarded=25,
+        options=(OptionSeat(option_position=1, women=3, men=8),),
+    )
+    unit = Unit(
+        area_key="990770042042",
+        number="",
+        printed_name=None,
+        kind="total",
+        postal_mode="included",
+        source_ref="Tabelle1:row 6",
+        areas=(AreaRef("municipality", "990770042042", "Neuburg am See"),),
+        contests=(
+            UnitContestResult(
+                contest_kind="single",
+                contest_position=1,
+                turnout=Turnout(
+                    entitled=500,
+                    voters=300,
+                    voters_without_card=220,
+                    voters_ballot_box_with_card=5,
+                    voters_postal=75,
+                    invalid=4,
+                    valid=296,
+                ),
+                votes=(OptionVote(1, votes=296),),
+                seats=seats,
+            ),
+        ),
+        election_kind="municipal_council",
+    )
+    reading = Reading(
+        document=DocumentMeta(sha256=SAMPLE_SHA, filename="table.xlsx"),
+        election=ElectionMeta(kind=None, year=2023),
+        result_status="final",
+        contests=(Contest("single", 1, (Option(1, "list", "ALP", "ALP", "ALP"),)),),
+        units=(),
+        printed_totals=(unit,),
+    )
+    assert reading_from_json(reading_to_json(reading)) == reading
+
+    with pytest.raises(ReadingValidationError, match="at least one of seats"):
+        OptionSeat(option_position=1)
+    with pytest.raises(ReadingValidationError, match=r"contradicts reading election\.kind"):
+        Reading(
+            document=DocumentMeta(sha256=SAMPLE_SHA, filename="mixed.xlsx"),
+            election=ElectionMeta(kind="district_council"),
+            result_status="final",
+            contests=(Contest("single", 1, (Option(1, "list", "ALP", "ALP", "ALP"),)),),
+            units=(unit,),
+        )
 
 
 def test_strict_type_validation_rejects_bool_as_int_and_bad_values() -> None:

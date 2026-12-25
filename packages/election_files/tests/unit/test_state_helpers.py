@@ -1,0 +1,176 @@
+"""Unit tests for spreadsheet IO, state key normalization, headerless layouts and postal modes."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from election_files import ElectionFileError, load_headerless_layouts
+from election_files.excel_io import (
+    col_letters_to_index,
+    parse_cell_ref,
+    parse_excel_int,
+    verify_spreadsheet_magic,
+)
+from election_files.federal_columns import parse_query_key
+from election_files.reading import ReadingNote, Turnout
+from election_files.state_keys import (
+    ags_matches_query,
+    clean_wrapped_heading,
+    is_independent_city_ags,
+    normalize_portal_area_key,
+    parse_statistical_key,
+    resolve_ballot_box_postal_mode,
+)
+
+pytestmark = pytest.mark.unit
+
+
+def test_excel_cell_helpers_and_strict_int_parsing() -> None:
+    assert col_letters_to_index("A") == 0
+    assert col_letters_to_index("Z") == 25
+    assert col_letters_to_index("AA") == 26
+    assert parse_cell_ref("AB12") == (12, 27)
+
+    assert parse_excel_int(None, filename="a.xlsx", sheet="S", row_no=2, col_name="A") is None
+    assert parse_excel_int("", filename="a.xlsx", sheet="S", row_no=2, col_name="A") is None
+    assert parse_excel_int(42, filename="a.xlsx", sheet="S", row_no=2, col_name="A") == 42
+    assert parse_excel_int(42.0, filename="a.xlsx", sheet="S", row_no=2, col_name="A") == 42
+    assert parse_excel_int("1.234", filename="a.xlsx", sheet="S", row_no=2, col_name="A") == 1234
+
+    with pytest.raises(ElectionFileError, match="Non-integer float"):
+        parse_excel_int(12.5, filename="a.xlsx", sheet="S", row_no=2, col_name="A")
+    with pytest.raises(ElectionFileError, match="Boolean value"):
+        parse_excel_int(True, filename="a.xlsx", sheet="S", row_no=2, col_name="A")
+    with pytest.raises(ElectionFileError, match="Formula"):
+        parse_excel_int("=SUM(A1:A2)", filename="a.xlsx", sheet="S", row_no=2, col_name="A")
+
+
+def test_verify_spreadsheet_magic_rejects_wrong_extension_and_mismatched_bytes(
+    tmp_path: Path,
+) -> None:
+    txt = tmp_path / "data.txt"
+    txt.write_text("a;b\n1;2\n", encoding="utf-8")
+    with pytest.raises(ElectionFileError, match="Unsupported spreadsheet extension"):
+        verify_spreadsheet_magic(txt)
+
+    fake_xlsx = tmp_path / "fake.xlsx"
+    fake_xlsx.write_text("a;b\n1;2\n", encoding="utf-8")
+    with pytest.raises(ElectionFileError, match="not a valid XLSX"):
+        verify_spreadsheet_magic(fake_xlsx)
+
+    fake_xls = tmp_path / "fake.xls"
+    fake_xls.write_bytes(b"PK\x03\x04not-an-xls")
+    with pytest.raises(ElectionFileError, match="not a valid XLS"):
+        verify_spreadsheet_magic(fake_xls)
+
+
+def test_key_normalization_and_no_suffix_collision() -> None:
+    # Target municipality 990770042042 vs twin-ending municipality in county 78: 990787877042.
+    q = parse_query_key("990770042042")
+    area_target, ags_target, assoc_target, ward_target = normalize_portal_area_key(
+        "99077004204214", source_ref="test:line 2"
+    )
+    assert (area_target, ags_target, assoc_target, ward_target) == (
+        "990770042042",
+        "99077042",
+        "0042",
+        "14",
+    )
+    assert ags_matches_query(q, ags_target)
+
+    area_twin, ags_twin, assoc_twin, _ = normalize_portal_area_key(
+        "990787877042", source_ref="test:line 3"
+    )
+    assert area_twin == "990787877042"
+    assert ags_twin == "99078042"
+    assert assoc_twin == "7877"
+    assert not ags_matches_query(q, ags_twin)
+
+    # Independent city (5-digit & 7-digit) vs Amt key with municipality 000.
+    assert normalize_portal_area_key("99001", source_ref="x") == (
+        "99001000",
+        "99001000",
+        None,
+        None,
+    )
+    assert normalize_portal_area_key("9900201", source_ref="x") == (
+        "99002000",
+        "99002000",
+        None,
+        "01",
+    )
+    assert is_independent_city_ags("99001000")
+    assert not is_independent_city_ags("99077000", association="7742")
+    assert not is_independent_city_ags("99077042")
+
+
+def test_statistical_key_parsing_and_heading_cleanup() -> None:
+    normal = parse_statistical_key("77042001", source_ref="S:row 2")
+    assert (normal.county, normal.municipality, normal.district_number) == ("77", "042", "001")
+    assert not normal.is_postal_code and not normal.is_special_district
+
+    postal = parse_statistical_key("77942001", source_ref="S:row 3")
+    assert postal.is_postal_code and not postal.is_special_district
+
+    special = parse_statistical_key("77042801", source_ref="S:row 4")
+    assert special.is_special_district and not special.is_postal_code
+
+    slash = parse_statistical_key("77042007/2", source_ref="S:row 5")
+    assert slash.district_number == "007/2"
+
+    assert clean_wrapped_heading("Unab-\nhängige \nWähler-\ngemein-\nschaft") == (
+        "Unabhängige Wählergemeinschaft"
+    )
+    assert clean_wrapped_heading("Kreis-\nWähler-\ngemein-\nschaft-\nTest") == (
+        "Kreis-Wählergemeinschaft-Test"
+    )
+
+
+def test_column_driven_postal_mode_rules() -> None:
+    notes: list[ReadingNote] = []
+    # Postal column > 0 without separate postal unit -> included.
+    m1 = resolve_ballot_box_postal_mode(
+        Turnout(entitled=300, entitled_with_card=40, voters=200, voters_postal=35),
+        has_postal_column=True,
+        has_separate_postal_unit=False,
+        area_key="99077042",
+        source_ref="S:row 2",
+        notes=notes,
+    )
+    assert m1 == "included" and not notes
+
+    # Separate postal unit exists -> separate.
+    m2 = resolve_ballot_box_postal_mode(
+        Turnout(entitled=300, entitled_with_card=40, voters=160, voters_postal=0),
+        has_postal_column=True,
+        has_separate_postal_unit=True,
+        area_key="99077042",
+        source_ref="S:row 3",
+        notes=notes,
+    )
+    assert m2 == "separate" and not notes
+
+    # Postal column == 0, A2 > 0, no separate postal unit -> unstated (None + note).
+    m3 = resolve_ballot_box_postal_mode(
+        Turnout(entitled=300, entitled_with_card=40, voters=160, voters_postal=0),
+        has_postal_column=True,
+        has_separate_postal_unit=False,
+        area_key="99077042",
+        source_ref="S:row 4",
+        notes=notes,
+    )
+    assert m3 is None
+    assert len(notes) == 1 and notes[0].code == "postal_mode_unstated"
+
+
+def test_declared_headerless_layouts_load_with_sha_and_pages() -> None:
+    layouts = load_headerless_layouts()
+    assert len(layouts) == 3
+    for digest, layout in layouts.items():
+        assert len(digest) == 64
+        assert layout.sha256 == digest
+        assert layout.description_document.endswith(".pdf")
+        assert layout.description_page >= 1
+        assert len(layout.columns) >= 30

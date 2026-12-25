@@ -224,7 +224,10 @@ class Turnout:
     entitled_with_card: int | None = None
     entitled_added: int | None = None
     voters: int | None = None
+    voters_without_card: int | None = None
     voters_with_card: int | None = None
+    voters_ballot_box_with_card: int | None = None
+    voters_postal: int | None = None
     invalid: int | None = None
     valid: int | None = None
 
@@ -235,11 +238,61 @@ class Turnout:
             "entitled_with_card",
             "entitled_added",
             "voters",
+            "voters_without_card",
             "voters_with_card",
+            "voters_ballot_box_with_card",
+            "voters_postal",
             "invalid",
             "valid",
         ):
             optional_int(getattr(self, field), f"turnout.{field}", min_value=0)
+
+
+@dataclass(frozen=True)
+class OptionSeat:
+    """Seat count(s) as printed for one option inside one unit and contest."""
+
+    option_position: int
+    seats: int | None = None
+    direct_seats: int | None = None
+    women: int | None = None
+    men: int | None = None
+
+    def __post_init__(self) -> None:
+        require_int(self.option_position, "seat.option_position", min_value=1)
+        optional_int(self.seats, "seat.seats", min_value=0)
+        optional_int(self.direct_seats, "seat.direct_seats", min_value=0)
+        optional_int(self.women, "seat.women", min_value=0)
+        optional_int(self.men, "seat.men", min_value=0)
+        if (
+            self.seats is None
+            and self.direct_seats is None
+            and self.women is None
+            and self.men is None
+        ):
+            raise ReadingValidationError(
+                "seat must carry at least one of seats, direct_seats, women, or men"
+            )
+
+
+@dataclass(frozen=True)
+class SeatAllocation:
+    """Printed seat totals and per-option seat allocations for one unit and contest."""
+
+    regular: int | None = None
+    awarded: int | None = None
+    options: tuple[OptionSeat, ...] = ()
+
+    def __post_init__(self) -> None:
+        optional_int(self.regular, "seats.regular", min_value=0)
+        optional_int(self.awarded, "seats.awarded", min_value=0)
+        if not isinstance(self.options, tuple) or not all(
+            isinstance(opt, OptionSeat) for opt in self.options
+        ):
+            raise ReadingValidationError("seats.options must be a tuple of OptionSeat")
+        positions = [opt.option_position for opt in self.options]
+        if len(positions) != len(set(positions)):
+            raise ReadingValidationError("seats.options must have unique option_position")
 
 
 @dataclass(frozen=True)
@@ -264,12 +317,13 @@ class OptionVote:
 
 @dataclass(frozen=True)
 class UnitContestResult:
-    """Turnout and per-option votes for one contest on one unit."""
+    """Turnout, per-option votes and optional seats for one contest on one unit."""
 
     contest_kind: ContestKind
     contest_position: int
     turnout: Turnout
     votes: tuple[OptionVote, ...]
+    seats: SeatAllocation | None = None
 
     def __post_init__(self) -> None:
         require_literal(self.contest_kind, CONTEST_KINDS, "unit_contest.contest_kind")
@@ -283,6 +337,8 @@ class UnitContestResult:
         positions = [v.option_position for v in self.votes]
         if len(positions) != len(set(positions)):
             raise ReadingValidationError("unit_contest.votes must have unique option_position")
+        if self.seats is not None and not isinstance(self.seats, SeatAllocation):
+            raise ReadingValidationError("unit_contest.seats must be SeatAllocation or None")
 
 
 @dataclass(frozen=True)
@@ -297,6 +353,7 @@ class Unit:
     source_ref: str
     areas: tuple[AreaRef, ...]
     contests: tuple[UnitContestResult, ...]
+    election_kind: ElectionKind | None = None
 
     def __post_init__(self) -> None:
         require_str(self.area_key, "unit.area_key", non_empty=True)
@@ -309,14 +366,17 @@ class Unit:
                     f"postal unit must have postal_mode=None, got {self.postal_mode!r}"
                 )
         elif self.kind == "ballot_box":
-            if self.postal_mode not in {"included", "separate"}:
+            if self.postal_mode not in {"included", "separate", None}:
                 raise ReadingValidationError(
-                    f"ballot_box unit requires postal_mode in ('included', 'separate'), got {self.postal_mode!r}"
+                    "ballot_box unit requires postal_mode in ('included', 'separate', None), "
+                    f"got {self.postal_mode!r}"
                 )
         elif self.kind == "total" and self.postal_mode not in {"included", "excluded", None}:
             raise ReadingValidationError(
                 f"total unit requires postal_mode in ('included', 'excluded', None), got {self.postal_mode!r}"
             )
+        if self.election_kind is not None:
+            require_literal(self.election_kind, ELECTION_KINDS, "unit.election_kind")
         require_str(self.source_ref, "unit.source_ref", non_empty=True)
         if not isinstance(self.areas, tuple) or not all(isinstance(a, AreaRef) for a in self.areas):
             raise ReadingValidationError("unit.areas must be a tuple of AreaRef")
@@ -383,6 +443,15 @@ class Reading:
             if not isinstance(group, tuple) or not all(isinstance(u, Unit) for u in group):
                 raise ReadingValidationError(f"{label} must be a tuple of Unit")
             for unit in group:
+                if (
+                    self.election.kind is not None
+                    and unit.election_kind is not None
+                    and unit.election_kind != self.election.kind
+                ):
+                    raise ReadingValidationError(
+                        f"{label} unit election_kind {unit.election_kind!r} contradicts "
+                        f"reading election.kind {self.election.kind!r} ({unit.source_ref})"
+                    )
                 for uc in unit.contests:
                     ckey = (uc.contest_kind, uc.contest_position)
                     allowed_opts = contest_options.get(ckey)
@@ -396,6 +465,14 @@ class Reading:
                                 f"{label} references unknown option_position {vote.option_position} "
                                 f"in contest {ckey!r} ({unit.source_ref})"
                             )
+                    if uc.seats is not None:
+                        for opt_seat in uc.seats.options:
+                            if opt_seat.option_position not in allowed_opts:
+                                raise ReadingValidationError(
+                                    f"{label} seats references unknown option_position "
+                                    f"{opt_seat.option_position} in contest {ckey!r} "
+                                    f"({unit.source_ref})"
+                                )
         if not isinstance(self.notes, tuple) or not all(
             isinstance(n, ReadingNote) for n in self.notes
         ):
