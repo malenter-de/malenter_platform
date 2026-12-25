@@ -1565,6 +1565,22 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				afterList.includes(leavingPhrase),
 				`F5 (${route}): #quelle must carry leaving notice after .sources-list`,
 			);
+
+			// Review 1 L3: narrow StepSeriesChart marker <title> must name its series (e.g. which tax), not just "2024: 420 %"
+			const narrowStepSvg =
+				html.match(/<svg\b[^>]*class="[^"]*step-svg-narrow[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			assert.ok(narrowStepSvg.length > 0, `L3 (${route}): expected narrow step-series SVG`);
+			const markerTitles = [
+				...narrowStepSvg.matchAll(/class="step-marker[^"]*"[^>]*>[\s\S]*?<title>([\s\S]*?)<\/title>/gi),
+			].map((m) => m[1].trim());
+			assert.ok(markerTitles.length >= 2, `L3 (${route}): expected narrow step-marker <title> elements`);
+			for (const mt of markerTitles) {
+				assert.match(
+					mt,
+					locale === "de" ? /Grundsteuer|Gewerbesteuer/i : /Property tax|Trade tax/i,
+					`L3 (${route}): narrow step-chart marker <title> must name the tax series, got "${mt}"`,
+				);
+			}
 		}
 
 		// Review 2 L2: /statistik/ all-indicators table explains "–" once above the table and uses plain <td class="m">–</td> without aria-label
@@ -2221,6 +2237,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 							step: sSvgs.map((svg) => ({
 								markers: svg.querySelectorAll(".step-marker").length,
 								pointTitles: svg.querySelectorAll(".step-marker > title").length,
+								titleTexts: [...svg.querySelectorAll(".step-marker > title")].map((el) => el.textContent?.trim() ?? ""),
 								yearTicks: [...svg.querySelectorAll(".year-tick")].map((el) => el.textContent?.trim()),
 							})),
 						};
