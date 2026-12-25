@@ -33,6 +33,24 @@ pipeline *args:
 test-archive *args:
     uv run --locked python -m malenter test-archive "$@"
 
+# List installed datasets discovered via malenter.datasets entry points
+[group('data')]
+[positional-arguments]
+datasets *args:
+    uv run --locked python -m malenter datasets "$@"
+
+# Run a dataset's registered command (register, load, release, freeze, proof) from its dataset.toml
+[group('data')]
+[positional-arguments]
+dataset *args:
+    uv run --locked python -m malenter dataset "$@"
+
+# Register or update every [datasets.<id>] entry from an instance's instance.toml (reads MALENTER_DATABASE_URL as the database owner)
+[group('data')]
+[positional-arguments]
+dataset-register *args:
+    uv run --locked python -m malenter.register "$@"
+
 # === Sources ===
 
 # Ask every source for new, changed or withdrawn documents; writes nothing
@@ -51,31 +69,31 @@ budget-pdf +pdfs:
 [group('data')]
 [positional-arguments]
 budget-load *args:
-    uv run --locked python -m haushalt load "$@"
+    uv run --locked python -m malenter dataset haushalt load "$@"
 
 # Register or update a dataset's entry in core.dataset from the instance's instance.toml (reads MALENTER_DATABASE_URL as the database owner)
 [group('data')]
 [positional-arguments]
 budget-register *args:
-    uv run --locked python -m haushalt.register "$@"
+    uv run --locked python -m malenter dataset haushalt register "$@"
 
 # Release checked budget plans into published and write the dataset files (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]
 budget-release *args:
-    uv run --locked python -m haushalt.release "$@"
+    uv run --locked python -m malenter dataset haushalt release "$@"
 
 # Compare every total of a release folder with the archived documents; exit 1 on an unexplained difference
 [group('data')]
 [positional-arguments]
 budget-proof *args:
-    uv run --locked python -m haushalt.proof "$@"
+    uv run --locked python -m malenter dataset haushalt proof "$@"
 
 # Write frozen read-API answers for a budget release as JSON files (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]
 budget-freeze *args:
-    uv run --locked python -m haushalt.freeze "$@"
+    uv run --locked python -m malenter dataset haushalt freeze "$@"
 
 # Write the glyph maps budget_pdf repairs fonts with, from the fonts installed here
 [group('data')]
@@ -88,19 +106,19 @@ glyph-maps:
 [group('data')]
 [positional-arguments]
 population-load *args:
-    uv run --locked python -m bevoelkerung load "$@"
+    uv run --locked python -m malenter dataset bevoelkerung load "$@"
 
 # Release loaded population figures into published and write the dataset files (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]
 population-release *args:
-    uv run --locked python -m bevoelkerung release "$@"
+    uv run --locked python -m malenter dataset bevoelkerung release "$@"
 
 # Write frozen read-API answers for a population release as JSON files (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]
 population-freeze *args:
-    uv run --locked python -m bevoelkerung freeze "$@"
+    uv run --locked python -m malenter dataset bevoelkerung freeze "$@"
 
 # === Official Finance Statistics ===
 
@@ -108,19 +126,19 @@ population-freeze *args:
 [group('data')]
 [positional-arguments]
 finance-stats-load *args:
-    uv run --locked python -m finanzstatistik load "$@"
+    uv run --locked python -m malenter dataset finanzstatistik load "$@"
 
 # Release loaded official finance-statistics figures into published and write the dataset files (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]
 finance-stats-release *args:
-    uv run --locked python -m finanzstatistik release "$@"
+    uv run --locked python -m malenter dataset finanzstatistik release "$@"
 
 # Write frozen read-API answers for a finance-statistics release as JSON files (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]
 finance-stats-freeze *args:
-    uv run --locked python -m finanzstatistik freeze "$@"
+    uv run --locked python -m malenter dataset finanzstatistik freeze "$@"
 
 # Compare overlapping cross-source indicators in a finance-statistics release (reads MALENTER_DATABASE_URL)
 [group('data')]
@@ -186,7 +204,13 @@ test-db:
         podman logs "$cid" >&2 || true
         exit 1
     fi
-    MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter packages/haushalt packages/bevoelkerung packages/finanzstatistik
+    raw_pkgs=$(uv run --locked python -m malenter datasets --packages)
+    if [ -z "$raw_pkgs" ]; then
+        echo "No dataset packages discovered by python -m malenter datasets --packages" >&2
+        exit 1
+    fi
+    mapfile -t dataset_pkgs <<< "$raw_pkgs"
+    MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter "${dataset_pkgs[@]}"
 
 # The web tests that build the site or open a browser: the integration tier's own step.
 # They take minutes, so CI runs them in its second job, not in the fast one.

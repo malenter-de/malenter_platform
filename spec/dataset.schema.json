@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dataset pipeline manifest (dataset.toml)",
+  "description": "Declarative manifest placed at <package>/dataset.toml beside a dataset application package's modules and discovered by malenter via the 'malenter.datasets' entry-point group without importing the application.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "order",
+    "commands",
+    "compare"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "description": "Unique dataset identifier matching [datasets.<id>] in instance.toml and dataset = '<id>' in sources/*.toml."
+    },
+    "order": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Positive integer determining deterministic release, comparison and test-archive order across datasets."
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a source document entry must provide for this dataset's load step.",
+      "properties": {
+        "require_year": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, every loaded document must declare a positive integer 'year' (making {year} available in commands.load.args)."
+        },
+        "year_flag": {
+          "type": "string",
+          "pattern": "^--?[A-Za-z0-9][A-Za-z0-9_-]*$",
+          "description": "Default CLI flag substituted for {year_flag} when a document's kind is not listed in kind_year_flags."
+        },
+        "kind_year_flags": {
+          "type": "object",
+          "description": "Mapping from document kind (e.g. 'annual_accounts') to the CLI flag substituted for {year_flag}.",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^--?[A-Za-z0-9][A-Za-z0-9_-]*$"
+          }
+        }
+      }
+    },
+    "commands": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Subprocess commands executed by malenter.pipeline and local.just for this dataset.",
+      "required": [
+        "load",
+        "release"
+      ],
+      "properties": {
+        "register": {
+          "$ref": "#/$defs/register_command",
+          "description": "Optional dataset registration command. Allowed placeholders in args: {instance}."
+        },
+        "load": {
+          "$ref": "#/$defs/command",
+          "description": "Document load command. Allowed placeholders in args: {instance}, {source}, {fetched_at}, {file}, plus {year} when source.require_year is true and {year_flag} when source.year_flag or source.kind_year_flags is set."
+        },
+        "release": {
+          "$ref": "#/$defs/release_command",
+          "description": "Dataset release command. Allowed placeholders in args: {instance}, {out}, {released_by}; in note_args also {note}."
+        },
+        "freeze": {
+          "$ref": "#/$defs/command",
+          "description": "Optional frozen read-API export command. Allowed placeholders in args: {instance}, {out}, {release}, {release_dir}, {api_out}."
+        },
+        "proof": {
+          "$ref": "#/$defs/command",
+          "description": "Optional post-release verification command. Allowed placeholders in args: {instance}, {out}, {release}, {release_dir}, {archive}, {report}."
+        }
+      }
+    },
+    "compare": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Released files compared byte by byte between two releases, split into three groups.",
+      "required": [
+        "required"
+      ],
+      "properties": {
+        "required": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Files that must exist in both baseline and current releases (also identify a bare release folder).",
+          "items": {
+            "$ref": "#/$defs/filename"
+          }
+        },
+        "optional": {
+          "type": "array",
+          "uniqueItems": true,
+          "default": [],
+          "description": "Files compared whenever present in either the baseline or the current release.",
+          "items": {
+            "$ref": "#/$defs/filename"
+          }
+        },
+        "when_in_baseline": {
+          "type": "array",
+          "uniqueItems": true,
+          "default": [],
+          "description": "Files compared only when already present in the baseline release.",
+          "items": {
+            "$ref": "#/$defs/filename"
+          }
+        }
+      }
+    },
+    "test_archives": {
+      "type": "array",
+      "default": [],
+      "description": "Archive environment variables exported by 'just test-archive' and pytest fixtures selected by malenter._archive_plugin.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "env",
+          "archive_keys",
+          "fixture"
+        ],
+        "properties": {
+          "env": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Environment variable name exported to pytest."
+          },
+          "archive_keys": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Candidate keys under instance.toml [archives] (first matching key wins).",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "fixture": {
+            "type": "string",
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "description": "Pytest fixture name selecting tests for 'just test-archive'."
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "filename": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/\\\\]+$",
+      "not": {
+        "enum": [
+          ".",
+          ".."
+        ]
+      }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module",
+        "args"
+      ],
+      "properties": {
+        "module": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+          "description": "Python module invoked via 'python -m <module>'."
+        },
+        "subcommand": {
+          "type": "array",
+          "default": [],
+          "description": "Fixed subcommand tokens passed after '-m <module>' before arguments.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "recipe": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Matching 'just' recipe in local.just for the repeat command. Defaults to 'just dataset <id> <step>' when omitted."
+        },
+        "args": {
+          "type": "array",
+          "description": "Argument templates passed by the pipeline (literal strings and {placeholder} tokens).",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "register_command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module",
+        "args"
+      ],
+      "properties": {
+        "module": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+          "description": "Python module invoked via 'python -m <module>'."
+        },
+        "subcommand": {
+          "type": "array",
+          "default": [],
+          "description": "Fixed subcommand tokens passed after '-m <module>' before arguments.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "recipe": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Matching 'just' recipe in local.just for the repeat command. Defaults to 'just dataset <id> register' when omitted."
+        },
+        "args": {
+          "type": "array",
+          "description": "Argument templates passed by the pipeline (literal strings and {placeholder} tokens).",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "registers_all": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, this command registers every [datasets.<id>] entry in instance.toml, so no separate core malenter.register step is scheduled for active datasets without commands.register."
+        }
+      }
+    },
+    "release_command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module",
+        "args"
+      ],
+      "properties": {
+        "module": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+          "description": "Python module invoked via 'python -m <module>'."
+        },
+        "subcommand": {
+          "type": "array",
+          "default": [],
+          "description": "Fixed subcommand tokens passed after '-m <module>' before arguments.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "recipe": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Matching 'just' recipe in local.just for the repeat command. Defaults to 'just dataset <id> release' when omitted."
+        },
+        "args": {
+          "type": "array",
+          "description": "Argument templates passed by the pipeline (literal strings and {placeholder} tokens).",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "note_args": {
+          "type": "array",
+          "default": [],
+          "description": "Additional argument templates appended when the pipeline is given --note (may use {note}).",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

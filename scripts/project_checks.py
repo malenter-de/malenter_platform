@@ -43,7 +43,8 @@ import importlib.util
 import json
 import re
 import sys
-from collections.abc import Callable, Mapping
+import tomllib
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from common import PROJECT_ROOT
@@ -2415,12 +2416,129 @@ def check_package_imports() -> None:
         sys.exit(1)
 
 
+def _collect_dataset_tokens(
+    root: Path,
+    *,
+    extra_names: Sequence[str] = (),
+) -> tuple[str, ...]:
+    """Collect dataset names, recipes and archive env vars declared under ``root``."""
+    tokens: set[str] = {name.strip() for name in extra_names if name.strip()}
+
+    packages_dir = root / "packages"
+    if packages_dir.is_dir():
+        for pkg_dir in sorted(packages_dir.iterdir()):
+            if (
+                not pkg_dir.is_dir()
+                or pkg_dir.name.startswith(".")
+                or pkg_dir.name == "__pycache__"
+            ):
+                continue
+            if pkg_dir.name not in _NON_APPLICATION_PACKAGES and (
+                (pkg_dir / "src").is_dir() or (pkg_dir / "pyproject.toml").is_file()
+            ):
+                tokens.add(pkg_dir.name)
+            for manifest in sorted(pkg_dir.glob("src/*/dataset.toml")):
+                try:
+                    raw = tomllib.loads(manifest.read_text(encoding="utf-8"))
+                except OSError, tomllib.TOMLDecodeError:
+                    continue
+                if isinstance(raw.get("id"), str) and raw["id"].strip():
+                    tokens.add(raw["id"].strip())
+                cmds = raw.get("commands")
+                if isinstance(cmds, Mapping):
+                    for cmd in cmds.values():
+                        if isinstance(cmd, Mapping):
+                            recipe = cmd.get("recipe")
+                            if isinstance(recipe, str) and recipe.strip():
+                                tokens.add(recipe.strip())
+                test_archives = raw.get("test_archives")
+                if isinstance(test_archives, list):
+                    for ta in test_archives:
+                        if isinstance(ta, Mapping):
+                            env = ta.get("env")
+                            if isinstance(env, str) and env.strip():
+                                tokens.add(env.strip())
+
+    instances_dir = root / "instances"
+    if instances_dir.is_dir():
+        for inst_toml in sorted(instances_dir.glob("*/instance.toml")):
+            try:
+                raw = tomllib.loads(inst_toml.read_text(encoding="utf-8"))
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            ds_table = raw.get("datasets")
+            if isinstance(ds_table, Mapping):
+                for ds_id in ds_table:
+                    if isinstance(ds_id, str) and ds_id.strip():
+                        tokens.add(ds_id.strip())
+        for src_toml in sorted(instances_dir.glob("*/sources/*.toml")):
+            try:
+                raw = tomllib.loads(src_toml.read_text(encoding="utf-8"))
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            ds_id = raw.get("dataset")
+            if isinstance(ds_id, str) and ds_id.strip():
+                tokens.add(ds_id.strip())
+
+    return tuple(sorted(tokens, key=lambda item: (-len(item), item)))
+
+
+def find_core_dataset_name_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    extra_names: Sequence[str] = (),
+) -> list[str]:
+    """Refuse any dataset name, recipe or archive env var in ``packages/malenter/src`` outside migrations."""
+    tokens = _collect_dataset_tokens(root, extra_names=extra_names)
+    if not tokens:
+        return []
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(tok) for tok in tokens) + r")(?![A-Za-z0-9])",
+        re.IGNORECASE,
+    )
+    core_src = root / "packages" / "malenter" / "src"
+    if not core_src.is_dir():
+        return []
+
+    violations: list[str] = []
+    for file_path in sorted(core_src.rglob("*")):
+        if not file_path.is_file():
+            continue
+        rel = file_path.relative_to(core_src)
+        if "__pycache__" in rel.parts or "migrations" in rel.parts:
+            continue
+        try:
+            text = file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            match = pattern.search(line)
+            if match is not None:
+                violations.append(
+                    f"{rel_path}:{lineno}: dataset-specific name {match.group(0)!r} "
+                    "belongs in that dataset's dataset.toml, not in packages/malenter/src"
+                )
+    return violations
+
+
+def check_core_dataset_names() -> None:
+    """Gate stage refusing dataset names in ``packages/malenter/src`` outside migrations."""
+    violations = find_core_dataset_name_violations(PROJECT_ROOT)
+    if violations:
+        print("dataset names found in packages/malenter/src outside applied migrations:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
     ("Form Rows", check_form_rows),
     ("Unit Heuristics", check_unit_heuristics),
     ("Package Imports", check_package_imports),
+    ("Core Dataset Names", check_core_dataset_names),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -2428,6 +2546,7 @@ STAGE_GROUPS: dict[str, str] = {
     "Form Rows": "repo",
     "Unit Heuristics": "repo",
     "Package Imports": "repo",
+    "Core Dataset Names": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -2461,6 +2580,13 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "packages/*/pyproject.toml",
         "packages/*/src/**",
+    ],
+    "Core Dataset Names": [
+        "scripts/project_checks.py",
+        "packages/malenter/src/**",
+        "packages/*/src/*/dataset.toml",
+        "instances/*/instance.toml",
+        "instances/*/sources/*.toml",
     ],
 }
 TYPE_TARGETS: list[Path] = []
