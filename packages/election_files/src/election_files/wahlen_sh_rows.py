@@ -384,12 +384,10 @@ def resolve_contest_options_and_votes(
             if val is None:
                 continue
             if resolved is None:
-                if val != 0:
-                    raise ElectionFileError(
-                        f"Coded column {code!r} has {val} votes in {ident.area_key} "
-                        f"({source_ref}) but has no name in companion {companion.filename}"
-                    )
-                continue
+                raise ElectionFileError(
+                    f"Coded column {code!r} has {val} votes in {ident.area_key} "
+                    f"({source_ref}) but has no name in companion {companion.filename}"
+                )
             saw_value_for_code.add(code)
             sig = (code, resolved.printed_name, resolved.printed_short, resolved.kind)
             pos = opt_positions.get(sig)
