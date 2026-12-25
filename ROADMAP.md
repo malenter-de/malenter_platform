@@ -470,6 +470,11 @@ the budget. The packages below assume the proposals for the other six.)*
 One contract, one concern, no two at the same time on the same files. *Shares
 files with* names what must not run beside it.
 
+Every reader here and in the calendar opens its files the way `hh-safe-intake`
+sets out for the budget; neither has a standard of its own (Kyell, 2026-12-25).
+Until it is built, papers of the council are archived and not opened.
+**Why:** a ZIP, a spreadsheet or a web page is as foreign as a PDF.
+
 **The base**, useful to the enterprises' dataset (`bt-data`) as well:
 
 | Package | Builds | Needs | Shares files with | Profile | Done when |

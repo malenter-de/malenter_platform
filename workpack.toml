@@ -17,8 +17,9 @@ gate = "sh -c 'just setup && just check --full && just test'"
 # archive of the published budget documents (the dataset MALENTE_DE/HAUSHALT,
 # public originals, none of them in this repository), which a package on the
 # reader measures itself against; likewise the population files of the
-# statistical office (the dataset OPENDATA_SH/BEVOELKERUNG_GEMEINDEN).
-read = ["~/.cache/uv", "~/.local/share/uv/python", "/home/linuxbrew", "~/code/.pnpm-store", "~/datasets/MALENTE_DE", "~/datasets/OPENDATA_SH/BEVOELKERUNG_GEMEINDEN", "~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE", "~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH", "~/datasets/OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE", "~/datasets/WEGWEISER_KOMMUNE/FINANZEN_MALENTE", "~/.cache/ms-playwright"]
+# statistical office (the dataset OPENDATA_SH/BEVOELKERUNG_GEMEINDEN) and the
+# election files of the Federal Returning Officer (BUNDESWAHLLEITERIN).
+read = ["~/.cache/uv", "~/.local/share/uv/python", "/home/linuxbrew", "~/code/.pnpm-store", "~/datasets/MALENTE_DE", "~/datasets/BUNDESWAHLLEITERIN", "~/datasets/OPENDATA_SH/BEVOELKERUNG_GEMEINDEN", "~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE", "~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH", "~/datasets/OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE", "~/datasets/WEGWEISER_KOMMUNE/FINANZEN_MALENTE", "~/.cache/ms-playwright"]
 
 # One fix round, so two reviews: a first of the whole and a second of what was
 # fixed; the directing session decides what is left. `deep` keeps the tool's own
