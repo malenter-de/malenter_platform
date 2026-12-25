@@ -232,16 +232,16 @@ test("hh-web-access static HTML checks (M2, M12, N1 & review_2 M1): zero duplica
 			/Der für ein Jahr geplante Betrag\./,
 			"review_2 M1: /verlauf/aufgabe/area-1/ must preserve Ansatz definition popover",
 		);
-		const trendRootDe = await readFile(path.join(distDir, "verlauf/aufgabe/index.html"), "utf8");
+		const trendRootDe = await readFile(path.join(distDir, "verlauf/index.html"), "utf8");
 		assert.match(
 			trendRootDe,
 			/data-term-trigger="ergebnis"/,
-			"review_2 M1: /verlauf/aufgabe/ must preserve inline Term popover for Ergebnis",
+			"review_2 M1: /verlauf/ must preserve inline Term popover for Ergebnis",
 		);
 		assert.match(
 			trendRootDe,
 			/data-term-trigger="ansatz"/,
-			"review_2 M1: /verlauf/aufgabe/ must preserve inline Term popover for Ansatz",
+			"review_2 M1: /verlauf/ must preserve inline Term popover for Ansatz",
 		);
 		const trendAreaEn = await readFile(path.join(distDir, "en/trend/task/area-1/index.html"), "utf8");
 		assert.match(
@@ -422,7 +422,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 			"/2026/",
 			"/2026/einheit/produktbudget-11101/",
 			"/2026/investitionen/",
-			"/verlauf/aufgabe/",
+			"/verlauf/",
 			"/verlauf/aufgabe/area-1/",
 			"/statistik/",
 			"/daten/",
@@ -516,7 +516,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 			"/2026/einnahmen/",
 			"/2026/investitionen/",
 			"/2026/verzeichnis/",
-			"/verlauf/aufgabe/",
+			"/verlauf/",
 			"/statistik/",
 			"/daten/",
 			"/methode/",
@@ -765,7 +765,7 @@ describe("hh-web-access live Chromium CDP suite", () => {
 			{ route: "/2026/einheit/produktbudget-11101/", mode: "ring", vw: 1280, vh: 800 },
 			{ route: "/2026/einnahmen/", mode: "ring", vw: 1280, vh: 800 },
 			{ route: "/2026/investitionen/", mode: "ring", vw: 1280, vh: 800 },
-			{ route: "/verlauf/aufgabe/", mode: "ring", vw: 1280, vh: 800 },
+			{ route: "/verlauf/", mode: "ring", vw: 1280, vh: 800 },
 			{ route: "/statistik/", mode: "ring", vw: 1280, vh: 800 },
 		];
 

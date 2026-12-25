@@ -881,10 +881,10 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			);
 		}
 
-		// --- Requirement 9: `/` links `/verlauf/aufgabe/` and `/en/` links `/en/trend/task/` ---
+		// --- Requirement 9: `/` links `/verlauf/` and `/en/` links `/en/trend/` ---
 		for (const [locale, homeRoute, expectedTrend] of [
-			["de", "/", "/verlauf/aufgabe/"],
-			["en", "/en/", "/en/trend/task/"],
+			["de", "/", "/verlauf/"],
+			["en", "/en/", "/en/trend/"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, homeRoute), "utf8");
 			assert.ok(html.includes(`href="${expectedTrend}"`), `Req 9 (${locale}): ${homeRoute} must link ${expectedTrend}`);
@@ -1514,8 +1514,8 @@ test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines
 		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, outDir);
 
-		// Req 8 & L6: trend page /verlauf/aufgabe/ has 12 rows in table, clean CSV diffPct is plain numeric, and part sparkline has AT MOST 10 points (2017..2026)!
-		const trendRootDe = await readFile(routeToDistFile(outDir, "/verlauf/aufgabe/"), "utf8");
+		// Req 8 & L6: trend page /verlauf/ has 12 rows in table, clean CSV diffPct is plain numeric, and part sparkline has AT MOST 10 points (2017..2026)!
+		const trendRootDe = await readFile(routeToDistFile(outDir, "/verlauf/"), "utf8");
 		const trendSrcLine = trendRootDe.match(/<aside\b[^>]*data-trend-source[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
 		const trendCsvAnchor = parseAnchors(trendSrcLine).find(
 			(a) => a.href?.startsWith("data:text/csv;charset=utf-8,") && a.download?.endsWith(".csv"),
@@ -1532,7 +1532,7 @@ test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines
 		assert.equal(trendRows.length, 12, "Req 8: trend table must have all 12 fiscal years");
 
 		// Review 2 L1: a zero-diff year in the trend table must say "unverändert" / "unchanged", never bare "0 €" or "€0".
-		const trendRootEn = await readFile(routeToDistFile(outDir, "/en/trend/task/"), "utf8");
+		const trendRootEn = await readFile(routeToDistFile(outDir, "/en/trend/"), "utf8");
 		for (const [locale, html, expectedWord] of [
 			["de", trendRootDe, "unverändert"],
 			["en", trendRootEn, "unchanged"],
@@ -1600,7 +1600,11 @@ test("Requirement 12: docs/ideas/haushalt-portal.md updates rule 3, rule 6 and v
 	assert.doesNotMatch(rule6, /period the reader chooses/i, "Req 12: rule 6 must replace chosen-period paragraph");
 	assert.match(rule6, /same year's other basis/i, "Req 12: rule 6 names same year's other basis");
 	assert.match(rule6, /year before on the same basis/i, "Req 12: rule 6 names year before on the same basis");
-	assert.match(rule6, /course over all years is a page of its own/i, "Req 12: rule 6 names course over all years page");
+	assert.match(
+		rule6,
+		/one unified "Über die Jahre" \/ "Over the years" page/i,
+		"Req 12: rule 6 names Over the years page",
+	);
 	assert.match(rule6, /free period is not offered/i, "Req 12: rule 6 states no free period");
 	assert.match(
 		rule6,
@@ -1611,8 +1615,8 @@ test("Requirement 12: docs/ideas/haushalt-portal.md updates rule 3, rule 6 and v
 	const viewsSection = doc.split("## The views")[1]?.split("## ")[0] ?? "";
 	assert.match(
 		viewsSection,
-		/\*\*Over the years\*\*[\s\S]*\/verlauf\/aufgabe\//,
-		"Req 12: views table has Over the years at /verlauf/aufgabe/…",
+		/\*\*Over the years\*\*[\s\S]*\/verlauf\//,
+		"Req 12: views table has Over the years at /verlauf/",
 	);
 });
 

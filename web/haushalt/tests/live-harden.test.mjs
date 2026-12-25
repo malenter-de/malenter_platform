@@ -564,7 +564,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				`,
 			});
 
-			const pagesToVisit = ["/", `/${newestYear}/`, "/verlauf/aufgabe/", "/daten/"];
+			const pagesToVisit = ["/", `/${newestYear}/`, "/verlauf/", "/daten/"];
 			for (const route of pagesToVisit) {
 				await browser.goto(`${server.origin}${route}`);
 				const violations = await browser.eval("window.__cspViolations");

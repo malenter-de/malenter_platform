@@ -895,11 +895,9 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 		);
 		assert.equal(buildFull.status, 0, `full build failed:\n${buildFull.stderr}\n${buildFull.stdout}`);
 
-		// Verify /entwicklung/ and /en/development/ exist and contain required elements
-		const devDeHtml = await readFile(routeToDistFile(distFull, "/entwicklung/"), "utf8");
-		const devEnHtml = await readFile(routeToDistFile(distFull, "/en/development/"), "utf8");
-		assert.ok(devDeHtml.includes("Musterstadt seit 2004"));
-		assert.ok(devEnHtml.includes("Musterstadt since 2004"));
+		// Verify /verlauf/ and /en/trend/ contain the unified long-series sections, while /entwicklung/ and /en/development/ redirect.
+		const devDeHtml = await readFile(routeToDistFile(distFull, "/verlauf/"), "utf8");
+		const devEnHtml = await readFile(routeToDistFile(distFull, "/en/trend/"), "utf8");
 		assert.ok(devDeHtml.includes("nicht preisbereinigt"));
 		assert.ok(devEnHtml.includes("not adjusted for inflation"));
 		assert.ok(devDeHtml.includes("425 auf 600 Prozent"));
@@ -909,25 +907,28 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 		assert.ok(devEnHtml.includes("missing"));
 		assert.ok(devDeHtml.includes("data-dev-why-not-further"));
 
+		const devRedirDe = await readFile(routeToDistFile(distFull, "/entwicklung/"), "utf8");
+		const devRedirEn = await readFile(routeToDistFile(distFull, "/en/development/"), "utf8");
+		assert.ok(devRedirDe.includes('url=/verlauf/"') && devRedirDe.includes("noindex"));
+		assert.ok(devRedirEn.includes('url=/en/trend/"') && devRedirEn.includes("noindex"));
+
 		// Verify /statistik/ shows verbatim breaks and 2025 tax-rate lead break
 		const statsDeHtml = await readFile(routeToDistFile(distFull, "/statistik/"), "utf8");
 		assert.ok(statsDeHtml.includes("data-tax-rates-lead-break"));
 		assert.ok(statsDeHtml.includes("425 auf 600 Prozent"));
 		assert.ok(statsDeHtml.includes("data-chart-break-notes"));
-		assert.ok(statsDeHtml.includes('href="/entwicklung/"'));
+		assert.ok(statsDeHtml.includes('href="/verlauf/"'));
 		assert.ok(
 			statsDeHtml.includes('data-break="true"'),
 			"Review 2 F4: /statistik/ all-table break cells must carry data-break",
 		);
 
-		// Verify cross-links on start page, /verlauf/aufgabe/, /daten/, /einnahmen/, /einnahmen/steuern/
+		// Verify cross-links on start page, /daten/, /einnahmen/, /einnahmen/steuern/
 		const homeDeHtml = await readFile(routeToDistFile(distFull, "/"), "utf8");
-		const trendDeHtml = await readFile(routeToDistFile(distFull, "/verlauf/aufgabe/"), "utf8");
 		const dataDeHtml = await readFile(routeToDistFile(distFull, "/daten/"), "utf8");
 		const incomeDeHtml = await readFile(routeToDistFile(distFull, "/2026/einnahmen/"), "utf8");
 		const incomeTaxesDeHtml = await readFile(routeToDistFile(distFull, "/2026/einnahmen/steuern/"), "utf8");
-		assert.ok(homeDeHtml.includes("data-overview-development-link"));
-		assert.ok(trendDeHtml.includes("data-trend-development-link"));
+		assert.ok(homeDeHtml.includes("data-overview-trend-link"));
 		assert.ok(dataDeHtml.includes("data-data-series-breaks"));
 		assert.ok(dataDeHtml.includes("data-data-development-link"));
 		assert.ok(incomeDeHtml.includes("data-income-development-link"));
@@ -972,8 +973,8 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 
 		// Machine-readable outputs: llms.txt, compact briefs, glossary
 		const llmsTxt = await readFile(path.join(distFull, "llms.txt"), "utf8");
-		assert.ok(llmsTxt.includes("/entwicklung/"));
-		assert.ok(llmsTxt.includes("/en/development/"));
+		assert.ok(llmsTxt.includes("/verlauf/"));
+		assert.ok(llmsTxt.includes("/en/trend/"));
 		assert.ok(llmsTxt.includes("425 to 600 percent"));
 		assert.ok(llmsTxt.includes("cameral to double-entry accounting"));
 
@@ -1010,8 +1011,8 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 		const briefDeTaxes = await readFile(path.join(distFull, "haushalt-steuern.txt"), "utf8");
 		assert.ok(briefDeOverview.length <= 9000);
 		assert.ok(briefDeTaxes.length <= 9000);
-		assert.ok(briefDeOverview.includes("/entwicklung/"));
-		assert.ok(briefDeTaxes.includes("/entwicklung/"));
+		assert.ok(briefDeOverview.includes("/verlauf/#schulden"));
+		assert.ok(briefDeTaxes.includes("/verlauf/#steuersaetze"));
 		assert.ok(briefDeTaxes.includes("425 auf 600 Prozent"));
 		// M1: compact briefs must name affected series on break entries (never series-less "2010: ..." / "2025: ...")
 		const overviewBreakLine = briefDeOverview.split("\n").find((l) => /Brüche/i.test(l)) ?? "";
@@ -1040,7 +1041,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 			`L1: Grundsteuer B rate row must show both sides of the 2025 break separately: ${taxesRateBLine}`,
 		);
 
-		// 2. Build WITHOUT FINANZSTATISTIK_API_DIR -> /entwicklung/ must NOT be emitted
+		// 2. Build WITHOUT FINANZSTATISTIK_API_DIR -> /entwicklung/ redirects to /verlauf/, and /verlauf/ omits official-stats sections
 		const buildNoStats = buildSiteToOutDir(
 			budgetApiDir,
 			distNoStats,
@@ -1048,8 +1049,10 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 			{ allowFailure: true },
 		);
 		assert.equal(buildNoStats.status, 0, `no-stats build failed:\n${buildNoStats.stderr}`);
-		await assert.rejects(() => access(routeToDistFile(distNoStats, "/entwicklung/")));
-		await assert.rejects(() => access(routeToDistFile(distNoStats, "/en/development/")));
+		const noStatsDevRedir = await readFile(routeToDistFile(distNoStats, "/entwicklung/"), "utf8");
+		assert.ok(noStatsDevRedir.includes('url=/verlauf/"'));
+		const noStatsTrend = await readFile(routeToDistFile(distNoStats, "/verlauf/"), "utf8");
+		assert.ok(!noStatsTrend.includes('data-dev-section="debt"'));
 
 		// 3. Chromium CDP verification: alignment across all 4 charts, 320px/375px/1280px, dark mode, print, axe-core
 		const chromeBin = findHeadlessChrome();
@@ -1061,15 +1064,15 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 			try {
 				for (const width of [1280, 375, 320]) {
 					await browser.setViewport(width, 900);
-					for (const route of ["/entwicklung/", "/en/development/", "/statistik/"]) {
+					for (const route of ["/verlauf/", "/en/trend/", "/statistik/"]) {
 						await browser.goto(`${server.origin}${route}`);
 						const overflow = await browser.eval(
 							"({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth })",
 						);
 						assert.ok(overflow.sw <= overflow.vw, `${width}px ${route}: overflow ${overflow.sw} > ${overflow.vw}`);
 
-						// Check year-axis alignment AND non-collision across all 4 charts on /entwicklung/ at 1280px (F1)
-						if (width === 1280 && route === "/entwicklung/") {
+						// Check year-axis alignment AND non-collision across all 4 charts on /verlauf/ at 1280px (F1)
+						if (width === 1280 && route === "/verlauf/") {
 							const align = await browser.eval(`(() => {
 								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')].filter(
 									(svg) => svg.getBoundingClientRect().width > 0,
@@ -1123,7 +1126,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 						}
 
 						// F3: tax-rates chart must not label the 2025 break/source switch "neue Zählweise" or stack two labels
-						if (width === 1280 && route === "/entwicklung/") {
+						if (width === 1280 && route === "/verlauf/") {
 							const rateCheck = await browser.eval(`(() => {
 								const sec = document.querySelector('[data-dev-section="tax-rates"]');
 								if (!sec) return null;
@@ -1156,7 +1159,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 						}
 
 						// F5: taxes chart legend stays concise (no duplicated accounts entries) and 2026 plan markers do not collide
-						if (width === 1280 && route === "/entwicklung/") {
+						if (width === 1280 && route === "/verlauf/") {
 							const taxChartCheck = await browser.eval(`(() => {
 								const sec = document.querySelector('[data-dev-section="taxes"]');
 								if (!sec) return null;
@@ -1204,12 +1207,12 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 							);
 						}
 
-						// F7: structural DOM checks on /entwicklung/ and /en/development/ (sections, SVG roles, interrupted paths, standalone plan markers, lead-break order, gap cell, CSV parity)
-						if (width === 1280 && (route === "/entwicklung/" || route === "/en/development/")) {
+						// F7: structural DOM checks on /verlauf/ and /en/trend/ (sections, SVG roles, interrupted paths, standalone plan markers, lead-break order, gap cell, CSV parity)
+						if (width === 1280 && (route === "/verlauf/" || route === "/en/trend/")) {
 							const domCheck = await browser.eval(`(() => {
 								const sections = [...document.querySelectorAll('[data-dev-section]')].map((sec) => {
 									const id = sec.getAttribute('data-dev-section');
-									const h2 = sec.querySelector('h2');
+									const heading = sec.querySelector('h2, h3');
 									const sentence = sec.querySelector('[data-question-sentence]')?.textContent?.trim() ?? '';
 									const svg = sec.querySelector('[data-aligned-year-svg]');
 									const hasTitle = Boolean(svg?.querySelector('title')?.textContent?.trim());
@@ -1219,7 +1222,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 									const hasCaption = Boolean(table?.querySelector('caption')?.textContent?.trim());
 									const tbodyRows = table ? table.querySelectorAll('tbody tr').length : 0;
 									const csvHref = sec.querySelector('[data-dev-csv]')?.getAttribute('href') ?? '';
-									const leadBreakFirst = Boolean(h2?.nextElementSibling?.hasAttribute('data-tax-rates-lead-break'));
+									const leadBreakFirst = Boolean(heading?.nextElementSibling?.hasAttribute('data-tax-rates-lead-break'));
 									return { id, sentenceLen: sentence.length, role, hasTitle, hasDesc, hasCaption, tbodyRows, csvHref, leadBreakFirst };
 								});
 								const debtSegs = document.querySelectorAll('[data-dev-section="debt"] [data-history-series="debt_core_total"] path.history-path').length;
@@ -1528,7 +1531,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 						// the last year is inside the viewport, visible SVG text is >= 10px effective, and legend items sit on 1 line
 						if (
 							(width === 320 || width === 375) &&
-							(route === "/entwicklung/" || route === "/en/development/" || route === "/statistik/")
+							(route === "/verlauf/" || route === "/en/trend/" || route === "/statistik/")
 						) {
 							const phoneCheck = await browser.eval(`(() => {
 								const vw = document.documentElement.clientWidth;
@@ -1565,7 +1568,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 									const lastTick = visibleTicks[visibleTicks.length - 1] ?? null;
 									return { idx, rectW: Math.round(rect.width), rectRight: Math.round(rect.right), scale, labelCount: labels.length, minPx, minLabel, visibleTicks, lastTick };
 								});
-								const legends = [...document.querySelectorAll('.chart-legend .leg-item')].map((el) => ({
+								const legends = [...document.querySelectorAll('[data-dev-section] .chart-legend .leg-item')].map((el) => ({
 									text: el.textContent?.trim() ?? '',
 									height: Math.round(el.getBoundingClientRect().height),
 								}));
@@ -1596,7 +1599,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 									`${route} chart ${c.idx} at ${width}px: Director 9 requires effective text >= 10px (got ${c.minPx.toFixed(1)}px on "${c.minLabel}", svg width=${c.rectW}px)`,
 								);
 							}
-							if (route === "/entwicklung/" || route === "/en/development/") {
+							if (route === "/verlauf/" || route === "/en/trend/") {
 								for (const lg of phoneCheck.legends) {
 									assert.ok(
 										lg.height <= 30,
@@ -1625,9 +1628,9 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 					}
 				}
 
-				// Print media verification on /entwicklung/
+				// Print media verification on /verlauf/
 				await browser.setViewport(1280, 900);
-				await browser.goto(`${server.origin}/entwicklung/`);
+				await browser.goto(`${server.origin}/verlauf/`);
 				await browser.send("Emulation.setEmulatedMedia", { media: "print" });
 				const printCheck = await browser.eval(`(() => {
 					const jump = document.querySelector("[data-dev-jump-nav]");
