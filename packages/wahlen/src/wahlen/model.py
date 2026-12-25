@@ -205,7 +205,7 @@ class ElectionInput:
     printed_totals: tuple[UnitRow, ...]
     notes: tuple[NoteRow, ...]
     sources: tuple[SourceMeta, ...]
-    second_source: ElectionInput | None = None
+    second_sources: tuple[ElectionInput, ...] = ()
 
 
 class _ReadingOptionProto(Protocol):
@@ -376,7 +376,7 @@ def reading_to_election_input(
     round_no: int,
     title: BilingualText,
     sources: tuple[SourceMeta, ...],
-    second_source: ElectionInput | None = None,
+    second_sources: tuple[ElectionInput, ...] = (),
 ) -> ElectionInput:
     """Convert an ``election_files.Reading`` (or compatible object) into ``ElectionInput``.
 
@@ -436,5 +436,5 @@ def reading_to_election_input(
             NoteRow(code=n.code, message=n.message, source_ref=n.source_ref) for n in reading.notes
         ),
         sources=sources,
-        second_source=second_source,
+        second_sources=second_sources,
     )

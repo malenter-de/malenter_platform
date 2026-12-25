@@ -201,6 +201,8 @@ def build_get_place(
                     gaps=kind_gaps,
                     unresolved_dates=unresolved_dates,
                     place_break_lookup=break_lookup,
+                    area_name=area.name,
+                    place_level=True,
                 ),
                 "municipality_series": build_party_series(
                     muni_slices,
@@ -208,6 +210,8 @@ def build_get_place(
                     all_dates_of_kind=all_dates,
                     gaps=kind_gaps,
                     unresolved_dates=unresolved_dates,
+                    area_name=area.name,
+                    place_level=True,
                 ),
                 "turnout": build_turnout_series(
                     kind,
@@ -216,6 +220,7 @@ def build_get_place(
                     gaps=kind_gaps,
                     unresolved_dates=unresolved_dates,
                     place_break_lookup=break_lookup,
+                    place_level=True,
                 ),
             }
         )

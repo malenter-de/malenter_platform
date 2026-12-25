@@ -1,25 +1,29 @@
 """Rounding, folding, basis, anomaly-note and comparison rules for ``wahlen``.
 
 Every rule about what may be compared with what lives here and nowhere else:
-- percentages and percentage-point differences are rounded once, half up
-  (``ROUND_HALF_UP``), to one decimal place;
+- percentages and percentage-point differences are computed from exact integer
+  ratios and rounded once, half up (``ROUND_HALF_UP``), to one decimal place;
 - ``folded`` follows one uniform rule for all elections;
 - comparisons are refused across different ``basis`` values, across ``unknown``
-  bases, across place breaks, across election kinds, or whenever a source note
-  reports a ballot box counted with another or postal votes under a joint
-  district's key.
+  bases, across place breaks, across election kinds, across declared gaps, or
+  whenever a source note reports ``merged_ballot_box`` or ``joint_postal_district``;
+- unknown reading note codes stop the run.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from fractions import Fraction
 
-from wahlen.model import Basis, BilingualText, NoteRow, UnitRow
+from election_files import ElectionKind
+from wahlen.model import Basis, BilingualText, GapDef, NoteRow, UnitRow
+from wahlen.places import canonical_unit_number
 
 _ONE_DECIMAL = Decimal("0.1")
-_HUNDRED = Decimal(100)
 FOLD_THRESHOLD_PERCENT = 5.0
 
 REASON_FIRST_ELECTION = BilingualText(
@@ -75,38 +79,84 @@ REASON_MISSING_ELECTION_BETWEEN = BilingualText(
     en="An election without an entry lies between these two points.",
 )
 
-_COUNTED_WITH_OTHER_CODES = frozenset(
+# Informational note codes emitted by packages/election_files that do not
+# invalidate district comparability on their own.
+KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
     {
-        "ballot_box_counted_with_other",
-        "ballot_box_counted_with_another",
-        "counted_with_other",
-        "counted_with_another",
-        "merged_ballot_box",
-        "combined_ballot_box",
-        "ballot_box_merged",
+        "adjusted_figures",
+        "turnout_breakdown_deviation",
+        "negative_vote_count",
+        "trailing_name_overflow",
+        "special_district",
+        "unassigned_voters_district",
+        "unexpected_district_type",
+        "unpaired_contest_row",
+        "duplicate_unit_number_across_kinds",
+        "duplicate_unit_number",
     }
 )
-_JOINT_POSTAL_CODES = frozenset(
-    {
-        "joint_postal_district",
-        "postal_joint_district",
-        "postal_under_joint_key",
-        "shared_postal_district",
-        "gemeinsamer_briefwahlbezirk",
-    }
+NOTE_CODE_MERGED_BALLOT_BOX = "merged_ballot_box"
+NOTE_CODE_JOINT_POSTAL_DISTRICT = "joint_postal_district"
+KNOWN_NOTE_CODES: frozenset[str] = KNOWN_INFO_NOTE_CODES | frozenset(
+    {NOTE_CODE_MERGED_BALLOT_BOX, NOTE_CODE_JOINT_POSTAL_DISTRICT}
 )
+
+_PARTNER_TOKEN_RE = re.compile(
+    r"(?:with\s+(?:ballot\s+box|polling\s+district|district|unit|box)\s+"
+    r"|mit\s+(?:Urnenwahlbezirk|Wahlbezirk|Bezirk)\s+"
+    r"|in\s+(?:Urnenwahlbezirk|Wahlbezirk|Bezirk)\s+"
+    r"|partner\s*[=:]\s*)['\"]?([A-Za-z0-9]+)['\"]?",
+    re.IGNORECASE,
+)
+
+
+class UnknownNoteCodeError(ValueError):
+    """Raised when a reading carries a note code that ``wahlen`` does not recognise."""
+
+    def __init__(self, code: str, *, source_ref: str | None = None) -> None:
+        self.code = code
+        self.source_ref = source_ref
+        where = f" ({source_ref})" if source_ref else ""
+        super().__init__(f"Unknown reading note code {code!r}{where}")
+
+
+def reason_zero_or_not_on_ballot(area_name: str) -> BilingualText:
+    """Reason when an option was printed in an earlier file with 0 votes in the municipality."""
+    return BilingualText(
+        de=f"Bei der vorherigen Wahl keine Stimmen in {area_name} oder nicht angetreten.",
+        en=f"No votes in {area_name} in the previous election, or did not stand.",
+    )
 
 
 def _normalize_zero(value: float) -> float:
     return 0.0 if value == 0.0 else value
 
 
+def _round_fraction_one_decimal(value: Fraction) -> float:
+    """Round an exact rational once, half up (away from zero), to 1 decimal."""
+    negative = value < 0
+    scaled = abs(value) * 10
+    whole_tenths, rem = divmod(scaled.numerator, scaled.denominator)
+    twice = 2 * rem
+    if twice == 0:
+        extra = 0
+    elif twice < scaled.denominator:
+        extra = 1
+    elif twice == scaled.denominator:
+        extra = 5
+    else:
+        extra = 9
+    dec = (Decimal(whole_tenths) / Decimal(10)) + (Decimal(extra) / Decimal(100))
+    if negative:
+        dec = -dec
+    return _normalize_zero(float(dec.quantize(_ONE_DECIMAL, rounding=ROUND_HALF_UP)))
+
+
 def round_percent(numerator: int | None, denominator: int | None) -> float | None:
     """Compute ``numerator / denominator * 100`` rounded once, half up, to 1 decimal."""
     if numerator is None or denominator is None or denominator <= 0:
         return None
-    raw = (Decimal(numerator) * _HUNDRED) / Decimal(denominator)
-    return _normalize_zero(float(raw.quantize(_ONE_DECIMAL, rounding=ROUND_HALF_UP)))
+    return _round_fraction_one_decimal(Fraction(numerator * 100, denominator))
 
 
 def round_decimal_str(value: str | None) -> float | None:
@@ -126,13 +176,11 @@ def round_diff_percent(
     prev_votes: int,
     prev_valid: int,
 ) -> float | None:
-    """Compute percentage-point difference rounded once, half up, to 1 decimal."""
+    """Compute exact percentage-point difference over the common denominator, rounded once half up."""
     if curr_valid <= 0 or prev_valid <= 0:
         return None
-    curr_share = (Decimal(curr_votes) * _HUNDRED) / Decimal(curr_valid)
-    prev_share = (Decimal(prev_votes) * _HUNDRED) / Decimal(prev_valid)
-    diff = curr_share - prev_share
-    return _normalize_zero(float(diff.quantize(_ONE_DECIMAL, rounding=ROUND_HALF_UP)))
+    exact_diff = (Fraction(curr_votes, curr_valid) - Fraction(prev_votes, prev_valid)) * 100
+    return _round_fraction_one_decimal(exact_diff)
 
 
 def is_option_folded(kind: str, share_percent: float | None) -> bool:
@@ -157,7 +205,6 @@ def unit_basis(unit: UnitRow) -> Basis:
         if unit.postal_mode == "separate":
             return "ballot_box"
         return "unknown"
-    # unit.kind == "total"
     if unit.postal_mode == "included":
         return "all"
     if unit.postal_mode == "excluded":
@@ -170,67 +217,103 @@ class ElectionAnomalies:
     """Comparability flags derived from reading notes for one election."""
 
     counted_with_other_refs: frozenset[str]
+    counted_with_other_all_ballot_boxes: bool
     counted_with_other_global: bool
     has_joint_postal: bool
 
     def unit_counted_with_other(self, source_ref: str) -> bool:
         """Return whether a unit with ``source_ref`` was counted with another ballot box."""
-        return self.counted_with_other_global or source_ref in self.counted_with_other_refs
+        return (
+            self.counted_with_other_global
+            or self.counted_with_other_all_ballot_boxes
+            or source_ref in self.counted_with_other_refs
+        )
 
     def place_counted_with_other(self, units: Sequence[UnitRow]) -> bool:
         """Return whether any unit in a place was counted with another ballot box."""
-        return self.counted_with_other_global or any(
-            u.source_ref in self.counted_with_other_refs for u in units
+        return (
+            self.counted_with_other_global
+            or self.counted_with_other_all_ballot_boxes
+            or any(u.source_ref in self.counted_with_other_refs for u in units)
         )
 
 
-def _is_counted_with_other_note(note: NoteRow) -> bool:
-    code = note.code.strip().lower()
-    if code in _COUNTED_WITH_OTHER_CODES or "counted_with" in code:
-        return True
-    msg = note.message.lower()
-    return (
-        ("counted with" in msg and ("ballot" in msg or "district" in msg or "box" in msg))
-        or "in einem anderen wahlbezirk" in msg
-        or "mit einem anderen wahlbezirk" in msg
-        or "zusammengezählt" in msg
-        or "zusammen ausgezählt" in msg
-    )
-
-
-def _is_joint_postal_note(note: NoteRow) -> bool:
-    code = note.code.strip().lower()
-    if code in _JOINT_POSTAL_CODES or "joint_postal" in code or "shared_postal" in code:
-        return True
-    msg = note.message.lower()
-    return (
-        ("joint" in msg and "postal" in msg)
-        or ("gemeinsam" in msg and "briefwahl" in msg)
-        or "postal votes stand under" in msg
-    )
+def _find_partner_ballot_box(
+    message: str,
+    ballot_boxes: Sequence[UnitRow],
+    source_unit: UnitRow,
+) -> UnitRow | None:
+    match = _PARTNER_TOKEN_RE.search(message)
+    if match is None:
+        return None
+    token_canon = canonical_unit_number(match.group(1))
+    candidates = [
+        u
+        for u in ballot_boxes
+        if u.source_ref != source_unit.source_ref and canonical_unit_number(u.number) == token_canon
+    ]
+    if len(candidates) == 1:
+        return candidates[0]
+    return None
 
 
 def inspect_anomalies(notes: Sequence[NoteRow], units: Sequence[UnitRow]) -> ElectionAnomalies:
-    """Classify reading notes that forbid comparisons or silent completion."""
-    known_refs = {u.source_ref for u in units}
+    """Validate note codes and classify ``merged_ballot_box`` and ``joint_postal_district``.
+
+    Raises:
+        UnknownNoteCodeError: If any note carries a code not in ``KNOWN_NOTE_CODES``.
+    """
+    ballot_boxes = [u for u in units if u.kind == "ballot_box"]
+    bb_by_ref = {u.source_ref: u for u in ballot_boxes}
     counted_refs: set[str] = set()
+    counted_all_bb = False
     counted_global = False
     has_joint_postal = False
 
     for note in notes:
-        if _is_counted_with_other_note(note):
-            if note.source_ref is not None and note.source_ref in known_refs:
-                counted_refs.add(note.source_ref)
+        code = note.code.strip()
+        if code not in KNOWN_NOTE_CODES:
+            raise UnknownNoteCodeError(code, source_ref=note.source_ref)
+        if code == NOTE_CODE_MERGED_BALLOT_BOX:
+            src_unit = bb_by_ref.get(note.source_ref) if note.source_ref is not None else None
+            if src_unit is not None:
+                partner = _find_partner_ballot_box(note.message, ballot_boxes, src_unit)
+                if partner is not None:
+                    counted_refs.add(src_unit.source_ref)
+                    counted_refs.add(partner.source_ref)
+                else:
+                    counted_all_bb = True
             else:
+                counted_all_bb = True
                 counted_global = True
-        if _is_joint_postal_note(note):
+        elif code == NOTE_CODE_JOINT_POSTAL_DISTRICT:
             has_joint_postal = True
 
     return ElectionAnomalies(
         counted_with_other_refs=frozenset(counted_refs),
+        counted_with_other_all_ballot_boxes=counted_all_bb,
         counted_with_other_global=counted_global,
         has_joint_postal=has_joint_postal,
     )
+
+
+def gap_between(
+    gaps: Sequence[GapDef],
+    kind: ElectionKind,
+    prev_date: date,
+    curr_date: date,
+    *,
+    place_level: bool = False,
+) -> GapDef | None:
+    """Return the first declared gap of ``kind`` strictly between ``prev_date`` and ``curr_date``."""
+    for gap in gaps:
+        if gap.kind != kind:
+            continue
+        if not place_level and gap.missing not in ("everything", "votes"):
+            continue
+        if prev_date < gap.from_date < curr_date or prev_date < gap.to_date < curr_date:
+            return gap
+    return None
 
 
 def comparison_refusal_reason(
@@ -244,6 +327,10 @@ def comparison_refusal_reason(
     curr_counted_with_other: bool = False,
     prev_joint_postal: bool = False,
     curr_joint_postal: bool = False,
+    gaps: Sequence[GapDef] = (),
+    prev_date: date | None = None,
+    curr_date: date | None = None,
+    place_level: bool = False,
 ) -> BilingualText | None:
     """Return a bilingual refusal reason if two figures may not be compared, else ``None``."""
     if prev_kind != curr_kind:
@@ -258,4 +345,14 @@ def comparison_refusal_reason(
         return REASON_DIFFERENT_BASIS
     if place_break is not None:
         return place_break
+    if prev_date is not None and curr_date is not None and gaps:
+        gap = gap_between(
+            gaps,
+            curr_kind,  # ty: ignore[invalid-argument-type]
+            prev_date,
+            curr_date,
+            place_level=place_level,
+        )
+        if gap is not None:
+            return gap.note
     return None

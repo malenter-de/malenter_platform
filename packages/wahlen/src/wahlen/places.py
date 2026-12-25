@@ -9,7 +9,7 @@ leaving ``postal`` units pooled and ``[[unresolved]]`` elections unplaced.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -41,14 +41,15 @@ def canonical_unit_number(number: str) -> str:
 
 @dataclass(frozen=True)
 class PlacePeriod:
-    """One validity period of a place's polling-district numbers."""
+    """One validity period (or single-election override) of a place's polling-district numbers."""
 
-    from_date: date
+    from_date: date | None
     to_date: date | None
     numbers: tuple[str, ...]
     evidence: str
     comparable_with_next: bool
     break_reason: BilingualText | None
+    election: str | None = None
 
     @property
     def canonical_numbers(self) -> frozenset[str]:
@@ -57,6 +58,8 @@ class PlacePeriod:
 
     def covers(self, election_date: date) -> bool:
         """Return whether ``election_date`` lies within ``[from_date, to_date]``."""
+        if self.from_date is None:
+            return False
         if election_date < self.from_date:
             return False
         return self.to_date is None or election_date <= self.to_date
@@ -69,9 +72,23 @@ class PlaceDef:
     slug: str
     name: str
     periods: tuple[PlacePeriod, ...]
+    election_overrides: Mapping[str, PlacePeriod] = field(default_factory=dict)
 
-    def period_for(self, election_date: date) -> tuple[int, PlacePeriod] | None:
-        """Return ``(period_index, period)`` covering ``election_date``, or ``None``."""
+    def period_for(
+        self,
+        election_date: date,
+        *,
+        election_slug: str | None = None,
+    ) -> tuple[int, PlacePeriod] | None:
+        """Return ``(period_index, period)`` covering ``election_date`` or ``election_slug``."""
+        if election_slug is not None and election_slug in self.election_overrides:
+            override = self.election_overrides[election_slug]
+            base_idx = 0
+            for idx, period in enumerate(self.periods):
+                if period.covers(election_date):
+                    base_idx = idx
+                    break
+            return base_idx, override
         for idx, period in enumerate(self.periods):
             if period.covers(election_date):
                 return idx, period
@@ -177,24 +194,20 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
         parsed_periods: list[
             tuple[date, date | None, tuple[str, ...], str, bool | None, BilingualText | None]
         ] = []
+        election_overrides: dict[str, PlacePeriod] = {}
         for u_idx, u_raw in enumerate(raw_units):
             u_prefix = f"place[{slug}].units[{u_idx}]"
             if not isinstance(u_raw, Mapping):
                 raise PlaceConfigError(f"{path}: {u_prefix} must be a table")
-            elections_tbl = u_raw.get("elections")
-            if not isinstance(elections_tbl, Mapping):
-                raise PlaceConfigError(f"{path}: {u_prefix}.elections must be a table")
-            if "from" not in elections_tbl:
-                raise field_error(path, f"{u_prefix}.elections.from", "is missing")
-            from_date = _parse_date_field(elections_tbl["from"], path, f"{u_prefix}.elections.from")
-            to_date = (
-                _parse_date_field(elections_tbl["to"], path, f"{u_prefix}.elections.to")
-                if "to" in elections_tbl and elections_tbl["to"] is not None
-                else None
-            )
-            if to_date is not None and to_date < from_date:
+            has_election = "election" in u_raw and u_raw["election"] is not None
+            has_elections = "elections" in u_raw and u_raw["elections"] is not None
+            if has_election and has_elections:
                 raise PlaceConfigError(
-                    f"{path}: {u_prefix} has elections.to ({to_date}) before elections.from ({from_date})"
+                    f"{path}: {u_prefix} cannot declare both 'election' and 'elections'"
+                )
+            if not has_election and not has_elections:
+                raise PlaceConfigError(
+                    f"{path}: {u_prefix} must declare either 'election' or 'elections'"
                 )
 
             numbers_raw = u_raw.get("numbers")
@@ -221,6 +234,44 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
                 if "break_reason" in u_raw and u_raw["break_reason"] is not None
                 else None
             )
+
+            if has_election:
+                el_slug = require_non_empty_str(u_raw, "election", path, f"{u_prefix}.election")
+                if el_slug in election_overrides:
+                    raise PlaceConfigError(
+                        f"{path}: place {slug!r} has duplicate override for election {el_slug!r}"
+                    )
+                if comp_raw is False and break_reason is None:
+                    raise PlaceConfigError(
+                        f"{path}: place {slug!r} override for {el_slug!r} sets "
+                        "comparable_with_next = false without a break_reason"
+                    )
+                election_overrides[el_slug] = PlacePeriod(
+                    from_date=None,
+                    to_date=None,
+                    numbers=tuple(numbers),
+                    evidence=evidence,
+                    comparable_with_next=True if comp_raw is None else comp_raw,
+                    break_reason=break_reason,
+                    election=el_slug,
+                )
+                continue
+
+            elections_tbl = u_raw.get("elections")
+            if not isinstance(elections_tbl, Mapping):
+                raise PlaceConfigError(f"{path}: {u_prefix}.elections must be a table")
+            if "from" not in elections_tbl:
+                raise field_error(path, f"{u_prefix}.elections.from", "is missing")
+            from_date = _parse_date_field(elections_tbl["from"], path, f"{u_prefix}.elections.from")
+            to_date = (
+                _parse_date_field(elections_tbl["to"], path, f"{u_prefix}.elections.to")
+                if "to" in elections_tbl and elections_tbl["to"] is not None
+                else None
+            )
+            if to_date is not None and to_date < from_date:
+                raise PlaceConfigError(
+                    f"{path}: {u_prefix} has elections.to ({to_date}) before elections.from ({from_date})"
+                )
             parsed_periods.append(
                 (from_date, to_date, tuple(numbers), evidence, comp_raw, break_reason)
             )
@@ -265,7 +316,14 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
                 )
             )
 
-        places.append(PlaceDef(slug=slug, name=name, periods=tuple(periods)))
+        places.append(
+            PlaceDef(
+                slug=slug,
+                name=name,
+                periods=tuple(periods),
+                election_overrides=election_overrides,
+            )
+        )
 
     raw_unresolved = raw.get("unresolved", [])
     if not isinstance(raw_unresolved, list):
@@ -326,7 +384,7 @@ def resolve_election_places(
 
     active_by_place: list[tuple[PlaceDef, int, PlacePeriod]] = []
     for place in config.places:
-        found = place.period_for(election.election_date)
+        found = place.period_for(election.election_date, election_slug=election.slug)
         if found is not None:
             active_by_place.append((place, found[0], found[1]))
 
@@ -351,6 +409,18 @@ def resolve_election_places(
         owner = owners[0]
         matched_units[owner].append(unit)
         unit_to_place[unit.source_ref] = owner
+
+    present_canons = {canonical_unit_number(u.number) for u in ballot_boxes}
+    for place, _, period in active_by_place:
+        missing = [
+            num for num in period.numbers if canonical_unit_number(num) not in present_canons
+        ]
+        if missing:
+            missing_str = ", ".join(repr(n) for n in missing)
+            raise PlaceAssignmentError(
+                f"{election.slug}: place {place.slug!r} declares polling district(s) "
+                f"{missing_str} which are absent from the election file"
+            )
 
     resolved_places: list[ResolvedPlace] = []
     for place, period_idx, period in active_by_place:
@@ -405,13 +475,14 @@ def validate_no_unexplained_election_gaps(
         if not any(u.kind == "ballot_box" for u in election.units):
             continue
         for place in config.places:
-            if place.period_for(election.election_date) is not None:
+            if place.period_for(election.election_date, election_slug=election.slug) is not None:
                 continue
             for idx in range(len(place.periods) - 1):
                 prev_p = place.periods[idx]
                 next_p = place.periods[idx + 1]
                 if (
                     prev_p.to_date is not None
+                    and next_p.from_date is not None
                     and prev_p.to_date < election.election_date < next_p.from_date
                     and prev_p.break_reason is None
                 ):

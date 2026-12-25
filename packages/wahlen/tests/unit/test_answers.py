@@ -500,7 +500,7 @@ def test_followup_anomalies_null_total_counted_with_other_and_joint_postal(
         ),
         notes=(
             NoteRow(
-                code="ballot_box_counted_with_other",
+                code="merged_ballot_box",
                 message="Ballot box 1 was counted with another district.",
                 source_ref=u1_ref,
             ),
@@ -529,14 +529,17 @@ def test_followup_anomalies_null_total_counted_with_other_and_joint_postal(
     assert (
         "joint postal" in det_anom["result"][0]["options"][0]["comparison"]["reason"]["en"].lower()
     )
-    # Counted-with-other: dorf-a is NOT compared, while dorf-b IS compared on ballot_box basis!
+    # Counted-with-other without naming a partner refuses every ballot-box place in that election!
     da = next(p for p in det_anom["places"] if p["slug"] == "dorf-a")
     db = next(p for p in det_anom["places"] if p["slug"] == "dorf-b")
     assert da["contests"][0]["options"][0]["comparison"]["with"] is None
     assert (
         "counted together" in da["contests"][0]["options"][0]["comparison"]["reason"]["en"].lower()
     )
-    assert db["contests"][0]["options"][0]["comparison"]["with"] == "bundestagswahl-2017"
+    assert db["contests"][0]["options"][0]["comparison"]["with"] is None
+    assert (
+        "counted together" in db["contests"][0]["options"][0]["comparison"]["reason"]["en"].lower()
+    )
     assert list_election_areas(data_anom)["areas"][0]["ars"] == INVENTED_ARS
     assert len(get_elections(data_anom, INVENTED_ARS)["elections"]) == 2
     pl = list_places(data_anom, INVENTED_ARS)

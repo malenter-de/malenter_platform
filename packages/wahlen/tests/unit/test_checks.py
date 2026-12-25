@@ -22,6 +22,27 @@ from wahlen.places import parse_places_config
 pytestmark = pytest.mark.unit
 
 
+def _one_place_config():
+    return parse_places_config(
+        {
+            "place": [
+                {
+                    "slug": "nord",
+                    "name": "Nord",
+                    "units": [
+                        {
+                            "elections": {"from": date(2000, 1, 1)},
+                            "numbers": ["1"],
+                            "evidence": "test",
+                        }
+                    ],
+                },
+            ]
+        },
+        Path("places.toml"),
+    )
+
+
 def _two_place_config():
     return parse_places_config(
         {
@@ -92,7 +113,7 @@ def test_all_checks_pass_on_consistent_election_with_total_and_second_source(hel
         "bundestagswahl-2021",
         units=(u1, u2, up),
         printed_totals=(tot,),
-        second_source=second,
+        second_sources=(second,),
     )
     results = run_election_checks(election, places_config=cfg, party_registry=reg)
     by_name = {r.name: r for r in results}
@@ -121,7 +142,7 @@ def test_red_check_stops_run_unless_accepted_with_reason(
     expected_check: str,
     helpers: Any,
 ) -> None:
-    cfg = _two_place_config()
+    cfg = _one_place_config()
     reg = load_party_registry()
     u1 = helpers.make_unit("1", **bad_unit_kwargs)
     election = helpers.make_election("bundestagswahl-2021", units=(u1,))
@@ -147,7 +168,7 @@ def test_red_check_stops_run_unless_accepted_with_reason(
 
 
 def test_units_equal_total_and_second_source_fail_on_mismatch(helpers: Any) -> None:
-    cfg = _two_place_config()
+    cfg = _one_place_config()
     reg = load_party_registry()
     u1 = helpers.make_unit(
         "1", entitled=200, voters=120, invalid=2, valid=118, votes=((1, 60), (2, 58))
@@ -175,7 +196,7 @@ def test_units_equal_total_and_second_source_fail_on_mismatch(helpers: Any) -> N
     el_bad_second = helpers.make_election(
         "bundestagswahl-2021",
         units=(u1,),
-        second_source=wrong_second,
+        second_sources=(wrong_second,),
     )
     with pytest.raises(CheckFailureError) as exc_info2:
         run_election_checks(el_bad_second, places_config=cfg, party_registry=reg)
@@ -183,7 +204,7 @@ def test_units_equal_total_and_second_source_fail_on_mismatch(helpers: Any) -> N
 
 
 def test_printed_total_with_null_postal_mode_is_not_compared_against_units(helpers: Any) -> None:
-    cfg = _two_place_config()
+    cfg = _one_place_config()
     reg = load_party_registry()
     u1 = helpers.make_unit(
         "1", entitled=200, voters=120, invalid=2, valid=118, votes=((1, 60), (2, 58))
@@ -200,10 +221,7 @@ def test_printed_total_with_null_postal_mode_is_not_compared_against_units(helpe
     )
     election = helpers.make_election("bundestagswahl-2021", units=(u1,), printed_totals=(null_tot,))
     results = run_election_checks(election, places_config=cfg, party_registry=reg)
-    chk = next(r for r in results if r.name == "units_equal_total")
-    assert chk.passed is True
-    assert chk.note is not None
-    assert "postal_mode is null" in chk.note
+    assert "units_equal_total" not in {r.name for r in results}
 
 
 def test_reading_to_election_input_refuses_metadata_contradiction(helpers: Any) -> None:

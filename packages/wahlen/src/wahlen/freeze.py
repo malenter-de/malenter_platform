@@ -104,13 +104,13 @@ def load_election_inputs_from_archive(
         primary_in = _read_verified_source(
             decl, primary_decl, archive_dir=archive_dir, ars=cfg.area.ars
         )
-        second_in: ElectionInput | None = None
+        second_inputs: list[ElectionInput] = []
         all_sources = [primary_decl.meta]
-        if second_decls:
-            second_in = _read_verified_source(
-                decl, second_decls[0], archive_dir=archive_dir, ars=cfg.area.ars
+        for second_decl in second_decls:
+            second_inputs.append(
+                _read_verified_source(decl, second_decl, archive_dir=archive_dir, ars=cfg.area.ars)
             )
-            all_sources.extend(s.meta for s in second_decls)
+            all_sources.append(second_decl.meta)
 
         inputs.append(
             ElectionInput(
@@ -125,7 +125,7 @@ def load_election_inputs_from_archive(
                 printed_totals=primary_in.printed_totals,
                 notes=primary_in.notes,
                 sources=tuple(all_sources),
-                second_source=second_in,
+                second_sources=tuple(second_inputs),
             )
         )
     return tuple(inputs)

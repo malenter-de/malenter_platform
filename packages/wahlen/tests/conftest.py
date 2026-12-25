@@ -159,6 +159,7 @@ def make_election(
     printed_totals: tuple[UnitRow, ...] = (),
     notes: tuple[NoteRow, ...] = (),
     second_source: ElectionInput | None = None,
+    second_sources: tuple[ElectionInput, ...] = (),
 ) -> ElectionInput:
     """Build a minimal valid ``ElectionInput`` for unit tests."""
     default_contests = (
@@ -171,6 +172,7 @@ def make_election(
             ),
         ),
     )
+    all_seconds = (second_source, *second_sources) if second_source is not None else second_sources
     return ElectionInput(
         slug=slug,
         kind=kind,
@@ -183,7 +185,7 @@ def make_election(
         printed_totals=printed_totals,
         notes=notes,
         sources=(make_source(f"src-{slug}"),),
-        second_source=second_source,
+        second_sources=all_seconds,
     )
 
 

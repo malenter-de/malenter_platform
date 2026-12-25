@@ -9,7 +9,7 @@ source anomaly notes).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -17,7 +17,9 @@ from election_files import ContestKind, ElectionKind
 from wahlen.math_rules import (
     REASON_MISSING_ELECTION_BETWEEN,
     comparison_refusal_reason,
+    gap_between,
     is_series_folded,
+    reason_zero_or_not_on_ballot,
 )
 from wahlen.model import Basis, BilingualText, GapDef
 from wahlen.parties import PartyIdentity
@@ -50,24 +52,13 @@ class SeriesElectionSlice:
     leading_contest: ContestKind | None
     turnout_by_contest: Mapping[ContestKind, dict[str, Any]]
     options_by_contest: Mapping[ContestKind, Mapping[str, SeriesOptionEntry]]
+    declared_party_keys_by_contest: Mapping[ContestKind, frozenset[str]] = field(
+        default_factory=dict
+    )
     place_period_index: int | None = None
     place_break_from_prev: BilingualText | None = None
     counted_with_other: bool = False
     joint_postal: bool = False
-
-
-def _gap_between(
-    gaps: Sequence[GapDef],
-    kind: ElectionKind,
-    prev_date: date,
-    curr_date: date,
-) -> GapDef | None:
-    for gap in gaps:
-        if gap.kind != kind:
-            continue
-        if prev_date < gap.from_date < curr_date or prev_date < gap.to_date < curr_date:
-            return gap
-    return None
 
 
 def _unresolved_between(
@@ -89,6 +80,7 @@ def _join_decision(
     gaps: Sequence[GapDef],
     unresolved_dates: Sequence[tuple[date, BilingualText]],
     place_break: BilingualText | None,
+    place_level: bool = False,
 ) -> tuple[bool, BilingualText | None]:
     refusal = comparison_refusal_reason(
         prev_kind=prev.kind,
@@ -108,7 +100,9 @@ def _join_decision(
     if unres_reason is not None:
         return False, unres_reason
 
-    gap = _gap_between(gaps, curr.kind, prev.election_date, curr.election_date)
+    gap = gap_between(
+        gaps, curr.kind, prev.election_date, curr.election_date, place_level=place_level
+    )
     if gap is not None:
         return False, gap.note
 
@@ -127,6 +121,8 @@ def build_party_series(
     unresolved_dates: Sequence[tuple[date, BilingualText]] = (),
     place_break_lookup: Mapping[tuple[str, str], BilingualText | None] | None = None,
     allowed_party_contests: frozenset[tuple[str, ContestKind]] | None = None,
+    area_name: str | None = None,
+    place_level: bool = False,
 ) -> list[dict[str, Any]]:
     """Build ``PartySeries[]`` ordered by contest precedence, peak share desc, party key asc."""
     ordered = sorted(slices, key=lambda s: (s.election_date, s.slug))
@@ -169,7 +165,16 @@ def build_party_series(
                     gaps=gaps,
                     unresolved_dates=unresolved_dates,
                     place_break=p_break,
+                    place_level=place_level,
                 )
+                if break_reason == REASON_MISSING_ELECTION_BETWEEN and area_name is not None:
+                    declared_between = any(
+                        p_key in mid.declared_party_keys_by_contest.get(c_kind, frozenset())
+                        for mid in ordered
+                        if prev_slice.election_date < mid.election_date < sl.election_date
+                    )
+                    if declared_between:
+                        break_reason = reason_zero_or_not_on_ballot(area_name)
             shares.append(entry.share_percent)
             points.append(
                 {
@@ -207,6 +212,7 @@ def build_turnout_series(
     gaps: Sequence[GapDef] = (),
     unresolved_dates: Sequence[tuple[date, BilingualText]] = (),
     place_break_lookup: Mapping[tuple[str, str], BilingualText | None] | None = None,
+    place_level: bool = False,
 ) -> dict[str, Any]:
     """Build ``TurnoutSeries`` for one election kind, oldest first."""
     ordered = sorted(slices, key=lambda s: (s.election_date, s.slug))
@@ -235,6 +241,7 @@ def build_turnout_series(
                 gaps=gaps,
                 unresolved_dates=unresolved_dates,
                 place_break=p_break,
+                place_level=place_level,
             )
         points.append(
             {

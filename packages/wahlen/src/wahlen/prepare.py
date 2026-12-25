@@ -70,6 +70,7 @@ class AggContest:
     valid: int | None
     options: tuple[AggOption, ...]
     by_party: Mapping[str, AggOption]
+    declared_party_keys: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -214,29 +215,36 @@ def _aggregate_contest(
         valid=valid,
     )
 
-    votes_sum: dict[int, int] = {}
-    votes_seen: set[int] = set()
+    unit_votes_by_opt: dict[int, list[int | None]] = {opt.position: [] for opt in contest.options}
     printed_shares: dict[int, str] = {}
     for _, uc in matched:
-        for v in uc.votes:
-            if v.votes is not None:
-                votes_sum[v.option_position] = votes_sum.get(v.option_position, 0) + v.votes
-                votes_seen.add(v.option_position)
-            elif v.printed_share is not None and len(matched) == 1:
-                printed_shares[v.option_position] = v.printed_share
+        by_pos = {v.option_position: v for v in uc.votes}
+        for opt in contest.options:
+            vote_row = by_pos.get(opt.position)
+            if vote_row is None:
+                unit_votes_by_opt[opt.position].append(None)
+            elif vote_row.votes is not None:
+                unit_votes_by_opt[opt.position].append(vote_row.votes)
+            else:
+                unit_votes_by_opt[opt.position].append(None)
+                if vote_row.printed_share is not None and len(matched) == 1:
+                    printed_shares[opt.position] = vote_row.printed_share
 
     agg_options: list[AggOption] = []
+    declared_pkeys: set[str] = set()
     for opt in contest.options:
+        pkey = option_party_map[(contest.kind, contest.position, opt.position)]
+        if pkey is not None:
+            declared_pkeys.add(pkey)
         if active_positions is not None and opt.position not in active_positions:
             continue
-        opt_votes = votes_sum[opt.position] if opt.position in votes_seen else None
+        opt_votes = _sum_strict(unit_votes_by_opt[opt.position])
         if opt_votes is not None:
             share = round_percent(opt_votes, valid)
         elif opt.position in printed_shares:
             share = round_decimal_str(printed_shares[opt.position])
         else:
             share = None
-        pkey = option_party_map[(contest.kind, contest.position, opt.position)]
         agg_options.append(
             AggOption(option=opt, party_key=pkey, votes=opt_votes, share_percent=share)
         )
@@ -257,6 +265,7 @@ def _aggregate_contest(
         valid=valid,
         options=tuple(agg_options),
         by_party=by_party,
+        declared_party_keys=frozenset(declared_pkeys),
     )
 
 
@@ -278,18 +287,28 @@ def _active_option_positions(
     all_units: Sequence[UnitRow],
 ) -> frozenset[int]:
     ckey = (contest.kind, contest.position)
+    matched_ucs = [
+        uc
+        for unit in all_units
+        for uc in unit.contests
+        if (uc.contest_kind, uc.contest_position) == ckey
+    ]
+    unit_count = len(matched_ucs)
     totals: dict[int, int] = {}
+    seen_counts: dict[int, int] = {}
     has_share: set[int] = set()
-    for unit in all_units:
-        for uc in unit.contests:
-            if (uc.contest_kind, uc.contest_position) != ckey:
-                continue
-            for v in uc.votes:
-                if v.votes is not None:
-                    totals[v.option_position] = totals.get(v.option_position, 0) + v.votes
-                elif v.printed_share is not None:
-                    has_share.add(v.option_position)
-    return frozenset(pos for pos, val in totals.items() if val != 0) | frozenset(has_share)
+    for uc in matched_ucs:
+        for v in uc.votes:
+            if v.votes is not None:
+                totals[v.option_position] = totals.get(v.option_position, 0) + v.votes
+                seen_counts[v.option_position] = seen_counts.get(v.option_position, 0) + 1
+            elif v.printed_share is not None:
+                has_share.add(v.option_position)
+    return (
+        frozenset(pos for pos, val in totals.items() if val != 0)
+        | frozenset(pos for pos, cnt in seen_counts.items() if 0 < cnt < unit_count)
+        | frozenset(has_share)
+    )
 
 
 def _municipality_contests_for_election(

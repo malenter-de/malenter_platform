@@ -34,6 +34,7 @@ from wahlen.math_rules import (
     REASON_UNIT_NOT_COMPARED,
     comparison_refusal_reason,
     is_option_folded,
+    reason_zero_or_not_on_ballot,
     round_diff_percent,
 )
 from wahlen.model import Basis, BilingualText, SourceMeta
@@ -88,6 +89,7 @@ def _compare_option(
     curr_opt: AggOption,
     curr_contest: AggContest,
     *,
+    area_name: str,
     prev_slug: str | None,
     prev_contest: AggContest | None,
     refusal: BilingualText | None,
@@ -103,6 +105,8 @@ def _compare_option(
         return _no_comparison(REASON_NO_PARTY_IDENTITY)
     prev_opt = prev_contest.by_party.get(curr_opt.party_key)
     if prev_opt is None:
+        if curr_opt.party_key in prev_contest.declared_party_keys:
+            return _no_comparison(reason_zero_or_not_on_ballot(area_name))
         return _no_comparison(REASON_NOT_ON_BALLOT)
     if (
         curr_opt.votes is None
@@ -129,6 +133,7 @@ def _compare_option(
 def _serialize_contest(
     agg: AggContest,
     *,
+    area_name: str,
     prev_slug: str | None,
     prev_contest: AggContest | None,
     refusal: BilingualText | None,
@@ -143,6 +148,7 @@ def _serialize_contest(
             else _compare_option(
                 opt,
                 agg,
+                area_name=area_name,
                 prev_slug=prev_slug,
                 prev_contest=prev_contest,
                 refusal=refusal,
@@ -213,6 +219,7 @@ def _to_series_slice(
             }
             for c in contests
         },
+        declared_party_keys_by_contest={c.contest.kind: c.declared_party_keys for c in contests},
         place_period_index=place_period_index,
         counted_with_other=counted_with_other,
         joint_postal=joint_postal,
@@ -260,6 +267,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
     result_out = [
         _serialize_contest(
             agg,
+            area_name=area.name,
             prev_slug=prev_slug,
             prev_contest=prev_res.get(agg.contest.kind),
             refusal=(
@@ -272,6 +280,10 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     curr_counted_with_other=pe.anomalies.counted_with_other_global,
                     prev_joint_postal=prev_el.anomalies.has_joint_postal,
                     curr_joint_postal=pe.anomalies.has_joint_postal,
+                    gaps=data.gaps,
+                    prev_date=prev_el.election.election_date,
+                    curr_date=pe.election.election_date,
+                    place_level=False,
                 )
                 if prev_el is not None and agg.contest.kind in prev_res
                 else None
@@ -284,6 +296,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
     bb_out = [
         _serialize_contest(
             agg,
+            area_name=area.name,
             prev_slug=prev_slug,
             prev_contest=prev_bb.get(agg.contest.kind),
             refusal=(
@@ -294,6 +307,10 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     curr_basis=agg.basis,
                     prev_counted_with_other=prev_el.anomalies.counted_with_other_global,
                     curr_counted_with_other=pe.anomalies.counted_with_other_global,
+                    gaps=data.gaps,
+                    prev_date=prev_el.election.election_date,
+                    curr_date=pe.election.election_date,
+                    place_level=True,
                 )
                 if prev_el is not None and agg.contest.kind in prev_bb
                 else None
@@ -331,6 +348,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                 "contests": [
                     _serialize_contest(
                         agg,
+                        area_name=area.name,
                         prev_slug=eff_prev_slug,
                         prev_contest=prev_pp_c.get(agg.contest.kind),
                         refusal=(
@@ -342,6 +360,10 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                                 place_break=p_break,
                                 prev_counted_with_other=prev_pp.counted_with_other,
                                 curr_counted_with_other=pp.counted_with_other,
+                                gaps=data.gaps,
+                                prev_date=prev_el.election.election_date,
+                                curr_date=pe.election.election_date,
+                                place_level=True,
                             )
                             if prev_el is not None
                             and prev_pp is not None
@@ -363,6 +385,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
             "contests": [
                 _serialize_contest(
                     agg,
+                    area_name=area.name,
                     prev_slug=None,
                     prev_contest=None,
                     refusal=None,
@@ -417,6 +440,7 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
             parties_by_key=data.party_registry.parties_by_key,
             all_dates_of_kind=all_dates,
             gaps=kind_gaps,
+            area_name=area.name,
         ),
         "turnout": build_turnout_series(kind, slices, all_dates_of_kind=all_dates, gaps=kind_gaps),
         "seats": [],
