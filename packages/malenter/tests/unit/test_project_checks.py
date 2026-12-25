@@ -1854,6 +1854,21 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "web/haushalt/src/lib/population.ts",
             "export const yr = (f: any) => f.basis?.match(/zensus\\s*(\\d{4})/i);\n",
         ),
+        (
+            "hh_arch_history_source_key_pairing_development",
+            "web/haushalt/src/lib/development.ts",
+            "export const same = (a: any, k: string) => a.source_key === k;\n",
+        ),
+        (
+            "hh_arch_history_source_key_pairing_finance_stats",
+            "web/haushalt/src/lib/finance-stats.ts",
+            "export const same = (a: any, k: string) => a.source_key !== k;\n",
+        ),
+        (
+            "hh_arch_history_source_key_pairing_questions",
+            "web/haushalt/src/lib/questions.ts",
+            "export const same = (a: any, k: string) => a.source_key === k;\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(

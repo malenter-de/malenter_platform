@@ -1329,3 +1329,86 @@ def test_review1_l6_wegweiser_tax_rates_fallback_and_primary_property_tax_subjec
     assert rates_asym is not None
     assert rates_asym["last_year"] == 2025
     assert rates_asym["latest"]["primary_property_tax_subject"] == "property_tax_b_rate"
+
+
+def test_review1_m2_debt_per_resident_source_roles_declared_in_api() -> None:
+    """Review 1 M-2: history.debt names per_resident_total_source_code and per_resident_other_source_code."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    base_release = _sample_release().release
+
+    def _row(code: str, val: str, unit: str, src: SourceInfo) -> IndicatorRow:
+        return IndicatorRow(
+            ars="999950028028",
+            area_name="Musterstadt",
+            fiscal_year=2024,
+            indicator=code,
+            value=Decimal(val),
+            unit=unit,
+            source_key=src.key,
+            source_title=src.title,
+            publisher=src.publisher,
+            licence=src.licence,
+            official_url=f"{src.address}/2024",
+            sha256="a" * 64,
+        )
+
+    # 1. Dual-source: Wegweiser primary + statistical office per-resident matching total.
+    rel_dual = PublishedFinanceStatsRelease(
+        release=base_release,
+        sources=(SAMPLE_DEBT_SOURCE, SAMPLE_WEGWEISER_SOURCE),
+        rows=(
+            _row("debt_core_total", "13150000.00", "EUR", SAMPLE_DEBT_SOURCE),
+            _row("debt_core_per_resident", "1240.50", "EUR_per_resident", SAMPLE_DEBT_SOURCE),
+            _row(
+                "wegweiser_debt_core_per_resident",
+                "1243.97",
+                "EUR_per_resident",
+                SAMPLE_WEGWEISER_SOURCE,
+            ),
+        ),
+        breaks=(),
+    )
+    ans_dual = get_finance_stats(rel_dual, "999950028028")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", ans_dual)
+    assert ans_dual["history"]["debt"]["per_resident_total_source_code"] == "debt_core_per_resident"
+    assert (
+        ans_dual["history"]["debt"]["per_resident_other_source_code"]
+        == "wegweiser_debt_core_per_resident"
+    )
+
+    # 2. Stat-only: single per-resident series shares the total source.
+    rel_stat = PublishedFinanceStatsRelease(
+        release=base_release,
+        sources=(SAMPLE_DEBT_SOURCE,),
+        rows=(
+            _row("debt_core_total", "13150000.00", "EUR", SAMPLE_DEBT_SOURCE),
+            _row("debt_core_per_resident", "1240.50", "EUR_per_resident", SAMPLE_DEBT_SOURCE),
+        ),
+        breaks=(),
+    )
+    ans_stat = get_finance_stats(rel_stat, "999950028028")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", ans_stat)
+    assert ans_stat["history"]["debt"]["per_resident_total_source_code"] == "debt_core_per_resident"
+    assert ans_stat["history"]["debt"]["per_resident_other_source_code"] is None
+
+    # 3. Wegweiser-only: no total source, so per-resident goes into other_source_code.
+    rel_weg = PublishedFinanceStatsRelease(
+        release=base_release,
+        sources=(SAMPLE_WEGWEISER_SOURCE,),
+        rows=(
+            _row(
+                "wegweiser_debt_core_per_resident",
+                "1243.97",
+                "EUR_per_resident",
+                SAMPLE_WEGWEISER_SOURCE,
+            ),
+        ),
+        breaks=(),
+    )
+    ans_weg = get_finance_stats(rel_weg, "999950028028")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", ans_weg)
+    assert ans_weg["history"]["debt"]["per_resident_total_source_code"] is None
+    assert (
+        ans_weg["history"]["debt"]["per_resident_other_source_code"]
+        == "wegweiser_debt_core_per_resident"
+    )
