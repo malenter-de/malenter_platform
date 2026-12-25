@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -11,10 +12,13 @@ import pytest
 
 from budget_pdf.export import amount_lines
 from budget_pdf.plans import read_document
+from haushalt import load as haushalt_load
 from haushalt.instance import load_instance, load_source
 from haushalt.load import map_reading, read_pdf
 from haushalt.proof.text import pdf_pages, split_pages
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from malenter._sandbox_codec import dumps_typed, loads_typed
+from malenter.intake import check_file
 from malenter.sandbox import bwrap_available
 
 pytestmark = pytest.mark.integration
@@ -26,15 +30,40 @@ def _require_bwrap() -> None:
         pytest.skip(f"bwrap user namespaces unavailable in this environment: {reason}")
 
 
+def _install_inprocess_sandbox_if_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use real bwrap when available; otherwise run intake + reader + JSON codec in-process."""
+    if bwrap_available()[0]:
+        return
+
+    def _run_local(
+        path: Path,
+        target: str,
+        return_type: Any,
+        *,
+        kind: str | None = None,
+        kwargs: dict[str, Any] | None = None,
+        exceptions: Sequence[Any] = (),
+        **_extra: Any,
+    ) -> Any:
+        check_file(path, kind=kind, exceptions=exceptions)
+        mod_name, _sep, attr_name = target.partition(":")
+        fn = getattr(importlib.import_module(mod_name), attr_name)
+        raw = fn(path, **(kwargs or {}))
+        return loads_typed(dumps_typed(raw), return_type)
+
+    monkeypatch.setattr(haushalt_load, "run_reader_in_sandbox", _run_local)
+
+
 def test_synthetic_budget_pdf_parses_and_maps_without_loss(
     tmp_path: Path,
     musterstadt_dir: Path,
     sheet: type[Any],
     table_rows: Callable[..., dict[int, list[int]]],
     plan_pdf: Callable[[Path, list[Any], str], Path],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Build a multi-page synthetic PDF, parse it with budget_pdf and verify full mapping."""
-    _require_bwrap()
+    _install_inprocess_sandbox_if_needed(monkeypatch)
     res_rows = table_rows("result", base=100)
     page1 = (
         sheet(
@@ -112,14 +141,6 @@ def test_synthetic_budget_pdf_parses_and_maps_without_loss(
     assert reading.pages == 4
     assert len(reading.tables) == 4
 
-    # Sandboxed pdftotext in the proof must match direct pdftotext output exactly.
-    direct_out = subprocess.run(
-        ["pdftotext", "-layout", str(pdf_path), "-"],
-        check=True,
-        capture_output=True,
-    )
-    assert pdf_pages(pdf_path) == split_pages(direct_out.stdout.decode("utf-8", errors="replace"))
-
     mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
     slugs = {unit.slug for unit in mapped.units}
     assert slugs == {
@@ -144,9 +165,10 @@ def test_synthetic_pdf_financing_rows_and_unheaded_loan_items_reach_answers(
     sheet: type[Any],
     table_rows: Callable[..., dict[int, list[int]]],
     plan_pdf: Callable[[Path, list[Any], str], Path],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Synthetic PDF -> budget_pdf -> map_reading -> get_lens for both financing layouts."""
-    _require_bwrap()
+    _install_inprocess_sandbox_if_needed(monkeypatch)
     from datetime import UTC, datetime
 
     from haushalt.answers import AmountRow, DocumentRow, PublishedRelease, UnitRow, get_lens
@@ -282,3 +304,33 @@ def test_synthetic_pdf_financing_rows_and_unheaded_loan_items_reach_answers(
 
     fin_root = next(f for f in by_id["root"]["financial"] if f["fiscal_year"] == 2026)
     assert (fin_root["borrowing"], fin_root["repayment"]) == (17_000, 17_400)
+
+
+def test_sandbox_read_pdf_and_pdftotext_parity(
+    tmp_path: Path,
+    sheet: type[Any],
+    table_rows: Callable[..., dict[int, list[int]]],
+    plan_pdf: Callable[[Path, list[Any], str], Path],
+) -> None:
+    """Real bwrap parity: sandboxed read_pdf and proof pdftotext match direct runs."""
+    _require_bwrap()
+    page1 = (
+        sheet(
+            "result",
+            year=2026,
+            units=(("Produktbudget", "120101", "1.1.1.20", "Hauptamt"),),
+        )
+        .rows(table_rows("result", base=100))
+        .page(1)
+    )
+    pdf_path = plan_pdf(tmp_path / "Haushaltsplan_2026.pdf", [page1], "plain")
+
+    reading, _digest, _file_bytes = read_pdf(pdf_path, profile=SCHLESWIG_HOLSTEIN)
+    assert reading == read_document(pdf_path, state=SCHLESWIG_HOLSTEIN.code)
+
+    direct_out = subprocess.run(
+        ["pdftotext", "-layout", str(pdf_path), "-"],
+        check=True,
+        capture_output=True,
+    )
+    assert pdf_pages(pdf_path) == split_pages(direct_out.stdout.decode("utf-8", errors="replace"))

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import importlib
 import subprocess
 import sys
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from bevoelkerung import load as bev_load
 from bevoelkerung.instance import load_instance, load_source
 from bevoelkerung.load import (
     LoadError,
@@ -19,6 +22,8 @@ from bevoelkerung.load import (
     verify_overlap,
 )
 from bevoelkerung.reader import read_timeline_csv, read_workbook
+from malenter._sandbox_codec import dumps_typed, loads_typed
+from malenter.intake import check_file
 from malenter.sandbox import bwrap_available
 
 
@@ -28,11 +33,36 @@ def _require_bwrap() -> None:
         pytest.skip(f"bwrap user namespaces unavailable in this environment: {reason}")
 
 
+def _install_inprocess_sandbox_if_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use real bwrap when available; otherwise run intake + reader + JSON codec in-process."""
+    if bwrap_available()[0]:
+        return
+
+    def _run_local(
+        path: Path,
+        target: str,
+        return_type: Any,
+        *,
+        kind: str | None = None,
+        kwargs: dict[str, Any] | None = None,
+        exceptions: Sequence[Any] = (),
+        **_extra: Any,
+    ) -> Any:
+        check_file(path, kind=kind, exceptions=exceptions)
+        mod_name, _sep, attr_name = target.partition(":")
+        fn = getattr(importlib.import_module(mod_name), attr_name)
+        raw = fn(path, **(kwargs or {}))
+        return loads_typed(dumps_typed(raw), return_type)
+
+    monkeypatch.setattr(bev_load, "run_reader_in_sandbox", _run_local)
+
+
 @pytest.mark.integration
 def test_reader_handles_both_census_eras_and_shifted_headers(
     tmp_path: Path,
     musterstadt_dir: Path,
     build_workbook: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Synthetic workbooks covering 2018-2021 (7-digit int AGS, shifted header) and 2022-2025."""
     early = build_workbook(
@@ -77,7 +107,7 @@ def test_reader_handles_both_census_eras_and_shifted_headers(
 
     instance = load_instance(musterstadt_dir)
     source = load_source(musterstadt_dir, "population")
-    _require_bwrap()
+    _install_inprocess_sandbox_if_needed(monkeypatch)
     assert read_population_file(early)[0] == r_early
     assert read_population_file(late)[0] == r_late
     prepared = prepare_files([early, late], instance=instance, source=source)
@@ -128,6 +158,7 @@ def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
     musterstadt_dir: Path,
     build_workbook: Any,
     build_timeline_csv: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Synthetic workbooks and timeline CSV agree on overlapping years and prepare cleanly."""
     wb_2021 = build_workbook(
@@ -171,7 +202,7 @@ def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
     verified = verify_overlap(wbs, tl, ars=instance.area.ars, expected_area_name=instance.area.name)
     assert verified == (date(2021, 12, 31), date(2022, 12, 31))
 
-    _require_bwrap()
+    _install_inprocess_sandbox_if_needed(monkeypatch)
     assert read_timeline_file(csv_path)[0] == tl
     prepared = prepare_files([csv_path], instance=instance, source=hist_source)
     assert len(prepared) == 13
@@ -189,3 +220,24 @@ def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
     )
     with pytest.raises(LoadError, match=r"2021-12-31.*5300.*5301"):
         verify_overlap(wbs, read_timeline_csv(bad_csv), ars=instance.area.ars)
+
+
+@pytest.mark.integration
+def test_sandbox_population_and_timeline_parity(
+    tmp_path: Path,
+    build_workbook: Any,
+    build_timeline_csv: Any,
+) -> None:
+    """Real bwrap parity: sandboxed population workbook and timeline CSV match direct reads."""
+    _require_bwrap()
+    wb = build_workbook(
+        tmp_path / "pop_2025.xlsx",
+        rows=[("99055028", "Musterstadt", 500, 550, 1050)],
+    )
+    csv_path = build_timeline_csv(
+        tmp_path / "770",
+        area_name="Musterstadt",
+        rows=[(2025, [150, 100, 100, 300, 200, 200], 1050)],
+    )
+    assert read_population_file(wb)[0] == read_workbook(wb)
+    assert read_timeline_file(csv_path)[0] == read_timeline_csv(csv_path)
