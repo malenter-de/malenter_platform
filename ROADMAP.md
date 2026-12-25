@@ -136,29 +136,31 @@ without network, keys or database. **Why:** the readers open files from the
 web with the user's own rights, and a PDF library has had a flaw that let a
 crafted file run code.
 
-Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
+Beside both lanes, an audit (Kyell, 2026-12-25: every figure there is should
 be shown, and the corrections must be right):
 
 | Package | What it answers |
 |---|---|
-| `hh-audit-coverage` | Which printed tables the portal does not show, held back or silently dropped, and which can honestly be taken in. Known already: the overall financial plans of 2021 and 2023 to 2026 are read and dropped without a word |
 | `hh-audit-corrections` | Whether every correction is right, provable and well explained, recomputed from the originals by a model that wrote and read none of them |
 
-The first audit's report is not merged yet; what it found so far is cut into
+The other audit, which printed tables the portal does not show, is done
+([report](docs/reviews/2026-12-25-coverage.md), its section 5.3 wins); it is cut into
 these packages, in this order, `hh-all-statements` between the first and the
 second row of the platform's lane, the rest behind `hh-core-handover`:
 
 | Package | Holds |
 |---|---|
 | `hh-all-statements` | The five overall financial plans (2021, 2023 to 2026) that the reader dropped; the four held-back tables of 2025, released as the proven 0; what cannot be read is named |
-| `hh-ui-cash` | Cash at the end of each year, funds carried over and the whole budget's own tables: released or about to be, but on no page |
+| `hh-ui-cash` | Cash at the end of each year, funds carried over, the year before as the accounts print it, and the whole budget's own tables: released or about to be, but on no page. Never the column for 2018, which was left empty |
 | `core-organisations` | Organisations and who holds them, in the core beside the areas; shares, results and debts of the holdings from the overviews in plans and accounts ([ARCHITECTURE.md](ARCHITECTURE.md), "Organisations") |
 | `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
 | `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |
 | `hh-projects` | The single investments with their amounts per year |
-| `hh-debt` | Debt, reserves and the balance sheets since 2019 |
-| `hh-grants` | Grants to associations and memberships, by recipient |
-| `hh-staffing` | Posts by department and pay grade |
+| `hh-debt` | Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
+| `hh-grants` | Grants to associations and memberships by recipient, and which tax pays for what |
+| `hh-balance` | Balance sheets since 2019, first the fixed assets by class over the years |
+| `hh-staffing` | Posts by department and pay grade, summaries only: a single post is a single person |
+| `hh-bylaw-caps` | What the council asked for and the supervisory authority allowed: loans, commitments, and the cap on cash loans beside the planned cash |
 
 **Enterprises.** The annexes of the plans and supplements hold business plans
 and annual accounts of the utility (`Gemeindewerke Malente AöR`), the energy
