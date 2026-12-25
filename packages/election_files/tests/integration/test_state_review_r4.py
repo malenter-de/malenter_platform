@@ -393,3 +393,69 @@ def test_impossible_title_date_is_clean_error(tmp_path: Path) -> None:
     )
     with pytest.raises(ElectionFileError, match=r"31\. Februar 2018.*bad_date_muni\.xlsx"):
         read_election_file(muni_bad)
+
+
+def test_malformed_district_key_error_names_file(tmp_path: Path) -> None:
+    """Reproduce L4: malformed district/municipality key errors must name file and location."""
+    bad_state = _write_state_wb(
+        tmp_path / "bad_stat_key.xlsx",
+        "Landtagswahl 2017",
+        [["55x42001", "K", "N", "N 001", 43, "N", 260, 40, 300, 150, 30, 180, 2, 178, 90, 88]],
+    )
+    with pytest.raises(ElectionFileError, match=r"bad_stat_key\.xlsx.*2017:row 4"):
+        read_election_file(bad_state, state_prefix="990")
+
+    bad_muni = write_minimal_xlsx(
+        tmp_path / "bad_muni_key.xlsx",
+        [
+            (
+                "Tabelle1",
+                [
+                    ["Kommunalwahl am 6. Mai 2018"],
+                    ["Endgültige Ergebnisse der Gemeindewahlen"],
+                    [],
+                    [
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        1,
+                        "CDU",
+                        "Partei",
+                        2,
+                        "SPD",
+                        "Partei",
+                    ],
+                    [
+                        "Lfd. Nr",
+                        "Gemeindekennziffer",
+                        "Gemeindename",
+                        "Regulär zu vergebende Sitze",
+                        "Tatsächlich vergebene Sitze",
+                        "Wahlberechtigte",
+                        "Wähler insgesamt",
+                        "darunter Briefwähler",
+                        "Ungültige Stimmen",
+                        "Gültige Stimmen",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                    ],
+                    [1, "99x77042", "Neuburg", 4, 4, 200, 120, 20, 2, 118, 70, 1, 1, 48, 1, 1],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    with pytest.raises(ElectionFileError, match=r"bad_muni_key\.xlsx.*Tabelle1:row 6"):
+        read_election_file(bad_muni)
