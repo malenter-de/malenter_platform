@@ -4130,4 +4130,5 @@ def test_review1_m1_accounts_container_and_off_tree_unit_corrections_reach_holdi
     assert _nodes_holding("department", "produkt-210101") == {
         "root",
         "budgetgruppe-2101",
+        "produkt-210101",
     }

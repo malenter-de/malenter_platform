@@ -2363,6 +2363,7 @@ def _build_accounts_caveats(
     accounts_payload: Mapping[str, Any],
     task_tree: Mapping[str, Any] | None,
     dept_tree: Mapping[str, Any] | None = None,
+    unit_parent_by_slug: Mapping[str, str | None] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Build ``(caveat_accounts, caveat_doc, caveat_check_dict)`` for one annual accounts doc."""
     doc = accounts_payload.get("document") or {}
@@ -2493,21 +2494,65 @@ def _build_accounts_caveats(
         {"unit_slug": slug, "corrections": clist} for slug, clist in sorted(by_unit.items())
     ]
 
-    # L1: scope annual-accounts unit corrections strictly to lens nodes whose subtree holds the unit.
+    # L1 / Review 1 M-1: scope annual-accounts unit corrections to nodes holding the unit
+    # via the unit hierarchy (not only direct lens-tree leaves), and always include root.
+    resolved_parents: dict[str, str | None] = {}
+    dept_graph = build_lens_graph(dept_tree)
+    if dept_graph is not None:
+        for u_slug, unode in dept_graph.unit_node_by_slug.items():
+            p_id = unode.get("parent")
+            p_node = dept_graph.by_id.get(str(p_id)) if p_id is not None else None
+            p_unit = p_node.get("unit") if isinstance(p_node, Mapping) else None
+            p_slug = (
+                str(p_unit["slug"])
+                if isinstance(p_node, Mapping)
+                and p_node.get("kind") == "unit"
+                and isinstance(p_unit, Mapping)
+                and p_unit.get("slug")
+                else None
+            )
+            resolved_parents[u_slug] = p_slug
+    if unit_parent_by_slug is not None:
+        for u_slug, p_slug in unit_parent_by_slug.items():
+            resolved_parents[u_slug] = p_slug
+
     acc_lenses_out: dict[str, list[dict[str, Any]]] = {}
     for lens_name, tree_obj in (("task", task_tree), ("department", dept_tree)):
         g = build_lens_graph(tree_obj)
         if g is None:
             continue
+        root_id = (
+            "root"
+            if "root" in g.by_id
+            else next((str(n["id"]) for n in g.nodes if n.get("kind") == "root"), None)
+        )
+        # Resolve each unit slug to the nearest unit-hierarchy ancestor present in this lens.
+        matched_node_by_slug: dict[str, str | None] = {}
+        for slug in by_unit:
+            cur: str | None = slug
+            seen: set[str] = set()
+            found_id: str | None = None
+            while cur is not None and cur not in seen:
+                seen.add(cur)
+                unode = g.unit_node_by_slug.get(cur)
+                if unode is not None:
+                    found_id = str(unode["id"])
+                    break
+                cur = resolved_parents.get(cur)
+            matched_node_by_slug[slug] = found_id
+
         scoped_nodes: list[dict[str, Any]] = []
         if by_unit:
             for node in g.nodes:
                 nid = str(node["id"])
+                is_root_node = root_id is not None and nid == root_id
                 matched_slugs: list[str] = []
                 matched_corrs: list[dict[str, Any]] = []
                 for slug in sorted(by_unit):
-                    unode = g.unit_node_by_slug.get(slug)
-                    if unode is not None and _node_is_descendant_of(g, str(unode["id"]), nid):
+                    target_id = matched_node_by_slug[slug]
+                    if is_root_node or (
+                        target_id is not None and _node_is_descendant_of(g, target_id, nid)
+                    ):
                         matched_slugs.append(slug)
                         matched_corrs.extend(by_unit[slug])
                 if matched_slugs:
@@ -2844,6 +2889,7 @@ def build_caveats_answer_from_loaders(
     extra_documents: Sequence[Mapping[str, Any]] | None = None,
     stored_checks: Mapping[str, Any] | None = None,
     require_stored_checks: bool = False,
+    unit_parent_by_plan_year: Mapping[int, Mapping[str, str | None]] | None = None,
 ) -> dict[str, Any]:
     """Assemble ``GET /v1/budget/{ars}/caveats`` from prebuilt answers and loaders."""
     caveat_plans: list[dict[str, Any]] = []
@@ -2895,6 +2941,11 @@ def build_caveats_answer_from_loaders(
             accounts_payload=accounts_by_year[fy],
             task_tree=task_trees_by_plan_year.get(best_py) if best_py is not None else None,
             dept_tree=dept_trees_by_plan_year.get(best_py) if best_py is not None else None,
+            unit_parent_by_slug=(
+                unit_parent_by_plan_year.get(best_py)
+                if unit_parent_by_plan_year is not None and best_py is not None
+                else None
+            ),
         )
         sha = c_doc["sha256"]
         chk_dict = _resolve_stored_check(
@@ -3067,6 +3118,10 @@ def compute_caveat_checks(
                 unit_cache[key] = None
         return unit_cache[key]
 
+    unit_parent_by_py: dict[int, dict[str, str | None]] = {}
+    for u_row in data.units:
+        unit_parent_by_py.setdefault(u_row.plan_year, {})[u_row.slug] = u_row.parent_slug
+
     extra_docs = list_documents(data, ars).get("documents") or ()
     payload = build_caveats_answer_from_loaders(
         release=budget["release"],
@@ -3081,6 +3136,7 @@ def compute_caveat_checks(
         extra_documents=extra_docs,
         stored_checks=None,
         require_stored_checks=False,
+        unit_parent_by_plan_year=unit_parent_by_py,
     )
 
     rows: list[Any] = []
@@ -3196,6 +3252,10 @@ def build_caveats_answer(
                 unit_cache[key] = None
         return unit_cache[key]
 
+    unit_parent_by_py: dict[int, dict[str, str | None]] = {}
+    for u_row in data.units:
+        unit_parent_by_py.setdefault(u_row.plan_year, {})[u_row.slug] = u_row.parent_slug
+
     stored_map = (
         {row.sha256: row for row in data.caveat_checks if row.ars == ars}
         if data.caveat_checks
@@ -3215,4 +3275,5 @@ def build_caveats_answer(
         extra_documents=extra_docs,
         stored_checks=stored_map,
         require_stored_checks=require_stored_checks,
+        unit_parent_by_plan_year=unit_parent_by_py,
     )
