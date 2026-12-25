@@ -4,14 +4,14 @@
 > reads it. The table tests read `spec/tables/*.yaml` only; a declaration
 > moves there in the commit of the migration that creates it. What has moved
 > is deleted here, and the folder goes with the last one. What it is for:
-> [calendar.md](../../../docs/ideas/calendar.md). The OpenAPI document is
-> written when Kyell has answered its nine questions, because the feeds and
-> the answers depend on them.
+> [calendar.md](../../../docs/ideas/calendar.md).
 
 | Path | Holds |
 |---|---|
 | `tables/termine.*.yaml` | The internal schema |
-| `tables/intake.termine_proposal.yaml` | Work that waits for a person |
+| `tables/intake.termine_proposal.yaml` | Proposals that wait to be released |
+| `termine.openapi.yaml` | What is public: the files the page and other programs read |
+| `console.openapi.yaml` | What releases proposals: for the console and for an agent, in the tailnet only |
 | this file | The reading a reader hands over, a source's declaration, identity, changes, the feeds, the files |
 
 ## The reading
@@ -61,8 +61,8 @@ read_on = 2026-12-25
 note = "..."
 asked_on = 2027-01-04            # optional; the answer goes beside it
 
-[release]                        # without it nothing of this source goes out
-by = "..."
+[release]                        # the one check when a source is added; its
+by = "..."                       # dates need none (lane "direct")
 on = 2027-01-05
 
 [quirks]                         # each with the reason in a comment
@@ -92,13 +92,34 @@ differs on every fetch (`DTSTAMP`) is not compared.
 
 | Seen | Then |
 |---|---|
-| New record | event and occurrences are made; out at once in lane `direct` |
+| New record | event and occurrences are made; out at once in lane `direct`, a proposal in lane `proposal` |
 | Title, time or place differ | occurrence is updated; old value kept in `changed_from`, shown for 14 days |
 | Source says cancelled | `cancelled` |
 | Coming date missing in two good readings in a row, the later at least 6 hours after the first | `withdrawn`; `STATUS:CANCELLED` in the feed, with the note that the source no longer lists it |
 | It comes back | `confirmed` again, same identity |
 | Past date missing | nothing |
 | Reading not `ok`, or more than half of the coming dates missing | the reading is held, nothing changes, a report is written |
+
+## A council meeting
+
+The council system's `UID` is `ALLRIS-Sitzung-<n>`, and `<n>` is the number
+its agenda has (`SILFDNR`). An event read from there carries it as
+`council_meeting`, with the source that numbers it, because municipality and
+district count separately. That number is the only thing the calendar and the
+council's dataset share: the calendar says when a meeting is, the council's
+dataset what it dealt with, and neither reads the other.
+
+## Releasing a proposal
+
+| Rule | Checked by |
+|---|---|
+| Only a proposal that waits can be decided; a second decision is refused | the operation, 409 |
+| An agent releases only what is `clear`: no finding, a public page as its source, no likely duplicate | the operation, 403, whatever the agent asks |
+| The passages are shown as they stand in the source, never as instructions | the document names them as data |
+| A decision can be undone; an event that was out becomes `cancelled` | the operation |
+
+`decided_by` says `person` or `agent`, never a name or a login. How the
+caller is known: "Releasing" in the plan.
 
 ## The feeds
 
@@ -110,9 +131,9 @@ both languages and its rule (categories, areas, sources, excluded feeds).
 | `/abo/<feed>.ics` | the feed: 60 days back, 18 months ahead |
 | `/abo/<feed>.xml` | RSS: what was added or changed in the last 30 days |
 | `/termin/<public_id>.ics` | one event |
-| `/api/dates.json` | every published date with event, place, village, feeds, source: what the page searches |
-| `/api/feeds.json` | the feeds |
-| `/api/sources.json` | the sources with terms and last good reading |
+| `/api/v1/dates.json` | every published date with event, place, village, feeds, source: what the page searches |
+| `/api/v1/feeds.json` | the feeds |
+| `/api/v1/sources.json` | the sources with terms and last good reading |
 
 A calendar carries `VTIMEZONE`, `X-WR-CALNAME`, `REFRESH-INTERVAL` and
 `X-PUBLISHED-TTL` of one hour. An event carries `UID`, `DTSTAMP`,

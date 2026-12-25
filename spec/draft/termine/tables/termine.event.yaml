@@ -37,7 +37,19 @@ columns:
     codes: [feed, page, submission, manual]
   - name: read_by_model
     type: boolean
-    description: True when a model read it and a person accepted it; shown on the page.
+    description: True when a model read it; shown on the page.
+  - name: released_by
+    type: text
+    description: >-
+      `source`: a calendar kept by its organiser, which needs no release.
+      `person`, `agent`: who released the proposal it came from.
+    codes: [source, person, agent]
+  - name: council_meeting
+    type: text
+    nullable: true
+    description: >-
+      The number the council system gives the meeting, unique within the
+      source that leads the event; null for any other event.
   - name: corrected
     type: "text[]"
     description: Fields a person set against the leading source; empty for none.

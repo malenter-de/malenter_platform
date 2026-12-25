@@ -466,8 +466,11 @@ The rules that make contributions from strangers and their agents safe:
   queue. Fetches run on the schedule in `source.toml`.
 - **AI extraction proposes, a person decides.** Where a language model
   reads unstructured input (the calendar), its output lands in `intake`
-  with the source beside it and reaches a public table only by a person's
-  click. The site names where AI is used.
+  with the source beside it and reaches a public table only once it is
+  released: by a person, or in clear cases by an agent a person has set to
+  it, through the same operations (Kyell, 2026-12-25; what is clear:
+  [calendar.md](docs/ideas/calendar.md), "Releasing"). The site names where
+  AI is used.
 
 ## Interfaces
 
@@ -660,11 +663,18 @@ parts of the plan would change this document once agreed: a table of
 datasets in place of the pipeline's branches, and a shared package for the
 portals in `web/`.
 
-**Open since 2026-12-25, the calendar:** nine questions with a proposal
-each, in [calendar.md](docs/ideas/calendar.md), "What Kyell decides", and a
-[draft contract](spec/draft/termine/README.md). Two answers would change this
-document: the calendar's reader and its database on sapling before the home
-server stands ("Where it runs"), and released feeds as streams, without a
-click per date ("Release", "Loading and jobs").
+Decided on 2026-12-25 (Kyell), the calendar: its reader runs on sapling
+before the home server stands; a calendar kept by an official body, a club or
+a party is a stream, checked once and without a click per date; proposals are
+released in a console or through its API. The plan:
+[calendar.md](docs/ideas/calendar.md), the
+[draft contract](spec/draft/termine/README.md).
+
+**Open since 2026-12-25, one database in two places:** how the calendar's
+data on sapling fits the database of the budget and the elections. The
+proposal (one definition, every dataset in one place, natural keys across
+them) stands in [calendar.md](docs/ideas/calendar.md), "Where it runs"; it
+changes "The data store" and "Where it runs" here once the elections part
+has agreed.
 
 Nothing else is open at the moment; a new question goes here.

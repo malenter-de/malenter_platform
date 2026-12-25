@@ -18,5 +18,5 @@ columns:
     type: text
     description: >-
       `founder`: the event was made from it. `rule`: same start, same place,
-      same normalised title. `person`: joined in the review.
+      same normalised title. `person`: joined in the console.
     codes: [founder, rule, person]

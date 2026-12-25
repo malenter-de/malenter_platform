@@ -1,7 +1,7 @@
 table: intake.termine_proposal
 description: >-
-  A date read by a model or sent in, waiting for a person. Never published;
-  accepting it makes rows in `termine`.
+  A date read by a model or sent in, waiting to be released. Never published
+  itself; releasing it makes rows in `termine`.
 primary_key: [id]
 columns:
   - name: id
@@ -38,12 +38,21 @@ columns:
   - name: decision
     type: text
     nullable: true
-    description: What the person decided; null while it waits.
+    description: What was decided; null while it waits.
     codes: [accepted, corrected, rejected, duplicate]
+  - name: decided_by
+    type: text
+    nullable: true
+    description: Who decided, as a kind and never as a name; null while it waits.
+    codes: [person, agent]
   - name: decided_at
     type: timestamptz
     nullable: true
     description: When it was decided.
+  - name: undone_at
+    type: timestamptz
+    nullable: true
+    description: When the decision was taken back; the proposal then waits again as a new row.
   - name: event_id
     type: integer
     nullable: true

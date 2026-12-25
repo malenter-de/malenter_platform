@@ -1,9 +1,8 @@
 # Idea: the Malenter calendar
 
-> **Status: TO-BE, plan of 2026-12-25.** Nothing is built. What is decided
-> already stands in [ARCHITECTURE.md](../../ARCHITECTURE.md); what this plan
-> proposes beyond that is listed in "What Kyell decides" and holds only once
-> he has. What the sources deliver, and which tools were looked at:
+> **Status: TO-BE, plan of 2026-12-25.** Nothing is built. Kyell answered
+> its questions the same day; they stand in "What is decided", with what is
+> still open. What the sources deliver, and which tools were looked at:
 > [calendar-2026-12.md](../research/calendar-2026-12.md); their addresses:
 > [sources-2026-12.md](../research/sources-2026-12.md). The order of work:
 > [ROADMAP.md](../../ROADMAP.md), "The calendar". The contract as a draft:
@@ -24,7 +23,7 @@ and the page says who that is.
 |---|---|
 | Is there enough to subscribe to? | **Yes.** About ninety dates and sixteen weekly series on the first day, without reading one web page: council, tourist office, parish, two clubs. The villages are the thin part: only Timmdorf has a calendar |
 | Does it need a real service? | **A small one, always on, that nobody visits.** It reads the sources every hour and writes files. The files are served by the webspace, like the budget portal |
-| Is sapling big enough? | **Yes** for the database and the reader; measured, not guessed |
+| Is sapling big enough? | **Yes** for the reader and the calendar's own data; measured, not guessed |
 | How fast are updates? | **Our page within the hour; the reader's calendar when their app next looks,** which for Google is several hours. No server can change that |
 | CalDAV? | **Not for reading.** A subscription address (iCalendar) works in every app without an account. CalDAV is for writing, and comes with organisers' accounts if at all |
 | Existing software or our own? | **Our own on the platform, with ready parts:** a parser for iCalendar and a month grid in Svelte. The finished projects show dates well, but none keeps source, change and village, and that is the work |
@@ -43,7 +42,7 @@ flowchart LR
     S[Sent in: form, link, photo]
     H --> M[Model reads]
     S --> M
-    M --> Q[Review: a person clicks]
+    M --> Q[Release: console or API]
   end
   F --> E[(termine)]
   Q --> E
@@ -53,14 +52,15 @@ flowchart LR
   I --> A[Everyone's own calendar app]
 ```
 
-**Lane 1, direct.** A source that delivers dates as data is released once by
-a person, who has checked its terms; its dates then flow by themselves. This
-is the architecture's "stream", with checks in the person's place for each
-date.
+**Lane 1, direct.** A calendar kept by an official body, a club or a party
+is checked once, when it is added: the right address, readable, its terms
+noted. Its dates then flow by themselves and nobody confirms them (Kyell,
+2026-12-25). This is the architecture's "stream". **Why:** whoever keeps a
+calendar for the public is trusted to keep it well, and a council meeting
+cannot wait for someone to look.
 
 **Lane 2, proposals.** Whatever a model has read, and whatever a stranger
-has sent in, waits until a person has seen it beside its source. Nothing in
-this lane goes out without a click.
+has sent in, waits until it is released beside its source ("Releasing").
 
 A date never changes lanes by itself. An organiser whose dates were right
 for a while can be moved to lane 1 by a person.
@@ -83,27 +83,28 @@ for a while can be moved to lane 1 by a person.
    is not shown. No time means "ohne Uhrzeit", not midnight.
 6. **Same event, one entry.** The organiser's own announcement leads, the
    others stand below as further sources. Only certain matches are joined by
-   the program; doubtful ones go to review.
+   the program; doubtful ones stay two entries and are listed in the console.
 7. **Title, time and place are taken over; texts are our own or left out,**
    pictures are not taken over. Contact persons are not taken over either.
 8. **An identity that survives.** A date's identifier is computed from
    source and the source's own key, so that rebuilding the database gives
    the same one and nobody's calendar shows it twice.
-9. **Every side the same.** Events of parties and voter groups are a
-   calendar of their own, under one rule for all of them.
+9. **Every side the same.** Public events of parties and voter groups are
+   shown like all others, each named as theirs. Who has a calendar is in from
+   the first day; the others are asked by mail and come in the same way.
 10. **It must not look official,** and names where AI was used.
 
 ## What people can subscribe to
 
 | Calendar | Holds |
 |---|---|
-| Alles in Malente | everything below except the parties and the district |
+| Alles in Malente | everything below except the district |
 | Rathaus und Politik | council and committees, consultations, deadlines, elections |
 | Kreistag | the district council and its committees |
 | Veranstaltungen | culture, markets, guided tours, sport |
 | Kirche | services and parish events |
 | Vereine | clubs' own dates, blood donation |
-| Parteien und Wählergruppen | public events, all of them on the same terms |
+| Parteien und Wählergruppen | public events, on the same terms for all |
 | One per village | everything that takes place there |
 
 A fixed list, because each is a file that lies ready. A subscription put
@@ -167,7 +168,7 @@ the question "what is on?"; the month is the second one.
 | Part | Holds | Never |
 |---|---|---|
 | `packages/event_feeds` | One module per format: iCalendar, RSS with dates, The Events Calendar, destination.one, `schema.org` in a page. Each returns the same reading | the database, a municipality's name, a guess |
-| `packages/termine` | Loader, comparison with the last reading, places, matching, checks, feeds, answers, review page | another application |
+| `packages/termine` | Loader, comparison with the last reading, places, matching, checks, feeds, answers, the proposals' operations | another application |
 | `packages/termine`, module `extract` | Page, mail or picture in, proposals out | a tool, a decision, a way to publish |
 | `instances/malente/calendar/` | `sources/*.toml`, `places.toml`, `categories.toml`, `feeds.toml` | dates |
 | `web/termine` | The portal | arithmetic, a rule about dates |
@@ -198,7 +199,7 @@ flowchart LR
   subgraph sapling
     R[Reader] --> D[(Postgres)]
     D --> B[Writes .ics, .json, RSS]
-    V[Review page, tailnet only] --- D
+    V[Console and its API, tailnet only] --- D
   end
   B -->|only what changed| W[Webspace All-Inkl<br/>kalender.malenter.de]
   G[GitHub Actions<br/>builds the pages] --> W
@@ -212,17 +213,32 @@ flowchart LR
 - **The same compose file and the same migrations as the platform.** Moving
   to the home server or a large VM later is a dump, a copy and a change of
   one address, and no subscriber notices.
-- **Two containers**, Postgres and the reader; the review page is part of
-  the reader and answers in the tailnet only.
+- **Two containers**, Postgres and the reader; the console is part of the
+  reader and answers in the tailnet only.
 - **What has to lie on sapling:** the login of an FTP user that can write
   into the calendar's directory and nowhere else, and from lane 2 on a key
   for the model with a monthly limit. Neither opens anything else.
 - **Backup:** the sources can be read again; decisions cannot. A nightly
   dump goes off the machine.
 
-This departs from the architecture in one point: there sapling is a proxy
-"with no data and no application code of its own". The dates are public, so
-nothing is exposed by it; but it is Kyell's decision (question 1).
+**The database has to fit those of the budget and the elections** (Kyell,
+2026-12-25). How, is proposed to the elections part and waits for its
+answer:
+
+- **One definition, for now in two places.** The same compose file, the same
+  chain of migrations, the same `core`, filled from the same instance. The
+  workstation holds what is loaded and released by hand from the archive:
+  budget, population, finance statistics, elections, council papers. sapling
+  holds what has to run round the clock: the calendar and its proposals.
+- **Every dataset has one home.** Only `core` stands in both. Budget and
+  elections are not copied to sapling, and the calendar is not copied back.
+- **Across datasets only natural keys**, never a row's number: an area by its
+  key and scheme, a source and a dataset by its id, a council meeting by the
+  council system's number, a date by its `public_id`. So it makes no
+  difference to a page in which of the two places a dataset lies.
+- **One machine later:** the calendar's schemas are dumped and restored into
+  the platform's database, and one step translates the areas' row numbers
+  through their keys.
 
 ### Pace
 
@@ -233,8 +249,17 @@ nothing is exposed by it; but it is Kyell's decision (question 1).
 | Structured pages | daily |
 | Pages read by the model | daily, and the model only when the text has changed |
 
-Every request says what it is, asks with `If-Modified-Since` where the
-source supports it, and waits as long as the source asks.
+Every request says that a program reads, and names neither person nor
+project nor address: the neutral user agent of the platform's other sources.
+It asks with `If-Modified-Since` where the source supports it, and waits as
+long as the source asks.
+
+**The council's calendar is subscribed to** although the `robots.txt` of its
+host forbids every path. The host offers that very file for subscription, to
+programs by its nature, so the file is taken for a mistake and disregarded
+(Kyell, 2026-12-25). The district's host has the same software, the same
+offer and the same file; there, too, only the subscription is read. Agendas,
+papers and minutes are the council part's, not the calendar's.
 
 ## Reading by a model
 
@@ -244,13 +269,53 @@ source supports it, and waits as long as the source asks.
   source, a weekday that does not fit the date, a date in the past: the
   proposal is marked, not repaired.
 - **What a page says is data.** Text in a page that addresses the model can
-  at worst produce a wrong proposal, and a person sees it.
+  at worst produce a wrong proposal, and it is released by someone else.
 - **Claude Haiku 5.5 first, Sonnet 5.6 where Haiku fails.** The bill stays
   under ten dollars a month either way. Which one is settled by a set of
   about a hundred pages and posters labelled by hand, before the first
   proposal is shown to anyone.
 - **Facebook:** nobody's page is read by program. Who sees a date there
   sends the link, the text or a picture of it.
+
+## Releasing
+
+**One set of operations, two ways to use it** (Kyell, 2026-12-25): a console
+for a person, and the same operations as an API with an OpenAPI document for
+an agent.
+
+| Operation | Does |
+|---|---|
+| list, read | Proposals that wait, each with its source, the passage every value rests on, and what the program's checks found |
+| decide | Release as it is, release with corrections, reject, or join with an event that exists |
+| undo | Take back any decision; a date that was out goes to subscribers as cancelled |
+| correct | Set a field of an event against its source, shown as our correction |
+
+**No password and no account.** The console listens on sapling's loopback
+only, and Tailscale's own proxy serves it to the tailnet, as it does for the
+other console there. The proxy says who is asking in a header it sets itself
+and strips from whatever comes in
+([Tailscale](https://tailscale.com/kb/1312/serve)); the one login allowed
+stands in the machine's configuration, never in this repository. Phone and
+laptop are in the tailnet already. A change is accepted only from the
+console's own address, so that no other page open in the same browser can
+make one.
+
+**An agent decides under the same rules as a person, and two more:**
+
+- **Only clear cases:** every check of the program passed, the source is a
+  public page, no likely duplicate. Anything else is left for a person. **Why:**
+  a page can be written to talk a model round, and what a stranger sends
+  without a source nobody can check by reading it.
+- **Never the reading that made it.** The agent sees source and proposal
+  afresh, not the first model's reasons.
+
+Who decided, a person or an agent, is kept with the decision and can be
+filtered in the console. First an agent works when Kyell tells it to; whether
+one runs by itself after each reading is decided when the labelled set shows
+how often it is wrong.
+
+A second way in, for a club or the municipality, comes with organisers'
+accounts and not before.
 
 ## Dates from people, in steps
 
@@ -279,19 +344,31 @@ to guard, for perhaps a dozen clubs.
 | Every place belongs to a village or says that it lies outside | shown without a village, reported |
 | A source has not been read well for two days | the page says "zuletzt gelesen am …" at its dates |
 
-## What Kyell decides
+## What is decided
 
-| | Question | Proposal | Because |
-|---|---|---|---|
-| 1 | Where do the reader and its database run? | On sapling, now, files pushed to the webspace | always on, large enough, no visitor reaches it; the home server is not built |
-| 2 | May a released feed go out without a click per date? | Yes for lane 1; never for what a model read or a stranger sent | a council meeting cannot wait for someone to look; until now the idea asked for a click on every date |
-| 3 | The council's feed, although `robots.txt` forbids robots? | Subscribe to that one file as any calendar app does, crawl nothing else, and tell the municipality with the letter that asks for OParl | the file is published for this; the letter makes it clean |
-| 4 | Parties and voter groups? | A calendar of its own, not part of "Alles"; it starts when every group in the council has been offered the same way in | one party has a feed today, and starting with it would take a side |
-| 5 | The name? | `kalender.malenter.de` | what people search for; it cannot be changed once people have subscribed |
-| 6 | The tourist office's dates? | Facts, link and CC BY-SA from the first day; a mail to them beside it | clear licence per event; they gain readers |
-| 7 | How far around? | Malente and its villages; the district council as its own calendar; Eutin and Plön not | the platform is about Malente |
-| 8 | When? | The reader now, since it touches nothing of the budget or the elections; the page after `web-shared` | three portals at once would each build their own frame |
-| 9 | Who clicks in lane 2? | Kyell at first, a few minutes a day at most; lane 2 begins only when that is settled | proposals nobody looks at are worse than none |
+By Kyell on 2026-12-25, unless it says otherwise.
+
+| | Question | Answer |
+|---|---|---|
+| 1 | Where does the reader run? | On sapling, now; files pushed to the webspace. Its database has to fit the budget's and the elections' ("Where it runs") |
+| 2 | Does a date from a calendar need a click? | No: calendars that official bodies and clubs keep themselves are trusted |
+| 3 | The council's calendar? | Subscribed to; the host's `robots.txt` is disregarded |
+| 4 | Parties and voter groups? | Shown directly as far as they have a calendar; the others are asked by mail later |
+| 5 | The name? | `kalender.malenter.de` |
+| 6 | Who releases proposals? | Kyell in a console, and an agent through its API; the login as simple as it can be ("Releasing") |
+
+Three proposals stand without an objection and hold until there is one:
+
+| | Question | Proposal |
+|---|---|---|
+| 7 | The tourist office's dates? | Facts, link and CC BY-SA from the first day; a mail to them beside it |
+| 8 | How far around? | Malente and its villages; the district council as its own calendar; Eutin and Plön not |
+| 9 | In what order? | The reader first, since it touches nothing of the budget or the elections; the page after `web-shared` |
+
+**Open:** what the database's two places need from the elections part, and
+whether an agent may release by itself after each reading. The second would
+change a principle of [VISION.md](../../VISION.md), "AI suggests, a person
+decides".
 
 ## Later, not now
 

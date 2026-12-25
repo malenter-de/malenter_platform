@@ -17,7 +17,7 @@ Each part is an application with a subdomain of its own
 | Landing page | `malenter.de` | `~/code/web/malenter.de` | Online |
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
 | Council meetings and minutes | to be named | [council-data.md](docs/ideas/council-data.md): meetings, papers, decisions and bylaws as data; the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea, the data planned |
-| Calendar | `kalender.malenter.de` (proposed) | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | Planned, not begun: "The calendar" below |
+| Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | Planned, not begun: "The calendar" below |
 | Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | Planned, not begun: "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
 | Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
@@ -508,8 +508,8 @@ the draft of the design, and `wa-reader-federal`.
 ## The calendar
 
 *(TO-BE, planned 2026-12-25 on Kyell's order; nothing begun. What it is:
-[calendar.md](docs/ideas/calendar.md). Its nine questions to Kyell stand
-there; the packages below assume the proposals and change with his answers.)*
+[calendar.md](docs/ideas/calendar.md). Kyell answered its questions the same
+day; what is still open stands there, "What is decided".)*
 
 ### Milestones
 
@@ -518,15 +518,15 @@ there; the packages below assume the proposals and change with his answers.)*
 | **K1** | **The dates flow** | Every feed of the [research note](docs/research/calendar-2026-12.md) is read on its schedule for two weeks; a date moved, one withdrawn and one broken source were each handled as the [draft contract](spec/draft/termine/README.md) says |
 | **K2** | **To subscribe to** | The fixed calendars lie at their final address and have been subscribed to on an iPhone, an Android phone, in Google, Outlook and Thunderbird; a change arrives in each |
 | **K3** | **The page** | A resident finds what is on this weekend in their village on the first screen of a phone, subscribes, and reaches the source of any date |
-| **K4** | **Proposals** | Pages without a feed and sent-in dates wait for a person with their source beside them; the model's error rate on the labelled set is known and written down |
+| **K4** | **Proposals** | Pages without a feed and sent-in dates wait in the console with their source beside them and can be released there or through its API; the error rate of the model that reads and of the agent that releases is known and written down |
 | **K5** | **Organisers** | Decided on what K4 has shown: whether anyone needs an account |
 
 ### Before any package
 
 | Step | Who | Why first |
 |---|---|---|
-| Answer the nine questions, then write the OpenAPI document and move the contract out of `spec/draft/` | Kyell, then the directing session | Every package is built against it |
-| One letter to the municipality: the council's feed, OParl, a calendar of its own; one mail each to the tourist office and to every club with a feed | Kyell, from drafts | Answers take weeks; the municipality is asked for budget data as well, so one letter may do |
+| Settle with the elections part how the database stands in two places, and whether one console serves both | the two directing sessions | `te-store` and the elections' `core-areas` write into the same chain of migrations |
+| One mail each to the tourist office, to clubs without a calendar and to the parties and groups without one | Kyell, from drafts, later | Answers take weeks; nothing waits for them |
 | The subdomain, its certificate, its FTP user limited to its directory, its DNS record | a session in `~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud` | The address of a subscription cannot change later |
 
 ### Packages
@@ -538,9 +538,9 @@ there; the packages below assume the proposals and change with his answers.)*
 | `te-publish` | `published.termine_*`, the `.ics`, RSS and JSON files, the second parser, the upload of what changed | `te-store` | | deep | K2's files pass both parsers; an unchanged hour uploads nothing |
 | `te-run` | The reader as a container with its schedule, health and nightly dump; its part in `~/code/infra/linux_sapling` | `te-publish` | `deploy/` | deep | K1; the machine restarts and nothing has to be done by hand |
 | `te-web` | `web/termine`: list, month, search, filters, a page per date, subscribing, sources, legal pages | `web-shared`, `te-publish` | | ux | K3; axe, 320 px and no script pass |
-| `te-review` | The review page, in the tailnet | `te-store` | | ux | A proposal is decided with one key, its source in view |
+| `te-review` | The console and its API ([draft](spec/draft/termine/console.openapi.yaml)), in the tailnet, without a password | `te-store` | | ux | A proposal is decided with one key, its source in view; an agent releases a clear one through the API and is refused the others; every decision can be undone |
 | `te-extract` | The labelled set, the model's call, the program's checks | `te-review` | | deep | Both models are measured on the set; a page that addresses the model yields at most a marked proposal |
 | `te-submit` | Form, link, picture, confirmation by mail, privacy statement | `te-extract` | | deep | A stranger's date reaches the review and nothing else |
 
 What can begin at once without touching the budget or the elections: the
-letters, the subdomain and `te-feeds-reader`.
+subdomain and `te-feeds-reader`.
