@@ -522,7 +522,7 @@ cells = [
 [[finding]]
 plan_year = 2024
 check = "leaf sums financial"
-reason = "The 50,000 EUR of internal rent that corrections.toml takes out of the overall result plan still stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+reason = "The 50,000 EUR that corrections.toml takes out of the overall result plan stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
 cells = [
     { row = "5", column = "6: 2024", printed = 2079100, released = 2029100 },
     { row = "5", column = "7: 2025", printed = 2053800, released = 2003800 },
@@ -546,7 +546,7 @@ cells = [
 [[finding]]
 plan_year = 2024
 check = "overview financial"
-reason = "The 50,000 EUR of internal rent that corrections.toml takes out of the overall result plan still stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+reason = "The 50,000 EUR that corrections.toml takes out of the overall result plan stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
 cells = [
     { row = "1 operating balance", column = "2024", printed = -4153000, released = -4163000 },
     { row = "1 operating in", column = "2024", printed = 2298800, released = 2248800 },
@@ -562,7 +562,7 @@ cells = [
 [[finding]]
 plan_year = 2024
 check = "overview result"
-reason = "The 50,000 EUR of internal rent that corrections.toml takes out of the overall result plan still stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+reason = "The 50,000 EUR that corrections.toml takes out of the overall result plan stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
 cells = [
     { row = "1 income", column = "2024", printed = 3167800, released = 3117800 },
     { row = "1 result", column = "2024", printed = -4924600, released = -4934600 },
@@ -582,7 +582,7 @@ cells = [
 [[finding]]
 plan_year = 2024
 check = "statute"
-reason = "The 50,000 EUR of internal rent that corrections.toml takes out of the overall result plan still stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+reason = "The 50,000 EUR that corrections.toml takes out of the overall result plan stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
 cells = [
     { row = "operating_in", column = "2024", printed = 26553700, released = 26503700 },
     { row = "operating_out", column = "2024", printed = 28591600, released = 28541600 },
