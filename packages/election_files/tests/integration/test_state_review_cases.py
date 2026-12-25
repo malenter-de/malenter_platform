@@ -487,3 +487,27 @@ def test_state_and_federal_constituency_both_preserved_with_distinct_levels(
     by_level = {a.level: (a.key, a.name) for a in reading.units[0].areas}
     assert by_level["state_constituency"] == ("21", "Seeland-Nord")
     assert by_level["federal_constituency"] == ("9", "Seeland - Ost")
+
+
+def test_unknown_xml_encoding_in_xlsx_raises_election_file_error(tmp_path: Path) -> None:
+    """Reproduce L6: unknown XML encoding in xl/workbook.xml must raise ElectionFileError."""
+    base_wb = write_minimal_xlsx(
+        tmp_path / "base_enc.xlsx",
+        [("Tabelle1", [["Title"], ["A", "B"], [1, 2]], None, None)],
+    )
+    bad_enc = tmp_path / "bad_encoding.xlsx"
+    with (
+        zipfile.ZipFile(base_wb, "r") as zin,
+        zipfile.ZipFile(bad_enc, "w", compression=zipfile.ZIP_DEFLATED) as zout,
+    ):
+        for item in zin.infolist():
+            raw = zin.read(item.filename)
+            if item.filename == "xl/workbook.xml":
+                raw = raw.replace(b'encoding="UTF-8"', b'encoding="UTF-z"')
+            zout.writestr(item, raw)
+
+    with pytest.raises(
+        ElectionFileError,
+        match=r"bad_encoding\.xlsx.*xl/workbook\.xml|xl/workbook\.xml.*bad_encoding\.xlsx",
+    ):
+        read_election_file(bad_enc)
