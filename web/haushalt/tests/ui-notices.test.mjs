@@ -147,20 +147,40 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				);
 			}
 
-			// M3: no data-correction-compact may appear outside a <details> on any page.
-			const outsideDetailsHtml = mainHtml.replace(/<details\b[\s\S]*?<\/details>/gi, "");
+			// Review 2 H1: zero old compact notices anywhere on the site (inside or outside <details>),
+			// every [data-correction-disclosure] holds a 4-column <table> with a #page= link,
+			// at most 1 disclosure above and 1 below per page, and zero duplicate group_ids.
 			assert.doesNotMatch(
-				outsideDetailsHtml,
+				html,
 				/\bdata-correction-compact\b/i,
-				`${rel}: M3 — data-correction-compact must never render outside <details>`,
+				`${rel}: Review 2 H1 — old data-correction-compact notice must be completely removed`,
 			);
+			const corrDisclosures = [
+				...mainHtml.matchAll(/<details\b([^>]*data-correction-disclosure[^>]*)>([\s\S]*?)<\/details>/gi),
+			];
+			let aboveCount = 0;
+			let belowCount = 0;
+			for (const dm of corrDisclosures) {
+				const attrs = dm[1];
+				const body = dm[2];
+				if (/data-correction-placement="above"/i.test(attrs)) aboveCount += 1;
+				else belowCount += 1;
+				assert.match(body, /<table\b/i, `${rel}: Review 2 H1 — every correction disclosure must contain a <table>`);
+				assert.match(
+					body,
+					/#page=\d+/i,
+					`${rel}: Review 2 H1 — every correction disclosure table must link to a PDF #page=`,
+				);
+			}
+			assert.ok(aboveCount <= 1, `${rel}: Review 2 H1 — at most 1 correction disclosure above, got ${aboveCount}`);
+			assert.ok(belowCount <= 1, `${rel}: Review 2 H1 — at most 1 correction disclosure below, got ${belowCount}`);
 
-			// L2: each correction cause (group_id) appears at most once per page (never duplicated at hero and table).
+			// L2 / H1: each correction cause (group_id) appears at most once per page (never duplicated across tables or years).
 			const pageGroupIds = [...mainHtml.matchAll(/\bdata-correction-group="([^"]+)"/gi)].map((m) => m[1]);
 			assert.equal(
 				pageGroupIds.length,
 				new Set(pageGroupIds).size,
-				`${rel}: L2 — duplicate correction group_id on one page: ${pageGroupIds.join(", ")}`,
+				`${rel}: Review 2 H1 — duplicate correction group_id on one page: ${pageGroupIds.join(", ")}`,
 			);
 
 			// Req 9 & 15: none of the seven moved Stage 3 sentences appear on any page except /methode/ and /en/method/
@@ -513,31 +533,69 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					`/verlauf/aufgabe/ visible table must not have "( ": ${trendText.table}`,
 				);
 
-				// 3a-ii. M4 touch-target check: links inside opened correction disclosures must be >= 44 px tall at 320, 375 and 1280 px.
+				// 3a-ii. M4 & Review 2 M2 touch-target + narrow-screen stacked table check (normal + WCAG 1.4.12 text spacing).
 				for (const vp of [320, 375, 1280]) {
 					await browser.setViewport(vp, 900);
 					for (const unitRoute of ["/2026/einheit/produktbudget-11101/", "/2026/einheit/produktbudget-11201/"]) {
 						await browser.goto(`${server.origin}${unitRoute}`);
 						await browser.waitForFonts();
-						const badLinks = await browser.eval(`(() => {
-							const details = [...document.querySelectorAll("main details[data-correction-disclosure]")];
-							for (const d of details) d.open = true;
-							const bad = [];
-							for (const d of details) {
-								for (const a of d.querySelectorAll("a.correction-link, a.correction-summary-link")) {
-									const rect = a.getBoundingClientRect();
-									if (rect.height < 43.5) {
-										bad.push({ text: a.textContent?.trim(), height: Math.round(rect.height * 10) / 10 });
+						const inspectOpened = async (withTextSpacing) => {
+							return browser.eval(`(() => {
+								let spacingStyle = document.getElementById("__wcag_spacing_test");
+								if (${withTextSpacing ? "true" : "false"}) {
+									if (!spacingStyle) {
+										spacingStyle = document.createElement("style");
+										spacingStyle.id = "__wcag_spacing_test";
+										spacingStyle.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+										document.head.appendChild(spacingStyle);
+									}
+								} else if (spacingStyle) {
+									spacingStyle.remove();
+								}
+								const details = [...document.querySelectorAll("main details[data-correction-disclosure]")];
+								for (const d of details) d.open = true;
+								const badLinks = [];
+								const clippedTables = [];
+								for (const d of details) {
+									for (const a of d.querySelectorAll("a.correction-link")) {
+										const rect = a.getBoundingClientRect();
+										if (rect.height < 43.5) {
+											badLinks.push({ text: a.textContent?.trim(), height: Math.round(rect.height * 10) / 10 });
+										}
+									}
+									for (const wrap of d.querySelectorAll(".correction-table-wrap")) {
+										const wr = wrap.getBoundingClientRect();
+										const overflow = Math.round(wrap.scrollWidth - wrap.clientWidth);
+										const cellsOut = [...wrap.querySelectorAll("td, a.correction-link")].filter(
+											(el) => el.getBoundingClientRect().right > wr.right + 1.5,
+										).length;
+										if (overflow > 1 || cellsOut > 0) {
+											clippedTables.push({ overflow, cellsOut });
+										}
 									}
 								}
-							}
-							return bad;
-						})()`);
+								return { badLinks, clippedTables };
+							})()`);
+						};
+						const normalRes = await inspectOpened(false);
 						assert.deepEqual(
-							badLinks,
+							normalRes.badLinks,
 							[],
-							`M4 (${vp}px ${unitRoute}): links inside opened correction disclosures must be >= 44 px tall: ${JSON.stringify(badLinks)}`,
+							`M4 (${vp}px ${unitRoute}): links inside opened correction disclosures must be >= 44 px tall: ${JSON.stringify(normalRes.badLinks)}`,
 						);
+						if (vp <= 375) {
+							assert.deepEqual(
+								normalRes.clippedTables,
+								[],
+								`Review 2 M2 (${vp}px ${unitRoute}): correction table must stack cleanly with zero horizontal clipping: ${JSON.stringify(normalRes.clippedTables)}`,
+							);
+							const spacingRes = await inspectOpened(true);
+							assert.deepEqual(
+								spacingRes.clippedTables,
+								[],
+								`Review 2 M2 (${vp}px WCAG 1.4.12 ${unitRoute}): correction table must not clip under text spacing: ${JSON.stringify(spacingRes.clippedTables)}`,
+							);
+						}
 					}
 				}
 				await browser.setViewport(1280, 900);
@@ -604,6 +662,120 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				await browser.close();
 				await server.close();
 			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 2 H1 & M3 (built fixture copy): shared cause across two tables and two years renders once, and trend page places short-form-changing cause above chart", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-notices-r2-h1-m3-"));
+	try {
+		const apiDir = path.join(tmpBase, "api");
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		const ars = "999990000000";
+		const caveatsPath = path.join(apiDir, `v1/budget/${ars}/caveats.json`);
+		const caveats = JSON.parse(await readFile(caveatsPath, "utf8"));
+
+		// 1. H1 multi-table cause: give unit 11101's result (p. 38) and financial (p. 13) corrections the same group_id.
+		const doc2026 = caveats.documents.find((d) => d.plan_year === 2026);
+		const plan2026 = caveats.plans.find((p) => p.plan_year === 2026);
+		const unit11101 = plan2026.units.find((u) => u.slug === "produktbudget-11101");
+		const sharedUnitGid = "shared-unit-cause-11101";
+		for (const tbl of unit11101.tables) {
+			for (const c of tbl.corrections) c.group_id = sharedUnitGid;
+		}
+		for (const col of unit11101.columns) {
+			for (const c of col.result_corrections ?? []) c.group_id = sharedUnitGid;
+			for (const c of col.financial_corrections ?? []) c.group_id = sharedUnitGid;
+		}
+		doc2026.groups.push({
+			id: sharedUnitGid,
+			title_de: "Gemeinsamer Druckfehler in Ergebnis- und Finanzplan",
+			title_en: "Shared printing error in result and financial plan",
+			reason_de: "Derselbe Druckfehler betrifft Ergebnis- und Finanzplan dieser Einheit.",
+			reason_en: "The same printing error affects both result and financial plan of this unit.",
+		});
+
+		// 2. H1 multi-year cause + M3 trend above-placement: give root series 2024 and 2026 a shared group_id
+		//    with any_short_form_changed: true on 2026 (the latest plan year named in [data-trend-lead]).
+		const sharedTrendGid = "shared-trend-cause-2024-2026";
+		const sampleCorr = unit11101.tables[0].corrections[0];
+		const trendCorr2024 = { ...sampleCorr, group_id: sharedTrendGid, fiscal_year: 2024, page: 38 };
+		const trendCorr2026 = { ...sampleCorr, group_id: sharedTrendGid, fiscal_year: 2026, page: 39 };
+		doc2026.groups.push({
+			id: sharedTrendGid,
+			title_de: "Mehrjähriger Druckfehler",
+			title_en: "Multi-year printing error",
+			reason_de: "Derselbe Fehler betrifft die Ausgaben 2024 und 2026.",
+			reason_en: "The same error affects expenses in 2024 and 2026.",
+		});
+		const rootSeries = caveats.series.find((s) => s.id === "root");
+		const pt2024 = rootSeries.years.find((y) => y.fiscal_year === 2024).actual;
+		const pt2026 = rootSeries.years.find((y) => y.fiscal_year === 2026).planned;
+		pt2024.total_changing_corrections = [trendCorr2024];
+		pt2024.group_ids = [sharedTrendGid];
+		pt2024.measures = [
+			{
+				measure: "expenses",
+				printed_eur: 18450000,
+				shown_eur: 18400000,
+				diff_eur: -50000,
+				changes_short_form: false,
+				group_ids: [sharedTrendGid],
+			},
+		];
+		pt2026.total_changing_corrections = [trendCorr2026];
+		pt2026.group_ids = [sharedTrendGid];
+		pt2026.any_short_form_changed = true;
+		pt2026.measures = [
+			{
+				measure: "expenses",
+				printed_eur: 20500000,
+				shown_eur: 20000000,
+				diff_eur: -500000,
+				changes_short_form: true,
+				group_ids: [sharedTrendGid],
+			},
+		];
+
+		await writeFile(caveatsPath, JSON.stringify(caveats), "utf8");
+		const distDir = path.join(tmpBase, "dist");
+		buildSiteToOutDir(apiDir, distDir);
+
+		// Unit 11101: shared-unit-cause-11101 appears ONCE in ONE disclosure whose table holds BOTH #page=38 and #page=13.
+		for (const route of ["/2026/einheit/produktbudget-11101/", "/en/2026/unit/produktbudget-11101/"]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			const groups = [...html.matchAll(new RegExp(`data-correction-group="${sharedUnitGid}"`, "g"))];
+			assert.equal(groups.length, 1, `${route}: H1 — shared two-table cause must appear exactly once`);
+			const disc = html.match(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.ok(
+				disc.includes("#page=38") && disc.includes("#page=13"),
+				`${route}: H1 — single disclosure table must hold rows from both tables (#page=38 and #page=13)`,
+			);
+		}
+
+		// Trend root: shared-trend-cause appears ONCE (not twice for 2024 & 2026), placed ABOVE chart (M3).
+		for (const route of ["/verlauf/aufgabe/", "/en/trend/task/"]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			const groups = [...html.matchAll(new RegExp(`data-correction-group="${sharedTrendGid}"`, "g"))];
+			assert.equal(groups.length, 1, `${route}: H1 — shared multi-year cause must appear once on trend page`);
+			const aboveDisc = html.match(
+				/<details\b[^>]*data-correction-disclosure[^>]*data-correction-placement="above"[^>]*>([\s\S]*?)<\/details>/i,
+			);
+			assert.ok(aboveDisc, `${route}: M3 — short-form-changing trend cause must be placed above`);
+			assert.ok(
+				aboveDisc[1].includes("#page=38") && aboveDisc[1].includes("#page=39"),
+				`${route}: H1 — merged multi-year trend disclosure must hold rows from both years (#page=38 and #page=39)`,
+			);
+			const leadIdx = html.indexOf("data-trend-lead");
+			const discIdx = html.indexOf('data-correction-placement="above"');
+			const chartIdx = html.indexOf("data-years-chart");
+			assert.ok(
+				leadIdx > 0 && discIdx > leadIdx && discIdx < chartIdx,
+				`${route}: M3 — above disclosure must sit after data-trend-lead and before data-years-chart`,
+			);
 		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

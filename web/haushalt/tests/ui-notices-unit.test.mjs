@@ -754,3 +754,136 @@ test("Review 1 M1, M2, L3, L4 (unit): impact suffix scoping, uncorrected discrep
 		"L3 — only corrections belonging to expenses measures are returned",
 	);
 });
+
+test("Review 2 H1 & L1 (unit): collectPageCorrections merges causes across tables/years, emits no computed delta without measures, and never infers result-unchanged", () => {
+	const doc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: "c".repeat(64),
+		pages: 100,
+		fetched_at: "2026-01-10T00:00:00Z",
+		tables: 10,
+		held_back: 0,
+	};
+	const c1 = {
+		kind: "amend",
+		group_id: "grp-shared",
+		unit: { slug: "u1", level: "Produktbudget", key: "11101", name: "Verwaltung" },
+		statement: "result",
+		part: 1,
+		page: 38,
+		printed_unit: null,
+		row: 11,
+		item: null,
+		label: "Personalaufwendungen",
+		column: 3,
+		fiscal_year: 2026,
+		column_kind: "plan",
+		printed_eur: 100000,
+		corrected_eur: 150000,
+		note: "Druckfehler in Ergebnis- und Finanzplan.",
+		note_en: "Printing error in result and financial plan.",
+	};
+	const c2 = {
+		...c1,
+		statement: "financial",
+		page: 41,
+		row: 19,
+		label: "Auszahlungen",
+		fiscal_year: 2025,
+	};
+	const caveats = {
+		documents: [
+			{
+				sha256: doc.sha256,
+				plan_year: 2026,
+				kind: "budget_plan",
+				title: doc.title,
+				groups: [
+					{
+						id: "grp-shared",
+						reason_de: c1.note,
+						reason_en: c1.note_en,
+					},
+				],
+			},
+		],
+	};
+
+	for (const locale of ["de", "en"]) {
+		// L1a: without API measures, summary must NOT compute a euro amount from |corrected - printed|.
+		const noMeasures = corrMod.buildFoldableCorrectionDisclosure({
+			entries: [{ doc, corrections: [c1] }],
+			caveats,
+			anyShortFormChanged: false,
+			locale,
+		});
+		assert.ok(noMeasures, `${locale}: expected disclosure`);
+		assert.doesNotMatch(
+			noMeasures.summary,
+			/50[.,]000|€/,
+			`${locale}: L1 — without API measures, summary must not compute an amount: "${noMeasures.summary}"`,
+		);
+
+		// L1b: when measures has income + expenses (no result entry), portal must NOT infer "Das Ergebnis ändert sich nicht".
+		const noResultMeasure = corrMod.buildFoldableCorrectionDisclosure({
+			entries: [{ doc, corrections: [c1] }],
+			caveats,
+			measures: [
+				{
+					measure: "income",
+					printed_eur: 100000,
+					shown_eur: 150000,
+					diff_eur: 50000,
+					changes_short_form: false,
+					group_ids: ["grp-shared"],
+				},
+				{
+					measure: "expenses",
+					printed_eur: 100000,
+					shown_eur: 150000,
+					diff_eur: 50000,
+					changes_short_form: false,
+					group_ids: ["grp-shared"],
+				},
+			],
+			anyShortFormChanged: false,
+			locale,
+		});
+		assert.ok(noResultMeasure, `${locale}: expected disclosure`);
+		assert.doesNotMatch(
+			noResultMeasure.groups[0].explanation,
+			/Das Ergebnis ändert sich nicht|overall result stays unchanged/i,
+			`${locale}: L1 — must not infer result-unchanged from absence of a result measure`,
+		);
+
+		// H1: collectPageCorrections merges the same group_id across two tables and two years into ONE group with both rows.
+		assert.equal(
+			typeof corrMod.collectPageCorrections,
+			"function",
+			"H1 — corrections.ts must export collectPageCorrections",
+		);
+		const collected = corrMod.collectPageCorrections({
+			sources: [
+				{ doc, year: 2026, corrections: [c1], anyShortFormChanged: false },
+				{ doc, year: 2025, corrections: [c2], anyShortFormChanged: false },
+			],
+			caveats,
+			locale,
+		});
+		assert.equal(collected.above, null, `${locale}: no short-form change -> nothing above`);
+		assert.ok(collected.below, `${locale}: expected single below disclosure`);
+		assert.equal(
+			collected.below.groups.length,
+			1,
+			`${locale}: shared group_id across tables/years must merge into 1 group`,
+		);
+		assert.equal(
+			collected.below.groups[0].rows.length,
+			2,
+			`${locale}: merged group must hold rows from both tables/years`,
+		);
+	}
+});
