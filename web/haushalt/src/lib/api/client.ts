@@ -736,7 +736,13 @@ export const LENS_UNIT_REFREEZE_HINT =
 	"Release and freeze again with `just budget-release` and `just budget-freeze` (published.haushalt_lens_unit_check).";
 
 function validateLensTree(tree: LensTree, opPath: string): LensTree {
-	if (tree.unit_agreement_check?.status !== "ok") {
+	const chk = tree.unit_agreement_check;
+	if (
+		chk?.status !== "ok" ||
+		typeof chk.plan_year !== "number" ||
+		typeof chk.shared_unit_count !== "number" ||
+		typeof chk.financial_unit_count !== "number"
+	) {
 		throw new Error(
 			`Frozen lens answer at ${opPath} is missing a verified unit_agreement_check. ${LENS_UNIT_REFREEZE_HINT}`,
 		);

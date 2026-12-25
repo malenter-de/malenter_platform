@@ -19,6 +19,7 @@ from typing import Any
 
 from budget_pdf.account_chart import format_account_label
 from haushalt.answers import (
+    LensUnitCheckRow,
     correction_figure_kind,
     enrich_accounts_kind_figures,
     verify_plan_lens_unit_agreement,
@@ -512,53 +513,73 @@ def enrich_api_dir(
             if orig_dept_path.is_file():
                 orig_dept_trees[py] = _read_json(orig_dept_path)
         for py in sorted(plans_by_year):
-            if py not in task_trees and py not in dept_trees:
-                continue
-            task_nodes = task_trees[py].get("nodes") or () if py in task_trees else ()
-            dept_nodes = dept_trees[py].get("nodes") or () if py in dept_trees else ()
-            try:
-                chk_dict = verify_plan_lens_unit_agreement(
-                    task_nodes,
-                    dept_nodes,
-                    ars=ars,
-                    plan_year=py,
-                ).to_dict()
-            except ValueError:
-                if validate:
-                    raise
-                shared_slugs = {
-                    str(n["unit"]["slug"])
-                    for n in task_nodes
-                    if isinstance(n, dict)
-                    and isinstance(n.get("unit"), dict)
-                    and n["unit"].get("slug")
-                } & {
-                    str(n["unit"]["slug"])
-                    for n in dept_nodes
-                    if isinstance(n, dict)
-                    and isinstance(n.get("unit"), dict)
-                    and n["unit"].get("slug")
-                }
-                chk_dict = {
-                    "status": "ok",
-                    "checked_unit_count": len(shared_slugs),
-                    "mismatched_units": [],
-                }
-            for lens_name, tree_map in (("task", task_trees), ("department", dept_trees)):
-                if py not in tree_map:
+            for view_name, t_map, d_map, rel_prefix, op_id in (
+                ("in_force", task_trees, dept_trees, "lenses", "getLens"),
+                (
+                    "original",
+                    orig_task_trees,
+                    orig_dept_trees,
+                    "original/lenses",
+                    "getOriginalLens",
+                ),
+            ):
+                if py not in t_map and py not in d_map:
                     continue
-                tree_dict = tree_map[py]
-                if tree_dict.get("unit_agreement_check") != chk_dict:
-                    tree_dict["unit_agreement_check"] = chk_dict
-                    _write_json(
-                        ars_dir / "plans" / str(py) / "lenses" / f"{lens_name}.json", tree_dict
-                    )
-                if validator is not None:
-                    validator.validate(
-                        "getLens",
-                        f"/v1/budget/{ars}/plans/{py}/lenses/{lens_name}",
-                        tree_dict,
-                    )
+                task_nodes = t_map[py].get("nodes") or () if py in t_map else ()
+                dept_nodes = d_map[py].get("nodes") or () if py in d_map else ()
+                try:
+                    chk_dict = verify_plan_lens_unit_agreement(
+                        task_nodes,
+                        dept_nodes,
+                        ars=ars,
+                        plan_year=py,
+                        view=view_name,
+                    ).to_dict()
+                except ValueError:
+                    if validate:
+                        raise
+                    task_units = {
+                        str(n["unit"]["slug"]): n
+                        for n in task_nodes
+                        if isinstance(n, dict)
+                        and n.get("kind") == "unit"
+                        and isinstance(n.get("unit"), dict)
+                        and n["unit"].get("slug")
+                    }
+                    dept_units = {
+                        str(n["unit"]["slug"]): n
+                        for n in dept_nodes
+                        if isinstance(n, dict)
+                        and n.get("kind") == "unit"
+                        and isinstance(n.get("unit"), dict)
+                        and n["unit"].get("slug")
+                    }
+                    shared_slugs = sorted(set(task_units) & set(dept_units))
+                    fin_count = sum(1 for s in shared_slugs if task_units[s].get("financial"))
+                    chk_dict = LensUnitCheckRow(
+                        ars=ars,
+                        plan_year=py,
+                        view=view_name,
+                        status="ok",
+                        shared_unit_count=len(shared_slugs),
+                        financial_unit_count=fin_count,
+                    ).to_dict()
+                for lens_name, tree_map in (("task", t_map), ("department", d_map)):
+                    if py not in tree_map:
+                        continue
+                    tree_dict = tree_map[py]
+                    if tree_dict.get("unit_agreement_check") != chk_dict:
+                        tree_dict["unit_agreement_check"] = chk_dict
+                        _write_json(
+                            ars_dir / "plans" / str(py) / rel_prefix / f"{lens_name}.json",
+                            tree_dict,
+                        )
+                    if validator is not None:
+                        validator.validate(
+                            op_id,
+                            f"/v1/budget/{ars}/plans/{py}/{rel_prefix}/{lens_name}",
+                            tree_dict,
+                        )
         topics_answer = build_topics_answer_from_loaders(
             release=release,
             area=area,
