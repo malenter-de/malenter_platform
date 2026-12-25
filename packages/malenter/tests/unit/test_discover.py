@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 import subprocess
 import sys
+import tomllib
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -1596,3 +1598,17 @@ def test_r2_m1_changed_document_does_not_carry_old_archive_path_onto_new_metadat
     assert len(archived_old) == 1
     assert archived_old[0].bytes == 1
     assert archived_old[0].skip_reason is not None
+
+
+@pytest.mark.unit
+def test_no_source_is_told_who_asks() -> None:
+    """A user agent says that a program reads; it names no site, address or project."""
+    sources = {
+        path: tomllib.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((REPO_ROOT / "instances").glob("*/sources/*.toml"))
+    }
+    agents = {path.name: raw["user_agent"] for path, raw in sources.items() if "user_agent" in raw}
+
+    assert agents
+    named = re.compile(r"://|@|[a-z0-9-]+\.[a-z]{2,}", re.IGNORECASE)
+    assert not {name: agent for name, agent in agents.items() if named.search(agent)}
