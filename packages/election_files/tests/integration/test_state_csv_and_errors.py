@@ -174,7 +174,7 @@ def test_wahlen_sh_csv_all_companion_layouts_and_cli(
     ]
     assert any(n.code == "duplicate_unit_number_across_kinds" for n in btw_reading.notes)
     assert any(
-        a.level == "constituency" and a.key == "009" and a.name == "Seeland"
+        a.level == "federal_constituency" and a.key == "9" and a.name == "Seeland"
         for a in btw_reading.units[0].areas
     )
     assert [o.printed_name for o in btw_reading.contests[0].options] == [

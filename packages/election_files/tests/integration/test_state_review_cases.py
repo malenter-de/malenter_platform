@@ -46,7 +46,8 @@ def test_state_and_county_constituency_tail_is_not_emitted_as_ward(tmp_path: Pat
     r_ltw = read_election_file(csv_ltw, key=TARGET_ARS, companion=comp_ltw)
     assert not any(a.level == "ward" for a in r_ltw.units[0].areas)
     assert any(
-        a.level == "constituency" and a.key == "16" and a.name is None for a in r_ltw.units[0].areas
+        a.level == "state_constituency" and a.key == "16" and a.name is None
+        for a in r_ltw.units[0].areas
     )
 
     # County-form CSV: 14-digit Gemeinde suffix 14 matches county constituency 9907714 -> no ward.
@@ -85,7 +86,10 @@ def test_state_and_county_constituency_tail_is_not_emitted_as_ward(tmp_path: Pat
     )
     r_kw = read_election_file(csv_kw, key=TARGET_ARS, companion=comp_kw)
     assert not any(a.level == "ward" for a in r_kw.units[0].areas)
-    assert any(a.level == "constituency" for a in r_kw.units[0].areas)
+    assert any(
+        a.level == "county_constituency" and a.key == "14" and a.name is None
+        for a in r_kw.units[0].areas
+    )
 
     # Independent city in municipal-form CSV: 7-digit Wahlkreisnummer 9900101 IS a municipal ward.
     comp_city = write_minimal_xlsx(
@@ -123,7 +127,7 @@ def test_state_and_county_constituency_tail_is_not_emitted_as_ward(tmp_path: Pat
     )
     r_city = read_election_file(csv_city, key=CITY_KEY, companion=comp_city)
     assert any(a.level == "ward" and a.key == "01" for a in r_city.units[0].areas)
-    assert not any(a.level == "constituency" for a in r_city.units[0].areas)
+    assert not any(a.level.endswith("constituency") for a in r_city.units[0].areas)
 
 
 def test_unnamed_code_column_holding_zero_stops_reading(tmp_path: Path) -> None:
@@ -407,3 +411,79 @@ def test_named_but_empty_code_column_is_noted(tmp_path: Path) -> None:
     reading = read_election_file(csv_path, key=TARGET_ARS, companion=comp)
     assert [o.source_column for o in reading.contests[0].options] == ["D1"]
     assert any(n.code == "empty_option_column" and "'D2'" in n.message for n in reading.notes)
+
+
+def test_state_and_federal_constituency_both_preserved_with_distinct_levels(
+    tmp_path: Path,
+) -> None:
+    """Reproduce L3: workbook carrying both state and federal constituency preserves both."""
+    rows = [
+        ["Endgültige Ergebnisse der Kommunalwahlen 2018 in Testland"],
+        [
+            "Statistische Kennziffer",
+            "Kreisname",
+            "Gemeindename",
+            "Landtagswahlkreis-Nr.",
+            "Landtagswahlkreisname",
+            "Bundestagswahlkreis-Nr.",
+            "Bundestagswahlkreisname",
+            "Wahlberechtigte ohne Sperrvermerk",
+            "Wahlberechtigte mit Sperrvermerk",
+            "Wahlberechtigte nach § 16",
+            "Wahlberechtigte insgesamt",
+            "Wähler ohne Wahlschein",
+            "Wähler mit Wahlschein Urne",
+            "Briefwähler",
+            "Wähler insgesamt",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "ALP",
+        ],
+        [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "A1",
+            "A2",
+            "A3",
+            "A",
+            "B1",
+            "B2a",
+            "B2b",
+            "B",
+            "C",
+            "D",
+            "D1",
+        ],
+        [
+            "77042001",
+            "Seelandkreis",
+            "Neuburg am See",
+            21,
+            "Seeland-Nord",
+            9,
+            "Seeland - Ost",
+            260,
+            40,
+            0,
+            300,
+            140,
+            0,
+            35,
+            175,
+            2,
+            173,
+            173,
+        ],
+    ]
+    wb_path = write_minimal_xlsx(
+        tmp_path / "both_constituencies.xlsx", [("2018", rows, None, None)]
+    )
+    reading = read_election_file(wb_path, key=TARGET_ARS, state_prefix="990")
+    by_level = {a.level: (a.key, a.name) for a in reading.units[0].areas}
+    assert by_level["state_constituency"] == ("21", "Seeland-Nord")
+    assert by_level["federal_constituency"] == ("9", "Seeland - Ost")
