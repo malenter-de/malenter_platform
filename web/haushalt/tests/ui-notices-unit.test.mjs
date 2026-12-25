@@ -422,6 +422,17 @@ test("Req 16: overview splits cleanly into numbered parts + base index when grow
 				values: Array.from({ length: 10 }, (_, i) => ({ fiscal_year: 2018 + i, value: 12_000_000 + i * 700_000 })),
 			},
 		],
+		history: {
+			year_span: { first_year: 2006, last_year: 2027, years: Array.from({ length: 22 }, (_, i) => 2006 + i) },
+			key_indicators: [],
+			debt: {
+				total_code: "debt_core_total",
+				per_resident_code: "wegweiser_debt_core_per_resident",
+				per_resident_other_source_code: "wegweiser_debt_core_per_resident",
+				non_public_only_years: [],
+				yoy_blocked_years: [],
+			},
+		},
 	};
 
 	const baseInput = {
@@ -1004,6 +1015,74 @@ test("Review 3 H1, L1 & L2 (unit): ungrouped comparison correction merges with c
 		});
 		assert.equal((long.below ?? long.above).groups[0].impactSuffix, expected, `headline changes: ${changes}`);
 	}
+});
+
+test("a cause names only the units it touches, the line counts every entry, and equal rows tell year and unit", async () => {
+	const { buildFoldableCorrectionDisclosure } = await import("../src/lib/corrections.ts");
+	const doc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: "d".repeat(64),
+		pages: 100,
+		fetched_at: "2026-01-10T00:00:00Z",
+		tables: 10,
+		held_back: 0,
+	};
+	const unit = (slug, name) => ({ slug, level: "Produktbudget", key: slug, name });
+	const amend = (gid, u, year, page) => ({
+		kind: "amend",
+		group_id: gid,
+		unit: u,
+		statement: "result",
+		part: 1,
+		page,
+		printed_unit: null,
+		row: 4,
+		item: null,
+		label: "Entgelte",
+		column: year,
+		fiscal_year: year,
+		column_kind: "plan",
+		printed_eur: 100,
+		corrected_eur: 0,
+		note: "Grund.",
+		note_en: "Reason.",
+	});
+	const [park, tax] = [unit("park", "Parken"), unit("tax", "Steuern")];
+	const refile = {
+		...amend("moved", park, null, 9),
+		kind: "refile",
+		printed_unit: { level: tax.level, key: tax.key, name: tax.name },
+		row: null,
+		label: null,
+	};
+	const link = (u) => ({ label: u.name, href: `/${u.slug}/`, unit: { slug: u.slug, level: u.level, key: u.key } });
+	const build = (corrections) =>
+		buildFoldableCorrectionDisclosure({
+			entries: [{ doc, corrections, unitLinks: [link(park), link(tax)] }],
+			locale: "de",
+		});
+	const linked = (group) => (group.unitLinks ?? []).map((l) => l.label);
+
+	const two = build([amend("a", park, 2026, 5), amend("a", park, 2027, 5), amend("b", tax, 2026, 7)]);
+	assert.deepEqual(two.groups.map(linked), [["Parken"], ["Steuern"]]);
+	assert.equal(two.summary, "3 Angaben im Plan sind berichtigt");
+	assert.deepEqual(
+		two.groups.map((g) => g.rows.map((r) => r.rowLabel)),
+		[["Zeile 4: Entgelte · 2026", "Zeile 4: Entgelte · 2027"], ["Zeile 4: Entgelte"]],
+	);
+
+	const shared = build([amend("a", park, 2026, 5), amend("a", tax, 2026, 7)]);
+	assert.deepEqual(linked(shared.groups[0]), ["Parken", "Steuern"]);
+	assert.deepEqual(
+		shared.groups[0].rows.map((r) => r.rowLabel),
+		["Zeile 4: Entgelte · Parken", "Zeile 4: Entgelte · Steuern"],
+	);
+
+	assert.deepEqual(linked(build([refile]).groups[0]), ["Parken", "Steuern"], "a moved table touches both units");
+	assert.equal(build([amend("b", tax, 2026, 7)]).summary, "Eine Angabe im Plan ist berichtigt");
 });
 
 test("no line calls a correction a misprint: a plan may hold two sets of figures", async () => {

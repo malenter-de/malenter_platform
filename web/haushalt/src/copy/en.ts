@@ -1822,6 +1822,7 @@ export const en: Copy = {
 		foldRefileOne: "A table assignment in the {docShort} is corrected",
 		foldRefileMany: "Table assignments in the {docShort} are corrected",
 		foldMany: "{count} entries in the {docShort} are corrected",
+		foldManyWithDelta: "{count} entries in the {docShort} are corrected ({delta})",
 		foldYearsSummary: "Corrected entries: {years}",
 		foldGeneric: "Figures are corrected",
 		foldWholeDiffSummary: "Difference from printed overall total",

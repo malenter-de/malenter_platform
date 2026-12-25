@@ -72,6 +72,8 @@ export interface CorrectionNoticeLine {
 }
 
 export interface SummaryUnitLink {
+	/** The unit the link leads to, so that a cause names only the units it touches. */
+	unit?: { slug: string; level: string; key: string | null };
 	label: string;
 	labelLang?: string;
 	href: string;
@@ -521,8 +523,21 @@ export function buildAncestorSummaryLinks(
 			labelLang: disp.labelLang,
 			href,
 			ariaLabel,
+			unit: unitNode.unit
+				? { slug: unitNode.unit.slug, level: unitNode.unit.level, key: unitNode.unit.key }
+				: undefined,
 		};
 	});
+}
+
+/** Whether a cause touches the linked unit: as the unit shown, or as the heading a table was printed under. */
+function linkBelongsToCause(link: SummaryUnitLink, causes: readonly Correction[]): boolean {
+	const unit = link.unit;
+	if (!unit) return true;
+	return causes.some(
+		(corr) =>
+			corr.unit.slug === unit.slug || (corr.printed_unit?.level === unit.level && corr.printed_unit.key === unit.key),
+	);
 }
 
 function makePlainNoticeLine(note: string): CorrectionNoticeLine {
@@ -709,6 +724,7 @@ function formatCorrectionTableRow(
 	doc: Document,
 	locale: Locale,
 	unitNodes?: Iterable<Node>,
+	tell: { year: boolean; unit: boolean } = { year: false, unit: false },
 ): CorrectionTableRow {
 	const t = copy[locale];
 	const c = t.corrections;
@@ -754,6 +770,11 @@ function formatCorrectionTableRow(
 			: fill(c.amendTableRowPlain, { row: rowNum }) + colTag;
 		rowLabelLang = label ? dataLang : undefined;
 	}
+	if (tell.unit) {
+		rowLabel += ` · ${normalizePrintedLabel(entry.unit.name.trim())}`;
+		rowLabelLang = dataLang;
+	}
+	if (tell.year && entry.fiscal_year !== null) rowLabel += ` · ${entry.fiscal_year}`;
 	const printedText = entry.printed_eur === null ? c.emptyPrinted : formatCorrectionEuro(entry.printed_eur, locale);
 	const shownText = entry.corrected_eur === null ? c.emptyPrinted : formatCorrectionEuro(entry.corrected_eur, locale);
 
@@ -1019,7 +1040,14 @@ export function buildFoldableCorrectionDisclosure(params: {
 			rawImpactSuffix && hasRoom && !explanation.includes(rawImpactSuffix) ? rawImpactSuffix : undefined;
 
 		const unitNodesArg = bucket.unitNodes.length > 0 ? bucket.unitNodes : undefined;
-		const rows = groupCorrs.map((corr) => formatCorrectionTableRow(corr, doc, locale, unitNodesArg));
+		// The same row of several years or units would stand there several times without a difference.
+		const amends = groupCorrs.filter((corr) => corr.kind === "amend");
+		const tell = {
+			year: new Set(amends.map((corr) => corr.fiscal_year)).size > 1,
+			unit: new Set(amends.map((corr) => corr.unit.slug)).size > 1,
+		};
+		const rows = groupCorrs.map((corr) => formatCorrectionTableRow(corr, doc, locale, unitNodesArg, tell));
+		const unitLinks = bucket.unitLinks.filter((link) => linkBelongsToCause(link, groupCorrs));
 		const sortedYears = [...bucket.years].sort((a, b) => a - b);
 		const domKey = (gidDocCounts.get(gid) ?? 1) > 1 ? `${doc.sha256.slice(0, 8)}:${gid}` : gid;
 
@@ -1035,7 +1063,7 @@ export function buildFoldableCorrectionDisclosure(params: {
 			explanation,
 			explanationLang,
 			impactSuffix,
-			unitLinks: bucket.unitLinks.length > 0 ? bucket.unitLinks : undefined,
+			unitLinks: unitLinks.length > 0 ? unitLinks : undefined,
 			rows,
 		});
 	}
@@ -1054,6 +1082,7 @@ export function buildFoldableCorrectionDisclosure(params: {
 	} else {
 		const primaryDoc = docsSeen[0];
 		const docShort = primaryDoc ? docShortWord(primaryDoc.kind, locale) : c.docShortPlan;
+		const count = groupsOut.reduce((sum, group) => sum + group.rows.length, 0);
 		if (groupsOut.length === 1) {
 			const soleCorrs = [...buckets.values()][0]?.corrections ?? [];
 			const allRefile = soleCorrs.length > 0 && soleCorrs.every((corr) => corr.kind === "refile");
@@ -1061,15 +1090,16 @@ export function buildFoldableCorrectionDisclosure(params: {
 			if (allRefile) {
 				summary = fill(soleCorrs.length === 1 ? c.foldRefileOne : c.foldRefileMany, { docShort });
 			} else if (delta !== null) {
-				summary = fill(c.foldAmendOneWithDelta, {
+				summary = fill(count === 1 ? c.foldAmendOneWithDelta : c.foldManyWithDelta, {
+					count,
 					docShort,
 					delta: formatCorrectionEuro(delta, locale),
 				});
 			} else {
-				summary = fill(c.foldAmendOne, { docShort });
+				summary = fill(count === 1 ? c.foldAmendOne : c.foldMany, { count, docShort });
 			}
 		} else {
-			summary = fill(c.foldMany, { count: groupsOut.length, docShort });
+			summary = fill(c.foldMany, { count, docShort });
 		}
 	}
 

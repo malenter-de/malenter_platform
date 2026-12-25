@@ -1922,6 +1922,7 @@ export const de = {
 		foldRefileOne: "Eine Zuordnung im {docShort} ist berichtigt",
 		foldRefileMany: "Zuordnungen im {docShort} sind berichtigt",
 		foldMany: "{count} Angaben im {docShort} sind berichtigt",
+		foldManyWithDelta: "{count} Angaben im {docShort} sind berichtigt ({delta})",
 		foldYearsSummary: "Berichtigte Angaben: {years}",
 		foldGeneric: "Zahlen sind berichtigt",
 		foldWholeDiffSummary: "Abweichung zur gedruckten Gesamtsumme",
