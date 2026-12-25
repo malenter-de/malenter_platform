@@ -168,3 +168,86 @@ def test_unnamed_code_column_holding_zero_stops_reading(tmp_path: Path) -> None:
         read_election_file(csv_path, key=None, companion=comp)
     with pytest.raises(ElectionFileError, match=r"Coded column 'D2' has 0 votes"):
         read_election_file(csv_path, key=TARGET_ARS, companion=comp)
+
+
+def test_global_companion_wk_override_merged_box_and_pooled_csv_postal(tmp_path: Path) -> None:
+    """Cover L3: global 2-row companion with 'im WK' override, merged box, pooled Amt postal."""
+    comp = write_minimal_xlsx(
+        tmp_path / "global_wk_comp.xlsx",
+        [
+            (
+                "Feldbezeichner",
+                [
+                    ["Zuordnung der Parteien der Landtagswahl 2022"],
+                    ["", "ALP", "Einzelbewerber", "ALP"],
+                    ["", "D1", "D17", "F1"],
+                    ["", "", "Brandt, Lena im WK 03", ""],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    # Two rows in WK 03: one merged/omitted ballot box (Ausbleibend=J) and one Amt-pooled postal
+    # row (990775542000 -> Amt 5542, municipality 000) beside a normal ballot box in Amt 5542.
+    amt_muni = "990775542042"
+    amt_pool = "990775542000"
+    csv_path = tmp_path / "ergebnis-download-landtag.csv"
+    csv_path.write_text(
+        "Wahlkreis;Wahlbezirk Nr.;Erfassungsgebietsart;Gemeinde/Amt Nr.;"
+        "Ausgezaehlt abweichend Gebiet;Ausgezaehlt abweichend AGS;Ausbleibend;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+        "Wahlberechtigte mit Wahlschein (A2);Wahlberechtigte nicht im WVZ (A3);"
+        "Waehler gesamt (B);Waehler ohne Wahlschein;Waehler mit Wahlschein;"
+        "Urnenwaehler mit Wahlschein in Urnenwahllokal;Briefwaehler mit Wahlschein in Urnenwahllokal;"
+        "Direktstimmen ungueltige (C);Direktstimmen gueltige (D);D1;D17;"
+        "Listenstimmen ungueltige (E);Listenstimmen gueltige (F);F1;\n"
+        f"9903;77042001;STIMMBEZIRK;{amt_muni}03;;;N;300;240;60;0;180;180;0;0;0;2;178;150;28;1;179;179;\n"
+        f"9903;77042002;STIMMBEZIRK;{amt_muni}03;77042001;{amt_muni};J;0;0;0;0;0;0;0;0;0;;; ; ;;;;\n"
+        f"9903;77942001;BRIEFWAHLBEZIRK;{amt_pool}03;;;N;0;0;0;0;40;0;40;0;0;0;40;30;10;0;40;40;\n",
+        encoding="utf-8-sig",
+    )
+    reading = read_election_file(csv_path, key=amt_muni, companion=comp)
+    assert reading.election.kind == "state"
+    assert reading.election.year == 2022
+    # WK 03 footnote resolved D17 to "Brandt, Lena" rather than generic "Einzelbewerber".
+    d_names = {o.source_column: o.printed_name for o in reading.contests[0].options}
+    assert d_names == {"D1": "ALP", "D17": "Brandt, Lena"}
+    # Ballot box sees pooled Amt postal district -> separate + joint_postal_district note.
+    assert reading.units[0].postal_mode == "separate"
+    assert any(n.code == "joint_postal_district" for n in reading.notes)
+    # Merged ballot box emitted merged_ballot_box note.
+    assert any(n.code == "merged_ballot_box" for n in reading.notes)
+
+
+def test_independent_city_900_postal_key_in_headed_workbook(tmp_path: Path) -> None:
+    """Cover L3: independent city postal district keyed ``01900001`` maps to ``99001000``."""
+    rows = [
+        ["Endgültige Ergebnisse der Landtagswahl 2017 in Testland"],
+        [
+            "Statistische Kennziffer",
+            "Kreisname",
+            "Gemeindename",
+            "Wahlberechtigte ohne Sperrvermerk",
+            "Wahlberechtigte mit Sperrvermerk",
+            "Wahlberechtigte nach § 16",
+            "Wahlberechtigte insgesamt",
+            "Wähler ohne Wahlschein",
+            "Wähler mit Wahlschein Urne",
+            "Briefwähler",
+            "Wähler insgesamt",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "ALP",
+        ],
+        ["", "", "", "A1", "A2", "A3", "A", "B1", "B2a", "B2b", "B", "C", "D", "D1"],
+        ["01000001", "Seestadt", "Seestadt", 300, 50, 0, 350, 190, 0, 0, 190, 2, 188, 188],
+        ["01900001", "Seestadt", "", 0, 0, 0, 0, 0, 0, 45, 45, 1, 44, 44],
+    ]
+    wb_path = write_minimal_xlsx(tmp_path / "city_900.xlsx", [("2017", rows, None, None)])
+    reading = read_election_file(wb_path, key=CITY_KEY, state_prefix="990")
+    assert [(u.area_key, u.kind, u.postal_mode, u.number) for u in reading.units] == [
+        (CITY_KEY, "ballot_box", "separate", "001"),
+        (CITY_KEY, "postal", None, "001"),
+    ]
+    assert any(n.code == "duplicate_unit_number_across_kinds" for n in reading.notes)
