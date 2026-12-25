@@ -785,7 +785,7 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const plain = stripTags(html);
 			assert.ok(
-				plain.includes(locale === "de" ? "Korrekturen bei Druckfehlern" : "Corrections for printing errors"),
+				plain.includes(catalogue.pages.method.sections.find((section) => section.id === "corrections").heading),
 				`${route}: must include corrections explanation section`,
 			);
 			const contradictedClaim =
