@@ -326,7 +326,8 @@ released and `1` otherwise.
 
 `just test-db` starts a throwaway container on a free loopback port, waits
 until it accepts connections, runs
-`just test-system packages/malenter packages/haushalt packages/bevoelkerung packages/finanzstatistik`
+`just test-system packages/malenter` together with every installed dataset
+package discovered by `python -m malenter datasets --packages`
 against it and removes the container afterwards whether the tests pass or fail.
 Loading population workbooks is documented in
 [population-pipeline.md](population-pipeline.md), and loading official finance
@@ -359,15 +360,14 @@ them against the instance's default archive folders from `instance.toml`
 just test-archive
 ```
 
-`just test-archive` sets `BUDGET_PDF_ARCHIVE`, `POPULATION_ARCHIVE`,
-`POPULATION_HISTORY_ARCHIVE` and `FINANZSTATISTIK_ARCHIVE` from `[archives]`,
-fails immediately (red, never a skip) if any archive folder is missing, and
-dynamically selects every test under `packages/` requesting one of the four
-archive fixtures (`archive`, `population_archive`,
-`population_history_archive`, `finanzstatistik_archive` in
-`malenter._archive_plugin.ARCHIVE_FIXTURES`). A new dataset that adds another
-archive fixture registers its name in `ARCHIVE_FIXTURES` and its environment
-variable in `malenter.pipeline.TEST_ARCHIVE_ENV_KEYS`. The PostgreSQL-backed
+`just test-archive` sets every archive environment variable declared under
+`[[test_archives]]` in the installed dataset packages' `dataset.toml` manifests
+from `[archives]`, fails immediately (red, never a skip) if any archive folder
+is missing, and dynamically selects every test under `packages/` requesting one
+of the declared archive fixtures via `malenter._archive_plugin`. A new dataset
+that adds another archive fixture declares it in its own `dataset.toml`
+(`[[test_archives]]`) and registers its `malenter.datasets` entry point — no
+change in `packages/malenter` is needed. The PostgreSQL-backed
 archive tests skip when `MALENTER_TEST_DATABASE_URL` is unset; export
 `MALENTER_TEST_DATABASE_URL` (pointing at a superuser URL) to run them as well.
 Pass `--instance instances/<name>` when a checkout holds multiple instances, or

@@ -2353,3 +2353,60 @@ def test_package_imports_stage_refuses_reader_reexport_via_excepted_module(tmp_p
     assert any("answers.py" in v and "Table" in v and "budget_pdf" in v for v in violations), (
         f"expected transitive re-export violation in answers.py, got {violations}"
     )
+
+
+def test_core_dataset_names_stage_passes_on_repository() -> None:
+    """Core Dataset Names gate passes on the real repository and is wired in STAGES/STAGE_INPUTS."""
+    mod = _load_project_checks()
+    assert mod.find_core_dataset_name_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Core Dataset Names" in stage_names
+    assert "Core Dataset Names" in mod.STAGE_INPUTS
+
+
+def test_core_dataset_names_stage_goes_red_on_dataset_name_outside_migrations(
+    tmp_path: Path,
+) -> None:
+    """Any dataset id, recipe or archive env var returning to packages/malenter/src turns red."""
+    mod = _load_project_checks()
+    manifest_dir = tmp_path / "packages/pegel/src/pegel"
+    manifest_dir.mkdir(parents=True)
+    (manifest_dir / "dataset.toml").write_text(
+        'id = "pegel"\n'
+        "order = 40\n"
+        "[commands.load]\n"
+        'module = "pegel"\n'
+        'recipe = "pegel-load"\n'
+        'args = ["{file}"]\n'
+        "[commands.release]\n"
+        'module = "pegel"\n'
+        'args = ["{out}"]\n'
+        "[compare]\n"
+        'required = ["levels.csv"]\n'
+        "[[test_archives]]\n"
+        'env = "PEGEL_ARCHIVE"\n'
+        'archive_keys = ["pegel"]\n'
+        'fixture = "pegel_archive"\n',
+        encoding="utf-8",
+    )
+
+    core_src = tmp_path / "packages/malenter/src/malenter"
+    migrations_dir = core_src / "migrations" / "versions"
+    migrations_dir.mkdir(parents=True)
+    # Applied migrations are allowed to name dataset schemas and tables.
+    (migrations_dir / "0001_pegel.py").write_text(
+        'SCHEMA = "pegel"\nARCHIVE = "PEGEL_ARCHIVE"\n',
+        encoding="utf-8",
+    )
+    assert mod.find_core_dataset_name_violations(tmp_path) == []
+
+    # Re-introducing a dataset id, recipe or archive env var in core src fails loudly.
+    (core_src / "pipeline.py").write_text(
+        'if ds == "pegel":\n    recipe = "pegel-load"\n    env = "PEGEL_ARCHIVE"\n',
+        encoding="utf-8",
+    )
+    violations = mod.find_core_dataset_name_violations(tmp_path)
+    assert any("pipeline.py:1" in v and "pegel" in v for v in violations)
+    assert any("pipeline.py:2" in v and "pegel-load" in v for v in violations)
+    assert any("pipeline.py:3" in v and "PEGEL_ARCHIVE" in v for v in violations)
+    assert not any("migrations" in v for v in violations)

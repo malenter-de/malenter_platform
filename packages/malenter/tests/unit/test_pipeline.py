@@ -15,6 +15,7 @@ import json
 import re
 import shlex
 import tomllib
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -22,7 +23,8 @@ from pathlib import Path
 import pytest
 
 from malenter import __main__ as malenter_cli
-from malenter import pipeline
+from malenter import config as malenter_config
+from malenter import datasets, pipeline
 from malenter.cli import build_dataset_parser
 
 pytestmark = pytest.mark.unit
@@ -76,6 +78,7 @@ def _build_synthetic_instance(tmp_path: Path) -> _FixtureSetup:
 
     (instance_dir / "instance.toml").write_text(
         f"""
+state = "SH"
 root_levels = ["Gesamtbudget"]
 
 [area]
@@ -870,8 +873,8 @@ def test_m2_test_archive_selects_every_archive_fixture_test_dynamically(tmp_path
     plugin_mod = importlib.import_module(captured_cmd[plugin_idx + 1])
 
     # Every archive fixture defined in packages/*/tests/**/conftest.py (referencing any env var
-    # in TEST_ARCHIVE_ENV_KEYS) must match ARCHIVE_FIXTURES exactly so renaming one fails loudly.
-    env_var_names = {env_name for env_name, _ in pipeline.TEST_ARCHIVE_ENV_KEYS}
+    # declared by installed dataset.toml manifests) must match _archive_plugin.archive_fixtures().
+    env_var_names = {env_name for env_name, _ in pipeline.test_archive_env_keys()}
     discovered_conftest_fixtures: set[str] = set()
     for conftest_path in sorted((REPO_ROOT / "packages").rglob("tests/**/conftest.py")):
         tree = ast.parse(conftest_path.read_text(encoding="utf-8"))
@@ -899,6 +902,7 @@ def test_m2_test_archive_selects_every_archive_fixture_test_dynamically(tmp_path
                 if referenced & env_var_names:
                     discovered_conftest_fixtures.add(node.name)
 
+    assert discovered_conftest_fixtures == plugin_mod.archive_fixtures()
     assert discovered_conftest_fixtures == plugin_mod.ARCHIVE_FIXTURES
 
     class _FakeItem:
@@ -1132,6 +1136,7 @@ def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
         out,
         "--released-by",
         "Test Operator",
+        "--require-complete",
         "--note",
         "Check args",
     )
@@ -1183,9 +1188,12 @@ def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
 
     # Parse local.just on disk so every repeat_command recipe is verified against the real file,
     # and parse EVERY built command with the real CLI parser of its target module (no silent skips).
+    registry = datasets.discover_datasets()
     recipe_to_module: dict[str, tuple[str, ...]] = {}
     current_recipe: str | None = None
-    for line in (REPO_ROOT / "local.just").read_text(encoding="utf-8").splitlines():
+    local_just_text = (REPO_ROOT / "local.just").read_text(encoding="utf-8")
+    assert "python -m malenter datasets --packages" in local_just_text
+    for line in local_just_text.splitlines():
         header = re.match(r"^([a-z0-9][a-z0-9-]*)(?:\s+\*args)?:\s*$", line)
         if header is not None:
             current_recipe = header.group(1)
@@ -1195,7 +1203,12 @@ def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
             if "-m" in tokens:
                 mod_idx = tokens.index("-m")
                 cmd_tail = [tok for tok in tokens[mod_idx + 1 :] if tok != "$@"]
-                recipe_to_module[current_recipe] = tuple(cmd_tail)
+                if len(cmd_tail) == 4 and cmd_tail[:2] == ["malenter", "dataset"]:
+                    cmd_spec = registry.require(cmd_tail[2]).command_for(cmd_tail[3])
+                    assert cmd_spec is not None
+                    recipe_to_module[current_recipe] = (cmd_spec.module, *cmd_spec.subcommand)
+                else:
+                    recipe_to_module[current_recipe] = tuple(cmd_tail)
             current_recipe = None
         elif line and not line.startswith(" "):
             current_recipe = None
@@ -1223,23 +1236,76 @@ def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
         parser.parse_args(list(step.command[3:]))
 
 
-def test_l4_pipeline_stops_when_budget_release_leaves_any_plan_unreleased(tmp_path: Path) -> None:
-    """L4: a partial budget release (e.g. 1 of 2 plans) stops the rebuild rather than exiting 0."""
+def test_l4_pipeline_stops_when_budget_release_leaves_any_plan_unreleased(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L4: a partial budget release (1 of 2 plans) stops the rebuild via haushalt.release exit 1."""
+    assert not hasattr(pipeline, "_check_complete_budget_release")
     setup = _build_synthetic_instance(tmp_path)
+    release_mod = importlib.import_module("haushalt.release")
     recorded, base_runner = _make_standin_runner(setup.out_dir)
 
+    partial_result = release_mod.ReleaseResult(
+        released=True,
+        release_id=1,
+        label="2026-12-23.2",
+        released_at=None,
+        released_by="Test Operator",
+        licence="CC-BY-4.0",
+        note=None,
+        out_dir=setup.out_dir / "haushalt" / "2026-12-23.2",
+        plans=(
+            release_mod.PlanReleaseSummary(
+                plan_year=2024,
+                load_id=1,
+                document_sha256="a" * 64,
+                released=True,
+                units=1,
+                tables_released=1,
+                held_back_tables=(),
+                structure_mismatches=(),
+                totals={},
+                plan_year_totals=None,
+            ),
+            release_mod.PlanReleaseSummary(
+                plan_year=2025,
+                load_id=2,
+                document_sha256="b" * 64,
+                released=False,
+                rejection_reason="structure check failed",
+                units=1,
+                tables_released=0,
+                held_back_tables=(),
+                structure_mismatches=(),
+                totals={},
+                plan_year_totals=None,
+            ),
+        ),
+    )
+
+    class _DummyConn:
+        def __enter__(self) -> _DummyConn:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+    monkeypatch.setattr(malenter_config, "database_url", lambda: "postgresql://u:p@127.0.0.1/db")
+    monkeypatch.setattr(release_mod.psycopg, "connect", lambda _url: _DummyConn())
+    monkeypatch.setattr(release_mod, "release", lambda *_a, **_kw: partial_result)
+
     def partial_runner(step: pipeline.PipelineStep) -> pipeline.CommandResult:
-        res = base_runner(step)
         if step.name == "release:haushalt":
+            recorded.append(step)
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            with redirect_stdout(out_buf), redirect_stderr(err_buf):
+                rc = release_mod.main(list(step.command[3:]))
             return pipeline.CommandResult(
-                returncode=0,
-                stdout=(
-                    f"release 2026-12-23.2 (id 1): 1 of 2 plan(s) released -> "
-                    f"{setup.out_dir / 'haushalt' / '2026-12-23.2'}\n"
-                    "  plan 2025: not released (structure check failed)\n"
-                ),
+                returncode=rc, stdout=out_buf.getvalue(), stderr=err_buf.getvalue()
             )
-        return res
+        return base_runner(step)
 
     with pytest.raises(pipeline.PipelineFailure, match="1 of 2"):
         pipeline.run_pipeline(
@@ -1250,6 +1316,7 @@ def test_l4_pipeline_stops_when_budget_release_leaves_any_plan_unreleased(tmp_pa
             stream=io.StringIO(),
         )
     assert recorded[-1].name == "release:haushalt"
+    assert "--require-complete" in recorded[-1].command
 
 
 def test_r2_m1_pipeline_rejects_archived_file_size_mismatch_against_state_bytes(
@@ -1429,8 +1496,9 @@ def test_r2_l3_unknown_archive_override_key_refused(tmp_path: Path) -> None:
 
 def test_r2_l4_budget_release_check_fails_on_held_back_supplement_and_unknown_summary(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """L4: held-back supplements and unrecognised release summaries stop the pipeline."""
+    """L4: held-back supplements and zero-plan releases stop the pipeline via haushalt.release."""
     setup = _build_synthetic_instance(tmp_path)
     release_mod = importlib.import_module("haushalt.release")
     supplement_mod = importlib.import_module("haushalt.supplement")
@@ -1468,15 +1536,30 @@ def test_r2_l4_budget_release_check_fails_on_held_back_supplement_and_unknown_su
             ),
         ),
     )
-    held_back_stdout = release_mod.format_release_summary(held_back_result) + "\n"
+
+    class _DummyConn:
+        def __enter__(self) -> _DummyConn:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+    monkeypatch.setattr(malenter_config, "database_url", lambda: "postgresql://u:p@127.0.0.1/db")
+    monkeypatch.setattr(release_mod.psycopg, "connect", lambda _url: _DummyConn())
+    monkeypatch.setattr(release_mod, "release", lambda *_a, **_kw: held_back_result)
 
     _, base_runner = _make_standin_runner(setup.out_dir)
 
     def held_back_runner(step: pipeline.PipelineStep) -> pipeline.CommandResult:
-        res = base_runner(step)
         if step.name == "release:haushalt":
-            return pipeline.CommandResult(returncode=0, stdout=held_back_stdout)
-        return res
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            with redirect_stdout(out_buf), redirect_stderr(err_buf):
+                rc = release_mod.main(list(step.command[3:]))
+            return pipeline.CommandResult(
+                returncode=rc, stdout=out_buf.getvalue(), stderr=err_buf.getvalue()
+            )
+        return base_runner(step)
 
     with pytest.raises(pipeline.PipelineFailure, match="supplement"):
         pipeline.run_pipeline(
@@ -1487,27 +1570,38 @@ def test_r2_l4_budget_release_check_fails_on_held_back_supplement_and_unknown_su
             stream=io.StringIO(),
         )
 
-    # Unrecognised / variant partial release summary must fail closed, never silently pass.
-    _, base_runner2 = _make_standin_runner(tmp_path / "out_variant")
+    # Zero-plan release must also exit non-zero and stop the pipeline.
+    empty_result = release_mod.ReleaseResult(
+        released=False,
+        release_id=None,
+        label=None,
+        released_at=None,
+        released_by="Test Operator",
+        licence="CC-BY-4.0",
+        note=None,
+        out_dir=None,
+        plans=(),
+    )
+    monkeypatch.setattr(release_mod, "release", lambda *_a, **_kw: empty_result)
+    _, base_runner2 = _make_standin_runner(tmp_path / "out_empty")
 
-    def variant_runner(step: pipeline.PipelineStep) -> pipeline.CommandResult:
-        res = base_runner2(step)
+    def empty_runner(step: pipeline.PipelineStep) -> pipeline.CommandResult:
         if step.name == "release:haushalt":
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            with redirect_stdout(out_buf), redirect_stderr(err_buf):
+                rc = release_mod.main(list(step.command[3:]))
             return pipeline.CommandResult(
-                returncode=0,
-                stdout=(
-                    f"release 2026-12-23.2 (id 1): 1 of 2 plans released -> "
-                    f"{tmp_path / 'out_variant' / 'haushalt' / '2026-12-23.2'}\n"
-                ),
+                returncode=rc, stdout=out_buf.getvalue(), stderr=err_buf.getvalue()
             )
-        return res
+        return base_runner2(step)
 
     with pytest.raises(pipeline.PipelineFailure):
         pipeline.run_pipeline(
             setup.instance_dir,
-            out_dir=tmp_path / "out_variant",
+            out_dir=tmp_path / "out_empty",
             released_by="Test Operator",
-            runner=variant_runner,
+            runner=empty_runner,
             stream=io.StringIO(),
         )
 
@@ -1721,3 +1815,164 @@ def test_r2_l4_compare_releases_checks_tax_overview_csv_when_present_in_baseline
     tov_cmp = [c for c in with_tov if c.filename == "tax_overview.csv"]
     assert len(tov_cmp) == 1
     assert not tov_cmp[0].identical
+
+
+def test_unknown_dataset_is_reported_and_skipped_while_known_datasets_finish_nonzero(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Req 5: unknown/missing dataset is reported with its file, skipped, others finish, exit 1."""
+    setup = _build_synthetic_instance(tmp_path)
+    unknown_source = setup.instance_dir / "sources" / "uninstalled_pkg.toml"
+    unknown_source.write_text(
+        'id = "demo_missing"\n'
+        'dataset = "missing_pkg"\n'
+        'title = "Uninstalled Dataset"\n'
+        'publisher = "Example"\n'
+        'address = "https://example.invalid"\n'
+        "[load]\n"
+        'archive = "missing_archive"\n'
+        "order = 50\n",
+        encoding="utf-8",
+    )
+
+    # 1) --plan lists skipped datasets FIRST with the naming file and exits 1.
+    monkeypatch.delenv("MALENTER_DATABASE_URL", raising=False)
+    rc_plan = malenter_cli.main(["pipeline", "--instance", str(setup.instance_dir), "--plan"])
+    assert rc_plan == 1
+    plan_out = capsys.readouterr().out
+    assert plan_out.startswith("Skipped datasets (1 source file(s)):")
+    assert str(unknown_source) in plan_out
+    assert "missing_pkg" in plan_out
+    assert plan_out.index("Skipped datasets") < plan_out.index("Pipeline plan (18 steps):")
+
+    # 2) Full run skips the unknown dataset, executes all 18 known steps to the end,
+    #    prints the skipped dataset FIRST in the summary, and exits 1.
+    recorded, runner = _make_standin_runner(setup.out_dir)
+    monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://test:test@127.0.0.1:5433/test")
+    monkeypatch.setattr(pipeline, "subprocess_runner", runner)
+
+    rc_run = malenter_cli.main(
+        [
+            "pipeline",
+            "--instance",
+            str(setup.instance_dir),
+            "--out",
+            str(setup.out_dir),
+            "--released-by",
+            "Test Operator",
+        ]
+    )
+    assert rc_run == 1
+    assert len(recorded) == 18
+    assert [s.name for s in recorded][-3:] == [
+        "freeze:bevoelkerung",
+        "release:finanzstatistik",
+        "freeze:finanzstatistik",
+    ]
+    captured = capsys.readouterr()
+    assert str(unknown_source) in captured.err
+    assert "missing_pkg" in captured.err
+    # Final summary prints Skipped datasets FIRST, before Completed releases.
+    summary_start = captured.out.index("Skipped datasets (1 source file(s)):")
+    completed_start = captured.out.index("Completed releases (3):")
+    assert summary_start < completed_start
+    assert str(unknown_source) in captured.out[summary_start:completed_start]
+
+    # 3) A failing step of a KNOWN dataset still stops the pipeline immediately.
+    recorded_fail, fail_runner = _make_standin_runner(
+        tmp_path / "out_fail",
+        fail_on_step="load:population:pop_2024.xlsx",
+    )
+    with pytest.raises(pipeline.PipelineFailure, match=r"pop_2024\.xlsx"):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=tmp_path / "out_fail",
+            released_by="Test Operator",
+            runner=fail_runner,
+            stream=io.StringIO(),
+            err_stream=io.StringIO(),
+        )
+    assert recorded_fail[-1].name == "load:population:pop_2024.xlsx"
+
+
+def test_only_unknown_datasets_skips_all_and_exits_nonzero(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An instance whose only source names a missing dataset runs 0 steps and exits 1."""
+    inst_dir = tmp_path / "instances" / "only_missing"
+    sources_dir = inst_dir / "sources"
+    sources_dir.mkdir(parents=True)
+    (inst_dir / "instance.toml").write_text(
+        '[area]\nars = "990550028028"\nname = "Muster"\nlevel = "municipality"\n'
+        f'[archives]\ndatasets = "{tmp_path}"\n',
+        encoding="utf-8",
+    )
+    src = sources_dir / "only_unknown.toml"
+    src.write_text(
+        'id = "u1"\ndataset = "not_installed"\ntitle = "X"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n[load]\narchive = "datasets"\norder = 1\n',
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://test:test@127.0.0.1:5433/test")
+    rc = malenter_cli.main(
+        [
+            "pipeline",
+            "--instance",
+            str(inst_dir),
+            "--out",
+            str(tmp_path / "out"),
+            "--released-by",
+            "Op",
+        ]
+    )
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert out.startswith("Skipped datasets (1 source file(s)):")
+    assert str(src) in out
+    assert "Completed releases: none" in out
+
+
+def test_malenter_datasets_and_dataset_cli_subcommands(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """python -m malenter datasets and dataset <id> <step> use the manifest registry."""
+    assert malenter_cli.main(["datasets"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["haushalt", "bevoelkerung", "finanzstatistik"]
+
+    assert malenter_cli.main(["datasets", "--packages"]) == 0
+    pkg_lines = capsys.readouterr().out.splitlines()
+    assert [Path(line).name for line in pkg_lines] == [
+        "haushalt",
+        "bevoelkerung",
+        "finanzstatistik",
+    ]
+
+    # dataset <id> <step> forwards flags verbatim (including --help) to the declared module.
+    captured_cmd: list[str] = []
+
+    def fake_run(cmd: list[str], *, check: bool = False) -> object:
+        assert not check
+        captured_cmd.extend(cmd)
+
+        class _Proc:
+            returncode = 0
+
+        return _Proc()
+
+    monkeypatch.setattr(malenter_cli.subprocess, "run", fake_run)
+    rc = malenter_cli.main(["dataset", "haushalt", "release", "--help"])
+    assert rc == 0
+    assert captured_cmd[1:] == ["-m", "haushalt.release", "--help"]
+
+    # Requesting an undeclared step fails cleanly naming the manifest file.
+    rc_missing = malenter_cli.main(["dataset", "bevoelkerung", "proof"])
+    assert rc_missing == 1
+    err = capsys.readouterr().err
+    assert "dataset.toml" in err
+    assert "commands.proof" in err

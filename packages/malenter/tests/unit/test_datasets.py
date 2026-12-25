@@ -91,10 +91,10 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
     """Discovering dataset manifests in a fresh interpreter imports no application or reader."""
     script = (
         "import json, sys\n"
-        "from malenter import datasets\n"
+        "from malenter import _archive_plugin, datasets, pipeline\n"
         "reg = datasets.discover_datasets()\n"
-        "fixtures = datasets.archive_fixtures(reg)\n"
-        "env_keys = datasets.test_archive_env_keys(reg)\n"
+        "fixtures = _archive_plugin.archive_fixtures()\n"
+        "env_keys = pipeline.test_archive_env_keys(reg)\n"
         "forbidden = {'haushalt', 'bevoelkerung', 'finanzstatistik', "
         "'budget_pdf', 'haushaltsrecht', 'election_files'}\n"
         "imported = sorted(m for m in sys.modules if m.split('.', 1)[0] in forbidden)\n"
