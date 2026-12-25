@@ -1,12 +1,14 @@
 # Draft: the contract of the elections portal
 
-> **Status: TO-BE, draft of 2026-12-25.** No code follows it and no test
-> reads it. The table tests read `spec/tables/*.yaml` only; a declaration
-> moves there in the commit of the migration that creates it, the OpenAPI
-> document to `spec/api/` with the first answer, this file to
-> `spec/release/wahlen/` with the first release. What has moved is deleted
-> here, and the folder goes with the last one. What it is for:
-> [wahlen-portal.md](../../../docs/ideas/wahlen-portal.md).
+> **Status: partial draft (updated 2026-12-25).** The neutral reading
+> ([`spec/readings/election_files.md`](../../readings/election_files.md),
+> implemented by `packages/election_files`) and the read API
+> ([`spec/api/wahlen.openapi.yaml`](../../api/wahlen.openapi.yaml),
+> implemented by `packages/wahlen`) have moved out of draft; the table and
+> release drafts below remain TO-BE for `wa-load` and `wa-release`. The table
+> tests read `spec/tables/*.yaml` only; each remaining file moves out in the
+> commit that implements it, and this folder goes with the last one. What it
+> is for: [wahlen-portal.md](../../../docs/ideas/wahlen-portal.md).
 
 | Path | Holds |
 |---|---|
