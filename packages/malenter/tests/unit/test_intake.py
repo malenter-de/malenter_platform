@@ -82,10 +82,23 @@ def _write_xlsx(
     return path
 
 
-def _build_minimal_ole2(entry_names: list[str]) -> bytes:
+def _build_minimal_ole2(
+    entry_names: list[str],
+    *,
+    workbook_bytes: bytes | None = None,
+) -> bytes:
     """Build a minimal valid 512-byte-sector OLE2 CFBF container with given directory names."""
     sector_size = 512
-    # Header (512 bytes) + sector 0 (FAT) + sector 1 (Directory)
+    # Header (512 bytes) + sector 0 (FAT) + sector 1 (Directory) + optional Workbook sectors
+    wb_data = workbook_bytes or b""
+    wb_sectors: list[bytes] = []
+    if wb_data:
+        # Ensure size >= 4096 (mini stream cutoff) so the Workbook stream lives in regular FAT.
+        padded = wb_data.ljust(
+            max(4096, ((len(wb_data) + sector_size - 1) // sector_size) * sector_size), b"\x00"
+        )
+        wb_sectors = [padded[i : i + sector_size] for i in range(0, len(padded), sector_size)]
+
     header = bytearray(sector_size)
     header[0:8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
     struct.pack_into("<H", header, 24, 0x003E)  # minor version
@@ -103,8 +116,11 @@ def _build_minimal_ole2(entry_names: list[str]) -> bytes:
     difat = [0] + [0xFFFFFFFF] * 108
     struct.pack_into("<109I", header, 76, *difat)
 
-    # Sector 0: FAT (sector 0 = FATSECT, sector 1 = ENDOFCHAIN, rest FREESECT)
+    # Sector 0: FAT (sector 0 = FATSECT, sector 1 = ENDOFCHAIN, sectors 2.. for Workbook)
     fat = [0xFFFFFFFD, 0xFFFFFFFE] + [0xFFFFFFFF] * 126
+    for i in range(len(wb_sectors)):
+        sec_idx = 2 + i
+        fat[sec_idx] = (sec_idx + 1) if i + 1 < len(wb_sectors) else 0xFFFFFFFE
     fat_bytes = struct.pack("<128I", *fat)
 
     # Sector 1: Directory (up to 4 entries of 128 bytes each)
@@ -116,8 +132,11 @@ def _build_minimal_ole2(entry_names: list[str]) -> bytes:
         dir_bytes[off : off + len(encoded)] = encoded
         struct.pack_into("<H", dir_bytes, off + 64, len(encoded))
         dir_bytes[off + 66] = obj_type
+        if name.lower() in ("workbook", "book") and wb_sectors:
+            struct.pack_into("<I", dir_bytes, off + 116, 2)  # start sector = 2
+            struct.pack_into("<I", dir_bytes, off + 120, len(wb_sectors) * sector_size)
 
-    return bytes(header) + fat_bytes + bytes(dir_bytes)
+    return bytes(header) + fat_bytes + bytes(dir_bytes) + b"".join(wb_sectors)
 
 
 # ---------------------------------------------------------------------------
@@ -308,6 +327,17 @@ def test_xls_accepts_clean_ole2_and_refuses_macros_activex_embedded_and_wrong_ol
     macro.write_bytes(_build_minimal_ole2(["Workbook", "_VBA_PROJECT_CUR"]))
     with pytest.raises(IntakeError, match=r"macro\.xls.*macro"):
         check_file(macro)
+
+    # F6: Legacy .xls Excel 4.0 macro sheet (BIFF8 BOUNDSHEET 0x0085 with dt=0x01).
+    bof_wb = struct.pack("<HHHH", 0x0809, 4, 0x0600, 0x0005)
+    boundsheet_xlm = struct.pack("<HHIBB", 0x0085, 11, 0, 0, 0x01) + b"\x04\x00Mac1"
+    eof_rec = struct.pack("<HH", 0x000A, 0)
+    xlm = tmp_path / "xlm_macro.xls"
+    xlm.write_bytes(
+        _build_minimal_ole2(["Workbook"], workbook_bytes=bof_wb + boundsheet_xlm + eof_rec)
+    )
+    with pytest.raises(IntakeError, match=r"xlm_macro\.xls.*macro"):
+        check_file(xlm)
 
     activex = tmp_path / "activex.xls"
     activex.write_bytes(_build_minimal_ole2(["Workbook", "Ctls"]))
