@@ -51,7 +51,7 @@ Each entry is a `Unit`:
 | `postal_mode` | `PostalMode \| null` | `included`, `separate`, `excluded`, or `null` |
 | `election_kind` | `ElectionKind \| null` | Election kind for this unit when a file mixes election kinds by area (such as independent cities holding `municipal_council` inside a county file holding `district_council`), or `null` when identical to `election.kind` |
 | `source_ref` | `str` | Exact provenance inside the file, e.g. `<member>:line <n>` for CSV (1-based physical starting line number, accounting for quoted line breaks) or `<sheet>:row <n>` for workbooks |
-| `areas` | `AreaRef[]` | Administrative and electoral areas named above or at this unit (`level`, `key`, nullable `name`). Standard levels: `state`, `region`, `district`, `association`, `municipality`, `federal_constituency`, `state_constituency`, `county_constituency`, `ward`. `association.key` is the 9-digit ARS association key where the file carries an ARS, or the 7-digit statistical `SS0KKAA` key where the file carries a 2-digit `Ämterschlüssel`. Federal, state and county constituencies always carry their own distinct level (`federal_constituency`, `state_constituency`, `county_constituency`) and none is dropped when a file prints more than one; each holds the constituency number alone as printed (stripping only leading state/county prefixes in composite codes), with any printed label placed in `name` |
+| `areas` | `AreaRef[]` | Administrative and electoral areas named above or at this unit (`level`, `key`, nullable `name`). Standard levels: `state`, `region`, `district`, `association`, `municipality`, `federal_constituency`, `state_constituency`, `county_constituency`, `ward`. `association.key` is the 9-digit ARS association key where the file carries an ARS, or the 7-digit statistical `SS0KKAA` key where the file carries a 2-digit (`AA`) or 4-digit (`KKAA`, including cross-county associations) `Ämterschlüssel`; codes with `AA = 00` (such as independent cities `0100`) carry no `association`. Federal, state and county constituencies always carry their own distinct level (`federal_constituency`, `state_constituency`, `county_constituency`) and none is dropped when a file prints more than one; each holds the constituency number alone as printed (stripping only leading state/county prefixes in composite codes), with any printed label placed in `name` |
 | `contests` | `UnitContestResult[]` | One entry per contest carried on this row: `contest_kind`, `contest_position`, `turnout`, `votes[]`, `seats` |
 
 When a file mixes election kinds by area (for example, county files that hold
@@ -107,8 +107,9 @@ at construction and JSON validation):
   verify column structure or postal coverage.
 - **Null is not zero.** A field the file lacks is `null`; an option cell left
   empty in a unit is omitted from `votes[]`, never turned into `0`. A heading
-  that is empty in every row read is omitted from `options[]` and named in an
-  `empty_option_column` note.
+  that has neither votes nor seats in any row read is omitted from `options[]`
+  and named in an `empty_option_column` note; an option that carries printed
+  seats with an empty votes cell stays in `options[]` and `seats.options[]`.
 - **Columns are located by their printed heading, never by position.** Any
   unknown structural heading stops the reading and names the heading. The sole
   exception is historical files published without any heading row: each such
@@ -137,8 +138,11 @@ at construction and JSON validation):
   executing formulas or macros. Trailing empty columns beyond the filled range
   are ignored. A non-integer floating-point value in an integer column, a
   formula in a read data cell, a damaged file, an unsupported or mismatched file
-  extension, or a shifted/misaligned merged heading stops the reading with
-  `ElectionFileError` naming the file and location.
+  extension, or a shifted/misaligned merged heading (in both `.xlsx` and `.xls`)
+  stops the reading with `ElectionFileError` naming the file and location. When
+  a statistical-office workbook or municipal table contains additional non-empty
+  worksheets beyond the first, each unread non-empty sheet is recorded in
+  `notes[]` with `extra_sheet_ignored` naming the sheet.
 - **Row widths, paired turnout and archive members are checked strictly.** A
   CSV row shorter or longer than its header, an ambiguous extra result CSV
   member, or a damaged archive fails cleanly with `ElectionFileError` (naming
@@ -176,8 +180,24 @@ at construction and JSON validation):
   query key, the reading carries a `key_association_changed` note. Where a
   source appends a 2-digit constituency/ward suffix to a 12-digit ARS (14-digit
   key), the 12-digit ARS is extracted for municipality matching and the suffix
-  is preserved as an electoral area. When a query key matches no rows in the
-  file, the reading carries a `key_not_found` note and the CLI exits `1`.
+  is preserved as an electoral area. When a ballot-box row carries both a
+  numeric official area key and a statistical district number (`KKGGGNNN`):
+  - if the county digits disagree (for example, a municipality administered by
+    an association in another county), the administering association is kept in
+    `areas[]` and for pooled postal-district lookup, the municipality key uses
+    the district number's county (`area_key` becomes the 8-digit AGS) so votes
+    are never filed under another county's municipality, and the row carries an
+    `area_key_district_mismatch` note naming both printed values;
+  - if the county digits agree and an association-level key (`…000` with
+    non-zero association) stands beside a ballot-box district number carrying a
+    municipality code, the municipality digits are filled from the district
+    number;
+  - if the county digits agree and a non-zero municipality code in the area key
+    disagrees with the district number's municipality digits, the area key is
+    kept and the row carries an `area_key_district_mismatch` note naming both
+    printed values.
+  When a query key matches no rows in the file, the reading carries a
+  `key_not_found` note and the CLI exits `1`.
 - **No municipality, year, key or file is hardcoded in reader code.** A reader
   takes the official key it is asked for, or returns every municipality in the
   file.
