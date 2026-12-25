@@ -204,6 +204,12 @@ def read_wahlen_sh_csv(
 
     el_kind, mixed, year = infer_csv_kind(cmap, filename=path.name)
     has_postal_col = "voters_postal" in roles
+    file_has_postal_units = bool(
+        postal_by_ags
+        or postal_by_amt_prefix
+        or amt_name_postal
+        or any(ident.is_postal for _, _, ident in identities)
+    )
     collectors_by_area: dict[str, list[str]] = defaultdict(list)
     if has_postal_col:
         for (_ln, _r, ident), checked_row_ucs in zip(matched, checked_ucs, strict=True):
@@ -299,6 +305,7 @@ def read_wahlen_sh_csv(
                 source_ref=source_ref,
                 notes=notes,
                 sole_collecting_district=colls[0] if len(colls) == 1 else None,
+                file_has_postal_units=file_has_postal_units,
             )
         )
 

@@ -53,65 +53,8 @@ from election_files.state_workbook_headers import (
     parse_headed_spec,
     spec_from_headerless,
 )
+from election_files.state_workbook_postal import index_workbook_postal_rows
 from election_files.zip_io import sha256_file
-
-
-def _is_ignorable_row(row: tuple[Any, ...]) -> bool:
-    if not row:
-        return True
-    first = str(row[0]).strip() if row[0] is not None else ""
-    if not any(v not in (None, "") and str(v).strip() for v in row):
-        return True
-    if first == "\x1a" and len(row) == 1:
-        return True
-    return bool(first.startswith("©") and sum(1 for v in row if v not in (None, "")) == 1)
-
-
-def _row_is_postal_by_turnout(
-    row: tuple[Any, ...],
-    roles: Mapping[str, int],
-    *,
-    filename: str,
-    sheet_name: str,
-    row_no: int,
-) -> bool:
-    """Return True when turnout columns alone identify a postal district (A=0, B>0, all postal)."""
-    ent_idx = roles.get("entitled")
-    vot_idx = roles.get("voters")
-    if ent_idx is None or vot_idx is None:
-        return False
-    ent = parse_excel_int(
-        cell_at(row, ent_idx), filename=filename, sheet=sheet_name, row_no=row_no, col_name="A"
-    )
-    if ent != 0:
-        return False
-    vot = parse_excel_int(
-        cell_at(row, vot_idx), filename=filename, sheet=sheet_name, row_no=row_no, col_name="B"
-    )
-    if vot is None or vot <= 0:
-        return False
-    b1_idx = roles.get("voters_without_card")
-    if b1_idx is not None:
-        b1 = parse_excel_int(
-            cell_at(row, b1_idx),
-            filename=filename,
-            sheet=sheet_name,
-            row_no=row_no,
-            col_name="B1",
-        )
-        if b1 not in (None, 0):
-            return False
-    b2b_idx = roles.get("voters_postal")
-    if b2b_idx is not None:
-        b2b = parse_excel_int(
-            cell_at(row, b2b_idx),
-            filename=filename,
-            sheet=sheet_name,
-            row_no=row_no,
-            col_name="B2b",
-        )
-        return b2b == vot
-    return True
 
 
 def read_state_workbook(
@@ -154,89 +97,13 @@ def read_state_workbook(
     roles = spec.roles
     key_col = roles["statistical_key"]
     amt_col = roles.get("association_code")
-
-    raw_data_rows: list[tuple[int, tuple[Any, ...]]] = []
-    amt_to_munis: dict[tuple[str, str], set[str]] = defaultdict(set)
-    county_non_postal_munis: dict[tuple[str, str], set[str]] = defaultdict(set)
-    postal_no_amt_counties: set[tuple[str, str]] = set()
-    postal_by_county_amt: dict[tuple[str, str], list[str]] = defaultdict(list)
-    postal_by_ags: set[str] = set()
-    turnout_postal_rows: set[int] = set()
-
-    for r_idx in range(spec.data_start_idx, len(sheet.rows)):
-        row = sheet.rows[r_idx]
-        row_no = r_idx + 1
-        if _is_ignorable_row(row):
-            continue
-        raw_data_rows.append((row_no, row))
-        raw_key = cell_to_clean_str(
-            cell_at(row, key_col),
-            filename=path.name,
-            sheet=sheet.name,
-            row_no=row_no,
-            col_name="Statistische Kennziffer",
-        )
-        prefix = (
-            cell_to_clean_str(
-                cell_at(row, roles["state_prefix_col"]),
-                filename=path.name,
-                sheet=sheet.name,
-                row_no=row_no,
-                col_name="Landesschlüssel",
-            ).zfill(3)
-            if "state_prefix_col" in roles
-            else (resolved_prefix or "")
-        )
-        sk = parse_statistical_key(raw_key, source_ref=f"{sheet.name}:row {row_no}")
-        amt_raw = (
-            cell_to_clean_str(
-                cell_at(row, amt_col),
-                filename=path.name,
-                sheet=sheet.name,
-                row_no=row_no,
-                col_name="Ämterschlüssel",
-            )
-            if amt_col is not None
-            else ""
-        )
-        amt_norm = amt_raw.lstrip("0") if amt_raw and amt_raw.isdigit() else ""
-        if sk.is_postal_code:
-            if sk.municipality == "900":
-                postal_by_ags.add(f"{prefix}{sk.county}000")
-            else:
-                if not amt_norm:
-                    postal_no_amt_counties.add((prefix, sk.county))
-                postal_amt = str(int(sk.municipality) - 900)
-                postal_key = f"{prefix}{sk.county}{sk.municipality}"
-                if postal_key not in postal_by_county_amt[(sk.county, postal_amt)]:
-                    postal_by_county_amt[(sk.county, postal_amt)].append(postal_key)
-                if amt_norm and postal_key not in postal_by_county_amt[(sk.county, amt_norm)]:
-                    postal_by_county_amt[(sk.county, amt_norm)].append(postal_key)
-        else:
-            ags = f"{prefix}{sk.county}{sk.municipality}"
-            if _row_is_postal_by_turnout(
-                row, roles, filename=path.name, sheet_name=sheet.name, row_no=row_no
-            ):
-                turnout_postal_rows.add(row_no)
-                postal_by_ags.add(ags)
-            else:
-                county_non_postal_munis[(prefix, sk.county)].add(ags)
-                if amt_norm:
-                    amt_to_munis[(sk.county, amt_norm)].add(ags)
-
-    independent_city_counties: set[tuple[str, str]] = {
-        (p, c) for (p, c), munis in county_non_postal_munis.items() if munis == {f"{p}{c}000"}
-    }
-    for p, c in postal_no_amt_counties:
-        if (p, c) in independent_city_counties:
-            postal_by_ags.add(f"{p}{c}000")
-
-    single_muni_by_county_amt: dict[tuple[str, str], str] = {
-        k: next(iter(v)) for k, v in amt_to_munis.items() if len(v) == 1
-    }
-    for (county, amt_norm), muni_ags in single_muni_by_county_amt.items():
-        if (county, amt_norm) in postal_by_county_amt:
-            postal_by_ags.add(muni_ags)
+    pidx = index_workbook_postal_rows(
+        sheet,
+        data_start_idx=spec.data_start_idx,
+        roles=roles,
+        resolved_prefix=resolved_prefix,
+        filename=path.name,
+    )
 
     notes: list[ReadingNote] = [*spec.notes, *extra_sheet_notes(sheets)]
     has_postal_col = "voters_postal" in roles
@@ -246,7 +113,7 @@ def read_state_workbook(
     check_inputs: list[RowCheckInput] = []
     joint_noted_ags: set[str] = set()
 
-    for row_no, row in raw_data_rows:
+    for row_no, row in pidx.raw_data_rows:
         source_ref = f"{sheet.name}:row {row_no}"
         raw_key = cell_to_clean_str(
             cell_at(row, key_col),
@@ -282,12 +149,12 @@ def read_state_workbook(
 
         if sk.is_postal_code:
             if sk.municipality == "900" or (
-                not amt_norm and (prefix, sk.county) in independent_city_counties
+                not amt_norm and (prefix, sk.county) in pidx.independent_city_counties
             ):
                 ags = f"{prefix}{sk.county}000"
             else:
                 postal_amt = amt_norm or str(int(sk.municipality) - 900)
-                ags = single_muni_by_county_amt.get(
+                ags = pidx.single_muni_by_county_amt.get(
                     (sk.county, postal_amt), f"{prefix}{sk.county}{sk.municipality}"
                 )
         else:
@@ -389,7 +256,7 @@ def read_state_workbook(
             if "unit_name" in roles
             else None
         )
-        is_postal_row = sk.is_postal_code or (row_no in turnout_postal_rows)
+        is_postal_row = sk.is_postal_code or (row_no in pidx.turnout_postal_rows)
         parsed_meta.append(
             (
                 ags,
@@ -420,8 +287,8 @@ def read_state_workbook(
             c_ags, c_num, _, _, c_postal, _, c_amt, _, _, c_county = meta
             if c_postal:
                 continue
-            has_sep = c_ags in postal_by_ags or bool(
-                c_amt and postal_by_county_amt.get((c_county, c_amt))
+            has_sep = c_ags in pidx.postal_by_ags or bool(
+                c_amt and pidx.postal_by_county_amt.get((c_county, c_amt))
             )
             if not has_sep and turnout_collects_other_postal_votes(ucs[0].turnout):
                 collectors_by_ags[c_ags].append(c_num)
@@ -440,9 +307,9 @@ def read_state_workbook(
                 )
             )
 
-        has_own_postal = ags in postal_by_ags
+        has_own_postal = ags in pidx.postal_by_ags
         pooled_targets = (
-            postal_by_county_amt.get((county, amt_norm), [])
+            pidx.postal_by_county_amt.get((county, amt_norm), [])
             if (amt_norm and not has_own_postal)
             else []
         )
@@ -459,6 +326,11 @@ def read_state_workbook(
                 )
             )
 
+        if is_postal:
+            pidx.check_postal_exceeds_cards(
+                ags=ags, county=county, amt_norm=amt_norm, source_ref=source_ref, notes=notes
+            )
+
         u_kind: UnitKind = "postal" if is_postal else "ballot_box"
         colls = collectors_by_ags.get(ags, [])
         p_mode = (
@@ -472,6 +344,7 @@ def read_state_workbook(
                 source_ref=source_ref,
                 notes=notes,
                 sole_collecting_district=colls[0] if len(colls) == 1 else None,
+                file_has_postal_units=pidx.file_has_postal_units,
             )
         )
 

@@ -272,6 +272,7 @@ def resolve_ballot_box_postal_mode(
     source_ref: str,
     notes: list[ReadingNote],
     sole_collecting_district: str | None = None,
+    file_has_postal_units: bool = False,
 ) -> PostalMode | None:
     """Derive ``postal_mode`` for a polling district strictly from the file's columns.
 
@@ -328,13 +329,18 @@ def resolve_ballot_box_postal_mode(
         if sole_collecting_district is not None
         else ""
     )
+    postal_context = (
+        "the file does not name the postal district"
+        if file_has_postal_units
+        else "no separate postal unit in file"
+    )
     notes.append(
         ReadingNote(
             code="postal_mode_unstated",
             message=(
                 f"File columns do not decide whether postal votes are included in polling "
                 f"district for {area_key} (voters_postal={turnout.voters_postal}, "
-                f"entitled_with_card={turnout.entitled_with_card}, no separate postal unit)"
+                f"entitled_with_card={turnout.entitled_with_card}, {postal_context})"
                 f"{collector_hint}"
             ),
             source_ref=source_ref,
