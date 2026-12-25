@@ -598,6 +598,11 @@ def _plan_file(archive: Path, year: int) -> Path:
     return found[0]
 
 
+def _following(archive: Path, year: int) -> list[Table]:
+    """Return the tables of the next year's plan."""
+    return _tables(_plan_file(archive, year + 1))
+
+
 def _entries(instance: Path) -> dict[str, list[dict[str, Any]]]:
     return tomllib.loads((instance / "corrections.toml").read_text(encoding="utf-8"))
 
@@ -631,7 +636,13 @@ def test_every_amend_quotes_the_page_and_is_proven(
         assert (None if printed is None else _euros(printed)) == amend.get("printed"), _name(amend)
         if printed is not None:
             assert table.page_of[str(amend["row"])] == amend["page"], _name(amend)
-    assert _unproven(plan, _tables(_plan_file(archive, year + 1))) == []
+    assert _unproven(plan, _following(archive, year)) == []
+
+
+def test_the_latest_plan_has_none_after_it(archive: Path) -> None:
+    """An amend in the newest plan is checked without a next one, not with a crash."""
+    years = [int(p.stem[-4:]) for p in archive.rglob("*.pdf") if re.search(r"plan_\d{4}$", p.stem)]
+    assert _following(archive, max(years)) == []
 
 
 def _moved(table: Table, column: int, changes: dict[str, int]) -> dict[str, int]:
@@ -691,6 +702,107 @@ def _forged(plan: Plan) -> Iterator[tuple[str, list[dict[str, Any]]]]:
             yield f"{_name(amend)}: {changes}", kept + forged
 
 
+def _as_amends(
+    plan: Plan, table: Table, column: int, cells: dict[str, int]
+) -> list[dict[str, Any]]:
+    """Return forged entries that set the cells of one column."""
+    return [
+        {
+            "plan_year": plan.amends[0]["plan_year"],
+            "statement": table.statement,
+            "level": "Forged",
+            **({} if table.overall else {"key": "?"}),
+            "page": table.page_of.get(row, table.pages[0]),
+            "row": row,
+            "column": column,
+            "corrected": _euros(cents),
+        }
+        for row, cents in cells.items()
+    ]
+
+
+def _forged_elsewhere(plan: Plan) -> Iterator[tuple[str, list[dict[str, Any]]]]:
+    """Yield lists of amends that hide a false amount behind a true correction of a sum."""
+    after, own_year = plan.amended(), plan.amends[0]["plan_year"]
+    columns = plan.by_column()
+    done = set()
+    for (position, column), amends in columns.items():
+        table = plan.printed[position]
+        period, row = table.period(column), next(iter(amends))
+        tree = _tree(plan.printed, after, table.statement)
+        above = [(upper, parts) for upper, parts in tree if position == upper or position in parts]
+        if position not in done and above:
+            done.add(position)
+            upper, parts = above[0]
+            low = row
+            if plan.printed[upper].overall and table.statement == "result" and position == upper:
+                low = next(low for low, high in _RESULT_UPWARDS.items() if high == row)
+            untouched = [
+                (part, c)
+                for part in parts
+                for c in plan.printed[part].rows.get(low, {})
+                if plan.printed[part].period(c) == period and (part, c) not in columns
+            ]
+            # Two units of one plan, moved against each other: their sum stays.
+            pair = list(zip(untouched[:2], (50_000_000, -50_000_000), strict=False))
+            offset = [
+                entry
+                for (part, c), change in pair
+                for entry in _as_amends(
+                    plan, plan.printed[part], c, _moved(plan.printed[part], c, {low: change})
+                )
+            ]
+            if len(pair) == 2:
+                yield f"{_name(amends[row])}: two units offset", [*plan.amends, *offset]
+            # An entry that changes nothing, beside a correction that settles the sum.
+            for part, c in untouched[:1]:
+                same = {low: plan.printed[part].rows[low][c]}
+                idle = _as_amends(plan, plan.printed[part], c, same)
+                yield f"{_name(amends[row])}: changes nothing", [*plan.amends, *idle]
+        # The correction on the wrong side of the sum: in a unit that adds up, or above it.
+        if table.statement != "result" or period < own_year or len(above) != 1:
+            continue
+        upper, parts = above[0]
+        if not plan.printed[upper].overall or table.broken(column):
+            continue
+        totals = {total for total, _ in table.equations}
+        changes = {
+            row: after[position].rows[row][column] - table.rows[row].get(column, 0)
+            for row in amends
+            if row not in totals
+        }
+        if position == upper:  # the last unit that no department stands above
+            inner = {part for u, below in tree if u != upper for part in below}
+            other = plan.printed[max(set(parts) - inner - {u for u, _ in tree})]
+            lows = {high: low for low, high in _RESULT_UPWARDS.items()}
+            moved = {lows[row]: -change for row, change in changes.items()}
+        else:
+            other = plan.printed[upper]
+            moved = {_RESULT_UPWARDS[row]: -change for row, change in changes.items()}
+        there = next(c for c, year in other.years.items() if year == period)
+        kept = [entry for entry in plan.amends if entry not in amends.values()]
+        wrong = _as_amends(plan, other, there, _moved(other, there, moved))
+        yield f"{_name(amends[row])}: moved to p. {other.pages[0]}", kept + wrong
+    # Results of an earlier year, amended to what the units add up to.
+    for upper, parts in _tree(plan.printed, after, "result"):
+        table = plan.printed[upper]
+        for column, year in table.years.items():
+            if not table.overall or year >= own_year - 1:
+                continue
+            totals = {total for total, _ in table.equations}
+            gaps = {
+                high: sum(after[part].by_period(low, year) for part in parts)
+                - table.rows[high][column]
+                for low, high in _RESULT_UPWARDS.items()
+                if high not in totals and high in table.rows
+            }
+            gaps = {row: gap for row, gap in gaps.items() if abs(gap) > 300}
+            if gaps:
+                cells = _moved(table, column, gaps)
+                forged = _as_amends(plan, table, column, cells)
+                yield f"results of {year} set to the sum of the units", [*plan.amends, *forged]
+
+
 @pytest.mark.timeout(120)
 @pytest.mark.parametrize("year", _amended_years())
 def test_an_amend_without_proof_is_found(
@@ -698,7 +810,7 @@ def test_an_amend_without_proof_is_found(
 ) -> None:
     """Changing any corrected amount, or inventing an entry, does not pass unnoticed."""
     plan = _plan(archive, instance_with_corrections, year)
-    following = _tables(_plan_file(archive, year + 1))
+    following = _following(archive, year)
 
     def passes(amends: list[dict[str, Any]]) -> bool:
         return not _unproven(Plan(plan.printed, amends), following)
@@ -710,7 +822,8 @@ def test_an_amend_without_proof_is_found(
         changed = [dict(entry) for entry in plan.amends]
         changed[position]["corrected"] += 1_000
         assert not passes(changed), _name(changed[position])
-    unnoticed = [name for name, amends in _forged(plan) if passes(amends)]
+    forged = [*_forged(plan), *_forged_elsewhere(plan)]
+    unnoticed = [name for name, amends in forged if passes(amends)]
     assert unnoticed == []
 
 
@@ -762,6 +875,9 @@ def test_a_plan_set_to_nought_is_contained_in_another_unit(
         assert problems == []
         checked += cells
         if cells:
+            # The same without the names of their groups.
+            ungrouped = [{k: v for k, v in e.items() if k != "group"} for e in plan.amends]
+            assert _not_contained(Plan(plan.printed, ungrouped)) == (cells, [])
             # One amount left standing in a plan that is otherwise 0.
             amends = [dict(entry) for entry in plan.amends]
             last = [e for e in amends if e["statement"] == "financial" and e["corrected"] == 0][-1]
@@ -791,7 +907,7 @@ def test_held_back_tables_print_the_whole_budget(
             pairs = (
                 _RESULT_UPWARDS
                 if table.statement == "result"
-                else {str(row): str(row) for row in range(1, 36)}
+                else {str(row): str(row) for row in range(1, 37)}
             )
             for row, target in pairs.items():
                 for column, value in table.rows.get(row, {}).items():
@@ -834,15 +950,10 @@ def _unit_table(tables: list[Table], entry: dict[str, Any], statement: str = "re
     return found[0]
 
 
-@pytest.mark.timeout(60)
-def test_assigned_codes_follow_from_the_plans(
-    archive: Path, instance_with_corrections: Path
-) -> None:
-    """The first assigned unit is nearly all its code; the later ones continue its figures."""
-    entries = sorted(
-        _entries(instance_with_corrections)["assign"], key=lambda entry: entry["plan_year"]
-    )
-    assert entries
+def _unfounded_codes(archive: Path, entries: list[dict[str, Any]]) -> list[str]:
+    """Return the assigned units whose code no plan shows."""
+    problems = []
+    entries = sorted(entries, key=lambda entry: entry["plan_year"])
     first, previous = entries[0], None
     for entry in entries:
         year = entry["plan_year"]
@@ -859,12 +970,53 @@ def test_assigned_codes_follow_from_the_plans(
                 for word in line
                 if _NUMBER.fullmatch(word[4])
             ]
-            assert any(0.98 <= share <= 1 for share in shares)
+            founded = any(0.98 <= share <= 1 for share in shares)
         else:
             assert year == previous[0] + 1
-            for row in ("10", "18", "26"):
-                assert table.by_period(row, year - 1) == previous[1].by_period(row, year - 1) != 0
+            founded = all(
+                table.by_period(row, year - 1) == previous[1].by_period(row, year - 1) != 0
+                for row in ("10", "18", "26")
+            )
+        if not founded:
+            problems.append(f"{year} {entry['level']} {entry['key']}: {entry['code']}")
         previous = (year, table)
+    return problems
+
+
+def _unit_with_one_product(archive: Path, year: int, but: set[str]) -> dict[str, Any]:
+    """Return a unit of a plan whose list of products names one code for all of it."""
+    path = _plan_file(archive, year)
+    for lines in _pages(path).values():
+        for line in lines:
+            words = [word[4] for word in line]
+            if len(words) < 3 or not re.fullmatch(r"\d{6}", words[0]):
+                continue
+            if not re.fullmatch(r"\d\.\d\.\d\.\d\d", words[1]) or words[1] in but:
+                continue
+            entry = {"plan_year": year, "level": "Budgetgruppe", "key": words[0][:4]}
+            try:
+                result = _unit_table(_tables(path), entry).by_period("26", year)
+            except AssertionError:
+                continue
+            if result and result in {_cents(word) for word in words if _NUMBER.fullmatch(word)}:
+                return {**entry, "code": words[1]}
+    raise AssertionError(f"no unit with one product in the plan of {year}")
+
+
+@pytest.mark.timeout(60)
+def test_assigned_codes_follow_from_the_plans(
+    archive: Path, instance_with_corrections: Path
+) -> None:
+    """The first assigned unit is nearly all its code; the later ones continue its figures."""
+    entries = _entries(instance_with_corrections)["assign"]
+    assert entries
+    assert _unfounded_codes(archive, entries) == []
+    # A second code beside the first, and the same unit under the wrong one.
+    codes = {entry["code"] for entry in entries}
+    second = _unit_with_one_product(archive, min(e["plan_year"] for e in entries), codes)
+    assert _unfounded_codes(archive, [*entries, second]) == []
+    wrong = {**second, "code": entries[0]["code"]}
+    assert len(_unfounded_codes(archive, [wrong])) == 1
 
 
 @cache
