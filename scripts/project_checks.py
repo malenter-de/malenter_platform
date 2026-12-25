@@ -49,8 +49,8 @@ from pathlib import Path
 from common import PROJECT_ROOT
 
 # Packages under packages/ that are not dataset application packages:
-# malenter owns the shared mechanics; budget_pdf is a pure document reader.
-_NON_APPLICATION_PACKAGES = frozenset({"malenter", "budget_pdf"})
+# malenter owns the shared mechanics; budget_pdf and election_files are pure readers.
+_NON_APPLICATION_PACKAGES = frozenset({"malenter", "budget_pdf", "election_files"})
 
 # Similarity threshold matching the review's AST duplication audit (kiss_dup.py).
 _AST_SIMILARITY_THRESHOLD = 0.80
