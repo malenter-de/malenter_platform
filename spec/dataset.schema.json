@@ -60,7 +60,7 @@
       ],
       "properties": {
         "register": {
-          "$ref": "#/$defs/command",
+          "$ref": "#/$defs/register_command",
           "description": "Optional dataset registration command. Allowed placeholders in args: {instance}."
         },
         "load": {
@@ -201,6 +201,48 @@
             "type": "string",
             "minLength": 1
           }
+        }
+      }
+    },
+    "register_command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module",
+        "args"
+      ],
+      "properties": {
+        "module": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+          "description": "Python module invoked via 'python -m <module>'."
+        },
+        "subcommand": {
+          "type": "array",
+          "default": [],
+          "description": "Fixed subcommand tokens passed after '-m <module>' before arguments.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "recipe": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Matching 'just' recipe in local.just for the repeat command. Defaults to 'just dataset <id> register' when omitted."
+        },
+        "args": {
+          "type": "array",
+          "description": "Argument templates passed by the pipeline (literal strings and {placeholder} tokens).",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "registers_all": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, this command registers every [datasets.<id>] entry in instance.toml, so no separate core malenter.register step is scheduled for active datasets without commands.register."
         }
       }
     },

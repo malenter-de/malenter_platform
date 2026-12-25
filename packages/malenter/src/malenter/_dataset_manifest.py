@@ -21,6 +21,7 @@ COMMAND_STEPS = ("register", "load", "release", "freeze", "proof")
 _TOP_LEVEL_KEYS = frozenset({"id", "order", "source", "commands", "compare", "test_archives"})
 _SOURCE_KEYS = frozenset({"require_year", "year_flag", "kind_year_flags"})
 _COMMAND_KEYS = frozenset({"module", "subcommand", "recipe", "args"})
+_REGISTER_COMMAND_KEYS = _COMMAND_KEYS | frozenset({"registers_all"})
 _RELEASE_COMMAND_KEYS = _COMMAND_KEYS | frozenset({"note_args"})
 _COMMAND_STEP_SET = frozenset(COMMAND_STEPS)
 _COMPARE_KEYS = frozenset({"required", "optional", "when_in_baseline"})
@@ -86,6 +87,7 @@ class CommandSpec:
     recipe: str | None
     args: tuple[str, ...]
     note_args: tuple[str, ...] = ()
+    registers_all: bool = False
 
     def module_invocation(self, python_executable: str) -> tuple[str, ...]:
         """Return the base ``(python, '-m', module, *subcommand)`` prefix."""
@@ -341,7 +343,12 @@ def _parse_command(
     prefix = f"commands.{step}"
     if not isinstance(section, Mapping):
         raise DatasetRegistryError(f"{path}: section {prefix!r} must be a table.")
-    allowed_keys = _RELEASE_COMMAND_KEYS if step == "release" else _COMMAND_KEYS
+    if step == "release":
+        allowed_keys = _RELEASE_COMMAND_KEYS
+    elif step == "register":
+        allowed_keys = _REGISTER_COMMAND_KEYS
+    else:
+        allowed_keys = _COMMAND_KEYS
     _reject_unknown_keys(section, allowed_keys, path, prefix)
 
     module = _require_str(
@@ -372,6 +379,13 @@ def _parse_command(
             note_args, _ALLOWED_PLACEHOLDERS["release_note"], path, f"{prefix}.note_args"
         )
 
+    registers_all = False
+    if step == "register" and "registers_all" in section:
+        raw_registers_all = section["registers_all"]
+        if not isinstance(raw_registers_all, bool):
+            raise DatasetRegistryError(f"{path}: field '{prefix}.registers_all' must be a boolean.")
+        registers_all = raw_registers_all
+
     return CommandSpec(
         step=step,
         module=module,
@@ -379,6 +393,7 @@ def _parse_command(
         recipe=recipe,
         args=args,
         note_args=note_args,
+        registers_all=registers_all,
     )
 
 

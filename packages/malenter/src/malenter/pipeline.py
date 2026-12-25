@@ -964,7 +964,13 @@ def build_steps(
     register_entries = [
         entry for ds_id in active_datasets if (entry := reg.require(ds_id)).register is not None
     ]
-    if not register_entries:
+    has_unregistered_peer = any(reg.require(ds_id).register is None for ds_id in active_datasets)
+    covered_by_all = any(
+        entry.register is not None and entry.register.registers_all for entry in register_entries
+    )
+    needs_core_register = has_unregistered_peer and not covered_by_all
+    total_register_steps = len(register_entries) + (1 if needs_core_register else 0)
+    if needs_core_register:
         steps.append(
             PipelineStep(
                 name="register",
@@ -973,20 +979,19 @@ def build_steps(
                 repeat_command=("just", "dataset-register", "--instance", inst_str),
             )
         )
-    else:
-        single_register = len(register_entries) == 1
-        for entry in register_entries:
-            assert entry.register is not None
-            reg_values = {"instance": inst_str}
-            steps.append(
-                PipelineStep(
-                    name="register" if single_register else f"register:{entry.id}",
-                    kind="register",
-                    dataset=None if single_register else entry.id,
-                    command=entry.register.build_command(py, reg_values),
-                    repeat_command=entry.register.build_repeat_command(entry.id, reg_values),
-                )
+    for entry in register_entries:
+        assert entry.register is not None
+        reg_values = {"instance": inst_str}
+        single_register = total_register_steps == 1
+        steps.append(
+            PipelineStep(
+                name="register" if single_register else f"register:{entry.id}",
+                kind="register",
+                dataset=None if single_register else entry.id,
+                command=entry.register.build_command(py, reg_values),
+                repeat_command=entry.register.build_repeat_command(entry.id, reg_values),
             )
+        )
 
     steps.extend(load_steps)
 
