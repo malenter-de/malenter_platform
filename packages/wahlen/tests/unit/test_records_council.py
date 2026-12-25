@@ -420,3 +420,37 @@ def test_council_as_of_freshness_threshold() -> None:
     assert len(findings) == 1
     assert "121 days old" in findings[0].format_line()
     assert "https://council.example.invalid/members" in findings[0].format_line()
+
+
+def test_seat_comparison_names_missing_party_key_on_same_group_name(helpers: Any) -> None:
+    reg = load_party_registry()
+    council = parse_council_config(_valid_council_raw(), Path("council.toml"), party_registry=reg)
+    el = copy.replace(
+        helpers.make_election(
+            "gemeindewahl-2023",
+            kind="municipal_council",
+            election_date=date(2023, 5, 14),
+        ),
+        seats=SeatsRow(
+            total=5,
+            majority=3,
+            groups=(
+                SeatGroupRow(name="CDU", party_key="cdu", seats=2, direct_seats=2),
+                SeatGroupRow(name="SPD", party_key="spd", seats=2, direct_seats=1),
+                SeatGroupRow(
+                    name="Bürgerliste",
+                    party_key="buergerliste-test",
+                    seats=1,
+                    direct_seats=0,
+                ),
+            ),
+        ),
+    )
+    with pytest.raises(RecordValidationError) as exc_info:
+        validate_council_seats_against_elections(council, (el,))
+    msg = str(exc_info.value)
+    assert "council.toml" in msg
+    assert "Bürgerliste" in msg
+    assert "party" in msg
+    assert "buergerliste-test" in msg
+    assert "only in council" not in msg
