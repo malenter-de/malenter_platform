@@ -42,10 +42,10 @@ sources:
 
 # === Budget ===
 
-# Read budget PDFs and check every printed total; CSV files go to _workspace/budget_pdf
+# Read budget PDFs inside the safe-intake sandbox and check every printed total; CSV files go to _workspace/budget_pdf
 [group('data')]
 budget-pdf +pdfs:
-    uv run --locked python -m budget_pdf {{pdfs}} --out _workspace/budget_pdf
+    uv run --locked python -m haushalt read {{pdfs}} --out _workspace/budget_pdf
 
 # Read a budget PDF and load it into the database (reads MALENTER_DATABASE_URL)
 [group('data')]

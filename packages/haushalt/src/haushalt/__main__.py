@@ -13,8 +13,10 @@ loaded and ``1`` on any error, printing the reason to ``stderr``.
 from __future__ import annotations
 
 import argparse
+import csv
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import psycopg
@@ -33,9 +35,26 @@ from haushalt.load import (
     parse_fetched_at,
     read_pdf,
 )
+from haushaltsrecht import UnknownStateError, get_state_profile
 from malenter import config, db
-from malenter.intake import IntakeError
-from malenter.sandbox import SandboxError
+from malenter.intake import IntakeError, IntakeException
+from malenter.sandbox import SandboxError, run_reader_in_sandbox
+
+
+@dataclass(frozen=True)
+class BudgetPdfInspection:
+    """Typed inspection payload returned by ``budget_pdf.__main__:inspect_document``."""
+
+    sha256: str
+    table_fields: tuple[str, ...]
+    table_rows: tuple[dict[str, str | int | None], ...]
+    amount_fields: tuple[str, ...]
+    amount_rows: tuple[dict[str, str | int | None], ...]
+    outlined_fields: tuple[str, ...]
+    outlined_rows: tuple[dict[str, str | int | None], ...]
+    header_prefix: str
+    detail_lines: tuple[str, ...]
+    attention: bool
 
 
 def format_summary(result: LoadResult) -> str:
@@ -101,6 +120,29 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Path to the budget PDF file to read and load.",
     )
+
+    read_parser = subparsers.add_parser(
+        "read",
+        help="Read budget PDFs inside the safe-intake sandbox and write CSV exports.",
+    )
+    read_parser.add_argument("pdfs", nargs="+", type=Path, help="Budget PDF files to inspect.")
+    read_parser.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Directory for the tables, amounts and outlined CSV files.",
+    )
+    read_parser.add_argument(
+        "--state",
+        default="SH",
+        help="Federal state code whose budget-law profile to use (default: SH).",
+    )
+    read_parser.add_argument(
+        "--instance",
+        type=Path,
+        default=None,
+        help="Optional instance directory for reviewed [[intake.exceptions]] entries.",
+    )
     return parser
 
 
@@ -140,6 +182,57 @@ def _run_load(args: argparse.Namespace) -> LoadResult:
         )
 
 
+def _write_csv(
+    out_path: Path,
+    fieldnames: Sequence[str],
+    rows: Sequence[dict[str, str | int | None]],
+) -> None:
+    with out_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _run_read(args: argparse.Namespace) -> int:
+    try:
+        get_state_profile(args.state)
+    except UnknownStateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    intake_exceptions: tuple[IntakeException, ...] = ()
+    if args.instance is not None:
+        intake_exceptions = load_instance(args.instance).intake_exceptions
+
+    attention = False
+    for pdf in args.pdfs:
+        if not pdf.is_file():
+            msg = f"PDF file not found: {pdf}"
+            raise LoadError(msg)
+        inspection = run_reader_in_sandbox(
+            pdf,
+            "budget_pdf.__main__:inspect_document",
+            BudgetPdfInspection,
+            kind="pdf",
+            kwargs={"state": args.state},
+            exceptions=intake_exceptions,
+            error_types=(UnknownStateError,),
+        )
+        args.out.mkdir(parents=True, exist_ok=True)
+        tables_path = args.out / f"{pdf.stem}.tables.csv"
+        amounts_path = args.out / f"{pdf.stem}.amounts.csv"
+        outlined_path = args.out / f"{pdf.stem}.outlined.csv"
+        _write_csv(tables_path, inspection.table_fields, inspection.table_rows)
+        _write_csv(amounts_path, inspection.amount_fields, inspection.amount_rows)
+        _write_csv(outlined_path, inspection.outlined_fields, inspection.outlined_rows)
+        sys.stdout.write(f"{inspection.header_prefix} -> {tables_path}\n")
+        for line in inspection.detail_lines:
+            sys.stdout.write(f"{line}\n")
+        if inspection.attention:
+            attention = True
+    return 1 if attention else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``python -m haushalt`` CLI.
 
@@ -154,6 +247,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "load":
             result = _run_load(args)
             print(format_summary(result))
+            return 0
+        if args.command == "read":
+            return _run_read(args)
     except (
         config.ConfigError,
         InstanceConfigError,
@@ -161,6 +257,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         IntakeError,
         SandboxError,
         LoadError,
+        UnknownStateError,
         psycopg.Error,
         OSError,
         ValueError,

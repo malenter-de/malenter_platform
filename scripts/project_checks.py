@@ -2457,16 +2457,6 @@ SAFE_INTAKE_SANDBOX_HELPER_FILES: frozenset[str] = frozenset(
     }
 )
 
-# Modules inside pure reader packages allowed to compose their own package's
-# low-level reader (cannot import downloaded-file parsers directly; not used
-# directly by the pipeline or any dataset load command).
-SAFE_INTAKE_INTERNAL_READER_CALLERS: frozenset[str] = frozenset(
-    {
-        "packages/budget_pdf/src/budget_pdf/plans.py",
-        "packages/budget_pdf/src/budget_pdf/__main__.py",
-    }
-)
-
 # Reader functions that open a downloaded file from disk and must only be
 # called inside malenter's sandbox helper (keyed by defining module).
 SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
@@ -2482,10 +2472,14 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "finanzstatistik.wegweiser_reader": frozenset({"read_wegweiser_csv"}),
 }
 
-# Shrink-only exceptions for readers built in parallel before malenter.intake
-# and malenter.sandbox existed, keyed by (repo-relative path, rule target) ->
-# reason. Stale entries fail the gate so this list may only shrink.
+# Shrink-only exceptions for modules that still import a downloaded-file parser
+# or call a reader outside malenter.sandbox, keyed by (repo-relative path, rule
+# target) -> reason. Stale entries fail the gate so this list may only shrink.
 ALLOWED_SAFE_INTAKE_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "packages/budget_pdf/src/budget_pdf/__main__.py",
+        "budget_pdf.text.read_pages",
+    ): "Standalone reader-package developer CLI (budget_pdf cannot import malenter); user-facing 'just budget-pdf' runs sandboxed via 'python -m haushalt read'",
     (
         "packages/election_files/src/election_files/zip_io.py",
         "pdfminer",
@@ -2571,7 +2565,6 @@ def find_safe_intake_violations(
     reader_modules: frozenset[str] = SAFE_INTAKE_READER_MODULES,
     checker_files: frozenset[str] = SAFE_INTAKE_CHECKER_FILES,
     sandbox_helper_files: frozenset[str] = SAFE_INTAKE_SANDBOX_HELPER_FILES,
-    internal_reader_callers: frozenset[str] = SAFE_INTAKE_INTERNAL_READER_CALLERS,
     reader_functions: Mapping[str, frozenset[str]] = SAFE_INTAKE_READER_FUNCTIONS,
     allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_SAFE_INTAKE_EXCEPTIONS,
 ) -> list[str]:
@@ -2687,26 +2680,37 @@ def find_safe_intake_violations(
                         continue
                     qual = fn_aliases[name_node.id]
                     target_pkg = qual.split(".", 1)[0]
-                    if rel_path in internal_reader_callers and target_pkg == own_pkg:
+                    # A declared reader entry-point module (such as budget_pdf.plans)
+                    # may compose its own package's low-level reader.
+                    if own_mod in reader_functions and target_pkg == own_pkg:
                         continue
                     if own_mod and qual.startswith(f"{own_mod}."):
                         continue
-                    violations.append(
-                        f"{rel_path}:{name_node.lineno}: direct reference to reader {qual!r} "
-                        "outside malenter.sandbox; route downloaded files through "
-                        "run_reader_in_sandbox"
-                    )
+                    exc_key = (rel_path, qual)
+                    if exc_key in allowed_exceptions:
+                        matched_exceptions.add(exc_key)
+                    else:
+                        violations.append(
+                            f"{rel_path}:{name_node.lineno}: direct reference to reader {qual!r} "
+                            "outside malenter.sandbox; route downloaded files through "
+                            "run_reader_in_sandbox"
+                        )
                 for attr_node in attr_nodes:
                     if (
                         isinstance(attr_node.value, ast.Name)
                         and attr_node.value.id in mod_aliases
                         and attr_node.attr in mod_aliases[attr_node.value.id]
                     ):
-                        violations.append(
-                            f"{rel_path}:{attr_node.lineno}: direct reference to reader "
-                            f"{attr_node.value.id}.{attr_node.attr!r} outside malenter.sandbox; "
-                            "route downloaded files through run_reader_in_sandbox"
-                        )
+                        qual_attr = f"{attr_node.value.id}.{attr_node.attr}"
+                        exc_key = (rel_path, qual_attr)
+                        if exc_key in allowed_exceptions:
+                            matched_exceptions.add(exc_key)
+                        else:
+                            violations.append(
+                                f"{rel_path}:{attr_node.lineno}: direct reference to reader "
+                                f"{attr_node.value.id}.{attr_node.attr!r} outside malenter.sandbox; "
+                                "route downloaded files through run_reader_in_sandbox"
+                            )
                     elif (
                         isinstance(attr_node.value, ast.Call)
                         and attr_node.attr in all_reader_fn_names
