@@ -3,11 +3,10 @@
 A partial plan (`Teilergebnisplan`, `Teilfinanzplan`) is one table per budget
 unit on one page or more. A supplementary budget (`- <n>.Nachtrag`) prints
 partial plans and overall plans (`Ergebnisplan`, `Finanzplan`, with an empty
-unit) in two forms. Yearly overall plans (`Ergebnisplan`, `Finanzplan`) are
-read directly when untitled with a year; dated yearly overall result plans
-(`Ergebnisplan <year>`) are also included whenever a document carries partial
-result plans (and dated overall financial plans in bare-title documents). The
-layouts follow the state's model forms:
+unit) in two forms. Yearly overall plans (`Ergebnisplan`, `Finanzplan`, both
+dated and untitled with a year) and annual accounts (`Ergebnisrechnung`,
+`Finanzrechnung`) are read directly alongside partial plans. The layouts follow
+the state's model forms:
 
 - a title: `<plan> <year>` for a yearly partial plan, or
   `<plan> <year> - <n>.Nachtrag` (with or without blanks after the dash or full
@@ -102,9 +101,15 @@ AMOUNT = re.compile(r"^-?\d{1,3}(\.\d{3})*$")
 CENT_AMOUNT = re.compile(r"^-?\d{1,3}(?:\.\d{3})*,\d{2}-?$")
 GROUP = re.compile(r"^\d{2,4},?$")
 GROUP_CLASS = re.compile(r"^\d{1,4},?$")
+WRAPPED_GROUP_PREFIX = re.compile(r"^\d{2,4}\.+$")
 ITEM = re.compile(r"^\d{5,8}$")
 SUBROW = re.compile(r"^(\d{1,2})([a-f])$")
 OPERATORS = {"+", "-", "=", "/", "+/-", "-/+"}
+_FOOTNOTE_START = re.compile(r"^\d+\s+[A-ZÄÖÜ]")
+_DIVIDER_FOOTER = re.compile(
+    r"^(?:\d+(?:\s*/\s*\d+)?|Seite\s+\d+(?:\s+von\s+\d+)?|erstellt\s+am\b.*|\ufffd+)$",
+    re.IGNORECASE,
+)
 
 
 def _parse_cent_amount(text: str) -> int:
@@ -730,20 +735,34 @@ def _yearly_grid(
     normal_votes = 0
     c1_small: list[int] = []
     c2_small: list[int] = []
+    prev_wrapped_group = False
     for body_line in body:
         if body_line.text.lower().startswith("nachrichtlich"):
             break
         c1_num: int | None = None
         c2_num: int | None = None
+        has_content = False
+        has_amounts = False
+        starts_wrapped_group = False
         for w in body_line.words:
-            if w.x1 > first_slot and CENT_AMOUNT.match(w.text):
-                cents = True
+            if w.centre > col2_edge:
+                has_content = True
+            if w.x1 > first_slot and (AMOUNT.match(w.text) or CENT_AMOUNT.match(w.text)):
+                has_amounts = True
+                if CENT_AMOUNT.match(w.text):
+                    cents = True
+            if w.centre <= col2_edge and WRAPPED_GROUP_PREFIX.match(w.text):
+                starts_wrapped_group = True
             if w.text.rstrip(",").isdigit():
                 val = int(w.text.rstrip(","))
                 if w.centre <= mid_12 and c1_num is None:
                     c1_num = val
                 elif mid_12 < w.centre <= col2_edge and c2_num is None:
                     c2_num = val
+        is_wrapped_continuation = (not has_content) or (prev_wrapped_group and not has_amounts)
+        prev_wrapped_group = starts_wrapped_group
+        if is_wrapped_continuation:
+            continue
         max_row = profile.max_form_row
         if c1_num is not None and c2_num is not None:
             if 1 <= c1_num <= max_row and c2_num >= 40 and c1_num < c2_num:
@@ -1495,34 +1514,88 @@ def _normalize_negative_expenses(
                     item.amounts[cno] = -item.amounts[cno]
 
 
+def classify_non_statement_page(
+    page: Page,
+    *,
+    start: int,
+    overall: bool,
+    accounts: bool,
+    bare: bool,
+) -> str | None:
+    """Classify a statement-titled page without a column-number line by rule.
+
+    Returns ``"memo"``, ``"footnotes"``, ``"toc"``, or ``"divider"`` when the
+    page is genuinely not a statement table, or ``None`` when the page looks
+    like a statement table whose columns could not be read (which must go to
+    :attr:`Reading.skipped`).
+    """
+    lines = page.lines
+    title_text = lines[start].text
+    after = lines[start + 1 :]
+    header_slice = lines[start + 1 : min(len(lines), start + 15)]
+
+    if (accounts or overall) and any("nachrichtlich" in ln.text.lower() for ln in header_slice):
+        return "memo"
+
+    if accounts:
+        has_eur_header = any("in EUR" in ln.text for ln in header_slice)
+        has_cent_amounts = any(CENT_AMOUNT.match(w.text) for ln in after for w in ln.words)
+        if not has_eur_header and not has_cent_amounts:
+            body_after_months = [ln for ln in after if not ln.text.lower().startswith("monate:")]
+            if body_after_months and _FOOTNOTE_START.match(body_after_months[0].text):
+                return "footnotes"
+
+    if not overall or accounts:
+        return None
+
+    if bare and start > 0:
+        section_lines = {ln.text.strip() for ln in lines}
+        has_eur_header = any("in EUR" in ln.text for ln in lines)
+        has_cent_amounts = any(CENT_AMOUNT.match(w.text) for ln in lines for w in ln.words)
+        if (
+            not has_eur_header
+            and not has_cent_amounts
+            and len(section_lines & set(OVERALL_TITLES)) >= 2
+        ):
+            return "toc"
+
+    if len(lines) <= 4:
+        title_word = title_text.split()[0]
+        other_lines = [ln for idx, ln in enumerate(lines) if idx != start]
+        if all(
+            _DIVIDER_FOOTER.match(ln.text.strip())
+            or (
+                ln.text.strip().startswith(title_word)
+                and not any(w.text in KINDS for w in ln.words)
+                and not any(AMOUNT.match(w.text) or CENT_AMOUNT.match(w.text) for w in ln.words)
+            )
+            for ln in other_lines
+        ):
+            return "divider"
+
+    return None
+
+
 def read_tables(
     pages: Iterable[Page],
     *,
     profile: StateProfile,
 ) -> Reading:
-    """Read every yearly partial plan and supplementary plan from a document's pages.
+    """Read every yearly partial, overall, supplementary and annual-accounts table from a document.
 
     A page continues a table of the last three with the same identity
     (statement, year, unit, parents, supplement and overall flag), so a page
     printed out of order still finds its table; a page that starts again at
     row 1 begins a table of its own, as a detailed plan does after its
-    summary. A page whose title names a plan but whose unit or columns cannot
-    be found is listed in `skipped` with the reason, never dropped silently.
+    summary. A page whose title names a statement (partial, overall or annual
+    accounts) and is not classified as a non-statement page (divider, table of
+    contents, memo annex or footnote sheet) but whose unit or columns cannot be
+    found is listed in `skipped` with the reason, never dropped silently.
     Outlined pages (`Page.outlined`) are collected by number in
     `Reading.outlined`.
-
-    Yearly overall plans (`Ergebnisplan`, `Finanzplan`) without a year in the
-    title are read directly; dated yearly overall plans (`Ergebnisplan <year>`,
-    `Finanzplan <year>`) are included in full in documents whose partial plans
-    use the bare-title format, and dated yearly overall result plans
-    (`Ergebnisplan <year>`) are also included whenever a document has dated
-    partial result plans, so the release can always check the partial sums
-    against the printed overall result plan.
     """
     reading = Reading()
     tables = reading.tables
-    dated_overall: list[Table] = []
-    has_bare_partial = False
     for page in pages:
         reading.pages += 1
         reading.repaired += page.repaired
@@ -1563,17 +1636,22 @@ def read_tables(
             statement=statement,
             profile=profile,
         )
-        if accounts:
-            header_end = layout[0] if layout is not None else min(len(page.lines), start + 15)
-            header_slice = page.lines[start + 1 : header_end]
+        if accounts and layout is not None:
+            header_slice = page.lines[start + 1 : layout[0]]
             if any("nachrichtlich" in ln.text.lower() for ln in header_slice):
                 continue
-            if layout is None and not any("in EUR" in ln.text for ln in header_slice):
-                continue
-        if overall and supplement is None and not accounts and layout is None:
-            # Section divider, TOC entry, or blank overflow page carrying only the overall title.
-            continue
         if layout is None:
+            if (
+                classify_non_statement_page(
+                    page,
+                    start=start,
+                    overall=overall,
+                    accounts=accounts,
+                    bare=bare,
+                )
+                is not None
+            ):
+                continue
             found = (
                 [OVERALL_UNIT]
                 if overall
@@ -1600,16 +1678,9 @@ def read_tables(
         if not found:
             reading.skipped.append((page.number, "no budget unit"))
             continue
-        if bare and not overall:
-            has_bare_partial = True
         data_columns = columns.data_columns if accounts else columns.amounts
-        target_list = (
-            dated_overall
-            if (overall and supplement is None and not accounts and not bare)
-            else tables
-        )
         identity = (statement, year, found[-1], tuple(found[:-1]), supplement, overall, accounts)
-        table = next((t for t in reversed(target_list[-3:]) if t.identity == identity), None)
+        table = next((t for t in reversed(tables[-3:]) if t.identity == identity), None)
         starts_at = first_row(body, columns)
         if table is not None and starts_at == 1 and starts_at in table.rows:
             table = None
@@ -1634,7 +1705,7 @@ def read_tables(
                     columns.comparison.number if columns.comparison is not None else None
                 ),
             )
-            target_list.append(table)
+            tables.append(table)
             unknown = [c.number for c in columns.amounts if c.kind is None]
             if unknown:
                 table.problems.append(
@@ -1643,18 +1714,6 @@ def read_tables(
         _check_decoded_units(table, page, found)
         table.pages.append(page.number)
         read_rows(table, page, body, columns, profile=profile)
-    if dated_overall:
-        if has_bare_partial:
-            included_overall = dated_overall
-        elif any(not t.overall and t.statement == "result" for t in tables):
-            included_overall = [t for t in dated_overall if t.statement == "result"]
-        else:
-            included_overall = []
-        if included_overall:
-            tables[:] = sorted(
-                included_overall + tables,
-                key=lambda t: t.pages[0] if t.pages else 0,
-            )
     seen_bare: dict[
         tuple[tuple[str, int, Unit, tuple[Unit, ...], int | None, bool, bool], bool], int
     ] = {}
