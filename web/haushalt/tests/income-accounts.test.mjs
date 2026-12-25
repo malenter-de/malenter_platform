@@ -1658,7 +1658,8 @@ test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget t
 		// Add sibling instance.toml with [accounting] and root_levels so Req 7 switchover line renders without hardcoding.
 		await writeFile(
 			path.join(tmpBase, "instance.toml"),
-			`root_levels = ["Gesamtbudget"]
+			`state = "SH"
+root_levels = ["Gesamtbudget"]
 
 [area]
 ars = "999990000000"
