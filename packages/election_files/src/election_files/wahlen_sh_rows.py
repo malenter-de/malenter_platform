@@ -415,7 +415,20 @@ def resolve_contest_options_and_votes(
 
     if matched:
         for _col_idx, code in code_cols:
-            if code not in saw_value_for_code and code not in saw_name_for_code:
+            if code in saw_value_for_code:
+                continue
+            if code in saw_name_for_code:
+                notes.append(
+                    ReadingNote(
+                        code="empty_option_column",
+                        message=(
+                            f"Named code column {code!r} is empty in every read row; "
+                            f"omitted from options ({contest_kind})"
+                        ),
+                        source_ref=filename,
+                    )
+                )
+            else:
                 notes.append(
                     ReadingNote(
                         code="unmapped_empty_code_column",
