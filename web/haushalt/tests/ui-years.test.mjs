@@ -680,6 +680,38 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 	);
 	assert.doesNotMatch(en.llms.trendDeLabel, /by task/i, `L2: en.llms.trendDeLabel is stale: "${en.llms.trendDeLabel}"`);
 	assert.doesNotMatch(en.llms.trendEnLabel, /by task/i, `L2: en.llms.trendEnLabel is stale: "${en.llms.trendEnLabel}"`);
+
+	// Review 1 L5: when [accounting] and finance-stats are both configured, whyNotFurther.body keeps BOTH switch date and source
+	const accSwitch = {
+		doppikSince: "2012-01-01",
+		doppikSinceYear: 2012,
+		sourceDe: "Beschluss Gemeindevertretung 14.06.2011",
+		sourceEn: "Council resolution of 14 June 2011",
+	};
+	const devAccDe = prepareDevelopmentPageModel({
+		financeStats: baseStats,
+		population: pop,
+		budget,
+		series: null,
+		accountingSwitch: accSwitch,
+		locale: "de",
+	});
+	const devAccEn = prepareDevelopmentPageModel({
+		financeStats: baseStats,
+		population: pop,
+		budget,
+		series: null,
+		accountingSwitch: accSwitch,
+		locale: "en",
+	});
+	assert.ok(
+		devAccDe.whyNotFurther.body.includes("2012") && devAccDe.whyNotFurther.body.includes(accSwitch.sourceDe),
+		`L5 (DE): whyNotFurther.body must include accounting switch date and source "${accSwitch.sourceDe}", got "${devAccDe.whyNotFurther.body}"`,
+	);
+	assert.ok(
+		devAccEn.whyNotFurther.body.includes("2012") && devAccEn.whyNotFurther.body.includes(accSwitch.sourceEn),
+		`L5 (EN): whyNotFurther.body must include accounting switch date and source "${accSwitch.sourceEn}", got "${devAccEn.whyNotFurther.body}"`,
+	);
 });
 
 test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async () => {
