@@ -6,9 +6,9 @@
     "mixed_kreisfreie": false,
     "election_date": "2005-02-20",
     "year": 2005,
-    "result_status": "final",
+    "result_status": "unstated",
     "state_prefix": "010",
-    "note": null,
+    "note": "The accompanying description PDF (Datensatzbeschreibung) states neither 'vorläufig' nor 'endgültig' for the dataset.",
     "columns": [
       {"role": "statistical_key", "code": "EF1", "heading": "Statistische Kennziffer"},
       {"role": "district_name", "code": "EF2", "heading": "Kreisname"},
@@ -128,9 +128,9 @@
     "mixed_kreisfreie": true,
     "election_date": "2008-05-25",
     "year": 2008,
-    "result_status": "final",
+    "result_status": "unstated",
     "state_prefix": "010",
-    "note": null,
+    "note": "InfodatK2008.pdf states neither 'vorläufig' nor 'endgültig' for this dataset (those words appear only in its list of separate printed reports).",
     "columns": [
       {"role": "statistical_key", "code": "EF1", "heading": "Statistische Kennziffer"},
       {"role": "district_name", "code": "EF2", "heading": "Kreisname"},
