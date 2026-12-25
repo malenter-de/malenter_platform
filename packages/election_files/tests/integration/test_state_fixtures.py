@@ -243,6 +243,101 @@ def test_headed_state_workbook_with_merged_headers_and_postal_linking(tmp_path: 
     assert reading_from_json(reading_to_json(reading)) == reading
 
 
+def test_independent_city_postal_9xx_without_amt_maps_to_city(tmp_path: Path) -> None:
+    """Reproduce H1: city postal row ``01912950`` without Amt belongs to city ``99001000``."""
+    rows = [
+        ["Endgültiges Ergebnis der Landtagswahl 2017 in Testland"],
+        [
+            "Statistische Kennziffer",
+            "Kreisname",
+            "Gemeindename",
+            "Name bzw. Bezeichnung des Wahlbezirkes",
+            "Ämterschlüssel",
+            "Ämtername",
+            "Wahlberechtigte ohne Sperrvermerk",
+            "Wahlberechtigte mit Sperrvermerk",
+            "Wahlberechtigte nach § 16",
+            "Wahlberechtigte insgesamt",
+            "Wähler ohne Wahlschein",
+            "Wähler mit Wahlschein Urne",
+            "Briefwähler",
+            "Wähler insgesamt",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "ALP",
+            "BVP",
+        ],
+        [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "A1",
+            "A2",
+            "A3",
+            "A",
+            "B1",
+            "B2a",
+            "B2b",
+            "B",
+            "C",
+            "D",
+            "D1",
+            "D2",
+        ],
+        [
+            "01000001",
+            "Seestadt",
+            "Seestadt",
+            "Seestadt 001",
+            "",
+            "",
+            300,
+            60,
+            0,
+            360,
+            200,
+            0,
+            0,
+            200,
+            2,
+            198,
+            110,
+            88,
+        ],
+        [
+            "01912950",
+            "Seestadt",
+            "",
+            "Seestadt 950",
+            "",
+            "",
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            50,
+            50,
+            1,
+            49,
+            29,
+            20,
+        ],
+    ]
+    wb_path = write_minimal_xlsx(tmp_path / "city_postal_912.xlsx", [("2017", rows, None, None)])
+
+    reading = read_election_file(wb_path, key=CITY_KEY, state_prefix="990")
+    assert [(u.area_key, u.kind, u.postal_mode, u.number) for u in reading.units] == [
+        (CITY_KEY, "ballot_box", "separate", "001"),
+        (CITY_KEY, "postal", None, "950"),
+    ]
+    assert not any(n.code == "postal_mode_unstated" for n in reading.notes)
+
+
 def test_municipal_seat_table_reads_seats_and_skips_state_formula_footer(tmp_path: Path) -> None:
     rows = [
         ["Kommunalwahl Testland am 6. Mai 2018"],

@@ -234,6 +234,16 @@ def test_state_archive_all_municipalities_add_up_to_valid_votes(
                 "district_council",
                 "municipal_council",
             }
+        if label == "state-2017":
+            bad_city_postal = [
+                u.area_key
+                for u in reading.units
+                if u.area_key[:5] in {"01001", "01002", "01003", "01004"}
+                and u.area_key[5:8] >= "900"
+            ]
+            assert not bad_city_postal, (
+                f"Independent city postal units filed under fake key: {bad_city_postal[:5]}"
+            )
         mismatches = 0
         for unit in (*reading.units, *reading.printed_totals):
             for uc in unit.contests:
