@@ -22,14 +22,16 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   migrations, and shared instance, load, release, freeze and CLI mechanics);
   [`budget_pdf`](packages/budget_pdf/README.md) (reads plans,
   supplementary budgets and pages drawn as outlines; checks every total);
-  `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
-  and `finanzstatistik` (load, release, freeze, answers); the budget portal
-  `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
-  answers); and the deploy workflow `.github/workflows/haushalt.yml`. A running
-  API server, the MCP server and the other datasets of
-  [ARCHITECTURE.md](ARCHITECTURE.md) are still the plan; a decision in it
-  is Kyell's, and the commit that changes one changes the document with
-  it.
+  [`election_files`](packages/election_files/README.md) (pure reader for
+  official federal polling-district ZIP archives into the neutral JSON
+  reading); `haushalt` (load, register, release, freeze, answers);
+  `bevoelkerung` and `finanzstatistik` (load, release, freeze, answers);
+  the budget portal `web/haushalt/` (live as a prototype at
+  `haushalt.malenter.de` with frozen answers); and the deploy workflow
+  `.github/workflows/haushalt.yml`. A running API server, the MCP server
+  and the other datasets of [ARCHITECTURE.md](ARCHITECTURE.md) are still
+  the plan; a decision in it is Kyell's, and the commit that changes one
+  changes the document with it.
 - **An application package depends on the core package `malenter`,
   never on another application.** **Why:** each application is to be
   retired on its own once the municipality offers the same
