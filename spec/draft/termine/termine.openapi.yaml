@@ -1,0 +1,203 @@
+openapi: 3.1.0
+info:
+  title: Calendar, public files (draft)
+  version: 0.0.1
+  summary: The dates of a municipality and its villages, each with its source.
+  description: |
+    Draft of 2026-12-25, followed by no code (see `README.md` beside it).
+
+    Every answer is a file, written whenever its content changes and served
+    without a server behind it. There are no parameters: a client reads one
+    file and filters it itself.
+
+    A date belongs to whoever announced it. `source` names them and links to
+    their page; what the platform corrected is in `corrected`.
+
+    Null means that the source does not say. A date without a time has
+    `starts_at: null`; it is not midnight. An end that is only a default of
+    the source is null.
+  license: {name: MIT, identifier: MIT}
+servers:
+  - url: https://kalender.malenter.de
+tags:
+  - {name: data, description: For programs and the page.}
+  - {name: subscriptions, description: For calendar apps and feed readers.}
+paths:
+  /api/v1/dates.json:
+    get:
+      operationId: listDates
+      tags: [data]
+      summary: Every date from 60 days ago to 18 months ahead, soonest first.
+      responses:
+        "200": {description: The dates., content: {application/json: {schema: {$ref: "#/components/schemas/DateList"}}}}
+  /api/v1/feeds.json:
+    get:
+      operationId: listFeeds
+      tags: [data]
+      summary: The calendars that can be subscribed to.
+      responses:
+        "200": {description: The calendars., content: {application/json: {schema: {$ref: "#/components/schemas/FeedList"}}}}
+  /api/v1/sources.json:
+    get:
+      operationId: listSources
+      tags: [data]
+      summary: The sources, their terms, and when each was last read well.
+      responses:
+        "200": {description: The sources., content: {application/json: {schema: {$ref: "#/components/schemas/SourceList"}}}}
+  /abo/{feed}.ics:
+    get:
+      operationId: subscribeFeed
+      tags: [subscriptions]
+      summary: One calendar, for a calendar app. The address never changes.
+      parameters: [{$ref: "#/components/parameters/Feed"}]
+      responses:
+        "200": {description: An iCalendar file (RFC 5545)., content: {text/calendar: {schema: {type: string}}}}
+        "404": {description: There is no such calendar.}
+  /abo/{feed}.xml:
+    get:
+      operationId: readFeedNews
+      tags: [subscriptions]
+      summary: What was added to a calendar or changed in it in the last 30 days.
+      parameters: [{$ref: "#/components/parameters/Feed"}]
+      responses:
+        "200": {description: An RSS 2.0 file., content: {application/rss+xml: {schema: {type: string}}}}
+        "404": {description: There is no such calendar.}
+  /termin/{event}.ics:
+    get:
+      operationId: downloadEvent
+      tags: [subscriptions]
+      summary: One event with all its dates, to add once.
+      parameters:
+        - {name: event, in: path, required: true, description: The event's lasting identifier., schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: An iCalendar file (RFC 5545)., content: {text/calendar: {schema: {type: string}}}}
+        "404": {description: There is no such event.}
+components:
+  parameters:
+    Feed: {name: feed, in: path, required: true, description: "The calendar's slug, from `feeds.json`.", schema: {type: string, pattern: "^[a-z0-9-]+$"}}
+  schemas:
+    Text:
+      type: object
+      description: A sentence for the reader, in every language of the portal.
+      additionalProperties: false
+      required: [de, en]
+      properties: {de: {type: string}, en: {type: string}}
+    Place:
+      type: object
+      additionalProperties: false
+      required: [name, address, village, outside, lat, lon]
+      properties:
+        name: {type: string}
+        address: {type: [string, "null"]}
+        village: {type: [string, "null"], description: "Slug of the village or part of town; null when unknown or outside."}
+        outside: {type: boolean, description: True when it lies outside the municipality.}
+        lat: {type: [number, "null"]}
+        lon: {type: [number, "null"]}
+    SourceRef:
+      type: object
+      description: Who announced it, and where.
+      additionalProperties: false
+      required: [id, name, url]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        url: {type: string, format: uri, description: "The source's own page of this event, or its homepage."}
+    Change:
+      type: object
+      description: The values before the last change of time or place.
+      additionalProperties: false
+      required: [at, starts_on, starts_at, place]
+      properties:
+        at: {type: string, format: date-time}
+        starts_on: {type: [string, "null"], format: date, description: Null when the day is unchanged.}
+        starts_at: {type: [string, "null"], format: date-time, description: Null when the time is unchanged.}
+        place: {type: [string, "null"], description: Null when the place is unchanged.}
+    CouncilMeeting:
+      type: object
+      description: The key under which the council's dataset holds the same meeting.
+      additionalProperties: false
+      required: [source, number]
+      properties:
+        source: {type: string, description: The source that numbers it; municipality and district count separately.}
+        number: {type: string}
+    CalendarDate:
+      type: object
+      description: One single date. A series is one entry per date, all with the same `event`.
+      additionalProperties: false
+      required: [event, title, summary, starts_on, starts_at, ends_at, ends_on, series, status, place, category, organiser, feeds, source, further_sources, change, corrected, read_by_model, licence, council_meeting, updated_at]
+      properties:
+        event: {type: string, format: uuid, description: The event's lasting identifier; its page is `/termin/<event>/`.}
+        title: {type: string}
+        summary: {type: [string, "null"], description: "A short text of our own, never the source's."}
+        starts_on: {type: string, format: date, description: The local day.}
+        starts_at: {type: [string, "null"], format: date-time, description: Null for a date without a time.}
+        ends_at: {type: [string, "null"], format: date-time}
+        ends_on: {type: [string, "null"], format: date, description: "Last day, included, of a date without times that takes several days."}
+        series: {type: boolean, description: True when the event has more than one date.}
+        status:
+          type: string
+          enum: [confirmed, tentative, cancelled, withdrawn]
+          description: "`withdrawn`: the source no longer lists it and does not say why."
+        place: {anyOf: [{$ref: "#/components/schemas/Place"}, {type: "null"}]}
+        category: {type: string}
+        organiser: {type: [string, "null"]}
+        feeds: {type: array, items: {type: string}, description: Slugs of the calendars it is in.}
+        source: {$ref: "#/components/schemas/SourceRef"}
+        further_sources: {type: array, items: {$ref: "#/components/schemas/SourceRef"}}
+        change: {anyOf: [{$ref: "#/components/schemas/Change"}, {type: "null"}], description: Set for 14 days after a change.}
+        corrected: {type: array, items: {type: string}, description: Fields the platform set against the source.}
+        read_by_model: {type: boolean, description: True when a model read it from a page or a picture.}
+        licence: {type: [string, "null"], description: "SPDX id to pass on with this date; null for the file's own."}
+        council_meeting: {anyOf: [{$ref: "#/components/schemas/CouncilMeeting"}, {type: "null"}]}
+        updated_at: {type: string, format: date-time}
+    DateList:
+      type: object
+      additionalProperties: false
+      required: [written_at, licence, dates]
+      properties:
+        written_at: {type: string, format: date-time}
+        licence: {type: string, description: SPDX id of the file.}
+        dates: {type: array, items: {$ref: "#/components/schemas/CalendarDate"}}
+    Feed:
+      type: object
+      additionalProperties: false
+      required: [slug, title, description, group, ics, rss, ahead]
+      properties:
+        slug: {type: string}
+        title: {$ref: "#/components/schemas/Text"}
+        description: {$ref: "#/components/schemas/Text"}
+        group: {type: string, enum: [all, topic, village]}
+        ics: {type: string, format: uri}
+        rss: {type: string, format: uri}
+        ahead: {type: integer, minimum: 0, description: Dates to come.}
+    FeedList:
+      type: object
+      additionalProperties: false
+      required: [written_at, feeds]
+      properties:
+        written_at: {type: string, format: date-time}
+        feeds: {type: array, items: {$ref: "#/components/schemas/Feed"}}
+    Source:
+      type: object
+      additionalProperties: false
+      required: [id, name, homepage, kind, licence, terms, last_good_reading, stale, ahead]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        homepage: {type: string, format: uri}
+        kind:
+          type: string
+          enum: [calendar, page, submission]
+          description: "`calendar`: kept by its organiser and subscribed to. `page`: read by a model. `submission`: sent in."
+        licence: {type: [string, "null"]}
+        terms: {$ref: "#/components/schemas/Text"}
+        last_good_reading: {type: [string, "null"], format: date-time}
+        stale: {type: boolean, description: True when it has not been read well for two days.}
+        ahead: {type: integer, minimum: 0}
+    SourceList:
+      type: object
+      additionalProperties: false
+      required: [written_at, sources]
+      properties:
+        written_at: {type: string, format: date-time}
+        sources: {type: array, items: {$ref: "#/components/schemas/Source"}}

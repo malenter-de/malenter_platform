@@ -3,13 +3,15 @@
 Each frozen operation declared in ``spec/api/finanzstatistik.openapi.yaml`` has
 a corresponding function here (:func:`list_finance_stats_areas` and
 :func:`get_finance_stats`). Database reads touch only ``published.release``,
-``published.source``, ``published.finanzstatistik_indicator`` and
-``published.finanzstatistik_break``, so they work under ``malenter_api``. Knows
-no municipality.
+``published.source``, ``published.finanzstatistik_indicator``,
+``published.finanzstatistik_break`` and
+``published.finanzstatistik_history_check``, so they work under
+``malenter_api``. Knows no municipality.
 """
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
@@ -17,6 +19,14 @@ from typing import Any, cast
 
 import psycopg
 
+from finanzstatistik.history import (
+    HistoryCheckRow,
+    PreparedSeriesInfo,
+    SeriesPointInput,
+    build_area_history,
+    build_series_points_and_summary,
+    build_source_files_by_key,
+)
 from finanzstatistik.indicators import (
     ALLOWED_BREAK_KINDS,
     INDICATORS,
@@ -36,6 +46,10 @@ from malenter.freeze import (
 )
 
 _CATALOGUE_ORDER: dict[str, int] = {ind.code: idx for idx, ind in enumerate(INDICATORS)}
+_REFREEZE_HINT = (
+    "Run `just finance-stats-release` and `just finance-stats-freeze` again "
+    "to release and freeze with published.finanzstatistik_history_check."
+)
 
 
 @dataclass(frozen=True)
@@ -87,10 +101,67 @@ class PublishedFinanceStatsRelease:
     sources: tuple[SourceInfo, ...]
     rows: tuple[IndicatorRow, ...]
     breaks: tuple[SeriesBreakRow, ...] = ()
+    history_checks: tuple[HistoryCheckRow, ...] = ()
 
 
-def _decimal_to_json_number(value: Decimal) -> float:
-    return 0.0 if value == 0 else float(value)
+def _parse_int_json_tuple(raw: Any) -> tuple[int, ...]:
+    if raw is None:
+        return ()
+    parsed = json.loads(raw) if isinstance(raw, str) else raw
+    return tuple(sorted(int(x) for x in parsed))
+
+
+def _load_history_check_rows(
+    cur: psycopg.Cursor[Any],
+    release_id: int,
+) -> tuple[HistoryCheckRow, ...]:
+    raw_rows = cur.execute(
+        """
+        SELECT
+            ars,
+            status,
+            indicator_count,
+            primary_debt_per_resident_code,
+            primary_debt_total_code,
+            tax_rate_series_count,
+            tax_rate_overlap_years,
+            tax_rate_transition_year,
+            break_count,
+            non_public_only_years
+        FROM published.finanzstatistik_history_check
+        WHERE release_id = %s
+        ORDER BY ars ASC
+        """,
+        (release_id,),
+    ).fetchall()
+    parsed: list[HistoryCheckRow] = []
+    for row in raw_rows:
+        raw_status = str(row[1])
+        if raw_status == "ok":
+            status_val: str = "ok"
+        elif raw_status == "empty":
+            status_val = "empty"
+        else:
+            msg = (
+                f"Invalid history check status {raw_status!r} "
+                "in published.finanzstatistik_history_check"
+            )
+            raise ValueError(msg)
+        parsed.append(
+            HistoryCheckRow(
+                ars=str(row[0]).strip(),
+                status="ok" if status_val == "ok" else "empty",
+                indicator_count=int(row[2]),
+                primary_debt_per_resident_code=None if row[3] is None else str(row[3]),
+                primary_debt_total_code=None if row[4] is None else str(row[4]),
+                tax_rate_series_count=int(row[5]),
+                tax_rate_overlap_years=_parse_int_json_tuple(row[6]),
+                tax_rate_transition_year=None if row[7] is None else int(row[7]),
+                break_count=int(row[8]),
+                non_public_only_years=_parse_int_json_tuple(row[9]),
+            )
+        )
+    return tuple(parsed)
 
 
 def _load_indicator_rows(
@@ -224,12 +295,14 @@ def load_release(
             for src in raw_sources
         )
         breaks = _load_break_rows(cur, release_obj.release_id)
+        history_checks = _load_history_check_rows(cur, release_obj.release_id)
 
     return PublishedFinanceStatsRelease(
         release=release_obj,
         sources=sources,
         rows=rows,
         breaks=breaks,
+        history_checks=history_checks,
     )
 
 
@@ -275,6 +348,7 @@ def get_finance_stats(
     ars: str,
     *,
     release: str = "latest",
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Answer ``getFinanceStats`` (``GET /v1/finance-stats/{ars}``)."""
     data = resolve_published_release(
@@ -318,7 +392,8 @@ def get_finance_stats(
         key=lambda pair: (_CATALOGUE_ORDER.get(pair[0], len(INDICATORS)), pair[0], pair[1]),
     )
 
-    indicators: list[dict[str, Any]] = []
+    prepared_series: list[PreparedSeriesInfo] = []
+    raw_series_entries: list[tuple[tuple[str, str], dict[str, Any]]] = []
     for code, source_key in ordered_keys:
         meta = require_indicator(code)
         series_rows = sorted(grouped_series[(code, source_key)], key=lambda r: r.fiscal_year)
@@ -330,15 +405,47 @@ def get_finance_stats(
                 )
                 raise ValueError(msg)
 
-        series_values: list[dict[str, Any]] = []
-        for row in series_rows:
-            point: dict[str, Any] = {
-                "fiscal_year": row.fiscal_year,
-                "value": _decimal_to_json_number(row.value),
-            }
-            if row.page is not None:
-                point["page"] = row.page
-            series_values.append(point)
+        point_inputs = tuple(
+            SeriesPointInput(
+                fiscal_year=row.fiscal_year,
+                value=row.value,
+                source_key=source_key,
+                source_role=meta.source_role,
+                page=row.page,
+                official_url=row.official_url,
+                sha256=row.sha256,
+            )
+            for row in series_rows
+        )
+        series_breaks_dicts = [
+            item.to_dict()
+            for item in sorted(
+                grouped_breaks.get((code, source_key), ()),
+                key=lambda item: (item.fiscal_year, item.kind),
+            )
+        ]
+        series_values, series_summary = build_series_points_and_summary(
+            point_inputs, series_breaks_dicts, meta.unit
+        )
+
+        prepared_series.append(
+            PreparedSeriesInfo(
+                code=meta.code,
+                source_key=source_key,
+                unit=meta.unit,
+                subject=meta.subject,
+                side=meta.side,
+                primary_rank=meta.primary_rank,
+                source_role=meta.source_role,
+                is_change=meta.is_change,
+                key_indicator_order=meta.key_indicator_order,
+                label_de=meta.label_de,
+                label_en=meta.label_en,
+                points=point_inputs,
+                breaks=tuple(series_breaks_dicts),
+                summary=series_summary,
+            )
+        )
 
         series_entry: dict[str, Any] = {
             "code": meta.code,
@@ -347,21 +454,64 @@ def get_finance_stats(
             "unit": meta.unit,
             "source_key": source_key,
             "source_wording": meta.source_wording,
+            "subject": meta.subject,
+            "side": meta.side,
+            "is_primary": False,
+            "source_role": meta.source_role,
+            "is_change": meta.is_change,
+            "key_indicator_order": meta.key_indicator_order,
+            "all_zero": all(row.value == 0 for row in series_rows),
             "values": series_values,
+            "summary": series_summary,
         }
-        series_breaks = sorted(
-            grouped_breaks.get((code, source_key), ()),
-            key=lambda item: (item.fiscal_year, item.kind),
-        )
-        if series_breaks:
-            series_entry["breaks"] = [item.to_dict() for item in series_breaks]
+        if series_breaks_dicts:
+            series_entry["breaks"] = series_breaks_dicts
+        raw_series_entries.append(((code, source_key), series_entry))
+
+    history_dict, is_primary_map, computed_check = build_area_history(ars, prepared_series)
+
+    stored_by_ars = {chk.ars: chk for chk in data.history_checks}
+    stored_check = stored_by_ars.get(ars)
+    if require_stored_checks:
+        if stored_check is None:
+            raise ProblemError(
+                code="missing_history_checks",
+                title="Missing finance-statistics history checks",
+                detail=(
+                    f"Release {data.release.label!r} lacks published.finanzstatistik_history_check "
+                    f"for area {ars!r}. {_REFREEZE_HINT}"
+                ),
+            )
+        if stored_check != computed_check:
+            raise ProblemError(
+                code="stale_history_checks",
+                title="Stale finance-statistics history checks",
+                detail=(
+                    f"Release {data.release.label!r} stored published.finanzstatistik_history_check "
+                    f"differs from current history answers for area {ars!r}. {_REFREEZE_HINT}"
+                ),
+            )
+    if stored_check is not None:
+        history_dict["check"] = stored_check.to_dict()
+
+    indicators: list[dict[str, Any]] = []
+    for pair_key, series_entry in raw_series_entries:
+        series_entry["is_primary"] = is_primary_map.get(pair_key, False)
         indicators.append(series_entry)
 
-    area_sources = [sources_by_key[key].to_dict() for key in sorted(used_source_keys)]
+    files_by_source = build_source_files_by_key(area_rows)
+    area_sources: list[dict[str, Any]] = []
+    for key in sorted(used_source_keys):
+        src_dict: dict[str, Any] = dict(sources_by_key[key].to_dict())
+        src_files = files_by_source.get(key)
+        if src_files:
+            src_dict["files"] = src_files
+        area_sources.append(src_dict)
 
     return {
         "release": release_dict(data.release),
         "sources": area_sources,
         "area": area_dict(ars, area_rows[-1].area_name),
         "indicators": indicators,
+        "history": history_dict,
     }

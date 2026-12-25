@@ -1897,7 +1897,7 @@ export const de = {
 		dataPageLink: "Vollständiger Hinweis auf der Datenseite",
 		dataPageLinkAria: "Vollständiger Hinweis auf der Datenseite ({docLabel})",
 		markAlt: "enthält korrigierte Zahlen",
-		chartLegend: "korrigierte Zahlen (Originalfehler)",
+		chartLegend: "korrigierte Zahlen",
 		detailOne: "{docLabel}: 1 Korrektur",
 		detailMany: "{docLabel}: {count} Korrekturen",
 		docCorrectionsCount: "Korrekturen",
@@ -1917,12 +1917,12 @@ export const de = {
 		docShortPlan: "Plan",
 		docShortAccounts: "Jahresabschluss",
 		docShortSupplement: "Nachtrag",
-		foldAmendOneWithDelta: "Ein Druckfehler im {docShort} ist berichtigt ({delta})",
-		foldAmendOne: "Ein Druckfehler im {docShort} ist berichtigt",
+		foldAmendOneWithDelta: "Eine Angabe im {docShort} ist berichtigt ({delta})",
+		foldAmendOne: "Eine Angabe im {docShort} ist berichtigt",
 		foldRefileOne: "Eine Zuordnung im {docShort} ist berichtigt",
 		foldRefileMany: "Zuordnungen im {docShort} sind berichtigt",
-		foldMany: "{count} Druckfehler im {docShort} sind berichtigt",
-		foldYearsSummary: "Berichtigte Druckfehler: {years}",
+		foldMany: "{count} Angaben im {docShort} sind berichtigt",
+		foldYearsSummary: "Berichtigte Angaben: {years}",
 		foldGeneric: "Zahlen sind berichtigt",
 		foldWholeDiffSummary: "Abweichung zur gedruckten Gesamtsumme",
 		foldShortFormUnchanged: "Die gerundete Hauptzahl ändert sich nicht.",
@@ -2392,7 +2392,7 @@ export const de = {
 				firstNoComparisons:
 					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
 				secondWithAccounts:
-					"Ein Programm liest die Beträge aus den Haushaltsplänen, Nachtragshaushalten und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen und Nachtragshaushalten auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					"Ein Programm liest die Beträge aus den Haushaltsplänen, Nachtragshaushalten und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; einen anderen Betrag zeigen wir nur, wo andere gedruckte Zahlen ihm nachweislich widersprechen, und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen und Nachtragshaushalten auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				missingWithoutAccounts: "Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner.",
 				missingWithoutAccountsAndPerCapita: "Die folgenden weiteren Bereiche fehlen in dieser Veröffentlichung noch:",
 			},
@@ -2437,7 +2437,7 @@ export const de = {
 				{
 					id: "original-documents",
 					heading: "Die Zahlen stammen aus den Original-Dokumenten",
-					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					body: "Ein Programm liest die Beträge aus den Haushaltsplänen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; einen anderen Betrag zeigen wir nur, wo andere gedruckte Zahlen ihm nachweislich widersprechen, und weisen an den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				},
 				{
 					id: "recomputed-totals",
@@ -2446,23 +2446,23 @@ export const de = {
 				},
 				{
 					id: "corrections",
-					heading: "Korrekturen bei Druckfehlern im Originaldokument",
-					body: "Originaldokumente enthalten manchmal Druckfehler – zum Beispiel eine falsche Zahl in einer Zeile oder eine verwechselte Überschrift. Wir korrigieren eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den richtigen Wert eindeutig belegt. Unter der betroffenen Grafik oder Tabelle steht eine immer sichtbare, aufklappbare Zeile mit dem Wort „berichtigt“, gedrucktem und gezeigtem Wert sowie einem Link auf die Datenseite; ändert der Fehler die gerundete Hauptzahl, steht diese Zeile an der Hauptzahl. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen.",
+					heading: "Korrekturen",
+					body: "Originaldokumente widersprechen sich manchmal – zum Beispiel durch eine falsche Zahl in einer Zeile, eine verwechselte Überschrift oder zwei Zahlenstände in einem Plan. Wir ändern eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den gezeigten Wert belegt. Unter der betroffenen Grafik oder Tabelle steht eine immer sichtbare, aufklappbare Zeile mit dem Wort „berichtigt“, gedrucktem und gezeigtem Wert sowie einem Link auf die Datenseite; ändert die Korrektur die gerundete Hauptzahl, steht diese Zeile an der Hauptzahl. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen. Manche Dokumente drucken Ausgaben mit einem Minuszeichen; wir zeigen sie einheitlich ohne.",
 				},
 				{
 					id: "overall-totals",
 					heading: "Wie die Gesamtsummen entstehen",
-					body: "Die Gesamtsummen zählen wir aus den einzelnen Teilen des Haushalts zusammen. Für das Planjahr ergibt das genau die Summe, die auch im Gesamtergebnisplan steht – es sei denn, der Gesamtergebnisplan selbst enthält einen nachweisbaren Druckfehler, der dann auf der Datenseite dokumentiert ist. Bei älteren Jahren kann es kleine Abweichungen geben, zum Beispiel wenn die Gemeinde Aufgaben zwischen Bereichen verschoben hat.",
+					body: "Die Gesamtsummen zählen wir aus den einzelnen Teilen des Haushalts zusammen. Für das Planjahr ergibt das genau die Summe, die auch im Gesamtergebnisplan steht – es sei denn, der gedruckte Gesamtergebnisplan weicht nachweislich von seinen eigenen Teilplänen ab; das steht dann auf der Datenseite. Bei älteren Jahren kann es kleine Abweichungen geben, zum Beispiel wenn die Gemeinde Aufgaben zwischen Bereichen verschoben hat.",
 				},
 				{
 					id: "rounding",
 					heading: "Rundung und kleine Euro-Abweichungen",
-					body: "Auf den Seiten runden wir große Beträge zur Übersicht auf Millionen oder Tausend Euro und zeigen den genauen Wert auf Wunsch unter der Liste und in der Tabelle. Auch Prozentanteile sind einzeln gerundet und ergeben in der Summe nicht immer genau 100 %. Zudem drucken die Quelldokumente ganze Euro: Jahresabschlüsse rechnen zunächst centgenau und runden dann jede Zeile und jede Summe einzeln auf volle Euro, und Haushaltspläne drucken Beträge direkt in ganzen Euro. Deshalb kann die Summe einzeln gerundeter Zeilen – etwa nach Arten oder in der Überleitung zum Ergebnis – um einige Euro von der gedruckten Gesamtsumme abweichen. Wo eine solche Rundungsdifferenz auftritt, steht der Hinweis in der Tabelle.",
+					body: "Auf den Seiten runden wir große Beträge zur Übersicht auf Millionen oder Tausend Euro und zeigen den genauen Wert auf Wunsch unter der Liste und in der Tabelle. Auch Prozentanteile sind einzeln gerundet und ergeben in der Summe nicht immer genau 100 %. Jahresabschlüsse und einzelne Haushaltspläne drucken Beträge auf den Cent genau; wir runden dort jede Zeile und jede Summe einzeln auf ganze Euro. Die meisten Haushaltspläne drucken gleich ganze Euro. Deshalb kann die Summe einzeln gerundeter Zeilen – etwa nach Arten oder in der Überleitung zum Ergebnis – um einige Euro von der gedruckten Gesamtsumme abweichen. Wo eine solche Rundungsdifferenz auftritt, steht der Hinweis in der Tabelle.",
 				},
 				{
 					id: "original-names",
 					heading: "Namen wie im Original",
-					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir erfinden keine eigenen Kategorien und ändern Beträge nur bei nachweisbaren Druckfehlern.",
+					body: "Bezeichnungen übernehmen wir genau so, wie sie im Haushaltsplan stehen. Wir erfinden keine eigenen Kategorien und ändern Beträge nur, wo andere gedruckte Zahlen ihnen nachweislich widersprechen.",
 				},
 				{
 					id: "truncated-labels",

@@ -819,6 +819,10 @@ function resolveCanonicalGroupId(doc: Document, entry: Correction, groupIdLookup
 	return correctionFallbackGroupId(doc, entry);
 }
 
+function countSentences(text: string, locale: Locale): number {
+	return [...new Intl.Segmenter(locale, { granularity: "sentence" }).segment(text.trim())].length;
+}
+
 function buildImpactSuffix(
 	groupId: string,
 	measures: readonly MeasureCorrectionImpact[] | undefined,
@@ -1007,7 +1011,12 @@ export function buildFoldableCorrectionDisclosure(params: {
 		if (title) title = normalizePrintedLabel(title);
 
 		const rawImpactSuffix = buildImpactSuffix(gid, measures, anyShortFormChanged, Boolean(caveats), locale);
-		const impactSuffix = rawImpactSuffix && !explanation.includes(rawImpactSuffix) ? rawImpactSuffix : undefined;
+		// Three sentences at most: a reason that already fills them keeps the last word,
+		// unless the headline does change.
+		const hasRoom =
+			rawImpactSuffix === copy[locale].corrections.foldHeadlineChanged || countSentences(explanation, locale) < 3;
+		const impactSuffix =
+			rawImpactSuffix && hasRoom && !explanation.includes(rawImpactSuffix) ? rawImpactSuffix : undefined;
 
 		const unitNodesArg = bucket.unitNodes.length > 0 ? bucket.unitNodes : undefined;
 		const rows = groupCorrs.map((corr) => formatCorrectionTableRow(corr, doc, locale, unitNodesArg));

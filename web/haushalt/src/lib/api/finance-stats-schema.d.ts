@@ -64,6 +64,18 @@ export interface components {
 			/** @description The official name. */
 			name: string;
 		};
+		/** @description One publisher file read for this source, naming its official address, SHA-256 and covered fiscal years. */
+		SourceFile: {
+			/**
+			 * Format: uri
+			 * @description The publisher's own address of the file the figures were read from.
+			 */
+			official_url: string;
+			/** @description SHA-256 of that file. */
+			sha256: string;
+			/** @description Distinct fiscal years covered by this file, ascending. */
+			years: number[];
+		};
 		/** @description Where the official statistics' figures come from and how they are to be cited. */
 		Source: {
 			/** @description Stable source identifier referenced by `indicators[].source_key`. */
@@ -77,6 +89,8 @@ export interface components {
 			address: string;
 			/** @description SPDX id of this source's licence (for example `DL-DE-BY-2.0`, `CC0-1.0` or `CC-PDM-1.0`). */
 			licence: string;
+			/** @description Distinct publisher file addresses (`official_url`) read for this source, ordered by newest covered fiscal year descending then URL ascending. Present so clients cite publisher files from the API answers without reading `indicators.csv`. */
+			files?: components["schemas"]["SourceFile"][];
 		};
 		/** @description Areas with released official finance-statistics figures (external statistics, not the municipality's own budget plans or annual accounts). */
 		FinanceStatsAreaList: {
@@ -104,6 +118,8 @@ export interface components {
 			area: components["schemas"]["Area"];
 			/** @description One entry per indicator and source present for this area, in catalogue order (then `source_key` ascending). Each entry holds the official statistical figures by fiscal year, ascending, omitting years without a value. */
 			indicators: components["schemas"]["FinanceIndicatorSeries"][];
+			/** @description Precomputed long-series selections, source transitions, combined tax rates, exact cross-source comparisons, and the release-time verification check stored in `published.finanzstatistik_history_check`. */
+			history?: components["schemas"]["FinanceStatsHistory"];
 		};
 		FinanceIndicatorSeries: {
 			/** @description Stable indicator code from the platform's finance-statistics catalogue. */
@@ -121,10 +137,32 @@ export interface components {
 			source_key: string;
 			/** @description The statistical publisher's own wording or heading for this indicator. */
 			source_wording: string;
+			/** @description Semantic subject declared on the indicator (for example `debt_total`, `debt_per_resident`, `property_tax_b`, `trade_tax`, `property_tax_b_rate`, `trade_tax_rate`); null for ungrouped auxiliary indicators. */
+			subject?: string | null;
+			/**
+			 * @description Declared statement side (`revenue` for tax/grant/rate revenue indicators, `neutral` for debt, spending, levies and balances).
+			 * @enum {string}
+			 */
+			side?: "revenue" | "neutral";
+			/** @description True when this series is selected as the main series for its declared `subject` in this area's release, derived from the indicator declaration's priority rank. */
+			is_primary?: boolean;
+			/**
+			 * @description Whether this series comes from external official statistics (`statistics`) or enacted municipal budget bylaws (`bylaw`).
+			 * @enum {string}
+			 */
+			source_role?: "statistics" | "bylaw";
+			/** @description True when the indicator reports a signed year-on-year percentage change rather than a level. */
+			is_change?: boolean;
+			/** @description 1-based display rank for featured per-resident indicator charts; null for non-featured indicators. */
+			key_indicator_order?: number | null;
+			/** @description True when the series has at least one reported value and every reported value equals 0. */
+			all_zero?: boolean;
 			/** @description Released official statistical figures by fiscal year, ascending; years without a value are omitted. */
 			values: components["schemas"]["FiscalYearValue"][];
 			/** @description Documented breaks within this series where the statistical definition, population basis or source changes, ordered by `fiscal_year` and `kind` ascending; omitted when no documented break falls within the covered years. */
 			breaks?: components["schemas"]["SeriesBreak"][];
+			/** @description Precomputed first, newest, highest and lowest points, interior gap years, comparable spans, unbroken tail after the latest break, and overall change. */
+			summary?: components["schemas"]["SeriesSummary"];
 		};
 		SeriesBreak: {
 			/** @description First fiscal year reported on the new basis. */
@@ -139,13 +177,293 @@ export interface components {
 			/** @description One plain English sentence explaining the break. */
 			text_en: string;
 		};
+		/** @description Reference to one reported point in a series with exact value representation. */
+		SeriesPointRef: {
+			fiscal_year: number;
+			/** @description Exact fixed-point decimal value (`numeric(18,2)`). */
+			value_exact: string;
+			/** @description Exact integer euro cents (present for `EUR` and `EUR_per_resident`; omitted for `percent`). */
+			value_cents?: number;
+			source_key?: string;
+			/** @enum {string} */
+			source_role?: "statistics" | "bylaw";
+			page?: number;
+		};
+		/** @description Exact change between two fiscal years of a series, or why those two years may not be compared. */
+		SeriesYearChange: {
+			from_year: number;
+			to_year: number;
+			/** @description True when no documented break falls strictly after `from_year` up to `to_year`. */
+			comparable: boolean;
+			/** @description Exact signed difference (`to - from`) in fixed-point decimal form when `comparable` is true; null when not comparable. */
+			diff_exact: string | null;
+			/** @description Exact signed difference in euro cents for `EUR` and `EUR_per_resident` when `comparable` is true; omitted for `percent` or null when not comparable. */
+			diff_cents?: number | null;
+			/** @description Documented breaks lying strictly between `from_year` and `to_year` (inclusive of `to_year`) that forbid comparing the two years; empty when `comparable` is true. */
+			blocking_breaks: components["schemas"]["SeriesBreak"][];
+		};
+		/** @description Most recent step change strictly inside an unbroken span of a series (such as a tax-rate change). */
+		StepChange: {
+			change_year: number;
+			from_year: number;
+			from_value_exact: string;
+			to_value_exact: string;
+			diff_exact: string;
+			/** @enum {string} */
+			direction: "up" | "down";
+		};
+		/** @description Maximal contiguous segment of a series with no internal documented break; any two years in the same span may be compared. */
+		ComparableSpan: {
+			span_index: number;
+			first_year: number;
+			last_year: number;
+			from: components["schemas"]["SeriesPointRef"];
+			to: components["schemas"]["SeriesPointRef"];
+			has_span: boolean;
+			diff_exact: string | null;
+			diff_cents?: number | null;
+			/** @description Documented breaks at `first_year` that separate this span from the preceding span. */
+			preceding_breaks?: components["schemas"]["SeriesBreak"][];
+		};
+		/** @description Contiguous tail of a series strictly from its latest documented break onward (or the whole series when no break exists). */
+		UnbrokenTail: {
+			from: components["schemas"]["SeriesPointRef"];
+			to: components["schemas"]["SeriesPointRef"];
+			break_year: number | null;
+			break_text_de: string | null;
+			break_text_en: string | null;
+			has_span: boolean;
+			comparable: boolean;
+			diff_exact: string | null;
+			diff_cents?: number | null;
+			last_step_change: components["schemas"]["StepChange"] | null;
+		};
+		/** @description Precomputed extrema, gaps, comparability spans and unbroken tail of one indicator series. */
+		SeriesSummary: {
+			first: components["schemas"]["SeriesPointRef"];
+			newest: components["schemas"]["SeriesPointRef"];
+			/** @description Point with the maximum numeric value (earliest fiscal year breaks ties). */
+			highest: components["schemas"]["SeriesPointRef"];
+			/** @description Point with the minimum numeric value (earliest fiscal year breaks ties). */
+			lowest: components["schemas"]["SeriesPointRef"];
+			/** @description Interior integer fiscal years strictly between `first.fiscal_year` and `newest.fiscal_year` with no reported value. */
+			gap_years: number[];
+			comparable_spans: components["schemas"]["ComparableSpan"][];
+			unbroken_tail: components["schemas"]["UnbrokenTail"];
+			/** @description Change from `first` to `newest`, or why those two years may not be compared; null when the series has only one year. */
+			overall_change: components["schemas"]["SeriesYearChange"] | null;
+		};
 		FiscalYearValue: {
 			/** @description Fiscal year the figure refers to (for stock figures such as debt, as of 31 December of that year). */
 			fiscal_year: number;
-			/** @description Official statistical figure in the indicator's `unit`. */
+			/**
+			 * @deprecated
+			 * @description Deprecated floating-point representation of the figure in the indicator's `unit`. Prefer `value_exact` (and `value_cents` for euro amounts) for exact arithmetic and formatting.
+			 */
 			value: number;
+			/** @description Exact fixed-point decimal value as stored in `published.finanzstatistik_indicator` (`numeric(18,2)`). */
+			value_exact?: string;
+			/** @description Exact integer euro cents (present for `EUR` and `EUR_per_resident`; omitted for `percent`). */
+			value_cents?: number;
+			/**
+			 * Format: uri
+			 * @description The publisher's own address of the file this figure was read from.
+			 */
+			official_url?: string;
+			/** @description SHA-256 of the file this figure was read from. */
+			sha256?: string;
 			/** @description 1-based PDF page the figure was read from (present when the source document is a PDF page such as a municipal budget bylaw; omitted for spreadsheets, CSV exports or multi-page tables). */
 			page?: number;
+			/** @description Zero-based index into `summary.comparable_spans`; two points in the same series may be compared iff they share the same `span_index`. */
+			span_index?: number;
+			/** @description True when a preceding reported year exists and no documented break falls between that year and `fiscal_year`. */
+			comparable_to_previous?: boolean;
+			/** @description True when a documented break occurs at `fiscal_year` so a year-on-year percentage change for this year is not comparable. */
+			yoy_blocked_by_break?: boolean;
+			/** @description Exact change from the immediately preceding reported year, or why comparison is blocked; null for the earliest reported year. */
+			change_from_previous?: components["schemas"]["SeriesYearChange"] | null;
+		};
+		YearSpan: {
+			first_year: number;
+			last_year: number;
+			years: number[];
+		};
+		/** @description Exact comparison between two indicators of the same subject published by different sources in their newest shared fiscal year. */
+		CrossSourceDiff: {
+			fiscal_year: number;
+			/** @enum {string} */
+			unit: "EUR" | "EUR_per_resident" | "percent";
+			series_a_code: string;
+			series_a_source_key: string;
+			value_a_exact: string;
+			value_a_cents?: number;
+			series_b_code: string;
+			series_b_source_key: string;
+			value_b_exact: string;
+			value_b_cents?: number;
+			diff_exact: string;
+			diff_cents?: number;
+			abs_diff_exact: string;
+			abs_diff_cents?: number;
+		};
+		/** @description Newest per-resident core-budget debt highlight from the declared primary series, paired with total EUR debt in the same year when present. */
+		DebtHighlightAnswer: {
+			fiscal_year: number;
+			code: string;
+			source_key: string;
+			value_exact: string;
+			value_cents: number;
+			total_code: string | null;
+			total_source_key: string | null;
+			total_value_exact: string | null;
+			total_value_cents: number | null;
+		};
+		/** @description Declared primary and auxiliary debt series selections, breaks and exact comparisons. */
+		DebtHistoryMeta: {
+			total_code: string | null;
+			per_resident_code: string | null;
+			per_resident_alt_code: string | null;
+			/** @description Per-resident core-budget debt series sharing the source of `total_code` (or `non_public_code`), when present; null if no per-resident series shares that source. */
+			per_resident_total_source_code?: string | null;
+			/** @description Primary per-resident core-budget debt series when it comes from a different source than `per_resident_total_source_code`; null otherwise. */
+			per_resident_other_source_code?: string | null;
+			non_public_code: string | null;
+			yoy_code: string | null;
+			/** @description Primary debt series driving the headline summary (`total_code` when released, else `per_resident_code`). */
+			sentence_series_code: string | null;
+			/** @description Primary per-resident debt in the headline series's newest year, when available. */
+			sentence_per_resident_exact: string | null;
+			sentence_per_resident_cents: number | null;
+			/** @description Fiscal years present in `non_public_code` but absent from `total_code`, ascending. */
+			non_public_only_years: number[];
+			/** @description Fiscal years where debt year-on-year percentage change is blocked by a documented break, ascending. */
+			yoy_blocked_years: number[];
+			shared_year_diff: components["schemas"]["CrossSourceDiff"] | null;
+			highlight: components["schemas"]["DebtHighlightAnswer"] | null;
+		};
+		TaxSeriesRef: {
+			subject: string;
+			code: string;
+			source_key: string;
+		};
+		/** @description Span where combined joint taxes (`shared_taxes_share`) are reported before separate income and turnover tax series begin. */
+		SharedTaxesPreSplit: {
+			code: string;
+			first_year: number;
+			last_year: number;
+			split_year: number | null;
+			years: number[];
+		};
+		TaxYearRankItem: {
+			subject: string;
+			code: string;
+			value_exact: string;
+			value_cents: number;
+		};
+		/** @description Main tax-revenue series ranked descending by value in the newest official statistics year. */
+		TaxYearRanking: {
+			fiscal_year: number;
+			items: components["schemas"]["TaxYearRankItem"][];
+		};
+		TaxesHistoryMeta: {
+			series: components["schemas"]["TaxSeriesRef"][];
+			shared_taxes_code: string | null;
+			shared_taxes_pre_split: components["schemas"]["SharedTaxesPreSplit"] | null;
+			newest_year_ranking: components["schemas"]["TaxYearRanking"] | null;
+		};
+		/** @description Verified handoff where one official source ends and a second source continues the same subject. */
+		SourceTransition: {
+			subject: string;
+			from_source_key: string;
+			to_source_key: string;
+			from_last_year: number;
+			to_first_year: number;
+			overlap_years: number[];
+			verified_exact: boolean;
+		};
+		CombinedTaxRatePoint: {
+			fiscal_year: number;
+			/** @deprecated */
+			value: number;
+			value_exact: string;
+			/** @enum {string} */
+			source_kind: "statistics" | "bylaw";
+			source_key: string;
+			page?: number | null;
+			span_index: number;
+			comparable_to_previous: boolean;
+		};
+		/** @description One real-tax assessment rate series combining external statistics as far as they reach with municipal bylaws thereafter. */
+		CombinedTaxRateSeries: {
+			/** @enum {string} */
+			subject: "property_tax_b_rate" | "property_tax_a_rate" | "trade_tax_rate";
+			primary_code: string;
+			continuation_code: string | null;
+			label_de: string;
+			label_en: string;
+			/** @enum {string} */
+			unit: "percent";
+			points: components["schemas"]["CombinedTaxRatePoint"][];
+			breaks: components["schemas"]["SeriesBreak"][];
+			summary: components["schemas"]["SeriesSummary"];
+		};
+		TaxRatesLatestItem: {
+			/** @enum {string} */
+			subject: "property_tax_b_rate" | "property_tax_a_rate" | "trade_tax_rate";
+			code: string;
+			label_de: string;
+			label_en: string;
+			value_exact: string;
+		};
+		/** @description Latest year's combined tax rates and which property-tax series is primary for citizen summaries. */
+		TaxRatesLatest: {
+			fiscal_year: number;
+			/** @enum {string} */
+			source_kind: "statistics" | "bylaw";
+			source_key: string;
+			/** @enum {string|null} */
+			primary_property_tax_subject: "property_tax_b_rate" | "property_tax_a_rate" | null;
+			rates: components["schemas"]["TaxRatesLatestItem"][];
+		};
+		/** @description Combined real-tax assessment rate series across external statistics and enacted municipal bylaws. */
+		TaxRatesHistory: {
+			first_year: number;
+			last_year: number;
+			years: number[];
+			source_transition: components["schemas"]["SourceTransition"] | null;
+			lead_break: components["schemas"]["SeriesBreak"] | null;
+			breaks: components["schemas"]["SeriesBreak"][];
+			series: components["schemas"]["CombinedTaxRateSeries"][];
+			latest: components["schemas"]["TaxRatesLatest"] | null;
+		};
+		DistrictStateHistoryMeta: {
+			key_grants_per_resident_code: string | null;
+			levy_per_resident_code: string | null;
+		};
+		/** @description Release-time verification summary stored in `published.finanzstatistik_history_check`. */
+		FinanceStatsHistoryCheck: {
+			/** @enum {string} */
+			status: "ok" | "empty";
+			indicator_count: number;
+			primary_debt_per_resident_code: string | null;
+			primary_debt_total_code: string | null;
+			tax_rate_series_count: number;
+			tax_rate_overlap_years: number[];
+			tax_rate_transition_year: number | null;
+			break_count: number;
+			non_public_only_years: number[];
+		};
+		/** @description Precomputed long-series selections, source transitions, combined tax rates and release-time checks for one area. */
+		FinanceStatsHistory: {
+			year_span: components["schemas"]["YearSpan"];
+			/** @description Ordered indicator codes for featured per-resident charts, from indicator declarations. */
+			key_indicators: string[];
+			debt: components["schemas"]["DebtHistoryMeta"];
+			taxes: components["schemas"]["TaxesHistoryMeta"];
+			tax_rates: components["schemas"]["TaxRatesHistory"] | null;
+			district_state: components["schemas"]["DistrictStateHistoryMeta"];
+			source_transitions: components["schemas"]["SourceTransition"][];
+			check: components["schemas"]["FinanceStatsHistoryCheck"];
 		};
 	};
 	responses: never;

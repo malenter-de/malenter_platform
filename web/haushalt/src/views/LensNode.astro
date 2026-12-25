@@ -762,27 +762,21 @@ const movedRefilesHero =
 			)
 		: [];
 const planDescendantUnits = resolveUnitNodesBySlugs(index, currentNodeCaveatCol?.descendant_unit_slugs);
-// Review 4 L3: only include descendant corrections when the API reports at least one
-// changed measure on this ancestor column (never list an unshown internal-charge misprint).
-const planDescendantCorrections =
-	(currentNodeCaveatCol?.measures?.length ?? 0) > 0 ? (currentNodeCaveatCol?.descendant_corrections ?? []) : [];
+// `measures` names totals only. A correction that moves an amount between two kinds, or in the
+// internal charges, leaves every total alone and still changes a figure this page shows.
+const planDescendantCorrections = currentNodeCaveatCol?.descendant_corrections ?? [];
 const ancestorSummaryLinks =
 	planDescendantCorrections.length > 0
 		? buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view, {
 				deptRedirect,
 			})
 		: [];
-const accountsDescendantUnits =
+const accountsNodeScoped =
 	useAccountsAtHero && accountsCaveat
-		? resolveUnitNodesBySlugs(
-				index,
-				accountsCaveat.unit_corrections.map((entry) => entry.unit_slug),
-			)
-		: [];
-const accountsDescendantCorrections =
-	useAccountsAtHero && accountsCaveat && (accountsCaveat.measures?.length ?? 0) > 0
-		? accountsCaveat.unit_corrections.flatMap((entry) => entry.corrections)
-		: [];
+		? (accountsCaveat.lenses?.[lens]?.find((entry) => entry.id === currentNode.id) ?? null)
+		: null;
+const accountsDescendantUnits = accountsNodeScoped ? resolveUnitNodesBySlugs(index, accountsNodeScoped.unit_slugs) : [];
+const accountsDescendantCorrections = accountsNodeScoped ? accountsNodeScoped.corrections : [];
 const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 	accountsDescendantUnits,
 	index,

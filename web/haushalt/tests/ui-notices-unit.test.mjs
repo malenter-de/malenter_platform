@@ -969,6 +969,48 @@ test("Review 3 H1, L1 & L2 (unit): ungrouped comparison correction merges with c
 		/Die gerundete Hauptzahl ändert sich nicht/,
 		"L1: changes_short_form=false must state that the rounded headline figure does not change",
 	);
+
+	// A reason that fills three sentences by itself gets no fourth one, unless the headline changes.
+	const reason = "Der Gesamtplan nennt 50.000 € mehr. Das zeigen seine Teilpläne. Das Ergebnis bleibt gleich.";
+	for (const [changes, expected] of [
+		[false, undefined],
+		[true, "Dadurch ändert sich die angezeigte Hauptzahl."],
+	]) {
+		const long = corrMod.collectPageCorrections({
+			sources: [
+				{
+					doc,
+					corrections: [{ ...refileWithGid, note: reason }],
+					measures: [
+						{
+							measure: "expenses",
+							printed_eur: 1000000,
+							shown_eur: 1050000,
+							diff_eur: 50000,
+							changes_short_form: changes,
+							group_ids: ["single-00000000-1"],
+						},
+					],
+					anyShortFormChanged: changes,
+				},
+			],
+			caveats: {
+				documents: caveats.documents.map((d) => ({
+					...d,
+					groups: d.groups.map((g) => ({ ...g, reason_de: reason })),
+				})),
+			},
+			locale: "de",
+		});
+		assert.equal((long.below ?? long.above).groups[0].impactSuffix, expected, `headline changes: ${changes}`);
+	}
+});
+
+test("no line calls a correction a misprint: a plan may hold two sets of figures", async () => {
+	const { copy } = await import("../src/copy/index.ts");
+	for (const locale of ["de", "en"]) {
+		assert.doesNotMatch(JSON.stringify(copy[locale].corrections), /Druckfehler|printing error|misprint/i, locale);
+	}
 });
 
 test("Review 4 H1 & L4 (unit): collectPageSupplements merges all page sections into one grouped table with short summary", async () => {

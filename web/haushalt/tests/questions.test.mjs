@@ -41,7 +41,6 @@ import {
 	buildBarYTicks,
 	buildCombinedTaxRates,
 	deduplicateAxisTicks,
-	isSeriesAllZero,
 	selectNewestDebtPerResident,
 } from "../src/lib/finance-stats.ts";
 import {
@@ -67,6 +66,7 @@ import { buildResultBridgeLine, prepareLevelExplorer } from "../src/lib/view-hel
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteCached, runAstroBuildRaw } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { buildSyntheticFinanceStats } from "./helpers/finance-stats.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";
 import { buildSyntheticFlow, buildSyntheticInvestments } from "./helpers/series.mjs";
 import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
@@ -479,28 +479,7 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 	}
 });
 
-test("Req 7 (M3): isSeriesAllZero, buildBarYTicks, and deduplicateAxisTicks prevent zero-charts and duplicate labels", () => {
-	assert.equal(
-		isSeriesAllZero({
-			values: [
-				{ fiscal_year: 2021, value: 0 },
-				{ fiscal_year: 2022, value: 0 },
-				{ fiscal_year: 2023, value: 0 },
-			],
-		}),
-		true,
-	);
-	assert.equal(isSeriesAllZero({ values: [] }), false);
-	assert.equal(
-		isSeriesAllZero({
-			values: [
-				{ fiscal_year: 2021, value: 0 },
-				{ fiscal_year: 2022, value: 1 },
-			],
-		}),
-		false,
-	);
-
+test("Req 7 (M3): buildBarYTicks and deduplicateAxisTicks prevent duplicate labels on tiny/zero ranges", () => {
 	// Never emit duplicate formatted labels even on tiny/zero ranges.
 	for (const values of [[0], [0, 0.2], [0, 0.5], [0, 1], [0, 2], [0, 3], [0, 5], [0, 10], [0, 1000]]) {
 		const ticks = buildBarYTicks(values, "EUR_per_resident", "de");
@@ -1606,8 +1585,8 @@ test("hh-questions-2 Req 5 (Q8): names last property-tax rate change with year &
 		// Case 2 (Review 1 F1): Change AT a documented break (2024: 420 -> [break 2025] 2025: 550 -> 2026: 550)
 		// Break rule: NEVER compare across the break; question carries no direction word ("steigt"/"rising"),
 		// and the body is the data's own sentence about the break; the portal computes nothing across it.
-		const breakStats = structuredClone(baseStats);
-		const propB = breakStats.indicators.find((i) => i.code === "hebesatz_grundsteuer_b");
+		const breakStatsRaw = structuredClone(baseStats);
+		const propB = breakStatsRaw.indicators.find((i) => i.code === "hebesatz_grundsteuer_b");
 		propB.values.push({ fiscal_year: 2025, value: 550 }, { fiscal_year: 2026, value: 550 });
 		propB.breaks = [
 			{
@@ -1617,6 +1596,7 @@ test("hh-questions-2 Req 5 (Q8): names last property-tax rate change with year &
 				text_en: "2025 new assessment rate after reform.",
 			},
 		];
+		const breakStats = buildSyntheticFinanceStats(breakStatsRaw);
 		const q8Break = runQ8(breakStats, locale);
 		assert.ok(q8Break);
 		assert.doesNotMatch(
@@ -1637,20 +1617,20 @@ test("hh-questions-2 Req 5 (Q8): names last property-tax rate change with year &
 		assert.doesNotMatch(q8Break.body, /[+−-]\d/, `${locale}: must not compute a delta/percentage across break`);
 
 		// Two different notes in the break year: the portal's neutral sentence, with the rate after the break only.
-		const twoNotes = structuredClone(breakStats);
-		twoNotes.indicators
+		const twoNotesRaw = structuredClone(breakStatsRaw);
+		twoNotesRaw.indicators
 			.find((i) => i.code === "hebesatz_grundsteuer_b")
 			.breaks.push({ fiscal_year: 2025, kind: "source", text_de: "2025 neue Quelle.", text_en: "2025 new source." });
-		const q8Two = runQ8(twoNotes, locale);
+		const q8Two = runQ8(buildSyntheticFinanceStats(twoNotesRaw), locale);
 		assert.ok(norm(q8Two.body).includes(locale === "de" ? "550 %" : "550%"), `${locale}: must name post-break rate`);
 		assert.match(q8Two.body, locale === "de" ? /2025.*nicht vergleichbar/ : /2025.*not comparable/);
 		assert.doesNotMatch(q8Two.body, /420/);
 
 		// Case 3: Last change was a CUT (2024: 420 -> 2025: 380) -> question must NOT say "steigt" / "rising"
-		const cutStats = structuredClone(baseStats);
-		const propBCut = cutStats.indicators.find((i) => i.code === "hebesatz_grundsteuer_b");
+		const cutStatsRaw = structuredClone(baseStats);
+		const propBCut = cutStatsRaw.indicators.find((i) => i.code === "hebesatz_grundsteuer_b");
 		propBCut.values.push({ fiscal_year: 2025, value: 380 });
-		const q8Cut = runQ8(cutStats, locale);
+		const q8Cut = runQ8(buildSyntheticFinanceStats(cutStatsRaw), locale);
 		assert.ok(q8Cut);
 		assert.doesNotMatch(
 			q8Cut.question,
@@ -2054,8 +2034,10 @@ test("Requirements 1–8: built synthetic fixture, figure parity, M3, M4, Req 8,
 		assert.ok(socialInd, "Synthetic finance-stats fixture must contain social_benefits_per_resident");
 		for (const pt of socialInd.values) {
 			pt.value = 0;
+			pt.value_exact = "0.00";
+			pt.value_cents = 0;
 		}
-		await writeFile(statsJsonPath, JSON.stringify(statsJson, null, 2), "utf8");
+		await writeFile(statsJsonPath, JSON.stringify(buildSyntheticFinanceStats(statsJson), null, 2), "utf8");
 
 		// Copy fixture-taxes instance.toml and append synthetic [[unit_synonyms]] and [[outside_core_budget]].
 		const instancePath = path.join(tmpRoot, "instance.toml");

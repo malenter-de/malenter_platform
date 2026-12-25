@@ -1,0 +1,39 @@
+table: termine.run
+description: One reading of one source, good or not.
+primary_key: [id]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: source_id
+    type: text
+    description: The source that was read.
+    references: core.source.id
+  - name: fetched_at
+    type: timestamptz
+    description: When the answer came.
+  - name: state
+    type: text
+    description: What the answer was.
+    codes: [ok, empty, not_a_calendar, refused, unreachable]
+  - name: http_status
+    type: smallint
+    nullable: true
+    description: The status of the answer; null when there was none.
+  - name: records
+    type: integer
+    description: Events in the answer.
+  - name: ahead
+    type: integer
+    description: Single dates in it that lie ahead.
+  - name: held
+    type: boolean
+    description: True when the reading was not applied because it failed a check.
+  - name: held_reason
+    type: text
+    nullable: true
+    description: The check that held it; null unless `held`.
+  - name: raw_sha256
+    type: char(64)
+    nullable: true
+    description: Hash of the answer as it came.

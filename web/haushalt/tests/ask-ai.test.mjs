@@ -45,6 +45,7 @@ import { formatEuroExact, formatPercentValue } from "../src/lib/format.ts";
 import { codeMatchesPattern } from "../src/lib/instance-config.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
+import { buildSyntheticFinanceStats, buildSyntheticPopulation } from "./helpers/finance-stats.mjs";
 import { enrichAccountsPayload, enrichApiDir, enrichLensTree, enrichUnitDetail } from "./helpers/row-meta.mjs";
 import { buildSyntheticInvestments, buildSyntheticSeries } from "./helpers/series.mjs";
 import { buildSyntheticSupplements, buildSyntheticTopicsList } from "./helpers/topics.mjs";
@@ -946,39 +947,39 @@ function createRealSizeBriefInputs() {
 		}
 	}
 
-	const population = {
+	const population = buildSyntheticPopulation({
 		release: { label: "2026-12-17.1", released_at: "2026-12-17T10:00:00Z", licence: "DL-DE-BY-2.0" },
 		area,
 		source: {
 			publisher: "Statistisches Amt",
 			title: "Bevölkerung der Gemeinden",
 			licence: "DL-DE-BY-2.0",
-			official_url: "https://example.invalid/pop",
+			address: "https://example.invalid/pop",
 		},
 		figures: Array.from({ length: 15 }, (_, idx) => ({
 			reference_date: `${2011 + idx}-12-31`,
 			residents: 10_650 + idx * 20,
-			census_basis: 2011 + idx === 2022 ? "2022" : null,
+			basis: 2011 + idx >= 2022 ? "Zensus 2022" : "Zensus 2011",
 		})),
-	};
+	});
 
-	const financeStats = {
+	const financeStats = buildSyntheticFinanceStats({
 		release: { label: "2026-12-18.1", released_at: "2026-12-18T10:00:00Z", licence: "CC-BY-4.0" },
 		area,
 		sources: [
 			{
-				id: "stat-amt",
+				key: "stat-amt",
 				publisher: "Statistisches Amt",
 				title: "Schulden Kernhaushalte",
 				licence: "DL-DE-BY-2.0",
-				official_url: "https://example.invalid/debt",
+				address: "https://example.invalid/debt",
 			},
 			{
-				id: "wegweiser",
+				key: "wegweiser",
 				publisher: "Bertelsmann Stiftung",
 				title: "Wegweiser Kommune",
 				licence: "CC-BY-4.0",
-				official_url: "https://example.invalid/wk",
+				address: "https://example.invalid/wk",
 			},
 		],
 		indicators: [
@@ -987,7 +988,7 @@ function createRealSizeBriefInputs() {
 				label_de: "Schulden Kernhaushalt je Einwohner",
 				label_en: "Core budget debt per resident",
 				unit: "EUR_per_resident",
-				source: "wegweiser",
+				source_key: "wegweiser",
 				values: Array.from({ length: 19 }, (_, idx) => ({ fiscal_year: 2006 + idx, value: 300 + idx * 80 })),
 			},
 			{
@@ -995,7 +996,7 @@ function createRealSizeBriefInputs() {
 				label_de: "Schulden Kernhaushalt gesamt",
 				label_en: "Total core budget debt",
 				unit: "EUR",
-				source: "stat-amt",
+				source_key: "stat-amt",
 				values: [
 					{ fiscal_year: 2022, value: 18_557_000 },
 					{ fiscal_year: 2023, value: 16_022_000 },
@@ -1007,7 +1008,7 @@ function createRealSizeBriefInputs() {
 				label_de: "Hebesatz Grundsteuer B",
 				label_en: "Property tax B assessment rate",
 				unit: "percent",
-				source: "stat-amt",
+				source_key: "stat-amt",
 				values: [
 					{ fiscal_year: 2009, value: 360 },
 					{ fiscal_year: 2024, value: 425 },
@@ -1018,14 +1019,14 @@ function createRealSizeBriefInputs() {
 				label_de: "Hebesatz Gewerbesteuer",
 				label_en: "Trade tax assessment rate",
 				unit: "percent",
-				source: "stat-amt",
+				source_key: "stat-amt",
 				values: [
 					{ fiscal_year: 2009, value: 360 },
 					{ fiscal_year: 2024, value: 380 },
 				],
 			},
 		],
-	};
+	});
 
 	const topics = [
 		{

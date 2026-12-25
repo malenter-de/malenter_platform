@@ -551,5 +551,11 @@
 				}
 			]
 		}
-	]
+	],
+	"unit_agreement_check": {
+		"plan_year": 2025,
+		"status": "ok",
+		"shared_unit_count": 6,
+		"financial_unit_count": 0
+	}
 }

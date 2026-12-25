@@ -530,3 +530,120 @@ def test_two_area_release_lists_all_sources_on_list_and_area_sources_on_get() ->
     musterstadt = get_population(two_area, "990550028028")
     validator.validate("getPopulation", "/v1/population/990550028028", musterstadt)
     assert [s["id"] for s in musterstadt["sources"]] == ["musterland_population"]
+
+
+def test_get_population_emits_censuses_and_census_years() -> None:
+    """getPopulation exposes ordered census segments and sorted census_years."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    multi = PublishedPopulationRelease(
+        release=_sample_release().release,
+        source=SAMPLE_SOURCE,
+        sources=(SAMPLE_SOURCE, SAMPLE_HISTORY_SOURCE),
+        rows=(
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2005, 12, 31),
+                residents=970,
+                male=None,
+                female=None,
+                basis="Volkszählung 1987",
+                official_url="https://region.example.invalid/timeline",
+                sha256="1" * 64,
+                source_id="musterland_population_timeline",
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2011, 12, 31),
+                residents=985,
+                male=None,
+                female=None,
+                basis="Zensus 2011",
+                official_url="https://region.example.invalid/timeline",
+                sha256="1" * 64,
+                source_id="musterland_population_timeline",
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2021, 12, 31),
+                residents=1000,
+                male=490,
+                female=510,
+                basis="Zensus 2011",
+                official_url="https://stats.example.invalid/pop_2021.xlsx",
+                sha256="a" * 64,
+                source_id="musterland_population",
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2022, 12, 31),
+                residents=1020,
+                male=500,
+                female=520,
+                basis="Zensus 2022",
+                official_url="https://stats.example.invalid/pop_2022.xlsx",
+                sha256="b" * 64,
+                source_id="musterland_population",
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2025, 12, 31),
+                residents=1050,
+                male=500,
+                female=550,
+                basis="Zensus 2022",
+                official_url="https://stats.example.invalid/pop_2025.xlsx",
+                sha256="c" * 64,
+                source_id="musterland_population",
+            ),
+        ),
+    )
+
+    pop = get_population(multi, "990550028028")
+    validator.validate("getPopulation", "/v1/population/990550028028", pop)
+    assert pop["census_years"] == [1987, 2011, 2022]
+    assert pop["censuses"] == [
+        {
+            "basis": "Volkszählung 1987",
+            "census_year": 1987,
+            "transition_year": None,
+            "first_date": "2005-12-31",
+            "last_date": "2005-12-31",
+            "first_year": 2005,
+            "last_year": 2005,
+            "label_de": "Volkszählung 1987",
+            "label_en": "1987 census",
+        },
+        {
+            "basis": "Zensus 2011",
+            "census_year": 2011,
+            "transition_year": 2011,
+            "first_date": "2011-12-31",
+            "last_date": "2021-12-31",
+            "first_year": 2011,
+            "last_year": 2021,
+            "label_de": "Zensus 2011",
+            "label_en": "2011 census",
+        },
+        {
+            "basis": "Zensus 2022",
+            "census_year": 2022,
+            "transition_year": 2022,
+            "first_date": "2022-12-31",
+            "last_date": "2025-12-31",
+            "first_year": 2022,
+            "last_year": 2025,
+            "label_de": "Zensus 2022",
+            "label_en": "2022 census",
+        },
+    ]
+
+    # Null basis produces empty censuses and census_years.
+    altdorf = get_population(_sample_release(), "990550001001")
+    validator.validate("getPopulation", "/v1/population/990550001001", altdorf)
+    assert altdorf["censuses"] == []
+    assert altdorf["census_years"] == []

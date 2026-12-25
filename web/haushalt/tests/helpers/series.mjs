@@ -55,13 +55,24 @@ def load_dept(py):
 
 if op == "series":
     budget = inp["budget"]
+    acc_docs_only = {
+        yr: (doc["document"] if isinstance(doc, dict) and isinstance(doc.get("document"), dict) else doc)
+        for yr, doc in accounts_docs.items()
+    }
+    acc_full = {
+        yr: doc
+        for yr, doc in accounts_docs.items()
+        if isinstance(doc, dict) and isinstance(doc.get("result"), list)
+    }
     ans = build_series_answer_from_loaders(
         release=budget.get("release") or inp["release"],
         area=budget.get("area") or inp["area"],
         budget=budget,
         plans_by_year=plans_by_year,
         task_trees_by_plan_year=task_trees,
-        accounts_docs_by_year=accounts_docs,
+        accounts_docs_by_year=acc_docs_only,
+        tax_overview=inp.get("tax_overview"),
+        accounts_by_year=acc_full,
     )
 elif op == "comparisons":
     budget = inp["budget"]
@@ -171,6 +182,7 @@ export function buildSyntheticSeries({
 	plansByYear = null,
 	taskTreesByPlanYear = null,
 	accountsDocsByYear = null,
+	taxOverview = null,
 }) {
 	const fromSnaps = snapshots ? normalizePlansFromSnapshots(snapshots) : { plans: {}, taskTrees: {} };
 	return runPython({
@@ -181,6 +193,7 @@ export function buildSyntheticSeries({
 		plans_by_year: plansByYear ? toObj(plansByYear) : fromSnaps.plans,
 		task_trees: taskTreesByPlanYear ? normalizeTreeMap(taskTreesByPlanYear) : fromSnaps.taskTrees,
 		accounts_docs: toObj(accountsDocsByYear),
+		tax_overview: taxOverview,
 	});
 }
 

@@ -100,7 +100,7 @@ import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
 import { findDocumentHeldBack, unitHeldBackCountFromCaveats } from "../lib/held-back.ts";
 import { resolveOutsideCoreBudgetNote } from "../lib/instance-config.ts";
-import { getColumnFinancial, prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
+import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildDistinctTitle, formatUnitIdentifier, shortBasisWord } from "../lib/page-meta.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
@@ -370,12 +370,9 @@ const explainProps = prepareExplainProps(
 	taskIndex,
 	unitIsProvisional,
 );
-// Both groupings name the same unit, but a branch unit's node may carry the financial plan in only one of them.
-const unitFinancialNode =
-	[unitNode, taskUnitNode, deptUnitNode].find((node) => getColumnFinancial(node?.financial, ctx.column)) ?? unitNode;
-const lowerInvestmentsLine = unitFinancialNode
+const lowerInvestmentsLine = unitNode
 	? prepareLowerLevelInvestmentsLine({
-			node: unitFinancialNode,
+			node: unitNode,
 			col: ctx.column,
 			fiscalYear,
 			isActual: unitIsActual,

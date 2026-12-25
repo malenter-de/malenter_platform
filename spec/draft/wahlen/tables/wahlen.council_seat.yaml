@@ -1,0 +1,49 @@
+table: wahlen.council_seat
+description: >-
+  One seat of the council and who holds it for a time. Kept by hand in the
+  instance from official notices; moves to the council's dataset once there
+  is one. Holds nothing about a person beyond the public office: no address,
+  no telephone, no mail; `profile_url` leads to where these stand.
+primary_key: [id]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: election_id
+    type: integer
+    description: The election the council came from.
+    references: wahlen.election.id
+  - name: party_key
+    type: text
+    nullable: true
+    description: The list the seat was won by; null for an independent.
+    references: wahlen.party.key
+  - name: group_name
+    type: text
+    nullable: true
+    description: The group the member sits with, where it differs from the list.
+  - name: member_name
+    type: text
+    nullable: true
+    description: >-
+      The name as the notice prints it; null for a seat that is vacant.
+  - name: profile_url
+    type: text
+    nullable: true
+    description: >-
+      The member's own page in the council's information system, for whoever
+      wants to get in touch; null when there is none.
+  - name: role
+    type: text
+    nullable: true
+    description: A function in the council, as printed.
+  - name: from_date
+    type: date
+    description: Since when the seat is held like this.
+  - name: to_date
+    type: date
+    nullable: true
+    description: Until when; null today.
+  - name: source_url
+    type: text
+    description: The official notice.

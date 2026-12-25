@@ -259,6 +259,18 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   strictly from source document kind and column role. `haushalt.freeze` refuses
   a release missing `published.haushalt_caveat_check`, and the portal refuses
   to build from a frozen folder missing `caveats.json` or its check fields.
+- **Cross-lens unit agreement and budget tax/levy history (`getLens`,
+  `getSeries`):** during `haushalt release`, every unit node present in
+  both `task` and `department` lenses is verified to carry identical
+  result and financial figures and kinds; any disagreement aborts the
+  release before commit, and the passing summary is persisted in
+  `published.haushalt_lens_unit_check` (migration `0026`) and carried on
+  `LensTree.unit_agreement_check`. `haushalt.freeze` refuses a release
+  missing `published.haushalt_lens_unit_check`. In `api/`, `getSeries`
+  also carries `tax_and_levy_history` across released preliminary reports
+  and annual accounts so portals join municipal budget history with
+  external finance statistics by regional key and fiscal year without
+  reading individual annual-accounts files.
 
 ## Versioning and address stability
 

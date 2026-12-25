@@ -58,6 +58,7 @@ def _without_held_back_tables(value: Any) -> Any:
                 "chart_source",
                 "figure_kind",
                 "parts_figure_kind",
+                "unit_agreement_check",
             )
             and not (is_kind and k == "total")
         }
@@ -797,6 +798,7 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
     ]
     from dataclasses import replace
 
+    from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
@@ -815,6 +817,7 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
         result_checks=compute_result_checks(release),
         supplement_checks=compute_supplement_checks(release),
         caveat_checks=compute_caveat_checks(release),
+        lens_unit_checks=compute_lens_unit_checks(release),
     )
     for op_id, addr, payload in build_frozen_answers(checked):
         validator.validate(op_id, addr, payload)

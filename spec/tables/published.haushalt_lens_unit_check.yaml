@@ -1,0 +1,33 @@
+table: published.haushalt_lens_unit_check
+description: >-
+  Release-time cross-lens unit agreement check per released budget plan year
+  and view (`in_force` for every plan, plus `original` for every supplemented
+  plan): verifies that every unit node appearing in both the `task` and
+  `department` lenses carries identical result and financial figures and kinds.
+  Release refuses any disagreement before commit.
+primary_key: [release_id, ars, plan_year, view]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: plan_year
+    type: integer
+    description: Budget plan year checked across both lenses.
+  - name: view
+    type: text
+    description: "Plan view checked across both lenses: `in_force` for the released plan (including supplements) or `original` for the plan as first decided before supplements."
+    codes: [in_force, original]
+  - name: status
+    type: text
+    description: "Result of comparing every unit node shared by `task` and `department`: always `ok` in a committed release."
+    codes: [ok]
+  - name: shared_unit_count
+    type: integer
+    description: Number of unit nodes present in both `task` and `department` lenses verified identical in result and financial figures and kinds.
+  - name: financial_unit_count
+    type: integer
+    description: Number of those shared unit nodes carrying non-empty financial figures in both lenses.

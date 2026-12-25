@@ -809,29 +809,22 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			);
 		}
 
-		// Review 4 L3: year/ancestor pages must not list a descendant correction when no shown figure changes (measures: []).
-		for (const route of ["/2026/", "/en/2026/", "/2026/aufgabe/area-1/", "/en/2026/task/area-1/"]) {
-			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
-			assert.doesNotMatch(
-				html,
-				/data-correction-disclosure/,
-				`${route}: Review 4 L3 — ancestor page with measures=[] must not show a correction notice for an unshown internal-charge misprint`,
-			);
-		}
-		// group-1-1 and /2026/amt/ list the moved units 11101/11201 directly (keeping refile #page=42),
-		// but must NOT list the unshown -300 EUR internal-charge misprint (#page=38).
-		for (const route of [
-			"/2026/aufgabe/group-1-1/",
-			"/en/2026/task/group-1-1/",
-			"/2026/amt/",
-			"/en/2026/department/",
+		// A correction that leaves every total alone (measures: []) still changes a figure these pages
+		// show, here the internal charges: the line stands on every page above the unit, once.
+		for (const [route, word] of [
+			["/2026/", "berichtigt"],
+			["/en/2026/", "corrected"],
+			["/2026/aufgabe/area-1/", "berichtigt"],
+			["/en/2026/task/area-1/", "corrected"],
+			["/2026/aufgabe/group-1-1/", "berichtigt"],
+			["/2026/amt/", "berichtigt"],
 		]) {
 			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
-			assert.doesNotMatch(
-				html,
-				/#page=38\b/,
-				`${route}: Review 4 L3 — must not list the unshown -300 EUR internal-charge misprint (#page=38)`,
+			const lines = [...html.matchAll(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/gi)].filter(
+				(m) => /#page=38\b/.test(m[1]),
 			);
+			assert.equal(lines.length, 1, `${route}: the internal charge printed as -300 EUR must be named once`);
+			assert.ok(stripTags(lines[0][1]).includes(word), `${route}: the line must say "${word}"`);
 		}
 
 		// Review 4 L2: no nested brackets ((...)) in .bar-sub or .directory-lead on provisional pages.
@@ -1815,19 +1808,21 @@ test("hh-ui-notices Req 16: full site build with two more years (2027, 2028) and
 		const fsJson = JSON.parse(await readFile(fsJsonPath, "utf8"));
 		for (const ind of fsJson.indicators ?? []) {
 			if (!Array.isArray(ind.values) || ind.values.length === 0) continue;
-			const baseVal = ind.values[0].value;
 			const extra = [];
 			for (let yr = 1900; yr < 2020; yr += 1) {
-				extra.push({ fiscal_year: yr, value: baseVal });
+				extra.push({ ...ind.values[0], fiscal_year: yr });
 			}
 			ind.values = [...extra, ...ind.values];
+			// The answer itself names the first year of a series; the portal does not look for it.
+			if (ind.summary) ind.summary.first.fiscal_year = 1900;
 		}
 		await writeFile(fsJsonPath, JSON.stringify(fsJson), "utf8");
 		const distSplit = path.join(tmpBase, "dist-split");
-		buildSiteToOutDir(extApi, distSplit, {
+		const splitBuild = buildSiteToOutDir(extApi, distSplit, {
 			BEVOELKERUNG_API_DIR: popFixtureApiDir,
 			FINANZSTATISTIK_API_DIR: fsSplitDir,
 		});
+		assert.equal(splitBuild.status, 0, `the build with the long debt series must pass:\n${splitBuild.stderr}`);
 		const splitDeFiles = (await readdir(distSplit)).filter(
 			(f) => f.startsWith("haushalt-kompakt") && f.endsWith(".txt"),
 		);

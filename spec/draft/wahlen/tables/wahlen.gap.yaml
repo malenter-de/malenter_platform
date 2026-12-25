@@ -1,0 +1,34 @@
+table: wahlen.gap
+description: >-
+  Something that should be there and is not, so that a page can say so.
+  Comes from the instance.
+primary_key: [id]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: municipality_id
+    type: integer
+    description: The municipality.
+    references: core.area.id
+  - name: kind
+    type: text
+    description: The kind of election, as in `wahlen.election.kind`.
+  - name: from_date
+    type: date
+    description: First election concerned.
+  - name: to_date
+    type: date
+    description: Last election concerned.
+  - name: missing
+    type: text
+    description: >-
+      What is missing; `places` where the districts are known and cannot be
+      told apart.
+    codes: [everything, votes, districts, places]
+  - name: note_de
+    type: text
+    description: For the reader - what is known and who was asked when.
+  - name: note_en
+    type: text
+    description: The same in English.

@@ -379,9 +379,9 @@ first screen is simple, and nothing is hidden behind it.
    across the portal links to its official text via a checked SPDX map
    (`CC-BY-4.0`, `DL-DE-BY-2.0`, `CC0-1.0`, `MIT`; unknown ids fail the
    build); where a multi-year per-resident series crosses a census break
-   (`PopulationFigure.basis` changes), the chart marks it and a closed
-   `<details data-print-expand>` fold states the transition (Kyell,
-   2026-12-24). The denominator note on `/daten/` names missing 31
+   (`PopulationFigure.basis` changes), a closed `<details data-print-expand>`
+   fold states the transition (Kyell, 2026-12-24); on `/statistik/` the
+   chart marks it too. The denominator note on `/daten/` names missing 31
    December days only when a non-planning year actually lacked one,
    never solely for a planning year already explained by the `*` legend.
    Every formatted negative or signed amount and percentage on screen
@@ -439,7 +439,8 @@ first screen is simple, and nothing is hidden behind it.
    `#truncated-labels`, `#per-capita`), and nowhere else (keeping inline
    links such as *"Investitionen"* and *"nach Aufgabe"* and amounts such
    as *"dazu interne Verrechnungen"*). Where the
-   release corrected a proven printing error in the original document
+   release corrected an entry of the original document (never called a
+   misprint: a plan may hold two sets of figures)
    (`getCaveats`, `amend` or `refile`, grouped by cause `group_id`), each
    cause is collected **once per page** in one foldable form carrying
    *"berichtigt"* (*"corrected"*, never a `*` mark beside a number): at

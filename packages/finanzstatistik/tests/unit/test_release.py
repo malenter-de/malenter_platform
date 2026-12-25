@@ -731,6 +731,7 @@ def test_release_inserts_breaks_only_within_released_series_span(
     class _BreakCur:
         def __init__(self) -> None:
             self.inserted_breaks: list[tuple[Any, ...]] = []
+            self.inserted_history_checks: list[tuple[Any, ...]] = []
             self._one: Any = None
             self._all: list[Any] = []
 
@@ -758,6 +759,8 @@ def test_release_inserts_breaks_only_within_released_series_span(
             q = " ".join(query.split())
             if "INSERT INTO published.finanzstatistik_break" in q:
                 self.inserted_breaks = [tuple(row) for row in params]
+            elif "INSERT INTO published.finanzstatistik_history_check" in q:
+                self.inserted_history_checks = [tuple(row) for row in params]
 
         def fetchone(self) -> Any:
             return self._one
@@ -788,6 +791,21 @@ def test_release_inserts_breaks_only_within_released_series_span(
             "definition",
             "Bruch innerhalb der Reihe.",
             "Break inside the loaded span.",
+        )
+    ]
+    assert conn.cur.inserted_history_checks == [
+        (
+            1,
+            "999950028028",
+            "ok",
+            1,
+            None,
+            "debt_core_total",
+            0,
+            "[]",
+            None,
+            1,
+            "[]",
         )
     ]
 

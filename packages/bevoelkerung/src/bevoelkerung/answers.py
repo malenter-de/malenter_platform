@@ -9,6 +9,7 @@ under ``malenter_api``. Knows no municipality.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -204,6 +205,63 @@ def list_population_areas(
     return payload
 
 
+_CENSUS_YEAR_RE = re.compile(
+    r"\b(?:zensus|volkszählung|census)\b[^0-9]{0,20}(\d{4})|\b(\d{4})\s+census\b",
+    re.IGNORECASE,
+)
+_GERMAN_CENSUS_BASIS_RE = re.compile(r"^(?:Zensus|Volkszählung)\s+(\d{4})$", re.IGNORECASE)
+
+
+def _extract_census_year(basis: str) -> int | None:
+    match = _CENSUS_YEAR_RE.search(basis)
+    if match is None:
+        return None
+    raw = match.group(1) or match.group(2)
+    return int(raw) if raw is not None else None
+
+
+def _census_label_en(basis: str) -> str:
+    match = _GERMAN_CENSUS_BASIS_RE.match(basis.strip())
+    if match is not None:
+        return f"{match.group(1)} census"
+    return basis.strip()
+
+
+def _build_censuses(
+    rows: tuple[PopulationRow, ...] | list[PopulationRow],
+) -> tuple[list[dict[str, Any]], list[int]]:
+    """Build ordered chronological census segments and distinct census years from sorted rows."""
+    segments: list[dict[str, Any]] = []
+    for row in rows:
+        raw_basis = row.basis.strip() if row.basis is not None else ""
+        if not raw_basis:
+            continue
+        ref_iso = row.reference_date.isoformat()
+        ref_year = row.reference_date.year
+        if segments and segments[-1]["basis"] == raw_basis:
+            segments[-1]["last_date"] = ref_iso
+            segments[-1]["last_year"] = ref_year
+            continue
+        transition_year = None if not segments else ref_year
+        segments.append(
+            {
+                "basis": raw_basis,
+                "census_year": _extract_census_year(raw_basis),
+                "transition_year": transition_year,
+                "first_date": ref_iso,
+                "last_date": ref_iso,
+                "first_year": ref_year,
+                "last_year": ref_year,
+                "label_de": raw_basis,
+                "label_en": _census_label_en(raw_basis),
+            }
+        )
+    census_years = sorted(
+        {int(seg["census_year"]) for seg in segments if seg["census_year"] is not None}
+    )
+    return segments, census_years
+
+
 def get_population(
     source_data: PublishedPopulationRelease | psycopg.Connection[Any],
     ars: str,
@@ -262,11 +320,15 @@ def get_population(
             fig["source_id"] = row.source_id
         figures.append(fig)
 
+    censuses, census_years = _build_censuses(area_rows)
+
     payload: dict[str, Any] = {
         "release": release_dict(data.release),
         "source": primary_source.to_dict(),
         "area": area_dict(ars, area_rows[-1].area_name),
         "figures": figures,
+        "censuses": censuses,
+        "census_years": census_years,
     }
     if area_sources and all(src.id for src in area_sources):
         payload["sources"] = [src.to_entry_dict() for src in area_sources]

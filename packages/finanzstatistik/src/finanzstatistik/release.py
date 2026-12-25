@@ -7,6 +7,7 @@ Knows no municipality.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from typing import Any
 import psycopg
 
 from finanzstatistik.compare import verify_tax_rate_agreement
+from finanzstatistik.history import compute_history_checks_from_raw
 from finanzstatistik.indicators import UnknownIndicatorError, require_indicator
 from finanzstatistik.instance import (
     InstanceConfig,
@@ -515,6 +517,45 @@ def _insert_release_breaks(
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             """,
             breaks_to_insert,
+        )
+    try:
+        history_checks = compute_history_checks_from_raw(loaded_rows, breaks_to_insert)
+    except ValueError as exc:
+        raise ReleaseError(str(exc)) from exc
+    if history_checks:
+        cur.executemany(
+            """
+            INSERT INTO published.finanzstatistik_history_check (
+                release_id,
+                ars,
+                status,
+                indicator_count,
+                primary_debt_per_resident_code,
+                primary_debt_total_code,
+                tax_rate_series_count,
+                tax_rate_overlap_years,
+                tax_rate_transition_year,
+                break_count,
+                non_public_only_years
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s::jsonb)
+            """,
+            [
+                (
+                    release_id,
+                    chk.ars,
+                    chk.status,
+                    chk.indicator_count,
+                    chk.primary_debt_per_resident_code,
+                    chk.primary_debt_total_code,
+                    chk.tax_rate_series_count,
+                    json.dumps(list(chk.tax_rate_overlap_years)),
+                    chk.tax_rate_transition_year,
+                    chk.break_count,
+                    json.dumps(list(chk.non_public_only_years)),
+                )
+                for chk in history_checks
+            ],
         )
 
 

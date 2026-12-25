@@ -626,19 +626,20 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 		}
 
 		// 4. Nodes above in lens (group-1-1, area-1, root): foldable disclosure below the picture linking to corrected units.
-		// Review 4 L3: higher ancestors (/2026/, /2026/aufgabe/area-1/) where the -300 EUR internal-charge
-		// misprint changes no shown figure (measures: []) show no correction disclosure.
+		// The internal charge printed as -300 EUR (#page=38) changes no total, but the internal charges
+		// these pages show: every page above the unit names it, below the picture.
 		for (const route of ["/2026/", "/en/2026/", "/2026/aufgabe/area-1/"]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			assert.doesNotMatch(
-				html,
-				/data-correction-disclosure/,
-				`${route}: Review 4 L3 — ancestor with measures=[] must not show unshown internal-charge misprint`,
+			const discs = [...html.matchAll(/<details\b[^>]*data-correction-disclosure[^>]*>[\s\S]*?<\/details>/gi)].map(
+				(m) => m[0],
 			);
+			assert.equal(discs.length, 1, `${route}: one line for the corrected internal charge`);
+			assert.match(discs[0], /data-correction-placement="below"/, `${route}: no headline changes, so below`);
+			assert.ok(discs[0].includes("#page=38"), `${route}: must link #page=38`);
 			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: must never render '*' marks at numbers`);
 		}
-		// group-1-1 directly lists the unit moved by refile #page=42 (11101 / 11201), so it keeps that
-		// refile disclosure below the picture while omitting the unshown -300 EUR misprint (#page=38).
+		// group-1-1 directly lists the unit moved by refile #page=42 (11101 / 11201), so it names
+		// that refile and the corrected internal charge (#page=38) in one line below the picture.
 		for (const route of ["/2026/aufgabe/group-1-1/", "/en/2026/task/group-1-1/"]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const disc = html.match(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/i)?.[0] ?? "";
@@ -649,9 +650,10 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				`${route}: refile disclosure must stand below picture when headline is unchanged`,
 			);
 			assert.ok(disc.includes("#page=42"), `${route}: refile disclosure must link #page=42`);
+			assert.ok(disc.includes("#page=38"), `${route}: the corrected internal charge must be linked`);
 			assert.ok(
-				!disc.includes("4311000") && !disc.includes("#page=25") && !disc.includes("#page=38"),
-				`${route}: must never include 11201 non-leaf item amend or unshown -300 EUR misprint`,
+				!disc.includes("4311000") && !disc.includes("#page=25"),
+				`${route}: must never include 11201 non-leaf item amend`,
 			);
 			assert.match(disc, /data-correction-data-link/, `${route}: ancestor disclosure must link to /daten/`);
 			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: must never render '*' marks at numbers`);
@@ -754,9 +756,18 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const plain = stripTags(html);
-			assert.ok(
-				plain.includes(locale === "de" ? "Korrekturen bei Druckfehlern" : "Corrections for printing errors"),
-				`${route}: must include corrections explanation section`,
+			const corrections = catalogue.pages.method.sections.find((section) => section.id === "corrections");
+			const rendered =
+				html.match(/<section\b[^>]*data-method-section="corrections"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			const [, headingHtml = "", textHtml = ""] =
+				rendered.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>\s*<p\b[^>]*>([\s\S]*?)<\/p>/i) ?? [];
+			assert.ok(corrections.heading.trim() && corrections.body.trim(), `${locale}: corrections section must have text`);
+			assert.equal(stripTags(headingHtml).trim(), corrections.heading, `${route}: must head the corrections section`);
+			assert.equal(stripTags(textHtml).trim(), corrections.body, `${route}: must explain the corrections`);
+			assert.doesNotMatch(
+				`${corrections.heading} ${corrections.body}`,
+				/Druckfehler|printing error|misprint/i,
+				`${locale}: not every correction is a misprint`,
 			);
 			const contradictedClaim =
 				locale === "de"

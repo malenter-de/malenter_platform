@@ -47,8 +47,16 @@ export type AccountsSummary = components["schemas"]["AccountsSummary"];
 export type AnnualAccounts = operations["getAccounts"]["responses"]["200"]["content"]["application/json"];
 export type Area = components["schemas"]["Area"];
 export type Budget = operations["getBudget"]["responses"]["200"]["content"]["application/json"];
+export type BudgetDistrictStateSummary = components["schemas"]["BudgetDistrictStateSummary"];
+export type BudgetHistoryAmountPoint = components["schemas"]["BudgetHistoryAmountPoint"];
+export type BudgetHistoryTail = components["schemas"]["BudgetHistoryTail"];
 export type BudgetList = operations["listBudgets"]["responses"]["200"]["content"]["application/json"];
+export type BudgetOverviewAccountsDiff = components["schemas"]["BudgetOverviewAccountsDiff"];
+export type BudgetTaxLevyHistory = components["schemas"]["BudgetTaxLevyHistory"];
+export type BudgetTaxLevyLine = components["schemas"]["BudgetTaxLevyLine"];
+export type BudgetTaxesKindRef = components["schemas"]["BudgetTaxesKindRef"];
 export type CaveatAccounts = components["schemas"]["CaveatAccounts"];
+export type CaveatAccountsNode = components["schemas"]["CaveatAccountsNode"];
 export type CaveatAccountsUnit = components["schemas"]["CaveatAccountsUnit"];
 export type CaveatCheckStatus = components["schemas"]["CaveatCheckStatus"];
 export type CaveatCheckSummary = components["schemas"]["CaveatCheckSummary"];
@@ -724,7 +732,21 @@ export async function getPlan(ars: string, planYear: number): Promise<Plan> {
 	return raw;
 }
 
+export const LENS_UNIT_REFREEZE_HINT =
+	"Release and freeze again with `just budget-release` and `just budget-freeze` (published.haushalt_lens_unit_check).";
+
 function validateLensTree(tree: LensTree, opPath: string): LensTree {
+	const chk = tree.unit_agreement_check;
+	if (
+		chk?.status !== "ok" ||
+		typeof chk.plan_year !== "number" ||
+		typeof chk.shared_unit_count !== "number" ||
+		typeof chk.financial_unit_count !== "number"
+	) {
+		throw new Error(
+			`Frozen lens answer at ${opPath} is missing a verified unit_agreement_check. ${LENS_UNIT_REFREEZE_HINT}`,
+		);
+	}
 	for (const node of tree.nodes) {
 		validateKindEntries(node.kinds, `${opPath} node ${node.id} kinds`);
 		validateKindEntries(node.financial_kinds, `${opPath} node ${node.id} financial_kinds`);

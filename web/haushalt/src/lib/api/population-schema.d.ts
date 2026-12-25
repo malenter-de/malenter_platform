@@ -99,6 +99,25 @@ export interface components {
 				last_date: string;
 			}[];
 		};
+		/** @description One distinct census basis present in the area's released population figures, in chronological order. Lets portals and cross-dataset charts mark census years and transitions directly from the population answer without parsing `basis` strings or hard-coding census years. */
+		CensusEntry: {
+			/** @description Official census basis string as published by the source (for example `Zensus 2011`). */
+			basis: string;
+			/** @description Four-digit census year named by the basis (for example `1987`, `2011`, `2022`), or null if unnamed. */
+			census_year: number | null;
+			/** @description Year of `first_date` when this entry follows an earlier census basis in the release; null for the earliest basis. */
+			transition_year: number | null;
+			/** Format: date */
+			first_date: string;
+			/** Format: date */
+			last_date: string;
+			first_year: number;
+			last_year: number;
+			/** @description German display label for this census basis. */
+			label_de: string;
+			/** @description English display label for this census basis. */
+			label_en: string;
+		};
 		Population: {
 			release: components["schemas"]["Release"];
 			source: components["schemas"]["Source"];
@@ -107,6 +126,10 @@ export interface components {
 			area: components["schemas"]["Area"];
 			/** @description One entry per reference date, oldest first. */
 			figures: components["schemas"]["PopulationFigure"][];
+			/** @description Ordered chronological segments of distinct non-empty census bases present in `figures`, carrying each census year and transition year. */
+			censuses?: components["schemas"]["CensusEntry"][];
+			/** @description Sorted distinct census years (4-digit integers) declared across `censuses`. */
+			census_years?: number[];
 		};
 		PopulationFigure: {
 			/**

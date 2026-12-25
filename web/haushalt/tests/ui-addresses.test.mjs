@@ -1187,31 +1187,53 @@ test("Review 2 F2 & F6 (built pages): no lead-in sentence without a list, and no
 	}
 });
 
-test("Real data finding: a unit whose task node lacks the financial plan states the figures its department node carries", async () => {
+test("Req 7: unit page uses its own task-lens financial figures without cross-lens fallback, and refuses missing unit_agreement_check", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-addr-fin-"));
+	const prevApiDir = process.env.HAUSHALT_API_DIR;
 	try {
 		const apiDir = path.join(tmpBase, "api");
 		await cp(fixtureApiRoot, apiDir, { recursive: true });
 		const rel = (await collectFiles(apiDir)).filter((f) => f.endsWith("plans/2026/lenses/task.json"));
 		assert.equal(rel.length, 1);
 		const file = path.join(apiDir, rel[0]);
+
+		// 1. Unit page reads strictly from task lens (no cross-lens fallback from department lens).
 		const lens = JSON.parse(await readFile(file, "utf8"));
 		const node = lens.nodes.find((n) => n.unit?.slug === "produktbudget-11101");
 		assert.ok(node.financial.length > 0, "the fixture's node carries figures before they are taken away");
 		node.financial = [];
 		await writeFile(file, JSON.stringify(lens), "utf8");
 
-		const line = async (dir) => {
-			const html = await readFile(path.join(dir, "2026/einheit/produktbudget-11101/index.html"), "utf8");
-			return stripTags(html.slice(html.indexOf("Investitionen und Kredite (2026"))).slice(0, 400);
-		};
 		const env = { BEVOELKERUNG_API_DIR: fixturePopApi };
-		const complete = await line(buildSiteCached(fixtureApiRoot, env).distDir);
-		assert.match(complete, /Einzahlungen/);
-		assert.equal(await line(buildSiteCached(apiDir, env).distDir), complete);
+		const summarySlice = async (dir) => {
+			const html = await readFile(path.join(dir, "2026/einheit/produktbudget-11101/index.html"), "utf8");
+			const idx = html.indexOf("Investitionen und Kredite (2026");
+			return idx >= 0 ? stripTags(html.slice(idx)).slice(0, 400) : "";
+		};
+		const complete = await summarySlice(buildSiteCached(fixtureApiRoot, env).distDir);
+		assert.match(complete, /Einzahlungen/, "complete fixture must render unit financial summary");
+		const mutated = await summarySlice(buildSiteCached(apiDir, env).distDir);
+		assert.doesNotMatch(
+			mutated,
+			/Einzahlungen/,
+			"Unit.astro must not fall back to the department lens when task-lens financial figures are absent",
+		);
+
+		// 2. Stale lens JSON lacking unit_agreement_check fails loudly instructing to release and freeze again.
+		delete lens.unit_agreement_check;
+		await writeFile(file, JSON.stringify(lens), "utf8");
+		process.env.HAUSHALT_API_DIR = apiDir;
+		const { getLens } = await import("../src/lib/api/client.ts");
+		await assert.rejects(
+			() => getLens("999990000000", 2026, "task"),
+			/release and freeze again/i,
+			"Stale lens answer without unit_agreement_check must abort instructing to release and freeze again",
+		);
 	} finally {
+		if (prevApiDir === undefined) delete process.env.HAUSHALT_API_DIR;
+		else process.env.HAUSHALT_API_DIR = prevApiDir;
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });

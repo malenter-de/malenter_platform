@@ -661,12 +661,18 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 		return sb.definition;
 	};
 	const flatLabel = (s: string) => s.replace(/[()]/g, "").replace(/\s+/g, " ").trim();
-	const debtSeriesNames: Record<string, string> = {
-		debt_core_total: flatLabel(cb.sec6DebtColTotal),
-		debt_non_public_total: flatLabel(cb.sec6DebtColNonPublic),
-		wegweiser_debt_core_per_resident: flatLabel(cb.sec6DebtColPerResPrimary),
-		debt_core_per_resident: flatLabel(cb.sec6DebtColPerResStat),
-	};
+	const debtHist = financeStats?.history?.debt ?? null;
+	const debtSeriesNames: Record<string, string> = {};
+	if (debtHist?.total_code) debtSeriesNames[debtHist.total_code] = flatLabel(cb.sec6DebtColTotal);
+	if (debtHist?.non_public_code) {
+		debtSeriesNames[debtHist.non_public_code] = flatLabel(cb.sec6DebtColNonPublic);
+	}
+	if (debtHist?.per_resident_code) {
+		debtSeriesNames[debtHist.per_resident_code] = flatLabel(cb.sec6DebtColPerResPrimary);
+	}
+	if (debtHist?.per_resident_alt_code) {
+		debtSeriesNames[debtHist.per_resident_alt_code] = flatLabel(cb.sec6DebtColPerResStat);
+	}
 	const debtCodes = new Set(Object.keys(debtSeriesNames));
 	// Never drop a single year of debt data: keep all rows and name breaks concisely in our own short words.
 	const buildDebtBlock = (opts: { shortSources?: boolean; compactIntro?: boolean }): string[] => {
@@ -714,7 +720,7 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 				: fsModel.debtChart.tableBreakNotes
 						.map(
 							(bn) =>
-								`${bn.year} (${debtSeriesNames.wegweiser_debt_core_per_resident}): ${summarizeCompactBreak(bn.kind, bn.text)}`,
+								`${bn.year} (${flatLabel(cb.sec6DebtColPerResPrimary)}): ${summarizeCompactBreak(bn.kind, bn.text)}`,
 						)
 						.join(" | ");
 		const srcList = [
@@ -918,19 +924,9 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 					rateBreakGroups.set(key, { year, text: trimmed, series: [seriesName] });
 				}
 			};
-			const rateCodes = new Set([
-				"property_tax_a_rate",
-				"bylaw_property_tax_a_rate",
-				"property_tax_b_rate",
-				"bylaw_property_tax_b_rate",
-				"hebesatz_grundsteuer_b",
-				"trade_tax_rate",
-				"bylaw_trade_tax_rate",
-				"hebesatz_gewerbesteuer",
-			]);
 			const flatRateLabel = (s: string) => s.replace(/[()]/g, "").replace(/\s+/g, " ").trim();
 			for (const ind of ctx.inp.financeStats?.indicators ?? []) {
-				if (!rateCodes.has(ind.code)) continue;
+				if (!ind.subject?.endsWith("_rate")) continue;
 				const seriesName = flatRateLabel(locale === "de" ? ind.label_de : ind.label_en);
 				for (const brk of ind.breaks ?? []) {
 					addRateBreak(brk.fiscal_year, locale === "de" ? brk.text_de : brk.text_en, seriesName);

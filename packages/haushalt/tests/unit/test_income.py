@@ -1528,9 +1528,14 @@ def test_income_supplement_dropped_row_fallback_and_non_district_levy(
 
 def test_freeze_fails_when_release_has_no_stored_income_checks() -> None:
     """L1: freezing a release with fiscal years but no stored income_checks fails loudly."""
+    from haushalt.answers import compute_lens_unit_checks
     from haushalt.freeze import build_frozen_answers
 
     rel_unchecked = _build_general_finance_release()
+    rel_unchecked = replace(
+        rel_unchecked,
+        lens_unit_checks=compute_lens_unit_checks(rel_unchecked),
+    )
     assert rel_unchecked.income_checks == ()
     with pytest.raises(ValueError, match="haushalt release"):
         build_frozen_answers(rel_unchecked)

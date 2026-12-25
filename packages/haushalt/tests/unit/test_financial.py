@@ -67,6 +67,7 @@ def _without_held_back_tables(value: Any) -> Any:
                 "chart_source",
                 "figure_kind",
                 "parts_figure_kind",
+                "unit_agreement_check",
             )
             and not (is_kind and k == "total")
         }
@@ -954,6 +955,7 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
     # Every frozen answer for this release validates against the OpenAPI contract.
     from dataclasses import replace
 
+    from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
@@ -971,6 +973,7 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
         result_checks=compute_result_checks(rel),
         supplement_checks=compute_supplement_checks(rel),
         caveat_checks=compute_caveat_checks(rel),
+        lens_unit_checks=compute_lens_unit_checks(rel),
     )
     for op_id, address, payload in build_frozen_answers(rel_checked):
         validator.validate(op_id, address, payload)
@@ -1264,6 +1267,7 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
     out_dir = tmp_path / "should_not_exist"
     from dataclasses import replace
 
+    from haushalt.answers import compute_lens_unit_checks
     from haushalt.caveats import compute_caveat_checks
     from haushalt.income import compute_income_checks
     from haushalt.series import (
@@ -1281,6 +1285,7 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
         result_checks=compute_result_checks(rel),
         supplement_checks=compute_supplement_checks(rel),
         caveat_checks=compute_caveat_checks(rel),
+        lens_unit_checks=compute_lens_unit_checks(rel),
     )
     with pytest.raises(ContractValidationError) as exc_freeze:
         freeze_release(rel_checked, out_dir, spec_path=haushalt_openapi_spec)
@@ -2135,3 +2140,182 @@ def test_single_part_detailed_unheaded_financing_items_and_explicit_part2_rows()
     f_root = next(f for f in by_id["root"]["financial"] if f["fiscal_year"] == 2026)
     assert f_root["borrowing"] == 5_000 + (20 * 37 + 6)
     assert f_root["repayment"] == 1_200 + (20 * 40 + 6)
+
+
+def test_branch_unit_with_financial_child_matches_across_task_and_department_lenses() -> None:
+    """Req 7: a branch unit whose child carries the financial plan answers identical figures in both lenses."""
+    ars = "999990000000"
+    sha = "a" * 64
+    cols: tuple[tuple[int, str, int | None], ...] = (
+        (1, "result", 2022),
+        (2, "plan", 2023),
+        (3, "plan", 2024),
+    )
+    units = (
+        UnitRow(2024, "bereich-6", "Sachbereich", "6", None, "Allgemeine Finanzen", None),
+        UnitRow(
+            2024,
+            "gruppe-6101",
+            "Budgetgruppe",
+            "6101",
+            "6.1.1",
+            "Allgemeine Finanzwirtschaft",
+            "bereich-6",
+        ),
+        UnitRow(
+            2024,
+            "produkt-610101",
+            "Produktbudget",
+            "610101",
+            "6.1.1.00",
+            "Steuern und Kredite",
+            "gruppe-6101",
+        ),
+    )
+    amounts: list[AmountRow] = []
+    # Branch unit carries the result table (so it is a result leaf in the task lens),
+    # while its child unit carries the sole financial plan (no result table of its own).
+    for row_no, is_total, label, val in (
+        (1, False, "Steuern", 400_000),
+        (10, True, "Ordentliche Ertraege", 400_000),
+        (11, False, "Personalaufwendungen", 100_000),
+        (18, True, "Ordentliche Aufwendungen", 100_000),
+        (26, True, "Jahresergebnis", 300_000),
+    ):
+        for col_no, kind, fy in cols:
+            amounts.append(
+                AmountRow(
+                    ars=ars,
+                    plan_year=2024,
+                    statement="result",
+                    unit_slug="gruppe-6101",
+                    part=1,
+                    position=row_no,
+                    row_no=row_no,
+                    item_no=None,
+                    breakdown=None,
+                    is_total=is_total,
+                    account_groups=(),
+                    label=label,
+                    column_no=col_no,
+                    kind=kind,
+                    fiscal_year=fy,
+                    amount_eur=val,
+                    check_status="exact",
+                    document_sha256=sha,
+                    page=10,
+                )
+            )
+
+    amounts.extend(
+        _full_financial_table_amounts(
+            unit_slug="produkt-610101",
+            part=1,
+            base=100,
+            cols=cols,
+            include_financing=True,
+            plan_year=2024,
+        )
+    )
+
+    rel = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-25.1",
+            released_at=datetime(2026, 12, 25, 9, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ars,
+            area_name="Musterstadt",
+        ),
+        documents=(
+            DocumentRow(
+                plan_year=2024,
+                kind="budget_plan",
+                title="Haushaltsplan 2024",
+                official_url="https://example.invalid/plan_2024.pdf",
+                sha256=sha,
+                pages=20,
+                fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+                tables=2,
+                held_back=0,
+            ),
+        ),
+        units=units,
+        amounts=tuple(amounts),
+    )
+
+    task_by_id = {n["id"]: n for n in get_lens(rel, ars, 2024, "task")["nodes"]}
+    dept_by_id = {n["id"]: n for n in get_lens(rel, ars, 2024, "department")["nodes"]}
+
+    assert "gruppe-6101" in task_by_id
+    assert "gruppe-6101" in dept_by_id
+    assert len(dept_by_id["gruppe-6101"]["financial"]) == len(cols)
+    assert task_by_id["gruppe-6101"]["financial"] == dept_by_id["gruppe-6101"]["financial"]
+    assert (
+        task_by_id["gruppe-6101"]["financial_kinds"] == dept_by_id["gruppe-6101"]["financial_kinds"]
+    )
+    # Group, area, and root agree with department root (no double counting).
+    assert task_by_id["group-6-1-1"]["financial"] == dept_by_id["gruppe-6101"]["financial"]
+    assert task_by_id["root"]["financial"] == dept_by_id["root"]["financial"]
+
+
+def test_lens_unit_agreement_check_refuses_disagreement_and_missing_or_stale_stored_rows(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Req 7: release-time check refuses any cross-lens disagreement; freeze refuses missing/stale rows."""
+    from haushalt.answers import (
+        LensUnitCheckRow,
+        ProblemError,
+        verify_plan_lens_unit_agreement,
+    )
+
+    ars = sample_release.release.ars
+    task_nodes = copy.deepcopy(get_lens(sample_release, ars, 2026, "task")["nodes"])
+    dept_nodes = copy.deepcopy(get_lens(sample_release, ars, 2026, "department")["nodes"])
+
+    # Clean release agrees across both lenses.
+    check_row = verify_plan_lens_unit_agreement(task_nodes, dept_nodes, ars=ars, plan_year=2026)
+    assert check_row.status == "ok"
+    assert check_row.shared_unit_count > 0
+
+    # Tampering one shared unit's financial figures in the task lens refuses release.
+    tampered_task = copy.deepcopy(task_nodes)
+    unit_node = next(n for n in tampered_task if n["id"] == "produktbudget-11110")
+    unit_node["financial"] = []
+    with pytest.raises(ValueError, match="produktbudget-11110"):
+        verify_plan_lens_unit_agreement(tampered_task, dept_nodes, ars=ars, plan_year=2026)
+
+    # Missing stored check aborts get_lens(require_stored_checks=True) and freeze_release.
+    missing = replace(sample_release, lens_unit_checks=())
+    with pytest.raises(ProblemError) as exc_missing:
+        get_lens(missing, ars, 2026, "task", require_stored_checks=True)
+    assert exc_missing.value.code == "missing_lens_unit_checks"
+    assert "release and freeze" in exc_missing.value.detail
+
+    out_dir = tmp_path / "should_not_exist"
+    with pytest.raises(ProblemError) as exc_freeze_missing:
+        freeze_release(missing, out_dir, spec_path=haushalt_openapi_spec)
+    assert exc_freeze_missing.value.code == "missing_lens_unit_checks"
+    assert not out_dir.exists()
+
+    # Stale stored check aborts get_lens(require_stored_checks=True) and freeze_release.
+    stale_row = LensUnitCheckRow(
+        ars=ars,
+        plan_year=2026,
+        status="ok",
+        shared_unit_count=999,
+        financial_unit_count=0,
+    )
+    stale = replace(
+        sample_release,
+        lens_unit_checks=tuple(
+            stale_row if c.plan_year == 2026 else c for c in sample_release.lens_unit_checks
+        ),
+    )
+    with pytest.raises(ProblemError) as exc_stale:
+        get_lens(stale, ars, 2026, "task", require_stored_checks=True)
+    assert exc_stale.value.code == "stale_lens_unit_checks"
+    assert "release and freeze" in exc_stale.value.detail

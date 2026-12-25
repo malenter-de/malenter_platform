@@ -33,6 +33,7 @@ import { prepareFinanceStatsPageModel } from "../src/lib/finance-stats.ts";
 import { buildGlossaryJson } from "../src/lib/machine-data.ts";
 import * as openapi from "../src/lib/openapi.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { buildSyntheticFinanceStats } from "./helpers/finance-stats.mjs";
 
 const { bindOpenApiFrozenServer, isOperationFrozen } = openapi;
 
@@ -185,10 +186,10 @@ test("Unit (Req 4 / M13): prepareFinanceStatsPageModel emits perResidentDiffNote
 	assert.doesNotMatch(modelDe.debtChart?.perResidentDiffNote ?? "", /\.\s+\S/, "DE diff note must be one sentence");
 	assert.doesNotMatch(modelEn.debtChart?.perResidentDiffNote ?? "", /\.\s+\S/, "EN diff note must be one sentence");
 
-	const singleSeriesStats = {
+	const singleSeriesStats = buildSyntheticFinanceStats({
 		...stats,
 		indicators: stats.indicators.filter((ind) => ind.code !== "wegweiser_debt_core_per_resident"),
-	};
+	});
 	const singleModel = prepareFinanceStatsPageModel(singleSeriesStats, pop, "de");
 	assert.equal(
 		singleModel.debtChart?.perResidentDiffNote,

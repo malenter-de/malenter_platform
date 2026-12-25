@@ -2861,3 +2861,307 @@ def test_review_1_l4_load_release_reads_non_empty_result_diffs_and_printed_unit_
     assert loaded.documents[0].corrections[0].printed_unit_slug == "1-11-produktgruppe-111"
     assert len(loaded.supplement_checks) == 1
     assert loaded.supplement_checks[0].tax_overview_verdicts == (tov_verdict,)
+
+
+def test_series_tax_and_levy_history_matches_contract_and_computes_summaries(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Req 4: getSeries precomputes municipal tax/levy series, unbroken tails, diffs, and rankings."""
+    from haushalt.freeze import load_contract_validator
+    from haushalt.series import build_series_answer_from_loaders
+
+    ars = "999990000000"
+    release = {
+        "label": "2026-12-25.1",
+        "released_at": "2026-12-25T00:00:00Z",
+        "licence": "CC-BY-4.0",
+    }
+    area = {"ars": ars, "name": "Musterstadt"}
+    doc_sha = "a" * 64
+    budget = {
+        "release": release,
+        "area": area,
+        "plans": [],
+        "years": [
+            {
+                "fiscal_year": 2024,
+                "status": "actual",
+                "best": {"plan_year": 2024, "role": "plan", "totals": {}},
+                "planned": {"plan_year": 2024, "role": "plan", "totals": {}},
+                "accounts": {"totals": {"income": 1000, "expenses": 900, "result": 100}},
+            }
+        ],
+    }
+    tax_overview = {
+        "release": release,
+        "area": area,
+        "years": [2018, 2019, 2024, 2026],
+        "breaks": [
+            {
+                "fiscal_year": 2019,
+                "kind": "accounting_basis",
+                "text_de": "Umstellung auf Doppik 2019.",
+                "text_en": "Switch to double-entry accounting in 2019.",
+                "footnote": "1) Kameralistik",
+                "document_sha256": doc_sha,
+                "page": 5,
+            }
+        ],
+        "lines": [
+            {
+                "code": "grundsteuer_b",
+                "label_de": "Grundsteuer B",
+                "label_en": "Property tax B",
+                "account": "4013000",
+                "values": [
+                    {
+                        "fiscal_year": 2018,
+                        "kind": "result",
+                        "amount_eur": 1_500_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 1_600_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "kind": "plan",
+                        "amount_eur": 2_100_000,
+                        "precision_eur": 1000,
+                    },
+                ],
+            },
+            {
+                "code": "gewerbesteuer",
+                "label_de": "Gewerbesteuer",
+                "label_en": "Trade tax",
+                "account": "4014000",
+                "values": [
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 2_500_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "kind": "plan",
+                        "amount_eur": 3_000_000,
+                        "precision_eur": 1000,
+                    },
+                ],
+            },
+            {
+                "code": "einkommensteuer_anteil",
+                "label_de": "Gemeindeanteil an der Einkommensteuer",
+                "label_en": "Municipal share of income tax",
+                "account": "4021000",
+                "values": [
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 4_100_000,
+                        "precision_eur": 1000,
+                    },
+                ],
+            },
+            {
+                "code": "umsatzsteuer_anteil",
+                "label_de": "Gemeindeanteil an der Umsatzsteuer",
+                "label_en": "Municipal share of turnover tax",
+                "account": "4022000",
+                "values": [],
+            },
+            {
+                "code": "schluesselzuweisungen",
+                "label_de": "Schlüsselzuweisungen",
+                "label_en": "Key grants",
+                "account": "411",
+                "values": [
+                    {
+                        "fiscal_year": 2018,
+                        "kind": "result",
+                        "amount_eur": 3_000_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 3_200_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2024,
+                        "kind": "result",
+                        "amount_eur": 4_500_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "kind": "plan",
+                        "amount_eur": 4_800_000,
+                        "precision_eur": 1000,
+                    },
+                ],
+            },
+            {
+                "code": "kreisumlage",
+                "label_de": "Kreisumlage",
+                "label_en": "District levy",
+                "account": "5372000",
+                "values": [
+                    {
+                        "fiscal_year": 2018,
+                        "kind": "result",
+                        "amount_eur": 4_000_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2019,
+                        "kind": "result",
+                        "amount_eur": 4_100_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2024,
+                        "kind": "result",
+                        "amount_eur": 5_600_000,
+                        "precision_eur": 1000,
+                    },
+                    {
+                        "fiscal_year": 2026,
+                        "kind": "plan",
+                        "amount_eur": 5_900_000,
+                        "precision_eur": 1000,
+                    },
+                ],
+            },
+        ],
+    }
+    accounts_2024 = {
+        "fiscal_year": 2024,
+        "columns": [
+            {"fiscal_year": 2024, "role": "plan"},
+            {"fiscal_year": 2024, "role": "actual"},
+        ],
+        "result": [
+            {
+                "block": "ordinary_income",
+                "slug_de": "steuern",
+                "slug_en": "taxes",
+                "plain_de": "Steuern",
+                "plain_en": "Taxes",
+                "items": [
+                    {"item": "4013000", "amounts": [1_900_000, 1_950_000]},
+                    {"item": "4014000", "amounts": [2_700_000, 2_800_000]},
+                    {"item": "4021000", "amounts": [4_900_000, 5_100_000]},
+                    {"item": "4022000", "amounts": [400_000, 420_000]},
+                ],
+            },
+            {
+                "block": "ordinary_income",
+                "slug_de": "zuweisungen",
+                "slug_en": "grants",
+                "plain_de": "Zuweisungen",
+                "plain_en": "Grants",
+                "items": [
+                    # Prefix "411" must sum both 4111000 and 4112000.
+                    {"item": "4111000", "amounts": [4_000_000, 4_200_120]},
+                    {"item": "4112000", "amounts": [300_000, 300_230]},
+                ],
+            },
+            {
+                "block": "ordinary_expenses",
+                "slug_de": "transfers",
+                "slug_en": "transfers",
+                "plain_de": "Transferaufwendungen",
+                "plain_en": "Transfers",
+                "items": [
+                    {"item": "5372000", "amounts": [5_500_000, 5_599_600]},
+                ],
+            },
+        ],
+    }
+
+    payload = build_series_answer_from_loaders(
+        release=release,
+        area=area,
+        budget=budget,
+        plans_by_year={},
+        task_trees_by_plan_year={},
+        accounts_docs_by_year={},
+        tax_overview=tax_overview,
+        accounts_by_year={2024: accounts_2024},
+    )
+    validator = load_contract_validator(haushalt_openapi_spec)
+    validator.validate("getSeries", f"/v1/budget/{ars}/series", payload)
+
+    hist = payload["tax_and_levy_history"]
+    by_subj = {ln["subject"]: ln for ln in hist["lines"]}
+
+    # Prefix account "411" summed both 4111000 and 4112000; 2024 excluded from overview_only_results.
+    kg = by_subj["key_grants"]
+    assert kg["accounts_results"] == [
+        {"fiscal_year": 2024, "amount_eur": 4_500_350, "precision_eur": 1, "kind": "actual"}
+    ]
+    assert [p["fiscal_year"] for p in kg["overview_only_results"]] == [2018, 2019]
+    # Unbroken tail starts strictly at 2019 break (never compares 2018 -> 2024).
+    assert kg["unbroken_tail"] == {
+        "from_year": 2019,
+        "from_amount_eur": 3_200_000,
+        "to_year": 2024,
+        "to_amount_eur": 4_500_350,
+        "break_year": 2019,
+        "has_span": True,
+        "diff_eur": 1_300_350,
+    }
+
+    # Newest accounts tax ranking is sorted descending.
+    assert hist["newest_accounts_tax_ranking"] == {
+        "fiscal_year": 2024,
+        "items": [
+            {"subject": "income_tax", "code": "einkommensteuer_anteil", "amount_eur": 5_100_000},
+            {"subject": "trade_tax", "code": "gewerbesteuer", "amount_eur": 2_800_000},
+            {"subject": "property_tax_b", "code": "grundsteuer_b", "amount_eur": 1_950_000},
+            {"subject": "turnover_tax", "code": "umsatzsteuer_anteil", "amount_eur": 420_000},
+        ],
+    }
+    assert hist["newest_plan_tax_year"] == 2026
+
+    # Shared-year diff between overview and annual accounts.
+    assert hist["district_state_shared_year_diff"] == {
+        "fiscal_year": 2024,
+        "items": [
+            {
+                "subject": "key_grants",
+                "code": "schluesselzuweisungen",
+                "accounts_eur": 4_500_350,
+                "overview_eur": 4_500_000,
+                "diff_eur": 350,
+            },
+            {
+                "subject": "district_levy",
+                "code": "kreisumlage",
+                "accounts_eur": 5_599_600,
+                "overview_eur": 5_600_000,
+                "diff_eur": -400,
+            },
+        ],
+    }
+    assert hist["district_state_summary"] == {
+        "from_year": 2019,
+        "to_year": 2024,
+        "has_span": True,
+        "key_grants_from_eur": 3_200_000,
+        "key_grants_to_eur": 4_500_350,
+        "district_levy_to_eur": 5_599_600,
+    }
+    assert hist["taxes_kind"] == {
+        "slug_de": "steuern",
+        "slug_en": "taxes",
+        "plain_de": "Steuern",
+        "plain_en": "Taxes",
+    }

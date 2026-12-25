@@ -1797,7 +1797,7 @@ export const en: Copy = {
 		dataPageLink: "Full note on the data page",
 		dataPageLinkAria: "Full note on the data page ({docLabel})",
 		markAlt: "contains corrected figures",
-		chartLegend: "corrected figures (printing error)",
+		chartLegend: "corrected figures",
 		detailOne: "{docLabel}: 1 correction",
 		detailMany: "{docLabel}: {count} corrections",
 		docCorrectionsCount: "Corrections",
@@ -1817,12 +1817,12 @@ export const en: Copy = {
 		docShortPlan: "budget plan",
 		docShortAccounts: "annual accounts",
 		docShortSupplement: "supplement",
-		foldAmendOneWithDelta: "A printing error in the {docShort} is corrected ({delta})",
-		foldAmendOne: "A printing error in the {docShort} is corrected",
+		foldAmendOneWithDelta: "One entry in the {docShort} is corrected ({delta})",
+		foldAmendOne: "One entry in the {docShort} is corrected",
 		foldRefileOne: "A table assignment in the {docShort} is corrected",
 		foldRefileMany: "Table assignments in the {docShort} are corrected",
-		foldMany: "{count} printing errors in the {docShort} are corrected",
-		foldYearsSummary: "Corrected printing errors: {years}",
+		foldMany: "{count} entries in the {docShort} are corrected",
+		foldYearsSummary: "Corrected entries: {years}",
 		foldGeneric: "Figures are corrected",
 		foldWholeDiffSummary: "Difference from printed overall total",
 		foldShortFormUnchanged: "The rounded headline figure does not change.",
@@ -2273,7 +2273,7 @@ export const en: Copy = {
 				firstNoComparisons:
 					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
 				secondWithAccounts:
-					"A program reads the amounts from the budget plans, supplementary budgets and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for budget plans and supplementary budgets also its page in the PDF, so you can look it up in the original.",
+					"A program reads the amounts from the budget plans, supplementary budgets and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; we show a different amount only where other printed figures demonstrably contradict it, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for budget plans and supplementary budgets also its page in the PDF, so you can look it up in the original.",
 				missingWithoutAccounts: "Not included yet are figures per resident.",
 				missingWithoutAccountsAndPerCapita: "The following areas are still missing in this release:",
 			},
@@ -2318,7 +2318,7 @@ export const en: Copy = {
 				{
 					id: "original-documents",
 					heading: "The figures come from the original documents",
-					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
+					body: "A program reads the amounts from the budget plans the municipality publishes as PDF files. It takes the figures straight from the document; we show a different amount only where other printed figures demonstrably contradict it, with a notice at the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name its page in the PDF, so you can look it up in the original.",
 				},
 				{
 					id: "recomputed-totals",
@@ -2327,23 +2327,23 @@ export const en: Copy = {
 				},
 				{
 					id: "corrections",
-					heading: "Corrections for printing errors in original documents",
-					body: "Original documents sometimes contain printing errors — for example, a wrong figure in a row or a mixed-up heading. We correct a figure only when the document itself or another published document clearly proves the right one. Below the affected chart or table stands an always-visible foldable line containing the word “corrected”, opening to the printed and shown values with a link to the data page; if the error changes the rounded headline figure, that line stands at the headline figure. Figures whose right value we cannot prove stay out.",
+					heading: "Corrections",
+					body: "Original documents sometimes contradict themselves — for example, through a wrong figure in a row, a mixed-up heading or two sets of figures in one plan. We change a figure only when the document itself or another published document proves the one we show. Below the affected chart or table stands an always-visible foldable line containing the word “corrected”, opening to the printed and shown values with a link to the data page; if the correction changes the rounded headline figure, that line stands at the headline figure. Figures whose right value we cannot prove stay out. Some documents print expenses with a minus sign; we show them without one throughout.",
 				},
 				{
 					id: "overall-totals",
 					heading: "How the totals come about",
-					body: "We add up the whole budget's totals from its parts. For the plan year this gives exactly the total printed in the overall result plan – unless the overall result plan itself contains a proven printing error, in which case the correction is documented on the data page. For earlier years there can be small differences, for example when the municipality moved tasks between areas.",
+					body: "We add up the whole budget's totals from its parts. For the plan year this gives exactly the total printed in the overall result plan – unless the printed overall result plan demonstrably differs from its own partial plans, in which case the data page says so. For earlier years there can be small differences, for example when the municipality moved tasks between areas.",
 				},
 				{
 					id: "rounding",
 					heading: "Rounding and small euro differences",
-					body: "On the pages we round large amounts to millions or thousands of euros for readability and show the exact figure on request below the list and in the table. Percentage shares are also rounded individually and therefore may not add up to exactly 100%. The source documents themselves also print whole euros: annual accounts compute totals to the exact cent first and then round each row and each total separately to whole euros, while budget plans print whole euros directly. As a result, the sum of individually rounded rows – for example by kind of income or expense, or in the bridge to the result – can differ from the printed total by a few euros. Wherever such a rounding difference occurs, the note stands inside the table.",
+					body: "On the pages we round large amounts to millions or thousands of euros for readability and show the exact figure on request below the list and in the table. Percentage shares are also rounded individually and therefore may not add up to exactly 100%. Annual accounts and some budget plans print amounts to the exact cent; there we round each row and each total separately to whole euros. Most budget plans print whole euros directly. As a result, the sum of individually rounded rows – for example by kind of income or expense, or in the bridge to the result – can differ from the printed total by a few euros. Wherever such a rounding difference occurs, the note stands inside the table.",
 				},
 				{
 					id: "original-names",
 					heading: "Names as printed",
-					body: "Names are shown exactly as the budget plan prints them. We invent no categories of our own and change amounts only where a printing error is proven.",
+					body: "Names are shown exactly as the budget plan prints them. We invent no categories of our own and change amounts only where other printed figures demonstrably contradict them.",
 				},
 				{
 					id: "truncated-labels",

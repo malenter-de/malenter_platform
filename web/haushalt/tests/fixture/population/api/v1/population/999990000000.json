@@ -60,5 +60,30 @@
 			"official_url": "https://example.invalid/musterland/bevoelkerung-2025.xlsx",
 			"sha256": "1000000000000000000000000000000000000000000000000000000000000005"
 		}
-	]
+	],
+	"censuses": [
+		{
+			"basis": "Zensus 2011",
+			"census_year": 2011,
+			"transition_year": null,
+			"first_date": "2021-12-31",
+			"last_date": "2021-12-31",
+			"first_year": 2021,
+			"last_year": 2021,
+			"label_de": "Zensus 2011",
+			"label_en": "2011 census"
+		},
+		{
+			"basis": "Zensus 2022",
+			"census_year": 2022,
+			"transition_year": 2022,
+			"first_date": "2022-12-31",
+			"last_date": "2025-12-31",
+			"first_year": 2022,
+			"last_year": 2025,
+			"label_de": "Zensus 2022",
+			"label_en": "2022 census"
+		}
+	],
+	"census_years": [2011, 2022]
 }

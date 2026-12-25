@@ -703,11 +703,11 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
     assert [b["fiscal_year"] for b in by_code["bylaw_property_tax_b_rate"]["breaks"]] == [2025]
     assert "breaks" not in by_code["bylaw_trade_tax_rate"]
     assert all(pt["page"] == 1 for pt in by_code["bylaw_property_tax_b_rate"]["values"])
-    assert by_code["bylaw_property_tax_b_rate"]["values"][-1] == {
-        "fiscal_year": 2026,
-        "value": 600.0,
-        "page": 1,
-    }
+    last_bylaw_pt = by_code["bylaw_property_tax_b_rate"]["values"][-1]
+    assert last_bylaw_pt["fiscal_year"] == 2026
+    assert last_bylaw_pt["value"] == 600.0
+    assert last_bylaw_pt["value_exact"] == "600.00"
+    assert last_bylaw_pt["page"] == 1
 
     with psycopg.connect(database_url) as conn:
         released = load_release(conn, release="latest")
