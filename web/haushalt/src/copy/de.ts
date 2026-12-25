@@ -1884,6 +1884,8 @@ export const de = {
 		whyNotHeading: "Warum gehen einzelne Aufgaben nicht weiter zurück?",
 		whyNotBody:
 			"Einzelne Aufgaben wie Feuerwehr oder Kitas liegen erst ab {year} vor: Zum {date} hat die Gemeinde ihre Buchführung von der Kameralistik auf die Doppik umgestellt, und ältere Haushaltspläne wurden nie online veröffentlicht.",
+		whyNotBodyWithSource:
+			"Einzelne Aufgaben wie Feuerwehr oder Kitas liegen erst ab {year} vor: Zum {date} hat die Gemeinde ihre Buchführung von der Kameralistik auf die Doppik umgestellt ({source}), und ältere Haushaltspläne wurden nie online veröffentlicht.",
 		whyNotBodyFallback:
 			"Einzelne Aufgaben wie Feuerwehr oder Kitas liegen erst ab {year} vor, weil ältere Haushaltspläne nicht nach einheitlicher Doppik-Systematik online veröffentlicht wurden.",
 		whyNotTrendLink: "Über die Jahre (Aufgaben ab {year})",

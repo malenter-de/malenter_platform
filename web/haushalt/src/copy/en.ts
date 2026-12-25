@@ -1785,6 +1785,8 @@ export const en: Copy = {
 		whyNotHeading: "Why don't individual tasks go back further?",
 		whyNotBody:
 			"Individual tasks such as fire brigade or day care exist from {year} only: the municipality switched its bookkeeping from cameral to double-entry accounting on {date}, and older budget plans were never published online.",
+		whyNotBodyWithSource:
+			"Individual tasks such as fire brigade or day care exist from {year} only: the municipality switched its bookkeeping from cameral to double-entry accounting on {date} ({source}), and older budget plans were never published online.",
 		whyNotBodyFallback:
 			"Individual tasks such as fire brigade or day care exist from {year} only, because older budget plans were never published online under double-entry accounting.",
 		whyNotTrendLink: "Over the years (tasks since {year})",

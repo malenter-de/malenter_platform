@@ -2144,11 +2144,20 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	// Why not further?
 	// =========================================================================
 	const sinceYear = accountingSwitch?.doppikSinceYear ?? budgetFirstYear;
+	const switchSource = accountingSwitch
+		? (locale === "de" ? accountingSwitch.sourceDe : accountingSwitch.sourceEn).trim()
+		: "";
 	const whyNotBody = accountingSwitch?.doppikSince
-		? fill(dev.whyNotBody, {
-				year: sinceYear,
-				date: formatDate(accountingSwitch.doppikSince, locale),
-			})
+		? switchSource
+			? fill(dev.whyNotBodyWithSource, {
+					year: sinceYear,
+					date: formatDate(accountingSwitch.doppikSince, locale),
+					source: switchSource,
+				})
+			: fill(dev.whyNotBody, {
+					year: sinceYear,
+					date: formatDate(accountingSwitch.doppikSince, locale),
+				})
 		: fill(dev.whyNotBodyFallback, { year: sinceYear });
 
 	return {
