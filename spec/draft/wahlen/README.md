@@ -13,46 +13,13 @@
 | `tables/core.*.yaml` | What the core gains: levels, relations, areas without a regional key. `core.area.yaml` is the whole table as it would be, not a difference |
 | `tables/wahlen.*.yaml` | The internal schema |
 | `wahlen.openapi.yaml` | The read API |
-| this file | The reading a reader hands over, the checks, the files of a release |
-
-## The reading
-
-What `election_files` returns for one file. Every reader fills the same
-form; it is plain data and can be written as JSON.
-
-| Field | Meaning |
-|---|---|
-| `document` | SHA-256, file name, publisher's address |
-| `election` | kind, date, round, as far as the file says so; the source's declaration fills the rest, and a contradiction is an error |
-| `result_status` | `preliminary`, `final`, `corrected`, `unstated`, as the file prints it |
-| `contests[]` | `kind`, `options[]` with position, printed name, short name, and the column it was read from |
-| `units[]` | key and number as printed, name as printed, `kind`, `postal_mode`, the areas the file names above it, `turnout`, `votes` per option |
-| `printed_totals[]` | the same form, for the rows the file prints as sums |
-| `notes[]` | what the reader saw and could not place, with line or page |
-
-- **A reader reads and adds up nothing.** Sums are for checking.
-- **Null is not zero.** A field the file lacks is null; an option that did
-  not stand in a unit is missing, not 0.
-- **It knows no municipality:** it takes the key it is to look for, or
-  returns everything.
-- **It never runs what it reads.** Result pages with JavaScript are read as
-  text.
-- A scan has no reader. It is transcribed twice into a CSV with page and
-  line; a reader compares the two and refuses a difference.
+| this file | Places, the checks, the files of a release (the neutral reading moved to [`spec/readings/election_files.md`](../../readings/election_files.md)) |
 
 ## Units and places
 
-`unit.kind` and `unit.postal_mode` together say what a figure counts:
-
-| `kind` | `postal_mode` | Means |
-|---|---|---|
-| `ballot_box` | `included` | a polling district with its postal votes |
-| `ballot_box` | `separate` | a polling district, ballot box only; the postal votes are in units of kind `postal` |
-| `postal` | null | a postal district; no one is entitled in it |
-| `total` | `included` | the municipality, everything |
-| `total` | `excluded` | the municipality without postal votes |
-
-A place is made of units, per election, in the instance's `places.toml`:
+`unit.kind` and `unit.postal_mode` are defined in
+[`spec/readings/election_files.md`](../../readings/election_files.md). A place
+is made of units, per election, in the instance's `places.toml`:
 
 ```toml
 [[place]]
