@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -305,3 +307,23 @@ def test_multi_muni_postal_district_exceeding_cards_gets_note(tmp_path: Path) ->
     exceed = [n for n in reading.notes if n.code == "postal_district_exceeds_cards"]
     assert len(exceed) == 1
     assert "70" in exceed[0].message and "50" in exceed[0].message
+
+
+def test_formula_cell_without_reference_attribute(tmp_path: Path) -> None:
+    """Reproduce L2: a formula cell omitting the optional XML r attribute must be refused."""
+    src = _write_state_wb(
+        tmp_path / "f_with_ref.xlsx",
+        "Landtagswahl 2017",
+        [["77042001", "K", "N", "N 001", 43, "N", 260, 40, 300, 150, 30, 180, 2, 178, 90, 88]],
+        formulas={(4, 8): "G4+H4"},
+    )
+    no_ref = tmp_path / "f_without_ref.xlsx"
+    with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(no_ref, "w") as zout:
+        for name in zin.namelist():
+            data = zin.read(name)
+            if "sheet1" in name:
+                data = re.sub(rb'<c r="[A-Z]+4"', b"<c", data)
+            zout.writestr(name, data)
+
+    with pytest.raises(ElectionFileError, match=r"f_without_ref\.xlsx.*sheet1\.xml"):
+        read_election_file(no_ref, state_prefix="990")
