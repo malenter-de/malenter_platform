@@ -527,7 +527,7 @@ day; what is still open stands there, "What is decided".)*
 
 | Step | Who | Why first |
 |---|---|---|
-| Settle the reader's outgoing address | the directing session | A setting of the deployment; needed before `te-run` |
+| Settle who fetches until the home server stands | the directing session | A setting of the deployment; needed before `te-run` |
 | One mail each to the tourist office, to clubs without a calendar and to the parties and groups without one | Kyell, from drafts, later | Answers take weeks; nothing waits for them |
 | The subdomain, its certificate, its FTP user limited to its directory, its DNS record | a session in `~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud` | The address of a subscription cannot change later |
 

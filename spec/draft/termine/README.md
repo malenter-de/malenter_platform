@@ -32,6 +32,11 @@ it is plain data and can be written as JSON.
 | `records[].licence` | Where the source gives one per event |
 | `notes[]` | What the reader saw and could not place |
 
+- **Fetching and reading are two steps.** The fetch hands over the file as it
+  came with `fetched_at`, `address`, `sha256` and whether it was refused or
+  unreachable; the reader opens files and never the network. So a source can
+  be fetched by another machine or job than the one that reads, and a test
+  needs no source.
 - **A reader reads and decides nothing:** no village, no category of ours,
   no merging.
 - **It returns no description and no contact.** They are not taken over, so

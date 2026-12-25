@@ -235,8 +235,9 @@ calendar shares two keys with other datasets:
   reads their published answer like any other source, and has no election
   dates until there is one.
 
-**The reader's outgoing address** is a setting of the deployment, settled
-before the reader first runs there.
+**Who fetches is a setting of the deployment,** at every stage: the machine
+that reads, another one, or a scheduled job. Fetching and reading are two
+steps with a file between them.
 
 ### Pace
 
@@ -364,7 +365,7 @@ Three proposals stand without an objection and hold until there is one:
 | 8 | How far around? | Malente and its villages; the district council as its own calendar; Eutin and Plön not |
 | 9 | In what order? | The reader first, since it touches nothing of the budget or the elections; the page after `web-shared` |
 
-**Open:** the reader's outgoing address ("Where it runs"), and whether an agent may release by itself after each reading. The second would
+**Open:** who fetches until the home server stands ("Where it runs"), and whether an agent may release by itself after each reading. The second would
 change a principle of [VISION.md](../../VISION.md), "AI suggests, a person
 decides".
 
