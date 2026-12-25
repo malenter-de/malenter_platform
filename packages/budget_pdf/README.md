@@ -20,7 +20,7 @@ just budget-pdf ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Finanzen/Haushaltsplan
 
 That is `python -m budget_pdf <pdf>... --out _workspace/budget_pdf [--state SH]`.
 `--state` selects the federal state's `StateProfile` from `haushaltsrecht`
-(default `SH`); an unknown state code exits 1 with a sentence naming the code
+(default `SH`); an unknown state code exits 2 with a sentence naming the code
 and the available profiles. A
 plan of 700 pages takes about two minutes. For each document it prints the
 number of tables, how their check came out (with the supplement number when
