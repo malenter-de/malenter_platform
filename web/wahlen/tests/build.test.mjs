@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
+import { parse as parseToml } from "smol-toml";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 
 async function collectFiles(dir, baseDir = dir) {
@@ -183,4 +184,56 @@ test("preview.mjs --build-only succeeds on fixture folder and fails cleanly on m
 	);
 	assert.notEqual(badRes.status, 0, "preview.mjs must fail on missing folder");
 	assert.match(badRes.stderr, /does not exist/i);
+});
+
+test("H1: building with a real repository instance.toml uses the elections host, never the budget host", async () => {
+	const instancesDir = path.resolve(pkgRoot, "../../instances");
+	const entries = await readdir(instancesDir, { withFileTypes: true });
+	const instDir = entries.find((e) => e.isDirectory());
+	assert.ok(instDir, "Expected at least one instance under instances/");
+	const instFile = path.join(instancesDir, instDir.name, "instance.toml");
+	const instParsed = parseToml(await readFile(instFile, "utf8"));
+	const realArs = String(instParsed.area?.ars ?? "");
+	const budgetSite = String(instParsed.portal?.site ?? "").replace(/\/+$/, "");
+	assert.match(realArs, /^[0-9]{12}$/);
+	assert.ok(budgetSite.startsWith("https://"));
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-real-inst-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		// Re-key the fixture API directory to the real instance's ARS.
+		const oldArs = "039990001001";
+		const indexPath = path.join(apiDir, "v1/elections.json");
+		const oldCatPath = path.join(apiDir, `v1/elections/${oldArs}.json`);
+		const newCatPath = path.join(apiDir, `v1/elections/${realArs}.json`);
+		await writeFile(indexPath, (await readFile(indexPath, "utf8")).replaceAll(oldArs, realArs), "utf8");
+		await writeFile(newCatPath, (await readFile(oldCatPath, "utf8")).replaceAll(oldArs, realArs), "utf8");
+		await rm(oldCatPath);
+		const oldDetailDir = path.join(apiDir, `v1/elections/${oldArs}/elections`);
+		const newDetailDir = path.join(apiDir, `v1/elections/${realArs}/elections`);
+		await mkdir(newDetailDir, { recursive: true });
+		for (const f of await readdir(oldDetailDir)) {
+			const raw = await readFile(path.join(oldDetailDir, f), "utf8");
+			await writeFile(path.join(newDetailDir, f), raw.replaceAll(oldArs, realArs), "utf8");
+		}
+		await rm(path.join(apiDir, `v1/elections/${oldArs}`), { recursive: true, force: true });
+
+		const res = runWahlenBuild(apiDir, outDir, { WAHLEN_INSTANCE_FILE: instFile });
+		assert.equal(res.status, 0, `Build with real instance.toml failed:\n${res.stdout}\n${res.stderr}`);
+		const wahlenHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
+		const canonical = wahlenHtml.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? "";
+		assert.ok(canonical.startsWith("https://"), "Expected canonical URL");
+		assert.equal(
+			canonical.startsWith(budgetSite),
+			false,
+			`Canonical "${canonical}" must not point at budget portal "${budgetSite}"`,
+		);
+		assert.doesNotMatch(wahlenHtml, /#haushalt"/, "Footer feedback link must not point to #haushalt");
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
 });
