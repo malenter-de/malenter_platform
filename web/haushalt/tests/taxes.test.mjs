@@ -1271,7 +1271,7 @@ test("Layout & colours (live Chromium CDP at 1280 px and 375 px): ControlBar hei
 				const m = await browser.eval(`(() => {
 					const bar = document.querySelector("[data-control-bar]");
 					const strip = document.querySelector("[data-totals-strip]");
-					const ring = document.querySelector(".ring-svg");
+					const ring = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 					return {
 						barHeight: bar ? Math.ceil(bar.getBoundingClientRect().height) : null,
 						barGroups: bar ? bar.querySelectorAll("[data-control-group]").length : 0,

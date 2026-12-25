@@ -832,7 +832,6 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 				assert.ok(ring, `${route}: missing ring segment for segKey=${row.segKey}`);
 				assert.equal(row.row.slot, ring.slot, `${route}: bar-row slot mismatch for ${row.label}`);
 				assert.equal(row.mark?.slot, ring.slot, `${route}: bar-mark slot mismatch for ${row.label}`);
-				assert.equal(row.fill?.slot, ring.slot, `${route}: bar-fill-share slot mismatch for ${row.label}`);
 				assert.equal(
 					row.scaledFill?.slot,
 					ring.slot,
@@ -873,7 +872,6 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 		for (const row of g21Rows) {
 			const seg = g21Ring.get(row.segKey);
 			assert.equal(row.row.slot, seg.slot, `group-2-1 bar slot must match ring for ${row.label}`);
-			assert.equal(row.fill?.slot, seg.slot, `group-2-1 bar-fill-share slot must match ring for ${row.label}`);
 			assert.equal(row.scaledFill?.slot, seg.slot, `group-2-1 bar-fill-scaled slot must match ring for ${row.label}`);
 			assert.equal(row.row.shade, seg.shade, `group-2-1 bar shade must match ring for ${row.label}`);
 		}
@@ -959,11 +957,6 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 					if (row.segKey === "negative" || row.segKey === "other") continue;
 					assert.equal(row.row.slot, expectedSlot, `${slug}: unit composition row must use slot-${expectedSlot}`);
 					assert.equal(
-						row.fill?.slot,
-						expectedSlot,
-						`${slug}: unit composition bar-fill-share must use slot-${expectedSlot}`,
-					);
-					assert.equal(
 						row.scaledFill?.slot,
 						expectedSlot,
 						`${slug}: unit composition bar-fill-scaled must use slot-${expectedSlot}`,
@@ -988,12 +981,18 @@ test("Req 3, 4, 5, 6, 7, 8, 10 (built multi-year & rank-swapping fixture): consi
 		assert.equal(en.chartTextures.planning, "financial planning (dashed)");
 
 		// Req 8: "Nach Amt" lens uses neutral ramp (slot-neutral + shade-1..5 / slot-other), NEVER slots 1..8.
-		for (const route of ["/2026/amt/", "/en/2026/department/", "/2026/amt/unit-produktbudget-11201/"]) {
+		for (const route of ["/2026/amt/", "/en/2026/department/", "/2024/amt/"]) {
 			const html = await readFile(routeToDistFile(tmpOut, route), "utf8");
 			assert.doesNotMatch(html, /\bslot-[1-8]\b/, `${route}: department lens must never use slots 1..8`);
 			assert.match(html, /\bslot-neutral\b/, `${route}: department lens must use slot-neutral`);
 			assert.match(html, /\bshade-1\b/, `${route}: department lens must use neutral shade steps`);
 		}
+		// Parts section on a department-parent unit page uses the same neutral ramp.
+		const branchUnitHtml = await readFile(routeToDistFile(tmpOut, "/2026/einheit/produktbudget-11201/"), "utf8");
+		const partsBlock = branchUnitHtml.match(/<section\b[^>]*data-unit-parts-section[\s\S]*?<\/section>/i)?.[0] ?? "";
+		assert.doesNotMatch(partsBlock, /\bslot-[1-8]\b/, "unit parts section must never use task slots 1..8");
+		assert.match(partsBlock, /\bslot-neutral\b/, "unit parts section must use slot-neutral");
+		assert.match(partsBlock, /\bshade-1\b/, "unit parts section must use neutral shade steps");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
@@ -1116,11 +1115,6 @@ test("Review 3 F3 (built fixture with top-level areas < 2 %): ring folds them in
 					areaRow.mark?.slot,
 					expectedSlot,
 					`${route}: ${id} bar-mark swatch must keep fixed slot-${expectedSlot}`,
-				);
-				assert.equal(
-					areaRow.fill?.slot,
-					expectedSlot,
-					`${route}: ${id} bar-fill-share must keep fixed slot-${expectedSlot}`,
 				);
 				assert.equal(
 					areaRow.scaledFill?.slot,
@@ -1364,7 +1358,7 @@ test("review_1 L1 (Req 8a): slot-unassigned uses a non-colour dot pattern over -
 		);
 		assert.match(
 			html,
-			/<span\b[^>]*class="bar-dots\s+bar-fill-share\s+slot-unassigned\b/i,
+			/<span\b[^>]*class="bar-dots\s+bar-fill-scaled\s+slot-unassigned\b/i,
 			"L1: unassigned bar track must render non-stretching CSS dot overlay",
 		);
 	} finally {
@@ -1715,7 +1709,10 @@ test("hh-web-colours-2 Req 1 (live Chromium, 7-department fixture): no two named
 				};
 				const namedSegs = [];
 				let otherSeg = null;
-				for (const wrap of document.querySelectorAll("[data-ring-segment]")) {
+				const visibleSvg = [...document.querySelectorAll(".ring-svg")].find(
+					(s) => s.getBoundingClientRect().width > 0,
+				);
+				for (const wrap of (visibleSvg || document).querySelectorAll("[data-ring-segment]")) {
 					const key = wrap.getAttribute("data-ring-segment");
 					const pathEl = wrap.querySelector(".ring-seg");
 					if (!pathEl) continue;

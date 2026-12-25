@@ -10,25 +10,44 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { lensRoute, topicRoute, unitRoute } from "../i18n/routes.ts";
-import type { Node, Topic } from "./api/index.ts";
+import {
+	incomeKindRoute,
+	incomeRoute,
+	investmentsRoute,
+	lensRoute,
+	supplementRoute,
+	topicRoute,
+	trendRoute,
+	unitRoute,
+	yearRoute,
+} from "../i18n/routes.ts";
+import type { FiscalYear, Income, Investments, Node, Plan, PlanSummary, Topic } from "./api/index.ts";
 import {
 	type ColumnRef,
+	canonicalIncomeKindView,
+	canonicalInvestmentsView,
+	canonicalYearView,
 	getColumnExpensesOrNull,
 	getSingleUnassignedChild,
 	getTrail,
 	hasChildren,
 	type LensIndex,
+	PICTURE_ANCHOR,
+	resolveDepartmentUnitRedirectSlug,
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort } from "./format.ts";
+import { findIncomeKindBySlug, hasReportedIncomeKinds, selectIncomeView } from "./income.ts";
 import {
 	type AreaEnglishNames,
 	codeMatchesPattern,
 	type LevelPlainNames,
+	type SearchHintConfig,
 	type UnitSynonymConfig,
 } from "./instance-config.ts";
+import { selectInvestmentsView } from "./investments.ts";
 import type { DirectoryQuestionShortcut } from "./questions.ts";
+import { KIND_SLUG_TAXES } from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import {
@@ -174,13 +193,53 @@ export interface DirectoryAreaLegendItem {
 	colorSlot: ChartSlot;
 }
 
+export interface DirectorySearchHint {
+	id: string;
+	title: string;
+	description: string;
+	kindLabel: string;
+	href?: string;
+	searchText: string;
+	isPlainNote: boolean;
+}
+
 export interface PreparedDirectory {
 	totalCount: number;
 	topics: DirectoryTopicEntry[];
 	questions: DirectoryQuestionShortcut[];
+	hints: DirectorySearchHint[];
 	alphaLinks: DirectoryAlphaLink[];
 	groups: DirectoryLetterGroup[];
 	areaLegend: DirectoryAreaLegendItem[];
+}
+
+/**
+ * Validate every `[[search_hints]]` entry with a `target_code` in `instance.toml`
+ * against the released plan lens trees so no configured pointer silently targets
+ * a missing framework code.
+ */
+export function validateSearchHintsAgainstTrees(
+	searchHints: readonly SearchHintConfig[],
+	treesByYear: ReadonlyMap<number, LensIndex>,
+): void {
+	if (searchHints.length === 0 || treesByYear.size === 0) return;
+	const allNodes: Node[] = [];
+	for (const index of treesByYear.values()) {
+		for (const node of index.byId.values()) {
+			if (node.kind !== "root") allNodes.push(node);
+		}
+	}
+	for (let idx = 0; idx < searchHints.length; idx++) {
+		const hint = searchHints[idx];
+		const targetCode = hint.targetCode;
+		if (!targetCode) continue;
+		const hit = allNodes.some((n) => codeMatchesPattern(n.code ?? n.unit?.code, targetCode));
+		if (!hit) {
+			throw new Error(
+				`search_hints[${idx}] ("${hint.id}") in instance.toml references target_code "${targetCode}" which matched no node in any released plan.`,
+			);
+		}
+	}
 }
 
 /**
@@ -312,7 +371,13 @@ export function prepareDirectory(params: {
 	locale: Locale;
 	topics?: readonly Topic[];
 	unitSynonyms?: readonly UnitSynonymConfig[];
+	searchHints?: readonly SearchHintConfig[];
 	questionShortcuts?: readonly DirectoryQuestionShortcut[];
+	yearEntry?: FiscalYear | null;
+	plan?: Plan | null;
+	plans?: readonly PlanSummary[] | null;
+	income?: Income | null;
+	investments?: Investments | null;
 	areasEn?: AreaEnglishNames | null;
 	levelNames?: LevelPlainNames | null;
 }): PreparedDirectory {
@@ -324,7 +389,13 @@ export function prepareDirectory(params: {
 		locale,
 		topics = [],
 		unitSynonyms = [],
+		searchHints = [],
 		questionShortcuts = [],
+		yearEntry = null,
+		plan = null,
+		plans = null,
+		income = null,
+		investments = null,
 		areasEn,
 		levelNames,
 	} = params;
@@ -397,12 +468,16 @@ export function prepareDirectory(params: {
 		for (const node of deptIndex.byId.values()) {
 			if (node.kind === "unit" && node.unit) {
 				if (node.unit.key && !unitByKey.has(node.unit.key)) {
+					const redirectSlug = hasChildren(deptIndex, node.id)
+						? resolveDepartmentUnitRedirectSlug(node, deptIndex, taskIndex, col)
+						: null;
 					unitByKey.set(node.unit.key, {
 						slug: node.unit.slug,
 						label: normalizePrintedLabel(node.label),
-						href: hasChildren(deptIndex, node.id)
-							? lensRoute(locale, fiscalYear, "department", node.id, "default")
-							: unitRoute(locale, fiscalYear, node.unit.slug, "default"),
+						href:
+							hasChildren(deptIndex, node.id) && !redirectSlug
+								? lensRoute(locale, fiscalYear, "department", node.id, "default")
+								: unitRoute(locale, fiscalYear, redirectSlug ?? node.unit.slug, "default"),
 					});
 				}
 			}
@@ -567,9 +642,13 @@ export function prepareDirectory(params: {
 				const colorSlot = nodeColour(deptIndex, node.id).slot;
 				hasDepartmentOnlyEntry = true;
 				const kindInfo = resolveUnitPlainKind(node.unit.level, locale, levelNames);
-				const ownHref = hasChildren(deptIndex, node.id)
-					? lensRoute(locale, fiscalYear, "department", node.id, "default")
-					: unitRoute(locale, fiscalYear, node.unit.slug, "default");
+				const redirectSlug = hasChildren(deptIndex, node.id)
+					? resolveDepartmentUnitRedirectSlug(node, deptIndex, taskIndex, col)
+					: null;
+				const ownHref =
+					hasChildren(deptIndex, node.id) && !redirectSlug
+						? lensRoute(locale, fiscalYear, "department", node.id, "default")
+						: unitRoute(locale, fiscalYear, redirectSlug ?? node.unit.slug, "default");
 				const amt = makeAmount(node);
 				const { href, moved } = buildMovedInfo(node, amt.amount, ownHref);
 				rawEntries.push({
@@ -823,10 +902,147 @@ export function prepareDirectory(params: {
 		});
 	}
 
+	// 6. Build generic budget shortcuts and municipality-configured search hints
+	//    (honest answers for words like taxes, investments, supplement, surplus,
+	//    plan-vs-actual deviation, and instance-specific non-itemised topics).
+	//    Shortcuts link to the answering page with explicit basis (planned/actual)
+	//    and never print bare unremarked euro amounts out of context.
+	const hints: DirectorySearchHint[] = [];
+	const shortcuts = dirCopy.shortcuts;
+	const basisWord = (isActual: boolean) => (isActual ? t.explorer.answer.basisActual : t.explorer.answer.basisPlanned);
+	const rootView = yearEntry ? canonicalYearView(yearEntry, "default", "root") : "default";
+
+	if (income) {
+		const activeIncomeView = selectIncomeView(income, rootView);
+		if (hasReportedIncomeKinds(activeIncomeView)) {
+			const taxView = yearEntry ? canonicalIncomeKindView(yearEntry, "default") : "default";
+			const taxIncomeView = selectIncomeView(income, taxView);
+			const taxesKind = findIncomeKindBySlug(taxIncomeView, KIND_SLUG_TAXES);
+			const taxesHref = taxesKind?.has_drilldown
+				? incomeKindRoute(locale, fiscalYear, taxesKind, taxView)
+				: incomeRoute(locale, fiscalYear, rootView);
+			const taxesIsActual = taxIncomeView.source_basis === "accounts" || taxIncomeView.column_role === "actual";
+			const taxesTitle = fill(shortcuts.taxesTitle, { year: fiscalYear });
+			hints.push({
+				id: "shortcut-taxes",
+				title: taxesTitle,
+				description: fill(shortcuts.taxesDesc, {
+					year: fiscalYear,
+					basis: basisWord(taxesIsActual),
+				}),
+				kindLabel: dirCopy.pageKind,
+				href: taxesHref,
+				searchText: buildSearchHaystack([taxesTitle, ...shortcuts.taxesTerms]),
+				isPlainNote: false,
+			});
+		}
+	}
+
+	if (investments) {
+		const invView = yearEntry ? canonicalInvestmentsView(yearEntry, "default") : "default";
+		const invData = selectInvestmentsView(investments, invView);
+		const invTitle = fill(shortcuts.investmentsTitle, { year: fiscalYear });
+		hints.push({
+			id: "shortcut-investments",
+			title: invTitle,
+			description: fill(shortcuts.investmentsDesc, {
+				year: fiscalYear,
+				basis: basisWord(Boolean(invData?.is_actual)),
+			}),
+			kindLabel: dirCopy.pageKind,
+			href: investmentsRoute(locale, fiscalYear, invView),
+			searchText: buildSearchHaystack([invTitle, ...shortcuts.investmentsTerms]),
+			isPlainNote: false,
+		});
+	}
+
+	// Derive supplementary-budget presence from the fiscal year's own plan summary
+	// in budget.plans, not from `plan` (which may be a later plan supplying actuals).
+	const fiscalYearPlan =
+		plans?.find((p) => p.plan_year === fiscalYear) ?? (plan?.plan_year === fiscalYear ? plan : undefined);
+	const hasYearSupplement = (fiscalYearPlan?.supplements?.length ?? 0) > 0;
+	const suppTitle = fill(shortcuts.supplementTitle, { year: fiscalYear });
+	hints.push({
+		id: "shortcut-supplement",
+		title: suppTitle,
+		description: fill(hasYearSupplement ? shortcuts.supplementDescActive : shortcuts.supplementDescNone, {
+			year: fiscalYear,
+		}),
+		kindLabel: hasYearSupplement ? dirCopy.pageKind : dirCopy.hintsKind,
+		href: hasYearSupplement ? supplementRoute(locale, fiscalYear) : undefined,
+		searchText: buildSearchHaystack([suppTitle, ...shortcuts.supplementTerms]),
+		isPlainNote: !hasYearSupplement,
+	});
+
+	const resultIsActual = Boolean(yearEntry?.accounts) || col.role === "actual";
+	const resTitle = fill(shortcuts.resultTitle, { year: fiscalYear });
+	hints.push({
+		id: "shortcut-result",
+		title: resTitle,
+		description: fill(shortcuts.resultDesc, {
+			year: fiscalYear,
+			basis: basisWord(resultIsActual),
+		}),
+		kindLabel: dirCopy.pageKind,
+		href: yearRoute(locale, fiscalYear, rootView),
+		searchText: buildSearchHaystack([resTitle, ...shortcuts.resultTerms]),
+		isPlainNote: false,
+	});
+
+	hints.push({
+		id: "shortcut-deviation",
+		title: shortcuts.deviationTitle,
+		description: shortcuts.deviationDesc,
+		kindLabel: dirCopy.pageKind,
+		href: trendRoute(locale),
+		searchText: buildSearchHaystack([shortcuts.deviationTitle, ...shortcuts.deviationTerms]),
+		isPlainNote: false,
+	});
+
+	const resolveTargetCodeHref = (targetCode: string): string | undefined => {
+		if (!taskIndex) return undefined;
+		const matches: Node[] = [];
+		for (const node of taskIndex.byId.values()) {
+			if (node.kind === "root") continue;
+			if (codeMatchesPattern(node.code ?? node.unit?.code, targetCode)) {
+				matches.push(node);
+			}
+		}
+		if (matches.length === 0) return undefined;
+		const exact =
+			matches.find((n) => (n.code ?? n.unit?.code) === targetCode && hasChildren(taskIndex, n.id)) ??
+			matches.find((n) => (n.code ?? n.unit?.code) === targetCode) ??
+			matches[0];
+		if (exact.kind === "unit" && exact.unit) {
+			return `${unitRoute(locale, fiscalYear, exact.unit.slug, "default")}#${PICTURE_ANCHOR}`;
+		}
+		if (hasChildren(taskIndex, exact.id)) {
+			return `${lensRoute(locale, fiscalYear, "task", exact.id, "default")}#${PICTURE_ANCHOR}`;
+		}
+		return undefined;
+	};
+
+	for (const hint of searchHints) {
+		const href = hint.targetCode ? resolveTargetCodeHref(hint.targetCode) : undefined;
+		const title = locale === "de" ? hint.titleDe : hint.titleEn;
+		const description = locale === "de" ? hint.noteDe : hint.noteEn;
+		const terms = locale === "de" ? hint.termsDe : hint.termsEn;
+		hints.push({
+			id: `hint-${hint.id}`,
+			title,
+			description,
+			kindLabel: dirCopy.hintsKind,
+			href,
+			searchText: buildSearchHaystack([title, ...terms, hint.targetCode]),
+			isPlainNote: !href,
+		});
+	}
+
 	return {
 		totalCount: entries.length,
 		topics: topicEntries,
 		questions: [...questionShortcuts],
+		hints,
 		alphaLinks,
 		groups,
 		areaLegend,

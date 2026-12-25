@@ -235,6 +235,7 @@ export type {
 	QuestionsConfig,
 	QuestionTarget,
 	QuestionTargetKey,
+	SearchHintConfig,
 	UnitSynonymConfig,
 } from "./instance.ts";
 export {
@@ -244,6 +245,7 @@ export {
 	loadOutsideCoreBudgetNotes,
 	loadPortalConfigSync,
 	loadQuestionsConfig,
+	loadSearchHints,
 	loadUnitSynonyms,
 	QUESTION_TARGET_KEYS,
 } from "./instance.ts";

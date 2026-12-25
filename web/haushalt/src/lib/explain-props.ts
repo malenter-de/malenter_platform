@@ -146,6 +146,7 @@ export function prepareExplainProps(
 	isActual?: boolean,
 	investmentsHref?: string,
 	areasEn?: AreaEnglishNames | null,
+	taskIndex?: LensIndex | null,
 ): ExplainProps | null {
 	if (!node) return null;
 	const children = index ? (index.childrenByParent.get(node.id) ?? []) : [];
@@ -390,7 +391,9 @@ export function prepareExplainProps(
 		const resolveHref = (childId: string): string | undefined => {
 			if (!index) return undefined;
 			const childNode = childById.get(childId);
-			return childNode ? getChildTargetHref(childNode, index, locale, fiscalYear, lens, view) : undefined;
+			return childNode
+				? getChildTargetHref(childNode, index, locale, fiscalYear, lens, view, { taskIndex, col })
+				: undefined;
 		};
 		const resolveChildDisp = (child: { id: string; label: string }) => {
 			const childNode = childById.get(child.id);

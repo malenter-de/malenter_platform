@@ -24,6 +24,7 @@ import {
 	parseInstanceArs,
 	parseInstanceOutsideCoreBudgetNotes,
 	parseInstanceQuestions,
+	parseInstanceSearchHints,
 	parseInstanceUnitSynonyms,
 	parseLevelConfig,
 	parsePortalConfig,
@@ -31,6 +32,7 @@ import {
 	type QuestionsConfig,
 	type QuestionTarget,
 	type QuestionTargetKey,
+	type SearchHintConfig,
 	type UnitSynonymConfig,
 } from "../instance-config.ts";
 import {
@@ -51,6 +53,7 @@ export type {
 	QuestionsConfig,
 	QuestionTarget,
 	QuestionTargetKey,
+	SearchHintConfig,
 	UnitSynonymConfig,
 };
 export { QUESTION_TARGET_KEYS };
@@ -366,6 +369,33 @@ export async function loadUnitSynonyms(ars: string, opts: LoadInstanceOptions = 
 	const parsed = parseInstanceUnitSynonyms(raw, resolved.filePath);
 	cachedUnitSynonymsKey = cacheKey;
 	cachedUnitSynonymsValue = parsed;
+	return parsed;
+}
+
+let cachedSearchHintsKey: string | null = null;
+let cachedSearchHintsValue: SearchHintConfig[] = [];
+
+/**
+ * Load optional `[[search_hints]]` entries from the active municipality's
+ * `instance.toml`. Returns `[]` when none are configured.
+ */
+export async function loadSearchHints(ars: string, opts: LoadInstanceOptions = {}): Promise<SearchHintConfig[]> {
+	const resolved = resolveInstanceLocationSync(ars, opts);
+	if (!resolved) return [];
+	let info: { mtimeMs: number; size: number };
+	try {
+		info = statSync(resolved.filePath);
+	} catch {
+		return [];
+	}
+	const cacheKey = `${ars}|${resolved.filePath}|${info.mtimeMs}|${info.size}`;
+	if (cachedSearchHintsKey === cacheKey) {
+		return cachedSearchHintsValue;
+	}
+	const raw = readFileSync(resolved.filePath, "utf8");
+	const parsed = parseInstanceSearchHints(raw, resolved.filePath);
+	cachedSearchHintsKey = cacheKey;
+	cachedSearchHintsValue = parsed;
 	return parsed;
 }
 

@@ -482,7 +482,45 @@ export function getSingleUnassignedChild(index: LensIndex, node: Pick<Node, "id"
 	return children.length === 1 ? children[0] : null;
 }
 
-/** Target address for a child row in the current lens and view (branch -> lens page, leaf unit -> unit page, single-child unassigned -> straight to unit), landing at `#bild`. */
+/** Optional context for deciding whether a department branch node redirects to its unit page. */
+export interface DeptRedirectContext {
+	taskIndex?: LensIndex | null;
+	col?: ColumnRef | null;
+}
+
+/**
+ * Whether a non-root branch node under the `department` lens represents a unit
+ * that also has a `/{year}/[plan/]einheit/{slug}/` page showing the exact same
+ * main amounts (`income`, `expenses`, `result`) in `col`. Returns the target
+ * unit slug when it should redirect, or `null` when it must stay as its own
+ * department page (for example, non-unit nodes or differing main amounts).
+ */
+export function resolveDepartmentUnitRedirectSlug(
+	node: Node,
+	deptIndex: LensIndex,
+	taskIndex?: LensIndex | null,
+	col?: ColumnRef | null,
+): string | null {
+	if (node.kind !== "unit" || !node.unit) return null;
+	const slug = node.unit.slug;
+	const primaryIndex = taskIndex?.unitNodeBySlug.has(slug) ? taskIndex : deptIndex;
+	const unitNode = primaryIndex.unitNodeBySlug.get(slug);
+	if (!unitNode) return null;
+	if (col) {
+		const deptFig = getColumnFigure(node.figures, col);
+		const unitFig = getColumnFigure(unitNode.figures, col);
+		if (
+			(deptFig?.income ?? null) !== (unitFig?.income ?? null) ||
+			(deptFig?.expenses ?? null) !== (unitFig?.expenses ?? null) ||
+			(deptFig?.result ?? null) !== (unitFig?.result ?? null)
+		) {
+			return null;
+		}
+	}
+	return slug;
+}
+
+/** Target address for a child row in the current lens and view (branch -> lens page or canonical unit page when a department unit redirects, leaf unit -> unit page, single-child unassigned -> straight to unit), landing at `#bild`. */
 export function getChildTargetHref(
 	child: Node,
 	index: LensIndex,
@@ -490,10 +528,22 @@ export function getChildTargetHref(
 	fiscalYear: number,
 	lens: LensId,
 	view: YearViewMode = "default",
+	deptRedirect?: DeptRedirectContext,
 ): string | undefined {
 	const soleUnassigned = getSingleUnassignedChild(index, child);
 	if (soleUnassigned) {
 		if (hasChildren(index, soleUnassigned.id)) {
+			if (lens === "department") {
+				const redirectSlug = resolveDepartmentUnitRedirectSlug(
+					soleUnassigned,
+					index,
+					deptRedirect?.taskIndex,
+					deptRedirect?.col,
+				);
+				if (redirectSlug) {
+					return `${unitRoute(locale, fiscalYear, redirectSlug, view)}#${PICTURE_ANCHOR}`;
+				}
+			}
 			return `${lensRoute(locale, fiscalYear, lens, soleUnassigned.id, view)}#${PICTURE_ANCHOR}`;
 		}
 		if (soleUnassigned.kind === "unit" && soleUnassigned.unit) {
@@ -501,6 +551,12 @@ export function getChildTargetHref(
 		}
 	}
 	if (hasChildren(index, child.id)) {
+		if (lens === "department") {
+			const redirectSlug = resolveDepartmentUnitRedirectSlug(child, index, deptRedirect?.taskIndex, deptRedirect?.col);
+			if (redirectSlug) {
+				return `${unitRoute(locale, fiscalYear, redirectSlug, view)}#${PICTURE_ANCHOR}`;
+			}
+		}
 		return `${lensRoute(locale, fiscalYear, lens, child.id, view)}#${PICTURE_ANCHOR}`;
 	}
 	if (child.kind === "unit" && child.unit) {
@@ -512,8 +568,8 @@ export function getChildTargetHref(
 /**
  * Target address when switching from `currentNode` to `targetLens`:
  * if `currentNode` is a unit, keep the reader on that same unit (its branch page
- * in `targetLens` when it has children there, otherwise its unit detail page);
- * otherwise go to `targetLens`'s root.
+ * in `targetLens` when it has children there and does not redirect to its unit
+ * page, otherwise its unit detail page); otherwise go to `targetLens`'s root.
  */
 export function resolveLensSwitchHref(
 	currentNode: Node,
@@ -522,11 +578,23 @@ export function resolveLensSwitchHref(
 	locale: Locale,
 	fiscalYear: number,
 	view: YearViewMode = "default",
+	deptRedirect?: DeptRedirectContext,
 ): string {
 	if (currentNode.kind === "unit" && currentNode.unit) {
 		const match = targetIndex.unitNodeBySlug.get(currentNode.unit.slug);
 		if (match) {
 			if (hasChildren(targetIndex, match.id)) {
+				if (targetLens === "department") {
+					const redirectSlug = resolveDepartmentUnitRedirectSlug(
+						match,
+						targetIndex,
+						deptRedirect?.taskIndex,
+						deptRedirect?.col,
+					);
+					if (redirectSlug) {
+						return unitRoute(locale, fiscalYear, redirectSlug, view);
+					}
+				}
 				return lensRoute(locale, fiscalYear, targetLens, match.id, view);
 			}
 			return unitRoute(locale, fiscalYear, currentNode.unit.slug, view);
@@ -619,6 +687,7 @@ export function resolveLensTarget(
 	targetView: YearViewMode = "default",
 	targetUnitSlugs?: ReadonlySet<string>,
 	targetSubpageView: YearViewMode = targetView,
+	targetCol?: ColumnRef | null,
 ): ResolvedPlaceTarget {
 	if (currentNode.kind === "root") {
 		if (targetLensIndex) {
@@ -636,6 +705,17 @@ export function resolveLensTarget(
 		};
 	}
 	if (targetLensIndex?.byId.has(currentNode.id) && hasChildren(targetLensIndex, currentNode.id)) {
+		const matched = targetLensIndex.byId.get(currentNode.id);
+		if (lens === "department" && matched) {
+			const redirectSlug = resolveDepartmentUnitRedirectSlug(matched, targetLensIndex, targetTaskIndex, targetCol);
+			if (redirectSlug) {
+				return {
+					href: unitRoute(locale, targetYear, redirectSlug, targetSubpageView),
+					isFallback: false,
+					fallbackTargetLabel: null,
+				};
+			}
+		}
 		return {
 			href: lensRoute(locale, targetYear, lens, currentNode.id, targetSubpageView),
 			isFallback: false,
@@ -846,6 +926,7 @@ export function groupLevelChildren(
 	col: ColumnRef,
 	view: YearViewMode = "default",
 	levelTotalExpenses?: number,
+	taskIndex?: LensIndex | null,
 ): GroupedLevel {
 	const sorted = sortChildrenByExpenses(children, col);
 	const reportedNodes = sorted.filter((node) => getColumnExpensesOrNull(node, col) !== null);
@@ -858,6 +939,7 @@ export function groupLevelChildren(
 	const headCount = countIndividualSegments(reportedNodes, col, totalExpenses, maxIndividual);
 	const otherCount = reportedNodes.length - headCount;
 	const overflow = otherCount > 0;
+	const deptRedirect: DeptRedirectContext | undefined = lens === "department" ? { taskIndex, col } : undefined;
 
 	let reportedIndex = 0;
 	const rows: RankedChildItem[] = sorted.map((node) => {
@@ -874,7 +956,7 @@ export function groupLevelChildren(
 				colorSlot: undefined,
 				colorShade: undefined,
 				segmentKey: "unreported",
-				href: getChildTargetHref(node, index, locale, fiscalYear, lens, view),
+				href: getChildTargetHref(node, index, locale, fiscalYear, lens, view, deptRedirect),
 			};
 		}
 		const idx = reportedIndex;
@@ -895,7 +977,7 @@ export function groupLevelChildren(
 			colorSlot: colour.slot,
 			colorShade: colour.shade,
 			segmentKey,
-			href: getChildTargetHref(node, index, locale, fiscalYear, lens, view),
+			href: getChildTargetHref(node, index, locale, fiscalYear, lens, view, deptRedirect),
 		};
 	});
 

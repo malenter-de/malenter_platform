@@ -300,15 +300,19 @@ test("Requirement 1 (build): unreported unit & group show 'nicht ausgewiesen'/'n
 			assert.doesNotMatch(cmpText, zeroEuroRe, `${locale}: CompareTable row must not print 0 €`);
 			assert.doesNotMatch(cmpRow[1], /data-compare-diff/, `${locale}: unreported row must have no difference`);
 
-			// C) Parent unit page: list of children must say "nicht ausgewiesen"/"not reported", never "0 €".
+			// C) Parent unit page: parts list (or child cards fallback) must say "nicht ausgewiesen"/"not reported", never "0 €".
 			const parentHtml = await readFile(path.join(outDir, parentUnitSubPath), "utf8");
-			const childCard = [...parentHtml.matchAll(/<li\b[^>]*class="child-unit-item[^"]*"[^>]*>([\s\S]*?)<\/li>/gi)].find(
-				(m) => m[1].includes(finUnitSlug),
-			);
-			assert.ok(childCard, `${locale}: parent unit page must list ${finUnitSlug}`);
-			const childText = stripTags(childCard[1]);
-			assert.ok(childText.includes(notReported), `${locale}: child card must say "${notReported}", got "${childText}"`);
-			assert.doesNotMatch(childText, zeroEuroRe, `${locale}: child card must not print 0 €`);
+			const childRow =
+				[...parentHtml.matchAll(/<li\b[^>]*data-seg="unreported"[^>]*>([\s\S]*?)<\/li>/gi)].find((m) =>
+					m[1].includes(finUnitSlug),
+				) ??
+				[...parentHtml.matchAll(/<li\b[^>]*class="child-unit-item[^"]*"[^>]*>([\s\S]*?)<\/li>/gi)].find((m) =>
+					m[1].includes(finUnitSlug),
+				);
+			assert.ok(childRow, `${locale}: parent unit page must list ${finUnitSlug}`);
+			const childText = stripTags(childRow[1]);
+			assert.ok(childText.includes(notReported), `${locale}: child row must say "${notReported}", got "${childText}"`);
+			assert.doesNotMatch(childText, zeroEuroRe, `${locale}: child row must not print 0 €`);
 
 			// D) Trend page: parts list & own trend page for group-finonly.
 			const trendAreaHtml = await readFile(path.join(outDir, trendAreaPath), "utf8");

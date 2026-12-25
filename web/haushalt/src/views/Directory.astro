@@ -41,11 +41,16 @@ import {
 	loadAreaEnglishNames,
 	loadLevelConfig,
 	loadQuestionsConfig,
+	loadSearchHints,
 	loadUnitSynonyms,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult, indexLensTree, resolveYearContext, selectOverviewHighlights } from "../lib/budget.ts";
-import { prepareDirectory, validateUnitSynonymsAgainstTrees } from "../lib/directory.ts";
+import {
+	prepareDirectory,
+	validateSearchHintsAgainstTrees,
+	validateUnitSynonymsAgainstTrees,
+} from "../lib/directory.ts";
 import { shortBasisWord } from "../lib/page-meta.ts";
 import { buildDirectoryContext } from "../lib/plan-header.ts";
 import {
@@ -81,8 +86,11 @@ const [
 	levelConfig,
 	taxOverview,
 	unitSynonyms,
+	searchHints,
 	financeStats,
 	docList,
+	yearIncome,
+	yearInvestments,
 ] = await Promise.all([
 	getBudget(selected.area.ars),
 	getSupplements(selected.area.ars),
@@ -92,8 +100,11 @@ const [
 	loadLevelConfig(selected.area.ars),
 	getTaxOverview(selected.area.ars),
 	loadUnitSynonyms(selected.area.ars),
+	loadSearchHints(selected.area.ars),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	listDocuments(selected.area.ars),
+	getIncome(selected.area.ars, fiscalYear),
+	getInvestments(selected.area.ars, fiscalYear),
 ]);
 const topics = topicsList.topics;
 const ctx = resolveYearContext(budget, fiscalYear, "default");
@@ -108,7 +119,7 @@ const [taskTree, deptTree] = await Promise.all([
 const taskIndex = taskTree ? indexLensTree(taskTree) : null;
 const deptIndex = deptTree ? indexLensTree(deptTree) : null;
 
-if (unitSynonyms.length > 0 || Object.keys(questionsConfig).length > 0) {
+if (unitSynonyms.length > 0 || searchHints.length > 0 || Object.keys(questionsConfig).length > 0) {
 	const treesByYear = new Map<number, ReturnType<typeof indexLensTree>>();
 	if (taskIndex) treesByYear.set(sourcePlanYear, taskIndex);
 	for (const p of budget.plans) {
@@ -120,6 +131,9 @@ if (unitSynonyms.length > 0 || Object.keys(questionsConfig).length > 0) {
 	}
 	if (unitSynonyms.length > 0) {
 		validateUnitSynonymsAgainstTrees(unitSynonyms, treesByYear);
+	}
+	if (searchHints.length > 0) {
+		validateSearchHintsAgainstTrees(searchHints, treesByYear);
 	}
 	if (Object.keys(questionsConfig).length > 0) {
 		validateQuestionsConfig(questionsConfig, topics, treesByYear, topicsList.question_targets);
@@ -191,7 +205,13 @@ const directory = prepareDirectory({
 	locale,
 	topics,
 	unitSynonyms,
+	searchHints,
 	questionShortcuts,
+	yearEntry: ctx.entry,
+	plan,
+	plans: budget.plans,
+	income: yearIncome,
+	investments: yearInvestments,
 	areasEn,
 	levelNames: levelConfig.levelNames[locale],
 });
@@ -213,6 +233,8 @@ const parentStep = trailSteps[trailSteps.length - 2];
 
 const termIds: GlossaryTermId[] = [
 	"haushaltsplan",
+	"nachtragshaushalt",
+	"finanzplan",
 	"ertraege",
 	"aufwendungen",
 	"ergebnis",
@@ -223,9 +245,6 @@ const termIds: GlossaryTermId[] = [
 	"produkt",
 	"teilplan",
 ];
-if ((plan.supplements?.length ?? 0) > 0) {
-	termIds.push("nachtragshaushalt");
-}
 const termNotes = buildTermNotes(termIds, locale);
 ---
 
@@ -439,6 +458,55 @@ const termNotes = buildTermNotes(termIds, locale);
 				</section>
 			)}
 
+			{directory.hints.length > 0 && (
+				<section
+					id="dir-hints"
+					class="dir-group dir-hints-section"
+					aria-labelledby="dir-hints-heading"
+					data-directory-hints
+					hidden
+				>
+					<div class="dir-group-head">
+						<h2 id="dir-hints-heading" class="dir-topics-title display-md">
+							{dirCopy.hintsHeading}
+						</h2>
+						<span class="dir-group-count" data-directory-group-count>
+							{directory.hints.length === 1
+								? dirCopy.listCountOne
+								: fill(dirCopy.listCountMany, { count: directory.hints.length })}
+						</span>
+					</div>
+
+					<ul class="dir-list">
+						{directory.hints.map((item) => (
+							<li
+								class={`dir-row dir-hint-row${item.isPlainNote ? " is-plain-note" : ""}`}
+								data-directory-hint-row={item.id}
+								data-search={item.searchText}
+								data-slot="neutral"
+								hidden
+							>
+								<span class="dir-swatch slot-neutral" aria-hidden="true"></span>
+								<div class="dir-main">
+									{item.href ? (
+										<a class="dir-question-link" href={item.href} data-directory-hint-link>
+											{item.title}
+										</a>
+									) : (
+										<span class="dir-hint-title" data-directory-hint-plain>
+											{item.title}
+										</span>
+									)}
+									<p class="dir-topic-desc">{item.description}</p>
+								</div>
+								<span class="dir-kind">{item.kindLabel}</span>
+								<span class="dir-amount" aria-hidden="true"></span>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+
 			{directory.questions.length > 0 && (
 				<section
 					id="dir-questions"
@@ -596,6 +664,14 @@ const termNotes = buildTermNotes(termIds, locale);
 	</section>
 
 	<DirectorySearchScript />
+	<noscript>
+		<style>
+		[data-directory-hints][hidden],
+		[data-directory-hint-row][hidden] {
+			display: grid;
+		}
+		</style>
+	</noscript>
 </Layout>
 
 <style>
@@ -948,6 +1024,18 @@ const termNotes = buildTermNotes(termIds, locale);
 .dir-link:hover,
 .dir-question-link:hover {
 	color: var(--blue-hover);
+}
+
+.dir-hint-title {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2rem;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.dir-row.is-plain-note:hover {
+	background: transparent;
 }
 
 .dir-note {

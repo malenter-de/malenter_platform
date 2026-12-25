@@ -609,6 +609,7 @@ export function preparePartsCompare(
 	accountsDocsByYear?: ReadonlyMap<number, Document>,
 	areasEn?: AreaEnglishNames | null,
 	caveats?: Caveats | null,
+	taskIndex?: LensIndex | null,
 ): PreparedPartsCompare {
 	const t = copy[locale];
 	const cmp = t.compare;
@@ -866,7 +867,10 @@ export function preparePartsCompare(
 			labelLang: childDisp.baseLabel ? childDisp.baseLabelLang : childDisp.labelLang,
 			printedLabel: childDisp.note,
 			printedLabelLang: childDisp.noteLang,
-			href: getChildTargetHref(child, index, locale, ctx.fiscalYear, lens, ctx.subpageView ?? ctx.view),
+			href: getChildTargetHref(child, index, locale, ctx.fiscalYear, lens, ctx.subpageView ?? ctx.view, {
+				taskIndex,
+				col: ctx.column,
+			}),
 			currentAmountShort: partExpenses !== null ? formatEuroShort(partExpenses, locale) : null,
 			currentAmountExact: partExpenses !== null ? formatEuroExact(partExpenses, locale) : null,
 			currentHeldBack,

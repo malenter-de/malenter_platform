@@ -123,12 +123,23 @@ test("BarRow scales bar-fill-scaled to maxShare, renders stretched-link CSS with
 		"printed German label rendered with lang=de",
 	);
 	assert.equal([...body.matchAll(/<a\b/gi)].length, 1, "strictly one focusable link per row");
-	assert.match(body, /<rect[^>]*class="bar-fill bar-fill-share[^"]*"[^>]*width="25"/, "ring bar uses share");
+	assert.doesNotMatch(body, /bar-fill-share/, "ring form draws no bar (bar-fill-share removed)");
 	assert.match(
 		body,
 		/<rect[^>]*class="bar-fill bar-fill-scaled[^"]*"[^>]*width="50"/,
 		"bars-mode bar scales to maxShare",
 	);
+	assert.match(
+		body,
+		/<span\b[^>]*class="bar-arrow[^"]*"[^>]*aria-hidden="true"[^>]*>›<\/span>/,
+		"linked row shows arrow",
+	);
+	assert.match(
+		body,
+		/<span\b[^>]*class="bar-share[^"]*"(?![^>]*aria-hidden="true")[^>]*>25\.0%<\/span>/,
+		"share is readable by screen readers",
+	);
+	assert.match(head, /\.bar-track-wrap[^{]*\{[^}]*display\s*:\s*none/s, "bars hidden by default in ring form");
 	assert.match(head, /\.bar-row[^{]*\{[^}]*position\s*:\s*relative/s, "row establishes positioning context");
 	assert.match(
 		head,

@@ -105,6 +105,7 @@ import {
 	type CsvHeaders,
 	computeOuterRingContext,
 	countIndividualByAmounts,
+	type DeptRedirectContext,
 	getChildTargetHref,
 	getColumnExpenses,
 	getNavigableYears,
@@ -115,6 +116,7 @@ import {
 	type LensIndex,
 	type OverviewYearCsvRow,
 	PICTURE_ANCHOR,
+	resolveDepartmentUnitRedirectSlug,
 	serializeOverviewYearsCsv,
 } from "./budget.ts";
 import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
@@ -130,8 +132,7 @@ import {
 	formatEuroExact,
 	formatEuroShort,
 	formatOrdinal,
-	formatShare,
-	formatShareRounded,
+	formatPartShare,
 	formatSignedChange,
 	formatSignedChangeExact,
 	formatSignedShareRounded,
@@ -146,6 +147,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
+import { buildRingAnswerSentence, type RingAnswerSentence } from "./ring-answer.ts";
 import { everydayKindName, requireRowBlock } from "./row-blocks.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -586,6 +588,7 @@ export function buildLensTrail(
 	view: YearViewMode = "default",
 	index?: LensIndex | null,
 	areasEn?: AreaEnglishNames | null,
+	deptRedirect?: DeptRedirectContext,
 ): TrailStep[] {
 	const t = copy[locale];
 	const steps: TrailStep[] = [
@@ -607,12 +610,18 @@ export function buildLensTrail(
 	for (const node of trailNodes) {
 		if (node.kind === "root") continue;
 		const disp = displayNodeLabel(node, locale, index, areasEn);
+		const redirectSlug =
+			lens === "department" && index
+				? resolveDepartmentUnitRedirectSlug(node, index, deptRedirect?.taskIndex, deptRedirect?.col)
+				: null;
 		steps.push({
 			label: disp.baseLabel ?? disp.label,
 			labelLang: disp.baseLabel ? disp.baseLabelLang : disp.labelLang,
 			printedLabel: disp.note,
 			printedLabelLang: disp.noteLang,
-			href: lensRoute(locale, fiscalYear, lens, node.id, view),
+			href: redirectSlug
+				? unitRoute(locale, fiscalYear, redirectSlug, view)
+				: lensRoute(locale, fiscalYear, lens, node.id, view),
 		});
 	}
 	return steps;
@@ -628,6 +637,7 @@ export function buildUnitTrail(
 	unitSlug: string,
 	view: YearViewMode = "default",
 	areasEn?: AreaEnglishNames | null,
+	deptRedirect?: DeptRedirectContext,
 ): TrailStep[] {
 	const t = copy[locale];
 	const steps: TrailStep[] = [
@@ -666,9 +676,16 @@ export function buildUnitTrail(
 				href: unitRoute(locale, fiscalYear, unitSlug, view),
 			});
 		} else {
-			const href = hasChildren(index, step.id)
-				? lensRoute(locale, fiscalYear, lens, step.id, view)
-				: lensRoute(locale, fiscalYear, lens, undefined, view);
+			const stepNode = index.byId.get(step.id);
+			const redirectSlug =
+				lens === "department" && stepNode
+					? resolveDepartmentUnitRedirectSlug(stepNode, index, deptRedirect?.taskIndex, deptRedirect?.col)
+					: null;
+			const href = redirectSlug
+				? unitRoute(locale, fiscalYear, redirectSlug, view)
+				: hasChildren(index, step.id)
+					? lensRoute(locale, fiscalYear, lens, step.id, view)
+					: lensRoute(locale, fiscalYear, lens, undefined, view);
 			steps.push({
 				label: disp.baseLabel ?? disp.label,
 				labelLang: disp.baseLabel ? disp.baseLabelLang : disp.labelLang,
@@ -956,6 +973,7 @@ export interface PreparedLevelExplorer {
 	pictureSwitchLegend: string;
 	pictureRingLabel: string;
 	pictureBarsLabel: string;
+	answerSentence: RingAnswerSentence;
 	sumSummaryPrefix: string;
 	sumSummaryAmount: string;
 	sumSummaryDetail: string;
@@ -1016,6 +1034,7 @@ function buildOuterRingAndParent(
 	subpageView: YearViewMode,
 	rootView: YearViewMode,
 	areasEn?: AreaEnglishNames | null,
+	deptRedirect?: DeptRedirectContext,
 ): {
 	outerRing: OuterRingProps | null;
 	parentHref: string | undefined;
@@ -1027,6 +1046,7 @@ function buildOuterRingAndParent(
 	const outerCtx = computeOuterRingContext(index, node.id, col);
 	const rootTargetView = lens === "task" ? rootView : subpageView;
 	const rootPictureHref = `${lensRoute(locale, fiscalYear, lens, undefined, rootTargetView)}#${PICTURE_ANCHOR}`;
+	const redirectCtx: DeptRedirectContext = { taskIndex: deptRedirect?.taskIndex, col };
 
 	const formatOuterArc = (arc: NonNullable<typeof outerCtx>["highlight"], includeHref: boolean) => {
 		const disp = arc.node ? displayNodeLabel(arc.node, locale, index, areasEn) : null;
@@ -1040,7 +1060,7 @@ function buildOuterRingAndParent(
 				href =
 					arc.node.id === node.id
 						? undefined
-						: getChildTargetHref(arc.node, index, locale, fiscalYear, lens, subpageView);
+						: getChildTargetHref(arc.node, index, locale, fiscalYear, lens, subpageView, redirectCtx);
 			} else if (arc.isOther) {
 				href = rootPictureHref;
 			}
@@ -1048,7 +1068,7 @@ function buildOuterRingAndParent(
 		return {
 			startAngle: arc.startAngle,
 			endAngle: arc.endAngle,
-			title: `${label}: ${formatEuroExact(arc.expenses, locale)} (${formatShare(arc.share, locale)})`,
+			title: `${label}: ${formatEuroExact(arc.expenses, locale)} (${formatPartShare(arc.share, locale)})`,
 			titleLang,
 			href,
 		};
@@ -1062,7 +1082,7 @@ function buildOuterRingAndParent(
 				nodeName: nodeDisp.label,
 				nodeNameLang: nodeDisp.labelLang,
 				shareNoteAfter: fill(t.explorer.outerRingNote, {
-					share: formatShare(outerCtx.shareOfWhole, locale),
+					share: formatPartShare(outerCtx.shareOfWhole, locale),
 				}),
 			}
 		: null;
@@ -1083,7 +1103,11 @@ function buildOuterRingAndParent(
 			const parentDisp = displayNodeLabel(parentNode, locale, index, areasEn);
 			parentLabel = parentDisp.baseLabel ?? parentDisp.label;
 			parentLabelLang = parentDisp.baseLabel ? parentDisp.baseLabelLang : parentDisp.labelLang;
-			parentHref = `${lensRoute(locale, fiscalYear, lens, parentNode.id, subpageView)}#${PICTURE_ANCHOR}`;
+			const parentRedirectSlug =
+				lens === "department" ? resolveDepartmentUnitRedirectSlug(parentNode, index, redirectCtx.taskIndex, col) : null;
+			parentHref = parentRedirectSlug
+				? `${unitRoute(locale, fiscalYear, parentRedirectSlug, subpageView)}#${PICTURE_ANCHOR}`
+				: `${lensRoute(locale, fiscalYear, lens, parentNode.id, subpageView)}#${PICTURE_ANCHOR}`;
 		}
 	}
 
@@ -1104,6 +1128,7 @@ export function prepareLevelExplorer(
 	rootView: YearViewMode = view,
 	splitActualTotal?: number | null,
 	areasEn?: AreaEnglishNames | null,
+	taskIndex?: LensIndex | null,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -1113,10 +1138,22 @@ export function prepareLevelExplorer(
 	const nodeExpenses = getColumnExpenses(node, col);
 	const isRoot = node.kind === "root";
 	const compareById = compareRows ? new Map(compareRows.map((row) => [row.id, row])) : null;
+	const deptRedirect: DeptRedirectContext = { taskIndex, col };
 
 	// Normalize row and segment shares to the sum of listed children so the
 	// printed percentages always add up to 100% and match the ring arcs.
-	const grouped = groupLevelChildren(children, index, locale, fiscalYear, lens, t.explorer.otherSegment, col, view);
+	const grouped = groupLevelChildren(
+		children,
+		index,
+		locale,
+		fiscalYear,
+		lens,
+		t.explorer.otherSegment,
+		col,
+		view,
+		undefined,
+		taskIndex,
+	);
 	const reportedRowCount = grouped.rows.filter((r) => r.reported).length;
 	const otherCount = grouped.otherCount;
 	const maxShare = grouped.rows.reduce((max, item) => (item.reported ? Math.max(max, item.share) : max), 0);
@@ -1130,7 +1167,7 @@ export function prepareLevelExplorer(
 		if (reported) {
 			const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
 			if (wholeShare !== null) {
-				subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }));
+				subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatPartShare(wholeShare, locale) }));
 			}
 			const cmpRow = compareById?.get(item.node.id);
 			if (cmpRow) {
@@ -1149,7 +1186,7 @@ export function prepareLevelExplorer(
 			printedLabelLang: disp.noteLang,
 			amountShort: reported ? formatEuroShort(item.expenses, locale) : t.lensView.notReported,
 			amountExact: reported ? formatEuroExact(item.expenses, locale) : t.lensView.notReported,
-			shareLabel: reported ? formatShare(item.share, locale) : "–",
+			shareLabel: reported ? formatPartShare(item.share, locale) : "–",
 			share: item.share,
 			maxShare,
 			colorSlot: item.colorSlot,
@@ -1196,6 +1233,7 @@ export function prepareLevelExplorer(
 			!seg.isOther && disp?.noteLang === "de" && disp.baseLabel && disp.note
 				? `${segmentShortLabels[segIdx]}\n(${disp.note})`
 				: segmentShortLabels[segIdx];
+		const segShareLabel = formatPartShare(seg.share, locale);
 		return {
 			key: seg.key,
 			label,
@@ -1204,8 +1242,8 @@ export function prepareLevelExplorer(
 			isOther: seg.isOther,
 			amountShort: formatEuroShort(seg.expenses, locale),
 			amountExact: formatEuroExact(seg.expenses, locale),
-			shareLabel: formatShare(seg.share, locale),
-			shareDirectLabel: formatShareRounded(seg.share, locale),
+			shareLabel: segShareLabel,
+			shareDirectLabel: segShareLabel,
 			share: seg.share,
 			value: seg.expenses,
 			colorSlot: seg.colorSlot,
@@ -1220,7 +1258,7 @@ export function prepareLevelExplorer(
 			? fill(t.explorer.otherRingNote, {
 					label: t.explorer.otherSegment,
 					count: otherCount,
-					share: formatShare(otherSeg.share, locale),
+					share: formatPartShare(otherSeg.share, locale),
 				})
 			: undefined;
 
@@ -1235,6 +1273,7 @@ export function prepareLevelExplorer(
 		view,
 		rootView,
 		areasEn,
+		deptRedirect,
 	);
 
 	const allUnreported = grouped.rows.length > 0 && reportedRowCount === 0;
@@ -1254,6 +1293,22 @@ export function prepareLevelExplorer(
 			}
 		: null;
 
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual,
+		measure: "expenses",
+		total: allUnreported ? null : levelTotal,
+		parts: grouped.rows.map((item, idx) => ({
+			label: rows[idx].label,
+			labelLang: rows[idx].labelLang,
+			amount: item.reported ? item.expenses : null,
+			shareLabel: rows[idx].shareLabel,
+			share: item.share,
+			reported: item.reported,
+		})),
+	});
+
 	return {
 		rows,
 		segments,
@@ -1271,9 +1326,10 @@ export function prepareLevelExplorer(
 		parentHref,
 		parentLabel,
 		parentLabelLang,
-		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureSwitchLegend: t.explorer.pictureSwitchAria,
 		pictureRingLabel: t.explorer.pictureRing,
 		pictureBarsLabel: t.explorer.pictureBars,
+		answerSentence,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail,
@@ -1299,6 +1355,9 @@ export function prepareUnitKindExplorer(
 	subpageView: YearViewMode = "default",
 	rootView: YearViewMode = subpageView,
 	areasEn?: AreaEnglishNames | null,
+	isActual = false,
+	taskIndex?: LensIndex | null,
+	restHref = "#rest",
 ): PreparedLevelExplorer | null {
 	if (!unitNode) return null;
 	const explained = explainNode(unitNode, [], col);
@@ -1320,7 +1379,7 @@ export function prepareUnitKindExplorer(
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
-	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
+	const formatPct = (fraction: number) => formatPartShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 
 	let positiveIdx = 0;
 	const rawRows = items.map((item) => {
@@ -1362,7 +1421,7 @@ export function prepareUnitKindExplorer(
 			printedLabelLang: printedBeside ? dataLang : undefined,
 			amountShort: formatAmtShort(item.amount),
 			amountExact: formatAmtExact(item.amount),
-			shareLabel: item.shareRounded !== null ? formatPct(item.shareRounded) : "–",
+			shareLabel: item.share !== null ? formatPct(item.share) : "–",
 			share: rowBarShare,
 			colorSlot,
 			colorShade,
@@ -1402,7 +1461,8 @@ export function prepareUnitKindExplorer(
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
 		const r = positiveRows[i];
-		const displayShare = r.item.shareRounded ?? r.share;
+		const displayShare = r.item.share ?? r.share;
+		const segShare = formatPct(displayShare);
 		segments.push({
 			key: String(i),
 			label: r.label,
@@ -1412,7 +1472,7 @@ export function prepareUnitKindExplorer(
 			amountShort: r.amountShort,
 			amountExact: r.amountExact,
 			shareLabel: r.shareLabel,
-			shareDirectLabel: formatShareRounded(displayShare, locale),
+			shareDirectLabel: segShare,
 			share: r.share,
 			value: r.item.amount,
 			colorSlot: r.colorSlot ?? "other",
@@ -1426,6 +1486,7 @@ export function prepareUnitKindExplorer(
 		const tailExpenses = tailRows.reduce((sum, r) => sum + r.item.amount, 0);
 		const tailShare = positiveTotal > 0 ? tailExpenses / positiveTotal : 0;
 		const tailDisplayShare = totalExpenses > 0 ? tailExpenses / totalExpenses : tailShare;
+		const tailShareText = formatPct(tailDisplayShare);
 		segments.push({
 			key: "other",
 			label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
@@ -1434,12 +1495,12 @@ export function prepareUnitKindExplorer(
 			isOther: true,
 			amountShort: formatAmtShort(tailExpenses),
 			amountExact: formatAmtExact(tailExpenses),
-			shareLabel: formatShare(tailDisplayShare, locale),
-			shareDirectLabel: formatShareRounded(tailDisplayShare, locale),
+			shareLabel: tailShareText,
+			shareDirectLabel: tailShareText,
 			share: tailShare,
 			value: tailExpenses,
 			colorSlot: "other",
-			href: "#rest",
+			href: restHref,
 		});
 	}
 
@@ -1454,11 +1515,30 @@ export function prepareUnitKindExplorer(
 			: undefined;
 
 	const { outerRing, parentHref, parentLabel, parentLabelLang } = primaryIndex
-		? buildOuterRingAndParent(primaryIndex, unitNode, locale, fiscalYear, lens, col, subpageView, rootView, areasEn)
+		? buildOuterRingAndParent(primaryIndex, unitNode, locale, fiscalYear, lens, col, subpageView, rootView, areasEn, {
+				taskIndex,
+				col,
+			})
 		: { outerRing: null, parentHref: undefined, parentLabel: undefined, parentLabelLang: undefined };
 
 	const exactAmount = formatAmtExact(totalExpenses);
 	const shortAmount = formatAmtShort(totalExpenses);
+
+	const answerSentence = buildRingAnswerSentence({
+		locale,
+		fiscalYear,
+		isActual,
+		measure: "expenses",
+		total: totalExpenses,
+		parts: rawRows.map((r) => ({
+			label: r.label,
+			labelLang: r.labelLang,
+			amount: r.item.amount,
+			shareLabel: r.shareLabel,
+			share: r.share,
+			reported: true,
+		})),
+	});
 
 	return {
 		rows,
@@ -1473,9 +1553,10 @@ export function prepareUnitKindExplorer(
 		parentHref,
 		parentLabel,
 		parentLabelLang,
-		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
+		pictureSwitchLegend: t.explorer.pictureSwitchAria,
 		pictureRingLabel: t.explorer.pictureRing,
 		pictureBarsLabel: t.explorer.pictureBars,
+		answerSentence,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
 		sumSummaryDetail: sumSentence(

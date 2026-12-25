@@ -797,6 +797,16 @@ span.other-swatch {
 		stroke: Canvas;
 	}
 
+	#main svg .ring-pct-pill {
+		fill: Canvas;
+		stroke: CanvasText;
+	}
+
+	#main svg .ring-empty {
+		fill: Canvas;
+		stroke: CanvasText;
+	}
+
 	#main
 		svg
 		:is(

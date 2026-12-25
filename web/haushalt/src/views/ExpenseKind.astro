@@ -109,18 +109,7 @@ const trailSteps: TrailStep[] = [
 ];
 const parentStep = trailSteps[trailSteps.length - 2];
 
-const controlBarGroups: ControlBarGroup[] = [
-	{
-		id: "form",
-		label: t.ui.controlGroupForm,
-		kind: "radios",
-		radioName: `picture-${locale}-${fiscalYear}-expenses-${row}`,
-		options: [
-			{ value: "ring", label: explorer.pictureRingLabel, isCurrent: true },
-			{ value: "bars", label: explorer.pictureBarsLabel, isCurrent: false },
-		],
-	},
-];
+const controlBarGroups: ControlBarGroup[] = [];
 
 const alternates = expenseKindAlternates(fiscalYear, breakdown.kindRef);
 const pageTitle = buildDistinctTitle(kindLabel, fill(ek.metaTitleQualifier, { year: fiscalYear }));
@@ -230,11 +219,12 @@ const allTermNotes = buildTermNotes(termIds, locale);
 			)}
 
 			<LevelExplorer
-				showPictureSwitch={false}
+				showPictureSwitch={true}
 				radioName={`picture-${locale}-${fiscalYear}-expenses-${row}`}
 				pictureSwitchLegend={explorer.pictureSwitchLegend}
 				pictureRingLabel={explorer.pictureRingLabel}
 				pictureBarsLabel={explorer.pictureBarsLabel}
+				answerSentence={explorer.answerSentence}
 				centreAmountShort={explorer.centreAmountShort}
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}

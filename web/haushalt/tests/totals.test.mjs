@@ -659,7 +659,7 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 				await browser.goto(`${server.origin}${route}`);
 				const m = await browser.eval(`(() => {
 					const strip = document.querySelector("[data-totals-strip]");
-					const ring = document.querySelector(".ring-svg");
+					const ring = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 					const stripBottom = strip ? Math.round(strip.getBoundingClientRect().bottom + window.scrollY) : -1;
 					const ringTop = ring ? Math.round(ring.getBoundingClientRect().top + window.scrollY) : -1;
 					const figCardPads = [...document.querySelectorAll("[data-totals-strip] .fig-card")].map((el) => {
@@ -705,7 +705,7 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 			const nm = await browser.eval(`(() => {
 				const notice = document.querySelector("[data-correction-notice]");
 				const strip = document.querySelector("[data-totals-strip]");
-				const ring = document.querySelector(".ring-svg");
+				const ring = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 				const noticeRect = notice ? notice.getBoundingClientRect() : null;
 				const stripRect = strip ? strip.getBoundingClientRect() : null;
 				const ringRect = ring ? ring.getBoundingClientRect() : null;
