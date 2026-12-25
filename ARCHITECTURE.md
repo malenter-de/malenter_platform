@@ -621,8 +621,10 @@ software is free and invites others to work on it, and jobs of a public
 repository run without a limit of minutes. What follows: whatever a job
 uploads or logs can be read by anyone. A job that fetches a foreign source
 therefore reads it in the same run and stores the neutral reading only,
-with the file's SHA-256 and the time; an original that names people beyond
-their office is neither uploaded nor quoted in a log.
+with the file's SHA-256 and the time; an original is neither uploaded nor
+quoted in a log. The meeting calendars of the municipality and the district
+are the exception: checked to name no person, their originals are kept there
+(`AGENTS.md`, "Originals are archived, never served").
 
 What keeps the move to one large VM a dump and a restart:
 
