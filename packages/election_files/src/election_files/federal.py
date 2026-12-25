@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import re
 import zipfile
-import zlib
 from pathlib import Path
 
 from election_files.federal_assemble import (
@@ -39,6 +38,7 @@ from election_files.reading import (
 )
 from election_files.zip_io import (
     DEFAULT_MAX_MEMBER_BYTES,
+    ZIP_CORRUPT_ERRORS,
     decode_text_bytes,
     extract_remark_text,
     read_zip_member,
@@ -204,13 +204,16 @@ def read_federal_zip(
 
     try:
         archive_ctx = zipfile.ZipFile(path, "r")
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError, OSError) as exc:
+    except ZIP_CORRUPT_ERRORS as exc:
         raise ElectionFileError(f"Cannot read ZIP archive {path.name}: {exc}") from exc
 
     with archive_ctx as archive:
-        leitband_name, hinweise_name, first_member, second_member, single_member = (
-            _classify_zip_members(archive)
-        )
+        try:
+            leitband_name, hinweise_name, first_member, second_member, single_member = (
+                _classify_zip_members(archive)
+            )
+        except ZIP_CORRUPT_ERRORS as exc:
+            raise ElectionFileError(f"Cannot inspect ZIP archive {path.name}: {exc}") from exc
         leitband = LeitbandIndex()
         if leitband_name is not None:
             lb_raw = read_zip_member(archive, leitband_name, max_bytes=max_member_bytes)

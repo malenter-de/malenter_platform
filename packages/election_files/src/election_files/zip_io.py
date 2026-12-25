@@ -10,8 +10,10 @@ import csv
 import hashlib
 import io
 import lzma
+import struct
 import zipfile
 import zlib
+from compression import zstd
 from pathlib import Path
 
 from pdfminer.high_level import extract_text
@@ -21,6 +23,20 @@ from election_files.reading import ElectionFileError, ZipLimitError
 DEFAULT_MAX_MEMBER_BYTES = 64 * 1024 * 1024  # 64 MiB per archive member
 _HASH_CHUNK_BYTES = 1 << 20
 _READ_CHUNK_BYTES = 1 << 16
+
+ZIP_CORRUPT_ERRORS: tuple[type[BaseException], ...] = (
+    zipfile.BadZipFile,
+    zipfile.LargeZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    zstd.ZstdError,
+    EOFError,
+    RuntimeError,
+    NotImplementedError,
+    OSError,
+    ValueError,
+    struct.error,
+)
 
 
 def sha256_file(path: Path) -> str:
@@ -71,7 +87,7 @@ def read_zip_member(
                     )
     except ZipLimitError:
         raise
-    except (zipfile.BadZipFile, zlib.error, lzma.LZMAError, EOFError, RuntimeError, OSError) as exc:
+    except ZIP_CORRUPT_ERRORS as exc:
         raise ElectionFileError(f"Cannot read ZIP member {member_name!r}: {exc}") from exc
     return bytes(buf)
 
@@ -138,6 +154,61 @@ def split_preamble_and_header(
         if non_empty and not (len(non_empty) == 1 and non_empty[0] == "#"):
             preamble.append(" ".join(non_empty))
     raise ElectionFileError(f"Could not locate column header row in {member_name!r}")
+
+
+def parse_csv_with_line_numbers(
+    text: str,
+    delimiter: str,
+    *,
+    member_name: str,
+) -> tuple[list[str], int, list[str], list[tuple[int, list[str]]]]:
+    """Parse CSV text preserving quoted line breaks and 1-based physical starting line numbers.
+
+    Returns ``(preamble_lines, header_line_number_1based, header_cells, data_rows)``
+    where each entry in ``data_rows`` is ``(start_line_1based, cells)``.
+    """
+    stream = io.StringIO(text, newline="")
+    reader = csv.reader(stream, delimiter=delimiter)
+    preamble: list[str] = []
+    header_line: int | None = None
+    header_cells: list[str] | None = None
+    seen_records = 0
+
+    try:
+        while seen_records < 20:
+            start_line = reader.line_num + 1
+            try:
+                row = next(reader)
+            except StopIteration:
+                break
+            seen_records += 1
+            if not row or not any(cell.strip() for cell in row):
+                continue
+            non_empty = [cell.strip() for cell in row if cell.strip()]
+            if len(non_empty) >= 4:
+                header_line = start_line
+                header_cells = row
+                break
+            if non_empty and not (len(non_empty) == 1 and non_empty[0] == "#"):
+                preamble.append(" ".join(non_empty))
+
+        if header_line is None or header_cells is None:
+            raise ElectionFileError(f"Could not locate column header row in {member_name!r}")
+
+        data_rows: list[tuple[int, list[str]]] = []
+        while True:
+            start_line = reader.line_num + 1
+            try:
+                row = next(reader)
+            except StopIteration:
+                break
+            data_rows.append((start_line, row))
+    except csv.Error as exc:
+        raise ElectionFileError(
+            f"Malformed CSV near line {reader.line_num + 1} in {member_name!r}: {exc}"
+        ) from exc
+
+    return preamble, header_line, header_cells, data_rows
 
 
 def extract_remark_text(raw: bytes, *, member_name: str) -> str:

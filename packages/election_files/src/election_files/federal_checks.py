@@ -35,7 +35,7 @@ def validate_contest_options(
     rows: Sequence[RowCheckInput],
     *,
     member_name: str,
-    full_file_filter: Callable[[int, Sequence[Option]], list[Option]] | None = None,
+    full_file_check: Callable[[int, Sequence[Option]], tuple[list[Option], bool]] | None = None,
 ) -> tuple[tuple[Contest, ...], list[tuple[UnitContestResult, ...]], list[ReadingNote]]:
     """Verify option headings against the rows read (M3).
 
@@ -130,10 +130,17 @@ def validate_contest_options(
             offenders = _find_single_non_option_headings(
                 remapped_contest.options, remapped_ucs, mismatched_indices, valid_row_indices
             )
-            if offenders and full_file_filter is not None:
-                offenders = full_file_filter(c_idx, offenders)
+            has_valid_row = bool(valid_row_indices)
+            if full_file_check is not None:
+                offenders, file_has_valid = full_file_check(c_idx, offenders)
+                has_valid_row = has_valid_row or file_has_valid
             if len(offenders) == 1:
                 raise UnknownColumnError(offenders[0].source_column, member=member_name)
+            if not has_valid_row:
+                suspects = _suspect_headings_when_no_row_matches(
+                    remapped_contest.options, remapped_ucs, mismatched_indices, offenders
+                )
+                raise UnknownColumnError(", ".join(suspects), member=member_name)
             for r_idx, row_sum, valid_val in mismatched_indices:
                 notes.append(
                     ReadingNote(
@@ -174,6 +181,38 @@ def _find_single_non_option_headings(
         if keeps_valid:
             offenders.append(opt)
     return offenders
+
+
+def _suspect_headings_when_no_row_matches(
+    options: tuple[Option, ...],
+    ucs: list[UnitContestResult],
+    mismatched_indices: list[tuple[int, int, int]],
+    single_offenders: list[Option],
+) -> list[str]:
+    """Identify the heading(s) that could explain why zero rows add up to ``valid``."""
+    if single_offenders:
+        return [opt.source_column for opt in single_offenders]
+
+    vote_maps = [{v.option_position: v.votes for v in uc.votes} for uc in ucs]
+    pair_suspects: list[str] = []
+    seen: set[str] = set()
+    for i, opt_a in enumerate(options):
+        pos_a = opt_a.position
+        for opt_b in options[i + 1 :]:
+            pos_b = opt_b.position
+            fixes_all = all(
+                (row_sum - (vote_maps[r_idx].get(pos_a) or 0) - (vote_maps[r_idx].get(pos_b) or 0))
+                == valid_val
+                for r_idx, row_sum, valid_val in mismatched_indices
+            )
+            if fixes_all:
+                for heading in (opt_a.source_column, opt_b.source_column):
+                    if heading not in seen:
+                        seen.add(heading)
+                        pair_suspects.append(heading)
+    if pair_suspects:
+        return pair_suspects
+    return [opt.source_column for opt in options]
 
 
 def resolve_total_kind_and_mode(

@@ -48,11 +48,10 @@ def row_to_unit(
     printed_name = row.district_name or leitband.lookup_unit_name(
         row.row_key.ags, row.number, row.unit_kind_code
     )
-    areas, ambig_note = leitband.build_areas(
+    areas, ambig_notes = leitband.build_areas(
         row.row_key, fallback_municipality_name=row.municipality_name, source_ref=ref
     )
-    if ambig_note is not None:
-        notes.append(ambig_note)
+    notes.extend(ambig_notes)
     return Unit(
         area_key=row.row_key.area_key,
         number=row.number,
@@ -115,6 +114,30 @@ def pair_tables(
             srow = bucket.pop(0)
             combined_ref = f"{frow.source_ref}; {srow.source_ref}"
             notes.extend(_merge_paired_row_notes(frow, srow, combined_ref))
+            ft = frow.contest_results[0].turnout
+            st = srow.contest_results[0].turnout
+            if ft.entitled != st.entitled:
+                notes.append(
+                    ReadingNote(
+                        code="paired_turnout_mismatch",
+                        message=(
+                            f"Paired rows disagree on entitled voters: {frow.source_ref} has "
+                            f"{ft.entitled}, {srow.source_ref} has {st.entitled}"
+                        ),
+                        source_ref=combined_ref,
+                    )
+                )
+            if ft.voters != st.voters:
+                notes.append(
+                    ReadingNote(
+                        code="paired_turnout_mismatch",
+                        message=(
+                            f"Paired rows disagree on voters: {frow.source_ref} has "
+                            f"{ft.voters}, {srow.source_ref} has {st.voters}"
+                        ),
+                        source_ref=combined_ref,
+                    )
+                )
             if is_total:
                 kind, mode, mode_note = resolve_total_kind_and_mode(
                     frow.unit_kind_code,
@@ -303,8 +326,8 @@ def record_joint_postal_notes(
                 ReadingNote(code="joint_postal_district", message=msg, source_ref=row.source_ref)
             )
 
-    # M2: in district-level files without a postal-group code (e.g. before 2005),
-    # note every municipality that has ballot-box rows and no postal row of its own.
+    # In district-level files without a postal-group code, note every
+    # municipality that has ballot-box rows and no postal row of its own.
     for table in tables:
         if table.is_municipality_level:
             continue

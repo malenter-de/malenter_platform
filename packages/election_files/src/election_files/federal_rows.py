@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -34,7 +33,11 @@ from election_files.reading import (
     Turnout,
     UnitContestResult,
 )
-from election_files.zip_io import decode_text_bytes, detect_delimiter, split_preamble_and_header
+from election_files.zip_io import (
+    decode_text_bytes,
+    detect_delimiter,
+    parse_csv_with_line_numbers,
+)
 
 
 @dataclass(frozen=True)
@@ -180,25 +183,25 @@ def nonzero_code(raw: str) -> str | None:
     return cleaned
 
 
-def _filter_offenders_on_full_file(
-    raw_rows: list[list[str]],
-    hdr_line: int,
+def _check_offenders_on_full_file(
+    numbered_rows: list[tuple[int, list[str]]],
     header: ResultHeader,
     headings: list[str],
     member_name: str,
     contest_index: int,
     candidates: Sequence[Option],
-) -> list[Option]:
-    """Verify candidate non-option headings across every row in the file (L3)."""
+) -> tuple[list[Option], bool]:
+    """Verify candidate non-option headings and whether any row adds up across the full file."""
     ccols = header.contests[contest_index]
     col_by_heading = {oc.option.source_column: oc.column_index for oc in ccols.options}
     remaining = list(candidates)
-    for offset, row in enumerate(raw_rows, start=hdr_line + 1):
-        if not remaining:
+    has_valid_row = False
+    for line_no, row in numbered_rows:
+        if not remaining and has_valid_row:
             break
         if not row or not any(c.strip() for c in row):
             continue
-        source_ref = f"{member_name}:line {offset}"
+        source_ref = f"{member_name}:line {line_no}"
         valid_val = parse_optional_int(
             row[ccols.valid_index], column=headings[ccols.valid_index], source_ref=source_ref
         )
@@ -217,6 +220,7 @@ def _filter_offenders_on_full_file(
                 row_sum += val
                 vals_by_col[oc.column_index] = val
         if row_sum == valid_val:
+            has_valid_row = True
             remaining = [
                 opt
                 for opt in remaining
@@ -228,7 +232,7 @@ def _filter_offenders_on_full_file(
                 for opt in remaining
                 if (row_sum - vals_by_col.get(col_by_heading[opt.source_column], 0)) == valid_val
             ]
-    return remaining
+    return remaining, has_valid_row
 
 
 def parse_result_csv(
@@ -241,10 +245,9 @@ def parse_result_csv(
 ) -> ParsedTable:
     """Decode and parse one federal election result CSV member."""
     text = decode_text_bytes(raw, member_name=member_name)
-    lines = text.splitlines()
-    delimiter = detect_delimiter(lines)
-    preamble, hdr_line, header_cells = split_preamble_and_header(
-        lines, delimiter, member_name=member_name
+    delimiter = detect_delimiter(text.splitlines())
+    preamble, _hdr_line, header_cells, numbered_rows = parse_csv_with_line_numbers(
+        text, delimiter, member_name=member_name
     )
     header = parse_result_header(
         header_cells,
@@ -254,11 +257,7 @@ def parse_result_csv(
     )
     expected_width = len(header_cells)
     headings = [c.strip() for c in header_cells]
-    try:
-        raw_rows = list(csv.reader(lines[hdr_line:], delimiter=delimiter))
-    except csv.Error as exc:
-        raise ElectionFileError(f"Malformed CSV in {member_name!r}: {exc}") from exc
-    vg_width = infer_association_width(raw_rows, header.roles)
+    vg_width = infer_association_width([r for _, r in numbered_rows], header.roles)
 
     preamble_low = " ".join(preamble).lower()
     base_low = Path(member_name).name.lower()
@@ -288,10 +287,10 @@ def parse_result_csv(
     joint_postal_map: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
     joint_postal_members_map: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
 
-    for offset, row in enumerate(raw_rows, start=hdr_line + 1):
+    for line_no, row in numbered_rows:
         if not row or not any(c.strip() for c in row):
             continue
-        source_ref = f"{member_name}:line {offset}"
+        source_ref = f"{member_name}:line {line_no}"
         if len(row) != expected_width:
             raise ElectionFileError(
                 f"Row has {len(row)} columns, expected {expected_width} ({source_ref})"
@@ -482,12 +481,12 @@ def parse_result_csv(
         raw_contests,
         check_inputs,
         member_name=member_name,
-        full_file_filter=(
+        full_file_check=(
             None
             if query_key is None
             else (
-                lambda c_idx, cands: _filter_offenders_on_full_file(
-                    raw_rows, hdr_line, header, headings, member_name, c_idx, cands
+                lambda c_idx, cands: _check_offenders_on_full_file(
+                    numbered_rows, header, headings, member_name, c_idx, cands
                 )
             )
         ),

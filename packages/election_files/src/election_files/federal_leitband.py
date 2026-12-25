@@ -2,17 +2,22 @@
 
 Attaches official names for administrative and electoral areas above a unit,
 and district-level names whenever a ``Leitband`` carries a ``Wahlbezirk`` column.
-A less exact fallback key is used only when it is the sole candidate (M4).
+Municipality rows are indexed with constituency and postal group as well as
+administrative key; falling back to a shorter key attaches a name only when
+exactly one distinct name remains, otherwise ``None`` with an
+``ambiguous_leitband_name`` note.
 """
 
 from __future__ import annotations
 
-import csv
+import re
 from dataclasses import dataclass, field
 
 from election_files.federal_columns import RowKey, clean_optional_label
 from election_files.reading import AreaRef, ElectionFileError, ReadingNote, UnknownColumnError
-from election_files.zip_io import detect_delimiter, split_preamble_and_header
+from election_files.zip_io import detect_delimiter, parse_csv_with_line_numbers
+
+_CONSTITUENCY_RANGE_RE = re.compile(r"\(\d+(?:[-,]\d+)*\)\s*$")
 
 LEITBAND_HEADINGS: dict[str, str] = {
     "Satzart": "record_type",
@@ -46,15 +51,36 @@ class LeitbandIndex:
     """Lookup tables of official area and district names read from ``Leitband``."""
 
     preamble: tuple[str, ...] = ()
-    states: dict[str, str] = field(default_factory=dict)
+    state_candidates: dict[str, set[str]] = field(default_factory=dict)
     regions: dict[tuple[str, str], str] = field(default_factory=dict)
     districts: dict[tuple[str, str, str], str] = field(default_factory=dict)
     associations: dict[tuple[str, str, str, str], str] = field(default_factory=dict)
-    municipalities: dict[tuple[str, str, str, str, str], str] = field(default_factory=dict)
-    municipalities_by_ags: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
-    constituencies: dict[str, str] = field(default_factory=dict)
+    constituency_candidates: dict[str, set[str]] = field(default_factory=dict)
+    municipalities_full: dict[tuple[str, str, str, str, str, str, str], set[str]] = field(
+        default_factory=dict
+    )
+    municipalities_by_wk: dict[tuple[str, str, str, str, str, str], set[str]] = field(
+        default_factory=dict
+    )
+    municipalities_by_pg: dict[tuple[str, str, str, str, str, str], set[str]] = field(
+        default_factory=dict
+    )
+    municipalities_by_key: dict[tuple[str, str, str, str, str], set[str]] = field(
+        default_factory=dict
+    )
+    municipalities_by_ags: dict[str, set[str]] = field(default_factory=dict)
     units_by_kind: dict[tuple[str, str, str], str] = field(default_factory=dict)
     units_by_number: dict[tuple[str, str], str] = field(default_factory=dict)
+
+    @property
+    def states(self) -> dict[str, str]:
+        """Unambiguous state names keyed by 2-digit state code."""
+        return {k: next(iter(v)) for k, v in self.state_candidates.items() if len(v) == 1}
+
+    @property
+    def constituencies(self) -> dict[str, str]:
+        """Unambiguous constituency names keyed by 3-digit constituency number."""
+        return {k: next(iter(v)) for k, v in self.constituency_candidates.items() if len(v) == 1}
 
     def lookup_unit_name(
         self,
@@ -70,20 +96,49 @@ class LeitbandIndex:
             return by_kind
         return self.units_by_number.get((ags, number))
 
+    def _resolve_candidates(
+        self,
+        candidates: set[str] | None,
+        *,
+        level_label: str,
+        key_label: str,
+        source_ref: str | None,
+    ) -> tuple[str | None, ReadingNote | None]:
+        if not candidates:
+            return None, None
+        if len(candidates) == 1:
+            return next(iter(candidates)), None
+        return (
+            None,
+            ReadingNote(
+                code="ambiguous_leitband_name",
+                message=(
+                    f"Leitband has {len(candidates)} {level_label} name candidates for "
+                    f"{key_label}; no name attached"
+                ),
+                source_ref=source_ref,
+            ),
+        )
+
     def build_areas(
         self,
         row_key: RowKey,
         *,
         fallback_municipality_name: str | None = None,
         source_ref: str | None = None,
-    ) -> tuple[tuple[AreaRef, ...], ReadingNote | None]:
-        """Build areas above/at a unit with Leitband names; note ambiguous fallbacks (M4)."""
+    ) -> tuple[tuple[AreaRef, ...], list[ReadingNote]]:
+        """Build areas above/at a unit with Leitband names; note ambiguous matches."""
+        notes: list[ReadingNote] = []
+        state_name, state_note = self._resolve_candidates(
+            self.state_candidates.get(row_key.state),
+            level_label="state",
+            key_label=row_key.state,
+            source_ref=source_ref,
+        )
+        if state_note is not None:
+            notes.append(state_note)
         areas: list[AreaRef] = [
-            AreaRef(
-                level="state",
-                key=row_key.state,
-                name=self.states.get(row_key.state),
-            )
+            AreaRef(level="state", key=row_key.state, name=state_name),
         ]
         if row_key.region != "0":
             areas.append(
@@ -112,21 +167,26 @@ class LeitbandIndex:
                     ),
                 )
             )
-        muni_name, ambig_note = self._lookup_municipality_name(row_key, source_ref=source_ref)
-        if muni_name is None:
+        muni_name, muni_note = self._lookup_municipality_name(row_key, source_ref=source_ref)
+        if muni_name is None and fallback_municipality_name is not None:
             muni_name = fallback_municipality_name
-            if muni_name is not None:
-                ambig_note = None
+            muni_note = None
+        if muni_note is not None:
+            notes.append(muni_note)
         areas.append(AreaRef(level="municipality", key=row_key.area_key, name=muni_name))
         if row_key.constituency is not None and row_key.constituency != "000":
-            areas.append(
-                AreaRef(
-                    level="constituency",
-                    key=row_key.constituency,
-                    name=self.constituencies.get(row_key.constituency),
-                )
+            wk_name, wk_note = self._resolve_candidates(
+                self.constituency_candidates.get(row_key.constituency),
+                level_label="constituency",
+                key_label=row_key.constituency,
+                source_ref=source_ref,
             )
-        return tuple(areas), ambig_note
+            if wk_note is not None:
+                notes.append(wk_note)
+            areas.append(
+                AreaRef(level="constituency", key=row_key.constituency, name=wk_name),
+            )
+        return tuple(areas), notes
 
     def _lookup_municipality_name(
         self,
@@ -134,28 +194,30 @@ class LeitbandIndex:
         *,
         source_ref: str | None = None,
     ) -> tuple[str | None, ReadingNote | None]:
-        assoc_norm = (row_key.association or "").lstrip("0")
-        exact = self.municipalities.get(
-            (row_key.state, row_key.region, row_key.district, assoc_norm, row_key.municipality)
-        )
-        if exact is not None:
-            return exact, None
-        candidates = self.municipalities_by_ags.get(row_key.ags)
-        if not candidates:
-            return None, None
-        if len(candidates) == 1:
-            return next(iter(candidates))[1], None
-        return (
-            None,
-            ReadingNote(
-                code="ambiguous_leitband_name",
-                message=(
-                    f"Leitband has {len(candidates)} municipality name candidates for "
-                    f"{row_key.area_key}; no name attached"
-                ),
-                source_ref=source_ref,
-            ),
-        )
+        wk = row_key.constituency or "000"
+        pg = row_key.postal_group or "00"
+        vg_norm = (row_key.association or "").lstrip("0")
+        land, rb, kr, gem = row_key.state, row_key.region, row_key.district, row_key.municipality
+
+        buckets: list[set[str] | None] = [
+            self.municipalities_full.get((wk, land, rb, kr, vg_norm, gem, pg)),
+        ]
+        if wk != "000":
+            buckets.append(self.municipalities_by_wk.get((wk, land, rb, kr, vg_norm, gem)))
+        if pg != "00":
+            buckets.append(self.municipalities_by_pg.get((land, rb, kr, vg_norm, gem, pg)))
+        buckets.append(self.municipalities_by_key.get((land, rb, kr, vg_norm, gem)))
+        buckets.append(self.municipalities_by_ags.get(row_key.ags))
+
+        for bucket in buckets:
+            if bucket:
+                return self._resolve_candidates(
+                    bucket,
+                    level_label="municipality",
+                    key_label=row_key.area_key,
+                    source_ref=source_ref,
+                )
+        return None, None
 
 
 def _cell(row: list[str], roles: dict[str, int], role: str) -> str:
@@ -167,24 +229,28 @@ def _cell(row: list[str], roles: dict[str, int], role: str) -> str:
 
 def _record_municipality(
     index: LeitbandIndex,
+    wk: str,
     land: str,
     rb: str,
     kr: str,
     vg_norm: str,
     gem: str,
+    pg: str,
     name: str,
 ) -> None:
     ags = f"{land}{rb}{kr}{gem}"
-    index.municipalities[(land, rb, kr, vg_norm, gem)] = name
-    index.municipalities_by_ags.setdefault(ags, set()).add((vg_norm, name))
+    index.municipalities_full.setdefault((wk, land, rb, kr, vg_norm, gem, pg), set()).add(name)
+    index.municipalities_by_wk.setdefault((wk, land, rb, kr, vg_norm, gem), set()).add(name)
+    index.municipalities_by_pg.setdefault((land, rb, kr, vg_norm, gem, pg), set()).add(name)
+    index.municipalities_by_key.setdefault((land, rb, kr, vg_norm, gem), set()).add(name)
+    index.municipalities_by_ags.setdefault(ags, set()).add(name)
 
 
 def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
     """Parse a federal ``Leitband`` CSV by its printed headings."""
-    lines = text.splitlines()
-    delimiter = detect_delimiter(lines)
-    preamble, hdr_line, header_cells = split_preamble_and_header(
-        lines, delimiter, member_name=member_name
+    delimiter = detect_delimiter(text.splitlines())
+    preamble, _hdr_line, header_cells, numbered_rows = parse_csv_with_line_numbers(
+        text, delimiter, member_name=member_name
     )
 
     end = len(header_cells)
@@ -208,11 +274,7 @@ def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
 
     expected_width = len(header_cells)
     index = LeitbandIndex(preamble=tuple(preamble))
-    try:
-        parsed_csv_rows = list(csv.reader(lines[hdr_line:], delimiter=delimiter))
-    except csv.Error as exc:
-        raise ElectionFileError(f"Malformed CSV in {member_name!r}: {exc}") from exc
-    for lineno, row in enumerate(parsed_csv_rows, hdr_line + 1):
+    for lineno, row in numbered_rows:
         if not row or not any(c.strip() for c in row):
             continue
         if len(row) != expected_width:
@@ -227,6 +289,12 @@ def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
         rb = _cell(row, roles, "region") or "0"
         kr = _cell(row, roles, "district").zfill(2)
         wk = _cell(row, roles, "constituency").zfill(3) if "constituency" in roles else "000"
+        pg = (
+            (_cell(row, roles, "postal_group_code") or "0").zfill(2)
+            if "postal_group_code" in roles
+            else "00"
+        )
+        size_class = _cell(row, roles, "municipality_size_class")
         if "association_and_municipality" in roles:
             combined = _cell(row, roles, "association_and_municipality").zfill(6)
             vg_norm = combined[:-3].lstrip("0")
@@ -247,12 +315,12 @@ def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
 
         satz = _cell(row, roles, "record_type")
         if satz == "10":
-            index.states[land] = name
+            index.state_candidates.setdefault(land, set()).add(name)
         elif satz == "20":
             index.regions[(land, rb)] = name
         elif satz in {"30", "8"}:
             if wk != "000":
-                index.constituencies[wk] = name
+                index.constituency_candidates.setdefault(wk, set()).add(name)
         elif satz in {"40", "7"}:
             index.districts[(land, rb, kr)] = name
         elif satz == "9":
@@ -261,31 +329,33 @@ def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
             if vg_norm:
                 index.associations[(land, rb, kr, vg_norm)] = name
         elif satz in {"60", "1"}:
-            _record_municipality(index, land, rb, kr, vg_norm, gem, name)
+            _record_municipality(index, wk, land, rb, kr, vg_norm, gem, pg, name)
         else:
-            _index_untyped_row(index, land, rb, kr, vg_norm, gem, wk, name)
+            _index_untyped_row(index, wk, land, rb, kr, vg_norm, gem, pg, size_class, name)
 
     return index
 
 
 def _index_untyped_row(
     index: LeitbandIndex,
+    wk: str,
     land: str,
     rb: str,
     kr: str,
     vg_norm: str,
     gem: str,
-    wk: str,
+    pg: str,
+    size_class: str,
     name: str,
 ) -> None:
-    if gem != "000":
-        _record_municipality(index, land, rb, kr, vg_norm, gem, name)
+    if gem != "000" or (size_class and size_class.strip("0")):
+        _record_municipality(index, wk, land, rb, kr, vg_norm, gem, pg, name)
         return
     if wk != "000" and kr == "00":
-        index.constituencies[wk] = name
+        if not name.lower().endswith("(teil)") and not _CONSTITUENCY_RANGE_RE.search(name):
+            index.constituency_candidates.setdefault(wk, set()).add(name)
         return
     if wk != "000" and kr != "00":
-        _record_municipality(index, land, rb, kr, vg_norm, gem, name)
         index.districts.setdefault((land, rb, kr), name)
         return
     if vg_norm:
@@ -294,5 +364,5 @@ def _index_untyped_row(
         index.districts[(land, rb, kr)] = name
     elif rb != "0":
         index.regions[(land, rb)] = name
-    else:
-        index.states[land] = name
+    elif not _CONSTITUENCY_RANGE_RE.search(name):
+        index.state_candidates.setdefault(land, set()).add(name)

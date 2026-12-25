@@ -414,6 +414,6 @@ def reading_from_json(text: str) -> Reading:
         raise ReadingValidationError(f"JSON input must be str, got {type(text).__name__}")
     try:
         decoded = json.loads(text)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, ValueError, RecursionError) as exc:
         raise ReadingValidationError(f"Invalid reading JSON: {exc}") from exc
     return reading_from_dict(decoded)
