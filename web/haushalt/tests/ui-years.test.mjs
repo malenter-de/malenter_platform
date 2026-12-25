@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { trendAlternates, trendRoute } from "../src/i18n/routes.ts";
+import { prepareTrendPage } from "../src/lib/compare.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
 import { prepareIncomeKindExplorer } from "../src/lib/income.ts";
@@ -434,6 +435,52 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 		planOnlyDefDe?.short ?? "",
 		/^Ja: Für 2026 plant die Gemeinde mit 200 Tsd\. € mehr Ausgaben als Einnahmen\.$/,
 	);
+
+	// Review 1 M1: when newest_plan.fiscal_year === newest_actual.fiscal_year with differing actual & planned results,
+	// buildResultAnswerSentence must print the planned result for the "plant" clause (never repeat best_result_eur / actual).
+	{
+		const accBudget = JSON.parse(
+			await readFile(path.join(fixtureAccountsApiRoot, "v1/budget/999990000000.json"), "utf8"),
+		);
+		const accSeries = JSON.parse(
+			await readFile(path.join(fixtureAccountsApiRoot, "v1/budget/999990000000/series.json"), "utf8"),
+		);
+		const rootNode = accSeries.nodes.find((n) => n.id === "root");
+		const y2026 = rootNode.years.find((y) => y.fiscal_year === 2026);
+		// Simulate 2026 annual accounts released (-999,000 deficit) while 2026 plan (+500,000 surplus) is still newest plan.
+		y2026.actual = {
+			...y2026.planned,
+			source_kind: "accounts",
+			figure_kind: "final_result",
+			income_eur: 19_001_000,
+			expenses_eur: 20_000_000,
+			result_eur: -999_000,
+		};
+		y2026.best_result_eur = -999_000;
+		y2026.best_income_eur = 19_001_000;
+		y2026.best_expenses_eur = 20_000_000;
+		rootNode.newest_actual = {
+			...rootNode.newest_actual,
+			fiscal_year: 2026,
+			expenses_eur: 20_000_000,
+			source_kind: "accounts",
+			figure_kind: "final_result",
+		};
+		const preparedSameYearDe = prepareTrendPage(rootNode, accBudget, new Map(), "de", pop, new Map(), null, null);
+		const preparedSameYearEn = prepareTrendPage(rootNode, accBudget, new Map(), "en", pop, new Map(), null, null);
+		const sameYearSentDe = buildResultAnswerSentence(preparedSameYearDe, "de");
+		const sameYearSentEn = buildResultAnswerSentence(preparedSameYearEn, "en");
+		assert.equal(
+			sameYearSentDe?.short.replace(/\u00a0/g, " "),
+			"Ja: 2026 gab die Gemeinde 999 Tsd. € mehr aus, als sie einnahm. Für 2026 plant sie mit 500 Tsd. € mehr Einnahmen als Ausgaben.",
+			`M1 (DE): plan clause must show planned +500 Tsd. € surplus, not actual −999 Tsd. € deficit, got "${sameYearSentDe?.short}"`,
+		);
+		assert.equal(
+			sameYearSentEn?.short.replace(/\u00a0/g, " "),
+			"Yes: in 2026, the municipality spent €999 thousand more than it took in. For 2026, it plans €500 thousand more in income than expenses.",
+			`M1 (EN): plan clause must show planned €500 thousand surplus, not actual €999 thousand deficit, got "${sameYearSentEn?.short}"`,
+		);
+	}
 
 	// Session Point 2: German expenses lead templates explicitly name expenses ("Ausgegeben"/"Ausgaben")
 	for (const key of [
