@@ -122,8 +122,8 @@ test("resolvePartyColourClass maps known parties, unknown keys, null, and every 
 
 test("every coloured party key is a key the answers use", async () => {
 	const list = path.resolve(pkgRoot, "../../packages/wahlen/src/wahlen/data/national_parties.toml");
-	const { party } = parseToml(await readFile(list, "utf8"));
-	const keys = new Set(party.map((entry) => entry.key));
+	const { parties } = parseToml(await readFile(list, "utf8"));
+	const keys = new Set(parties.map((entry) => entry.key));
 	assert.deepEqual(
 		KNOWN_PARTY_KEYS.filter((key) => !keys.has(key)),
 		[],
