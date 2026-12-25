@@ -31,6 +31,10 @@ from finanzstatistik.load import (
 from finanzstatistik.realsteuer_reader import MunicipalityRealTax, RealTaxWorkbook
 from finanzstatistik.wegweiser_reader import WegweiserExport, WegweiserObservation
 
+# Every read starts a sandbox with a fresh interpreter; five seconds are too
+# short for several of them on a busy machine.
+pytestmark = pytest.mark.timeout(60)
+
 
 @pytest.fixture(autouse=True)
 def _use_real_sandbox_worker(sandbox_worker_without_bwrap: None) -> None:

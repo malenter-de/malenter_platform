@@ -29,6 +29,10 @@ from bevoelkerung.reader import (
     TimelineFigure,
 )
 
+# Every read starts a sandbox with a fresh interpreter; five seconds are too
+# short for several of them on a busy machine.
+pytestmark = pytest.mark.timeout(60)
+
 
 @pytest.mark.unit
 def test_match_area_record_matches_unique_and_refuses_zero_or_multiple() -> None:

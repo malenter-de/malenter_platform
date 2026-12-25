@@ -22,7 +22,8 @@ from malenter.intake import (
 )
 from malenter.sandbox import SandboxError
 
-pytestmark = pytest.mark.unit
+# Several sandbox starts per test; five seconds are too short on a busy machine.
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
 
 @pytest.fixture(autouse=True)

@@ -43,16 +43,17 @@ import importlib.util
 import json
 import re
 import sys
-from collections.abc import Callable, Mapping
+import tomllib
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from common import PROJECT_ROOT
 
 # Packages under packages/ that are not dataset application packages:
 # malenter owns the shared mechanics; haushaltsrecht owns state budget law;
-# budget_pdf and election_files are pure readers.
+# budget_pdf, election_files and event_feeds are pure readers.
 _NON_APPLICATION_PACKAGES = frozenset(
-    {"malenter", "budget_pdf", "haushaltsrecht", "election_files"}
+    {"malenter", "budget_pdf", "haushaltsrecht", "election_files", "event_feeds"}
 )
 
 # Similarity threshold matching the review's AST duplication audit (kiss_dup.py).
@@ -144,6 +145,23 @@ ALLOWED_WEB_API_EXCEPTIONS: dict[tuple[str, str], str] = {
 }
 
 
+def _exact_lcs_length(first: str, second: str) -> int:
+    """Compute exact LCS length via bit-parallel Allison-Dix using C-speed big ints."""
+    if len(first) > len(second):
+        first, second = second, first
+    if not first:
+        return 0
+    masks: dict[str, int] = {}
+    for idx, ch in enumerate(first):
+        masks[ch] = masks.get(ch, 0) | (1 << idx)
+    all_ones = (1 << len(first)) - 1
+    state = all_ones
+    for ch in second:
+        u = state & masks.get(ch, 0)
+        state = ((state + u) | (state - u)) & all_ones
+    return len(first) - state.bit_count()
+
+
 def find_shared_mechanics_violations(
     root: Path = PROJECT_ROOT,
     *,
@@ -174,7 +192,7 @@ def find_shared_mechanics_violations(
             violations.append(f"ALLOWED_WEB_API_EXCEPTIONS[{key!r}] has an empty reason")
 
     packages_dir = root / "packages"
-    by_name: dict[str, list[tuple[str, str, int, int, str]]] = collections.defaultdict(list)
+    by_name: dict[str, list[tuple[str, str, int, int, ast.AST]]] = collections.defaultdict(list)
     matched_py_allowlist: set[tuple[str, str]] = set()
     if packages_dir.is_dir():
         # Index malenter first (excluding migrations) so any dataset package
@@ -190,9 +208,7 @@ def find_shared_mechanics_violations(
                     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                         continue
                     line_count = (node.end_lineno or node.lineno) - node.lineno + 1
-                    by_name[node.name].append(
-                        ("malenter", rel_path, node.lineno, line_count, ast.dump(node))
-                    )
+                    by_name[node.name].append(("malenter", rel_path, node.lineno, line_count, node))
 
         for pkg_dir in sorted(packages_dir.iterdir()):
             if not pkg_dir.is_dir() or pkg_dir.name in _NON_APPLICATION_PACKAGES:
@@ -217,31 +233,34 @@ def find_shared_mechanics_violations(
                             )
                     line_count = (node.end_lineno or node.lineno) - node.lineno + 1
                     by_name[node.name].append(
-                        (pkg_dir.name, rel_path, node.lineno, line_count, ast.dump(node))
+                        (pkg_dir.name, rel_path, node.lineno, line_count, node)
                     )
 
     for name, entries in sorted(by_name.items()):
         if len({entry[0] for entry in entries}) < 2:
             continue
         seen: list[tuple[str, str, int, int, str]] = []
-        for entry in entries:
-            pkg, rel_path, lineno, line_count, dump = entry
+        for pkg, rel_path, lineno, line_count, node in entries:
+            dump = ast.dump(node)
             if pkg == "malenter":
-                seen.append(entry)
+                seen.append((pkg, rel_path, lineno, line_count, dump))
                 continue
             best_sim = 0.0
             best_peer: str | None = None
             for peer_pkg, peer_rel, peer_line, _peer_len, peer_dump in seen:
                 if peer_pkg == pkg:
                     continue
-                matcher = difflib.SequenceMatcher(None, dump, peer_dump, autojunk=False)
-                # Two cheap upper bounds first: ratio() is quadratic, and most
-                # pairs of one name differ too much to need it.
+                total_len = len(dump) + len(peer_dump)
                 if (
-                    min(matcher.real_quick_ratio(), matcher.quick_ratio())
-                    < _AST_SIMILARITY_THRESHOLD
+                    total_len == 0
+                    or (2 * min(len(dump), len(peer_dump)) / total_len) < _AST_SIMILARITY_THRESHOLD
                 ):
                     continue
+                # Every SequenceMatcher matching is a common subsequence, so
+                # 2 * LCS / (|a| + |b|) is an exact upper bound on ratio().
+                if (2 * _exact_lcs_length(dump, peer_dump) / total_len) < _AST_SIMILARITY_THRESHOLD:
+                    continue
+                matcher = difflib.SequenceMatcher(None, dump, peer_dump, autojunk=False)
                 sim = matcher.ratio()
                 if sim > best_sim:
                     best_sim = sim
@@ -256,7 +275,7 @@ def find_shared_mechanics_violations(
                         f"{best_peer} (AST similarity {best_sim:.2f} >= "
                         f"{_AST_SIMILARITY_THRESHOLD:.2f}); share it in packages/malenter"
                     )
-            seen.append(entry)
+            seen.append((pkg, rel_path, lineno, line_count, dump))
 
     for stale_key in sorted(set(allowed_py_duplicates) - matched_py_allowlist):
         violations.append(
@@ -1963,6 +1982,37 @@ def check_unit_heuristics() -> None:
         sys.exit(1)
 
 
+_MAX_LINES_PACKAGES = ("election_files", "wahlen")
+_MAX_FILE_LINES = 600
+
+
+def find_file_length_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Return any source or test file above 600 lines in packages subject to the line cap."""
+    violations: list[str] = []
+    for pkg in _MAX_LINES_PACKAGES:
+        pkg_dir = root / "packages" / pkg
+        if not pkg_dir.is_dir():
+            continue
+        for path in sorted(pkg_dir.rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            line_count = len(path.read_text(encoding="utf-8").splitlines())
+            if line_count > _MAX_FILE_LINES:
+                rel = path.relative_to(root).as_posix()
+                violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
+    return violations
+
+
+def check_file_length() -> None:
+    """Gate stage enforcing the 600-line file cap on packages starting with the elections portal."""
+    violations = find_file_length_violations(PROJECT_ROOT)
+    if violations:
+        print(f"files exceeding {_MAX_FILE_LINES} lines:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 # Allowed workspace package-to-package imports for every package under
 # packages/. Must stay in lockstep with ARCHITECTURE.md ("Allowed package
 # imports"). Every package under packages/ must be listed here.
@@ -1971,9 +2021,11 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "haushaltsrecht": frozenset(),
     "budget_pdf": frozenset({"haushaltsrecht"}),
     "election_files": frozenset(),
+    "event_feeds": frozenset(),
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
     "bevoelkerung": frozenset({"malenter"}),
     "finanzstatistik": frozenset({"malenter"}),
+    "wahlen": frozenset({"malenter", "election_files"}),
 }
 
 # Temporary cross-package imports left on purpose, keyed by
@@ -2904,6 +2956,122 @@ def check_safe_intake() -> None:
         sys.exit(1)
 
 
+def _collect_dataset_tokens(
+    root: Path,
+    *,
+    extra_names: Sequence[str] = (),
+) -> tuple[str, ...]:
+    """Collect dataset names, recipes and archive env vars declared under ``root``."""
+    tokens: set[str] = {name.strip() for name in extra_names if name.strip()}
+
+    packages_dir = root / "packages"
+    if packages_dir.is_dir():
+        for pkg_dir in sorted(packages_dir.iterdir()):
+            if (
+                not pkg_dir.is_dir()
+                or pkg_dir.name.startswith(".")
+                or pkg_dir.name == "__pycache__"
+            ):
+                continue
+            if pkg_dir.name not in _NON_APPLICATION_PACKAGES and (
+                (pkg_dir / "src").is_dir() or (pkg_dir / "pyproject.toml").is_file()
+            ):
+                tokens.add(pkg_dir.name)
+            for manifest in sorted(pkg_dir.glob("src/*/dataset.toml")):
+                try:
+                    raw = tomllib.loads(manifest.read_text(encoding="utf-8"))
+                except OSError, tomllib.TOMLDecodeError:
+                    continue
+                if isinstance(raw.get("id"), str) and raw["id"].strip():
+                    tokens.add(raw["id"].strip())
+                cmds = raw.get("commands")
+                if isinstance(cmds, Mapping):
+                    for cmd in cmds.values():
+                        if isinstance(cmd, Mapping):
+                            recipe = cmd.get("recipe")
+                            if isinstance(recipe, str) and recipe.strip():
+                                tokens.add(recipe.strip())
+                test_archives = raw.get("test_archives")
+                if isinstance(test_archives, list):
+                    for ta in test_archives:
+                        if isinstance(ta, Mapping):
+                            env = ta.get("env")
+                            if isinstance(env, str) and env.strip():
+                                tokens.add(env.strip())
+
+    instances_dir = root / "instances"
+    if instances_dir.is_dir():
+        for inst_toml in sorted(instances_dir.glob("*/instance.toml")):
+            try:
+                raw = tomllib.loads(inst_toml.read_text(encoding="utf-8"))
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            ds_table = raw.get("datasets")
+            if isinstance(ds_table, Mapping):
+                for ds_id in ds_table:
+                    if isinstance(ds_id, str) and ds_id.strip():
+                        tokens.add(ds_id.strip())
+        for src_toml in sorted(instances_dir.glob("*/sources/*.toml")):
+            try:
+                raw = tomllib.loads(src_toml.read_text(encoding="utf-8"))
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            ds_id = raw.get("dataset")
+            if isinstance(ds_id, str) and ds_id.strip():
+                tokens.add(ds_id.strip())
+
+    return tuple(sorted(tokens, key=lambda item: (-len(item), item)))
+
+
+def find_core_dataset_name_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    extra_names: Sequence[str] = (),
+) -> list[str]:
+    """Refuse any dataset name, recipe or archive env var in ``packages/malenter/src`` outside migrations."""
+    tokens = _collect_dataset_tokens(root, extra_names=extra_names)
+    if not tokens:
+        return []
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9])(?:" + "|".join(re.escape(tok) for tok in tokens) + r")(?![A-Za-z0-9])",
+        re.IGNORECASE,
+    )
+    core_src = root / "packages" / "malenter" / "src"
+    if not core_src.is_dir():
+        return []
+
+    violations: list[str] = []
+    for file_path in sorted(core_src.rglob("*")):
+        if not file_path.is_file():
+            continue
+        rel = file_path.relative_to(core_src)
+        if "__pycache__" in rel.parts or "migrations" in rel.parts:
+            continue
+        try:
+            text = file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            match = pattern.search(line)
+            if match is not None:
+                violations.append(
+                    f"{rel_path}:{lineno}: dataset-specific name {match.group(0)!r} "
+                    "belongs in that dataset's dataset.toml, not in packages/malenter/src"
+                )
+    return violations
+
+
+def check_core_dataset_names() -> None:
+    """Gate stage refusing dataset names in ``packages/malenter/src`` outside migrations."""
+    violations = find_core_dataset_name_violations(PROJECT_ROOT)
+    if violations:
+        print("dataset names found in packages/malenter/src outside applied migrations:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
@@ -2911,6 +3079,8 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Unit Heuristics", check_unit_heuristics),
     ("Package Imports", check_package_imports),
     ("Safe Intake", check_safe_intake),
+    ("Core Dataset Names", check_core_dataset_names),
+    ("File Length", check_file_length),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
@@ -2919,6 +3089,8 @@ STAGE_GROUPS: dict[str, str] = {
     "Unit Heuristics": "repo",
     "Package Imports": "repo",
     "Safe Intake": "repo",
+    "Core Dataset Names": "repo",
+    "File Length": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -2956,6 +3128,18 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Safe Intake": [
         "scripts/project_checks.py",
         "packages/*/src/**/*.py",
+    ],
+    "Core Dataset Names": [
+        "scripts/project_checks.py",
+        "packages/malenter/src/**",
+        "packages/*/src/*/dataset.toml",
+        "instances/*/instance.toml",
+        "instances/*/sources/*.toml",
+    ],
+    "File Length": [
+        "scripts/project_checks.py",
+        "packages/election_files/**/*.py",
+        "packages/wahlen/**/*.py",
     ],
 }
 TYPE_TARGETS: list[Path] = []

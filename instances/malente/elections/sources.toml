@@ -1,0 +1,215 @@
+# Official election result files for Malente from 2000 onward (Bundestag and
+# European Parliament). Earlier Bundestag archives (1980-1998) are kept in the
+# dataset catalogue and read when listed here.
+#
+# SHA-256 checksums, retrieval date and official URLs come from the dataset
+# catalogue entry BUNDESWAHLLEITERIN/WAHLBEZIRKE (2026-12-25).
+
+[[election]]
+slug = "bundestagswahl-2002"
+kind = "federal"
+date = 2002-09-22
+round = 1
+title = { de = "Bundestagswahl 2002", en = "Federal election 2002" }
+
+[[election.source]]
+id = "bwl-btw-2002"
+format = "federal_zip"
+file = "bundestag-2002/btw02_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2002 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/16a4f1b0-fbd6-4c79-b5a6-b2792ba6df72/btw02_wbz.zip"
+sha256 = "dcefcc7d43a38cd0f3bac3ffdc80af7f2ec752e2bf94123e939fb7b024234555"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2005"
+kind = "federal"
+date = 2005-09-18
+round = 1
+title = { de = "Bundestagswahl 2005", en = "Federal election 2005" }
+
+[[election.source]]
+id = "bwl-btw-2005"
+format = "federal_zip"
+file = "bundestag-2005/btw05_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2005 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/3a8aa53f-53a1-4ad9-938f-0aa52c18863d/btw05_wbz.zip"
+sha256 = "c088763e9e7c0038702c81e5a4efb34e64dbc1d8a6686b7294f0bd738c43b428"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "europawahl-2009"
+kind = "european"
+date = 2009-06-07
+round = 1
+title = { de = "Europawahl 2009", en = "European election 2009" }
+
+[[election.source]]
+id = "bwl-ew-2009"
+format = "federal_zip"
+file = "europa-2009/ew09_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahl 2009 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/e35c7261-c670-4e74-a672-d5dbeafb8946/ew09_wbz.zip"
+sha256 = "ba4f08090b94bafd179710099fdccc4aedc9bc4345d75390279c9f37c35d2d4f"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2009"
+kind = "federal"
+date = 2009-09-27
+round = 1
+title = { de = "Bundestagswahl 2009", en = "Federal election 2009" }
+
+[[election.source]]
+id = "bwl-btw-2009"
+format = "federal_zip"
+file = "bundestag-2009/btw09_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2009 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/159344fc-d466-4d34-b432-25d7891ab09f/btw09_wbz.zip"
+sha256 = "6573072519ef02a02b85a57a325e9cdaa9efd5d12264ac0697a1ba1062fe2397"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2013"
+kind = "federal"
+date = 2013-09-22
+round = 1
+title = { de = "Bundestagswahl 2013", en = "Federal election 2013" }
+
+[[election.source]]
+id = "bwl-btw-2013"
+format = "federal_zip"
+file = "bundestag-2013/btw13_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2013 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/0ad35576-0c4b-4fa5-85f5-284618b8fa25/btw13_wbz.zip"
+sha256 = "ad7a87caa8bddc8d38cb53c5ec5334eaf66541a59b2217bca1d19973654850e8"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "europawahl-2014"
+kind = "european"
+date = 2014-05-25
+round = 1
+title = { de = "Europawahl 2014", en = "European election 2014" }
+
+[[election.source]]
+id = "bwl-ew-2014"
+format = "federal_zip"
+file = "europa-2014/ew14_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahl 2014 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/82fe3e9b-79f4-4086-8a8f-5b47e71ed058/ew14_wbz.zip"
+sha256 = "5455cf1ede25e12b971ec90d92a3f74b225dffb28a3e88492eb0a7093961e8a8"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2017"
+kind = "federal"
+date = 2017-09-24
+round = 1
+title = { de = "Bundestagswahl 2017", en = "Federal election 2017" }
+
+[[election.source]]
+id = "bwl-btw-2017"
+format = "federal_zip"
+file = "bundestag-2017/btw17_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2017 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/a2eef6bd-0225-447c-9943-7af0f46c94d1/btw17_wbz.zip"
+sha256 = "8c629884825f08b5ab6da4e720d432e6fc0cb2498a71756425f355d98c31c244"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "europawahl-2019"
+kind = "european"
+date = 2019-05-26
+round = 1
+title = { de = "Europawahl 2019", en = "European election 2019" }
+
+[[election.source]]
+id = "bwl-ew-2019"
+format = "federal_zip"
+file = "europa-2019/ew19_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahl 2019 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/3e04812d-44aa-4de0-a64a-ad474b13f9c9/ew19_wbz.zip"
+sha256 = "69e6757db396f7abfba88bed72db525e4fe951a1a0299570181ea00d97e2dd1b"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2021"
+kind = "federal"
+date = 2021-09-26
+round = 1
+title = { de = "Bundestagswahl 2021", en = "Federal election 2021" }
+
+[[election.source]]
+id = "bwl-btw-2021"
+format = "federal_zip"
+file = "bundestag-2021/btw21_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2021 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/c2cd99e6-064e-4ebc-b634-f86b5c0e14b3/btw21_wbz.zip"
+sha256 = "ccdceeb7d210c35eebdd4e297399f36e6e5afa8569eaaf45e90b489faa068726"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "europawahl-2024"
+kind = "european"
+date = 2024-06-09
+round = 1
+title = { de = "Europawahl 2024", en = "European election 2024" }
+
+[[election.source]]
+id = "bwl-ew-2024"
+format = "federal_zip"
+file = "europa-2024/ew24_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahl 2024 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/8d0e36e7-d9d2-400b-80f8-1e2005983971/ew24_wbz.zip"
+sha256 = "ac926f430b586ef097aaae12221edb74df9a98110e96d7c0a8a2a2e78bf57608"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2025"
+kind = "federal"
+date = 2025-02-23
+round = 1
+title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }
+
+[[election.source]]
+id = "bwl-btw-2025"
+format = "federal_zip"
+file = "bundestag-2025/btw25_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2025 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/e79a7bd3-0607-4e87-9752-8e601e299e00/btw25_wbz.zip"
+sha256 = "faedc8af49617131af59af9edeb38c17a166bea5c3badfc7ed566e4d49c7e516"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"

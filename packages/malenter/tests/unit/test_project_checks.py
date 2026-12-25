@@ -41,6 +41,22 @@ def test_shared_mechanics_stage_passes_on_repository() -> None:
     assert "Shared Mechanics" in mod.STAGE_INPUTS
 
 
+def test_file_length_stage_passes_on_repository_and_refuses_over_600_lines(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    assert mod.find_file_length_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "File Length" in stage_names
+    assert "File Length" in mod.STAGE_INPUTS
+
+    long_file = tmp_path / "packages/wahlen/src/wahlen/too_long.py"
+    long_file.parent.mkdir(parents=True)
+    long_file.write_text("# line\n" * 601, encoding="utf-8")
+    violations = mod.find_file_length_violations(tmp_path)
+    assert any("too_long.py" in v and "601" in v for v in violations)
+
+
 def test_shared_mechanics_stage_goes_red_on_python_duplicate_and_malenter_owned_symbol(
     tmp_path: Path,
 ) -> None:
@@ -2569,3 +2585,60 @@ def test_l4_safe_intake_stage_catches_polars_read_excel_modern_parsers_and_star_
     assert any("use_pymupdf.py" in v and "'pymupdf'" in v for v in violations), violations
     assert any("use_pypdfium2.py" in v and "'pypdfium2'" in v for v in violations), violations
     assert any("star_reader.py" in v and "debt_reader" in v for v in violations), violations
+
+
+def test_core_dataset_names_stage_passes_on_repository() -> None:
+    """Core Dataset Names gate passes on the real repository and is wired in STAGES/STAGE_INPUTS."""
+    mod = _load_project_checks()
+    assert mod.find_core_dataset_name_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Core Dataset Names" in stage_names
+    assert "Core Dataset Names" in mod.STAGE_INPUTS
+
+
+def test_core_dataset_names_stage_goes_red_on_dataset_name_outside_migrations(
+    tmp_path: Path,
+) -> None:
+    """Any dataset id, recipe or archive env var returning to packages/malenter/src turns red."""
+    mod = _load_project_checks()
+    manifest_dir = tmp_path / "packages/pegel/src/pegel"
+    manifest_dir.mkdir(parents=True)
+    (manifest_dir / "dataset.toml").write_text(
+        'id = "pegel"\n'
+        "order = 40\n"
+        "[commands.load]\n"
+        'module = "pegel"\n'
+        'recipe = "pegel-load"\n'
+        'args = ["{file}"]\n'
+        "[commands.release]\n"
+        'module = "pegel"\n'
+        'args = ["{out}"]\n'
+        "[compare]\n"
+        'required = ["levels.csv"]\n'
+        "[[test_archives]]\n"
+        'env = "PEGEL_ARCHIVE"\n'
+        'archive_keys = ["pegel"]\n'
+        'fixture = "pegel_archive"\n',
+        encoding="utf-8",
+    )
+
+    core_src = tmp_path / "packages/malenter/src/malenter"
+    migrations_dir = core_src / "migrations" / "versions"
+    migrations_dir.mkdir(parents=True)
+    # Applied migrations are allowed to name dataset schemas and tables.
+    (migrations_dir / "0001_pegel.py").write_text(
+        'SCHEMA = "pegel"\nARCHIVE = "PEGEL_ARCHIVE"\n',
+        encoding="utf-8",
+    )
+    assert mod.find_core_dataset_name_violations(tmp_path) == []
+
+    # Re-introducing a dataset id, recipe or archive env var in core src fails loudly.
+    (core_src / "pipeline.py").write_text(
+        'if ds == "pegel":\n    recipe = "pegel-load"\n    env = "PEGEL_ARCHIVE"\n',
+        encoding="utf-8",
+    )
+    violations = mod.find_core_dataset_name_violations(tmp_path)
+    assert any("pipeline.py:1" in v and "pegel" in v for v in violations)
+    assert any("pipeline.py:2" in v and "pegel-load" in v for v in violations)
+    assert any("pipeline.py:3" in v and "PEGEL_ARCHIVE" in v for v in violations)
+    assert not any("migrations" in v for v in violations)

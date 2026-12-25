@@ -13,17 +13,18 @@ import re
 import zipfile
 from pathlib import Path
 
-from election_files.federal_columns import parse_query_key
-from election_files.federal_leitband import LeitbandIndex, parse_leitband
-from election_files.federal_rows import (
-    ParsedTable,
+from election_files.federal_assemble import (
     district_kind_and_mode,
     pair_tables,
-    parse_result_csv,
+    record_association_change_notes,
     record_duplicate_unit_notes,
+    record_joint_postal_notes,
     row_to_unit,
-    total_kind_and_mode,
 )
+from election_files.federal_checks import resolve_total_kind_and_mode
+from election_files.federal_columns import parse_query_key
+from election_files.federal_leitband import LeitbandIndex, parse_leitband
+from election_files.federal_rows import ParsedTable, parse_result_csv
 from election_files.reading import (
     Contest,
     DocumentMeta,
@@ -37,6 +38,7 @@ from election_files.reading import (
 )
 from election_files.zip_io import (
     DEFAULT_MAX_MEMBER_BYTES,
+    ZIP_CORRUPT_ERRORS,
     decode_text_bytes,
     extract_remark_text,
     read_zip_member,
@@ -50,10 +52,13 @@ _WHITESPACE_RE = re.compile(r"\s+")
 
 def _classify_zip_members(
     archive: zipfile.ZipFile,
-) -> tuple[str | None, str | None, list[str]]:
+) -> tuple[str | None, str | None, str | None, str | None, str | None]:
     leitband: str | None = None
     hinweise: str | None = None
-    result_csvs: list[str] = []
+    first_member: str | None = None
+    second_member: str | None = None
+    single_member: str | None = None
+
     for info in sorted(archive.infolist(), key=lambda i: i.filename.lower()):
         name = info.filename
         if info.is_dir() or "__MACOSX" in name.split("/"):
@@ -61,14 +66,41 @@ def _classify_zip_members(
         base = Path(name).name.lower()
         if base.endswith(".csv"):
             if "leitband" in base:
+                if leitband is not None:
+                    raise ElectionFileError(
+                        f"Multiple Leitband CSV members in ZIP archive: {leitband!r} and {name!r}"
+                    )
                 leitband = name
+            elif "erststimmen" in base:
+                if first_member is not None:
+                    raise ElectionFileError(
+                        f"Multiple first-vote CSV members in ZIP archive: {first_member!r} and {name!r}"
+                    )
+                first_member = name
+            elif "zweitstimmen" in base:
+                if second_member is not None:
+                    raise ElectionFileError(
+                        f"Multiple second-vote CSV members in ZIP archive: {second_member!r} and {name!r}"
+                    )
+                second_member = name
             else:
-                result_csvs.append(name)
+                if single_member is not None:
+                    raise ElectionFileError(
+                        f"Multiple unclassified result CSV members in ZIP archive: "
+                        f"{single_member!r} and {name!r}"
+                    )
+                single_member = name
         elif "hinweis" in base and base.endswith((".pdf", ".txt")):
             hinweise = name
-    if not result_csvs:
+
+    if single_member is not None and (first_member is not None or second_member is not None):
+        raise ElectionFileError(
+            f"Ambiguous result CSV members in ZIP archive: {single_member!r} beside "
+            f"{first_member or second_member!r}"
+        )
+    if first_member is None and second_member is None and single_member is None:
         raise ElectionFileError("No election result CSV member found in ZIP archive")
-    return leitband, hinweise, result_csvs
+    return leitband, hinweise, first_member, second_member, single_member
 
 
 def _infer_election_from_texts(texts: list[str]) -> tuple[ElectionKind | None, int | None]:
@@ -109,7 +141,18 @@ def _parse_hinweise(
     notes: list[ReadingNote] = []
     all_text = _normalize_paragraph("\n".join([*preamble_texts, text])).lower()
     if "wiederholung" in all_text:
-        status: ResultStatus = "corrected"
+        # L6: a repeat in parts of the country leaves individual municipality status unstated.
+        status: ResultStatus = "unstated"
+        notes.append(
+            ReadingNote(
+                code="partial_repeat_election",
+                message=(
+                    "Archive description mentions a repeat election; result_status is left "
+                    "unstated because individual municipalities may be unaffected"
+                ),
+                source_ref=member_name,
+            )
+        )
     elif "endgültig" in all_text or "amtliche endergebnis" in all_text:
         status = "final"
     elif "vorläufig" in all_text:
@@ -159,8 +202,18 @@ def read_federal_zip(
     query_key = parse_query_key(key) if key is not None else None
     digest = sha256_file(path)
 
-    with zipfile.ZipFile(path, "r") as archive:
-        leitband_name, hinweise_name, result_names = _classify_zip_members(archive)
+    try:
+        archive_ctx = zipfile.ZipFile(path, "r")
+    except ZIP_CORRUPT_ERRORS as exc:
+        raise ElectionFileError(f"Cannot read ZIP archive {path.name}: {exc}") from exc
+
+    with archive_ctx as archive:
+        try:
+            leitband_name, hinweise_name, first_member, second_member, single_member = (
+                _classify_zip_members(archive)
+            )
+        except ZIP_CORRUPT_ERRORS as exc:
+            raise ElectionFileError(f"Cannot inspect ZIP archive {path.name}: {exc}") from exc
         leitband = LeitbandIndex()
         if leitband_name is not None:
             lb_raw = read_zip_member(archive, leitband_name, max_bytes=max_member_bytes)
@@ -171,18 +224,6 @@ def read_federal_zip(
         if hinweise_name is not None:
             hw_raw = read_zip_member(archive, hinweise_name, max_bytes=max_member_bytes)
             hinweise_text = extract_remark_text(hw_raw, member_name=hinweise_name)
-
-        first_member: str | None = None
-        second_member: str | None = None
-        single_member: str | None = None
-        for name in result_names:
-            low = Path(name).name.lower()
-            if "erststimmen" in low:
-                first_member = name
-            elif "zweitstimmen" in low:
-                second_member = name
-            else:
-                single_member = name
 
         tables: list[ParsedTable] = []
         first_table: ParsedTable | None = None
@@ -201,11 +242,12 @@ def read_federal_zip(
             tables.append(first_table)
         if second_member is not None:
             raw = read_zip_member(archive, second_member, max_bytes=max_member_bytes)
+            # L7: second_vote is always position 2, even when a file carries second votes alone.
             second_table = parse_result_csv(
                 raw,
                 member_name=second_member,
                 default_contest_kind="second_vote",
-                contest_position=2 if first_table is not None else 1,
+                contest_position=2,
                 query_key=query_key,
             )
             tables.append(second_table)
@@ -226,6 +268,8 @@ def read_federal_zip(
     ]
     el_kind, el_year = _infer_election_from_texts([*preamble_texts, hinweise_text])
     result_status, notes = _parse_hinweise(hinweise_text, preamble_texts, member_name=hinweise_name)
+    for table in tables:
+        notes.extend(table.table_notes)
 
     contests: list[Contest] = []
     units: list[Unit] = []
@@ -236,7 +280,9 @@ def read_federal_zip(
         for row in single_table.rows:
             notes.extend(row.notes)
             kind, mode = district_kind_and_mode(row.unit_kind_code)
-            units.append(row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband))
+            units.append(
+                row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband, notes=notes)
+            )
     elif first_table is not None and second_table is not None:
         contests.extend(first_table.contests)
         contests.extend(second_table.contests)
@@ -250,17 +296,26 @@ def read_federal_zip(
             for row in second_table.rows:
                 notes.extend(row.notes)
                 kind, mode = district_kind_and_mode(row.unit_kind_code)
-                units.append(row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband))
+                units.append(
+                    row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband, notes=notes)
+                )
             for row in first_table.rows:
                 notes.extend(row.notes)
-                kind, mode = total_kind_and_mode(
+                kind, mode, mode_note = resolve_total_kind_and_mode(
                     row.unit_kind_code,
-                    ags=row.row_key.ags,
-                    own_postal_ags=first_table.has_postal_by_ags,
-                    peer_postal_ags=second_table.has_postal_by_ags,
+                    scope=(row.row_key.ags, row.row_key.constituency),
+                    total_voters=row.contest_results[0].turnout.voters,
+                    own_postal_scopes=first_table.has_postal_by_scope,
+                    peer_bb_voters=second_table.ballot_box_voters_by_scope,
+                    peer_postal_voters=second_table.postal_voters_by_scope,
+                    peer_postal_scopes=second_table.has_postal_by_scope,
+                    area_key=row.row_key.area_key,
+                    source_ref=row.source_ref,
                 )
+                if mode_note is not None:
+                    notes.append(mode_note)
                 printed_totals.append(
-                    row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband)
+                    row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband, notes=notes)
                 )
         else:
             units.extend(
@@ -273,26 +328,48 @@ def read_federal_zip(
         for row in second_table.rows:
             notes.extend(row.notes)
             kind, mode = district_kind_and_mode(row.unit_kind_code)
-            units.append(row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband))
+            units.append(
+                row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband, notes=notes)
+            )
     elif first_table is not None:
         contests.extend(first_table.contests)
         for row in first_table.rows:
             notes.extend(row.notes)
             if first_table.is_municipality_level:
-                kind, mode = total_kind_and_mode(
+                kind, mode, mode_note = resolve_total_kind_and_mode(
                     row.unit_kind_code,
-                    ags=row.row_key.ags,
-                    own_postal_ags=first_table.has_postal_by_ags,
-                    peer_postal_ags=frozenset(),
+                    scope=(row.row_key.ags, row.row_key.constituency),
+                    total_voters=row.contest_results[0].turnout.voters,
+                    own_postal_scopes=first_table.has_postal_by_scope,
+                    peer_bb_voters=None,
+                    peer_postal_voters=None,
+                    peer_postal_scopes=None,
+                    area_key=row.row_key.area_key,
+                    source_ref=row.source_ref,
                 )
+                if mode_note is not None:
+                    notes.append(mode_note)
                 printed_totals.append(
-                    row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband)
+                    row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband, notes=notes)
                 )
             else:
                 kind, mode = district_kind_and_mode(row.unit_kind_code)
-                units.append(row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband))
+                units.append(
+                    row_to_unit(row, kind=kind, postal_mode=mode, leitband=leitband, notes=notes)
+                )
 
+    record_joint_postal_notes(tables, notes)
     record_duplicate_unit_notes(units, notes)
+    if query_key is not None:
+        record_association_change_notes(query_key, tables, notes)
+
+    if query_key is not None and not units and not printed_totals:
+        notes.append(
+            ReadingNote(
+                code="key_not_found",
+                message=f"Official key {query_key.raw!r} matched no rows in {path.name}",
+            )
+        )
 
     return Reading(
         document=DocumentMeta(sha256=digest, filename=path.name, publisher_url=publisher_url),

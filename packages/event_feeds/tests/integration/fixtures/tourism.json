@@ -1,0 +1,95 @@
+{
+  "status": "OK",
+  "count": 3,
+  "overallcount": 3,
+  "items": [
+    {
+      "id": 2001,
+      "global_id": "e_2001",
+      "title": "Fackelwanderung am Neubach",
+      "name": "Gästeinformation Neubach",
+      "street": "Bahnhofstr. 3",
+      "zip": "12345",
+      "city": "Neubach",
+      "phone": "+49 555 987000",
+      "email": "tourismus@neubach.example",
+      "web": "https://tourismus.neubach.example/fackelwanderung",
+      "categories": ["Themenführungen"],
+      "texts": [{"value": "Lange Werbebeschreibung"}],
+      "addresses": [
+        {
+          "rel": "organizer",
+          "name": "Gästeinformation Neubach",
+          "email": "orga@neubach.example",
+          "phone": "+49 555 987001"
+        }
+      ],
+      "attributes": [
+        {"key": "license", "value": "CC-BY-SA"}
+      ],
+      "timeIntervals": [
+        {
+          "start": "2026-01-10T16:30:00+01:00",
+          "end": "2026-01-10T17:30:00+01:00",
+          "tz": "Europe/Berlin",
+          "weekdays": []
+        },
+        {
+          "start": "2027-01-22T16:30:00+01:00",
+          "end": "2027-01-22T17:30:00+01:00",
+          "tz": "Europe/Berlin",
+          "weekdays": []
+        },
+        {
+          "start": "2027-05-06T17:00:00+02:00",
+          "end": "2027-05-06T18:30:00+02:00",
+          "repeatUntil": "2027-07-15T18:30:00+02:00",
+          "tz": "Europe/Berlin",
+          "freq": "Weekly",
+          "interval": 2,
+          "weekdays": ["Thursday"]
+        }
+      ]
+    },
+    {
+      "id": 2002,
+      "global_id": "e_2002",
+      "title": "Wochenmarkt Neubach",
+      "name": "Marktplatz Neubach",
+      "zip": "12345",
+      "city": "Neubach",
+      "categories": ["Märkte"],
+      "attributes": [
+        {"key": "license", "value": "CC-BY-NC-ND"}
+      ],
+      "timeIntervalExceptions": ["2027-05-06"],
+      "timeIntervals": [
+        {
+          "start": "2027-01-07T08:00:00+01:00",
+          "end": "2027-01-07T12:00:00+01:00",
+          "tz": "Europe/Berlin",
+          "freq": "Weekly",
+          "interval": 1,
+          "weekdays": ["Thursday"]
+        }
+      ]
+    },
+    {
+      "id": 2003,
+      "global_id": "e_2003",
+      "title": "Abendkonzert im Park",
+      "name": "Kurpark Neubach",
+      "zip": "12345",
+      "city": "Neubach",
+      "attributes": [],
+      "timeIntervals": [
+        {
+          "start": "2027-02-25T19:30:00+01:00",
+          "end": "2027-02-25T23:59:00+01:00",
+          "tz": "Europe/Berlin",
+          "hideEnd": true
+        }
+      ]
+    }
+  ]
+}

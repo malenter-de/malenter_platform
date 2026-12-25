@@ -4,6 +4,8 @@ Usage::
 
     python -m malenter db upgrade [revision]
     python -m malenter db current [--verbose]
+    python -m malenter datasets [--packages]
+    python -m malenter dataset <id> <step> [<args>...]
     python -m malenter pipeline --instance <dir> [--plan] [--released-by <name>] ...
     python -m malenter test-archive [--instance <dir>] [-- <pytest args>...]
 """
@@ -12,11 +14,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from malenter import config, db, pipeline
+from malenter import config, datasets, db, pipeline
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -43,6 +46,32 @@ def _build_parser() -> argparse.ArgumentParser:
         "--verbose",
         action="store_true",
         help="Show detailed revision information.",
+    )
+
+    ds_list_parser = subparsers.add_parser(
+        "datasets",
+        help="List installed datasets discovered via malenter.datasets entry points.",
+    )
+    ds_list_parser.add_argument(
+        "--packages",
+        action="store_true",
+        help="Print each dataset's workspace package directory instead of its id.",
+    )
+
+    ds_run_parser = subparsers.add_parser(
+        "dataset",
+        help="Run a dataset's registered command (register, load, release, freeze, proof).",
+    )
+    ds_run_parser.add_argument("dataset_id", help="Installed dataset id.")
+    ds_run_parser.add_argument(
+        "step",
+        choices=datasets.COMMAND_STEPS,
+        help="Command step declared in the dataset's dataset.toml.",
+    )
+    ds_run_parser.add_argument(
+        "step_args",
+        nargs=argparse.REMAINDER,
+        help="Arguments forwarded verbatim to the dataset command.",
     )
 
     pipe_parser = subparsers.add_parser(
@@ -119,6 +148,58 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _run_datasets_cli(args: argparse.Namespace) -> int:
+    try:
+        registry = datasets.discover_datasets()
+    except datasets.DatasetRegistryError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.packages:
+        for pkg_dir in registry.workspace_package_dirs():
+            print(pkg_dir)
+    else:
+        for dataset_id in registry.ids():
+            print(dataset_id)
+    return 0
+
+
+def _run_dataset_command(
+    dataset_id: str,
+    step: str,
+    step_args: Sequence[str],
+    *,
+    python_executable: str | None = None,
+) -> int:
+    try:
+        registry = datasets.discover_datasets()
+        entry = registry.require(dataset_id)
+    except datasets.DatasetRegistryError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if step not in datasets.COMMAND_STEPS:
+        allowed = ", ".join(datasets.COMMAND_STEPS)
+        print(
+            f"error: unknown dataset step {step!r} for {dataset_id!r} (allowed: {allowed}).",
+            file=sys.stderr,
+        )
+        return 1
+    cmd_spec = entry.command_for(step)
+    if cmd_spec is None:
+        print(
+            f"error: {entry.manifest_path}: dataset {dataset_id!r} does not declare "
+            f"'commands.{step}'.",
+            file=sys.stderr,
+        )
+        return 1
+    forwarded = list(step_args)
+    if forwarded and forwarded[0] == "--":
+        forwarded = forwarded[1:]
+    py = python_executable or sys.executable
+    cmd = [*cmd_spec.module_invocation(py), *forwarded]
+    proc = subprocess.run(cmd, check=False)
+    return proc.returncode
+
+
 def _run_pipeline_cli(args: argparse.Namespace) -> int:
     try:
         overrides = pipeline.parse_archive_overrides(args.archive)
@@ -138,6 +219,7 @@ def _run_pipeline_cli(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except (
+        datasets.DatasetRegistryError,
         pipeline.InstanceConfigError,
         pipeline.ArchiveError,
         pipeline.CompareError,
@@ -148,7 +230,7 @@ def _run_pipeline_cli(args: argparse.Namespace) -> int:
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    if not result.comparisons_passed:
+    if not result.comparisons_passed or result.skipped_datasets:
         return 1
     return 0
 
@@ -162,7 +244,13 @@ def _run_test_archive_cli(args: argparse.Namespace) -> int:
             environ=os.environ,
             extra_pytest_args=extra,
         )
-    except (pipeline.InstanceConfigError, pipeline.ArchiveError, OSError, ValueError) as exc:
+    except (
+        datasets.DatasetRegistryError,
+        pipeline.InstanceConfigError,
+        pipeline.ArchiveError,
+        OSError,
+        ValueError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -176,8 +264,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     Returns:
         Process exit status (``0`` on success, ``1`` on runtime error, ``2`` on configuration error).
     """
-    args = _build_parser().parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    # Forward all arguments verbatim to the target dataset subprocess so flags
+    # such as --help or --instance reach the dataset CLI rather than argparse here.
+    if (
+        len(raw_argv) >= 3
+        and raw_argv[0] == "dataset"
+        and not raw_argv[1].startswith("-")
+        and not raw_argv[2].startswith("-")
+    ):
+        return _run_dataset_command(raw_argv[1], raw_argv[2], raw_argv[3:])
 
+    args = _build_parser().parse_args(raw_argv)
+
+    if args.group == "datasets":
+        return _run_datasets_cli(args)
+    if args.group == "dataset":
+        return _run_dataset_command(args.dataset_id, args.step, args.step_args)
     if args.group == "pipeline":
         return _run_pipeline_cli(args)
     if args.group == "test-archive":

@@ -21,6 +21,10 @@ from bevoelkerung.load import (
 from bevoelkerung.reader import read_timeline_csv, read_workbook
 from malenter.sandbox import bwrap_available
 
+# Every read starts a sandbox with a fresh interpreter; five seconds are too
+# short for several of them on a busy machine.
+pytestmark = pytest.mark.timeout(60)
+
 
 def _require_bwrap() -> None:
     ok, reason = bwrap_available()

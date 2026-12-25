@@ -494,16 +494,21 @@ def extract_row_key(row: list[str], roles: dict[str, int], *, vg_width: int) -> 
 
 
 def key_matches(query: QueryKey, row_key: RowKey) -> bool:
-    """Return True when ``row_key`` belongs to the municipality identified by ``query``."""
-    if row_key.ags != query.ags:
-        return False
+    """Return True when ``row_key`` belongs to the municipality identified by ``query``.
+
+    Matches on the 8-digit municipality key (AGS) so a municipality whose
+    association code was renumbered since the election is still found.
+    """
+    return row_key.ags == query.ags
+
+
+def association_differs(query: QueryKey, row_key: RowKey) -> bool:
+    """Return True when query and row both carry non-zero association codes that differ."""
     if query.association is None or row_key.association is None:
-        return True
+        return False
     q_nonzero = query.association.lstrip("0")
     r_nonzero = row_key.association.lstrip("0")
-    if not q_nonzero or not r_nonzero:
-        return True
-    return q_nonzero == r_nonzero
+    return bool(q_nonzero and r_nonzero and q_nonzero != r_nonzero)
 
 
 def parse_optional_int(
@@ -518,9 +523,19 @@ def parse_optional_int(
     if not text:
         return None
     if _PLAIN_INT_RE.fullmatch(text):
-        return int(text)
+        try:
+            return int(text)
+        except ValueError as exc:
+            raise ElectionFileError(
+                f"Integer out of range in column {column!r} ({source_ref}): {exc}"
+            ) from exc
     if _GROUPED_INT_RE.fullmatch(text):
-        return int(text.replace(".", ""))
+        try:
+            return int(text.replace(".", ""))
+        except ValueError as exc:
+            raise ElectionFileError(
+                f"Integer out of range in column {column!r} ({source_ref}): {exc}"
+            ) from exc
     if is_option_column:
         raise UnknownColumnError(column, member=source_ref)
     raise ElectionFileError(f"Non-integer value {text!r} in column {column!r} ({source_ref})")

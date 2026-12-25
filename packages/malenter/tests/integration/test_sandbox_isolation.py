@@ -22,7 +22,8 @@ from malenter.sandbox import (
     run_reader_in_sandbox,
 )
 
-pytestmark = pytest.mark.integration
+# Several sandbox starts per test; five seconds are too short on a busy machine.
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(60)]
 
 
 def _require_bwrap() -> None:

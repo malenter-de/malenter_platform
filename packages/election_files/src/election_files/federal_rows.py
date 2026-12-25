@@ -1,12 +1,16 @@
-"""Row parsing and two-file pairing helpers for federal election CSVs."""
+"""Row parsing helpers for federal election CSVs."""
 
 from __future__ import annotations
 
-import csv
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from election_files.federal_checks import (
+    RowCheckInput,
+    validate_contest_options,
+)
 from election_files.federal_columns import (
     ContestColumns,
     QueryKey,
@@ -19,20 +23,21 @@ from election_files.federal_columns import (
     parse_optional_int,
     parse_result_header,
 )
-from election_files.federal_leitband import LeitbandIndex
 from election_files.reading import (
     Contest,
     ContestKind,
     ElectionFileError,
+    Option,
     OptionVote,
-    PostalMode,
     ReadingNote,
     Turnout,
-    Unit,
     UnitContestResult,
-    UnitKind,
 )
-from election_files.zip_io import decode_text_bytes, detect_delimiter, split_preamble_and_header
+from election_files.zip_io import (
+    decode_text_bytes,
+    detect_delimiter,
+    parse_csv_with_line_numbers,
+)
 
 
 @dataclass(frozen=True)
@@ -45,20 +50,28 @@ class ParsedRow:
     unit_kind_code: str
     municipality_name: str | None
     district_name: str | None
+    merged_code: str | None
     contest_results: tuple[UnitContestResult, ...]
     notes: tuple[ReadingNote, ...]
 
 
 @dataclass(frozen=True)
 class ParsedTable:
-    """All filtered rows and metadata parsed from one federal result CSV member."""
+    """All filtered rows, cross-unit lookup tables and metadata from one CSV member."""
 
     member_name: str
     preamble: tuple[str, ...]
     is_municipality_level: bool
     contests: tuple[Contest, ...]
     rows: tuple[ParsedRow, ...]
-    has_postal_by_ags: frozenset[str]
+    table_notes: tuple[ReadingNote, ...]
+    ballot_box_voters_by_scope: dict[tuple[str, str | None], int]
+    postal_voters_by_scope: dict[tuple[str, str | None], int]
+    has_postal_by_scope: frozenset[tuple[str, str | None]]
+    joint_postal_keys: dict[tuple[str, str, str, str], tuple[str, ...]]
+    joint_postal_members: dict[tuple[str, str, str, str], frozenset[str]]
+    postal_ags: frozenset[str]
+    assoc_999_postal_keys: dict[tuple[str, str, str, str], tuple[str, ...]]
 
 
 def _parse_turnout_and_votes(
@@ -69,10 +82,12 @@ def _parse_turnout_and_votes(
     headings: list[str],
     source_ref: str,
     row_notes: list[ReadingNote],
+    entitled: int | None,
+    voters: int | None,
 ) -> UnitContestResult:
     def opt_turnout(role: str) -> int | None:
         idx = header.roles.get(role)
-        if idx is None or idx >= len(row):
+        if idx is None:
             return None
         return parse_optional_int(row[idx], column=headings[idx], source_ref=source_ref)
 
@@ -82,33 +97,28 @@ def _parse_turnout_and_votes(
             column=headings[contest_cols.invalid_index],
             source_ref=source_ref,
         )
-        if contest_cols.invalid_index is not None and contest_cols.invalid_index < len(row)
+        if contest_cols.invalid_index is not None
         else None
     )
-    valid_val = (
-        parse_optional_int(
-            row[contest_cols.valid_index],
-            column=headings[contest_cols.valid_index],
-            source_ref=source_ref,
-        )
-        if contest_cols.valid_index < len(row)
-        else None
+    valid_val = parse_optional_int(
+        row[contest_cols.valid_index],
+        column=headings[contest_cols.valid_index],
+        source_ref=source_ref,
     )
     turnout = Turnout(
-        entitled=opt_turnout("entitled"),
+        entitled=entitled,
         entitled_without_card=opt_turnout("entitled_without_card"),
         entitled_with_card=opt_turnout("entitled_with_card"),
         entitled_added=opt_turnout("entitled_added"),
-        voters=opt_turnout("voters"),
+        voters=voters,
         voters_with_card=opt_turnout("voters_with_card"),
         invalid=invalid_val,
         valid=valid_val,
     )
     votes: list[OptionVote] = []
     for opt_col in contest_cols.options:
-        raw_val = row[opt_col.column_index] if opt_col.column_index < len(row) else ""
         parsed = parse_optional_int(
-            raw_val,
+            row[opt_col.column_index],
             column=opt_col.option.source_column,
             source_ref=source_ref,
             is_option_column=True,
@@ -142,14 +152,14 @@ def _extract_district_name(
     number: str,
     trailing_overflow: list[str] | None = None,
 ) -> str | None:
-    if "district_name_anlage30" in roles and roles["district_name_anlage30"] < len(row):
+    if "district_name_anlage30" in roles:
         base = row[roles["district_name_anlage30"]]
         if trailing_overflow:
             base = ";".join([base, *trailing_overflow])
         name = clean_optional_label(base)
         if name is not None:
             return name
-    if "unshortened_district_name" in roles and roles["unshortened_district_name"] < len(row):
+    if "unshortened_district_name" in roles:
         base = row[roles["unshortened_district_name"]]
         if trailing_overflow and "district_name_anlage30" not in roles:
             base = ";".join([base, *trailing_overflow])
@@ -157,6 +167,72 @@ def _extract_district_name(
         if name is not None and name != number:
             return name
     return None
+
+
+def _merged_scope(row_key: RowKey, merged_code: str) -> tuple[str, ...]:
+    if row_key.constituency is not None:
+        return (row_key.constituency, merged_code)
+    return (row_key.state, row_key.region, row_key.district, merged_code)
+
+
+def nonzero_code(raw: str) -> str | None:
+    """Return a stripped code unless empty or all zeros."""
+    cleaned = raw.strip()
+    if not cleaned or not cleaned.strip("0"):
+        return None
+    return cleaned
+
+
+def _check_offenders_on_full_file(
+    numbered_rows: list[tuple[int, list[str]]],
+    header: ResultHeader,
+    headings: list[str],
+    member_name: str,
+    contest_index: int,
+    candidates: Sequence[Option],
+) -> tuple[list[Option], bool]:
+    """Verify candidate non-option headings and whether any row adds up across the full file."""
+    ccols = header.contests[contest_index]
+    col_by_heading = {oc.option.source_column: oc.column_index for oc in ccols.options}
+    remaining = list(candidates)
+    has_valid_row = False
+    for line_no, row in numbered_rows:
+        if not remaining and has_valid_row:
+            break
+        if not row or not any(c.strip() for c in row):
+            continue
+        source_ref = f"{member_name}:line {line_no}"
+        valid_val = parse_optional_int(
+            row[ccols.valid_index], column=headings[ccols.valid_index], source_ref=source_ref
+        )
+        if valid_val is None:
+            continue
+        row_sum = 0
+        vals_by_col: dict[int, int] = {}
+        for oc in ccols.options:
+            val = parse_optional_int(
+                row[oc.column_index],
+                column=oc.option.source_column,
+                source_ref=source_ref,
+                is_option_column=True,
+            )
+            if val is not None:
+                row_sum += val
+                vals_by_col[oc.column_index] = val
+        if row_sum == valid_val:
+            has_valid_row = True
+            remaining = [
+                opt
+                for opt in remaining
+                if vals_by_col.get(col_by_heading[opt.source_column], 0) == 0
+            ]
+        else:
+            remaining = [
+                opt
+                for opt in remaining
+                if (row_sum - vals_by_col.get(col_by_heading[opt.source_column], 0)) == valid_val
+            ]
+    return remaining, has_valid_row
 
 
 def parse_result_csv(
@@ -169,10 +245,9 @@ def parse_result_csv(
 ) -> ParsedTable:
     """Decode and parse one federal election result CSV member."""
     text = decode_text_bytes(raw, member_name=member_name)
-    lines = text.splitlines()
-    delimiter = detect_delimiter(lines)
-    preamble, hdr_line, header_cells = split_preamble_and_header(
-        lines, delimiter, member_name=member_name
+    delimiter = detect_delimiter(text.splitlines())
+    preamble, _hdr_line, header_cells, numbered_rows = parse_csv_with_line_numbers(
+        text, delimiter, member_name=member_name
     )
     header = parse_result_header(
         header_cells,
@@ -180,9 +255,9 @@ def parse_result_csv(
         default_contest_kind=default_contest_kind,
         contest_position=contest_position,
     )
+    expected_width = len(header_cells)
     headings = [c.strip() for c in header_cells]
-    raw_rows = list(csv.reader(lines[hdr_line:], delimiter=delimiter))
-    vg_width = infer_association_width(raw_rows, header.roles)
+    vg_width = infer_association_width([r for _, r in numbered_rows], header.roles)
 
     preamble_low = " ".join(preamble).lower()
     base_low = Path(member_name).name.lower()
@@ -192,51 +267,100 @@ def parse_result_csv(
         or "gemeinden" in base_low
     )
 
-    parsed_rows: list[ParsedRow] = []
-    has_postal_ags: set[str] = set()
     unit_num_idx = header.roles.get("unit_number")
     kind_idx = header.roles["unit_kind_code"]
     muni_name_idx = header.roles.get("municipality_name")
-
+    merged_idx = header.roles.get("merged_ballot_box_code")
+    entitled_idx = header.roles["entitled"]
+    voters_idx = header.roles["voters"]
     has_trailing_name = (
         "district_name_anlage30" in header.roles or "unshortened_district_name" in header.roles
     )
-    for offset, row in enumerate(raw_rows, start=hdr_line + 1):
+
+    parsed_rows: list[ParsedRow] = []
+    bb_voters_by_scope: dict[tuple[str, str | None], int] = defaultdict(int)
+    postal_voters_by_scope: dict[tuple[str, str | None], int] = defaultdict(int)
+    has_postal_scopes: set[tuple[str, str | None]] = set()
+    postal_ags: set[str] = set()
+    assoc_999_postal: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
+    merged_receivers: dict[tuple[str, ...], list[tuple[str, str]]] = defaultdict(list)
+    joint_postal_map: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
+    joint_postal_members_map: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
+
+    for line_no, row in numbered_rows:
         if not row or not any(c.strip() for c in row):
             continue
-        source_ref = f"{member_name}:line {offset}"
+        source_ref = f"{member_name}:line {line_no}"
+        if len(row) != expected_width:
+            raise ElectionFileError(
+                f"Row has {len(row)} columns, expected {expected_width} ({source_ref})"
+            )
         trailing_overflow: list[str] = []
         for empty_idx in header.trailing_empty_indices:
-            if empty_idx < len(row) and row[empty_idx].strip():
+            if row[empty_idx].strip():
                 if not has_trailing_name:
                     raise ElectionFileError(
                         f"Unexpected data {row[empty_idx]!r} in trailing empty column "
                         f"{empty_idx + 1} ({source_ref})"
                     )
                 trailing_overflow.append(row[empty_idx])
+
         row_key = extract_row_key(row, header.roles, vg_width=vg_width)
         unit_kind_code = row[kind_idx].strip()
+        number = "" if (is_muni_level or unit_num_idx is None) else row[unit_num_idx].strip()
+        merged_code = nonzero_code(row[merged_idx]) if merged_idx is not None else None
+        pg = nonzero_code(row_key.postal_group) if row_key.postal_group is not None else None
+
+        # Index cross-unit references and scope totals before key filtering (M1, M2).
+        row_entitled = parse_optional_int(
+            row[entitled_idx], column=headings[entitled_idx], source_ref=source_ref
+        )
+        row_voters = parse_optional_int(
+            row[voters_idx], column=headings[voters_idx], source_ref=source_ref
+        )
+        scope = (row_key.ags, row_key.constituency)
         if unit_kind_code == "5":
-            has_postal_ags.add(row_key.ags)
+            has_postal_scopes.add(scope)
+            postal_ags.add(row_key.ags)
+            if row_voters is not None:
+                postal_voters_by_scope[scope] += row_voters
+            if pg is not None:
+                pg_scope = (row_key.state, row_key.region, row_key.district, pg)
+                if row_key.area_key not in joint_postal_map[pg_scope]:
+                    joint_postal_map[pg_scope].append(row_key.area_key)
+            if (
+                row_key.municipality == "999"
+                and row_key.association is not None
+                and row_key.association.strip("0")
+            ):
+                asc_scope = (
+                    row_key.state,
+                    row_key.region,
+                    row_key.district,
+                    row_key.association.lstrip("0"),
+                )
+                if row_key.area_key not in assoc_999_postal[asc_scope]:
+                    assoc_999_postal[asc_scope].append(row_key.area_key)
+        else:
+            if row_voters is not None:
+                bb_voters_by_scope[scope] += row_voters
+            if pg is not None:
+                pg_scope = (row_key.state, row_key.region, row_key.district, pg)
+                joint_postal_members_map[pg_scope].add(row_key.area_key)
+            if merged_code is not None and ((row_entitled or 0) > 0 or (row_voters or 0) > 0):
+                merged_receivers[_merged_scope(row_key, merged_code)].append(
+                    (row_key.area_key, number)
+                )
+
         if query_key is not None and not key_matches(query_key, row_key):
             continue
 
-        number = ""
-        if not is_muni_level and unit_num_idx is not None and unit_num_idx < len(row):
-            number = row[unit_num_idx].strip()
-        muni_name = (
-            clean_optional_label(row[muni_name_idx])
-            if muni_name_idx is not None and muni_name_idx < len(row)
-            else None
-        )
+        muni_name = clean_optional_label(row[muni_name_idx]) if muni_name_idx is not None else None
         district_name = (
             None
             if is_muni_level
             else _extract_district_name(
-                row,
-                header.roles,
-                number=number,
-                trailing_overflow=trailing_overflow or None,
+                row, header.roles, number=number, trailing_overflow=trailing_overflow or None
             )
         )
         row_notes: list[ReadingNote] = []
@@ -293,6 +417,8 @@ def parse_result_csv(
                 headings=headings,
                 source_ref=source_ref,
                 row_notes=row_notes,
+                entitled=row_entitled,
+                voters=row_voters,
             )
             for ccols in header.contests
         )
@@ -304,210 +430,94 @@ def parse_result_csv(
                 unit_kind_code=unit_kind_code,
                 municipality_name=muni_name,
                 district_name=district_name,
+                merged_code=merged_code,
                 contest_results=contest_results,
                 notes=tuple(row_notes),
             )
         )
 
+    # Attach M2 merged_ballot_box notes on zeroed giving ballot boxes.
+    enriched_rows: list[ParsedRow] = []
+    for prow in parsed_rows:
+        extra: list[ReadingNote] = []
+        if prow.unit_kind_code != "5" and prow.merged_code is not None:
+            t0 = prow.contest_results[0].turnout
+            if (t0.entitled or 0) == 0 and (t0.voters or 0) == 0:
+                targets = merged_receivers.get(_merged_scope(prow.row_key, prow.merged_code), [])
+                if targets:
+                    target_desc = ", ".join(f"{num} ({key})" for key, num in targets)
+                    msg = (
+                        f"Ballot box {prow.number or prow.row_key.area_key} "
+                        f"(code {prow.merged_code}) was counted in {target_desc}"
+                    )
+                else:
+                    msg = (
+                        f"Ballot box {prow.number or prow.row_key.area_key} "
+                        f"(code {prow.merged_code}) was counted elsewhere"
+                    )
+                extra.append(
+                    ReadingNote(code="merged_ballot_box", message=msg, source_ref=prow.source_ref)
+                )
+        if extra:
+            prow = ParsedRow(
+                source_ref=prow.source_ref,
+                row_key=prow.row_key,
+                number=prow.number,
+                unit_kind_code=prow.unit_kind_code,
+                municipality_name=prow.municipality_name,
+                district_name=prow.district_name,
+                merged_code=prow.merged_code,
+                contest_results=prow.contest_results,
+                notes=(*prow.notes, *extra),
+            )
+        enriched_rows.append(prow)
+
+    # M3 + L3: validate options against printed valid votes, judging non-option
+    # candidates on the entire file when key-filtered so a single typo never
+    # turns a real party into UnknownColumnError.
+    raw_contests = tuple(c.to_contest() for c in header.contests)
+    check_inputs = [RowCheckInput(r.source_ref, r.contest_results) for r in enriched_rows]
+    checked_contests, checked_ucs, table_notes = validate_contest_options(
+        raw_contests,
+        check_inputs,
+        member_name=member_name,
+        full_file_check=(
+            None
+            if query_key is None
+            else (
+                lambda c_idx, cands: _check_offenders_on_full_file(
+                    numbered_rows, header, headings, member_name, c_idx, cands
+                )
+            )
+        ),
+    )
+    final_rows = tuple(
+        ParsedRow(
+            source_ref=r.source_ref,
+            row_key=r.row_key,
+            number=r.number,
+            unit_kind_code=r.unit_kind_code,
+            municipality_name=r.municipality_name,
+            district_name=r.district_name,
+            merged_code=r.merged_code,
+            contest_results=ucs,
+            notes=r.notes,
+        )
+        for r, ucs in zip(enriched_rows, checked_ucs, strict=True)
+    )
+
     return ParsedTable(
         member_name=member_name,
         preamble=tuple(preamble),
         is_municipality_level=is_muni_level,
-        contests=tuple(c.to_contest() for c in header.contests),
-        rows=tuple(parsed_rows),
-        has_postal_by_ags=frozenset(has_postal_ags),
+        contests=checked_contests,
+        rows=final_rows,
+        table_notes=tuple(table_notes),
+        ballot_box_voters_by_scope=dict(bb_voters_by_scope),
+        postal_voters_by_scope=dict(postal_voters_by_scope),
+        has_postal_by_scope=frozenset(has_postal_scopes),
+        joint_postal_keys={k: tuple(v) for k, v in joint_postal_map.items()},
+        joint_postal_members={k: frozenset(v) for k, v in joint_postal_members_map.items()},
+        postal_ags=frozenset(postal_ags),
+        assoc_999_postal_keys={k: tuple(v) for k, v in assoc_999_postal.items()},
     )
-
-
-def district_kind_and_mode(unit_kind_code: str) -> tuple[UnitKind, PostalMode | None]:
-    """Map federal ``Bezirksart`` on district rows to ``(kind, postal_mode)``."""
-    if unit_kind_code == "5":
-        return "postal", None
-    return "ballot_box", "separate"
-
-
-def total_kind_and_mode(
-    unit_kind_code: str,
-    *,
-    ags: str,
-    own_postal_ags: frozenset[str],
-    peer_postal_ags: frozenset[str],
-) -> tuple[UnitKind, PostalMode | None]:
-    """Map federal ``Bezirksart`` on municipality-level rows to ``(kind, postal_mode)``."""
-    if unit_kind_code == "5":
-        return "postal", None
-    if ags in own_postal_ags:
-        return "total", "excluded"
-    if ags in peer_postal_ags:
-        return "total", "included"
-    return "total", "excluded"
-
-
-def row_to_unit(
-    row: ParsedRow,
-    *,
-    kind: UnitKind,
-    postal_mode: PostalMode | None,
-    leitband: LeitbandIndex,
-    extra_contests: tuple[UnitContestResult, ...] = (),
-    source_ref_override: str | None = None,
-) -> Unit:
-    """Convert one parsed row (with optional paired contest results) into a ``Unit``."""
-    printed_name = row.district_name or leitband.lookup_unit_name(
-        row.row_key.ags, row.number, row.unit_kind_code
-    )
-    areas = leitband.build_areas(row.row_key, fallback_municipality_name=row.municipality_name)
-    return Unit(
-        area_key=row.row_key.area_key,
-        number=row.number,
-        printed_name=printed_name,
-        kind=kind,
-        postal_mode=postal_mode,
-        source_ref=source_ref_override or row.source_ref,
-        areas=areas,
-        contests=(*row.contest_results, *extra_contests),
-    )
-
-
-def pair_tables(
-    first: ParsedTable,
-    second: ParsedTable,
-    *,
-    is_total: bool,
-    leitband: LeitbandIndex,
-    notes: list[ReadingNote],
-) -> list[Unit]:
-    """Pair first- and second-vote rows by key and occurrence order."""
-
-    def make_key(r: ParsedRow) -> tuple[object, ...]:
-        norm_bez = "5" if r.unit_kind_code == "5" else "0"
-        return (r.row_key.pairing_key, r.number, norm_bez)
-
-    second_buckets: dict[tuple[object, ...], list[ParsedRow]] = defaultdict(list)
-    for srow in second.rows:
-        second_buckets[make_key(srow)].append(srow)
-
-    units: list[Unit] = []
-    for frow in first.rows:
-        notes.extend(frow.notes)
-        bucket = second_buckets.get(make_key(frow))
-        if bucket:
-            srow = bucket.pop(0)
-            notes.extend(srow.notes)
-            combined_ref = f"{frow.source_ref}; {srow.source_ref}"
-            if is_total:
-                kind, mode = total_kind_and_mode(
-                    frow.unit_kind_code,
-                    ags=frow.row_key.ags,
-                    own_postal_ags=first.has_postal_by_ags | second.has_postal_by_ags,
-                    peer_postal_ags=frozenset(),
-                )
-            else:
-                kind, mode = district_kind_and_mode(frow.unit_kind_code)
-            if frow.district_name is None and srow.district_name is not None:
-                frow = ParsedRow(
-                    source_ref=frow.source_ref,
-                    row_key=frow.row_key,
-                    number=frow.number,
-                    unit_kind_code=frow.unit_kind_code,
-                    municipality_name=frow.municipality_name or srow.municipality_name,
-                    district_name=srow.district_name,
-                    contest_results=frow.contest_results,
-                    notes=frow.notes,
-                )
-            units.append(
-                row_to_unit(
-                    frow,
-                    kind=kind,
-                    postal_mode=mode,
-                    leitband=leitband,
-                    extra_contests=srow.contest_results,
-                    source_ref_override=combined_ref,
-                )
-            )
-        else:
-            notes.append(
-                ReadingNote(
-                    code="unpaired_contest_row",
-                    message=(
-                        f"Row in {first.member_name} has no matching row in {second.member_name}"
-                    ),
-                    source_ref=frow.source_ref,
-                )
-            )
-            kind, mode = (
-                total_kind_and_mode(
-                    frow.unit_kind_code,
-                    ags=frow.row_key.ags,
-                    own_postal_ags=first.has_postal_by_ags,
-                    peer_postal_ags=second.has_postal_by_ags,
-                )
-                if is_total
-                else district_kind_and_mode(frow.unit_kind_code)
-            )
-            units.append(row_to_unit(frow, kind=kind, postal_mode=mode, leitband=leitband))
-
-    for leftover in second_buckets.values():
-        for srow in leftover:
-            notes.extend(srow.notes)
-            notes.append(
-                ReadingNote(
-                    code="unpaired_contest_row",
-                    message=(
-                        f"Row in {second.member_name} has no matching row in {first.member_name}"
-                    ),
-                    source_ref=srow.source_ref,
-                )
-            )
-            kind, mode = (
-                total_kind_and_mode(
-                    srow.unit_kind_code,
-                    ags=srow.row_key.ags,
-                    own_postal_ags=second.has_postal_by_ags,
-                    peer_postal_ags=first.has_postal_by_ags,
-                )
-                if is_total
-                else district_kind_and_mode(srow.unit_kind_code)
-            )
-            units.append(row_to_unit(srow, kind=kind, postal_mode=mode, leitband=leitband))
-
-    return units
-
-
-def record_duplicate_unit_notes(units: list[Unit], notes: list[ReadingNote]) -> None:
-    """Note repeated unit numbers within a municipality without renumbering anything."""
-    by_area_number: dict[tuple[str, str], list[Unit]] = defaultdict(list)
-    for unit in units:
-        if unit.number:
-            by_area_number[(unit.area_key, unit.number)].append(unit)
-    for (area_key, number), group in by_area_number.items():
-        if len(group) < 2:
-            continue
-        by_kind: dict[UnitKind, list[Unit]] = defaultdict(list)
-        for u in group:
-            by_kind[u.kind].append(u)
-        if len(by_kind) > 1:
-            refs = ", ".join(f"{u.kind} ({u.source_ref})" for u in group)
-            notes.append(
-                ReadingNote(
-                    code="duplicate_unit_number_across_kinds",
-                    message=(
-                        f"Unit number {number!r} in {area_key} appears under multiple unit kinds: "
-                        f"{refs}"
-                    ),
-                    source_ref=group[0].source_ref,
-                )
-            )
-        for kind, kind_group in by_kind.items():
-            if len(kind_group) > 1:
-                refs = ", ".join(u.source_ref for u in kind_group)
-                notes.append(
-                    ReadingNote(
-                        code="duplicate_unit_number",
-                        message=(
-                            f"Unit number {number!r} ({kind}) in {area_key} repeats "
-                            f"{len(kind_group)} times: {refs}"
-                        ),
-                        source_ref=kind_group[0].source_ref,
-                    )
-                )

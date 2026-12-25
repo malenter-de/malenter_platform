@@ -69,7 +69,7 @@ How to run the database, pipelines, sources and tests:
 
 ## Structure
 
-- `packages/` — Python uv workspace: `malenter` (core), `haushaltsrecht` (state municipal budget law), `budget_pdf` (PDF reader), `haushalt` (budget pipeline), `bevoelkerung` (population pipeline), `finanzstatistik` (official finance-statistics pipeline); see [docs/monorepo.md](docs/monorepo.md)
+- `packages/` — Python uv workspace: `malenter` (core), `haushaltsrecht` (state municipal budget law), `budget_pdf` (PDF reader), `election_files` (election-file reader), `event_feeds` (calendar and event-list reader), `haushalt` (budget pipeline), `bevoelkerung` (population pipeline), `finanzstatistik` (official finance-statistics pipeline); see [docs/monorepo.md](docs/monorepo.md)
 - `web/haushalt/` — static Astro budget portal for `haushalt.malenter.de`
 - `instances/malente/` — municipality configuration, source definitions and public `corrections.toml`
 - `spec/` — database table declarations, OpenAPI contracts and release folder specifications

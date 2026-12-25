@@ -88,7 +88,7 @@ just population-load \
   /path/to/2018-12-31/*.xlsx /path/to/2019-12-31/*.xlsx ...
 ```
 
-This runs `uv run --locked python -m bevoelkerung load ...`:
+This runs `python -m bevoelkerung load ...`:
 
 1. **Reads and checks every workbook before opening a transaction.** The reader
    locates the municipality sheet and the `AGS`, `Gemeinde`, `männlich`,
@@ -147,7 +147,7 @@ just population-load \
   /path/to/2000-2025/770
 ```
 
-This runs `uv run --locked python -m bevoelkerung load ...` for the second
+This runs `python -m bevoelkerung load ...` for the second
 source:
 
 1. **Reads and checks the CSV before opening a transaction.** The reader
@@ -192,7 +192,7 @@ just population-release \
   --note "<what changed>"
 ```
 
-This runs `uv run --locked python -m bevoelkerung release ...`:
+This runs `python -m bevoelkerung release ...`:
 
 - **Needs:** `bevoelkerung` registered in `core.dataset` (Step 1), at least one
   loaded row for the instance's area in `bevoelkerung.population` (Steps 2–3),
@@ -224,7 +224,7 @@ just population-freeze \
   --out _workspace/release/bevoelkerung/<label>/api
 ```
 
-This runs `uv run --locked python -m bevoelkerung freeze ...`:
+This runs `python -m bevoelkerung freeze ...`:
 
 - **Needs:** a committed release in `published.*` (Step 4),
   `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI

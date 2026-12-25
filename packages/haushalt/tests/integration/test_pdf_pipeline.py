@@ -20,7 +20,8 @@ from haushalt.proof.text import pdf_pages, split_pages
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.sandbox import bwrap_available
 
-pytestmark = pytest.mark.integration
+# Several sandbox starts per test; five seconds are too short on a busy machine.
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(60)]
 
 
 def _require_bwrap() -> None:

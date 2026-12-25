@@ -1,0 +1,27 @@
+# `wahlen`
+
+Application package turning neutral `election_files` readings into checked
+read-API answers matching [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml),
+without requiring a database.
+
+## Modules
+
+- `wahlen.model` — plain frozen row types and reading adapter (`reading_to_election_input`).
+- `wahlen.places` — `places.toml` parser (date-range `elections = { from, to }` periods and single-election `election = "<slug>"` overrides with comparability/break rules), unit-to-place assignment, break and unresolved rules.
+- `wahlen.parties` — national party registry plus instance local voter groups and option mapping.
+- `wahlen.checks` — arithmetic, completeness, mapping and second-source checks with accepted-reason overrides.
+- `wahlen.math_rules` — half-up rounding, folding, basis and comparability rules.
+- `wahlen.answers` — pure answer builders for all seven frozen operations (`listElectionAreas`, `getElections`, `getElection`, `getHistory`, `getTurnoutHistory`, `listPlaces`, `getPlace`).
+- `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml`, optional `parties.toml` and `checks.toml`).
+- `wahlen.freeze` / `python -m wahlen freeze` — SHA-256 verification, OpenAPI validation and deterministic JSON export.
+
+## Usage
+
+```bash
+uv run --locked python -m wahlen freeze \
+  --instance instances/malente \
+  --archive ~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
+  --out _workspace/wahlen_api
+```
+
+Or via `just elections-freeze --instance instances/malente --archive <folder> --out <folder>`.
