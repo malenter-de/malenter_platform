@@ -2436,3 +2436,44 @@ def test_safe_intake_stage_rejects_stale_or_empty_exceptions(tmp_path: Path) -> 
     )
     assert any("stale ALLOWED_SAFE_INTAKE_EXCEPTIONS" in v and "zip_io.py" in v for v in violations)
     assert any("empty reason" in v and "empty.py" in v for v in violations)
+
+
+def test_f2_safe_intake_stage_catches_variable_built_pdftotext_and_indirect_reader_refs(
+    tmp_path: Path,
+) -> None:
+    """F2: variable-built pdftotext subprocess call and map()/alias reader refs must go red."""
+    mod = _load_project_checks()
+    proof_dir = tmp_path / "packages/haushalt/src/haushalt/proof"
+    proof_dir.mkdir(parents=True)
+    # Exact pattern removed from packages/haushalt/src/haushalt/proof/text.py:
+    (proof_dir / "text.py").write_text(
+        "import subprocess\n"
+        "from pathlib import Path\n"
+        "def pdf_pages(path: Path) -> list[str]:\n"
+        "    command = ['pdftotext', '-layout']\n"
+        "    command += [str(path), '-']\n"
+        "    result = subprocess.run(command, check=True, capture_output=True)\n"
+        "    return [result.stdout.decode('utf-8')]\n",
+        encoding="utf-8",
+    )
+
+    bev_dir = tmp_path / "packages/bevoelkerung/src/bevoelkerung"
+    bev_dir.mkdir(parents=True)
+    (bev_dir / "map_call.py").write_text(
+        "from bevoelkerung.reader import read_workbook\n"
+        "def go(paths: list[object]) -> list[object]:\n"
+        "    return list(map(read_workbook, paths))\n",
+        encoding="utf-8",
+    )
+    (bev_dir / "alias_call.py").write_text(
+        "from bevoelkerung.reader import read_workbook\n"
+        "read = read_workbook\n"
+        "def go(path: object) -> object:\n"
+        "    return read(path)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("proof/text.py" in v and "pdftotext" in v for v in violations), violations
+    assert any("map_call.py" in v and "read_workbook" in v for v in violations), violations
+    assert any("alias_call.py" in v and "read_workbook" in v for v in violations), violations
