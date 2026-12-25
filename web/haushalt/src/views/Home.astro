@@ -61,6 +61,7 @@ import {
 	hasAccountsResult,
 	hasPlanActualColumn,
 	indexLensTree,
+	isPreliminaryFigureKind,
 	selectOverviewHighlights,
 } from "../lib/budget.ts";
 import {
@@ -576,7 +577,10 @@ const actualDiffText =
 // Parts below root are only labelled actual when a plan prints an actual column.
 const featuredSource = featuredYear.best;
 const featuredIsActual = hasPlanActualColumn(featuredYear);
-const featuredIsProvisional = featuredIsActual;
+const featuredIsProvisional =
+	featuredYear.parts_figure_kind !== undefined
+		? isPreliminaryFigureKind(featuredYear.parts_figure_kind)
+		: featuredIsActual;
 const featuredMode: FigureMode = featuredIsActual ? "actual" : "planned";
 const featuredCol = { fiscalYear: featuredYear.fiscal_year, role: featuredSource.role };
 const featuredTaskLens = await getLens(budget.area.ars, featuredSource.plan_year, "task");

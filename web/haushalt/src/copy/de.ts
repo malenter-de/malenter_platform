@@ -98,18 +98,31 @@ export const de = {
 		viewPlanned: "Plan",
 		basisNotePlanOnly: "Geplant. Für {year} enthält diese Veröffentlichung noch kein Ergebnis.",
 		basisNoteActualOnly: "Tatsächlich. Den Plan für {year} enthält diese Veröffentlichung nicht.",
+		basisNoteProvisionalOnly: "Vorläufiges Ergebnis. Den Plan für {year} enthält diese Veröffentlichung nicht.",
 		basisNoteUnitMissingInPlan:
 			"Tatsächlich. Im Plan {year} steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: {link}.",
+		basisNoteUnitMissingInPlanProvisional:
+			"Vorläufiges Ergebnis. Im Plan {year} steht diese Einheit unter einem anderen Schlüssel; die Planzahlen der übergeordneten Ebene: {link}.",
 		basisNoteUnitMissingInActual:
 			"Geplant. Im Ergebnis {year} steht diese Einheit unter einem anderen Schlüssel; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
+		basisNoteUnitMissingInActualProvisional:
+			"Geplant. Im vorläufigen Ergebnis {year} steht diese Einheit unter einem anderen Schlüssel; die vorläufigen Zahlen der übergeordneten Ebene: {link}.",
 		basisNoteLevelMissingInPlan:
 			"Tatsächlich. Für diese Ebene enthält der Plan {year} keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: {link}.",
+		basisNoteLevelMissingInPlanProvisional:
+			"Vorläufiges Ergebnis. Für diese Ebene enthält der Plan {year} keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: {link}.",
 		basisNoteLevelMissingInActual:
 			"Geplant. Für diese Ebene enthält das Ergebnis {year} keine eigenen Zahlen; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
+		basisNoteLevelMissingInActualProvisional:
+			"Geplant. Für diese Ebene enthält das vorläufige Ergebnis {year} keine eigenen Zahlen; die vorläufigen Zahlen der übergeordneten Ebene: {link}.",
 		basisNoteTopicHasPlan:
 			"Tatsächlich. Im Plan {year} waren {amount} {measure} vorgesehen; der gesamte Plan {year}: {link}.",
+		basisNoteTopicHasPlanProvisional:
+			"Vorläufiges Ergebnis. Im Plan {year} waren {amount} {measure} vorgesehen; der gesamte Plan {year}: {link}.",
 		basisNoteTopicHasActual:
 			"Geplant. Tatsächlich lagen die {measure} {year} bei {amount}; das gesamte Ergebnis {year}: {link}.",
+		basisNoteTopicHasActualProvisional:
+			"Geplant. Im vorläufigen Ergebnis lagen die {measure} {year} bei {amount}; das gesamte vorläufige Ergebnis {year}: {link}.",
 		basisNoteTopicMeasure: {
 			expenses: "Ausgaben",
 			income: "Einnahmen",
@@ -119,6 +132,8 @@ export const de = {
 			"Geplant. Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
 		basisNoteSupplementPlan:
 			"Geplant. Diese Seite vergleicht zwei Stände des Plans {year}; das tatsächliche Ergebnis: {link}.",
+		basisNoteSupplementPlanProvisional:
+			"Geplant. Diese Seite vergleicht zwei Stände des Plans {year}; das vorläufige Ergebnis: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Zuständigkeit",
@@ -269,6 +284,7 @@ export const de = {
 			feedback: "Fehler oder Hürde melden ({host})",
 		},
 	},
+	accountsActualRole: "Ist-Ergebnis (tatsächlich)",
 	roles: {
 		actual: "Vorläufiges Ergebnis",
 		previous_plan: "Vorjahresansatz (geplant)",
@@ -1059,9 +1075,11 @@ export const de = {
 		partsUnitsNote:
 			"Die einzelnen Einheiten dieser Produktgruppe sind über Haushaltspläne hinweg noch nicht verknüpft und haben daher keine eigenen Verlaufsseiten.",
 		partActualLabel: "{year} tatsächlich",
+		partProvisionalLabel: "{year} vorläufiges Ergebnis",
 		partPlannedLabel: "{year} geplant",
 		partLinkLabel: "Verlauf ansehen",
 		sparkPointActual: "{year} tatsächlich {amount}",
+		sparkPointProvisional: "{year} vorläufiges Ergebnis {amount}",
 		sparkPointPlanned: "{year} geplant {amount}",
 		sparkMissing: "{year} {notReported}",
 		sparkAlt: "Verlauf der letzten Jahre (nicht preisbereinigt): {points}.",
@@ -2057,7 +2075,7 @@ export const de = {
 		chartSectionHeading: "Einnahmen und Ausgaben nach Jahren",
 		chartCaptionHeading: "Einnahmen und Ausgaben nach Spalte",
 		chartCaptionLegend:
-			"Je Spalte stehen Einnahmen links und Ausgaben rechts. Tatsächliche Ergebnisse sind gefüllt, geplante Ansätze umrandet und Finanzplanungsjahre gestrichelt.",
+			"Je Spalte stehen Einnahmen links und Ausgaben rechts. Vorläufige Ergebnisse sind gefüllt, geplante Ansätze umrandet und Finanzplanungsjahre gestrichelt.",
 		chartIncomeLegend: "Einnahmen",
 		chartExpensesLegend: "Ausgaben",
 		childrenHeading: "Untergeordnete Einheiten",
@@ -2094,11 +2112,11 @@ export const de = {
 			actual: {
 				heading: "Wie viel hat {municipality} {year} für „{unitName}“ ausgegeben?",
 				shareNestedSentence:
-					"{unitName} machte {shareOfParent} von {parentName} und {shareOfWhole} der tatsächlichen Ausgaben des gesamten Haushalts {year} aus.",
+					"{unitName} machte {shareOfParent} von {parentName} und {shareOfWhole} der vorläufigen Ausgaben des gesamten Haushalts {year} aus.",
 				shareTopSentence:
-					"{unitName} machte {shareOfWhole} der tatsächlichen Ausgaben des gesamten Haushalts {year} aus.",
+					"{unitName} machte {shareOfWhole} der vorläufigen Ausgaben des gesamten Haushalts {year} aus.",
 				chartAltSentence:
-					"Säulendiagramm der Einnahmen und Ausgaben von {unitName} über die Spalten {years}; für {year} fielen {income} Einnahmen und {expenses} Ausgaben an.",
+					"Säulendiagramm der Einnahmen und Ausgaben von {unitName} über die Spalten {years}; für {year} fielen laut vorläufigem Ergebnis {income} Einnahmen und {expenses} Ausgaben an.",
 			},
 		} satisfies Record<
 			FigureMode,

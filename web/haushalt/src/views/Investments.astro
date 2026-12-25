@@ -41,7 +41,13 @@ import {
 	loadAreaEnglishNames,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
-import { canonicalYearView, hasDistinctInvestmentsPlan, indexLensTree, resolveYearContext } from "../lib/budget.ts";
+import {
+	canonicalYearView,
+	hasDistinctInvestmentsPlan,
+	indexLensTree,
+	isPreliminaryFigureKind,
+	resolveYearContext,
+} from "../lib/budget.ts";
 import { buildFoldableCorrectionDisclosure, formatWholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
 import { hasReportedIncomeKinds, selectIncomeView } from "../lib/income.ts";
 import {
@@ -110,7 +116,10 @@ const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;
 
 const heroIsActual = invView.is_actual;
-const heroIsProvisional = heroIsActual && invView.source_kind === "plan";
+const heroIsProvisional =
+	invView.figure_kind !== undefined
+		? isPreliminaryFigureKind(invView.figure_kind)
+		: heroIsActual && invView.source_kind === "plan";
 const heroMode: FigureMode = heroIsActual ? "actual" : "planned";
 
 const { planHeader, basisControl } = buildInvestmentsContext(budget, ctx, locale);

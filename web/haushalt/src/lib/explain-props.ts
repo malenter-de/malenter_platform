@@ -16,7 +16,7 @@ import type {
 	ExplainProps,
 	InlineSegment,
 } from "../components/Explain.svelte";
-import type { FigureMode } from "../copy/explain-de.ts";
+import type { ExplainFigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import type { YearViewMode } from "../i18n/routes.ts";
@@ -153,7 +153,7 @@ export function prepareExplainProps(
 
 	const actual = isActual ?? col?.role === "actual";
 	const provisional = actual && (isProvisional ?? col?.role === "actual");
-	const mode: FigureMode = actual ? "actual" : "planned";
+	const mode: ExplainFigureMode = !actual ? "planned" : provisional ? "provisional" : "actual";
 	const t = copy[locale].explain;
 	const compMode = t.composition.modes[mode];
 	const covMode = t.coverage.modes[mode];
@@ -762,6 +762,9 @@ export function prepareAccountsExplainProps(
 		"default",
 		true,
 		investmentsHref,
+		null,
+		null,
+		false,
 	);
 	if (!props) return null;
 

@@ -73,6 +73,7 @@ import {
 	getColumnFigureIndex,
 	getTrail,
 	hasDistinctInvestmentsPlan,
+	isPreliminaryFigureKind,
 	indexLensTree,
 	PICTURE_ANCHOR,
 	resolveLensSwitchHref,
@@ -298,7 +299,15 @@ const resultBridge = !isRoot
 		})
 	: null;
 
-const heroIsProvisional = !useAccountsAtHero && heroIsActual;
+const heroIsProvisional =
+	ctx.view !== "plan" &&
+	(isRoot
+		? ctx.entry.figure_kind !== undefined
+			? isPreliminaryFigureKind(ctx.entry.figure_kind)
+			: !useAccountsAtHero && heroIsActual
+		: ctx.entry.parts_figure_kind !== undefined
+			? isPreliminaryFigureKind(ctx.entry.parts_figure_kind)
+			: !useAccountsAtHero && heroIsActual);
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
@@ -495,7 +504,10 @@ const rootInvestmentsModel = rootInvView
 			figures: rootInvView.figures,
 			fiscalYear,
 			isActual: rootInvView.is_actual,
-			isProvisional: rootInvView.is_actual && rootInvView.source_kind === "plan",
+			isProvisional:
+				rootInvView.figure_kind !== undefined
+					? isPreliminaryFigureKind(rootInvView.figure_kind)
+					: rootInvView.is_actual && rootInvView.source_kind === "plan",
 			locale,
 			includePageLink: true,
 			pageHref: investmentsHref,
@@ -510,6 +522,10 @@ const lowerInvestmentsLine = !rootInvestmentsModel
 			col: ctx.column,
 			fiscalYear,
 			isActual: partsIsActual,
+			isProvisional:
+				ctx.entry.parts_figure_kind !== undefined
+					? isPreliminaryFigureKind(ctx.entry.parts_figure_kind)
+					: partsIsActual,
 			locale,
 			investmentsHref,
 		})

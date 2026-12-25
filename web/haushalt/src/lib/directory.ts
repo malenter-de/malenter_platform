@@ -31,6 +31,7 @@ import {
 	getSingleUnassignedChild,
 	getTrail,
 	hasChildren,
+	isPreliminaryFigureKind,
 	type LensIndex,
 	PICTURE_ANCHOR,
 	resolveDepartmentUnitRedirectSlug,
@@ -909,7 +910,12 @@ export function prepareDirectory(params: {
 	//    and never print bare unremarked euro amounts out of context.
 	const hints: DirectorySearchHint[] = [];
 	const shortcuts = dirCopy.shortcuts;
-	const basisWord = (isActual: boolean) => (isActual ? t.explorer.answer.basisActual : t.explorer.answer.basisPlanned);
+	const basisWord = (isActual: boolean, isProvisional = false) =>
+		!isActual
+			? t.explorer.answer.basisPlanned
+			: isProvisional
+				? t.explorer.answer.basisProvisional
+				: t.explorer.answer.basisActual;
 	const rootView = yearEntry ? canonicalYearView(yearEntry, "default", "root") : "default";
 
 	if (income) {
@@ -922,13 +928,18 @@ export function prepareDirectory(params: {
 				? incomeKindRoute(locale, fiscalYear, taxesKind, taxView)
 				: incomeRoute(locale, fiscalYear, rootView);
 			const taxesIsActual = taxIncomeView.source_basis === "accounts" || taxIncomeView.column_role === "actual";
+			const taxesIsProvisional =
+				taxesIsActual &&
+				(taxIncomeView.figure_kind !== undefined
+					? isPreliminaryFigureKind(taxIncomeView.figure_kind)
+					: taxIncomeView.source_basis !== "accounts");
 			const taxesTitle = fill(shortcuts.taxesTitle, { year: fiscalYear });
 			hints.push({
 				id: "shortcut-taxes",
 				title: taxesTitle,
 				description: fill(shortcuts.taxesDesc, {
 					year: fiscalYear,
-					basis: basisWord(taxesIsActual),
+					basis: basisWord(taxesIsActual, taxesIsProvisional),
 				}),
 				kindLabel: dirCopy.pageKind,
 				href: taxesHref,
@@ -941,13 +952,19 @@ export function prepareDirectory(params: {
 	if (investments) {
 		const invView = yearEntry ? canonicalInvestmentsView(yearEntry, "default") : "default";
 		const invData = selectInvestmentsView(investments, invView);
+		const invIsActual = Boolean(invData?.is_actual);
+		const invIsProvisional =
+			invIsActual &&
+			(invData?.figure_kind !== undefined
+				? isPreliminaryFigureKind(invData.figure_kind)
+				: invData?.source_kind === "plan");
 		const invTitle = fill(shortcuts.investmentsTitle, { year: fiscalYear });
 		hints.push({
 			id: "shortcut-investments",
 			title: invTitle,
 			description: fill(shortcuts.investmentsDesc, {
 				year: fiscalYear,
-				basis: basisWord(Boolean(invData?.is_actual)),
+				basis: basisWord(invIsActual, invIsProvisional),
 			}),
 			kindLabel: dirCopy.pageKind,
 			href: investmentsRoute(locale, fiscalYear, invView),
@@ -975,13 +992,16 @@ export function prepareDirectory(params: {
 	});
 
 	const resultIsActual = Boolean(yearEntry?.accounts) || col.role === "actual";
+	const resultIsProvisional =
+		resultIsActual &&
+		(yearEntry?.figure_kind !== undefined ? isPreliminaryFigureKind(yearEntry.figure_kind) : !yearEntry?.accounts);
 	const resTitle = fill(shortcuts.resultTitle, { year: fiscalYear });
 	hints.push({
 		id: "shortcut-result",
 		title: resTitle,
 		description: fill(shortcuts.resultDesc, {
 			year: fiscalYear,
-			basis: basisWord(resultIsActual),
+			basis: basisWord(resultIsActual, resultIsProvisional),
 		}),
 		kindLabel: dirCopy.pageKind,
 		href: yearRoute(locale, fiscalYear, rootView),

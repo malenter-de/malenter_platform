@@ -67,6 +67,7 @@ import {
 	getSingleUnassignedChild,
 	hasChildren,
 	indexLensTree,
+	isPreliminaryFigureKind,
 	PICTURE_ANCHOR,
 	resolveDepartmentUnitRedirectSlug,
 	resolveYearContext,
@@ -164,6 +165,8 @@ const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 // A unit's figures always come from a budget plan, never from annual accounts (Req 1).
 const unitIsActual = ctx.isPartsActual;
+const unitIsProvisional =
+	ctx.entry.parts_figure_kind !== undefined ? isPreliminaryFigureKind(ctx.entry.parts_figure_kind) : unitIsActual;
 const mode: FigureMode = unitIsActual ? "actual" : "planned";
 const unitCopy = t.unitView.modes[mode];
 
@@ -363,6 +366,7 @@ const explainProps = prepareExplainProps(
 	investmentsHref,
 	areasEn,
 	taskIndex,
+	unitIsProvisional,
 );
 // Both groupings name the same unit, but a branch unit's node may carry the financial plan in only one of them.
 const unitFinancialNode =
@@ -373,6 +377,7 @@ const lowerInvestmentsLine = unitFinancialNode
 			col: ctx.column,
 			fiscalYear,
 			isActual: unitIsActual,
+			isProvisional: unitIsProvisional,
 			locale,
 			investmentsHref,
 		})

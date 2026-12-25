@@ -48,16 +48,29 @@ export const en: Copy = {
 		viewPlanned: "Plan",
 		basisNotePlanOnly: "Planned. This release holds no result for {year}.",
 		basisNoteActualOnly: "Actual. This release does not hold the plan for {year}.",
+		basisNoteProvisionalOnly: "Provisional result. This release does not hold the plan for {year}.",
 		basisNoteUnitMissingInPlan:
 			"Actual. This unit stands under another key in the {year} plan; planned figures for the level above: {link}.",
+		basisNoteUnitMissingInPlanProvisional:
+			"Provisional result. This unit stands under another key in the {year} plan; planned figures for the level above: {link}.",
 		basisNoteUnitMissingInActual:
 			"Planned. This unit stands under another key in the {year} result; actual figures for the level above: {link}.",
+		basisNoteUnitMissingInActualProvisional:
+			"Planned. This unit stands under another key in the {year} provisional result; provisional figures for the level above: {link}.",
 		basisNoteLevelMissingInPlan:
 			"Actual. The {year} plan holds no figures of its own for this level; planned figures for the level above: {link}.",
+		basisNoteLevelMissingInPlanProvisional:
+			"Provisional result. The {year} plan holds no figures of its own for this level; planned figures for the level above: {link}.",
 		basisNoteLevelMissingInActual:
 			"Planned. The {year} result holds no figures of its own for this level; actual figures for the level above: {link}.",
+		basisNoteLevelMissingInActualProvisional:
+			"Planned. The {year} provisional result holds no figures of its own for this level; provisional figures for the level above: {link}.",
 		basisNoteTopicHasPlan: "Actual. The {year} plan budgeted {amount} in {measure}; the full {year} plan: {link}.",
+		basisNoteTopicHasPlanProvisional:
+			"Provisional result. The {year} plan budgeted {amount} in {measure}; the full {year} plan: {link}.",
 		basisNoteTopicHasActual: "Planned. Actual {year} {measure} came to {amount}; the full {year} result: {link}.",
+		basisNoteTopicHasActualProvisional:
+			"Planned. Provisional {year} {measure} came to {amount}; the full {year} provisional result: {link}.",
 		basisNoteTopicMeasure: {
 			expenses: "expenses",
 			income: "income",
@@ -66,6 +79,8 @@ export const en: Copy = {
 		basisNoteAccountsRootOnly:
 			"Planned. The {year} annual accounts break the budget down by kind only, not by task or department; the actual result for the whole budget: {link}.",
 		basisNoteSupplementPlan: "Planned. This page compares two versions of the {year} plan; the actual result: {link}.",
+		basisNoteSupplementPlanProvisional:
+			"Planned. This page compares two versions of the {year} plan; the provisional result: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Path by task",
 		breadcrumbDepartment: "Path by department",
@@ -217,6 +232,7 @@ export const en: Copy = {
 			feedback: "Report an error or barrier ({host})",
 		},
 	},
+	accountsActualRole: "Actual result",
 	roles: {
 		actual: "Provisional result",
 		previous_plan: "Previous plan (planned)",
@@ -983,9 +999,11 @@ export const en: Copy = {
 		partsUnitsNote:
 			"The individual budget units in this product group are not yet linked across budget plans and therefore have no trend pages of their own.",
 		partActualLabel: "{year} actual",
+		partProvisionalLabel: "{year} provisional result",
 		partPlannedLabel: "{year} planned",
 		partLinkLabel: "View trend",
 		sparkPointActual: "{year} actual {amount}",
+		sparkPointProvisional: "{year} provisional result {amount}",
 		sparkPointPlanned: "{year} planned {amount}",
 		sparkMissing: "{year} {notReported}",
 		sparkAlt: "Trend over recent years (not adjusted for inflation): {points}.",
@@ -1674,7 +1692,7 @@ export const en: Copy = {
 		pagesList: "PDF pages {pages}",
 		pagesTotal: "{pages} pages",
 		sourceColumn: {
-			actual: "Budget plan {sourcePlanYear}, column Actual result {year}",
+			actual: "Budget plan {sourcePlanYear}, column Provisional result {year}",
 			previous_plan: "Budget plan {sourcePlanYear}, column Previous plan {year}",
 			plan: "Budget plan {sourcePlanYear}, column Plan {year}",
 			planning: "Budget plan {sourcePlanYear}, column Financial planning {year}",
@@ -1685,8 +1703,8 @@ export const en: Copy = {
 		fromAccounts: "according to the annual accounts {year}",
 		fromPlanProvisional: "according to budget plan {planYear}, provisional",
 		accountsSourceLine: "Annual accounts {year}, overall result statement",
-		actualCaveat: "This is the provisional actual result according to budget plan {sourcePlanYear}.",
-		tableActualColumnCaveat: "The table's actual-result column shows provisional figures from this budget plan.",
+		actualCaveat: "This is the provisional result according to budget plan {sourcePlanYear}.",
+		tableActualColumnCaveat: "The table's result column shows provisional figures from this budget plan.",
 		linkLabel: "Open official document at the publisher ({host})",
 		docLinkLabel: "Open “{title}” at the publisher ({host})",
 		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
@@ -1952,7 +1970,7 @@ export const en: Copy = {
 		chartSectionHeading: "Income and expenses over time",
 		chartCaptionHeading: "Income and expenses by column",
 		chartCaptionLegend:
-			"In each column group, income is on the left and expenses on the right. Actual results are filled, planned estimates outlined, and financial planning years dashed.",
+			"In each column group, income is on the left and expenses on the right. Provisional results are filled, planned estimates outlined, and financial planning years dashed.",
 		chartIncomeLegend: "Income",
 		chartExpensesLegend: "Expenses",
 		childrenHeading: "Units below this one",
@@ -1989,10 +2007,11 @@ export const en: Copy = {
 			actual: {
 				heading: "How much did {municipality} spend on “{unitName}” in {year}?",
 				shareNestedSentence:
-					"{unitName} accounted for {shareOfParent} of {parentName} and {shareOfWhole} of actual expenses across the whole {year} budget.",
-				shareTopSentence: "{unitName} accounted for {shareOfWhole} of actual expenses across the whole {year} budget.",
+					"{unitName} accounted for {shareOfParent} of {parentName} and {shareOfWhole} of provisional expenses across the whole {year} budget.",
+				shareTopSentence:
+					"{unitName} accounted for {shareOfWhole} of provisional expenses across the whole {year} budget.",
 				chartAltSentence:
-					"Grouped column chart of income and expenses for {unitName} across {years}; for {year}, actual income was {income} and actual expenses were {expenses}.",
+					"Grouped column chart of income and expenses for {unitName} across {years}; for {year}, provisional income was {income} and provisional expenses were {expenses}.",
 			},
 		},
 	},

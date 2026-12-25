@@ -54,6 +54,7 @@ import {
 	getNavigableYears,
 	hasAccountsResult,
 	indexLensTree,
+	isPreliminaryFigureKind,
 	type LensIndex,
 	type OverviewYearCsvRow,
 	serializeOverviewYearsCsv,
@@ -1910,10 +1911,16 @@ export function prepareTrendPage(
 			if (p.amount_eur === null) {
 				return fill(tr.sparkMissing, { year: p.fiscal_year, notReported: t.lensView.notReported });
 			}
-			const tpl = p.is_actual ? tr.sparkPointActual : tr.sparkPointPlanned;
+			const isProv = p.figure_kind !== undefined ? isPreliminaryFigureKind(p.figure_kind) : p.is_actual;
+			const tpl = !p.is_actual ? tr.sparkPointPlanned : isProv ? tr.sparkPointProvisional : tr.sparkPointActual;
 			return fill(tpl, { year: p.fiscal_year, amount: formatEuroShort(p.amount_eur, locale) });
 		});
 
+		const newestActualProvisional = part.newest_actual
+			? part.newest_actual.figure_kind !== undefined
+				? isPreliminaryFigureKind(part.newest_actual.figure_kind)
+				: true
+			: false;
 		const partDisp = displayNodeLabel(part, locale, null, areasEn);
 		return {
 			id: part.id,
@@ -1923,7 +1930,11 @@ export function prepareTrendPage(
 			printedLabelLang: partDisp.noteLang,
 			href: trendRoute(locale, part.id),
 			colorSlot: resolveNodeColorSlot(part.id, part.newest_plan_year, plansByYear),
-			actualLabel: part.newest_actual ? fill(tr.partActualLabel, { year: part.newest_actual.fiscal_year }) : null,
+			actualLabel: part.newest_actual
+				? fill(newestActualProvisional ? tr.partProvisionalLabel : tr.partActualLabel, {
+						year: part.newest_actual.fiscal_year,
+					})
+				: null,
 			actualShort: part.newest_actual ? formatEuroShort(part.newest_actual.amount_eur, locale) : null,
 			actualExact: part.newest_actual ? formatEuroExact(part.newest_actual.amount_eur, locale) : null,
 			actualHeldBack: part.newest_actual?.held_back ?? false,

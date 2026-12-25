@@ -1278,18 +1278,24 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 							childLi[1].includes(`href="${trendRoute(locale, childId)}"`),
 							`${route}: Req 8 — part ${childId} links to its own trend page`,
 						);
+						const partText = stripTags(childLi[1]).toLowerCase();
 						assert.ok(
-							childLi[1].toLowerCase().includes(actualWord),
+							partText.includes(actualWord),
 							`${route}: Req 8 / M6 — preliminary trend part must use provisional label "${actualWord}"`,
 						);
 						assert.ok(
-							!childLi[1].toLowerCase().includes(partActualWord),
+							!partText.includes(partActualWord),
 							`${route}: Req 8 / M6 — preliminary trend part must not use "${partActualWord}"`,
 						);
-						assert.ok(childLi[1].toLowerCase().includes(plannedWord), `${route}: Req 8 — part names newest plan`);
+						assert.ok(partText.includes(plannedWord), `${route}: Req 8 — part names newest plan`);
 						const spark = childLi[1].match(/<svg\b[^>]*data-trend-spark[^>]*>([\s\S]*?)<\/svg>/i);
 						assert.ok(spark, `${route}: Req 8 — part ${childId} missing sparkline SVG`);
-						assert.match(spark[1], /<title\b[^>]*>[\s\S]+?<\/title>/i, `${route}: Req 8 — sparkline needs text alt`);
+						const sparkTitleMatch = spark[1].match(/<title\b[^>]*>([\s\S]+?)<\/title>/i);
+						assert.ok(sparkTitleMatch, `${route}: Req 8 — sparkline needs text alt`);
+						assert.ok(
+							!sparkTitleMatch[1].toLowerCase().includes(partActualWord),
+							`${route}: Req 8 / M6 — preliminary sparkline alt must not use "${partActualWord}": "${sparkTitleMatch[1]}"`,
+						);
 					}
 				} else {
 					assert.doesNotMatch(

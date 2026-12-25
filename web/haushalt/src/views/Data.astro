@@ -751,7 +751,7 @@ if (supplementedPlanYears.length > 0) {
 												<span>{fy.fiscal_year}</span>
 											)}
 										</th>
-										<td>{fromAccounts ? t.roles.actual : t.roles[fy.best.role]}</td>
+										<td>{fromAccounts ? t.accountsActualRole : t.roles[fy.best.role]}</td>
 										<td>
 											{fromAccounts && fy.accounts ? (
 												<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>

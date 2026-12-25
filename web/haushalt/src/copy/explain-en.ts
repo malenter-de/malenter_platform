@@ -53,6 +53,15 @@ export const explainEn: ExplainCopy = {
 				zeroOnlyOne: "1 kind is reported at €0 and is left out.",
 				zeroOnlyMany: "{count} kinds are reported at €0 and are left out.",
 			},
+			provisional: {
+				heading: "What were the provisional {year} expenses made of?",
+				intro: "The provisional expenses of {total} broke down into these kinds:",
+				empty: "No operating expenses were reported here for {year}.",
+				zeroOmittedOne: "1 other kind is reported at €0 and is left out.",
+				zeroOmittedMany: "{count} other kinds are reported at €0 and are left out.",
+				zeroOnlyOne: "1 kind is reported at €0 and is left out.",
+				zeroOnlyMany: "{count} kinds are reported at €0 and are left out.",
+			},
 		},
 	},
 	coverage: {
@@ -128,6 +137,42 @@ export const explainEn: ExplainCopy = {
 				unitResultBalancedAdjusted: "With interest and internal charges ({nonOrdinary}), this area was balanced.",
 				unitResultBalancedAdjustedUnit: "With interest and internal charges ({nonOrdinary}), this unit was balanced.",
 			},
+			provisional: {
+				heading: "What paid for it? (provisional result)",
+				rootOrdinarySurplus:
+					"In the {year} budget, provisional income ({income}) exceeded provisional expenses ({expenses}).",
+				rootOrdinaryDeficit:
+					"In the {year} budget, provisional income ({income}) was below provisional expenses ({expenses}).",
+				rootOrdinaryBalanced:
+					"In the {year} budget, provisional income ({income}) equalled provisional expenses ({expenses}).",
+				rootResultSurplus: "This left a provisional surplus of {surplus}.",
+				rootResultDeficit: "This left a provisional deficit of {deficit}.",
+				rootResultBalanced: "The whole budget was balanced.",
+				rootResultSurplusAdjusted:
+					"After interest and internal charges ({nonOrdinary}), this left a surplus of {surplus}.",
+				rootResultDeficitAdjusted:
+					"After interest and internal charges ({nonOrdinary}), this left a deficit of {deficit}.",
+				rootResultBalancedAdjusted: "After interest and internal charges ({nonOrdinary}), the budget was balanced.",
+				unitEmpty: "Neither own income nor expenses occurred here in {year}.",
+				unitOrdinarySurplus: "Own income ({income}) exceeded operating expenses ({expenses}).",
+				unitOrdinaryBalanced: "Own income ({income}) covered operating expenses ({expenses}) in full.",
+				unitOrdinaryDeficit: "Own income ({income}) covered {share} of operating expenses ({expenses}).",
+				unitOrdinaryNoIncome: "This area had no own income towards expenses ({expenses}).",
+				unitOrdinaryNoIncomeUnit: "This unit had no own income towards expenses ({expenses}).",
+				unitOrdinaryNegativeIncome: "Own income was negative ({income}) against expenses of {expenses}.",
+				unitResultSurplus: "This area brought in more than it cost, contributing {surplus} to the budget.",
+				unitResultSurplusUnit: "This unit brought in more than it cost, contributing {surplus} to the budget.",
+				unitResultDeficit: "General municipal funds (taxes and general grants) covered the remaining {generalFunds}.",
+				unitResultBalanced: "No general municipal funds were needed.",
+				unitResultSurplusAdjusted:
+					"With interest and internal charges ({nonOrdinary}), this area brought in more than it cost, contributing {surplus}.",
+				unitResultSurplusAdjustedUnit:
+					"With interest and internal charges ({nonOrdinary}), this unit brought in more than it cost, contributing {surplus}.",
+				unitResultDeficitAdjusted:
+					"After interest and internal charges ({nonOrdinary}), {generalFunds} came from general municipal funds.",
+				unitResultBalancedAdjusted: "With interest and internal charges ({nonOrdinary}), this area was balanced.",
+				unitResultBalancedAdjustedUnit: "With interest and internal charges ({nonOrdinary}), this unit was balanced.",
+			},
 		},
 	},
 	change: {
@@ -167,6 +212,21 @@ export const explainEn: ExplainCopy = {
 				flatWithoutPercent:
 					"Compared with {prevYear}, actual {year} expenses stayed nearly unchanged ({signedAmount}).",
 				unchanged: "Compared with {prevYear}, actual {year} expenses stayed unchanged.",
+				shiftsLead: "Newly occurred or no longer occurred (a move between units is not a real rise):",
+				childNewDetail: "newly occurred: {planAmount} (nothing the year before)",
+				childEndedDetail: "no longer occurred ({prevAmount} the year before, then {planAmount})",
+			},
+			provisional: {
+				heading: "What changed compared with the year before? (provisional result)",
+				upWithPercent: "Compared with {prevYear}, provisional {year} expenses rose by {absAmount} ({signedPercent}).",
+				upWithoutPercent: "Compared with {prevYear}, provisional {year} expenses rose by {absAmount}.",
+				downWithPercent: "Compared with {prevYear}, provisional {year} expenses fell by {absAmount} ({signedPercent}).",
+				downWithoutPercent: "Compared with {prevYear}, provisional {year} expenses fell by {absAmount}.",
+				flatWithPercent:
+					"Compared with {prevYear}, provisional {year} expenses stayed nearly unchanged ({signedAmount}, {signedPercent}).",
+				flatWithoutPercent:
+					"Compared with {prevYear}, provisional {year} expenses stayed nearly unchanged ({signedAmount}).",
+				unchanged: "Compared with {prevYear}, provisional {year} expenses stayed unchanged.",
 				shiftsLead: "Newly occurred or no longer occurred (a move between units is not a real rise):",
 				childNewDetail: "newly occurred: {planAmount} (nothing the year before)",
 				childEndedDetail: "no longer occurred ({prevAmount} the year before, then {planAmount})",
@@ -262,6 +322,39 @@ export const explainEn: ExplainCopy = {
 					},
 					result: {
 						label: "Actual result",
+						note: "Operating balance plus interest and internal charges between units.",
+					},
+				},
+			},
+			provisional: {
+				heading: "From income to result ({year}, provisional result)",
+				caption: "How the provisional {year} result was built from the operating plan blocks.",
+				colAmount: "Amount {year} (provisional)",
+				rows: {
+					ordinary_income: {
+						label: "Operating income",
+						note: "What day-to-day operations brought in.",
+					},
+					ordinary_expenses: {
+						label: "Operating spending",
+						note: "What day-to-day operations cost. This amount is subtracted.",
+					},
+					ordinary_balance: {
+						label: "Operating balance (ordinary balance)",
+						note: "Operating income minus operating expenses, before interest and internal charges.",
+					},
+					financial_result: {
+						label: "Interest (net)",
+						noteZero: "Interest received minus interest paid. No interest occurred here.",
+						noteDetail: "Interest received ({received}) minus interest paid ({paid}).",
+					},
+					internal_charges: {
+						label: "Internal charges between units",
+						noteZero: "Charges between municipal units (received minus charged). Here the figure was €0.",
+						noteDetail: "Charges between municipal units: {received} received minus {charged} charged.",
+					},
+					result: {
+						label: "Provisional result",
 						note: "Operating balance plus interest and internal charges between units.",
 					},
 				},
