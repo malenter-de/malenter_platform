@@ -194,9 +194,53 @@ def test_unit_kind_and_postal_mode_invariants() -> None:
         result_status="final",
         contests=(),
         units=(unstated_bb,),
-        notes=(ReadingNote(code="postal_mode_unstated", message="columns do not decide it"),),
+        notes=(
+            ReadingNote(
+                code="postal_mode_unstated",
+                message="columns do not decide it",
+                source_ref="a.csv:line 2",
+            ),
+        ),
     )
     assert ok.units[0].postal_mode is None
+
+    # L2: one postal_mode_unstated note excuses only the unit whose source_ref matches.
+    second_bb = Unit("99077042", "002", None, "ballot_box", None, "a.csv:line 3", (), ())
+    with pytest.raises(ReadingValidationError, match=r"a\.csv:line 3"):
+        Reading(
+            document=DocumentMeta(sha256=SAMPLE_SHA, filename="a.csv"),
+            election=ElectionMeta(kind="state", year=2022),
+            result_status="final",
+            contests=(),
+            units=(unstated_bb, second_bb),
+            notes=(
+                ReadingNote(
+                    code="postal_mode_unstated",
+                    message="columns do not decide it",
+                    source_ref="a.csv:line 2",
+                ),
+            ),
+        )
+    ok_both = Reading(
+        document=DocumentMeta(sha256=SAMPLE_SHA, filename="a.csv"),
+        election=ElectionMeta(kind="state", year=2022),
+        result_status="final",
+        contests=(),
+        units=(unstated_bb, second_bb),
+        notes=(
+            ReadingNote(
+                code="postal_mode_unstated",
+                message="columns do not decide it",
+                source_ref="a.csv:line 2",
+            ),
+            ReadingNote(
+                code="collects_other_postal_votes",
+                message="collects postal votes from sister districts",
+                source_ref="a.csv:line 3",
+            ),
+        ),
+    )
+    assert len(ok_both.units) == 2
 
 
 def test_seats_and_unit_election_kind_round_trip_and_validation() -> None:
