@@ -4132,3 +4132,171 @@ def test_review1_m1_accounts_container_and_off_tree_unit_corrections_reach_holdi
         "budgetgruppe-2101",
         "produkt-210101",
     }
+
+
+def test_review1_l4_part2_financial_table_leaves_match_answers_and_surface_in_caveats(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 L-4: caveats share financial-leaf resolution with answers (first part present, not part 1 only)."""
+    from haushalt.answers import _get_plan_context
+
+    sha = "2" * 64
+    cols = [(1, "plan", 2026)]
+    units = (
+        # Unit whose only financial table is part=2 (no part=1 financial table).
+        UnitRow(2026, "produktbudget-11110", "Produktbudget", "11110", "1.1.1.10", "Amt 1", None),
+        # Branch unit with result table whose financial child carries part=2 only.
+        UnitRow(2026, "gruppe-2101", "Budgetgruppe", "2101", "2.1.1", "Schulen", None),
+        UnitRow(
+            2026,
+            "finanz-210101",
+            "Produktbudget",
+            "210101",
+            "2.1.1.01",
+            "Schulen Invest",
+            "gruppe-2101",
+        ),
+    )
+
+    corrs = (
+        CorrectionRow(
+            kind="amend",
+            unit_slug="produktbudget-11110",
+            unit_level="Produktbudget",
+            unit_key="11110",
+            unit_name="Amt 1",
+            statement="financial",
+            part=2,
+            page=14,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_FINANCIAL_FORM.operating_out,
+            item_no=None,
+            label="Summe ordentliche Auszahlungen",
+            column_no=1,
+            fiscal_year=2026,
+            column_kind="plan",
+            printed_eur=190_000,
+            corrected_eur=90_000,
+            note="Teilfinanzplan Teil 2 korrigiert.",
+            note_en="Partial financial plan part 2 corrected.",
+            unit_is_whole_budget=False,
+        ),
+        CorrectionRow(
+            kind="amend",
+            unit_slug="finanz-210101",
+            unit_level="Produktbudget",
+            unit_key="210101",
+            unit_name="Schulen Invest",
+            statement="financial",
+            part=2,
+            page=24,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_FINANCIAL_FORM.operating_out,
+            item_no=None,
+            label="Summe ordentliche Auszahlungen",
+            column_no=1,
+            fiscal_year=2026,
+            column_kind="plan",
+            printed_eur=140_000,
+            corrected_eur=40_000,
+            note="Unterbudget Finanzplan Teil 2 korrigiert.",
+            note_en="Child financial plan part 2 corrected.",
+            unit_is_whole_budget=False,
+        ),
+    )
+
+    doc = DocumentRow(
+        plan_year=2026,
+        kind="budget_plan",
+        title="Haushaltsplan 2026",
+        official_url="https://example.invalid/plan_2026.pdf",
+        sha256=sha,
+        pages=40,
+        fetched_at=NOW,
+        tables=4,
+        held_back=0,
+        corrections=corrs,
+    )
+    amounts = (
+        *_partial_result_rows(
+            plan_year=2026,
+            unit_slug="produktbudget-11110",
+            sha=sha,
+            cols=cols,
+            income=100_000,
+            expenses=80_000,
+        ),
+        *(
+            replace(r, part=2)
+            for r in _partial_financial_rows(
+                plan_year=2026,
+                unit_slug="produktbudget-11110",
+                sha=sha,
+                cols=cols,
+                operating_in=100_000,
+                operating_out=90_000,
+                page=14,
+            )
+        ),
+        *_partial_result_rows(
+            plan_year=2026,
+            unit_slug="gruppe-2101",
+            sha=sha,
+            cols=cols,
+            income=60_000,
+            expenses=50_000,
+        ),
+        *(
+            replace(r, part=2)
+            for r in _partial_financial_rows(
+                plan_year=2026,
+                unit_slug="finanz-210101",
+                sha=sha,
+                cols=cols,
+                operating_in=50_000,
+                operating_out=40_000,
+                page=24,
+            )
+        ),
+    )
+    rel = _with_all_checks(
+        PublishedRelease(
+            release=ReleaseRow(1, "haushalt", "2026-12-25.1", NOW, "CC-BY-4.0", ARS, "Musterstadt"),
+            documents=(doc,),
+            units=units,
+            amounts=amounts,
+        )
+    )
+    ctx = _get_plan_context(rel, 2026)
+    assert ctx.financial_leaves == frozenset({"produktbudget-11110", "finanz-210101"})
+
+    validator = load_contract_validator(haushalt_openapi_spec)
+    caveats = get_caveats(rel, ARS, require_stored_checks=True)
+    validator.validate("getCaveats", f"/v1/budget/{ARS}/caveats", caveats)
+
+    plan_cav = caveats["plans"][0]
+    task_nodes = {n["id"]: n for n in plan_cav["lenses"]["task"]}
+    dept_nodes = {n["id"]: n for n in plan_cav["lenses"]["department"]}
+
+    def _op_out_diff(node: dict[str, object]) -> int | None:
+        cols_list = node.get("columns")
+        if not isinstance(cols_list, list):
+            return None
+        col = next((c for c in cols_list if c["fiscal_year"] == 2026), None)
+        if col is None:
+            return None
+        imp = next((m for m in col["measures"] if m["measure"] == "operating_out"), None)
+        return None if imp is None else int(imp["diff_eur"])
+
+    # Every node whose financial total sums these part-2 financial leaves must report their exact delta.
+    assert _op_out_diff(task_nodes["produktbudget-11110"]) == -100_000
+    assert _op_out_diff(task_nodes["area-1"]) == -100_000
+    assert _op_out_diff(task_nodes["gruppe-2101"]) == -100_000
+    assert _op_out_diff(task_nodes["area-2"]) == -100_000
+    assert _op_out_diff(task_nodes["root"]) == -200_000
+    assert _op_out_diff(dept_nodes["gruppe-2101"]) == -100_000
+    assert _op_out_diff(dept_nodes["root"]) == -200_000
