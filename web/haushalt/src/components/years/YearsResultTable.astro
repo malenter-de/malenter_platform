@@ -15,15 +15,8 @@ interface Props {
 	planningPopLegendSegments?: TermTextSegment[];
 }
 
-const {
-	t,
-	trend,
-	displayNodeName,
-	tableRegionLabel,
-	yearsTermTracker,
-	trendSuppTracker,
-	planningPopLegendSegments,
-} = Astro.props;
+const { t, trend, displayNodeName, tableRegionLabel, yearsTermTracker, trendSuppTracker, planningPopLegendSegments } =
+	Astro.props;
 const ov = t.overview;
 const tr = t.trend;
 ---

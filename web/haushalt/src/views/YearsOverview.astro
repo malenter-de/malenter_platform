@@ -54,7 +54,12 @@ import { collectPageSupplements, formatMultiYearSupplementEntries } from "../lib
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
-import { buildResultAnswerSentence, buildYearsOverviewTermIds, resolveSectionSources } from "../lib/years-overview.ts";
+import {
+	buildResultAnswerSentence,
+	buildYearsOverviewTermIds,
+	formatGroupedBudgetSources,
+	resolveSectionSources,
+} from "../lib/years-overview.ts";
 
 interface Props {
 	locale: Locale;
@@ -223,6 +228,7 @@ const leadTemplate =
 				: null;
 
 const resultAnswerSentence = buildResultAnswerSentence(trend, locale);
+const budgetSourcesText = formatGroupedBudgetSources(trend.sourcePlanNames, locale);
 const trendPlanHeader = await buildTrendPlanHeader(selected.area.ars, budget, "root", "root", meta.trail, locale);
 const distributionLink = {
 	href: trend.newestLevelHref,
@@ -325,6 +331,7 @@ const primaryApiUrl = financeStats
 			locale={locale}
 			t={t}
 			trend={trend}
+			budgetSourcesText={budgetSourcesText}
 			distributionLink={distributionLink}
 			resultAnswerSentence={resultAnswerSentence}
 			leadTemplate={leadTemplate}
@@ -392,6 +399,7 @@ const primaryApiUrl = financeStats
 			locale={locale}
 			t={t}
 			trend={trend}
+			budgetSourcesText={budgetSourcesText}
 			newestPlanDoc={newestPlanDoc}
 			whyNotSegments={whyNotSegments}
 		/>
@@ -400,7 +408,7 @@ const primaryApiUrl = financeStats
 		<YearsInvestmentsSection
 			locale={locale}
 			t={t}
-			trend={trend}
+			budgetSourcesText={budgetSourcesText}
 			trendInvestments={trendInvestments}
 			trendInvSupplementNotice={trendInvSupplementNotice}
 			trendPageSupplementNotice={trendPageSupplementNotice}
@@ -412,6 +420,7 @@ const primaryApiUrl = financeStats
 			locale={locale}
 			t={t}
 			trend={trend}
+			budgetSourcesText={budgetSourcesText}
 			devModel={devModel}
 			newestPlanDoc={newestPlanDoc}
 			statsHref={statsHref}

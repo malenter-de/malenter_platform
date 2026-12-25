@@ -2,7 +2,6 @@
 import type { Locale } from "../../i18n/locales.ts";
 import { routes, urlHost } from "../../i18n/routes.ts";
 import type { Document } from "../../lib/api/index.ts";
-import type { PreparedTrendPage } from "../../lib/compare.ts";
 import type { PreparedTrendInvestments } from "../../lib/investments.ts";
 import { formatSupplementShortTag, type SupplementNoticeData } from "../../lib/supplements.ts";
 import { fill } from "../../lib/text.ts";
@@ -12,15 +11,22 @@ import InvestmentsYearsChart from "../InvestmentsYearsChart.svelte";
 interface Props {
 	locale: Locale;
 	t: YearsCopy;
-	trend: PreparedTrendPage;
+	budgetSourcesText: string;
 	trendInvestments: PreparedTrendInvestments;
 	trendInvSupplementNotice: SupplementNoticeData | null;
 	trendPageSupplementNotice: SupplementNoticeData | null;
 	newestPlanDoc: Document | null;
 }
 
-const { locale, t, trend, trendInvestments, trendInvSupplementNotice, trendPageSupplementNotice, newestPlanDoc } =
-	Astro.props;
+const {
+	locale,
+	t,
+	budgetSourcesText,
+	trendInvestments,
+	trendInvSupplementNotice,
+	trendPageSupplementNotice,
+	newestPlanDoc,
+} = Astro.props;
 const tr = t.trend;
 const invAnswerSentence = buildInvestmentsAnswerSentence(trendInvestments.rows, locale);
 ---
@@ -65,7 +71,7 @@ const invAnswerSentence = buildInvestmentsAnswerSentence(trendInvestments.rows, 
 				/>
 
 				<p class="section-source-line" data-section-source="investments">
-					<span class="source-prefix">{tr.sectionSourcePrefix}</span> {trend.sourcePlanNames.join(", ")}
+					<span class="source-prefix">{tr.sectionSourcePrefix}</span> {budgetSourcesText}
 					{newestPlanDoc && (
 						<>
 							{" · "}

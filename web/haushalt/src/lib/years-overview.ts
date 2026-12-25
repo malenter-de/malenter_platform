@@ -262,3 +262,100 @@ export function annotateTrendSupplementOnly(text: string, tracker: SectionTermTr
 			: seg,
 	);
 }
+
+interface ParsedBudgetSource {
+	kind: "plan" | "accounts";
+	year: number;
+	supplement: string | null;
+}
+
+function parseBudgetSourceName(raw: string, locale: Locale): ParsedBudgetSource | null {
+	const text = raw.trim();
+	const planWithSuppRe =
+		locale === "de"
+			? /^(?:Haushaltsplan|Plan)\s+(\d{4})\s+\((?:inkl\.|mit)\s+([^)]+)\)$/i
+			: /^(?:Budget plan|Plan)\s+(\d{4})\s+\(incl\.\s+([^)]+)\)$/i;
+	const planWithSupp = text.match(planWithSuppRe);
+	if (planWithSupp) {
+		return { kind: "plan", year: Number(planWithSupp[1]), supplement: planWithSupp[2].trim() };
+	}
+	const planPlainRe = locale === "de" ? /^(?:Haushaltsplan|Plan)\s+(\d{4})$/i : /^(?:Budget plan|Plan)\s+(\d{4})$/i;
+	const planPlain = text.match(planPlainRe);
+	if (planPlain) {
+		return { kind: "plan", year: Number(planPlain[1]), supplement: null };
+	}
+	const accountsRe = locale === "de" ? /^Jahresabschluss\s+(\d{4})$/i : /^Annual accounts\s+(\d{4})$/i;
+	const accounts = text.match(accountsRe);
+	if (accounts) {
+		return { kind: "accounts", year: Number(accounts[1]), supplement: null };
+	}
+	return null;
+}
+
+/**
+ * Join consecutive budget document names of the same kind into year runs
+ * (e.g. "Haushaltspläne 2020 bis 2026 (2026 mit 1. Nachtrag), Jahresabschlüsse 2019 bis 2025"),
+ * splitting a run whenever a year is missing. Unrecognised labels pass through verbatim.
+ */
+export function formatGroupedBudgetSources(names: readonly string[], locale: Locale): string {
+	const tr = copy[locale].trend;
+	const plansByYear = new Map<number, ParsedBudgetSource>();
+	const accountsByYear = new Map<number, ParsedBudgetSource>();
+	const other: string[] = [];
+
+	for (const name of names) {
+		const parsed = parseBudgetSourceName(name, locale);
+		if (!parsed) {
+			other.push(name);
+			continue;
+		}
+		const target = parsed.kind === "plan" ? plansByYear : accountsByYear;
+		const existing = target.get(parsed.year);
+		if (!existing || (!existing.supplement && parsed.supplement)) {
+			target.set(parsed.year, parsed);
+		}
+	}
+
+	const formatRuns = (entries: ParsedBudgetSource[], kind: "plan" | "accounts"): string[] => {
+		if (entries.length === 0) return [];
+		entries.sort((a, b) => a.year - b.year);
+		const runs: ParsedBudgetSource[][] = [];
+		for (const item of entries) {
+			const prevRun = runs[runs.length - 1];
+			if (prevRun && prevRun[prevRun.length - 1].year + 1 === item.year) {
+				prevRun.push(item);
+			} else {
+				runs.push([item]);
+			}
+		}
+		return runs.map((run) => {
+			const first = run[0];
+			const last = run[run.length - 1];
+			const supps = run.filter((e) => e.supplement);
+			if (first.year === last.year) {
+				const base = fill(kind === "plan" ? tr.sourcePlanSingle : tr.sourceAccountsSingle, { year: first.year });
+				if (supps.length > 0 && supps[0].supplement) {
+					return `${base} (${fill(tr.sourceSupplementSingle, { supplement: supps[0].supplement })})`;
+				}
+				return base;
+			}
+			const base = fill(kind === "plan" ? tr.sourcePlansRun : tr.sourceAccountsRun, {
+				firstYear: first.year,
+				lastYear: last.year,
+			});
+			if (supps.length > 0) {
+				const suppText = supps
+					.map((s) => fill(tr.sourceSupplementYear, { year: s.year, supplement: s.supplement ?? "" }))
+					.join(", ");
+				return `${base} (${suppText})`;
+			}
+			return base;
+		});
+	};
+
+	return [
+		...formatRuns([...plansByYear.values()], "plan"),
+		...formatRuns([...accountsByYear.values()], "accounts"),
+		...other,
+	].join(", ");
+}

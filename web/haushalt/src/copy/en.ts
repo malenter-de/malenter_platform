@@ -1019,6 +1019,12 @@ export const en: Copy = {
 		investmentsSentenceOutOnly: "For {year} ({status}), {outAmount} in investment outflows are reported.",
 		sectionSourcePrefix: "Source:",
 		sectionSourceStatsAppendix: "All series, files and licences:",
+		sourcePlansRun: "Budget plans {firstYear} to {lastYear}",
+		sourcePlanSingle: "Budget plan {year}",
+		sourceAccountsRun: "Annual accounts {firstYear} to {lastYear}",
+		sourceAccountsSingle: "Annual accounts {year}",
+		sourceSupplementSingle: "incl. {supplement}",
+		sourceSupplementYear: "{year} incl. {supplement}",
 		leadBoth:
 			"In {actualYear}, actual expenses were {actualAmount}; for {planYear}, {planAmount} in expenses are planned.",
 		leadBothProvisional:

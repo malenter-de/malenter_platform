@@ -19,6 +19,7 @@ interface Props {
 	locale: Locale;
 	t: YearsCopy;
 	trend: PreparedTrendPage;
+	budgetSourcesText: string;
 	distributionLink: { href: string; label: string };
 	resultAnswerSentence: ResultAnswerText | null;
 	leadTemplate: string | null;
@@ -39,6 +40,7 @@ const {
 	locale,
 	t,
 	trend,
+	budgetSourcesText,
 	distributionLink,
 	resultAnswerSentence,
 	leadTemplate,
@@ -240,7 +242,7 @@ const leadPcMode: "both" | "actual" | "plan" | null =
 
 		<p class="section-source-line" data-section-source="result">
 			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
-			{trend.sourcePlanNames.join(", ")}
+			{budgetSourcesText}
 			{newestPlanDoc && (
 				<>
 					{" · "}

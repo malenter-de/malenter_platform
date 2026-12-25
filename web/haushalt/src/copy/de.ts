@@ -1095,6 +1095,12 @@ export const de = {
 		investmentsSentenceOutOnly: "Für {year} ({status}) sind {outAmount} für Investitionen ausgewiesen.",
 		sectionSourcePrefix: "Quelle:",
 		sectionSourceStatsAppendix: "Alle Reihen, Dateien und Lizenzen:",
+		sourcePlansRun: "Haushaltspläne {firstYear} bis {lastYear}",
+		sourcePlanSingle: "Haushaltsplan {year}",
+		sourceAccountsRun: "Jahresabschlüsse {firstYear} bis {lastYear}",
+		sourceAccountsSingle: "Jahresabschluss {year}",
+		sourceSupplementSingle: "mit {supplement}",
+		sourceSupplementYear: "{year} mit {supplement}",
 		leadBoth:
 			"Ausgegeben hat die Gemeinde {actualYear} tatsächlich {actualAmount}; für {planYear} sind {planAmount} Ausgaben geplant.",
 		leadBothProvisional:

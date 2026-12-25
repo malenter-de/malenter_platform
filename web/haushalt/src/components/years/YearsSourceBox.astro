@@ -14,13 +14,14 @@ interface Props {
 	locale: Locale;
 	t: YearsCopy;
 	trend: PreparedTrendPage;
+	budgetSourcesText: string;
 	devModel: DevelopmentPageModel | null;
 	newestPlanDoc: Document | null;
 	statsHref: string;
 	trendTermNotes: ReturnType<typeof buildTermNotes>;
 }
 
-const { locale, t, trend, devModel, newestPlanDoc, statsHref, trendTermNotes } = Astro.props;
+const { locale, t, trend, budgetSourcesText, devModel, newestPlanDoc, statsHref, trendTermNotes } = Astro.props;
 const ov = t.overview;
 const dataLang = locale === "de" ? undefined : "de";
 ---
@@ -37,7 +38,7 @@ const dataLang = locale === "de" ? undefined : "de";
 		>
 			<p class="source-line" data-source-line>
 				<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
-				{trend.sourcePlanNames.join(", ")}
+				{budgetSourcesText}
 				{newestPlanDoc && (
 					<>
 						{" · "}

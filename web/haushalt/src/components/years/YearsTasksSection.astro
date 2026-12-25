@@ -14,11 +14,12 @@ interface Props {
 	locale: Locale;
 	t: YearsCopy;
 	trend: PreparedTrendPage;
+	budgetSourcesText: string;
 	newestPlanDoc: Document | null;
 	whyNotSegments?: TermTextSegment[];
 }
 
-const { locale, t, trend, newestPlanDoc, whyNotSegments } = Astro.props;
+const { locale, t, trend, budgetSourcesText, newestPlanDoc, whyNotSegments } = Astro.props;
 const ov = t.overview;
 const tr = t.trend;
 const topTaskPart = trend.parts[0] ?? null;
@@ -71,7 +72,7 @@ const tasksCsvFileName = trendTasksCsvFileName(locale);
 
 		<p class="section-source-line" data-section-source="tasks">
 			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
-			{trend.sourcePlanNames.join(", ")}
+			{budgetSourcesText}
 			{newestPlanDoc && (
 				<>
 					{" · "}
