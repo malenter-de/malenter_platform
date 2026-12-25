@@ -151,6 +151,9 @@ function fillPlace(tpl: string, place: string): string {
 								{#if row.postalVotersText}
 									<span class="postal-voters-meta">{row.postalVotersText}</span>
 								{/if}
+								{#if row.secondaryInlineText}
+									<span class="place-secondary-phone tnum" data-phone-secondary>{row.secondaryInlineText}</span>
+								{/if}
 								{#if row.toggleIndex !== undefined && row.districtCount !== undefined}
 									<span class="district-toggle-wrap" data-district-toggle>
 										<input
@@ -367,6 +370,14 @@ function fillPlace(tpl: string, place: string): string {
 	color: var(--muted);
 }
 
+.place-secondary-phone {
+	display: none;
+	margin-block-start: 0.14rem;
+	font-size: 0.76rem;
+	font-weight: 460;
+	color: var(--muted);
+}
+
 .cell-share {
 	display: block;
 	font-weight: 600;
@@ -477,6 +488,10 @@ tbody.place-group:has(.district-checkbox:checked) tr.is-district {
 		display: none;
 	}
 
+	.place-secondary-phone {
+		display: block;
+	}
+
 	.places-table [data-party-col] {
 		display: none;
 	}
@@ -522,6 +537,13 @@ tbody.place-group:has(.district-checkbox:checked) tr.is-district {
 }
 
 @media print {
+	.party-picker,
+	.district-toggle-wrap,
+	.csv-bar,
+	.place-secondary-phone {
+		display: none;
+	}
+
 	.places-table [data-party-col],
 	.col-secondary,
 	.cell-secondary {

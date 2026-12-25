@@ -61,6 +61,7 @@ export interface PlaceTableRow {
 	basis: Basis;
 	basisBadge?: string;
 	postalVotersText?: string;
+	secondaryInlineText?: string;
 	parentToggleIndex?: number;
 	toggleIndex?: number;
 	districtCount?: number;
@@ -106,12 +107,34 @@ export function optionLookupKey(option: Pick<OptionResult, "party_key" | "printe
 	return option.party_key ?? option.printed_name;
 }
 
+/** Resolve a single comparison banner above the bars when options share one reference election. */
+export function resolveComparisonBanner(
+	contest: ContestResult,
+	locale: Locale,
+	electionTitlesBySlug: ReadonlyMap<string, string>,
+): { slug: string; text: string } | null {
+	const slugs = new Set<string>();
+	for (const opt of contest.options) {
+		if (opt.comparison.reason === null && opt.comparison.with) {
+			slugs.add(opt.comparison.with);
+		}
+	}
+	if (slugs.size !== 1) return null;
+	const [slug] = slugs;
+	const title = electionTitlesBySlug.get(slug) ?? slug;
+	return {
+		slug,
+		text: fill(copy[locale].election.comparisonBanner, { title }),
+	};
+}
+
 export function buildBarItems(
 	contest: ContestResult,
 	parties: readonly Party[],
 	locale: Locale,
 	electionTitlesBySlug: ReadonlyMap<string, string>,
 	includeComparison: boolean,
+	omitComparisonRefSlug?: string | null,
 ): BarItem[] {
 	const t = copy[locale];
 	const partyMap = indexParties(parties);
@@ -132,9 +155,9 @@ export function buildBarItems(
 				if (opt.comparison.votes !== null) {
 					parts.push(`${formatSignedCount(opt.comparison.votes, locale)} ${t.election.votesUnit}`);
 				}
-				const refTitle = opt.comparison.with
-					? (electionTitlesBySlug.get(opt.comparison.with) ?? opt.comparison.with)
-					: null;
+				const refSlug = opt.comparison.with;
+				const showSuffix = Boolean(refSlug) && refSlug !== omitComparisonRefSlug;
+				const refTitle = showSuffix && refSlug ? (electionTitlesBySlug.get(refSlug) ?? refSlug) : null;
 				const suffix = refTitle ? ` (${fill(t.election.comparedWith, { title: refTitle })})` : "";
 				comparisonText = `${parts.join(" · ")}${suffix}`;
 			}
@@ -215,6 +238,34 @@ function buildPlaceCells(
 	});
 }
 
+function formatSecondaryInline(
+	withCardPercent: number | null | undefined,
+	withCard: number | null | undefined,
+	locale: Locale,
+): string | undefined {
+	const t = copy[locale].election;
+	const hasPct = withCardPercent !== null && withCardPercent !== undefined;
+	const hasCount = withCard !== null && withCard !== undefined;
+	if (!hasPct && !hasCount) return undefined;
+	if (hasPct && hasCount) {
+		return fill(t.phoneSecondaryBoth, {
+			label: t.colWithCard,
+			percent: formatPercent(withCardPercent, locale),
+			count: formatCount(withCard, locale),
+		});
+	}
+	if (hasPct) {
+		return fill(t.phoneSecondaryPercent, {
+			label: t.colWithCard,
+			percent: formatPercent(withCardPercent, locale),
+		});
+	}
+	return fill(t.phoneSecondaryCount, {
+		label: t.colWithCard,
+		count: formatCount(withCard, locale),
+	});
+}
+
 function buildTurnoutCells(
 	contest: ContestResult | undefined,
 	rowBasis: Basis,
@@ -222,6 +273,7 @@ function buildTurnoutCells(
 ): Pick<
 	PlaceTableRow,
 	| "postalVotersText"
+	| "secondaryInlineText"
 	| "primaryTurnoutText"
 	| "primaryVotersText"
 	| "secondaryTurnoutText"
@@ -233,6 +285,7 @@ function buildTurnoutCells(
 > {
 	const t = copy[locale];
 	const to = contest?.turnout;
+	const secondaryInlineText = formatSecondaryInline(to?.with_card_percent, to?.with_card, locale);
 	// Postal districts never belong in the ballot-box column (L2): leave the
 	// primary turnout/voters cell blank and surface postal voters separately.
 	if (rowBasis === "postal") {
@@ -241,6 +294,7 @@ function buildTurnoutCells(
 				to?.voters !== null && to?.voters !== undefined
 					? fill(t.election.postalVotersMeta, { voters: formatCount(to.voters, locale) })
 					: "",
+			secondaryInlineText,
 			primaryTurnoutText: "",
 			primaryVotersText: "",
 			secondaryTurnoutText: formatPercent(to?.with_card_percent, locale),
@@ -259,6 +313,7 @@ function buildTurnoutCells(
 				? (to?.turnout_percent ?? null)
 				: null;
 	return {
+		secondaryInlineText,
 		primaryTurnoutText: formatPercent(primaryPct, locale),
 		primaryVotersText: formatCount(to?.voters, locale),
 		secondaryTurnoutText: formatPercent(to?.with_card_percent, locale),

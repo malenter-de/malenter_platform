@@ -16,6 +16,7 @@ import {
 	buildPlacesTable,
 	buildSeatsCsv,
 	pickContest,
+	resolveComparisonBanner,
 } from "../lib/view-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -36,7 +37,10 @@ const leadingContest = detail.result.find((c) => c.leads) ?? detail.result[0] ??
 const activeContest = pickContest(detail, contestKind);
 const titleIndex = buildElectionTitleIndex(catalogue.elections, locale);
 
-const bars = activeContest ? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, true) : [];
+const comparisonBanner = activeContest ? resolveComparisonBanner(activeContest, locale, titleIndex) : null;
+const bars = activeContest
+	? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, true, comparisonBanner?.slug ?? null)
+	: [];
 const foldedCount = bars.filter((item) => item.folded).length;
 const placesModel = activeContest ? buildPlacesTable(detail, activeContest, catalogue.parties, locale) : null;
 const fallbackCsv = activeContest && !placesModel ? buildOverallResultsCsv(detail, activeContest, locale) : null;
@@ -58,16 +62,17 @@ const checksSummary =
 		: fill(t.election.checksFailed, { failed: failedChecks.length, count: detail.checks.length });
 
 const turnout = activeContest?.turnout ?? null;
-const hasBallotBoxYardstick = detail.ballot_box_result.length > 0;
 const methodBody = !activeContest
 	? t.election.methodSeatsOnlyNote
 	: placesModel
 		? placesModel.hasMixedBases
 			? t.election.methodMixedPlacesNote
-			: hasBallotBoxYardstick
-				? t.election.methodBallotBoxNote
-				: activeContest.turnout.basis === "without_postal"
-					? t.election.methodWithoutPostalNote
+			: placesModel.basis === "without_postal"
+				? t.election.methodWithoutPostalNote
+				: placesModel.basis === "ballot_box"
+					? placesModel.missingYardstickNote
+						? t.election.methodBallotBoxNoYardstickNote
+						: t.election.methodBallotBoxNote
 					: t.election.methodAllNote
 		: activeContest.turnout.basis === "without_postal"
 			? t.election.methodWithoutPostalNote
@@ -128,6 +133,9 @@ const methodBody = !activeContest
 
 		{activeContest && (
 			<div class="results-card arbo-surface">
+				<h2 class="display-md contest-heading" data-contest-heading>
+					{t.contests[activeContest.kind] ?? activeContest.kind}
+				</h2>
 				{activeContest.question && <p class="contest-question">{activeContest.question}</p>}
 				<p class="basis-note">
 					{t.election.basisPrefix} <strong>{t.basis[activeContest.turnout.basis]}</strong>
@@ -135,6 +143,11 @@ const methodBody = !activeContest
 						<span> · {fill(t.election.votesPerVoterNote, { count: activeContest.votes_per_voter })}</span>
 					)}
 				</p>
+				{comparisonBanner && (
+					<p class="comparison-banner" data-comparison-banner>
+						{comparisonBanner.text}
+					</p>
+				)}
 
 				<ResultBars
 					items={bars}
@@ -397,6 +410,13 @@ const methodBody = !activeContest
 .basis-note {
 	margin: 0;
 	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.comparison-banner {
+	margin: 0;
+	font-size: 0.86rem;
+	font-weight: 560;
 	color: var(--muted);
 }
 

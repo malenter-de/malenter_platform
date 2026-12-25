@@ -33,13 +33,17 @@ export const de = {
 		homeTitle: "{portalName} – {municipality}",
 		pageTitle: "{title} – {portalName} {municipality}",
 		homeDescription:
-			"Amtliche Wahlergebnisse für {municipality}: letztes Ergebnis, alle Wahlen im Überblick und Ergebnisse nach Orten.",
+			"Amtliche Wahlergebnisse für {municipality}: letztes Ergebnis und alle veröffentlichten Wahlen im Überblick.",
 		electionsDescription:
 			"Alle amtlichen Wahlen in {municipality} nach Jahr und Wahlart, mit Angaben zur Granularität und benannten Lücken.",
 		electionsKindDescription:
 			"Alle {kind}-Ergebnisse in {municipality} nach Jahr, mit Angaben zur Granularität und benannten Lücken.",
 		electionDescription:
-			"{title} ({date}) in {municipality}: amtliches Ergebnis, Wahlbeteiligung, Ortsübersicht und Quellen.",
+			"{title} ({date}) in {municipality}: amtliches Ergebnis, Wahlbeteiligung, Ergebnisse nach Orten und Quellen.",
+		electionDescriptionNoPlaces:
+			"{title} ({date}) in {municipality}: amtliches Gesamtergebnis, Wahlbeteiligung und Quellen.",
+		electionDescriptionSeatsOnly: "{title} ({date}) in {municipality}: amtliche Sitzverteilung und Quellen.",
+		electionDescriptionBasic: "{title} ({date}) in {municipality}: amtliche Angaben und Quellen.",
 		notFoundTitle: "Seite nicht gefunden",
 		notFoundDescription: "Die angeforderte Seite gibt es im Wahlportal nicht.",
 	},
@@ -154,6 +158,7 @@ export const de = {
 		notReported: "keine Angabe",
 		otherToggle: "Übrige ({count} weitere Wahlvorschläge) aufklappen",
 		otherAriaLabel: "Weitere Wahlvorschläge unter Übrige",
+		comparisonBanner: "Veränderungen gegenüber {title}",
 		comparedWith: "ggü. {title}",
 		turnoutHeading: "Wahlbeteiligung und Stimmabgabe",
 		turnoutPercentLabel: "Gewählt haben",
@@ -178,6 +183,9 @@ export const de = {
 		colTurnoutAll: "Beteiligung",
 		colBallotBox: "Urne",
 		colWithCard: "Wahlschein",
+		phoneSecondaryBoth: "{label}: {percent} ({count})",
+		phoneSecondaryPercent: "{label}: {percent}",
+		phoneSecondaryCount: "{label}: {count}",
 		colVoters: "Wählende",
 		mixedBasisLabel: "gemischt (Urne / gesamt)",
 		postalSectionLabel: "Briefwahl",
@@ -203,6 +211,8 @@ export const de = {
 		methodHeading: "Wie wird gezählt?",
 		methodBallotBoxNote:
 			"Die Briefwahl wurde in eigenen Briefwahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis und stehen neben dem Urnenergebnis der ganzen Gemeinde – nie neben dem Gesamtergebnis mit Briefwahl.",
+		methodBallotBoxNoYardstickNote:
+			"Die Briefwahl wurde in eigenen Briefwahlbezirken gezählt. Die Ortsteile zeigen daher ihr Urnenergebnis; ein Urnen-Gesamtergebnis der Gemeinde als Vergleichswert liegt für diese Stimmart nicht vor.",
 		methodAllNote:
 			"Die Briefwahlstimmen wurden in den Wahlbezirken mitgezählt. Die Ortsteile stehen daher neben dem Gesamtergebnis der Gemeinde.",
 		methodMixedPlacesNote:

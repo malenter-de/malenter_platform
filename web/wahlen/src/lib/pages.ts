@@ -158,6 +158,26 @@ export function buildPageList(
 		});
 	}
 
+	const describeElection = (
+		locale: Locale,
+		title: string,
+		date: string,
+		detail: ElectionDetail | undefined,
+	): string => {
+		const m = copy[locale].meta;
+		const hasVotes = (detail?.result.length ?? 0) > 0;
+		const hasPlaces = (detail?.places.length ?? 0) > 0;
+		const hasSeats = detail?.seats !== null && detail?.seats !== undefined;
+		const tpl = hasVotes
+			? hasPlaces
+				? m.electionDescription
+				: m.electionDescriptionNoPlaces
+			: hasSeats
+				? m.electionDescriptionSeatsOnly
+				: m.electionDescriptionBasic;
+		return fill(tpl, { title, date: formatIsoDate(date, locale), municipality });
+	};
+
 	for (const ref of catalogue.elections) {
 		const detail = detailsBySlug.get(ref.slug);
 		const contests = detail?.result ?? [];
@@ -172,16 +192,8 @@ export function buildPageList(
 			paths: { de: electionPath("de", ref.slug), en: electionPath("en", ref.slug) },
 			titles: { de: ref.title.de, en: ref.title.en },
 			descriptions: {
-				de: fill(copy.de.meta.electionDescription, {
-					title: ref.title.de,
-					date: formatIsoDate(ref.date, "de"),
-					municipality,
-				}),
-				en: fill(copy.en.meta.electionDescription, {
-					title: ref.title.en,
-					date: formatIsoDate(ref.date, "en"),
-					municipality,
-				}),
+				de: describeElection("de", ref.title.de, ref.date, detail),
+				en: describeElection("en", ref.title.en, ref.date, detail),
 			},
 		});
 
@@ -202,16 +214,18 @@ export function buildPageList(
 					en: `${ref.title.en} – ${copy.en.contests[contest.kind] ?? contest.kind}`,
 				},
 				descriptions: {
-					de: fill(copy.de.meta.electionDescription, {
-						title: `${ref.title.de} (${copy.de.contests[contest.kind] ?? contest.kind})`,
-						date: formatIsoDate(ref.date, "de"),
-						municipality,
-					}),
-					en: fill(copy.en.meta.electionDescription, {
-						title: `${ref.title.en} (${copy.en.contests[contest.kind] ?? contest.kind})`,
-						date: formatIsoDate(ref.date, "en"),
-						municipality,
-					}),
+					de: describeElection(
+						"de",
+						`${ref.title.de} (${copy.de.contests[contest.kind] ?? contest.kind})`,
+						ref.date,
+						detail,
+					),
+					en: describeElection(
+						"en",
+						`${ref.title.en} (${copy.en.contests[contest.kind] ?? contest.kind})`,
+						ref.date,
+						detail,
+					),
 				},
 			});
 		}

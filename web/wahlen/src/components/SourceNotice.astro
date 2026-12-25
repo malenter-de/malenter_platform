@@ -73,12 +73,12 @@ function licenceSummary(spdxOrRaw: string | null): { label: string; url: string 
 						>
 							{fill(t.openOfficial, { host })} ({fileNameFromUrl(src.official_url)})
 						</a>
-						<span class="source-leaving">{t.leavingNotice}</span>
 					</p>
 				</li>
 			);
 		})}
 	</ul>
+	<p class="source-leaving" data-source-leaving>{t.leavingNotice}</p>
 </aside>
 
 <style>

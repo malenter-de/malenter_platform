@@ -4,8 +4,8 @@
 // Zero-JS kind filter via plain links, chronological election rows with
 // granularity and strongest three, and every gap named explicitly.
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail, ElectionKind } from "../lib/api/client.ts";
-import { formatGapPeriod, formatIsoDate } from "../lib/format.ts";
+import type { Catalogue, ElectionDetail, ElectionKind, ElectionRef } from "../lib/api/client.ts";
+import { formatGapPeriod, formatIsoDate, isoYear } from "../lib/format.ts";
 import { activeElectionKinds, electionPath, electionsPath, homePath } from "../lib/pages.ts";
 import { buildStrongestThree } from "../lib/view-models.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -26,6 +26,17 @@ const dataLang = locale === "de" ? undefined : "de";
 const kinds = activeElectionKinds(catalogue);
 const filteredElections = filterKind ? catalogue.elections.filter((e) => e.kind === filterKind) : catalogue.elections;
 const filteredGaps = filterKind ? catalogue.gaps.filter((g) => g.kind === filterKind) : catalogue.gaps;
+
+const electionsByYear: Array<{ year: string; items: ElectionRef[] }> = [];
+for (const ref of filteredElections) {
+	const year = isoYear(ref.date);
+	const last = electionsByYear.at(-1);
+	if (last && last.year === year) {
+		last.items.push(ref);
+	} else {
+		electionsByYear.push({ year, items: [ref] });
+	}
+}
 
 const heading = filterKind
 	? fill(t.elections.headingKind, { kind: t.kinds[filterKind], municipality: catalogue.area.name })
@@ -67,48 +78,57 @@ const trailItems = filterKind
 			))}
 		</nav>
 
-		{filteredElections.length > 0 ? (
-			<ul class="election-cards">
-				{filteredElections.map((ref) => {
-					const detail = detailsBySlug.get(ref.slug);
-					const strongest = detail ? buildStrongestThree(detail, catalogue.parties, locale) : [];
-					return (
-						<li class="election-item arbo-surface" data-election-row={ref.slug}>
-							<div class="election-item-top">
-								<div class="election-item-title">
-									<a class="election-link" href={electionPath(locale, ref.slug)}>
-										{ref.title[locale]}
-									</a>
-									{ref.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
-								</div>
-								<div class="election-badges">
-									<span class="badge badge-accent">{t.coverage[ref.coverage] ?? ref.coverage}</span>
-									<span class="badge">{t.status[ref.result_status] ?? ref.result_status}</span>
-								</div>
-							</div>
-							<p class="election-item-meta">
-								<span>{formatIsoDate(ref.date, locale)}</span>
-								{" · "}
-								<span>{t.kinds[ref.kind]}</span>
-							</p>
-							{strongest.length > 0 && (
-								<div class="election-top-list tnum">
-									{strongest.map((entry) => (
-										<span class="top-chip">
-											<span class={`top-dot ${entry.colourClass}`} aria-hidden="true"></span>
-											<span class="top-name" lang={dataLang}>
-												{entry.label}
-											</span>
-											<span class="top-share">{entry.shareText}</span>
-											<span class="top-votes">({entry.votesText})</span>
-										</span>
-									))}
-								</div>
-							)}
-						</li>
-					);
-				})}
-			</ul>
+		{electionsByYear.length > 0 ? (
+			<div class="year-groups">
+				{electionsByYear.map((group) => (
+					<section class="year-group" data-year-group={group.year} aria-labelledby={`year-${group.year}`}>
+						<h2 id={`year-${group.year}`} class="year-heading display-md mono">
+							{group.year}
+						</h2>
+						<ul class="election-cards">
+							{group.items.map((ref) => {
+								const detail = detailsBySlug.get(ref.slug);
+								const strongest = detail ? buildStrongestThree(detail, catalogue.parties, locale) : [];
+								return (
+									<li class="election-item arbo-surface" data-election-row={ref.slug}>
+										<div class="election-item-top">
+											<div class="election-item-title">
+												<a class="election-link" href={electionPath(locale, ref.slug)}>
+													{ref.title[locale]}
+												</a>
+												{ref.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
+											</div>
+											<div class="election-badges">
+												<span class="badge badge-accent">{t.coverage[ref.coverage] ?? ref.coverage}</span>
+												<span class="badge">{t.status[ref.result_status] ?? ref.result_status}</span>
+											</div>
+										</div>
+										<p class="election-item-meta">
+											<span>{formatIsoDate(ref.date, locale)}</span>
+											{" · "}
+											<span>{t.kinds[ref.kind]}</span>
+										</p>
+										{strongest.length > 0 && (
+											<div class="election-top-list tnum">
+												{strongest.map((entry) => (
+													<span class="top-chip">
+														<span class={`top-dot ${entry.colourClass}`} aria-hidden="true"></span>
+														<span class="top-name" lang={dataLang}>
+															{entry.label}
+														</span>
+														<span class="top-share">{entry.shareText}</span>
+														<span class="top-votes">({entry.votesText})</span>
+													</span>
+												))}
+											</div>
+										)}
+									</li>
+								);
+							})}
+						</ul>
+					</section>
+				))}
+			</div>
 		) : (
 			<p class="lead">{t.elections.emptyKind}</p>
 		)}
@@ -176,6 +196,20 @@ const trailItems = filterKind
 	color: var(--area-text);
 	border-color: var(--area-text);
 	font-weight: 650;
+}
+
+.year-groups {
+	display: grid;
+	gap: 1.5rem;
+}
+
+.year-group {
+	display: grid;
+	gap: 0.65rem;
+}
+
+.year-heading {
+	color: var(--area-text);
 }
 
 .election-cards,

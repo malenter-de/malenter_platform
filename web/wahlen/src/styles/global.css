@@ -76,10 +76,13 @@
 }
 
 @media print {
-	[data-kind-filter],
-	[data-contest-switch],
-	[data-party-picker],
-	[data-district-toggle] {
+	/* Beat Astro [data-astro-cid-*] and Svelte .svelte-* (0,2,0) scoped styles. */
+	main [class][data-kind-filter],
+	main [class][data-contest-switch],
+	main [class][data-election-nav],
+	main [class][data-party-picker],
+	main [class][data-district-toggle],
+	main [class].csv-bar {
 		display: none;
 	}
 

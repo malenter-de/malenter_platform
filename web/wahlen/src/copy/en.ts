@@ -32,11 +32,14 @@ export const en: Copy = {
 		homeTitle: "{portalName} – {municipality}",
 		pageTitle: "{title} – {portalName} {municipality}",
 		homeDescription:
-			"Official election results for {municipality}: latest result, all elections at a glance, and results by place.",
+			"Official election results for {municipality}: latest result and all published elections at a glance.",
 		electionsDescription: "All official elections in {municipality} by year and kind, with granularity and named gaps.",
 		electionsKindDescription: "All {kind} results in {municipality} by year, with granularity and named gaps.",
-		electionDescription:
-			"{title} ({date}) in {municipality}: official result, turnout, breakdown by place, and sources.",
+		electionDescription: "{title} ({date}) in {municipality}: official result, turnout, results by place, and sources.",
+		electionDescriptionNoPlaces:
+			"{title} ({date}) in {municipality}: official municipality total, turnout, and sources.",
+		electionDescriptionSeatsOnly: "{title} ({date}) in {municipality}: official seat distribution and sources.",
+		electionDescriptionBasic: "{title} ({date}) in {municipality}: official figures and sources.",
 		notFoundTitle: "Page not found",
 		notFoundDescription: "The requested page does not exist in the elections portal.",
 	},
@@ -151,6 +154,7 @@ export const en: Copy = {
 		notReported: "not stated",
 		otherToggle: "Expand other ({count} more options)",
 		otherAriaLabel: "Further options grouped under Other",
+		comparisonBanner: "Changes compared with {title}",
 		comparedWith: "vs. {title}",
 		turnoutHeading: "Turnout and ballots",
 		turnoutPercentLabel: "Turnout",
@@ -174,6 +178,9 @@ export const en: Copy = {
 		colTurnoutAll: "Turnout",
 		colBallotBox: "Ballot box",
 		colWithCard: "Polling card",
+		phoneSecondaryBoth: "{label}: {percent} ({count})",
+		phoneSecondaryPercent: "{label}: {percent}",
+		phoneSecondaryCount: "{label}: {count}",
 		colVoters: "Voters",
 		mixedBasisLabel: "mixed (ballot box / total)",
 		postalSectionLabel: "Postal votes",
@@ -198,6 +205,8 @@ export const en: Copy = {
 		methodHeading: "How are votes counted?",
 		methodBallotBoxNote:
 			"Postal votes were counted in separate postal districts. Each place therefore shows its ballot-box result alongside the municipality's ballot-box yardstick – never against the municipality total including post.",
+		methodBallotBoxNoYardstickNote:
+			"Postal votes were counted in separate postal districts. Each place therefore shows its ballot-box result; a municipality-wide ballot-box yardstick is not available for this vote.",
 		methodAllNote:
 			"Postal votes were counted inside the polling districts. Each place therefore stands alongside the municipality total.",
 		methodMixedPlacesNote:
