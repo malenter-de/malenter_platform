@@ -270,3 +270,47 @@ def test_archive_2023_shared_option_codes_name_all_candidates(
                 f"{label} {area_key} {code}: {opt.printed_name!r} != {'; '.join(names)!r}"
             )
             assert any(n.code == "shared_option_code" and code in n.message for n in reading.notes)
+
+
+@pytest.mark.timeout(60)
+def test_archive_state_2017_shared_postal_districts_noted_and_not_misfiled(
+    statistik_nord_archive: Path,
+) -> None:
+    """Reproduce M1 on State 2017: 5 shared postal rows exceed linked cards and stay joint."""
+    ltw17 = statistik_nord_archive / "landtag-2017/LTW2017_e_Inter_Down_5.xlsx"
+    reading = read_election_file(ltw17, key=None)
+
+    expected_exceed = {
+        "2017:row 801": ("1389", "1282", "01053963"),
+        "2017:row 997": ("2149", "2084", "01054992"),
+        "2017:row 1221": ("1126", "741", "01055924"),
+        "2017:row 1582": ("684", "433", "01057939"),
+        "2017:row 1583": ("1515", "1100", "01057943"),
+    }
+    exceed_notes = {
+        n.source_ref: n for n in reading.notes if n.code == "postal_district_exceeds_cards"
+    }
+    assert set(exceed_notes) == set(expected_exceed)
+    postal_by_ref = {u.source_ref: u for u in reading.units if u.kind == "postal"}
+    for ref, (pv_str, cards_str, joint_key) in expected_exceed.items():
+        assert pv_str in exceed_notes[ref].message and cards_str in exceed_notes[ref].message
+        assert postal_by_ref[ref].area_key == joint_key
+
+    # Plön (01057057), Grömitz (01055016), Ratzeburg (01053100) must have NO own postal unit.
+    for town_ags, joint_key in [
+        ("01057057", "01057943"),
+        ("01055016", "01055924"),
+        ("01053100", "01053963"),
+    ]:
+        town_units = [u for u in reading.units if u.area_key == town_ags]
+        assert town_units and all(u.kind == "ballot_box" for u in town_units)
+        assert all(u.postal_mode == "separate" for u in town_units)
+        assert any(
+            n.code == "joint_postal_district" and town_ags in n.message and joint_key in n.message
+            for n in reading.notes
+        )
+
+    # No postal_mode_unstated note in State 2017 may falsely claim "no separate postal unit".
+    unstated = [n for n in reading.notes if n.code == "postal_mode_unstated"]
+    assert unstated
+    assert all("no separate postal unit" not in n.message.lower() for n in unstated)

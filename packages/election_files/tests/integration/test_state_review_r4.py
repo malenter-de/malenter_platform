@@ -112,3 +112,196 @@ def test_repeated_code_with_mixed_kinds_or_duplicate_party_is_refused(tmp_path: 
         ElectionFileError, match=r"D1.*dup_party_comp\.xlsx|dup_party_comp\.xlsx.*D1"
     ):
         read_election_file(csv_path, key="990770042042", companion=dup_party_comp)
+
+
+_STATE_HD = [
+    "Statistische Kennziffer",
+    "Kreisname",
+    "Gemeindename",
+    "Name bzw. Bezeichnung des Wahlbezirkes",
+    "Ämterschlüssel",
+    "Ämtername",
+    "Wahlberechtigte ohne Sperrvermerk",
+    "Wahlberechtigte mit Sperrvermerk",
+    "Wahlberechtigte insgesamt",
+    "Stimmabgabevermerk",
+    "Briefwähler",
+    "Wähler insgesamt",
+    "Ungültige Stimmen",
+    "Gültige Stimmen",
+    "ALP",
+    "BVP",
+]
+_STATE_CO = ["", "", "", "", "", "", "A1", "A2", "A", "B1", "B2b", "B", "C", "D", "D1", "D2"]
+
+
+def _write_state_wb(
+    path: Path,
+    title: str,
+    rows: list[list[object]],
+    *,
+    formulas: dict[tuple[int, int], str] | None = None,
+) -> Path:
+    return write_minimal_xlsx(
+        path, [("2017", [[title], _STATE_HD, _STATE_CO, *rows], None, formulas)]
+    )
+
+
+def test_shared_postal_district_is_not_filed_as_one_towns_own(tmp_path: Path) -> None:
+    """Reproduce M1: postal row exceeding linked cards stays joint with note; no false wording."""
+    wb_path = _write_state_wb(
+        tmp_path / "shared_postal.xlsx",
+        "Endgültige Ergebnisse der Landtagswahl 2017",
+        [
+            [
+                "77042001",
+                "K",
+                "Neuburg",
+                "Neuburg 001",
+                43,
+                "Neuburg",
+                260,
+                40,
+                300,
+                150,
+                0,
+                150,
+                2,
+                148,
+                90,
+                58,
+            ],
+            [
+                "77001001",
+                "K",
+                "Asch",
+                "Asch 001",
+                90,
+                "Asch",
+                160,
+                40,
+                200,
+                100,
+                0,
+                100,
+                2,
+                98,
+                50,
+                48,
+            ],
+            [
+                "77943001",
+                "K",
+                "",
+                "Neuburg/Asch Briefwahl",
+                43,
+                "Neuburg",
+                0,
+                0,
+                0,
+                0,
+                75,
+                75,
+                1,
+                74,
+                40,
+                34,
+            ],
+        ],
+    )
+
+    # Filtered for Neuburg: shared postal row is NOT filed as Neuburg's own; joint note points to it.
+    r_neuburg = read_election_file(wb_path, key="99077042", state_prefix="990")
+    assert len(r_neuburg.units) == 1
+    assert r_neuburg.units[0].kind == "ballot_box"
+    assert r_neuburg.units[0].postal_mode == "separate"
+    assert any(
+        n.code == "joint_postal_district" and "99077943" in n.message for n in r_neuburg.notes
+    )
+
+    # Whole file: postal row stays at 99077943 and carries postal_district_exceeds_cards with 75 and 40.
+    r_all = read_election_file(wb_path, key=None, state_prefix="990")
+    postal_units = [u for u in r_all.units if u.kind == "postal"]
+    assert len(postal_units) == 1
+    assert postal_units[0].area_key == "99077943"
+    exceed_notes = [n for n in r_all.notes if n.code == "postal_district_exceeds_cards"]
+    assert len(exceed_notes) == 1
+    assert exceed_notes[0].source_ref == postal_units[0].source_ref
+    assert "75" in exceed_notes[0].message and "40" in exceed_notes[0].message
+
+    # Filtered for Asch: file has postal rows, so note must not claim "no separate postal unit".
+    r_asch = read_election_file(wb_path, key="99077001", state_prefix="990")
+    assert len(r_asch.units) == 1
+    assert r_asch.units[0].postal_mode is None
+    unstated = [n for n in r_asch.notes if n.code == "postal_mode_unstated"]
+    assert len(unstated) == 1
+    assert "no separate postal unit" not in unstated[0].message.lower()
+    assert "does not name the postal district" in unstated[0].message.lower()
+
+
+def test_multi_muni_postal_district_exceeding_cards_gets_note(tmp_path: Path) -> None:
+    """Reproduce M1: multi-municipality postal row exceeding linked cards also gets a note."""
+    wb_path = _write_state_wb(
+        tmp_path / "multi_shared_postal.xlsx",
+        "Endgültige Ergebnisse der Landtagswahl 2017",
+        [
+            [
+                "77010001",
+                "K",
+                "Dorf A",
+                "A 001",
+                39,
+                "Amt See",
+                170,
+                30,
+                200,
+                100,
+                0,
+                100,
+                1,
+                99,
+                50,
+                49,
+            ],
+            [
+                "77011001",
+                "K",
+                "Dorf B",
+                "B 001",
+                39,
+                "Amt See",
+                180,
+                20,
+                200,
+                100,
+                0,
+                100,
+                1,
+                99,
+                50,
+                49,
+            ],
+            [
+                "77939001",
+                "K",
+                "",
+                "Amt See Briefwahl",
+                39,
+                "Amt See",
+                0,
+                0,
+                0,
+                0,
+                70,
+                70,
+                1,
+                69,
+                35,
+                34,
+            ],
+        ],
+    )
+    reading = read_election_file(wb_path, key=None, state_prefix="990")
+    exceed = [n for n in reading.notes if n.code == "postal_district_exceeds_cards"]
+    assert len(exceed) == 1
+    assert "70" in exceed[0].message and "50" in exceed[0].message
