@@ -7,6 +7,8 @@
 // mode (scaled to the largest value via pure CSS). Imports no catalogue and
 // knows no language.
 import { scaleLinear } from "d3-scale";
+import type { TermTextSegment } from "../lib/terms.ts";
+import Term from "./Term.svelte";
 
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 type ShadeStep = 1 | 2 | 3 | 4 | 5;
@@ -41,8 +43,12 @@ interface Props {
 	foldedInOther?: boolean;
 	/** Optional visual number linking small ring segments (< 5.6 %) to their list rows (M7). */
 	segmentNumber?: number;
+	/** Optional print-only list number pairing truncated desktop ring labels to their list rows (Review 4 L5). */
+	printSegmentNumber?: number;
 	/** Optional secondary note below the row (e.g. share of the whole budget). */
 	subLabel?: string;
+	/** Optional annotated segments for `subLabel` (e.g. first provisional result term popover, Review 4 L1). */
+	subLabelSegments?: readonly TermTextSegment[];
 	/** Optional ring-only note below the row (e.g. "grouped under Other in the chart"), hidden in bars mode. */
 	ringSubLabel?: string;
 	/** Optional language tag for `subLabel`. */
@@ -69,7 +75,9 @@ const {
 	colorShade,
 	foldedInOther = false,
 	segmentNumber,
+	printSegmentNumber,
 	subLabel,
+	subLabelSegments,
 	ringSubLabel,
 	subLabelLang,
 	note,
@@ -107,6 +115,8 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 		{/if}
 		{#if segmentNumber !== undefined}
 			<span class="bar-num tnum" data-bar-num aria-hidden="true">{segmentNumber}</span>
+		{:else if printSegmentNumber !== undefined}
+			<span class="bar-num bar-num-print-only tnum" data-bar-num-print aria-hidden="true">{printSegmentNumber}</span>
 		{/if}
 		<span class="bar-title">
 			{#if href}
@@ -167,13 +177,21 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 			{/if}
 		</div>
 	{/if}
-	{#if subLabel || ringSubLabel}
-		<p class={`bar-sub tnum${subLabel ? "" : " bar-sub-ring-only"}`} lang={subLabelLang}>
-			{#if subLabel}
+	{#if subLabel || subLabelSegments || ringSubLabel}
+		<p class={`bar-sub tnum${subLabel || subLabelSegments ? "" : " bar-sub-ring-only"}`} lang={subLabelLang}>
+			{#if subLabelSegments}
+				{#each subLabelSegments as seg, idx (idx)}
+					{#if seg.kind === "term"}
+						<Term data={seg.term} />
+					{:else}
+						{seg.value}
+					{/if}
+				{/each}
+			{:else if subLabel}
 				{subLabel}
 			{/if}{#if ringSubLabel}
 				<span class="bar-sub-ring" data-ring-only
-					>{#if subLabel}
+					>{#if subLabel || subLabelSegments}
 						{" · "}
 					{/if}{ringSubLabel}</span
 				>
@@ -428,6 +446,23 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	margin: 0;
 	font-size: 0.84rem;
 	color: var(--muted);
+}
+
+.bar-sub :global(.term-trigger) {
+	position: relative;
+	z-index: 2;
+}
+
+@media screen {
+	.bar-num-print-only {
+		display: none;
+	}
+}
+
+@media print {
+	.bar-num-print-only {
+		display: inline-flex;
+	}
 }
 
 .bar-note {

@@ -14,11 +14,19 @@ interface Props {
 	disclosure: FoldableCorrectionDisclosure;
 	scope?: string;
 	tableCaptionContext?: string;
+	/** Fiscal year of the page so corrections from another year's plan visibly name that plan (Review 4 M1). */
+	pageYear?: number;
 }
 
-const { disclosure, scope, tableCaptionContext } = Astro.props;
+const { disclosure, scope, tableCaptionContext, pageYear } = Astro.props;
 const isWholeDiff = Boolean(disclosure.isWholeDiff);
-const showGroupHead = disclosure.groups.length > 1 || disclosure.groups.some((g) => (g.years?.length ?? 0) > 1);
+const showGroupHead =
+	disclosure.groups.length > 1 ||
+	disclosure.groups.some(
+		(g) =>
+			(g.years?.length ?? 0) > 1 ||
+			(pageYear !== undefined && g.docPlanYear !== undefined && g.docPlanYear !== pageYear),
+	);
 ---
 
 <details
@@ -42,12 +50,17 @@ const showGroupHead = disclosure.groups.length > 1 || disclosure.groups.some((g)
 					: group.year !== undefined
 						? String(group.year)
 						: "";
+			const isOtherPlan = pageYear !== undefined && group.docPlanYear !== undefined && group.docPlanYear !== pageYear;
+			const distinctPages = [...new Set(group.rows.map((r) => r.pageLabel).filter(Boolean))];
+			const singlePage = distinctPages.length === 1 ? distinctPages[0] : null;
+			const planSourceHead = isOtherPlan ? (singlePage ? `${group.docLabel}, ${singlePage}` : group.docLabel) : "";
+			const headPrefix = planSourceHead || yearText;
 			return (
 				<div class="correction-group" data-correction-group={group.domKey ?? group.id}>
-					{showGroupHead && (yearText || group.title) && (
+					{showGroupHead && (headPrefix || group.title) && (
 						<p class="correction-group-head">
-							{yearText && <strong class="tnum">{yearText}</strong>}
-							{yearText && group.title ? " · " : null}
+							{headPrefix && <strong class="tnum">{headPrefix}</strong>}
+							{headPrefix && group.title ? " · " : null}
 							{group.title && (group.titleLang ? <span lang={group.titleLang}>{group.title}</span> : group.title)}
 						</p>
 					)}

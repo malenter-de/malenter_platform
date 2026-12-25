@@ -433,8 +433,13 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			</div>
 
 			{hasColFigures && <TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />}
+			{hasColFigures && perCapitaNote?.fallbackDateLine && (
+				<p class="per-capita-fallback-date" data-per-capita-fallback-date>
+					{perCapitaNote.fallbackDateLine}
+				</p>
+			)}
 			{hasColFigures && pageCorrections.above && (
-				<CorrectionDisclosure disclosure={pageCorrections.above} scope="income-overall" />
+				<CorrectionDisclosure disclosure={pageCorrections.above} scope="income-overall" pageYear={fiscalYear} />
 			)}
 
 			<ControlBar
@@ -480,7 +485,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			{incomeEntrySuppNotice && <SupplementNotice notice={incomeEntrySuppNotice} scope="income-kinds" fold={true} />}
 
 			{hasColFigures && pageCorrections.below && (
-				<CorrectionDisclosure disclosure={pageCorrections.below} scope="income-overall" />
+				<CorrectionDisclosure disclosure={pageCorrections.below} scope="income-overall" pageYear={fiscalYear} />
 			)}
 			{hasColFigures && incomeWholeDiffDisclosure && (
 				<CorrectionDisclosure disclosure={incomeWholeDiffDisclosure} scope="income-overall" />
@@ -510,7 +515,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				</p>
 			)}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{perCapitaNote && <PerCapitaNote {...perCapitaNote} showFallbackDate={!hasColFigures} />}
 		</div>
 	</section>
 

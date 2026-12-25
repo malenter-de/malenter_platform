@@ -184,7 +184,7 @@ export function planCentreTextFit(
 // persistence. Renders pure build-time SVG with d3-shape arcs; imports no
 // catalogue, locale module, or formatter.
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
-import type { TermPopoverData } from "../lib/terms.ts";
+import type { TermPopoverData, TermTextSegment } from "../lib/terms.ts";
 import BarRow from "./BarRow.svelte";
 import PerResidentAmount from "./PerResidentAmount.svelte";
 import Term from "./Term.svelte";
@@ -222,6 +222,7 @@ export interface ExplorerRow {
 	segmentKey: string;
 	href?: string;
 	subLabel?: string;
+	subLabelSegments?: readonly TermTextSegment[];
 	ringSubLabel?: string;
 	subLabelLang?: string;
 	note?: string;
@@ -536,6 +537,7 @@ const ringData = $derived.by(() => {
 		}
 	}
 	const smallNumberBySegKey = new Map<string, number>();
+	const printNumberBySegKey = new Map<string, number>();
 
 	interface DesktopArcItem {
 		segment: ExplorerSegment;
@@ -547,6 +549,7 @@ const ringData = $derived.by(() => {
 		side: "right" | "left";
 		showFullLabel: boolean;
 		smallNumber: number | undefined;
+		printNumber: number | undefined;
 		nameLines: string[];
 		boxH: number;
 		textAnchor: "start" | "end";
@@ -580,14 +583,23 @@ const ringData = $derived.by(() => {
 		const side: "right" | "left" = sin >= -1e-6 ? "right" : "left";
 
 		let smallNumber: number | undefined;
+		let printNumber: number | undefined;
 		let nameLines: string[] = [];
 		let boxH: number;
+		const rowNumber = rowPositionBySegKey.get(datum.data.key) ?? segIdx + 1;
 		if (showFullLabel) {
 			const labelSource = datum.data.shortLabel || datum.data.label;
 			nameLines = labelSource ? wrapRingLabel(labelSource, 22) : [];
+			const isShortened =
+				nameLines.some((l) => l.includes("…")) ||
+				Boolean(datum.data.shortLabel && datum.data.shortLabel.trim() !== datum.data.label.trim());
+			if (isShortened) {
+				printNumber = rowNumber;
+				printNumberBySegKey.set(datum.data.key, rowNumber);
+			}
 			boxH = nameLines.length > 0 ? 24 + nameLines.length * 19 : 24;
 		} else {
-			smallNumber = rowPositionBySegKey.get(datum.data.key) ?? segIdx + 1;
+			smallNumber = rowNumber;
 			smallNumberBySegKey.set(datum.data.key, smallNumber);
 			boxH = 22;
 		}
@@ -616,6 +628,7 @@ const ringData = $derived.by(() => {
 			side,
 			showFullLabel,
 			smallNumber,
+			printNumber,
 			nameLines,
 			boxH,
 			textAnchor: side === "right" ? "start" : "end",
@@ -817,6 +830,7 @@ const ringData = $derived.by(() => {
 	return {
 		arcs,
 		smallNumberBySegKey,
+		printNumberBySegKey,
 		desktopWidth: DESKTOP_W,
 		desktopHeight: svgHeight,
 		desktopCx: DESKTOP_CX,
@@ -1041,7 +1055,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 												dy={lineIdx === 0 ? "1.22em" : "1.14em"}
 												lang={item.segment.labelLang}
 											>
-												{line}
+												{#if lineIdx === 0 && item.printNumber !== undefined}
+													<tspan class="ring-label-print-num">{item.printNumber}.{"\u00A0"}</tspan>
+												{/if}{line}
 											</tspan>
 										{/each}
 									{:else}
@@ -1302,7 +1318,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									colorShade={row.colorShade}
 									foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 									segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
+									printSegmentNumber={ringData.printNumberBySegKey.get(row.segmentKey)}
 									subLabel={row.subLabel}
+									subLabelSegments={row.subLabelSegments}
 									ringSubLabel={row.ringSubLabel}
 									subLabelLang={row.subLabelLang}
 									note={row.note}
@@ -1326,7 +1344,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								colorShade={row.colorShade}
 								foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 								segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
+								printSegmentNumber={ringData.printNumberBySegKey.get(row.segmentKey)}
 								subLabel={row.subLabel}
+								subLabelSegments={row.subLabelSegments}
 								ringSubLabel={row.ringSubLabel}
 								subLabelLang={row.subLabelLang}
 								note={row.note}
@@ -1661,7 +1681,17 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	}
 }
 
+@media screen {
+	.ring-label-print-num {
+		display: none;
+	}
+}
+
 @media print {
+	.ring-label-print-num {
+		font-weight: 650;
+	}
+
 	.ring-box {
 		width: min(100%, 720px);
 	}

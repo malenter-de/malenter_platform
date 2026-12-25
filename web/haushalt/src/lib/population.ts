@@ -72,6 +72,7 @@ export interface PerCapitaNoteProps {
 	licenceId: string;
 	afterLicence: string;
 	locale: Locale;
+	fallbackDateLine?: string;
 	censusBreak?: PerCapitaCensusBreakProps | null;
 }
 
@@ -277,17 +278,25 @@ export function buildPerCapitaSourceNote(
 	locale: Locale,
 ): PerCapitaNoteProps {
 	const pc = copy[locale].perCapita;
+	const dateText = formatDate(denominator.referenceDate, locale);
 	const template = denominator.isFallbackDate ? pc.sourceSentenceFallback : pc.sourceSentenceExact;
-	return splitPublisherSentence(
+	const base = splitPublisherSentence(
 		template,
 		{
-			date: formatDate(denominator.referenceDate, locale),
+			date: dateText,
 			residents: formatInteger(denominator.residents, locale),
 		},
 		population.source.publisher,
 		population.source.licence,
 		locale,
 	);
+	if (denominator.isFallbackDate) {
+		return {
+			...base,
+			fallbackDateLine: fill(pc.fallbackDateLine, { date: dateText }),
+		};
+	}
+	return base;
 }
 
 /**

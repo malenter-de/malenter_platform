@@ -1001,10 +1001,10 @@ test("Requirements 1–12: fixture build verifies lead comparisons, parts compar
 			assert.equal(tableMatch[1].includes("⚠"), false, `${route}: Req 6 — clean 2025 comparison table has no ⚠`);
 		}
 
-		// 3) /2024/plan/ (Rule 2 + hh-ui-notices Req 5: year before 2023 has ONLY provisional actual -> shown with provisional basis word and NO difference!)
+		// 3) /2024/plan/ (Rule 2 + hh-ui-notices Req 5 + Review 4 L2: year before 2023 has ONLY provisional actual -> shown with "vorläufig" / "provisional", no nested brackets, and NO difference!)
 		for (const [route, actualWord, cellBasisWord] of [
-			["/2024/plan/", "vorläufiges ergebnis", "Ergebnis"],
-			["/en/2024/plan/", "provisional result", "Result"],
+			["/2024/plan/", "vorläufiges ergebnis", "vorläufig"],
+			["/en/2024/plan/", "provisional result", "provisional"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const prevEntry = html.match(/<div\b[^>]*data-compare-entry="prev-year"[^>]*>([\s\S]*?)<\/div>/i);

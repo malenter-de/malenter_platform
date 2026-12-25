@@ -616,7 +616,7 @@ function buildCompareCell(
 		basisWord: !match.same_basis
 			? match.basis === "actual"
 				? isProvisional
-					? t.ui.yearStatusActualProvisional
+					? t.explorer.subCompareBasisProvisional
 					: t.ui.yearStatusActual
 				: t.ui.yearStatusPlanned
 			: null,

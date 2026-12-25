@@ -16,7 +16,7 @@ import { copy } from "../copy/index.ts";
 import type { AreaEnglishNames, LevelPlainNames } from "./instance-config.ts";
 import { resolveAreaEnglishName } from "./instance-config.ts";
 import type { TermTextSegment } from "./terms.ts";
-import { annotateTextWithTerms, type SectionTermTracker } from "./terms.ts";
+import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
 
 export interface ResultBridgeLine {
 	amount: number;
@@ -1177,6 +1177,7 @@ export function prepareLevelExplorer(
 	const otherCount = grouped.otherCount;
 	const maxShare = grouped.rows.reduce((max, item) => (item.reported ? Math.max(max, item.share) : max), 0);
 
+	const subLabelProvTracker = createSectionTermTracker(locale, `explorer-sub-prov-${fiscalYear}-${node.id}`);
 	const rows: ExplorerRow[] = grouped.rows.map((item) => {
 		// A unit without a figure in this column has no expenses to show: saying "0 €",
 		// "0,0 %", or drawing a bar would put a number where the document prints none.
@@ -1196,6 +1197,19 @@ export function prepareLevelExplorer(
 				ringSubLabel = t.explorer.otherRowTag;
 			}
 		}
+		const subLabel = subParts.length > 0 ? subParts.join(" · ") : undefined;
+		// Review 4 L1: explain the first visible "vorläufig" / "provisional" in list comparison sub-lines.
+		let subLabelSegments: ReturnType<typeof annotateTextWithTerms> | undefined;
+		if (subLabel && !subLabelProvTracker.seen.has("vorlaeufiges-ergebnis")) {
+			const rawSegs = annotateTextWithTerms(subLabel, subLabelProvTracker);
+			if (rawSegs.some((seg) => seg.kind === "term" && seg.term.termId === "vorlaeufiges-ergebnis")) {
+				subLabelSegments = rawSegs.map((seg) =>
+					seg.kind === "term" && seg.term.termId !== "vorlaeufiges-ergebnis"
+						? { kind: "text" as const, value: seg.term.label }
+						: seg,
+				);
+			}
+		}
 		const disp = displayNodeLabel(item.node, locale, index, areasEn);
 		return {
 			id: item.node.id,
@@ -1212,7 +1226,8 @@ export function prepareLevelExplorer(
 			colorShade: item.colorShade,
 			segmentKey: item.segmentKey,
 			href: item.href,
-			subLabel: subParts.length > 0 ? subParts.join(" · ") : undefined,
+			subLabel,
+			subLabelSegments,
 			ringSubLabel,
 			reported,
 		};

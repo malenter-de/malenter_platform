@@ -568,7 +568,10 @@ const chartAltSentence = fill(unitCopy.chartAltSentence, {
 const planUnitNodes = [...(deptIndex?.unitNodeBySlug.values() ?? []), ...(taskIndex?.unitNodeBySlug.values() ?? [])];
 const deptDescendantUnits =
 	deptRedirectsHere && deptIndex ? resolveUnitNodesBySlugs(deptIndex, deptNodeCaveatCol?.descendant_unit_slugs) : [];
-const deptDescendantCorrections = deptRedirectsHere ? (deptNodeCaveatCol?.descendant_corrections ?? []) : [];
+const deptDescendantCorrections =
+	deptRedirectsHere && (deptNodeCaveatCol?.measures?.length ?? 0) > 0
+		? (deptNodeCaveatCol?.descendant_corrections ?? [])
+		: [];
 const deptAncestorSummaryLinks =
 	deptRedirectsHere && deptIndex
 		? buildAncestorSummaryLinks(deptDescendantUnits, deptIndex, locale, fiscalYear, "department", ctx.view, {
@@ -920,12 +923,19 @@ const unitChartSuppTag = unitChartSupplementNotice
 			{hasColFigures ? (
 				<>
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+					{perCapitaNote?.fallbackDateLine && (
+						<p class="per-capita-fallback-date" data-per-capita-fallback-date>
+							{perCapitaNote.fallbackDateLine}
+						</p>
+					)}
 					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
 						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
 					)}
-					{pageCorrections.above && <CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" />}
+					{pageCorrections.above && (
+						<CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" pageYear={fiscalYear} />
+					)}
 					{!hasPrimaryPictureSection && preparedTables.length === 0 && pageCorrections.below && (
-						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" />
+						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
 					)}
 				</>
 			) : (
@@ -936,9 +946,11 @@ const unitChartSuppTag = unitChartSupplementNotice
 					{!hasPrimaryPictureSection && unitPageSupplementNotice && (
 						<SupplementNotice notice={unitPageSupplementNotice} scope="unit-totals" fold={true} />
 					)}
-					{pageCorrections.above && <CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" />}
+					{pageCorrections.above && (
+						<CorrectionDisclosure disclosure={pageCorrections.above} scope="unit-hero" pageYear={fiscalYear} />
+					)}
 					{!hasPrimaryPictureSection && preparedTables.length === 0 && pageCorrections.below && (
-						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" />
+						<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
 					)}
 				</>
 			)}
@@ -1020,7 +1032,9 @@ const unitChartSuppTag = unitChartSupplementNotice
 			)}
 
 			{!hasPrimaryPictureSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
-			{!hasPrimaryPictureSection && perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+			{!hasPrimaryPictureSection && perCapitaNote && (
+				<PerCapitaNote {...perCapitaNote} showFallbackDate={!hasColFigures} />
+			)}
 		</div>
 	</section>
 
@@ -1069,7 +1083,9 @@ const unitChartSuppTag = unitChartSupplementNotice
 				{unitPageSupplementNotice && (
 					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-parts" fold={true} />
 				)}
-				{pageCorrections.below && <CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" />}
+				{pageCorrections.below && (
+					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
+				)}
 				{topicBacklinks.length > 0 && (
 					<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
 						{topicBacklinks.map((item) => (
@@ -1158,7 +1174,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 					</p>
 				) : null}
 				{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
-				{perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+				{perCapitaNote && <PerCapitaNote {...perCapitaNote} showFallbackDate={!hasColFigures} />}
 				<DirectoryLink
 					prompt={t.directory.prompt}
 					label={t.directory.linkLabel}
@@ -1232,7 +1248,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 					<SupplementNotice notice={unitPageSupplementNotice} scope="unit-picture" fold={true} />
 				)}
 				{!hasUnitPartsSection && pageCorrections.below && (
-					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" />
+					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-hero" pageYear={fiscalYear} />
 				)}
 				{explainProps.composition.zeroOmittedNote && (
 					<details class="unit-zero-details" data-explain-zero-note data-print-expand>
@@ -1299,7 +1315,9 @@ const unitChartSuppTag = unitChartSupplementNotice
 					</p>
 				)}
 				{!hasUnitPartsSection && hasColFigures && <LeadCompare entries={leadCompareEntries} />}
-				{!hasUnitPartsSection && perCapitaNote && <PerCapitaNote {...perCapitaNote} />}
+				{!hasUnitPartsSection && perCapitaNote && (
+					<PerCapitaNote {...perCapitaNote} showFallbackDate={!hasColFigures} />
+				)}
 				{!hasUnitPartsSection && (
 					<DirectoryLink
 						prompt={t.directory.prompt}
@@ -1494,7 +1512,7 @@ const unitChartSuppTag = unitChartSupplementNotice
 					</div>
 				))}
 				{!hasPrimaryPictureSection && preparedTables.length > 0 && pageCorrections.below && (
-					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-tables" />
+					<CorrectionDisclosure disclosure={pageCorrections.below} scope="unit-tables" pageYear={fiscalYear} />
 				)}
 			</div>
 

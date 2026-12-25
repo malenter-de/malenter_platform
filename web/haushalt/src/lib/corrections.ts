@@ -649,6 +649,7 @@ export interface FoldableCorrectionGroupEntry {
 	domKey?: string;
 	year?: number;
 	years?: readonly number[];
+	docPlanYear?: number;
 	docLabel: string;
 	title?: string;
 	titleLang?: string;
@@ -1016,6 +1017,7 @@ export function buildFoldableCorrectionDisclosure(params: {
 			domKey,
 			year: sortedYears.length === 1 ? sortedYears[0] : undefined,
 			years: sortedYears.length > 0 ? sortedYears : undefined,
+			docPlanYear: doc.plan_year,
 			docLabel,
 			title,
 			titleLang,

@@ -612,35 +612,32 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 		}
 
 		// 4. Nodes above in lens (group-1-1, area-1, root): foldable disclosure below the picture linking to corrected units.
-		for (const [_locale, route] of [
-			["de", "/2026/aufgabe/group-1-1/"],
-			["de", "/2026/aufgabe/area-1/"],
-			["de", "/2026/"],
-			["en", "/en/2026/task/group-1-1/"],
-			["en", "/en/2026/"],
-		]) {
+		// Review 4 L3: higher ancestors (/2026/, /2026/aufgabe/area-1/) where the -300 EUR internal-charge
+		// misprint changes no shown figure (measures: []) show no correction disclosure.
+		for (const route of ["/2026/", "/en/2026/", "/2026/aufgabe/area-1/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(
+				html,
+				/data-correction-disclosure/,
+				`${route}: Review 4 L3 — ancestor with measures=[] must not show unshown internal-charge misprint`,
+			);
+			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: must never render '*' marks at numbers`);
+		}
+		// group-1-1 directly lists the unit moved by refile #page=42 (11101 / 11201), so it keeps that
+		// refile disclosure below the picture while omitting the unshown -300 EUR misprint (#page=38).
+		for (const route of ["/2026/aufgabe/group-1-1/", "/en/2026/task/group-1-1/"]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const disc = html.match(/<details\b[^>]*data-correction-disclosure[^>]*>([\s\S]*?)<\/details>/i)?.[0] ?? "";
-			assert.ok(disc.length > 0, `${route}: ancestor node must show foldable disclosure`);
+			assert.ok(disc.length > 0, `${route}: parent of moved unit must show foldable refile disclosure`);
 			assert.match(
 				disc,
 				/data-correction-placement="below"/,
-				`${route}: ancestor disclosure must stand below picture when headline is unchanged`,
+				`${route}: refile disclosure must stand below picture when headline is unchanged`,
 			);
-			assert.ok(disc.includes("Gremien und Verwaltung"), `${route}: ancestor disclosure must link 11101`);
+			assert.ok(disc.includes("#page=42"), `${route}: refile disclosure must link #page=42`);
 			assert.ok(
-				!disc.includes("4311000") && !disc.includes("#page=25"),
-				`${route}: ancestor disclosure must never include 11201 non-leaf item amend`,
-			);
-			if (!route.includes("group-1-1")) {
-				assert.ok(
-					!disc.includes("Bürgerbüro und Wahlen"),
-					`${route}: higher ancestor disclosure must not link 11201 for cancelling refile`,
-				);
-			}
-			assert.ok(
-				disc.includes(`300${NBSP}€`) || disc.includes("€300"),
-				`${route}: ancestor disclosure must name printed/shown value`,
+				!disc.includes("4311000") && !disc.includes("#page=25") && !disc.includes("#page=38"),
+				`${route}: must never include 11201 non-leaf item amend or unshown -300 EUR misprint`,
 			);
 			assert.match(disc, /data-correction-data-link/, `${route}: ancestor disclosure must link to /daten/`);
 			assert.doesNotMatch(html, /data-corrected-mark/, `${route}: must never render '*' marks at numbers`);

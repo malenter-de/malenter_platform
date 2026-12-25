@@ -636,11 +636,17 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 		}
 
 		// Review 4 L3: year/ancestor pages must not list a descendant correction when no shown figure changes (measures: []).
+		for (const route of ["/2026/", "/en/2026/", "/2026/aufgabe/area-1/", "/en/2026/task/area-1/"]) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			assert.doesNotMatch(
+				html,
+				/data-correction-disclosure/,
+				`${route}: Review 4 L3 — ancestor page with measures=[] must not show a correction notice for an unshown internal-charge misprint`,
+			);
+		}
+		// group-1-1 and /2026/amt/ list the moved units 11101/11201 directly (keeping refile #page=42),
+		// but must NOT list the unshown -300 EUR internal-charge misprint (#page=38).
 		for (const route of [
-			"/2026/",
-			"/en/2026/",
-			"/2026/aufgabe/area-1/",
-			"/en/2026/task/area-1/",
 			"/2026/aufgabe/group-1-1/",
 			"/en/2026/task/group-1-1/",
 			"/2026/amt/",
@@ -649,8 +655,8 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
 			assert.doesNotMatch(
 				html,
-				/data-correction-disclosure/,
-				`${route}: Review 4 L3 — ancestor page with measures=[] must not show a correction notice for an unshown internal-charge misprint`,
+				/#page=38\b/,
+				`${route}: Review 4 L3 — must not list the unshown -300 EUR internal-charge misprint (#page=38)`,
 			);
 		}
 
@@ -1079,10 +1085,10 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					const narrowDisplay = narrowSvg ? getComputedStyle(narrowSvg).display : null;
 					const truncatedWithoutNum = [];
 					for (const lbl of document.querySelectorAll(".ring-svg-desktop .ring-label-full")) {
-						const txt = (lbl.textContent || "").replace(/s+/g, " ").trim();
+						const txt = (lbl.textContent || "").replace(/\\s+/g, " ").trim();
 						if (!txt.includes("…")) continue;
 						const numSpan = lbl.querySelector(".ring-label-print-num");
-						const numVisible = numSpan && getComputedStyle(numSpan).display !== "none" && /d/.test(numSpan.textContent || "");
+						const numVisible = numSpan && getComputedStyle(numSpan).display !== "none" && /\\d/.test(numSpan.textContent || "");
 						if (!numVisible) truncatedWithoutNum.push(txt);
 					}
 					const printDetails = [...document.querySelectorAll("main details[data-print-expand]")];

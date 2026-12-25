@@ -679,6 +679,11 @@ const showBestBasisCol =
 			)}
 
 			<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} showSourceJump={true} />
+			{perCapitaNote?.fallbackDateLine && (
+				<p class="per-capita-fallback-date" data-per-capita-fallback-date>
+					{perCapitaNote.fallbackDateLine}
+				</p>
+			)}
 
 			{heroExplanatorySentence && (
 				<p
@@ -839,7 +844,9 @@ const showBestBasisCol =
 				</p>
 			)}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />}
+			{perCapitaNote && (
+				<PerCapitaNote {...perCapitaNote} showFallbackDate={false} beforePublisherSegments={perCapitaBeforeSegments} />
+			)}
 
 			<p class="topic-village-note" data-topic-no-village-note>
 				{noVillageNote}

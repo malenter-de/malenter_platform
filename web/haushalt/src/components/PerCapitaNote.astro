@@ -18,11 +18,20 @@ interface Props {
 	licenceId?: string;
 	afterLicence?: string;
 	locale: LicenceLocale;
+	fallbackDateLine?: string;
+	/** Set to false when the page already rendered `fallbackDateLine` right below its first per-resident figure. */
+	showFallbackDate?: boolean;
 	censusBreak?: PerCapitaCensusBreakProps | null;
 }
 
-const { censusBreak } = Astro.props;
+const { fallbackDateLine, showFallbackDate = true, censusBreak } = Astro.props;
 ---
+
+{showFallbackDate && fallbackDateLine && (
+	<p class="per-capita-fallback-date" data-per-capita-fallback-date>
+		{fallbackDateLine}
+	</p>
+)}
 
 {censusBreak && (
 	<details class="per-capita-census-break" data-census-break-note data-print-expand>

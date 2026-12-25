@@ -187,8 +187,20 @@ const questionsModel = prepareQuestionsPageModel({
 const questionShortcuts = buildDirectoryQuestionShortcuts(questionsModel, locale);
 
 const { planHeader, basisControl } = buildDirectoryContext(budget, ctx, locale);
-const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
-const statusTag = planHeader.basisLabel ?? (ctx.isPartsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
+const dirProvTracker = createSectionTermTracker(locale, `dir-prov-${fiscalYear}`);
+function annotateProvisionalOnly(text: string) {
+	return annotateTextWithTerms(text, dirProvTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "vorlaeufiges-ergebnis"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+}
+const controlBarNote: ControlBarNote | null =
+	basisControl.kind === "note"
+		? { ...basisControl, textBeforeSegments: annotateProvisionalOnly(basisControl.textBefore) }
+		: null;
+const rawStatusTag = planHeader.basisLabel ?? (ctx.isPartsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
+const statusTag = rawStatusTag === t.ui.yearStatusActualProvisional ? t.explorer.answer.basisProvisional : rawStatusTag;
 const primaryApiPath = `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
 const dataLang = locale === "en" ? "de" : undefined;
 const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
@@ -290,7 +302,11 @@ const termNotes = buildTermNotes(termIds, locale);
 			)}
 
 			<p class="lead" data-directory-lead>
-				{fill(dirCopy.lead, { count: directory.totalCount, year: fiscalYear, status: statusTag })}
+				<TermText
+					segments={annotateProvisionalOnly(
+						fill(dirCopy.lead, { count: directory.totalCount, year: fiscalYear, status: statusTag }),
+					)}
+				/>
 			</p>
 
 			<p class="source-jump-row">

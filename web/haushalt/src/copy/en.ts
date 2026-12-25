@@ -145,6 +145,7 @@ export const en: Copy = {
 		censusBreakNote:
 			"Note: The resident counts cross a census break ({bases}) and do not form one continuous series across it.",
 		fallbackDateTag: "as of {date}",
+		fallbackDateLine: "Per resident, counted on {date}.",
 		noPopulationForYear: "no official resident count before the start of this year",
 		belowThreshold: "below {limit} per resident, omitted",
 		planningMarkAlt: "Financial planning year: based on the newest official resident count of {date}",
@@ -528,7 +529,8 @@ export const en: Copy = {
 		subCompareActual: "actual {amount}",
 		subCompareProvisional: "provisional result {amount}",
 		subCompareYear: "{year}:\u00A0{amount}",
-		subCompareYearWithBasis: "{year} ({basis}):\u00A0{amount}",
+		subCompareYearWithBasis: "{year}\u00A0({basis}):\u00A0{amount}",
+		subCompareBasisProvisional: "provisional",
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
 		sumPrefix: "Total:",
 		exactSumToggleLabel: "Exact figure",

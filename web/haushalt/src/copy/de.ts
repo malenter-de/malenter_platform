@@ -198,6 +198,7 @@ export const de = {
 		censusBreakNote:
 			"Hinweis: Die Einwohnerzahlen wechseln die Zensus-Grundlage ({bases}) und bilden über diesen Bruch hinweg keine durchgängige Reihe.",
 		fallbackDateTag: "Stand {date}",
+		fallbackDateLine: "Je Einwohnerin und Einwohner, gezählt am {date}.",
 		noPopulationForYear: "für dieses Jahr liegt keine amtliche Einwohnerzahl vor Jahresbeginn vor",
 		belowThreshold: "unter {limit} je Einwohnerin und Einwohner, weggelassen",
 		planningMarkAlt: "Vorausgeplantes Jahr: beruht auf der neuesten amtlichen Einwohnerzahl vom {date}",
@@ -599,7 +600,8 @@ export const de = {
 		subCompareActual: "tatsächlich {amount}",
 		subCompareProvisional: "vorläufiges Ergebnis {amount}",
 		subCompareYear: "{year}:\u00A0{amount}",
-		subCompareYearWithBasis: "{year} ({basis}):\u00A0{amount}",
+		subCompareYearWithBasis: "{year}\u00A0({basis}):\u00A0{amount}",
+		subCompareBasisProvisional: "vorläufig",
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
 		sumPrefix: "Zusammen:",
 		exactSumToggleLabel: "Genauer Betrag",

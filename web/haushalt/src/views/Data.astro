@@ -105,9 +105,17 @@ const { locale } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const dataFilesNachtragTracker = createSectionTermTracker(locale, "data-files-nachtrag");
+const dataYearsProvTracker = createSectionTermTracker(locale, "data-years-prov");
 function annotateNachtragOnly(text: string) {
 	return annotateTextWithTerms(text, dataFilesNachtragTracker).map((seg) =>
 		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+}
+function annotateProvisionalOnly(text: string) {
+	return annotateTextWithTerms(text, dataYearsProvTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "vorlaeufiges-ergebnis"
 			? { kind: "text" as const, value: seg.term.label }
 			: seg,
 	);
@@ -765,7 +773,11 @@ if (supplementedPlanYears.length > 0) {
 												<span>{fy.fiscal_year}</span>
 											)}
 										</th>
-										<td>{fromAccounts ? t.accountsActualRole : t.roles[fy.best.role]}</td>
+										<td>
+											<TermText
+												segments={annotateProvisionalOnly(fromAccounts ? t.accountsActualRole : t.roles[fy.best.role])}
+											/>
+										</td>
 										<td>
 											{fromAccounts && fy.accounts ? (
 												<a class="source-doc-link" href={dataDocumentRoute(locale, fy.accounts.sha256)}>

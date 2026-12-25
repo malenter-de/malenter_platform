@@ -8,6 +8,8 @@
 // Imports no catalogue or formatter; all texts and URLs come from the caller.
 
 import "../styles/notices.css";
+import type { TermTextSegment } from "../lib/terms.ts";
+import TermText from "./TermText.astro";
 
 export interface ControlBarOption {
 	value: string;
@@ -40,6 +42,7 @@ export interface ControlBarNoteLink {
 export interface ControlBarNote {
 	reason: "plan-only" | "actual-only" | "fallback";
 	textBefore: string;
+	textBeforeSegments?: TermTextSegment[];
 	link?: ControlBarNoteLink;
 	textAfter?: string;
 }
@@ -128,20 +131,20 @@ const suffix = link?.suffix ?? "";
 		{note &&
 			(link && lang ? (
 				<p class="basis-note" data-basis-note={note.reason}>
-					{[
-						note.textBefore,
-						// biome-ignore format: single-line <a> prevents Astro from emitting an underlined trailing space before punctuation
-						<a class="basis-note-link" href={href}>{[<span lang={lang}>{label}</span>, suffix]}</a>,
-						note.textAfter ?? null,
-					]}
+					{note.textBeforeSegments ? <TermText segments={note.textBeforeSegments} /> : note.textBefore}
+					{/* biome-ignore format: single-line <a> prevents Astro from emitting an underlined trailing space before punctuation */}
+					<a class="basis-note-link" href={href}>{[<span lang={lang}>{label}</span>, suffix]}</a>
+					{note.textAfter ?? null}
 				</p>
 			) : link ? (
 				<p class="basis-note" data-basis-note={note.reason}>
-					{[note.textBefore, <a class="basis-note-link" href={href}>{`${label}${suffix}`}</a>, note.textAfter ?? null]}
+					{note.textBeforeSegments ? <TermText segments={note.textBeforeSegments} /> : note.textBefore}
+					<a class="basis-note-link" href={href}>{`${label}${suffix}`}</a>
+					{note.textAfter ?? null}
 				</p>
 			) : (
 				<p class="basis-note" data-basis-note={note.reason}>
-					{note.textBefore}
+					{note.textBeforeSegments ? <TermText segments={note.textBeforeSegments} /> : note.textBefore}
 				</p>
 			))}
 

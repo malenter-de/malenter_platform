@@ -765,10 +765,16 @@ const movedRefilesHero =
 			)
 		: [];
 const planDescendantUnits = resolveUnitNodesBySlugs(index, currentNodeCaveatCol?.descendant_unit_slugs);
-const planDescendantCorrections = currentNodeCaveatCol?.descendant_corrections ?? [];
-const ancestorSummaryLinks = buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view, {
-	deptRedirect,
-});
+// Review 4 L3: only include descendant corrections when the API reports at least one
+// changed measure on this ancestor column (never list an unshown internal-charge misprint).
+const planDescendantCorrections =
+	(currentNodeCaveatCol?.measures?.length ?? 0) > 0 ? (currentNodeCaveatCol?.descendant_corrections ?? []) : [];
+const ancestorSummaryLinks =
+	planDescendantCorrections.length > 0
+		? buildAncestorSummaryLinks(planDescendantUnits, index, locale, fiscalYear, lens, ctx.view, {
+				deptRedirect,
+			})
+		: [];
 const accountsDescendantUnits =
 	useAccountsAtHero && accountsCaveat
 		? resolveUnitNodesBySlugs(
@@ -777,7 +783,9 @@ const accountsDescendantUnits =
 			)
 		: [];
 const accountsDescendantCorrections =
-	useAccountsAtHero && accountsCaveat ? accountsCaveat.unit_corrections.flatMap((entry) => entry.corrections) : [];
+	useAccountsAtHero && accountsCaveat && (accountsCaveat.measures?.length ?? 0) > 0
+		? accountsCaveat.unit_corrections.flatMap((entry) => entry.corrections)
+		: [];
 const accountsAncestorSummaryLinks = buildAncestorSummaryLinks(
 	accountsDescendantUnits,
 	index,
@@ -1052,8 +1060,17 @@ const primaryApiPath =
 			{hasColFigures ? (
 				<>
 					<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+					{perCapitaNote?.fallbackDateLine && (
+						<p class="per-capita-fallback-date" data-per-capita-fallback-date>
+							{perCapitaNote.fallbackDateLine}
+						</p>
+					)}
 					{pageCorrections.above && (
-						<CorrectionDisclosure disclosure={pageCorrections.above} scope={isRoot ? "lens-overall" : "lens-unit"} />
+						<CorrectionDisclosure
+							disclosure={pageCorrections.above}
+							scope={isRoot ? "lens-overall" : "lens-unit"}
+							pageYear={fiscalYear}
+						/>
 					)}
 					{(districtLevyLink || interestKeyLink) && (
 						<div class="key-figure-links tnum" data-key-figure-links>
@@ -1095,7 +1112,11 @@ const primaryApiPath =
 						<TermText segments={noResultNoteSegments} />
 					</p>
 					{pageCorrections.above && (
-						<CorrectionDisclosure disclosure={pageCorrections.above} scope={isRoot ? "lens-overall" : "lens-unit"} />
+						<CorrectionDisclosure
+							disclosure={pageCorrections.above}
+							scope={isRoot ? "lens-overall" : "lens-unit"}
+							pageYear={fiscalYear}
+						/>
 					)}
 				</>
 			)}
@@ -1194,7 +1215,11 @@ const primaryApiPath =
 			{entrySupplementNotice && <SupplementNotice notice={entrySupplementNotice} scope="lens-picture" fold={true} />}
 
 			{pageCorrections.below && (
-				<CorrectionDisclosure disclosure={pageCorrections.below} scope={isRoot ? "lens-overall" : "lens-unit"} />
+				<CorrectionDisclosure
+					disclosure={pageCorrections.below}
+					scope={isRoot ? "lens-overall" : "lens-unit"}
+					pageYear={fiscalYear}
+				/>
 			)}
 			{heroWholeDiffDisclosure && (
 				<CorrectionDisclosure disclosure={heroWholeDiffDisclosure} scope={isRoot ? "lens-overall" : "lens-unit"} />
@@ -1276,7 +1301,13 @@ const primaryApiPath =
 
 			{hasColFigures && <LeadCompare entries={leadCompareEntries} />}
 
-			{perCapitaNote && <PerCapitaNote {...perCapitaNote} beforePublisherSegments={perCapitaBeforeSegments} />}
+			{perCapitaNote && (
+				<PerCapitaNote
+					{...perCapitaNote}
+					showFallbackDate={!hasColFigures}
+					beforePublisherSegments={perCapitaBeforeSegments}
+				/>
+			)}
 
 			{unitDetailHref && (
 				<p class="unit-link-row">
@@ -1476,7 +1507,7 @@ const primaryApiPath =
 	flex-wrap: wrap;
 	align-items: baseline;
 	gap: 0.25rem 1.25rem;
-	margin: -0.25rem 0 0;
+	margin: 0.25rem 0 0;
 }
 
 .key-figure-link {
