@@ -20,6 +20,7 @@ from election_files.state_keys import (
     clean_wrapped_heading,
     is_independent_city_ags,
     normalize_portal_area_key,
+    normalize_stat_association_key,
     parse_statistical_key,
     resolve_ballot_box_postal_mode,
 )
@@ -207,3 +208,13 @@ def test_cli_default_max_member_bytes_defers_to_dispatcher() -> None:
 
     args = cli._build_parser().parse_args(["read", "table.xlsx"])
     assert args.max_member_bytes is None
+
+
+def test_normalize_stat_association_key_cross_county_and_cities() -> None:
+    """Reproduce L2: cross-county KKAA expands to SS0KKAA; cities (0100/100) get no association."""
+    assert normalize_stat_association_key("7877", ags="99077042") == "9907877"
+    assert normalize_stat_association_key("7742", ags="99077042") == "9907742"
+    assert normalize_stat_association_key("42", ags="99077042") == "9907742"
+    assert normalize_stat_association_key("100", ags="99001000") is None
+    assert normalize_stat_association_key("0100", ags="99001000") is None
+    assert normalize_stat_association_key("00", ags="99077042") is None

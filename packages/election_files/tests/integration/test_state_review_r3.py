@@ -148,3 +148,106 @@ def test_multibyte_xml_encoding_is_an_election_file_error(tmp_path: Path, encodi
 
     with pytest.raises(ElectionFileError, match=r"multibyte_.*xl/workbook\.xml"):
         read_election_file(bad)
+
+
+def test_municipal_table_normalizes_cross_county_and_city_associations(tmp_path: Path) -> None:
+    """Reproduce L2: municipal table emits SS0KKAA for cross-county Amt and omits city 0100."""
+    xlsx = write_minimal_xlsx(
+        tmp_path / "muni_assoc.xlsx",
+        [
+            (
+                "Tabelle1",
+                [
+                    ["Kommunalwahl am 6. Mai 2018"],
+                    ["Endgültige Ergebnisse der Gemeindewahlen"],
+                    [],
+                    [
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        1,
+                        "CDU",
+                        "Partei",
+                        2,
+                        "SPD",
+                        "Partei",
+                    ],
+                    [
+                        "Lfd. Nr",
+                        "Ämterschlüssel",
+                        "Gemeinde / Amt",
+                        "Gemeindekennziffer",
+                        "Gemeindename",
+                        "Regulär zu vergebende Sitze",
+                        "Tatsächlich vergebene Sitze",
+                        "Wahlberechtigte",
+                        "Wähler insgesamt",
+                        "darunter Briefwähler",
+                        "Ungültige Stimmen",
+                        "Gültige Stimmen",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                        "Stimmen",
+                        "Mandate Frauen",
+                        "Mandate Männer",
+                    ],
+                    [
+                        1,
+                        100,
+                        "Seestadt",
+                        99001000,
+                        "Seestadt",
+                        10,
+                        10,
+                        500,
+                        300,
+                        50,
+                        5,
+                        295,
+                        150,
+                        3,
+                        2,
+                        145,
+                        2,
+                        3,
+                    ],
+                    [
+                        2,
+                        7877,
+                        "Amt Nachbarkreis",
+                        99077042,
+                        "Neuburg",
+                        10,
+                        10,
+                        400,
+                        250,
+                        40,
+                        4,
+                        246,
+                        130,
+                        3,
+                        3,
+                        116,
+                        2,
+                        2,
+                    ],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    reading = read_election_file(xlsx, key=None)
+    by_key = {u.area_key: {a.level: a.key for a in u.areas} for u in reading.printed_totals}
+    assert "association" not in by_key["99001000"]
+    assert by_key["99077042"]["association"] == "9907877"

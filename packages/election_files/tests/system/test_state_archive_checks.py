@@ -170,3 +170,23 @@ def test_archive_ballot_box_keys_agree_with_district_numbers_or_carry_note(
             assert agrees or u.source_ref in noted_refs, (
                 f"{csv_path.name} {u.source_ref}: ags={ags} vs district={uk_by_ref[u.source_ref]}"
             )
+
+
+@pytest.mark.timeout(60)
+def test_archive_municipal_2018_association_keys_match_contract(
+    statistik_nord_archive: Path,
+) -> None:
+    """Reproduce L2 on Municipal 2018: every association key is 7-digit SS0KKAA; cities have none."""
+    m18 = statistik_nord_archive / "kommunal-2018/Endgültige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx"
+    reading = read_election_file(m18, key=None)
+    by_ags = {u.area_key: {a.level: a.key for a in u.areas} for u in reading.printed_totals}
+    for ags, areas in by_ags.items():
+        if ags.endswith("000"):
+            assert "association" not in areas, f"Independent city {ags} got association {areas}"
+        elif "association" in areas:
+            ak = areas["association"]
+            assert (
+                len(ak) == 7 and ak.isdigit() and ak.startswith("010") and not ak.endswith("00")
+            ), f"Malformed association key {ak!r} for {ags}"
+    assert by_ags["01055007"]["association"] == "0105739"
+    assert by_ags["01062076"]["association"] == "0106034"
