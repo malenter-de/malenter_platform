@@ -88,6 +88,63 @@ test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier y
 		`expected EN earlier amount ~€12.4M, got ${hlEn.earlierFormatted}`,
 	);
 
+	// Review 2 M1: debt card omits direction whenever unbroken_tail.to.fiscal_year !== highlight.fiscal_year
+	// Case A: total series has a newer year (2025: 8.0M) than per-resident highlight (2024: 13.15M)
+	const statsTotalNewer = buildSyntheticFinanceStats({
+		release: baseStats.release,
+		area: baseStats.area,
+		sources: baseStats.sources,
+		indicators: baseStats.indicators.map((ind) =>
+			ind.code === "debt_core_total"
+				? {
+						...ind,
+						values: [
+							...ind.values,
+							{ fiscal_year: 2025, value: 8_000_000, value_cents: 800_000_000, value_exact: "8000000" },
+						],
+					}
+				: ind,
+		),
+	});
+	const hlTotalNewer = selectNewestDebtPerResident(statsTotalNewer, "de", pop);
+	assert.ok(hlTotalNewer, "M1 Case A: expected debt highlight");
+	assert.equal(hlTotalNewer.fiscalYear, 2024, "M1 Case A: highlight stays at 2024");
+	assert.equal(
+		hlTotalNewer.direction,
+		null,
+		`M1 Case A: must omit direction when total series ends in 2025 != highlight year 2024, got "${hlTotalNewer.direction}" (${hlTotalNewer.earlierYear}: ${hlTotalNewer.earlierFormatted})`,
+	);
+	assert.equal(hlTotalNewer.earlierYear, null, "M1 Case A: earlierYear must be null when direction is omitted");
+	assert.equal(
+		hlTotalNewer.earlierFormatted,
+		null,
+		"M1 Case A: earlierFormatted must be null when direction is omitted",
+	);
+
+	// Case B: per-resident series is newer (2025) than total series (2024) -> total_code is null, direction must be omitted
+	const statsPerResNewer = buildSyntheticFinanceStats({
+		release: baseStats.release,
+		area: baseStats.area,
+		sources: baseStats.sources,
+		indicators: baseStats.indicators.map((ind) =>
+			ind.code === "debt_core_per_resident"
+				? {
+						...ind,
+						values: [...ind.values, { fiscal_year: 2025, value: 1200, value_cents: 120_000, value_exact: "1200" }],
+					}
+				: ind,
+		),
+	});
+	const hlPerResNewer = selectNewestDebtPerResident(statsPerResNewer, "de", pop);
+	assert.ok(hlPerResNewer, "M1 Case B: expected debt highlight");
+	assert.equal(hlPerResNewer.fiscalYear, 2025, "M1 Case B: highlight advances to 2025");
+	assert.equal(
+		hlPerResNewer.direction,
+		null,
+		`M1 Case B: must omit direction when total series ends in 2024 != highlight year 2025, got "${hlPerResNewer.direction}"`,
+	);
+	assert.equal(hlPerResNewer.earlierYear, null, "M1 Case B: earlierYear must be null when direction is omitted");
+
 	// Small defect 5: development model links levies to the real sectionId (#kreis-und-land / #district-and-state), never #umlagen.
 	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
 	const devDe = prepareDevelopmentPageModel({
