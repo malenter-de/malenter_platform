@@ -140,6 +140,80 @@ def test_build_bwrap_command_isolates_network_env_home_tmp_and_single_input(tmp_
     assert not any("MALENTER_DATABASE_URL" in part for part in cmd)
 
 
+def test_build_bwrap_command_bounds_tmpfs_size(tmp_path: Path) -> None:
+    target = tmp_path / "sample.csv"
+    target.write_text("a;b\n1;2\n", encoding="utf-8")
+
+    cmd, _sandbox_input = build_bwrap_command(
+        target,
+        [sys.executable, "-I", "-m", "malenter._sandbox_worker"],
+        bwrap_path="/usr/bin/bwrap",
+    )
+
+    tmpfs_indices = [i for i, token in enumerate(cmd) if token == "--tmpfs"]
+    assert len(tmpfs_indices) >= 2
+    for idx in tmpfs_indices:
+        assert idx >= 2 and cmd[idx - 2] == "--size", (
+            f"--tmpfs {cmd[idx + 1]} must be preceded immediately by --size <bytes>"
+        )
+        assert int(cmd[idx - 1]) > 0
+
+
+def test_build_bwrap_command_never_binds_home_when_on_sys_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "sample.csv"
+    target.write_text("a;b\n1;2\n", encoding="utf-8")
+    home_resolved = Path.home().resolve()
+    monkeypatch.setattr(sys, "path", [str(Path.home()), str(home_resolved.parent), *sys.path])
+
+    cmd, _sandbox_input = build_bwrap_command(
+        target,
+        [sys.executable, "-I", "-m", "malenter._sandbox_worker"],
+        bwrap_path="/usr/bin/bwrap",
+    )
+
+    ro_pairs = [(cmd[i + 1], cmd[i + 2]) for i in range(len(cmd) - 2) if cmd[i] == "--ro-bind"]
+    for src, _dst in ro_pairs:
+        src_path = Path(src).resolve()
+        assert src_path != home_resolved
+        assert not home_resolved.is_relative_to(src_path)
+
+
+def test_sandbox_prints_exception_reason_to_stderr(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import hashlib
+
+    from malenter.intake import IntakeException
+
+    bad_pdf = tmp_path / "excepted.pdf"
+    content = b"%PDF-1.7\n1 0 obj << /JavaScript (alert(1)) >> endobj\n%%EOF\n"
+    bad_pdf.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    exc = IntakeException(sha256=digest, reason="Reviewed municipal form")
+
+    monkeypatch.setattr(sandbox.shutil, "which", lambda *_a, **_kw: "/usr/bin/bwrap")
+    monkeypatch.setattr(sandbox, "_run_bounded", lambda *_a, **_kw: (0, b'"ok"', b""))
+
+    assert run_reader_in_sandbox(bad_pdf, "builtins:str", str, kind="pdf", exceptions=[exc]) == "ok"
+    err = capsys.readouterr().err
+    assert "excepted.pdf" in err
+    assert "Reviewed municipal form" in err
+
+    assert (
+        run_command_in_sandbox(
+            bad_pdf, ["cat", sandbox.SANDBOX_INPUT_PLACEHOLDER], kind="pdf", exceptions=[exc]
+        )
+        == b'"ok"'
+    )
+    err2 = capsys.readouterr().err
+    assert "excepted.pdf" in err2
+    assert "Reviewed municipal form" in err2
+
+
 def test_no_silent_fallback_when_bwrap_missing_or_cannot_start(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -266,3 +340,103 @@ def test_bounded_runner_enforces_output_limit_timeout_and_memory_limit(tmp_path:
     assert rc != 0
     if rc == sandbox.READER_ERROR_EXIT_CODE:
         assert "MemoryError" in stderr.decode("utf-8", errors="replace")
+
+
+def test_bounded_runner_blocks_fork_and_enforces_cpu_and_fsize_limits(tmp_path: Path) -> None:
+    import time
+
+    fake_mod = tmp_path / "fake_rlimits_reader.py"
+    fake_mod.write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "def try_fork(_path: Path) -> str:\n"
+        "    pid = os.fork()\n"
+        "    if pid == 0:\n"
+        "        os._exit(0)\n"
+        "    os.waitpid(pid, 0)\n"
+        "    return 'forked'\n"
+        "def cpu_spin(_path: Path) -> str:\n"
+        "    x = 0\n"
+        "    while True:\n"
+        "        x += 1\n"
+        "def big_file(path: Path) -> str:\n"
+        "    out = path.parent / 'too_big.bin'\n"
+        "    with out.open('wb') as handle:\n"
+        "        handle.write(b'x' * (2 * 1024 * 1024))\n"
+        "    return 'wrote'\n",
+        encoding="utf-8",
+    )
+    dummy = tmp_path / "input.csv"
+    dummy.write_text("a;b\n1;2\n", encoding="utf-8")
+    worker_argv = [sys.executable, "-I", "-m", "malenter._sandbox_worker"]
+
+    # F4: RLIMIT_NPROC=(0,0) blocks child process creation via fork.
+    req_fork = json.dumps(
+        {
+            "mode": "reader",
+            "target": "fake_rlimits_reader:try_fork",
+            "input_path": str(dummy),
+            "extra_sys_path": [str(tmp_path)],
+            "limits": {
+                "memory_bytes": 512 * 1024 * 1024,
+                "cpu_seconds": 10,
+                "max_fsize_bytes": 1024 * 1024,
+            },
+        }
+    ).encode("utf-8")
+    rc_fork, _stdout_fork, stderr_fork = sandbox._run_bounded(
+        worker_argv,
+        stdin_bytes=req_fork,
+        input_name=dummy.name,
+        limits=SandboxLimits(timeout_seconds=5.0, max_output_bytes=1024 * 1024),
+    )
+    assert rc_fork == sandbox.READER_ERROR_EXIT_CODE
+    assert "BlockingIOError" in stderr_fork.decode("utf-8", errors="replace")
+
+    # F7: RLIMIT_CPU kills a spinning worker well before the wall-clock timeout.
+    req_cpu = json.dumps(
+        {
+            "mode": "reader",
+            "target": "fake_rlimits_reader:cpu_spin",
+            "input_path": str(dummy),
+            "extra_sys_path": [str(tmp_path)],
+            "limits": {
+                "memory_bytes": 512 * 1024 * 1024,
+                "cpu_seconds": 1,
+                "max_fsize_bytes": 1024 * 1024,
+            },
+        }
+    ).encode("utf-8")
+    started = time.monotonic()
+    rc_cpu, _stdout_cpu, _stderr_cpu = sandbox._run_bounded(
+        worker_argv,
+        stdin_bytes=req_cpu,
+        input_name=dummy.name,
+        limits=SandboxLimits(timeout_seconds=10.0, max_output_bytes=1024 * 1024),
+    )
+    elapsed_cpu = time.monotonic() - started
+    assert rc_cpu < 0
+    assert elapsed_cpu < 8.0
+
+    # F7: RLIMIT_FSIZE refuses writes past max_fsize_bytes.
+    req_fsize = json.dumps(
+        {
+            "mode": "reader",
+            "target": "fake_rlimits_reader:big_file",
+            "input_path": str(dummy),
+            "extra_sys_path": [str(tmp_path)],
+            "limits": {
+                "memory_bytes": 512 * 1024 * 1024,
+                "cpu_seconds": 10,
+                "max_fsize_bytes": 512 * 1024,
+            },
+        }
+    ).encode("utf-8")
+    rc_fsize, _stdout_fsize, stderr_fsize = sandbox._run_bounded(
+        worker_argv,
+        stdin_bytes=req_fsize,
+        input_name=dummy.name,
+        limits=SandboxLimits(timeout_seconds=5.0, max_output_bytes=1024 * 1024),
+    )
+    assert rc_fsize == sandbox.READER_ERROR_EXIT_CODE
+    assert "OSError" in stderr_fsize.decode("utf-8", errors="replace")

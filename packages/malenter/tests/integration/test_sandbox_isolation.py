@@ -7,6 +7,7 @@ namespaces via ``bwrap``.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -77,7 +78,30 @@ def _write_hostile_reader_module(directory: Path) -> Path:
         "def endless_memory(_path: Path) -> str:\n"
         "    blocks = []\n"
         "    while True:\n"
-        "        blocks.append(bytearray(16 * 1024 * 1024))\n",
+        "        blocks.append(bytearray(16 * 1024 * 1024))\n"
+        "\n"
+        "def endless_cpu(_path: Path) -> str:\n"
+        "    x = 0\n"
+        "    while True:\n"
+        "        x += 1\n"
+        "\n"
+        "def big_single_file(_path: Path) -> str:\n"
+        "    with open('/tmp/big.bin', 'wb') as handle:\n"
+        "        handle.write(b'x' * (2 * 1024 * 1024))\n"
+        "    return 'wrote'\n"
+        "\n"
+        "def many_tmp_files(_path: Path) -> str:\n"
+        "    for i in range(6):\n"
+        "        with open(f'/tmp/f{i}.bin', 'wb') as handle:\n"
+        "            handle.write(b'x' * (16 * 1024 * 1024))\n"
+        "    return 'wrote'\n"
+        "\n"
+        "def fork_attempt(_path: Path) -> str:\n"
+        "    pid = os.fork()\n"
+        "    if pid == 0:\n"
+        "        os._exit(0)\n"
+        "    os.waitpid(pid, 0)\n"
+        "    return 'forked'\n",
         encoding="utf-8",
     )
     return directory
@@ -140,7 +164,8 @@ def test_bwrap_kills_endless_output_and_endless_memory(tmp_path: Path) -> None:
             extra_ro_binds=(reader_dir,),
         )
 
-    with pytest.raises(SandboxError, match=r"input\.csv"):
+    started_mem = time.monotonic()
+    with pytest.raises(SandboxError, match=r"input\.csv.*(MemoryError|killed by signal)"):
         run_reader_in_sandbox(
             input_file,
             "hostile_reader:endless_memory",
@@ -148,6 +173,67 @@ def test_bwrap_kills_endless_output_and_endless_memory(tmp_path: Path) -> None:
             kind="csv",
             limits=SandboxLimits(
                 memory_bytes=128 * 1024 * 1024,
+                cpu_seconds=10,
+                timeout_seconds=10.0,
+            ),
+            extra_ro_binds=(reader_dir,),
+        )
+    assert time.monotonic() - started_mem < 8.0
+
+    started_cpu = time.monotonic()
+    with pytest.raises(SandboxError, match=r"input\.csv.*killed by signal"):
+        run_reader_in_sandbox(
+            input_file,
+            "hostile_reader:endless_cpu",
+            str,
+            kind="csv",
+            limits=SandboxLimits(
+                memory_bytes=512 * 1024 * 1024,
+                cpu_seconds=1,
+                timeout_seconds=10.0,
+            ),
+            extra_ro_binds=(reader_dir,),
+        )
+    assert time.monotonic() - started_cpu < 8.0
+
+    with pytest.raises(SandboxError, match=r"input\.csv.*(File too large|OSError)"):
+        run_reader_in_sandbox(
+            input_file,
+            "hostile_reader:big_single_file",
+            str,
+            kind="csv",
+            limits=SandboxLimits(
+                memory_bytes=512 * 1024 * 1024,
+                cpu_seconds=10,
+                timeout_seconds=10.0,
+                max_fsize_bytes=512 * 1024,
+            ),
+            extra_ro_binds=(reader_dir,),
+        )
+
+    with pytest.raises(SandboxError, match=r"input\.csv.*(No space left on device|OSError)"):
+        run_reader_in_sandbox(
+            input_file,
+            "hostile_reader:many_tmp_files",
+            str,
+            kind="csv",
+            limits=SandboxLimits(
+                memory_bytes=512 * 1024 * 1024,
+                cpu_seconds=10,
+                timeout_seconds=10.0,
+                max_fsize_bytes=20 * 1024 * 1024,
+            ),
+            extra_ro_binds=(reader_dir,),
+        )
+
+    with pytest.raises(SandboxError, match=r"input\.csv.*(BlockingIOError|OSError)"):
+        run_reader_in_sandbox(
+            input_file,
+            "hostile_reader:fork_attempt",
+            str,
+            kind="csv",
+            limits=SandboxLimits(
+                memory_bytes=512 * 1024 * 1024,
                 cpu_seconds=10,
                 timeout_seconds=10.0,
             ),
