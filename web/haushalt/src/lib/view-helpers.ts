@@ -2364,7 +2364,17 @@ export function prepareOverviewYears(
 	const sourcePlanNames = [
 		...[...budget.plans]
 			.sort((a, b) => a.plan_year - b.plan_year)
-			.map((plan) => fill(ov.sourceLinePlan, { planYear: plan.plan_year })),
+			.map((plan) => {
+				const supps = plan.supplements ?? [];
+				if (supps.length > 0) {
+					const latest = supps.reduce((best, cur) => (cur.number > best.number ? cur : best), supps[0]);
+					return fill(t.supplements.compareWithSupplement, {
+						year: plan.plan_year,
+						ordinal: formatOrdinal(latest.number, locale),
+					});
+				}
+				return fill(ov.sourceLinePlan, { planYear: plan.plan_year });
+			}),
 		...sourceAccountsNames,
 	];
 

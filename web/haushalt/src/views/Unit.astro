@@ -832,10 +832,10 @@ const fg = t.supplements.foldGroupHeadings;
 const unitPageSupplementNotice = collectPageSupplements({
 	sections: [
 		{ heading: fg.departments, notice: deptChildrenSupplementNotice },
+		{ heading: fg.totals, notice: unitHeroSupplementNotice },
 		{ heading: fg.expensesKinds, notice: unitPictureSupplementNotice },
 		...preparedTables.map((tbl) => ({ heading: tbl.captionTitle, notice: tbl.supplementNotice })),
 		{ heading: fg.unitChart, notice: unitChartSupplementNotice },
-		{ heading: fg.totals, notice: unitHeroSupplementNotice },
 	],
 	locale,
 });

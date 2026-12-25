@@ -108,6 +108,7 @@ const trendSupplementNotice = formatMultiYearSupplementEntries(
 	trendNodeSupp?.result_entries,
 	supplementsPayload,
 	locale,
+	isRoot ? undefined : { defaultMeasureKey: "expenses" },
 );
 const trendInvSupplementNotice = formatMultiYearSupplementEntries(
 	trendNodeSupp?.investment_entries,
@@ -455,7 +456,19 @@ const distributionLink = {
 	<section id="bild" class="section rule-top" aria-labelledby="trend-years-heading">
 		<div class="wrap section-stack">
 			<div class="picture-head">
-				<h2 id="trend-years-heading" class="display-md">{ov.yearsHeading}</h2>
+				<h2 id="trend-years-heading" class="display-md">
+					{ov.yearsHeading}
+					{trendSupplementNotice && (
+						<span class="section-supp-tag" data-section-supplement-tag>
+							{" · "}
+							<TermText
+								segments={annotateTrendSupplementOnly(
+									formatSupplementShortTag(trendSupplementNotice.supplementNumber, locale),
+								)}
+							/>
+						</span>
+					)}
+				</h2>
 				<a class="picture-view-link" href={distributionLink.href} data-picture-distribution-link>
 					{distributionLink.label}
 					<span aria-hidden="true"> →</span>

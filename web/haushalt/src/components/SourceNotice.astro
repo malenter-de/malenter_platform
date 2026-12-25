@@ -13,6 +13,8 @@ import TermText from "./TermText.astro";
 interface SupplementSourceItem {
 	label: string;
 	labelSegments?: TermTextSegment[];
+	shortTag?: string;
+	shortTagSegments?: TermTextSegment[];
 	officialUrl: string;
 	linkLabel: string;
 	pageHref: string;
@@ -91,6 +93,11 @@ const sourcePrefix = isEn ? "Source:" : "Quelle:";
 const resolvedSpecialistsLabel = specialistsLabel ?? (isEn ? "For specialists" : "Für Fachleute");
 const resolvedDataHref = dataHref ?? (isEn ? "/en/data/" : "/daten/");
 const resolvedDataLabel = dataLabel ?? (isEn ? "Sources and data" : "Quellen und Daten");
+const latestSupplementItem = supplements && supplements.length > 0 ? supplements[supplements.length - 1] : null;
+const latestSupplementShortTag = latestSupplementItem
+	? (latestSupplementItem.shortTag ?? latestSupplementItem.label)
+	: null;
+const latestSupplementShortTagSegments = latestSupplementItem?.shortTagSegments;
 ---
 
 <aside id="quelle" class="source-box arbo-surface" data-source-notice aria-label={ariaLabel ?? heading}>
@@ -102,6 +109,16 @@ const resolvedDataLabel = dataLabel ?? (isEn ? "Sources and data" : "Quellen und
 			<span class="source-column" data-source-column>
 				{" · "}
 				{columnSegments ? <TermText segments={columnSegments} /> : columnText}
+			</span>
+		)}
+		{latestSupplementShortTag && (
+			<span class="source-supplement-tag" data-source-supplement-tag>
+				{" · "}
+				{latestSupplementShortTagSegments ? (
+					<TermText segments={latestSupplementShortTagSegments} />
+				) : (
+					latestSupplementShortTag
+				)}
 			</span>
 		)}
 		{" · "}

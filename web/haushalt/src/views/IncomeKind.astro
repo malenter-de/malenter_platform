@@ -326,6 +326,7 @@ const incomeKindYearsSuppNotice = formatMultiYearSupplementEntries(
 	incomeKindYearsSupp?.entries,
 	supplementsPayload,
 	locale,
+	{ defaultLabel: kindLabel, defaultDedupPrefix: `income-kind-${row}` },
 );
 const fg = t.supplements.foldGroupHeadings;
 const incomeKindPageSuppNotice = incomeKindSuppNotice

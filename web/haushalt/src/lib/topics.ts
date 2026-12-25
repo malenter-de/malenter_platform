@@ -280,8 +280,9 @@ export function buildTopicYearsSupplementEntries(params: {
 	snapshots: ReadonlyMap<number, PlanSnapshot>;
 	locale: Locale;
 }): MultiYearSupplementEntry[] {
-	const { topic, snapshots } = params;
+	const { topic, snapshots, locale } = params;
 	const entries: MultiYearSupplementEntry[] = [];
+	const topicLabel = locale === "de" ? topic.name_de : topic.name_en;
 	for (const y of topic.years) {
 		const supp = y.year_supplement;
 		if (!supp) continue;
@@ -295,6 +296,8 @@ export function buildTopicYearsSupplementEntries(params: {
 			supplementNumber: supp.supplement_number,
 			inForce: supp.in_force_eur,
 			original: supp.original_eur,
+			label: topicLabel,
+			dedupKey: `topic-year:${y.fiscal_year}:${topic.id}`,
 			derived: supp.derived,
 			supplementPage: supp.supplement_page,
 			originalPage: supp.original_page,

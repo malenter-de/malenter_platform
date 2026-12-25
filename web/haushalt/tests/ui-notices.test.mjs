@@ -547,10 +547,11 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					);
 				}
 			}
-			// Req 12 & 13: spot-check supplemented pages explain "Nachtrag"/"supplement" at first appearance via popover
-			// Review 5 M1: on every page tagged "inkl. 1. Nachtrag" / "incl. 1st supplement", [data-source-line] names the supplement.
-			const mainVisibleText = stripTags(mainHtml);
-			if (/inkl\.\s+\d+\.\s+Nachtrag|incl\.\s+\d+(?:st|nd|rd|th)\s+supplement/i.test(mainVisibleText)) {
+			// Review 5 M1: on every page tagged with a supplement (badge, section tag, fold, or source supplements),
+			// [data-source-line] visibly names the supplement.
+			const isSupplementedPage =
+				/\bdata-(?:supplement-tag|section-supplement-tag|supplement-notice|source-supplements)\b/i.test(mainHtml);
+			if (isSupplementedPage) {
 				const sourceLineMatch = mainHtml.match(/<p\b[^>]*data-source-line[^>]*>([\s\S]*?)<\/p>/i);
 				if (sourceLineMatch) {
 					const sourceLineText = stripTags(sourceLineMatch[1]);

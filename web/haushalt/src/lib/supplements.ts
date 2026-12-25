@@ -60,6 +60,8 @@ export interface SupplementNoticeLink {
 export interface SupplementChangeItem {
 	label: string;
 	labelLang?: string;
+	/** Locale-independent semantic identity derived from API fields (measure/row/node/item) for cross-section dedup. */
+	dedupKey?: string;
 	inForceText: string;
 	originalText: string;
 	diffText: string | null;
@@ -561,9 +563,34 @@ export function assertNoEqualSupplementNoticeStrings(notice: SupplementNoticeDat
 	}
 }
 
+function totalBlockToMeasureKey(block: string | null | undefined): string | null {
+	switch (block) {
+		case "ordinary_income":
+			return "income";
+		case "ordinary_expenses":
+			return "expenses";
+		case "result":
+			return "result";
+		case "operating_in":
+		case "operating_out":
+		case "operating":
+		case "investing_in":
+		case "investing_out":
+		case "investing":
+		case "balance":
+		case "borrowing":
+		case "repayment":
+		case "commitment":
+			return block;
+		default:
+			return null;
+	}
+}
+
 function makeChangeItem(params: {
 	label: string;
 	labelLang?: string;
+	dedupKey?: string;
 	inForce: number | null;
 	original: number | null;
 	diff?: number | null;
@@ -576,6 +603,7 @@ function makeChangeItem(params: {
 	const {
 		label,
 		labelLang,
+		dedupKey,
 		inForce,
 		original,
 		signed = false,
@@ -595,6 +623,7 @@ function makeChangeItem(params: {
 		return {
 			label,
 			labelLang,
+			dedupKey,
 			inForceText: s.droppedLabel,
 			originalText: origText,
 			diffText: null,
@@ -622,6 +651,7 @@ function makeChangeItem(params: {
 	return {
 		label,
 		labelLang,
+		dedupKey,
 		inForceText,
 		originalText: origText,
 		diffText,
@@ -670,9 +700,13 @@ export function formatTotalsSupplementNotice(params: {
 	const origParts: string[] = [];
 	for (const chg of group.changes) {
 		const label = chg.measure_key ? measureLabelForKey(chg.measure_key, locale) : chg.label;
+		const dedupKey = chg.measure_key
+			? `measure:${planSummary.plan_year}:${chg.measure_key}`
+			: `tot:${planSummary.plan_year}:${chg.key}`;
 		changes.push(
 			makeChangeItem({
 				label,
+				dedupKey,
 				inForce: chg.in_force_eur,
 				original: chg.original_eur,
 				diff: chg.diff_eur,
@@ -742,9 +776,13 @@ export function formatChildrenSupplementNotice(params: {
 	const changes: SupplementChangeItem[] = group.changes.map((chg) => {
 		const node = chg.node_id && index ? index.byId.get(chg.node_id) : undefined;
 		const disp = node ? displayNodeLabel(node, locale, index) : { label: chg.label, labelLang: dataLang };
+		const dedupKey = chg.node_id
+			? `node:${planSummary.plan_year}:${chg.node_id}`
+			: `child:${planSummary.plan_year}:${chg.key}`;
 		return makeChangeItem({
 			label: disp.label,
 			labelLang: disp.labelLang,
+			dedupKey,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			diff: chg.diff_eur,
@@ -814,10 +852,18 @@ export function formatChangeGroupSupplementNotice(params: {
 
 	const dataLang = locale === "de" ? undefined : "de";
 	const s = copy[locale].supplements;
-	const changes: SupplementChangeItem[] = group.changes.map((chg) =>
-		makeChangeItem({
+	const changes: SupplementChangeItem[] = group.changes.map((chg) => {
+		const dedupKey = chg.measure_key
+			? `measure:${planSummary.plan_year}:${chg.measure_key}`
+			: chg.node_id
+				? `node:${planSummary.plan_year}:${chg.node_id}`
+				: chg.row !== null && chg.row !== undefined
+					? `row:${planSummary.plan_year}:plan:${chg.block ?? ""}:${chg.row}:`
+					: `grp:${planSummary.plan_year}:${chg.key}`;
+		return makeChangeItem({
 			label: chg.measure_key ? measureLabelForKey(chg.measure_key, locale) : chg.label,
 			labelLang: chg.measure_key ? undefined : dataLang,
+			dedupKey,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			diff: chg.diff_eur,
@@ -825,8 +871,8 @@ export function formatChangeGroupSupplementNotice(params: {
 			signed: chg.signed,
 			isDerived: chg.derived,
 			locale,
-		}),
-	);
+		});
+	});
 
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
 	return withAnnotatedLead(
@@ -887,9 +933,18 @@ export function formatUnitTableSupplementNotice(params: {
 			chg.item !== null || chg.label.trim().length > 0
 				? formatApiAccountLabel(chg, locale)
 				: { label: normalizePrintedLabel(chg.label), labelLang: dataLang };
+		const effYear = chg.fiscal_year ?? planSummary.plan_year;
+		const totalMeasureKey = chg.total && chg.item === null ? totalBlockToMeasureKey(chg.block) : null;
+		const dedupKey =
+			chg.role === "commitment"
+				? `row:${effYear}:commitment:${chg.block ?? ""}:${chg.row}:${chg.item ?? ""}`
+				: totalMeasureKey && (chg.role === "plan" || chg.role === "planning")
+					? `measure:${effYear}:${totalMeasureKey}`
+					: `row:${effYear}:${chg.role}:${chg.block ?? ""}:${chg.row}:${chg.item ?? ""}`;
 		return makeChangeItem({
 			label: `${formattedLine.label}${colTag}`,
 			labelLang: formattedLine.labelLang,
+			dedupKey,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			diff: chg.diff_eur,
@@ -951,6 +1006,7 @@ export function formatUnitChartSupplementNotice(params: {
 	const changes: SupplementChangeItem[] = chartChanges.changes.map((chg) =>
 		makeChangeItem({
 			label: `${measureLabelForKey(chg.measure_key, locale)} ${chg.fiscal_year}`,
+			dedupKey: `measure:${chg.fiscal_year}:${chg.measure_key}`,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			diff: chg.diff_eur,
@@ -1000,6 +1056,7 @@ export interface MultiYearSupplementEntry {
 	inForce: number | null;
 	original: number | null;
 	label?: string;
+	dedupKey?: string;
 	signed?: boolean;
 	derived?: boolean;
 	isTaxOverviewRounded?: boolean;
@@ -1015,7 +1072,9 @@ export function buildMultiYearSupplementNotice(
 	const seen = new Set<string>();
 	const changed = entries.filter((e) => {
 		if (e.inForce === e.original) return false;
-		const key = [e.fiscalYear, e.planYear, e.supplementNumber, e.label ?? "", e.inForce, e.original].join(":");
+		const key = [e.fiscalYear, e.planYear, e.supplementNumber, e.dedupKey ?? e.label ?? "", e.inForce, e.original].join(
+			":",
+		);
 		if (seen.has(key)) return false;
 		seen.add(key);
 		return true;
@@ -1031,6 +1090,7 @@ export function buildMultiYearSupplementNotice(
 		const label = e.label ? `${e.label} (${e.fiscalYear})` : `${e.fiscalYear} (${ordinal})`;
 		const item = makeChangeItem({
 			label,
+			dedupKey: e.dedupKey,
 			inForce: e.inForce,
 			original: e.original,
 			signed: e.signed,
@@ -1144,6 +1204,11 @@ export function formatMultiYearSupplementEntries(
 	entries: readonly SupplementMultiYearEntry[] | null | undefined,
 	supplements: Supplements | null | undefined,
 	locale: Locale,
+	options?: {
+		defaultMeasureKey?: string;
+		defaultLabel?: string;
+		defaultDedupPrefix?: string;
+	},
 ): SupplementNoticeData | null {
 	if (!entries || entries.length === 0 || !supplements) return null;
 	const plansByYear = new Map(supplements.plans.map((p) => [p.plan_year, p]));
@@ -1151,9 +1216,13 @@ export function formatMultiYearSupplementEntries(
 	for (const e of entries) {
 		const pSum = plansByYear.get(e.plan_year);
 		if (!pSum) continue;
+		const effectiveMeasureKey =
+			e.measure_key ?? (e.item === null && e.label === null ? options?.defaultMeasureKey : null);
 		let label: string | undefined;
-		if (e.measure_key) {
-			label = measureLabelForKey(e.measure_key, locale);
+		let dedupKey: string | undefined;
+		if (effectiveMeasureKey) {
+			label = measureLabelForKey(effectiveMeasureKey, locale);
+			dedupKey = `measure:${e.fiscal_year}:${effectiveMeasureKey}`;
 		} else if (e.item !== null || e.label !== null) {
 			const rawLabel = e.label ?? "";
 			const formatted = formatApiAccountLabel(
@@ -1166,6 +1235,12 @@ export function formatMultiYearSupplementEntries(
 				locale,
 			);
 			label = e.item !== null ? formatted.label : formatted.isTruncatedInPlan ? formatted.label : rawLabel;
+			dedupKey = e.item !== null ? `item:${e.fiscal_year}:${e.item}` : `multi:${e.fiscal_year}:${rawLabel}`;
+		} else if (options?.defaultLabel) {
+			label = options.defaultLabel;
+			dedupKey = options.defaultDedupPrefix
+				? `${options.defaultDedupPrefix}:${e.fiscal_year}`
+				: `multi:${e.fiscal_year}:${options.defaultLabel}`;
 		}
 		viewEntries.push({
 			fiscalYear: e.fiscal_year,
@@ -1176,6 +1251,7 @@ export function formatMultiYearSupplementEntries(
 			inForce: e.in_force_eur,
 			original: e.original_eur,
 			label,
+			dedupKey,
 			signed: e.signed,
 			derived: e.derived,
 			isTaxOverviewRounded: e.is_tax_overview_rounded,
@@ -1296,7 +1372,7 @@ export function collectPageSupplements(params: {
 		const items = sec.notice.allChanges.length > 0 ? sec.notice.allChanges : sec.notice.topChanges;
 		const rows: SupplementFoldRow[] = [];
 		for (const item of items) {
-			const dedupKey = `${item.label.trim().toLowerCase()}|${item.originalText}|${item.inForceText}`;
+			const dedupKey = item.dedupKey ?? `${item.label.trim().toLowerCase()}|${item.originalText}|${item.inForceText}`;
 			if (seenRowKeys.has(dedupKey)) continue;
 			seenRowKeys.add(dedupKey);
 			allItems.push(item);
@@ -1532,9 +1608,13 @@ export function formatTopicPartsSupplementNotice(params: {
 			label = normalizePrintedLabel(chg.label);
 			labelLang = dataLang;
 		}
+		const dedupKey = chg.item
+			? `topic-item:${planYear}:${chg.item}`
+			: `topic-part:${planYear}:${chg.label}:${chg.original_eur ?? ""}:${chg.in_force_eur ?? ""}`;
 		return makeChangeItem({
 			label,
 			labelLang,
+			dedupKey,
 			inForce: chg.in_force_eur,
 			original: chg.original_eur,
 			isDerived: chg.derived,
@@ -1989,6 +2069,8 @@ export function formatPlanWithSupplementLabel(
 export interface SourceSupplementItem {
 	label: string;
 	labelSegments?: TermTextSegment[];
+	shortTag: string;
+	shortTagSegments?: TermTextSegment[];
 	officialUrl: string;
 	linkLabel: string;
 	pageHref: string;
@@ -2025,9 +2107,12 @@ export function buildSourceSupplementItems(
 			const docLabel = formatSupplementDocLabel(ref.number, planYear, locale);
 			const host = urlHost(ref.official_url);
 			const label = fill(s.sourceIncludedNote, { ordinal, year: planYear });
+			const shortTag = formatSupplementShortTag(ref.number, locale);
 			return {
 				label,
 				labelSegments: annotateTextWithTerms(label, tracker),
+				shortTag,
+				shortTagSegments: annotateSupplementOnly(shortTag, locale, `src-supp-tag-${planYear}-${ref.number}`),
 				officialUrl: ref.official_url,
 				linkLabel: fill(s.noticeDocLink, { docLabel, host }),
 				pageHref: supplementRoute(locale, planYear),
