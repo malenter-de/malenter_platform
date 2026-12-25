@@ -885,3 +885,142 @@ def test_n6_xlsx_refuses_duplicate_member_names(tmp_path: Path) -> None:
             zf.writestr("xl/workbook.xml", second)
         with pytest.raises(IntakeError, match=label.replace(".", r"\.")):
             check_file(wb)
+
+
+# ---------------------------------------------------------------------------
+# Review 3 regressions: M1, L2, L3
+# ---------------------------------------------------------------------------
+
+
+def test_m1_clean_pdf_with_js_bytes_in_image_stream_is_accepted(tmp_path: Path) -> None:
+    """M1: random /JS bytes inside a compressed image stream must not trigger a false refusal."""
+    img = bytes(range(128, 256)) + b"/JS(" + bytes(range(128, 256))
+    pdf = tmp_path / "plan_with_image.pdf"
+    pdf.write_bytes(
+        _minimal_pdf(
+            f"4 0 obj\n<< /Type /XObject /Subtype /Image /Width 26 /Height 10 "
+            f"/BitsPerComponent 8 /ColorSpace /DeviceGray /Length {len(img)} >>\nstream\n".encode(
+                "ascii"
+            )
+            + img
+            + b"\nendstream\nendobj\n"
+        )
+    )
+    assert check_file(pdf).kind == "pdf"
+
+
+def test_l2_pdf_accepts_named_openaction_font_named_aa_and_clicked_gotor_link(
+    tmp_path: Path,
+) -> None:
+    """L2: named /OpenAction destinations, /Resources /Font /AA, and clicked /GoToR links pass."""
+    pages = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    page = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>"
+    cat_ok = b"<< /Type /Catalog /Pages 2 0 R >>"
+
+    # Named destinations in /OpenAction (array with name/string, direct string, and /GoTo dict)
+    for label, oa_body in (
+        ("named_array.pdf", b"[(chap1)]"),
+        ("named_string.pdf", b"(chap1)"),
+        ("named_goto.pdf", b"<< /S /GoTo /D (chap1) >>"),
+    ):
+        pdf = tmp_path / label
+        pdf.write_bytes(
+            _build_xref_pdf(
+                [
+                    (1, b"<< /Type /Catalog /Pages 2 0 R /OpenAction " + oa_body + b" >>"),
+                    (2, pages),
+                    (3, page),
+                ]
+            )
+        )
+        assert check_file(pdf).kind == "pdf"
+
+    # Font resource named /AA (both inline and indirect /Font dictionary)
+    font_inline = tmp_path / "font_aa_inline.pdf"
+    font_inline.write_bytes(
+        _build_xref_pdf(
+            [
+                (1, cat_ok),
+                (2, pages),
+                (3, b"<< /Type /Page /Parent 2 0 R /Resources << /Font << /AA 4 0 R >> >> >>"),
+                (4, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            ]
+        )
+    )
+    assert check_file(font_inline).kind == "pdf"
+
+    font_indirect = tmp_path / "font_aa_indirect.pdf"
+    font_indirect.write_bytes(
+        _build_xref_pdf(
+            [
+                (1, cat_ok),
+                (2, pages),
+                (3, b"<< /Type /Page /Parent 2 0 R /Resources << /Font 5 0 R >> >>"),
+                (4, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+                (5, b"<< /AA 4 0 R >>"),
+            ]
+        )
+    )
+    assert check_file(font_indirect).kind == "pdf"
+
+    # User-clicked link opening another PDF (/GoToR) is allowed...
+    gotor_link = tmp_path / "clicked_gotor.pdf"
+    gotor_link.write_bytes(
+        _build_xref_pdf(
+            [
+                (1, cat_ok),
+                (2, pages),
+                (
+                    3,
+                    b"<< /Type /Page /Parent 2 0 R /Annots [ << /Subtype /Link "
+                    b"/A << /S /GoToR /F (other.pdf) /D [0 /Fit] >> >> ] >>",
+                ),
+            ]
+        )
+    )
+    assert check_file(gotor_link).kind == "pdf"
+
+    # ...while automatic /OpenAction /GoToR and real /AA actions remain refused.
+    auto_gotor = tmp_path / "auto_gotor.pdf"
+    auto_gotor.write_bytes(
+        _build_xref_pdf(
+            [
+                (
+                    1,
+                    b"<< /Type /Catalog /Pages 2 0 R /OpenAction "
+                    b"<< /S /GoToR /F (other.pdf) /D [0 /Fit] >> >>",
+                ),
+                (2, pages),
+                (3, page),
+            ]
+        )
+    )
+    with pytest.raises(IntakeError, match=r"auto_gotor\.pdf.*OpenAction"):
+        check_file(auto_gotor)
+
+    page_aa = tmp_path / "page_aa.pdf"
+    page_aa.write_bytes(
+        _build_xref_pdf(
+            [
+                (1, cat_ok),
+                (2, pages),
+                (3, b"<< /Type /Page /Parent 2 0 R /AA << /O << /S /Named /N /NextPage >> >> >>"),
+            ]
+        )
+    )
+    with pytest.raises(IntakeError, match=r"page_aa\.pdf.*/AA"):
+        check_file(page_aa)
+
+
+def test_l3_pdf_refuses_filespec_with_spoofed_secondary_filename(tmp_path: Path) -> None:
+    """L3: every present filename key in a /Filespec with /EF must end in .joboptions."""
+    pdf = tmp_path / "ef_spoof.pdf"
+    pdf.write_bytes(
+        _minimal_pdf(
+            b"4 0 obj << /Type /Filespec /UF (a.joboptions) /F (payload.exe) "
+            b"/EF << /F 5 0 R >> >> endobj\n"
+            b"5 0 obj << /Type /EmbeddedFile /Length 2 >>\nstream\nMZ\nendstream\nendobj\n"
+        )
+    )
+    with pytest.raises(IntakeError, match=r"ef_spoof\.pdf.*joboptions.*payload\.exe"):
+        check_file(pdf)
