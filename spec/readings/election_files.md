@@ -67,8 +67,9 @@ at construction and JSON validation):
   `entitled_without_card` (A1), `entitled_with_card` (A2), `entitled_added`
   (A3), `voters` (B), `voters_with_card` (B1), `invalid` (C), `valid` (D).
 - Each item in `votes[]` carries `option_position` (1-based, referring to the
-  contest's `options[]`), `votes` (non-negative integer or `null`), and
-  `printed_share` (decimal string or `null`, only where the source prints a
+  contest's `options[]`), `votes` (integer as printed, or `null`; a negative
+  count printed by a source is preserved verbatim and recorded in `notes[]`),
+  and `printed_share` (decimal string or `null`, only where the source prints a
   share without vote counts).
 
 ## Rules every reader keeps
