@@ -49,9 +49,8 @@ date in.**
 - **`robots.txt` of `malente.sitzung-online.de` and of
   `kreis-oh.sitzung-online.de` forbids every path to every robot**
   *(verified)*. The same service offers the calendar "to subscribe" with a
-  refresh time of one hour. Reading that one file at that pace is what it is
-  published for; reading agendas and papers by program is not, and needs the
-  municipality's word.
+  refresh time of one hour, which only a program can do. Kyell takes the file
+  for a mistake and has decided to disregard it (2026-12-25).
 - **Facts are free, texts and pictures are not.** Title, time and place can
   be taken over; a description is written anew or left out. Taking over a
   substantial part of someone's collection touches the database right

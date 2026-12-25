@@ -22,7 +22,7 @@ that covers it.
 
 | Source | Address | Format | Notes |
 |---|---|---|---|
-| Council meetings, subscription *(verified)* | `https://www.malente.sitzung-online.de/public/ics/SiKalAbo.ics` | iCalendar | ALLRIS net 4.1.7 (CC e-gov); 17 meetings ahead on 2026-12-25; `X-PUBLISHED-TTL` one hour; the host's `robots.txt` forbids every path ([calendar-2026-12.md](calendar-2026-12.md)) |
+| Council meetings, subscription *(verified)* | `https://www.malente.sitzung-online.de/public/ics/SiKalAbo.ics` | iCalendar | ALLRIS net 4.1.7 (CC e-gov); 17 meetings ahead on 2026-12-25; `X-PUBLISHED-TTL` one hour; the host's `robots.txt` forbids every path and is disregarded ([calendar-2026-12.md](calendar-2026-12.md)) |
 | Coming meetings *(verified)* | `https://www.malente.sitzung-online.de/public/rss/sifuture` | RSS 2.0 | Room, time, link to the agenda |
 | Agenda, item, document *(verified)* | `/public/to010?SILFDNR=<id>`, `/public/vo020?VOLFDNR=<id>`, `/public/wicket/resource/org.apache.wicket.Application/doc<id>.pdf` | HTML, PDF | Stable numeric ids; a PDF loads without a session |
 | Council OParl | `/public/oparl/system` | — | HTTP 500, not 404: the module seems installed but not running. Asking the municipality to have CC e-gov enable it is the cleanest route to the council data |
