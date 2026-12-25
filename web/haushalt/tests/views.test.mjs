@@ -1058,10 +1058,14 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const desktopRingSvg =
 				html.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
 			const ringSegments = [...desktopRingSvg.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
-			const expectedSegments = hasOther ? headCount + 1 : headCount;
+			// A part of 0 EUR has its row, but no slice.
+			const headSlices = reportedChildren
+				.slice(0, headCount)
+				.filter((c) => getColumnExpenses(c, page.column) > 0).length;
+			const expectedSegments = hasOther ? headSlices + 1 : headSlices;
 			assert.equal(ringSegments.length, expectedSegments, `${label}: ring segment count`);
 			if (hasOther) {
-				assert.equal(ringSegments[headCount], "other", `${label}: last segment must be "other"`);
+				assert.equal(ringSegments[headSlices], "other", `${label}: last segment must be "other"`);
 				const otherWord = page.locale === "de" ? "Übrige" : "Other";
 				assert.ok(html.includes(otherWord), `${label}: must visibly name the combined "${otherWord}" segment`);
 				// Every reported row combined into "other" must state that in words (not colour alone).

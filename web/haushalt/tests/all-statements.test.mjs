@@ -449,9 +449,14 @@ test("hh-all-statements (built): 0-held-back release omits withheld wording, ren
 		// 3. Assert ZERO occurrences of withheld / held back / zurückgehalten across ALL HTML, .txt, and llms.txt!
 		const forbiddenRe = /zurückgehalten|withheld|held[\s-]back/i;
 		const offenders = [];
+		// A part of 0 EUR has a row in the list, but no slice and no number in the ring.
+		const zeroSlices = [];
 		for (const file of await walkFiles(distDir)) {
 			if (!/\.(html|txt)$/i.test(file)) continue;
 			const content = await readFile(file, "utf8");
+			if (/data-ring-segment="\d+"[^>]*><title>[^<]*: (?:0\s€|€0) \(/.test(content)) {
+				zeroSlices.push(path.relative(distDir, file));
+			}
 			// Strip CSS class names / data attributes before checking visible text & machine text.
 			const text = file.endsWith(".html")
 				? content
@@ -469,6 +474,7 @@ test("hh-all-statements (built): 0-held-back release omits withheld wording, ren
 			[],
 			`0-held-back release must not mention withheld/held-back:\n${offenders.join("\n")}`,
 		);
+		assert.deepEqual(zeroSlices, [], `the ring draws a slice for a part of 0 EUR:\n${zeroSlices.join("\n")}`);
 
 		// 4. Data pages display tax_overview_unreadable (p. 15) in both DE and EN.
 		for (const route of ["daten/index.html", "en/data/index.html"]) {
