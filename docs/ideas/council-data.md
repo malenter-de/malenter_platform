@@ -88,6 +88,9 @@ Three layers, never mixed: **what was served** (the archive), **what was
 read** by rule, and **what was inferred** by a model. An inferred row
 carries the passage it rests on and the model's name, and is published
 only after a person has confirmed it.
+The first two layers stand without the third: readers, tables, search and
+pages work with no model at all ([ARCHITECTURE.md](../../ARCHITECTURE.md),
+"Loading and jobs").
 
 ## What can be learned from it
 
@@ -95,7 +98,7 @@ only after a person has confirmed it.
 |---|---|---|
 | How often is a decision unanimous, by committee and term? | counted from `vote` | yes, as far as votes are printed; the share without a count stands beside it |
 | How long from the first paper to the decision? | dates | yes |
-| Which subjects take the council's time? | subjects assigned by a model, a sample checked by hand | with its error rate stated |
+| Which subjects take the council's time? | the department and committee each paper names; finer subjects by a written list of words, by a model only as an extra | the first yes; the finer ones with their error rate stated |
 | Which decision stands behind this amount in the budget? | product number or amount in the paper, then a person | yes, for those found; most will name none |
 | What does this bylaw say today, and since when? | versions chained by the amendments | yes, once each chain is checked |
 | How did fees and tax rates move, and who decided it? | bylaw, decision and budget together | yes, the best first use |
@@ -121,7 +124,7 @@ republish them.
 | 2. Archive | meetings, items, papers and files are one dataset of the catalogue, verified; the bylaws are another |
 | 3. Read | the readers turn the archive into `organization` to `vote`; attendance, seats and vote totals agree with a sample read by hand |
 | 4. First use | tax rates and fees: bylaw, decision and budget line on one timeline |
-| 5. Infer | subjects and links proposed by a model, measured against a sample a person has labelled |
+| 5. Infer, if wanted | subjects and links proposed by rules, or by a model as an extra, measured against a sample a person has labelled |
 
 It waits for `core-areas`, `core-datasets` and `core-release`
 ([ROADMAP.md](../../ROADMAP.md), "The elections portal"), which every new
