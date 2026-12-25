@@ -54,13 +54,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
-from budget_pdf.forms import expense_rows, place_unnumbered_total, totals
 from budget_pdf.tax_overview import (
     TaxOverviewTable,
     _page_has_tax_overview_heading,
     parse_tax_overview_page,
 )
 from budget_pdf.text import UNKNOWN, Line, Page, Word
+from haushaltsrecht import StateProfile
 
 TITLES = {"Teilergebnisplan": "result", "Teilfinanzplan": "financial"}
 OVERALL_TITLES = {"Ergebnisplan": "result", "Finanzplan": "financial"}
@@ -88,10 +88,6 @@ KINDS = {
 }
 SECTION_SUBTITLES = {"laufende Verwaltungstätigkeit", "Investitionstätigkeit"}
 TOP_LEVEL_WORDS = {"Sachbereich", "Budget"}
-FRAMEWORK_TOP = re.compile(r"^\d{1,2}$")
-FRAMEWORK_AREA = re.compile(r"^\d\.\d\.?(?:-\d\.\d\.?)?$")
-FRAMEWORK_GROUP = re.compile(r"^\d\.\d\.\d\.?$")
-FRAMEWORK_PRODUCT = re.compile(r"^\d\.\d\.\d\.\d{1,2}\.?$")
 FOUR_COLUMN_PARTS = {
     "bisheriger": "previous",
     "mehr": "more",
@@ -102,9 +98,6 @@ FOUR_COLUMN_PARTS = {
 THREE_LINE_MARKS = {"a)": "previous", "b)": "change", "c)": "new"}
 THREE_LINE_PARTS = ("previous", "change", "new")
 YEAR = re.compile(r"^(19|20)\d{2}$")
-# A product or budget-group code of the state's product framework, 1.1.1.20
-# or 3.6.6.; never an amount such as 1.200.436.
-CODE = re.compile(r"^\d(\.\d{1,2})+\.?$")
 AMOUNT = re.compile(r"^-?\d{1,3}(\.\d{3})*$")
 CENT_AMOUNT = re.compile(r"^-?\d{1,3}(?:\.\d{3})*,\d{2}-?$")
 GROUP = re.compile(r"^\d{2,4},?$")
@@ -413,21 +406,23 @@ def title(
     return None
 
 
-def _is_framework_unit_line(line: Line) -> bool:
+def _is_framework_unit_line(line: Line, profile: StateProfile) -> bool:
     """Whether a header line opens with a framework unit number or department key."""
     if not line.words or len(line.words) < 2:
         return False
     first = line.words[0].text
+    fw = profile.product_framework
     return bool(
-        FRAMEWORK_TOP.match(first)
-        or FRAMEWORK_AREA.match(first)
-        or FRAMEWORK_GROUP.match(first)
-        or FRAMEWORK_PRODUCT.match(first)
+        fw.top_code_pattern.match(first)
+        or fw.area_code_pattern.match(first)
+        or fw.group_code_pattern.match(first)
+        or fw.product_code_pattern.match(first)
     )
 
 
-def _bare_units(lines: list[Line]) -> list[Unit]:
+def _bare_units(lines: list[Line], profile: StateProfile) -> list[Unit]:
     """Read framework-numbered unit lines (`1 Sachbereich ...`, `1.1 ...`, `1.1.1 ...`)."""
+    fw = profile.product_framework
     found: list[Unit] = []
     last_y: float | None = None
     last_h: float = 0.0
@@ -441,22 +436,22 @@ def _bare_units(lines: list[Line]) -> list[Unit]:
             continue
         first = line.words[0].text
         rest = " ".join(w.text for w in line.words[1:])
-        if rest and FRAMEWORK_TOP.match(first):
+        if rest and fw.top_code_pattern.match(first):
             parts = rest.split(maxsplit=1)
             if len(parts) == 2 and parts[0] in TOP_LEVEL_WORDS:
                 found.append(Unit(parts[0], first, None, parts[1]))
             else:
                 found.append(Unit("Budget", first, None, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
-        elif rest and FRAMEWORK_AREA.match(first):
+        elif rest and fw.area_code_pattern.match(first):
             code = "-".join(part.rstrip(".") for part in first.split("-"))
             found.append(Unit("Produktbereich", code.replace(".", ""), code, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
-        elif rest and FRAMEWORK_GROUP.match(first):
+        elif rest and fw.group_code_pattern.match(first):
             code = first.rstrip(".")
             found.append(Unit("Produktgruppe", code.replace(".", ""), code, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
-        elif rest and FRAMEWORK_PRODUCT.match(first):
+        elif rest and fw.product_code_pattern.match(first):
             code = first.rstrip(".")
             found.append(Unit("Produkt", code.replace(".", ""), code, rest))
             last_y, last_h = line.y0, max(line.y1 - line.y0, 1.0)
@@ -470,7 +465,12 @@ def _bare_units(lines: list[Line]) -> list[Unit]:
     return found
 
 
-def units(lines: list[Line], *, bare: bool = False) -> list[Unit]:
+def units(
+    lines: list[Line],
+    *,
+    bare: bool = False,
+    profile: StateProfile,
+) -> list[Unit]:
     """Read the budget units named between the title and the column headings.
 
     On standard plans (`bare=False`), unit lines have two columns: the level on
@@ -479,7 +479,8 @@ def units(lines: list[Line], *, bare: bool = False) -> list[Unit]:
     open with their department or product-framework number and name.
     """
     if bare:
-        return _bare_units(lines)
+        return _bare_units(lines, profile)
+    code_pattern = profile.product_framework.printed_code_pattern
     heading = []
     for line in lines:
         if any(
@@ -487,7 +488,9 @@ def units(lines: list[Line], *, bare: bool = False) -> list[Unit]:
         ):
             break
         heading.append(line.words)
-    starts = [w.x0 for words in heading for w in words if w.text.isdigit() or CODE.match(w.text)]
+    starts = [
+        w.x0 for words in heading for w in words if w.text.isdigit() or code_pattern.match(w.text)
+    ]
     if not starts:
         return []
     boundary = min(starts) - 2
@@ -497,7 +500,7 @@ def units(lines: list[Line], *, bare: bool = False) -> list[Unit]:
         right = [w.text for w in words if w.x0 >= boundary]
         if left and right:
             key = right.pop(0) if right[0].isdigit() else None
-            code = right.pop(0).rstrip(".") if right and CODE.match(right[0]) else None
+            code = right.pop(0).rstrip(".") if right and code_pattern.match(right[0]) else None
             found.append(Unit(" ".join(left), key, code, " ".join(right)))
         elif left and found and found[-1].level.endswith(("-", "/")):
             found[-1] = replace(found[-1], level=f"{found[-1].level} {' '.join(left)}")
@@ -546,7 +549,7 @@ def _six_column_grid(
     """Parse a six-column supplementary financial column-number line (`1..9`) and its headings."""
     line = lines[index]
     words = [w.text for w in line.words]
-    if words != ["1", "2", "3", "4", "5", "6", "7", "8", "9"]:
+    if words != [str(col) for col in range(1, 10)]:
         return None
     numbers = line.words
     spacing = numbers[4].centre - numbers[3].centre
@@ -645,6 +648,7 @@ def _yearly_grid(
     bare: bool,
     overall: bool,
     statement: str | None,
+    profile: StateProfile,
 ) -> tuple[int, Grid] | None:
     """Parse a yearly plan column-number line (`1..9`, `1..10`, `1 2 3 5..9/10`, or split `1 2 3` / `4..9`)."""
     line = lines[index]
@@ -677,7 +681,7 @@ def _yearly_grid(
     limit = max(start + 1 if bare else 0, index - (7 if bare else 4))
     for back in range(index - 1, limit - 1, -1):
         above = lines[back]
-        if bare and (_is_framework_unit_line(above) or above.text in SECTION_SUBTITLES):
+        if bare and (_is_framework_unit_line(above, profile) or above.text in SECTION_SUBTITLES):
             break
         heading_lines.append(above)
     heads = [w for above in reversed(heading_lines) for w in above.words]
@@ -740,14 +744,15 @@ def _yearly_grid(
                     c1_num = val
                 elif mid_12 < w.centre <= col2_edge and c2_num is None:
                     c2_num = val
+        max_row = profile.max_form_row
         if c1_num is not None and c2_num is not None:
-            if 1 <= c1_num <= 48 and c2_num >= 40 and c1_num < c2_num:
+            if 1 <= c1_num <= max_row and c2_num >= 40 and c1_num < c2_num:
                 swapped_votes += 1
-            elif 1 <= c2_num <= 48 and c1_num >= 40 and c2_num < c1_num:
+            elif 1 <= c2_num <= max_row and c1_num >= 40 and c2_num < c1_num:
                 normal_votes += 1
-        elif c1_num is not None and 1 <= c1_num <= 48:
+        elif c1_num is not None and 1 <= c1_num <= max_row:
             c1_small.append(c1_num)
-        elif c2_num is not None and 1 <= c2_num <= 48:
+        elif c2_num is not None and 1 <= c2_num <= max_row:
             c2_small.append(c2_num)
     if swapped_votes != normal_votes:
         swapped = swapped_votes > normal_votes
@@ -779,6 +784,7 @@ def grid(
     bare: bool = False,
     overall: bool = False,
     statement: str | None = None,
+    profile: StateProfile,
 ) -> tuple[int, Grid] | None:
     """Find the column-number line and the headings above it.
 
@@ -805,6 +811,7 @@ def grid(
                 bare=bare,
                 overall=overall,
                 statement=statement,
+                profile=profile,
             )
             if yearly is not None:
                 return yearly
@@ -1016,7 +1023,14 @@ def _fills_gap(number: int, previous: int, table: Table, below: list[Parsed]) ->
     return number == previous and number + 1 not in table.rows and following == number + 2
 
 
-def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None:
+def read_rows(
+    table: Table,
+    page: Page,
+    lines: list[Line],
+    layout: Grid,
+    *,
+    profile: StateProfile,
+) -> None:
     """Read the rows below the column-number line into the table.
 
     A line with a row number starts a row, one with an item number an item
@@ -1040,7 +1054,7 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
     pending_twice: list[int] = []
     pending_unknown: list[str] = []
     pending_y: float | None = None
-    form_totals = totals(
+    form_totals = profile.totals(
         table.statement, overall=table.overall, accounts=table.accounts, rows=table.rows
     )
     if table.accounts:
@@ -1082,7 +1096,7 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
             and not table.accounts
         ):
             following = next((p.row for p in parsed_lines[index + 1 :] if p.row is not None), None)
-            placed = place_unnumbered_total(
+            placed = profile.place_unnumbered_total(
                 table.statement,
                 " ".join(parsed.words),
                 previous,
@@ -1412,13 +1426,29 @@ def _check_decoded_units(table: Table, page: Page, found: list[Unit]) -> None:
             table.notes.append(f"page {page.number}: unknown shape in unit ({unit.name})")
 
 
-def _normalize_negative_expenses(table: Table) -> None:
+def _normalize_negative_expenses(
+    table: Table,
+    *,
+    profile: StateProfile,
+) -> None:
     """Flip expenses and outflows printed negative to the positive sign the model forms expect."""
     if not table.bare_plan or table.accounts or table.supplement is not None:
         return
-    exp_rows = expense_rows(table.statement, overall=table.overall, rows=table.rows)
+    exp_rows = profile.expense_rows(table.statement, overall=table.overall, rows=table.rows)
     commitment_cols = {c.number for c in table.columns if c.kind == "commitment"}
-    total_exp_rows = ({17} if table.overall else {18}) if table.statement == "result" else {16, 34}
+    if table.statement == "result":
+        if table.overall:
+            total_exp_rows = {profile.overall_result.expenses}
+        else:
+            partial_form = profile.partial_result_form(
+                extended=profile.is_extended_partial_result(table.rows)
+            )
+            total_exp_rows = {partial_form.expenses}
+    else:
+        total_exp_rows = {
+            profile.partial_financial.operating_out,
+            profile.partial_financial.investing_out,
+        }
     total_vals = [
         v
         for rno in total_exp_rows
@@ -1465,7 +1495,11 @@ def _normalize_negative_expenses(table: Table) -> None:
                     item.amounts[cno] = -item.amounts[cno]
 
 
-def read_tables(pages: Iterable[Page]) -> Reading:
+def read_tables(
+    pages: Iterable[Page],
+    *,
+    profile: StateProfile,
+) -> Reading:
     """Read every yearly partial plan and supplementary plan from a document's pages.
 
     A page continues a table of the last three with the same identity
@@ -1502,9 +1536,9 @@ def read_tables(pages: Iterable[Page]) -> Reading:
             continue
         named = title(page.lines)
         if named is None:
-            has_tax_heading, _ = _page_has_tax_overview_heading(page)
+            has_tax_heading, _ = _page_has_tax_overview_heading(page, profile=profile)
             if has_tax_heading:
-                tax_table = parse_tax_overview_page(page)
+                tax_table = parse_tax_overview_page(page, profile=profile)
                 if tax_table is None:
                     reading.tax_overview_unreadable.append(
                         (
@@ -1527,6 +1561,7 @@ def read_tables(pages: Iterable[Page]) -> Reading:
             bare=bare,
             overall=overall,
             statement=statement,
+            profile=profile,
         )
         if accounts:
             header_end = layout[0] if layout is not None else min(len(page.lines), start + 15)
@@ -1539,7 +1574,11 @@ def read_tables(pages: Iterable[Page]) -> Reading:
             # Section divider, TOC entry, or blank overflow page carrying only the overall title.
             continue
         if layout is None:
-            found = [OVERALL_UNIT] if overall else units(page.lines[start + 1 :], bare=bare)
+            found = (
+                [OVERALL_UNIT]
+                if overall
+                else units(page.lines[start + 1 :], bare=bare, profile=profile)
+            )
             reason = "no budget unit" if not found else "no column-number line"
             reading.skipped.append((page.number, reason))
             continue
@@ -1553,7 +1592,11 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         if overall and not accounts and body and body[0].text.lower().startswith("nachrichtlich"):
             continue
         header_end = index
-        found = [OVERALL_UNIT] if overall else units(page.lines[start + 1 : header_end], bare=bare)
+        found = (
+            [OVERALL_UNIT]
+            if overall
+            else units(page.lines[start + 1 : header_end], bare=bare, profile=profile)
+        )
         if not found:
             reading.skipped.append((page.number, "no budget unit"))
             continue
@@ -1567,7 +1610,8 @@ def read_tables(pages: Iterable[Page]) -> Reading:
         )
         identity = (statement, year, found[-1], tuple(found[:-1]), supplement, overall, accounts)
         table = next((t for t in reversed(target_list[-3:]) if t.identity == identity), None)
-        if table is not None and first_row(body, columns) == 1 and 1 in table.rows:
+        starts_at = first_row(body, columns)
+        if table is not None and starts_at == 1 and starts_at in table.rows:
             table = None
         if table is not None:
             if [c.number for c in table.columns] != [c.number for c in data_columns]:
@@ -1598,7 +1642,7 @@ def read_tables(pages: Iterable[Page]) -> Reading:
                 )
         _check_decoded_units(table, page, found)
         table.pages.append(page.number)
-        read_rows(table, page, body, columns)
+        read_rows(table, page, body, columns, profile=profile)
     if dated_overall:
         if has_bare_partial:
             included_overall = dated_overall
@@ -1624,7 +1668,7 @@ def read_tables(pages: Iterable[Page]) -> Reading:
                 missing = [col for col in required if col not in row.amounts]
                 if missing:
                     table.problems.append(f"row {row.number}: no amount in column {missing}")
-            _normalize_negative_expenses(table)
+            _normalize_negative_expenses(table, profile=profile)
             if not table.overall and table.pages:
                 key = (table.identity, table.detailed)
                 first_page = seen_bare.get(key)

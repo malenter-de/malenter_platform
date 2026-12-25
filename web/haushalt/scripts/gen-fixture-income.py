@@ -1,6 +1,6 @@
 """Annotate frozen test API fixtures with chart-of-accounts fields, ``income/{year}.json`` and ``topics.json``.
 
-Uses the real backend implementation (:mod:`budget_pdf.account_chart`,
+Uses the real backend implementation (:mod:`haushaltsrecht.account_chart`,
 :mod:`haushalt.income` and :mod:`haushalt.topics`) so committed fixtures and
 synthetic test API directories match real frozen releases without duplicating
 domain logic in JavaScript.
@@ -17,7 +17,6 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from budget_pdf.account_chart import format_account_label
 from haushalt.answers import (
     LensUnitCheckRow,
     correction_figure_kind,
@@ -41,6 +40,7 @@ from haushalt.series import (
 )
 from haushalt.supplements_api import build_supplements_answer_from_loaders
 from haushalt.topics import build_topics_answer_from_loaders
+from haushaltsrecht import StateProfile, get_state_profile
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 OPENAPI_SPEC = REPO_ROOT / "spec/api/haushalt.openapi.yaml"
@@ -97,10 +97,10 @@ def _annotate_document_corrections(doc: Any) -> bool:
     return changed
 
 
-def _annotate_line_or_item(entry: dict[str, Any]) -> bool:
+def _annotate_line_or_item(entry: dict[str, Any], *, profile: StateProfile) -> bool:
     item = entry.get("item")
     label = str(entry.get("label") or "")
-    fmt = format_account_label(None if item is None else str(item), label)
+    fmt = profile.format_account_label(None if item is None else str(item), label)
     changed = False
     updates = {
         "display_label": fmt.display_label,
@@ -131,12 +131,40 @@ def enrich_api_dir(
     validate: bool = False,
     topics_file: Path | None = None,
     instance_file: Path | None = None,
+    state: str | None = None,
 ) -> None:
     """Add chart fields to unit/account files and generate ``income/{year}.json`` and ``topics.json``."""
     validator = load_contract_validator(OPENAPI_SPEC) if validate else None
     budget_root = api_dir / "v1/budget"
     if not budget_root.is_dir():
         return
+
+    resolved_instance_path: Path | None = instance_file
+    if resolved_instance_path is None:
+        sibling_inst = api_dir.parent / "instance.toml"
+        if sibling_inst.is_file():
+            resolved_instance_path = sibling_inst
+    raw_inst: dict[str, Any] | None = None
+    if resolved_instance_path is not None and resolved_instance_path.is_file():
+        raw_inst = tomllib.loads(resolved_instance_path.read_text(encoding="utf-8"))
+    if state is not None:
+        state_code = state.strip()
+        if not state_code:
+            msg = "Explicit --state value must not be empty"
+            raise ValueError(msg)
+    elif raw_inst is not None:
+        raw_state = raw_inst.get("state")
+        if not isinstance(raw_state, str) or not raw_state.strip():
+            msg = f"{resolved_instance_path}: required field 'state' is missing or empty"
+            raise ValueError(msg)
+        state_code = raw_state.strip()
+    else:
+        msg = (
+            f"No instance.toml found beside {api_dir} and no --state provided; "
+            "pass --instance-file or --state explicitly"
+        )
+        raise ValueError(msg)
+    profile = get_state_profile(state_code)
 
     # 1. Annotate every document, unit table line, plan/lens/budget figure_kind, and annual-accounts item.
     for docs_file in sorted(budget_root.glob("*/documents.json")):
@@ -155,7 +183,7 @@ def enrich_api_dir(
             if _annotate_figure_kind_entries(table.get("columns"), "budget_plan"):
                 changed = True
             for line in table.get("lines") or ():
-                if _annotate_line_or_item(line):
+                if _annotate_line_or_item(line, profile=profile):
                     changed = True
         if changed:
             _write_json(unit_file, payload)
@@ -220,7 +248,7 @@ def enrich_api_dir(
         for stmt in ("result", "financial"):
             for kind in payload.get(stmt) or ():
                 for item in kind.get("items") or ():
-                    if _annotate_line_or_item(item):
+                    if _annotate_line_or_item(item, profile=profile):
                         changed = True
                 before = {
                     k: kind.get(k)
@@ -457,6 +485,7 @@ def enrich_api_dir(
                 original_plan_spec=original_plan_spec,
                 load_original_task_lens=_load_original_task_lens if original_plan_spec else None,
                 load_original_unit=_load_original_unit if original_plan_spec else None,
+                profile=profile,
             )
             if validator is not None:
                 validator.validate("getIncome", f"/v1/budget/{ars}/income/{fy}", answer)
@@ -477,14 +506,8 @@ def enrich_api_dir(
             if resolved_topics_path is not None and resolved_topics_path.is_file()
             else ()
         )
-        resolved_instance_path: Path | None = instance_file
-        if resolved_instance_path is None:
-            sibling_inst = api_dir.parent / "instance.toml"
-            if sibling_inst.is_file():
-                resolved_instance_path = sibling_inst
         question_slots: tuple[QuestionSlotConfig, ...] = ()
-        if resolved_instance_path is not None and resolved_instance_path.is_file():
-            raw_inst = tomllib.loads(resolved_instance_path.read_text(encoding="utf-8"))
+        if raw_inst is not None and resolved_instance_path is not None:
             question_slots = parse_questions_table(raw_inst, resolved_instance_path)
         task_trees: dict[int, dict[str, Any]] = {}
         dept_trees: dict[int, dict[str, Any]] = {}
@@ -589,6 +612,7 @@ def enrich_api_dir(
             accounts_by_year=acc_by_year,
             tax_overview=tax_overview,
             load_unit=_load_unit,
+            profile=profile,
             question_slots=question_slots,
         )
         if validator is not None:
@@ -621,6 +645,7 @@ def enrich_api_dir(
             plans_by_year=plans_by_year,
             task_trees_by_plan_year=task_trees,
             accounts_docs_by_year=accounts_docs_by_year,
+            profile=profile,
             units_with_own_result_by_plan_year=units_with_own_result_by_py,
             tax_overview=tax_overview,
             accounts_by_year=acc_by_year,
@@ -645,6 +670,7 @@ def enrich_api_dir(
             accounts_docs_by_year=accounts_docs_by_year,
             stored_checks=None,
             require_stored_checks=False,
+            profile=profile,
         )
         if validator is not None:
             validator.validate(
@@ -707,6 +733,7 @@ def enrich_api_dir(
             extra_documents=list(doclist_by_sha.values()),
             stored_checks=None,
             require_stored_checks=False,
+            profile=profile,
         )
         if validator is not None:
             validator.validate("getCaveats", f"/v1/budget/{ars}/caveats", caveats_answer)
@@ -726,6 +753,7 @@ def enrich_api_dir(
                 task_trees_by_plan_year=task_trees,
                 dept_trees_by_plan_year=dept_trees,
                 accounts_docs_by_year=accounts_docs_by_year,
+                profile=profile,
                 units_with_own_result_by_plan_year=units_with_own_result_by_py,
             )
             if validator is not None:
@@ -772,6 +800,7 @@ def main(argv: list[str] | None = None) -> int:
     validate = False
     topics_file: Path | None = None
     instance_file: Path | None = None
+    state: str | None = None
     dirs: list[str] = []
     idx = 0
     while idx < len(raw_args):
@@ -791,12 +820,19 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             instance_file = Path(raw_args[idx + 1])
             idx += 2
+        elif arg == "--state":
+            if idx + 1 >= len(raw_args):
+                print("Missing value for --state", file=sys.stderr)
+                return 2
+            state = raw_args[idx + 1]
+            idx += 2
         else:
             dirs.append(arg)
             idx += 1
     if not dirs:
         print(
-            "Usage: gen-fixture-income.py [--validate] [--topics-file <path>] [--instance-file <path>] <api_dir>...",
+            "Usage: gen-fixture-income.py [--validate] [--topics-file <path>] "
+            "[--instance-file <path>] [--state <code>] <api_dir>...",
             file=sys.stderr,
         )
         return 2
@@ -806,6 +842,7 @@ def main(argv: list[str] | None = None) -> int:
             validate=validate,
             topics_file=topics_file,
             instance_file=instance_file,
+            state=state,
         )
     return 0
 

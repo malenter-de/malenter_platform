@@ -12,6 +12,7 @@ from haushalt.freeze import freeze_release
 from haushalt.instance import Amend, AreaConfig, DatasetConfig, HoldBack, InstanceConfig
 from haushalt.load import MappedAmount, MappedLine, MappedReading, MappedTable, MappedUnit
 from haushalt.release import format_release_summary, release
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ProblemError
 
 from .test_supplement_2026 import _InMemoryReleaseDB
@@ -168,6 +169,8 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
                 cadence="yearly",
             ),
         ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     loads = [
         (
@@ -412,6 +415,8 @@ def test_release_and_summary_record_whole_budget_result_and_financial_diffs(
                 cadence="yearly",
             ),
         ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     db = _InMemoryReleaseDB(
         area_name=inst.area.name,
@@ -488,6 +493,8 @@ def test_release_with_correction_and_withheld_table_freezes_from_published_rows(
                 cadence="yearly",
             ),
         ),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     mapped = _plan_with_financial(2026)
     # An amended table is checked again as a whole, so the leaf prints every row of the form.

@@ -18,7 +18,10 @@ look like, is in
 just budget-pdf ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Finanzen/Haushaltsplan_2026.pdf
 ```
 
-That is `python -m budget_pdf <pdf>... --out _workspace/budget_pdf`. A
+That is `python -m budget_pdf <pdf>... --out _workspace/budget_pdf [--state SH]`.
+`--state` selects the federal state's `StateProfile` from `haushaltsrecht`
+(default `SH`); an unknown state code exits 2 with a sentence naming the code
+and the available profiles. A
 plan of 700 pages takes about two minutes. For each document it prints the
 number of tables, how their check came out (with the supplement number when
 supplementary tables were read), repaired/unknown character counts and any
@@ -40,13 +43,10 @@ department's plan. `breakdown` says whether the row is the sum of its
 items (`yes`) or the items merely follow a total row (`no`, for example
 when a detailed partial financial plan omits numbered rows 37 to 43 and
 prints the financing accounts `692xxxx`–`793xxxx` directly below row 36;
-`state_forms.FINANCING_ACCOUNT_GROUPS` maps those statutory Schleswig-Holstein
-account groups back to rows 37 to 42; all named model-form rows, closing-line
-roles, product-framework patterns and § 6 Abs. 1 Nr. 1 tax-overview catalogue
-entries live together in `src/budget_pdf/state_forms.py`, and the state
-chart-of-accounts table with written-out labels, non-cash / internal-charge
-marks and district-levy account classification lives in
-`src/budget_pdf/account_chart.py`). When rows 37 to 43 are printed on
+the statutory Schleswig-Holstein model forms, total rules, account groups,
+product-framework patterns, chart-of-accounts entries and § 6 Abs. 1 Nr. 1
+tax-overview catalogue live in [`packages/haushaltsrecht/`](../haushaltsrecht/README.md)
+and are handed to the reader via its `StateProfile`). When rows 37 to 43 are printed on
 the page, they are read as normal rows with their items under them and
 checked by row 43's rule.
 

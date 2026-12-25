@@ -1,0 +1,26 @@
+# State municipal budget law for the open data platform: statutory model forms,
+# row semantics, totals, product frameworks, charts of accounts and code rules,
+# one profile per federal state. Knows no PDF, no database and no municipality;
+# a member of the uv workspace (docs/monorepo.md).
+[project]
+name = "haushaltsrecht"
+version = "0.1.0"
+description = "Statutory German state municipal budget rules (model forms, product frameworks, charts of accounts), one profile per state"
+readme = "README.md"
+authors = [
+    { name = "Kyell Jensen" }
+]
+requires-python = ">=3.15"
+# The LICENSE file stands at the repository root, which a package's
+# license-files cannot reach; the SPDX id is the declaration.
+license = "MIT"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Named, so the package is found whatever the distribution is called. The
+# product-area tables under frameworks/ ship with it.
+[tool.hatch.build.targets.wheel]
+packages = ["src/haushaltsrecht"]

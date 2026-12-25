@@ -119,7 +119,7 @@ def _run_load(args: argparse.Namespace) -> LoadResult:
     url = config.database_url()
     conninfo = db.psycopg_url(url)
 
-    reading, digest, file_bytes = read_pdf(args.pdf)
+    reading, digest, file_bytes = read_pdf(args.pdf, profile=instance.profile)
     with psycopg.connect(conninfo) as conn:
         return load_reading(
             conn,

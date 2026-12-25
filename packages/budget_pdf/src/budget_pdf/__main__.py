@@ -24,6 +24,7 @@ from budget_pdf.checks import check
 from budget_pdf.export import write
 from budget_pdf.plans import read_tables
 from budget_pdf.text import read_pages
+from haushaltsrecht import UnknownStateError, get_state_profile
 
 NEEDS_A_PERSON = {"failed", "incomplete"}
 
@@ -61,12 +62,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("pdfs", nargs="+", type=Path, help="budget PDFs")
     parser.add_argument("--out", type=Path, required=True, help="directory for the CSV files")
+    parser.add_argument(
+        "--state",
+        default="SH",
+        help="federal state code whose budget-law profile to use (default: SH)",
+    )
     args = parser.parse_args(argv)
+
+    try:
+        profile = get_state_profile(args.state)
+    except UnknownStateError as exc:
+        sys.stderr.write(f"error: {exc}\n")
+        return 2
 
     attention = False
     for pdf in args.pdfs:
-        reading = read_tables(read_pages(pdf))
-        verdicts = [check(table) for table in reading.tables]
+        reading = read_tables(read_pages(pdf), profile=profile)
+        verdicts = [check(table, profile=profile) for table in reading.tables]
         tables_path, _, _ = write(
             args.out, pdf.stem, sha256(pdf), reading.tables, verdicts, reading.outlined
         )

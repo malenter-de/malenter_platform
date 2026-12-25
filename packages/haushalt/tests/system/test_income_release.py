@@ -19,6 +19,7 @@ from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.instance import load_instance, load_source
 from haushalt.load import load_reading
 from haushalt.release import format_release_summary, release
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter import db
 
 pytestmark = pytest.mark.system
@@ -89,6 +90,7 @@ def _write_synthetic_instance(tmp_path: Path) -> tuple[Path, Path, str, int]:
     sources_dir.mkdir(parents=True)
     (inst_dir / "instance.toml").write_text(
         f"""
+state = "SH"
 root_levels = ["Gesamtbudget"]
 
 [area]
@@ -201,6 +203,7 @@ def test_income_release_stores_checks_and_freezes_valid_answer(
             api_dir,
             release=rel_res.label or "latest",
             spec_path=OPENAPI_SPEC,
+            profile=SCHLESWIG_HOLSTEIN,
         )
         income_file = api_dir / f"v1/budget/{SYNTHETIC_ARS}/income/2026.json"
         assert income_file in written

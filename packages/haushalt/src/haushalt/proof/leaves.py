@@ -5,36 +5,29 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from budget_pdf.state_forms import (
-    PARTIAL_FINANCIAL_FORM,
-    PARTIAL_RESULT_FORM,
-    financing_group_and_sign,
-    partial_to_overall_result_row_key,
-)
 from haushalt.instance import Amend
 from haushalt.proof.printed import Period
 from haushalt.proof.release import Release, Statement, Value, account_of
-
-_FINANCING_BALANCE_KEY = str(PARTIAL_FINANCIAL_FORM.financing_balance)
+from haushaltsrecht import StateProfile
 
 # row -> period -> (as the plan decided it, in force)
 Rows = dict[str, dict[Period, tuple[int, int]]]
 
 
-def has_of_which(statement: str, tables: Iterable[Statement]) -> bool:
+def has_of_which(statement: str, tables: Iterable[Statement], *, profile: StateProfile) -> bool:
     """Say whether partial result plans use the form with a "davon" line.
 
     A table may omit empty rows, the "davon" line among them: the last row
     number says which form a year's plans use.
     """
     return statement == "result" and any(
-        row.isdigit() and int(row) >= PARTIAL_RESULT_FORM.last_row
+        row.isdigit() and int(row) >= profile.partial_result.last_row
         for table in tables
         for row in table.rows
     )
 
 
-def leaf_row(row: str, of_which: bool) -> str | None:
+def leaf_row(row: str, of_which: bool, *, profile: StateProfile) -> str | None:
     """Map a partial plan's row to the overall plan's row that totals it.
 
     The newer form inserts a "davon" line at row 17, so every later result row
@@ -42,18 +35,18 @@ def leaf_row(row: str, of_which: bool) -> str | None:
     """
     if not row.isdigit():
         return None
-    return partial_to_overall_result_row_key(int(row), has_of_which=of_which)
+    return profile.partial_to_overall_result_row_key(int(row), has_of_which=of_which)
 
 
-def overall_rows(row: str, of_which: bool) -> list[str]:
+def overall_rows(row: str, of_which: bool, *, profile: StateProfile) -> list[str]:
     """Return the overall plan's rows a partial plan's row or account line feeds."""
     account = account_of(row)
-    group = financing_group_and_sign(account)
+    group = profile.financing_group_and_sign(account)
     if group is not None:
-        return [str(group[0]), _FINANCING_BALANCE_KEY]
+        return [str(group[0]), str(profile.partial_financial.financing_balance)]
     if len(account) == 7:
         return []
-    name = leaf_row(row, of_which)
+    name = leaf_row(row, of_which, profile=profile)
     return [name] if name else []
 
 
@@ -112,26 +105,29 @@ class Leaves:
         return sum(delta for delta, _ in found), [name for _, name in found]
 
 
-def _add_financing_lines(rows: Rows, parts: Mapping[int, Statement]) -> None:
+def _add_financing_lines(
+    rows: Rows, parts: Mapping[int, Statement], *, profile: StateProfile
+) -> None:
     """Fill rows 37 to 43 from the account lines of a unit that prints no such row.
 
     A supplement may print the rows for its own year only, as new lines the
     plan did not have; the plan's figure is then still the account lines'.
     """
+    financing_balance_key = str(profile.partial_financial.financing_balance)
     lines: dict[str, dict[Period, Value]] = {}
     for _, table in sorted(parts.items(), reverse=True):
         for row, cells in table.rows.items():
             account = account_of(row)
-            if financing_group_and_sign(account) is not None:
+            if profile.financing_group_and_sign(account) is not None:
                 lines[account] = {table.periods[column]: value for column, value in cells.items()}
     found: Rows = {}
     for account, cells in lines.items():
-        group = financing_group_and_sign(account)
+        group = profile.financing_group_and_sign(account)
         if group is None:
             continue
         row_key, sign = str(group[0]), group[1]
         for period, value in cells.items():
-            for target, factor in ((row_key, 1), (_FINANCING_BALANCE_KEY, sign)):
+            for target, factor in ((row_key, 1), (financing_balance_key, sign)):
                 original, in_force = found.setdefault(target, {}).get(period, (0, 0))
                 found[target][period] = (
                     original + factor * value.original,
@@ -152,6 +148,8 @@ def read_leaves(
     statement: str,
     amends: Sequence[Amend],
     root_levels: Collection[str],
+    *,
+    profile: StateProfile,
 ) -> Leaves:
     """Collect the leaf tables of a plan year, keyed like the overall plan."""
     units = release.leaves(year, statement, release.roots(year, root_levels))
@@ -160,23 +158,25 @@ def read_leaves(
         for unit in units
         if (table := release.statement(year, unit, statement)) is not None
     }
-    of_which = has_of_which(statement, tables.values())
+    of_which = has_of_which(statement, tables.values(), profile=profile)
     rows: dict[str, Rows] = {}
     amended: dict[str, dict[tuple[str, Period], tuple[int, str]]] = {}
     for unit, table in tables.items():
         rows[unit] = {}
         for row, cells in table.rows.items():
-            name = leaf_row(row, of_which)
+            name = leaf_row(row, of_which, profile=profile)
             if name is not None:
                 rows[unit][name] = {
                     table.periods[column]: (value.original, value.in_force)
                     for column, value in cells.items()
                 }
         if statement == "financial":
-            _add_financing_lines(rows[unit], release.statements[(year, False, unit, statement)])
+            _add_financing_lines(
+                rows[unit], release.statements[(year, False, unit, statement)], profile=profile
+            )
         info = release.units[(year, unit)]
         for amend in amends:
-            name = leaf_row(str(amend.row), of_which)
+            name = leaf_row(str(amend.row), of_which, profile=profile)
             if (
                 amend.plan_year == year
                 and amend.statement == statement

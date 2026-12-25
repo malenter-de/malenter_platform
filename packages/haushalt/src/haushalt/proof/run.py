@@ -70,7 +70,7 @@ def run_proof(
     Raises:
         ProofError: If a released document is not in the archive.
     """
-    release = load_release(release_folder)
+    release = load_release(release_folder, profile=instance.profile)
     if (
         any(doc.kind == SUPPLEMENT_KIND for doc in release.documents)
         and not release.has_dropped_list
@@ -85,6 +85,7 @@ def run_proof(
         [c for c in corrections if isinstance(c, Amend)],
         load_explanations(where / "proof.toml"),
         instance.root_levels,
+        profile=instance.profile,
         assigns=[c for c in corrections if isinstance(c, Assign)],
         key_levels=instance.framework.key_levels,
     )
@@ -108,7 +109,7 @@ def run_proof(
     # Whole plans first: statutes and overviews take their causes from them.
     for document, pages in documents:
         year = document.plan_year
-        tables = find_tables(pages, instance.root_levels)
+        tables = find_tables(pages, instance.root_levels, profile=instance.profile)
         if document.kind == ACCOUNTS_KIND:
             checker.accounts(year, tables)
             continue

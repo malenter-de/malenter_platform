@@ -34,9 +34,22 @@ from haushalt.freeze import (
     freeze_release,
     load_contract_validator,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter import db
 
 pytestmark = pytest.mark.system
+
+
+def _write_sh_instance(tmp_path: Path) -> Path:
+    inst_dir = tmp_path / "inst"
+    inst_dir.mkdir(exist_ok=True)
+    (inst_dir / "instance.toml").write_text(
+        'state = "SH"\n'
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "010550028028"\nname = "Gemeinde Malente"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    return inst_dir
 
 
 def test_freeze_cli_reports_missing_database_url_in_fresh_interpreter(
@@ -44,11 +57,14 @@ def test_freeze_cli_reports_missing_database_url_in_fresh_interpreter(
     haushalt_openapi_spec: Path,
 ) -> None:
     """Even without a database server, ``python -m haushalt.freeze`` reports missing config cleanly."""
+    inst_dir = _write_sh_instance(tmp_path)
     run = subprocess.run(
         [
             sys.executable,
             "-m",
             "haushalt.freeze",
+            "--instance",
+            str(inst_dir),
             "--release",
             "latest",
             "--out",
@@ -92,24 +108,24 @@ def test_answers_and_freeze_against_published_under_malenter_api(
         conn.execute("SET ROLE malenter_api")
         conn.commit()
 
-        budgets_db = list_budgets(conn)
+        budgets_db = list_budgets(conn, profile=SCHLESWIG_HOLSTEIN)
         assert budgets_db == list_budgets(sample_release)
         validator.validate("listBudgets", "/v1/budget", budgets_db)
 
-        budget_db = get_budget(conn, ars)
+        budget_db = get_budget(conn, ars, profile=SCHLESWIG_HOLSTEIN)
         assert budget_db == get_budget(sample_release, ars)
         validator.validate("getBudget", f"/v1/budget/{ars}", budget_db)
 
-        docs_db = list_documents(conn, ars)
+        docs_db = list_documents(conn, ars, profile=SCHLESWIG_HOLSTEIN)
         assert docs_db == list_documents(sample_release, ars)
         validator.validate("listDocuments", f"/v1/budget/{ars}/documents", docs_db)
 
         for plan_year in (2026, 2025):
-            plan_db = get_plan(conn, ars, plan_year)
+            plan_db = get_plan(conn, ars, plan_year, profile=SCHLESWIG_HOLSTEIN)
             assert plan_db == get_plan(sample_release, ars, plan_year)
             validator.validate("getPlan", f"/v1/budget/{ars}/plans/{plan_year}", plan_db)
             for lens in ("task", "department"):
-                lens_db = get_lens(conn, ars, plan_year, lens)
+                lens_db = get_lens(conn, ars, plan_year, lens, profile=SCHLESWIG_HOLSTEIN)
                 assert lens_db == get_lens(sample_release, ars, plan_year, lens)
                 validator.validate(
                     "getLens",
@@ -118,7 +134,7 @@ def test_answers_and_freeze_against_published_under_malenter_api(
                 )
 
         for unit in sample_release.units:
-            unit_db = get_unit(conn, ars, unit.plan_year, unit.slug)
+            unit_db = get_unit(conn, ars, unit.plan_year, unit.slug, profile=SCHLESWIG_HOLSTEIN)
             assert unit_db == get_unit(sample_release, ars, unit.plan_year, unit.slug)
             validator.validate(
                 "getUnit",
@@ -128,7 +144,7 @@ def test_answers_and_freeze_against_published_under_malenter_api(
 
         # Unknown plan year raises ProblemError with its code and allowed values.
         with pytest.raises(ProblemError) as err_info:
-            get_plan(conn, ars, 2019)
+            get_plan(conn, ars, 2019, profile=SCHLESWIG_HOLSTEIN)
         assert err_info.value.code == "unknown_plan_year"
         assert err_info.value.allowed == ("2026", "2025")
         validator.validate_component(
@@ -137,7 +153,13 @@ def test_answers_and_freeze_against_published_under_malenter_api(
 
         # Freezing directly via the malenter_api connection writes bytes identical to in-memory answers.
         api_dir = tmp_path / "api_from_role"
-        written = freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+        written = freeze_release(
+            conn,
+            api_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
         assert {p.relative_to(api_dir).as_posix() for p in written} == set(expected_by_path)
         for path in written:
             rel_path = path.relative_to(api_dir).as_posix()
@@ -152,12 +174,15 @@ def test_answers_and_freeze_against_published_under_malenter_api(
             validator.validate(op_id, address, parsed)
 
     # Freezing via ``python -m haushalt.freeze`` CLI produces the exact same validated files.
+    inst_dir = _write_sh_instance(tmp_path)
     cli_dir = tmp_path / "api_from_cli"
     run = subprocess.run(
         [
             sys.executable,
             "-m",
             "haushalt.freeze",
+            "--instance",
+            str(inst_dir),
             "--release",
             sample_release.release.label,
             "--out",
@@ -260,7 +285,13 @@ def test_freeze_roundtrips_note_en_through_published_tables(
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_api")
         conn.commit()
-        freeze_release(conn, out_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            out_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     ars = enriched.release.ars
     docs_json = json.loads((out_dir / f"v1/budget/{ars}/documents.json").read_text("utf-8"))

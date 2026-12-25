@@ -10,6 +10,7 @@ import pytest
 from budget_pdf.checks import check
 from budget_pdf.export import write
 from budget_pdf.plans import read_tables
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -28,8 +29,8 @@ def test_tables_and_amounts_are_written_with_their_source(tmp_path, sheet, table
         if number == 1:
             plan.item("4011000", "Grundsteuer A", list(values))
     plan.line(plan.words(74, "6927000 Kreditaufnahme", 0) + plan.amounts([1] * 6, 0))
-    reading = read_tables([plan.page(584)])
-    verdicts = [check(t) for t in reading.tables]
+    reading = read_tables([plan.page(584)], profile=SCHLESWIG_HOLSTEIN)
+    verdicts = [check(t, profile=SCHLESWIG_HOLSTEIN) for t in reading.tables]
 
     tables_path, amounts_path, _ = write(tmp_path, "plan", "ab" * 32, reading.tables, verdicts)
 
@@ -87,8 +88,11 @@ def test_export_keeps_existing_column_order_and_appends_supplement_fields(
     tmp_path, four_column_sheet, four_column_rows
 ) -> None:
     rows = four_column_rows("result", overall=True, variant=24)
-    reading = read_tables([four_column_sheet("result", 2025, overall=True).rows(rows).page(18)])
-    verdicts = [check(t) for t in reading.tables]
+    reading = read_tables(
+        [four_column_sheet("result", 2025, overall=True).rows(rows).page(18)],
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    verdicts = [check(t, profile=SCHLESWIG_HOLSTEIN) for t in reading.tables]
 
     tables_path, amounts_path, _ = write(tmp_path, "supp", "cd" * 32, reading.tables, verdicts)
 

@@ -28,6 +28,7 @@ from haushalt.answers import (
     get_plan,
 )
 from haushalt.freeze import freeze_release, load_contract_validator
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter import db
 
 pytestmark = pytest.mark.system
@@ -128,6 +129,7 @@ def _build_five_plan_release() -> PublishedRelease:
         documents=tuple(documents),
         units=tuple(units),
         amounts=tuple(amounts),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
 
@@ -151,13 +153,14 @@ def test_budget_years_and_freeze_under_malenter_api(
         conn.execute("SET ROLE malenter_api")
         conn.commit()
 
-        budget_db = get_budget(conn, ars)
+        budget_db = get_budget(conn, ars, profile=SCHLESWIG_HOLSTEIN)
         assert budget_db == get_budget(sample_release, ars)
         validator.validate("getBudget", f"/v1/budget/{ars}", budget_db)
 
         plans_by_year = {
             plan_year: {
-                (t["fiscal_year"], t["role"]): t for t in get_plan(conn, ars, plan_year)["totals"]
+                (t["fiscal_year"], t["role"]): t
+                for t in get_plan(conn, ars, plan_year, profile=SCHLESWIG_HOLSTEIN)["totals"]
             }
             for plan_year in (2025, 2026)
         }
@@ -179,7 +182,13 @@ def test_budget_years_and_freeze_under_malenter_api(
                 )
 
         out_dir = tmp_path / "frozen_api"
-        freeze_release(conn, out_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            out_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
         frozen_budget = json.loads((out_dir / f"v1/budget/{ars}.json").read_text(encoding="utf-8"))
         assert frozen_budget == budget_db
         validator.validate("getBudget", f"/v1/budget/{ars}", frozen_budget)
@@ -205,7 +214,7 @@ def test_budget_years_multi_plan_resolution_under_malenter_api(
         conn.execute("SET ROLE malenter_api")
         conn.commit()
 
-        budget_db = get_budget(conn, ars)
+        budget_db = get_budget(conn, ars, profile=SCHLESWIG_HOLSTEIN)
         validator.validate("getBudget", f"/v1/budget/{ars}", budget_db)
 
         summary = [
@@ -232,7 +241,13 @@ def test_budget_years_multi_plan_resolution_under_malenter_api(
         ]
 
         out_dir = tmp_path / "frozen_five_plan"
-        freeze_release(conn, out_dir, release="latest", spec_path=haushalt_openapi_spec)
+        freeze_release(
+            conn,
+            out_dir,
+            release="latest",
+            spec_path=haushalt_openapi_spec,
+            profile=SCHLESWIG_HOLSTEIN,
+        )
         frozen_budget = json.loads((out_dir / f"v1/budget/{ars}.json").read_text(encoding="utf-8"))
         assert frozen_budget == budget_db
         validator.validate("getBudget", f"/v1/budget/{ars}", frozen_budget)

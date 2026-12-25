@@ -1,10 +1,10 @@
-"""Unit tests for the Schleswig-Holstein chart-of-accounts table in ``budget_pdf.account_chart``."""
+"""Unit tests for the Schleswig-Holstein chart-of-accounts table in ``haushaltsrecht.account_chart``."""
 
 from __future__ import annotations
 
 import pytest
 
-from budget_pdf.account_chart import (
+from haushaltsrecht.account_chart import (
     ACCOUNT_CHART_ENTRIES,
     DISTRICT_LEVY_ACCOUNT_PREFIX,
     format_account_label,
@@ -174,7 +174,7 @@ def test_district_levy_identified_strictly_by_account_number() -> None:
 
 def test_tax_overview_kreisumlage_entry_matches_district_levy_account() -> None:
     """L7: state_forms tax-overview kreisumlage account and account_chart prefix stay in sync."""
-    from budget_pdf.state_forms import TAX_OVERVIEW_CATALOGUE
+    from haushaltsrecht.state_forms import TAX_OVERVIEW_CATALOGUE
 
     entry = next((item for item in TAX_OVERVIEW_CATALOGUE if item.code == "kreisumlage"), None)
     assert entry is not None and entry.account is not None

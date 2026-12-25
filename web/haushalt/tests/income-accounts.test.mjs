@@ -163,7 +163,7 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 		"docs/research/sources-2026-12.md must name 02_Kontenrahmen_2023_S-H.pdf",
 	);
 
-	// API-driven chart-of-accounts presentation helpers (the chart table itself lives in budget_pdf.account_chart).
+	// API-driven chart-of-accounts presentation helpers (the chart table itself lives in haushaltsrecht.account_chart).
 	assert.match(
 		resolveApiCashEffectNote("internal_rent_income", "de").note ?? "",
 		/Miete der Verwaltung an sich selbst/,
@@ -1658,7 +1658,8 @@ test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget t
 		// Add sibling instance.toml with [accounting] and root_levels so Req 7 switchover line renders without hardcoding.
 		await writeFile(
 			path.join(tmpBase, "instance.toml"),
-			`root_levels = ["Gesamtbudget"]
+			`state = "SH"
+root_levels = ["Gesamtbudget"]
 
 [area]
 ars = "999990000000"

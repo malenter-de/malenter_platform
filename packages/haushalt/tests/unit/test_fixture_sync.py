@@ -49,7 +49,8 @@ def test_committed_fixture_answers_match_generator(tmp_path: Path, fixture_api_d
     shutil.copytree(fixture_root, tmp_root)
     tmp_api = tmp_root / "api"
 
-    mod.enrich_api_dir(tmp_api, validate=True)
+    state_override = None if (tmp_root / "instance.toml").is_file() else "SH"
+    mod.enrich_api_dir(tmp_api, validate=True, state=state_override)
 
     committed_files = {
         p.relative_to(fixture_api_dir).as_posix(): p
@@ -89,3 +90,28 @@ def test_review_1_l6_committed_fixtures_cover_nonempty_topics() -> None:
         "L6: every committed fixture topics.json holds an empty topics list; "
         "add at least one fixture with real topics so test_fixture_sync guards topic figures"
     )
+
+
+def test_gen_fixture_income_rejects_missing_state_instead_of_assuming_sh(tmp_path: Path) -> None:
+    """L4: gen-fixture-income.py must never silently assume SH when instance.toml lacks state."""
+    mod = _load_generator()
+
+    # 1. instance.toml present without `state` key -> must fail.
+    fixture_root = REPO_ROOT / "web/haushalt/tests/fixture"
+    missing_key_root = tmp_path / "missing-key"
+    shutil.copytree(fixture_root, missing_key_root)
+    inst_path = missing_key_root / "instance.toml"
+    stripped = "\n".join(
+        line
+        for line in inst_path.read_text(encoding="utf-8").splitlines()
+        if not line.strip().startswith("state")
+    )
+    inst_path.write_text(stripped + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="state"):
+        mod.enrich_api_dir(missing_key_root / "api", validate=False)
+
+    # 2. No instance.toml and no explicit state -> must fail.
+    no_inst_root = tmp_path / "no-instance"
+    shutil.copytree(fixture_root / "api", no_inst_root / "api")
+    with pytest.raises(ValueError, match="state"):
+        mod.enrich_api_dir(no_inst_root / "api", validate=False)

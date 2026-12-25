@@ -39,6 +39,7 @@ from haushalt.series import (
     build_investments_answer_from_loaders,
     build_series_answer_from_loaders,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 inp = json.loads(sys.stdin.read())
 op = inp["op"]
@@ -71,6 +72,7 @@ if op == "series":
         plans_by_year=plans_by_year,
         task_trees_by_plan_year=task_trees,
         accounts_docs_by_year=acc_docs_only,
+        profile=SCHLESWIG_HOLSTEIN,
         tax_overview=inp.get("tax_overview"),
         accounts_by_year=acc_full,
     )
@@ -85,6 +87,7 @@ elif op == "comparisons":
         task_trees_by_plan_year=task_trees,
         dept_trees_by_plan_year=dept_trees,
         accounts_docs_by_year=accounts_docs,
+        profile=SCHLESWIG_HOLSTEIN,
     )
 elif op == "flow":
     ans = build_flow_answer_from_loaders(

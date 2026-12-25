@@ -39,6 +39,7 @@ from haushalt.tax_overview import (
     map_tax_overviews,
     reconcile_tax_overviews,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -125,7 +126,12 @@ reason = "Column repeats plan 2024 figures."
 note = "Spalte wiederholt den Plan 2024."
 note_en = "Column repeats the 2024 plan."
 """
-    loaded = parse_corrections(tomllib.loads(valid_toml), corr_path, portal_languages=("de", "en"))
+    loaded = parse_corrections(
+        tomllib.loads(valid_toml),
+        corr_path,
+        portal_languages=("de", "en"),
+        profile=SCHLESWIG_HOLSTEIN,
+    )
     assert len(loaded) == 2
     first, second = loaded
     assert isinstance(first, TaxOverviewColumn)
@@ -148,7 +154,12 @@ reason = "Typo."
 note = "Tippfehler."
 """
     with pytest.raises(CorrectionsError, match="note_en"):
-        parse_corrections(tomllib.loads(missing_en), corr_path, portal_languages=("de", "en"))
+        parse_corrections(
+            tomllib.loads(missing_en),
+            corr_path,
+            portal_languages=("de", "en"),
+            profile=SCHLESWIG_HOLSTEIN,
+        )
 
     # Invalid corrected_kind fails.
     bad_kind = """
@@ -162,7 +173,7 @@ reason = "Typo."
 note = "Tippfehler."
 """
     with pytest.raises(CorrectionsError, match="corrected_kind"):
-        parse_corrections(tomllib.loads(bad_kind), corr_path)
+        parse_corrections(tomllib.loads(bad_kind), corr_path, profile=SCHLESWIG_HOLSTEIN)
 
     # Duplicate target fails.
     dup = """
@@ -185,7 +196,7 @@ reason = "Duplicate."
 note = "Doppelt."
 """
     with pytest.raises(CorrectionsError, match="duplicate"):
-        parse_corrections(tomllib.loads(dup), corr_path)
+        parse_corrections(tomllib.loads(dup), corr_path, profile=SCHLESWIG_HOLSTEIN)
 
 
 def test_map_tax_overviews_scales_teur_to_eur_and_checks_totals() -> None:
@@ -255,7 +266,7 @@ def test_map_tax_overviews_scales_teur_to_eur_and_checks_totals() -> None:
         tables=[],
         tax_overviews=[table],
     )
-    mapped = map_tax_overviews(reading)
+    mapped = map_tax_overviews(reading, profile=SCHLESWIG_HOLSTEIN)
     assert len(mapped) == 1
     tbl = mapped[0]
     assert tbl.page == 12
@@ -339,6 +350,7 @@ def test_reconcile_selection_precedence_and_annual_accounts_override() -> None:
         accounts_by_year=accounts_2024,
         column_corrections=(),
         ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(rec_no_corr.accounts_diffs) == 1
     diff = rec_no_corr.accounts_diffs[0]
@@ -390,6 +402,7 @@ def test_reconcile_selection_precedence_and_annual_accounts_override() -> None:
         accounts_by_year=accounts_2024,
         column_corrections=(corr,),
         ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     # Every printed "Ergebnis" difference is still reported in accounts_diffs (overridden=False
     # because corrections.toml already reclassified the column as plan).
@@ -429,7 +442,7 @@ def test_reconcile_resolves_incomplete_typo_head_and_rejects_mismatched_correcti
     )
     # Without correction: skipped.
     rec_skip = reconcile_tax_overviews(
-        [plan_2025], accounts_by_year={}, column_corrections=(), ars=ARS
+        [plan_2025], accounts_by_year={}, column_corrections=(), ars=ARS, profile=SCHLESWIG_HOLSTEIN
     )
     assert rec_skip.rows == ()
     assert len(rec_skip.skipped_tables) == 1
@@ -447,7 +460,11 @@ def test_reconcile_resolves_incomplete_typo_head_and_rejects_mismatched_correcti
         note_en="Typo.",
     )
     rec_ok = reconcile_tax_overviews(
-        [plan_2025], accounts_by_year={}, column_corrections=(good_corr,), ars=ARS
+        [plan_2025],
+        accounts_by_year={},
+        column_corrections=(good_corr,),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(rec_ok.rows) == 2
     assert rec_ok.skipped_tables == ()
@@ -459,14 +476,22 @@ def test_reconcile_resolves_incomplete_typo_head_and_rejects_mismatched_correcti
     wrong_head = replace(good_corr, printed_head="Ergebnis")
     with pytest.raises(CorrectionsError, match="printed_head"):
         reconcile_tax_overviews(
-            [plan_2025], accounts_by_year={}, column_corrections=(wrong_head,), ars=ARS
+            [plan_2025],
+            accounts_by_year={},
+            column_corrections=(wrong_head,),
+            ars=ARS,
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
     # Unmatched page raises CorrectionsError.
     unmatched = replace(good_corr, page=99)
     with pytest.raises(CorrectionsError, match="matched no loaded"):
         reconcile_tax_overviews(
-            [plan_2025], accounts_by_year={}, column_corrections=(unmatched,), ars=ARS
+            [plan_2025],
+            accounts_by_year={},
+            column_corrections=(unmatched,),
+            ars=ARS,
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
 
@@ -525,6 +550,7 @@ def test_get_tax_overview_contract_cameral_break_and_freeze(
         accounts_by_year={},
         column_corrections=(),
         ars=ars,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     to_rows = tuple(
         TaxOverviewRow(
@@ -618,7 +644,11 @@ def test_format_release_summary_includes_tax_overview_diffs_and_corrections() ->
     )
     accounts = {2024: {"4013000": AccountsSingleAccount(2024, "4013000", 214_349_931, SHA_JA24, 5)}}
     rec = reconcile_tax_overviews(
-        [plan_2026], accounts_by_year=accounts, column_corrections=(), ars=ARS
+        [plan_2026],
+        accounts_by_year=accounts,
+        column_corrections=(),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     summary = format_release_summary(
         ReleaseResult(
@@ -683,7 +713,7 @@ def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(
     assert len(sha) == 64
 
     # 3. Round-trip non-empty tax overview rows through the real SQL helpers in load & release.
-    mapped = map_reading(reading)
+    mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
     assert len(mapped.tax_overviews) == 1
 
     class _FakeCursor:
@@ -754,6 +784,7 @@ def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(
         accounts_by_year=accounts_items,
         column_corrections=(),
         ars=inst.area.ars,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     _insert_published_tax_overview(
         cur,  # type: ignore[arg-type]
@@ -820,6 +851,7 @@ def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(
             )
             for c in cur.pub_corrs
         ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     written = freeze_release(pub_rel, tmp_path / "api", spec_path=haushalt_openapi_spec)
     to_json = tmp_path / "api" / f"v1/budget/{inst.area.ars}/tax-overview.json"
@@ -866,6 +898,7 @@ def test_f4_unloaded_or_held_back_document_does_not_abort_release() -> None:
         accounts_by_year={},
         column_corrections=(corr_supp_held_back, corr_plan_2025_unloaded),
         ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(rec.rows) == 2
     unapplied = getattr(rec, "unapplied_corrections", ())
@@ -913,6 +946,7 @@ def test_f5_older_plan_error_does_not_displace_newer_verified_result_and_cell_en
         accounts_by_year=accounts_2019,
         column_corrections=(),
         ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     # Plan 2023 (newest verified result, 264 TEUR within 403 EUR of JA 2019) must win!
     gew_2019_sel = [
@@ -947,7 +981,10 @@ note = "Der Haushaltsplan 2021 druckt für die Gewerbesteuerumlage 2019 275.000 
 note_en = "Budget plan 2021 prints €275,000 for the 2019 trade tax levy; the 2019 annual accounts report €263,597."
 """
     parsed = parse_corrections(
-        tomllib.loads(cell_toml), tmp_path / "corrections.toml", portal_languages=("de", "en")
+        tomllib.loads(cell_toml),
+        tmp_path / "corrections.toml",
+        portal_languages=("de", "en"),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(parsed) == 1
 
@@ -981,7 +1018,11 @@ def test_f7_uncompared_result_lines_are_reported() -> None:
         2019: {"4012000": AccountsSingleAccount(2019, "4012000", 182_781_708, SHA_JA24, 5)}
     }
     rec = reconcile_tax_overviews(
-        [plan_2023], accounts_by_year=accounts_2019, column_corrections=(), ars=ARS
+        [plan_2023],
+        accounts_by_year=accounts_2019,
+        column_corrections=(),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     uncompared = getattr(rec, "uncompared_lines", ())
     codes = {u.line_code for u in uncompared}
@@ -1000,7 +1041,7 @@ def test_f8_unreadable_tax_overview_pages_reported_on_load() -> None:
         tax_overviews=[],
         tax_overview_unreadable=[(15, "page 15: scanned image")],
     )
-    mapped = map_reading(reading)
+    mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
     assert getattr(mapped, "tax_overview_unreadable", ()) == ((15, "page 15: scanned image"),)
 
     res = LoadResult(
@@ -1032,7 +1073,9 @@ def test_f11_classified_unlabeled_columns_reported_in_summary() -> None:
         columns=[(2018, None, None, ()), (2020, None, None, ())],
         rows=[("grundsteuer_b", "revenue", False, "Grundsteuer B", {2018: 1400, 2020: 1600})],
     )
-    rec = reconcile_tax_overviews([plan_2020], accounts_by_year={}, column_corrections=(), ars=ARS)
+    rec = reconcile_tax_overviews(
+        [plan_2020], accounts_by_year={}, column_corrections=(), ars=ARS, profile=SCHLESWIG_HOLSTEIN
+    )
     classified = getattr(rec, "classified_unlabeled", ())
     assert (2020, None, 12, 2018, "result") in classified
     assert (2020, None, 12, 2020, "plan") in classified
@@ -1076,7 +1119,11 @@ def test_r2_m4_accounts_override_updates_section_totals_and_balance() -> None:
         }
     }
     rec = reconcile_tax_overviews(
-        [supp_2026], accounts_by_year=accounts_2024, column_corrections=(), ars=ARS
+        [supp_2026],
+        accounts_by_year=accounts_2024,
+        column_corrections=(),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     selected_2024 = {r.line_code: r for r in rec.rows if r.fiscal_year == 2024 and r.selected}
     rev_sum = selected_2024["grundsteuer_b"].amount_eur + selected_2024["gewerbesteuer"].amount_eur
@@ -1131,6 +1178,7 @@ def test_r2_l1_stale_cell_correction_and_unlabeled_diff_threshold() -> None:
             column_corrections=(),
             cell_corrections=(stale_cell,),
             ars=ARS,
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
     # 2. [[tax_overview_cell]] when annual accounts for that year are NOT loaded -> unapplied_corrections.
@@ -1140,6 +1188,7 @@ def test_r2_l1_stale_cell_correction_and_unlabeled_diff_threshold() -> None:
         column_corrections=(),
         cell_corrections=(stale_cell,),
         ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert any("tax_overview_cell" in entry for entry in rec_no_acct.unapplied_corrections)
 
@@ -1152,6 +1201,7 @@ def test_r2_l1_stale_cell_correction_and_unlabeled_diff_threshold() -> None:
             column_corrections=(),
             cell_corrections=(wrong_printed,),
             ars=ARS,
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
     # 4. Unlabeled column classification threshold: 2 diffs -> result, 3 diffs -> plan.
@@ -1188,11 +1238,19 @@ def test_r2_l1_stale_cell_correction_and_unlabeled_diff_threshold() -> None:
         }
     }
     rec_2 = reconcile_tax_overviews(
-        [plan_2021_2diffs], accounts_by_year=accts_2019, column_corrections=(), ars=ARS
+        [plan_2021_2diffs],
+        accounts_by_year=accts_2019,
+        column_corrections=(),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert (2021, None, 15, 2019, "result") in rec_2.classified_unlabeled
     rec_3 = reconcile_tax_overviews(
-        [plan_2021_3diffs], accounts_by_year=accts_2019, column_corrections=(), ars=ARS
+        [plan_2021_3diffs],
+        accounts_by_year=accts_2019,
+        column_corrections=(),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert (2021, None, 15, 2019, "plan") in rec_3.classified_unlabeled
 
@@ -1217,6 +1275,7 @@ note_en = "Typo."
             tomllib.loads(missing_head_toml),
             tmp_path / "corrections.toml",
             portal_languages=("de", "en"),
+            profile=SCHLESWIG_HOLSTEIN,
         )
 
     # 2. Applied correction carries `reason` in to_manifest_dict() and format_release_summary().
@@ -1241,7 +1300,11 @@ note_en = "Typo."
         note_en="Typo.",
     )
     rec = reconcile_tax_overviews(
-        [plan_2025], accounts_by_year={}, column_corrections=(corr,), ars=ARS
+        [plan_2025],
+        accounts_by_year={},
+        column_corrections=(corr,),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(rec.corrections) == 1
     manifest_entry = rec.corrections[0].to_manifest_dict()
@@ -1295,7 +1358,11 @@ def test_r3_m1_unlabeled_prior_year_column_with_single_exception_is_result() -> 
         }
     }
     rec = reconcile_tax_overviews(
-        [plan_2020], accounts_by_year=accts_2019, column_corrections=(), ars=ARS
+        [plan_2020],
+        accounts_by_year=accts_2019,
+        column_corrections=(),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert (2020, None, 12, 2019, "result") in rec.classified_unlabeled
     assert len(rec.accounts_diffs) == 1
@@ -1323,6 +1390,7 @@ note_en = "Column 2019 in the 2020 preliminary report holds actual results."
         tomllib.loads(unlabeled_toml),
         tmp_path / "corrections.toml",
         portal_languages=("de", "en"),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(parsed) == 1
     corr = parsed[0]
@@ -1337,7 +1405,11 @@ note_en = "Column 2019 in the 2020 preliminary report holds actual results."
         rows=[("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 1800})],
     )
     rec = reconcile_tax_overviews(
-        [plan_2020], accounts_by_year={}, column_corrections=(corr,), ars=ARS
+        [plan_2020],
+        accounts_by_year={},
+        column_corrections=(corr,),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert len(rec.corrections) == 1
     assert rec.corrections[0].printed_head is None
@@ -1412,7 +1484,11 @@ def test_r3_l1_reviewed_head_typo_with_harmless_rounding_still_releases() -> Non
         note_en="Typo.",
     )
     rec = reconcile_tax_overviews(
-        [plan_2025], accounts_by_year={}, column_corrections=(corr,), ars=ARS
+        [plan_2025],
+        accounts_by_year={},
+        column_corrections=(corr,),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert rec.skipped_tables == ()
     assert any(
@@ -1436,6 +1512,8 @@ def test_r3_l3_validate_corrections_names_tax_overview_cell_section(tmp_path: Pa
         area=AreaConfig(level="municipality", ars=ARS, name="Musterdorf"),
         root_levels=("Gesamthaushalt",),
         portal=PortalConfig(languages=("de", "en")),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     cell = TaxOverviewCell(
         plan_year=2021,
@@ -1474,7 +1552,11 @@ def test_r1_f6_unlabeled_column_majority_diffs_is_plan() -> None:
         }
     }
     rec = reconcile_tax_overviews(
-        [plan_2021], accounts_by_year=accounts_2020, column_corrections=(), ars=ARS
+        [plan_2021],
+        accounts_by_year=accounts_2020,
+        column_corrections=(),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     rows_2020 = [r for r in rec.rows if r.fiscal_year == 2020]
     assert rows_2020
@@ -1577,6 +1659,7 @@ def test_r2_l3_superseded_cell_correction_is_not_accounts_override() -> None:
         column_corrections=(),
         cell_corrections=(cell_corr,),
         ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert all(not d.overridden for d in rec.accounts_diffs)
     cell_records = [c for c in rec.corrections if c.line_code == "gewerbesteuerumlage"]
@@ -1635,7 +1718,11 @@ def test_recomputed_total_from_multiple_sources_is_marked_calculated_and_cites_s
         }
     }
     rec = reconcile_tax_overviews(
-        [plan_2021], accounts_by_year=accounts_2019, column_corrections=(), ars=ARS
+        [plan_2021],
+        accounts_by_year=accounts_2019,
+        column_corrections=(),
+        ars=ARS,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     selected_2019 = {r.line_code: r for r in rec.rows if r.fiscal_year == 2019 and r.selected}
     levy_total = selected_2019["summe_umlagen"]
@@ -1703,6 +1790,7 @@ def test_recomputed_total_from_multiple_sources_is_marked_calculated_and_cites_s
             )
             for r in rec.rows
         ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     payload = get_tax_overview(release, ARS)
     repo_root = Path(__file__).resolve().parents[4]

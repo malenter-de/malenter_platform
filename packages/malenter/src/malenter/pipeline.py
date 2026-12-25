@@ -906,6 +906,8 @@ def build_steps(
                         py,
                         "-m",
                         "haushalt.freeze",
+                        "--instance",
+                        inst_str,
                         "--release",
                         _LABEL_PLACEHOLDER,
                         "--out",
@@ -914,6 +916,8 @@ def build_steps(
                     repeat_command=(
                         "just",
                         "budget-freeze",
+                        "--instance",
+                        inst_str,
                         "--release",
                         _LABEL_PLACEHOLDER,
                         "--out",

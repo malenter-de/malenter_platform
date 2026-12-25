@@ -12,6 +12,7 @@ from budget_pdf.checks import check
 from budget_pdf.export import amount_lines, write
 from budget_pdf.plans import OVERALL_UNIT, read_tables
 from budget_pdf.text import Line, Page, Word
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -27,7 +28,7 @@ def test_accounts_result_summary_reads_cents_and_checks_exact(
     rows, _ = accounts_rows("result", has_prev=True, variant=24)
     page = accounts_sheet("result", 2024, has_prev=True).rows(rows).page(75)
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     assert reading.document_kind == "annual_accounts"
@@ -57,7 +58,7 @@ def test_accounts_result_summary_reads_cents_and_checks_exact(
     # Row 20 is negative (trailing minus in PDF).
     assert table.rows[20].amounts[6] < 0
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_accounts_four_column_2019_summary_reads_without_previous_year(
@@ -66,7 +67,7 @@ def test_accounts_four_column_2019_summary_reads_without_previous_year(
     rows, _ = accounts_rows("result", has_prev=False, variant=22)
     page = accounts_sheet("result", 2019, has_prev=False).rows(rows).page(93)
 
-    reading = read_tables([page])
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -78,7 +79,7 @@ def test_accounts_four_column_2019_summary_reads_without_previous_year(
     assert table.comparison_column == 6
     assert 6 not in table.rows[22].amounts
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_accounts_detailed_items_continuation_header_and_negated_row_20(
@@ -124,7 +125,7 @@ def test_accounts_detailed_items_continuation_header_and_negated_row_20(
         )
     p2 = sheet.page(85)
 
-    reading = read_tables([p1, p2])
+    reading = read_tables([p1, p2], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -132,7 +133,7 @@ def test_accounts_detailed_items_continuation_header_and_negated_row_20(
     assert table.detailed
     assert [i.number for i in table.rows[20].items] == ["5511000", "5517000"]
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
 def test_accounts_financial_checks_subrows_and_omitted_zero_rows(
@@ -143,7 +144,7 @@ def test_accounts_financial_checks_subrows_and_omitted_zero_rows(
     p1 = sheet.rows({n: v for n, v in rows.items() if n <= 35}, subrows).page(87)
     p2 = sheet.rows({n: v for n, v in rows.items() if n > 35}).page(88)
 
-    reading = read_tables([p1, p2])
+    reading = read_tables([p1, p2], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
     [table] = reading.tables
@@ -154,7 +155,7 @@ def test_accounts_financial_checks_subrows_and_omitted_zero_rows(
     assert table.rows[48].comparison is None
     assert 8 not in table.rows[48].amounts
     assert table.problems == []
-    assert check(table).status == "exact"
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
     # Sub-rows 35a..35c are emitted in amount_lines right after row 35.
     emitted_rows = [line["row"] for line in amount_lines(1, table)]
@@ -170,9 +171,11 @@ def test_accounts_one_cent_off_in_total_or_comparison_fails(accounts_sheet, acco
     rows[1][2] += 1
     assert isinstance(rows[1][1], int)
     rows[1][3] = rows[1][1] - rows[1][2]  # keep comparison exact so only row 10 fails
-    [table] = read_tables([accounts_sheet("result", 2024).rows(rows).page(75)]).tables
+    [table] = read_tables(
+        [accounts_sheet("result", 2024).rows(rows).page(75)], profile=SCHLESWIG_HOLSTEIN
+    ).tables
 
-    verdict = check(table)
+    verdict = check(table, profile=SCHLESWIG_HOLSTEIN)
     assert verdict.status == "failed"
     assert any(
         f.row == 10 and f.column == 6 and f.source == "rows" and not f.rounding
@@ -183,9 +186,11 @@ def test_accounts_one_cent_off_in_total_or_comparison_fails(accounts_sheet, acco
     rows2, _ = accounts_rows("result", has_prev=True, variant=24)
     assert isinstance(rows2[2][3], int)
     rows2[2][3] += 1
-    [table2] = read_tables([accounts_sheet("result", 2024).rows(rows2).page(75)]).tables
+    [table2] = read_tables(
+        [accounts_sheet("result", 2024).rows(rows2).page(75)], profile=SCHLESWIG_HOLSTEIN
+    ).tables
 
-    verdict2 = check(table2)
+    verdict2 = check(table2, profile=SCHLESWIG_HOLSTEIN)
     assert verdict2.status == "failed"
     assert [(f.row, f.column, f.source, f.rounding) for f in verdict2.findings] == [
         (2, 7, "comparison", False)
@@ -195,9 +200,11 @@ def test_accounts_one_cent_off_in_total_or_comparison_fails(accounts_sheet, acco
     frows, fsub = accounts_rows("financial", has_prev=True)
     assert isinstance(frows[1][3], int)
     frows[1][3] -= 1
-    [ftable] = read_tables([accounts_sheet("financial", 2024).rows(frows, fsub).page(88)]).tables
+    [ftable] = read_tables(
+        [accounts_sheet("financial", 2024).rows(frows, fsub).page(88)], profile=SCHLESWIG_HOLSTEIN
+    ).tables
 
-    fverdict = check(ftable)
+    fverdict = check(ftable, profile=SCHLESWIG_HOLSTEIN)
     assert fverdict.status == "failed"
     assert [(f.row, f.column, f.source, f.rounding) for f in fverdict.findings] == [
         (1, 7, "comparison", False)
@@ -231,7 +238,9 @@ def test_accounts_ignores_other_chapters_nachrichtlich_and_footnotes(
         ],
     )
 
-    reading = read_tables([balance_sheet, statement_page, nach_page, footnote_page])
+    reading = read_tables(
+        [balance_sheet, statement_page, nach_page, footnote_page], profile=SCHLESWIG_HOLSTEIN
+    )
 
     assert reading.skipped == []
     assert [t.pages for t in reading.tables] == [[75]]
@@ -242,8 +251,8 @@ def test_accounts_export_and_cli_name_kind_year_and_format_cents(
 ) -> None:
     rows, _ = accounts_rows("result", has_prev=True, variant=24)
     page = accounts_sheet("result", 2024).rows(rows).page(1)
-    reading = read_tables([page])
-    verdicts = [check(t) for t in reading.tables]
+    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
+    verdicts = [check(t, profile=SCHLESWIG_HOLSTEIN) for t in reading.tables]
 
     tables_path, amounts_path, _ = write(tmp_path, "accounts", "ef" * 32, reading.tables, verdicts)
     [trow] = _read_csv(tables_path)
@@ -288,8 +297,8 @@ def test_accounts_strips_footnote_digit_between_operator_and_label(
             op = "-" if number == 20 else ("=" if number in {10, 17, 18, 21, 24} else "+")
             sheet.row(number, f"Zeile {number}", values, operator=op)
 
-    [table] = read_tables([sheet.page(97)]).tables
-    assert check(table).status == "exact"
+    [table] = read_tables([sheet.page(97)], profile=SCHLESWIG_HOLSTEIN).tables
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
     assert table.rows[22].label == "Jahresergebnis (= Zeilen 18 und 21)"
 
     # Also strip a footnote digit printed inline between `=` and the label words.
@@ -301,6 +310,6 @@ def test_accounts_strips_footnote_digit_between_operator_and_label(
             op = "-" if number == 20 else ("=" if number in {10, 17, 18, 21, 24} else "+")
             sheet_inline.row(number, f"Zeile {number}", values, operator=op)
 
-    [table_inline] = read_tables([sheet_inline.page(101)]).tables
-    assert check(table_inline).status == "exact"
+    [table_inline] = read_tables([sheet_inline.page(101)], profile=SCHLESWIG_HOLSTEIN).tables
+    assert check(table_inline, profile=SCHLESWIG_HOLSTEIN).status == "exact"
     assert table_inline.rows[22].label == "Jahresergebnis (= Zeilen 18 und 21)"

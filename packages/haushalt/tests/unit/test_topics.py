@@ -25,6 +25,7 @@ from haushalt.topics import (
     build_topics_answer_from_loaders,
     validate_topics_against_loaders,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -594,6 +595,7 @@ def test_build_topics_answer_deduplicates_ancestors_computes_own_share_items_and
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda _py, slug: detail if slug == "produktbudget-61100" else None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     # Validates cleanly against OpenAPI contract
@@ -692,6 +694,7 @@ def test_review_1_m4_topics_answer_deterministic_across_hash_seeds() -> None:
 import json, sys
 from haushalt.instance import TopicConfig
 from haushalt.topics import build_topics_answer_from_loaders
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 tree = {
     "lens": "task",
@@ -767,6 +770,7 @@ ans = build_topics_answer_from_loaders(
     release=budget["release"], area=budget["area"], topics=(topic,),
     budget=budget, task_trees_by_plan_year={2026: tree},
     accounts_by_year={}, tax_overview=None, load_unit=lambda py, slug: None,
+    profile=SCHLESWIG_HOLSTEIN,
 )
 sys.stdout.write(json.dumps(ans, ensure_ascii=False))
 """
@@ -932,6 +936,7 @@ def test_review_1_l8_five_moved_rules_covered_directly() -> None:
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     parts_moved = ans_moved["topics"][0]["years"][0]["parts"]
     assert [p["id"] for p in parts_moved] == ["u-moved-nonzero"]
@@ -1045,6 +1050,7 @@ def test_review_1_l8_five_moved_rules_covered_directly() -> None:
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     core_tp = ans_core["topics"][0]
     assert core_tp["core_series"] is not None
@@ -1242,6 +1248,7 @@ def test_review_1_l8_five_moved_rules_covered_directly() -> None:
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     yrs_hr = {y["fiscal_year"]: y for y in ans_hr["topics"][0]["years"]}
     assert yrs_hr[2024]["is_missing"] is True
@@ -1440,6 +1447,7 @@ def test_review_1_l8_five_moved_rules_covered_directly() -> None:
         accounts_by_year={},
         tax_overview=tov_rem,
         load_unit=lambda py, slug: detail_rem if slug == "u-611" else None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     acc_rem = ans_rem["topics"][0]["years"][0]["accounts"]
     assert acc_rem["has_calculated_remainder"] is True
@@ -1519,6 +1527,7 @@ def test_extract_node_interest_paid_supplement_and_whole_budget_interest() -> No
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert ans["whole_budget_interest"] == [
         {
@@ -1735,6 +1744,7 @@ def test_review_2_l5_nonzero_core_cut_item_and_four_extra_rules() -> None:
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: det_25 if py == 2025 else det_26,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     cs = ans_cut["topics"][0]["core_series"]
     assert cs is not None
@@ -1904,6 +1914,7 @@ def test_review_2_l5_nonzero_core_cut_item_and_four_extra_rules() -> None:
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: det_25 if py == 2025 else (det_unrep if py == 2026 else det_27),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     y26_u = next(y for y in ans_unrep["topics"][0]["years"] if y["fiscal_year"] == 2026)
     assert y26_u["missing_reason_kind"] == "items_unreported"
@@ -2117,6 +2128,7 @@ def test_review_2_m1_account_lines_supplement_shared_and_all_four_rules() -> Non
         accounts_by_year={},
         tax_overview=tov,
         load_unit=lambda py, slug: detail if slug == "u-611" else None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     supp = ans["topics"][0]["years"][0]["parts_supplement"]
     assert supp is not None
@@ -2140,6 +2152,7 @@ def test_review_2_m1_account_lines_supplement_shared_and_all_four_rules() -> Non
         plan_year=2026,
         tax_overview=tov,
         block_slug_filter=(("ordinary_income", "taxes"),),
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert direct is not None
     assert direct["changes"] == supp["changes"]
@@ -2329,6 +2342,7 @@ def test_review_3_m1_mixed_dropped_and_kept_rows_original_totals() -> None:
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: detail if slug == "u-611" else None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     acc = ans["topics"][0]["years"][0]["accounts"]
     assert acc is not None
@@ -2603,6 +2617,7 @@ def test_review_3_l5_items_course_dropped_supplement_number_and_sum_core_zero() 
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: detail_25 if py == 2025 else detail_26,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     ic_years = {y["fiscal_year"]: y for y in ans_a["topics"][0]["items_course"]["years"]}
     assert ic_years[2025]["basis"] == "plan"
@@ -2761,6 +2776,7 @@ def test_review_3_l5_items_course_dropped_supplement_number_and_sum_core_zero() 
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: None,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     topic_b = ans_b["topics"][0]
     assert topic_b["core_series"] is not None
@@ -2866,6 +2882,7 @@ def test_review_topics_final_l1_sum_core_reaches_none_and_zero_guards() -> None:
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: None,
+        profile=SCHLESWIG_HOLSTEIN,
     )["topics"][0]
     assert ans_none["core_series"] is not None
     assert ans_none["core_series"]["part_count"] == 2
@@ -3016,6 +3033,7 @@ def test_review_topics_final_l1_sum_core_reaches_none_and_zero_guards() -> None:
         accounts_by_year={},
         tax_overview=None,
         load_unit=lambda py, slug: detail_24 if py == 2024 else detail_26,
+        profile=SCHLESWIG_HOLSTEIN,
     )["topics"][0]
     assert ans_zero["core_series"] is not None
     assert ans_zero["core_series"]["part_count"] == 2

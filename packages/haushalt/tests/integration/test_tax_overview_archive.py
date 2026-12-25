@@ -36,6 +36,7 @@ from haushalt.tax_overview import (
     map_tax_overviews,
     reconcile_tax_overviews,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ReleaseRow
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(180)]
@@ -151,7 +152,7 @@ def _extract_accounts_single_items(
         if pdf is None:
             continue
         sha = _sha256(pdf)
-        reading = read_tables(read_pages(pdf))
+        reading = read_tables(read_pages(pdf), profile=SCHLESWIG_HOLSTEIN)
         year_items: dict[str, AccountsSingleAccount] = {}
         for table in reading.tables:
             if table.statement != "result":
@@ -183,11 +184,13 @@ def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> 
         pdf = _find_pdf(archive, filename)
         if pdf is None:
             pytest.skip(f"Missing archived plan: {filename}")
-        overview_reading = read_tax_overviews(read_pages(pdf, range(1, 50)))
+        overview_reading = read_tax_overviews(
+            read_pages(pdf, range(1, 50)), profile=SCHLESWIG_HOLSTEIN
+        )
         reading = Reading(tax_overviews=overview_reading.tables)
         loaded_tables.extend(
             _to_loaded_tables(
-                map_tax_overviews(reading),
+                map_tax_overviews(reading, profile=SCHLESWIG_HOLSTEIN),
                 source_kind="budget_plan",
                 source_plan_year=year,
                 source_supplement=None,
@@ -199,11 +202,13 @@ def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> 
         pdf = _find_pdf(archive, filename)
         if pdf is None:
             continue
-        overview_reading = read_tax_overviews(read_pages(pdf, range(1, 50)))
+        overview_reading = read_tax_overviews(
+            read_pages(pdf, range(1, 50)), profile=SCHLESWIG_HOLSTEIN
+        )
         reading = Reading(tax_overviews=overview_reading.tables)
         loaded_tables.extend(
             _to_loaded_tables(
-                map_tax_overviews(reading),
+                map_tax_overviews(reading, profile=SCHLESWIG_HOLSTEIN),
                 source_kind="supplementary_budget",
                 source_plan_year=year,
                 source_supplement=supp_no,
@@ -229,6 +234,7 @@ def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> 
         column_corrections=col_corrs,
         cell_corrections=cell_corrs,
         ars=ars,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     assert rec.skipped_tables == ()
     assert rec.unapplied_corrections == ()
@@ -347,6 +353,7 @@ def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> 
             )
             for idx, c in enumerate(rec.corrections, start=1)
         ),
+        profile=SCHLESWIG_HOLSTEIN,
     )
 
     payload = get_tax_overview(rel, ars)
@@ -421,7 +428,12 @@ def test_archive_annual_accounts_override_mislabeled_2024_without_corrections_to
 
     supp_tables = _to_loaded_tables(
         map_tax_overviews(
-            Reading(tax_overviews=read_tax_overviews(read_pages(supp_pdf, range(1, 50))).tables)
+            Reading(
+                tax_overviews=read_tax_overviews(
+                    read_pages(supp_pdf, range(1, 50)), profile=SCHLESWIG_HOLSTEIN
+                ).tables
+            ),
+            profile=SCHLESWIG_HOLSTEIN,
         ),
         source_kind="supplementary_budget",
         source_plan_year=2026,
@@ -437,6 +449,7 @@ def test_archive_annual_accounts_override_mislabeled_2024_without_corrections_to
         accounts_by_year=accounts_2024,
         column_corrections=(),
         ars=instance.area.ars,
+        profile=SCHLESWIG_HOLSTEIN,
     )
     # Gewerbesteuer (1,950 TEUR vs 2,143,047 EUR) and other differing accounts are caught & overridden.
     diffs_by_code = {d.line_code: d for d in rec.accounts_diffs}

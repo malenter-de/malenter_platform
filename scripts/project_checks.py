@@ -49,8 +49,11 @@ from pathlib import Path
 from common import PROJECT_ROOT
 
 # Packages under packages/ that are not dataset application packages:
-# malenter owns the shared mechanics; budget_pdf and election_files are pure readers.
-_NON_APPLICATION_PACKAGES = frozenset({"malenter", "budget_pdf", "election_files"})
+# malenter owns the shared mechanics; haushaltsrecht owns state budget law;
+# budget_pdf and election_files are pure readers.
+_NON_APPLICATION_PACKAGES = frozenset(
+    {"malenter", "budget_pdf", "haushaltsrecht", "election_files"}
+)
 
 # Similarity threshold matching the review's AST duplication audit (kiss_dup.py).
 _AST_SIMILARITY_THRESHOLD = 0.80
@@ -398,6 +401,8 @@ def check_portal_domain() -> None:
 
 _FORM_ROW_MAX = 48
 _SUBROW_CODE_RE = re.compile(r"^([1-9]\d?)[a-f]$")
+_FRAMEWORK_REGEX_RE = re.compile(r"\[1-6\](?:\\\.|\[0-9\]|\\d|\{)")
+_ACCOUNT_PREFIX_RE = re.compile(r"^[4-7]\d{2,3}$")
 _SQL_ROW_NO_LITERAL_RE = re.compile(
     r"\brow_no\s*(?:=|!=|<>|<|>|<=|>=|\bIN\b|\bNOT\s+IN\b|\bBETWEEN\b)\s*"
     r"(?:\(\s*\d|\bANY\s*\(\s*(?:ARRAY\s*\[\s*\d|'?\{\s*\d)|\d)",
@@ -556,6 +561,8 @@ def _is_row_expr(node: ast.AST) -> bool:
     if isinstance(node, ast.Attribute):
         if _ROW_IDENT_RE.fullmatch(node.attr) is not None:
             return True
+        if node.attr == "total":
+            return True
         return node.attr == "code" and _is_row_expr(node.value)
     if isinstance(node, ast.Subscript):
         return (
@@ -614,7 +621,7 @@ ALLOWED_WEB_FORM_ROW_EXCEPTIONS: dict[tuple[str, str], str] = {
 
 # Patterns forbidden under web/*/src/** so model-form row numbers, feeds
 # constants, row-keyed maps, and printed-label row regexes stay in the API
-# (backed by budget_pdf.state_forms) and never return to the portal.
+# (backed by haushaltsrecht.state_forms) and never return to the portal.
 _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "feeds-const",
@@ -868,25 +875,22 @@ def _scan_web_form_row_violations(
     return violations
 
 
-def _expected_row_meta_payload() -> dict[str, object]:
-    """Load canonical row-spec metadata from ``packages/budget_pdf/src/budget_pdf/state_forms.py``."""
-    state_forms_path = PROJECT_ROOT / "packages/budget_pdf/src/budget_pdf/state_forms.py"
-    spec = importlib.util.spec_from_file_location("_gate_state_forms", state_forms_path)
-    if spec is None or spec.loader is None:
-        msg = f"Unable to load {state_forms_path}"
-        raise RuntimeError(msg)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
+def _expected_row_meta_payload() -> dict[str, dict[str, dict[str, object]]]:
+    """Load canonical row-spec metadata from ``haushaltsrecht.SCHLESWIG_HOLSTEIN``."""
+    src_dir = str(PROJECT_ROOT / "packages/haushaltsrecht/src")
+    added = src_dir not in sys.path
+    if added:
+        sys.path.insert(0, src_dir)
     try:
-        spec.loader.exec_module(module)
-        payload = module.row_specs_payload()
+        mod = importlib.import_module("haushaltsrecht")
+        return mod.SCHLESWIG_HOLSTEIN.row_specs_payload()
     finally:
-        sys.modules.pop(spec.name, None)
-    return payload
+        if added and src_dir in sys.path:
+            sys.path.remove(src_dir)
 
 
 def _check_web_row_meta_sync(root: Path) -> list[str]:
-    """Verify ``web/haushalt/tests/helpers/row-meta.json`` matches ``budget_pdf.state_forms``."""
+    """Verify ``web/haushalt/tests/helpers/row-meta.json`` matches ``haushaltsrecht.state_forms``."""
     meta_path = root / "web/haushalt/tests/helpers/row-meta.json"
     if not meta_path.is_file():
         return []
@@ -898,7 +902,7 @@ def _check_web_row_meta_sync(root: Path) -> list[str]:
     if actual != expected:
         return [
             "web/haushalt/tests/helpers/row-meta.json: out of sync with "
-            "packages/budget_pdf/src/budget_pdf/state_forms.py; regenerate with "
+            "packages/haushaltsrecht/src/haushaltsrecht/state_forms.py; regenerate with "
             "`uv run python web/haushalt/scripts/gen-row-meta.py`"
         ]
     return []
@@ -913,7 +917,7 @@ def find_form_row_violations(
     """Return every hardcoded model-form row violation under backend and web sources.
 
     Model-form row numbers, totals, mappings, financing accounts and word
-    catalogues belong in ``packages/budget_pdf/src/budget_pdf/state_forms.py``
+    catalogues belong in ``packages/haushaltsrecht/src/haushaltsrecht/state_forms.py``
     and reach the portal via the read API's ``block``, ``total``, plain names
     and slugs. Neither ``packages/haushalt/src`` nor ``web/*/src/**`` may
     hardcode model-form row numbers, ``FEEDS_*`` constants, row-keyed maps, or
@@ -931,9 +935,13 @@ def find_form_row_violations(
 
     matched_allowlist: set[str] = set()
     matched_web_allowlist: set[tuple[str, str]] = set()
-    haushalt_src = root / "packages" / "haushalt" / "src"
-    if haushalt_src.is_dir():
-        for py_file in sorted(haushalt_src.rglob("*.py")):
+    for py_root in (
+        root / "packages" / "haushalt" / "src",
+        root / "packages" / "budget_pdf" / "src",
+    ):
+        if not py_root.is_dir():
+            continue
+        for py_file in sorted(py_root.rglob("*.py")):
             rel_path = py_file.relative_to(root).as_posix()
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
             assigned_values: dict[str, list[ast.expr]] = {}
@@ -976,6 +984,18 @@ def find_form_row_violations(
                         ):
                             file_hits.append(
                                 (node.lineno, f"row-number comparison ({ast.unparse(node)})")
+                            )
+                        elif (
+                            isinstance(comp, ast.Constant)
+                            and not isinstance(comp.value, bool)
+                            and comp.value == _FORM_ROW_MAX
+                        ) or (
+                            isinstance(left, ast.Constant)
+                            and not isinstance(left.value, bool)
+                            and left.value == _FORM_ROW_MAX
+                        ):
+                            file_hits.append(
+                                (node.lineno, f"hardcoded max form row ({ast.unparse(node)})")
                             )
                         elif (
                             isinstance(op, (ast.In, ast.NotIn))
@@ -1046,6 +1066,57 @@ def find_form_row_violations(
                             )
                         )
                 elif isinstance(node, ast.Call):
+                    call_name = _node_ident_name(node.func)
+                    if (
+                        call_name == "Finding"
+                        and node.args
+                        and isinstance(node.args[0], ast.Constant)
+                        and _is_form_row_int(node.args[0].value, min_value=1)
+                    ):
+                        file_hits.append(
+                            (
+                                node.lineno,
+                                f"hardcoded Finding row literal ({ast.unparse(node)})",
+                            )
+                        )
+                    if (
+                        isinstance(node.func, ast.Attribute)
+                        and node.func.attr in {"compile", "match", "fullmatch", "search"}
+                        and node.args
+                        and isinstance(node.args[0], ast.Constant)
+                        and isinstance(node.args[0].value, str)
+                        and _FRAMEWORK_REGEX_RE.search(node.args[0].value)
+                    ):
+                        file_hits.append(
+                            (
+                                node.lineno,
+                                f"hardcoded product-framework regex ({ast.unparse(node)})",
+                            )
+                        )
+                    if (
+                        isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "startswith"
+                        and node.args
+                    ):
+                        prefix_arg = node.args[0]
+                        prefix_strs: list[str] = []
+                        if isinstance(prefix_arg, ast.Constant) and isinstance(
+                            prefix_arg.value, str
+                        ):
+                            prefix_strs.append(prefix_arg.value)
+                        elif isinstance(prefix_arg, ast.Tuple):
+                            prefix_strs.extend(
+                                elt.value
+                                for elt in prefix_arg.elts
+                                if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                            )
+                        if any(_ACCOUNT_PREFIX_RE.fullmatch(s) for s in prefix_strs):
+                            file_hits.append(
+                                (
+                                    node.lineno,
+                                    f"hardcoded account-prefix literal ({ast.unparse(node)})",
+                                )
+                            )
                     for kw in node.keywords:
                         if (
                             kw.arg is not None
@@ -1143,7 +1214,7 @@ def find_form_row_violations(
                 seen_hits.add((lineno, detail))
                 violations.append(
                     f"{rel_path}:{lineno}: {detail}; take rows by meaning from "
-                    "budget_pdf.state_forms"
+                    "haushaltsrecht.state_forms"
                 )
 
     violations.extend(
@@ -1175,7 +1246,7 @@ def check_form_rows() -> None:
     """Gate stage refusing hardcoded model-form row numbers in backend and web sources."""
     violations = find_form_row_violations(PROJECT_ROOT)
     if violations:
-        print("model-form row numbers hardcoded outside budget_pdf.state_forms:")
+        print("model-form row numbers hardcoded outside haushaltsrecht.state_forms:")
         for violation in violations:
             print(f"  {violation}")
         sys.exit(1)
@@ -1892,17 +1963,471 @@ def check_unit_heuristics() -> None:
         sys.exit(1)
 
 
+# Allowed workspace package-to-package imports for every package under
+# packages/. Must stay in lockstep with ARCHITECTURE.md ("Allowed package
+# imports"). Every package under packages/ must be listed here.
+ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
+    "malenter": frozenset(),
+    "haushaltsrecht": frozenset(),
+    "budget_pdf": frozenset({"haushaltsrecht"}),
+    "election_files": frozenset(),
+    "haushalt": frozenset({"malenter", "haushaltsrecht"}),
+    "bevoelkerung": frozenset({"malenter"}),
+    "finanzstatistik": frozenset({"malenter"}),
+}
+
+# Temporary cross-package imports left on purpose, keyed by
+# (repo-relative path, target package) -> reason. Stale entries fail the gate
+# so this list may only shrink.
+ALLOWED_PACKAGE_IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "packages/haushalt/src/haushalt/load.py",
+        "budget_pdf",
+    ): "Reads budget PDFs and runs PDF-level checks until hh-core-handover",
+    (
+        "packages/haushalt/src/haushalt/structure.py",
+        "budget_pdf",
+    ): "Re-checks amended budget tables with budget_pdf types until hh-core-handover",
+    (
+        "packages/haushalt/src/haushalt/tax_overview.py",
+        "budget_pdf",
+    ): "Reads and checks tax overview tables from budget PDFs until hh-core-handover",
+}
+
+# Exact reader symbols allowed under each ALLOWED_PACKAGE_IMPORT_EXCEPTIONS
+# entry, keyed by (repo-relative path, target package) -> frozenset of
+# "module.symbol" names. Any other symbol, wildcard import, bare package import,
+# or dynamic import fails the gate so state-law re-exports cannot sneak back
+# through an excepted file.
+ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS: dict[tuple[str, str], frozenset[str]] = {
+    (
+        "packages/haushalt/src/haushalt/load.py",
+        "budget_pdf",
+    ): frozenset(
+        {
+            "budget_pdf.checks.Verdict",
+            "budget_pdf.checks.check",
+            "budget_pdf.plans.Item",
+            "budget_pdf.plans.Reading",
+            "budget_pdf.plans.Row",
+            "budget_pdf.plans.SUBROW",
+            "budget_pdf.plans.SubRow",
+            "budget_pdf.plans.Table",
+            "budget_pdf.plans.Unit",
+            "budget_pdf.plans.read_tables",
+            "budget_pdf.text.read_pages",
+        }
+    ),
+    (
+        "packages/haushalt/src/haushalt/structure.py",
+        "budget_pdf",
+    ): frozenset(
+        {
+            "budget_pdf.checks.check",
+            "budget_pdf.plans.Column",
+            "budget_pdf.plans.Item",
+            "budget_pdf.plans.OVERALL_UNIT",
+            "budget_pdf.plans.Row",
+            "budget_pdf.plans.SUBROW",
+            "budget_pdf.plans.SubRow",
+            "budget_pdf.plans.Table",
+        }
+    ),
+    (
+        "packages/haushalt/src/haushalt/tax_overview.py",
+        "budget_pdf",
+    ): frozenset(
+        {
+            "budget_pdf.plans.Reading",
+            "budget_pdf.tax_overview.TaxOverviewTable",
+            "budget_pdf.tax_overview.check_tax_overview",
+        }
+    ),
+}
+
+# Pure types, errors, and state lookup that packages outside haushaltsrecht may
+# import from the top-level haushaltsrecht package. State-specific constants
+# (SCHLESWIG_HOLSTEIN, STATE_PROFILES) and internal law submodules (state_forms,
+# forms, account_chart, profiles) stay behind StateProfile.
+ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS: frozenset[str] = frozenset(
+    {
+        "AccountChartInfo",
+        "FormRowSpec",
+        "FormattedAccountLabel",
+        "InvalidFrameworkCodeError",
+        "RowBlock",
+        "Rule",
+        "StateProfile",
+        "TaxOverviewLineSpec",
+        "UnknownStateError",
+        "get_state_profile",
+    }
+)
+
+# Relocated state-law files/directories that moved into packages/haushaltsrecht
+# and must not reappear as second copies or re-exports.
+_RELOCATED_STATE_LAW_PATHS: tuple[str, ...] = (
+    "packages/budget_pdf/src/budget_pdf/state_forms.py",
+    "packages/budget_pdf/src/budget_pdf/account_chart.py",
+    "packages/budget_pdf/src/budget_pdf/forms.py",
+    "packages/haushalt/src/haushalt/frameworks",
+)
+
+
+def _collect_dynamic_import_aliases(tree: ast.AST) -> tuple[set[str], set[str], set[str]]:
+    """Return ``(direct_fns, sys_aliases, sys_modules_aliases)`` for ``tree``."""
+    direct_fns: set[str] = {"__import__", "import_module", "find_spec", "resolve_name"}
+    sys_aliases: set[str] = {"sys"}
+    sys_modules_aliases: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "sys":
+                    sys_aliases.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            if node.module in {"importlib", "importlib.util"}:
+                for alias in node.names:
+                    if alias.name in {"import_module", "find_spec", "__import__"}:
+                        direct_fns.add(alias.asname or alias.name)
+            elif node.module == "builtins":
+                for alias in node.names:
+                    if alias.name == "__import__":
+                        direct_fns.add(alias.asname or alias.name)
+            elif node.module == "pkgutil":
+                for alias in node.names:
+                    if alias.name == "resolve_name":
+                        direct_fns.add(alias.asname or alias.name)
+            elif node.module == "sys":
+                for alias in node.names:
+                    if alias.name == "modules":
+                        sys_modules_aliases.add(alias.asname or alias.name)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            rhs = node.value
+            is_dyn_fn = (isinstance(rhs, ast.Name) and rhs.id in direct_fns) or (
+                isinstance(rhs, ast.Attribute)
+                and rhs.attr in {"import_module", "find_spec", "__import__", "resolve_name"}
+            )
+            if is_dyn_fn:
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        direct_fns.add(tgt.id)
+            elif (
+                isinstance(rhs, ast.Attribute)
+                and rhs.attr == "modules"
+                and isinstance(rhs.value, ast.Name)
+                and rhs.value.id in sys_aliases
+            ):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        sys_modules_aliases.add(tgt.id)
+    return direct_fns, sys_aliases, sys_modules_aliases
+
+
+def _is_sys_modules_expr(
+    node: ast.AST, *, sys_aliases: set[str], sys_modules_aliases: set[str]
+) -> bool:
+    if isinstance(node, ast.Name) and node.id in sys_modules_aliases:
+        return True
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr == "modules"
+        and isinstance(node.value, ast.Name)
+        and node.value.id in sys_aliases
+    )
+
+
+def _dynamic_import_target(
+    node: ast.Call,
+    *,
+    direct_fns: set[str],
+    sys_aliases: set[str],
+    sys_modules_aliases: set[str],
+) -> str | None:
+    """Return the static module name string of a dynamic import call, if any."""
+    func = node.func
+    is_dynamic = (isinstance(func, ast.Name) and func.id in direct_fns) or (
+        isinstance(func, ast.Attribute)
+        and func.attr in {"import_module", "find_spec", "__import__", "resolve_name"}
+    )
+    if is_dynamic:
+        raw: str | None = None
+        if (
+            node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            raw = node.args[0].value
+        else:
+            for kw in node.keywords:
+                if (
+                    kw.arg == "name"
+                    and isinstance(kw.value, ast.Constant)
+                    and isinstance(kw.value.value, str)
+                ):
+                    raw = kw.value.value
+                    break
+        return raw.split(":", 1)[0] if raw else None
+    if (
+        isinstance(func, ast.Attribute)
+        and func.attr in {"get", "pop", "setdefault"}
+        and _is_sys_modules_expr(
+            func.value, sys_aliases=sys_aliases, sys_modules_aliases=sys_modules_aliases
+        )
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    ):
+        return node.args[0].value
+    return None
+
+
+def _iter_imported_entries(tree: ast.AST) -> list[tuple[int, str, str, str | None]]:
+    """Collect ``(lineno, top_pkg, full_module, imported_name_or_none)`` across the AST."""
+    direct_fns, sys_aliases, sys_modules_aliases = _collect_dynamic_import_aliases(tree)
+    found: list[tuple[int, str, str, str | None]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                found.append((node.lineno, alias.name.split(".", 1)[0], alias.name, None))
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0 and node.module:
+                top = node.module.split(".", 1)[0]
+                for alias in node.names:
+                    found.append((node.lineno, top, node.module, alias.name))
+        elif isinstance(node, ast.Call):
+            target = _dynamic_import_target(
+                node,
+                direct_fns=direct_fns,
+                sys_aliases=sys_aliases,
+                sys_modules_aliases=sys_modules_aliases,
+            )
+            if target:
+                found.append((node.lineno, target.split(".", 1)[0], target, None))
+        elif (
+            isinstance(node, ast.Subscript)
+            and _is_sys_modules_expr(
+                node.value, sys_aliases=sys_aliases, sys_modules_aliases=sys_modules_aliases
+            )
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        ):
+            target = node.slice.value
+            found.append((node.lineno, target.split(".", 1)[0], target, None))
+    return found
+
+
+def _module_name_from_src_path(rel_path: str, pkg: str) -> str | None:
+    prefix = f"packages/{pkg}/src/"
+    if not rel_path.startswith(prefix) or not rel_path.endswith(".py"):
+        return None
+    mod = rel_path[len(prefix) : -3].replace("/", ".")
+    if mod.endswith(".__init__"):
+        mod = mod[: -len(".__init__")]
+    return mod
+
+
+def find_package_import_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_imports: Mapping[str, frozenset[str]] = ALLOWED_PACKAGE_IMPORTS,
+    allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_PACKAGE_IMPORT_EXCEPTIONS,
+    allowed_exception_symbols: Mapping[
+        tuple[str, str], frozenset[str]
+    ] = ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS,
+) -> list[str]:
+    """Return every package-import boundary violation found under ``root``.
+
+    Checks:
+    1. Every package under ``packages/`` is declared in ``allowed_imports`` and
+       no stale or unknown package appears in the table.
+    2. Relocated state-law modules/directories do not reappear at their old
+       locations in ``budget_pdf`` or ``haushalt``.
+    3. Every Python file under ``packages/<pkg>/src/`` imports only workspace
+       packages listed for ``<pkg>`` in ``allowed_imports`` (including imports
+       inside functions, methods, classes, ``TYPE_CHECKING`` blocks, and static
+       or aliased ``importlib.import_module`` / ``find_spec`` / ``__import__``
+       calls), unless explicitly justified in ``allowed_exceptions`` (and, when
+       pinned in ``allowed_exception_symbols``, importing only the declared
+       symbols).
+    4. Packages outside ``haushaltsrecht`` may import only pure types, errors,
+       and ``get_state_profile`` from top-level ``haushaltsrecht`` — never
+       state-specific globals (``SCHLESWIG_HOLSTEIN``), wildcard imports, or
+       internal law submodules (``haushaltsrecht.state_forms``, ``.forms``,
+       ``.account_chart``, ``.profiles``).
+    5. Every entry in ``allowed_exceptions`` has a non-empty reason and still
+       matches a real import, so the exception list may only shrink.
+    """
+    violations: list[str] = []
+
+    for key, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_PACKAGE_IMPORT_EXCEPTIONS[{key!r}] has an empty reason")
+
+    for rel_path in _RELOCATED_STATE_LAW_PATHS:
+        if (root / rel_path).exists():
+            violations.append(
+                f"{rel_path}: relocated state-law module/directory must live only in "
+                "packages/haushaltsrecht (no second copy or re-export)"
+            )
+
+    packages_dir = root / "packages"
+    discovered: set[str] = set()
+    if packages_dir.is_dir():
+        for pkg_dir in sorted(packages_dir.iterdir()):
+            if (
+                not pkg_dir.is_dir()
+                or pkg_dir.name.startswith(".")
+                or pkg_dir.name == "__pycache__"
+            ):
+                continue
+            if (pkg_dir / "src").is_dir() or (pkg_dir / "pyproject.toml").is_file():
+                discovered.add(pkg_dir.name)
+
+    for pkg in sorted(discovered - set(allowed_imports)):
+        violations.append(
+            f"packages/{pkg}: package is not declared in ALLOWED_PACKAGE_IMPORTS "
+            "(update scripts/project_checks.py and ARCHITECTURE.md)"
+        )
+    for pkg in sorted(set(allowed_imports) - discovered):
+        violations.append(
+            f"ALLOWED_PACKAGE_IMPORTS[{pkg!r}]: package does not exist under packages/"
+        )
+
+    all_known_packages = discovered | set(allowed_imports)
+    for pkg, targets in sorted(allowed_imports.items()):
+        for target in sorted(targets):
+            if target == pkg:
+                violations.append(f"ALLOWED_PACKAGE_IMPORTS[{pkg!r}]: package must not list itself")
+            elif target not in discovered:
+                violations.append(
+                    f"ALLOWED_PACKAGE_IMPORTS[{pkg!r}]: unknown target package {target!r}"
+                )
+
+    matched_exceptions: set[tuple[str, str]] = set()
+    matched_exception_symbols: dict[tuple[str, str], set[str]] = {}
+    excepted_reexported_names: dict[tuple[str, str], dict[str, str]] = {}
+    for (exc_rel_path, exc_target), pinned_symbols in allowed_exception_symbols.items():
+        parts = exc_rel_path.split("/")
+        if len(parts) >= 4 and parts[0] == "packages" and parts[2] == "src":
+            exc_pkg = parts[1]
+            exc_mod = _module_name_from_src_path(exc_rel_path, exc_pkg)
+            if exc_mod:
+                bucket = excepted_reexported_names.setdefault((exc_pkg, exc_mod), {})
+                for qual in pinned_symbols:
+                    bucket[qual.rsplit(".", 1)[-1]] = exc_target
+
+    for pkg in sorted(discovered):
+        src_dir = packages_dir / pkg / "src"
+        if not src_dir.is_dir():
+            continue
+        allowed = allowed_imports.get(pkg, frozenset())
+        allowed_desc = ", ".join(sorted(allowed)) if allowed else "none"
+        for py_file in sorted(src_dir.rglob("*.py")):
+            if "__pycache__" in py_file.parts:
+                continue
+            rel_path = py_file.relative_to(root).as_posix()
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+            for lineno, target, full_module, symbol in _iter_imported_entries(tree):
+                if target == pkg and symbol is not None:
+                    reexports = excepted_reexported_names.get((pkg, full_module))
+                    if reexports and symbol in reexports:
+                        origin_pkg = reexports[symbol]
+                        if (
+                            origin_pkg not in allowed
+                            and (rel_path, origin_pkg) not in allowed_exceptions
+                        ):
+                            violations.append(
+                                f"{rel_path}:{lineno}: forbidden transitive import of {symbol!r} "
+                                f"(from {origin_pkg!r}) via excepted module {full_module!r}"
+                            )
+                    continue
+                if target not in all_known_packages or target == pkg:
+                    continue
+                if target in allowed:
+                    if target == "haushaltsrecht":
+                        if full_module != "haushaltsrecht":
+                            violations.append(
+                                f"{rel_path}:{lineno}: direct import from {full_module!r} "
+                                "bypasses StateProfile; read state rules through a handed StateProfile"
+                            )
+                        elif symbol is None or symbol == "*":
+                            violations.append(
+                                f"{rel_path}:{lineno}: bare or wildcard import of 'haushaltsrecht' "
+                                "bypasses StateProfile; import StateProfile or get_state_profile explicitly"
+                            )
+                        elif symbol not in ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS:
+                            violations.append(
+                                f"{rel_path}:{lineno}: importing {symbol!r} from 'haushaltsrecht' "
+                                "bypasses StateProfile; read state rules through a handed StateProfile"
+                            )
+                    continue
+                exc_key = (rel_path, target)
+                if exc_key in allowed_exceptions:
+                    pinned_symbols = allowed_exception_symbols.get(exc_key)
+                    if pinned_symbols is not None:
+                        qualified = f"{full_module}.{symbol}" if symbol else None
+                        if (
+                            symbol is None
+                            or symbol == "*"
+                            or qualified is None
+                            or qualified not in pinned_symbols
+                        ):
+                            desc = qualified or full_module
+                            violations.append(
+                                f"{rel_path}:{lineno}: unpinned import {desc!r} from {target!r} "
+                                "under handover exception (only declared reader symbols are allowed)"
+                            )
+                            continue
+                        matched_exception_symbols.setdefault(exc_key, set()).add(qualified)
+                    matched_exceptions.add(exc_key)
+                else:
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden import of workspace package {target!r} "
+                        f"from {pkg!r} (allowed: {allowed_desc})"
+                    )
+
+    for stale_key in sorted(set(allowed_exceptions) - matched_exceptions):
+        violations.append(
+            f"stale ALLOWED_PACKAGE_IMPORT_EXCEPTIONS entry {stale_key[0]} "
+            f"({stale_key[1]!r}) — remove it so the list only shrinks"
+        )
+    for exc_key, pinned_symbols in sorted(allowed_exception_symbols.items()):
+        if exc_key not in allowed_exceptions:
+            continue
+        seen = matched_exception_symbols.get(exc_key, set())
+        for stale_symbol in sorted(pinned_symbols - seen):
+            violations.append(
+                f"stale ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS entry {stale_symbol!r} "
+                f"for {exc_key[0]} ({exc_key[1]!r}) — remove it so the list only shrinks"
+            )
+
+    return violations
+
+
+def check_package_imports() -> None:
+    """Gate stage enforcing allowed workspace package-to-package imports."""
+    violations = find_package_import_violations(PROJECT_ROOT)
+    if violations:
+        print("forbidden or undeclared workspace package imports found:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
     ("Form Rows", check_form_rows),
     ("Unit Heuristics", check_unit_heuristics),
+    ("Package Imports", check_package_imports),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
     "Portal Domain": "repo",
     "Form Rows": "repo",
     "Unit Heuristics": "repo",
+    "Package Imports": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -1921,14 +2446,21 @@ STAGE_INPUTS: dict[str, list[str]] = {
     ],
     "Form Rows": [
         "scripts/project_checks.py",
-        "packages/budget_pdf/src/budget_pdf/state_forms.py",
+        "packages/haushaltsrecht/src/haushaltsrecht/state_forms.py",
+        "packages/haushaltsrecht/src/haushaltsrecht/profiles.py",
         "packages/haushalt/src/**/*.py",
+        "packages/budget_pdf/src/**/*.py",
         "web/*/src/**",
         "web/haushalt/tests/helpers/row-meta.json",
     ],
     "Unit Heuristics": [
         "scripts/project_checks.py",
         "web/*/src/**",
+    ],
+    "Package Imports": [
+        "scripts/project_checks.py",
+        "packages/*/pyproject.toml",
+        "packages/*/src/**",
     ],
 }
 TYPE_TARGETS: list[Path] = []

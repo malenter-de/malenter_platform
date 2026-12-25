@@ -8,7 +8,6 @@ from datetime import UTC, date, datetime
 import pytest
 
 from budget_pdf.export import amount_lines
-from budget_pdf.forms import RULES, totals
 from budget_pdf.plans import Column, Item, Reading, Row, SubRow, Table, Unit
 from haushalt.load import (
     LoadError,
@@ -17,6 +16,8 @@ from haushalt.load import (
     parse_fetched_at,
     unit_base_slug,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
+from haushaltsrecht.forms import RULES
 
 pytestmark = pytest.mark.unit
 
@@ -218,7 +219,7 @@ def test_map_reading_builds_units_parts_statuses_lines_and_amounts() -> None:
         tables=[table_detailed, table_summary, table_incomplete, table_failed],
         pages=9,
     )
-    mapped = map_reading(reading)
+    mapped = map_reading(reading, profile=SCHLESWIG_HOLSTEIN)
 
     # Units: parent_a (parent-only), shared_a, parent_b (parent-only), shared_b.
     assert len(mapped.units) == 4
@@ -254,7 +255,7 @@ def test_map_reading_builds_units_parts_statuses_lines_and_amounts() -> None:
     assert mapped.status_counts == {"exact": 2, "rounding": 0, "failed": 1, "incomplete": 1}
 
     # Detailed table lines: row 1 followed by its 2 breakdown items, then rows 2..26, then extra item.
-    result_totals = totals("result")
+    result_totals = SCHLESWIG_HOLSTEIN.totals("result")
     assert mt_detailed.lines[0].row_no == 1
     assert mt_detailed.lines[0].item_no is None
     assert mt_detailed.lines[0].breakdown is None
@@ -340,7 +341,9 @@ def test_map_reading_marks_table_incomplete_when_column_kind_is_unknown() -> Non
         pages=[2],
     )
 
-    mapped = map_reading(Reading(tables=[good_table, bad_table], pages=2))
+    mapped = map_reading(
+        Reading(tables=[good_table, bad_table], pages=2), profile=SCHLESWIG_HOLSTEIN
+    )
     assert len(mapped.tables) == 2
     assert mapped.tables[0].check_status == "exact"
     assert mapped.tables[1].check_status == "incomplete"
@@ -363,7 +366,7 @@ def test_map_reading_marks_table_incomplete_when_column_kind_is_unknown() -> Non
         pages=[3],
     )
     with pytest.raises(LoadError, match="unsupported kind"):
-        map_reading(Reading(tables=[bogus_table], pages=1))
+        map_reading(Reading(tables=[bogus_table], pages=1), profile=SCHLESWIG_HOLSTEIN)
 
 
 def test_map_reading_keeps_the_readers_notes_without_changing_the_status() -> None:
@@ -379,7 +382,7 @@ def test_map_reading_keeps_the_readers_notes_without_changing_the_status() -> No
         notes=["page 305: row 39 printed as 38"],
     )
 
-    [mapped] = map_reading(Reading(tables=[table], pages=1)).tables
+    [mapped] = map_reading(Reading(tables=[table], pages=1), profile=SCHLESWIG_HOLSTEIN).tables
 
     assert mapped.check_status == "exact"
     assert mapped.check_notes == "page 305: row 39 printed as 38"
@@ -456,9 +459,9 @@ def test_read_pdf_accepts_supplementary_budget_and_refuses_mixed_supplements(
     reading = Reading(pages=2)
     reading.tables.append(t1)
     monkeypatch.setattr(load, "read_pages", lambda _path: [])
-    monkeypatch.setattr(load, "read_tables", lambda _pages: reading)
+    monkeypatch.setattr(load, "read_tables", lambda _pages, **_kwargs: reading)
 
-    out_reading, digest, file_bytes = load.read_pdf(pdf)
+    out_reading, digest, file_bytes = load.read_pdf(pdf, profile=SCHLESWIG_HOLSTEIN)
     assert out_reading is reading
     assert len(digest) == 64
     assert file_bytes == len(b"%PDF-1.4\n")
@@ -470,12 +473,12 @@ def test_read_pdf_accepts_supplementary_budget_and_refuses_mixed_supplements(
     t2.supplement = 2
     reading.tables.append(t2)
     with pytest.raises(load.LoadError, match="mixes supplement numbers"):
-        load.read_pdf(pdf)
+        load.read_pdf(pdf, profile=SCHLESWIG_HOLSTEIN)
 
     # Mixing supplement 1 and a non-supplement table (None) must also be refused.
     t2.supplement = None
     with pytest.raises(load.LoadError, match="mixes supplement numbers"):
-        load.read_pdf(pdf)
+        load.read_pdf(pdf, profile=SCHLESWIG_HOLSTEIN)
 
 
 def test_map_reading_preserves_supplement_number_and_supplement_part() -> None:
@@ -505,7 +508,7 @@ def test_map_reading_preserves_supplement_number_and_supplement_part() -> None:
         pages=[10],
         supplement=1,
     )
-    mapped = map_reading(Reading(tables=[tbl], pages=10))
+    mapped = map_reading(Reading(tables=[tbl], pages=10), profile=SCHLESWIG_HOLSTEIN)
     assert mapped.supplement == 1
     assert mapped.status_counts == {"exact": 1, "rounding": 0, "failed": 0, "incomplete": 0}
     parts_seen = {amt.supplement_part for line in mapped.tables[0].lines for amt in line.amounts}
@@ -534,10 +537,10 @@ def test_read_pdf_refuses_an_empty_read(tmp_path, monkeypatch) -> None:
     pdf = tmp_path / "empty.pdf"
     pdf.write_bytes(b"%PDF-1.4\n")
     monkeypatch.setattr(load, "read_pages", lambda _path: [])
-    monkeypatch.setattr(load, "read_tables", lambda _pages: Reading(pages=3))
+    monkeypatch.setattr(load, "read_tables", lambda _pages, **_kwargs: Reading(pages=3))
 
     with pytest.raises(load.LoadError, match="no tables"):
-        load.read_pdf(pdf)
+        load.read_pdf(pdf, profile=SCHLESWIG_HOLSTEIN)
 
 
 def test_load_reading_refuses_an_empty_read(musterstadt_dir) -> None:
@@ -671,7 +674,7 @@ def test_map_reading_maps_annual_accounts_checks_cents_and_rounds_to_eur() -> No
         comparison_column=7,
     )
 
-    mapped = map_reading(Reading(tables=[table], pages=95))
+    mapped = map_reading(Reading(tables=[table], pages=95), profile=SCHLESWIG_HOLSTEIN)
 
     assert len(mapped.units) == 1
     assert mapped.units[0].slug == "jahresabschluss"
@@ -774,7 +777,7 @@ def test_map_reading_emits_financial_subrows_35a_to_35c() -> None:
         comparison_column=7,
     )
 
-    mapped = map_reading(Reading(tables=[table], pages=90))
+    mapped = map_reading(Reading(tables=[table], pages=90), profile=SCHLESWIG_HOLSTEIN)
     [mapped_table] = mapped.tables
     assert mapped_table.check_status == "exact"
 
@@ -816,7 +819,7 @@ def test_map_reading_marks_27_row_partial_result_totals() -> None:
         overall=False,
     )
 
-    mapped = map_reading(Reading(tables=[table], pages=1))
+    mapped = map_reading(Reading(tables=[table], pages=1), profile=SCHLESWIG_HOLSTEIN)
     [mapped_table] = mapped.tables
     assert mapped_table.check_status == "exact"
     total_rows = sorted(line.row_no for line in mapped_table.lines if line.is_total)
@@ -879,7 +882,9 @@ def test_map_reading_handles_older_cent_plan_overall_unit_and_framework_tree() -
         bare_plan=True,
     )
 
-    mapped = map_reading(Reading(tables=[overall_table, part_table], pages=101))
+    mapped = map_reading(
+        Reading(tables=[overall_table, part_table], pages=101), profile=SCHLESWIG_HOLSTEIN
+    )
 
     by_slug = {u.slug: (idx, u) for idx, u in enumerate(mapped.units)}
     assert set(by_slug) == {
@@ -996,6 +1001,8 @@ def test_load_reading_uses_statutory_title_when_source_title_is_empty(tmp_path) 
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     source = SourceConfig(
         id="test_docs",
@@ -1164,6 +1171,8 @@ def test_load_reading_updates_existing_document_title_when_resolved_title_change
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     source = SourceConfig(
         id="test_docs",
@@ -1245,6 +1254,8 @@ def test_load_reading_refuses_supplement_whose_year_differs_from_plan_year(tmp_p
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     source = SourceConfig(
         id="test_docs",

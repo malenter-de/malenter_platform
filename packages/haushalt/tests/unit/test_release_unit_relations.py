@@ -27,6 +27,7 @@ from haushalt.release import (
     _LoadedPlan,
     format_release_summary,
 )
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
 
 pytestmark = pytest.mark.unit
 
@@ -118,6 +119,8 @@ def _evaluate(
         root_levels=("Gesamtbudget",),
         framework=FrameworkConfig(moved_note=note),
         units=UnitsConfig(moved=moved, buildings=buildings),
+        state="SH",
+        profile=SCHLESWIG_HOLSTEIN,
     )
     evaluated = _evaluate_plans(
         cast("Any", _Cursor(plans)),
