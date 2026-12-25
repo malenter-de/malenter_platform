@@ -824,28 +824,57 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 					["full", distFull, srvFull.origin],
 					["taxes", distTaxes, srvTaxes.origin],
 				]) {
+					const pages = [];
 					for (const rel of await collectHtmlFiles(buildDir)) {
 						const html = await readFile(path.join(buildDir, rel), "utf8");
 						if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
 						if (!/\bid="quelle"/i.test(html)) continue;
-						const route = distRelToRoute(rel);
 						const locale = rel.startsWith("en/") ? "en" : "de";
-						const expectedMethod = routes.method[locale];
-						const expectedData = routes.data[locale];
-						await browser.goto(`${origin}${route}`);
-						const m = await browser.eval(`(() => {
-							const jump = document.querySelector('a[href="#quelle"]');
-							const quelle = document.getElementById("quelle");
-							const qLinks = quelle ? [...quelle.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")) : [];
-							return {
-								hasQuelle: Boolean(quelle),
-								jumpBottom: jump ? Math.round(jump.getBoundingClientRect().bottom + window.scrollY) : null,
-								hasExternal: qLinks.some((h) => /^https?:\\/\\//i.test(h)),
-								hasMethod: qLinks.includes(${JSON.stringify(expectedMethod)}),
-								hasData: qLinks.includes(${JSON.stringify(expectedData)}),
-								overflow: document.documentElement.scrollWidth > window.innerWidth,
-							};
-						})()`);
+						pages.push({ route: distRelToRoute(rel), method: routes.method[locale], data: routes.data[locale] });
+					}
+					// Hundreds of pages: several load side by side in phone-sized frames
+					// of one tab, a third of the time of opening them one by one.
+					await browser.goto(`${origin}/404.html`);
+					const measured = await browser.eval(`(async () => {
+						const pages = ${JSON.stringify(pages)};
+						const out = [];
+						const queue = [...pages];
+						const worker = async () => {
+							for (let page = queue.shift(); page; page = queue.shift()) {
+								const frame = document.createElement("iframe");
+								frame.style.cssText = "position:fixed;left:0;top:0;width:375px;height:812px;border:0";
+								frame.src = page.route;
+								await new Promise((resolve) => {
+									frame.onload = resolve;
+									document.body.append(frame);
+								});
+								const doc = frame.contentDocument;
+								const win = frame.contentWindow;
+								await doc.fonts.ready;
+								const jump = doc.querySelector('a[href="#quelle"]');
+								const quelle = doc.getElementById("quelle");
+								const qLinks = quelle ? [...quelle.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")) : [];
+								out.push({
+									route: page.route,
+									width: win.innerWidth,
+									hasQuelle: Boolean(quelle),
+									jumpBottom: jump ? Math.round(jump.getBoundingClientRect().bottom + win.scrollY) : null,
+									hasExternal: qLinks.some((h) => /^https?:\\/\\//i.test(h)),
+									hasMethod: qLinks.includes(page.method),
+									hasData: qLinks.includes(page.data),
+									overflow: doc.documentElement.scrollWidth > win.innerWidth,
+								});
+								frame.remove();
+							}
+						};
+						await Promise.all(Array.from({ length: 6 }, worker));
+						return out;
+					})()`);
+					assert.equal(measured.length, pages.length, `${buildLabel}: every #quelle page is measured`);
+					for (const m of measured) {
+						const { route } = m;
+						const expected = pages.find((p) => p.route === route);
+						assert.equal(m.width, 375, `${buildLabel}:${route}: measured at 375 px`);
 						checked.push(`${buildLabel}:${route}`);
 						const isHome = route === "/" || route === "/en/";
 						const maxJumpBottom = isHome ? 1218 : 812;
@@ -854,8 +883,8 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 							failures.push(`${buildLabel}:${route}: jump bottom=${m.jumpBottom}px > ${maxJumpBottom}px`);
 						}
 						if (!m.hasExternal) failures.push(`${buildLabel}:${route}: #quelle missing external original link`);
-						if (!m.hasMethod) failures.push(`${buildLabel}:${route}: #quelle missing ${expectedMethod}`);
-						if (!m.hasData) failures.push(`${buildLabel}:${route}: #quelle missing ${expectedData}`);
+						if (!m.hasMethod) failures.push(`${buildLabel}:${route}: #quelle missing ${expected.method}`);
+						if (!m.hasData) failures.push(`${buildLabel}:${route}: #quelle missing ${expected.data}`);
 						if (m.overflow) failures.push(`${buildLabel}:${route}: horizontal overflow at 375px`);
 					}
 				}
