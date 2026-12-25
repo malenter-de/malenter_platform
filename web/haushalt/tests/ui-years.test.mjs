@@ -1410,6 +1410,36 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				`F5 (${route}): #quelle must carry leaving notice after .sources-list`,
 			);
 		}
+
+		// Review 2 L2: /statistik/ all-indicators table explains "–" once above the table and uses plain <td class="m">–</td> without aria-label
+		for (const [locale, statsRoute] of [
+			["de", "/statistik/"],
+			["en", "/en/statistics/"],
+		]) {
+			const statsHtml = await readFile(routeToDistFile(distFixture, statsRoute), "utf8");
+			const allFold =
+				statsHtml.match(/<details\b[^>]*data-stats-all-table-details[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.ok(allFold.length > 0, `L2 (${statsRoute}): missing data-stats-all-table-details`);
+			const tablePos = allFold.indexOf("<table");
+			assert.ok(tablePos > 0, `L2 (${statsRoute}): missing table inside all-table fold`);
+			const aboveTable = allFold.slice(0, tablePos);
+			const expectedLegend = locale === "de" ? "– heißt: kein Wert veröffentlicht." : "– means: no value published.";
+			assert.ok(
+				aboveTable.includes(expectedLegend),
+				`L2 (${statsRoute}): expected visible legend "${expectedLegend}" above all-indicators table`,
+			);
+			const allTableHtml = allFold.match(/<table\b[^>]*data-stats-all-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				allTableHtml,
+				/<td\b[^>]*\baria-label=/i,
+				`L2 (${statsRoute}): all-indicators table must not put aria-label on <td> cells`,
+			);
+			assert.match(
+				allTableHtml,
+				/<td\b[^>]*class="m"[^>]*>\s*–\s*<\/td>/,
+				`L2 (${statsRoute}): empty indicator cells must be plain <td class="m">–</td>`,
+			);
+		}
 		for (const distDir of [distFixture, distAccounts]) {
 			const files = await collectAllHtmlFiles(distDir);
 			const redirects = new Map();
