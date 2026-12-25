@@ -17,6 +17,7 @@ from pathlib import Path
 from election_files.federal_assemble import (
     district_kind_and_mode,
     pair_tables,
+    record_association_change_notes,
     record_duplicate_unit_notes,
     record_joint_postal_notes,
     row_to_unit,
@@ -356,6 +357,8 @@ def read_federal_zip(
 
     record_joint_postal_notes(tables, notes)
     record_duplicate_unit_notes(units, notes)
+    if query_key is not None:
+        record_association_change_notes(query_key, tables, notes)
 
     if query_key is not None and not units and not printed_totals:
         notes.append(

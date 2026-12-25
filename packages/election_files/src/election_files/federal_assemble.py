@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from election_files.federal_checks import resolve_total_kind_and_mode
+from election_files.federal_columns import QueryKey, association_differs
 from election_files.federal_leitband import LeitbandIndex
 from election_files.federal_rows import ParsedRow, ParsedTable, nonzero_code
 from election_files.reading import (
@@ -219,19 +220,56 @@ def pair_tables(
     return units
 
 
+def record_association_change_notes(
+    query_key: QueryKey,
+    tables: list[ParsedTable],
+    notes: list[ReadingNote],
+) -> None:
+    """Note when a query key matched a municipality whose association code changed."""
+    seen_area_keys: set[str] = set()
+    for table in tables:
+        for row in table.rows:
+            if row.row_key.area_key in seen_area_keys:
+                continue
+            if association_differs(query_key, row.row_key):
+                seen_area_keys.add(row.row_key.area_key)
+                notes.append(
+                    ReadingNote(
+                        code="key_association_changed",
+                        message=(
+                            f"Query key {query_key.raw!r} matched municipality "
+                            f"{row.row_key.area_key!r} with a different association code"
+                        ),
+                        source_ref=row.source_ref,
+                    )
+                )
+
+
 def record_joint_postal_notes(
     tables: list[ParsedTable],
     notes: list[ReadingNote],
 ) -> None:
     """Emit one ``joint_postal_district`` note per municipality whose postal votes stand elsewhere."""
     joint_map: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
+    joint_members: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
+    district_postal_ags: set[str] = set()
+    assoc_999_map: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
     for table in tables:
         for scope, keys in table.joint_postal_keys.items():
             for key in keys:
                 if key not in joint_map[scope]:
                     joint_map[scope].append(key)
+        for scope, members in table.joint_postal_members.items():
+            joint_members[scope].update(members)
+        if not table.is_municipality_level:
+            district_postal_ags.update(table.postal_ags)
+            for asc_scope, keys in table.assoc_999_postal_keys.items():
+                for key in keys:
+                    if key not in assoc_999_map[asc_scope]:
+                        assoc_999_map[asc_scope].append(key)
 
     seen_area_group: set[tuple[str, str]] = set()
+    noted_areas: set[str] = set()
     for table in tables:
         for row in table.rows:
             if row.unit_kind_code == "5":
@@ -243,9 +281,13 @@ def record_joint_postal_notes(
             if sig in seen_area_group:
                 continue
             seen_area_group.add(sig)
-            targets = joint_map.get(
-                (row.row_key.state, row.row_key.region, row.row_key.district, pg)
-            )
+            pg_scope = (row.row_key.state, row.row_key.region, row.row_key.district, pg)
+            targets = joint_map.get(pg_scope)
+            members = joint_members.get(pg_scope, set())
+            # L1: an unshared postal district under the municipality's own key is not joint.
+            if targets == [row.row_key.area_key] and members <= {row.row_key.area_key}:
+                continue
+            noted_areas.add(row.row_key.area_key)
             if targets:
                 target_str = ", ".join(targets)
                 msg = (
@@ -256,6 +298,40 @@ def record_joint_postal_notes(
                 msg = (
                     f"Postal votes for {row.row_key.area_key} (group {pg}) are counted in "
                     "a joint postal district"
+                )
+            notes.append(
+                ReadingNote(code="joint_postal_district", message=msg, source_ref=row.source_ref)
+            )
+
+    # M2: in district-level files without a postal-group code (e.g. before 2005),
+    # note every municipality that has ballot-box rows and no postal row of its own.
+    for table in tables:
+        if table.is_municipality_level:
+            continue
+        for row in table.rows:
+            if row.unit_kind_code == "5":
+                continue
+            if row.row_key.area_key in noted_areas or row.row_key.ags in district_postal_ags:
+                continue
+            noted_areas.add(row.row_key.area_key)
+            candidates: list[str] = []
+            if row.row_key.association is not None and row.row_key.association.strip("0"):
+                asc_scope = (
+                    row.row_key.state,
+                    row.row_key.region,
+                    row.row_key.district,
+                    row.row_key.association.lstrip("0"),
+                )
+                candidates = assoc_999_map.get(asc_scope, [])
+            if len(candidates) == 1:
+                msg = (
+                    f"File has no own postal district row for {row.row_key.area_key}; "
+                    f"shared postal district in same association is {candidates[0]}"
+                )
+            else:
+                msg = (
+                    f"File has no postal district row for {row.row_key.area_key}; "
+                    "postal votes are counted elsewhere"
                 )
             notes.append(
                 ReadingNote(code="joint_postal_district", message=msg, source_ref=row.source_ref)

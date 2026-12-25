@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 SCHEMA_VERSION = 1
@@ -146,7 +146,9 @@ class ElectionMeta:
     def __post_init__(self) -> None:
         if self.kind is not None:
             require_literal(self.kind, ELECTION_KINDS, "election.kind")
-        if self.election_date is not None and not isinstance(self.election_date, date):
+        if self.election_date is not None and (
+            not isinstance(self.election_date, date) or isinstance(self.election_date, datetime)
+        ):
             raise ReadingValidationError(
                 f"election.election_date must be date or None, got {type(self.election_date).__name__}"
             )

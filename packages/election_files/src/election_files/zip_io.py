@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import lzma
 import zipfile
 import zlib
 from pathlib import Path
@@ -25,9 +26,12 @@ _READ_CHUNK_BYTES = 1 << 16
 def sha256_file(path: Path) -> str:
     """Return the lowercase hex SHA-256 digest of ``path`` by streaming read-only."""
     digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(_HASH_CHUNK_BYTES), b""):
-            digest.update(chunk)
+    try:
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(_HASH_CHUNK_BYTES), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ElectionFileError(f"Cannot read {path}: {exc}") from exc
     return digest.hexdigest()
 
 
@@ -67,7 +71,7 @@ def read_zip_member(
                     )
     except ZipLimitError:
         raise
-    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError) as exc:
+    except (zipfile.BadZipFile, zlib.error, lzma.LZMAError, EOFError, RuntimeError, OSError) as exc:
         raise ElectionFileError(f"Cannot read ZIP member {member_name!r}: {exc}") from exc
     return bytes(buf)
 
@@ -122,7 +126,12 @@ def split_preamble_and_header(
         line = lines[idx]
         if not line.strip():
             continue
-        row = next(csv.reader([line], delimiter=delimiter))
+        try:
+            row = next(csv.reader([line], delimiter=delimiter))
+        except csv.Error as exc:
+            raise ElectionFileError(
+                f"Malformed CSV line {idx + 1} in {member_name!r}: {exc}"
+            ) from exc
         non_empty = [cell.strip() for cell in row if cell.strip()]
         if len(non_empty) >= 4:
             return preamble, idx + 1, row

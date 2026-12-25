@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from datetime import date
 from typing import Any, cast
@@ -38,6 +39,8 @@ from election_files.reading import (
     require_literal,
     require_str,
 )
+
+_ISO_EXTENDED_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _req_mapping(value: object, field: str, expected_keys: frozenset[str]) -> Mapping[str, Any]:
@@ -307,6 +310,10 @@ def reading_from_dict(data: object) -> Reading:
     parsed_date: date | None = None
     if raw_date is not None:
         date_str = require_str(raw_date, "election.election_date", non_empty=True)
+        if not _ISO_EXTENDED_DATE_RE.fullmatch(date_str):
+            raise ReadingValidationError(
+                f"election.election_date must be ISO YYYY-MM-DD, got {date_str!r}"
+            )
         try:
             parsed_date = date.fromisoformat(date_str)
         except ValueError as exc:

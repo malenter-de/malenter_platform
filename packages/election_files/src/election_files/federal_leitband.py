@@ -208,7 +208,11 @@ def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
 
     expected_width = len(header_cells)
     index = LeitbandIndex(preamble=tuple(preamble))
-    for lineno, row in enumerate(csv.reader(lines[hdr_line:], delimiter=delimiter), hdr_line + 1):
+    try:
+        parsed_csv_rows = list(csv.reader(lines[hdr_line:], delimiter=delimiter))
+    except csv.Error as exc:
+        raise ElectionFileError(f"Malformed CSV in {member_name!r}: {exc}") from exc
+    for lineno, row in enumerate(parsed_csv_rows, hdr_line + 1):
         if not row or not any(c.strip() for c in row):
             continue
         if len(row) != expected_width:
@@ -237,7 +241,8 @@ def parse_leitband(text: str, *, member_name: str) -> LeitbandIndex:
             bez = _cell(row, roles, "unit_kind_code")
             if bez:
                 index.units_by_kind[(ags, wbz, bez)] = name
-            index.units_by_number.setdefault((ags, wbz), name)
+            else:
+                index.units_by_number.setdefault((ags, wbz), name)
             continue
 
         satz = _cell(row, roles, "record_type")

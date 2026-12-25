@@ -7,7 +7,7 @@ vote-sum mismatch notes) isolated from CSV decoding and ZIP orchestration.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from election_files.reading import (
@@ -35,6 +35,7 @@ def validate_contest_options(
     rows: Sequence[RowCheckInput],
     *,
     member_name: str,
+    full_file_filter: Callable[[int, Sequence[Option]], list[Option]] | None = None,
 ) -> tuple[tuple[Contest, ...], list[tuple[UnitContestResult, ...]], list[ReadingNote]]:
     """Verify option headings against the rows read (M3).
 
@@ -129,6 +130,8 @@ def validate_contest_options(
             offenders = _find_single_non_option_headings(
                 remapped_contest.options, remapped_ucs, mismatched_indices, valid_row_indices
             )
+            if offenders and full_file_filter is not None:
+                offenders = full_file_filter(c_idx, offenders)
             if len(offenders) == 1:
                 raise UnknownColumnError(offenders[0].source_column, member=member_name)
             for r_idx, row_sum, valid_val in mismatched_indices:

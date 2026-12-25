@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from election_files.reading import (
     Contest,
     ContestKind,
     ElectionFileError,
+    Option,
     OptionVote,
     ReadingNote,
     Turnout,
@@ -64,6 +66,9 @@ class ParsedTable:
     postal_voters_by_scope: dict[tuple[str, str | None], int]
     has_postal_by_scope: frozenset[tuple[str, str | None]]
     joint_postal_keys: dict[tuple[str, str, str, str], tuple[str, ...]]
+    joint_postal_members: dict[tuple[str, str, str, str], frozenset[str]]
+    postal_ags: frozenset[str]
+    assoc_999_postal_keys: dict[tuple[str, str, str, str], tuple[str, ...]]
 
 
 def _parse_turnout_and_votes(
@@ -74,6 +79,8 @@ def _parse_turnout_and_votes(
     headings: list[str],
     source_ref: str,
     row_notes: list[ReadingNote],
+    entitled: int | None,
+    voters: int | None,
 ) -> UnitContestResult:
     def opt_turnout(role: str) -> int | None:
         idx = header.roles.get(role)
@@ -96,11 +103,11 @@ def _parse_turnout_and_votes(
         source_ref=source_ref,
     )
     turnout = Turnout(
-        entitled=opt_turnout("entitled"),
+        entitled=entitled,
         entitled_without_card=opt_turnout("entitled_without_card"),
         entitled_with_card=opt_turnout("entitled_with_card"),
         entitled_added=opt_turnout("entitled_added"),
-        voters=opt_turnout("voters"),
+        voters=voters,
         voters_with_card=opt_turnout("voters_with_card"),
         invalid=invalid_val,
         valid=valid_val,
@@ -173,6 +180,57 @@ def nonzero_code(raw: str) -> str | None:
     return cleaned
 
 
+def _filter_offenders_on_full_file(
+    raw_rows: list[list[str]],
+    hdr_line: int,
+    header: ResultHeader,
+    headings: list[str],
+    member_name: str,
+    contest_index: int,
+    candidates: Sequence[Option],
+) -> list[Option]:
+    """Verify candidate non-option headings across every row in the file (L3)."""
+    ccols = header.contests[contest_index]
+    col_by_heading = {oc.option.source_column: oc.column_index for oc in ccols.options}
+    remaining = list(candidates)
+    for offset, row in enumerate(raw_rows, start=hdr_line + 1):
+        if not remaining:
+            break
+        if not row or not any(c.strip() for c in row):
+            continue
+        source_ref = f"{member_name}:line {offset}"
+        valid_val = parse_optional_int(
+            row[ccols.valid_index], column=headings[ccols.valid_index], source_ref=source_ref
+        )
+        if valid_val is None:
+            continue
+        row_sum = 0
+        vals_by_col: dict[int, int] = {}
+        for oc in ccols.options:
+            val = parse_optional_int(
+                row[oc.column_index],
+                column=oc.option.source_column,
+                source_ref=source_ref,
+                is_option_column=True,
+            )
+            if val is not None:
+                row_sum += val
+                vals_by_col[oc.column_index] = val
+        if row_sum == valid_val:
+            remaining = [
+                opt
+                for opt in remaining
+                if vals_by_col.get(col_by_heading[opt.source_column], 0) == 0
+            ]
+        else:
+            remaining = [
+                opt
+                for opt in remaining
+                if (row_sum - vals_by_col.get(col_by_heading[opt.source_column], 0)) == valid_val
+            ]
+    return remaining
+
+
 def parse_result_csv(
     raw: bytes,
     *,
@@ -196,7 +254,10 @@ def parse_result_csv(
     )
     expected_width = len(header_cells)
     headings = [c.strip() for c in header_cells]
-    raw_rows = list(csv.reader(lines[hdr_line:], delimiter=delimiter))
+    try:
+        raw_rows = list(csv.reader(lines[hdr_line:], delimiter=delimiter))
+    except csv.Error as exc:
+        raise ElectionFileError(f"Malformed CSV in {member_name!r}: {exc}") from exc
     vg_width = infer_association_width(raw_rows, header.roles)
 
     preamble_low = " ".join(preamble).lower()
@@ -221,8 +282,11 @@ def parse_result_csv(
     bb_voters_by_scope: dict[tuple[str, str | None], int] = defaultdict(int)
     postal_voters_by_scope: dict[tuple[str, str | None], int] = defaultdict(int)
     has_postal_scopes: set[tuple[str, str | None]] = set()
+    postal_ags: set[str] = set()
+    assoc_999_postal: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
     merged_receivers: dict[tuple[str, ...], list[tuple[str, str]]] = defaultdict(list)
     joint_postal_map: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
+    joint_postal_members_map: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
 
     for offset, row in enumerate(raw_rows, start=hdr_line + 1):
         if not row or not any(c.strip() for c in row):
@@ -258,15 +322,32 @@ def parse_result_csv(
         scope = (row_key.ags, row_key.constituency)
         if unit_kind_code == "5":
             has_postal_scopes.add(scope)
+            postal_ags.add(row_key.ags)
             if row_voters is not None:
                 postal_voters_by_scope[scope] += row_voters
             if pg is not None:
                 pg_scope = (row_key.state, row_key.region, row_key.district, pg)
                 if row_key.area_key not in joint_postal_map[pg_scope]:
                     joint_postal_map[pg_scope].append(row_key.area_key)
+            if (
+                row_key.municipality == "999"
+                and row_key.association is not None
+                and row_key.association.strip("0")
+            ):
+                asc_scope = (
+                    row_key.state,
+                    row_key.region,
+                    row_key.district,
+                    row_key.association.lstrip("0"),
+                )
+                if row_key.area_key not in assoc_999_postal[asc_scope]:
+                    assoc_999_postal[asc_scope].append(row_key.area_key)
         else:
             if row_voters is not None:
                 bb_voters_by_scope[scope] += row_voters
+            if pg is not None:
+                pg_scope = (row_key.state, row_key.region, row_key.district, pg)
+                joint_postal_members_map[pg_scope].add(row_key.area_key)
             if merged_code is not None and ((row_entitled or 0) > 0 or (row_voters or 0) > 0):
                 merged_receivers[_merged_scope(row_key, merged_code)].append(
                     (row_key.area_key, number)
@@ -337,6 +418,8 @@ def parse_result_csv(
                 headings=headings,
                 source_ref=source_ref,
                 row_notes=row_notes,
+                entitled=row_entitled,
+                voters=row_voters,
             )
             for ccols in header.contests
         )
@@ -390,11 +473,24 @@ def parse_result_csv(
             )
         enriched_rows.append(prow)
 
-    # M3: validate options against printed valid votes and drop all-empty columns with notes.
+    # M3 + L3: validate options against printed valid votes, judging non-option
+    # candidates on the entire file when key-filtered so a single typo never
+    # turns a real party into UnknownColumnError.
     raw_contests = tuple(c.to_contest() for c in header.contests)
     check_inputs = [RowCheckInput(r.source_ref, r.contest_results) for r in enriched_rows]
     checked_contests, checked_ucs, table_notes = validate_contest_options(
-        raw_contests, check_inputs, member_name=member_name
+        raw_contests,
+        check_inputs,
+        member_name=member_name,
+        full_file_filter=(
+            None
+            if query_key is None
+            else (
+                lambda c_idx, cands: _filter_offenders_on_full_file(
+                    raw_rows, hdr_line, header, headings, member_name, c_idx, cands
+                )
+            )
+        ),
     )
     final_rows = tuple(
         ParsedRow(
@@ -422,4 +518,7 @@ def parse_result_csv(
         postal_voters_by_scope=dict(postal_voters_by_scope),
         has_postal_by_scope=frozenset(has_postal_scopes),
         joint_postal_keys={k: tuple(v) for k, v in joint_postal_map.items()},
+        joint_postal_members={k: frozenset(v) for k, v in joint_postal_members_map.items()},
+        postal_ags=frozenset(postal_ags),
+        assoc_999_postal_keys={k: tuple(v) for k, v in assoc_999_postal.items()},
     )
