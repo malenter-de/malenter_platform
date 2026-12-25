@@ -7,6 +7,7 @@ PostgreSQL + PostGIS database.
 
 from __future__ import annotations
 
+import threading
 from datetime import date
 
 import psycopg
@@ -16,6 +17,7 @@ from malenter import db
 from malenter.areas import (
     AreaError,
     build_constituency_key,
+    build_local_key,
     build_unit_key,
     find_area,
     store_area,
@@ -30,7 +32,7 @@ pytestmark = pytest.mark.system
 
 @pytest.mark.timeout(30)
 def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -> None:
-    """Requirements 5, 6, 7, 8: helpers run under malenter_loader and enforce all relation guards."""
+    """Requirements 5, 6, 7, 8 & Findings 1, 3: helpers run under malenter_loader."""
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
         conn.execute("SET ROLE malenter_loader")
@@ -46,10 +48,13 @@ def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -
                 )
                 == muni_id
             )
+            district_id = store_area(
+                cur, level="district", key_scheme="ars", key="980010000000", name="Kreis Nord"
+            )
         conn.commit()
 
         day = date(2025, 2, 23)
-        unit_k = build_unit_key("bundestagswahl-2025", "980010001001", "polling_district", "1")
+        unit_k = build_unit_key("980010001001", "bundestagswahl-2025", "polling", "1")
         pd_id = store_area_with_parent(
             conn,
             level="polling_district",
@@ -76,7 +81,7 @@ def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -
             == pd_id
         )
 
-        # Known key with another name or level raises an error naming both.
+        # Known key with another name raises an error naming both.
         with pytest.raises(AreaError, match=r"Wahlbezirk 1.*Wahlbezirk Neu"):
             store_area_with_parent(
                 conn,
@@ -89,21 +94,31 @@ def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -
                 valid_from=day,
                 valid_to=day,
             )
-        with pytest.raises(AreaError, match=r"polling_district.*postal_district"):
+
+        # Known key with another level raises an error naming both.
+        loc_k = build_local_key("980010001001", "ortsteil-nord")
+        store_area_with_parent(
+            conn,
+            level="locality",
+            key_scheme="local",
+            key=loc_k,
+            name="Ortsteil Nord",
+            parent_id=muni_id,
+            hierarchy="administrative",
+        )
+        with pytest.raises(AreaError, match=r"locality.*amt"):
             store_area_with_parent(
                 conn,
-                level="postal_district",
-                key_scheme="unit",
-                key=unit_k,
-                name="Wahlbezirk 1",
-                parent_id=muni_id,
+                level="amt",
+                key_scheme="local",
+                key=loc_k,
+                name="Ortsteil Nord",
+                parent_id=district_id,
                 hierarchy="administrative",
-                valid_from=day,
-                valid_to=day,
             )
 
         # Relation failure rolls back the area insert in the same transaction.
-        bad_k = build_constituency_key("landtagswahl-2025", "98", "14")
+        bad_k = build_constituency_key("980000000000", "landtagswahl-2025", "14")
         with pytest.raises(AreaError, match=r"Hierarchy 'federal' does not allow"):
             store_area_with_parent(
                 conn,
@@ -128,19 +143,19 @@ def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -
             with pytest.raises(AreaError, match=r"Hierarchy 'federal' does not allow"):
                 store_area_relation(cur, parent_id=state_c, child_id=muni_id, hierarchy="federal")
 
-            # Second parent in the same hierarchy on a common day is refused; disjoint is allowed.
+            # Second parent on common day is refused; returning to an earlier parent after a break succeeds.
             fc1 = store_area(
                 cur,
                 level="federal_constituency",
                 key_scheme="constituency",
-                key=build_constituency_key("bundestagswahl-2025", "DE", "201"),
+                key=build_constituency_key("000000000000", "bundestagswahl-2025", "201"),
                 name="Bundestagswahlkreis 201",
             )
             fc2 = store_area(
                 cur,
                 level="federal_constituency",
                 key_scheme="constituency",
-                key=build_constituency_key("bundestagswahl-2025", "DE", "202"),
+                key=build_constituency_key("000000000000", "bundestagswahl-2025", "202"),
                 name="Bundestagswahlkreis 202",
             )
             store_area_relation(
@@ -148,8 +163,8 @@ def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -
                 parent_id=fc1,
                 child_id=muni_id,
                 hierarchy="federal",
-                valid_from=date(2021, 1, 1),
-                valid_to=date(2025, 2, 23),
+                valid_from=date(2013, 1, 1),
+                valid_to=date(2017, 12, 31),
             )
             with pytest.raises(AreaError, match=r"already has.*overlapping"):
                 store_area_relation(
@@ -157,28 +172,127 @@ def test_area_helpers_and_relation_guards_under_loader_role(database_url: str) -
                     parent_id=fc2,
                     child_id=muni_id,
                     hierarchy="federal",
-                    valid_from=date(2025, 2, 23),
-                    valid_to=date(2029, 12, 31),
+                    valid_from=date(2017, 12, 31),
+                    valid_to=date(2024, 12, 31),
                 )
             store_area_relation(
                 cur,
                 parent_id=fc2,
                 child_id=muni_id,
                 hierarchy="federal",
-                valid_from=date(2025, 2, 24),
-                valid_to=date(2029, 12, 31),
+                valid_from=date(2018, 1, 1),
+                valid_to=date(2024, 12, 31),
+            )
+            store_area_relation(
+                cur,
+                parent_id=fc1,
+                child_id=muni_id,
+                hierarchy="federal",
+                valid_from=date(2025, 1, 1),
+                valid_to=None,
             )
 
             # Three-area circle (loc_a -> loc_b -> loc_c -> loc_a) is refused.
-            loc_a = store_area(cur, level="locality", key_scheme="local", key="98:a", name="A")
-            loc_b = store_area(cur, level="locality", key_scheme="local", key="98:b", name="B")
-            loc_c = store_area(cur, level="locality", key_scheme="local", key="98:c", name="C")
+            loc_a = store_area(
+                cur,
+                level="locality",
+                key_scheme="local",
+                key=build_local_key("980010001001", "loc-a"),
+                name="A",
+            )
+            loc_b = store_area(
+                cur,
+                level="locality",
+                key_scheme="local",
+                key=build_local_key("980010001001", "loc-b"),
+                name="B",
+            )
+            loc_c = store_area(
+                cur,
+                level="locality",
+                key_scheme="local",
+                key=build_local_key("980010001001", "loc-c"),
+                name="C",
+            )
             store_area_relation(cur, parent_id=loc_a, child_id=loc_b, hierarchy="administrative")
             store_area_relation(cur, parent_id=loc_b, child_id=loc_c, hierarchy="administrative")
             with pytest.raises(AreaError, match=r"would form a cycle:"):
                 store_area_relation(
                     cur, parent_id=loc_c, child_id=loc_a, hierarchy="administrative"
                 )
+
+
+@pytest.mark.timeout(30)
+def test_concurrent_second_parent_relations_are_serialized(database_url: str) -> None:
+    """Finding 6: two concurrent transactions inserting conflicting parents are serialized by advisory lock."""
+    db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as setup_conn:
+        setup_conn.execute("SET ROLE malenter_loader")
+        setup_conn.commit()
+        with setup_conn.cursor() as cur:
+            muni_id = store_area(
+                cur, level="municipality", key_scheme="ars", key="980010001001", name="Norddorf"
+            )
+            fc1 = store_area(
+                cur,
+                level="federal_constituency",
+                key_scheme="constituency",
+                key=build_constituency_key("000000000000", "bundestagswahl-2025", "201"),
+                name="Wahlkreis 201",
+            )
+            fc2 = store_area(
+                cur,
+                level="federal_constituency",
+                key_scheme="constituency",
+                key=build_constituency_key("000000000000", "bundestagswahl-2025", "202"),
+                name="Wahlkreis 202",
+            )
+        setup_conn.commit()
+
+    day = date(2025, 2, 23)
+    worker_started = threading.Event()
+    worker_error: list[BaseException] = []
+
+    def _second_writer() -> None:
+        with psycopg.connect(database_url) as conn2:
+            conn2.execute("SET ROLE malenter_loader")
+            conn2.commit()
+            worker_started.set()
+            try:
+                with conn2.transaction(), conn2.cursor() as cur2:
+                    store_area_relation(
+                        cur2,
+                        parent_id=fc2,
+                        child_id=muni_id,
+                        hierarchy="federal",
+                        valid_from=day,
+                        valid_to=day,
+                    )
+            except BaseException as exc:
+                worker_error.append(exc)
+
+    with psycopg.connect(database_url) as conn1:
+        conn1.execute("SET ROLE malenter_loader")
+        conn1.commit()
+        with conn1.cursor() as cur1:
+            store_area_relation(
+                cur1,
+                parent_id=fc1,
+                child_id=muni_id,
+                hierarchy="federal",
+                valid_from=day,
+                valid_to=day,
+            )
+        t = threading.Thread(target=_second_writer)
+        t.start()
+        assert worker_started.wait(timeout=5)
+        conn1.commit()
+        t.join(timeout=10)
+        assert not t.is_alive()
+
+    assert len(worker_error) == 1
+    assert isinstance(worker_error[0], AreaError)
+    assert "already has" in str(worker_error[0])
 
 
 @pytest.mark.timeout(30)
@@ -193,7 +307,6 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
         conn.commit()
 
         with conn.cursor() as cur:
-            # State 98: Amt Nordsee containing two municipalities M1 (Norddorf) and M1b (Ostfeld).
             amt_98 = store_area(
                 cur, level="amt", key_scheme="ars", key="980010001000", name="Amt Nordsee"
             )
@@ -206,12 +319,11 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
             store_area_relation(cur, parent_id=amt_98, child_id=m1, hierarchy="administrative")
             store_area_relation(cur, parent_id=amt_98, child_id=m1b, hierarchy="administrative")
 
-            # State 99: Municipality M2 (Suedstadt), cut by two federal constituencies.
             m2 = store_area(
                 cur, level="municipality", key_scheme="ars", key="990020002002", name="Suedstadt"
             )
-            const_w_k = build_constituency_key("bundestagswahl-2025", "99", "201")
-            const_e_k = build_constituency_key("bundestagswahl-2025", "99", "202")
+            const_w_k = build_constituency_key("990000000000", "bundestagswahl-2025", "201")
+            const_e_k = build_constituency_key("990000000000", "bundestagswahl-2025", "202")
             const_w = store_area(
                 cur,
                 level="federal_constituency",
@@ -233,8 +345,8 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
         conn.commit()
 
         # 1. Both municipalities of two states have polling district 1.
-        m1_d1_k = build_unit_key("bundestagswahl-2025", "980010001001", "polling_district", "1")
-        m2_d1_k = build_unit_key("bundestagswahl-2025", "990020002002", "polling_district", "1")
+        m1_d1_k = build_unit_key("980010001001", "bundestagswahl-2025", "polling", "1")
+        m2_d1_k = build_unit_key("990020002002", "bundestagswahl-2025", "polling", "1")
         m1_d1 = store_area_with_parent(
             conn,
             level="polling_district",
@@ -259,11 +371,9 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
         )
 
         # 2. One file prints a number twice (100000 for two polling districts in M2).
-        dup_a_k = build_unit_key(
-            "bundestagswahl-1987", "990020002002", "polling_district", "100000", disambiguator="1"
-        )
+        dup_a_k = build_unit_key("990020002002", "bundestagswahl-1987", "polling", "100000")
         dup_b_k = build_unit_key(
-            "bundestagswahl-1987", "990020002002", "polling_district", "100000", disambiguator="2"
+            "990020002002", "bundestagswahl-1987", "polling", "100000", occurrence=2
         )
         dup_a = store_area_with_parent(
             conn,
@@ -290,11 +400,9 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
 
         # 3. A polling and a postal district share a number (000001 in M2).
         shared_no_poll_k = build_unit_key(
-            "bundestagswahl-2025", "990020002002", "polling_district", "000001"
+            "990020002002", "bundestagswahl-2025", "polling", "000001"
         )
-        shared_no_post_k = build_unit_key(
-            "bundestagswahl-2025", "990020002002", "postal_district", "000001"
-        )
+        shared_no_post_k = build_unit_key("990020002002", "bundestagswahl-2025", "postal", "000001")
         m2_poll_000001 = store_area_with_parent(
             conn,
             level="polling_district",
@@ -318,7 +426,7 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
             valid_to=day_2025,
         )
 
-        # 4. M2 is cut by two constituencies: each polling district joins one constituency in federal.
+        # 4. M2 is cut by two constituencies: each polling district hangs on its constituency.
         with conn.cursor() as cur:
             store_area_relation(
                 cur,
@@ -339,9 +447,7 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
         conn.commit()
 
         # 5. A postal district serves two municipalities (M1 and M1b) via their shared Amt.
-        shared_postal_k = build_unit_key(
-            "bundestagswahl-2025", "980010001000", "postal_district", "901"
-        )
+        shared_postal_k = build_unit_key("980010001000", "bundestagswahl-2025", "postal", "901")
         shared_postal = store_area_with_parent(
             conn,
             level="postal_district",
@@ -354,7 +460,6 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
             valid_to=day_2025,
         )
 
-        # Verify every area is found again by scheme, key and date (and absent outside its date).
         with conn.cursor() as cur:
             for key_scheme, key, on_day, expected_id in (
                 ("unit", m1_d1_k, day_2025, m1_d1),
@@ -371,7 +476,6 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
                 assert found is not None and found.id == expected_id
             assert find_area(cur, key_scheme="unit", key=m1_d1_k, on_date=date(2025, 2, 24)) is None
 
-            # Join direct units to their municipality.
             direct_joined = cur.execute(
                 """
                 SELECT child.id, muni.ars
@@ -394,7 +498,6 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
                 m2_post_000001: "990020002002",
             }
 
-            # Join split municipality M2 to both of its federal constituencies via its polling districts.
             m2_constituencies = cur.execute(
                 """
                 SELECT DISTINCT fc.key
@@ -411,7 +514,6 @@ def test_two_states_invented_municipalities_electoral_topology(database_url: str
             ).fetchall()
             assert [row[0] for row in m2_constituencies] == sorted([const_w_k, const_e_k])
 
-            # Join shared postal district to both municipalities it serves via their shared Amt.
             served_municipalities = cur.execute(
                 """
                 SELECT muni.ars

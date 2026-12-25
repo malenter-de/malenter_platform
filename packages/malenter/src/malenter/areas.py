@@ -1,9 +1,9 @@
 """Area key builders, lookup, storage and hierarchy relation guards for ``core.area*``.
 
-Provides composed keys for electoral constituencies and voting units, lookup by
-``(key_scheme, key)`` with optional point-in-time filtering, transactional
-storage of an area with its parent, and hierarchy/overlap/cycle validation for
-``core.area_relation``. Knows no municipality.
+Provides composed keys for electoral constituencies, voting units and local
+areas, lookup by ``(key_scheme, key)`` with optional point-in-time filtering,
+transactional storage of an area with its parent, and hierarchy/overlap/cycle
+validation for ``core.area_relation``. Knows no municipality.
 """
 
 from __future__ import annotations
@@ -31,119 +31,37 @@ AREA_LEVEL_HIERARCHIES: Final[dict[str, str]] = {
     "postal_district": "electoral",
 }
 
-AREA_KEY_SCHEMES: Final[frozenset[str]] = frozenset({"ars", "ags", "constituency", "unit", "local"})
-
+AREA_KEY_SCHEMES: Final[frozenset[str]] = frozenset({"ars", "constituency", "unit", "local"})
 RELATION_HIERARCHIES: Final[frozenset[str]] = frozenset(
-    {"administrative", "federal", "european", "state", "district", "municipal"}
+    {"administrative", "federal", "state", "district", "municipal"}
 )
-
 ELECTORAL_NO_ARS_LEVELS: Final[frozenset[str]] = frozenset(
-    {
-        "federal_constituency",
-        "state_constituency",
-        "district_constituency",
-        "municipal_ward",
-        "polling_district",
-        "postal_district",
-    }
+    level for level, hier in AREA_LEVEL_HIERARCHIES.items() if hier == "electoral"
 )
-
-UNIT_LEVELS: Final[frozenset[str]] = frozenset({"polling_district", "postal_district"})
-
-_DISTRICT_AND_BELOW_ELECTORAL_PAIRS: Final[frozenset[tuple[str, str]]] = frozenset(
-    {
-        ("district", "amt"),
-        ("district", "municipality"),
-        ("district", "polling_district"),
-        ("district", "postal_district"),
-        ("amt", "municipality"),
-        ("amt", "polling_district"),
-        ("amt", "postal_district"),
-        ("municipality", "polling_district"),
-        ("municipality", "postal_district"),
-    }
+CONSTITUENCY_LEVELS: Final[frozenset[str]] = frozenset(
+    {"federal_constituency", "state_constituency", "district_constituency", "municipal_ward"}
 )
-
-
-def _constituency_children(
-    constituency_level: str, *, include_district: bool
-) -> set[tuple[str, str]]:
-    children = {"amt", "municipality", "polling_district", "postal_district"}
-    if include_district:
-        children.add("district")
-    return {(constituency_level, child) for child in children}
-
-
-ALLOWED_RELATION_PAIRS: Final[dict[str, frozenset[tuple[str, str]]]] = {
-    "administrative": frozenset(
-        {
-            ("country", "state"),
-            ("state", "district"),
-            ("state", "municipality"),
-            ("district", "amt"),
-            ("district", "municipality"),
-            ("district", "postal_district"),
-            ("amt", "municipality"),
-            ("amt", "polling_district"),
-            ("amt", "postal_district"),
-            ("municipality", "locality"),
-            ("municipality", "polling_district"),
-            ("municipality", "postal_district"),
-            ("locality", "locality"),
-            ("locality", "polling_district"),
-            ("locality", "postal_district"),
-        }
-    ),
-    "federal": frozenset(
-        {
-            ("country", "state"),
-            ("country", "federal_constituency"),
-            ("state", "federal_constituency"),
-            *_constituency_children("federal_constituency", include_district=True),
-            *_DISTRICT_AND_BELOW_ELECTORAL_PAIRS,
-        }
-    ),
-    "european": frozenset(
-        {
-            ("country", "state"),
-            ("state", "district"),
-            ("state", "municipality"),
-            *_DISTRICT_AND_BELOW_ELECTORAL_PAIRS,
-        }
-    ),
-    "state": frozenset(
-        {
-            ("state", "state_constituency"),
-            *_constituency_children("state_constituency", include_district=True),
-            *_DISTRICT_AND_BELOW_ELECTORAL_PAIRS,
-        }
-    ),
-    "district": frozenset(
-        {
-            ("district", "district_constituency"),
-            ("district", "amt"),
-            ("district", "municipality"),
-            ("district", "postal_district"),
-            *_constituency_children("district_constituency", include_district=False),
-            ("amt", "municipality"),
-            ("amt", "polling_district"),
-            ("amt", "postal_district"),
-            ("municipality", "polling_district"),
-            ("municipality", "postal_district"),
-        }
-    ),
-    "municipal": frozenset(
-        {
-            ("amt", "municipality"),
-            ("amt", "postal_district"),
-            ("municipality", "municipal_ward"),
-            ("municipality", "polling_district"),
-            ("municipality", "postal_district"),
-            ("municipal_ward", "polling_district"),
-            ("municipal_ward", "postal_district"),
-        }
-    ),
+UNIT_KIND_TO_LEVEL: Final[dict[str, str]] = {
+    "polling": "polling_district",
+    "postal": "postal_district",
 }
+_ADMIN_LEVEL_RANK: Final[dict[str, int]] = {
+    "country": 0,
+    "state": 1,
+    "district": 2,
+    "amt": 3,
+    "municipality": 4,
+    "locality": 5,
+}
+_ELECTION_HIERARCHY_PARENT_LEVEL: Final[dict[str, str]] = {
+    "federal": "federal_constituency",
+    "state": "state_constituency",
+    "district": "district_constituency",
+    "municipal": "municipal_ward",
+}
+_ELECTION_HIERARCHY_CHILD_LEVELS: Final[frozenset[str]] = frozenset(
+    {"municipality", "polling_district", "postal_district"}
+)
 
 
 class _InheritValidity:
@@ -171,6 +89,25 @@ class AreaRecord:
     valid_to: date | None
 
 
+def is_allowed_relation_pair(hierarchy: str, parent_level: str, child_level: str) -> bool:
+    """Return whether ``(parent_level, child_level)`` is permitted in ``hierarchy``."""
+    if hierarchy == "administrative":
+        if parent_level not in _ADMIN_LEVEL_RANK or child_level not in AREA_LEVEL_HIERARCHIES:
+            return False
+        if child_level in _ADMIN_LEVEL_RANK:
+            return (
+                _ADMIN_LEVEL_RANK[parent_level] < _ADMIN_LEVEL_RANK[child_level]
+                or parent_level == child_level == "locality"
+            )
+        return True
+    expected_parent = _ELECTION_HIERARCHY_PARENT_LEVEL.get(hierarchy)
+    return (
+        expected_parent is not None
+        and parent_level == expected_parent
+        and child_level in _ELECTION_HIERARCHY_CHILD_LEVELS
+    )
+
+
 def _validate_key_part(part_name: str, value: str) -> str:
     """Ensure a composed-key part is non-empty, trimmed, and free of ``:``."""
     if not isinstance(value, str) or not value.strip():
@@ -185,45 +122,109 @@ def _validate_key_part(part_name: str, value: str) -> str:
     return value
 
 
-def build_constituency_key(election: str, scope: str, number: str) -> str:
-    """Build a ``constituency`` key ``<election>:<scope>:<number>``.
+def _validate_ars_part(part_name: str, value: str) -> str:
+    clean = _validate_key_part(part_name, value)
+    if not clean.isascii() or not ARS_PATTERN.fullmatch(clean):
+        msg = f"Composed key part {part_name!r} must be a 12-digit ARS, got {clean!r}."
+        raise AreaError(msg)
+    return clean
 
-    Refuses any empty, untrimmed, or ``:``-containing part with :class:`AreaError`.
-    """
+
+def build_constituency_key(ars: str, election: str, number: str) -> str:
+    """Build a ``constituency`` key ``<ars>:<election>:<number>``."""
     return ":".join(
         (
+            _validate_ars_part("ars", ars),
             _validate_key_part("election", election),
-            _validate_key_part("scope", scope),
             _validate_key_part("number", number),
         )
     )
 
 
 def build_unit_key(
+    ars: str,
     election: str,
-    scope: str,
     kind: str,
     number: str,
     *,
-    disambiguator: str | None = None,
+    occurrence: int | None = None,
 ) -> str:
-    """Build a ``unit`` key ``<election>:<scope>:<kind>:<number>[:<disambiguator>]``.
-
-    ``kind`` must be ``"polling_district"`` or ``"postal_district"``. Refuses any
-    empty, untrimmed, or ``:``-containing part with :class:`AreaError`.
-    """
+    """Build a ``unit`` key ``<ars>:<election>:<polling|postal>:<number>[:<occurrence>]``."""
+    clean_ars = _validate_ars_part("ars", ars)
     clean_election = _validate_key_part("election", election)
-    clean_scope = _validate_key_part("scope", scope)
     clean_kind = _validate_key_part("kind", kind)
-    if clean_kind not in UNIT_LEVELS:
-        allowed = ", ".join(sorted(UNIT_LEVELS))
+    if clean_kind not in UNIT_KIND_TO_LEVEL:
+        allowed = ", ".join(sorted(UNIT_KIND_TO_LEVEL))
         msg = f"Unit key kind must be one of ({allowed}), got {clean_kind!r}."
         raise AreaError(msg)
-    clean_number = _validate_key_part("number", number)
-    parts = [clean_election, clean_scope, clean_kind, clean_number]
-    if disambiguator is not None:
-        parts.append(_validate_key_part("disambiguator", disambiguator))
+    parts = [clean_ars, clean_election, clean_kind, _validate_key_part("number", number)]
+    if occurrence is not None:
+        if isinstance(occurrence, bool) or not isinstance(occurrence, int) or occurrence < 2:
+            msg = (
+                "Unit key occurrence suffix must be an integer >= 2 "
+                f"(omit it for the first occurrence), got {occurrence!r}."
+            )
+            raise AreaError(msg)
+        parts.append(str(occurrence))
     return ":".join(parts)
+
+
+def build_local_key(ars: str, slug: str) -> str:
+    """Build a ``local`` key ``<ars>:<slug>``."""
+    return ":".join((_validate_ars_part("ars", ars), _validate_key_part("slug", slug)))
+
+
+def _validate_composed_key_and_level(level: str, key_scheme: str, key: str) -> None:
+    """Verify that ``key`` matches the canonical shape of ``key_scheme`` and agrees with ``level``."""
+    parts = key.split(":")
+    if key_scheme == "unit":
+        if len(parts) not in (4, 5):
+            msg = (
+                "Unit key must have form '<ars>:<election>:<polling|postal>:<number>' "
+                f"(with optional ':<occurrence>' >= 2), got {key!r}."
+            )
+            raise AreaError(msg)
+        occ: int | None = None
+        if len(parts) == 5:
+            raw_occ = parts[4]
+            if not raw_occ.isascii() or not raw_occ.isdigit() or raw_occ.startswith("0"):
+                msg = (
+                    f"Unit key occurrence suffix must be a canonical integer >= 2, got {raw_occ!r}."
+                )
+                raise AreaError(msg)
+            occ = int(raw_occ)
+        build_unit_key(parts[0], parts[1], parts[2], parts[3], occurrence=occ)
+        expected_level = UNIT_KIND_TO_LEVEL[parts[2]]
+        if level != expected_level:
+            msg = (
+                f"Unit key {key!r} carries kind {parts[2]!r} and requires level "
+                f"{expected_level!r}, not {level!r}."
+            )
+            raise AreaError(msg)
+        return
+
+    if key_scheme == "constituency":
+        if len(parts) != 3:
+            msg = f"Constituency key must have form '<ars>:<election>:<number>', got {key!r}."
+            raise AreaError(msg)
+        build_constituency_key(parts[0], parts[1], parts[2])
+        if level not in CONSTITUENCY_LEVELS:
+            allowed = ", ".join(sorted(CONSTITUENCY_LEVELS))
+            msg = (
+                f"Constituency key {key!r} requires a constituency or ward level "
+                f"({allowed}), not {level!r}."
+            )
+            raise AreaError(msg)
+        return
+
+    if key_scheme == "local":
+        if len(parts) != 2:
+            msg = f"Local key must have form '<ars>:<slug>', got {key!r}."
+            raise AreaError(msg)
+        build_local_key(parts[0], parts[1])
+        if level in ELECTORAL_NO_ARS_LEVELS:
+            msg = f"Electoral level {level!r} cannot use key_scheme 'local' ({key!r})."
+            raise AreaError(msg)
 
 
 def _validate_date_range(valid_from: date | None, valid_to: date | None, context: str) -> None:
@@ -245,13 +246,7 @@ def find_area(
     key: str,
     on_date: date | None = None,
 ) -> AreaRecord | None:
-    """Find an area by ``(key_scheme, key)``, optionally valid on ``on_date``.
-
-    When ``on_date`` is omitted, prefers a currently valid row (``valid_to IS
-    NULL``), then the latest ``valid_from``, then the lowest ``id``. When
-    ``on_date`` is given, returns a row whose inclusive ``[valid_from,
-    valid_to]`` period contains ``on_date`` (treating ``NULL`` as unbounded).
-    """
+    """Find an area by ``(key_scheme, key)``, optionally valid on ``on_date``."""
     if key_scheme not in AREA_KEY_SCHEMES:
         allowed = ", ".join(sorted(AREA_KEY_SCHEMES))
         msg = f"Unknown key_scheme {key_scheme!r}; expected one of ({allowed})."
@@ -311,13 +306,7 @@ def store_area(
     valid_from: date | None = None,
     valid_to: date | None = None,
 ) -> int:
-    """Insert an area into ``core.area`` or reuse an identical existing row.
-
-    Calling this twice with the same ``(key_scheme, key, valid_from)`` and the
-    same ``level``, ``name`` and ``valid_to`` returns the existing row's ``id``
-    without inserting a second row. A known key with another ``level``, ``name``
-    or ``valid_to`` raises :class:`AreaError` naming both values.
-    """
+    """Insert an area into ``core.area`` or reuse an identical existing row."""
     if level not in AREA_LEVEL_HIERARCHIES:
         allowed = ", ".join(sorted(AREA_LEVEL_HIERARCHIES))
         msg = f"Unknown area level {level!r}; expected one of ({allowed})."
@@ -355,22 +344,24 @@ def store_area(
     if level in ELECTORAL_NO_ARS_LEVELS and resolved_ars is not None:
         msg = f"An area of level {level!r} ({key!r}) must not carry an ars."
         raise AreaError(msg)
+    if key_scheme != "ars":
+        _validate_composed_key_and_level(level, key_scheme, key)
 
     existing = cur.execute(
         """
         SELECT id, level, name, valid_to
         FROM core.area
-        WHERE key_scheme = %s
-          AND key = %s
-          AND valid_from IS NOT DISTINCT FROM %s
+        WHERE key_scheme = %s AND key = %s AND valid_from IS NOT DISTINCT FROM %s
         """,
         (key_scheme, key, valid_from),
     ).fetchone()
     if existing is not None:
-        existing_id = int(existing[0])
-        existing_level = str(existing[1])
-        existing_name = str(existing[2])
-        existing_valid_to = existing[3]
+        existing_id, existing_level, existing_name, existing_valid_to = (
+            int(existing[0]),
+            str(existing[1]),
+            str(existing[2]),
+            existing[3],
+        )
         mismatches: list[str] = []
         if existing_level != level:
             mismatches.append(f"level {existing_level!r} (requested {level!r})")
@@ -379,10 +370,9 @@ def store_area(
         if existing_valid_to != valid_to:
             mismatches.append(f"valid_to {existing_valid_to!r} (requested {valid_to!r})")
         if mismatches:
-            detail = " and ".join(mismatches)
             msg = (
                 f"Area ({key_scheme!r}, {key!r}, valid_from={valid_from}) already exists "
-                f"with {detail}."
+                f"with {' and '.join(mismatches)}."
             )
             raise AreaError(msg)
         return existing_id
@@ -410,12 +400,7 @@ def store_area_relation(
     valid_from: date | None = None,
     valid_to: date | None = None,
 ) -> None:
-    """Validate and store a parent-child relation in ``core.area_relation``.
-
-    Refuses disallowed level pairs, self-parenting, overlapping second parents
-    in the same hierarchy on a common day, and cycles with :class:`AreaError`.
-    Repeating the exact same relation is a no-op.
-    """
+    """Validate and store a parent-child relation in ``core.area_relation``."""
     if hierarchy not in RELATION_HIERARCHIES:
         allowed = ", ".join(sorted(RELATION_HIERARCHIES))
         msg = f"Unknown relation hierarchy {hierarchy!r}; expected one of ({allowed})."
@@ -441,20 +426,28 @@ def store_area_relation(
 
     parent_level, _, parent_key, _ = by_id[parent_id]
     child_level, _, child_key, _ = by_id[child_id]
-    if (parent_level, child_level) not in ALLOWED_RELATION_PAIRS[hierarchy]:
+    if not is_allowed_relation_pair(hierarchy, parent_level, child_level):
         msg = (
             f"Hierarchy {hierarchy!r} does not allow a {parent_level!r} area ({parent_key!r}) "
             f"as parent of a {child_level!r} area ({child_key!r})."
         )
         raise AreaError(msg)
 
+    cur.execute(
+        "SELECT pg_advisory_xact_lock(hashtext('core.area_relation'), hashtext(%s))",
+        (hierarchy,),
+    )
+
     existing = cur.execute(
         """
         SELECT valid_from, valid_to
         FROM core.area_relation
-        WHERE parent_id = %s AND child_id = %s AND hierarchy = %s
+        WHERE parent_id = %s
+          AND child_id = %s
+          AND hierarchy = %s
+          AND valid_from IS NOT DISTINCT FROM %s
         """,
-        (parent_id, child_id, hierarchy),
+        (parent_id, child_id, hierarchy, valid_from),
     ).fetchone()
     if existing is not None:
         if (existing[0], existing[1]) == (valid_from, valid_to):
@@ -473,13 +466,22 @@ def store_area_relation(
         JOIN core.area a ON a.id = r.parent_id
         WHERE r.child_id = %s
           AND r.hierarchy = %s
-          AND r.parent_id <> %s
+          AND NOT (r.parent_id = %s AND r.valid_from IS NOT DISTINCT FROM %s)
           AND (%s::date IS NULL OR r.valid_to IS NULL OR %s::date <= r.valid_to)
           AND (r.valid_from IS NULL OR %s::date IS NULL OR r.valid_from <= %s::date)
-        ORDER BY r.parent_id ASC
+        ORDER BY r.parent_id ASC, r.valid_from ASC NULLS FIRST
         LIMIT 1
         """,
-        (child_id, hierarchy, parent_id, valid_from, valid_from, valid_to, valid_to),
+        (
+            child_id,
+            hierarchy,
+            parent_id,
+            valid_from,
+            valid_from,
+            valid_from,
+            valid_to,
+            valid_to,
+        ),
     ).fetchone()
     if overlapping is not None:
         other_parent_id, other_level, other_key, other_from, other_to = overlapping
@@ -543,11 +545,7 @@ def store_area_with_parent(
     relation_valid_from: date | _InheritValidity | None = _INHERIT_VALIDITY,
     relation_valid_to: date | _InheritValidity | None = _INHERIT_VALIDITY,
 ) -> int:
-    """Store an area and its parent relation in a single database transaction.
-
-    Rolls back the area insert if storing the relation fails. Calling twice with
-    the same arguments makes no second row and returns the same id.
-    """
+    """Store an area and its parent relation in a single database transaction."""
     rel_from = (
         valid_from if isinstance(relation_valid_from, _InheritValidity) else relation_valid_from
     )

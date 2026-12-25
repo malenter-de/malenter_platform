@@ -469,7 +469,7 @@ def test_store_area_relation_follows_c565d469_rules_locks_and_allows_reentry() -
     # Finding 6: pg_advisory_xact_lock must run before checking core.area_relation.
     lock_idx = next((i for i, e in enumerate(db.events) if e[0] == "lock"), None)
     rel_sql_idx = next(
-        (i for i, e in enumerate(db.events) if e[0] == "sql" and "core.area_relation" in e[1]),
+        (i for i, e in enumerate(db.events) if e[0] == "sql" and "FROM core.area_relation" in e[1]),
         None,
     )
     assert lock_idx is not None and rel_sql_idx is not None and lock_idx < rel_sql_idx

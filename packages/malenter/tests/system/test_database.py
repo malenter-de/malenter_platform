@@ -25,6 +25,7 @@ from psycopg import sql
 from sqlalchemy.engine import make_url
 
 from malenter import config, db
+from malenter.areas import build_local_key
 
 PLATFORM_SCHEMAS = ("core", "haushalt", "bevoelkerung", "finanzstatistik", "intake", "published")
 PLATFORM_ROLES = ("malenter_loader", "malenter_release", "malenter_api")
@@ -349,8 +350,9 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
 
         child_area_id = conn.execute(
             "INSERT INTO core.area (level, key_scheme, key, ars, name) "
-            "VALUES ('locality', 'local', '999990000001:probe-locality', NULL, 'Probe Locality') "
-            "RETURNING id"
+            "VALUES ('locality', 'local', %s, NULL, 'Probe Locality') "
+            "RETURNING id",
+            (build_local_key("999990000001", "probe-locality"),),
         ).fetchone()
         assert child_area_id is not None
 
@@ -1471,9 +1473,10 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
         child_row = conn.execute(
             """
             INSERT INTO core.area (level, key_scheme, key, ars, name)
-            VALUES ('locality', 'local', '999990000001:village-a', NULL, 'Village A')
+            VALUES ('locality', 'local', %s, NULL, 'Village A')
             RETURNING id
-            """
+            """,
+            (build_local_key("999990000001", "village-a"),),
         ).fetchone()
         assert child_row is not None
         child_area_id = int(child_row[0])
@@ -1521,7 +1524,8 @@ def test_loader_and_release_role_privileges(database_url: str) -> None:
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute(
                 "INSERT INTO core.area (level, key_scheme, key, ars, name) "
-                "VALUES ('locality', 'local', '999990000001:village-b', NULL, 'Village B')"
+                "VALUES ('locality', 'local', %s, NULL, 'Village B')",
+                (build_local_key("999990000001", "village-b"),),
             )
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute(

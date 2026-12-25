@@ -483,8 +483,24 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
         """
         DO $$
         DECLARE
+            short_ars_summary text;
             dup_summary text;
         BEGIN
+            SELECT string_agg(
+                format('(id=%s, ars=%L)', id, ars::text),
+                ', '
+                ORDER BY id
+            )
+            INTO short_ars_summary
+            FROM core.area
+            WHERE char_length(ars::text) <> 12;
+
+            IF short_ars_summary IS NOT NULL THEN
+                RAISE EXCEPTION
+                    'Cannot upgrade migration 0027: core.area rows have an ars shorter than 12 characters: %.',
+                    short_ars_summary;
+            END IF;
+
             SELECT string_agg(
                 format(
                     '(ars=%s, valid_from=%s, ids=[%s])',
@@ -1999,7 +2015,7 @@ def test_migration_0027_adds_area_levels_relations_and_preserves_privileges(
     area_cols = {col["name"]: col for col in specs_by_table["core.area"]["columns"]}
     assert area_cols["level"]["references"] == "core.area_level.code"
     assert area_cols["ars"]["nullable"] is True
-    assert area_cols["key_scheme"]["codes"] == ["ars", "ags", "constituency", "unit", "local"]
+    assert area_cols["key_scheme"]["codes"] == ["ars", "constituency", "unit", "local"]
     assert specs_by_table["core.area"]["unique"] == [["key_scheme", "key", "valid_from"]]
 
     upgrade_buf = io.StringIO()

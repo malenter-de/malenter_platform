@@ -310,11 +310,12 @@ polling district follows streets, not village boundaries.
 - **Official keys:** the 12-digit regional key (ARS) for administrative
   areas, because it carries the Amt between district and municipality,
   which Schleswig-Holstein has and the 8-digit AGS leaves out; the AGS
-  is derived from it. Composed electoral keys carry the election slug in
+  is derived from it. Composed keys carry the 12-digit regional key in
   front ([`core.area`](spec/tables/core.area.yaml)):
-  `<election>:<scope>:<number>` for `constituency` keys and
-  `<election>:<scope>:<kind>:<number>` (with `:<disambiguator>` when one
-  file prints a number twice) for `unit` keys.
+  `<ars>:<election>:<polling|postal>:<number>` (with `:2`, `:3` when one
+  file prints a number twice) for `unit`,
+  `<ars of the country or state>:<election>:<number>` for `constituency`,
+  and `<ars>:<slug>` for `local`.
 - **Validity, not overwriting:** a polling district redrawn in 2023, a
   merger of municipalities, a renamed village each become new rows; the
   old ones stay valid for their years, so a result of 2020 still sits on

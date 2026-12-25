@@ -15,6 +15,7 @@ import pytest
 from malenter import db
 from malenter.areas import (
     AREA_LEVEL_HIERARCHIES,
+    build_local_key,
     build_unit_key,
     store_area,
     store_area_relation,
@@ -119,6 +120,33 @@ def test_upgrade_0027_refuses_duplicate_ars_with_null_valid_from(database_url: s
 
 
 @pytest.mark.timeout(30)
+def test_upgrade_0027_refuses_short_ars_with_sentence(database_url: str) -> None:
+    """Finding 5a: upgrade refuses a short ARS from 0026 with a clear sentence, deleting nothing."""
+    db.upgrade(database_url, "0026")
+    with psycopg.connect(database_url) as conn:
+        row = conn.execute(
+            """
+            INSERT INTO core.area (level, ars, name)
+            VALUES ('municipality', '98055', 'Short ARS Town')
+            RETURNING id
+            """
+        ).fetchone()
+        conn.commit()
+    assert row is not None
+    short_id = int(row[0])
+
+    with pytest.raises(
+        Exception,
+        match=rf"Cannot upgrade migration 0027.*shorter than 12 characters.*id={short_id}.*98055",
+    ):
+        db.upgrade(database_url, "0027")
+
+    with psycopg.connect(database_url) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0026",)
+        assert conn.execute("SELECT count(*) FROM core.area").fetchone() == (1,)
+
+
+@pytest.mark.timeout(30)
 def test_downgrade_0027_refuses_other_areas_or_relations_and_succeeds_for_municipalities(
     database_url: str,
 ) -> None:
@@ -152,7 +180,6 @@ def test_downgrade_0027_refuses_other_areas_or_relations_and_succeeds_for_munici
         assert doc_row is not None
         doc_id = int(doc_row[0])
 
-        # Rows in every existing dataset pointing at core.area.id.
         conn.execute(
             """
             INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
@@ -177,7 +204,7 @@ def test_downgrade_0027_refuses_other_areas_or_relations_and_succeeds_for_munici
             (muni_id, doc_id),
         )
 
-        unit_k = build_unit_key("bundestagswahl-2025", "980010001001", "polling_district", "1")
+        unit_k = build_unit_key("980010001001", "bundestagswahl-2025", "polling", "1")
         with conn.cursor() as cur:
             pd_id = store_area(
                 cur,
@@ -234,7 +261,7 @@ def test_downgrade_0027_refuses_other_areas_or_relations_and_succeeds_for_munici
 
 @pytest.mark.timeout(30)
 def test_core_area_database_constraints_enforced_by_postgres(database_url: str) -> None:
-    """Requirement 4: PostgreSQL constraints hold without relying on Python helpers."""
+    """Requirement 4 & Finding 5b: PostgreSQL constraints hold without relying on Python helpers."""
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
         muni_row = conn.execute(
@@ -271,16 +298,18 @@ def test_core_area_database_constraints_enforced_by_postgres(database_url: str) 
                 """
             )
 
-        # ars set iff key_scheme = 'ars' and equal to key.
+        # ars set iff key_scheme = 'ars' and equal to key; no 'ags' scheme; municipality requires ars.
         for sql_stmt in (
             "INSERT INTO core.area (level, key_scheme, key, ars, name) "
             "VALUES ('state', 'ars', '980000000000', NULL, 'Missing ARS')",
             "INSERT INTO core.area (level, key_scheme, key, ars, name) "
             "VALUES ('state', 'ars', '980000000000', '990000000000', 'Mismatched ARS')",
             "INSERT INTO core.area (level, key_scheme, key, ars, name) "
-            "VALUES ('locality', 'local', '98:village', '980010001001', 'Unexpected ARS')",
+            "VALUES ('locality', 'local', '980010001001:village', '980010001001', 'Unexpected ARS')",
             "INSERT INTO core.area (level, key_scheme, key, ars, name) "
-            "VALUES ('municipality', 'ags', '98001001', NULL, 'No ARS Muni')",
+            "VALUES ('municipality', 'local', '980010001001:no-ars', NULL, 'No ARS Muni')",
+            "INSERT INTO core.area (level, key_scheme, key, ars, name) "
+            "VALUES ('locality', 'ags', '98001001', NULL, 'Disallowed AGS scheme')",
         ):
             with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
                 conn.execute(sql_stmt)
@@ -303,8 +332,8 @@ def test_core_area_database_constraints_enforced_by_postgres(database_url: str) 
                     (electoral_level,),
                 )
 
-        # Empty or whitespace-only key is refused.
-        for bad_key in ("", "   "):
+        # Empty, space-only, tab-only and newline-only keys are all refused.
+        for bad_key in ("", "   ", "\t", "\n"):
             with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
                 conn.execute(
                     """
@@ -314,13 +343,15 @@ def test_core_area_database_constraints_enforced_by_postgres(database_url: str) 
                     (bad_key,),
                 )
 
-        # valid_from > valid_to is refused on core.area and core.area_relation; no self-parent.
+        # valid_from > valid_to refused on core.area and core.area_relation; no self-parent;
+        # no 'european' hierarchy; UNIQUE NULLS NOT DISTINCT on core.area_relation.
         with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
             conn.execute(
                 """
                 INSERT INTO core.area (level, key_scheme, key, ars, name, valid_from, valid_to)
-                VALUES ('locality', 'local', '98:inverted', NULL, 'Inverted', '2025-05-02', '2025-05-01')
-                """
+                VALUES ('locality', 'local', %s, NULL, 'Inverted', '2025-05-02', '2025-05-01')
+                """,
+                (build_local_key("980010001001", "inverted"),),
             )
         with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
             conn.execute(
@@ -333,16 +364,41 @@ def test_core_area_database_constraints_enforced_by_postgres(database_url: str) 
         loc_row = conn.execute(
             """
             INSERT INTO core.area (level, key_scheme, key, ars, name)
-            VALUES ('locality', 'local', '98:loc-1', NULL, 'Loc 1')
+            VALUES ('locality', 'local', %s, NULL, 'Loc 1')
             RETURNING id
-            """
+            """,
+            (build_local_key("980010001001", "loc-1"),),
         ).fetchone()
         assert loc_row is not None
+        loc_id = int(loc_row[0])
         with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
             conn.execute(
                 """
                 INSERT INTO core.area_relation (parent_id, child_id, hierarchy, valid_from, valid_to)
                 VALUES (%s, %s, 'administrative', '2025-05-02', '2025-05-01')
                 """,
-                (muni_id, int(loc_row[0])),
+                (muni_id, loc_id),
+            )
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO core.area_relation (parent_id, child_id, hierarchy)
+                VALUES (%s, %s, 'european')
+                """,
+                (muni_id, loc_id),
+            )
+        conn.execute(
+            """
+            INSERT INTO core.area_relation (parent_id, child_id, hierarchy, valid_from)
+            VALUES (%s, %s, 'administrative', NULL)
+            """,
+            (muni_id, loc_id),
+        )
+        with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO core.area_relation (parent_id, child_id, hierarchy, valid_from)
+                VALUES (%s, %s, 'administrative', NULL)
+                """,
+                (muni_id, loc_id),
             )

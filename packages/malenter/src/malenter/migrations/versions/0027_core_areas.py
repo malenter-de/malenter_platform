@@ -60,13 +60,31 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         ('polling_district', 'electoral', 'A polling district (Urnenwahlbezirk) where voters cast ballots in person.'),
         ('postal_district', 'electoral', 'A postal voting district (Briefwahlbezirk) where postal ballots are counted.')
     """,
-    # Fail with a sentence naming duplicate rows if two existing core.area rows share (ars, valid_from),
-    # treating NULL valid_from as a value. Nothing is merged or deleted.
+    # Fail with a sentence naming offending rows before mutating core.area:
+    # (a) any existing row whose ars is shorter than 12 characters, or
+    # (b) any two rows sharing (ars, valid_from), with NULL valid_from counting as a value.
+    # Nothing is merged or deleted.
     """
     DO $$
     DECLARE
+        short_ars_summary text;
         dup_summary text;
     BEGIN
+        SELECT string_agg(
+            format('(id=%s, ars=%L)', id, ars::text),
+            ', '
+            ORDER BY id
+        )
+        INTO short_ars_summary
+        FROM core.area
+        WHERE char_length(ars::text) <> 12;
+
+        IF short_ars_summary IS NOT NULL THEN
+            RAISE EXCEPTION
+                'Cannot upgrade migration 0027: core.area rows have an ars shorter than 12 characters: %.',
+                short_ars_summary;
+        END IF;
+
         SELECT string_agg(
             format(
                 '(ars=%s, valid_from=%s, ids=[%s])',
@@ -112,10 +130,10 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     """
     ALTER TABLE core.area
     ADD CONSTRAINT ck_area_key_scheme CHECK (
-        key_scheme IN ('ars', 'ags', 'constituency', 'unit', 'local')
+        key_scheme IN ('ars', 'constituency', 'unit', 'local')
     )
     """,
-    "ALTER TABLE core.area ADD CONSTRAINT ck_area_key_non_empty CHECK (btrim(key) <> '')",
+    r"ALTER TABLE core.area ADD CONSTRAINT ck_area_key_non_empty CHECK (key ~ '\S')",
     """
     ALTER TABLE core.area
     ADD CONSTRAINT ck_area_ars_key_consistency CHECK (
@@ -162,22 +180,29 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN core.area.level IS 'The kind of area.'",
     (
         "COMMENT ON COLUMN core.area.ars IS "
-        "'The 12-digit regional key; null for an area that has none. Every "
-        "existing row keeps its own.'"
+        "'The 12-digit regional key, set exactly where `key_scheme` is `ars`, and "
+        "then equal to `key`; null for every other area. So a search by regional "
+        "key never meets a village or a district. Every existing row keeps its own.'"
     ),
     ("COMMENT ON COLUMN core.area.name IS 'The official name, or the name printed for the unit.'"),
     ("COMMENT ON COLUMN core.area.geom IS 'The area''s outline, where an official one is known.'"),
     (
         "COMMENT ON COLUMN core.area.key_scheme IS "
-        "'What `key` is: `ars`, `ags`, `constituency` (the number its election "
-        "gives it), `unit` (the number of a polling or postal district within "
-        "one election), `local` (a slug of the instance''s own).'"
+        "'What `key` is: `ars`, `constituency` (the number its election gives it), "
+        "`unit` (the number of a polling or postal district within one election), "
+        "`local` (a slug of the instance''s own). The 8-digit key is derived from "
+        "the regional key and is none of its own.'"
     ),
     (
         "COMMENT ON COLUMN core.area.key IS "
-        "'The key in its scheme. A `unit` or `constituency` key carries the "
-        "election''s slug in front, because the number alone means another area "
-        "every few years. Existing rows get their `ars`.'"
+        "'The key in its scheme, unique without any other column. Existing rows "
+        "get their `ars`. The others name what a number alone does not say: "
+        "`unit` is `<ars>:<election>:<polling|postal>:<number as printed>`, with "
+        r"`\:2`, `\:3` behind it where one file prints a number twice; "
+        "`constituency` is `<ars of the country or state>:<election>:<number>`; "
+        "`local` is `<ars>:<slug>`. **Why:** two municipalities both have a "
+        "district 1, one file gives a polling and a postal district the same "
+        "number, and every state has a constituency 17.'"
     ),
     # core.area_relation
     """
@@ -185,11 +210,12 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         parent_id integer NOT NULL REFERENCES core.area (id),
         child_id integer NOT NULL REFERENCES core.area (id),
         hierarchy text NOT NULL CONSTRAINT ck_area_relation_hierarchy CHECK (
-            hierarchy IN ('administrative', 'federal', 'european', 'state', 'district', 'municipal')
+            hierarchy IN ('administrative', 'federal', 'state', 'district', 'municipal')
         ),
         valid_from date,
         valid_to date,
-        PRIMARY KEY (parent_id, child_id, hierarchy),
+        CONSTRAINT uq_area_relation_parent_child_hierarchy_valid_from
+            UNIQUE NULLS NOT DISTINCT (parent_id, child_id, hierarchy, valid_from),
         CONSTRAINT ck_area_relation_no_self_parent CHECK (parent_id <> child_id),
         CONSTRAINT ck_area_relation_valid_range CHECK (
             valid_from IS NULL OR valid_to IS NULL OR valid_from <= valid_to
@@ -198,15 +224,22 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     """,
     (
         "COMMENT ON TABLE core.area_relation IS "
-        "'One area lies in another within one named hierarchy and for a time. A "
-        "polling district lies in the municipality, a municipality in its "
-        "constituency. What merely overlaps has no row.'"
+        "'One area lies in another within one named hierarchy and for a time. What "
+        "merely overlaps has no row. Each hierarchy is a tree: on any day an area "
+        "has one parent in it at most. In `administrative` the parent is an "
+        "administrative area and the child any kind: a polling district lies in its "
+        "municipality, a postal district that serves several in what they share. In "
+        "the hierarchy of an election the parent is a constituency or ward of that "
+        "election, the child a municipality or a polling or postal district; so a "
+        "municipality cut in two hangs its districts, not itself, on the "
+        "constituencies.'"
     ),
     "COMMENT ON COLUMN core.area_relation.parent_id IS 'The larger area.'",
     "COMMENT ON COLUMN core.area_relation.child_id IS 'The area within it.'",
     (
         "COMMENT ON COLUMN core.area_relation.hierarchy IS "
-        "'`administrative`, or the kind of election whose division it is.'"
+        "'`administrative`, or the kind of election whose division it is. The "
+        "European election has no division below the country.'"
     ),
     (
         "COMMENT ON COLUMN core.area_relation.valid_from IS "
