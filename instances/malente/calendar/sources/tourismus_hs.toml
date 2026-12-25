@@ -13,9 +13,10 @@ feeds = ["alles", "veranstaltungen"]
 default_category = "veranstaltungen"
 
 [terms]
-licence = "per-item (mostly CC-BY-SA-4.0)"
+# Per-item licences map to NULL in core.source.licence; each event row keeps its own SPDX licence.
+licence = "per-item"
 read_on = 2026-12-25
-note = "Keyless destination.one JSON endpoint; per-item licences (mostly CC-BY-SA-4.0, one CC-BY-NC-ND, some unstated) are kept on each row. Facts and link only, no descriptions or pictures."
+note = "Keyless destination.one JSON endpoint; per-item licences (27 CC BY-SA, 1 CC BY-NC-ND, 1 without on 2026-12-25) are kept on each row. Facts and link only, no descriptions or pictures."
 
 # [release] is added once Kyell signs off this source individually.
 
