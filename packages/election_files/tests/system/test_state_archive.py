@@ -267,18 +267,63 @@ def test_state_archive_all_municipalities_add_up_to_valid_votes(
                     mismatches += 1
         assert mismatches == 0, f"{label}: found {mismatches} vote-sum mismatch(es)"
 
-    # Verify municipal-2023 fails on exactly the 13 incomplete-companion municipalities
-    # and succeeds with 0 vote-sum mismatches on a broad sample across clean municipalities.
+    # Verify county-2023 across EVERY municipality of all 11 counties (with county companion)
+    # and all 4 independent cities (with municipal companion), and 0 vote-sum mismatches.
+    kw23_csv = wahlen_sh_archive / "kreiswahl-2023/ergebnis-download-kreiswahl.csv"
+    kw23_comp = wahlen_sh_archive / "kreiswahl-2023/kreiswahlen_wahlvorschlaege_feldbezeichner.xlsx"
     gw23_csv = wahlen_sh_archive / "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv"
     gw23_comp = (
         wahlen_sh_archive / "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx"
     )
+    with kw23_csv.open(encoding="utf-8-sig", newline="") as handle:
+        kw_raw_keys = sorted({r[0].strip() for r in list(csv.reader(handle, delimiter=";"))[1:]})
+    kw_muni_keys = sorted(
+        {k[:12] if len(k) == 14 else (f"{k}000" if len(k) == 5 else k) for k in kw_raw_keys}
+    )
+    kw_kreis_rows = 0
+    kw_city_rows = 0
+    for mk in kw_muni_keys:
+        is_city = mk[:5] in {"01001", "01002", "01003", "01004"}
+        if is_city:
+            with pytest.raises(ElectionFileError, match="has no name in companion"):
+                read_election_file(kw23_csv, key=mk, companion=kw23_comp)
+            reading = read_election_file(kw23_csv, key=mk, companion=gw23_comp)
+            assert all(
+                (u.election_kind or reading.election.kind) == "municipal_council"
+                for u in reading.units
+            )
+            kw_city_rows += len(reading.units)
+        else:
+            reading = read_election_file(kw23_csv, key=mk, companion=kw23_comp)
+            assert all(
+                (u.election_kind or reading.election.kind) == "district_council"
+                for u in reading.units
+            )
+            kw_kreis_rows += len(reading.units)
+        for unit in reading.units:
+            for uc in unit.contests:
+                if uc.turnout.valid is not None:
+                    assert sum(v.votes or 0 for v in uc.votes) == uc.turnout.valid
+    assert kw_kreis_rows == 2316 and kw_city_rows == 357
+
+    # Verify municipal-2023 fails on the 13 incomplete-companion municipalities and reads ALL
+    # 1,064 clean municipalities (every single row) with 0 vote-sum mismatches.
     with gw23_csv.open(encoding="utf-8-sig", newline="") as handle:
-        all_keys = sorted({r[0] for r in list(csv.reader(handle, delimiter=";"))[1:]})
-    for bad_key in sorted(_GW23_INCOMPLETE_COMPANION_KEYS):
-        assert bad_key in all_keys
-        with pytest.raises(ElectionFileError, match="has no name in companion"):
-            read_election_file(gw23_csv, key=bad_key, companion=gw23_comp)
+        gw_raw_keys = sorted({r[0].strip() for r in list(csv.reader(handle, delimiter=";"))[1:]})
+    gw_muni_keys = sorted({f"{k}000" if len(k) == 5 else k for k in gw_raw_keys})
+    gw_clean_munis = 0
+    for mk in gw_muni_keys:
+        if mk in _GW23_INCOMPLETE_COMPANION_KEYS:
+            with pytest.raises(ElectionFileError, match="has no name in companion"):
+                read_election_file(gw23_csv, key=mk, companion=gw23_comp)
+            continue
+        reading = read_election_file(gw23_csv, key=mk, companion=gw23_comp)
+        gw_clean_munis += 1
+        for unit in reading.units:
+            for uc in unit.contests:
+                if uc.turnout.valid is not None:
+                    assert sum(v.votes or 0 for v in uc.votes) == uc.turnout.valid
+    assert gw_clean_munis == 1064
 
 
 @pytest.mark.timeout(240)
@@ -361,6 +406,22 @@ def test_second_source_bwl_vs_wsh_unit_by_unit(
         b_po = [u for u in b_sh if u.kind == "postal"]
         w_po = [u for u in rw.units if u.kind == "postal"]
         assert len(b_po) == len(w_po), f"{label}: postal unit count mismatch"
+        # Independently verify county-level postal turnout sums match before pairing pooled units.
+        b_po_county: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+        w_po_county: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+        for u in b_po:
+            t0 = u.contests[0].turnout
+            agg = b_po_county[ags8(u.area_key)[:5]]
+            agg[0] += t0.voters or 0
+            agg[1] += t0.valid or 0
+            agg[2] += t0.invalid or 0
+        for u in w_po:
+            t0 = u.contests[0].turnout
+            agg = w_po_county[ags8(u.area_key)[:5]]
+            agg[0] += t0.voters or 0
+            agg[1] += t0.valid or 0
+            agg[2] += t0.invalid or 0
+        assert dict(b_po_county) == dict(w_po_county), f"{label}: county postal turnout mismatch"
         b_po_buckets: dict[tuple[str, str], list[Unit]] = defaultdict(list)
         w_po_buckets: dict[tuple[str, str], list[Unit]] = defaultdict(list)
         for u in b_po:

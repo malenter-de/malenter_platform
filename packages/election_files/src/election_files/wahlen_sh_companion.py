@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -475,13 +476,29 @@ def _parse_horizontal_companion(
     return cmap
 
 
+@lru_cache(maxsize=16)
+def _read_companion_cached(
+    resolved_path: str,
+    mtime_ns: int,
+    size: int,
+    max_member_bytes: int,
+) -> CompanionMap:
+    del mtime_ns, size
+    path = Path(resolved_path)
+    sheets = read_workbook_sheets(path, max_member_bytes=max_member_bytes)
+    if any(_is_vertical_table_sheet(s) for s in sheets):
+        return _parse_vertical_companion(sheets, filename=path.name)
+    return _parse_horizontal_companion(sheets[0], filename=path.name)
+
+
 def read_companion_xlsx(
     path: Path,
     *,
     max_member_bytes: int = DEFAULT_MAX_MEMBER_BYTES,
 ) -> CompanionMap:
     """Read a ``wahlen-sh.de`` companion XLSX and return a code-keyed ``CompanionMap``."""
-    sheets = read_workbook_sheets(path, max_member_bytes=max_member_bytes)
-    if any(_is_vertical_table_sheet(s) for s in sheets):
-        return _parse_vertical_companion(sheets, filename=path.name)
-    return _parse_horizontal_companion(sheets[0], filename=path.name)
+    try:
+        st = path.stat()
+    except OSError as exc:
+        raise ElectionFileError(f"Cannot read companion file {path.name}: {exc}") from exc
+    return _read_companion_cached(str(path.resolve()), st.st_mtime_ns, st.st_size, max_member_bytes)
