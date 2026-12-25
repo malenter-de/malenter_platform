@@ -1,5 +1,5 @@
-// Pure domain helpers and view-model builder for `/entwicklung/` and
-// `/en/development/` ("<Municipality> since <firstYear>"): four long series on
+// Pure domain helpers and view-model builder for the official-statistics
+// sections of `/verlauf/` and `/en/trend/`: four long series on
 // one shared year axis with documented breaks, explicit gaps (never 0),
 // zero baselines for amounts, separate markers for distinct sources and
 // planned values, and computed sentences that never compare across a break.
@@ -58,7 +58,7 @@ import { formatDate, formatEuroExact, formatEuroShort } from "./format.ts";
 import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
 import { fill } from "./text.ts";
 
-/** Shared SVG geometry constants so every chart on `/entwicklung/` aligns every year directly below itself. */
+/** Shared SVG geometry constants so every long-series chart on `/verlauf/` aligns every year directly below itself. */
 export const SHARED_CHART_WIDTH = 620;
 export const SHARED_PAD_LEFT = 118;
 export const SHARED_PAD_RIGHT = 32;
@@ -456,7 +456,7 @@ const TAX_DISPLAY_STYLES: readonly TaxDisplayStyle[] = [
 	},
 ];
 
-/** Prepare the complete build-time view model for `/entwicklung/` and `/en/development/`. */
+/** Prepare the build-time official-statistics view model for `/verlauf/` and `/en/trend/`. */
 export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): DevelopmentPageModel {
 	const { financeStats, population, budget, series, accountingSwitch, locale } = input;
 	if (!financeStats.history) {

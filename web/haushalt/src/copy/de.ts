@@ -162,7 +162,6 @@ export const de = {
 		trend: "Über die Jahre",
 		questions: "Häufige Fragen",
 		glossary: "Glossar",
-		development: "Langfristige Entwicklung",
 		statistics: "Amtliche Statistik",
 		data: "Quellen und Daten",
 		askAi: "KI fragen",
@@ -250,8 +249,6 @@ export const de = {
 		glossaryDescription: "Begriffe aus dem Haushaltsplan in je einem Satz erklärt.",
 		statisticsDescription:
 			"Amtliche Finanzkennzahlen für {municipality} ab {firstYear}: Verschuldung im Kernhaushalt, Einnahmen, Ausgaben und Hebesätze laut amtlicher Statistik.",
-		developmentDescription:
-			"{municipality} seit {firstYear}: Schulden, Steuern, Steuersätze sowie Kreis und Land als lange Zeitreihen mit markierten Brüchen.",
 		askAiDescription:
 			"Den Haushalt von {municipality} mit ChatGPT, Gemini oder Claude fragen: Text kopieren, in die eigene KI-App einfügen und Fragen in eigenen Worten stellen.",
 		questionsDescription:
@@ -275,7 +272,6 @@ export const de = {
 		links: {
 			directory: "Aufgaben A–Z",
 			questions: "Häufige Fragen",
-			development: "Langfristige Entwicklung",
 			statistics: "Amtliche Statistik",
 			askAi: "KI fragen",
 			glossary: "Glossar",

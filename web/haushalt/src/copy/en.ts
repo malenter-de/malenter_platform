@@ -109,7 +109,6 @@ export const en: Copy = {
 		trend: "Over the years",
 		questions: "Common questions",
 		glossary: "Glossary",
-		development: "Long-term development",
 		statistics: "Official statistics",
 		data: "Sources and data",
 		askAi: "Ask AI",
@@ -197,8 +196,6 @@ export const en: Copy = {
 		glossaryDescription: "Municipal budget terms explained in plain sentences.",
 		statisticsDescription:
 			"Official finance statistics for {municipality} from {firstYear}: core budget debt, revenue, spending and local tax rates according to official statistics.",
-		developmentDescription:
-			"{municipality} since {firstYear}: debt, taxes, tax rates, and district and state flows as long series with marked breaks.",
 		askAiDescription:
 			"Ask questions about the {municipality} budget with ChatGPT, Gemini or Claude: copy one text, paste it into your own AI app, and ask in your own words.",
 		questionsDescription:
@@ -223,7 +220,6 @@ export const en: Copy = {
 		links: {
 			directory: "Tasks A–Z",
 			questions: "Common questions",
-			development: "Long-term development",
 			statistics: "Official statistics",
 			askAi: "Ask AI",
 			glossary: "Glossary",

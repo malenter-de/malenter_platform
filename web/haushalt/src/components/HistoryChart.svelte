@@ -1,5 +1,5 @@
 <script lang="ts">
-// Unified build-time SVG line chart for `/entwicklung/` and `/en/development/`.
+// Unified build-time SVG line chart for `/verlauf/` and `/en/trend/`.
 // Supports one or two stacked zero-baseline panels on a shared year axis whose
 // geometry (`fixedWidth`, `fixedPadLeft`, `fixedPadRight`) matches
 // `StepSeriesChart.svelte` so every year stands directly below itself across
