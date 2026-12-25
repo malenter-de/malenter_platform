@@ -139,8 +139,9 @@ class CalendarSource:
 
     @property
     def licence(self) -> str | None:
-        """Declared licence for ``core.source``, or ``None`` when unstated."""
-        if self.terms_info.licence.lower() == "none stated":
+        """Declared source-level SPDX licence for ``core.source``, or ``None`` when unstated/per-item."""
+        low = self.terms_info.licence.lower()
+        if low == "none stated" or low.startswith("per-item"):
             return None
         return self.terms_info.licence
 

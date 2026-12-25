@@ -25,7 +25,6 @@ class ExistingRecord:
     key: str
     title: str
     location_text: str | None
-    starts: dict[str, Any]
     content_sha256: str
     last_seen_run_id: int
     last_seen_fetched_at: datetime | None
@@ -47,6 +46,7 @@ class ExistingOccurrence:
     status: str
     changed_at: datetime | None
     changed_from: dict[str, Any] | None
+    missing_since: datetime | None
 
 
 @dataclass(slots=True)
@@ -124,7 +124,6 @@ def load_existing_records(cur: psycopg.Cursor[Any], source_id: str) -> dict[str,
             sr.key,
             sr.title,
             sr.location_text,
-            sr.starts,
             sr.content_sha256,
             sr.last_seen_run_id,
             r.fetched_at,
@@ -141,11 +140,10 @@ def load_existing_records(cur: psycopg.Cursor[Any], source_id: str) -> dict[str,
             key=str(row[1]),
             title=str(row[2]),
             location_text=str(row[3]) if row[3] is not None else None,
-            starts=dict(row[4]) if isinstance(row[4], Mapping) else {},
-            content_sha256=str(row[5]),
-            last_seen_run_id=int(row[6]),
-            last_seen_fetched_at=row[7],
-            missing_since=row[8],
+            content_sha256=str(row[4]),
+            last_seen_run_id=int(row[5]),
+            last_seen_fetched_at=row[6],
+            missing_since=row[7],
         )
         for row in rows
     }
@@ -250,8 +248,6 @@ def upsert_source_record(
     )
 
     if content_changed:
-        if "_missing_slots" in existing.starts:
-            starts_payload["_missing_slots"] = existing.starts["_missing_slots"]
         cur.execute(
             """
             UPDATE termine.source_record
@@ -293,23 +289,6 @@ def upsert_source_record(
     return (existing.id, content_changed, existing.title, existing.location_text)
 
 
-def update_record_missing_slots(
-    cur: psycopg.Cursor[Any],
-    *,
-    record_id: int,
-    base_starts: dict[str, Any],
-    missing_slots: Mapping[str, str],
-) -> None:
-    """Persist or clear per-slot ``_missing_slots`` tracking on a series ``source_record``."""
-    payload = {k: v for k, v in base_starts.items() if k != "_missing_slots"}
-    if missing_slots:
-        payload["_missing_slots"] = dict(sorted(missing_slots.items()))
-    cur.execute(
-        "UPDATE termine.source_record SET starts = %s WHERE id = %s",
-        (Jsonb(payload), record_id),
-    )
-
-
 def load_event_occurrences(cur: psycopg.Cursor[Any], event_id: int) -> list[ExistingOccurrence]:
     """Fetch every ``termine.occurrence`` row belonging to ``event_id``."""
     rows = cur.execute(
@@ -317,7 +296,7 @@ def load_event_occurrences(cur: psycopg.Cursor[Any], event_id: int) -> list[Exis
         SELECT
             id, event_id, original_starts_on, original_start_time,
             starts_on, starts_at, ends_at, ends_on,
-            status, changed_at, changed_from
+            status, changed_at, changed_from, missing_since
         FROM termine.occurrence
         WHERE event_id = %s
         ORDER BY id ASC
@@ -337,6 +316,7 @@ def load_event_occurrences(cur: psycopg.Cursor[Any], event_id: int) -> list[Exis
             status=str(row[8]),
             changed_at=row[9],
             changed_from=row[10],
+            missing_since=row[11],
         )
         for row in rows
     ]

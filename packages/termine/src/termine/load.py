@@ -286,7 +286,7 @@ def load_reading(
 
         existing_records = load_existing_records(cur, source.id)
         present_keys = {rec.key for rec in deduped}
-        present_slots_by_event: dict[int, set[tuple[date, time | None]]] = {}
+        reconciled_events: dict[int, bool] = {}
 
         if source.lane == "proposal":
             for rec in deduped:
@@ -308,7 +308,7 @@ def load_reading(
             )
         else:
             for event_key, grp_records in grouped.items():
-                event_id, covered = reconcile_event_group(
+                event_id, has_uncovered_coming = reconcile_event_group(
                     cur,
                     source=source,
                     event_key=event_key,
@@ -323,14 +323,14 @@ def load_reading(
                     counters=counters,
                 )
                 if event_id is not None:
-                    present_slots_by_event[event_id] = covered
+                    reconciled_events[event_id] = has_uncovered_coming
 
             if reading.complete:
                 handle_missing_records(
                     cur,
                     existing_records=existing_records,
                     present_keys=present_keys,
-                    present_slots_by_event=present_slots_by_event,
+                    reconciled_events=reconciled_events,
                     fetched_at=reading.fetched_at,
                     zone=zone,
                     counters=counters,

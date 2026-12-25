@@ -224,7 +224,8 @@ class SqliteTermineDB:
                     status IN ('confirmed', 'tentative', 'cancelled', 'withdrawn')
                 ),
                 changed_at TEXT,
-                changed_from TEXT
+                changed_from TEXT,
+                missing_since TEXT
             );
             CREATE UNIQUE INDEX uq_termine_occ_slot
                 ON termine_occurrence (event_id, original_starts_on, COALESCE(original_start_time, ''));

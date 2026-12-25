@@ -16,20 +16,13 @@ from termine._store import (
     ExistingRecord,
     LoadCounters,
     load_event_occurrences,
-    update_record_missing_slots,
     upsert_source_record,
 )
 from termine.checks import WITHDRAW_AFTER_HOURS, UnfoldedOccurrence, is_coming_occurrence
-from termine.identity import build_starts_payload, compute_public_id, extract_council_meeting
+from termine.identity import compute_public_id, extract_council_meeting
 from termine.sources import CalendarSource
 
 _MAX_SERIES_SHIFT_DAYS = 14
-
-
-def _slot_token(orig_date: date, orig_time: time | None) -> str:
-    if orig_time is None:
-        return orig_date.isoformat()
-    return f"{orig_date.isoformat()}T{orig_time.isoformat()}"
 
 
 def _current_slot_key(occ: ExistingOccurrence, tz: ZoneInfo) -> tuple[date, time | None]:
@@ -138,8 +131,9 @@ def _pair_occurrences(
         rem_inc = []
         rem_ex = []
 
-    # Pass 3b: series rule time or weekday shift (pair same-day first, then within 14 days).
-    if has_series_rule and rem_inc and rem_ex:
+    # Pass 3b: moved coming occurrences of a series or multi-interval event
+    # (pair same-day first, then nearby day/weekday shift within 14 days).
+    if rem_inc and rem_ex:
         movable_ex = sorted(
             [
                 ex
@@ -151,7 +145,13 @@ def _pair_occurrences(
             key=lambda e: (e.starts_on, e.starts_at or datetime.min.replace(tzinfo=UTC), e.id),
         )
         movable_inc = sorted(
-            rem_inc,
+            [
+                pair
+                for pair in rem_inc
+                if is_coming_occurrence(
+                    pair[1].starts_on, pair[1].starts_at, as_of=fetched_at, zone=zone
+                )
+            ],
             key=lambda pair: (
                 pair[1].starts_on,
                 pair[1].starts_at or datetime.min.replace(tzinfo=UTC),
@@ -195,12 +195,59 @@ def _pair_occurrences(
                 used_inc_indices.add(idx)
                 ex_cursor = best_pos + 1
 
-    # Any remaining incoming occurrences are genuinely new.
+    # Any remaining incoming occurrences are genuinely new — except past dates unfolded from
+    # a shifted rule of an already-stored series, which must not duplicate historical rows.
     for idx, inc in enumerate(unfolded):
-        if idx not in used_inc_indices:
-            paired.append((None, inc))
+        if idx in used_inc_indices:
+            continue
+        if (
+            has_series_rule
+            and existing_occs
+            and not is_coming_occurrence(inc.starts_on, inc.starts_at, as_of=fetched_at, zone=zone)
+        ):
+            continue
+        paired.append((None, inc))
 
     return (paired, used_ex_ids)
+
+
+def _mark_or_withdraw_missing_occurrences(
+    cur: psycopg.Cursor[Any],
+    *,
+    missing_occs: list[ExistingOccurrence],
+    fetched_at: datetime,
+    zone: str,
+    counters: LoadCounters,
+) -> tuple[bool, bool]:
+    """Track per-occurrence ``missing_since`` and withdraw coming dates missing >= 6 hours.
+
+    Returns:
+        ``(saw_coming_missing, withdrew_any)``.
+    """
+    withdraw_delta = timedelta(hours=WITHDRAW_AFTER_HOURS)
+    saw_coming_missing = False
+    withdrew_any = False
+
+    for occ in missing_occs:
+        if occ.status not in ("confirmed", "tentative"):
+            continue
+        if not is_coming_occurrence(occ.starts_on, occ.starts_at, as_of=fetched_at, zone=zone):
+            continue
+        saw_coming_missing = True
+        if occ.missing_since is None:
+            cur.execute(
+                "UPDATE termine.occurrence SET missing_since = %s WHERE id = %s",
+                (fetched_at, occ.id),
+            )
+        elif fetched_at - occ.missing_since >= withdraw_delta:
+            cur.execute(
+                "UPDATE termine.occurrence SET status = 'withdrawn' WHERE id = %s",
+                (occ.id,),
+            )
+            counters.occurrences_withdrawn += 1
+            withdrew_any = True
+
+    return (saw_coming_missing, withdrew_any)
 
 
 def reconcile_event_group(
@@ -217,7 +264,7 @@ def reconcile_event_group(
     zone: str,
     complete: bool,
     counters: LoadCounters,
-) -> tuple[int | None, set[tuple[date, time | None]]]:
+) -> tuple[int | None, bool]:
     """Persist one ``event_key`` group across source_record, event, event_record and occurrence."""
     tz = ZoneInfo(zone)
     public_id = compute_public_id(source.id, event_key)
@@ -231,14 +278,13 @@ def reconcile_event_group(
     ).fetchone()
 
     if event_row is None and not unfolded:
-        return (None, set())
+        return (None, False)
 
     lead_rec = next((r for r in records if r.recurrence_id is None), records[0])
     lead_existing = existing_records.get(lead_rec.key)
     master_prev_loc = lead_existing.location_text if lead_existing is not None else None
 
     rec_ids: list[int] = []
-    rec_id_by_key: dict[str, int] = {}
     prev_place_by_key: dict[str, tuple[bool, str | None]] = {}
     for rec in records:
         prev = existing_records.get(rec.key)
@@ -251,7 +297,6 @@ def reconcile_event_group(
             existing=prev,
         )
         rec_ids.append(rec_id)
-        rec_id_by_key[rec.key] = rec_id
         if prev is not None:
             prev_place_by_key[rec.key] = (prev_loc != rec.location_text, prev_loc)
         elif rec.recurrence_id is not None and lead_existing is not None:
@@ -369,7 +414,6 @@ def reconcile_event_group(
     )
 
     occ_mutated = False
-    present_slots: set[tuple[date, time | None]] = set()
     for existing_occ, occ in paired:
         if existing_occ is None:
             cur.execute(
@@ -377,8 +421,8 @@ def reconcile_event_group(
                 INSERT INTO termine.occurrence (
                     event_id, original_starts_on, original_start_time,
                     starts_on, starts_at, ends_at, ends_on,
-                    place_id, status, changed_at, changed_from
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, NULL, %s, NULL, NULL)
+                    place_id, status, changed_at, changed_from, missing_since
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, NULL, %s, NULL, NULL, NULL)
                 """,
                 (
                     event_id,
@@ -392,11 +436,9 @@ def reconcile_event_group(
                 ),
             )
             counters.occurrences_created += 1
-            present_slots.add(occ.slot_key)
             occ_mutated = True
             continue
 
-        present_slots.add((existing_occ.original_starts_on, existing_occ.original_start_time))
         place_changed, old_place = prev_place_by_key.get(occ.record_key, (False, None))
         is_coming = is_coming_occurrence(occ.starts_on, occ.starts_at, as_of=fetched_at, zone=zone)
         apply_meta_change = is_coming or is_single_date_event
@@ -432,7 +474,8 @@ def reconcile_event_group(
                     ends_on = %s,
                     status = %s,
                     changed_at = %s,
-                    changed_from = %s
+                    changed_from = %s,
+                    missing_since = NULL
                 WHERE id = %s
                 """,
                 (
@@ -448,6 +491,11 @@ def reconcile_event_group(
             )
             counters.occurrences_updated += 1
             occ_mutated = True
+        elif existing_occ.missing_since is not None:
+            cur.execute(
+                "UPDATE termine.occurrence SET missing_since = NULL WHERE id = %s",
+                (existing_occ.id,),
+            )
 
     for slot in excluded_slots:
         ex_occ = by_slot.get(slot)
@@ -455,53 +503,31 @@ def reconcile_event_group(
             continue
         if is_coming_occurrence(ex_occ.starts_on, ex_occ.starts_at, as_of=fetched_at, zone=zone):
             cur.execute(
-                "UPDATE termine.occurrence SET status = 'cancelled' WHERE id = %s",
+                "UPDATE termine.occurrence SET status = 'cancelled', missing_since = NULL WHERE id = %s",
                 (ex_occ.id,),
             )
             counters.occurrences_updated += 1
             occ_mutated = True
 
-    # Two-reading / 6-hour withdrawal for coming dates dropped when a series rule shrinks.
-    if complete and event_row is not None and has_series_rule:
-        withdraw_delta = timedelta(hours=WITHDRAW_AFTER_HOURS)
-        raw_prev_missing = lead_existing.starts.get("_missing_slots") if lead_existing else None
-        prev_missing_slots: dict[str, str] = (
-            {str(k): str(v) for k, v in raw_prev_missing.items()}
-            if isinstance(raw_prev_missing, Mapping)
-            else {}
+    # Two-reading / 6-hour withdrawal tracked per occurrence for any uncovered coming dates
+    # (shortened rule, dropped rule, or vanished sibling record of a multi-interval event).
+    saw_uncovered_coming = False
+    if complete and event_row is not None:
+        uncovered = [
+            ex
+            for ex in existing_occs
+            if ex.id not in matched_ex_ids
+            and (ex.original_starts_on, ex.original_start_time) not in excluded_slots
+        ]
+        saw_uncovered_coming, withdrew_any = _mark_or_withdraw_missing_occurrences(
+            cur,
+            missing_occs=uncovered,
+            fetched_at=fetched_at,
+            zone=zone,
+            counters=counters,
         )
-        next_missing_slots: dict[str, str] = {}
-
-        for ex in existing_occs:
-            slot = (ex.original_starts_on, ex.original_start_time)
-            if ex.id in matched_ex_ids or slot in excluded_slots:
-                continue
-            if ex.status not in ("confirmed", "tentative"):
-                continue
-            if not is_coming_occurrence(ex.starts_on, ex.starts_at, as_of=fetched_at, zone=zone):
-                continue
-
-            token = _slot_token(ex.original_starts_on, ex.original_start_time)
-            first_missing_iso = prev_missing_slots.get(token)
-            if first_missing_iso is None:
-                next_missing_slots[token] = fetched_at.isoformat()
-            elif fetched_at - datetime.fromisoformat(first_missing_iso) >= withdraw_delta:
-                cur.execute(
-                    "UPDATE termine.occurrence SET status = 'withdrawn' WHERE id = %s",
-                    (ex.id,),
-                )
-                counters.occurrences_withdrawn += 1
-                occ_mutated = True
-            else:
-                next_missing_slots[token] = first_missing_iso
-
-        if next_missing_slots != prev_missing_slots:
-            update_record_missing_slots(
-                cur,
-                record_id=rec_id_by_key[lead_rec.key],
-                base_starts=build_starts_payload(lead_rec),
-                missing_slots=next_missing_slots,
-            )
+        if withdrew_any:
+            occ_mutated = True
 
     if event_row is not None and (event_changed or occ_mutated):
         if not event_changed:
@@ -511,7 +537,7 @@ def reconcile_event_group(
             )
         counters.events_updated += 1
 
-    return (event_id, present_slots)
+    return (event_id, saw_uncovered_coming)
 
 
 def handle_missing_records(
@@ -519,13 +545,13 @@ def handle_missing_records(
     *,
     existing_records: Mapping[str, ExistingRecord],
     present_keys: set[str],
-    present_slots_by_event: Mapping[int, set[tuple[date, time | None]]],
+    reconciled_events: Mapping[int, bool],
     fetched_at: datetime,
     zone: str,
     counters: LoadCounters,
 ) -> None:
-    """Apply the two-reading / 6-hour withdrawal rule to records absent from a complete reading."""
-    withdraw_delta = timedelta(hours=WITHDRAW_AFTER_HOURS)
+    """Mark absent ``source_record`` rows and withdraw occurrences of wholly missing events."""
+    missing_event_has_coming: dict[int, bool] = {}
 
     for key, rec in sorted(existing_records.items()):
         if key in present_keys:
@@ -537,35 +563,30 @@ def handle_missing_records(
         if link is None:
             continue
         event_id = int(link[0])
-        covered_slots = present_slots_by_event.get(event_id, set())
 
-        event_occs = load_event_occurrences(cur, event_id)
-        coming_active = [
-            occ
-            for occ in event_occs
-            if (occ.original_starts_on, occ.original_start_time) not in covered_slots
-            and occ.status in ("confirmed", "tentative")
-            and is_coming_occurrence(occ.starts_on, occ.starts_at, as_of=fetched_at, zone=zone)
-        ]
-        if not coming_active:
-            continue
+        if event_id in reconciled_events:
+            has_coming_missing = reconciled_events[event_id]
+        else:
+            if event_id not in missing_event_has_coming:
+                event_occs = load_event_occurrences(cur, event_id)
+                saw_missing, withdrew_any = _mark_or_withdraw_missing_occurrences(
+                    cur,
+                    missing_occs=event_occs,
+                    fetched_at=fetched_at,
+                    zone=zone,
+                    counters=counters,
+                )
+                missing_event_has_coming[event_id] = saw_missing
+                if withdrew_any:
+                    cur.execute(
+                        "UPDATE termine.event SET updated_at = %s WHERE id = %s",
+                        (fetched_at, event_id),
+                    )
+                    counters.events_updated += 1
+            has_coming_missing = missing_event_has_coming[event_id]
 
-        if rec.missing_since is None:
+        if has_coming_missing and rec.missing_since is None:
             cur.execute(
                 "UPDATE termine.source_record SET missing_since = %s WHERE id = %s",
                 (fetched_at, rec.id),
             )
-            continue
-
-        if fetched_at - rec.missing_since >= withdraw_delta:
-            for occ in coming_active:
-                cur.execute(
-                    "UPDATE termine.occurrence SET status = 'withdrawn' WHERE id = %s",
-                    (occ.id,),
-                )
-                counters.occurrences_withdrawn += 1
-            cur.execute(
-                "UPDATE termine.event SET updated_at = %s WHERE id = %s",
-                (fetched_at, event_id),
-            )
-            counters.events_updated += 1
