@@ -1,0 +1,36 @@
+# Tourist events from Tourismuszentrale Holsteinische Schweiz via destination.one.
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "tourismus_hs"
+name = "Tourismuszentrale Holsteinische Schweiz"
+homepage = "https://www.holsteinischeschweiz.de/"
+format = "destination_one"
+address = "https://meta.et4.de/rest.ashx/search/?experience=holsteinischeschweiz&type=Event&template=ET2014A.json&q=city:Malente&limit=500"
+lane = "direct"
+every = "6h"
+rank = 3
+feeds = ["alles", "veranstaltungen"]
+default_category = "veranstaltungen"
+
+[terms]
+licence = "per-item (mostly CC-BY-SA-4.0)"
+read_on = 2026-12-25
+note = "Keyless destination.one JSON endpoint; per-item licences (mostly CC-BY-SA-4.0, one CC-BY-NC-ND, some unstated) are kept on each row. Facts and link only, no descriptions or pictures."
+
+[release]
+by = "Kyell"
+on = 2026-12-25
+
+[quirks]
+utc_is_local = false
+ignore_end = false
+empty_page_text = ""
+refusal_texts = []
+skip_titles = []
+cancelled_prefixes = []
+
+[original]
+public = false
+checked_by_hand_on = 2026-12-25
+known_fields = []
+allowed_contacts = []

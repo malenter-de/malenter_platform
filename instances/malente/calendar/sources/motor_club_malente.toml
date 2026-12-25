@@ -1,0 +1,37 @@
+# MC Motor-Club Malente (ICS Calendar Pro feed).
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "motor_club_malente"
+name = "MC Motor-Club Malente"
+homepage = "https://motocrossmalente.com/"
+format = "ical"
+address = "https://motocrossmalente.com/wp-json/r34icspro/v5/ics/fc670a734986aef751b705de7320244d3596a695"
+lane = "direct"
+every = "6h"
+rank = 1
+feeds = ["alles", "vereine"]
+default_category = "vereine"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public club iCalendar feed; facts only, no descriptions or contacts copied."
+
+[release]
+by = "Kyell"
+on = 2026-12-25
+
+[quirks]
+utc_is_local = false
+ignore_end = false
+empty_page_text = ""
+refusal_texts = []
+# Research note (2026-12-25): "Strecke gesperrt" is a track-closure notice, not an event.
+skip_titles = ["Strecke gesperrt"]
+cancelled_prefixes = []
+
+[original]
+public = false
+checked_by_hand_on = 2026-12-25
+known_fields = []
+allowed_contacts = []

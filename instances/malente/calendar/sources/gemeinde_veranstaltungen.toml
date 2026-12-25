@@ -1,0 +1,36 @@
+# Municipal events feed of Gemeinde Malente (malente.de/veranstaltungen/feed).
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "gemeinde_veranstaltungen"
+name = "Gemeinde Malente – Veranstaltungen"
+homepage = "https://www.malente.de/veranstaltungen"
+format = "rss"
+address = "https://www.malente.de/veranstaltungen/feed"
+lane = "direct"
+every = "6h"
+rank = 2
+feeds = ["alles", "veranstaltungen"]
+default_category = "veranstaltungen"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public municipal events feed (no robots.txt, no reuse terms on imprint); empty on 2026-12-25. Facts only."
+
+[release]
+by = "Kyell"
+on = 2026-12-25
+
+[quirks]
+utc_is_local = false
+ignore_end = false
+empty_page_text = ""
+refusal_texts = []
+skip_titles = []
+cancelled_prefixes = []
+
+[original]
+public = false
+checked_by_hand_on = 2026-12-25
+known_fields = []
+allowed_contacts = []

@@ -1,0 +1,55 @@
+# Council meetings of Gemeinde Malente (ALLRIS net 4.1.7, CC e-gov).
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "gemeinde_rat"
+name = "Gemeinde Malente – Sitzungskalender"
+homepage = "https://www.malente.sitzung-online.de/public/"
+format = "ical"
+address = "https://www.malente.sitzung-online.de/public/ics/SiKalAbo.ics"
+lane = "direct"
+every = "3h"
+rank = 2
+feeds = ["alles", "rathaus"]
+default_category = "rathaus"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public meeting calendar offered for subscription (X-PUBLISHED-TTL 1h); facts only (title, time, room, link), no descriptions or contacts copied."
+
+[release]
+by = "Kyell"
+on = 2026-12-25
+
+[quirks]
+# Times carry valid Europe/Berlin zone; not mislabelled UTC.
+utc_is_local = false
+# ALLRIS exports default end times (18:00 to 22:00 or 24:00) that do not reflect actual meeting end.
+ignore_end = true
+empty_page_text = ""
+# ALLRIS returns an HTTP 200 rate-limit page with this notice instead of a calendar.
+refusal_texts = ["Zu viele Zugriffe aus Ihrem Netzwerk"]
+skip_titles = []
+# Cancelled meetings stay in the feed with this title prefix and no STATUS:CANCELLED.
+cancelled_prefixes = ["ENTFÄLLT - "]
+
+[original]
+# Exception decided by Kyell (2026-12-25, AGENTS.md): council meeting calendars may be archived
+# in public GitHub storage once verified to contain no personal data (31 events read by hand).
+public = true
+checked_by_hand_on = 2026-12-25
+known_fields = [
+    "UID",
+    "DTSTAMP",
+    "DTSTART",
+    "DTEND",
+    "SUMMARY",
+    "LOCATION",
+    "DESCRIPTION",
+    "URL",
+    "STATUS",
+    "RRULE",
+    "EXDATE",
+    "RECURRENCE-ID",
+]
+allowed_contacts = []

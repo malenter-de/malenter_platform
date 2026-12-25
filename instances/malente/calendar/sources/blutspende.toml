@@ -1,0 +1,40 @@
+# Blood donation dates around postcode 23714 (DRK-Blutspendedienst Nord-Ost).
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "blutspende"
+name = "DRK-Blutspendedienst Nord-Ost"
+homepage = "https://www.blutspende-nordost.de/"
+format = "rss"
+address = "https://www.blutspende-nordost.de/blutspendetermine/termine.rss?radius=10&term=23714"
+lane = "direct"
+every = "6h"
+rank = 1
+feeds = ["alles", "vereine"]
+default_category = "vereine"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public RSS feed for blood donation dates within 10 km of 23714; start and end stand in the item title. Refuses some datacentre IPs (HTTP 403)."
+
+[release]
+by = "Kyell"
+on = 2026-12-25
+
+[rss]
+# Item titles encode place, date, start time and end time (e.g. "23714 Malente am 19.02.2027, 15:00 Uhr bis 19:00 Uhr").
+title_pattern = '^(?P<location>.+?)\s+am\s+(?P<date>\d{2}\.\d{2}\.\d{4}),\s+(?P<start_time>\d{2}:\d{2})\s+Uhr\s+bis\s+(?P<end_time>\d{2}:\d{2})\s+Uhr$'
+
+[quirks]
+utc_is_local = false
+ignore_end = false
+empty_page_text = ""
+refusal_texts = []
+skip_titles = []
+cancelled_prefixes = []
+
+[original]
+public = false
+checked_by_hand_on = 2026-12-25
+known_fields = []
+allowed_contacts = []
