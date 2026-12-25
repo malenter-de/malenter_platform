@@ -3,8 +3,8 @@
 #   proven from the document or another published document;
 # - [[refile]] files a table whose printed unit heading is wrong under the unit
 #   its figures belong to, before the structure check;
-# - [[amend]] replaces one proven misprinted amount (or supplies one omitted
-#   cell) before the table's own totals and the structure check are evaluated;
+# - [[amend]] replaces one printed amount that other printed figures prove wrong
+#   or contradict (or supplies one omitted cell) before the table's own totals and the structure check are evaluated;
 # - [[assign]] gives a unit its product-framework code when the plan prints
 #   none and the evidence proves which code it belongs to;
 # - [[supplement_unit]] pairs a supplementary budget's partial plan with a
@@ -45,7 +45,7 @@
 
 # Grouped corrections sharing a single documented cause ([[correction_group]]).
 # Referenced by `group = "<id>"` on the [[amend]] entries below so the read API
-# answers multi-row misprints as one group with a short title and reason.
+# answers amends of one cause as one group with a short title and reason.
 [[correction_group]]
 id = "plan-2024-overall-50000"
 plan_year = 2024
@@ -2403,8 +2403,8 @@ note_en = "The plan prints no task code for the fire brigade budget group 8101, 
 # schedules (pp. 94-95) code the fire brigade's vehicle and equipment investments
 # under 1.2.6.00 Brandschutz (while fire-station building investments stand
 # separately under Sachbereich 4 / 1.1.1.82 Gebaeude Feuerwehren). Because Plan
-# 2026 combines 1.2.6.00 Brandschutz (99.85% in Plan 2024 p. 78) and 1.2.8.10
-# Katastrophenschutz (0.15%) into one partial plan without a separate 1.2.8
+# 2026 combines 1.2.6.00 Brandschutz (98.7% of the deficit, p. 69) and 1.2.8.10
+# Katastrophenschutz (1.3%) into one partial plan without a separate 1.2.8
 # table, 1.2.6.00 is its primary product code (matching every other Produktbudget
 # in Plan 2026, which carries a 4-part code, and keeping group 1.2.6 labelled
 # "Brandschutz"). Verified against the archived PDFs on 2026-12-18.

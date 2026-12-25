@@ -6,8 +6,9 @@ evidence, by Kyell's order. **No person has checked the entries or this report.*
 
 ## Summary
 
-- **162 entries: 80 right, 82 right but badly explained, 0 wrong, 0 not provable.**
-  No released figure changes. The 82 are rewritten: 76 amends, 3 groups, 3 tax entries.
+- **162 entries: 80 right, 82 right but badly explained, 0 wrong, 0 not provable.** No
+  released figure changes. 89 texts changed (78 amends, 7 groups, 4 tax entries): the 82
+  (76, 3, 3) and 7 of the right ones, which gained a source or a clearer phrase.
 - **"Misprint" was the wrong name for the 50,000 EUR of 2024.** The plan holds two
   sets of figures, and the council adopted the higher one. We show the lower one, and
   the notice now says so. **Whether that is right is a decision (question 1).**
@@ -208,8 +209,9 @@ difference exactly.
 |---|---|---|---|
 | Expenses printed with a minus sign are shown without it | plans 2020 and 2022, 5,091 row amounts and the accounts below them | yes, every one equals the print but for the sign | no; one sentence added to the method page |
 | Cents rounded to euros | annual accounts 2019 to 2025, 1,217 row amounts and 2,241 accounts with cents; plan 2020, 9 row amounts | yes, half a euro away from zero | it was told wrongly: the method page said that these documents print whole euros; corrected |
-| A row numbered 38 for the second time is filed as 39 | P21 305, P23 373 | yes: name and total prove it | no; the name of the row is right |
+| A row numbered 38 for the second time is filed as 39 | P21 305, P23 373, S26 137 | yes: name and total prove it | no; the name of the row is right |
 | Characters of a font without a character map are decoded | plan 2026 | yes, all 52,183 row amounts read again | not needed |
+| Columns of the tax overviews without a heading are read as result or plan | plans 2020, 2021, 2023 and 2024, 20 columns (P20 12, P21 15, P23 24, P24 22) | yes, by comparison with the annual accounts; a test holds each one | no |
 | Tables drawn as shapes, without text, are read by the form of each character | supplement 2026, the partial plans on pages 32 to 137 | yes for the fire brigade's three pages, compared with the picture; the rest rests on totals that add up | no |
 | Blank cells are released as 0 | a few cells, P20 296, P21 305, P23 373, P26 596 | yes, the totals hold | no |
 | Sums of departments that a supplement does not print | supplements 2025 and 2026, 161 amounts | yes, all recomputed | yes, "berechnet" |
@@ -233,14 +235,26 @@ page or figure, so it holds for entries to come:
   no plan that agreed before, and repair a printed contradiction itself. A total
   is proven with its parts, a part never by its total;
 - cash at the end of a year must be the cash at the start of the next;
-- an overall plan that adds up as printed also needs the next year's plan;
+- a table that adds up as printed also needs the next year's plan for the plan's own
+  year, unless the other statement proves the amount; a later year needs the same
+  correction in the own year;
+- results of an earlier year are never amended to match a sum;
+- an entry that changes nothing fails, and so does one that does not itself close
+  the gap it claims to close;
 - a unit set to 0 must be 0 throughout and contained in another unit;
 - the civil protection share must hold row by row, in both statements;
 - hold-backs, refiles and codes have a test each.
 
 The tests forge entries to show that this works: a changed amount alone, an amount
-moved together with all its totals, and one moved between two rows. The first
-version let 51 of these through, which the review of this package found.
+moved together with all its totals, one moved between two rows or two units, and a
+correction put on the wrong side of a sum. Two reviews of this package found such
+forgeries that passed; they fail now. All 140 real amends meet the stricter rules,
+so no entry had to be excepted.
+
+**Where it ends.** The test proves the entries that exist and finds a wrong or an
+unproven one. It is no defence against a set of entries built to deceive it. For
+the column of the year before the plan's own, and for commitments, it asks for no
+second document.
 
 The tax-overview entries were already tested in `test_tax_overview_archive.py`.
 
