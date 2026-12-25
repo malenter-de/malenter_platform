@@ -332,8 +332,10 @@ function buildChartLayout(isNarrow: boolean) {
 
 	// Compute each tick's final anchor and bounding box BEFORE selecting non-overlapping ticks so edge
 	// clamping never pushes the first or last label into its neighbour.
-	const tickLabelW = isNarrow ? 42 : 34;
-	const minTickGap = isNarrow ? (slots.length > 12 ? 16 : 6) : 6;
+	// On narrow multi-year charts (> 12 slots), account for the 19.5 px mobile font size + WCAG 1.4.12
+	// 0.12 em letter-spacing so four-digit year boxes never touch at 320 px.
+	const tickLabelW = isNarrow ? (slots.length > 12 ? 62 : 42) : 34;
+	const minTickGap = isNarrow ? (slots.length > 12 ? 18 : 6) : 6;
 	const tickCenters = slots.map((s) => Math.round(((xScale(s.year) ?? padLeft) + bandW / 2) * 10) / 10);
 	const leftTickBound = yTicks.length > 0 ? padLeft : 4;
 	const tickPlacements = tickCenters.map((cx, idx) => {
