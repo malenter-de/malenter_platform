@@ -1,10 +1,11 @@
-"""Inspect legacy Excel ``.xls`` (OLE2 BIFF5/BIFF8) workbooks for formula cells.
+"""Inspect legacy Excel ``.xls`` (OLE2 BIFF5/BIFF8) workbooks for formulas and merges.
 
 ``python-calamine`` returns only cached values for legacy ``.xls`` worksheets.
 This module extracts the ``Workbook`` (BIFF8) or ``Book`` (BIFF5) stream from
 the OLE2 Compound Binary File container and scans each worksheet substream for
-BIFF ``FORMULA`` records (opcodes ``0x0006``, ``0x0406``, ``0x0021``) so data
-rows containing formulas are refused with exact ``sheet:cell`` references.
+BIFF ``FORMULA`` records (opcodes ``0x0006``, ``0x0406``, ``0x0021``) and BIFF8
+``MERGEDCELLS`` records (opcode ``0x00E5``) so data rows containing formulas and
+shifted merged headings are refused with exact ``sheet:cell`` references.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ _ENDOFCHAIN = 0xFFFFFFFE
 _FREESECT = 0xFFFFFFFF
 
 _FORMULA_OPCODES: frozenset[int] = frozenset({0x0006, 0x0406, 0x0021})
+_MERGEDCELLS_OPCODE = 0x00E5
 _BOF_OPCODES: frozenset[int] = frozenset({0x0809, 0x0409, 0x0209, 0x0009})
 
 
@@ -176,10 +178,17 @@ def _decode_boundsheet_name(payload: bytes, *, biff_version: int) -> str:
     return payload[7 : 7 + cch].decode("latin-1", errors="replace")
 
 
-def inspect_xls_formulas(
+def inspect_xls_metadata(
     path: Path,
-) -> dict[str, dict[int, list[tuple[int, int, str, str]]]]:
-    """Return ``{sheet_name: {row_1based: [(row_1based, col_0based, ref, label)]}}`` for ``.xls``."""
+) -> tuple[
+    dict[str, dict[int, list[tuple[int, int, str, str]]]],
+    dict[str, list[tuple[int, int, int, int, str]]],
+]:
+    """Return ``(formulas_by_sheet, merges_by_sheet)`` for a legacy ``.xls`` workbook.
+
+    - ``formulas_by_sheet``: ``{sheet: {row_1based: [(row_1based, col_0based, ref, label)]}}``
+    - ``merges_by_sheet``: ``{sheet: [(min_row_1b, min_col_0b, max_row_1b, max_col_0b, ref)]}``
+    """
     try:
         data = path.read_bytes()
     except OSError as exc:
@@ -187,7 +196,7 @@ def inspect_xls_formulas(
 
     stream = _extract_workbook_stream(data, filename=path.name)
     if not stream:
-        return {}
+        return {}, {}
 
     biff_version = 0x0600
     boundsheets: list[tuple[int, str]] = []
@@ -209,9 +218,11 @@ def inspect_xls_formulas(
         elif opcode == 0x000A:  # globals EOF
             break
 
-    result: dict[str, dict[int, list[tuple[int, int, str, str]]]] = {}
+    formulas_result: dict[str, dict[int, list[tuple[int, int, str, str]]]] = {}
+    merges_result: dict[str, list[tuple[int, int, int, int, str]]] = {}
     for sheet_offset, sheet_name in boundsheets:
         by_row: dict[int, list[tuple[int, int, str, str]]] = {}
+        sheet_merges: list[tuple[int, int, int, int, str]] = []
         cur = sheet_offset
         depth = 0
         while cur + 4 <= stream_len:
@@ -229,6 +240,26 @@ def inspect_xls_formulas(
                 row_no = r0 + 1
                 ref = f"{_col_to_letters(c0)}{row_no}"
                 by_row.setdefault(row_no, []).append((row_no, c0, ref, "<BIFF formula>"))
+            elif depth == 1 and opcode == _MERGEDCELLS_OPCODE and len(payload) >= 2:
+                count = struct.unpack_from("<H", payload, 0)[0]
+                max_count = (len(payload) - 2) // 8
+                for i in range(min(count, max_count)):
+                    r1, r2, c1, c2 = struct.unpack_from("<HHHH", payload, 2 + i * 8)
+                    if r2 >= r1 and c2 >= c1:
+                        start_ref = f"{_col_to_letters(c1)}{r1 + 1}"
+                        end_ref = f"{_col_to_letters(c2)}{r2 + 1}"
+                        ref = start_ref if start_ref == end_ref else f"{start_ref}:{end_ref}"
+                        sheet_merges.append((r1 + 1, c1, r2 + 1, c2, ref))
         if by_row:
-            result[sheet_name] = by_row
-    return result
+            formulas_result[sheet_name] = by_row
+        if sheet_merges:
+            merges_result[sheet_name] = sheet_merges
+    return formulas_result, merges_result
+
+
+def inspect_xls_formulas(
+    path: Path,
+) -> dict[str, dict[int, list[tuple[int, int, str, str]]]]:
+    """Return ``{sheet_name: {row_1based: [(row_1based, col_0based, ref, label)]}}`` for ``.xls``."""
+    formulas, _merges = inspect_xls_metadata(path)
+    return formulas

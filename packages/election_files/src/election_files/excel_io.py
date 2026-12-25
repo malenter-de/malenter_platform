@@ -19,7 +19,7 @@ from typing import Any
 from python_calamine import CalamineError, CalamineWorkbook, PasswordError, XmlError, ZipError
 
 from election_files.reading import ElectionFileError, ZipLimitError
-from election_files.xls_formulas import inspect_xls_formulas
+from election_files.xls_formulas import inspect_xls_metadata
 from election_files.zip_io import ZIP_CORRUPT_ERRORS, read_zip_member
 
 DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES = 128 * 1024 * 1024  # 128 MiB default for wide XLSX sheets
@@ -366,7 +366,7 @@ def read_workbook_sheets(
         if suffix == ".xlsx"
         else {}
     )
-    xls_formulas = inspect_xls_formulas(path) if suffix == ".xls" else {}
+    xls_formulas, xls_merges = inspect_xls_metadata(path) if suffix == ".xls" else ({}, {})
     try:
         wb = CalamineWorkbook.from_path(str(path))
         sheets: list[SheetData] = []
@@ -376,7 +376,10 @@ def read_workbook_sheets(
             if suffix == ".xlsx":
                 merges, formulas_by_row, drawing_texts = xml_meta.get(sname, ((), {}, ()))
             else:
-                merges = ()
+                merges = tuple(
+                    MergeRange(min_row=r1, min_col=c1, max_row=r2, max_col=c2, ref=ref)
+                    for r1, c1, r2, c2, ref in xls_merges.get(sname, ())
+                )
                 drawing_texts = ()
                 raw_xls_f = xls_formulas.get(sname, {})
                 formulas_by_row = {
