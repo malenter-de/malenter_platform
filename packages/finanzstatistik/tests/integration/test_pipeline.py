@@ -654,7 +654,7 @@ def test_sandbox_all_seven_finanzstatistik_readers_parity(
         tmp_path / "rt_2024.xlsx",
         year=2024,
         rows=[
-            ("995", "Kreis Musterkreis", *(None,) * 20),
+            ("990", "Kreis Musterkreis", *(None,) * 20),
             (
                 "028",
                 "Musterstadt",
