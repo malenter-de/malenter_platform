@@ -1893,17 +1893,210 @@ def check_unit_heuristics() -> None:
         sys.exit(1)
 
 
+# Allowed workspace package-to-package imports for every package under
+# packages/. Must stay in lockstep with ARCHITECTURE.md ("Allowed package
+# imports"). Every package under packages/ must be listed here.
+ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
+    "malenter": frozenset(),
+    "haushaltsrecht": frozenset(),
+    "budget_pdf": frozenset({"haushaltsrecht"}),
+    "haushalt": frozenset({"malenter", "haushaltsrecht"}),
+    "bevoelkerung": frozenset({"malenter"}),
+    "finanzstatistik": frozenset({"malenter"}),
+}
+
+# Temporary cross-package imports left on purpose, keyed by
+# (repo-relative path, target package) -> reason. Stale entries fail the gate
+# so this list may only shrink.
+ALLOWED_PACKAGE_IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "packages/haushalt/src/haushalt/load.py",
+        "budget_pdf",
+    ): "Reads budget PDFs and runs PDF-level checks until hh-core-handover",
+    (
+        "packages/haushalt/src/haushalt/structure.py",
+        "budget_pdf",
+    ): "Re-checks amended budget tables with budget_pdf types until hh-core-handover",
+    (
+        "packages/haushalt/src/haushalt/tax_overview.py",
+        "budget_pdf",
+    ): "Reads and checks tax overview tables from budget PDFs until hh-core-handover",
+}
+
+# Relocated state-law files/directories that moved into packages/haushaltsrecht
+# and must not reappear as second copies or re-exports.
+_RELOCATED_STATE_LAW_PATHS: tuple[str, ...] = (
+    "packages/budget_pdf/src/budget_pdf/state_forms.py",
+    "packages/budget_pdf/src/budget_pdf/account_chart.py",
+    "packages/budget_pdf/src/budget_pdf/forms.py",
+    "packages/haushalt/src/haushalt/frameworks",
+)
+
+
+def _dynamic_import_target(node: ast.Call) -> str | None:
+    """Return the static module name string of a dynamic import call, if any."""
+    func = node.func
+    is_dynamic = False
+    if (isinstance(func, ast.Name) and func.id in {"__import__", "import_module", "find_spec"}) or (
+        isinstance(func, ast.Attribute) and func.attr in {"import_module", "find_spec"}
+    ):
+        is_dynamic = True
+    if not is_dynamic:
+        return None
+    if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+        return node.args[0].value
+    for kw in node.keywords:
+        if (
+            kw.arg == "name"
+            and isinstance(kw.value, ast.Constant)
+            and isinstance(kw.value.value, str)
+        ):
+            return kw.value.value
+    return None
+
+
+def _iter_imported_top_modules(tree: ast.AST) -> list[tuple[int, str]]:
+    """Collect every imported top-level module name across the whole AST (including functions)."""
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                found.append((node.lineno, alias.name.split(".", 1)[0]))
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0 and node.module:
+                found.append((node.lineno, node.module.split(".", 1)[0]))
+        elif isinstance(node, ast.Call):
+            target = _dynamic_import_target(node)
+            if target:
+                found.append((node.lineno, target.split(".", 1)[0]))
+    return found
+
+
+def find_package_import_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_imports: Mapping[str, frozenset[str]] = ALLOWED_PACKAGE_IMPORTS,
+    allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_PACKAGE_IMPORT_EXCEPTIONS,
+) -> list[str]:
+    """Return every package-import boundary violation found under ``root``.
+
+    Checks:
+    1. Every package under ``packages/`` is declared in ``allowed_imports`` and
+       no stale or unknown package appears in the table.
+    2. Relocated state-law modules/directories do not reappear at their old
+       locations in ``budget_pdf`` or ``haushalt``.
+    3. Every Python file under ``packages/<pkg>/src/`` imports only workspace
+       packages listed for ``<pkg>`` in ``allowed_imports`` (including imports
+       inside functions, methods, classes, ``TYPE_CHECKING`` blocks, and static
+       ``importlib.import_module`` / ``__import__`` calls), unless explicitly
+       justified in ``allowed_exceptions``.
+    4. Every entry in ``allowed_exceptions`` has a non-empty reason and still
+       matches a real import, so the exception list may only shrink.
+    """
+    violations: list[str] = []
+
+    for key, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_PACKAGE_IMPORT_EXCEPTIONS[{key!r}] has an empty reason")
+
+    for rel_path in _RELOCATED_STATE_LAW_PATHS:
+        if (root / rel_path).exists():
+            violations.append(
+                f"{rel_path}: relocated state-law module/directory must live only in "
+                "packages/haushaltsrecht (no second copy or re-export)"
+            )
+
+    packages_dir = root / "packages"
+    discovered: set[str] = set()
+    if packages_dir.is_dir():
+        for pkg_dir in sorted(packages_dir.iterdir()):
+            if (
+                not pkg_dir.is_dir()
+                or pkg_dir.name.startswith(".")
+                or pkg_dir.name == "__pycache__"
+            ):
+                continue
+            if (pkg_dir / "src").is_dir() or (pkg_dir / "pyproject.toml").is_file():
+                discovered.add(pkg_dir.name)
+
+    for pkg in sorted(discovered - set(allowed_imports)):
+        violations.append(
+            f"packages/{pkg}: package is not declared in ALLOWED_PACKAGE_IMPORTS "
+            "(update scripts/project_checks.py and ARCHITECTURE.md)"
+        )
+    for pkg in sorted(set(allowed_imports) - discovered):
+        violations.append(
+            f"ALLOWED_PACKAGE_IMPORTS[{pkg!r}]: package does not exist under packages/"
+        )
+
+    all_known_packages = discovered | set(allowed_imports)
+    for pkg, targets in sorted(allowed_imports.items()):
+        for target in sorted(targets):
+            if target == pkg:
+                violations.append(f"ALLOWED_PACKAGE_IMPORTS[{pkg!r}]: package must not list itself")
+            elif target not in discovered:
+                violations.append(
+                    f"ALLOWED_PACKAGE_IMPORTS[{pkg!r}]: unknown target package {target!r}"
+                )
+
+    matched_exceptions: set[tuple[str, str]] = set()
+    for pkg in sorted(discovered):
+        src_dir = packages_dir / pkg / "src"
+        if not src_dir.is_dir():
+            continue
+        allowed = allowed_imports.get(pkg, frozenset())
+        allowed_desc = ", ".join(sorted(allowed)) if allowed else "none"
+        for py_file in sorted(src_dir.rglob("*.py")):
+            if "__pycache__" in py_file.parts:
+                continue
+            rel_path = py_file.relative_to(root).as_posix()
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+            for lineno, target in _iter_imported_top_modules(tree):
+                if target not in all_known_packages or target == pkg:
+                    continue
+                if target in allowed:
+                    continue
+                exc_key = (rel_path, target)
+                if exc_key in allowed_exceptions:
+                    matched_exceptions.add(exc_key)
+                else:
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden import of workspace package {target!r} "
+                        f"from {pkg!r} (allowed: {allowed_desc})"
+                    )
+
+    for stale_key in sorted(set(allowed_exceptions) - matched_exceptions):
+        violations.append(
+            f"stale ALLOWED_PACKAGE_IMPORT_EXCEPTIONS entry {stale_key[0]} "
+            f"({stale_key[1]!r}) — remove it so the list only shrinks"
+        )
+
+    return violations
+
+
+def check_package_imports() -> None:
+    """Gate stage enforcing allowed workspace package-to-package imports."""
+    violations = find_package_import_violations(PROJECT_ROOT)
+    if violations:
+        print("forbidden or undeclared workspace package imports found:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
     ("Form Rows", check_form_rows),
     ("Unit Heuristics", check_unit_heuristics),
+    ("Package Imports", check_package_imports),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
     "Portal Domain": "repo",
     "Form Rows": "repo",
     "Unit Heuristics": "repo",
+    "Package Imports": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -1930,6 +2123,11 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Unit Heuristics": [
         "scripts/project_checks.py",
         "web/*/src/**",
+    ],
+    "Package Imports": [
+        "scripts/project_checks.py",
+        "packages/*/pyproject.toml",
+        "packages/*/src/**",
     ],
 }
 TYPE_TARGETS: list[Path] = []

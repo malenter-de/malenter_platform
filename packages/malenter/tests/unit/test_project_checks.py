@@ -1887,3 +1887,166 @@ def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
     assert any(rel_path in v for v in violations), (
         f"expected Unit Heuristics violation for {name} in {rel_path}, got {violations}"
     )
+
+
+def _seed_workspace_packages(root: Path, names: tuple[str, ...]) -> None:
+    for name in names:
+        src_dir = root / "packages" / name / "src" / name
+        src_dir.mkdir(parents=True, exist_ok=True)
+        (src_dir / "__init__.py").write_text("", encoding="utf-8")
+
+
+def test_package_imports_stage_passes_on_repository_and_matches_architecture() -> None:
+    mod = _load_project_checks()
+    assert mod.find_package_import_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Package Imports" in stage_names
+    assert "Package Imports" in mod.STAGE_INPUTS
+
+    # Pin the maximum allowed exception keys so the list may only shrink.
+    pinned_exceptions = {
+        ("packages/haushalt/src/haushalt/load.py", "budget_pdf"),
+        ("packages/haushalt/src/haushalt/structure.py", "budget_pdf"),
+        ("packages/haushalt/src/haushalt/tax_overview.py", "budget_pdf"),
+    }
+    assert set(mod.ALLOWED_PACKAGE_IMPORT_EXCEPTIONS) <= pinned_exceptions
+
+    # ARCHITECTURE.md must display the exact same allowed-package-imports table.
+    arch_text = (REPO_ROOT / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    in_table = False
+    arch_table: dict[str, frozenset[str]] = {}
+    for line in arch_text.splitlines():
+        if line.strip() == "### Allowed package imports":
+            in_table = True
+            continue
+        if in_table and line.startswith("##"):
+            break
+        if in_table and line.startswith("| `"):
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            pkg = cells[0].strip("`")
+            raw_targets = cells[1].strip()
+            if raw_targets == "*(none)*":
+                targets: frozenset[str] = frozenset()
+            else:
+                targets = frozenset(part.strip().strip("`") for part in raw_targets.split(","))
+            arch_table[pkg] = targets
+    assert arch_table == mod.ALLOWED_PACKAGE_IMPORTS
+
+
+@pytest.mark.parametrize(
+    ("name", "pkg", "filename", "snippet", "forbidden_target"),
+    [
+        (
+            "top_level_import",
+            "haushalt",
+            "answers.py",
+            "import budget_pdf\n",
+            "budget_pdf",
+        ),
+        (
+            "top_level_from_import",
+            "haushalt",
+            "answers.py",
+            "from budget_pdf.plans import Table\n",
+            "budget_pdf",
+        ),
+        (
+            "app_to_app_import",
+            "haushalt",
+            "answers.py",
+            "from bevoelkerung.answers import population_overview\n",
+            "bevoelkerung",
+        ),
+        (
+            "inside_function_from_import",
+            "haushalt",
+            "answers.py",
+            "def helper() -> object:\n    from budget_pdf.plans import Table\n    return Table\n",
+            "budget_pdf",
+        ),
+        (
+            "inside_function_plain_import",
+            "haushaltsrecht",
+            "profiles.py",
+            "def helper() -> object:\n    import malenter\n    return malenter\n",
+            "malenter",
+        ),
+        (
+            "inside_async_function_import",
+            "budget_pdf",
+            "plans.py",
+            "async def helper() -> object:\n    from haushalt.instance import load_instance\n    return load_instance\n",
+            "haushalt",
+        ),
+        (
+            "inside_function_importlib_import_module",
+            "haushalt",
+            "answers.py",
+            'import importlib\n\ndef helper() -> object:\n    return importlib.import_module("budget_pdf.plans")\n',
+            "budget_pdf",
+        ),
+        (
+            "inside_function_dunder_import",
+            "malenter",
+            "cli.py",
+            'def helper() -> object:\n    return __import__("haushalt.load")\n',
+            "haushalt",
+        ),
+        (
+            "haushaltsrecht_imports_budget_pdf",
+            "haushaltsrecht",
+            "state_forms.py",
+            "from budget_pdf import checks\n",
+            "budget_pdf",
+        ),
+    ],
+)
+def test_package_imports_stage_goes_red_on_forbidden_imports(
+    tmp_path: Path,
+    name: str,
+    pkg: str,
+    filename: str,
+    snippet: str,
+    forbidden_target: str,
+) -> None:
+    """Forbidden imports fail the gate at module level, inside functions, and dynamically."""
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, tuple(mod.ALLOWED_PACKAGE_IMPORTS))
+    target = tmp_path / "packages" / pkg / "src" / pkg / filename
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={},
+    )
+    assert any(filename in v and repr(forbidden_target) in v for v in violations), (
+        f"expected Package Imports violation for {name}, got {violations}"
+    )
+
+
+def test_package_imports_stage_goes_red_on_undeclared_package_stale_exception_and_relocated_paths(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    _seed_workspace_packages(tmp_path, (*mod.ALLOWED_PACKAGE_IMPORTS, "mystery"))
+    (tmp_path / "packages/budget_pdf/src/budget_pdf/state_forms.py").write_text(
+        "# copy\n", encoding="utf-8"
+    )
+    (tmp_path / "packages/haushalt/src/haushalt/frameworks").mkdir(parents=True)
+
+    violations = mod.find_package_import_violations(
+        tmp_path,
+        allowed_imports=mod.ALLOWED_PACKAGE_IMPORTS,
+        allowed_exceptions={
+            ("packages/haushalt/src/haushalt/gone.py", "budget_pdf"): "stale",
+            ("packages/haushalt/src/haushalt/empty.py", "budget_pdf"): "   ",
+        },
+    )
+    assert any("packages/mystery" in v and "not declared" in v for v in violations)
+    assert any("state_forms.py" in v and "relocated" in v for v in violations)
+    assert any("haushalt/frameworks" in v and "relocated" in v for v in violations)
+    assert any(
+        "stale ALLOWED_PACKAGE_IMPORT_EXCEPTIONS" in v and "gone.py" in v for v in violations
+    )
+    assert any("empty reason" in v and "empty.py" in v for v in violations)
