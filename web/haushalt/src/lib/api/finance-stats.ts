@@ -70,6 +70,19 @@ export async function getFinanceStats(ars: string, areaName?: string): Promise<F
 			`Frozen finance-statistics answer for ${ars} is missing a verified history.check. ${FINANCE_STATS_REFREEZE_HINT}`,
 		);
 	}
+	if (Array.isArray(data.indicators) && data.indicators.length > 0) {
+		for (const src of data.sources ?? []) {
+			const hasValidFiles =
+				Array.isArray(src.files) &&
+				src.files.length > 0 &&
+				src.files.every((f) => typeof f?.official_url === "string" && f.official_url.trim().length > 0);
+			if (!hasValidFiles) {
+				throw new Error(
+					`Frozen finance-statistics answer for ${ars} is missing sources[].files for source ${src.key}. ${FINANCE_STATS_REFREEZE_HINT}`,
+				);
+			}
+		}
+	}
 	return data;
 }
 
