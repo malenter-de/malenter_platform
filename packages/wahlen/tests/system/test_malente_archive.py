@@ -1,0 +1,99 @@
+"""Real-archive proof tests for Malente elections since 2000.
+
+Skipped when ``ELECTION_FILES_FEDERAL_ARCHIVE`` is unset. When set, freezes
+``instances/malente`` against the real Bundeswahlleiterin archive, verifies
+every frozen JSON file against ``spec/api/wahlen.openapi.yaml``, proves
+byte-identical determinism, and checks every municipality total against
+``docs/research/elections-2026-12.md``.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from malenter.freeze import ContractValidator
+from wahlen.freeze import freeze_instance
+
+pytestmark = pytest.mark.system
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+RESEARCH_NOTE = REPO_ROOT / "docs" / "research" / "elections-2026-12.md"
+MALENTE_INSTANCE = REPO_ROOT / "instances" / "malente"
+MALENTE_ARS = "010550028028"
+
+_ROW_RE = re.compile(
+    r"\{BWL\}/[^/]+/(?P<zip>[a-z0-9_]+\.zip)`\s*\|\s*read\s+"
+    r"(?P<entitled>[\d,]+)\s*/\s*(?P<voters>[\d,]+)\s*/\s*(?P<valid>[\d,]+)"
+)
+_ZIP_TO_SLUG = {
+    "btw02_wbz.zip": "bundestagswahl-2002",
+    "btw05_wbz.zip": "bundestagswahl-2005",
+    "btw09_wbz.zip": "bundestagswahl-2009",
+    "btw13_wbz.zip": "bundestagswahl-2013",
+    "btw17_wbz.zip": "bundestagswahl-2017",
+    "btw21_wbz.zip": "bundestagswahl-2021",
+    "btw25_wbz.zip": "bundestagswahl-2025",
+    "ew09_wbz.zip": "europawahl-2009",
+    "ew14_wbz.zip": "europawahl-2014",
+    "ew19_wbz.zip": "europawahl-2019",
+    "ew24_wbz.zip": "europawahl-2024",
+}
+
+
+def _expected_since_2000() -> dict[str, tuple[int, int, int]]:
+    expected: dict[str, tuple[int, int, int]] = {}
+    for line in RESEARCH_NOTE.read_text(encoding="utf-8").splitlines():
+        match = _ROW_RE.search(line)
+        if not match:
+            continue
+        slug = _ZIP_TO_SLUG.get(match.group("zip"))
+        if slug is None:
+            continue
+        expected[slug] = (
+            int(match.group("entitled").replace(",", "")),
+            int(match.group("voters").replace(",", "")),
+            int(match.group("valid").replace(",", "")),
+        )
+    assert len(expected) == 11
+    return expected
+
+
+@pytest.mark.timeout(120)
+def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
+    federal_archive: Path,
+    tmp_path: Path,
+    wahlen_validator: ContractValidator,
+) -> None:
+    out1 = tmp_path / "run1"
+    out2 = tmp_path / "run2"
+
+    written1 = freeze_instance(MALENTE_INSTANCE, federal_archive, out1)
+    written2 = freeze_instance(MALENTE_INSTANCE, federal_archive, out2)
+
+    assert len(written1) == 26
+    assert [p.relative_to(out1) for p in written1] == [p.relative_to(out2) for p in written2]
+    for p1, p2 in zip(written1, written2, strict=True):
+        assert p1.read_bytes() == p2.read_bytes()
+
+    expected = _expected_since_2000()
+    base = out1 / "v1" / "elections" / MALENTE_ARS
+
+    for slug, (exp_ent, exp_vot, exp_val) in expected.items():
+        detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
+        wahlen_validator.validate(
+            "getElection", f"/v1/elections/{MALENTE_ARS}/elections/{slug}", detail
+        )
+        lead = next(c for c in detail["result"] if c["leads"])
+        t = lead["turnout"]
+        assert (t["entitled"], t["voters"], t["valid"]) == (exp_ent, exp_vot, exp_val), slug
+        assert all(chk["passed"] for chk in detail["checks"]), slug
+        assert len(detail["places"]) == 9, slug
+
+    timmdorf = json.loads((base / "places" / "timmdorf.json").read_text(encoding="utf-8"))
+    wahlen_validator.validate("getPlace", f"/v1/elections/{MALENTE_ARS}/places/timmdorf", timmdorf)
+    assert len(timmdorf["membership"]) == 11
+    assert all(m["comparable"] for m in timmdorf["membership"])
