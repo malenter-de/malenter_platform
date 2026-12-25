@@ -1306,15 +1306,19 @@ _OLE2_FATSECT = 0xFFFFFFFD
 _OLE2_DIFSECT = 0xFFFFFFFC
 
 
-def _read_ole2_directory_names(data: bytes, *, path: Path) -> list[str]:
-    """Read storage and stream names from an OLE2 compound file (pure stdlib)."""
+def _read_ole2_directory_and_workbooks(data: bytes, *, path: Path) -> tuple[list[str], list[bytes]]:
+    """Read OLE2 directory names and any Workbook/Book stream payloads (pure stdlib)."""
     if len(data) < 512 or not data.startswith(_OLE2_MAGIC):
         raise _refuse(path, "content does not match .xls ending (missing OLE2 signature)")
     sector_shift = struct.unpack_from("<H", data, 30)[0]
     if sector_shift not in (9, 12):
         raise _refuse(path, f"invalid OLE2 sector shift {sector_shift}")
     sector_size = 1 << sector_shift
+    mini_sector_shift = struct.unpack_from("<H", data, 32)[0]
+    mini_sector_size = 1 << mini_sector_shift if 4 <= mini_sector_shift <= 9 else 64
     first_dir_sect = struct.unpack_from("<I", data, 48)[0]
+    mini_cutoff = struct.unpack_from("<I", data, 56)[0]
+    first_minifat_sect = struct.unpack_from("<I", data, 60)[0]
     first_difat_sect = struct.unpack_from("<I", data, 68)[0]
     num_difat_sects = struct.unpack_from("<I", data, 72)[0]
 
@@ -1352,8 +1356,27 @@ def _read_ole2_directory_names(data: bytes, *, path: Path) -> list[str]:
         sec = _sector_bytes(fat_sec)
         fat.extend(struct.unpack(f"<{entries_per_sector}I", sec))
 
+    def _read_fat_chain(start_sect: int, size: int) -> bytes:
+        out = bytearray()
+        cur = start_sect
+        seen: set[int] = set()
+        while (
+            cur not in (_OLE2_FREESECT, _OLE2_ENDOFCHAIN, _OLE2_FATSECT, _OLE2_DIFSECT)
+            and cur not in seen
+            and len(out) < size
+        ):
+            seen.add(cur)
+            out.extend(_sector_bytes(cur))
+            if cur >= len(fat):
+                break
+            cur = fat[cur]
+        return bytes(out[:size])
+
     # Walk directory stream sectors and read 128-byte directory entries.
     names: list[str] = []
+    root_start = _OLE2_ENDOFCHAIN
+    root_size = 0
+    wb_entries: list[tuple[int, int]] = []
     dir_cur = first_dir_sect
     dir_seen: set[int] = set()
     while dir_cur not in (_OLE2_FREESECT, _OLE2_ENDOFCHAIN) and dir_cur not in dir_seen:
@@ -1366,16 +1389,80 @@ def _read_ole2_directory_names(data: bytes, *, path: Path) -> list[str]:
             name_len = struct.unpack_from("<H", sec, off + 64)[0]
             if 2 <= name_len <= 64:
                 raw_name = sec[off : off + name_len - 2]
-                names.append(raw_name.decode("utf-16-le", errors="replace"))
+                entry_name = raw_name.decode("utf-16-le", errors="replace")
+                names.append(entry_name)
+                start_sect = struct.unpack_from("<I", sec, off + 116)[0]
+                stream_size = struct.unpack_from("<I", sec, off + 120)[0]
+                if obj_type == 5:
+                    root_start = start_sect
+                    root_size = stream_size
+                elif obj_type == 2 and entry_name.lower() in ("workbook", "book"):
+                    wb_entries.append((start_sect, stream_size))
         if dir_cur >= len(fat):
             break
         dir_cur = fat[dir_cur]
-    return names
+
+    # Extract Workbook/Book stream bytes (from regular FAT or MiniFAT when below cutoff).
+    minifat: list[int] | None = None
+    mini_stream: bytes | None = None
+    workbooks: list[bytes] = []
+    for start_sect, stream_size in wb_entries:
+        if stream_size == 0 or start_sect in (_OLE2_FREESECT, _OLE2_ENDOFCHAIN):
+            continue
+        if stream_size >= mini_cutoff or first_minifat_sect in (_OLE2_FREESECT, _OLE2_ENDOFCHAIN):
+            workbooks.append(_read_fat_chain(start_sect, min(stream_size, len(data))))
+        else:
+            if minifat is None:
+                raw_minifat = _read_fat_chain(first_minifat_sect, len(data))
+                minifat = list(struct.unpack(f"<{len(raw_minifat) // 4}I", raw_minifat))
+                mini_stream = _read_fat_chain(root_start, min(root_size, len(data)))
+            assert mini_stream is not None
+            buf = bytearray()
+            cur = start_sect
+            seen: set[int] = set()
+            while (
+                cur not in (_OLE2_FREESECT, _OLE2_ENDOFCHAIN)
+                and cur not in seen
+                and len(buf) < stream_size
+            ):
+                seen.add(cur)
+                moff = cur * mini_sector_size
+                if moff + mini_sector_size > len(mini_stream):
+                    break
+                buf.extend(mini_stream[moff : moff + mini_sector_size])
+                if cur >= len(minifat):
+                    break
+                cur = minifat[cur]
+            workbooks.append(bytes(buf[:stream_size]))
+    return names, workbooks
+
+
+def _check_biff_for_xlm_macros(stream: bytes, *, path: Path) -> None:
+    """Inspect BIFF5/BIFF8 Workbook records for Excel 4.0 macro sheets or VB modules."""
+    pos = 0
+    total = len(stream)
+    while pos + 4 <= total:
+        rec_id, rec_len = struct.unpack_from("<HH", stream, pos)
+        payload_start = pos + 4
+        payload_end = payload_start + rec_len
+        if payload_end > total:
+            break
+        if rec_id == 0x0085 and rec_len >= 6:
+            # BoundSheet8: byte 5 is sheet type (0x01 = Excel 4.0 macro sheet, 0x06 = VB module).
+            sheet_type = stream[payload_start + 5]
+            if sheet_type in (0x01, 0x06):
+                raise _refuse(path, "workbook contains Excel 4.0 macro sheet or VB module")
+        elif rec_id == 0x0809 and rec_len >= 4:
+            # BOF substream header: dt 0x0040 = Excel 4.0 macro sheet, 0x0006 = VB module.
+            substream_type = struct.unpack_from("<H", stream, payload_start + 2)[0]
+            if substream_type in (0x0040, 0x0006):
+                raise _refuse(path, "workbook contains Excel 4.0 macro sheet or VB module")
+        pos = payload_end
 
 
 def _check_xls(path: Path, _file_size: int) -> None:
     data = path.read_bytes()
-    names = _read_ole2_directory_names(data, path=path)
+    names, workbooks = _read_ole2_directory_and_workbooks(data, path=path)
     lower_names = {name.lower() for name in names}
     if "workbook" not in lower_names and "book" not in lower_names:
         raise _refuse(
@@ -1389,6 +1476,8 @@ def _check_xls(path: Path, _file_size: int) -> None:
             raise _refuse(path, f"workbook contains ActiveX controls ({name})")
         if low.startswith("mbd") or low in ("objectpool", "\x01ole10native", "package"):
             raise _refuse(path, f"workbook contains embedded objects ({name})")
+    for wb_stream in workbooks:
+        _check_biff_for_xlm_macros(wb_stream, path=path)
 
 
 # ---------------------------------------------------------------------------
