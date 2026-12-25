@@ -40,6 +40,7 @@ from election_files.reading import (
 from election_files.state_keys import (
     ags_matches_query,
     build_state_areas,
+    normalize_stat_association_key,
     parse_statistical_key,
     resolve_ballot_box_postal_mode,
     resolve_reading_election_kind,
@@ -493,7 +494,7 @@ def read_state_workbook(
             ags=ags,
             area_key=ags,
             district_name=_str_role("district_name"),
-            association_key=f"{ags[:5]}{amt_norm.zfill(2)}" if amt_norm else None,
+            association_key=normalize_stat_association_key(amt_norm, ags=ags),
             association_name=_str_role("association_name"),
             municipality_name=_str_role("municipality_name"),
             state_constituency_key=_str_role("state_constituency_no"),

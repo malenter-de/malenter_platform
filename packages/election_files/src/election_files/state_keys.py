@@ -94,7 +94,11 @@ def split_constituency_ref(
 
 
 def normalize_stat_association_key(raw: str | None, *, ags: str) -> str | None:
-    """Normalize a statistical ``Ämterschlüssel`` (2-digit ``AA`` or 4-digit ``KKAA``) to ``SS0KKAA``."""
+    """Normalize a statistical ``Ämterschlüssel`` (``AA`` or ``KKAA``) to 7-digit ``SS0KKAA``.
+
+    Codes whose association digits are ``00`` (such as independent cities printed
+    as ``0100`` / ``100``) carry no association and return ``None``.
+    """
     if not raw:
         return None
     cleaned = raw.strip()
@@ -102,8 +106,13 @@ def normalize_stat_association_key(raw: str | None, *, ags: str) -> str | None:
         return None
     if len(cleaned) <= 2:
         return f"{ags[:5]}{cleaned.zfill(2)}"
-    if len(cleaned) == 4 and cleaned[:2] == ags[3:5]:
-        return f"{ags[:3]}{cleaned}"
+    if len(cleaned) in {3, 4}:
+        padded = cleaned.zfill(4)
+        if padded[2:] == "00":
+            return None
+        return f"{ags[:3]}{padded}"
+    if len(cleaned) == 7:
+        return None if cleaned.endswith("00") else cleaned
     return cleaned
 
 
