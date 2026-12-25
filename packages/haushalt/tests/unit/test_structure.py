@@ -1554,3 +1554,49 @@ def test_resolve_refiled_check_status_accepts_profile_parameter() -> None:
         resolve_refiled_check_status("result", "incomplete", note, profile=custom_profile)
         == "failed"
     )
+
+
+@pytest.mark.parametrize("bad_key", ["12", "A1", "7110", "111201"])
+def test_match_assigns_repairs_unfit_key_in_key_level(bad_key: str) -> None:
+    """L1: corrections.toml [[assign]] can repair a key-level unit whose key does not fit."""
+    units = (
+        UnitRef(
+            2027,
+            "Produkt",
+            bad_key,
+            f"produkt-{bad_key.lower()}",
+            load_id=1,
+            code=None,
+        ),
+    )
+    assign = Assign(
+        plan_year=2027,
+        slug=f"produkt-{bad_key.lower()}",
+        code="1.1.1",
+        reason="misprinted product key in 2027 plan",
+    )
+    matched = match_assigns(units, (assign,), key_levels=("Produkt",), profile=SCHLESWIG_HOLSTEIN)
+    assert matched == {0: assign}
+
+
+@pytest.mark.parametrize("bad_code", ["7.1", "1.26.0", "1.1.1.20.1"])
+def test_match_assigns_repairs_unfit_printed_code(bad_code: str) -> None:
+    """L1: corrections.toml [[assign]] can repair a unit whose printed code does not fit."""
+    units = (
+        UnitRef(
+            2027,
+            "Produktbudget",
+            "1",
+            "produktbudget-1",
+            load_id=1,
+            code=bad_code,
+        ),
+    )
+    assign = Assign(
+        plan_year=2027,
+        slug="produktbudget-1",
+        code="1.1.1.20",
+        reason="misprinted framework code in 2027 plan",
+    )
+    matched = match_assigns(units, (assign,), key_levels=(), profile=SCHLESWIG_HOLSTEIN)
+    assert matched == {0: assign}
