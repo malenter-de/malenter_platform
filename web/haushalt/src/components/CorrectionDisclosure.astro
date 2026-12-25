@@ -13,9 +13,10 @@ import type { FoldableCorrectionDisclosure } from "../lib/corrections.ts";
 interface Props {
 	disclosure: FoldableCorrectionDisclosure;
 	scope?: string;
+	tableCaptionContext?: string;
 }
 
-const { disclosure, scope } = Astro.props;
+const { disclosure, scope, tableCaptionContext } = Astro.props;
 const showGroupHead = disclosure.groups.length > 1;
 ---
 
@@ -57,7 +58,17 @@ const showGroupHead = disclosure.groups.length > 1;
 					/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
 					<div class="correction-table-wrap" tabindex="0">
 						<table class="correction-table tnum">
-							<caption class="sr-only">{disclosure.tableAriaLabel}</caption>
+							<caption class="sr-only">
+								{[
+									tableCaptionContext
+										? `${disclosure.tableAriaLabel} – ${tableCaptionContext}`
+										: disclosure.tableAriaLabel,
+									`(${group.docLabel})`,
+									group.title || group.rows.map((r) => r.rowLabel).join("; "),
+								]
+									.filter(Boolean)
+									.join(" ")}
+							</caption>
 							<thead>
 								<tr>
 									<th scope="col">{disclosure.tableHeaders.row}</th>

@@ -1469,7 +1469,11 @@ const unitChartSuppTag = unitChartSupplementNotice
 							csvMeta={t.unitView.csvMeta}
 						/>
 						{tbl.correctionDisclosure && (
-							<CorrectionDisclosure disclosure={tbl.correctionDisclosure} scope={`${tbl.statement}-${tbl.part}`} />
+							<CorrectionDisclosure
+								disclosure={tbl.correctionDisclosure}
+								scope={`${tbl.statement}-${tbl.part}`}
+								tableCaptionContext={tbl.captionTitle}
+							/>
 						)}
 					</div>
 				))}
