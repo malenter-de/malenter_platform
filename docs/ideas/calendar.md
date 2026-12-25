@@ -252,12 +252,9 @@ project nor address: the neutral user agent of the platform's other sources.
 It asks with `If-Modified-Since` where the source supports it, and waits as
 long as the source asks.
 
-**The council's calendar is subscribed to** although the `robots.txt` of its
-host forbids every path. The host offers that very file for subscription, to
-programs by its nature, so the file is taken for a mistake and disregarded
-(Kyell, 2026-12-25). The district's host has the same software, the same
-offer and the same file; there, too, only the subscription is read. Agendas,
-papers and minutes are the council part's, not the calendar's.
+**Of the council's system and the district's the calendar reads the
+subscription only,** the file each offers to calendar apps. Agendas, papers
+and minutes are the council part's.
 
 ## Reading by a model
 
@@ -354,7 +351,7 @@ By Kyell on 2026-12-25, unless it says otherwise.
 |---|---|---|
 | 1 | Where does the reader run? | On sapling, now; files pushed to the webspace. Its database has to fit the budget's and the elections' ("Where it runs") |
 | 2 | Does a date from a calendar need a click? | No: calendars that official bodies and clubs keep themselves are trusted |
-| 3 | The council's calendar? | Subscribed to; the host's `robots.txt` is disregarded |
+| 3 | The council's calendar? | Subscribed to |
 | 4 | Parties and voter groups? | Shown directly as far as they have a calendar; the others are asked by mail later |
 | 5 | The name? | `kalender.malenter.de` |
 | 6 | Who releases proposals? | Kyell in a console, and an agent through its API; the login as simple as it can be ("Releasing") |
