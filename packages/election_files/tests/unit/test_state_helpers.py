@@ -199,3 +199,11 @@ def test_headerless_layout_without_state_prefix_is_refused(tmp_path: Path) -> No
     )
     with pytest.raises(ElectionFileError, match="state_prefix"):
         load_headerless_layouts(bad_path)
+
+
+def test_cli_default_max_member_bytes_defers_to_dispatcher() -> None:
+    """Reproduce H1: CLI must default --max-member-bytes to None so spreadsheets get 128 MiB."""
+    from election_files import cli
+
+    args = cli._build_parser().parse_args(["read", "table.xlsx"])
+    assert args.max_member_bytes is None
