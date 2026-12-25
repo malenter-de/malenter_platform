@@ -18,7 +18,7 @@ Each part is an application with a subdomain of its own
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
 | Council meetings and minutes | to be named | the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea |
 | Calendar | to be named | [calendar.md](docs/ideas/calendar.md) | Idea |
-| Election results | `wahlen.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
+| Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | Planned, not begun: "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
 | Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
 | Participation | to be named | an existing participation platform ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Deferred |
@@ -196,7 +196,9 @@ Beside these, in the order they become possible:
    [ARCHITECTURE.md](ARCHITECTURE.md), "Release"), put off on purpose
    (Kyell, 2026-12-22).
 4. **The next part of the platform**, after the budget stands: council
-   meetings or elections. A running API and the MCP server come with
+   meetings or elections. The elections are planned ("The elections
+   portal" below); whether they begin beside the budget is Kyell's
+   decision. A running API and the MCP server come with
    the first part that needs a server.
 
 Open low findings of the package reviews, none visible to a resident:
@@ -428,3 +430,77 @@ adds:
 - Handing both sitemaps to Google Search Console and Bing.
 - Switching on Dependabot alerts and private vulnerability reports in
   the two GitHub repositories; both are off.
+
+## The elections portal
+
+*(TO-BE, planned 2026-12-25 on Kyell's order; nothing begun. What it is:
+[wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions to Kyell
+stand there; the packages below assume the proposals and change with his
+answers.)*
+
+### Milestones
+
+| | Milestone | Done when |
+|---|---|---|
+| **W1** | **Forty years in the database** | Every official result per polling district since 1983 is loaded, passes the checks of the [draft contract](spec/draft/wahlen/README.md) and equals a second official source where there is one |
+| **W2** | **Online as a prototype**, before the state election on 18 April 2027 | A resident finds the last result, their own village over the years, the next date and the council, and downloads the data |
+| **W3** | **The first election added** | The state election of 2027 stands on the portal the day after its final result is published, by documented commands and without a change to code |
+| **W4** | **The long history** | The printed reports back to 1972 are transcribed twice and released; what the municipality still holds is in, or named as missing |
+| **W5** | **Transitions: go or no** | The study has reproduced the official split of first and second votes, or has failed to; Kyell decides on it |
+
+### Before any package
+
+| Step | Who | Why first |
+|---|---|---|
+| Archive the originals in the dataset catalogue (`~/code/infra/datasets`): the federal files, the office's sheets, the two counties' pages, the municipality's tables | a session there, on Kyell's word | Files of this kind have disappeared before: the state election of 2012 is gone from the office's site |
+| Ask the municipality, the statistical office and the two counties ([whom for what](docs/research/elections-2026-12.md)) | Kyell, from drafts | Answers take weeks, and nobody else has the missing years |
+| Answer the nine questions, then move the contract out of `spec/draft/` | Kyell, then the directing session | Every package is built against it |
+| A clickable draft of start, election and place with real figures | the directing session | Judged before the first portal package, not after the last |
+
+### Packages
+
+One contract, one concern, no two at the same time on the same files. *Shares
+files with* names what must not run beside it.
+
+**The base**, useful to the enterprises' dataset (`bt-data`) as well:
+
+| Package | Builds | Needs | Shares files with | Profile | Done when |
+|---|---|---|---|---|---|
+| `core-datasets` | One table of datasets in place of the branches in the pipeline; a release of several declared tables; frozen answers with more than one path parameter | | `hh-core-law`, `hh-core-handover`, `hh-api-complete`, `bt-data` | deep | The three datasets of today release byte for byte what they did; an unknown source stops only itself |
+| `core-areas` | Levels, relations, areas without a regional key | | `core-organisations`, any migration | deep | Every existing row and answer is unchanged; a polling district and its municipality can be stored and joined |
+| `web-shared` | `web/_shared`: tokens, theme, header, footer, languages, terms, source notice, client, test tools, out of `web/haushalt` | | every portal package of the budget | default | The budget portal builds the same pages as before, asset names aside, and nothing shared knows a budget |
+
+**The data:**
+
+| Package | Builds | Needs | Shares files with | Profile | Done when |
+|---|---|---|---|---|---|
+| `wa-reader-federal` | `packages/election_files`: the neutral reading, and the federal files 1980 to 2025 | the archive | | default | Every file gives the totals of the research note; three key schemes and two numbering faults are covered by tests |
+| `wa-reader-state` | The statistical office's sheets 2005 to 2021 and the CSV of `wahlen-sh.de` | `wa-reader-federal` | | default | State, county and municipal elections as in the note; equal to the federal files where both exist |
+| `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-reader-federal` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
+| `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
+| `wa-release` | `published.wahlen_*`, the files, the manifest | `wa-load` | | default | The folder matches the contract; a second release leaves the first untouched |
+| `wa-records` | Coming elections with a calendar feed, council, gaps, links, from the instance | `wa-load` | | default | Every record names its official page and the day it was checked; one that is overdue is reported by the weekly source check |
+| `wa-api` | The answers: shares, changes, what may be compared and why not | `wa-release`, `wa-records` | | default | Code and contract agree; no figure is compared across bases, shown by a test that tries |
+| `wa-proof` | Every released figure against its original, by a model that wrote no reader | `wa-release` | | proof | A dated report under `docs/reviews/` |
+
+**The portal:**
+
+| Package | Builds | Needs | Shares files with | Profile | Done when |
+|---|---|---|---|---|---|
+| `wa-web-base` | `web/wahlen`: frame, both languages from one list of pages, legal pages, gate stages | `web-shared`, the contract | | ux | Builds from the invented municipality; axe, 320 px and no script pass |
+| `wa-web-election` | All elections, one election | `wa-web-base` | | ux | From any result to its official file in two steps |
+| `wa-web-places` | The places, one place | `wa-web-base` | | ux | Every break and gap is named on the page; a village stands beside the municipality on the same basis |
+| `wa-web-history` | One kind over the years, turnout | `wa-web-base` | | ux | No line joins what may not be compared |
+| `wa-web-home` | Start, dates, council, direct votes | `wa-web-election`, `wa-web-places` | | ux | The four questions of the start page are answered on the first screen of a phone, or one step below it |
+| `wa-web-data` | Data, method, glossary, `llms.txt`, OpenAPI | `wa-api` | | ux | A program finds every figure without reading a page |
+| `wa-deploy` | One deploy workflow for every portal, the subdomain, live checks | `wa-web-base` | `.github/workflows/`, `scripts/check-live.sh` | deep | Both portals deploy by it; no secret is readable by a pull request |
+
+The subdomain, its certificate, its FTP user and its DNS record are set in
+`~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud`, before `wa-deploy`.
+
+**After W2:** `wa-scans` (the printed reports, each table transcribed twice),
+`wa-municipality` (what the municipality sends), `wa-transitions-study` (a
+report, no page), and only on a yes `wa-transitions`.
+
+What can begin at once without touching the budget: the archive, the letters,
+the draft of the design, and `wa-reader-federal`.
