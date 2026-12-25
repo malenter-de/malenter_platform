@@ -320,7 +320,7 @@ def read_workbook_sheets(
         wb = CalamineWorkbook.from_path(str(path))
         sheets: list[SheetData] = []
         for sname in wb.sheet_names:
-            raw_rows = wb.get_sheet_by_name(sname).to_python()
+            raw_rows = wb.get_sheet_by_name(sname).to_python(skip_empty_area=False)
             trimmed = tuple(_trim_row(r) for r in raw_rows)
             if suffix == ".xlsx":
                 merges, formulas_by_row, drawing_texts = xml_meta.get(sname, ((), {}, ()))
