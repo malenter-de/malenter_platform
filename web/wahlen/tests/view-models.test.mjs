@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { getElection, getElections } from "../src/lib/api/client.ts";
 import { loadWahlenPortalConfigSync } from "../src/lib/portal-config.ts";
-import { buildPlacesTable, pickLeadingContest } from "../src/lib/view-models.ts";
+import { buildPlacesTable, pickContest, pickLeadingContest } from "../src/lib/view-models.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiDir = path.join(pkgRoot, "tests/fixture/api");
@@ -127,4 +127,69 @@ test("L2: postal rows leave the ballot-box column empty and keep postal voter co
 			`${row.label}: postal voter count must still be surfaced outside the ballot-box column`,
 		);
 	}
+});
+
+test("M4: missing ballot_box_result omits yardstick row on screen and CSV instead of using total", async () => {
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
+	}));
+
+	// Remove first_vote from ballot_box_result while keeping ballot_box places.
+	detail.ballot_box_result = detail.ballot_box_result.filter((c) => c.kind !== "first_vote");
+	const firstVote = pickContest(detail, "first_vote");
+	assert.ok(firstVote);
+
+	const table = buildPlacesTable(detail, firstVote, catalogue.parties, "de");
+	assert.ok(table);
+	assert.equal(
+		table.rows.some((r) => r.kind === "yardstick"),
+		false,
+		"Must not emit a yardstick row when ballot_box_result lacks the active contest",
+	);
+	assert.ok(
+		table.missingYardstickNote && table.missingYardstickNote.length > 0,
+		"Must explain in one sentence that the ballot-box comparison value is missing",
+	);
+	const csvText = decodeURIComponent(table.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.doesNotMatch(csvText, /Erlenhagen, Urne/, "CSV must not contain a fabricated yardstick row");
+});
+
+test("L5: places table shows all unfolded options (>12) and CSV includes folded options too", async () => {
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
+	}));
+
+	// 1. Default fixture: CSV must carry every option including the 4 folded ones under Übrige.
+	const leading = pickLeadingContest(detail);
+	assert.ok(leading);
+	const defaultTable = buildPlacesTable(detail, leading, catalogue.parties, "de");
+	assert.ok(defaultTable);
+	assert.equal(defaultTable.csvIncludesFolded, true, "Expected csvIncludesFolded=true when folded options exist");
+	const defaultCsv = decodeURIComponent(defaultTable.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	for (const foldedOpt of leading.options.filter((o) => o.folded)) {
+		const shortName = foldedOpt.printed_short ?? foldedOpt.printed_name;
+		assert.ok(defaultCsv.includes(`${shortName} (%)`), `CSV must include folded option "${shortName}"`);
+	}
+
+	// 2. 14 unfolded options: places table must keep all 14 party columns (no limit of 12).
+	const manyDetail = structuredClone(detail);
+	const manyContest = pickLeadingContest(manyDetail);
+	assert.ok(manyContest);
+	for (const opt of manyContest.options) opt.folded = false;
+	let extraIdx = 1;
+	while (manyContest.options.length < 14) {
+		manyContest.options.push({
+			...structuredClone(manyContest.options[manyContest.options.length - 1]),
+			party_key: null,
+			printed_name: `Liste Extra ${extraIdx}`,
+			printed_short: `LE${extraIdx}`,
+			folded: false,
+		});
+		extraIdx++;
+	}
+	const manyTable = buildPlacesTable(manyDetail, manyContest, catalogue.parties, "de");
+	assert.ok(manyTable);
+	assert.equal(manyTable.parties.length, 14, "Places table must not cap unfolded options at 12");
 });

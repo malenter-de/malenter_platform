@@ -327,3 +327,52 @@ test("M1 & L1: seats-only newest election and no-places elections omit false cla
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("M2: mismatched election.slug, area.ars, or release.label fails build naming the file", async () => {
+	const cases = [
+		[
+			"slug",
+			(d) => {
+				d.election.slug = "europawahl-2019";
+			},
+		],
+		[
+			"ars",
+			(d) => {
+				d.area.ars = "039990009999";
+			},
+		],
+		[
+			"release",
+			(d) => {
+				d.release.label = "2025-01-01.1";
+			},
+		],
+	];
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+
+	for (const [label, mutate] of cases) {
+		const tmpBase = await mkdtemp(path.join(astroCache, `test-m2-${label}-`));
+		const apiDir = path.join(tmpBase, "api");
+		const outDir = path.join(tmpBase, "dist");
+		try {
+			await cp(fixtureApiDir, apiDir, { recursive: true });
+			await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+			const detailPath = path.join(apiDir, "v1/elections/039990001001/elections/europawahl-2024.json");
+			const detail = JSON.parse(await readFile(detailPath, "utf8"));
+			mutate(detail);
+			await writeFile(detailPath, JSON.stringify(detail, null, 2), "utf8");
+
+			const res = runWahlenBuild(apiDir, outDir);
+			assert.notEqual(res.status, 0, `Build must fail on mismatched ${label}`);
+			assert.match(
+				`${res.stdout}\n${res.stderr}`,
+				/europawahl-2024\.json/,
+				`Build failure for mismatched ${label} must name europawahl-2024.json`,
+			);
+		} finally {
+			await rm(tmpBase, { recursive: true, force: true });
+		}
+	}
+});
