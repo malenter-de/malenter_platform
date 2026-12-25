@@ -970,3 +970,162 @@ test("Review 3 H1, L1 & L2 (unit): ungrouped comparison correction merges with c
 		"L1: changes_short_form=false must state that the rounded headline figure does not change",
 	);
 });
+
+test("Review 4 H1 & L4 (unit): collectPageSupplements merges all page sections into one grouped table with short summary", async () => {
+	const suppMod = await import("../src/lib/supplements.ts");
+	assert.equal(
+		typeof suppMod.collectPageSupplements,
+		"function",
+		"H1: supplements.ts must export collectPageSupplements",
+	);
+
+	const origDoc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: "0000000000000000000000000000000000000000000000000000000000000001",
+		pages: 120,
+		fetched_at: "2026-01-10T08:00:00Z",
+		tables: 10,
+		held_back: 0,
+	};
+	const suppRef = {
+		number: 1,
+		title: "1. Nachtragshaushalt 2026",
+		official_url: "https://example.invalid/nachtrag-1-2026.pdf",
+		sha256: "0000000000000000000000000000000000000000000000000000000000000003",
+		pages: 28,
+		source_date: "2026-07-15",
+	};
+	const planSummary = {
+		plan_year: 2026,
+		original_document: origDoc,
+		supplements: [suppRef],
+		latest_supplement: suppRef,
+	};
+
+	const mkChange = (overrides) => ({
+		key: overrides.key,
+		label: overrides.label,
+		measure_key: overrides.measure_key ?? null,
+		node_id: overrides.node_id ?? null,
+		row: overrides.row ?? null,
+		block: overrides.block ?? null,
+		original_eur: overrides.original_eur,
+		in_force_eur: overrides.in_force_eur,
+		diff_eur: overrides.in_force_eur - overrides.original_eur,
+		abs_delta_eur: Math.abs(overrides.in_force_eur - overrides.original_eur),
+		signed: overrides.signed ?? false,
+		derived: overrides.derived ?? false,
+		supplement_number: 1,
+		supplement_document_sha256: suppRef.sha256,
+		supplement_page: overrides.supplement_page ?? 5,
+		original_page: overrides.original_page ?? 7,
+	});
+
+	const tasksNotice = suppMod.formatChildrenSupplementNotice({
+		planSummary,
+		group: {
+			supplement_number: 1,
+			supplement_document_sha256: suppRef.sha256,
+			supplement_page: null,
+			original_page: null,
+			any_derived: true,
+			all_derived: true,
+			changes: [
+				mkChange({
+					key: "area-1",
+					label: "Innere Verwaltung",
+					original_eur: 6800000,
+					in_force_eur: 7000000,
+					derived: true,
+				}),
+			],
+		},
+		locale: "de",
+	});
+	const kindsNotice = suppMod.formatChangeGroupSupplementNotice({
+		planSummary,
+		group: {
+			supplement_number: 1,
+			supplement_document_sha256: suppRef.sha256,
+			supplement_page: 5,
+			original_page: 7,
+			any_derived: false,
+			all_derived: false,
+			changes: [
+				mkChange({
+					key: "11",
+					label: "Personalaufwendungen",
+					block: "ordinary_expenses",
+					original_eur: 9925000,
+					in_force_eur: 9875000,
+				}),
+				mkChange({
+					key: "2",
+					label: "Zuwendungen und allgemeine Umlagen",
+					block: "ordinary_income",
+					original_eur: 6000000,
+					in_force_eur: 6100000,
+				}),
+			],
+		},
+		locale: "de",
+	});
+	const invNotice = suppMod.formatTotalsSupplementNotice({
+		planSummary,
+		group: {
+			supplement_number: 1,
+			supplement_document_sha256: suppRef.sha256,
+			supplement_page: 6,
+			original_page: 9,
+			any_derived: false,
+			all_derived: false,
+			changes: [
+				mkChange({
+					key: "investing_out",
+					label: "investing_out",
+					measure_key: "investing_out",
+					original_eur: 450000,
+					in_force_eur: 300000,
+					supplement_page: 6,
+					original_page: 9,
+				}),
+			],
+		},
+		locale: "de",
+	});
+
+	const merged = suppMod.collectPageSupplements({
+		sections: [
+			{ heading: "Aufgaben", notice: tasksNotice },
+			{ heading: "Wofür das Geld ausgegeben wird", notice: kindsNotice },
+			{ heading: "Investitionen und Kredite", notice: invNotice },
+			{ heading: "Leer", notice: null },
+		],
+		locale: "de",
+	});
+	assert.ok(merged, "H1: merged supplement disclosure must be returned");
+	assert.equal(merged.groups?.length, 3, "H1: empty sections must be omitted, leaving 3 groups");
+	assert.equal(
+		merged.groups.reduce((n, g) => n + g.rows.length, 0),
+		4,
+		"H1: all 4 changed rows across tasks, kinds, and investments must appear",
+	);
+	assert.ok(
+		merged.groups.some((g) => g.rows.some((r) => r.originalText.includes("9.925.000"))),
+		"H1: original expense kind 9.925.000 € must be present in merged table",
+	);
+	assert.ok(
+		merged.groups.some((g) => g.rows.some((r) => r.originalText.includes("450.000"))),
+		"H1: original investment figure 450.000 € must be present in merged table",
+	);
+	// L4: summary states what the reader gets without repeating the full lead sentence.
+	assert.match(
+		merged.foldSummary ?? "",
+		/1\. Nachtrag 2026: 4 Beträge auf dieser Seite sind geändert/,
+		`L4: foldSummary must state count cleanly (got "${merged.foldSummary}")`,
+	);
+	assert.notEqual(merged.foldSummary, merged.lead, "L4: summary must not duplicate the inner lead sentence");
+});

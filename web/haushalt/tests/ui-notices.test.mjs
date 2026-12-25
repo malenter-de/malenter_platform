@@ -548,6 +548,50 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			);
 		}
 
+		// Review 4 H1 & L4: every page with supplement changes keeps ONE supplement fold holding ALL changed
+		// originals in a grouped 4-column table (Name, Before, Now, Change) with a short non-duplicating summary.
+		const expectedSupplementOriginals = [
+			["/2026/", ["6.800.000", "10.600.000", "9.925.000", "5.800.000", "6.000.000", "1.100.000", "450.000", "350.000"]],
+			[
+				"/en/2026/",
+				["6,800,000", "10,600,000", "9,925,000", "5,800,000", "6,000,000", "1,100,000", "450,000", "350,000"],
+			],
+			["/2026/amt/", ["9.925.000", "5.800.000", "1.100.000"]],
+			["/2026/aufgabe/area-1/", ["4.650.000", "1.810.000", "900.000"]],
+			["/2026/aufgabe/area-2/", ["5.275.000", "3.820.000", "1.050.000"]],
+			["/2026/aufgabe/group-1-1/", ["3.200.000", "1.100.000"]],
+			["/2026/aufgabe/group-2-1/", ["5.275.000", "3.820.000", "1.050.000"]],
+			["/2026/einheit/produktbudget-11101/", ["2.100.000", "700.000", "450.000"]],
+			["/2024/einheit/produktbudget-11101/", ["2.100.000", "700.000", "450.000"]],
+			["/verlauf/aufgabe/", ["20.400.000", "450.000", "350.000"]],
+		];
+		for (const [route, originals] of expectedSupplementOriginals) {
+			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
+			const folds = [...html.matchAll(/<details\b[^>]*data-supplement-notice[^>]*>([\s\S]*?)<\/details>/gi)];
+			assert.equal(folds.length, 1, `${route}: H1 — must render exactly one supplement fold`);
+			const foldHtml = folds[0][1];
+			assert.match(
+				foldHtml,
+				/<table\b[^>]*class="[^"]*\bsupplement-table\b[^"]*"[^>]*>/i,
+				`${route}: H1 — supplement fold must render a grouped 4-column table`,
+			);
+			const summaryText = stripTags(foldHtml.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ?? "");
+			const leadText = stripTags(foldHtml.match(/<p\b[^>]*data-supplement-fold-lead[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+			assert.ok(summaryText.length > 0 && leadText.length > 0, `${route}: L4 — expected summary and inner lead`);
+			assert.doesNotMatch(
+				summaryText,
+				/Die Gemeinde hat diesen Plan|The municipality amended this plan/i,
+				`${route}: L4 — summary must not repeat the full inner explanation sentence (got "${summaryText}")`,
+			);
+			const foldText = stripTags(foldHtml);
+			for (const orig of originals) {
+				assert.ok(
+					foldText.includes(orig),
+					`${route}: H1 — single supplement fold must preserve original figure ${orig}`,
+				);
+			}
+		}
+
 		// 2. Verify /verlauf/aufgabe/ has no spurious spacing around punctuation or brackets in raw HTML.
 		for (const route of ["/verlauf/aufgabe/", "/en/trend/task/"]) {
 			const html = await readFile(path.join(distDir, route.slice(1), "index.html"), "utf8");
@@ -802,6 +846,43 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					selfCheckWords >= 25,
 					`Review 2 M4 self-check: nested 25-word remark before first figure must be caught by DOM walker (got ${selfCheckWords})`,
 				);
+
+				// Review 4 H1 & L4 (375 px & 320 px): supplement fold summary <= 2 lines at 375 px and
+				// opened supplement-table stacks cleanly without horizontal overflow at 320 px and 375 px.
+				for (const vpWidth of [375, 320]) {
+					await browser.setViewport(vpWidth, 900);
+					for (const route of ["/2026/", "/en/2026/", "/2026/einheit/produktbudget-11101/"]) {
+						await browser.goto(`${server.origin}${route}`);
+						await browser.waitForFonts();
+						const suppCheck = await browser.eval(`(() => {
+							const d = document.querySelector("main details[data-supplement-notice]");
+							if (!d) return { missing: true };
+							const sum = d.querySelector("summary");
+							const sumRect = sum.getBoundingClientRect();
+							const sumStyle = getComputedStyle(sum);
+							const lh = parseFloat(sumStyle.lineHeight) || parseFloat(sumStyle.fontSize) * 1.4;
+							const padV = (parseFloat(sumStyle.paddingTop) || 0) + (parseFloat(sumStyle.paddingBottom) || 0);
+							const textLines = Math.max(1, Math.round((sumRect.height - padV) / lh));
+							d.open = true;
+							const table = d.querySelector("table.supplement-table");
+							const sw = document.documentElement.scrollWidth;
+							const cw = document.documentElement.clientWidth;
+							return { missing: false, textLines, hasTable: Boolean(table), sw, cw };
+						})()`);
+						assert.equal(suppCheck.missing, false, `${route} (${vpWidth}px): expected supplement disclosure`);
+						assert.equal(suppCheck.hasTable, true, `${route} (${vpWidth}px): H1 — expected .supplement-table`);
+						assert.ok(
+							suppCheck.sw <= suppCheck.cw,
+							`${route} (${vpWidth}px): H1 — opened supplement table must not overflow (${suppCheck.sw} > ${suppCheck.cw})`,
+						);
+						if (vpWidth === 375) {
+							assert.ok(
+								suppCheck.textLines <= 2,
+								`${route} (375px): L4 — supplement summary must be at most 2 lines (got ${suppCheck.textLines})`,
+							);
+						}
+					}
+				}
 
 				// 3a-iv. Review 2 L3: at 320 px with WCAG 1.4.12 text spacing, every link inside opened
 				// [data-source-specialists] ("Für Fachleute") on / and /verlauf/aufgabe/ must be >= 44 px tall.
