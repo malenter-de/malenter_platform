@@ -10,7 +10,7 @@ validated against those types.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `int` (`1`) | Version of the neutral reading JSON contract |
+| `schema_version` | `int` (`2`) | Version of the neutral reading JSON contract (v2 adds `unit.election_kind`, split `turnout` fields, `seats`, typed constituency levels, and per-unit `source_ref` validation for unstated `postal_mode`) |
 | `document` | `DocumentMeta` | `sha256` (64-char lowercase hex), `filename` (basename), `publisher_url` (nullable string) |
 | `election` | `ElectionMeta` | `kind`, `election_date` (ISO 8601 `YYYY-MM-DD` or null), `year` (integer or null), `round` (positive integer or null), as far as the file states them; the source declaration fills the rest and a contradiction is an error |
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated`, as the file states it (a repeat in another area leaves a municipality's status `unstated` with a note) |
@@ -51,7 +51,7 @@ Each entry is a `Unit`:
 | `postal_mode` | `PostalMode \| null` | `included`, `separate`, `excluded`, or `null` |
 | `election_kind` | `ElectionKind \| null` | Election kind for this unit when a file mixes election kinds by area (such as independent cities holding `municipal_council` inside a county file holding `district_council`), or `null` when identical to `election.kind` |
 | `source_ref` | `str` | Exact provenance inside the file, e.g. `<member>:line <n>` for CSV (1-based physical starting line number, accounting for quoted line breaks) or `<sheet>:row <n>` for workbooks |
-| `areas` | `AreaRef[]` | Administrative and electoral areas named above or at this unit (`level`, `key`, nullable `name`). `association.key` is the 9-digit ARS association key where the file carries an ARS, or the 7-digit statistical `SS0KKAA` key where the file carries a 2-digit `Ämterschlüssel`; `constituency.key` holds the constituency number alone (3-digit zero-padded in federal elections, state prefix stripped where a 4-digit state code prefixes it) with any printed label placed in `name` |
+| `areas` | `AreaRef[]` | Administrative and electoral areas named above or at this unit (`level`, `key`, nullable `name`). Standard levels: `state`, `region`, `district`, `association`, `municipality`, `federal_constituency`, `state_constituency`, `county_constituency`, `ward`. `association.key` is the 9-digit ARS association key where the file carries an ARS, or the 7-digit statistical `SS0KKAA` key where the file carries a 2-digit `Ämterschlüssel`. Federal, state and county constituencies always carry their own distinct level (`federal_constituency`, `state_constituency`, `county_constituency`) and none is dropped when a file prints more than one; each holds the constituency number alone as printed (stripping only leading state/county prefixes in composite codes), with any printed label placed in `name` |
 | `contests` | `UnitContestResult[]` | One entry per contest carried on this row: `contest_kind`, `contest_position`, `turnout`, `votes[]`, `seats` |
 
 When a file mixes election kinds by area (for example, county files that hold
@@ -68,11 +68,11 @@ at construction and JSON validation):
 |---|---|---|
 | `ballot_box` | `included` | Polling district with its postal votes |
 | `ballot_box` | `separate` | Polling district, ballot box only; postal votes are in `postal` units |
-| `ballot_box` | `null` | Polling district whose postal-vote coverage cannot be decided from the file's columns (accompanied by a `postal_mode_unstated` note) |
+| `ballot_box` | `null` | Polling district whose postal-vote coverage cannot be decided from the file's columns (accompanied by a `postal_mode_unstated` note with the unit's `source_ref`; where exactly one collecting district stands in the same municipality, the note names it), or whose own columns contradict "with its postal votes" (`voters_postal > entitled_with_card + entitled_added` or `voters > entitled`, accompanied by a `collects_other_postal_votes` note with the unit's `source_ref` naming the figures; nothing is redistributed) |
 | `postal` | `null` | Postal district (in `units[]`) or municipality-level postal total (in `printed_totals[]`, `number = ""`); no one is entitled in it |
 | `total` | `included` | Municipality total proven to include postal votes (equals ballot boxes plus postal rows, or carries a printed postal sub-count) |
 | `total` | `excluded` | Municipality total proven to exclude postal votes (either equals the municipality's ballot boxes alone with postal votes elsewhere, or stands beside a separate municipality-level postal row when the file has no ballot-box rows) |
-| `total` | `null` | Municipality total whose postal-vote coverage is not stated by the file (accompanied by a `postal_mode_unstated` note) |
+| `total` | `null` | Municipality total whose postal-vote coverage is not stated by the file (accompanied by a `postal_mode_unstated` note with the unit's `source_ref`) |
 
 ### `turnout`, `votes[]` and `seats`
 
@@ -184,11 +184,15 @@ at construction and JSON validation):
 - **Safe-intake ready:** a reading function takes one file path, uses no
   network, no environment variables and no write access, reads archive members
   in memory up to a caller-supplied byte limit without extracting to disk, and
-  crosses boundaries as strictly validated JSON — never pickle. The member byte
-  limit caps decompressed ZIP member bytes (including raw PDF bytes); memory
-  expanded internally during PDF stream decoding is bounded by the outer
-  sandbox's memory limit. `pdfminer.six>=20260107` loads character maps as JSON
-  (never pickle) and consults `CMAP_PATH` only if a PDF names an external CMap
-  (cleared by the sandbox's empty environment).
+  crosses boundaries as strictly validated JSON — never pickle. For ZIP-based
+  archives (`.zip` and `.xlsx`, including companion workbooks), the member
+  count and both the declared and streamed decompressed size of **every**
+  member (including `xl/sharedStrings.xml`) are checked against the caller's
+  limit before any spreadsheet library opens the file; no caller limit is
+  silently doubled (defaults: 64 MiB for federal ZIPs, 128 MiB for
+  spreadsheets, 1,000 members). Memory expanded internally during PDF stream
+  decoding is bounded by the outer sandbox's memory limit. `pdfminer.six>=20260107`
+  loads character maps as JSON (never pickle) and consults `CMAP_PATH` only if
+  a PDF names an external CMap (cleared by the sandbox's empty environment).
 - **It never executes what it reads.** Result pages with JavaScript are read as
   text; scans are transcribed twice into CSV and compared rather than OCR'd.
