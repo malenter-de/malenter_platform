@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,6 +36,9 @@ DL_DE_BY_2_0_URL = "https://www.govdata.de/dl-de/by-2-0"
 # Neutral fallback when an instance omits [project] name in instance.toml;
 # package code names neither a municipality nor a specific deployment.
 DEFAULT_PROJECT_NAME = "this open data platform"
+METADATA_RELEASE_FILES: frozenset[str] = frozenset(
+    {"LICENSE.txt", "datapackage.json", "manifest.json"}
+)
 
 
 class ReleaseError(ValueError):
@@ -104,6 +107,7 @@ def render_license_text(
     source_credit: str,
     processor_credit: str,
     suggested_attribution: str,
+    files: Sequence[str] = (),
 ) -> str:
     """Render ``LICENSE.txt`` with standard header, licence metadata and two-part attribution.
 
@@ -114,17 +118,20 @@ def render_license_text(
         source_credit: Body of attribution item ``1.`` (multi-line text indented by 3 spaces).
         processor_credit: Body of attribution item ``2.`` (multi-line text indented by 3 spaces).
         suggested_attribution: Suggested citation text (rendered inside double quotes).
+        files: Optional sequence of declared release filenames to list in the header.
 
     Returns:
         UTF-8 LF-terminated ``LICENSE.txt`` content.
     """
     licence_line, licence_url = license_title_and_url(licence)
     url_line = f"URL: {licence_url}\n" if licence_url is not None else ""
+    files_line = f"Files: {', '.join(files)}\n" if files else ""
     return (
         f"Dataset: {dataset_id} (release {label})\n"
         f"Licence: {licence_line}\n"
         f"SPDX: {licence}\n"
-        f"{url_line}\n"
+        f"{url_line}"
+        f"{files_line}\n"
         "You may share and adapt this structured dataset under the licence above,\n"
         "provided you give appropriate credit to both:\n\n"
         f"1. {source_credit}\n"
@@ -465,19 +472,62 @@ def load_published_table_spec(
 
 
 @dataclass(frozen=True)
-class TableExportSpec:
-    """Declarative file-export contract for a single-table dataset release folder."""
+class TableReference:
+    """Declared internal reference from one table to another within the same release.
 
-    dataset_id: str
-    table_spec_file: str
-    resource_name: str
+    Every non-null tuple of ``columns`` in the declaring table must match a
+    published row's ``target_columns`` in ``target_table`` of the same release.
+    """
+
     columns: tuple[str, ...]
-    normalize_row: Callable[[Sequence[Any]], tuple[Any, ...]]
-    sort_key: Callable[[tuple[Any, ...]], Any]
+    target_table: str
+    target_columns: tuple[str, ...]
 
 
 @dataclass(frozen=True)
-class PreparedTableRelease[TContext]:
+class ReleaseTableExport:
+    """Declarative file-export contract for one published table in a release folder."""
+
+    name: str
+    table_spec_file: str
+    file: str
+    columns: tuple[str, ...]
+    key: tuple[str, ...]
+    normalize_row: Callable[[Sequence[Any]], tuple[Any, ...]]
+    sort_key: Callable[[tuple[Any, ...]], Any]
+    parquet: bool = False
+    allow_empty: bool = False
+    references: tuple[TableReference, ...] = ()
+
+    @property
+    def parquet_file(self) -> str | None:
+        """Companion Parquet filename when ``parquet`` is enabled, else ``None``."""
+        if not self.parquet:
+            return None
+        return f"{Path(self.file).stem}.parquet"
+
+    @property
+    def declared_files(self) -> tuple[str, ...]:
+        """Ordered filenames written for this table (CSV, plus optional Parquet)."""
+        pq = self.parquet_file
+        return (self.file, pq) if pq is not None else (self.file,)
+
+
+@dataclass(frozen=True)
+class ReleaseTableSpec:
+    """Declarative database and file-export contract for one table in a release."""
+
+    export: ReleaseTableExport
+    select_loaded_sql: LiteralString
+    insert_published_sql: LiteralString
+    select_published_sql: LiteralString
+    to_published_row: Callable[[int, Sequence[Any]], tuple[Any, ...]]
+    empty_rows_message: Callable[[str, str], str] | None = None
+    select_loaded_params: Callable[[InstanceConfig, Any], tuple[Any, ...]] | None = None
+
+
+@dataclass(frozen=True)
+class PreparedDatasetRelease[TContext]:
     """Validated source metadata and dataset-specific context produced before DB insert."""
 
     source_rows: Sequence[SourceRow]
@@ -486,21 +536,29 @@ class PreparedTableRelease[TContext]:
 
 
 @dataclass(frozen=True)
-class TableReleaseSpec[TPreState, TContext, TResult]:
-    """Declarative description of a single-table dataset release run."""
+class DatasetReleaseSpec[TPreState, TContext, TResult]:
+    """Declarative description of a transactional release of one or more tables."""
 
-    export: TableExportSpec
-    select_loaded_sql: LiteralString
-    insert_published_sql: LiteralString
-    select_published_sql: LiteralString
-    empty_rows_message: Callable[[str, str], str]
-    prepare: Callable[[Sequence[Sequence[Any]], TPreState | None], PreparedTableRelease[TContext]]
-    to_published_row: Callable[[int, Sequence[Any]], tuple[Any, ...]]
+    dataset_id: str
+    tables: tuple[ReleaseTableSpec, ...]
+    prepare: Callable[
+        [Mapping[str, Sequence[Sequence[Any]]], TPreState | None],
+        PreparedDatasetRelease[TContext],
+    ]
     render_license: Callable[..., str]
     build_result: Callable[..., TResult]
     before_transaction: Callable[[InstanceConfig], TPreState] | None = None
     after_insert: (
-        Callable[[psycopg.Cursor[Any], int, Sequence[Sequence[Any]], TPreState | None], None] | None
+        Callable[
+            [
+                psycopg.Cursor[Any],
+                int,
+                Mapping[str, Sequence[Sequence[Any]]],
+                TPreState | None,
+            ],
+            None,
+        ]
+        | None
     ) = None
 
     def release(
@@ -516,13 +574,13 @@ class TableReleaseSpec[TPreState, TContext, TResult]:
     ) -> TResult:
         """Run one transactional release under ``SET LOCAL ROLE malenter_release``.
 
-        Copies the instance area's rows into ``published.*``, records
-        ``core.release``, ``published.release`` and ``published.source`` rows,
-        and (when ``out_dir`` is given) atomically stages and renames the
-        release folder ``<out_dir>/<dataset>/<label>/`` without touching
-        earlier releases.
+        Copies every declared table's rows into ``published.*`` in order,
+        verifies emptiness rules, key uniqueness, total sort order and internal
+        references before commit, records ``core.release``,
+        ``published.release`` and ``published.source``, and (when ``out_dir``
+        is given) atomically stages and renames ``<out_dir>/<dataset>/<label>/``.
         """
-        return release_table(
+        return release_dataset(
             connection,
             instance,
             self,
@@ -534,63 +592,302 @@ class TableReleaseSpec[TPreState, TContext, TResult]:
         )
 
 
-def populate_table_release_dir(
+def _validate_declared_csv_filename(table_name: str, filename: str) -> None:
+    if (
+        not filename
+        or Path(filename).name != filename
+        or "/" in filename
+        or "\\" in filename
+        or ".." in filename
+        or not filename.endswith(".csv")
+        or len(filename) <= 4
+    ):
+        msg = (
+            f"Table {table_name!r} declares invalid CSV filename {filename!r}; "
+            "expected a plain '<name>.csv' filename."
+        )
+        raise ReleaseError(msg)
+
+
+def _validate_table_exports(
+    exports: Sequence[ReleaseTableExport],
+    spec_tables_dir: Path | None = None,
+) -> dict[str, TableSpec]:
+    """Validate table declarations, filenames, keys, specs and references."""
+    if not exports:
+        msg = "Release must declare at least one table"
+        raise ReleaseError(msg)
+
+    by_name: dict[str, ReleaseTableExport] = {}
+    seen_files: dict[str, str] = {}
+    table_specs: dict[str, TableSpec] = {}
+
+    for export in exports:
+        if not export.name.strip():
+            msg = "Declared release table name must be a non-empty string"
+            raise ReleaseError(msg)
+        if export.name in by_name:
+            msg = f"Duplicate declared table name in release: {export.name!r}"
+            raise ReleaseError(msg)
+        _validate_declared_csv_filename(export.name, export.file)
+
+        for fname in export.declared_files:
+            if fname in METADATA_RELEASE_FILES:
+                msg = f"Table {export.name!r} file {fname!r} collides with a reserved metadata file"
+                raise ReleaseError(msg)
+            owner = seen_files.get(fname)
+            if owner is not None:
+                msg = f"File {fname!r} is declared by both {owner!r} and {export.name!r}"
+                raise ReleaseError(msg)
+            seen_files[fname] = export.name
+
+        spec = load_published_table_spec(export.table_spec_file, export.columns, spec_tables_dir)
+        col_set = set(export.columns)
+        if not export.key:
+            msg = f"Table {export.name!r} must declare a non-empty key"
+            raise ReleaseError(msg)
+        if len(set(export.key)) != len(export.key):
+            msg = f"Table {export.name!r} key {export.key} contains duplicate columns"
+            raise ReleaseError(msg)
+        unknown_key_cols = [c for c in export.key if c not in col_set]
+        if unknown_key_cols:
+            msg = f"Table {export.name!r} key references unknown column(s): {unknown_key_cols}"
+            raise ReleaseError(msg)
+        if spec.primary_key and export.key != spec.primary_key:
+            msg = (
+                f"Table {export.name!r} key {export.key} does not match "
+                f"{export.table_spec_file} primary_key {spec.primary_key}"
+            )
+            raise ReleaseError(msg)
+
+        by_name[export.name] = export
+        table_specs[export.name] = spec
+
+    for export in exports:
+        src_cols = set(export.columns)
+        for ref in export.references:
+            if not ref.columns:
+                msg = f"Table {export.name!r} declares a reference with no columns"
+                raise ReleaseError(msg)
+            if len(ref.columns) != len(ref.target_columns):
+                msg = (
+                    f"Table {export.name!r} reference columns {ref.columns} do not match "
+                    f"target columns {ref.target_columns} on {ref.target_table!r}"
+                )
+                raise ReleaseError(msg)
+            missing_src = [c for c in ref.columns if c not in src_cols]
+            if missing_src:
+                msg = f"Table {export.name!r} reference uses unknown column(s) {missing_src}"
+                raise ReleaseError(msg)
+            target = by_name.get(ref.target_table)
+            if target is None:
+                msg = f"Table {export.name!r} references undeclared table {ref.target_table!r}"
+                raise ReleaseError(msg)
+            target_cols = set(target.columns)
+            missing_tgt = [c for c in ref.target_columns if c not in target_cols]
+            if missing_tgt:
+                msg = (
+                    f"Table {export.name!r} reference targets unknown column(s) "
+                    f"{missing_tgt} on table {ref.target_table!r}"
+                )
+                raise ReleaseError(msg)
+
+    return table_specs
+
+
+def _validate_and_order_table_rows(
+    export: ReleaseTableExport,
+    rows: Sequence[Sequence[Any]],
+) -> list[tuple[Any, ...]]:
+    """Normalize, check emptiness, unique key and total sort order for one table."""
+    normalized = [export.normalize_row(row) for row in rows]
+    expected_width = len(export.columns)
+    for row_index, row in enumerate(normalized):
+        if len(row) != expected_width:
+            msg = (
+                f"Table {export.name!r} row {row_index} has {len(row)} values, "
+                f"expected {expected_width}"
+            )
+            raise ReleaseError(msg)
+
+    if not normalized:
+        if not export.allow_empty:
+            msg = f"Table {export.name!r} has no rows and does not allow an empty table"
+            raise ReleaseError(msg)
+        return []
+
+    key_indices = tuple(export.columns.index(col) for col in export.key)
+    seen_keys: set[tuple[Any, ...]] = set()
+    for row in normalized:
+        row_key = tuple(row[idx] for idx in key_indices)
+        if row_key in seen_keys:
+            col_desc = export.key[0] if len(export.key) == 1 else ", ".join(export.key)
+            val_desc = repr(row_key[0]) if len(row_key) == 1 else repr(row_key)
+            msg = f"Table {export.name!r} has duplicate key on ({col_desc}): {val_desc}"
+            raise ReleaseError(msg)
+        seen_keys.add(row_key)
+
+    keyed = [(export.sort_key(row), row) for row in normalized]
+    try:
+        keyed.sort(key=lambda pair: pair[0])
+    except TypeError as exc:
+        msg = f"Table {export.name!r} sort_key is not totally ordered: {exc}"
+        raise ReleaseError(msg) from exc
+
+    for idx in range(1, len(keyed)):
+        if keyed[idx][0] == keyed[idx - 1][0]:
+            msg = (
+                f"Table {export.name!r} row order is not total: "
+                f"duplicate sort key {keyed[idx][0]!r}"
+            )
+            raise ReleaseError(msg)
+
+    return [row for _, row in keyed]
+
+
+def _validate_release_references(
+    exports: Sequence[ReleaseTableExport],
+    table_specs: Mapping[str, TableSpec],
+    rows_by_table: Mapping[str, Sequence[tuple[Any, ...]]],
+) -> None:
+    """Verify every declared intra-release reference against this release's published rows."""
+    by_name = {export.name: export for export in exports}
+    for export in exports:
+        if not export.references:
+            continue
+        nullable_by_col = {col.name: col.nullable for col in table_specs[export.name].columns}
+        for ref in export.references:
+            target = by_name[ref.target_table]
+            src_indices = tuple(export.columns.index(col) for col in ref.columns)
+            tgt_indices = tuple(target.columns.index(col) for col in ref.target_columns)
+            target_values = {
+                tuple(row[idx] for idx in tgt_indices) for row in rows_by_table[ref.target_table]
+            }
+            col_desc = ref.columns[0] if len(ref.columns) == 1 else f"({', '.join(ref.columns)})"
+            tgt_col_desc = (
+                ref.target_columns[0]
+                if len(ref.target_columns) == 1
+                else f"({', '.join(ref.target_columns)})"
+            )
+            for row in rows_by_table[export.name]:
+                src_value = tuple(row[idx] for idx in src_indices)
+                if any(val is None for val in src_value):
+                    for col_name, val in zip(ref.columns, src_value, strict=True):
+                        if val is None and not nullable_by_col[col_name]:
+                            msg = (
+                                f"Table {export.name!r} column {col_name!r} has null value None "
+                                f"for non-nullable reference to {ref.target_table!r} ({tgt_col_desc})"
+                            )
+                            raise ReleaseError(msg)
+                    continue
+                if src_value not in target_values:
+                    val_desc = repr(src_value[0]) if len(src_value) == 1 else repr(src_value)
+                    msg = (
+                        f"Table {export.name!r} column {col_desc} value {val_desc} "
+                        f"references no row in {ref.target_table!r} ({tgt_col_desc}) "
+                        "of this release"
+                    )
+                    raise ReleaseError(msg)
+
+
+def verify_release_dir_files(target_dir: Path, expected_files: Collection[str]) -> None:
+    """Raise :class:`ReleaseError` if ``target_dir`` contains undeclared or missing entries."""
+    expected = set(expected_files)
+    actual: set[str] = set()
+    for entry in sorted(target_dir.iterdir()):
+        actual.add(f"{entry.name}/" if entry.is_dir() else entry.name)
+
+    undeclared = sorted(actual - expected)
+    if undeclared:
+        msg = f"Release folder {target_dir} contains undeclared file(s): {', '.join(undeclared)}"
+        raise ReleaseError(msg)
+
+    missing = sorted(expected - actual)
+    if missing:
+        msg = f"Release folder {target_dir} is missing declared file(s): {', '.join(missing)}"
+        raise ReleaseError(msg)
+
+
+def declared_release_data_files(exports: Sequence[ReleaseTableExport]) -> tuple[str, ...]:
+    """Return all declared table filenames (CSV and optional Parquet) in table order."""
+    files: list[str] = []
+    for export in exports:
+        files.extend(export.declared_files)
+    return tuple(files)
+
+
+def populate_dataset_release_dir(
     target_dir: Path,
     *,
-    export_spec: TableExportSpec,
+    dataset_id: str,
+    exports: Sequence[ReleaseTableExport],
     label: str,
     released_at: datetime,
     licence: str,
     ars: str,
     area_name: str,
     note: str | None,
-    rows: Sequence[Sequence[Any]],
+    rows_by_table: Mapping[str, Sequence[Sequence[Any]]],
     license_text: str,
     manifest_extra: Mapping[str, Any],
     spec_tables_dir: Path | None = None,
 ) -> None:
-    """Write CSV, Parquet, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json`` into ``target_dir``."""
-    table_spec = load_published_table_spec(
-        export_spec.table_spec_file,
-        export_spec.columns,
-        spec_tables_dir,
-    )
+    """Write all declared table files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``."""
+    table_specs = _validate_table_exports(exports, spec_tables_dir)
+    declared_names = {export.name for export in exports}
+    given_names = set(rows_by_table.keys())
+    if given_names != declared_names:
+        missing_tables = sorted(declared_names - given_names)
+        extra_tables = sorted(given_names - declared_names)
+        msg = (
+            f"Dataset {dataset_id!r} release rows do not match declared tables "
+            f"(missing={missing_tables}, extra={extra_tables})"
+        )
+        raise ReleaseError(msg)
+
+    ordered_by_table: dict[str, list[tuple[Any, ...]]] = {
+        export.name: _validate_and_order_table_rows(export, rows_by_table[export.name])
+        for export in exports
+    }
+    _validate_release_references(exports, table_specs, ordered_by_table)
+
     released_utc = ensure_utc(released_at)
-    normalized_rows = [export_spec.normalize_row(row) for row in rows]
-    ordered_rows = sorted(normalized_rows, key=export_spec.sort_key)
+    csv_resources: list[tuple[str, str, TableSpec, int, str]] = []
+    manifest_filenames: list[str] = ["LICENSE.txt", "datapackage.json"]
 
-    csv_filename = f"{export_spec.resource_name}.csv"
-    parquet_filename = f"{export_spec.resource_name}.parquet"
+    for export in exports:
+        table_spec = table_specs[export.name]
+        ordered_rows = ordered_by_table[export.name]
+        csv_path = target_dir / export.file
+        write_csv(csv_path, export.columns, ordered_rows)
+        csv_bytes, csv_digest = file_digest_and_size(csv_path)
+        csv_resources.append((export.name, export.file, table_spec, csv_bytes, csv_digest))
+        manifest_filenames.append(export.file)
 
-    write_csv(target_dir / csv_filename, export_spec.columns, ordered_rows)
-    write_parquet(
-        target_dir / parquet_filename,
-        table_spec,
-        export_spec.columns,
-        ordered_rows,
-    )
+        pq_name = export.parquet_file
+        if pq_name is not None:
+            write_parquet(target_dir / pq_name, table_spec, export.columns, ordered_rows)
+            manifest_filenames.append(pq_name)
+
     (target_dir / "LICENSE.txt").write_text(license_text, encoding="utf-8", newline="\n")
 
-    csv_bytes, csv_digest = file_digest_and_size(target_dir / csv_filename)
     licence_title, licence_url = license_title_and_url(licence)
     datapackage = build_datapackage(
-        dataset_name=export_spec.dataset_id,
+        dataset_name=dataset_id,
         version=label,
         released_at=released_utc,
         licence_id=licence,
         licence_title=licence_title,
         licence_url=licence_url,
-        resources=[(export_spec.resource_name, csv_filename, table_spec, csv_bytes, csv_digest)],
+        resources=csv_resources,
     )
     write_datapackage(target_dir / "datapackage.json", datapackage)
 
-    file_entries = build_manifest_files(
-        target_dir,
-        ("LICENSE.txt", "datapackage.json", csv_filename, parquet_filename),
-    )
+    verify_release_dir_files(target_dir, manifest_filenames)
+    file_entries = build_manifest_files(target_dir, manifest_filenames)
     write_manifest(
         target_dir / "manifest.json",
-        dataset_id=export_spec.dataset_id,
+        dataset_id=dataset_id,
         label=label,
         released_at=released_utc,
         licence=licence,
@@ -600,38 +897,41 @@ def populate_table_release_dir(
         files=file_entries,
         extra=manifest_extra,
     )
+    verify_release_dir_files(target_dir, (*manifest_filenames, "manifest.json"))
 
 
-def stage_table_release_files(
+def stage_dataset_release_files(
     out_dir: Path,
     *,
-    export_spec: TableExportSpec,
+    dataset_id: str,
+    exports: Sequence[ReleaseTableExport],
     label: str,
     released_at: datetime,
     licence: str,
     ars: str,
     area_name: str,
     note: str | None,
-    rows: Sequence[Sequence[Any]],
+    rows_by_table: Mapping[str, Sequence[Sequence[Any]]],
     license_text: str,
     manifest_extra: Mapping[str, Any],
     spec_tables_dir: Path | None = None,
 ) -> tuple[Path, Path]:
-    """Create and populate a temporary staging folder for a single-table dataset release."""
+    """Create and populate a temporary staging folder for a dataset release."""
     return stage_release_dir(
         out_dir,
-        export_spec.dataset_id,
+        dataset_id,
         label,
-        lambda staging_dir: populate_table_release_dir(
+        lambda staging_dir: populate_dataset_release_dir(
             staging_dir,
-            export_spec=export_spec,
+            dataset_id=dataset_id,
+            exports=exports,
             label=label,
             released_at=released_at,
             licence=licence,
             ars=ars,
             area_name=area_name,
             note=note,
-            rows=rows,
+            rows_by_table=rows_by_table,
             license_text=license_text,
             manifest_extra=manifest_extra,
             spec_tables_dir=spec_tables_dir,
@@ -639,32 +939,34 @@ def stage_table_release_files(
     )
 
 
-def write_table_release_files(
+def write_dataset_release_files(
     out_dir: Path,
     *,
-    export_spec: TableExportSpec,
+    dataset_id: str,
+    exports: Sequence[ReleaseTableExport],
     label: str,
     released_at: datetime,
     licence: str,
     ars: str,
     area_name: str,
     note: str | None,
-    rows: Sequence[Sequence[Any]],
+    rows_by_table: Mapping[str, Sequence[Sequence[Any]]],
     license_text: str,
     manifest_extra: Mapping[str, Any],
     spec_tables_dir: Path | None = None,
 ) -> Path:
-    """Atomically write a single-table dataset's release folder under ``<out_dir>/<dataset>/<label>/``."""
-    staging_dir, release_dir = stage_table_release_files(
+    """Atomically write a dataset's release folder under ``<out_dir>/<dataset>/<label>/``."""
+    staging_dir, release_dir = stage_dataset_release_files(
         out_dir,
-        export_spec=export_spec,
+        dataset_id=dataset_id,
+        exports=exports,
         label=label,
         released_at=released_at,
         licence=licence,
         ars=ars,
         area_name=area_name,
         note=note,
-        rows=rows,
+        rows_by_table=rows_by_table,
         license_text=license_text,
         manifest_extra=manifest_extra,
         spec_tables_dir=spec_tables_dir,
@@ -677,10 +979,10 @@ def write_table_release_files(
     return release_dir
 
 
-def release_table[TPreState, TContext, TResult](
+def release_dataset[TPreState, TContext, TResult](
     connection: psycopg.Connection[Any],
     instance: InstanceConfig,
-    spec: TableReleaseSpec[TPreState, TContext, TResult],
+    spec: DatasetReleaseSpec[TPreState, TContext, TResult],
     *,
     released_by: str,
     out_dir: Path | None = None,
@@ -688,9 +990,11 @@ def release_table[TPreState, TContext, TResult](
     released_at: datetime | None = None,
     spec_tables_dir: Path | None = None,
 ) -> TResult:
-    """Run one transactional single-table dataset release under ``malenter_release``."""
+    """Run one transactional multi-table dataset release under ``malenter_release``."""
     actor = validate_released_by(released_by)
     require_idle_connection(connection)
+    exports = tuple(table.export for table in spec.tables)
+    table_specs = _validate_table_exports(exports, spec_tables_dir)
     pre_state: TPreState | None = (
         spec.before_transaction(instance) if spec.before_transaction is not None else None
     )
@@ -699,34 +1003,47 @@ def release_table[TPreState, TContext, TResult](
     label_date = local_timestamp.date().isoformat()
     timestamp = ensure_utc(local_timestamp)
 
-    dataset_id = spec.export.dataset_id
     staging_dir: Path | None = None
     target_dir: Path | None = None
+    row_counts: dict[str, int] = {}
     try:
         with connection.transaction(), connection.cursor() as cur:
             cur.execute("SET LOCAL ROLE malenter_release")
             licence = fetch_dataset_licence(
                 cur,
-                dataset_id,
+                spec.dataset_id,
                 instance.root,
                 register_command="python -m malenter.register",
             )
             area_name = fetch_area_name(cur, instance.area.ars, instance.area.name)
 
-            loaded_rows = cur.execute(
-                spec.select_loaded_sql,
-                (instance.area.ars,),
-            ).fetchall()
+            loaded_by_table: dict[str, list[Sequence[Any]]] = {}
+            for table in spec.tables:
+                params = (
+                    table.select_loaded_params(instance, pre_state)
+                    if table.select_loaded_params is not None
+                    else (instance.area.ars,)
+                )
+                loaded_rows = cur.execute(table.select_loaded_sql, params).fetchall()
+                if not loaded_rows and not table.export.allow_empty:
+                    msg = (
+                        table.empty_rows_message(instance.area.ars, area_name)
+                        if table.empty_rows_message is not None
+                        else (
+                            f"Table {table.export.name!r} of dataset {spec.dataset_id!r} "
+                            f"has no loaded rows for area {instance.area.ars} ({area_name}) "
+                            "and does not allow an empty table."
+                        )
+                    )
+                    raise ReleaseError(msg)
+                loaded_by_table[table.export.name] = loaded_rows
 
-            if not loaded_rows:
-                raise ReleaseError(spec.empty_rows_message(instance.area.ars, area_name))
+            prepared = spec.prepare(loaded_by_table, pre_state)
 
-            prepared = spec.prepare(loaded_rows, pre_state)
-
-            label = next_release_label(cur, dataset_id, label_date)
+            label = next_release_label(cur, spec.dataset_id, label_date)
             release_id = insert_release_rows(
                 cur,
-                dataset_id=dataset_id,
+                dataset_id=spec.dataset_id,
                 label=label,
                 released_at=timestamp,
                 released_by=actor,
@@ -737,18 +1054,28 @@ def release_table[TPreState, TContext, TResult](
             )
             insert_release_sources(cur, release_id, prepared.source_rows)
 
-            rows_to_insert = [spec.to_published_row(release_id, row) for row in loaded_rows]
-            cur.executemany(spec.insert_published_sql, rows_to_insert)
+            for table in spec.tables:
+                rows_to_insert = [
+                    table.to_published_row(release_id, row)
+                    for row in loaded_by_table[table.export.name]
+                ]
+                if rows_to_insert:
+                    cur.executemany(table.insert_published_sql, rows_to_insert)
 
             if spec.after_insert is not None:
-                spec.after_insert(cur, release_id, loaded_rows, pre_state)
+                spec.after_insert(cur, release_id, loaded_by_table, pre_state)
+
+            published_by_table: dict[str, list[tuple[Any, ...]]] = {}
+            for table in spec.tables:
+                raw_published = cur.execute(table.select_published_sql, (release_id,)).fetchall()
+                ordered = _validate_and_order_table_rows(table.export, raw_published)
+                published_by_table[table.export.name] = ordered
+                row_counts[table.export.name] = len(ordered)
+
+            _validate_release_references(exports, table_specs, published_by_table)
 
             if out_dir is not None:
-                published_rows = cur.execute(
-                    spec.select_published_sql,
-                    (release_id,),
-                ).fetchall()
-                export_rows = [spec.export.normalize_row(row) for row in published_rows]
+                data_files = declared_release_data_files(exports)
                 license_text = spec.render_license(
                     label=label,
                     licence=licence,
@@ -756,17 +1083,19 @@ def release_table[TPreState, TContext, TResult](
                     ars=instance.area.ars,
                     context=prepared.context,
                     project_name=instance.project_name,
+                    files=data_files,
                 )
-                staging_dir, target_dir = stage_table_release_files(
+                staging_dir, target_dir = stage_dataset_release_files(
                     out_dir,
-                    export_spec=spec.export,
+                    dataset_id=spec.dataset_id,
+                    exports=exports,
                     label=label,
                     released_at=timestamp,
                     licence=licence,
                     ars=instance.area.ars,
                     area_name=area_name,
                     note=note,
-                    rows=export_rows,
+                    rows_by_table=published_by_table,
                     license_text=license_text,
                     manifest_extra=prepared.manifest_extra,
                     spec_tables_dir=spec_tables_dir,
@@ -793,14 +1122,14 @@ def release_table[TPreState, TContext, TResult](
         licence=licence,
         ars=instance.area.ars,
         area_name=area_name,
-        rows=len(loaded_rows),
+        row_counts=row_counts,
         note=note,
         out_dir=written_dir,
         context=prepared.context,
     )
 
 
-def format_table_release_summary(
+def format_dataset_release_summary(
     *,
     label: str,
     release_id: int,
@@ -812,7 +1141,7 @@ def format_table_release_summary(
     ars: str,
     out_dir: Path | None,
 ) -> str:
-    """Format a human-readable operator summary of one single-table dataset release run."""
+    """Format a human-readable operator summary of one dataset release run."""
     dest = f" -> {out_dir}" if out_dir is not None else ""
     return (
         f"release {label} (id {release_id}): "

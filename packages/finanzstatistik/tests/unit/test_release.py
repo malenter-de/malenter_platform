@@ -730,6 +730,7 @@ def test_release_inserts_breaks_only_within_released_series_span(
 
     class _BreakCur:
         def __init__(self) -> None:
+            self.inserted_indicators: list[tuple[Any, ...]] = []
             self.inserted_breaks: list[tuple[Any, ...]] = []
             self.inserted_history_checks: list[tuple[Any, ...]] = []
             self._one: Any = None
@@ -753,11 +754,15 @@ def test_release_inserts_breaks_only_within_released_series_span(
                 self._all = []
             elif q.startswith("INSERT INTO core.release"):
                 self._one = (1,)
+            elif "FROM published.finanzstatistik_indicator" in q:
+                self._all = [row[1:] for row in self.inserted_indicators]
             return self
 
         def executemany(self, query: str, params: Any) -> None:
             q = " ".join(query.split())
-            if "INSERT INTO published.finanzstatistik_break" in q:
+            if "INSERT INTO published.finanzstatistik_indicator" in q:
+                self.inserted_indicators = [tuple(row) for row in params]
+            elif "INSERT INTO published.finanzstatistik_break" in q:
                 self.inserted_breaks = [tuple(row) for row in params]
             elif "INSERT INTO published.finanzstatistik_history_check" in q:
                 self.inserted_history_checks = [tuple(row) for row in params]
