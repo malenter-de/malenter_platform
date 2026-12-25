@@ -15,25 +15,25 @@ const SPEC_REL_PATH = "spec/api/wahlen.openapi.yaml";
 
 let cachedAjv: Ajv2020 | null = null;
 
-function findSpecUpwards(startDir: string): string | null {
-	let dir = path.resolve(startDir);
-	while (true) {
-		const candidate = path.join(dir, SPEC_REL_PATH);
-		try {
-			if (statSync(candidate).isFile()) return candidate;
-		} catch {
-			// continue walking upwards
-		}
-		const parent = path.dirname(dir);
-		if (parent === dir) break;
-		dir = parent;
+function hasFile(filePath: string): boolean {
+	try {
+		return statSync(filePath).isFile();
+	} catch {
+		return false;
 	}
-	return null;
+}
+
+function walkUpFor(startDir: string, relTarget: string): string | null {
+	for (let cur = path.resolve(startDir); ; cur = path.dirname(cur)) {
+		const hit = path.join(cur, relTarget);
+		if (hasFile(hit)) return hit;
+		if (path.dirname(cur) === cur) return null;
+	}
 }
 
 function resolveSpecPath(): string {
 	const here = path.dirname(fileURLToPath(import.meta.url));
-	const found = findSpecUpwards(process.cwd()) ?? findSpecUpwards(here);
+	const found = walkUpFor(process.cwd(), SPEC_REL_PATH) ?? walkUpFor(here, SPEC_REL_PATH);
 	if (!found) {
 		throw new Error(`Could not locate ${SPEC_REL_PATH} above "${process.cwd()}" or "${here}".`);
 	}

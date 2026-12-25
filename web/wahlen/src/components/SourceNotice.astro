@@ -66,7 +66,7 @@ function licenceSummary(spdxOrRaw: string | null): { label: string; url: string 
 					<p class="source-hash mono">SHA-256: {src.sha256}</p>
 					<p class="source-link-row">
 						<a
-							class="source-ext"
+							class="text-link source-ext"
 							href={src.official_url}
 							rel="noopener noreferrer external"
 							aria-label={`${fill(t.openOfficial, { host })}: ${src.title}`}
@@ -144,25 +144,17 @@ function licenceSummary(spdxOrRaw: string | null): { label: string; url: string 
 }
 
 .source-ext {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
 	width: fit-content;
-	color: var(--blue);
-	font-weight: 600;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.source-ext:hover,
-.source-inline-link:hover {
-	color: var(--blue-hover);
 }
 
 .source-inline-link {
 	color: var(--blue);
-	text-decoration-line: underline;
+	text-decoration: underline;
 	text-underline-offset: 0.2em;
+}
+
+.source-inline-link:hover {
+	color: var(--blue-hover);
 }
 
 .source-leaving {

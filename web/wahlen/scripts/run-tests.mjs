@@ -1,51 +1,34 @@
-// Runs one half of the elections portal's tests; the two halves together are all of them.
-//
-//   node scripts/run-tests.mjs unit    files that only call functions (seconds)
-//   node scripts/run-tests.mjs built   files that build the site or open a browser
-//
-// A file belongs to `built` when it, or a helper it imports, names the site
-// builder or the browser.
+// Runs either fast unit tests (`unit`) or site-building/browser tests (`built`).
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const NAMES_SLOW_HELPER = /(?:helpers|\.)\/(?:build|chrome)\.mjs/;
-const HELPER_IMPORT = /["'](\.\/(?:helpers\/)?[\w-]+\.mjs)["']/g;
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const testsRoot = path.join(root, "tests");
+const mode = process.argv[2];
 
-/** Whether a test file, or a helper it imports, names the site builder or the browser. */
-export function needsBuiltSite(file, seen = new Set()) {
-	if (seen.has(file) || !existsSync(file)) return false;
-	seen.add(file);
-	const source = readFileSync(file, "utf8");
-	if (NAMES_SLOW_HELPER.test(source)) return true;
-	return [...source.matchAll(HELPER_IMPORT)].some(([, spec]) =>
-		needsBuiltSite(path.resolve(path.dirname(file), spec), seen),
-	);
+if (mode !== "unit" && mode !== "built") {
+	console.error("Usage: node scripts/run-tests.mjs unit|built");
+	process.exit(2);
 }
 
-/** Every test file, sorted into the two halves. */
-export function splitTests(testsDir = path.join(pkgRoot, "tests")) {
-	const halves = { unit: [], built: [] };
-	for (const rel of readdirSync(testsDir, { recursive: true }).sort()) {
-		if (!rel.endsWith(".test.mjs")) continue;
-		const file = path.join(testsDir, rel);
-		halves[needsBuiltSite(file) ? "built" : "unit"].push(file);
-	}
-	return halves;
+const isBuiltTest = (filePath) => /helpers\/(?:build|chrome)\.mjs/.test(readFileSync(filePath, "utf8"));
+
+const selected = readdirSync(testsRoot)
+	.filter((name) => name.endsWith(".test.mjs"))
+	.sort()
+	.map((name) => path.join(testsRoot, name))
+	.filter((filePath) => (mode === "built" ? isBuiltTest(filePath) : !isBuiltTest(filePath)));
+
+if (selected.length === 0) {
+	console.error(`No ${mode} test files found under ${testsRoot}`);
+	process.exit(1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	const files = splitTests()[process.argv[2]];
-	if (!files?.length) {
-		console.error("usage: node scripts/run-tests.mjs unit|built");
-		process.exit(2);
-	}
-	const res = spawnSync(process.execPath, ["--test", "--test-concurrency=4", ...files], {
-		cwd: pkgRoot,
-		stdio: "inherit",
-	});
-	process.exit(res.status ?? 1);
-}
+const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", ...selected], {
+	cwd: root,
+	stdio: "inherit",
+});
+process.exit(run.status ?? 1);

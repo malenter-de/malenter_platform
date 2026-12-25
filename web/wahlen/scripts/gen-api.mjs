@@ -1,49 +1,32 @@
-// Generate or verify TypeScript types from the elections read-API contract:
-// - spec/api/wahlen.openapi.yaml -> src/lib/api/schema.d.ts
-// Runs openapi-typescript and formats the output with Biome so the committed
-// file stays byte-identical to a fresh generation and passes `biome check`.
+// Generates src/lib/api/schema.d.ts from spec/api/wahlen.openapi.yaml and
+// verifies it is current when invoked with --check.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const binDir = path.resolve(pkgRoot, "node_modules/.bin");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const openapiBin = path.join(root, "node_modules/.bin/openapi-typescript");
+const biomeBin = path.join(root, "node_modules/.bin/biome");
+const contractFile = path.resolve(root, "../../spec/api/wahlen.openapi.yaml");
+const targetFile = path.join(root, "src/lib/api/schema.d.ts");
 
-const specPath = path.resolve(pkgRoot, "../../spec/api/wahlen.openapi.yaml");
-const outPath = path.resolve(pkgRoot, "src/lib/api/schema.d.ts");
-
-const checkOnly = process.argv.includes("--check");
-
-const raw = execFileSync(path.join(binDir, "openapi-typescript"), [specPath], {
-	cwd: pkgRoot,
-	encoding: "utf8",
-	maxBuffer: 10 * 1024 * 1024,
+const opts = { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 };
+const generated = execFileSync(openapiBin, [contractFile], opts);
+const expected = execFileSync(biomeBin, ["format", "--stdin-file-path", targetFile], {
+	...opts,
+	input: generated,
 });
 
-const formatted = execFileSync(path.join(binDir, "biome"), ["format", "--stdin-file-path", outPath], {
-	cwd: pkgRoot,
-	input: raw,
-	encoding: "utf8",
-	maxBuffer: 10 * 1024 * 1024,
-});
-
-if (checkOnly) {
-	let current = "";
-	try {
-		current = readFileSync(outPath, "utf8");
-	} catch {
-		console.error(`Missing generated schema at ${path.relative(pkgRoot, outPath)}; run "pnpm run gen:api".`);
+if (process.argv.includes("--check")) {
+	const actual = existsSync(targetFile) ? readFileSync(targetFile, "utf8") : null;
+	if (actual !== expected) {
+		console.error(`${path.relative(root, targetFile)} is out of sync with spec/api/wahlen.openapi.yaml.`);
 		process.exit(1);
 	}
-	if (current !== formatted) {
-		console.error(
-			`${path.relative(pkgRoot, outPath)} is out of date with ${path.relative(pkgRoot, specPath)}; run "pnpm run gen:api".`,
-		);
-		process.exit(1);
-	}
-} else {
-	mkdirSync(path.dirname(outPath), { recursive: true });
-	writeFileSync(outPath, formatted, "utf8");
+	process.exit(0);
 }
+
+mkdirSync(path.dirname(targetFile), { recursive: true });
+writeFileSync(targetFile, expected, "utf8");

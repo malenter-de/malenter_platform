@@ -11,26 +11,25 @@ interface Props {
 }
 
 const { locale, alternates, label } = Astro.props;
+const items = locales.map((code) => ({
+	code,
+	info: localeInfo[code],
+	href: alternates[code],
+	isCurrent: code === locale,
+}));
 ---
 
-{locales.length > 1 && (
+{items.length > 1 && (
 	<nav class="lang" aria-label={label}>
-		{locales.map((code) =>
-			code === locale ? (
-				<span class="lang-current" lang={localeInfo[code].htmlLang} aria-current="true" title={localeInfo[code].name}>
-					<span aria-hidden="true">{localeInfo[code].label}</span>
-					<span class="sr-only">
-						{localeInfo[code].label} ({localeInfo[code].name})
-					</span>
+		{items.map(({ code, info, href, isCurrent }) =>
+			isCurrent ? (
+				<span class="lang-current" lang={info.htmlLang} aria-current="true" title={info.name}>
+					<span aria-hidden="true">{info.label}</span>
+					<span class="sr-only">{`${info.label} (${info.name})`}</span>
 				</span>
 			) : (
-				<a
-					href={alternates[code]}
-					hreflang={code}
-					lang={localeInfo[code].htmlLang}
-					aria-label={`${localeInfo[code].label} (${localeInfo[code].name})`}
-				>
-					{localeInfo[code].label}
+				<a href={href} hreflang={code} lang={info.htmlLang} aria-label={`${info.label} (${info.name})`}>
+					{info.label}
 				</a>
 			),
 		)}

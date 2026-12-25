@@ -167,17 +167,17 @@ const foldedItems = $derived(items.filter((item) => item.folded));
 
 .bar-track-wrap {
 	width: 100%;
-	height: 1rem;
-	border-radius: 5px;
-	overflow: hidden;
-	background: var(--surface);
+	block-size: 1rem;
 	border: 1px solid var(--arbo-cat-slate);
+	border-radius: 5px;
+	background: var(--surface);
+	overflow: hidden;
 }
 
 .bar-svg {
 	display: block;
-	width: 100%;
-	height: 100%;
+	inline-size: 100%;
+	block-size: 100%;
 }
 
 .bar-track {

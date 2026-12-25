@@ -14,10 +14,27 @@ export type { PortalConfig };
 
 const ARS_PATTERN = /^[0-9]{12}$/;
 
-function readSingleElectionArsSync(apiDir: string): string | null {
+function isFile(filePath: string): boolean {
 	try {
-		const raw = readFileSync(path.join(apiDir, "v1/elections.json"), "utf8");
-		const parsed = JSON.parse(raw) as { areas?: Array<{ ars?: unknown }> };
+		return statSync(filePath).isFile();
+	} catch {
+		return false;
+	}
+}
+
+function isDir(dirPath: string): boolean {
+	try {
+		return statSync(dirPath).isDirectory();
+	} catch {
+		return false;
+	}
+}
+
+function readSingleElectionArsSync(apiDir: string): string | null {
+	const indexFile = path.join(apiDir, "v1/elections.json");
+	if (!isFile(indexFile)) return null;
+	try {
+		const parsed = JSON.parse(readFileSync(indexFile, "utf8")) as { areas?: Array<{ ars?: unknown }> };
 		if (!Array.isArray(parsed.areas) || parsed.areas.length !== 1) return null;
 		const ars = parsed.areas[0]?.ars;
 		return typeof ars === "string" && ARS_PATTERN.test(ars.trim()) ? ars.trim() : null;
@@ -26,20 +43,12 @@ function readSingleElectionArsSync(apiDir: string): string | null {
 	}
 }
 
-function findInstancesDirFromSync(startDir: string): string | null {
-	let dir = path.resolve(startDir);
-	while (true) {
-		const candidate = path.join(dir, "instances");
-		try {
-			if (statSync(candidate).isDirectory()) return candidate;
-		} catch {
-			// keep walking upwards
-		}
-		const parent = path.dirname(dir);
-		if (parent === dir) break;
-		dir = parent;
+function locateInstancesDir(startDir: string): string | null {
+	for (let cur = path.resolve(startDir); ; cur = path.dirname(cur)) {
+		const hit = path.join(cur, "instances");
+		if (isDir(hit)) return hit;
+		if (path.dirname(cur) === cur) return null;
 	}
-	return null;
 }
 
 function resolveInstanceFileSync(ars: string | null): string | null {
@@ -56,36 +65,26 @@ function resolveInstanceFileSync(ars: string | null): string | null {
 	const apiDir = resolveOptionalApiDir("WAHLEN_API_DIR");
 	if (apiDir) {
 		const besideApi = path.join(path.dirname(apiDir), "instance.toml");
-		try {
-			if (statSync(besideApi).isFile()) {
-				const raw = readFileSync(besideApi, "utf8");
-				if (!ars || parseInstanceArs(raw) === ars) return besideApi;
-			}
-		} catch {
-			// no sibling instance.toml
+		if (isFile(besideApi)) {
+			const raw = readFileSync(besideApi, "utf8");
+			if (!ars || parseInstanceArs(raw) === ars) return besideApi;
 		}
 	}
 
 	const here = path.dirname(fileURLToPath(import.meta.url));
-	const instancesDir = findInstancesDirFromSync(process.cwd()) ?? findInstancesDirFromSync(here);
+	const instancesDir = locateInstancesDir(process.cwd()) ?? locateInstancesDir(here);
 	if (!instancesDir) return null;
 
-	const candidates: Array<{ filePath: string; ars: string | null }> = [];
+	const matches: Array<{ filePath: string; ars: string | null }> = [];
 	for (const entry of readdirSync(instancesDir, { withFileTypes: true })) {
 		if (!entry.isDirectory()) continue;
 		const instPath = path.join(instancesDir, entry.name, "instance.toml");
-		try {
-			if (!statSync(instPath).isFile()) continue;
-			candidates.push({ filePath: instPath, ars: parseInstanceArs(readFileSync(instPath, "utf8")) });
-		} catch {
-			// skip unreadable entry
-		}
+		if (!isFile(instPath)) continue;
+		matches.push({ filePath: instPath, ars: parseInstanceArs(readFileSync(instPath, "utf8")) });
 	}
 
-	if (ars) {
-		return candidates.find((c) => c.ars === ars)?.filePath ?? null;
-	}
-	return candidates.length === 1 ? candidates[0].filePath : null;
+	if (ars) return matches.find((c) => c.ars === ars)?.filePath ?? null;
+	return matches.length === 1 ? matches[0].filePath : null;
 }
 
 /**
@@ -108,10 +107,6 @@ export function loadWahlenPortalConfigSync(): PortalConfig {
 }
 
 /** Hostname of an external URL for visible host disclosure in link text. */
-export function urlHost(url: string): string {
-	try {
-		return new URL(url).hostname || url;
-	} catch {
-		return url;
-	}
+export function urlHost(rawUrl: string): string {
+	return URL.canParse(rawUrl) ? new URL(rawUrl).hostname || rawUrl : rawUrl;
 }

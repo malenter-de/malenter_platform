@@ -144,7 +144,7 @@ function fillPlace(tpl: string, place: string): string {
 	</section>
 
 	<p class="csv-bar">
-		<a class="csv-link" href={model.csvHref} download={model.csvFileName} data-csv-download>{csvLabel}</a>
+		<a class="text-link" href={model.csvHref} download={model.csvFileName} data-csv-download>{csvLabel}</a>
 		<span class="csv-meta">{csvMeta}</span>
 	</p>
 </div>
@@ -378,26 +378,12 @@ tr.is-district {
 }
 
 .csv-bar {
-	margin: 0;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
 	gap: 0.25rem 0.65rem;
+	margin: 0;
 	font-size: 0.9rem;
-}
-
-.csv-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	color: var(--blue);
-	font-weight: 600;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.csv-link:hover {
-	color: var(--blue-hover);
 }
 
 .csv-meta {
