@@ -2159,12 +2159,12 @@ export const en: Copy = {
 				{
 					id: "corrections",
 					heading: "Corrections for printing errors in original documents",
-					body: "Original documents sometimes contain printing errors — for example, a wrong figure in a row or a mixed-up heading. We correct a figure only when the document itself or another published document clearly proves the right one. Directly above every affected table or group of figures stands a notice naming the printed and shown values with a link to the full explanation on the data page. Figures whose right value we cannot prove stay out.",
+					body: "Original documents sometimes contain printing errors — for example, a wrong figure in a row or a mixed-up heading. We correct a figure only when the document itself or another published document clearly proves the right one. Directly above every affected table or group of figures stands a notice naming the printed and shown values with a link to the full explanation on the data page. Figures whose right value we cannot prove stay out. Some documents print expenses with a minus sign; we show them without one throughout.",
 				},
 				{
 					id: "overall-totals",
 					heading: "How the totals come about",
-					body: "We add up the whole budget's totals from its parts. For the plan year this gives exactly the total printed in the overall result plan – unless the overall result plan itself contains a proven printing error, in which case the correction is documented on the data page. For earlier years there can be small differences, for example when the municipality moved tasks between areas.",
+					body: "We add up the whole budget's totals from its parts. For the plan year this gives exactly the total printed in the overall result plan – unless the printed overall result plan demonstrably differs from its own partial plans, in which case the data page says so. For earlier years there can be small differences, for example when the municipality moved tasks between areas.",
 				},
 				{
 					id: "rounding",

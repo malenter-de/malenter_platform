@@ -2277,12 +2277,12 @@ export const de = {
 				{
 					id: "corrections",
 					heading: "Korrekturen bei Druckfehlern im Originaldokument",
-					body: "Originaldokumente enthalten manchmal Druckfehler – zum Beispiel eine falsche Zahl in einer Zeile oder eine verwechselte Überschrift. Wir korrigieren eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den richtigen Wert eindeutig belegt. Direkt über jeder betroffenen Tabelle oder Zahlengruppe steht ein Hinweis mit gedrucktem und gezeigtem Wert sowie einem Link auf die vollständige Begründung auf der Datenseite. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen.",
+					body: "Originaldokumente enthalten manchmal Druckfehler – zum Beispiel eine falsche Zahl in einer Zeile oder eine verwechselte Überschrift. Wir korrigieren eine Zahl nur dann, wenn das Dokument selbst oder ein anderes veröffentlichtes Dokument den richtigen Wert eindeutig belegt. Direkt über jeder betroffenen Tabelle oder Zahlengruppe steht ein Hinweis mit gedrucktem und gezeigtem Wert sowie einem Link auf die vollständige Begründung auf der Datenseite. Zahlen, deren richtigen Wert wir nicht belegen können, bleiben draußen. Manche Dokumente drucken Ausgaben mit einem Minuszeichen; wir zeigen sie einheitlich ohne.",
 				},
 				{
 					id: "overall-totals",
 					heading: "Wie die Gesamtsummen entstehen",
-					body: "Die Gesamtsummen zählen wir aus den einzelnen Teilen des Haushalts zusammen. Für das Planjahr ergibt das genau die Summe, die auch im Gesamtergebnisplan steht – es sei denn, der Gesamtergebnisplan selbst enthält einen nachweisbaren Druckfehler, der dann auf der Datenseite dokumentiert ist. Bei älteren Jahren kann es kleine Abweichungen geben, zum Beispiel wenn die Gemeinde Aufgaben zwischen Bereichen verschoben hat.",
+					body: "Die Gesamtsummen zählen wir aus den einzelnen Teilen des Haushalts zusammen. Für das Planjahr ergibt das genau die Summe, die auch im Gesamtergebnisplan steht – es sei denn, der gedruckte Gesamtergebnisplan weicht nachweislich von seinen eigenen Teilplänen ab; das steht dann auf der Datenseite. Bei älteren Jahren kann es kleine Abweichungen geben, zum Beispiel wenn die Gemeinde Aufgaben zwischen Bereichen verschoben hat.",
 				},
 				{
 					id: "rounding",
