@@ -438,6 +438,14 @@ adds:
 - Switching on Dependabot alerts and private vulnerability reports in
   the two GitHub repositories; both are off.
 
+## Without a model for now
+
+Elections, calendar and council data are first built with what code does by
+rule: no language model reads, sorts or releases a new entry (Kyell,
+2026-12-25). This is the order of work, not a principle, and may change later.
+On hold until then: `te-extract`, the release by an agent in `te-review`, and
+step 5 of [council-data.md](docs/ideas/council-data.md).
+
 ## The elections portal
 
 *(In work, updated 2026-12-25: `wa-reader-federal` (`packages/election_files`)

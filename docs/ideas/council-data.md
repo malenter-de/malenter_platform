@@ -88,9 +88,8 @@ Three layers, never mixed: **what was served** (the archive), **what was
 read** by rule, and **what was inferred** by a model. An inferred row
 carries the passage it rests on and the model's name, and is published
 only after a person has confirmed it.
-The first two layers stand without the third: readers, tables, search and
-pages work with no model at all ([ARCHITECTURE.md](../../ARCHITECTURE.md),
-"Loading and jobs").
+For now only the first two are built ([ROADMAP.md](../../ROADMAP.md), "Without
+a model for now").
 
 ## What can be learned from it
 

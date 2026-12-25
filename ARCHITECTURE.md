@@ -594,13 +594,6 @@ The governance rules still hold:
   it, through the same operations (Kyell, 2026-12-25; what is clear:
   [calendar.md](docs/ideas/calendar.md), "Releasing"). The site names where
   AI is used.
-- **No step needs a language model** (Kyell, 2026-12-25). From the download
-  to the page, every dataset is found, read, checked, released and published
-  by rules in code. Where a model may help (a page without a feed, the
-  subject of a paper), it is a lane of its own, off by default: without it
-  the program, its tests and every page work, and what the lane would have
-  added is missing by name. **Why:** a figure has to be reproducible by
-  anyone, at no cost and without an account at a provider.
 
 ## Interfaces
 
