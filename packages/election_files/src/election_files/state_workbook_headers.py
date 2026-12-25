@@ -19,7 +19,7 @@ from election_files.reading import (
     ResultStatus,
     UnknownColumnError,
 )
-from election_files.state_keys import clean_wrapped_heading
+from election_files.state_keys import clean_wrapped_heading, infer_state_prefix_from_text
 
 _CODE_D_RE = re.compile(r"^D(\d+)$")
 _CODE_F_RE = re.compile(r"^F(\d+)$")
@@ -42,10 +42,6 @@ _MONTHS_DE: dict[str, int] = {
     "november": 11,
     "dezember": 12,
 }
-_STATE_PREFIX_BY_NAME: tuple[tuple[str, str], ...] = (
-    ("schleswig-holstein", "010"),
-    ("schleswig-holstien", "010"),
-)
 
 _META_HEADING_ROLES: dict[str, str] = {
     "statistische kennziffer": "statistical_key",
@@ -310,7 +306,7 @@ def _infer_meta_from_title(
     else:
         status = "unstated"
 
-    state_prefix = next((prefix for name, prefix in _STATE_PREFIX_BY_NAME if name in low), None)
+    state_prefix = infer_state_prefix_from_text(joined)
     return el_kind, mixed, el_date, year, status, state_prefix
 
 

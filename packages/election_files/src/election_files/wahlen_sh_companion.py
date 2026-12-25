@@ -28,7 +28,11 @@ from election_files.reading import (
     OptionKind,
     ReadingNote,
 )
-from election_files.state_keys import clean_wrapped_heading, normalize_portal_area_key
+from election_files.state_keys import (
+    clean_wrapped_heading,
+    infer_state_prefix_from_text,
+    normalize_portal_area_key,
+)
 from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES
 
 CompanionScope = Literal["global", "constituency", "county", "municipality"]
@@ -46,10 +50,6 @@ _ELECTION_YEAR_RE = re.compile(
     r"(?:bundestags|europa|eu|landtags|kreis|gemeinde|kommunal)wahl\w*[^0-9]{0,24}"
     r"\b(19\d{2}|20\d{2})\b",
     re.IGNORECASE,
-)
-_STATE_PREFIX_BY_NAME: tuple[tuple[str, str], ...] = (
-    ("schleswig-holstein", "010"),
-    ("schleswig-holstien", "010"),
 )
 _GROUP_NAMES: frozenset[str] = frozenset({"übrige", "sonstige", "wählergruppen", "ezb"})
 
@@ -161,11 +161,7 @@ def _infer_meta_from_texts(
             if short:
                 year = 2000 + int(short.group(1))
 
-    state_prefix: str | None = None
-    for name, prefix in _STATE_PREFIX_BY_NAME:
-        if name in low:
-            state_prefix = prefix
-            break
+    state_prefix = infer_state_prefix_from_text(joined)
     return el_kind, mixed, year, state_prefix
 
 

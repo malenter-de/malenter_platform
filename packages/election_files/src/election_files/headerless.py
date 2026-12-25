@@ -87,6 +87,16 @@ def load_headerless_layouts(
                     option_kind=cast(OptionKind | None, opt_kind_raw),
                 )
             )
+        raw_prefix = entry.get("state_prefix")
+        if (
+            not isinstance(raw_prefix, str)
+            or len(raw_prefix) != 3
+            or not raw_prefix.isascii()
+            or not raw_prefix.isdigit()
+        ):
+            raise ElectionFileError(
+                f"Headerless layout {digest} in {path.name} must declare a 3-digit 'state_prefix'"
+            )
         layouts[digest] = HeaderlessLayout(
             sha256=digest,
             description_document=str(entry["description_document"]),
@@ -96,7 +106,7 @@ def load_headerless_layouts(
             election_date=parsed_date,
             year=int(entry["year"]) if entry.get("year") is not None else None,
             result_status=cast(ResultStatus, status),
-            state_prefix=str(entry.get("state_prefix", "010")),
+            state_prefix=raw_prefix,
             note=str(entry["note"]) if entry.get("note") else None,
             columns=tuple(cols),
         )

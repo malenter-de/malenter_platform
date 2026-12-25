@@ -27,6 +27,30 @@ _HYPHEN_LOWER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[a-zäöüß])")
 _HYPHEN_UPPER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[A-ZÄÖÜ])")
 _WHITESPACE_RE = re.compile(r"\s+")
 _WK_LABEL_RE = re.compile(r"^\s*(\d+)\s*[-–]\s*(.+?)\s*$")
+# German states without Regierungsbezirke whose 3-digit AGS prefix (SS0) is fixed.
+# Includes the official portal companion spelling "Schleswig-Holstien".
+_FIXED_STATE_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("schleswig-holstein", "010"),
+    ("schleswig-holstien", "010"),
+    ("hamburg", "020"),
+    ("bremen", "040"),
+    ("saarland", "100"),
+    ("berlin", "110"),
+    ("brandenburg", "120"),
+    ("mecklenburg-vorpommern", "130"),
+    ("sachsen-anhalt", "150"),
+    ("thüringen", "160"),
+    ("thueringen", "160"),
+)
+
+
+def infer_state_prefix_from_text(text: str) -> str | None:
+    """Infer a fixed 3-digit German state prefix (``SS0``) from a title or header text."""
+    low = text.lower()
+    for name, prefix in _FIXED_STATE_PREFIXES:
+        if name in low:
+            return prefix
+    return None
 
 
 def split_constituency_ref(
