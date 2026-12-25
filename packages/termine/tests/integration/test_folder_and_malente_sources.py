@@ -1,0 +1,199 @@
+"""Integration tests over Neubach feed fixtures and Malente's real source declarations."""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from event_feeds import read_bytes, reading_to_json
+from malenter.register import load_instance_datasets
+from termine.load import load_readings_folder
+from termine.sources import load_all_calendar_sources
+from termine.status import get_sources_status
+
+pytestmark = pytest.mark.integration
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+MALENTE_INSTANCE = REPO_ROOT / "instances" / "malente"
+EVENT_FEEDS_FIXTURES = REPO_ROOT / "packages" / "event_feeds" / "tests" / "integration" / "fixtures"
+
+EXPECTED_MALENTE_SOURCES: frozenset[str] = frozenset(
+    {
+        "gemeinde_rat",
+        "kreis_oh_rat",
+        "tourismus_hs",
+        "kirche",
+        "cdu_malente",
+        "landfrauen",
+        "blutspende",
+        "dorfverein_timmdorf",
+        "motor_club_malente",
+        "gemeinde_veranstaltungen",
+    }
+)
+EXPECTED_PUBLIC_ORIGINAL_SOURCES: frozenset[str] = frozenset({"gemeinde_rat", "kreis_oh_rat"})
+COUNCIL_REFUSAL_TEXT = "Zu viele Zugriffe aus Ihrem Netzwerk"
+
+
+class TestMalenteCalendarDeclarations:
+    """Requirements 2 & 12: Malente dataset entry and all 10 calendar source declarations."""
+
+    def test_malente_instance_registers_termine_dataset(self) -> None:
+        datasets = {ds.id: ds for ds in load_instance_datasets(MALENTE_INSTANCE)}
+        assert "termine" in datasets
+        assert datasets["termine"].licence == "CC-BY-4.0"
+        assert datasets["termine"].cadence == "daily"
+
+    def test_all_ten_subscribable_sources_validate_and_match_research_quirks(self) -> None:
+        sources = load_all_calendar_sources(MALENTE_INSTANCE)
+        assert set(sources) == EXPECTED_MALENTE_SOURCES
+
+        # Strictly the two council sources allow public archiving of originals (Req 12).
+        public_originals = {src.id for src in sources.values() if src.original.public}
+        assert public_originals == EXPECTED_PUBLIC_ORIGINAL_SOURCES, (
+            f"Only the two council sources may set original.public = true; found {public_originals}"
+        )
+
+        # Both council sources carry the rate-limit refusal text and default-end quirk.
+        for council_id in ("gemeinde_rat", "kreis_oh_rat"):
+            src = sources[council_id]
+            assert src.format == "ical"
+            assert src.quirks.ignore_end is True
+            assert COUNCIL_REFUSAL_TEXT in src.quirks.refusal_texts
+            assert "ENTFÄLLT - " in src.quirks.cancelled_prefixes
+
+            # An HTTP 200 HTML page containing the refusal text is classified as refused.
+            page = f"<html><body>{COUNCIL_REFUSAL_TEXT}</body></html>".encode()
+            reading = read_bytes(
+                page,
+                fetch={
+                    "fetched_at": datetime(2026, 12, 25, 12, 0, tzinfo=UTC),
+                    "address": src.address,
+                    "sha256": hashlib.sha256(page).hexdigest(),
+                    "state": "ok",
+                },
+                fmt=src.format,
+                options=src.to_read_options(),
+            )
+            assert reading.state == "refused"
+
+        assert "Testgremium" in sources["kreis_oh_rat"].quirks.skip_titles
+        assert sources["tourismus_hs"].format == "destination_one"
+        assert sources["cdu_malente"].quirks.utc_is_local is False
+        assert sources["landfrauen"].quirks.utc_is_local is True
+        assert sources["blutspende"].rss_title_pattern is not None
+        assert sources["dorfverein_timmdorf"].quirks.empty_page_text != ""
+        assert "Strecke gesperrt" in sources["motor_club_malente"].quirks.skip_titles
+
+
+class TestNeubachEndToEndFolderLoad:
+    """End-to-end integration of event_feeds JSON readings into termine via folder load."""
+
+    def test_neubach_multi_format_readings_load_idempotently_with_zero_leaks(
+        self,
+        tmp_path: Path,
+        make_termine_db: Any,
+        termine_helpers: Any,
+    ) -> None:
+        inst = tmp_path / "neubach"
+        (inst / "calendar" / "sources").mkdir(parents=True)
+        (inst / "instance.toml").write_text(
+            '[area]\nars = "990550028028"\nname = "Neubach"\nlevel = "municipality"\n',
+            encoding="utf-8",
+        )
+
+        sources = {
+            "council": termine_helpers.make_source(
+                "council", fmt="ical", default_category="rathaus"
+            ),
+            "tourism": termine_helpers.make_source(
+                "tourism", fmt="destination_one", default_category="veranstaltungen"
+            ),
+            "parish": termine_helpers.make_source("parish", fmt="ical", default_category="kirche"),
+            "village": termine_helpers.make_source(
+                "village", fmt="ical", default_category="vereine"
+            ),
+        }
+
+        fetched_at = datetime(2026, 12, 25, 12, 20, 17, tzinfo=UTC)
+        readings_dir = tmp_path / "readings"
+        readings_dir.mkdir()
+
+        fixture_map = (
+            (
+                "council",
+                "council.ics",
+                "ical",
+                {
+                    "zone": "Europe/Berlin",
+                    "quirks": {"ignore_end": True, "cancelled_prefixes": ["ENTFÄLLT - "]},
+                },
+            ),
+            ("tourism", "tourism.json", "destination_one", {"zone": "Europe/Berlin"}),
+            ("parish", "parish.ics", "ical", {"zone": "Europe/Berlin"}),
+            ("village", "village.ics", "ical", {"zone": "Europe/Berlin"}),
+        )
+        for src_id, fname, fmt, opts in fixture_map:
+            raw = (EVENT_FEEDS_FIXTURES / fname).read_bytes()
+            reading = read_bytes(
+                raw,
+                fetch={
+                    "fetched_at": fetched_at,
+                    "address": f"https://neubach.example/{fname}",
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "state": "ok",
+                },
+                fmt=fmt,
+                options=opts,
+            )
+            (readings_dir / f"{src_id}.json").write_text(reading_to_json(reading), encoding="utf-8")
+
+        db = make_termine_db()
+        first = load_readings_folder(db, readings_dir, sources=sources)
+        assert len(first) == 4
+        assert all(not r.held for r in first)
+
+        # Parish zero-duration end and village >30d spanning end are reported and dropped.
+        by_src = {r.source_id: r for r in first}
+        assert any(f.code == "end_equals_start" for f in by_src["parish"].findings)
+        assert any(f.code == "end_too_far" for f in by_src["village"].findings)
+
+        # Council series with EXDATE + RECURRENCE-ID unfolded cleanly.
+        council_meetings = db.execute(
+            "SELECT council_meeting FROM termine.event WHERE council_meeting IS NOT NULL ORDER BY 1"
+        ).fetchall()
+        assert [r[0] for r in council_meetings] == ["401", "402", "403"]
+
+        # Exact same folder loaded a second time changes nothing except termine.run.
+        snap = db.snapshot_tables()
+        second = load_readings_folder(db, readings_dir, sources=sources)
+        assert all(r.events_created == 0 and r.events_updated == 0 for r in second)
+        assert db.snapshot_tables() == snap
+
+        # Rebuilding into a fresh database yields identical public_id for every event.
+        db_rebuilt = make_termine_db()
+        load_readings_folder(db_rebuilt, readings_dir, sources=sources)
+        assert (
+            db.execute("SELECT title, public_id FROM termine.event ORDER BY public_id").fetchall()
+            == db_rebuilt.execute(
+                "SELECT title, public_id FROM termine.event ORDER BY public_id"
+            ).fetchall()
+        )
+
+        # No contact or description from any raw fixture leaked into any text column.
+        for tbl, col, value in db.all_text_values():
+            for forbidden in (
+                "amt@neubach.example",
+                "rat@neubach.example",
+                "tourismus@neubach.example",
+                "orga@neubach.example",
+                "Werbebeschreibung",
+            ):
+                assert forbidden not in value, f"{forbidden!r} leaked into {tbl}.{col}"
+
+        statuses = get_sources_status(db, sources, as_of=fetched_at)
+        assert all(not st.stale and st.ahead > 0 for st in statuses)
