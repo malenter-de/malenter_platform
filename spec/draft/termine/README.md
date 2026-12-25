@@ -41,8 +41,11 @@ it is plain data and can be written as JSON.
   no merging.
 - **It returns no description and no contact.** They are not taken over, so
   they are not carried along.
-- **`empty` and `not_a_calendar` are different answers.** Which of them is
-  normal for a source stands in its declaration.
+- **`empty`, `not_a_calendar` and `refused` are different answers.** A page
+  sent with status 200 can be any of them: a refusal is known by a text the
+  declaration names (`refusal_texts`) and is looked for first; a page counts
+  as `empty` only if it holds the text that says so (`empty_page_text`).
+  Every other page is `not_a_calendar`, and none of the three deletes a date.
 
 ## A source's declaration
 
@@ -73,7 +76,8 @@ on = 2027-01-05
 [quirks]                         # each with the reason in a comment
 utc_is_local = false             # times labelled UTC that are local
 ignore_end = false               # end times that are defaults
-not_a_calendar_means_empty = false
+empty_page_text = ""             # a page with this text means: no dates now
+refusal_texts = []               # a page with one of these means: refused
 skip_titles = []
 cancelled_prefixes = []          # "ENTFÄLLT - ": off, though the source states no status
 ```

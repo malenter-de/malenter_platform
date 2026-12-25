@@ -527,7 +527,7 @@ day; what is still open stands there, "What is decided".)*
 
 | Step | Who | Why first |
 |---|---|---|
-| Settle who fetches until the home server stands | the directing session | A setting of the deployment; needed before `te-run` |
+| Settle where the fetching job hands over its files | the directing session | They are originals and must not be public; needed before `te-run` |
 | One mail each to the tourist office, to clubs without a calendar and to the parties and groups without one | Kyell, from drafts, later | Answers take weeks; nothing waits for them |
 | The subdomain, its certificate, its FTP user limited to its directory, its DNS record | a session in `~/code/infra/all_inkl` and `~/code/infra/hetzner_cloud` | The address of a subscription cannot change later |
 
@@ -536,11 +536,12 @@ day; what is still open stands there, "What is decided".)*
 | Package | Builds | Needs | Shares files with | Profile | Done when |
 |---|---|---|---|---|---|
 | `te-feeds-reader` | `packages/event_feeds`: the reading, one module per format | | | default | Recorded answers of every source give the counts of the research note; each trait named there has a test |
-| `te-store` | Schemas `termine` and the proposals in `intake`, loader, comparison, places, matching, checks; an invented municipality in every test | `core-areas`, `te-feeds-reader` | any migration | deep | A second load of the same answer changes nothing; the database rebuilt from the sources gives the same identifiers |
-| `te-publish` | `published.termine_*`, the `.ics`, RSS and JSON files, the second parser, the upload of what changed | `te-store` | | deep | K2's files pass both parsers; an unchanged hour uploads nothing |
+| `te-store` | Schema `termine`, loader, comparison with the last reading, checks; an invented municipality in every test | `core-areas`, `te-feeds-reader` | any migration | deep | A second load of the same answer changes nothing; the database rebuilt from the sources gives the same identifiers |
+| `te-match` | Places, villages, categories, and joining the same event from two sources | `te-store` | | default | Church services that stand in two sources appear once; a doubtful pair stays two and is listed |
+| `te-publish` | `published.termine_*`, the `.ics`, RSS and JSON files, the second parser, the upload of what changed | `te-match` | any migration | deep | K2's files pass both parsers; an unchanged hour uploads nothing |
 | `te-run` | The reader as a container with its schedule, health and nightly dump; its part in `~/code/infra/linux_sapling` | `te-publish` | `deploy/` | deep | K1; the machine restarts and nothing has to be done by hand |
 | `te-web` | `web/termine`: list, month, search, filters, a page per date, subscribing, sources, legal pages | `web-shared`, `te-publish` | | ux | K3; axe, 320 px and no script pass |
-| `te-review` | The console and its API ([draft](spec/draft/termine/console.openapi.yaml)), in the tailnet, without a password | `te-store` | | ux | A proposal is decided with one key, its source in view; an agent releases a clear one through the API and is refused the others; every decision can be undone |
+| `te-review` | The proposals in `intake`, the console and its API ([draft](spec/draft/termine/console.openapi.yaml)), in the tailnet, without a password | `te-match` | any migration | ux | A proposal is decided with one key, its source in view; an agent releases a clear one through the API and is refused the others; every decision can be undone |
 | `te-extract` | The labelled set, the model's call, the program's checks | `te-review` | | deep | Both models are measured on the set; a page that addresses the model yields at most a marked proposal |
 | `te-submit` | Form, link, picture, confirmation by mail, privacy statement | `te-extract` | | deep | A stranger's date reaches the review and nothing else |
 

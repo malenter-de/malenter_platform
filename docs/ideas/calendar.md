@@ -22,9 +22,9 @@ and the page says who that is.
 | Question | Answer |
 |---|---|
 | Is there enough to subscribe to? | **Yes.** About ninety dates and sixteen weekly series on the first day, without reading one web page: council, tourist office, parish, two clubs. The villages are the thin part: their council meetings stand in the council's calendar, and beyond that only Timmdorf has one |
-| Does it need a real service? | **A small one, always on, that nobody visits.** It reads the sources every hour and writes files. The files are served by the webspace, like the budget portal |
+| Does it need a real service? | **A small one, always on, that nobody visits.** It takes in the sources' answers every few hours and writes files. The files are served by the webspace, like the budget portal |
 | Is sapling big enough? | **Yes** for the reader and the calendar's own data; measured, not guessed |
-| How fast are updates? | **Our page within the hour; the reader's calendar when their app next looks,** which for Google is several hours. No server can change that |
+| How fast are updates? | **Our page within a few hours; the reader's calendar when their app next looks,** which for Google is several hours more. No server can change that |
 | CalDAV? | **Not for reading.** A subscription address (iCalendar) works in every app without an account. CalDAV is for writing, and comes with organisers' accounts if at all |
 | Existing software or our own? | **Our own on the platform, with ready parts:** a parser for iCalendar and a month grid in Svelte. The finished projects show dates well, but none keeps source, change and village, and that is the work |
 | Scraping Facebook? | **No.** Meta forbids it without permission, and the official way needs a verified business. Instead anyone can send in a link or a photo of the poster, and the model reads that |
@@ -195,7 +195,7 @@ page, a filter and "moved this once" all need the single date.
 
 ```mermaid
 flowchart LR
-  Q[Sources] -->|hourly| R
+  Q[Sources] -->|fetch, a job of its own| R
   subgraph sapling
     R[Reader] --> D[(Postgres)]
     D --> B[Writes .ics, .json, RSS]
@@ -237,13 +237,15 @@ calendar shares two keys with other datasets:
 
 **Who fetches is a setting of the deployment,** at every stage: the machine
 that reads, another one, or a scheduled job. Fetching and reading are two
-steps with a file between them.
+steps with a file between them. Until the home server stands a scheduled
+GitHub job fetches every source and sapling collects the files from it. The
+job's files are originals and lie where only the platform can read them.
 
 ### Pace
 
 | Source | Read |
 |---|---|
-| Council, district council | hourly by day |
+| Council, district council | every three hours by day, one request at a time |
 | Tourist office, parish, clubs with a feed | every six hours |
 | Structured pages | daily |
 | Pages read by the model | daily, and the model only when the text has changed |
@@ -365,8 +367,9 @@ Three proposals stand without an objection and hold until there is one:
 | 8 | How far around? | Malente and its villages; the district council as its own calendar; Eutin and Plön not |
 | 9 | In what order? | The reader first, since it touches nothing of the budget or the elections; the page after `web-shared` |
 
-**Open:** who fetches until the home server stands ("Where it runs"), and whether an agent may release by itself after each reading. The second would
-change a principle of [VISION.md](../../VISION.md), "AI suggests, a person
+**Open:** where the fetching job hands over its files, needed before
+`te-run`, and whether an agent may release by itself after each reading. The
+second would change a principle of [VISION.md](../../VISION.md), "AI suggests, a person
 decides".
 
 ## Later, not now
