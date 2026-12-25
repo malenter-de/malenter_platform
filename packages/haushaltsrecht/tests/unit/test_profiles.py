@@ -64,7 +64,17 @@ def test_format_framework_code_rejects_foreign_or_invalid_keys_naming_code_and_u
 
 @pytest.mark.parametrize(
     "bad_code",
-    ["1.1.2.40201", "0.1.0.101", "1.26.0", "9.9.9", "11240201", "1.a.!", "1.1.1.20.1"],
+    [
+        "1.1.2.40201",
+        "0.1.0.101",
+        "1.26",
+        "1.2.26",
+        "1.26.0",
+        "9.9.9",
+        "11240201",
+        "1.a.!",
+        "1.1.1.20.1",
+    ],
 )
 def test_validate_and_parse_framework_code_reject_invalid_codes_naming_code_and_unit(
     bad_code: str,
