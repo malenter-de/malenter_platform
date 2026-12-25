@@ -164,7 +164,8 @@ def store_area(
     """Insert an area into ``core.area`` or reuse an identical existing row.
 
     Acquires a transaction-scoped advisory lock on ``(key_scheme, key)`` first,
-    then refuses any second row of the same scheme and key that shares a day.
+    then refuses any second row of the same scheme and key that shares a day or
+    has another level.
     """
     resolved_ars = validate_area_inputs(
         level=level,
@@ -209,6 +210,23 @@ def store_area(
             )
             raise AreaError(msg)
         return existing_id
+
+    other_level = cur.execute(
+        """
+        SELECT id, level
+        FROM core.area
+        WHERE key_scheme = %s AND key = %s AND level <> %s
+        ORDER BY id ASC
+        LIMIT 1
+        """,
+        (key_scheme, key, level),
+    ).fetchone()
+    if other_level is not None:
+        msg = (
+            f"Area ({key_scheme!r}, {key!r}) already exists as id={int(other_level[0])} with "
+            f"level {str(other_level[1])!r}; a key keeps its level, requested {level!r}."
+        )
+        raise AreaError(msg)
 
     overlapping = cur.execute(
         """

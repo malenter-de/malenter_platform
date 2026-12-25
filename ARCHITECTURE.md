@@ -347,7 +347,8 @@ polling district follows streets, not village boundaries.
   front ([`core.area`](spec/tables/core.area.yaml)):
   `<ars>:<election>:<polling|postal>:<number>` (with `:2`, `:3` when one
   file prints a number twice) for `unit`,
-  `<ars of the country or state>:<election>:<number>` for `constituency`,
+  `<ars>:<election>:<number>` for `constituency` (the `ars` of the country,
+  state, district or municipality that elects),
   and `<ars>:<slug>` for `local`.
 - **Validity, not overwriting:** a polling district redrawn in 2023, a
   merger of municipalities, a renamed village each become new rows; the

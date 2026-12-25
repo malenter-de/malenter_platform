@@ -41,7 +41,7 @@ def test_composed_key_builders_build_canonical_keys_and_refuse_invalid_parts() -
         build_unit_key("980010001000", "bundestagswahl-2025", "postal", "901")
         == "980010001000:bundestagswahl-2025:postal:901"
     )
-    assert build_local_key("980010001001", "timmdorf") == "980010001001:timmdorf"
+    assert build_local_key("980010001001", "ortsteil-nord") == "980010001001:ortsteil-nord"
 
     for bad_args in (
         ("", "bundestagswahl-2025", "9"),
@@ -123,7 +123,7 @@ def test_store_area_validates_composed_key_shapes_and_level_agreement(
             cur,
             level="locality",
             key_scheme="local",
-            key="timmdorf",
+            key="ortsteil-nord",
             name="Missing ARS prefix",
         )
 
@@ -150,6 +150,32 @@ def test_store_area_locks_scheme_and_key_before_reading(make_area_db: Any) -> No
         None,
     )
     assert lock_idx is not None and select_idx is not None and lock_idx < select_idx
+
+
+def test_store_area_refuses_another_level_for_a_known_key(make_area_db: Any) -> None:
+    """A key keeps its level in every period; only its name may change."""
+    db = make_area_db()
+    cur: Any = db.cursor()
+    loc_k = build_local_key("980010001001", "ortsteil-nord")
+    store_area(
+        cur,
+        level="locality",
+        key_scheme="local",
+        key=loc_k,
+        name="Ortsteil Nord",
+        valid_from=date(2000, 1, 1),
+        valid_to=date(2010, 12, 31),
+    )
+    with pytest.raises(AreaError, match=r"'locality'.*'amt'"):
+        store_area(
+            cur,
+            level="amt",
+            key_scheme="local",
+            key=loc_k,
+            name="Ortsteil Nord",
+            valid_from=date(2011, 1, 1),
+        )
+    assert db.area_count() == 1
 
 
 def test_store_area_refuses_overlapping_periods_for_one_key(make_area_db: Any) -> None:
