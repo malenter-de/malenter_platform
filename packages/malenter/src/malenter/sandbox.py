@@ -1,25 +1,29 @@
-"""Run downloaded-file readers inside a ``bwrap`` (bubblewrap) sandbox.
+"""Run downloaded-file checks and readers inside a ``bwrap`` (bubblewrap) sandbox.
 
-Every call first runs :func:`malenter.intake.check_file`, then executes the
-reader inside a Bubblewrap sandbox with:
+Every call runs :func:`malenter.intake.preflight_file` in the parent (size,
+leading bytes, SHA-256 and reviewed exceptions — no unpacking or parsing), then
+starts a single Bubblewrap sandbox with:
 
 - no network (``--unshare-net``), plus isolated PID/IPC/UTS namespaces and
   ``--die-with-parent`` / ``--new-session``;
 - an empty environment (``--clearenv``; the database URL never enters);
-- an empty home directory (``--tmpfs /sandbox-home``);
+- an empty home directory (``--size``-bounded ``--tmpfs /sandbox-home``);
 - ``/usr``, the Python interpreter, and installed packages read-only;
 - **only** the one input file bound read-only at ``/input/<filename>``;
-- size-bounded private ``/tmp`` and ``/sandbox-home`` tmpfs mounts (``--size``);
+- ``--size``-bounded memory-backed tmpfs mounts (``/tmp``, ``/sandbox-home``,
+  ``/dev/shm``) with ``--remount-ro /dev`` and ``--remount-ro /``;
 - explicit limits for memory (``RLIMIT_AS``), process count (``RLIMIT_NPROC=0``,
-  forbidding child processes so ``RLIMIT_AS`` bounds the whole sandbox), CPU
+  applied after importing the reader module and before touching the input), CPU
   time (``RLIMIT_CPU``), wall-clock timeout, per-file writes (``RLIMIT_FSIZE``)
   and stdout output size.
 
-Results come back as UTF-8 JSON and are validated strictly against the reader's
-declared Python type via :mod:`malenter._sandbox_codec` (never ``pickle``,
-``marshal`` or ``eval``). There is no silent fallback: if ``bwrap`` is missing
-or cannot create a sandbox namespace, :class:`SandboxUnavailableError` is
-raised with installation instructions.
+Inside the worker, :func:`malenter.intake.check_file_contents` validates the
+file's structure before the reader or ``pdftotext`` opens it. Results come back
+as UTF-8 JSON and are validated strictly against the reader's declared Python
+type via :mod:`malenter._sandbox_codec` (never ``pickle``, ``marshal`` or
+``eval``). There is no silent fallback: if ``bwrap`` is missing or cannot
+create a sandbox namespace, :class:`SandboxUnavailableError` is raised with
+installation instructions.
 """
 
 from __future__ import annotations

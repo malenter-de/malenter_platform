@@ -91,18 +91,23 @@ issue reports before anyone reviewed or archived the original.
 
 ## Safe intake and agent rule
 
-Every archived file is checked structurally (`malenter.intake.check_file`,
-standard library only — not a virus scanner) before a parser touches it, and
-every application loader, `just budget-pdf` (`python -m haushalt read`) and
-`pdftotext` in `haushalt.proof` runs inside a `bwrap` sandbox
-(`malenter.sandbox`) with no network, empty environment and home, only that one
-file read-only, `--size`-bounded private `/tmp` and home tmpfs, child process
-creation disabled (`RLIMIT_NPROC=0`, so `RLIMIT_AS` bounds the whole sandbox),
-CPU/file-size/wall-clock/output limits and type-validated JSON output. If
-`bwrap` is missing or cannot create a namespace, the load fails loudly with
-install instructions; there is no silent fallback. (The standalone developer
-CLI `python -m budget_pdf` cannot import `malenter` under the package import
-rules and is listed with its reason in `ALLOWED_SAFE_INTAKE_EXCEPTIONS` in
+For every archived file, the parent process checks only file size, leading
+bytes, SHA-256 and reviewed exceptions (`malenter.intake.preflight_file`); it
+never unpacks or parses the file. Every application loader, `just budget-pdf`
+(`python -m haushalt read`) and `pdftotext` in `haushalt.proof` then starts a
+single `bwrap` sandbox (`malenter.sandbox`) with no network, empty environment
+and home, only that one file read-only, `--size`-bounded tmpfs mounts (`/tmp`
+64 MiB, `/sandbox-home` 4 MiB, `/dev/shm` 1 MiB), `/dev` and `/` remounted
+read-only, OS limits (`RLIMIT_AS`, `RLIMIT_CPU`, `RLIMIT_FSIZE`, and
+`RLIMIT_NPROC=0` after importing the reader module), and type-validated JSON
+output. Inside the sandbox worker, `malenter.intake.check_file_contents` (not a
+virus scanner; walks PDFs with `pdfminer.six` plus a raw-byte check for
+`/JavaScript`, `/JS` and `/Launch`, and stream-checks workbooks/archives)
+validates the file before the reader or `pdftotext` touches it. If `bwrap` is
+missing or cannot create a namespace, the load fails loudly with install
+instructions; there is no silent fallback. (The standalone developer CLI
+`python -m budget_pdf` cannot import `malenter` under the package import rules
+and is listed with its reason in `ALLOWED_SAFE_INTAKE_EXCEPTIONS` in
 `scripts/project_checks.py`; use `just budget-pdf` for sandboxed inspection.)
 
 If a legitimate official file trips an intake rule after manual review, declare
