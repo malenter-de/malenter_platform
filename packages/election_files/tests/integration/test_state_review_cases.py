@@ -511,3 +511,73 @@ def test_unknown_xml_encoding_in_xlsx_raises_election_file_error(tmp_path: Path)
         match=r"bad_encoding\.xlsx.*xl/workbook\.xml|xl/workbook\.xml.*bad_encoding\.xlsx",
     ):
         read_election_file(bad_enc)
+
+
+def test_european_companion_general_ew_code_and_city_county_companion_hint(tmp_path: Path) -> None:
+    """Reproduce L7: no hardcoded year 'ew24' in companion; city error names municipal companion."""
+    comp_ew = write_minimal_xlsx(
+        tmp_path / "feldbezeichnungen_ew29.xlsx",
+        [
+            (
+                "Feldbezeichnungen EW29",
+                [
+                    ["Zuordnung der Parteien"],
+                    ["", "ALP", "BVP"],
+                    ["", "D1", "D2"],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_ew = tmp_path / "export.csv"
+    csv_ew.write_text(
+        "Gemeinde;Wahlbezirk Nr.;Erfassungsgebietsart;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+        "Wahlberechtigte mit Wahlschein (A2);Wahlberechtigte nicht im WVZ (A3);"
+        "Waehler gesamt (B);Waehler ohne Wahlschein;Waehler mit Wahlschein;"
+        "Urnenwaehler mit Wahlschein in Urnenwahllokal;Briefwaehler mit Wahlschein in Urnenwahllokal;"
+        "Stimmen ungueltige (C);Stimmen gueltige (D);D1;D2;\n"
+        f"{TARGET_ARS};77042001;STIMMBEZIRK;300;240;60;0;180;150;30;0;30;2;178;100;78;\n",
+        encoding="utf-8-sig",
+    )
+    r_ew = read_election_file(csv_ew, key=TARGET_ARS, companion=comp_ew)
+    assert r_ew.election.kind == "european"
+    assert r_ew.election.year == 2029
+
+    # Independent city in county CSV with county companion must hint at municipal companion.
+    comp_kw = write_minimal_xlsx(
+        tmp_path / "kw_comp_only_counties.xlsx",
+        [
+            (
+                "Kreise",
+                [
+                    [
+                        "Kreis",
+                        "Regionalschlüssel",
+                        "Feld",
+                        "Wahlvorschlag Kurzbezeichnung",
+                        "Wahlvorschlag Langbezeichnung",
+                    ],
+                    ["Seelandkreis", "99077", "D1", "ALP", "Allgemeine Liste Partei"],
+                ],
+                None,
+                None,
+            )
+        ],
+    )
+    csv_kw = tmp_path / "ergebnis-download-kreiswahl.csv"
+    csv_kw.write_text(
+        "Gemeinde;Wahlkreisnummer;Erfassungsgebietsnummer;Erfassungsgebietsart;"
+        "Ausgezaehlt abweichend Gebiet;Ausgezaehlt abweichend AGS;Ausbleibend;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+        "Wahlberechtigte mit Wahlschein (A2);Wahlberechtigte nicht im WVZ (A3);"
+        "Waehlende gesamt (B);Waehlende ohne Wahlschein;Waehlende mit Wahlschein;"
+        "Urnenwaehlende mit Wahlschein in Urnenwahllokal;"
+        "Briefwaehlende mit Wahlschein in Urnenwahllokal;"
+        "Stimmen ungueltige (C);Stimmen gueltige (D);D1;\n"
+        "99001;9900101;01000001;STIMMBEZIRK;;;N;300;250;50;0;160;130;30;0;30;2;158;158;\n",
+        encoding="utf-8-sig",
+    )
+    with pytest.raises(ElectionFileError, match=r"municipal companion"):
+        read_election_file(csv_kw, key=CITY_KEY, companion=comp_kw)
