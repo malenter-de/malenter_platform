@@ -60,9 +60,9 @@ const {
 }: Props = $props();
 
 const NARROW_WIDTH = 360;
-const NARROW_ALIGNED_WIDTH = 460;
-const NARROW_ALIGNED_PAD_LEFT = 124;
-const NARROW_ALIGNED_PAD_RIGHT = 24;
+const NARROW_ALIGNED_WIDTH = 492;
+const NARROW_ALIGNED_PAD_LEFT = 146;
+const NARROW_ALIGNED_PAD_RIGHT = 36;
 const isAligned = $derived(fixedWidth !== undefined);
 
 /** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
@@ -94,9 +94,9 @@ function buildStepLayout(isNarrow: boolean) {
 	const padLeft = isNarrow
 		? isAligned
 			? NARROW_ALIGNED_PAD_LEFT
-			: Math.max(66, Math.ceil(maxTickLen * 11) + 14)
+			: Math.max(76, Math.ceil(maxTickLen * 13.5) + 14)
 		: (fixedPadLeft ?? 80);
-	const padRight = isNarrow ? (isAligned ? NARROW_ALIGNED_PAD_RIGHT : 18) : (fixedPadRight ?? 32);
+	const padRight = isNarrow ? (isAligned ? NARROW_ALIGNED_PAD_RIGHT : 24) : (fixedPadRight ?? 32);
 	const padTop = breaks.length > 0 || sourceTransition ? (isNarrow ? 48 : 40) : isNarrow ? 28 : 24;
 	const padBottom = isNarrow ? (isAligned ? 48 : 42) : 44;
 	const height = isNarrow ? (isAligned ? 254 : 218) : 244;
@@ -236,7 +236,7 @@ function buildStepLayout(isNarrow: boolean) {
 		if (!visibleNumByYear.has(n.year)) visibleNumByYear.set(n.year, n.num);
 	}
 
-	const labelCharW = isNarrow ? 8.2 : 7.6;
+	const labelCharW = isNarrow ? (isAligned ? 16 : 12.5) : 8.5;
 	const breakLines = breaks
 		.filter((b) => b.year > minYear && b.year <= maxYear)
 		.map((b) => {
@@ -244,7 +244,7 @@ function buildStepLayout(isNarrow: boolean) {
 			const num = visibleNumByYear.get(b.year) ?? null;
 			const shownText = num !== null ? String(num) : b.label;
 			const halfW = Math.ceil((shownText.length * labelCharW) / 2) + 4;
-			const labelX = Math.round(Math.max(halfW + 4, Math.min(width - halfW - 4, x)) * 10) / 10;
+			const labelX = Math.round(Math.max(halfW + 6, Math.min(width - halfW - 6, x)) * 10) / 10;
 			return { year: b.year, num, label: b.label, x, labelX, anchor: "middle" as const };
 		});
 
@@ -253,7 +253,7 @@ function buildStepLayout(isNarrow: boolean) {
 			? (() => {
 					const x = Math.round(((xScale(sourceYear - 1) + xScale(sourceYear)) / 2) * 10) / 10;
 					const halfW = Math.ceil((sourceTransition.label.length * labelCharW) / 2) + 4;
-					const labelX = Math.round(Math.max(halfW + 4, Math.min(width - halfW - 4, x)) * 10) / 10;
+					const labelX = Math.round(Math.max(halfW + 6, Math.min(width - halfW - 6, x)) * 10) / 10;
 					return { year: sourceYear, label: sourceTransition.label, x, labelX, anchor: "middle" as const };
 				})()
 			: null;

@@ -127,7 +127,7 @@ const {
 const TOP_PANEL_HEIGHT_DESK = 148;
 const PANEL_GAP_DESK = 42;
 const RESULT_PANEL_HEIGHT_DESK = 104;
-const NARROW_WIDTH = 360;
+const NARROW_WIDTH = 390;
 const TOP_PANEL_HEIGHT_NARROW = 116;
 const PANEL_GAP_NARROW = 40;
 const RESULT_PANEL_HEIGHT_NARROW = 82;
@@ -239,9 +239,11 @@ function buildChartLayout(isNarrow: boolean) {
 				? 18
 				: 22
 			: isNarrow
-				? Math.max(64, Math.ceil(maxTickLen * 9.4) + 12)
+				? compact || slotCount > 12
+					? Math.max(84, Math.ceil(maxTickLen * 14.2) + 14)
+					: Math.max(64, Math.ceil(maxTickLen * 10.6) + 12)
 				: Math.max(66, Math.ceil(maxTickLen * 8.4) + 14);
-	const padRight = isNarrow ? 16 : 22;
+	const padRight = isNarrow ? (compact || slotCount > 12 ? 24 : 14) : 22;
 	const minSlotWidth = compact ? (slotCount > 12 ? 22 : 42) : slotCount > 12 ? 32 : 58;
 	const minWidth = compact ? 420 : 560;
 	const width = isNarrow ? NARROW_WIDTH : Math.max(minWidth, padLeft + padRight + slotCount * minSlotWidth);
@@ -255,7 +257,7 @@ function buildChartLayout(isNarrow: boolean) {
 	const bandW = xScale.bandwidth();
 
 	// Place census break labels with horizontal clamping and up to three rows so three overlapping breaks never collide.
-	const breakCharW = isNarrow ? 10.5 : 7.6;
+	const breakCharW = isNarrow ? 12.2 : 7.6;
 	const breakRows: LabelSpan[][] = [[], [], []];
 	const breakLines = censusBreaks
 		.map((brk) => {
@@ -613,11 +615,11 @@ const descId = $derived(`${idPrefix}-desc`);
 		<rect
 			class="year-bar is-actual"
 			data-bar-kind={showIncomeAndResult ? "actual" : undefined}
-			x={compact ? Math.round(item.actualBar.x) : item.actualBar.x}
-			y={compact ? Math.round(item.actualBar.y) : item.actualBar.y}
-			width={compact ? Math.round(item.actualBar.width) : item.actualBar.width}
-			height={compact ? Math.round(item.actualBar.height) : item.actualBar.height}
-			rx={compact ? undefined : "2"}
+			x={item.actualBar.x}
+			y={item.actualBar.y}
+			width={item.actualBar.width}
+			height={item.actualBar.height}
+			rx="2"
 		/>
 	{/if}
 	{#if item.plannedBar}
@@ -686,12 +688,7 @@ const descId = $derived(`${idPrefix}-desc`);
 		</g>
 	{/if}
 	{#if item.showTick}
-		<text
-			class="year-tick tnum"
-			x={compact ? Math.round(item.tickX) : item.tickX}
-			y={chartLayout.height - 12}
-			text-anchor={item.tickAnchor}
-		>
+		<text class="year-tick tnum" x={item.tickX} y={chartLayout.height - 12} text-anchor={item.tickAnchor}>
 			{item.slot.year}
 		</text>
 	{/if}
@@ -899,9 +896,9 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/each}
 
 			{#if showIncomeAndResult && narrowLayout.topHeadingLines.length > 0}
-				<text class="panel-heading" x={narrowLayout.padLeft} y={18}>
+				<text class="panel-heading" x={narrowLayout.padLeft} y={22}>
 					{#each narrowLayout.topHeadingLines as line, idx (idx)}
-						<tspan x={narrowLayout.padLeft} dy={idx === 0 ? "0" : "18"}>{line}</tspan>
+						<tspan x={narrowLayout.padLeft} dy={idx === 0 ? "0" : "20"}>{line}</tspan>
 					{/each}
 				</text>
 			{/if}
@@ -1362,13 +1359,13 @@ const descId = $derived(`${idPrefix}-desc`);
 
 @media (max-width: 25.99rem) {
 	.years-chart :global(.years-svg-narrow text) {
-		font-size: 15px;
+		font-size: 16.5px;
 	}
 }
 
 @media (max-width: 22.49rem) {
 	.years-chart :global(.years-svg-narrow text) {
-		font-size: 17.5px;
+		font-size: 19.5px;
 	}
 }
 </style>

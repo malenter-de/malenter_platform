@@ -46,9 +46,9 @@ const {
 
 const PANEL_HEIGHT_SINGLE = 248;
 const PANEL_HEIGHT_STACKED = 212;
-const NARROW_WIDTH = 460;
-const NARROW_PAD_LEFT = 124;
-const NARROW_PAD_RIGHT = 24;
+const NARROW_WIDTH = 492;
+const NARROW_PAD_LEFT = 146;
+const NARROW_PAD_RIGHT = 36;
 const NARROW_PANEL_STACKED = 204;
 const PANEL_GAP = 28;
 const NARROW_PANEL_GAP = 20;
@@ -136,7 +136,7 @@ function buildHistoryLayout(isNarrow: boolean) {
 	let cursorY = 0;
 	const panels = model.panels.map((panel, pIdx) => {
 		const isLast = pIdx === model.panels.length - 1;
-		const titleOffset = panel.title ? (isNarrow ? 30 : 26) : 6;
+		const titleOffset = panel.title ? (isNarrow ? 34 : 26) : 6;
 		const breakOffset = panel.breaks.length > 0 || panel.gapRange ? (isNarrow ? 38 : 32) : 14;
 		const padTop = cursorY + titleOffset + breakOffset;
 		const panelBottom = cursorY + basePanelHeight - (isLast ? padBottom : 14);
@@ -171,19 +171,46 @@ function buildHistoryLayout(isNarrow: boolean) {
 			};
 		});
 
-		const gapMarks = panel.gapYears.map((yr) => ({
+		// Group contiguous missing years so "fehlt" labels never collide at any width,
+		// while keeping a small tick on every missing year.
+		const sortedGapYears = [...panel.gapYears].sort((a, b) => a - b);
+		const gapTicks = sortedGapYears.map((yr) => ({
 			year: yr,
 			x: Math.round(xScale(yr) * 10) / 10,
 		}));
+		const gapCharW = isNarrow ? 15 : 8;
+		const gapHalfW = Math.ceil((missingGapWord.length * gapCharW) / 2) + 4;
+		const gapLabelMinX = padLeft + gapHalfW;
+		const gapLabelMaxX = width - padRight - gapHalfW;
+		const gapRuns: number[][] = [];
+		for (const yr of sortedGapYears) {
+			const last = gapRuns[gapRuns.length - 1];
+			if (last && yr === last[last.length - 1] + 1) {
+				last.push(yr);
+			} else {
+				gapRuns.push([yr]);
+			}
+		}
+		const gapLabels: { id: string; x: number }[] = [];
+		let prevGapRight = -Infinity;
+		for (const run of gapRuns) {
+			const x1 = xScale(run[0]);
+			const x2 = xScale(run[run.length - 1]);
+			const rawX = Math.round(((x1 + x2) / 2) * 10) / 10;
+			const labelX = Math.round(Math.max(gapLabelMinX, Math.min(gapLabelMaxX, rawX)) * 10) / 10;
+			if (labelX - gapHalfW < prevGapRight + 6) continue;
+			prevGapRight = labelX + gapHalfW;
+			gapLabels.push({ id: `${run[0]}-${run[run.length - 1]}`, x: labelX });
+		}
 
 		const gapRangeMark = panel.gapRange
 			? (() => {
 					const x1 = Math.round(xScale(panel.gapRange.fromYear) * 10) / 10;
 					const x2 = Math.round(xScale(panel.gapRange.toYear) * 10) / 10;
 					const midX = Math.round(((x1 + x2) / 2) * 10) / 10;
-					const charW = isNarrow ? 12.5 : 7.2;
+					const charW = isNarrow ? 15.5 : 8;
 					const halfW = Math.ceil((panel.gapRange.label.length * charW) / 2) + 6;
-					const labelX = Math.round(Math.max(padLeft + halfW + 14, Math.min(width - padRight - halfW, midX)) * 10) / 10;
+					const labelX = Math.round(Math.max(padLeft + halfW + 10, Math.min(width - padRight - halfW, midX)) * 10) / 10;
 					return {
 						id: `${panel.gapRange.fromYear}-${panel.gapRange.toYear}`,
 						label: panel.gapRange.label,
@@ -251,7 +278,7 @@ function buildHistoryLayout(isNarrow: boolean) {
 			flushCluster();
 		}
 
-		const titleY = cursorY + 20;
+		const titleY = cursorY + (isNarrow ? 24 : 20);
 		cursorY += basePanelHeight + (isLast ? 0 : panelGap);
 		return {
 			id: panel.id,
@@ -261,7 +288,8 @@ function buildHistoryLayout(isNarrow: boolean) {
 			panelBottom,
 			gridTicks,
 			breakLines,
-			gapMarks,
+			gapTicks,
+			gapLabels,
 			gapRangeMark,
 			renderedSeries,
 		};
@@ -430,13 +458,15 @@ const descId = $derived(`${idPrefix}-desc`);
 						</g>
 					{/each}
 
-					{#each panel.gapMarks as gap (gap.year)}
+					{#each panel.gapTicks as gap (gap.year)}
 						<g class="history-gap-marker" data-series-gap-year={gap.year}>
 							<line x1={gap.x} x2={gap.x} y1={panel.panelBottom - 16} y2={panel.panelBottom} class="history-gap-tick" />
-							<text class="history-gap-label" x={gap.x} y={panel.panelBottom - 20} text-anchor="middle">
-								{missingGapWord}
-							</text>
 						</g>
+					{/each}
+					{#each panel.gapLabels as gap (gap.id)}
+						<text class="history-gap-label" x={gap.x} y={panel.panelBottom - 20} text-anchor="middle">
+							{missingGapWord}
+						</text>
 					{/each}
 
 					<!-- At the top, where no line of these years runs. -->
@@ -563,8 +593,10 @@ const descId = $derived(`${idPrefix}-desc`);
 						{/if}
 					{/each}
 
-					{#each panel.gapMarks as gap (gap.year)}
+					{#each panel.gapTicks as gap (gap.year)}
 						<line x1={gap.x} x2={gap.x} y1={panel.panelBottom - 14} y2={panel.panelBottom} class="history-gap-tick" />
+					{/each}
+					{#each panel.gapLabels as gap (gap.id)}
 						<text class="history-gap-label" x={gap.x} y={panel.panelBottom - 18} text-anchor="middle">
 							{missingGapWord}
 						</text>
