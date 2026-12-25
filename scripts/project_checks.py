@@ -2462,6 +2462,7 @@ SAFE_INTAKE_SANDBOX_HELPER_FILES: frozenset[str] = frozenset(
 SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "budget_pdf.text": frozenset({"read_pages"}),
     "budget_pdf.plans": frozenset({"read_document"}),
+    "budget_pdf.__main__": frozenset({"inspect_document"}),
     "bevoelkerung.reader": frozenset({"read_workbook", "read_timeline_csv"}),
     "finanzstatistik.debt_reader": frozenset({"read_debt_workbook"}),
     "finanzstatistik.debt_pdf_reader": frozenset({"read_debt_pdf"}),
@@ -2523,10 +2524,42 @@ def _node_mentions_pdftotext(node: ast.AST) -> bool:
     return False
 
 
+def _attr_chain(node: ast.AST) -> str | None:
+    """Return dotted attribute chain ``a.b.c`` for Name/Attribute trees, else ``None``."""
+    parts: list[str] = []
+    cur: ast.AST = node
+    while isinstance(cur, ast.Attribute):
+        parts.append(cur.attr)
+        cur = cur.value
+    if isinstance(cur, ast.Name):
+        parts.append(cur.id)
+        return ".".join(reversed(parts))
+    return None
+
+
+def _resolve_import_from_module(
+    node: ast.ImportFrom, *, own_mod: str | None, is_pkg_init: bool
+) -> str | None:
+    if node.level == 0:
+        return node.module
+    if not own_mod:
+        return None
+    pkg_parts = own_mod.split(".") if is_pkg_init else own_mod.split(".")[:-1]
+    ascend = node.level - 1
+    if ascend > len(pkg_parts):
+        return None
+    base = pkg_parts[: len(pkg_parts) - ascend]
+    if node.module:
+        return ".".join([*base, *node.module.split(".")])
+    return ".".join(base)
+
+
 def _collect_reader_bindings(
     import_nodes: list[ast.Import | ast.ImportFrom],
     *,
     reader_functions: Mapping[str, frozenset[str]],
+    own_mod: str | None = None,
+    is_pkg_init: bool = False,
 ) -> tuple[dict[str, str], dict[str, set[str]]]:
     """Return ``(direct_fn_aliases, module_aliases_to_fn_names)`` for a module's imports."""
     by_pkg: dict[str, set[str]] = collections.defaultdict(set)
@@ -2543,8 +2576,10 @@ def _collect_reader_bindings(
                     mod_aliases[bound] = set(reader_functions[alias.name])
                 elif alias.name in by_pkg:
                     mod_aliases[bound] = set(by_pkg[alias.name])
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            mod = node.module
+        elif isinstance(node, ast.ImportFrom):
+            mod = _resolve_import_from_module(node, own_mod=own_mod, is_pkg_init=is_pkg_init)
+            if not mod:
+                continue
             for alias in node.names:
                 bound = alias.asname or alias.name
                 if (mod in reader_functions and alias.name in reader_functions[mod]) or (
@@ -2670,7 +2705,10 @@ def find_safe_intake_violations(
             own_pkg = pkg_dir.name
             is_pkg_init = py_file.name == "__init__.py" and own_mod == own_pkg
             fn_aliases, mod_aliases = _collect_reader_bindings(
-                import_nodes, reader_functions=reader_functions
+                import_nodes,
+                reader_functions=reader_functions,
+                own_mod=own_mod,
+                is_pkg_init=is_pkg_init,
             )
             if not is_pkg_init:
                 for name_node in name_nodes:
@@ -2680,9 +2718,13 @@ def find_safe_intake_violations(
                         continue
                     qual = fn_aliases[name_node.id]
                     target_pkg = qual.split(".", 1)[0]
-                    # A declared reader entry-point module (such as budget_pdf.plans)
-                    # may compose its own package's low-level reader.
-                    if own_mod in reader_functions and target_pkg == own_pkg:
+                    # A declared library reader module (such as budget_pdf.plans,
+                    # not a __main__ CLI) may compose its own package's low-level reader.
+                    if (
+                        own_mod in reader_functions
+                        and not own_mod.endswith(".__main__")
+                        and target_pkg == own_pkg
+                    ):
                         continue
                     if own_mod and qual.startswith(f"{own_mod}."):
                         continue
@@ -2696,19 +2738,20 @@ def find_safe_intake_violations(
                             "run_reader_in_sandbox"
                         )
                 for attr_node in attr_nodes:
+                    base_chain = _attr_chain(attr_node.value)
                     if (
-                        isinstance(attr_node.value, ast.Name)
-                        and attr_node.value.id in mod_aliases
-                        and attr_node.attr in mod_aliases[attr_node.value.id]
+                        base_chain is not None
+                        and base_chain in mod_aliases
+                        and attr_node.attr in mod_aliases[base_chain]
                     ):
-                        qual_attr = f"{attr_node.value.id}.{attr_node.attr}"
+                        qual_attr = f"{base_chain}.{attr_node.attr}"
                         exc_key = (rel_path, qual_attr)
                         if exc_key in allowed_exceptions:
                             matched_exceptions.add(exc_key)
                         else:
                             violations.append(
                                 f"{rel_path}:{attr_node.lineno}: direct reference to reader "
-                                f"{attr_node.value.id}.{attr_node.attr!r} outside malenter.sandbox; "
+                                f"{base_chain}.{attr_node.attr!r} outside malenter.sandbox; "
                                 "route downloaded files through run_reader_in_sandbox"
                             )
                     elif (
@@ -2720,6 +2763,26 @@ def find_safe_intake_violations(
                             f"{attr_node.attr!r} outside malenter.sandbox; "
                             "route downloaded files through run_reader_in_sandbox"
                         )
+                for call_node in call_nodes:
+                    if (
+                        isinstance(call_node.func, ast.Name)
+                        and call_node.func.id == "getattr"
+                        and len(call_node.args) >= 2
+                        and isinstance(call_node.args[1], ast.Constant)
+                        and isinstance(call_node.args[1].value, str)
+                    ):
+                        base_chain = _attr_chain(call_node.args[0])
+                        attr_name = call_node.args[1].value
+                        if (
+                            base_chain is not None
+                            and base_chain in mod_aliases
+                            and attr_name in mod_aliases[base_chain]
+                        ):
+                            violations.append(
+                                f"{rel_path}:{call_node.lineno}: dynamic getattr reference to reader "
+                                f"{base_chain}.{attr_name!r} outside malenter.sandbox; "
+                                "route downloaded files through run_reader_in_sandbox"
+                            )
 
     for stale_key in sorted(set(allowed_exceptions) - matched_exceptions):
         violations.append(
