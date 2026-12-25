@@ -147,6 +147,7 @@ export function prepareExplainProps(
 	investmentsHref?: string,
 	areasEn?: AreaEnglishNames | null,
 	taskIndex?: LensIndex | null,
+	isProvisional?: boolean,
 ): ExplainProps | null {
 	if (!node) return null;
 	const children = index ? (index.childrenByParent.get(node.id) ?? []) : [];
@@ -154,6 +155,7 @@ export function prepareExplainProps(
 	if (!data) return null;
 
 	const actual = isActual ?? col?.role === "actual";
+	const provisional = actual && (isProvisional ?? col?.role === "actual");
 	const mode: FigureMode = actual ? "actual" : "planned";
 	const t = copy[locale].explain;
 	const compMode = t.composition.modes[mode];
@@ -601,7 +603,11 @@ export function prepareExplainProps(
 		legendPositive: t.bridge.chartLegendPositive,
 		legendNegative: t.bridge.chartLegendNegative,
 		textureClass: actual ? "is-actual" : "is-plan",
-		textureLegend: actual ? copy[locale].chartTextures.actual : copy[locale].chartTextures.plan,
+		textureLegend: !actual
+			? copy[locale].chartTextures.plan
+			: provisional
+				? copy[locale].chartTextures.provisional
+				: copy[locale].chartTextures.actual,
 		expensesColorSlot: bridgeExpensesColorSlot,
 		steps: stepData,
 	};

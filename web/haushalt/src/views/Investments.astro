@@ -101,6 +101,7 @@ const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;
 
 const heroIsActual = invView.is_actual;
+const heroIsProvisional = heroIsActual && invView.source_kind === "plan";
 const heroMode: FigureMode = heroIsActual ? "actual" : "planned";
 
 const { planHeader, basisControl } = buildInvestmentsContext(budget, ctx, locale);
@@ -141,6 +142,7 @@ const invModel = prepareInvestmentsSummaryModel({
 	figures: invView.figures,
 	fiscalYear,
 	isActual: heroIsActual,
+	isProvisional: heroIsProvisional,
 	locale,
 	includePageLink: false,
 	accountsHeldBack: invView.source_kind === "accounts_held_back",
@@ -269,6 +271,9 @@ const termIds: GlossaryTermId[] = [
 ];
 if ((plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
+}
+if (heroIsProvisional) {
+	termIds.push("vorlaeufiges-ergebnis");
 }
 if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");

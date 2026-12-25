@@ -299,12 +299,14 @@ const resultBridge = !isRoot
 		})
 	: null;
 
+const heroIsProvisional = !useAccountsAtHero && heroIsActual;
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
 	result: nodeResult,
 	fiscalYear,
 	isActual: heroIsActual,
+	isProvisional: heroIsProvisional,
 	locale,
 	incomePerCapita,
 	expensesPerCapita,
@@ -375,6 +377,7 @@ const explorer = prepareLevelExplorer(
 	useAccountsAtHero && ctx.isAccountsOnlyActual ? nodeExpenses : null,
 	areasEn,
 	taskIndexForDept,
+	partsIsActual,
 );
 const rootIncomePayload = isRoot && lens === "task" ? await getIncome(selected.area.ars, fiscalYear) : null;
 const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");
@@ -475,6 +478,7 @@ const explainProps =
 				investmentsHref,
 				areasEn,
 				taskIndexForDept,
+				heroIsProvisional,
 			);
 const rootInvView = rootInvestmentsPayload ? selectInvestmentsView(rootInvestmentsPayload, ctx.view) : null;
 const rootInvestmentsSupplementNotice =
@@ -491,6 +495,7 @@ const rootInvestmentsModel = rootInvView
 			figures: rootInvView.figures,
 			fiscalYear,
 			isActual: rootInvView.is_actual,
+			isProvisional: rootInvView.is_actual && rootInvView.source_kind === "plan",
 			locale,
 			includePageLink: true,
 			pageHref: investmentsHref,
@@ -838,6 +843,7 @@ const allTermNotes = buildTermNotes(
 	[
 		...heroTermIds,
 		...collectCorrectionGlossaryIds(directRawHeroCorrections),
+		...(heroIsProvisional || ctx.isPartsActual ? (["vorlaeufiges-ergebnis"] as const) : []),
 		"ist-ergebnis",
 		"ansatz",
 		"finanzplanung",

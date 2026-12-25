@@ -195,6 +195,9 @@ const trendTermIds: GlossaryTermId[] = [
 if (trend.hasAnyPlanning) {
 	trendTermIds.push("finanzplanung");
 }
+if (trend.hasAnyProvisionalActual) {
+	trendTermIds.push("vorlaeufiges-ergebnis");
+}
 if (isRoot) {
 	trendTermIds.push("ergebnisplan", "finanzplan");
 	if (accountingSwitch !== null) {
@@ -222,7 +225,17 @@ if (trend.hasAnyHeldBack) {
 const trendTermNotes = buildTermNotes(trendTermIds, locale);
 
 const leadTemplate =
-	newestActual && newestPlan ? tr.leadBoth : newestActual ? tr.leadActualOnly : newestPlan ? tr.leadPlanOnly : null;
+	newestActual && newestPlan
+		? newestActual.isProvisional
+			? tr.leadBothProvisional
+			: tr.leadBoth
+		: newestActual
+			? newestActual.isProvisional
+				? tr.leadActualOnlyProvisional
+				: tr.leadActualOnly
+			: newestPlan
+				? tr.leadPlanOnly
+				: null;
 
 const leadPcActual = newestActual?.perCapita ? { year: newestActual.year, pc: newestActual.perCapita } : null;
 const leadPcPlan = newestPlan?.perCapita ? { year: newestPlan.year, pc: newestPlan.perCapita } : null;
@@ -309,25 +322,22 @@ const distributionLink = {
 
 			{leadTemplate && (
 				<p class="lead tnum" data-trend-lead>
-					{tokenize(leadTemplate).map((part) =>
-						part.kind === "text"
-							? part.value
-							: part.key === "actualYear" && newestActual
-								? newestActual.year
-								: part.key === "actualAmount" && newestActual
-									? (
+					{tokenize(leadTemplate).map((part) => {
+						if (part.kind === "text") {
+							return <TermText segments={annotateTextWithTerms(part.value, heroTermTracker)} />;
+						}
+						if (part.key === "actualYear" && newestActual) return newestActual.year;
+						if (part.key === "actualAmount" && newestActual) {
 							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
-							[<strong title={newestActual.amountExact}><span aria-hidden="true">{newestActual.amountShort}</span><span class="sr-only">{newestActual.amountExact}</span></strong>, newestActual.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestActual.heldBackAlt}</span></span> : null]
-						)
-									: part.key === "planYear" && newestPlan
-										? newestPlan.year
-										: part.key === "planAmount" && newestPlan
-											? (
+							return [<strong title={newestActual.amountExact}><span aria-hidden="true">{newestActual.amountShort}</span><span class="sr-only">{newestActual.amountExact}</span></strong>, newestActual.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestActual.heldBackAlt}</span></span> : null];
+						}
+						if (part.key === "planYear" && newestPlan) return newestPlan.year;
+						if (part.key === "planAmount" && newestPlan) {
 							// biome-ignore format: single-line markup prevents spurious whitespace before punctuation
-							[<strong title={newestPlan.amountExact}><span aria-hidden="true">{newestPlan.amountShort}</span><span class="sr-only">{newestPlan.amountExact}</span></strong>, newestPlan.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestPlan.heldBackAlt}</span></span> : null]
-						)
-											: null,
-					)}
+							return [<strong title={newestPlan.amountExact}><span aria-hidden="true">{newestPlan.amountShort}</span><span class="sr-only">{newestPlan.amountExact}</span></strong>, newestPlan.heldBack ? <span class="held-back-mark" data-held-back-mark>{" "}<span aria-hidden="true">⚠</span><span class="sr-only"> {newestPlan.heldBackAlt}</span></span> : null];
+						}
+						return null;
+					})}
 				</p>
 			)}
 
@@ -425,7 +435,7 @@ const distributionLink = {
 					idPrefix={`trend-years-${locale}-${meta.id}`}
 					captionTitle={trend.showIncomeAndResult ? tr.chartCaptionWithResult : tr.chartCaptionTitle}
 					altSentence={trend.chartAltSentence}
-					legendActual={t.chartTextures.actual}
+					legendActual={trend.actualLegendLabel}
 					legendPlanned={t.chartTextures.plan}
 					legendPlanning={t.chartTextures.planning}
 					hasAnyPlanning={trend.hasAnyPlanning}
@@ -504,7 +514,7 @@ const distributionLink = {
 									</th>
 								)}
 								<th scope="col" class="num">
-									{ov.tableColActual}
+									{trend.actualColHeader}
 								</th>
 								<th scope="col" class="num">
 									{ov.tableColPlanned}
@@ -570,10 +580,18 @@ const distributionLink = {
 									)}
 									<td class="num">
 										{row.actualShort && row.actualExact ? (
-											<span title={row.actualExact}>
-												<span aria-hidden="true">{row.actualShort}</span>
-												<span class="sr-only">{row.actualExact}</span>
-											</span>
+											<>
+												<span title={row.actualExact}>
+													<span aria-hidden="true">{row.actualShort}</span>
+													<span class="sr-only">{row.actualExact}</span>
+												</span>
+												{row.actualIsProvisional && trend.actualColHeader === ov.tableColActualMixed && (
+													<span class="per-capita-tag" data-provisional-tag>
+														{" "}
+														({ov.tableCellProvisionalTag})
+													</span>
+												)}
+											</>
 										) : (
 											<>
 												<span class="dash" aria-hidden="true">

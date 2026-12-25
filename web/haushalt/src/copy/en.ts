@@ -217,7 +217,7 @@ export const en: Copy = {
 		},
 	},
 	roles: {
-		actual: "Actual result",
+		actual: "Provisional result",
 		previous_plan: "Previous plan (planned)",
 		plan: "Estimate (planned)",
 		planning: "Financial planning",
@@ -226,7 +226,7 @@ export const en: Copy = {
 		carryover: "Carried-over authorisations",
 	},
 	rolesHead: {
-		actual: "Actual result (actual)",
+		actual: "Provisional result",
 		previous_plan: "Previous plan (planned)",
 		plan: "Estimate (planned)",
 		planning: "Financial planning (planned)",
@@ -235,7 +235,7 @@ export const en: Copy = {
 		carryover: "Carried-over authorisations",
 	},
 	rolesShort: {
-		actual: "Actual",
+		actual: "provisional result",
 		previous_plan: "Prev. plan",
 		plan: "Plan",
 		planning: "Planning",
@@ -304,8 +304,10 @@ export const en: Copy = {
 		pictureBars: "Bars",
 		answer: {
 			basisActual: "actual",
+			basisProvisional: "provisional result",
 			basisPlanned: "planned",
 			basisAdjActual: "actual",
+			basisAdjProvisional: "provisional",
 			basisAdjPlanned: "planned",
 			noFigure: "No {basisAdj} figures are reported here for {year}.",
 			negativeSingle: "The {basis} total for {year} is {total} – the only item is {part}.",
@@ -319,57 +321,73 @@ export const en: Copy = {
 			single: {
 				expenses: {
 					actual: "Actual expenses in {year} came to {total} in total – the only part is {part} ({share}).",
+					provisional: "Expenses in {year}, provisional result: {total} in total – the only part is {part} ({share}).",
 					planned: "Planned expenses for {year} come to {total} in total – the only part is {part} ({share}).",
 				},
 				income: {
 					actual: "Actual income in {year} came to {total} in total – the only part is {part} ({share}).",
+					provisional: "Income in {year}, provisional result: {total} in total – the only part is {part} ({share}).",
 					planned: "Planned income for {year} comes to {total} in total – the only part is {part} ({share}).",
 				},
 				interest: {
 					actual: "Actual interest in {year} came to {total} in total – the only part is {part} ({share}).",
+					provisional: "Interest in {year}, provisional result: {total} in total – the only part is {part} ({share}).",
 					planned: "Planned interest for {year} comes to {total} in total – the only part is {part} ({share}).",
 				},
 			},
 			largest: {
 				expenses: {
 					actual: "Most went to {part} ({share} of {total} actual, {year}).",
+					provisional: "Most went to {part} ({share} of {total}, {year}, provisional result).",
 					planned: "Most goes to {part} ({share} of {total} planned, {year}).",
 				},
 				income: {
 					actual: "Most came from {part} ({share} of {total} actual, {year}).",
+					provisional: "Most came from {part} ({share} of {total}, {year}, provisional result).",
 					planned: "Most comes from {part} ({share} of {total} planned, {year}).",
 				},
 				interest: {
 					actual: "The largest interest item was {part} ({share} of {total} actual, {year}).",
+					provisional: "The largest interest item was {part} ({share} of {total}, {year}, provisional result).",
 					planned: "The largest interest item is {part} ({share} of {total} planned, {year}).",
 				},
 			},
 			tied: {
 				expenses: {
 					actual: "Most went to {partA} and {partB} ({share} each of {total} actual, {year}).",
+					provisional: "Most went to {partA} and {partB} ({share} each of {total}, {year}, provisional result).",
 					planned: "Most goes to {partA} and {partB} ({share} each of {total} planned, {year}).",
 				},
 				income: {
 					actual: "Most came from {partA} and {partB} ({share} each of {total} actual, {year}).",
+					provisional: "Most came from {partA} and {partB} ({share} each of {total}, {year}, provisional result).",
 					planned: "Most comes from {partA} and {partB} ({share} each of {total} planned, {year}).",
 				},
 				interest: {
 					actual: "The largest interest items were {partA} and {partB} ({share} each of {total} actual, {year}).",
+					provisional:
+						"The largest interest items were {partA} and {partB} ({share} each of {total}, {year}, provisional result).",
 					planned: "The largest interest items are {partA} and {partB} ({share} each of {total} planned, {year}).",
 				},
 			},
 			tiedMany: {
 				expenses: {
 					actual: "Most went to {count} equal items, including {partA} ({share} each of {total} actual, {year}).",
+					provisional:
+						"Most went to {count} equal items, including {partA} ({share} each of {total}, {year}, provisional result).",
 					planned: "Most goes to {count} equal items, including {partA} ({share} each of {total} planned, {year}).",
 				},
 				income: {
 					actual: "Most came from {count} equal items, including {partA} ({share} each of {total} actual, {year}).",
+					provisional:
+						"Most came from {count} equal items, including {partA} ({share} each of {total}, {year}, provisional result).",
 					planned: "Most comes from {count} equal items, including {partA} ({share} each of {total} planned, {year}).",
 				},
 				interest: {
 					actual:
 						"The largest interest items were {count} equal items, including {partA} ({share} each of {total} actual, {year}).",
+					provisional:
+						"The largest interest items were {count} equal items, including {partA} ({share} each of {total}, {year}, provisional result).",
 					planned:
 						"The largest interest items are {count} equal items, including {partA} ({share} each of {total} planned, {year}).",
 				},
@@ -377,17 +395,23 @@ export const en: Copy = {
 			largestWithNegative: {
 				expenses: {
 					actual: "Largest item: {part} ({amount}); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest item: {part} ({amount}); net total including negative items: {total} ({year}, provisional result).",
 					planned: "Largest item: {part} ({amount}); net total including negative items: {total} (planned, {year}).",
 				},
 				income: {
 					actual:
 						"Largest income item: {part} ({amount}); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest income item: {part} ({amount}); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest income item: {part} ({amount}); net total including negative items: {total} (planned, {year}).",
 				},
 				interest: {
 					actual:
 						"Largest interest item: {part} ({amount}); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest interest item: {part} ({amount}); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest interest item: {part} ({amount}); net total including negative items: {total} (planned, {year}).",
 				},
@@ -396,18 +420,24 @@ export const en: Copy = {
 				expenses: {
 					actual:
 						"Largest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest items: {partA} and {partB} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
 				income: {
 					actual:
 						"Largest income items: {partA} and {partB} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest income items: {partA} and {partB} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest income items: {partA} and {partB} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
 				interest: {
 					actual:
 						"Largest interest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest interest items: {partA} and {partB} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest interest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
@@ -416,18 +446,24 @@ export const en: Copy = {
 				expenses: {
 					actual:
 						"Largest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
 				income: {
 					actual:
 						"Largest income items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest income items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest income items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
 				interest: {
 					actual:
 						"Largest interest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					provisional:
+						"Largest interest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} ({year}, provisional result).",
 					planned:
 						"Largest interest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (planned, {year}).",
 				},
@@ -435,14 +471,17 @@ export const en: Copy = {
 			totalOnly: {
 				expenses: {
 					actual: "Actual expenses in {year} came to {total}.",
+					provisional: "Expenses in {year}, provisional result: {total}.",
 					planned: "Planned expenses for {year} come to {total}.",
 				},
 				income: {
 					actual: "Actual income in {year} came to {total}.",
+					provisional: "Income in {year}, provisional result: {total}.",
 					planned: "Planned income for {year} comes to {total}.",
 				},
 				interest: {
 					actual: "Actual interest in {year} came to {total}.",
+					provisional: "Interest in {year}, provisional result: {total}.",
 					planned: "Planned interest for {year} comes to {total}.",
 				},
 			},
@@ -457,11 +496,14 @@ export const en: Copy = {
 			actual: "Actual expenses {year}",
 			planned: "Planned expenses {year}",
 		},
+		ringRootLabelProvisional: "Provisional result {year}",
+		ringCentreProvisional: "provisional result",
 		ringSplitPrimaryLabel: "planned",
 		ringSplitSecondaryLabel: "actual",
 		ringBasisSummary: "What is counted here?",
 		subComparePlanned: "planned {amount}",
 		subCompareActual: "actual {amount}",
+		subCompareProvisional: "provisional result {amount}",
 		subCompareYear: "{year}: {amount}",
 		subCompareYearWithBasis: "{year} ({basis}): {amount}",
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
@@ -493,7 +535,9 @@ export const en: Copy = {
 		viewOverYearsForYear: "Over the years ({year})",
 		leadOtherBasisPlanned: "Planned ({year})",
 		leadOtherBasisActual: "Actual ({year})",
+		leadOtherBasisProvisional: "Provisional result ({year})",
 		leadPrevYearActual: "The year before, {year}, actual",
+		leadPrevYearProvisional: "The year before, {year}, provisional result",
 		leadPrevYearPlanned: "The year before, {year}, planned",
 		leadNoDiffOtherBasis: "different basis, no difference",
 		diffMore: "{amount} more",
@@ -501,6 +545,7 @@ export const en: Copy = {
 		diffSame: "unchanged",
 		tableColPart: "Part",
 		tableColActual: "{year} actual",
+		tableColProvisional: "{year} provisional result",
 		tableColPlanned: "{year} planned",
 		tableCaption: "Comparison of the parts by expenses (amounts in euros, not adjusted for inflation).",
 		tableRegionLabel: "Comparison table of parts",
@@ -638,6 +683,7 @@ export const en: Copy = {
 			actual: "Income {year}",
 			planned: "Income {year}",
 		},
+		ringRootLabelProvisional: "Income {year} (provisional result)",
 		ringParentLabel: "Income {year}",
 		ringParentShortLabel: "Income",
 		outerRingNote: ": {share} of operating income (outer ring, highlighted).",
@@ -883,9 +929,13 @@ export const en: Copy = {
 		headingRoot: "Over the years: How have {municipality}'s expenses developed?",
 		headingNode: "How have expenses for “{nodeName}” developed?",
 		leadBoth: "In {actualYear}, actual expenses were {actualAmount}. For {planYear}, {planAmount} are planned.",
+		leadBothProvisional:
+			"In {actualYear}, provisional result: {actualAmount}. For {planYear}, {planAmount} are planned.",
 		statsLinkIntro: "Debt and tax rates over a longer period:",
 		leadActualOnly:
 			"In {actualYear}, actual expenses were {actualAmount}. This release holds no planned figure for this level.",
+		leadActualOnlyProvisional:
+			"In {actualYear}, provisional result: {actualAmount}. This release holds no planned figure for this level.",
 		leadPlanOnly: "For {planYear}, {planAmount} are planned. This release holds no actual result for this level.",
 		leadPerCapitaBoth: "That is {actualPerCapita} in {actualYear} and {planPerCapita} in {planYear}.",
 		leadPerCapitaOne: "That is {perCapita} in {year}.",
@@ -1045,14 +1095,17 @@ export const en: Copy = {
 			actual: "Topic {year} (actual)",
 			planned: "Topic {year} (planned)",
 		},
+		ringCentreLabelProvisional: "Topic {year} (provisional result)",
 		ringCentreIncomeLabel: {
 			actual: "Income {year} (actual)",
 			planned: "Income {year} (planned)",
 		},
+		ringCentreIncomeLabelProvisional: "Income {year} (provisional result)",
 		ringCentreInterestLabel: {
 			actual: "Interest paid {year} (actual)",
 			planned: "Interest paid {year} (planned)",
 		},
+		ringCentreInterestLabelProvisional: "Interest paid {year} (provisional result)",
 		explainer:
 			"This topic gathers related tasks and municipal buildings from the budget plan into one everyday total (operating expenses without internal charges). Each row links straight to its partial plan.",
 		explainerIncome:
@@ -1131,10 +1184,12 @@ export const en: Copy = {
 		itemsColPosition: "Item",
 		itemsColAccount: "Account",
 		itemsBasisActualShort: "actual",
+		itemsBasisProvisionalShort: "prov.",
 		itemsBasisPlanShort: "planned",
 		itemsBasisPlanningShort: "planning",
 		itemsBasisOriginalShort: "orig. plan",
 		itemsBasisActual: "actual",
+		itemsBasisProvisional: "prov. result",
 		itemsBasisPlan: "planned",
 		itemsBasisPlanning: "financial planning",
 		itemsBasisOriginal: "original plan",
@@ -1691,6 +1746,8 @@ export const en: Copy = {
 	},
 	chartTextures: {
 		actual: "actual (filled)",
+		provisional: "provisional result (filled)",
+		actualMixed: "actual / provisional result (filled)",
 		plan: "planned (outline)",
 		planning: "financial planning (dashed)",
 	},
@@ -1719,8 +1776,11 @@ export const en: Copy = {
 		cardRemainderBoth: "plus interest and internal charges: {amount}",
 		cardRemainderOther: "plus interest and other items: {amount}",
 		actualCardHeading: "Latest result: {year} · actual",
+		actualCardHeadingProvisional: "Latest result: {year}, provisional result",
 		actualCardExpensesLabel: "Expenses, actual",
+		actualCardExpensesLabelProvisional: "Expenses, provisional result",
 		actualCardExpensesLabelWithTechnical: "Expenses (ordinary expenses), actual",
+		actualCardExpensesLabelWithTechnicalProvisional: "Expenses (ordinary expenses), provisional result",
 		actualCardPlannedLabel: "Planned ({year})",
 		actualCardPlannedPrefix: "Planned expenses:",
 		actualCardDiffLabel: "Difference from plan",
@@ -1742,6 +1802,7 @@ export const en: Copy = {
 		chartLegendHeldBack: "incomplete (tables held back)",
 		chartAltPrefix: "Column chart of expenses by fiscal year, not adjusted for inflation:",
 		chartPointActual: "actual {amount}",
+		chartPointProvisional: "provisional result {amount}",
 		chartPointPlanned: "planned {amount}",
 		chartPointPlanning: "financial planning – not yet adopted {amount}",
 		planningNote:
@@ -1755,6 +1816,9 @@ export const en: Copy = {
 			"Expenses per fiscal year: actual results, planned estimates, difference within the same year and budget plans read (not adjusted for inflation).",
 		tableColYear: "Year",
 		tableColActual: "actual",
+		tableColProvisional: "provisional result",
+		tableColActualMixed: "result",
+		tableCellProvisionalTag: "provisional",
 		tableColPlanned: "planned",
 		tableColPerCapita: "per resident (actual, else plan)",
 		tableColDiff: "Difference",
@@ -1786,6 +1850,7 @@ export const en: Copy = {
 		csvColSources: "Read from",
 		areasHeadingPlanned: "Where does the {year} budget go? (planned)",
 		areasHeadingActual: "Where did the {year} budget go? (actual)",
+		areasHeadingProvisional: "Where did the {year} budget go? (provisional result)",
 		askAiPrompt: "Rather just ask?",
 		askAiLink: "Ask AI",
 		areasExplainer:
@@ -1806,6 +1871,7 @@ export const en: Copy = {
 		ariaLabel: "Totals {year} ({basis})",
 		basisPlanned: "planned",
 		basisActual: "actual",
+		basisProvisional: "provisional result",
 		incomeLabel: "Income (ordinary income) · {year}, {basis}",
 		expensesLabel: "Expenses (ordinary expenses) · {year}, {basis}",
 		resultLabel: "Result · {year}, {basis}",
@@ -2291,6 +2357,15 @@ export const en: Copy = {
 					germanTerm: "Ist-Ergebnis",
 					short: "The amount that actually occurred in a completed year.",
 					definition: "The amount that actually occurred in a completed year.",
+				},
+				{
+					id: "vorlaeufiges-ergebnis",
+					term: "Provisional result",
+					germanTerm: "Vorläufiges Ergebnis",
+					short:
+						"An actual result printed in a later budget plan before the annual accounts are closed; final accounts figures may still differ.",
+					definition:
+						"An actual result printed in a later budget plan before the annual accounts are closed. Final figures from the annual accounts may still differ.",
 				},
 				{
 					id: "finanzplanung",
@@ -2833,7 +2908,7 @@ export const en: Copy = {
 		headRulesHeading: "Rules:",
 		headRules: [
 			'Answer only from these files; if missing, say "that is not in the data".',
-			"State year and status (plan, actual result, financial planning) with every figure.",
+			"State year and status (plan, prov. result, annual accounts, financial planning) with every figure.",
 			"Expenses are not net cost: name both or the result where shown.",
 			"Use figures in force after supplementary budgets.",
 			"End every answer with the page address (base address + path starting with /) for the cited year.",
@@ -2935,6 +3010,7 @@ export const en: Copy = {
 		sec5KindsPathNoteSupp: "Page path per year: {pattern} ({years}; * = plan in force incl. supplement).",
 		sec5ColKind: "Income kind",
 		sec5YearColActual: "{year} (actual)",
+		sec5YearColProvisional: "{year} (prov. result)",
 		sec5YearColPlan: "{year} (plan)",
 		sec5YearColPlanSupp: "{year} (plan*)",
 		sec5YearColOrigPlan: "{year} (orig. plan)",
@@ -3031,6 +3107,7 @@ export const en: Copy = {
 		sec8CourseLabelIncome: "Over the years (income)",
 		sec8CourseLabelInterest: "Over the years (interest paid)",
 		sec8TagActual: "actual",
+		sec8TagProvisional: "prov. result",
 		sec8TagPlanned: "planned",
 		sec8TagPlanning: "planning",
 		sec8PagePattern: "Page path per year: {pattern} (available for {years}; planning years: {trendPath})",

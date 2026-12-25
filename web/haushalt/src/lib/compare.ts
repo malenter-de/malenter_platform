@@ -185,6 +185,7 @@ export interface TrendYearRow {
 	actualExact: string | null;
 	actualHeldBack: boolean;
 	actualCorrected: boolean;
+	actualIsProvisional: boolean;
 	plannedExpenses: number | null;
 	plannedShort: string | null;
 	plannedExact: string | null;
@@ -227,6 +228,7 @@ export interface TrendLeadFigure {
 	perCapita: PerCapitaAmount | null;
 	heldBack: boolean;
 	heldBackAlt: string;
+	isProvisional?: boolean;
 	corrected?: boolean;
 	correctedAlt?: string;
 }
@@ -256,6 +258,9 @@ export interface PreparedTrendPage {
 	planningSummarySentence: string | null;
 	hasAnyPlanning: boolean;
 	hasAnyHeldBack: boolean;
+	actualLegendLabel: string;
+	actualColHeader: string;
+	hasAnyProvisionalActual: boolean;
 	hasPerCapita: boolean;
 	perCapitaNote: PerCapitaNoteProps | null;
 	planningPopLegend: string | null;
@@ -519,17 +524,28 @@ export function prepareLeadCompare(
 	};
 
 	const entries: LeadCompareEntry[] = [];
+	const otherIsProvisional =
+		otherBasis === "actual" &&
+		(nodeComp.same_year_other_basis.figure_kind === "preliminary_result" ||
+			nodeComp.same_year_other_basis.source_kind === "plan");
 	const otherTerm =
 		otherBasis === "plan"
 			? fill(cmp.leadOtherBasisPlanned, { year: fiscalYear })
-			: fill(cmp.leadOtherBasisActual, { year: fiscalYear });
+			: otherIsProvisional
+				? fill(cmp.leadOtherBasisProvisional, { year: fiscalYear })
+				: fill(cmp.leadOtherBasisActual, { year: fiscalYear });
 	const otherEntry = renderMatch("other-basis", nodeComp.same_year_other_basis, fiscalYear, otherTerm);
 	if (otherEntry) entries.push(otherEntry);
 
 	const prevYear = fiscalYear - 1;
+	const prevIsProvisional =
+		nodeComp.prev_year.basis === "actual" &&
+		(nodeComp.prev_year.figure_kind === "preliminary_result" || nodeComp.prev_year.source_kind === "plan");
 	const prevTerm =
 		nodeComp.prev_year.basis === "actual"
-			? fill(cmp.leadPrevYearActual, { year: prevYear })
+			? prevIsProvisional
+				? fill(cmp.leadPrevYearProvisional, { year: prevYear })
+				: fill(cmp.leadPrevYearActual, { year: prevYear })
 			: fill(cmp.leadPrevYearPlanned, { year: prevYear });
 	const prevEntry = renderMatch("prev-year", nodeComp.prev_year, prevYear, prevTerm);
 	if (prevEntry) entries.push(prevEntry);
@@ -583,13 +599,22 @@ function buildCompareCell(
 			? formatSignedShareRounded(diff / match.amount_eur, locale)
 			: null;
 
+	const isProvisional =
+		match.basis === "actual" && (match.figure_kind === "preliminary_result" || match.source_kind === "plan");
 	return {
 		comparable: true,
 		amountShort: formatEuroShort(match.amount_eur, locale),
 		amountExact: formatEuroExact(match.amount_eur, locale),
 		amountHeldBack,
 		amountCorrected,
-		basisWord: !match.same_basis ? (match.basis === "actual" ? t.ui.yearStatusActual : t.ui.yearStatusPlanned) : null,
+		isProvisional,
+		basisWord: !match.same_basis
+			? match.basis === "actual"
+				? isProvisional
+					? t.ui.yearStatusActualProvisional
+					: t.ui.yearStatusActual
+				: t.ui.yearStatusPlanned
+			: null,
 		diffShort: diff !== null ? (isZeroDiff ? cmp.diffSame : formatSignedChange(diff, locale)) : null,
 		diffExact: diff !== null && !isZeroDiff ? formatSignedChangeExact(diff, locale) : null,
 		diffPct,
@@ -631,19 +656,19 @@ export function preparePartsCompare(
 
 	const colCurrent =
 		currentBasis === "actual"
-			? fill(cmp.tableColActual, { year: ctx.fiscalYear })
+			? fill(cmp.tableColProvisional, { year: ctx.fiscalYear })
 			: fill(cmp.tableColPlanned, { year: ctx.fiscalYear });
 
 	const showOtherBasisCol = compView.show_other_basis_col;
 	const colOtherBasis = showOtherBasisCol
 		? otherBasis === "plan"
 			? fill(cmp.tableColPlanned, { year: ctx.fiscalYear })
-			: fill(cmp.tableColActual, { year: ctx.fiscalYear })
+			: fill(cmp.tableColProvisional, { year: ctx.fiscalYear })
 		: null;
 
 	const colPrevYear =
 		compView.prev_header_basis === "actual"
-			? fill(cmp.tableColActual, { year: prevYear })
+			? fill(cmp.tableColProvisional, { year: prevYear })
 			: fill(cmp.tableColPlanned, { year: prevYear });
 
 	const heldBackTracker: { planYear: number; count: number }[] = [];
@@ -1447,7 +1472,13 @@ export function prepareTrendPage(
 				usedDenominators.push(denom);
 			}
 			const pcDateFormatted = denom ? formatDate(denom.referenceDate, locale) : null;
-			const pcBasisWord = bestPerCapitaIsPlanned ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
+			const actualIsProvisional =
+				yr.actual !== null && (yr.actual.figure_kind === "preliminary_result" || yr.actual.source_kind === "plan");
+			const pcBasisWord = bestPerCapitaIsPlanned
+				? t.ui.yearStatusPlanned
+				: actualIsProvisional
+					? t.ui.yearStatusActualProvisional
+					: t.ui.yearStatusActual;
 
 			const lt = yr.level_target;
 			const yearHref = lt
@@ -1466,6 +1497,7 @@ export function prepareTrendPage(
 				actualExact: actualExpenses !== null ? formatEuroExact(actualExpenses, locale) : null,
 				actualHeldBack,
 				actualCorrected,
+				actualIsProvisional,
 				plannedExpenses,
 				plannedShort: plannedExpenses !== null ? formatEuroShort(plannedExpenses, locale) : null,
 				plannedExact: plannedExpenses !== null ? formatEuroExact(plannedExpenses, locale) : null,
@@ -1547,7 +1579,11 @@ export function prepareTrendPage(
 				markParts.push(fill(tr.chartPointIncome, { amount: formatEuroShort(bestIncome, locale) }));
 			}
 			if (actualExpenses !== null) {
-				markParts.push(fill(ov.chartPointActual, { amount: formatEuroShort(actualExpenses, locale) }));
+				markParts.push(
+					fill(actualIsProvisional ? ov.chartPointProvisional : ov.chartPointActual, {
+						amount: formatEuroShort(actualExpenses, locale),
+					}),
+				);
 			}
 			if (plannedExpenses !== null) {
 				markParts.push(fill(ov.chartPointPlanned, { amount: formatEuroShort(plannedExpenses, locale) }));
@@ -1659,6 +1695,7 @@ export function prepareTrendPage(
 				actualExact: null,
 				actualHeldBack: false,
 				actualCorrected: false,
+				actualIsProvisional: false,
 				plannedExpenses: null,
 				plannedShort: null,
 				plannedExact: null,
@@ -1808,6 +1845,9 @@ export function prepareTrendPage(
 	if (newestActualDenom && newestActualPc) {
 		usedDenominators.push(newestActualDenom);
 	}
+	const newestActualRow = nodeSeries.newest_actual
+		? rows.find((r) => r.year === nodeSeries.newest_actual?.fiscal_year)
+		: undefined;
 	const newestActual: TrendLeadFigure | null = nodeSeries.newest_actual
 		? {
 				year: nodeSeries.newest_actual.fiscal_year,
@@ -1816,6 +1856,7 @@ export function prepareTrendPage(
 				perCapita: newestActualPc,
 				heldBack: nodeSeries.newest_actual.held_back,
 				heldBackAlt: ov.heldBackShortAlt,
+				isProvisional: newestActualRow?.actualIsProvisional ?? meta.kind !== "root",
 				corrected: nodeSeries.newest_actual.corrected,
 				correctedAlt: t.corrections.markAlt,
 			}
@@ -1962,6 +2003,21 @@ export function prepareTrendPage(
 		...planningShownCorrections,
 	];
 
+	const actualRows = rows.filter((r) => r.actualExpenses !== null);
+	const provisionalActualCount = actualRows.filter((r) => r.actualIsProvisional).length;
+	const hasAnyProvisionalActual = provisionalActualCount > 0;
+	const allActualProvisional = actualRows.length > 0 && provisionalActualCount === actualRows.length;
+	const actualLegendLabel = allActualProvisional
+		? t.chartTextures.provisional
+		: hasAnyProvisionalActual
+			? t.chartTextures.actualMixed
+			: t.chartTextures.actual;
+	const actualColHeader = allActualProvisional
+		? ov.tableColProvisional
+		: hasAnyProvisionalActual
+			? ov.tableColActualMixed
+			: ov.tableColActual;
+
 	return {
 		meta,
 		trailSteps,
@@ -1975,6 +2031,9 @@ export function prepareTrendPage(
 		planningSummarySentence,
 		hasAnyPlanning,
 		hasAnyHeldBack: rows.some((row) => row.hasHeldBack),
+		actualLegendLabel,
+		actualColHeader,
+		hasAnyProvisionalActual,
 		hasPerCapita,
 		perCapitaNote,
 		planningPopLegend,

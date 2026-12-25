@@ -345,6 +345,16 @@ const planCardPlanningLine =
 // same-year plan deviation line below where `planned` is not null.
 // Whole budget's actual result comes from annual accounts whenever released.
 const actualFromAccounts = newestActual !== null && hasAccountsResult(newestActual);
+const newestActualIsProvisional = newestActual !== null && !actualFromAccounts;
+const actualCardTermTracker = createSectionTermTracker(locale, "home-actual-card");
+const actualCardHeadingText = newestActual
+	? fill(newestActualIsProvisional ? ov.actualCardHeadingProvisional : ov.actualCardHeading, {
+			year: newestActual.fiscal_year,
+		})
+	: null;
+const actualCardHeadingSegments = actualCardHeadingText
+	? annotateTextWithTerms(actualCardHeadingText, actualCardTermTracker)
+	: undefined;
 const actualAccountsPayload =
 	actualFromAccounts && newestActual ? await getAccounts(selected.area.ars, newestActual.fiscal_year) : null;
 const actualTotals = actualFromAccounts
@@ -540,6 +550,7 @@ const actualDiffText =
 // Parts below root are only labelled actual when a plan prints an actual column.
 const featuredSource = featuredYear.best;
 const featuredIsActual = hasPlanActualColumn(featuredYear);
+const featuredIsProvisional = featuredIsActual;
 const featuredMode: FigureMode = featuredIsActual ? "actual" : "planned";
 const featuredCol = { fiscalYear: featuredYear.fiscal_year, role: featuredSource.role };
 const featuredTaskLens = await getLens(budget.area.ars, featuredSource.plan_year, "task");
@@ -619,13 +630,22 @@ const featuredExplorer = prepareLevelExplorer(
 	"default",
 	null,
 	areasEn,
+	null,
+	featuredIsProvisional,
 );
 
 const featuredInternalCharges = extractInternalCharges(featuredTaskIndex.root, featuredCol);
 const homeTopics = prepareHomeTopics(configuredTopics, featuredYear.fiscal_year, locale);
-const areasHeading = fill(featuredMode === "planned" ? ov.areasHeadingPlanned : ov.areasHeadingActual, {
-	year: featuredYear.fiscal_year,
-});
+const areasHeading = fill(
+	featuredMode === "planned"
+		? ov.areasHeadingPlanned
+		: featuredIsProvisional
+			? ov.areasHeadingProvisional
+			: ov.areasHeadingActual,
+	{
+		year: featuredYear.fiscal_year,
+	},
+);
 const featuredRootView = canonicalYearView(featuredYear, "default", "root");
 const featuredInvView = canonicalInvestmentsView(featuredYear, "default");
 const featuredShowLinks = [
@@ -666,6 +686,9 @@ if (featuredInternalCharges !== null) {
 }
 if (overviewYears.hasAnyPlanning) {
 	overviewTermIds.push("finanzplanung");
+}
+if (newestActualIsProvisional || featuredIsProvisional || overviewYears.hasAnyProvisionalActual) {
+	overviewTermIds.push("vorlaeufiges-ergebnis");
 }
 if (
 	overviewYears.hasPerCapita ||
@@ -731,7 +754,11 @@ const featuredDenom = resolvePopulationDenominator(population, featuredYear.fisc
 const featuredRingAmount = getColumnFigure(featuredTaskIndex.root.figures, featuredCol)?.expenses ?? null;
 const featuredRingPc = computePerCapitaAmount(featuredRingAmount, featuredDenom, locale, false);
 const homeShowsBothBases = Boolean(newestPlan && newestActual);
-const featuredRingBasisWord = featuredIsActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
+const featuredRingBasisWord = featuredIsProvisional
+	? t.totalsStrip.basisProvisional
+	: featuredIsActual
+		? t.totalsStrip.basisActual
+		: t.totalsStrip.basisPlanned;
 const featuredBelowRingPerResident = featuredRingPc
 	? {
 			roundedLabel: homeShowsBothBases
@@ -1085,7 +1112,9 @@ const homePerCapitaNote =
 						data-card-year={newestActual.fiscal_year}
 					>
 						<div class="card-head">
-							<h2 class="card-heading">{fill(ov.actualCardHeading, { year: newestActual.fiscal_year })}</h2>
+							<h2 class="card-heading">
+								{actualCardHeadingSegments ? <TermText segments={actualCardHeadingSegments} /> : actualCardHeadingText}
+							</h2>
 							<a class="card-year-link" href={yearRoute(locale, newestActual.fiscal_year, "default")}>
 								{fill(ov.cardYearLink, { year: newestActual.fiscal_year })}
 							</a>
@@ -1390,7 +1419,7 @@ const homePerCapitaNote =
 						idPrefix={`overview-years-${locale}`}
 						captionTitle={ov.chartCaptionTitle}
 						altSentence={overviewYears.chartAltSentence}
-						legendActual={t.chartTextures.actual}
+						legendActual={overviewYears.actualLegendLabel}
 						legendPlanned={t.chartTextures.plan}
 						legendPlanning={t.chartTextures.planning}
 						hasAnyPlanning={overviewYears.hasAnyPlanning}
@@ -1410,7 +1439,7 @@ const homePerCapitaNote =
 										<tr>
 											<th scope="col">{ov.tableColYear}</th>
 											<th scope="col" class="num">
-												{ov.tableColActual}
+												{overviewYears.actualColHeader}
 											</th>
 											<th scope="col" class="num">
 												{ov.tableColPlanned}
@@ -1441,7 +1470,19 @@ const homePerCapitaNote =
 													)}
 												</th>
 												<td class="num">
-													{slot.actualExpenses !== null ? formatEuroExact(slot.actualExpenses, locale) : "—"}
+													{slot.actualExpenses !== null ? (
+														<>
+															{formatEuroExact(slot.actualExpenses, locale)}
+															{slot.actualIsProvisional && overviewYears.actualColHeader === ov.tableColActualMixed && (
+																<span class="per-capita-tag" data-provisional-tag>
+																	{" "}
+																	({ov.tableCellProvisionalTag})
+																</span>
+															)}
+														</>
+													) : (
+														"—"
+													)}
 												</td>
 												<td class="num">
 													{slot.plannedExpenses !== null ? formatEuroExact(slot.plannedExpenses, locale) : "—"}

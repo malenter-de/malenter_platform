@@ -18,6 +18,8 @@ export type CompareCell =
 			amountExact: string;
 			amountHeldBack: boolean;
 			amountCorrected?: boolean;
+			/** True when the comparison amount comes from a budget plan's preliminary result column. */
+			isProvisional?: boolean;
 			/** Basis word shown when year-before has only the other basis (rule 2, no diff). */
 			basisWord: string | null;
 			diffShort: string | null;

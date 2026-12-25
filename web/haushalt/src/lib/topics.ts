@@ -622,13 +622,20 @@ export function prepareTopicExplorer(
 		});
 	}
 
+	const isProvisional = isActual && yearData.figure_kind !== "annual_accounts";
 	const exactTotal = primaryTotal !== null ? formatEuroExact(primaryTotal, locale) : t.lensView.notReported;
 	const shortTotal = primaryTotal !== null ? formatEuroShort(primaryTotal, locale) : t.lensView.notReported;
 	const centreTpl = isInterest
-		? t.topics.ringCentreInterestLabel[mode]
+		? isProvisional
+			? t.topics.ringCentreInterestLabelProvisional
+			: t.topics.ringCentreInterestLabel[mode]
 		: isIncome
-			? t.topics.ringCentreIncomeLabel[mode]
-			: t.topics.ringCentreLabel[mode];
+			? isProvisional
+				? t.topics.ringCentreIncomeLabelProvisional
+				: t.topics.ringCentreIncomeLabel[mode]
+			: isProvisional
+				? t.topics.ringCentreLabelProvisional
+				: t.topics.ringCentreLabel[mode];
 	const explainerNote = isInterest
 		? t.topics.explainerInterest
 		: isIncome
@@ -639,8 +646,10 @@ export function prepareTopicExplorer(
 		locale,
 		fiscalYear,
 		isActual,
+		isProvisional,
 		measure,
 		total: primaryTotal,
+		termSectionPrefix: `ring-answer-topic-${topic.id}-${fiscalYear}`,
 		parts: explorerParts.map((part, idx) => ({
 			label: rows[idx].label,
 			labelLang: rows[idx].labelLang,
@@ -682,8 +691,9 @@ export function prepareTopicAccountExplorer(params: {
 	fiscalYear: number;
 	locale: Locale;
 	isActual: boolean;
+	isProvisional?: boolean;
 }): TopicExplorerModel {
-	const { topic, accounts, baseColorSlot, fiscalYear, locale, isActual } = params;
+	const { topic, accounts, baseColorSlot, fiscalYear, locale, isActual, isProvisional = isActual } = params;
 	const t = copy[locale];
 	const exp = t.explorer;
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -863,8 +873,10 @@ export function prepareTopicAccountExplorer(params: {
 		locale,
 		fiscalYear,
 		isActual,
+		isProvisional,
 		measure: topic.measure,
 		total: accounts.total_eur,
+		termSectionPrefix: `ring-answer-topic-items-${topic.id}-${fiscalYear}`,
 		parts: accounts.entries.map((entry, idx) => ({
 			label: rows[idx].label,
 			labelLang: rows[idx].labelLang,
@@ -882,9 +894,18 @@ export function prepareTopicAccountExplorer(params: {
 		answerSentence,
 		centreAmountShort: shortTotal,
 		centreAmountExact: exactTotal,
-		centreLabel: fill(isIncome ? t.topics.ringCentreIncomeLabel[mode] : t.topics.ringCentreLabel[mode], {
-			year: fiscalYear,
-		}),
+		centreLabel: fill(
+			isIncome
+				? isProvisional
+					? t.topics.ringCentreIncomeLabelProvisional
+					: t.topics.ringCentreIncomeLabel[mode]
+				: isProvisional
+					? t.topics.ringCentreLabelProvisional
+					: t.topics.ringCentreLabel[mode],
+			{
+				year: fiscalYear,
+			},
+		),
 		sumSummaryPrefix: exp.sumPrefix,
 		sumSummaryAmount: shortTotal,
 		sumSummaryDetail: sumSentence(
@@ -922,9 +943,13 @@ export function prepareTopicItemsCourse(params: {
 	const isIncome = topic.measure === "income";
 	const course = topic.items_course;
 
+	const figureKindByYear = new Map(topic.years.map((ty) => [ty.fiscal_year, ty.figure_kind]));
 	const rawYears: RawItemCourseYear[] = (course?.years ?? []).map((y) => ({
 		year: y.fiscal_year,
 		basis: y.basis,
+		...(y.basis === "actual" && figureKindByYear.get(y.fiscal_year) !== "annual_accounts"
+			? { isProvisional: true }
+			: {}),
 		isCurrentYear: y.fiscal_year === fiscalYear,
 		...(y.basis === "original" && y.dropped_supplement_number !== null
 			? { droppedSupplementNumber: y.dropped_supplement_number }
@@ -1007,6 +1032,7 @@ export interface TopicYearRow {
 	actualAmount: number | null;
 	actualShort: string | null;
 	actualExact: string | null;
+	actualIsProvisional?: boolean;
 	plannedAmount: number | null;
 	plannedShort: string | null;
 	plannedExact: string | null;
@@ -1054,6 +1080,9 @@ export interface TopicYearsModel {
 	yTicks: OverviewChartYTick[];
 	rows: TopicYearRow[];
 	hasAnyPlanning: boolean;
+	hasAnyProvisionalActual: boolean;
+	actualLegendLabel: string;
+	actualColHeader: string;
 	hasPartCountVariation: boolean;
 	hasCompositionChange: boolean;
 	compositionChanges: { year: number; diffText: string }[];
@@ -1250,10 +1279,13 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 			hasNegativeSubsidy = true;
 		}
 
+		const actualIsProv = y.figure_kind !== "annual_accounts";
 		const bestBasis: ItemCourseBasis | null = y.best_basis;
 		const bestBasisLabel =
 			bestBasis === "actual"
-				? tp.itemsBasisActual
+				? actualIsProv
+					? tp.itemsBasisProvisional
+					: tp.itemsBasisActual
 				: bestBasis === "plan"
 					? tp.itemsBasisPlan
 					: bestBasis === "planning"
@@ -1276,6 +1308,7 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 			actualAmount: y.actual_eur,
 			actualShort: y.actual_eur !== null ? formatEuroShort(y.actual_eur, locale) : null,
 			actualExact: y.actual_eur !== null ? formatEuroExact(y.actual_eur, locale) : null,
+			actualIsProvisional: y.actual_eur !== null && actualIsProv,
 			plannedAmount: y.planned_eur,
 			plannedShort: y.planned_eur !== null ? formatEuroShort(y.planned_eur, locale) : null,
 			plannedExact: y.planned_eur !== null ? formatEuroExact(y.planned_eur, locale) : null,
@@ -1308,7 +1341,9 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 		rows.push(row);
 
 		const partsText: string[] = [];
-		if (row.actualShort) partsText.push(fill(ov.chartPointActual, { amount: row.actualShort }));
+		if (row.actualShort) {
+			partsText.push(fill(actualIsProv ? ov.chartPointProvisional : ov.chartPointActual, { amount: row.actualShort }));
+		}
 		if (row.plannedShort) partsText.push(fill(ov.chartPointPlanned, { amount: row.plannedShort }));
 		if (row.planningShort) partsText.push(fill(ov.chartPointPlanning, { amount: row.planningShort }));
 		const compositionText = y.composition_changed && diffText ? `${tp.compositionChangedTag} (${diffText})` : null;
@@ -1338,7 +1373,11 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 			const corePlannedShort = y.core_planned_eur !== null ? formatEuroShort(y.core_planned_eur, locale) : null;
 			const corePlanningShort = y.core_planning_eur !== null ? formatEuroShort(y.core_planning_eur, locale) : null;
 			const corePartsText: string[] = [];
-			if (coreActualShort) corePartsText.push(fill(ov.chartPointActual, { amount: coreActualShort }));
+			if (coreActualShort) {
+				corePartsText.push(
+					fill(actualIsProv ? ov.chartPointProvisional : ov.chartPointActual, { amount: coreActualShort }),
+				);
+			}
 			if (corePlannedShort) corePartsText.push(fill(ov.chartPointPlanned, { amount: corePlannedShort }));
 			if (corePlanningShort) corePartsText.push(fill(ov.chartPointPlanning, { amount: corePlanningShort }));
 			const coreAlt = `${y.fiscal_year}: ${corePartsText.join(", ")}`;
@@ -1439,6 +1478,22 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 			? tp.yearsChartAltPrefixIncome
 			: tp.yearsChartAltPrefix;
 
+	const actualCourseYears = courseYears.filter((y) => !y.is_missing && y.actual_eur !== null);
+	const hasAnyProvisionalActual = actualCourseYears.some((y) => y.figure_kind !== "annual_accounts");
+	const hasAnyConfirmedActual = actualCourseYears.some((y) => y.figure_kind === "annual_accounts");
+	const actualLegendLabel =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? t.chartTextures.actualMixed
+			: hasAnyProvisionalActual
+				? t.chartTextures.provisional
+				: t.chartTextures.actual;
+	const actualColHeader =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? ov.tableColActualMixed
+			: hasAnyProvisionalActual
+				? ov.tableColProvisional
+				: ov.tableColActual;
+
 	return {
 		show,
 		measure,
@@ -1450,6 +1505,9 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 		yTicks,
 		rows,
 		hasAnyPlanning,
+		hasAnyProvisionalActual,
+		actualLegendLabel,
+		actualColHeader,
 		hasPartCountVariation,
 		hasCompositionChange,
 		compositionChanges,

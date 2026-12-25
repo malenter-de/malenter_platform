@@ -241,12 +241,14 @@ const incomeSourceSupplements = !useAccountsAtHero
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
 
+const heroIsProvisional = !useAccountsAtHero && heroIsActual;
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
 	result: nodeResult,
 	fiscalYear,
 	isActual: heroIsActual,
+	isProvisional: heroIsProvisional,
 	locale,
 	incomePerCapita,
 	expensesPerCapita,
@@ -347,6 +349,9 @@ if (perCapitaNote) {
 }
 if ((plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
+}
+if (heroIsProvisional || (ctx.isPartsActual && incomeView.figure_kind === "preliminary_result")) {
+	termIds.push("vorlaeufiges-ergebnis");
 }
 const allTermNotes = buildTermNotes(termIds, locale);
 const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");

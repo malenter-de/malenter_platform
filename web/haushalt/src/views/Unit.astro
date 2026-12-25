@@ -471,6 +471,7 @@ const totalsStrip = buildTotalsStripItems({
 	result: activeResult,
 	fiscalYear,
 	isActual: unitIsActual,
+	isProvisional: unitIsActual,
 	locale,
 	incomePerCapita,
 	expensesPerCapita,
@@ -730,6 +731,7 @@ const unitColumnTermIds = collectRoleGlossaryIds([
 const allUnitTermNotes = buildTermNotes(
 	[
 		...unitHeroTermIds,
+		...(unitIsActual || hasTableActualColumn ? (["vorlaeufiges-ergebnis"] as const) : []),
 		...collectCorrectionGlossaryIds([...unitShownCorrections, ...deptDescendantCorrections]),
 		...unitColumnTermIds,
 	],
@@ -1263,7 +1265,7 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 					altSentence={chartAltSentence}
 					incomeLegend={t.unitView.chartIncomeLegend}
 					expensesLegend={t.unitView.chartExpensesLegend}
-					actualLegend={t.chartTextures.actual}
+					actualLegend={t.chartTextures.provisional}
 					plannedLegend={t.chartTextures.plan}
 					planningLegend={t.chartTextures.planning}
 					expensesColorSlot={unitExpensesColorSlot}

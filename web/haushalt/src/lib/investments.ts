@@ -156,6 +156,7 @@ export function prepareInvestmentsSummaryModel(params: {
 	figures: FinancialFigures | null;
 	fiscalYear: number;
 	isActual: boolean;
+	isProvisional?: boolean;
 	locale: Locale;
 	includePageLink?: boolean;
 	pageHref?: string;
@@ -167,6 +168,7 @@ export function prepareInvestmentsSummaryModel(params: {
 		figures,
 		fiscalYear,
 		isActual,
+		isProvisional = isActual && figures?.figure_kind === "preliminary_result",
 		locale,
 		includePageLink = false,
 		pageHref,
@@ -177,9 +179,17 @@ export function prepareInvestmentsSummaryModel(params: {
 	const t = copy[locale];
 	const inv = t.investments;
 	const missing = t.lensView.notReported;
-	const basisWord = isActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
+	const basisWord = !isActual
+		? t.totalsStrip.basisPlanned
+		: isProvisional
+			? t.totalsStrip.basisProvisional
+			: t.totalsStrip.basisActual;
 	const textureClass: "is-actual" | "is-plan" = isActual ? "is-actual" : "is-plan";
-	const textureLegend = isActual ? t.chartTextures.actual : t.chartTextures.plan;
+	const textureLegend = !isActual
+		? t.chartTextures.plan
+		: isProvisional
+			? t.chartTextures.provisional
+			: t.chartTextures.actual;
 
 	const investingIn = figures?.investing_in ?? null;
 	const investingOut = figures?.investing_out ?? null;
@@ -672,6 +682,17 @@ export function prepareTrendInvestments(
 
 	const chartAlt = `${inv.trendChartAltPrefix} ${slots.map((s) => s.markAlt).join("; ")}.`;
 
+	const actualTrendRecs = ordered.filter((rec) => rec.status === "actual");
+	const provisionalTrendCount = actualTrendRecs.filter(
+		(rec) => rec.figures?.figure_kind === "preliminary_result" || rec.source_kind === "plan",
+	).length;
+	const legendActual =
+		actualTrendRecs.length > 0 && provisionalTrendCount === actualTrendRecs.length
+			? t.chartTextures.provisional
+			: provisionalTrendCount > 0
+				? t.chartTextures.actualMixed
+				: t.chartTextures.actual;
+
 	return {
 		hasAnyData,
 		hasAnyPlanning,
@@ -686,7 +707,7 @@ export function prepareTrendInvestments(
 		chartAlt,
 		chartLegendIn: inv.chartLegendIn,
 		chartLegendOut: inv.chartLegendOut,
-		legendActual: t.chartTextures.actual,
+		legendActual,
 		legendPlanned: t.chartTextures.plan,
 		legendPlanning: t.chartTextures.planning,
 		slots,

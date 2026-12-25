@@ -4,17 +4,20 @@
 // tied top parts, negative total, zero total, and no figure at all cleanly.
 // Uses structured runs so German unit names keep lang="de" on English pages.
 
-import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
+import type { GlossaryTermId } from "../i18n/routes.ts";
 import { formatEuroShort, formatPartShare } from "./format.ts";
+import { annotateTextWithTerms, createSectionTermTracker, type TermPopoverData } from "./terms.ts";
 import { fill, tokenize } from "./text.ts";
 
 export type RingAnswerMeasure = "expenses" | "income" | "interest";
+export type RingAnswerMode = "planned" | "actual" | "provisional";
 
 export interface RingAnswerRun {
 	text: string;
 	lang?: string;
+	term?: TermPopoverData;
 }
 
 export interface RingAnswerSentence {
@@ -37,9 +40,13 @@ export interface BuildRingAnswerInput {
 	locale: Locale;
 	fiscalYear: number;
 	isActual: boolean;
+	/** True when the actual figures come from a budget plan's preliminary result column, not annual accounts. */
+	isProvisional?: boolean;
 	measure: RingAnswerMeasure;
 	total: number | null;
 	parts: readonly RingAnswerPart[];
+	/** Optional section prefix for annotating "vorläufiges Ergebnis" / "provisional result" as a Term popover. */
+	termSectionPrefix?: string;
 }
 
 /** Fill a template and keep the language of each value, so a German name on an English page stays marked. */
@@ -74,27 +81,59 @@ export function buildRuns(
 	};
 }
 
+const PROVISIONAL_TERM_ONLY: ReadonlySet<GlossaryTermId> = new Set<GlossaryTermId>(["vorlaeufiges-ergebnis"]);
+
+function annotateProvisionalRuns(
+	sentence: RingAnswerSentence,
+	locale: Locale,
+	sectionPrefix: string | undefined,
+): RingAnswerSentence {
+	if (!sectionPrefix) return sentence;
+	const tracker = createSectionTermTracker(locale, sectionPrefix);
+	const out: RingAnswerRun[] = [];
+	for (const run of sentence.runs) {
+		if (run.lang || run.term) {
+			out.push(run);
+			continue;
+		}
+		const segs = annotateTextWithTerms(run.text, tracker, PROVISIONAL_TERM_ONLY);
+		for (const seg of segs) {
+			if (seg.kind === "text") {
+				out.push({ text: seg.value });
+			} else {
+				out.push({ text: seg.term.label, term: seg.term });
+			}
+		}
+	}
+	return { text: sentence.text, runs: out };
+}
+
 /**
  * Build the factual one-sentence answer standing directly above a ring picture.
  * Every number comes strictly from the figures already shown in the ring/list
  * and uses `formatPartShare` so its percentage always matches both ring and list.
  */
 export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswerSentence {
-	const { locale, fiscalYear, isActual, measure, total, parts } = input;
+	const { locale, fiscalYear, isActual, isProvisional = false, measure, total, parts, termSectionPrefix } = input;
 	const a = copy[locale].explorer.answer;
-	const mode: FigureMode = isActual ? "actual" : "planned";
-	const basisWord = isActual ? a.basisActual : a.basisPlanned;
-	const basisAdj = isActual ? a.basisAdjActual : a.basisAdjPlanned;
+	const provisional = isActual && isProvisional;
+	const mode: RingAnswerMode = !isActual ? "planned" : provisional ? "provisional" : "actual";
+	const basisWord = !isActual ? a.basisPlanned : provisional ? a.basisProvisional : a.basisActual;
+	const basisAdj = !isActual ? a.basisAdjPlanned : provisional ? a.basisAdjProvisional : a.basisAdjActual;
+	const wrap = (sentence: RingAnswerSentence): RingAnswerSentence =>
+		provisional ? annotateProvisionalRuns(sentence, locale, termSectionPrefix) : sentence;
 	const reportedParts = parts.filter((p): p is RingAnswerPart & { amount: number } => {
 		return p.reported !== false && p.amount !== null && Number.isFinite(p.amount);
 	});
 
 	// 1. No figure at all.
 	if (total === null || !Number.isFinite(total) || (parts.length > 0 && reportedParts.length === 0)) {
-		return buildRuns(a.noFigure, {
-			year: fiscalYear,
-			basisAdj,
-		});
+		return wrap(
+			buildRuns(a.noFigure, {
+				year: fiscalYear,
+				basisAdj,
+			}),
+		);
 	}
 
 	const totalStr = formatEuroShort(total, locale);
@@ -103,56 +142,66 @@ export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswer
 	if (total < 0) {
 		if (reportedParts.length === 1) {
 			const only = reportedParts[0];
-			return buildRuns(
-				a.negativeSingle,
-				{
-					year: fiscalYear,
-					basis: basisWord,
-					total: totalStr,
-					part: only.label,
-				},
-				{ part: only.labelLang },
+			return wrap(
+				buildRuns(
+					a.negativeSingle,
+					{
+						year: fiscalYear,
+						basis: basisWord,
+						total: totalStr,
+						part: only.label,
+					},
+					{ part: only.labelLang },
+				),
 			);
 		}
 		if (reportedParts.length > 1) {
-			return buildRuns(a.negativeMany, {
+			return wrap(
+				buildRuns(a.negativeMany, {
+					year: fiscalYear,
+					basis: basisWord,
+					total: totalStr,
+					count: reportedParts.length,
+				}),
+			);
+		}
+		return wrap(
+			buildRuns(a.negativePlain, {
 				year: fiscalYear,
 				basis: basisWord,
 				total: totalStr,
-				count: reportedParts.length,
-			});
-		}
-		return buildRuns(a.negativePlain, {
-			year: fiscalYear,
-			basis: basisWord,
-			total: totalStr,
-		});
+			}),
+		);
 	}
 
 	// 3. Zero total (and no positive parts).
 	const positiveParts = reportedParts.filter((p) => p.amount > 0).sort((x, y) => y.amount - x.amount);
 	const hasNegativePart = reportedParts.some((p) => p.amount < 0);
 	if (total === 0 && positiveParts.length === 0) {
-		return buildRuns(a.zero[measure], {
-			year: fiscalYear,
-			basisAdj,
-			total: totalStr,
-		});
+		return wrap(
+			buildRuns(a.zero[measure], {
+				year: fiscalYear,
+				basisAdj,
+				total: totalStr,
+			}),
+		);
 	}
 
 	// 4. Single reported part with positive total (no negative offset).
 	if (parts.length === 1 && positiveParts.length === 1) {
 		const only = positiveParts[0];
 		const shareStr = only.shareLabel ?? formatPartShare(only.share ?? 1, locale);
-		return buildRuns(
-			a.single[measure][mode],
-			{
-				year: fiscalYear,
-				total: totalStr,
-				part: only.label,
-				share: shareStr,
-			},
-			{ part: only.labelLang },
+		return wrap(
+			buildRuns(
+				a.single[measure][mode],
+				{
+					year: fiscalYear,
+					total: totalStr,
+					part: only.label,
+					share: shareStr,
+				},
+				{ part: only.labelLang },
+			),
 		);
 	}
 
@@ -169,41 +218,47 @@ export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswer
 		if (hasNegativePart) {
 			const amountStr = formatEuroShort(top.amount, locale);
 			if (tiedTop.length >= 3) {
-				return buildRuns(
-					a.tiedManyWithNegative[measure][mode],
-					{
-						year: fiscalYear,
-						total: totalStr,
-						count: tiedTop.length,
-						partA: top.label,
-						amount: amountStr,
-					},
-					{ partA: top.labelLang },
+				return wrap(
+					buildRuns(
+						a.tiedManyWithNegative[measure][mode],
+						{
+							year: fiscalYear,
+							total: totalStr,
+							count: tiedTop.length,
+							partA: top.label,
+							amount: amountStr,
+						},
+						{ partA: top.labelLang },
+					),
 				);
 			}
 			if (tiedTop.length === 2) {
 				const second = tiedTop[1];
-				return buildRuns(
-					a.tiedWithNegative[measure][mode],
+				return wrap(
+					buildRuns(
+						a.tiedWithNegative[measure][mode],
+						{
+							year: fiscalYear,
+							total: totalStr,
+							partA: top.label,
+							partB: second.label,
+							amount: amountStr,
+						},
+						{ partA: top.labelLang, partB: second.labelLang },
+					),
+				);
+			}
+			return wrap(
+				buildRuns(
+					a.largestWithNegative[measure][mode],
 					{
 						year: fiscalYear,
 						total: totalStr,
-						partA: top.label,
-						partB: second.label,
+						part: top.label,
 						amount: amountStr,
 					},
-					{ partA: top.labelLang, partB: second.labelLang },
-				);
-			}
-			return buildRuns(
-				a.largestWithNegative[measure][mode],
-				{
-					year: fiscalYear,
-					total: totalStr,
-					part: top.label,
-					amount: amountStr,
-				},
-				{ part: top.labelLang },
+					{ part: top.labelLang },
+				),
 			);
 		}
 
@@ -211,50 +266,58 @@ export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswer
 
 		// Three or more equal top parts.
 		if (tiedTop.length >= 3) {
-			return buildRuns(
-				a.tiedMany[measure][mode],
-				{
-					year: fiscalYear,
-					total: totalStr,
-					count: tiedTop.length,
-					partA: top.label,
-					share: shareStr,
-				},
-				{ partA: top.labelLang },
+			return wrap(
+				buildRuns(
+					a.tiedMany[measure][mode],
+					{
+						year: fiscalYear,
+						total: totalStr,
+						count: tiedTop.length,
+						partA: top.label,
+						share: shareStr,
+					},
+					{ partA: top.labelLang },
+				),
 			);
 		}
 
 		// Exact two-way euro tie at the top.
 		if (tiedTop.length === 2) {
 			const second = tiedTop[1];
-			return buildRuns(
-				a.tied[measure][mode],
-				{
-					year: fiscalYear,
-					total: totalStr,
-					partA: top.label,
-					partB: second.label,
-					share: shareStr,
-				},
-				{ partA: top.labelLang, partB: second.labelLang },
+			return wrap(
+				buildRuns(
+					a.tied[measure][mode],
+					{
+						year: fiscalYear,
+						total: totalStr,
+						partA: top.label,
+						partB: second.label,
+						share: shareStr,
+					},
+					{ partA: top.labelLang, partB: second.labelLang },
+				),
 			);
 		}
 
-		return buildRuns(
-			a.largest[measure][mode],
-			{
-				year: fiscalYear,
-				total: totalStr,
-				part: top.label,
-				share: shareStr,
-			},
-			{ part: top.labelLang },
+		return wrap(
+			buildRuns(
+				a.largest[measure][mode],
+				{
+					year: fiscalYear,
+					total: totalStr,
+					part: top.label,
+					share: shareStr,
+				},
+				{ part: top.labelLang },
+			),
 		);
 	}
 
 	// No part to name: none is printed, or the computed rest is larger than every printed one.
-	return buildRuns(fill(a.totalOnly[measure][mode], {}), {
-		year: fiscalYear,
-		total: totalStr,
-	});
+	return wrap(
+		buildRuns(fill(a.totalOnly[measure][mode], {}), {
+			year: fiscalYear,
+			total: totalStr,
+		}),
+	);
 }

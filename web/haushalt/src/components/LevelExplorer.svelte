@@ -184,8 +184,10 @@ export function planCentreTextFit(
 // persistence. Renders pure build-time SVG with d3-shape arcs; imports no
 // catalogue, locale module, or formatter.
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
+import type { TermPopoverData } from "../lib/terms.ts";
 import BarRow from "./BarRow.svelte";
 import PerResidentAmount from "./PerResidentAmount.svelte";
+import Term from "./Term.svelte";
 
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
 type ShadeStep = 1 | 2 | 3 | 4 | 5;
@@ -193,6 +195,7 @@ type ShadeStep = 1 | 2 | 3 | 4 | 5;
 export interface RingAnswerRun {
 	text: string;
 	lang?: string;
+	term?: TermPopoverData;
 }
 
 export interface RingAnswerSentence {
@@ -869,7 +872,9 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 			{#if answerSentence}
 				<p class="ring-answer tnum" data-ring-answer>
 					{#each answerSentence.runs as run, idx (idx)}
-						{#if run.lang}
+						{#if run.term}
+							<Term data={run.term} />
+						{:else if run.lang}
 							<span lang={run.lang}>{run.text}</span>
 						{:else}
 							{run.text}

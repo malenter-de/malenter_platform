@@ -1003,9 +1003,16 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 						amount: fmtEuro(sum as number, locale, dash),
 					}),
 				);
-			const inForceColHeader = fill(src.role === "actual" ? cb.sec5YearColActual : cb.sec5YearColPlan, {
-				year: fy.fiscal_year,
-			});
+			const inForceColHeader = fill(
+				src.role === "actual"
+					? src.figure_kind === "preliminary_result"
+						? cb.sec5YearColProvisional
+						: cb.sec5YearColActual
+					: cb.sec5YearColPlan,
+				{
+					year: fy.fiscal_year,
+				},
+			);
 			const origColHeader = fill(cb.sec5YearColOrigPlan, { year: fy.fiscal_year });
 			suppNotes.push(
 				partialOrigVals?.size && rowSums.length
@@ -1138,7 +1145,9 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		const hTpl = origFallback
 			? cb.sec5YearColOrigPlan
 			: src.role === "actual"
-				? cb.sec5YearColActual
+				? src.figure_kind === "preliminary_result"
+					? cb.sec5YearColProvisional
+					: cb.sec5YearColActual
 				: cb.sec5YearColPlan;
 		dCols.push({ year: fy.fiscal_year, header: fill(hTpl, { year: fy.fiscal_year }), values: vals });
 	}
@@ -1207,7 +1216,13 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		if (!income || positiveIncomeKinds(income.default).length === 0) continue;
 		const supp = suppNumber(fy, planByYear) !== null;
 		const header = fill(
-			fy.status === "actual" ? cb.sec5YearColActual : supp ? cb.sec5YearColPlanSupp : cb.sec5YearColPlan,
+			fy.status === "actual"
+				? income.default.figure_kind === "preliminary_result"
+					? cb.sec5YearColProvisional
+					: cb.sec5YearColActual
+				: supp
+					? cb.sec5YearColPlanSupp
+					: cb.sec5YearColPlan,
 			{ year: fy.fiscal_year },
 		);
 		const byRow = new Map<number, number>();
@@ -1586,7 +1601,13 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 				const amt = r.isPlanning ? r.planningExact : (r.actualExact ?? r.plannedExact);
 				if (!amt) return [];
 				if (r.isPlanning) hasPlanning = true;
-				const tag = r.isPlanning ? cb.sec8TagPlanning : r.actualExact ? cb.sec8TagActual : cb.sec8TagPlanned;
+				const tag = r.isPlanning
+					? cb.sec8TagPlanning
+					: r.actualExact
+						? r.actualIsProvisional
+							? cb.sec8TagProvisional
+							: cb.sec8TagActual
+						: cb.sec8TagPlanned;
 				return [`${r.year} (${tag}): ${clean(amt)}`];
 			});
 			if (course.length) {

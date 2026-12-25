@@ -399,6 +399,9 @@ if (!useAccountsMode && (plan.supplements?.length ?? 0) > 0) {
 if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
 }
+if (!useAccountsMode && ctx.isPartsActual) {
+	termIds.push("vorlaeufiges-ergebnis");
+}
 const allTermNotes = buildTermNotes(termIds, locale);
 ---
 

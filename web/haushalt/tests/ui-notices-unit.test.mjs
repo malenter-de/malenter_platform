@@ -7,6 +7,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { copy } from "../src/copy/index.ts";
+import { buildRingAnswerSentence } from "../src/lib/ring-answer.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
+import { buildTotalsStripItems } from "../src/lib/view-helpers.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -67,4 +71,69 @@ test("hh-ui-notices (spacing): TrendNode, LeadCompare, UnitColumnsChart, Layout,
 		/\.section-stack\s*\{[^}]*gap:/,
 		"IncomeOverview.astro must define .section-stack vertical gap so notices never touch the picture row",
 	);
+});
+
+test("hh-ui-notices Req 5 (vorläufig): glossary term, TotalsStrip, ring answer, and chart textures name provisional results in both languages", () => {
+	for (const locale of ["de", "en"]) {
+		const term = copy[locale].pages.glossary.terms.find((entry) => entry.id === "vorlaeufiges-ergebnis");
+		assert.ok(term, `${locale}: glossary must define vorlaeufiges-ergebnis`);
+		assert.ok(term.short.length > 20, `${locale}: vorlaeufiges-ergebnis must have a one-sentence explanation`);
+
+		const tracker = createSectionTermTracker(locale, `prov-${locale}`);
+		const strip = buildTotalsStripItems({
+			income: 10_000_000,
+			expenses: 11_000_000,
+			result: -1_000_000,
+			fiscalYear: 2024,
+			isActual: true,
+			isProvisional: true,
+			locale,
+			termTracker: tracker,
+		});
+		const expectedWord = locale === "de" ? "vorläufiges Ergebnis" : "provisional result";
+		const forbiddenWord = locale === "de" ? /\btatsächlich\b/i : /\bactual\b/i;
+		for (const item of strip.items) {
+			assert.ok(
+				item.label.includes(`2024, ${expectedWord}`),
+				`${locale} TotalsStrip ${item.kind}: expected "2024, ${expectedWord}", got "${item.label}"`,
+			);
+			assert.doesNotMatch(
+				item.label,
+				forbiddenWord,
+				`${locale} TotalsStrip ${item.kind}: must not say actual/tatsächlich`,
+			);
+		}
+		const hasProvPopover = strip.items.some((item) =>
+			item.labelSegments?.some((seg) => seg.kind === "term" && seg.term.termId === "vorlaeufiges-ergebnis"),
+		);
+		assert.ok(hasProvPopover, `${locale}: provisional word in TotalsStrip must open its one-sentence glossary popover`);
+
+		const answer = buildRingAnswerSentence({
+			locale,
+			fiscalYear: 2024,
+			isActual: true,
+			isProvisional: true,
+			measure: "expenses",
+			total: 11_000_000,
+			parts: [
+				{ label: "Schule und Kultur", amount: 6_000_000, share: 6 / 11, shareLabel: "55\u00a0%", reported: true },
+				{ label: "Verwaltung", amount: 5_000_000, share: 5 / 11, shareLabel: "45\u00a0%", reported: true },
+			],
+		});
+		assert.ok(answer.text.includes(expectedWord), `${locale} ring answer must say "${expectedWord}": ${answer.text}`);
+		assert.doesNotMatch(
+			answer.text,
+			forbiddenWord,
+			`${locale} ring answer must not say actual/tatsächlich: ${answer.text}`,
+		);
+
+		const annTracker = createSectionTermTracker(locale, `ann-${locale}`);
+		const segs = annotateTextWithTerms(`2024, ${expectedWord}`, annTracker);
+		assert.ok(
+			segs.some((s) => s.kind === "term" && s.term.termId === "vorlaeufiges-ergebnis"),
+			`${locale}: annotateTextWithTerms must link "${expectedWord}" to vorlaeufiges-ergebnis`,
+		);
+		assert.ok(copy[locale].chartTextures.provisional, `${locale}: chartTextures.provisional must be defined`);
+		assert.ok(copy[locale].chartTextures.actualMixed, `${locale}: chartTextures.actualMixed must be defined`);
+	}
 });

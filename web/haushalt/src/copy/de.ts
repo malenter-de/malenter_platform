@@ -266,7 +266,7 @@ export const de = {
 		},
 	},
 	roles: {
-		actual: "Ist-Ergebnis (tatsächlich)",
+		actual: "Vorläufiges Ergebnis",
 		previous_plan: "Vorjahresansatz (geplant)",
 		plan: "Ansatz (geplant)",
 		planning: "Finanzplanung",
@@ -277,7 +277,7 @@ export const de = {
 	// Column heads of a table: the same words with soft hyphens, so a narrow
 	// column breaks a long word at its joint and not where the room ends.
 	rolesHead: {
-		actual: "Ist-Ergebnis (tatsächlich)",
+		actual: "Vorläufiges Ergebnis",
 		previous_plan: "Vorjahres\u00ADansatz (geplant)",
 		plan: "Ansatz (geplant)",
 		planning: "Finanz\u00ADplanung (geplant)",
@@ -286,7 +286,7 @@ export const de = {
 		carryover: "Übertragene Er\u00ADmächtigungen",
 	} satisfies Record<Role, string>,
 	rolesShort: {
-		actual: "Ist-Ergebnis",
+		actual: "vorläufiges Ergebnis",
 		previous_plan: "Vorjahresansatz",
 		plan: "Ansatz",
 		planning: "Finanzplanung",
@@ -373,8 +373,10 @@ export const de = {
 		pictureBars: "Balken",
 		answer: {
 			basisActual: "tatsächlich",
+			basisProvisional: "vorläufiges Ergebnis",
 			basisPlanned: "geplant",
 			basisAdjActual: "tatsächlichen",
+			basisAdjProvisional: "vorläufigen",
 			basisAdjPlanned: "geplanten",
 			noFigure: "Für {year} sind hier keine {basisAdj} Beträge ausgewiesen.",
 			negativeSingle: "Die Summe liegt {year} ({basis}) bei {total} – einziger Posten: {part}.",
@@ -388,132 +390,168 @@ export const de = {
 			single: {
 				expenses: {
 					actual: "Tatsächlich waren es {year} insgesamt {total} – einziger Posten: {part} ({share}).",
+					provisional: "{year}, vorläufiges Ergebnis: insgesamt {total} – einziger Posten: {part} ({share}).",
 					planned: "Geplant sind {year} insgesamt {total} – einziger Posten: {part} ({share}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Tatsächlich waren es {year} insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
+					provisional: "{year}, vorläufiges Ergebnis: insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
 					planned: "Geplant sind {year} insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Tatsächlich waren es {year} insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
+					provisional: "{year}, vorläufiges Ergebnis: insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
 					planned: "Geplant sind {year} insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			largest: {
 				expenses: {
 					actual: "Größter Posten: {part} ({share} von {total} tatsächlich, {year}).",
+					provisional: "Größter Posten: {part} ({share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größter Posten: {part} ({share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Größte Einnahme: {part} ({share} von {total} tatsächlich, {year}).",
+					provisional: "Größte Einnahme: {part} ({share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größte Einnahme: {part} ({share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Größter Zinsposten: {part} ({share} von {total} tatsächlich, {year}).",
+					provisional: "Größter Zinsposten: {part} ({share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größter Zinsposten: {part} ({share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			tied: {
 				expenses: {
 					actual: "Größte Posten: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					provisional: "Größte Posten: {partA} und {partB} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größte Posten: {partA} und {partB} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Größte Einnahmen: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					provisional: "Größte Einnahmen: {partA} und {partB} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größte Einnahmen: {partA} und {partB} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Größte Zinsposten: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					provisional: "Größte Zinsposten: {partA} und {partB} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned: "Größte Zinsposten: {partA} und {partB} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			tiedMany: {
 				expenses: {
 					actual:
 						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					provisional:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual:
 						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					provisional:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual:
 						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					provisional:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total}, {year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			largestWithNegative: {
 				expenses: {
 					actual: "Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned: "Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned: "Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned: "Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			tiedWithNegative: {
 				expenses: {
 					actual:
 						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual:
 						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual:
 						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			tiedManyWithNegative: {
 				expenses: {
 					actual:
 						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual:
 						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual:
 						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					provisional:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} ({year}, vorläufiges Ergebnis).",
 					planned:
 						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 			totalOnly: {
 				expenses: {
 					actual: "Die tatsächlichen Ausgaben {year} lagen bei {total}.",
+					provisional: "Ausgaben {year}, vorläufiges Ergebnis: {total}.",
 					planned: "Die geplanten Ausgaben {year} liegen bei {total}.",
-				} satisfies Record<FigureMode, string>,
+				},
 				income: {
 					actual: "Die tatsächlichen Einnahmen {year} lagen bei {total}.",
+					provisional: "Einnahmen {year}, vorläufiges Ergebnis: {total}.",
 					planned: "Die geplanten Einnahmen {year} liegen bei {total}.",
-				} satisfies Record<FigureMode, string>,
+				},
 				interest: {
 					actual: "Die tatsächlichen Zinsen {year} lagen bei {total}.",
+					provisional: "Zinsen {year}, vorläufiges Ergebnis: {total}.",
 					planned: "Die geplanten Zinsen {year} liegen bei {total}.",
-				} satisfies Record<FigureMode, string>,
+				},
 			},
 		},
 		otherSegment: "Übrige",
@@ -526,11 +564,14 @@ export const de = {
 			actual: "Tatsächliche Ausgaben {year}",
 			planned: "Geplante Ausgaben {year}",
 		} satisfies Record<FigureMode, string>,
+		ringRootLabelProvisional: "Vorläufiges Ergebnis {year}",
+		ringCentreProvisional: "vorläufiges Ergebnis",
 		ringSplitPrimaryLabel: "geplant",
 		ringSplitSecondaryLabel: "tatsächlich",
 		ringBasisSummary: "Was zählt hier mit?",
 		subComparePlanned: "geplant {amount}",
 		subCompareActual: "tatsächlich {amount}",
+		subCompareProvisional: "vorläufiges Ergebnis {amount}",
 		subCompareYear: "{year}: {amount}",
 		subCompareYearWithBasis: "{year} ({basis}): {amount}",
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
@@ -562,7 +603,9 @@ export const de = {
 		viewOverYearsForYear: "Über die Jahre ({year})",
 		leadOtherBasisPlanned: "Geplant waren ({year})",
 		leadOtherBasisActual: "Tatsächlich ({year})",
+		leadOtherBasisProvisional: "Vorläufiges Ergebnis ({year})",
 		leadPrevYearActual: "Im Jahr davor, {year}, tatsächlich",
+		leadPrevYearProvisional: "Im Jahr davor, {year}, vorläufiges Ergebnis",
 		leadPrevYearPlanned: "Im Jahr davor, {year}, geplant",
 		leadNoDiffOtherBasis: "andere Grundlage, keine Differenz",
 		diffMore: "{amount} mehr",
@@ -570,6 +613,7 @@ export const de = {
 		diffSame: "unverändert",
 		tableColPart: "Teil",
 		tableColActual: "{year} tatsächlich",
+		tableColProvisional: "{year} vorläufiges Ergebnis",
 		tableColPlanned: "{year} geplant",
 		tableCaption: "Vergleich der Teile nach Ausgaben (Beträge in Euro, nicht preisbereinigt).",
 		tableRegionLabel: "Vergleichstabelle der Teile",
@@ -710,6 +754,7 @@ export const de = {
 			actual: "Einnahmen {year}",
 			planned: "Einnahmen {year}",
 		} satisfies Record<FigureMode, string>,
+		ringRootLabelProvisional: "Einnahmen {year} (vorläufiges Ergebnis)",
 		ringParentLabel: "Einnahmen {year}",
 		ringParentShortLabel: "Einnahmen",
 		outerRingNote: ": {share} der laufenden Einnahmen (äußerer Ring, hervorgehoben).",
@@ -956,9 +1001,13 @@ export const de = {
 		headingRoot: "Über die Jahre: Wie haben sich die Ausgaben von {municipality} entwickelt?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
 		leadBoth: "{actualYear} waren es tatsächlich {actualAmount}. Für {planYear} sind {planAmount} geplant.",
+		leadBothProvisional:
+			"{actualYear}, vorläufiges Ergebnis: {actualAmount}. Für {planYear} sind {planAmount} geplant.",
 		statsLinkIntro: "Schulden und Steuersätze über längere Zeiträume:",
 		leadActualOnly:
 			"{actualYear} waren es tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
+		leadActualOnlyProvisional:
+			"{actualYear}, vorläufiges Ergebnis: {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadPlanOnly:
 			"Für {planYear} sind {planAmount} geplant. Für diese Ebene liegt in dieser Veröffentlichung noch kein Ergebnis vor.",
 		leadPerCapitaBoth: "Das sind {actualPerCapita} für {actualYear} und {planPerCapita} für {planYear}.",
@@ -1138,14 +1187,17 @@ export const de = {
 			actual: "Thema {year} (tatsächlich)",
 			planned: "Thema {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
+		ringCentreLabelProvisional: "Thema {year} (vorläufiges Ergebnis)",
 		ringCentreIncomeLabel: {
 			actual: "Einnahmen {year} (tatsächlich)",
 			planned: "Einnahmen {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
+		ringCentreIncomeLabelProvisional: "Einnahmen {year} (vorläufiges Ergebnis)",
 		ringCentreInterestLabel: {
 			actual: "Gezahlte Zinsen {year} (tatsächlich)",
 			planned: "Gezahlte Zinsen {year} (geplant)",
 		} satisfies Record<FigureMode, string>,
+		ringCentreInterestLabelProvisional: "Gezahlte Zinsen {year} (vorläufiges Ergebnis)",
 		explainer:
 			"Dieses Thema bündelt zusammengehörige Aufgaben und Gebäude aus dem Haushaltsplan zu einer Alltagssumme (laufende Ausgaben ohne interne Verrechnungen). Jeder Eintrag führt direkt zum Teilplan.",
 		explainerIncome:
@@ -1224,10 +1276,12 @@ export const de = {
 		itemsColPosition: "Posten",
 		itemsColAccount: "Konto",
 		itemsBasisActualShort: "Ist",
+		itemsBasisProvisionalShort: "vorl.",
 		itemsBasisPlanShort: "Plan",
 		itemsBasisPlanningShort: "Planung",
 		itemsBasisOriginalShort: "urspr. Plan",
 		itemsBasisActual: "tatsächlich",
+		itemsBasisProvisional: "vorl. Ergebnis",
 		itemsBasisPlan: "geplant",
 		itemsBasisPlanning: "Finanzplanung",
 		itemsBasisOriginal: "ursprünglicher Plan",
@@ -1789,6 +1843,8 @@ export const de = {
 	},
 	chartTextures: {
 		actual: "tatsächlich (gefüllt)",
+		provisional: "vorläufiges Ergebnis (gefüllt)",
+		actualMixed: "tatsächlich / vorläufiges Ergebnis (gefüllt)",
 		plan: "geplant (Umriss)",
 		planning: "Finanzplanung (gestrichelt)",
 	},
@@ -1817,8 +1873,11 @@ export const de = {
 		cardRemainderBoth: "dazu Zinsen und Verrechnungen: {amount}",
 		cardRemainderOther: "dazu Zinsen und weitere Posten: {amount}",
 		actualCardHeading: "Das neueste Ergebnis: {year} · tatsächlich",
+		actualCardHeadingProvisional: "Das neueste Ergebnis: {year}, vorläufiges Ergebnis",
 		actualCardExpensesLabel: "Ausgaben, tatsächlich",
+		actualCardExpensesLabelProvisional: "Ausgaben, vorläufiges Ergebnis",
 		actualCardExpensesLabelWithTechnical: "Ausgaben (ordentliche Aufwendungen), tatsächlich",
+		actualCardExpensesLabelWithTechnicalProvisional: "Ausgaben (ordentliche Aufwendungen), vorläufiges Ergebnis",
 		actualCardPlannedLabel: "Geplant waren ({year})",
 		actualCardPlannedPrefix: "Ausgaben geplant:",
 		actualCardDiffLabel: "Abweichung vom Plan",
@@ -1840,6 +1899,7 @@ export const de = {
 		chartLegendHeldBack: "unvollständig (Tabellen zurückgehalten)",
 		chartAltPrefix: "Säulendiagramm der Ausgaben nach Haushaltsjahr, nicht preisbereinigt:",
 		chartPointActual: "tatsächlich {amount}",
+		chartPointProvisional: "vorläufiges Ergebnis {amount}",
 		chartPointPlanned: "geplant {amount}",
 		chartPointPlanning: "Finanzplanung – noch nicht beschlossen {amount}",
 		planningNote:
@@ -1853,6 +1913,9 @@ export const de = {
 			"Ausgaben je Haushaltsjahr: tatsächliche Ergebnisse, geplante Ansätze, Abweichung innerhalb desselben Jahres und gelesene Haushaltspläne (nicht preisbereinigt).",
 		tableColYear: "Jahr",
 		tableColActual: "tatsächlich",
+		tableColProvisional: "vorläufiges Ergebnis",
+		tableColActualMixed: "Ergebnis",
+		tableCellProvisionalTag: "vorläufig",
 		tableColPlanned: "geplant",
 		tableColPerCapita: "je Einwohnerin und Einwohner (Ist, sonst Plan)",
 		tableColDiff: "Abweichung",
@@ -1884,6 +1947,7 @@ export const de = {
 		csvColSources: "Gelesen aus",
 		areasHeadingPlanned: "Wofür {year}? (geplant)",
 		areasHeadingActual: "Wofür {year}? (tatsächlich)",
+		areasHeadingProvisional: "Wofür {year}? (vorläufiges Ergebnis)",
 		askAiPrompt: "Lieber fragen?",
 		askAiLink: "KI fragen",
 		areasExplainer:
@@ -1904,6 +1968,7 @@ export const de = {
 		ariaLabel: "Gesamtzahlen {year} ({basis})",
 		basisPlanned: "geplant",
 		basisActual: "tatsächlich",
+		basisProvisional: "vorläufiges Ergebnis",
 		incomeLabel: "Einnahmen (ordentliche Erträge) · {year}, {basis}",
 		expensesLabel: "Ausgaben (ordentliche Aufwendungen) · {year}, {basis}",
 		resultLabel: "Ergebnis · {year}, {basis}",
@@ -2411,6 +2476,15 @@ export const de = {
 					germanTerm: null,
 					short: "Der Betrag, der in einem abgeschlossenen Jahr tatsächlich angefallen ist.",
 					definition: "Der Betrag, der in einem abgeschlossenen Jahr tatsächlich angefallen ist.",
+				},
+				{
+					id: "vorlaeufiges-ergebnis",
+					term: "Vorläufiges Ergebnis",
+					germanTerm: null,
+					short:
+						"Ein Ergebnis, das ein späterer Haushaltsplan vor dem endgültigen Jahresabschluss druckt – die Abschlusszahlen können noch abweichen.",
+					definition:
+						"Ein Ergebnis, das ein späterer Haushaltsplan druckt, bevor der Jahresabschluss fertig ist. Die endgültigen Zahlen des Jahresabschlusses können davon abweichen.",
 				},
 				{
 					id: "finanzplanung",
@@ -2952,7 +3026,7 @@ export const de = {
 		headRulesHeading: "Regeln:",
 		headRules: [
 			"Antworte nur aus diesen Dateien; fehlt etwas, sage „das steht nicht in den Daten“.",
-			"Nenne zu jeder Zahl Jahr und Stand (Plan, Ist-Ergebnis, Finanzplanung).",
+			"Nenne zu jeder Zahl Jahr und Stand (Plan, vorl. Ergebnis, Jahresabschluss, Finanzplanung).",
 			"Ausgaben sind nicht Netto-Kosten: nenne beide oder das Ergebnis, wo angegeben.",
 			"Nutze gültige Zahlen nach Nachtragshaushalten.",
 			"Beende jede Antwort mit der Seitenadresse (Basisadresse + Pfad ab /) des genannten Jahres.",
@@ -3056,6 +3130,7 @@ export const de = {
 		sec5KindsPathNoteSupp: "Seitenpfad je Jahr: {pattern} ({years}; * = aktueller Plan inkl. Nachtragshaushalt).",
 		sec5ColKind: "Einnahmenart",
 		sec5YearColActual: "{year} (Ist)",
+		sec5YearColProvisional: "{year} (vorl. Ergebnis)",
 		sec5YearColPlan: "{year} (Plan)",
 		sec5YearColPlanSupp: "{year} (Plan*)",
 		sec5YearColOrigPlan: "{year} (Ursprungsplan)",
@@ -3152,6 +3227,7 @@ export const de = {
 		sec8CourseLabelIncome: "Verlauf (Einnahmen)",
 		sec8CourseLabelInterest: "Verlauf (gezahlte Zinsen)",
 		sec8TagActual: "Ist",
+		sec8TagProvisional: "vorl. Ergebnis",
 		sec8TagPlanned: "Plan",
 		sec8TagPlanning: "Finanzplanung",
 		sec8PagePattern: "Seitenpfad je Jahr: {pattern} (vorhanden für {years}; Finanzplanung: {trendPath})",

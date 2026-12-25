@@ -196,6 +196,11 @@ export function canonicalIncomeKindView(entry: FiscalYear, wantedView: YearViewM
 	return isAccountsOnlyActual(entry) || hasDistinctPlanSubpages(entry) ? "plan" : "default";
 }
 
+/** Whether an API `FigureKind` represents a preliminary result from a budget plan (not annual accounts). */
+export function isPreliminaryFigureKind(figureKind: string | null | undefined): boolean {
+	return figureKind === "preliminary_result";
+}
+
 /** Exact display basis for a fiscal-year page and its year-menu entry. */
 export type PageBasis = "plan" | "actual" | "actual-provisional" | "actual-plan-split";
 
