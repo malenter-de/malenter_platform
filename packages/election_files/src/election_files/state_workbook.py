@@ -133,7 +133,7 @@ def read_state_workbook(
             if "state_prefix_col" in roles
             else (resolved_prefix or "")
         )
-        sk = parse_statistical_key(raw_key, source_ref=source_ref)
+        sk = parse_statistical_key(raw_key, source_ref=f"{path.name}:{source_ref}")
         amt_raw = (
             cell_to_clean_str(
                 cell_at(row, amt_col),

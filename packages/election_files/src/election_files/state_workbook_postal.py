@@ -174,7 +174,7 @@ def index_workbook_postal_rows(
             if "state_prefix_col" in roles
             else (resolved_prefix or "")
         )
-        sk = parse_statistical_key(raw_key, source_ref=f"{sheet.name}:row {row_no}")
+        sk = parse_statistical_key(raw_key, source_ref=f"{filename}:{sheet.name}:row {row_no}")
         amt_raw = (
             cell_to_clean_str(
                 cell_at(row, amt_col),
