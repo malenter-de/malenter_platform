@@ -4,7 +4,7 @@
 // title + sr-only, and a per-resident line via PerResidentAmount wherever >= 1 EUR/resident.
 // Imports no catalogue or formatter.
 import type { TotalsStripItem } from "../lib/view-helpers.ts";
-import PerResidentAmount from "./PerResidentAmount.astro";
+import PerResidentAmount from "./PerResidentAmount.svelte";
 import TermText from "./TermText.astro";
 
 interface Props {
@@ -234,9 +234,10 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 	font-weight: 600;
 }
 
+.fig-strip dt .term-trigger,
 .fig-result-word .term-trigger {
-	padding: 0.35rem 0;
-	margin: -0.35rem 0;
+	padding: 0.42rem 0;
+	margin: -0.42rem 0;
 }
 
 .fig-card .fig-per-capita {
@@ -269,7 +270,7 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto;
 		max-width: none;
-		gap: 0.18rem;
+		gap: 0.12rem;
 	}
 
 	.fig-source-jump {
@@ -281,15 +282,15 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 0.02rem 0.4rem;
-		padding: 0.5rem 0.7rem;
+		gap: 0 0.35rem;
+		padding: 0.5rem 0.6rem;
 	}
 
 	.fig-strip dt {
 		flex: 1 1 9.5rem;
 		min-width: 0;
-		font-size: 0.78rem;
-		line-height: 1.18;
+		font-size: 0.72rem;
+		line-height: 1.12;
 	}
 
 	.fig-amount,
@@ -297,32 +298,33 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 		flex: 0 1 auto;
 		margin-inline-start: auto;
 		text-align: right;
-		font-size: 1rem;
+		font-size: 0.96rem;
+		line-height: 1.08;
 		white-space: normal;
 	}
 
 	.fig-missing {
-		font-size: 0.9rem;
+		font-size: 0.88rem;
 	}
 
 	.fig-result-word {
-		font-size: 0.78rem;
+		font-size: 0.76rem;
 		white-space: normal;
 	}
 
 	.fig-original,
 	.fig-bridge {
 		flex: 1 0 100%;
-		font-size: 0.74rem;
-		line-height: 1.2;
+		font-size: 0.73rem;
+		line-height: 1.18;
 	}
 
 	.fig-card .fig-per-capita {
 		flex: 1 0 100%;
 		padding-top: 0;
 		border-top: 0;
-		font-size: 0.75rem;
-		line-height: 1.18;
+		font-size: 0.72rem;
+		line-height: 1.1;
 	}
 
 	.fig-card .fig-per-capita-empty {

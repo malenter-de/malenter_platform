@@ -15,7 +15,6 @@ import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
-import TotalsStrip from "../components/TotalsStrip.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
@@ -39,12 +38,12 @@ import {
 } from "../lib/accounts-items.ts";
 import { type AnnualAccounts, getAccounts, getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { getNavigableYears, hasAccountsResult, resolveYearContext } from "../lib/budget.ts";
-import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
+import { formatEuroShort } from "../lib/format.ts";
 import { buildDistinctTitle } from "../lib/page-meta.ts";
 import { buildExpenseKindContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, formatPages, type TotalsStripItem, type TrailStep } from "../lib/view-helpers.ts";
+import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -85,27 +84,14 @@ const kindLabelLang = breakdown.plainLabelLang;
 const officialLabel = breakdown.officialLabel;
 const dominanceNote = breakdown.dominance?.line ?? null;
 const headlineAmount = breakdown.rowActual ?? breakdown.itemsActualSum;
-const basisWord = t.totalsStrip.basisActual;
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
 const headlinePerCapita = computePerCapitaAmount(headlineAmount, popDenom, locale, false);
-const kindStripItems: TotalsStripItem[] =
-	headlineAmount !== null
-		? [
-				{
-					kind: "expenses",
-					label: fill(ek.kindTotalLabel, { kindName: kindLabel, year: fiscalYear, basis: basisWord }),
-					labelLang: kindLabelLang,
-					amountShort: formatEuroShort(headlineAmount, locale),
-					amountExact: formatEuroExact(headlineAmount, locale),
-					missingLabel: t.lensView.notReported,
-					perCapita: headlinePerCapita
-						? { roundedLabel: headlinePerCapita.roundedLabel, exactLabel: headlinePerCapita.exactLabel }
-						: null,
-					isHeadline: true,
-				},
-			]
-		: [];
-const kindStripAriaLabel = fill(t.totalsStrip.ariaLabel, { year: fiscalYear, basis: basisWord });
+const belowRingPerResident = headlinePerCapita
+	? {
+			roundedLabel: fill(t.perCapita.belowRingSentence, { amountLine: headlinePerCapita.roundedLabel }),
+			exactLabel: headlinePerCapita.exactLabel,
+		}
+	: null;
 const perCapitaNote =
 	population && popDenom && headlinePerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 
@@ -219,8 +205,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				</p>
 			)}
 
-			{kindStripItems.length > 0 && <TotalsStrip ariaLabel={kindStripAriaLabel} items={kindStripItems} />}
-
 			<ControlBar
 				ariaLabel={t.ui.controlBarLabel}
 				groups={controlBarGroups}
@@ -276,6 +260,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
 				ringNote={explorer.ringNote}
+				belowRingPerResident={belowRingPerResident}
 				expensesBasisSummary={explorer.expensesBasisSummary}
 			/>
 

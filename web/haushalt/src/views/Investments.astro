@@ -12,7 +12,6 @@ import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
-import TotalsStrip from "../components/TotalsStrip.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -64,7 +63,7 @@ import {
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, type TotalsStripItem, type TrailStep } from "../lib/view-helpers.ts";
+import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -150,51 +149,16 @@ const invModel = prepareInvestmentsSummaryModel({
 });
 
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
-const basisWord = heroIsActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
-const invStripSlots = { year: fiscalYear, basis: basisWord };
-const invStripItems: TotalsStripItem[] = invModel.hasAnyFigure
-	? (
-			[
-				{
-					kind: "investing_out" as const,
-					label: fill(inv.stripInvestingOutLabel, invStripSlots),
-					barKey: "investing_out" as const,
-					isHeadline: false,
-				},
-				{
-					kind: "borrowing" as const,
-					label: fill(inv.stripBorrowingLabel, invStripSlots),
-					barKey: "borrowing" as const,
-					isHeadline: false,
-				},
-				{
-					kind: "repayment" as const,
-					label: fill(inv.stripRepaymentLabel, invStripSlots),
-					barKey: "repayment" as const,
-					isHeadline: false,
-				},
-			] as const
-		).map((spec) => {
-			const bar = invModel.bars.find((b) => b.key === spec.barKey);
-			const pc = computePerCapitaAmount(bar?.amount ?? null, popDenom, locale, false);
-			return {
-				kind: spec.kind,
-				label: spec.label,
-				amountShort: bar?.amountShort ?? null,
-				amountExact: bar?.amountExact ?? null,
-				missingLabel: t.lensView.notReported,
-				supplementTag: bar?.originalLabel ? (invModel.supplementTag ?? null) : null,
-				originalLabel: bar?.originalLabel ?? null,
-				originalExact: bar?.originalLabel ?? null,
-				perCapita: pc ? { roundedLabel: pc.roundedLabel, exactLabel: pc.exactLabel } : null,
-				isHeadline: spec.isHeadline && bar?.amountShort !== null,
-			};
-		})
-	: [];
-const invStripAriaLabel = fill(t.totalsStrip.ariaLabel, invStripSlots);
-const hasInvPerCapita = invStripItems.some((item) => Boolean(item.perCapita));
+const investingOutBar = invModel.bars.find((b) => b.key === "investing_out") ?? null;
+const investingOutPerCapita = computePerCapitaAmount(investingOutBar?.amount ?? null, popDenom, locale, false);
+const belowPicturePerResident = investingOutPerCapita
+	? {
+			roundedLabel: fill(inv.perResidentOutflows, { amountLine: investingOutPerCapita.roundedLabel }),
+			exactLabel: investingOutPerCapita.exactLabel,
+		}
+	: null;
 const perCapitaNote =
-	population && popDenom && hasInvPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
+	population && popDenom && investingOutPerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 
 const kindGroups =
 	invView.source_kind === "accounts"
@@ -356,8 +320,6 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				)}
 			</h1>
 
-			{invStripItems.length > 0 && <TotalsStrip ariaLabel={invStripAriaLabel} items={invStripItems} />}
-
 			{(controlBarGroups.length > 0 || controlBarNote) && (
 				<ControlBar
 					ariaLabel={t.ui.controlBarLabel}
@@ -394,6 +356,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`}
 				model={invModel}
 				explanationSegments={invExplanationSegments}
+				belowPicturePerResident={belowPicturePerResident}
 			/>
 
 			{investmentUnits && invUnitsSupplementNotice && (

@@ -107,6 +107,31 @@ export function resolvePopulationDenominator(
 	};
 }
 
+function roundHalfAwayFromZero(amountEur: number, residents: number): number {
+	const roundedAbs =
+		Number.isInteger(amountEur) && Number.isInteger(residents)
+			? Math.floor((Math.abs(amountEur) * 2 + residents) / (residents * 2))
+			: Math.floor(Math.abs(amountEur / residents) + 0.5);
+	return roundedAbs === 0 ? 0 : amountEur < 0 ? -roundedAbs : roundedAbs;
+}
+
+/**
+ * Compute the rounded whole-euro per-resident value for CSV exports.
+ * The 1 EUR display limit applies to screen views only, never to data files:
+ * 0 EUR exports 0, any other amount with a population denominator exports its
+ * symmetrically rounded whole-euro quotient, and missing amount or missing
+ * population exports null (empty CSV cell).
+ */
+export function computePerCapitaCsvEur(
+	amountEur: number | null,
+	denominator: ResolvedDenominator | null,
+): number | null {
+	if (amountEur === null || denominator === null || denominator.residents <= 0) {
+		return null;
+	}
+	return roundHalfAwayFromZero(amountEur, denominator.residents);
+}
+
 /** Compute rounded whole-euro and exact-cents per-resident strings for one euro amount. */
 export function computePerCapitaAmount(
 	amountEur: number | null,
@@ -125,11 +150,7 @@ export function computePerCapitaAmount(
 	if (belowMin) {
 		return null;
 	}
-	const roundedAbs =
-		Number.isInteger(amountEur) && Number.isInteger(denominator.residents)
-			? Math.floor((Math.abs(amountEur) * 2 + denominator.residents) / (denominator.residents * 2))
-			: Math.floor(Math.abs(quotient) + 0.5);
-	const roundedEur = roundedAbs === 0 ? 0 : amountEur < 0 ? -roundedAbs : roundedAbs;
+	const roundedEur = roundHalfAwayFromZero(amountEur, denominator.residents);
 	const roundedFormatted = signed ? formatSignedChangeExact(roundedEur, locale) : formatEuroExact(roundedEur, locale);
 	const exactFormatted = signed ? formatSignedEuroCents(quotient, locale) : formatEuroCents(quotient, locale);
 	const pc = copy[locale].perCapita;

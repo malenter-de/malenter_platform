@@ -144,6 +144,7 @@ import { formatNodeIdentifier } from "./page-meta.ts";
 import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
+	computePerCapitaCsvEur,
 	type PerCapitaAmount,
 	type PerCapitaNoteProps,
 	type ResolvedDenominator,
@@ -1970,8 +1971,6 @@ export function prepareOverviewYears(
 		};
 
 		const denom = resolvePopulationDenominator(population, yr.fiscal_year, yr.status);
-		const pcActual = computePerCapitaAmount(actualVal, denom, locale, false);
-		const pcPlanned = computePerCapitaAmount(plannedVal, denom, locale, false);
 		const bestForPerCapita = actualVal !== null ? actualVal : plannedVal;
 		const pcBest = computePerCapitaAmount(bestForPerCapita, denom, locale, false);
 		if (denom && pcBest !== null) usedDenominators.push(denom);
@@ -2002,8 +2001,8 @@ export function prepareOverviewYears(
 				...(hasAnyPlanning ? [null] : []),
 				...(population
 					? [
-							pcActual ? pcActual.roundedEur : null,
-							pcPlanned ? pcPlanned.roundedEur : null,
+							computePerCapitaCsvEur(actualVal, denom),
+							computePerCapitaCsvEur(plannedVal, denom),
 							denom ? denom.residents : null,
 							denom ? denom.referenceDate : null,
 						]

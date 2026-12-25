@@ -84,6 +84,7 @@ import { formatNodeIdentifier } from "./page-meta.ts";
 import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
+	computePerCapitaCsvEur,
 	type PerCapitaAmount,
 	type PerCapitaNoteProps,
 	type ResolvedDenominator,
@@ -1467,7 +1468,7 @@ export function prepareTrendPage(
 					...(showIncomeAndResult ? [bestIncome, bestResult] : []),
 					...(population
 						? [
-								pcAmount ? pcAmount.roundedEur : null,
+								computePerCapitaCsvEur(bestForPerCapita, denom),
 								denom ? denom.residents : null,
 								denom ? denom.referenceDate : null,
 							]
@@ -1643,7 +1644,7 @@ export function prepareTrendPage(
 					...(showIncomeAndResult ? [planningIncome, planningResult] : []),
 					...(population
 						? [
-								pcAmount ? pcAmount.roundedEur : null,
+								computePerCapitaCsvEur(planningExpenses, denom),
 								denom ? denom.residents : null,
 								denom ? denom.referenceDate : null,
 							]

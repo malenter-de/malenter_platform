@@ -13,7 +13,7 @@ import CorrectionSummaryLine from "../components/CorrectionSummaryLine.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
-import PerResidentAmount from "../components/PerResidentAmount.astro";
+import PerResidentAmount from "../components/PerResidentAmount.svelte";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
@@ -54,6 +54,7 @@ import {
 import {
 	canonicalInvestmentsView,
 	canonicalYearView,
+	getColumnFigure,
 	getColumnFigureIndex,
 	getPlanningYears,
 	hasAccountsResult,
@@ -684,8 +685,26 @@ const description = fill(t.meta.homeDescription, {
 	municipality: budget.area.name,
 });
 
+const featuredDenom = resolvePopulationDenominator(population, featuredYear.fiscal_year, featuredYear.status);
+const featuredRingAmount = getColumnFigure(featuredTaskIndex.root.figures, featuredCol)?.expenses ?? null;
+const featuredRingPc = computePerCapitaAmount(featuredRingAmount, featuredDenom, locale, false);
+const homeShowsBothBases = Boolean(newestPlan && newestActual);
+const featuredRingBasisWord = featuredIsActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
+const featuredBelowRingPerResident = featuredRingPc
+	? {
+			roundedLabel: homeShowsBothBases
+				? fill(t.perCapita.belowRingSentenceWithBasis, {
+						amountLine: featuredRingPc.roundedLabel,
+						basis: featuredRingBasisWord,
+					})
+				: fill(t.perCapita.belowRingSentence, { amountLine: featuredRingPc.roundedLabel }),
+			exactLabel: featuredRingPc.exactLabel,
+		}
+	: null;
+
 const hasHomePerCapita = Boolean(
 	overviewYears.hasPerCapita ||
+		featuredRingPc ||
 		planIncomePerCapita ||
 		planExpensesPerCapita ||
 		planResultPerCapita ||
@@ -693,10 +712,11 @@ const hasHomePerCapita = Boolean(
 		actualExpensesPerCapita ||
 		actualResultPerCapita,
 );
+const fallbackDenom = planDenom ?? actualDenom;
 const homePerCapitaNote =
 	overviewYears.perCapitaNote ??
-	(hasHomePerCapita && population && (planDenom ?? actualDenom)
-		? buildPerCapitaSourceNote(population, (planDenom ?? actualDenom)!, locale)
+	(hasHomePerCapita && population && fallbackDenom
+		? buildPerCapitaSourceNote(population, fallbackDenom, locale)
 		: null);
 ---
 
@@ -823,6 +843,7 @@ const homePerCapitaNote =
 				rows={featuredExplorer.rows}
 				segments={featuredExplorer.segments}
 				otherNote={featuredExplorer.otherNote}
+				belowRingPerResident={featuredBelowRingPerResident}
 				expensesBasisSummary={featuredExplorer.expensesBasisSummary}
 				expensesBasisNote={featuredInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				lensExplainer={ov.areasExplainer}

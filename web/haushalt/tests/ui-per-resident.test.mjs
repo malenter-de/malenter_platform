@@ -64,6 +64,34 @@ function formatExpectedPerCapita(amountEur, residents, locale, signed = false) {
 	return locale === "de" ? `${amt} je Einwohnerin und Einwohner` : `${amt} per resident`;
 }
 
+function parseCsvLine(line) {
+	const cols = [];
+	let cur = "";
+	let inQuotes = false;
+	for (let i = 0; i < line.length; i += 1) {
+		const ch = line[i];
+		if (inQuotes) {
+			if (ch === '"' && line[i + 1] === '"') {
+				cur += '"';
+				i += 1;
+			} else if (ch === '"') {
+				inQuotes = false;
+			} else {
+				cur += ch;
+			}
+		} else if (ch === '"') {
+			inQuotes = true;
+		} else if (ch === ",") {
+			cols.push(cur);
+			cur = "";
+		} else {
+			cur += ch;
+		}
+	}
+	cols.push(cur);
+	return cols;
+}
+
 function decodeDataCsvHref(html) {
 	const m = html.match(/href="(data:text\/csv[^"]+)"/i);
 	assert.ok(m, "expected data:text/csv download link");
@@ -445,7 +473,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 				["en", c.en, c.expectedEn, c.forbiddenEn ?? []],
 			]) {
 				const html = await readFile(routeToDistFile(distDir, route), "utf8");
-				const pcCount = (html.match(/\bdata-per-capita\b/g) ?? []).length;
+				const pcCount = (html.match(/\bdata-per-capita(?!-)/g) ?? []).length;
 				assert.equal(
 					pcCount,
 					c.exactCount,
@@ -463,7 +491,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 				);
 				if (c.expectBelowRing === true) {
 					assert.ok(explorerMatch, `${c.kind} (${route}): missing LevelExplorer before .explorer-list`);
-					const belowRingCount = (explorerMatch[1].match(/\bdata-per-capita\b/g) ?? []).length;
+					const belowRingCount = (explorerMatch[1].match(/\bdata-per-capita(?!-)/g) ?? []).length;
 					assert.equal(
 						belowRingCount,
 						1,
@@ -478,7 +506,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 				} else if (c.expectBelowRing === false && explorerMatch) {
 					assert.doesNotMatch(
 						explorerMatch[1],
-						/\bdata-per-capita\b/,
+						/\bdata-per-capita(?!-)/,
 						`${c.kind} (${route}): page with TotalsStrip must NOT repeat per-resident below the ring (F2)`,
 					);
 				}
@@ -532,7 +560,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 		// 2. Req 2: Small amount (< 1 EUR/resident) has NO per-resident line and NO per-capita note.
 		for (const smallRoute of ["/2026/einheit/produktbudget-11203/", "/en/2026/unit/produktbudget-11203/"]) {
 			const html = await readFile(routeToDistFile(distDir, smallRoute), "utf8");
-			assert.doesNotMatch(html, /\bdata-per-capita\b/, `${smallRoute}: amounts < 1 EUR/resident must show no line`);
+			assert.doesNotMatch(html, /\bdata-per-capita(?!-)/, `${smallRoute}: amounts < 1 EUR/resident must show no line`);
 			assert.doesNotMatch(
 				html,
 				/\bdata-per-capita-note\b/,
@@ -555,7 +583,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 			for (const tbl of html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)) {
 				assert.doesNotMatch(
 					tbl[1],
-					/\bdata-per-capita\b/,
+					/\bdata-per-capita(?!-)/,
 					`${tableRoute}: single table rows must never show per-capita`,
 				);
 			}
@@ -575,7 +603,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 				/data-overview-unit-view="per-capita"/,
 				`${rel}: duplicate per-capita chart must be removed`,
 			);
-			const pcHits = (html.match(/\bdata-per-capita\b/g) ?? []).length;
+			const pcHits = (html.match(/\bdata-per-capita(?!-)/g) ?? []).length;
 			const compHits = (html.match(/\bdata-per-resident-component\b/g) ?? []).length;
 			assert.equal(
 				pcHits,
@@ -909,13 +937,13 @@ test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves
 			// L3: CSV exports 0 for 0 EUR (2024), 1 for 6,000/10,200 (2025), and 0 for 5,000/10,300 (2026).
 			const csv = decodeDataCsvHref(html);
 			const csvLines = csv.trim().split(/\r?\n/);
-			const headerCols = csvLines[0].split(",");
+			const headerCols = parseCsvLine(csvLines[0]);
 			const pcColIdx = headerCols.findIndex((c) => /je Einwohnerin und Einwohner|per resident/i.test(c));
 			assert.ok(pcColIdx >= 0, `${route}: CSV missing per-resident column in "${csvLines[0]}"`);
 			const csvValFor = (yr) => {
 				const line = csvLines.find((l) => l.startsWith(`${yr},`));
 				assert.ok(line, `${route}: CSV missing row for ${yr}`);
-				return line.split(",")[pcColIdx];
+				return parseCsvLine(line)[pcColIdx];
 			};
 			assert.equal(csvValFor("2024"), "0", `L3 ${route}: 0 EUR must export "0" in CSV`);
 			assert.equal(csvValFor("2025"), "1", `L3 ${route}: 6,000 / 10,200 must export "1" in CSV`);
@@ -962,7 +990,7 @@ test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves
 			const html = await readFile(routeToDistFile(distB, noPopRoute), "utf8");
 			assert.doesNotMatch(
 				html,
-				/\bdata-per-capita\b/,
+				/\bdata-per-capita(?!-)/,
 				`L4 ${noPopRoute}: year without population must show 0 per-capita lines`,
 			);
 			assert.doesNotMatch(
@@ -974,15 +1002,17 @@ test("Review 2 L2, L3, L4: below-1-EUR HTML label on Trend & Data, CSV preserves
 		// On /verlauf/aufgabe/, only 2026 has population -> exact count = 1, and CSV cell for 2024/2025 is empty "".
 		const trendB = await readFile(routeToDistFile(distB, "/verlauf/aufgabe/"), "utf8");
 		assert.equal(
-			(trendB.match(/\bdata-per-capita\b/g) ?? []).length,
+			(trendB.match(/\bdata-per-capita(?!-)/g) ?? []).length,
 			1,
 			"L4 /verlauf/aufgabe/: with population only for 2026, lead must show exactly 1 per-resident span",
 		);
-		const csvB = decodeDataCsvHref(trendB);
+		const trendBSource = trendB.match(/<p\b[^>]*data-trend-source[^>]*>[\s\S]*?<\/p>/i)?.[0] ?? "";
+		const csvB = decodeDataCsvHref(trendBSource);
 		const csvBLines = csvB.trim().split(/\r?\n/);
-		const pcIdxB = csvBLines[0].split(",").findIndex((c) => /je Einwohnerin und Einwohner/i.test(c));
+		const pcIdxB = parseCsvLine(csvBLines[0]).findIndex((c) => /je Einwohnerin und Einwohner/i.test(c));
+		assert.ok(pcIdxB >= 0, `L3/L4: trend CSV must include per-resident column in "${csvBLines[0]}"`);
 		const row2025B = csvBLines.find((l) => l.startsWith("2025,"));
-		assert.equal(row2025B.split(",")[pcIdxB], "", "L3/L4: year without population must export empty CSV cell");
+		assert.equal(parseCsvLine(row2025B)[pcIdxB], "", "L3/L4: year without population must export empty CSV cell");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

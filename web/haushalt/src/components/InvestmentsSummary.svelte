@@ -11,15 +11,17 @@
 import { scaleLinear } from "d3-scale";
 import type { InvestmentsSummaryModel } from "../lib/investments.ts";
 import type { TermTextSegment } from "../lib/terms.ts";
+import PerResidentAmount from "./PerResidentAmount.svelte";
 import Term from "./Term.svelte";
 
 interface Props {
 	idPrefix: string;
 	model: InvestmentsSummaryModel;
 	explanationSegments?: TermTextSegment[];
+	belowPicturePerResident?: { roundedLabel: string; exactLabel: string } | null;
 }
 
-const { idPrefix, model, explanationSegments }: Props = $props();
+const { idPrefix, model, explanationSegments, belowPicturePerResident = null }: Props = $props();
 
 const WIDTH = 560;
 const LABEL_X = 8;
@@ -207,6 +209,15 @@ const descId = $derived(`${idPrefix}-desc`);
 		{/if}
 	</figure>
 
+	{#if belowPicturePerResident}
+		<PerResidentAmount
+			tag="p"
+			class="inv-per-resident"
+			roundedLabel={belowPicturePerResident.roundedLabel}
+			exactLabel={belowPicturePerResident.exactLabel}
+		/>
+	{/if}
+
 	<details class="inv-table-details arbo-surface" data-investments-table-details>
 		<summary class="inv-table-summary">{model.tableSummary}</summary>
 		<div class="inv-table-body">
@@ -264,6 +275,12 @@ const descId = $derived(`${idPrefix}-desc`);
 	display: grid;
 	gap: 0.75rem;
 	min-width: 0;
+}
+
+.inv-summary :global(.inv-per-resident) {
+	margin: 0;
+	font-size: 0.88rem;
+	line-height: 1.35;
 }
 
 .inv-explainer,

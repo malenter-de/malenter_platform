@@ -18,7 +18,6 @@ import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
-import TotalsStrip from "../components/TotalsStrip.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -75,15 +74,13 @@ import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
 	buildSourceSupplementItems,
-	findNodeSupplementChanges,
-	findSupplementPlan,
 	formatMultiYearSupplementEntries,
 	formatPagesOrDerived,
 	formatTopicPartsSupplementNotice,
 	type SupplementNoticeData,
 } from "../lib/supplements.ts";
 import { fill, tokenize } from "../lib/text.ts";
-import { buildTermNotes, formatPages, type TotalsStripItem, type TrailStep } from "../lib/view-helpers.ts";
+import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
 
 interface Props {
 	locale: Locale;
@@ -297,44 +294,14 @@ if (useAccountsMode && currentAccounts) {
 
 const isActual = useAccountsMode || ctx.isPartsActual;
 const mode: FigureMode = isActual ? "actual" : "planned";
-const basisWord = isActual ? t.totalsStrip.basisActual : t.totalsStrip.basisPlanned;
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
 const headlinePerCapita = computePerCapitaAmount(headlineAmount, popDenom, locale, false);
-const kindSuppPlan = !useAccountsMode && !isActual ? findSupplementPlan(supplementsPayload, sourcePlanYear) : null;
-const kindRootSupp = kindSuppPlan ? findNodeSupplementChanges(kindSuppPlan, "task", "root", ctx.column) : null;
-const kindSuppChange =
-	kindRootSupp?.ordinary_income_kinds?.changes.find(
-		(c) => c.row === row && c.original_eur !== null && c.in_force_eur !== null && c.original_eur !== c.in_force_eur,
-	) ?? null;
-const kindSuppTag =
-	kindSuppChange && kindSuppChange.supplement_number >= 1
-		? fill(t.supplements.shortTag, { ordinal: formatOrdinal(kindSuppChange.supplement_number, locale) })
-		: null;
-const kindOrigLabel =
-	kindSuppChange && kindSuppChange.original_eur !== null
-		? fill(t.supplements.originally, { amount: formatEuroExact(kindSuppChange.original_eur, locale) })
-		: null;
-const kindStripItems: TotalsStripItem[] =
-	headlineAmount !== null
-		? [
-				{
-					kind: "income",
-					label: fill(inc.kindTotalLabel, { kindName: kindLabel, year: fiscalYear, basis: basisWord }),
-					labelLang: kindLabelLang,
-					amountShort: formatEuroShort(headlineAmount, locale),
-					amountExact: formatEuroExact(headlineAmount, locale),
-					missingLabel: t.lensView.notReported,
-					supplementTag: kindSuppTag,
-					originalLabel: kindOrigLabel,
-					originalExact: kindOrigLabel,
-					perCapita: headlinePerCapita
-						? { roundedLabel: headlinePerCapita.roundedLabel, exactLabel: headlinePerCapita.exactLabel }
-						: null,
-					isHeadline: true,
-				},
-			]
-		: [];
-const kindStripAriaLabel = fill(t.totalsStrip.ariaLabel, { year: fiscalYear, basis: basisWord });
+const belowRingPerResident = headlinePerCapita
+	? {
+			roundedLabel: fill(t.perCapita.belowRingSentence, { amountLine: headlinePerCapita.roundedLabel }),
+			exactLabel: headlinePerCapita.exactLabel,
+		}
+	: null;
 const perCapitaNote =
 	population && popDenom && headlinePerCapita ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
 
@@ -490,8 +457,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				</p>
 			)}
 
-			{kindStripItems.length > 0 && <TotalsStrip ariaLabel={kindStripAriaLabel} items={kindStripItems} />}
-
 			<ControlBar
 				ariaLabel={t.ui.controlBarLabel}
 				groups={controlBarGroups}
@@ -562,6 +527,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
 				ringNote={explorer.ringNote}
+				belowRingPerResident={belowRingPerResident}
 				expensesBasisSummary={explorer.expensesBasisSummary}
 			/>
 
