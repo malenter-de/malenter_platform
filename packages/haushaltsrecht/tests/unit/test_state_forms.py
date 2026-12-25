@@ -98,6 +98,12 @@ def test_every_state_form_entry_declares_name_and_source() -> None:
         assert entry.source.strip() != ""
 
 
+def test_heading_code_pattern_matches_areas_1_through_9_for_proof_detection() -> None:
+    """L3: heading_code_pattern must detect 7.x-9.x codes in headings so proof distrusts them."""
+    assert FRAMEWORK_HEADING_CODE_PATTERN.findall("Produkt 8101 7.1.1 Sonderbereich") == ["7.1.1"]
+    assert FRAMEWORK_HEADING_CODE_PATTERN.findall("Produkt 9101 9.2.3 Test") == ["9.2.3"]
+
+
 def test_form_totals_align_with_budget_pdf_forms_rules() -> None:
     assert PARTIAL_RESULT_FORM.totals == tuple(rule.total for rule in RULES["result"])
     assert PARTIAL_RESULT_27_FORM.totals == tuple(rule.total for rule in PARTIAL_RESULT_27)

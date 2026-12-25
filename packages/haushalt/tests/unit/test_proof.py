@@ -1607,3 +1607,24 @@ def test_supplemented_release_without_api_raises_proof_error_and_exits_2(
     )
     assert rc == 2
     assert "api/" in capsys.readouterr().err
+
+
+def test_codeless_unit_distrusts_heading_with_area_7_to_9_code(tmp_path: Path) -> None:
+    """L3: a codeless unit whose heading prints a 7.x-9.x framework code must not pass _code_stands."""
+    from haushalt.proof.outcome import Outcome
+    from haushalt.proof.release import Unit
+    from haushalt.proof.units import UnitCheck
+
+    make_release(tmp_path)
+    check_obj = UnitCheck(load_release(tmp_path), (), Outcome(), 2026, [])
+    codeless_unit = Unit(
+        plan_year=2026,
+        slug="u-8101",
+        level="Produkt",
+        key="8101",
+        code="",
+        parent="root",
+    )
+    assert (
+        check_obj._code_stands(codeless_unit, ("     Produkt 8101 7.1.1 Sonderbereich",)) is False
+    )
