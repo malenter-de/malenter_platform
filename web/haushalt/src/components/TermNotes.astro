@@ -64,16 +64,35 @@ aside.term-notes {
 .term-notes-heading {
 	display: flex;
 	align-items: center;
-	gap: 0.4rem;
+	gap: 0.45rem;
 	min-height: var(--arbo-target);
 	font-size: 0.9rem;
 	font-weight: 600;
 	color: var(--blue);
 	cursor: pointer;
+	list-style: none;
 }
 
-.term-notes-heading::marker {
+.term-notes-heading::-webkit-details-marker {
+	display: none;
+}
+
+.term-notes-heading::before {
+	content: "▸";
+	flex: 0 0 auto;
 	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+details.term-notes[open] > .term-notes-heading::before {
+	transform: rotate(90deg);
+}
+
+@media print {
+	.term-notes-heading::before {
+		content: "▾";
+		transform: none;
+	}
 }
 
 .term-notes-heading:hover {

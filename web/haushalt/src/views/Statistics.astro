@@ -889,11 +889,28 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 [data-stats-page] .source-files-summary {
 	display: inline-flex;
 	align-items: center;
+	gap: 0.4rem;
 	min-height: var(--arbo-target);
 	font-size: 0.84rem;
 	font-weight: 600;
 	color: var(--blue);
 	cursor: pointer;
+	list-style: none;
+}
+
+[data-stats-page] .source-files-summary::-webkit-details-marker {
+	display: none;
+}
+
+[data-stats-page] .source-files-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+[data-stats-page] .source-files-details[open] > .source-files-summary::before {
+	transform: rotate(90deg);
 }
 
 [data-stats-page] .source-files-summary:hover {
@@ -1083,6 +1100,30 @@ const primaryApiUrl = financeStatsLatestFrozenApiUrl(Astro.site, `/v1/finance-st
 	font-weight: 600;
 	color: var(--ink);
 	cursor: pointer;
+	list-style: none;
+}
+
+[data-stats-page] .stats-table-summary::-webkit-details-marker {
+	display: none;
+}
+
+[data-stats-page] .stats-table-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+[data-stats-page] .stats-table-details[open] > .stats-table-summary::before {
+	transform: rotate(90deg);
+}
+
+@media print {
+	[data-stats-page] .stats-table-summary::before,
+	[data-stats-page] .source-files-summary::before {
+		content: "▾";
+		transform: none;
+	}
 }
 
 [data-stats-page] .stats-table-body {

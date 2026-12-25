@@ -1348,12 +1348,36 @@ const distributionLink = {
 .inv-details-summary {
 	display: flex;
 	align-items: center;
+	gap: 0.45rem;
 	min-height: var(--arbo-target);
 	padding: 0.45rem 1rem;
 	font-size: 0.94rem;
 	font-weight: 600;
 	color: var(--ink);
 	cursor: pointer;
+	list-style: none;
+}
+
+.inv-details-summary::-webkit-details-marker {
+	display: none;
+}
+
+.inv-details-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+.inv-details[open] > .inv-details-summary::before {
+	transform: rotate(90deg);
+}
+
+@media print {
+	.inv-details-summary::before {
+		content: "▾";
+		transform: none;
+	}
 }
 
 .inv-details-summary:hover {

@@ -182,6 +182,33 @@
 	font-weight: 600;
 	color: var(--ink);
 	cursor: pointer;
+	list-style: none;
+}
+
+[data-years-overview-page] .dev-table-summary::-webkit-details-marker,
+[data-years-overview-page] .inv-details-summary::-webkit-details-marker {
+	display: none;
+}
+
+[data-years-overview-page] .dev-table-summary::before,
+[data-years-overview-page] .inv-details-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+[data-years-overview-page] .dev-table-details[open] > .dev-table-summary::before,
+[data-years-overview-page] .inv-details[open] > .inv-details-summary::before {
+	transform: rotate(90deg);
+}
+
+@media print {
+	[data-years-overview-page] .dev-table-summary::before,
+	[data-years-overview-page] .inv-details-summary::before {
+		content: "▾";
+		transform: none;
+	}
 }
 
 [data-years-overview-page] .dev-table-summary:hover,
