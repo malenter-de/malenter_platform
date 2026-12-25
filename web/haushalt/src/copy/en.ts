@@ -2975,8 +2975,6 @@ export const en: Copy = {
 		financeStatsYearRange: "{first} to {last} ({count} indicators)",
 		financeStatsPageDeLabel: "Portal page (German)",
 		financeStatsPageEnLabel: "Portal page (English)",
-		developmentPageDeLabel: "Long-term development (German)",
-		developmentPageEnLabel: "Long-term development (English)",
 		financeStatsBreaksHeading: "Documented breaks in the time series",
 		financeStatsBreakLine: "{year} ({kind}, {series}): {text}",
 		taxOverviewBreaksHeading: "Breaks in the preliminary-report tax and levy overview",

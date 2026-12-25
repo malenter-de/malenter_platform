@@ -3094,8 +3094,6 @@ export const de = {
 		financeStatsYearRange: "{first} bis {last} ({count} Kennzahlen)",
 		financeStatsPageDeLabel: "Portalseite (Deutsch)",
 		financeStatsPageEnLabel: "Portalseite (Englisch)",
-		developmentPageDeLabel: "Langfristige Entwicklung (Deutsch)",
-		developmentPageEnLabel: "Langfristige Entwicklung (Englisch)",
 		financeStatsBreaksHeading: "Dokumentierte Brüche in den Zeitreihen",
 		financeStatsBreakLine: "{year} ({kind}, {series}): {text}",
 		taxOverviewBreaksHeading: "Brüche in der Steuer- und Umlagenübersicht (Vorbericht)",
