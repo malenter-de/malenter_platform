@@ -462,7 +462,7 @@ the budget. The packages below assume the proposals for the other six.)*
 |---|---|---|
 | Archive the originals in the dataset catalogue (`~/code/infra/datasets`): the federal files, the office's sheets, the two counties' pages, the municipality's tables | a session there, on Kyell's word | Files of this kind have disappeared before: the state election of 2012 is gone from the office's site |
 | Ask the municipality, the statistical office and the two counties ([whom for what](docs/research/elections-2026-12.md)) | Kyell, from drafts | Answers take weeks, and nobody else has the missing years |
-| Answer the nine questions, then move the contract out of `spec/draft/` | Kyell, then the directing session | Every package is built against it |
+| Move the contract out of `spec/draft/`; the nine questions are answered (2026-12-25) | each package its part | Every package is built against it |
 | A clickable draft of start, election and place with real figures | the directing session | Judged before the first portal package, not after the last |
 
 ### Packages

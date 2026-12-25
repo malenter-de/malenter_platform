@@ -304,14 +304,14 @@ streams looks precise and would, for Malente, be made up to a good part.
 | | Question | Proposal | Because |
 |---|---|---|---|
 | 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on;** older ones possibly later. The files back to 1980 are archived all the same | the years people remember, and one style of file; what is missing from 2000 on: [the gaps](../research/elections-2026-12.md) |
-| 2 | Nine places, the centre as one? | Yes | the only cut that carries a series; single districts open below it |
-| 3 | An estimate of transitions? | Not in the first version; a study later | see above |
+| 2 | Nine places, the centre as one? | **As proposed (Kyell, 2026-12-25):** yes | the only cut that carries a series; single districts open below it |
+| 3 | An estimate of transitions? | **As proposed (Kyell, 2026-12-25):** not in the first version; a study later | see above |
 | 4 | Members of the council by name? | **Decided 2026-12-25: yes, with what public documents say of the office:** name, group, functions, committees, term, each change with its notice. **Address, telephone and mail stay out;** whoever needs them follows the link to the member's page in the council's information system | it is a public office and the question residents ask; published is not the same as free to republish, and a private address answers no question about the council. (The rule "no person" of 2026-12-25 is about the bodies of enterprises) |
-| 5 | Preliminary results? | Only from the day after an election, marked, until the final one | the night belongs to the returning officers |
-| 6 | Mirrored files (state 2000, county 2013)? | Use them, marked as such, until the office sends its own | the totals agree with official ones |
-| 7 | When? | Online as a prototype before the state election on 18 April 2027 | that is when people look, and the first test of adding an election |
+| 5 | Preliminary results? | **As proposed (Kyell, 2026-12-25):** only from the day after an election, marked, until the final one | the night belongs to the returning officers |
+| 6 | Mirrored files (state 2000, county 2013)? | **As proposed (Kyell, 2026-12-25):** use them, marked as such, until the office sends its own | the totals agree with official ones |
+| 7 | When? | **As proposed (Kyell, 2026-12-25):** online as a prototype before the state election on 18 April 2027 | that is when people look, and the first test of adding an election |
 | 8 | Beside the budget or after it? | **Decided 2026-12-25: beside it.** Reader and data now, since they touch nothing of the budget; shared parts between two budget packages | the budget's lanes keep their way |
-| 9 | Who writes to the municipality, the statistical office and the counties? | Kyell, from drafts | permission and missing years come from them alone |
+| 9 | Who writes to the municipality, the statistical office and the counties? | **As proposed (Kyell, 2026-12-25):** Kyell, from drafts | permission and missing years come from them alone |
 
 ## Later, not now
 
