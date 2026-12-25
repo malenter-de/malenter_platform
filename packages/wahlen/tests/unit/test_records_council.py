@@ -454,3 +454,20 @@ def test_seat_comparison_names_missing_party_key_on_same_group_name(helpers: Any
     assert "party" in msg
     assert "buergerliste-test" in msg
     assert "only in council" not in msg
+
+
+def test_profile_url_accepts_explicit_default_port() -> None:
+    reg = load_party_registry()
+    raw = copy.deepcopy(_valid_council_raw())
+    raw["member"][0]["profile_url"] = "https://council.example.invalid:443/person/1"
+    cfg = parse_council_config(raw, Path("council.toml"), party_registry=reg)
+    assert cfg.members[0].profile_url == "https://council.example.invalid:443/person/1"
+
+    raw_http = copy.deepcopy(_valid_council_raw())
+    raw_http["source_url"] = "http://council.example.invalid/members"
+    for member in raw_http["member"]:
+        if "profile_url" in member:
+            member["profile_url"] = member["profile_url"].replace("https://", "http://")
+    raw_http["member"][0]["profile_url"] = "http://council.example.invalid:80/person/1"
+    cfg_http = parse_council_config(raw_http, Path("council.toml"), party_registry=reg)
+    assert cfg_http.members[0].profile_url == "http://council.example.invalid:80/person/1"

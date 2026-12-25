@@ -501,3 +501,26 @@ def test_future_checked_on_and_as_of_reported_by_records() -> None:
     assert "https://example.invalid/state" in findings[0].format_line()
     assert "future" in findings[1].format_line()
     assert "https://council.example.invalid/members" in findings[1].format_line()
+
+
+def test_records_does_not_flag_election_on_election_day_itself() -> None:
+    cfg = parse_coming_config(
+        {
+            "coming": [
+                {
+                    "kind": "state",
+                    "certainty": "fixed",
+                    "date": date(2027, 4, 18),
+                    "title": {"de": "Landtagswahl", "en": "State election"},
+                    "when": {"de": "18. April 2027", "en": "18 April 2027"},
+                    "source_url": "https://example.invalid/state",
+                    "checked_on": date(2027, 3, 1),
+                }
+            ]
+        },
+        Path("coming.toml"),
+    )
+    assert find_stale_or_past_records(cfg, None, today=date(2027, 4, 18)) == ()
+    findings_after = find_stale_or_past_records(cfg, None, today=date(2027, 4, 19))
+    assert len(findings_after) == 1
+    assert "past" in findings_after[0].format_line()
