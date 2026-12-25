@@ -771,7 +771,7 @@ test("Req 1–5, F1–F3, L4 (built site): exact per-resident count per page kin
 			const foldMatch = html.match(/<details\b[^>]*data-overview-years-details="total"[^>]*>([\s\S]*?)<\/details>/i);
 			assert.ok(foldMatch, `${route}: missing overview years table fold`);
 			const colHeader =
-				locale === "de" ? "je Einwohnerin und Einwohner (Ist, sonst Plan)" : "per resident (actual, else plan)";
+				locale === "de" ? "je Einwohnerin und Einwohner (Ergebnis, sonst Plan)" : "per resident (result, else plan)";
 			assert.ok(
 				foldMatch[1].includes(colHeader),
 				`${route}: start page folded years table must keep "${colHeader}" column`,
