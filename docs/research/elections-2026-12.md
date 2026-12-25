@@ -3,8 +3,9 @@
 > **Status:** research note, 2026-12-25. Two agents searched
 > independently; the figures marked **read** were read from the
 > publisher's file, and the ones the plan rests on were read a second
-> time. Nothing is archived in the dataset catalogue yet
-> (`~/code/infra/datasets`), and nothing is built. What is made of it:
+> time. The files are being archived in the dataset catalogue
+> (`~/code/infra/datasets`; which entry holds what: "The archive" below).
+> Nothing is built. What is made of it:
 > [wahlen-portal.md](../ideas/wahlen-portal.md).
 
 ## In short
@@ -13,7 +14,7 @@
   years:** every Bundestag election since 1983, every European election
   since 2009, every state election since 2005, the county elections of
   2008, 2018 and 2023, the municipal elections of 2018 and 2023, the
-  mayoral election of 2022.
+  mayoral elections of 2016 (first ballot, preliminary) and 2022.
 - **For the whole municipality** the printed reports of the statistical
   office reach back to 1972 (Bundestag), 1974 (county), 1979 (state) and
   1984 (Europe). They are scans.
@@ -120,7 +121,8 @@ Before 2000 there was one vote. Nothing per municipality was found for
 | Date | Office | Finest | Source | State |
 |---|---|---|---|---|
 | 2022-05-08 | Mayor | D (16) | malente.de, `finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf` | read 9,260 / 5,523 / 5,398; 3,239 to 2,159 votes |
-| 2016-05-29, run-off 2016-06-19 | Mayor | none | the dates are official, the result pages are gone and were not archived | gap |
+| 2016-05-29 | Mayor, first ballot | D (16) | the municipality's own result server, gone, kept by the Internet Archive: `{IA}/20220308073026/https://wahlen.malente.de/bw2016.js?v=160531185331` | read 9,192 / 4,787 / 4,764; Rönck 2,304, Witt 952, Meyer 896, Salomon 612. Headed "Vorläufiges Endergebnis", state of 2016-05-31 |
+| 2016-06-19 | Mayor, run-off | none | not on that server when it was archived | gap |
 | 2008-05-25 | Mayor | share only | an archived page of the municipality: 66.84 % for the one elected | gap |
 | 2006-11-05 | County administrator | county only | kreis-oh.de, official notice 335.3095 | no figure for Malente |
 
@@ -173,12 +175,26 @@ swaps FDP and GRÜNE against the printed report.
 
 Newspapers and Wikipedia supply no figure.
 
-**Hosts that refuse.** `regionalstatistik.de` answers this project's
-address with 403, and the council's information system
-(`malente.sitzung-online.de`) forbids every automated reader in its
-`robots.txt`. Neither is read by a program, nor through a copy
-elsewhere. The first would add little: its municipality tables leave the
-postal votes out.
+**A host that refuses.** `regionalstatistik.de` answers this project's
+address with 403. It is not read by a program, nor through a copy
+elsewhere, and would add little: its municipality tables leave the postal
+votes out. The council's information system is read since Kyell decided so
+on 2026-12-25; how: [council-data.md](../ideas/council-data.md).
+
+## The archive
+
+Each source is an entry of the dataset catalogue, with address, size and
+SHA-256 of every file, as served on 2026-12-25.
+
+| Entry | Holds |
+|---|---|
+| `BUNDESWAHLLEITERIN/WAHLBEZIRKE` | Bundestag 1980 to 2025, Europe 2009 to 2024, per district |
+| `STATISTIK_NORD/WAHLEN_SH` | the office's district tables and final reports, 2004 to 2024 |
+| `WAHLEN_SH/WAHLBEZIRKE` | the result portal's CSV files and their keys, 2021 to 2025 |
+| `STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH` | the printed reports of 2002 and 2003 |
+| `KREIS_OH/WAHLEN` | the county's result pages that name Malente, 2005 to 2019 |
+| `KREIS_PLOEN/LANDTAGSWAHL` | the state elections of 2012 and 2017 per district |
+| `MALENTE_DE/WAHLEN` | the municipality's results, notices and street lists, 2012 to 2026 |
 
 ## Which source for what
 
@@ -335,7 +351,7 @@ answered on 2026-12-25:
 
 | Who | For |
 |---|---|
-| Gemeinde Malente (election office, archive) | municipal elections before 2008 and of 2013 with votes; 2008 per district; the mayoral elections of 2008 and 2016 and any before; the Bürgerentscheid of 2014; which streets each district held in which year; permission to reuse its tables; whether the council's system may be read, or OParl switched on |
+| Gemeinde Malente (election office, archive) | municipal elections before 2008 and of 2013 with votes; 2008 per district; the mayoral election of 2008, the run-off of 2016 and any before; the Bürgerentscheid of 2014; which streets each district held in which year; permission to reuse its tables; OParl switched on |
 | Statistikamt Nord | its district files of the state elections of 2000 and 2012 and the county election of 2013; permission to publish figures from the B VII volumes |
 | Kreis Ostholstein, Kreis Plön | permission to reuse their result servers; county elections per district before 2008; the election of the county administrator in 2006 for Malente |
 | Landeswahlleitung | the referendums of 1997 and 1998 per municipality |

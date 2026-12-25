@@ -7,7 +7,8 @@
   [the open data portals](ideas/open-data-portals.md),
   [the budget portal](ideas/haushalt-portal.md),
   [the elections portal](ideas/wahlen-portal.md),
-  [the calendar](ideas/calendar.md)
+  [the calendar](ideas/calendar.md),
+  [the council's meetings, decisions and bylaws as data](ideas/council-data.md)
 - [spec/](../spec/README.md): the contracts between the components
 - Research: [the budget PDFs, December 2026](research/budget-2026-12.md),
   [budget data model and presentation](research/budget-data-model-2026-12.md),

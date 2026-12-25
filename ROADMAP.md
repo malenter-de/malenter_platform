@@ -16,7 +16,7 @@ Each part is an application with a subdomain of its own
 |---|---|---|---|
 | Landing page | `malenter.de` | `~/code/web/malenter.de` | Online |
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
-| Council meetings and minutes | to be named | the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea |
+| Council meetings and minutes | to be named | [council-data.md](docs/ideas/council-data.md): meetings, papers, decisions and bylaws as data; the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea, the data planned |
 | Calendar | `kalender.malenter.de` (proposed) | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | Planned, not begun: "The calendar" below |
 | Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | Planned, not begun: "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
@@ -434,18 +434,18 @@ adds:
 ## The elections portal
 
 *(TO-BE, planned 2026-12-25 on Kyell's order; nothing begun. What it is:
-[wahlen-portal.md](docs/ideas/wahlen-portal.md). Its nine questions to Kyell
-stand there; the packages below assume the proposals and change with his
-answers.)*
+[wahlen-portal.md](docs/ideas/wahlen-portal.md). Of its nine questions three
+are decided (2026-12-25): from 2000 on first, council members by name, beside
+the budget. The packages below assume the proposals for the other six.)*
 
 ### Milestones
 
 | | Milestone | Done when |
 |---|---|---|
-| **W1** | **Forty years in the database** | Every official result per polling district since 1983 is loaded, passes the checks of the [draft contract](spec/draft/wahlen/README.md) and equals a second official source where there is one |
+| **W1** | **Every election since 2000 in the database** | Every official result since 2000, per polling district where one exists, is loaded, passes the checks of the [draft contract](spec/draft/wahlen/README.md) and equals a second official source where there is one |
 | **W2** | **Online as a prototype**, before the state election on 18 April 2027 | A resident finds the last result, their own village over the years, the next date and the council, and downloads the data |
 | **W3** | **The first election added** | The state election of 2027 stands on the portal the day after its final result is published, by documented commands and without a change to code |
-| **W4** | **The long history** | The printed reports back to 1972 are transcribed twice and released; what the municipality still holds is in, or named as missing |
+| **W4** | **The long history**, if wanted | The district files from 1983 on are loaded, the printed reports back to 1972 are transcribed twice and released; what the municipality still holds is in, or named as missing |
 | **W5** | **Transitions: go or no** | The study has reproduced the official split of first and second votes, or has failed to; Kyell decides on it |
 
 ### Before any package
