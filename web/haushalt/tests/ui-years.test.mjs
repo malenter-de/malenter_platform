@@ -435,7 +435,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 			const listEnd = quelleHtml.indexOf("</ul>");
 			assert.ok(listEnd > 0, `F5 (${route}): expected .sources-list inside #quelle`);
 			const afterList = quelleHtml.slice(listEnd + 5);
-			const leavingPhrase = locale === "de" ? "Sie verlassen damit dieses Portal" : "You are leaving this portal";
+			const leavingPhrase = locale === "de" ? "Sie verlassen damit dieses Portal" : "This link leaves this portal";
 			assert.ok(
 				afterList.includes(leavingPhrase),
 				`F5 (${route}): #quelle must carry leaving notice after .sources-list`,

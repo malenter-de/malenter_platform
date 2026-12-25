@@ -1058,15 +1058,24 @@ export const de = {
 		resultTableSummary: "Als Tabelle anzeigen: Einnahmen, Ausgaben und Ergebnis nach Jahren",
 		taxesCombinedHeading: "Wie viel bringen die Steuern ein – und wie hoch sind die Steuersätze?",
 		tasksHeading: "Wie haben sich die einzelnen Aufgaben entwickelt?",
-		tasksSentenceWithTop:
-			"Größter Aufgabenbereich im Haushalt {year} ({status}) ist {topName} ({topAmount}); jeder Bereich öffnet seinen eigenen Verlauf über die Jahre.",
+		tasksSentenceLead: "Größter Aufgabenbereich ist {topName}:",
+		tasksSentenceTail: "; jeder Bereich öffnet seinen eigenen Verlauf über die Jahre.",
+		tasksSentenceSingleLead: "Größter Aufgabenbereich im Haushalt {year} ({status}) ist {topName}",
 		tasksSentenceFallback: "Jeder Aufgabenbereich öffnet seinen eigenen Verlauf über die Jahre.",
 		tasksTableSummary: "Als Tabelle anzeigen: Aufgabenbereiche über die Jahre",
 		tasksTableCaption:
-			"Ausgaben der Aufgabenbereiche im neuesten Ergebnis und im neuesten Plan mit Link zum eigenen Verlauf (nicht preisbereinigt).",
+			"Ausgaben der Aufgabenbereiche im neuesten Ergebnis und im neuesten Plan mit Jahr und Link zum eigenen Verlauf (nicht preisbereinigt).",
 		tasksTableRegionLabel: "Tabelle der Aufgabenbereiche über die Jahre",
 		tasksColArea: "Aufgabenbereich",
 		tasksCsvLabel: "Aufgabenbereiche als CSV herunterladen",
+		tasksCsvColActualYear: "Ergebnisjahr",
+		tasksCsvColActualEur: "Ergebnis (EUR)",
+		tasksCsvColActualHeldBack: "Ergebnis zurückgehalten",
+		tasksCsvColPlannedYear: "Planjahr",
+		tasksCsvColPlannedEur: "Geplant (EUR)",
+		tasksCsvColPlannedHeldBack: "Geplant zurückgehalten",
+		tasksCsvYes: "ja",
+		tasksCsvNo: "nein",
 		investmentsHeadingQuestion: "Wie viel wurde investiert – und welche Kredite aufgenommen?",
 		investmentsSentenceBoth:
 			"Für {year} ({status}) sind {outAmount} für Investitionen und {borrowAmount} neue Kredite ausgewiesen.",
@@ -1846,6 +1855,12 @@ export const de = {
 			"{toYear} bekam {municipality} {grantsTo} Schlüsselzuweisungen vom Land und zahlte {levyTo} Kreisumlage an den Kreis. {fromYear} lagen die Schlüsselzuweisungen bei {grantsFrom}.",
 		q4SentenceLatestOnly:
 			"{toYear} bekam {municipality} {grantsTo} Schlüsselzuweisungen vom Land und zahlte {levyTo} Kreisumlage an den Kreis.",
+		q4SentencePerResidentBoth:
+			"{year} bekam {municipality} {grantsPerRes} Schlüsselzuweisungen je Einwohnerin und Einwohner vom Land und zahlte {levyPerRes} Kreis-/Amtsumlage je Einwohnerin und Einwohner.",
+		q4SentencePerResidentGrantsOnly:
+			"{year} bekam {municipality} {grantsPerRes} Schlüsselzuweisungen je Einwohnerin und Einwohner vom Land.",
+		q4SentencePerResidentLevyOnly:
+			"{year} zahlte {municipality} {levyPerRes} Kreis-/Amtsumlage je Einwohnerin und Einwohner.",
 		q4SharedYearDiff:
 			"Im gemeinsamen Jahr {year} weicht der Jahresabschluss von der auf 1.000 € gerundeten Übersicht ab: {details}.",
 		q4IncomeLinkIntro: "Die aktuellen Umlagen und Zuweisungen im laufenden Haushalt stehen unter:",

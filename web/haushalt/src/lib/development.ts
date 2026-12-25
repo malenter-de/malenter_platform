@@ -1959,6 +1959,39 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				grantsTo: formatEuroShort(dsSummary.key_grants_to_eur, locale),
 				levyTo: formatEuroShort(dsSummary.district_levy_to_eur, locale),
 			});
+		} else {
+			// Fallback to the newest official-statistics per-resident values already plotted in the chart & table.
+			const latestKgYear = keyGrantsPerResPtMap.size > 0 ? Math.max(...keyGrantsPerResPtMap.keys()) : null;
+			const latestLvYear = levyPerResPtMap.size > 0 ? Math.max(...levyPerResPtMap.keys()) : null;
+			const sharedYear = latestKgYear !== null && latestLvYear !== null ? Math.min(latestKgYear, latestLvYear) : null;
+			const sharedKg = sharedYear !== null ? keyGrantsPerResPtMap.get(sharedYear) : undefined;
+			const sharedLv = sharedYear !== null ? levyPerResPtMap.get(sharedYear) : undefined;
+			if (sharedYear !== null && sharedKg !== undefined && sharedLv !== undefined) {
+				sentence = fill(dev.q4SentencePerResidentBoth, {
+					year: sharedYear,
+					municipality,
+					grantsPerRes: formatStatValue(readPointExactNumber(sharedKg), "EUR_per_resident", locale).display,
+					levyPerRes: formatStatValue(readPointExactNumber(sharedLv), "EUR_per_resident", locale).display,
+				});
+			} else if (latestKgYear !== null) {
+				const pt = keyGrantsPerResPtMap.get(latestKgYear);
+				if (pt !== undefined) {
+					sentence = fill(dev.q4SentencePerResidentGrantsOnly, {
+						year: latestKgYear,
+						municipality,
+						grantsPerRes: formatStatValue(readPointExactNumber(pt), "EUR_per_resident", locale).display,
+					});
+				}
+			} else if (latestLvYear !== null) {
+				const pt = levyPerResPtMap.get(latestLvYear);
+				if (pt !== undefined) {
+					sentence = fill(dev.q4SentencePerResidentLevyOnly, {
+						year: latestLvYear,
+						municipality,
+						levyPerRes: formatStatValue(readPointExactNumber(pt), "EUR_per_resident", locale).display,
+					});
+				}
+			}
 		}
 		sentence = sentence.trim();
 

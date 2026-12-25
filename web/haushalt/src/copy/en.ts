@@ -982,15 +982,24 @@ export const en: Copy = {
 		resultTableSummary: "Show as table: income, expenses and result by year",
 		taxesCombinedHeading: "How much do taxes bring in – and what are the tax rates?",
 		tasksHeading: "How have individual tasks developed?",
-		tasksSentenceWithTop:
-			"The largest task area in the {year} budget ({status}) is {topName} ({topAmount}); each area opens its own course over the years.",
+		tasksSentenceLead: "The largest task area is {topName}:",
+		tasksSentenceTail: "; each area opens its own course over the years.",
+		tasksSentenceSingleLead: "The largest task area in the {year} budget ({status}) is {topName}",
 		tasksSentenceFallback: "Each task area opens its own course over the years.",
 		tasksTableSummary: "Show as table: task areas over the years",
 		tasksTableCaption:
-			"Expenses by task area in the newest result and newest plan with a link to each area's trend page (not adjusted for inflation).",
+			"Expenses by task area in the newest result and newest plan with year and a link to each area's trend page (not adjusted for inflation).",
 		tasksTableRegionLabel: "Table of task areas over the years",
 		tasksColArea: "Task area",
 		tasksCsvLabel: "Download task areas as CSV",
+		tasksCsvColActualYear: "Result year",
+		tasksCsvColActualEur: "Result (EUR)",
+		tasksCsvColActualHeldBack: "Result held back",
+		tasksCsvColPlannedYear: "Plan year",
+		tasksCsvColPlannedEur: "Planned (EUR)",
+		tasksCsvColPlannedHeldBack: "Planned held back",
+		tasksCsvYes: "yes",
+		tasksCsvNo: "no",
 		investmentsHeadingQuestion: "How much was invested – and what loans were taken?",
 		investmentsSentenceBoth:
 			"For {year} ({status}), {outAmount} in investment outflows and {borrowAmount} in new borrowing are reported.",
@@ -1746,6 +1755,12 @@ export const en: Copy = {
 			"In {toYear}, {municipality} received {grantsTo} in key grants from the state and paid {levyTo} in district levy to the district. In {fromYear}, key grants stood at {grantsFrom}.",
 		q4SentenceLatestOnly:
 			"In {toYear}, {municipality} received {grantsTo} in key grants from the state and paid {levyTo} in district levy to the district.",
+		q4SentencePerResidentBoth:
+			"In {year}, {municipality} received {grantsPerRes} per resident in key grants from the state and paid {levyPerRes} per resident in district/association levy.",
+		q4SentencePerResidentGrantsOnly:
+			"In {year}, {municipality} received {grantsPerRes} per resident in key grants from the state.",
+		q4SentencePerResidentLevyOnly:
+			"In {year}, {municipality} paid {levyPerRes} per resident in district/association levy.",
 		q4SharedYearDiff:
 			"In the shared year {year}, the annual accounts differ from the €1,000-rounded overview: {details}.",
 		q4IncomeLinkIntro: "Current levies and grants in the running budget appear under:",

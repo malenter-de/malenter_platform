@@ -225,33 +225,37 @@ const whyNotText = devModel
 		: null;
 const whyNotSegments = whyNotText ? annotateTextWithTerms(whyNotText, tasksTermTracker) : undefined;
 
-// Tasks section answer sentence & CSV built strictly from `trend.parts` (no new figures).
+// Tasks section answer data & numeric CSV built strictly from `trend.parts` (no new figures).
 const topTaskPart = trend.parts[0] ?? null;
-const tasksAnswerSentence = (() => {
-	if (!topTaskPart) return tr.tasksSentenceFallback;
-	if (topTaskPart.plannedShort && newestPlan) {
-		return fill(tr.tasksSentenceWithTop, {
-			year: newestPlan.year,
-			status: t.totalsStrip.basisPlanned,
-			topName: topTaskPart.label,
-			topAmount: topTaskPart.plannedShort,
-		});
-	}
-	if (topTaskPart.actualShort && newestActual) {
-		return fill(tr.tasksSentenceWithTop, {
-			year: newestActual.year,
-			status: newestActual.isProvisional ? t.totalsStrip.basisProvisional : t.totalsStrip.basisActual,
-			topName: topTaskPart.label,
-			topAmount: topTaskPart.actualShort,
-		});
-	}
-	return tr.tasksSentenceFallback;
-})();
 
 const escapeCsv = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
 const tasksCsvHref = (() => {
-	const headers = [tr.tasksColArea, trend.actualColHeader, ov.tableColPlanned];
-	const rows = trend.parts.map((p) => [p.label, p.actualExact ?? "", p.plannedExact ?? ""]);
+	const headers = [
+		tr.tasksColArea,
+		tr.tasksCsvColActualYear,
+		tr.tasksCsvColActualEur,
+		tr.tasksCsvColActualHeldBack,
+		tr.tasksCsvColPlannedYear,
+		tr.tasksCsvColPlannedEur,
+		tr.tasksCsvColPlannedHeldBack,
+	];
+	const rows = trend.parts.map((p) => [
+		p.label,
+		p.actualYear !== null && p.actualYear !== undefined ? String(p.actualYear) : "",
+		p.actualAmountEur !== null && p.actualAmountEur !== undefined ? String(p.actualAmountEur) : "",
+		p.actualAmountEur !== null && p.actualAmountEur !== undefined
+			? p.actualHeldBack
+				? tr.tasksCsvYes
+				: tr.tasksCsvNo
+			: "",
+		p.plannedYear !== null && p.plannedYear !== undefined ? String(p.plannedYear) : "",
+		p.plannedAmountEur !== null && p.plannedAmountEur !== undefined ? String(p.plannedAmountEur) : "",
+		p.plannedAmountEur !== null && p.plannedAmountEur !== undefined
+			? p.plannedHeldBack
+				? tr.tasksCsvYes
+				: tr.tasksCsvNo
+			: "",
+	]);
 	const lines = [headers.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))];
 	return tableCsvDataHref(`\uFEFF${lines.join("\r\n")}\r\n`);
 })();
@@ -1573,9 +1577,11 @@ const primaryApiUrl = financeStats
 					<h2 id="dev-district-heading" class="display-md">
 						{devModel.districtState.heading}
 					</h2>
-					<p class="question-sentence" data-question-sentence="district-state">
-						{devModel.districtState.sentence}
-					</p>
+					{devModel.districtState.sentence && (
+						<p class="question-sentence" data-question-sentence="district-state">
+							{devModel.districtState.sentence}
+						</p>
+					)}
 
 					<div class="dev-chart-frame">
 						<HistoryChart
@@ -1853,7 +1859,73 @@ const primaryApiUrl = financeStats
 					{tr.tasksHeading}
 				</h2>
 				<p class="question-sentence" data-question-sentence="tasks">
-					{tasksAnswerSentence}
+					{topTaskPart &&
+					topTaskPart.actualLabel &&
+					topTaskPart.actualShort &&
+					topTaskPart.plannedLabel &&
+					topTaskPart.plannedShort ? (
+						<>
+							{fill(tr.tasksSentenceLead, { topName: topTaskPart.label })}{" "}
+							<span class="tnum">
+								{topTaskPart.actualLabel} {topTaskPart.actualShort}
+								{topTaskPart.actualHeldBack && (
+									<span class="held-back-mark" data-held-back-mark>
+										{" "}
+										<span aria-hidden="true">⚠</span>
+										<span class="sr-only"> {topTaskPart.heldBackShortAlt}</span>
+									</span>
+								)}
+							</span>
+							{", "}
+							<span class="tnum">
+								{topTaskPart.plannedLabel} {topTaskPart.plannedShort}
+								{topTaskPart.plannedHeldBack && (
+									<span class="held-back-mark" data-held-back-mark>
+										{" "}
+										<span aria-hidden="true">⚠</span>
+										<span class="sr-only"> {topTaskPart.heldBackShortAlt}</span>
+									</span>
+								)}
+							</span>
+							{tr.tasksSentenceTail}
+						</>
+					) : topTaskPart && topTaskPart.plannedShort && topTaskPart.plannedYear ? (
+						<>
+							{fill(tr.tasksSentenceSingleLead, {
+								year: topTaskPart.plannedYear,
+								status: t.totalsStrip.basisPlanned,
+								topName: topTaskPart.label,
+							})}{" "}
+							(<span class="tnum">{topTaskPart.plannedShort}</span>
+							{topTaskPart.plannedHeldBack && (
+								<span class="held-back-mark" data-held-back-mark>
+									{" "}
+									<span aria-hidden="true">⚠</span>
+									<span class="sr-only"> {topTaskPart.heldBackShortAlt}</span>
+								</span>
+							)}
+							){tr.tasksSentenceTail}
+						</>
+					) : topTaskPart && topTaskPart.actualShort && topTaskPart.actualYear ? (
+						<>
+							{fill(tr.tasksSentenceSingleLead, {
+								year: topTaskPart.actualYear,
+								status: topTaskPart.actualIsProvisional ? t.totalsStrip.basisProvisional : t.totalsStrip.basisActual,
+								topName: topTaskPart.label,
+							})}{" "}
+							(<span class="tnum">{topTaskPart.actualShort}</span>
+							{topTaskPart.actualHeldBack && (
+								<span class="held-back-mark" data-held-back-mark>
+									{" "}
+									<span aria-hidden="true">⚠</span>
+									<span class="sr-only"> {topTaskPart.heldBackShortAlt}</span>
+								</span>
+							)}
+							){tr.tasksSentenceTail}
+						</>
+					) : (
+						tr.tasksSentenceFallback
+					)}
 				</p>
 
 				{whyNotSegments && (
@@ -1912,20 +1984,40 @@ const primaryApiUrl = financeStats
 												</th>
 												<td class="num">
 													{part.actualShort && part.actualExact ? (
-														<span title={part.actualExact}>
-															<span aria-hidden="true">{part.actualShort}</span>
-															<span class="sr-only">{part.actualExact}</span>
-														</span>
+														<>
+															{part.actualYear && <span class="cell-year">{part.actualYear}: </span>}
+															<span title={part.actualExact}>
+																<span aria-hidden="true">{part.actualShort}</span>
+																<span class="sr-only">{part.actualExact}</span>
+															</span>
+															{part.actualHeldBack && (
+																<span class="held-back-mark" data-held-back-mark>
+																	{" "}
+																	<span aria-hidden="true">⚠</span>
+																	<span class="sr-only"> {part.heldBackShortAlt}</span>
+																</span>
+															)}
+														</>
 													) : (
 														<span class="dash">–</span>
 													)}
 												</td>
 												<td class="num">
 													{part.plannedShort && part.plannedExact ? (
-														<span title={part.plannedExact}>
-															<span aria-hidden="true">{part.plannedShort}</span>
-															<span class="sr-only">{part.plannedExact}</span>
-														</span>
+														<>
+															{part.plannedYear && <span class="cell-year">{part.plannedYear}: </span>}
+															<span title={part.plannedExact}>
+																<span aria-hidden="true">{part.plannedShort}</span>
+																<span class="sr-only">{part.plannedExact}</span>
+															</span>
+															{part.plannedHeldBack && (
+																<span class="held-back-mark" data-held-back-mark>
+																	{" "}
+																	<span aria-hidden="true">⚠</span>
+																	<span class="sr-only"> {part.heldBackShortAlt}</span>
+																</span>
+															)}
+														</>
 													) : (
 														<span class="dash">–</span>
 													)}
@@ -2139,31 +2231,36 @@ const primaryApiUrl = financeStats
 					</p>
 
 					{devModel && devModel.sources.length > 0 && (
-						<ul class="sources-list">
-							{devModel.sources.map((src) => (
-								<li data-dev-source={src.key}>
-									{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
-									{src.files.length === 1 ? (
-										<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
-											{src.files[0].label}
-										</a>
-									) : (
-										<a class="source-link" href={src.address} rel="noopener noreferrer external">
-											{src.linkLabel}
-										</a>
-									)}
-									{" · "}
-									<span class="source-licence">
-										<TextWithLicence
-											template={src.licenceTemplate}
-											licence={src.licence}
-											locale={locale}
-											linkClass="source-link"
-										/>
-									</span>
-								</li>
-							))}
-						</ul>
+						<>
+							<ul class="sources-list">
+								{devModel.sources.map((src) => (
+									<li data-dev-source={src.key}>
+										{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
+										{src.files.length === 1 ? (
+											<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
+												{src.files[0].label}
+											</a>
+										) : (
+											<a class="source-link" href={src.address} rel="noopener noreferrer external">
+												{src.linkLabel}
+											</a>
+										)}
+										{" · "}
+										<span class="source-licence">
+											<TextWithLicence
+												template={src.licenceTemplate}
+												licence={src.licence}
+												locale={locale}
+												linkClass="source-link"
+											/>
+										</span>
+									</li>
+								))}
+							</ul>
+							<p class="source-leaving" data-dev-sources-leaving>
+								{t.source.leavingNotice}
+							</p>
+						</>
 					)}
 
 					<details class="source-specialists" data-source-specialists data-print-expand>
@@ -2496,8 +2593,14 @@ const primaryApiUrl = financeStats
 [data-years-overview-page] .muted-cell,
 [data-years-overview-page] .dash,
 [data-years-overview-page] .diff-pct,
-[data-years-overview-page] .per-capita-tag {
+[data-years-overview-page] .per-capita-tag,
+[data-years-overview-page] .cell-year {
 	color: var(--muted);
+}
+
+[data-years-overview-page] .cell-year {
+	font-size: 0.82rem;
+	font-weight: 480;
 }
 
 [data-years-overview-page] .diff-pct,
