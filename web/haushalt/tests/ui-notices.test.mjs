@@ -175,6 +175,64 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				}
 			}
 
+			// Req 9 cell: remove remaining Stage 3 cell sentence from compare tables outside /methode/.
+			if (!isMethodPage && !isOutOfScope) {
+				assert.doesNotMatch(
+					mainHtml,
+					/Einheiten sind über Pläne noch nicht verknüpft|units are not yet linked across plans/i,
+					`${rel}: Req 9 — Stage 3 unlinked-units cell text belongs only on /methode/#units-across-years`,
+				);
+			}
+
+			// L5: no broken ").·" punctuation in table captions (e.g. CompareTable supplement tag).
+			for (const capMatch of mainHtml.matchAll(/<p\b[^>]*data-table-caption[^>]*>([\s\S]*?)<\/p>/gi)) {
+				const capText = stripTags(capMatch[1]);
+				assert.doesNotMatch(
+					capText,
+					/\)\.·|\S·\s*inkl\.|\S·\s*incl\./,
+					`${rel}: L5 — broken punctuation before middle dot in table caption: "${capText}"`,
+				);
+			}
+
+			// L1: on pages carrying "Nachtrag" / "supplement", the first visible occurrence in main content
+			// (outside nav, trails, term-notes, popovers, sr-only, and interactive <summary>/<h1>) must open the glossary term.
+			const isL1Page =
+				rel === "/" ||
+				rel === "/en/" ||
+				rel === "/2024/amt/" ||
+				rel === "/en/2024/department/" ||
+				rel === "/verlauf/aufgabe/" ||
+				rel === "/en/trend/task/" ||
+				rel === "/verlauf/aufgabe/area-1/" ||
+				rel === "/en/trend/task/area-1/" ||
+				rel === "/fragen/" ||
+				rel === "/en/questions/";
+			if (isL1Page) {
+				const isEn = rel.startsWith("/en/");
+				const wordRe = isEn ? /\bsupplement(?:ary|s)?\b/i : /\bNachtrag\w*\b/;
+				const cleanedForL1 = mainHtml
+					.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+					.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+					.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, "")
+					.replace(/<details\b[^>]*class="[^"]*\bterm-notes\b[^"]*"[^>]*>[\s\S]*?<\/details>/gi, "")
+					.replace(/<span\b[^>]*\bpopover="auto"[^>]*>[\s\S]*?<\/span>/gi, "")
+					.replace(/<span\b[^>]*\bclass="sr-only"[^>]*>[\s\S]*?<\/span>/gi, "");
+				// Replace annotated nachtragshaushalt triggers with a sentinel so we can see whether the first hit is annotated.
+				const withSentinel = cleanedForL1.replace(
+					/<button\b[^>]*data-term-trigger="nachtragshaushalt"[^>]*>[\s\S]*?<\/button>/gi,
+					" __TERM_NACHTRAG__ ",
+				);
+				const plainForL1 = stripTags(withSentinel);
+				const firstToken = plainForL1.match(
+					isEn ? /__TERM_NACHTRAG__|\bsupplement(?:ary|s)?\b/i : /__TERM_NACHTRAG__|\bNachtrag\w*\b/,
+				);
+				assert.ok(
+					firstToken && firstToken[0] === "__TERM_NACHTRAG__",
+					`${rel}: L1 — first visible Nachtrag/supplement must carry <Term> popover trigger, got "${firstToken?.[0] ?? "none"}" (context: "${plainForL1.slice(Math.max(0, (firstToken?.index ?? 0) - 40), (firstToken?.index ?? 0) + 60)}")`,
+				);
+				void wordRe;
+			}
+
 			// Req 14: method pages carry linkable id="..." headings for every moved topic.
 			if (isMethodPage) {
 				methodPagesChecked += 1;
@@ -197,6 +255,12 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			// Req 11 & 15: one visible source line per source block, specialist details folded under
 			// "Für Fachleute" / "For specialists", and zero raw web addresses in visible running text.
 			const sourceBoxMatch = mainHtml.match(/<aside\b[^>]*data-source-notice[^>]*>([\s\S]*?)<\/aside>/i);
+			if (rel === "/" || rel === "/en/" || rel === "/verlauf/aufgabe/" || rel === "/en/trend/task/") {
+				assert.ok(
+					sourceBoxMatch,
+					`${rel}: L7 — overview/trend source block must render <aside data-source-notice> with closed "Für Fachleute" fold`,
+				);
+			}
 			if (sourceBoxMatch) {
 				sourceNoticesChecked += 1;
 				const sourceBox = sourceBoxMatch[1];
