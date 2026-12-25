@@ -90,6 +90,58 @@ def _plan_column_role(kind: str, fiscal_year: int | None, plan_year: int) -> str
     return "planning"
 
 
+def evaluate_accounts_column_counts(
+    *,
+    closing_year: int,
+    col_max_no: Mapping[tuple[int | None, str], int],
+    col_counts: Mapping[tuple[int | None, str], int],
+    col_nonzero: Mapping[tuple[int | None, str], int],
+) -> tuple[AccountsColumnCheckRow, ...]:
+    """Evaluate column population for one annual-accounts document from semantic counts.
+
+    Shared by :func:`compute_accounts_column_checks` and fixture generation so the
+    unfilled-column rule lives in one place.
+    """
+    has_nonzero_closing = any(
+        role == "actual" and col_fy == closing_year and col_nonzero.get((col_fy, role), 0) > 0
+        for (col_fy, role) in col_max_no
+    )
+    results: list[AccountsColumnCheckRow] = []
+    for sem_key in sorted(
+        col_max_no,
+        key=lambda k: (col_max_no[k], k[0] is None, k[0] or 0, k[1]),
+    ):
+        col_fy, role = sem_key
+        col_no = col_max_no[sem_key]
+        cell_count = col_counts.get(sem_key, 0)
+        nonzero_count = col_nonzero.get(sem_key, 0)
+        unfilled = (
+            role == "actual"
+            and col_fy != closing_year
+            and cell_count > 0
+            and nonzero_count == 0
+            and has_nonzero_closing
+        )
+        results.append(
+            AccountsColumnCheckRow(
+                fiscal_year=closing_year,
+                column_no=col_no,
+                column_fiscal_year=col_fy,
+                role=role,
+                cell_count=cell_count,
+                nonzero_count=nonzero_count,
+                filled=not unfilled,
+                reason=(
+                    "Previous-year result column contains only zeros beside a non-zero "
+                    "closing result; left unfilled in the source document"
+                    if unfilled
+                    else None
+                ),
+            )
+        )
+    return tuple(results)
+
+
 def compute_accounts_column_checks(
     release: Any = None,
     *,
@@ -143,42 +195,14 @@ def compute_accounts_column_checks(
             if is_nonzero:
                 col_nonzero[sem_key] += 1
 
-        has_nonzero_closing = any(
-            role == "actual" and col_fy == doc.plan_year and col_nonzero[(col_fy, role)] > 0
-            for (col_fy, role) in col_max_no
+        results.extend(
+            evaluate_accounts_column_counts(
+                closing_year=doc.plan_year,
+                col_max_no=col_max_no,
+                col_counts=col_counts,
+                col_nonzero=col_nonzero,
+            )
         )
-        for sem_key in sorted(
-            col_max_no,
-            key=lambda k: (col_max_no[k], k[0] is None, k[0] or 0, k[1]),
-        ):
-            col_fy, role = sem_key
-            col_no = col_max_no[sem_key]
-            cell_count = col_counts[sem_key]
-            nonzero_count = col_nonzero[sem_key]
-            unfilled = (
-                role == "actual"
-                and col_fy != doc.plan_year
-                and cell_count > 0
-                and nonzero_count == 0
-                and has_nonzero_closing
-            )
-            results.append(
-                AccountsColumnCheckRow(
-                    fiscal_year=doc.plan_year,
-                    column_no=col_no,
-                    column_fiscal_year=col_fy,
-                    role=role,
-                    cell_count=cell_count,
-                    nonzero_count=nonzero_count,
-                    filled=not unfilled,
-                    reason=(
-                        "Previous-year result column contains only zeros beside a non-zero "
-                        "closing result; left unfilled in the source document"
-                        if unfilled
-                        else None
-                    ),
-                )
-            )
     return tuple(results)
 
 

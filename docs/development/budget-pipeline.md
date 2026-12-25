@@ -539,7 +539,7 @@ uv run --locked python -m haushalt.release \
     `filled = false` in `published.haushalt_accounts_column_check` so frozen
     `getAccounts` marks that column `unfilled: true` and never treats it as a
     0-EUR prior-year figure). It also carries `skipped_pages`, `outlined_pages`,
-    `tax_overview_unreadable`, `zeroed_tables`, and any omitted `failed` or
+    `tax_overview_unreadable`, `tax_overview_omitted`, `zeroed_tables`, and any omitted `failed` or
     `incomplete` tables into `published.haushalt_document` and `manifest.json`.
   - for curated everyday topics (migration `0020`): reads
     `instances/<name>/topics.toml` (empty list when absent), validates every
@@ -553,8 +553,9 @@ uv run --locked python -m haushalt.release \
   `tax_overview.csv` (when tax overview tables are present),
   `datapackage.json`, `LICENSE.txt` and `manifest.json` (including `held_back`
   entries for every held-back table and held-back supplementary budget, plus
-  `supplements`, `supplement_units`, `tax_overview_corrections`, and
-  `tax_overview_accounts_diffs` when present)
+  `supplements`, `supplement_units`, `tax_overview_corrections`,
+  `tax_overview_accounts_diffs`, `tax_overview_omitted`, `tax_overview_unreadable`,
+  `skipped_pages`, `outlined_pages`, and `zeroed_tables` when present)
   under `<out>/haushalt/<label>/`
   ([spec/release/haushalt/README.md](../../spec/release/haushalt/README.md)).
   Exits `0` if at least one plan was released, `1` otherwise or on error.

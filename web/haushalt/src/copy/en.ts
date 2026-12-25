@@ -3325,7 +3325,6 @@ export const en: Copy = {
 		sec12Heading: "What is not in the data – and whom to ask",
 		sec12HeldBackHeading: "Held-back tables in this release",
 		sec12HeldBackDocLine: "{docLabel}: {detail}",
-		sec12HeldBackNone: "No tables held back.",
 		sec12NoAccountsYears: "No annual accounts yet (plan or prov. result): {years}.",
 		sec12PlanningYears: "Financial planning (not adopted): {years}.",
 		sec12MissingPopulation: "Official resident counts are not included.",

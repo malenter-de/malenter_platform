@@ -283,7 +283,8 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   (`kind = 'zero_table'`, one row per table with printed totals) and
   `manifest.json` (`zeroed_tables`), and load-time unreadable pages
   (`tax_overview_unreadable`, `skipped_pages`, `outlined_pages`) are
-  persisted on `published.haushalt_document` and listed in `manifest.json`.
+  persisted on `published.haushalt_document` and listed in `manifest.json`
+  alongside any omitted failed/incomplete tax overviews (`tax_overview_omitted`).
   `haushalt.freeze` refuses a release missing `published.haushalt_cash_check`
   or `published.haushalt_accounts_column_check`, and the portal refuses to
   build from frozen answers lacking them.

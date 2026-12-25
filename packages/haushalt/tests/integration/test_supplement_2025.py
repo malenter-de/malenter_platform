@@ -305,16 +305,46 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
     assert {k[0] for k in changed_2025} == {
         "budgetgruppe-1201",
         "budgetgruppe-8101",
+        "gesamthaushalt",
         "sachbereichs-sonderbudget-1",
         "sachbereichs-sonderbudget-8",
     }
+    # C1: Plan 2025 releases with 0 held-back tables and 4 proven zero_tables (BG 3103 & 3104).
+    assert p2025.held_back_tables == ()
+    assert len(p2025.zeroed_tables) == 4
+    # H2: unsupplemented 2026-2028 cash rows (44, 45, 48) on Plan 2025 overall financial plan stay unchanged.
+    assert not any(
+        k[0] == "gesamthaushalt"
+        and k[1] == "financial"
+        and k[4] in ("44", "45", "48")
+        and k[7] in ("2026", "2027", "2028")
+        for k in changed_2025
+    )
 
     # Freeze and validate every answer against spec/api/haushalt.openapi.yaml.
-    freeze_with = tmp_path / "freeze_with_s25"
-    freeze_release(
-        db_with.to_published_release(ars=instance.area.ars, label=res_with.label),
-        freeze_with,
-    )
+    published_with = db_with.to_published_release(ars=instance.area.ars, label=res_with.label)
+    # H1 & H2: Plan 2025 cash rolls forward cleanly (status == "ok"); Plan 2026 with
+    # 1. Nachtrag 2026 classifies as partial_original_basis (rolls_forward=True, all cols comparable).
+    cc_by_year = {cc.plan_year: cc for cc in published_with.cash_checks}
+    assert cc_by_year[2025].status == "ok"
+    assert cc_by_year[2025].rolls_forward is True
+    assert cc_by_year[2026].status == "partial_original_basis"
+    assert cc_by_year[2026].rolls_forward is True
+    assert all(col["comparable"] is True for col in cc_by_year[2026].columns)
+    # H3: financial sub-rows 35a-35f are never dropped when row 35 changes under a supplement.
+    assert not any(di.row_no == 35 for di in published_with.dropped_items)
+
+    freeze_with = res_with.out_dir / "api"
+    freeze_release(published_with, freeze_with)
+
+    # H5: haushalt.proof on the frozen release has 0 unexplained and 0 stale findings for 2025-2026.
+    from haushalt.proof.run import run_proof
+
+    proof_outcome = run_proof(res_with.out_dir, archive, instance, instance_with_corrections)
+    assert proof_outcome.unexplained == [], proof_outcome.unexplained
+    assert proof_outcome.missing == [], proof_outcome.missing
+    stale_25_26 = [k for k in proof_outcome.stale if k.plan_year in (2025, 2026)]
+    assert stale_25_26 == [], stale_25_26
 
     ars = instance.area.ars
     budget_json = json.loads(

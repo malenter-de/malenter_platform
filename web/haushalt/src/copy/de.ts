@@ -3447,7 +3447,6 @@ export const de = {
 		sec12Heading: "Was nicht in den Daten steht – und wen man dann fragt",
 		sec12HeldBackHeading: "Zurückgehaltene Tabellen in dieser Veröffentlichung",
 		sec12HeldBackDocLine: "{docLabel}: {detail}",
-		sec12HeldBackNone: "Keine zurückgehaltenen Tabellen.",
 		sec12NoAccountsYears: "Ohne Jahresabschluss (Plan oder vorl. Ergebnis): {years}.",
 		sec12PlanningYears: "Finanzplanung (nicht beschlossen): {years}.",
 		sec12MissingPopulation: "Keine amtlichen Einwohnerzahlen enthalten.",

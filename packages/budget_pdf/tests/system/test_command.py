@@ -310,7 +310,10 @@ def test_every_archived_plan_reads_whole_and_adds_up(tmp_path, archive) -> None:
         assert len(tables) == want_tables, plan
         assert dict(Counter(t["status"] for t in tables)) == want_statuses, plan
         overall_tables = [t for t in tables if t["overall"] == "yes"]
-        assert [(t["statement"], t["key"]) for t in overall_tables] == [("result", "")], plan
+        assert [(t["statement"], t["key"]) for t in overall_tables] == [
+            ("result", ""),
+            ("financial", ""),
+        ], plan
         for table in tables:
             assert table["status"] != "failed", table
             assert table["supplement"] == "", table
