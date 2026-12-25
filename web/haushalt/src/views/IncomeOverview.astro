@@ -21,7 +21,6 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
-	developmentRoute,
 	directoryRoute,
 	type GlossaryTermId,
 	incomeAlternates,
@@ -29,6 +28,7 @@ import {
 	latestFrozenApiUrl,
 	investmentsRoute,
 	routes,
+	trendRoute,
 	urlHost,
 	type YearViewMode,
 	yearRoute,
@@ -500,8 +500,8 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			{financeStats && financeStatsFirstYear !== null && (
 				<p class="income-note" data-income-development-link>
 					{fill(t.development.crossLinkFromIncome, { firstYear: financeStatsFirstYear })}{" "}
-					<a class="income-plan-link" href={developmentRoute(locale)}>
-						{t.nav.development}
+					<a class="income-plan-link" href={`${trendRoute(locale)}#steuern`}>
+						{t.trend.taxesJumpLinkLabel}
 					</a>
 				</p>
 			)}

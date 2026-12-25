@@ -965,8 +965,38 @@ export const en: Copy = {
 		metaDescriptionNodeMixed:
 			"Expenses for {nodeName} ({nodeId}) in {municipality} across all released fiscal years: results and planned estimates.",
 		breadcrumbRoot: "Over the years",
-		headingRoot: "Over the years: How have {municipality}'s expenses developed?",
+		headingRoot: "Over the years: How has {municipality}'s budget developed?",
 		headingNode: "How have expenses for “{nodeName}” developed?",
+		unifiedLead:
+			"Result, debt, taxes and tax rates, district and state, and individual tasks over the years on one page.",
+		unifiedLeadBudgetOnly: "Income, expenses, result and individual tasks across all released fiscal years.",
+		jumpResult: "Budget result",
+		jumpTaxesCombined: "Taxes & tax rates",
+		jumpTasks: "Tasks",
+		taxesJumpLinkLabel: "Taxes over the years",
+		resultHeading: "Was more spent than taken in?",
+		resultAnswerBoth:
+			"{actualYear} ({actualStatus}): {actualWord} ({actualAmount}); planned for {planYear}: {planWord} ({planAmount}).",
+		resultAnswerActualOnly: "{actualYear} ({actualStatus}): {actualWord} ({actualAmount}).",
+		resultAnswerPlanOnly: "Planned for {planYear}: {planWord} ({planAmount}).",
+		resultTableSummary: "Show as table: income, expenses and result by year",
+		taxesCombinedHeading: "How much do taxes bring in – and what are the tax rates?",
+		tasksHeading: "How have individual tasks developed?",
+		tasksSentenceWithTop:
+			"The largest task area in the {year} budget ({status}) is {topName} ({topAmount}); each area opens its own course over the years.",
+		tasksSentenceFallback: "Each task area opens its own course over the years.",
+		tasksTableSummary: "Show as table: task areas over the years",
+		tasksTableCaption:
+			"Expenses by task area in the newest result and newest plan with a link to each area's trend page (not adjusted for inflation).",
+		tasksTableRegionLabel: "Table of task areas over the years",
+		tasksColArea: "Task area",
+		tasksCsvLabel: "Download task areas as CSV",
+		investmentsHeadingQuestion: "How much was invested – and what loans were taken?",
+		investmentsSentenceBoth:
+			"For {year} ({status}), {outAmount} in investment outflows and {borrowAmount} in new borrowing are reported.",
+		investmentsSentenceOutOnly: "For {year} ({status}), {outAmount} in investment outflows are reported.",
+		sectionSourcePrefix: "Source:",
+		sectionSourceStatsAppendix: "All series, files and licences:",
 		leadBoth: "In {actualYear}, actual expenses were {actualAmount}. For {planYear}, {planAmount} are planned.",
 		leadBothProvisional:
 			"In {actualYear}, provisional result: {actualAmount}. For {planYear}, {planAmount} are planned.",
@@ -1590,19 +1620,23 @@ export const en: Copy = {
 		taxRatesBylawLegend: "Budget bylaw (from {year})",
 		taxRatesSourceNote:
 			"Up to {statLastYear} from {statSource}, from {bylawFirstYear} from {bylawSource}; both sources agree in every overlapping year.",
-		developmentLinkIntro: "The four long time series on one shared year axis with marked breaks:",
-		developmentLinkLabel: "Long-term development",
+		taxRatesSourceNoteNoOverlap: "Up to {statLastYear} from {statSource}, from {bylawFirstYear} from {bylawSource}.",
+		developmentLinkIntro: "Result, debt, taxes, tax rates, and district and state flows on one page:",
+		developmentLinkLabel: "Over the years",
 		slotPointAlt: "{year}: {display} (exact {exact})",
 		slotMissingAlt: "{year}: no value published",
 		missingCellAlt: "no value published",
 		homeCardHeading: "Debt according to official statistics",
 		homeCardTotalInline: "{amount} total",
+		homeCardDirectionUp: "up ({year}: {amount})",
+		homeCardDirectionDown: "down ({year}: {amount})",
+		homeCardDirectionSame: "unchanged ({year}: {amount})",
 		homeCardSubline: "{label} · as of {year}",
 		homeCardSourcePrefix: "As of {year} · Source:",
-		homeCardLink: "Official statistics",
+		homeCardLink: "Debt over the years",
 		yearRootLinePrefix: "Debt according to official statistics ({year}):",
 		yearRootLineValue: "{amount} per resident",
-		yearRootLineLink: "Official statistics",
+		yearRootLineLink: "Debt over the years",
 	},
 	development: {
 		canonicalName: "Long-term development",
@@ -1691,6 +1725,8 @@ export const en: Copy = {
 		q3SentenceFallback: "In {lastYear}, the local tax assessment rates stood at {summary}.",
 		q3SourceTransitionNote:
 			"Source switch from {transitionYear}: up to {statLastYear} rates come from official statistics ({statSource}), from {transitionYear} from the municipal budget bylaws ({bylawSource}); both sources agree in every overlapping year ({overlapYears}).",
+		q3SourceTransitionNoteNoOverlap:
+			"Source switch from {transitionYear}: up to {statLastYear} rates come from official statistics ({statSource}), from {transitionYear} from the municipal budget bylaws ({bylawSource}).",
 		q4Heading: "What goes to and comes from district and state?",
 		q4ChartTitle: "Key grants and district levy ({firstYear}–{lastYear})",
 		q4PanelEur: "Total",
@@ -2230,7 +2266,7 @@ export const en: Copy = {
 				breaksIntro:
 					"The following breaks come straight from the released datasets. Values before and from a break year must not be compared as one continuous series:",
 				breaksSeriesLabel: "{series} ({year}): {text}",
-				developmentPageLink: "Long-term development (time series since {firstYear})",
+				developmentPageLink: "Over the years (time series since {firstYear})",
 				downloadsIntro:
 					"The complete files of this official finance-statistics release are available to download (dataset licence: {licence}; each row also names its own source's licence).",
 				fileLinkAriaLabel: "{fileName} (official finance statistics)",
@@ -3416,7 +3452,7 @@ export const en: Copy = {
 			bodyLoansMoreRepayment: "More is repaid than borrowed. Official debt figures are not included in this portal.",
 			bodyLoansEqual: "New loans and repayments balance out. Official debt figures are not included in this portal.",
 			bodyLoansFallback: "Official debt figures are not included in this portal.",
-			linkDevelopment: "Debt under Long-term development",
+			linkDevelopment: "Debt over the years",
 			linkInvestments: "Investments and loans {year}",
 		},
 		q3: {
@@ -3480,7 +3516,7 @@ export const en: Copy = {
 			bodyUnchanged:
 				"The assessment rate has remained unchanged since {sinceYear}. This portal does not state reasons.",
 			bodyFallback: "This portal does not state reasons for tax rate changes.",
-			linkLabel: "Tax rates under Long-term development",
+			linkLabel: "Tax rates over the years",
 		},
 		q9: {
 			question: "How much money goes to the district, the state and banks?",
@@ -3491,7 +3527,7 @@ export const en: Copy = {
 			levyLabelAll: "levies to district and state",
 			bodyIncome: "The municipality pays levies to district and state plus loan interest.",
 			bodyDevelopment: "The municipality pays levies to district and state.",
-			linkDevelopment: "District and state under Long-term development",
+			linkDevelopment: "District and state over the years",
 			linkIncome: "Levies and interest {year}",
 		},
 		q10: {

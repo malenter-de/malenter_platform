@@ -1,0 +1,691 @@
+// Tests for hh-ui-years:
+// 1. One page "Über die Jahre" at /verlauf/ (/en/trend/) in main navigation with 5 ordered sections
+//    (result, debt, taxes & tax rates, levies to district & state, tasks -> /verlauf/aufgabe/…).
+// 2. Both /entwicklung/ (/en/development/) and /verlauf/aufgabe/ (/en/trend/task/) redirect with anchors;
+//    per-task pages /verlauf/aufgabe/[node]/ stay.
+// 3. /statistik/ stays as the data appendix linked from source lines and footer.
+// 4. Debt card on / names direction with an earlier year and leads straight to /verlauf/#schulden.
+// 5. Breaks marked & explained; two sources never joined; source line at each picture.
+// 6. Questions page, assistant briefs, llms.txt, and sitemap lead to /verlauf/ (/en/trend/).
+// 7. Small defects closed: 320 px "zusammen" clearance, 560–699 px per-point <title>, 699 px height & 5 year labels,
+//    3 breaks in YearsOverviewChart without overlap, valid levies anchor (never #umlagen) & zero redirect links,
+//    "in gemeinsamen Jahren" clause gated on source_transition.verified_exact.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { trendAlternates, trendRoute } from "../src/i18n/routes.ts";
+import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
+import { buildCombinedTaxRates, selectNewestDebtPerResident } from "../src/lib/finance-stats.ts";
+import { loadAxeCoreSource } from "./helpers/axe.mjs";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { buildSyntheticFinanceStats } from "./helpers/finance-stats.mjs";
+import { buildSyntheticSeries } from "./helpers/series.mjs";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const fixtureAccountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const fixtureTaxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
+const statsFixtureApiRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
+const statsFixturePath = path.join(statsFixtureApiRoot, "v1/finance-stats/999990000000.json");
+const popFixturePath = path.join(popFixtureApiRoot, "v1/population/999990000000.json");
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+async function collectAllHtmlFiles(dir, rel = "") {
+	const out = [];
+	for (const ent of await readdir(dir, { withFileTypes: true })) {
+		const r = rel ? `${rel}/${ent.name}` : ent.name;
+		if (ent.isDirectory()) out.push(...(await collectAllHtmlFiles(path.join(dir, ent.name), r)));
+		else if (ent.name.endsWith(".html")) out.push(r);
+	}
+	return out;
+}
+
+test("hh-ui-years unit: trendRoute canonical addresses, debt direction/earlier year, and verified_exact clause", async () => {
+	// Req 1 & 2: canonical root trend route is /verlauf/ and /en/trend/, while per-task pages stay under /verlauf/aufgabe/[node]/.
+	assert.equal(trendRoute("de"), "/verlauf/");
+	assert.equal(trendRoute("en"), "/en/trend/");
+	assert.equal(trendRoute("de", "root"), "/verlauf/");
+	assert.equal(trendRoute("en", "root"), "/en/trend/");
+	assert.equal(trendRoute("de", "area-1"), "/verlauf/aufgabe/area-1/");
+	assert.equal(trendRoute("en", "area-1"), "/en/trend/task/area-1/");
+	assert.deepEqual(trendAlternates(), { de: "/verlauf/", en: "/en/trend/" });
+	assert.deepEqual(trendAlternates("area-1"), {
+		de: "/verlauf/aufgabe/area-1/",
+		en: "/en/trend/task/area-1/",
+	});
+
+	// Req 4: selectNewestDebtPerResident carries earlier year & direction from unbroken_tail (never crossing a break).
+	const baseStats = JSON.parse(await readFile(statsFixturePath, "utf8"));
+	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
+	const hlDe = selectNewestDebtPerResident(baseStats, "de", pop);
+	const hlEn = selectNewestDebtPerResident(baseStats, "en", pop);
+	assert.ok(hlDe && hlEn, "expected debt highlight from fixture");
+	assert.equal(hlDe.earlierYear, 2022, "earlierYear must come from unbroken_tail.from (2022 on fixture)");
+	assert.equal(hlDe.direction, "up", "2022 (12.4M) -> 2024 (13.15M) must report direction 'up'");
+	assert.ok(
+		hlDe.earlierFormatted?.includes("12,4"),
+		`expected DE earlier amount ~12,4 Mio. €, got ${hlDe.earlierFormatted}`,
+	);
+	assert.ok(
+		hlEn.earlierFormatted?.includes("12.4"),
+		`expected EN earlier amount ~€12.4M, got ${hlEn.earlierFormatted}`,
+	);
+
+	// Small defect 5: development model links levies to the real sectionId (#kreis-und-land / #district-and-state), never #umlagen.
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const devDe = prepareDevelopmentPageModel({
+		financeStats: baseStats,
+		population: pop,
+		budget,
+		series: null,
+		accountingSwitch: null,
+		locale: "de",
+	});
+	const devEn = prepareDevelopmentPageModel({
+		financeStats: baseStats,
+		population: pop,
+		budget,
+		series: null,
+		accountingSwitch: null,
+		locale: "en",
+	});
+	assert.ok(
+		devDe.districtState?.incomeLeviesHref?.endsWith("#kreis-und-land"),
+		`DE levies link must use #kreis-und-land, got ${devDe.districtState?.incomeLeviesHref}`,
+	);
+	assert.ok(
+		devEn.districtState?.incomeLeviesHref?.endsWith("#district-and-state"),
+		`EN levies link must use #district-and-state, got ${devEn.districtState?.incomeLeviesHref}`,
+	);
+
+	// Small defect 6: "in gemeinsamen Jahren" / "overlapping year" clause ONLY appears when source_transition.verified_exact is true.
+	const withOverlapStats = buildSyntheticFinanceStats({
+		release: {
+			label: "v1-test",
+			released_at: "2026-01-25T10:00:00Z",
+			licence: "DL-DE-BY-2.0",
+		},
+		area: {
+			ars: "999990000000",
+			name: "Musterstadt",
+		},
+		sources: [
+			{
+				key: "stat_rates",
+				title: "Realsteuervergleich",
+				publisher: "Statistikamt Nord",
+				address: "https://example.invalid/rates",
+				licence: "DL-DE-BY-2.0",
+			},
+			{
+				key: "bylaws",
+				title: "Haushaltssatzungen",
+				publisher: "Musterstadt",
+				address: "https://example.invalid/bylaws",
+				licence: "CC-BY-4.0",
+			},
+		],
+		indicators: [
+			{
+				code: "property_tax_b_rate",
+				label_de: "Hebesatz Grundsteuer B",
+				label_en: "Property tax B rate",
+				unit: "percent",
+				source_key: "stat_rates",
+				values: [
+					{ fiscal_year: 2022, value: 425 },
+					{ fiscal_year: 2023, value: 425 },
+					{ fiscal_year: 2024, value: 425 },
+				],
+			},
+			{
+				code: "bylaw_property_tax_b_rate",
+				label_de: "Hebesatz Grundsteuer B (Satzung)",
+				label_en: "Property tax B rate (bylaw)",
+				unit: "percent",
+				source_key: "bylaws",
+				values: [
+					{ fiscal_year: 2024, value: 425 },
+					{ fiscal_year: 2025, value: 600 },
+				],
+			},
+		],
+	});
+	const verifiedDe = buildCombinedTaxRates(withOverlapStats, "de");
+	const verifiedEn = buildCombinedTaxRates(withOverlapStats, "en");
+	assert.ok(
+		verifiedDe?.sourceTransition?.note.includes("in gemeinsamen Jahren"),
+		`verified_exact=true DE must keep overlap clause: ${verifiedDe?.sourceTransition?.note}`,
+	);
+	assert.ok(
+		verifiedEn?.sourceTransition?.note.includes("overlapping year"),
+		`verified_exact=true EN must keep overlap clause: ${verifiedEn?.sourceTransition?.note}`,
+	);
+
+	const unverifiedStats = structuredClone(withOverlapStats);
+	unverifiedStats.history.tax_rates.source_transition.verified_exact = false;
+	unverifiedStats.history.tax_rates.source_transition.overlap_years = [];
+	const unverifiedDe = buildCombinedTaxRates(unverifiedStats, "de");
+	const unverifiedEn = buildCombinedTaxRates(unverifiedStats, "en");
+	assert.ok(
+		!unverifiedDe?.sourceTransition?.note.includes("gemeinsamen Jahren"),
+		`verified_exact=false DE must omit overlap clause: ${unverifiedDe?.sourceTransition?.note}`,
+	);
+	assert.ok(
+		!unverifiedEn?.sourceTransition?.note.includes("overlapping year"),
+		`verified_exact=false EN must omit overlap clause: ${unverifiedEn?.sourceTransition?.note}`,
+	);
+});
+
+test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-click answer, and all 6 small defects", async () => {
+	const wsRoot = path.join(repoRoot, "_workspace");
+	await mkdir(wsRoot, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(wsRoot, "ui-years-"));
+	const distFixture = path.join(tmpBase, "dist-fixture");
+	const distAccounts = path.join(tmpBase, "dist-accounts");
+	const budgetRichDir = path.join(tmpBase, "rich-budget-api");
+	const statsRichDir = path.join(tmpBase, "rich-stats-api");
+	const distRich = path.join(tmpBase, "dist-rich");
+
+	try {
+		// 1. Standard fixture build
+		const resFix = buildSiteToOutDir(fixtureApiRoot, distFixture, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			FINANZSTATISTIK_API_DIR: statsFixtureApiRoot,
+		});
+		assert.equal(resFix.status, 0);
+
+		// Check both old addresses redirect (< 3 KB, noindex) in DE and EN
+		for (const [oldRoute, target] of [
+			["/entwicklung/", "/verlauf/"],
+			["/en/development/", "/en/trend/"],
+			["/verlauf/aufgabe/", "/verlauf/"],
+			["/en/trend/task/", "/en/trend/"],
+		]) {
+			const html = await readFile(routeToDistFile(distFixture, oldRoute), "utf8");
+			assert.ok(Buffer.byteLength(html, "utf8") < 3072, `${oldRoute} redirect stub must be < 3 KB`);
+			assert.match(html, /<meta[^>]+name="robots"[^>]+noindex/i, `${oldRoute} must be noindex`);
+			assert.match(
+				html,
+				new RegExp(`url=${target.replaceAll("/", "\\/")}`, "i"),
+				`${oldRoute} must redirect to ${target}`,
+			);
+		}
+
+		// Check main navigation, sitemap, llms.txt, questions, compact briefs point to /verlauf/ (/en/trend/)
+		const homeDe = await readFile(routeToDistFile(distFixture, "/"), "utf8");
+		const homeEn = await readFile(routeToDistFile(distFixture, "/en/"), "utf8");
+		assert.ok(homeDe.includes('href="/verlauf/"'), "main nav DE must link /verlauf/");
+		assert.ok(homeEn.includes('href="/en/trend/"'), "main nav EN must link /en/trend/");
+
+		// Debt card on start page names direction + earlier year and links straight to /verlauf/#schulden
+		const debtCardDe = homeDe.match(/<article\b[^>]*data-finance-stats-card[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+		const debtCardEn = homeEn.match(/<article\b[^>]*data-finance-stats-card[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+		assert.ok(
+			debtCardDe.includes('href="/verlauf/#schulden"'),
+			"DE debt card must link straight to /verlauf/#schulden",
+		);
+		assert.ok(
+			debtCardEn.includes('href="/en/trend/#schulden"'),
+			"EN debt card must link straight to /en/trend/#schulden",
+		);
+		assert.ok(
+			debtCardDe.includes("2022") && debtCardDe.includes("12,4"),
+			`DE debt card must name earlier year & amount: ${debtCardDe}`,
+		);
+		assert.ok(
+			debtCardEn.includes("2022") && debtCardEn.includes("12.4"),
+			`EN debt card must name earlier year & amount: ${debtCardEn}`,
+		);
+
+		// Unified page /verlauf/ & /en/trend/: 5 sections in required order, each with question headline, answer sentence, picture, source line, and closed <details> table
+		for (const [locale, route] of [
+			["de", "/verlauf/"],
+			["en", "/en/trend/"],
+		]) {
+			const html = await readFile(routeToDistFile(distFixture, route), "utf8");
+			const posResult = html.indexOf('id="ergebnis"');
+			const posDebt = html.indexOf('id="schulden"');
+			const posTaxes = html.indexOf('id="steuern"');
+			const posDistrict = html.indexOf('id="kreis-und-land"');
+			const posTasks = html.indexOf('id="aufgaben"');
+			assert.ok(posResult > 0 && posDebt > posResult, `${route}: debt must follow result`);
+			assert.ok(posDistrict > posDebt, `${route}: district & state must follow debt`);
+			if (posTaxes > 0) {
+				assert.ok(posTaxes > posDebt && posDistrict > posTaxes, `${route}: taxes must stand between debt and district`);
+			}
+			assert.ok(posTasks > posDistrict, `${route}: tasks must follow district & state`);
+			// Each section carries a source line linking to /statistik/ where finance-stats are used
+			assert.ok(html.includes('data-section-source="result"'), `${route}: missing result source line`);
+			assert.ok(html.includes('data-section-source="debt"'), `${route}: missing debt source line`);
+			assert.ok(html.includes('data-section-source="district-state"'), `${route}: missing district-state source line`);
+			assert.ok(html.includes('data-section-source="tasks"'), `${route}: missing tasks source line`);
+			assert.ok(
+				html.includes(locale === "de" ? 'href="/statistik/"' : 'href="/en/statistics/"'),
+				`${route}: source lines must link /statistik/ data appendix`,
+			);
+			// Tasks section links to /verlauf/aufgabe/... per-task pages
+			assert.ok(
+				html.includes(locale === "de" ? "/verlauf/aufgabe/area-1/" : "/en/trend/task/area-1/"),
+				`${route}: tasks section must link to per-task trend pages`,
+			);
+			// Result table is inside a closed <details>
+			assert.match(
+				html,
+				/<details\b(?![^>]*\bopen\b)[^>]*data-years-table="result"/i,
+				`${route}: result table must open on demand`,
+			);
+		}
+
+		// Questions, llms.txt, briefs, sitemap point to /verlauf/ and never to redirects
+		const sitemap = await readFile(path.join(distFixture, "sitemap.xml"), "utf8");
+		assert.ok(sitemap.includes("/verlauf/</loc>"), "sitemap must include /verlauf/");
+		assert.ok(sitemap.includes("/en/trend/</loc>"), "sitemap must include /en/trend/");
+		assert.ok(!sitemap.includes("/entwicklung/</loc>"), "sitemap must omit /entwicklung/");
+		assert.ok(!sitemap.includes("/en/development/</loc>"), "sitemap must omit /en/development/");
+		assert.ok(!sitemap.includes("/verlauf/aufgabe/</loc>"), "sitemap must omit /verlauf/aufgabe/");
+		assert.ok(!sitemap.includes("/en/trend/task/</loc>"), "sitemap must omit /en/trend/task/");
+
+		const llms = await readFile(path.join(distFixture, "llms.txt"), "utf8");
+		assert.ok(llms.includes("/verlauf/"), "llms.txt must include /verlauf/");
+		assert.ok(!llms.includes("/entwicklung/"), "llms.txt must omit redirected /entwicklung/");
+		assert.ok(!llms.includes("/en/development/"), "llms.txt must omit redirected /en/development/");
+		assert.ok(!llms.includes("/verlauf/aufgabe/\n"), "llms.txt must omit redirected /verlauf/aufgabe/");
+
+		const qDe = await readFile(routeToDistFile(distFixture, "/fragen/"), "utf8");
+		assert.ok(qDe.includes('href="/verlauf/#schulden"'), "/fragen/ debt answer must link /verlauf/#schulden");
+		assert.ok(!qDe.includes("/entwicklung/"), "/fragen/ must not link redirected /entwicklung/");
+
+		const briefDe = await readFile(path.join(distFixture, "haushalt-kompakt.txt"), "utf8");
+		assert.ok(briefDe.includes("/verlauf/"), "haushalt-kompakt.txt must reference /verlauf/");
+		assert.ok(!briefDe.includes("/entwicklung/"), "haushalt-kompakt.txt must not reference /entwicklung/");
+
+		// 2. Accounts-only fixture (2025): zero internal links to any redirect (closes the 88 /2025/plan/einheit/... defect!) and zero broken anchors
+		const resAcc = buildSiteToOutDir(fixtureAccountsApiRoot, distAccounts, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			FINANZSTATISTIK_API_DIR: statsFixtureApiRoot,
+		});
+		assert.equal(resAcc.status, 0);
+		for (const distDir of [distFixture, distAccounts]) {
+			const files = await collectAllHtmlFiles(distDir);
+			const redirects = new Map();
+			const htmlByRoute = new Map();
+			for (const f of files) {
+				const route = f === "index.html" ? "/" : f.endsWith("/index.html") ? `/${f.slice(0, -10)}` : `/${f}`;
+				const html = await readFile(path.join(distDir, f), "utf8");
+				htmlByRoute.set(route, html);
+				const m = html.match(/<meta\s+http-equiv="refresh"\s+content="0;\s*url=([^"]+)"/i);
+				if (m) redirects.set(route, m[1]);
+			}
+			const redirectLinks = [];
+			const brokenAnchors = [];
+			for (const [route, html] of htmlByRoute) {
+				if (redirects.has(route)) continue;
+				for (const m of html.matchAll(/href="(\/[^"]*)"/g)) {
+					const [p, hash] = m[1].split("#");
+					if (redirects.has(p)) redirectLinks.push(`${route} -> ${m[1]}`);
+					if (hash && htmlByRoute.has(p) && !htmlByRoute.get(p).includes(`id="${hash}"`)) {
+						brokenAnchors.push(`${route} -> ${m[1]}`);
+					}
+				}
+			}
+			assert.deepEqual(redirectLinks, [], `${distDir}: internal links must not point at redirects`);
+			assert.deepEqual(brokenAnchors, [], `${distDir}: internal anchor links must resolve to real ids`);
+		}
+
+		// 3. Rich multi-source fixture with 3 debt breaks, 2004–2026 taxes ("zusammen" pre-split), and bylaw tax rates
+		await cp(fixtureTaxesApiRoot, budgetRichDir, { recursive: true });
+		await mkdir(path.join(statsRichDir, "v1/finance-stats"), { recursive: true });
+		const baseStats = JSON.parse(await readFile(statsFixturePath, "utf8"));
+		const richStats = structuredClone(baseStats);
+		richStats.sources.push(
+			{
+				key: "sh_real_tax_comparison",
+				title: "Realsteuervergleich",
+				publisher: "Statistikamt Nord",
+				address: "https://example.invalid/realsteuern",
+				licence: "DL-DE-BY-2.0",
+			},
+			{
+				key: "municipality_budget_bylaws",
+				title: "Haushaltssatzungen",
+				publisher: "Musterstadt",
+				address: "https://example.invalid/satzungen",
+				licence: "CC-BY-4.0",
+			},
+		);
+		const threeBreaks = [
+			{
+				fiscal_year: 2010,
+				kind: "definition",
+				text_de: "Ab 2010 mit Kassenkrediten.",
+				text_en: "From 2010 with cash credits.",
+			},
+			{
+				fiscal_year: 2013,
+				kind: "population_basis",
+				text_de: "Ab 2013 Zensus 2011.",
+				text_en: "From 2013 census 2011.",
+			},
+			{
+				fiscal_year: 2022,
+				kind: "population_basis",
+				text_de: "Ab 2022 Zensus 2022.",
+				text_en: "From 2022 census 2022.",
+			},
+		];
+		const wegDebt = richStats.indicators.find((i) => i.code === "wegweiser_debt_core_per_resident");
+		if (wegDebt) wegDebt.breaks = threeBreaks;
+		const debtTotal = richStats.indicators.find((i) => i.code === "debt_core_total");
+		if (debtTotal) {
+			debtTotal.breaks = [
+				{
+					fiscal_year: 2010,
+					kind: "definition",
+					text_de: "Ab 2010 mit Kassenkrediten.",
+					text_en: "From 2010 with cash credits.",
+				},
+				{
+					fiscal_year: 2016,
+					kind: "definition",
+					text_de: "Ab 2016 mit Einheitskassen.",
+					text_en: "From 2016 with shared cash offices.",
+				},
+				{
+					fiscal_year: 2019,
+					kind: "definition",
+					text_de: "Ab 2019 ohne Kassenführer.",
+					text_en: "From 2019 without cash operator.",
+				},
+			];
+			debtTotal.values = [
+				{ fiscal_year: 2009, value: 4000000 },
+				{ fiscal_year: 2010, value: 5300000 },
+				{ fiscal_year: 2015, value: 8100000 },
+				{ fiscal_year: 2016, value: 9400000 },
+				{ fiscal_year: 2018, value: 11200000 },
+				{ fiscal_year: 2019, value: 9600000 },
+				{ fiscal_year: 2020, value: 10800000 },
+				{ fiscal_year: 2022, value: 12100000 },
+				{ fiscal_year: 2023, value: 13400000 },
+				{ fiscal_year: 2024, value: 14200000 },
+			];
+		}
+		const years04to24 = Array.from({ length: 21 }, (_, idx) => 2004 + idx);
+		const years12to24 = Array.from({ length: 13 }, (_, idx) => 2012 + idx);
+		richStats.indicators.push(
+			{
+				code: "property_tax_b_revenue",
+				label_de: "Grundsteuer B",
+				label_en: "Property tax B",
+				unit: "EUR",
+				source_key: "sh_real_tax_comparison",
+				values: years04to24.map((y, i) => ({ fiscal_year: y, value: 900000 + i * 50000 })),
+			},
+			{
+				code: "trade_tax_revenue",
+				label_de: "Gewerbesteuer",
+				label_en: "Trade tax",
+				unit: "EUR",
+				source_key: "sh_real_tax_comparison",
+				values: years04to24.map((y, i) => ({ fiscal_year: y, value: 1100000 + i * 60000 })),
+			},
+			{
+				code: "shared_taxes_share",
+				label_de: "Gemeindeanteil Einkommen- und Umsatzsteuer",
+				label_en: "Income and turnover tax share",
+				unit: "EUR",
+				source_key: "sh_real_tax_comparison",
+				values: years04to24.map((y, i) => ({ fiscal_year: y, value: 2200000 + i * 140000 })),
+			},
+			{
+				code: "income_tax_share",
+				label_de: "Einkommensteueranteil",
+				label_en: "Income tax share",
+				unit: "EUR",
+				source_key: "sh_real_tax_comparison",
+				values: years12to24.map((y, i) => ({ fiscal_year: y, value: 3000000 + i * 130000 })),
+			},
+			{
+				code: "turnover_tax_share",
+				label_de: "Umsatzsteueranteil",
+				label_en: "Turnover tax share",
+				unit: "EUR",
+				source_key: "sh_real_tax_comparison",
+				values: years12to24.map((y, i) => ({ fiscal_year: y, value: 320000 + i * 15000 })),
+			},
+			{
+				code: "property_tax_b_rate",
+				label_de: "Hebesatz Grundsteuer B",
+				label_en: "Property tax B rate",
+				unit: "percent",
+				source_key: "sh_real_tax_comparison",
+				values: years04to24.map((y) => ({ fiscal_year: y, value: y >= 2020 ? 425 : 350 })),
+			},
+			{
+				code: "bylaw_property_tax_b_rate",
+				label_de: "Hebesatz Grundsteuer B (Satzung)",
+				label_en: "Property tax B rate (bylaw)",
+				unit: "percent",
+				source_key: "municipality_budget_bylaws",
+				breaks: [
+					{
+						fiscal_year: 2025,
+						kind: "definition",
+						text_de: "2025 stieg der Hebesatz der Grundsteuer B von 425 auf 600 Prozent.",
+						text_en: "In 2025, the property tax B rate rose from 425 to 600 percent.",
+					},
+				],
+				values: [2020, 2021, 2022, 2023, 2024, 2025, 2026].map((y) => ({
+					fiscal_year: y,
+					value: y >= 2025 ? 600 : 425,
+				})),
+			},
+		);
+		const rebuiltRich = buildSyntheticFinanceStats({
+			release: richStats.release,
+			area: richStats.area,
+			sources: richStats.sources,
+			indicators: richStats.indicators,
+		});
+		await writeFile(
+			path.join(statsRichDir, "v1/finance-stats/999990000000.json"),
+			JSON.stringify(rebuiltRich, null, 2),
+		);
+		await cp(path.join(statsFixtureApiRoot, "v1/finance-stats.json"), path.join(statsRichDir, "v1/finance-stats.json"));
+
+		// Ensure series.json has tax_and_levy_history if needed
+		const budgetJson = JSON.parse(await readFile(path.join(budgetRichDir, "v1/budget/999990000000.json"), "utf8"));
+		const seriesPath = path.join(budgetRichDir, "v1/budget/999990000000/series.json");
+		const existingSeries = JSON.parse(await readFile(seriesPath, "utf8"));
+		const rebuiltSeries = buildSyntheticSeries({ budget: budgetJson });
+		if (!existingSeries.tax_and_levy_history && rebuiltSeries.tax_and_levy_history) {
+			existingSeries.tax_and_levy_history = rebuiltSeries.tax_and_levy_history;
+			await writeFile(seriesPath, JSON.stringify(existingSeries, null, 2));
+		}
+
+		const resRich = buildSiteToOutDir(budgetRichDir, distRich, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			FINANZSTATISTIK_API_DIR: statsRichDir,
+		});
+		assert.equal(resRich.status, 0);
+
+		const chromeBin = findHeadlessChrome();
+		if (chromeBin) {
+			const srv = await startDistServer(distRich);
+			const browser = await launchCdpBrowser(chromeBin);
+			const axe = await loadAxeCoreSource();
+			try {
+				// Req 7: "Steigen die Schulden?" answered one click from the start page
+				await browser.setViewport(1280, 900);
+				await browser.goto(`${srv.origin}/`);
+				const cardHref = await browser.eval(
+					'document.querySelector("[data-finance-stats-card] a")?.getAttribute("href")',
+				);
+				assert.equal(cardHref, "/verlauf/#schulden", "start page debt card must link to /verlauf/#schulden");
+				await browser.goto(`${srv.origin}${cardHref}`);
+				const landedDebt = await browser.eval(`(() => {
+					const sec = document.querySelector("#schulden");
+					return {
+						hash: location.hash,
+						heading: sec?.querySelector("h2")?.textContent?.trim() ?? "",
+						sentence: sec?.querySelector('[data-question-sentence="debt"]')?.textContent?.trim() ?? "",
+					};
+				})()`);
+				assert.equal(landedDebt.hash, "#schulden");
+				assert.ok(landedDebt.heading.includes("Schulden"), `expected debt heading, got ${landedDebt.heading}`);
+				assert.ok(
+					landedDebt.sentence.includes("2019"),
+					`expected 2019 reference in debt answer: ${landedDebt.sentence}`,
+				);
+
+				// Redirect hash preservation: /entwicklung/#schulden -> /verlauf/#schulden
+				await browser.goto(`${srv.origin}/entwicklung/#schulden`);
+				await new Promise((r) => setTimeout(r, 250));
+				const afterRedir = await browser.eval("({ path: location.pathname, hash: location.hash })");
+				assert.equal(afterRedir.path, "/verlauf/");
+				assert.equal(afterRedir.hash, "#schulden");
+
+				// Small defect 1: at 320 px, "zusammen" caption on taxes chart must NOT touch any y-axis amount label
+				await browser.setViewport(320, 900);
+				await browser.goto(`${srv.origin}/verlauf/`);
+				const zusammenCheck = await browser.eval(`(() => {
+					const svg = [...document.querySelectorAll('#steuern svg[data-aligned-year-svg]')].find(
+						(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
+					);
+					if (!svg) return null;
+					const gapLbl = [...svg.querySelectorAll(".history-gap-label")].find((el) =>
+						/zusammen|combined/i.test(el.textContent ?? ""),
+					);
+					if (!gapLbl) return { missing: true };
+					const gr = gapLbl.getBoundingClientRect();
+					const ticks = [...svg.querySelectorAll(".y-tick")].map((el) => ({
+						text: el.textContent?.trim() ?? "",
+						r: el.getBoundingClientRect(),
+					}));
+					const touches = ticks.filter((t) => {
+						const hOverlap = Math.min(gr.right, t.r.right) - Math.max(gr.left, t.r.left);
+						const vOverlap = Math.min(gr.bottom, t.r.bottom) - Math.max(gr.top, t.r.top);
+						return hOverlap > -4 && vOverlap > -4;
+					});
+					return { missing: false, touches: touches.map((t) => t.text) };
+				})()`);
+				assert.ok(zusammenCheck && !zusammenCheck.missing, 'expected visible "zusammen" label at 320 px');
+				assert.deepEqual(zusammenCheck.touches, [], '320 px: "zusammen" must not touch or crowd any y-tick amount');
+
+				// Small defect 4: 3 breaks in YearsOverviewChart at 320 px on /statistik/ must not overlap
+				await browser.goto(`${srv.origin}/statistik/`);
+				const threeBreakOverlap = await browser.eval(`(() => {
+					const svg = [...document.querySelectorAll('[data-stats-debt-section] figure.years-chart svg')].find(
+						(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
+					);
+					if (!svg) return null;
+					const labels = [...svg.querySelectorAll('.census-break-label')].map((el) => {
+						const r = el.getBoundingClientRect();
+						return { text: el.textContent?.trim() ?? "", l: r.left, r: r.right, t: r.top, b: r.bottom };
+					});
+					const overlaps = [];
+					for (let i = 0; i < labels.length; i++) {
+						for (let j = i + 1; j < labels.length; j++) {
+							const a = labels[i];
+							const b = labels[j];
+							if (Math.min(a.r, b.r) > Math.max(a.l, b.l) && Math.min(a.b, b.b) > Math.max(a.t, b.t)) {
+								overlaps.push([a.text, b.text]);
+							}
+						}
+					}
+					return { count: labels.length, overlaps };
+				})()`);
+				assert.ok(
+					threeBreakOverlap && threeBreakOverlap.count === 3,
+					`expected 3 break labels at 320 px, got ${JSON.stringify(threeBreakOverlap)}`,
+				);
+				assert.deepEqual(threeBreakOverlap.overlaps, [], "320 px: 3 break labels must not overlap");
+
+				// Small defects 2 & 3: at 560 and 699 px, narrow drawings carry <title> per point/bar,
+				// and at 699 px HistoryChart figure height < 900 px and keeps 5 year labels.
+				for (const w of [560, 699]) {
+					await browser.setViewport(w, 900);
+					await browser.goto(`${srv.origin}/verlauf/`);
+					const narrowCheck = await browser.eval(`(() => {
+						const hSvgs = [...document.querySelectorAll('figure.history-chart svg.history-svg-narrow')].filter(
+							(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
+						);
+						const sSvgs = [...document.querySelectorAll('figure.step-chart svg.step-svg-narrow')].filter(
+							(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
+						);
+						return {
+							history: hSvgs.map((svg) => ({
+								figH: Math.round(svg.closest("figure").getBoundingClientRect().height),
+								pointTitles: svg.querySelectorAll("[data-history-point] > title").length,
+								yearTicks: [...svg.querySelectorAll(".year-tick")].map((el) => el.textContent?.trim()),
+							})),
+							step: sSvgs.map((svg) => ({
+								pointTitles: svg.querySelectorAll(".step-marker > title").length,
+								yearTicks: [...svg.querySelectorAll(".year-tick")].map((el) => el.textContent?.trim()),
+							})),
+						};
+					})()`);
+					assert.ok(narrowCheck.history.length >= 2, `@${w}px: expected visible narrow HistoryChart SVGs`);
+					for (const h of narrowCheck.history) {
+						assert.ok(h.pointTitles > 0, `@${w}px: narrow HistoryChart points must carry <title>`);
+						if (w === 699) {
+							assert.ok(h.figH < 900, `@699px: HistoryChart figure height ${h.figH}px must be < 900px`);
+							assert.ok(
+								h.yearTicks.length >= 5,
+								`@699px: HistoryChart must keep >= 5 year labels, got ${JSON.stringify(h.yearTicks)}`,
+							);
+						}
+					}
+					assert.ok(narrowCheck.step.length >= 1, `@${w}px: expected visible narrow StepSeriesChart SVG`);
+					for (const s of narrowCheck.step) {
+						assert.ok(s.pointTitles > 0, `@${w}px: narrow StepSeriesChart points must carry <title>`);
+					}
+
+					await browser.goto(`${srv.origin}/statistik/`);
+					const barTitles = await browser.eval(`(() => {
+						const svg = [...document.querySelectorAll('[data-stats-debt-section] figure.years-chart svg.years-svg-narrow')].find(
+							(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
+						);
+						if (!svg) return 0;
+						return svg.querySelectorAll('rect > title, [data-narrow-year-slot] title').length;
+					})()`);
+					assert.ok(barTitles > 0, `@${w}px: /statistik/ narrow bars must carry <title> per point`);
+				}
+
+				// Axe-core accessibility check on /verlauf/ and /en/trend/ in light & dark
+				if (axe?.source) {
+					for (const route of ["/verlauf/", "/en/trend/"]) {
+						await browser.setViewport(1280, 900);
+						await browser.goto(`${srv.origin}${route}`);
+						for (const theme of ["light", "dark"]) {
+							await browser.eval(`document.documentElement.setAttribute("data-theme", "${theme}")`);
+							await browser.eval(axe.source);
+							const results = await browser.eval("axe.run(document)");
+							assert.deepEqual(
+								results.violations,
+								[],
+								`${route} (${theme}): axe violations: ${JSON.stringify(results.violations.map((v) => v.id))}`,
+							);
+						}
+					}
+				}
+			} finally {
+				await browser.close();
+				await srv.close();
+			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

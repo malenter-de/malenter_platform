@@ -1,17 +1,18 @@
 ---
-// German long-term development page at `/entwicklung/`.
-// Emits nothing when official finance statistics are not configured.
-import { getFinanceStats, resolveMunicipality } from "../../lib/api/index.ts";
-import Development from "../../views/Development.astro";
+// Former German long-term development page at `/entwicklung/`: redirects to `/verlauf/`, preserving anchors.
+import { copy } from "../../copy/index.ts";
+import { trendRoute } from "../../i18n/routes.ts";
+import { renderRedirectResponse } from "../../lib/redirect.ts";
 
-export async function getStaticPaths() {
-	const selected = await resolveMunicipality();
-	const stats = await getFinanceStats(selected.area.ars, selected.area.name);
-	if (!stats) {
-		return [];
-	}
+export function getStaticPaths() {
 	return [{ params: { slug: undefined } }];
 }
+
+return renderRedirectResponse({
+	locale: "de",
+	target: trendRoute("de"),
+	linkLabel: copy.de.ui.redirectTrendLabel,
+	preserveHash: true,
+});
 ---
 
-<Development locale="de" />

@@ -17,7 +17,6 @@ import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
-	developmentRoute,
 	directoryRoute,
 	glossaryAnchor,
 	type GlossaryTermId,
@@ -98,10 +97,6 @@ const trend = prepareTrendPage(
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";
-const financeStatsYears = financeStats
-	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
-	: [];
-const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
 const trendInvestments = isRoot ? prepareTrendInvestments(seriesPayload.investments_years, locale) : null;
 const trendNodeSupp = supplementsPayload.trend_nodes.find((n) => n.node_id === meta.id) ?? null;
 const trendSupplementNotice = formatMultiYearSupplementEntries(
@@ -346,15 +341,6 @@ const distributionLink = {
 							) : null,
 						)}
 			</h1>
-
-			{isRoot && financeStats && financeStatsFirstYear !== null && (
-				<p class="trend-dev-banner arbo-surface" data-trend-development-link>
-					<span>{fill(t.development.crossLinkFromTrend, { firstYear: financeStatsFirstYear })}</span>{" "}
-					<a class="trend-stats-link" href={developmentRoute(locale)}>
-						{t.nav.development}
-					</a>
-				</p>
-			)}
 
 			{leadTemplate && (
 				<p class="lead tnum" data-trend-lead>

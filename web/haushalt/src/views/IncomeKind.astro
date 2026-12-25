@@ -23,7 +23,6 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
-	developmentRoute,
 	directoryRoute,
 	type GlossaryTermId,
 	incomeKindAlternates,
@@ -32,6 +31,7 @@ import {
 	incomeRoute,
 	type KindRouteRef,
 	routes,
+	trendRoute,
 	unitRoute,
 	urlHost,
 	type YearViewMode,
@@ -232,6 +232,7 @@ if (useAccountsMode && currentAccounts) {
 		isActual: ctx.isPartsActual,
 		rootView,
 		subpageView: incomeKindView,
+		unitSubpageView: ctx.subpageView,
 	});
 
 	if (
@@ -553,8 +554,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 			{financeStats && financeStatsFirstYear !== null && (
 				<p class="income-note" data-income-kind-development-link>
 					{fill(t.development.crossLinkFromIncome, { firstYear: financeStatsFirstYear })}{" "}
-					<a class="income-unit-link" href={developmentRoute(locale)}>
-						{t.nav.development}
+					<a class="income-unit-link" href={`${trendRoute(locale)}#steuern`}>
+						{t.trend.taxesJumpLinkLabel}
 					</a>
 				</p>
 			)}

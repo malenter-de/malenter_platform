@@ -157,6 +157,7 @@ export interface DebtHistorySection {
 	tableCaption: string;
 	tableRows: readonly DebtHistoryTableRow[];
 	hasAnyBreaks: boolean;
+	sourceKeys: readonly string[];
 	csvHref: string;
 	csvFileName: string;
 }
@@ -183,6 +184,7 @@ export interface TaxHistorySection {
 	tableCaption: string;
 	tableRows: readonly TaxHistoryTableRow[];
 	hasAnyBreaks: boolean;
+	sourceKeys: readonly string[];
 	csvHref: string;
 	csvFileName: string;
 	incomeTaxesHref: string | null;
@@ -199,6 +201,7 @@ export interface TaxRatesHistorySection {
 	tableTitle: string;
 	tableRegionLabel: string;
 	tableCaption: string;
+	sourceKeys: readonly string[];
 	csvHref: string;
 	csvFileName: string;
 }
@@ -229,6 +232,7 @@ export interface DistrictStateSection {
 	tableCaption: string;
 	tableRows: readonly DistrictStateTableRow[];
 	hasAnyBreaks: boolean;
+	sourceKeys: readonly string[];
 	csvHref: string;
 	csvFileName: string;
 	incomeLeviesHref: string | null;
@@ -409,6 +413,8 @@ export interface PrepareDevelopmentInput {
 	series: SeriesList | null;
 	accountingSwitch: AccountingSwitchConfig | null;
 	locale: Locale;
+	/** Whether the newest navigable year's income page renders the levies section (`#kreis-und-land` / `#district-and-state`). */
+	hasIncomeLevies?: boolean;
 }
 
 interface TaxDisplayStyle {
@@ -540,7 +546,11 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					canonicalIncomeKindView(newestNavYear, "default"),
 				)
 			: null;
-	const incomeLeviesHref = incomeOverviewHref ? `${incomeOverviewHref}#umlagen` : null;
+	const incomeLeviesHref = incomeOverviewHref
+		? input.hasIncomeLevies === false
+			? incomeOverviewHref
+			: `${incomeOverviewHref}#${t.income.levies.sectionId}`
+		: null;
 
 	// =========================================================================
 	// Question 1: Debts (driven by `financeStats.history.debt`)
@@ -953,6 +963,13 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			tableCaption: dev.q1TableCaption,
 			tableRows,
 			hasAnyBreaks,
+			sourceKeys: [
+				...new Set(
+					[debtTotal, debtNonPublic, debtWegweiser, debtStatPerRes]
+						.filter((s): s is FinanceIndicatorSeries => Boolean(s))
+						.map((s) => s.source_key),
+				),
+			],
 			csvHref: buildCsvHref(csvHeaders, csvRows),
 			csvFileName: developmentCsvFileName(locale, "debt"),
 		};
@@ -1436,6 +1453,13 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			tableCaption: dev.q2TableCaption,
 			tableRows,
 			hasAnyBreaks,
+			sourceKeys: [
+				...new Set(
+					[...resolvedTaxSpecs.map((r) => r.statSeries?.source_key), sharedTaxesSeries?.source_key].filter(
+						(k): k is string => Boolean(k),
+					),
+				),
+			],
 			csvHref: buildCsvHref(csvHeaders, csvRows),
 			csvFileName: developmentCsvFileName(locale, "taxes"),
 			incomeTaxesHref,
@@ -1493,6 +1517,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			tableTitle: dev.q3TableTitle,
 			tableRegionLabel: dev.q3TableRegion,
 			tableCaption: fill(dev.q3TableCaption, { statLastYear: statLast }),
+			sourceKeys: [...new Set((history.tax_rates?.series ?? []).flatMap((s) => s.points.map((pt) => pt.source_key)))],
 			csvHref: buildCsvHref(rateCsvHeaders, rateCsvRows),
 			csvFileName: developmentCsvFileName(locale, "tax-rates"),
 		};
@@ -2068,6 +2093,13 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			tableCaption: dev.q4TableCaption,
 			tableRows,
 			hasAnyBreaks,
+			sourceKeys: [
+				...new Set(
+					[keyGrantsPerResSeries, levyPerResSeries]
+						.filter((s): s is FinanceIndicatorSeries => Boolean(s))
+						.map((s) => s.source_key),
+				),
+			],
 			csvHref: buildCsvHref(csvHeaders, csvRows),
 			csvFileName: developmentCsvFileName(locale, "district-state"),
 			incomeLeviesHref,

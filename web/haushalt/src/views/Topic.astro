@@ -28,7 +28,6 @@ import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
-	developmentRoute,
 	directoryRoute,
 	type GlossaryTermId,
 	incomeKindRoute,
@@ -37,6 +36,7 @@ import {
 	routes,
 	topicAlternates,
 	topicRoute,
+	trendRoute,
 	unitRoute,
 	urlHost,
 	yearRoute,
@@ -703,8 +703,8 @@ const showBestBasisCol =
 			{financeStats && financeStatsFirstYear !== null && topic.link_development === true && (
 				<p class="topic-hero-note" data-topic-development-link>
 					{fill(t.development.crossLinkFromTopic, { firstYear: financeStatsFirstYear })}{" "}
-					<a class="topic-cross-link" href={developmentRoute(locale)}>
-						{t.nav.development}
+					<a class="topic-cross-link" href={`${trendRoute(locale)}#steuern`}>
+						{t.trend.taxesJumpLinkLabel}
 					</a>
 				</p>
 			)}
