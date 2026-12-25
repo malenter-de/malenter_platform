@@ -2247,3 +2247,27 @@ def test_l2_generic_register_stays_when_custom_register_does_not_cover_other_dat
         f"expected malenter.register for bevoelkerung alongside pegel's register, got {register_steps}"
     )
     assert "pegel" in register_modules
+
+
+def test_l5_broken_entry_point_fails_pipeline_before_running(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """L5: a registered entry point whose package folder/manifest is missing fails closed at pipeline level."""
+    from types import SimpleNamespace
+
+    setup = _build_synthetic_instance(tmp_path)
+    broken_ep = SimpleNamespace(name="stale_ds", value="missing_pkg_folder_xyz", dist=None)
+    monkeypatch.setattr(
+        datasets.importlib.metadata,
+        "entry_points",
+        lambda *, group: [broken_ep] if group == datasets.ENTRY_POINT_GROUP else [],
+    )
+
+    rc = malenter_cli.main(["pipeline", "--instance", str(setup.instance_dir), "--plan"])
+    assert rc == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "dataset.toml" in captured.err
+    assert "stale_ds" in captured.err

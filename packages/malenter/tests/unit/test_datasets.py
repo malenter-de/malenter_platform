@@ -174,17 +174,19 @@ def test_duplicate_test_archive_env_and_fixture_rejected_naming_files(tmp_path: 
 
 
 @pytest.mark.parametrize(
-    ("case_name", "toml_kwargs", "expected_fragment"),
+    ("case_name", "toml_kwargs", "expected_fragment", "schema_rejects"),
     [
         (
             "unknown_top_field",
             {"extra_top": 'mystery = "value"'},
             "unknown field 'mystery'",
+            True,
         ),
         (
             "unknown_source_field",
             {"source_block": "[source]\nrequire_year = false\nbogus = 1"},
             "unknown field 'source.bogus'",
+            True,
         ),
         (
             "unknown_command_step",
@@ -194,6 +196,7 @@ def test_duplicate_test_archive_env_and_fixture_rejected_naming_files(tmp_path: 
                 )
             },
             "unknown field 'commands.publish'",
+            True,
         ),
         (
             "unknown_command_field",
@@ -203,11 +206,34 @@ def test_duplicate_test_archive_env_and_fixture_rejected_naming_files(tmp_path: 
                 )
             },
             "unknown field 'commands.freeze.extra'",
+            True,
+        ),
+        (
+            "registers_all_non_bool",
+            {
+                "extra_commands": (
+                    '\n[commands.register]\nmodule = "sample"\n'
+                    'registers_all = "yes"\nargs = ["--instance", "{instance}"]\n'
+                )
+            },
+            "commands.register.registers_all",
+            True,
+        ),
+        (
+            "registers_all_on_wrong_step",
+            {
+                "extra_commands": (
+                    '\n[commands.freeze]\nmodule = "sample"\nregisters_all = true\nargs = []\n'
+                )
+            },
+            "unknown field 'commands.freeze.registers_all'",
+            True,
         ),
         (
             "unknown_compare_field",
             {"compare_block": 'required = ["items.csv"]\nunknown_group = ["x.csv"]'},
             "unknown field 'compare.unknown_group'",
+            True,
         ),
         (
             "unknown_test_archive_field",
@@ -218,21 +244,25 @@ def test_duplicate_test_archive_env_and_fixture_rejected_naming_files(tmp_path: 
                 )
             },
             "unknown field 'test_archives[0].extra'",
+            True,
         ),
         (
             "unknown_placeholder",
             {"load_args": '["--instance", "{instance}", "--who", "{nobody_fills_this}"]'},
             "{nobody_fills_this}",
+            False,
         ),
         (
             "wrong_step_placeholder",
             {"release_args": '["--instance", "{instance}", "--archive", "{archive}"]'},
             "{archive}",
+            False,
         ),
         (
             "note_placeholder_in_release_args",
             {"release_args": '["--instance", "{instance}", "--note", "{note}"]'},
             "{note}",
+            False,
         ),
         (
             "year_placeholder_without_require_year",
@@ -241,6 +271,7 @@ def test_duplicate_test_archive_env_and_fixture_rejected_naming_files(tmp_path: 
                 "load_args": '["--year", "{year}", "{file}"]',
             },
             "{year}",
+            False,
         ),
         (
             "year_flag_placeholder_without_flag_config",
@@ -249,21 +280,25 @@ def test_duplicate_test_archive_env_and_fixture_rejected_naming_files(tmp_path: 
                 "load_args": '["{year_flag}", "{year}", "{file}"]',
             },
             "{year_flag}",
+            False,
         ),
         (
             "malformed_placeholder_syntax",
             {"load_args": '["--instance", "{unclosed"]'},
             "malformed placeholder",
+            False,
         ),
         (
             "empty_placeholder_syntax",
             {"load_args": '["--instance", "{}"]'},
             "unsupported placeholder",
+            False,
         ),
         (
             "overlapping_compare_files",
             {"compare_block": 'required = ["items.csv"]\noptional = ["items.csv"]'},
             "items.csv",
+            False,
         ),
     ],
 )
@@ -272,11 +307,19 @@ def test_invalid_manifest_reports_file_name_and_reason(
     case_name: str,
     toml_kwargs: dict[str, str],
     expected_fragment: str,
+    schema_rejects: bool,
 ) -> None:
     """Every unknown field or unfillable placeholder fails with a sentence naming the file."""
     manifest = tmp_path / case_name / "dataset.toml"
     manifest.parent.mkdir(parents=True)
     manifest.write_text(_minimal_manifest_toml(**toml_kwargs), encoding="utf-8")
+
+    if schema_rejects:
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        raw = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        assert list(jsonschema.Draft202012Validator(schema).iter_errors(raw)), (
+            f"spec/dataset.schema.json unexpectedly accepted invalid case {case_name!r}"
+        )
 
     with pytest.raises(datasets.DatasetRegistryError) as exc_info:
         datasets.load_dataset_manifest(manifest)
