@@ -786,7 +786,7 @@ const homeAccountingSwitchSegments = homeAccountingSwitchText
 	? annotateTextWithTerms(homeAccountingSwitchText, homeYearsTermTracker)
 	: undefined;
 
-const description = fill(t.meta.homeDescription, {
+const description = fill(newestActualIsProvisional ? t.meta.homeDescriptionProvisional : t.meta.homeDescription, {
 	portalName: t.portalName,
 	municipality: budget.area.name,
 });

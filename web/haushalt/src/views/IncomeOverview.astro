@@ -337,7 +337,7 @@ const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? bas
 
 const alternates = incomeAlternates(fiscalYear, ctx.view);
 const pageTitle = fill(inc.metaTitleRoot[heroMode], { year: fiscalYear });
-const description = fill(inc.metaDescriptionRoot[heroMode], {
+const description = fill(heroIsProvisional ? inc.metaDescriptionRootProvisional : inc.metaDescriptionRoot[heroMode], {
 	year: fiscalYear,
 	municipality: plan.area.name,
 	amount: nodeIncome !== null ? formatEuroShort(nodeIncome, locale) : t.lensView.notReported,

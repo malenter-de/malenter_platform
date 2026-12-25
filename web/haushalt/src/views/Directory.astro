@@ -12,6 +12,7 @@ import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
@@ -64,6 +65,7 @@ import {
 	findSupplementPlan,
 	planHasResultSupplementChanges,
 } from "../lib/supplements.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
 
@@ -75,6 +77,14 @@ interface Props {
 const { locale, fiscalYear } = Astro.props;
 const t = copy[locale];
 const dirCopy = t.directory;
+const dirNachtragTracker = createSectionTermTracker(locale, "dir-hints-nachtrag");
+function annotateNachtragOnly(text: string) {
+	return annotateTextWithTerms(text, dirNachtragTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+}
 
 const selected = await resolveMunicipality();
 const [
@@ -495,10 +505,12 @@ const termNotes = buildTermNotes(termIds, locale);
 										</a>
 									) : (
 										<span class="dir-hint-title" data-directory-hint-plain>
-											{item.title}
+											<TermText segments={annotateNachtragOnly(item.title)} />
 										</span>
 									)}
-									<p class="dir-topic-desc">{item.description}</p>
+									<p class="dir-topic-desc">
+										<TermText segments={annotateNachtragOnly(item.description)} />
+									</p>
 								</div>
 								<span class="dir-kind">{item.kindLabel}</span>
 								<span class="dir-amount" aria-hidden="true"></span>

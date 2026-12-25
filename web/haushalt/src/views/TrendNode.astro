@@ -123,12 +123,24 @@ const trendNodeId = formatNodeIdentifier({ id: meta.id, kind: meta.kind, code: m
 const pageTitle = isRoot
 	? tr.metaTitleRoot
 	: buildDistinctTitle(meta.label, fill(tr.metaTitleNodeQualifier, { nodeId: trendNodeId }));
+const trendMetaRootTpl =
+	trend.actualColHeader === t.overview.tableColProvisional
+		? tr.metaDescriptionProvisional
+		: trend.actualColHeader === t.overview.tableColActualMixed
+			? tr.metaDescriptionMixed
+			: tr.metaDescription;
+const trendMetaNodeTpl =
+	trend.actualColHeader === t.overview.tableColProvisional
+		? tr.metaDescriptionNodeProvisional
+		: trend.actualColHeader === t.overview.tableColActualMixed
+			? tr.metaDescriptionNodeMixed
+			: tr.metaDescriptionNode;
 const description = isRoot
-	? fill(tr.metaDescription, {
+	? fill(trendMetaRootTpl, {
 			nodeName: displayNodeName,
 			municipality: budget.area.name,
 		})
-	: fill(tr.metaDescriptionNode, {
+	: fill(trendMetaNodeTpl, {
 			nodeName: displayNodeName,
 			nodeId: trendNodeId,
 			municipality: budget.area.name,

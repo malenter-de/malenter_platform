@@ -154,6 +154,8 @@ export const en: Copy = {
 		trendCellTitle: "{exact} ({basis}, as of {date})",
 		trendCellPlannedTag: "planned",
 		csvColActualPerCapita: "Actual per resident (EUR)",
+		csvColProvisionalPerCapita: "Provisional result per resident (EUR)",
+		csvColActualMixedPerCapita: "Result per resident (EUR)",
 		csvColPlannedPerCapita: "Planned per resident (EUR)",
 		csvColBestPerCapita: "Per resident (EUR)",
 		csvColResidents: "Residents",
@@ -179,10 +181,14 @@ export const en: Copy = {
 		},
 		homeDescription:
 			"{portalName} {municipality}: all fiscal years at a glance, the latest budget plan and the latest actual result.",
+		homeDescriptionProvisional:
+			"{portalName} {municipality}: all fiscal years at a glance, the latest budget plan and the latest provisional result.",
 		lensDescription: {
 			actual: "{nodeName} ({nodeMeta}) in the {year} budget of {municipality}: actual expenses {amount}.",
 			planned: "{nodeName} ({nodeMeta}) in the {year} budget of {municipality}: planned expenses {amount}.",
 		},
+		lensDescriptionProvisional:
+			"{nodeName} ({nodeMeta}) in the {year} budget of {municipality}: provisional expenses {amount}.",
 		unitDescription:
 			"{unitName} ({unitId}, {basis} {year}) in the budget of {municipality}: partial plans, figures by column and official document source.",
 		dataDescription: "Released open budget data, official source documents and API endpoints for {municipality}.",
@@ -682,10 +688,14 @@ export const en: Copy = {
 			actual: "Operating income in {year} for {municipality} by kind: actual {amount}.",
 			planned: "Operating income in {year} for {municipality} by kind: planned {amount}.",
 		},
+		metaDescriptionRootProvisional:
+			"Operating income in {year} for {municipality} by kind: provisional result {amount}.",
 		metaDescriptionKind: {
 			actual: "{kindName} in the {year} budget of {municipality}: income in detail ({amount}, actual).",
 			planned: "{kindName} in the {year} budget of {municipality}: income in detail ({amount}, planned).",
 		},
+		metaDescriptionKindProvisional:
+			"{kindName} in the {year} budget of {municipality}: income in detail ({amount}, provisional result).",
 		rootHeading: {
 			actual: "Where did {municipality}'s {year} income come from?",
 			planned: "Where does {municipality}'s {year} income come from?",
@@ -942,8 +952,16 @@ export const en: Copy = {
 		metaTitleNodeQualifier: ", {nodeId} – over the years",
 		metaDescription:
 			"Expenses for {nodeName} in {municipality} across all released fiscal years: actual results and planned estimates.",
+		metaDescriptionProvisional:
+			"Expenses for {nodeName} in {municipality} across all released fiscal years: provisional results and planned estimates.",
+		metaDescriptionMixed:
+			"Expenses for {nodeName} in {municipality} across all released fiscal years: results and planned estimates.",
 		metaDescriptionNode:
 			"Expenses for {nodeName} ({nodeId}) in {municipality} across all released fiscal years: actual results and planned estimates.",
+		metaDescriptionNodeProvisional:
+			"Expenses for {nodeName} ({nodeId}) in {municipality} across all released fiscal years: provisional results and planned estimates.",
+		metaDescriptionNodeMixed:
+			"Expenses for {nodeName} ({nodeId}) in {municipality} across all released fiscal years: results and planned estimates.",
 		breadcrumbRoot: "Over the years",
 		headingRoot: "Over the years: How have {municipality}'s expenses developed?",
 		headingNode: "How have expenses for “{nodeName}” developed?",
@@ -1262,6 +1280,8 @@ export const en: Copy = {
 		coreUnavailableNote: "No single part appears in every shown year, so a continuous core series cannot be formed.",
 		yearsColCore: "Core series",
 		yearsCsvColCoreActual: "Core series actual (EUR)",
+		yearsCsvColCoreProvisional: "Core series provisional result (EUR)",
+		yearsCsvColCoreMixed: "Core series result (EUR)",
 		yearsCsvColCorePlanned: "Core series planned (EUR)",
 		yearsCsvColCorePlanning: "Core series planning (EUR)",
 		missingYearHeldBack: "Held-back table in the {planYear} budget plan – no amount reported.",
@@ -1299,21 +1319,33 @@ export const en: Copy = {
 		yearsColParts: "Entries",
 		yearsCsvLabel: "Download this topic's multi-year table as CSV",
 		yearsCsvColIncomeActual: "Income actual (EUR)",
+		yearsCsvColIncomeProvisional: "Income provisional result (EUR)",
+		yearsCsvColIncomeMixed: "Income result (EUR)",
 		yearsCsvColIncomePlanned: "Income planned (EUR)",
 		yearsCsvColIncomePlanning: "Income planning (EUR)",
 		yearsCsvColOwnIncomeActual: "Own income actual (EUR)",
+		yearsCsvColOwnIncomeProvisional: "Own income provisional result (EUR)",
+		yearsCsvColOwnIncomeMixed: "Own income result (EUR)",
 		yearsCsvColOwnIncomePlanned: "Own income planned (EUR)",
 		yearsCsvColOwnIncomePlanning: "Own income planning (EUR)",
 		yearsCsvColSubsidyActual: "Subsidy actual (EUR)",
+		yearsCsvColSubsidyProvisional: "Subsidy provisional result (EUR)",
+		yearsCsvColSubsidyMixed: "Subsidy result (EUR)",
 		yearsCsvColSubsidyPlanned: "Subsidy planned (EUR)",
 		yearsCsvColSubsidyPlanning: "Subsidy planning (EUR)",
 		yearsCsvColInterestPaidActual: "Interest paid actual (EUR)",
+		yearsCsvColInterestPaidProvisional: "Interest paid provisional result (EUR)",
+		yearsCsvColInterestPaidMixed: "Interest paid result (EUR)",
 		yearsCsvColInterestPaidPlanned: "Interest paid planned (EUR)",
 		yearsCsvColInterestPaidPlanning: "Interest paid planning (EUR)",
 		yearsCsvColInterestIncomeActual: "Interest income actual (EUR)",
+		yearsCsvColInterestIncomeProvisional: "Interest income provisional result (EUR)",
+		yearsCsvColInterestIncomeMixed: "Interest income result (EUR)",
 		yearsCsvColInterestIncomePlanned: "Interest income planned (EUR)",
 		yearsCsvColInterestIncomePlanning: "Interest income planning (EUR)",
 		yearsCsvColInterestNetActual: "Net interest actual (EUR)",
+		yearsCsvColInterestNetProvisional: "Net interest provisional result (EUR)",
+		yearsCsvColInterestNetMixed: "Net interest result (EUR)",
 		yearsCsvColInterestNetPlanned: "Net interest planned (EUR)",
 		yearsCsvColInterestNetPlanning: "Net interest planning (EUR)",
 		yearsCsvColParts: "Entries",
@@ -1910,6 +1942,8 @@ export const en: Copy = {
 		sourcePlanPlanned: "Budget plan {planYear}",
 		csvColYear: "Year",
 		csvColActual: "Actual (EUR)",
+		csvColProvisional: "Provisional result (EUR)",
+		csvColActualMixed: "Result (EUR)",
 		csvColPlanned: "Planned (EUR)",
 		csvColDiffEur: "Difference (EUR)",
 		csvColDiffPct: "Difference (%)",

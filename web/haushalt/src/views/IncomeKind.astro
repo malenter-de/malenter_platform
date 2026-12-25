@@ -370,7 +370,8 @@ const pageTitle = buildDistinctTitle(
 	kindLabel,
 	fill(inc.metaTitleKindQualifier, { basis: shortBasis, year: fiscalYear }),
 );
-const description = fill(inc.metaDescriptionKind[mode], {
+const heroIsProvisional = !useAccountsMode && isActual;
+const description = fill(heroIsProvisional ? inc.metaDescriptionKindProvisional : inc.metaDescriptionKind[mode], {
 	kindName: kindLabel,
 	year: fiscalYear,
 	municipality: plan.area.name,

@@ -584,7 +584,7 @@ const descNodeMeta = isRoot
 	: nodeIdentifier
 		? `${unassignedParentTag ? `${nodeIdentifier} (${unassignedParentTag})` : nodeIdentifier}, ${viewPhrase}, ${shortBasis}`
 		: `${viewPhrase}, ${shortBasis}`;
-const description = fill(t.meta.lensDescription[heroMode], {
+const description = fill(heroIsProvisional ? t.meta.lensDescriptionProvisional : t.meta.lensDescription[heroMode], {
 	nodeName: isRoot ? t.nodeKinds.root : titleName,
 	nodeMeta: descNodeMeta,
 	year: fiscalYear,

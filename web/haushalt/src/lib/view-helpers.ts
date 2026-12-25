@@ -2298,15 +2298,43 @@ export function prepareOverviewYears(
 				})
 			: null;
 
+	const actualSlotsWithVal = allRows.filter((r) => r.actualShort !== null);
+	const hasAnyProvisionalActual = actualSlotsWithVal.some((r) => r.actualIsProvisional);
+	const hasAnyConfirmedActual = actualSlotsWithVal.some((r) => !r.actualIsProvisional);
+	const actualLegendLabel =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? t.chartTextures.actualMixed
+			: hasAnyProvisionalActual
+				? t.chartTextures.provisional
+				: t.chartTextures.actual;
+	const actualColHeader =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? ov.tableColActualMixed
+			: hasAnyProvisionalActual
+				? ov.tableColProvisional
+				: ov.tableColActual;
+	const csvActualCol =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? ov.csvColActualMixed
+			: hasAnyProvisionalActual
+				? ov.csvColProvisional
+				: ov.csvColActual;
+	const csvActualPerCapitaCol =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? pc.csvColActualMixedPerCapita
+			: hasAnyProvisionalActual
+				? pc.csvColProvisionalPerCapita
+				: pc.csvColActualPerCapita;
+
 	const extraCsvColumns: string[] = [
 		...(hasAnyPlanning ? [t.trend.csvColPlanning] : []),
 		...(population
-			? [pc.csvColActualPerCapita, pc.csvColPlannedPerCapita, pc.csvColResidents, pc.csvColReferenceDate]
+			? [csvActualPerCapitaCol, pc.csvColPlannedPerCapita, pc.csvColResidents, pc.csvColReferenceDate]
 			: []),
 	];
 	const csvText = serializeOverviewYearsCsv(csvRows, {
 		year: ov.csvColYear,
-		actual: ov.csvColActual,
+		actual: csvActualCol,
 		planned: ov.csvColPlanned,
 		diffEur: ov.csvColDiffEur,
 		diffPct: ov.csvColDiffPct,
@@ -2326,22 +2354,6 @@ export function prepareOverviewYears(
 	];
 
 	noticeGroups.sort((a, b) => (a.year ?? 0) - (b.year ?? 0));
-
-	const actualSlotsWithVal = allRows.filter((r) => r.actualShort !== null);
-	const hasAnyProvisionalActual = actualSlotsWithVal.some((r) => r.actualIsProvisional);
-	const hasAnyConfirmedActual = actualSlotsWithVal.some((r) => !r.actualIsProvisional);
-	const actualLegendLabel =
-		hasAnyProvisionalActual && hasAnyConfirmedActual
-			? t.chartTextures.actualMixed
-			: hasAnyProvisionalActual
-				? t.chartTextures.provisional
-				: t.chartTextures.actual;
-	const actualColHeader =
-		hasAnyProvisionalActual && hasAnyConfirmedActual
-			? ov.tableColActualMixed
-			: hasAnyProvisionalActual
-				? ov.tableColProvisional
-				: ov.tableColActual;
 
 	return {
 		showChart,

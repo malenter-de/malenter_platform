@@ -207,6 +207,8 @@ export const de = {
 		trendCellTitle: "{exact} ({basis}, Stand {date})",
 		trendCellPlannedTag: "geplant",
 		csvColActualPerCapita: "Tatsächlich je Einwohnerin und Einwohner (EUR)",
+		csvColProvisionalPerCapita: "Vorläufiges Ergebnis je Einwohnerin und Einwohner (EUR)",
+		csvColActualMixedPerCapita: "Ergebnis je Einwohnerin und Einwohner (EUR)",
 		csvColPlannedPerCapita: "Geplant je Einwohnerin und Einwohner (EUR)",
 		csvColBestPerCapita: "Je Einwohnerin und Einwohner (EUR)",
 		csvColResidents: "Einwohnerinnen und Einwohner",
@@ -232,10 +234,14 @@ export const de = {
 		} satisfies Record<LensId, string>,
 		homeDescription:
 			"{portalName} {municipality}: alle Haushaltsjahre im Überblick, der neueste Haushaltsplan und das neueste Ist-Ergebnis.",
+		homeDescriptionProvisional:
+			"{portalName} {municipality}: alle Haushaltsjahre im Überblick, der neueste Haushaltsplan und das neueste vorläufige Ergebnis.",
 		lensDescription: {
 			actual: "{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: tatsächliche Ausgaben {amount}.",
 			planned: "{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: geplante Ausgaben {amount}.",
 		} satisfies Record<FigureMode, string>,
+		lensDescriptionProvisional:
+			"{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: vorläufige Ausgaben {amount}.",
 		unitDescription:
 			"{unitName} ({unitId}, {basis} {year}) im Haushalt von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
 		dataDescription: "Veröffentlichte Haushaltsdaten, Originaldokumente und API-Adressen für {municipality}.",
@@ -756,10 +762,14 @@ export const de = {
 			actual: "Laufende Einnahmen {year} von {municipality} nach Art: tatsächlich {amount}.",
 			planned: "Laufende Einnahmen {year} von {municipality} nach Art: geplant {amount}.",
 		} satisfies Record<FigureMode, string>,
+		metaDescriptionRootProvisional:
+			"Laufende Einnahmen {year} von {municipality} nach Art: vorläufiges Ergebnis {amount}.",
 		metaDescriptionKind: {
 			actual: "{kindName} im Haushalt {year} von {municipality}: Einnahmen im Einzelnen ({amount}, tatsächlich).",
 			planned: "{kindName} im Haushalt {year} von {municipality}: Einnahmen im Einzelnen ({amount}, geplant).",
 		} satisfies Record<FigureMode, string>,
+		metaDescriptionKindProvisional:
+			"{kindName} im Haushalt {year} von {municipality}: Einnahmen im Einzelnen ({amount}, vorläufiges Ergebnis).",
 		rootHeading: {
 			actual: "Woher nahm {municipality} {year} das Geld?",
 			planned: "Woher nimmt {municipality} {year} das Geld?",
@@ -1017,8 +1027,16 @@ export const de = {
 		metaTitleNodeQualifier: ", {nodeId} – über die Jahre",
 		metaDescription:
 			"Ausgaben für {nodeName} von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
+		metaDescriptionProvisional:
+			"Ausgaben für {nodeName} von {municipality} über alle veröffentlichten Haushaltsjahre: vorläufige Ergebnisse und geplante Ansätze.",
+		metaDescriptionMixed:
+			"Ausgaben für {nodeName} von {municipality} über alle veröffentlichten Haushaltsjahre: Ergebnisse und geplante Ansätze.",
 		metaDescriptionNode:
 			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
+		metaDescriptionNodeProvisional:
+			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: vorläufige Ergebnisse und geplante Ansätze.",
+		metaDescriptionNodeMixed:
+			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: Ergebnisse und geplante Ansätze.",
 		breadcrumbRoot: "Über die Jahre",
 		headingRoot: "Über die Jahre: Wie haben sich die Ausgaben von {municipality} entwickelt?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
@@ -1359,6 +1377,8 @@ export const de = {
 			"Kein einzelner Bereich ist in jedem dargestellten Jahr vertreten; eine durchgängige Kernreihe lässt sich daher nicht bilden.",
 		yearsColCore: "Kernreihe",
 		yearsCsvColCoreActual: "Kernreihe tatsächlich (EUR)",
+		yearsCsvColCoreProvisional: "Kernreihe vorläufiges Ergebnis (EUR)",
+		yearsCsvColCoreMixed: "Kernreihe Ergebnis (EUR)",
 		yearsCsvColCorePlanned: "Kernreihe geplant (EUR)",
 		yearsCsvColCorePlanning: "Kernreihe Finanzplanung (EUR)",
 		missingYearHeldBack: "Im Haushaltsplan {planYear} zurückgehaltene Tabelle – kein Wert ausgewiesen.",
@@ -1397,21 +1417,33 @@ export const de = {
 		yearsColParts: "Bereiche",
 		yearsCsvLabel: "Verlauf dieses Themas als CSV herunterladen",
 		yearsCsvColIncomeActual: "Einnahmen tatsächlich (EUR)",
+		yearsCsvColIncomeProvisional: "Einnahmen vorläufiges Ergebnis (EUR)",
+		yearsCsvColIncomeMixed: "Einnahmen Ergebnis (EUR)",
 		yearsCsvColIncomePlanned: "Einnahmen geplant (EUR)",
 		yearsCsvColIncomePlanning: "Einnahmen Finanzplanung (EUR)",
 		yearsCsvColOwnIncomeActual: "Eigene Einnahmen tatsächlich (EUR)",
+		yearsCsvColOwnIncomeProvisional: "Eigene Einnahmen vorläufiges Ergebnis (EUR)",
+		yearsCsvColOwnIncomeMixed: "Eigene Einnahmen Ergebnis (EUR)",
 		yearsCsvColOwnIncomePlanned: "Eigene Einnahmen geplant (EUR)",
 		yearsCsvColOwnIncomePlanning: "Eigene Einnahmen Finanzplanung (EUR)",
 		yearsCsvColSubsidyActual: "Zuschuss tatsächlich (EUR)",
+		yearsCsvColSubsidyProvisional: "Zuschuss vorläufiges Ergebnis (EUR)",
+		yearsCsvColSubsidyMixed: "Zuschuss Ergebnis (EUR)",
 		yearsCsvColSubsidyPlanned: "Zuschuss geplant (EUR)",
 		yearsCsvColSubsidyPlanning: "Zuschuss Finanzplanung (EUR)",
 		yearsCsvColInterestPaidActual: "Gezahlte Zinsen tatsächlich (EUR)",
+		yearsCsvColInterestPaidProvisional: "Gezahlte Zinsen vorläufiges Ergebnis (EUR)",
+		yearsCsvColInterestPaidMixed: "Gezahlte Zinsen Ergebnis (EUR)",
 		yearsCsvColInterestPaidPlanned: "Gezahlte Zinsen geplant (EUR)",
 		yearsCsvColInterestPaidPlanning: "Gezahlte Zinsen Finanzplanung (EUR)",
 		yearsCsvColInterestIncomeActual: "Zinserträge tatsächlich (EUR)",
+		yearsCsvColInterestIncomeProvisional: "Zinserträge vorläufiges Ergebnis (EUR)",
+		yearsCsvColInterestIncomeMixed: "Zinserträge Ergebnis (EUR)",
 		yearsCsvColInterestIncomePlanned: "Zinserträge geplant (EUR)",
 		yearsCsvColInterestIncomePlanning: "Zinserträge Finanzplanung (EUR)",
 		yearsCsvColInterestNetActual: "Zinsen netto tatsächlich (EUR)",
+		yearsCsvColInterestNetProvisional: "Zinsen netto vorläufiges Ergebnis (EUR)",
+		yearsCsvColInterestNetMixed: "Zinsen netto Ergebnis (EUR)",
 		yearsCsvColInterestNetPlanned: "Zinsen netto geplant (EUR)",
 		yearsCsvColInterestNetPlanning: "Zinsen netto Finanzplanung (EUR)",
 		yearsCsvColParts: "Bereiche",
@@ -2010,6 +2042,8 @@ export const de = {
 		sourcePlanPlanned: "Haushaltsplan {planYear}",
 		csvColYear: "Jahr",
 		csvColActual: "Tatsächlich (EUR)",
+		csvColProvisional: "Vorläufiges Ergebnis (EUR)",
+		csvColActualMixed: "Ergebnis (EUR)",
 		csvColPlanned: "Geplant (EUR)",
 		csvColDiffEur: "Abweichung (EUR)",
 		csvColDiffPct: "Abweichung (%)",

@@ -8,6 +8,7 @@ import CorrectionNotice from "../components/CorrectionNotice.astro";
 import LicenceLink from "../components/LicenceLink.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import TextWithLicence from "../components/TextWithLicence.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
@@ -85,6 +86,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "../lib/population.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
 import {
 	buildTermNotes,
@@ -102,6 +104,14 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
+const dataFilesNachtragTracker = createSectionTermTracker(locale, "data-files-nachtrag");
+function annotateNachtragOnly(text: string) {
+	return annotateTextWithTerms(text, dataFilesNachtragTracker).map((seg) =>
+		seg.kind === "term" && seg.term.termId !== "nachtragshaushalt"
+			? { kind: "text" as const, value: seg.term.label }
+			: seg,
+	);
+}
 
 const selected = await resolveMunicipality();
 const [
@@ -637,9 +647,13 @@ if (supplementedPlanYears.length > 0) {
 								{fileName}
 							</a>
 							<p class="dataset-desc">
-								{fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
-									licence: releaseLicenceName,
-								})}
+								<TermText
+									segments={annotateNachtragOnly(
+										fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+											licence: releaseLicenceName,
+										}),
+									)}
+								/>
 							</p>
 						</li>
 					))}

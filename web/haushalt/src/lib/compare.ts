@@ -1887,6 +1887,26 @@ export function prepareTrendPage(
 		});
 	}
 
+	const actualRows = rows.filter((r) => r.actualExpenses !== null);
+	const provisionalActualCount = actualRows.filter((r) => r.actualIsProvisional).length;
+	const hasAnyProvisionalActual = provisionalActualCount > 0;
+	const allActualProvisional = actualRows.length > 0 && provisionalActualCount === actualRows.length;
+	const actualLegendLabel = allActualProvisional
+		? t.chartTextures.provisional
+		: hasAnyProvisionalActual
+			? t.chartTextures.actualMixed
+			: t.chartTextures.actual;
+	const actualColHeader = allActualProvisional
+		? ov.tableColProvisional
+		: hasAnyProvisionalActual
+			? ov.tableColActualMixed
+			: ov.tableColActual;
+	const csvActualCol = allActualProvisional
+		? ov.csvColProvisional
+		: hasAnyProvisionalActual
+			? ov.csvColActualMixed
+			: ov.csvColActual;
+
 	const extraCsvColumns: string[] = [
 		...(hasAnyPlanning ? [tr.csvColPlanning] : []),
 		...(showIncomeAndResult ? [tr.csvColIncome, tr.csvColResult] : []),
@@ -1894,7 +1914,7 @@ export function prepareTrendPage(
 	];
 	const csvText = serializeOverviewYearsCsv(csvRows, {
 		year: ov.csvColYear,
-		actual: ov.csvColActual,
+		actual: csvActualCol,
 		planned: ov.csvColPlanned,
 		diffEur: ov.csvColDiffEur,
 		diffPct: ov.csvColDiffPct,
@@ -1947,21 +1967,6 @@ export function prepareTrendPage(
 		...navShownCorrectionsByYear.sort((a, b) => b.year - a.year).flatMap((entry) => entry.corrections),
 		...planningShownCorrections,
 	];
-
-	const actualRows = rows.filter((r) => r.actualExpenses !== null);
-	const provisionalActualCount = actualRows.filter((r) => r.actualIsProvisional).length;
-	const hasAnyProvisionalActual = provisionalActualCount > 0;
-	const allActualProvisional = actualRows.length > 0 && provisionalActualCount === actualRows.length;
-	const actualLegendLabel = allActualProvisional
-		? t.chartTextures.provisional
-		: hasAnyProvisionalActual
-			? t.chartTextures.actualMixed
-			: t.chartTextures.actual;
-	const actualColHeader = allActualProvisional
-		? ov.tableColProvisional
-		: hasAnyProvisionalActual
-			? ov.tableColActualMixed
-			: ov.tableColActual;
 
 	disclosureSources.sort((a, b) => (a.year ?? 0) - (b.year ?? 0));
 	const corrections = collectPageCorrections({

@@ -1418,11 +1418,59 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 			: null;
 	const coreUnavailableNote = hasCompositionChange && !hasCoreSeries ? tp.coreUnavailableNote : null;
 
+	const actualCourseYears = courseYears.filter((y) => !y.is_missing && y.actual_eur !== null);
+	const hasAnyProvisionalActual = actualCourseYears.some((y) => y.figure_kind !== "annual_accounts");
+	const hasAnyConfirmedActual = actualCourseYears.some((y) => y.figure_kind === "annual_accounts");
+	const actualLegendLabel =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? t.chartTextures.actualMixed
+			: hasAnyProvisionalActual
+				? t.chartTextures.provisional
+				: t.chartTextures.actual;
+	const actualColHeader =
+		hasAnyProvisionalActual && hasAnyConfirmedActual
+			? ov.tableColActualMixed
+			: hasAnyProvisionalActual
+				? ov.tableColProvisional
+				: ov.tableColActual;
+	const pickActualCsv = (actual: string, provisional: string, mixed: string): string =>
+		hasAnyProvisionalActual && hasAnyConfirmedActual ? mixed : hasAnyProvisionalActual ? provisional : actual;
+
 	const csvHeader = [
 		ov.csvColYear,
-		isInterest ? tp.yearsCsvColInterestPaidActual : isIncome ? tp.yearsCsvColIncomeActual : ov.csvColActual,
-		...(showOwnIncomeAndSubsidy ? [tp.yearsCsvColOwnIncomeActual, tp.yearsCsvColSubsidyActual] : []),
-		...(showInterestBreakdown ? [tp.yearsCsvColInterestIncomeActual, tp.yearsCsvColInterestNetActual] : []),
+		isInterest
+			? pickActualCsv(
+					tp.yearsCsvColInterestPaidActual,
+					tp.yearsCsvColInterestPaidProvisional,
+					tp.yearsCsvColInterestPaidMixed,
+				)
+			: isIncome
+				? pickActualCsv(tp.yearsCsvColIncomeActual, tp.yearsCsvColIncomeProvisional, tp.yearsCsvColIncomeMixed)
+				: pickActualCsv(ov.csvColActual, ov.csvColProvisional, ov.csvColActualMixed),
+		...(showOwnIncomeAndSubsidy
+			? [
+					pickActualCsv(
+						tp.yearsCsvColOwnIncomeActual,
+						tp.yearsCsvColOwnIncomeProvisional,
+						tp.yearsCsvColOwnIncomeMixed,
+					),
+					pickActualCsv(tp.yearsCsvColSubsidyActual, tp.yearsCsvColSubsidyProvisional, tp.yearsCsvColSubsidyMixed),
+				]
+			: []),
+		...(showInterestBreakdown
+			? [
+					pickActualCsv(
+						tp.yearsCsvColInterestIncomeActual,
+						tp.yearsCsvColInterestIncomeProvisional,
+						tp.yearsCsvColInterestIncomeMixed,
+					),
+					pickActualCsv(
+						tp.yearsCsvColInterestNetActual,
+						tp.yearsCsvColInterestNetProvisional,
+						tp.yearsCsvColInterestNetMixed,
+					),
+				]
+			: []),
 		isInterest ? tp.yearsCsvColInterestPaidPlanned : isIncome ? tp.yearsCsvColIncomePlanned : ov.csvColPlanned,
 		...(showOwnIncomeAndSubsidy ? [tp.yearsCsvColOwnIncomePlanned, tp.yearsCsvColSubsidyPlanned] : []),
 		...(showInterestBreakdown ? [tp.yearsCsvColInterestIncomePlanned, tp.yearsCsvColInterestNetPlanned] : []),
@@ -1438,7 +1486,11 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 				]
 			: []),
 		...(coreSeries
-			? [tp.yearsCsvColCoreActual, tp.yearsCsvColCorePlanned, ...(hasAnyPlanning ? [tp.yearsCsvColCorePlanning] : [])]
+			? [
+					pickActualCsv(tp.yearsCsvColCoreActual, tp.yearsCsvColCoreProvisional, tp.yearsCsvColCoreMixed),
+					tp.yearsCsvColCorePlanned,
+					...(hasAnyPlanning ? [tp.yearsCsvColCorePlanning] : []),
+				]
 			: []),
 		...(!isInterest ? [tp.yearsCsvColParts] : []),
 		...(hasCompositionChange || missingYearNotes.length > 0 ? [tp.yearsCsvColComposition] : []),
@@ -1477,22 +1529,6 @@ export function prepareTopicYears(topic: Topic, locale: Locale, colorSlot: Chart
 		: isIncome
 			? tp.yearsChartAltPrefixIncome
 			: tp.yearsChartAltPrefix;
-
-	const actualCourseYears = courseYears.filter((y) => !y.is_missing && y.actual_eur !== null);
-	const hasAnyProvisionalActual = actualCourseYears.some((y) => y.figure_kind !== "annual_accounts");
-	const hasAnyConfirmedActual = actualCourseYears.some((y) => y.figure_kind === "annual_accounts");
-	const actualLegendLabel =
-		hasAnyProvisionalActual && hasAnyConfirmedActual
-			? t.chartTextures.actualMixed
-			: hasAnyProvisionalActual
-				? t.chartTextures.provisional
-				: t.chartTextures.actual;
-	const actualColHeader =
-		hasAnyProvisionalActual && hasAnyConfirmedActual
-			? ov.tableColActualMixed
-			: hasAnyProvisionalActual
-				? ov.tableColProvisional
-				: ov.tableColActual;
 
 	return {
 		show,
