@@ -49,7 +49,7 @@ Each entry is a `Unit`:
 | `printed_name` | `str \| null` | District name as printed (from the file or its companion name file), or `null` when absent |
 | `kind` | `UnitKind` | `ballot_box`, `postal`, or `total` |
 | `postal_mode` | `PostalMode \| null` | `included`, `separate`, `excluded`, or `null` |
-| `source_ref` | `str` | Exact provenance inside the file, e.g. `<member>:line <n>` |
+| `source_ref` | `str` | Exact provenance inside the file, e.g. `<member>:line <n>`, where `<n>` is the 1-based physical starting line number of the CSV record (accounting for quoted line breaks) |
 | `areas` | `AreaRef[]` | Administrative and electoral areas named above or at this unit (`level`, `key`, nullable `name`) |
 | `contests` | `UnitContestResult[]` | One entry per contest carried on this row: `contest_kind`, `contest_position`, `turnout`, `votes[]` |
 
@@ -86,14 +86,20 @@ at construction and JSON validation):
   that is empty in every row read is omitted from `options[]` and named in an
   `empty_option_column` note.
 - **Columns are located by their printed heading, never by position.** Any
-  unknown structural heading stops the reading and names the heading. In
-  single-contest files, option votes in every row read must add up to `valid`
-  or produce a `votes_sum_mismatch` note; where omitting exactly one heading
-  makes otherwise mismatched rows add up without breaking valid rows, that
-  heading is no option and the reading stops naming it.
-- **Row widths and archive members are checked strictly.** A CSV row shorter or
-  longer than its header, an ambiguous extra result CSV member, or a damaged
-  archive fails cleanly with the line or member name.
+  unknown structural heading stops the reading and names the heading. Option
+  votes in every row read must add up to `valid` or produce a
+  `votes_sum_mismatch` note; where omitting exactly one heading makes otherwise
+  mismatched rows add up without breaking valid rows, that heading is no option
+  and the reading stops naming it. If no row of the file adds up to `valid`,
+  the reading stops and names the headings that could be the cause; a misprint
+  in single rows stays a `votes_sum_mismatch` note.
+- **Row widths, paired turnout and archive members are checked strictly.** A
+  CSV row shorter or longer than its header, an ambiguous extra result CSV
+  member, or a damaged archive fails cleanly with `ElectionFileError` (naming
+  the line or member where known), and any invalid JSON input fails with
+  `ReadingValidationError`. When paired rows from two contest files disagree in
+  `entitled` or `voters`, both figures are kept verbatim and a
+  `paired_turnout_mismatch` note names both lines and both figures.
 - **A district number is not assumed unique.** Duplicate numbers within one
   municipality (across `ballot_box` and `postal`, or repeated within the same
   kind) stay separate with their `source_ref` and produce a note; nothing is
@@ -106,11 +112,15 @@ at construction and JSON validation):
   in the same association identifies it, and otherwise noting that the file has
   no postal row for the municipality. A municipality's own unshared postal
   district is not called joint.
-- **Name attachment never guesses.** A companion-file name from a less exact key
-  is attached only when it is the sole candidate; otherwise the name stays
-  `null` with an `ambiguous_leitband_name` note. A companion-file district name
-  is attached only when its unit kind matches (a polling district name is never
-  attached to a postal district of the same number).
+- **Name attachment never guesses.** Companion-file municipality rows are
+  indexed with constituency and postal group as well as administrative key;
+  falling back to a shorter key attaches a name only when exactly one distinct
+  name remains, otherwise the name stays `null` with an
+  `ambiguous_leitband_name` note. Where rows for a constituency or state cannot
+  be told apart by what the file states, they stay `null` with an
+  `ambiguous_leitband_name` note. A companion-file district name is attached
+  only when its unit kind matches (a polling district name is never attached to
+  a postal district of the same number).
 - **Official keys match on the 8-digit municipality key; missing keys are
   reported.** An 11- or 12-digit query key matches on the 8-digit municipality
   key (AGS) so municipalities whose association code changed since the election
