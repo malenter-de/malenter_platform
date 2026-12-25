@@ -1052,10 +1052,21 @@ export const de = {
 		taxesJumpLinkLabel: "Steuern über die Jahre",
 		districtJumpLinkLabel: "Kreis und Land über die Jahre",
 		resultHeading: "Wurde mehr ausgegeben als eingenommen?",
-		resultAnswerBoth:
-			"{actualYear} ({actualStatus}): {actualWord} ({actualAmount}); für {planYear} geplant: {planWord} ({planAmount}).",
-		resultAnswerActualOnly: "{actualYear} ({actualStatus}): {actualWord} ({actualAmount}).",
-		resultAnswerPlanOnly: "Für {planYear} geplant: {planWord} ({planAmount}).",
+		resultActualSurplus: "Nein: {year} nahm die Gemeinde {amount} mehr ein, als sie ausgab.",
+		resultActualSurplusProvisional:
+			"Nein: {year} nahm die Gemeinde laut vorläufigem Ergebnis {amount} mehr ein, als sie ausgab.",
+		resultActualDeficit: "Ja: {year} gab die Gemeinde {amount} mehr aus, als sie einnahm.",
+		resultActualDeficitProvisional:
+			"Ja: {year} gab die Gemeinde laut vorläufigem Ergebnis {amount} mehr aus, als sie einnahm.",
+		resultActualZero: "Nein: {year} hielten sich Einnahmen und Ausgaben die Waage ({amount}).",
+		resultActualZeroProvisional:
+			"Nein: {year} hielten sich Einnahmen und Ausgaben laut vorläufigem Ergebnis die Waage ({amount}).",
+		resultPlanFollowSurplus: "Für {year} plant sie mit {amount} mehr Einnahmen als Ausgaben.",
+		resultPlanFollowDeficit: "Für {year} plant sie mit {amount} mehr Ausgaben als Einnahmen.",
+		resultPlanFollowZero: "Für {year} plant sie einen ausgeglichenen Haushalt ({amount}).",
+		resultPlanOnlySurplus: "Nein: Für {year} plant die Gemeinde mit {amount} mehr Einnahmen als Ausgaben.",
+		resultPlanOnlyDeficit: "Ja: Für {year} plant die Gemeinde mit {amount} mehr Ausgaben als Einnahmen.",
+		resultPlanOnlyZero: "Nein: Für {year} plant die Gemeinde einen ausgeglichenen Haushalt ({amount}).",
 		resultTableSummary: "Als Tabelle anzeigen: Einnahmen, Ausgaben und Ergebnis nach Jahren",
 		taxesCombinedHeading: "Wie viel bringen die Steuern ein – und wie hoch sind die Steuersätze?",
 		tasksHeading: "Wie haben sich die einzelnen Aufgaben entwickelt?",

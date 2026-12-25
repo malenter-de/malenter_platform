@@ -88,15 +88,23 @@ const leadPcMode: "both" | "actual" | "plan" | null =
 		</div>
 
 		{resultAnswerSentence && (
-			<p
-				class="question-sentence tnum"
-				title={resultAnswerSentence.exact}
-				data-result-answer
-				data-headline-figure
-				data-question-sentence="result"
-			>
-				<span aria-hidden="true">{resultAnswerSentence.short}</span>
-				<span class="sr-only">{resultAnswerSentence.exact}</span>
+			<p class="question-sentence tnum" data-result-answer data-headline-figure data-question-sentence="result">
+				{resultAnswerSentence.clauses.map((clause, idx) => (
+					<>
+						{idx > 0 && " "}
+						<span title={clause.exact}>
+							<span aria-hidden="true">{clause.short}</span>
+							<span class="sr-only">{clause.exact}</span>
+						</span>
+						{clause.heldBack && (
+							<span class="held-back-mark" data-held-back-mark>
+								{" "}
+								<span aria-hidden="true">⚠</span>
+								<span class="sr-only"> {clause.heldBackAlt}</span>
+							</span>
+						)}
+					</>
+				))}
 			</p>
 		)}
 

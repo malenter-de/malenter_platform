@@ -211,10 +211,19 @@ const tr = t.trend;
 								{trend.showIncomeAndResult && (
 									<td class="num" data-trend-result-cell>
 										{row.bestResultShort && row.bestResultExact ? (
-											<span title={row.bestResultExact}>
-												<span aria-hidden="true">{row.bestResultShort}</span>
-												<span class="sr-only">{row.bestResultExact}</span>
-											</span>
+											<>
+												<span title={row.bestResultExact}>
+													<span aria-hidden="true">{row.bestResultShort}</span>
+													<span class="sr-only">{row.bestResultExact}</span>
+												</span>
+												{row.hasHeldBack && (
+													<span class="held-back-mark" data-held-back-mark>
+														{" "}
+														<span aria-hidden="true">⚠</span>
+														<span class="sr-only"> {ov.heldBackShortAlt}</span>
+													</span>
+												)}
+											</>
 										) : (
 											<>
 												<span class="dash" aria-hidden="true">

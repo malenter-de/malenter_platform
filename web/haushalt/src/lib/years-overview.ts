@@ -12,9 +12,17 @@ import type { TrendInvestmentsRow } from "./investments.ts";
 import { annotateTextWithTerms, type SectionTermTracker, type TermTextSegment } from "./terms.ts";
 import { fill } from "./text.ts";
 
+export interface ResultAnswerClause {
+	short: string;
+	exact: string;
+	heldBack: boolean;
+	heldBackAlt: string;
+}
+
 export interface ResultAnswerText {
 	short: string;
 	exact: string;
+	clauses: readonly ResultAnswerClause[];
 }
 
 function escapeCsvCell(value: string): string {
@@ -79,13 +87,16 @@ export function buildInvestmentsAnswerSentence(rows: readonly TrendInvestmentsRo
 	});
 }
 
-/** Build the headline answer sentence for the result section ("Was more spent than taken in?"). */
+function stripLeadingSign(amount: string): string {
+	return amount.replace(/^[+−-]\s*/, "");
+}
+
+/** Build whole Ja/Nein (Yes/No) answer sentences for the result section ("Was more spent than taken in?"). */
 export function buildResultAnswerSentence(trend: PreparedTrendPage, locale: Locale): ResultAnswerText | null {
 	const t = copy[locale];
 	const tr = t.trend;
+	const ov = t.overview;
 	const { newestActual, newestPlan } = trend;
-	const resultWordFor = (value: number): string =>
-		value > 0 ? t.totalsStrip.resultSurplus : value < 0 ? t.totalsStrip.resultDeficit : t.totalsStrip.resultBalanced;
 
 	const newestActualResultRow =
 		newestActual !== null
@@ -100,82 +111,72 @@ export function buildResultAnswerSentence(trend: PreparedTrendPage, locale: Loca
 				) ?? null)
 			: null;
 
-	const actualRes =
+	const clauses: ResultAnswerClause[] = [];
+
+	if (
 		newestActual &&
 		newestActualResultRow &&
 		newestActualResultRow.bestResult !== null &&
 		newestActualResultRow.bestResultShort
-			? {
-					year: newestActual.year,
-					status: newestActual.isProvisional ? t.totalsStrip.basisProvisional : t.totalsStrip.basisActual,
-					word: resultWordFor(newestActualResultRow.bestResult),
-					short: newestActualResultRow.bestResultShort,
-					exact: newestActualResultRow.bestResultExact ?? newestActualResultRow.bestResultShort,
-				}
-			: null;
-	const planRes =
-		newestPlan && newestPlanResultRow && newestPlanResultRow.bestResult !== null && newestPlanResultRow.bestResultShort
-			? {
-					year: newestPlan.year,
-					word: resultWordFor(newestPlanResultRow.bestResult),
-					short: newestPlanResultRow.bestResultShort,
-					exact: newestPlanResultRow.bestResultExact ?? newestPlanResultRow.bestResultShort,
-				}
-			: null;
+	) {
+		const val = newestActualResultRow.bestResult;
+		const absShort = stripLeadingSign(newestActualResultRow.bestResultShort);
+		const absExact = stripLeadingSign(newestActualResultRow.bestResultExact ?? newestActualResultRow.bestResultShort);
+		const tpl =
+			val > 0
+				? newestActual.isProvisional
+					? tr.resultActualSurplusProvisional
+					: tr.resultActualSurplus
+				: val < 0
+					? newestActual.isProvisional
+						? tr.resultActualDeficitProvisional
+						: tr.resultActualDeficit
+					: newestActual.isProvisional
+						? tr.resultActualZeroProvisional
+						: tr.resultActualZero;
+		clauses.push({
+			short: fill(tpl, { year: newestActual.year, amount: absShort }),
+			exact: fill(tpl, { year: newestActual.year, amount: absExact }),
+			heldBack: Boolean(newestActualResultRow.hasHeldBack || newestActual.heldBack),
+			heldBackAlt: ov.heldBackShortAlt,
+		});
+	}
 
-	if (actualRes && planRes) {
-		return {
-			short: fill(tr.resultAnswerBoth, {
-				actualYear: actualRes.year,
-				actualStatus: actualRes.status,
-				actualWord: actualRes.word,
-				actualAmount: actualRes.short,
-				planYear: planRes.year,
-				planWord: planRes.word,
-				planAmount: planRes.short,
-			}),
-			exact: fill(tr.resultAnswerBoth, {
-				actualYear: actualRes.year,
-				actualStatus: actualRes.status,
-				actualWord: actualRes.word,
-				actualAmount: actualRes.exact,
-				planYear: planRes.year,
-				planWord: planRes.word,
-				planAmount: planRes.exact,
-			}),
-		};
+	if (
+		newestPlan &&
+		newestPlanResultRow &&
+		newestPlanResultRow.bestResult !== null &&
+		newestPlanResultRow.bestResultShort
+	) {
+		const val = newestPlanResultRow.bestResult;
+		const absShort = stripLeadingSign(newestPlanResultRow.bestResultShort);
+		const absExact = stripLeadingSign(newestPlanResultRow.bestResultExact ?? newestPlanResultRow.bestResultShort);
+		const hasActual = clauses.length > 0;
+		const tpl = hasActual
+			? val > 0
+				? tr.resultPlanFollowSurplus
+				: val < 0
+					? tr.resultPlanFollowDeficit
+					: tr.resultPlanFollowZero
+			: val > 0
+				? tr.resultPlanOnlySurplus
+				: val < 0
+					? tr.resultPlanOnlyDeficit
+					: tr.resultPlanOnlyZero;
+		clauses.push({
+			short: fill(tpl, { year: newestPlan.year, amount: absShort }),
+			exact: fill(tpl, { year: newestPlan.year, amount: absExact }),
+			heldBack: Boolean(newestPlanResultRow.hasHeldBack || newestPlan.heldBack),
+			heldBackAlt: ov.heldBackShortAlt,
+		});
 	}
-	if (actualRes) {
-		return {
-			short: fill(tr.resultAnswerActualOnly, {
-				actualYear: actualRes.year,
-				actualStatus: actualRes.status,
-				actualWord: actualRes.word,
-				actualAmount: actualRes.short,
-			}),
-			exact: fill(tr.resultAnswerActualOnly, {
-				actualYear: actualRes.year,
-				actualStatus: actualRes.status,
-				actualWord: actualRes.word,
-				actualAmount: actualRes.exact,
-			}),
-		};
-	}
-	if (planRes) {
-		return {
-			short: fill(tr.resultAnswerPlanOnly, {
-				planYear: planRes.year,
-				planWord: planRes.word,
-				planAmount: planRes.short,
-			}),
-			exact: fill(tr.resultAnswerPlanOnly, {
-				planYear: planRes.year,
-				planWord: planRes.word,
-				planAmount: planRes.exact,
-			}),
-		};
-	}
-	return null;
+
+	if (clauses.length === 0) return null;
+	return {
+		short: clauses.map((c) => c.short).join(" "),
+		exact: clauses.map((c) => c.exact).join(" "),
+		clauses,
+	};
 }
 
 /** Collect deduplicated glossary term ids referenced on `/verlauf/`. */

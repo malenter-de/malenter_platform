@@ -976,10 +976,21 @@ export const en: Copy = {
 		taxesJumpLinkLabel: "Taxes over the years",
 		districtJumpLinkLabel: "District and state over the years",
 		resultHeading: "Was more spent than taken in?",
-		resultAnswerBoth:
-			"{actualYear} ({actualStatus}): {actualWord} ({actualAmount}); planned for {planYear}: {planWord} ({planAmount}).",
-		resultAnswerActualOnly: "{actualYear} ({actualStatus}): {actualWord} ({actualAmount}).",
-		resultAnswerPlanOnly: "Planned for {planYear}: {planWord} ({planAmount}).",
+		resultActualSurplus: "No: in {year}, the municipality took in {amount} more than it spent.",
+		resultActualSurplusProvisional:
+			"No: in {year}, according to provisional results, the municipality took in {amount} more than it spent.",
+		resultActualDeficit: "Yes: in {year}, the municipality spent {amount} more than it took in.",
+		resultActualDeficitProvisional:
+			"Yes: in {year}, according to provisional results, the municipality spent {amount} more than it took in.",
+		resultActualZero: "No: in {year}, income and expenses balanced ({amount}).",
+		resultActualZeroProvisional:
+			"No: in {year}, according to provisional results, income and expenses balanced ({amount}).",
+		resultPlanFollowSurplus: "For {year}, it plans {amount} more in income than expenses.",
+		resultPlanFollowDeficit: "For {year}, it plans {amount} more in expenses than income.",
+		resultPlanFollowZero: "For {year}, it plans a balanced budget ({amount}).",
+		resultPlanOnlySurplus: "No: for {year}, the municipality plans {amount} more in income than expenses.",
+		resultPlanOnlyDeficit: "Yes: for {year}, the municipality plans {amount} more in expenses than income.",
+		resultPlanOnlyZero: "No: for {year}, the municipality plans a balanced budget ({amount}).",
 		resultTableSummary: "Show as table: income, expenses and result by year",
 		taxesCombinedHeading: "How much do taxes bring in – and what are the tax rates?",
 		tasksHeading: "How have individual tasks developed?",

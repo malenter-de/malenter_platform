@@ -822,7 +822,8 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 						),
 					),
 				];
-				const unseen = found.filter((n) => !OLD_FIGURES_DE.has(n));
+				const oldAbsDe = new Set([...OLD_FIGURES_DE].map((s) => s.replace(/^[+−-]\s*/, "")));
+				const unseen = found.filter((n) => !OLD_FIGURES_DE.has(n) && !oldAbsDe.has(n.replace(/^[+−-]\s*/, "")));
 				assert.deepEqual(
 					unseen,
 					[],
