@@ -2353,3 +2353,86 @@ def test_package_imports_stage_refuses_reader_reexport_via_excepted_module(tmp_p
     assert any("answers.py" in v and "Table" in v and "budget_pdf" in v for v in violations), (
         f"expected transitive re-export violation in answers.py, got {violations}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Safe Intake gate stage (hh-safe-intake req 6)
+# ---------------------------------------------------------------------------
+
+
+def test_safe_intake_stage_passes_on_repository() -> None:
+    mod = _load_project_checks()
+    assert mod.find_safe_intake_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Safe Intake" in stage_names
+    assert "Safe Intake" in mod.STAGE_INPUTS
+    assert ("packages/election_files/src/election_files/zip_io.py", "zipfile") in (
+        mod.ALLOWED_SAFE_INTAKE_EXCEPTIONS
+    )
+
+
+def test_safe_intake_stage_goes_red_on_parser_import_outside_readers(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    app_dir = tmp_path / "packages/haushalt/src/haushalt"
+    app_dir.mkdir(parents=True)
+    (app_dir / "bad_parser.py").write_text(
+        "import openpyxl\nfrom pdfminer.high_level import extract_text\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("bad_parser.py" in v and "'openpyxl'" in v for v in violations)
+    assert any("bad_parser.py" in v and "'pdfminer'" in v for v in violations)
+
+
+def test_safe_intake_stage_goes_red_on_direct_pdftotext_and_direct_reader_calls(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    proof_dir = tmp_path / "packages/haushalt/src/haushalt/proof"
+    proof_dir.mkdir(parents=True)
+    (proof_dir / "text.py").write_text(
+        "import subprocess\ndef bad(p: str) -> bytes:\n"
+        "    return subprocess.run(['pdftotext', '-layout', p, '-'], capture_output=True).stdout\n",
+        encoding="utf-8",
+    )
+
+    bev_dir = tmp_path / "packages/bevoelkerung/src/bevoelkerung"
+    bev_dir.mkdir(parents=True)
+    (bev_dir / "load.py").write_text(
+        "from bevoelkerung.reader import read_workbook\n"
+        "def bad(p: object) -> object:\n"
+        "    return read_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    fs_dir = tmp_path / "packages/finanzstatistik/src/finanzstatistik"
+    fs_dir.mkdir(parents=True)
+    (fs_dir / "load.py").write_text(
+        "from finanzstatistik import debt_reader as dr\n"
+        "def bad(p: object) -> object:\n"
+        "    return dr.read_debt_workbook(p)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_safe_intake_violations(tmp_path, allowed_exceptions={})
+    assert any("proof/text.py" in v and "pdftotext" in v for v in violations)
+    assert any("bevoelkerung/load.py" in v and "read_workbook" in v for v in violations)
+    assert any("finanzstatistik/load.py" in v and "read_debt_workbook" in v for v in violations)
+
+
+def test_safe_intake_stage_rejects_stale_or_empty_exceptions(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    pkg_dir = tmp_path / "packages/malenter/src/malenter"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / "clean.py").write_text("x = 1\n", encoding="utf-8")
+
+    violations = mod.find_safe_intake_violations(
+        tmp_path,
+        allowed_exceptions={
+            ("packages/election_files/src/election_files/zip_io.py", "zipfile"): "stale entry",
+            ("packages/election_files/src/election_files/empty.py", "pdfminer"): "   ",
+        },
+    )
+    assert any("stale ALLOWED_SAFE_INTAKE_EXCEPTIONS" in v and "zip_io.py" in v for v in violations)
+    assert any("empty reason" in v and "empty.py" in v for v in violations)
