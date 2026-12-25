@@ -55,9 +55,12 @@ async function loadLevelExplorerModule() {
 			.replaceAll(`"${spec}"`, JSON.stringify(resolved));
 		code = code.replaceAll(`'${spec}'`, JSON.stringify(resolved)).replaceAll(`"${spec}"`, JSON.stringify(resolved));
 	}
+	const termUrl = `data:text/javascript;base64,${Buffer.from(termCode, "utf8").toString("base64")}`;
+	barCode = barCode
+		.replaceAll("'./Term.svelte'", JSON.stringify(termUrl))
+		.replaceAll('"./Term.svelte"', JSON.stringify(termUrl));
 	const barUrl = `data:text/javascript;base64,${Buffer.from(barCode, "utf8").toString("base64")}`;
 	const perResidentUrl = `data:text/javascript;base64,${Buffer.from(perResidentCode, "utf8").toString("base64")}`;
-	const termUrl = `data:text/javascript;base64,${Buffer.from(termCode, "utf8").toString("base64")}`;
 	code = code
 		.replaceAll("'./BarRow.svelte'", JSON.stringify(barUrl))
 		.replaceAll('"./BarRow.svelte"', JSON.stringify(barUrl))

@@ -194,14 +194,14 @@
 .supplement-table thead th {
 	font-weight: 620;
 	color: var(--muted);
-	background: var(--bg);
+	background: var(--surface);
 }
 
 .supplement-table .supplement-group-row th {
 	padding: 0.45rem 0.6rem;
 	font-weight: 640;
 	color: var(--ink);
-	background: color-mix(in srgb, var(--bg) 75%, var(--surface));
+	background: color-mix(in srgb, var(--ground) 75%, var(--surface));
 }
 
 .supplement-table .num {

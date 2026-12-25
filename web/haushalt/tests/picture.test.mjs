@@ -498,9 +498,11 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				}
 				return `data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`;
 			};
-			const barRowUrl = await loadSvelteComponent("src/components/BarRow.svelte");
-			const perResidentUrl = await loadSvelteComponent("src/components/PerResidentAmount.svelte");
 			const termUrl = await loadSvelteComponent("src/components/Term.svelte");
+			const barRowUrl = await loadSvelteComponent("src/components/BarRow.svelte", {
+				"./Term.svelte": termUrl,
+			});
+			const perResidentUrl = await loadSvelteComponent("src/components/PerResidentAmount.svelte");
 			const explorerUrl = await loadSvelteComponent("src/components/LevelExplorer.svelte", {
 				"./BarRow.svelte": barRowUrl,
 				"./PerResidentAmount.svelte": perResidentUrl,
