@@ -477,11 +477,14 @@ sets out for the budget; neither has a standard of its own (Kyell, 2026-12-25).
 Until it is built, papers of the council are archived and not opened.
 **Why:** a ZIP, a spreadsheet or a web page is as foreign as a PDF.
 
-**The base**, useful to the enterprises' dataset (`bt-data`) as well:
+**The base**, useful to the enterprises' dataset (`bt-data`) as well, and taken
+before the budget's next packages on the core (Kyell, 2026-12-25). The directing
+session of the elections tests and reads each itself before it goes to `main`:
 
 | Package | Builds | Needs | Shares files with | Profile | Done when |
 |---|---|---|---|---|---|
-| `core-datasets` | One table of datasets in place of the branches in the pipeline; a release of several declared tables; frozen answers with more than one path parameter | | `hh-core-law`, `hh-core-handover`, `hh-api-complete`, `bt-data` | deep | The three datasets of today release byte for byte what they did; an unknown source stops only itself |
+| `core-datasets` | Each application describes its dataset in a file of its own; the pipeline reads that and names none | `hh-core-law` | `hh-core-handover`, `hh-api-complete`, `bt-data` | deep | The plan of the real instance is the same text before and after; an unknown source stops only itself |
+| `core-release` | A release of several declared tables; frozen answers with more than one path parameter | | `hh-core-handover`, `bt-data` | deep | Population and finance statistics release byte for byte what they did; three tables succeed or fail together |
 | `core-areas` | Levels, relations, areas without a regional key | | `core-organisations`, any migration | deep | Every existing row and answer is unchanged; a polling district and its municipality can be stored and joined |
 | `web-shared` | `web/_shared`: tokens, theme, header, footer, languages, terms, source notice, client, test tools, out of `web/haushalt` | | every portal package of the budget | default | The budget portal builds the same pages as before, asset names aside, and nothing shared knows a budget |
 
@@ -492,7 +495,7 @@ Until it is built, papers of the council are archived and not opened.
 | `wa-reader-federal` | `packages/election_files`: the neutral reading, and the federal files 1980 to 2025 | the archive | | default | Every file gives the totals of the research note; three key schemes and two numbering faults are covered by tests |
 | `wa-reader-state` | The statistical office's sheets 2005 to 2021 and the CSV of `wahlen-sh.de` | `wa-reader-federal` | | default | State, county and municipal elections as in the note; equal to the federal files where both exist |
 | `wa-reader-local` | The two counties' result pages, read as text, and the municipality's tables | `wa-reader-federal` | | default | State election 2012, municipal elections 2008 and 2018 and the mayor 2022 as in the note; no script is ever run |
-| `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
+| `wa-load` | Schema `wahlen`, loader, places, parties, checks; an invented municipality of another state in every test | `core-areas`, `core-datasets`, `core-release`, a reader | any migration | deep | W1; a district in no place, a wrong sum and an unmapped list each stop it with a sentence |
 | `wa-release` | `published.wahlen_*`, the files, the manifest | `wa-load` | | default | The folder matches the contract; a second release leaves the first untouched |
 | `wa-records` | Coming elections with a calendar feed, council, gaps, links, from the instance | `wa-load` | | default | Every record names its official page and the day it was checked; one that is overdue is reported by the weekly source check |
 | `wa-api` | The answers: shares, changes, what may be compared and why not | `wa-release`, `wa-records` | | default | Code and contract agree; no figure is compared across bases, shown by a test that tries |
