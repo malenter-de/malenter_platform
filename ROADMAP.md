@@ -133,12 +133,6 @@ The platform's lane:
 | 2 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
 | 3 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. It holds an invented company shared with a second invented municipality. No page and no real municipality: a second one is still not built |
 
-Before its first row runs `hh-safe-intake` (Kyell, 2026-12-25): a
-downloaded file is checked for active content and then read in a sandbox
-without network, keys or database. **Why:** the readers open files from the
-web with the user's own rights, and a PDF library has had a flaw that let a
-crafted file run code.
-
 Beside both lanes, two audits (Kyell, 2026-12-25: every figure there is should
 be shown, and the corrections must be right), both done:
 
@@ -476,9 +470,10 @@ answered (2026-12-25); the table there holds the decisions.)*
 One contract, one concern, no two at the same time on the same files. *Shares
 files with* names what must not run beside it.
 
-Every reader here and in the calendar opens its files the way `hh-safe-intake`
-sets out for the budget; neither has a standard of its own (Kyell, 2026-12-25).
-Until it is built, papers of the council are archived and not opened.
+Every reader here and in the calendar opens its files through the check and the
+sandbox of [ARCHITECTURE.md](ARCHITECTURE.md); neither has a standard of its own
+(Kyell, 2026-12-25). `election_files` does not do so yet: it is a named
+exception of the gate stage `Safe Intake` until it moves behind the sandbox.
 **Why:** a ZIP, a spreadsheet or a web page is as foreign as a PDF.
 
 **The base**, useful to the enterprises' dataset (`bt-data`) as well, and taken
