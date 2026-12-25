@@ -54,7 +54,7 @@ const showGroupHead = disclosure.groups.length > 1;
 				)}
 				{group.rows.length > 0 && (
 					/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */
-					<section class="correction-table-wrap" tabindex="0" aria-label={disclosure.tableAriaLabel}>
+					<div class="correction-table-wrap" tabindex="0">
 						<table class="correction-table tnum">
 							<thead>
 								<tr>
@@ -86,7 +86,7 @@ const showGroupHead = disclosure.groups.length > 1;
 								))}
 							</tbody>
 						</table>
-					</section>
+					</div>
 				)}
 			</div>
 		))}

@@ -401,9 +401,14 @@ first screen is simple, and nothing is hidden behind it.
    inline (`@supports selector(:popover-open)`). Every page holds at
    most one closed glossary fold at the bottom (no second fold on unit
    pages).
-9. **Every number shows where it comes from:** the document, the page,
-   and a link to the publisher's own file with the notice that it leaves
-   malenter.de; release labels and release dates stand on `/daten/` (and
+9. **Every number shows where it comes from:** the source stands as
+   **one visible line** — document, page, state of the figure, and link
+   to the publisher's own file with the notice that it leaves malenter.de —
+   while specialist details (frozen API addresses, unit metadata, method
+   and data links, check and held-back notes) open under *"Für
+   Fachleute"* (*"For specialists"*, `<details data-print-expand>`),
+   with no raw web address in visible running text (Kyell, 2026-12-24).
+   Release labels and release dates stand on `/daten/` (and
    in the machine files) rather than on every page, while document and
    figure dates stay wherever they are part of an answer (Kyell,
    2026-12-24). What a check found is said

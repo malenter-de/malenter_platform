@@ -1144,6 +1144,7 @@ export function prepareLevelExplorer(
 	areasEn?: AreaEnglishNames | null,
 	taskIndex?: LensIndex | null,
 	isProvisional = isActual,
+	annotateProvisionalInAnswer = true,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -1315,7 +1316,7 @@ export function prepareLevelExplorer(
 		isProvisional,
 		measure: "expenses",
 		total: allUnreported ? null : levelTotal,
-		termSectionPrefix: `ring-answer-${lens}-${node.id}-${fiscalYear}`,
+		termSectionPrefix: annotateProvisionalInAnswer ? `ring-answer-${lens}-${node.id}-${fiscalYear}` : undefined,
 		parts: grouped.rows.map((item, idx) => ({
 			label: rows[idx].label,
 			labelLang: rows[idx].labelLang,

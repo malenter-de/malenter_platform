@@ -337,3 +337,25 @@ test("Req 9, 10, 14: method page has linkable headings for all moved topics, and
 		"LevelExplorer.svelte must fold the exact-total detail (Stage 2) into a print-expanding <details>",
 	);
 });
+
+test("Req 11: SourceNotice renders one visible source line and folds specialist details under Für Fachleute / For specialists", async () => {
+	const src = await readFile(path.join(pkgRoot, "src/components/SourceNotice.astro"), "utf8");
+	assert.match(
+		src,
+		/<p[^>]*data-source-line/,
+		"SourceNotice.astro must render one visible source line ([data-source-line])",
+	);
+	assert.match(
+		src,
+		/<details[^>]*data-source-specialists[^>]*data-print-expand/,
+		"SourceNotice.astro must fold technical links, API URLs and metadata into <details data-source-specialists data-print-expand>",
+	);
+	assert.ok(
+		src.includes("Für Fachleute") && src.includes("For specialists"),
+		"SourceNotice.astro must label the specialist fold 'Für Fachleute' / 'For specialists'",
+	);
+	// Frozen API link must sit INSIDE the specialist fold, never outside it.
+	const foldStart = src.indexOf("data-source-specialists");
+	const apiIdx = src.indexOf("data-frozen-api-link");
+	assert.ok(foldStart > 0 && apiIdx > foldStart, "data-frozen-api-link must sit inside data-source-specialists");
+});

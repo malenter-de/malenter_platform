@@ -377,6 +377,7 @@ const explorer = prepareLevelExplorer(
 	areasEn,
 	taskIndexForDept,
 	partsIsActual,
+	!heroIsProvisional,
 );
 const rootIncomePayload = isRoot && lens === "task" ? await getIncome(selected.area.ars, fiscalYear) : null;
 const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");
@@ -853,7 +854,9 @@ const allTermNotes = buildTermNotes(
 	[
 		...heroTermIds,
 		...collectCorrectionGlossaryIds(directRawHeroCorrections),
-		...(heroIsProvisional || ctx.isPartsActual ? (["vorlaeufiges-ergebnis"] as const) : []),
+		...(heroIsProvisional || ctx.isPartsActual || leadCompareEntries.length > 0
+			? (["vorlaeufiges-ergebnis"] as const)
+			: []),
 		"ist-ergebnis",
 		"ansatz",
 		"finanzplanung",

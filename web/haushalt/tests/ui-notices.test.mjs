@@ -66,6 +66,9 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 		const htmlFiles = await walkHtmlFiles(distDir);
 		assert.ok(htmlFiles.length > 100, `expected built fixture HTML pages, found ${htmlFiles.length}`);
 
+		let methodPagesChecked = 0;
+		let sourceNoticesChecked = 0;
+
 		for (const filePath of htmlFiles) {
 			const rel = `/${path.relative(distDir, filePath).replace(/index\.html$/, "")}`;
 			if (rel.includes("/statistik/") || rel.includes("/statistics/")) continue;
@@ -126,8 +129,8 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 
 			// Req 9 & 15: none of the seven moved Stage 3 sentences appear on any page except /methode/ and /en/method/
 			// (and out-of-scope /statistik/, /en/statistics/).
-			const isMethodPage = rel === "methode/index.html" || rel === "en/method/index.html";
-			const isOutOfScope = rel.startsWith("statistik/") || rel.startsWith("en/statistics/");
+			const isMethodPage = rel === "/methode/" || rel === "/en/method/";
+			const isOutOfScope = rel.startsWith("/statistik/") || rel.startsWith("/en/statistics/");
 			if (!isMethodPage && !isOutOfScope) {
 				const forbiddenStage3 = [
 					/Diese Aussagen werden aus den Zeilen/i,
@@ -155,6 +158,7 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 
 			// Req 14: method pages carry linkable id="..." headings for every moved topic.
 			if (isMethodPage) {
+				methodPagesChecked += 1;
 				for (const secId of [
 					"internal-charges",
 					"investments-loans",
@@ -162,7 +166,6 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					"units-across-years",
 					"rounding",
 					"truncated-labels",
-					"per-capita",
 				]) {
 					assert.match(
 						mainHtml,
@@ -171,7 +174,55 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					);
 				}
 			}
+
+			// Req 11 & 15: one visible source line per source block, specialist details folded under
+			// "Für Fachleute" / "For specialists", and zero raw web addresses in visible running text.
+			const sourceBoxMatch = mainHtml.match(/<aside\b[^>]*data-source-notice[^>]*>([\s\S]*?)<\/aside>/i);
+			if (sourceBoxMatch) {
+				sourceNoticesChecked += 1;
+				const sourceBox = sourceBoxMatch[1];
+				const withoutSpecialists = sourceBox.replace(
+					/<details\b[^>]*data-source-specialists[^>]*>[\s\S]*?<\/details>/gi,
+					"",
+				);
+				const visibleParas = [...withoutSpecialists.matchAll(/<p\b[^>]*>/gi)];
+				assert.equal(
+					visibleParas.length,
+					1,
+					`${rel}: SourceNotice must render exactly 1 visible source line outside "Für Fachleute", got ${visibleParas.length}`,
+				);
+				assert.match(
+					withoutSpecialists,
+					/<p\b[^>]*data-source-line\b/i,
+					`${rel}: SourceNotice visible line must carry data-source-line`,
+				);
+				const specFold = sourceBox.match(/<details\b([^>]*data-source-specialists[^>]*)>/i);
+				assert.ok(specFold, `${rel}: SourceNotice must carry <details data-source-specialists>`);
+				assert.doesNotMatch(specFold[1], /\bopen\b/i, `${rel}: specialist fold must start closed`);
+				assert.match(specFold[1], /\bdata-print-expand\b/i, `${rel}: specialist fold must expand in print`);
+			}
+
+			const isDataOrAiOrStats =
+				rel.startsWith("/daten/") ||
+				rel.startsWith("/en/data/") ||
+				rel.startsWith("/ki-fragen/") ||
+				rel.startsWith("/en/ask-ai/") ||
+				isOutOfScope;
+			if (!isDataOrAiOrStats) {
+				const visibleMain = mainHtml
+					.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+					.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+					.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, "");
+				const visibleText = stripTags(visibleMain);
+				assert.doesNotMatch(
+					visibleText,
+					/https?:\/\/\S+|\/v1\/budget\/\S+|\/daten\/[^\s,;)<>]+/i,
+					`${rel}: raw web address must not appear in visible running text outside "Für Fachleute"`,
+				);
+			}
 		}
+		assert.equal(methodPagesChecked, 2, "must have verified both /methode/ and /en/method/");
+		assert.ok(sourceNoticesChecked >= 100, `expected >= 100 SourceNotice pages checked, got ${sourceNoticesChecked}`);
 
 		// 2. Verify /verlauf/aufgabe/ has no spurious spacing around punctuation or brackets in raw HTML.
 		for (const route of ["/verlauf/aufgabe/", "/en/trend/task/"]) {

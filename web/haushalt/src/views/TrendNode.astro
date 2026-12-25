@@ -942,7 +942,7 @@ const distributionLink = {
 
 			{trend.parts.length > 0 && <TrendPartsList idPrefix={`trend-parts-${locale}-${meta.id}`} parts={trend.parts} />}
 
-			<p id="quelle" class="trend-source" data-trend-source>
+			<p id="quelle" class="trend-source" data-trend-source data-source-line>
 				<strong>{ov.sourceLinePrefix}</strong> {trend.sourcePlanNames.join(", ")}
 				{newestPlanDoc && (
 					<>
