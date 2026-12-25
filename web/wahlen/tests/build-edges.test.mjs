@@ -178,3 +178,80 @@ test("M1, M2 & M3: multi-question referendum, units without places, and coverage
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CSV beside votes, and state-neutral copy", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-l2-l5-l6-l8-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+
+		const catPath = path.join(apiDir, "v1/elections/039990001001.json");
+		const cat = JSON.parse(await readFile(catPath, "utf8"));
+
+		// L2 & L5: Mutate europawahl-2024 to share_only (votes: null) + basis: without_postal.
+		const euRef = cat.elections.find((e) => e.slug === "europawahl-2024");
+		euRef.coverage = "share_only";
+		await writeFile(catPath, JSON.stringify(cat, null, 2), "utf8");
+
+		const euPath = path.join(apiDir, "v1/elections/039990001001/elections/europawahl-2024.json");
+		const eu = JSON.parse(await readFile(euPath, "utf8"));
+		eu.election.coverage = "share_only";
+		eu.result[0].turnout.basis = "without_postal";
+		eu.result[0].turnout.turnout_percent = null;
+		for (const opt of eu.result[0].options) {
+			opt.votes = null;
+			opt.comparison.votes = null;
+		}
+		await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `L2/L5/L6/L8 build failed:\n${res.stdout}\n${res.stderr}`);
+
+		// L2: Built share_only pages must not say "keine Angabe Stimmen" or "not stated votes".
+		const euDeHtml = await readFile(path.join(outDir, "wahl/europawahl-2024/index.html"), "utf8");
+		assert.doesNotMatch(euDeHtml, /keine Angabe\s+Stimmen/, 'L2: must not render "keine Angabe Stimmen"');
+		assert.match(euDeHtml, /keine Angabe/, "L2: null vote count must still say keine Angabe");
+		const euEnHtml = await readFile(path.join(outDir, "en/election/europawahl-2024/index.html"), "utf8");
+		assert.doesNotMatch(euEnHtml, /not stated\s+votes/i, 'L2: must not render "not stated votes"');
+
+		// L5: Summary rows on / and /wahlen/ must state the counting basis beside their figures.
+		const homeDeHtml = await readFile(path.join(outDir, "index.html"), "utf8");
+		const homeEuRow = homeDeHtml.match(/data-earlier-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
+		assert.match(homeEuRow, /ohne Briefwahl/, "L5: start page earlier row must state without_postal basis");
+
+		const listDeHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
+		const listEuRow = listDeHtml.match(/data-election-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
+		assert.match(listEuRow, /ohne Briefwahl/, "L5: /wahlen/ row must state without_postal basis");
+
+		const listEnHtml = await readFile(path.join(outDir, "en/elections/index.html"), "utf8");
+		const listEnRow = listEnHtml.match(/data-election-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
+		assert.match(listEnRow, /without postal votes/i, "L5: /en/elections/ row must state without postal votes");
+
+		// L6: Municipal election with both votes and seats must offer a seats CSV download too.
+		const gemDeHtml = await readFile(path.join(outDir, "wahl/gemeindewahl-2023/index.html"), "utf8");
+		assert.match(
+			gemDeHtml,
+			/download="wahl-gemeindewahl-2023-seats\.csv"/,
+			"L6: gemeindewahl-2023 must offer a seats CSV download beside votes",
+		);
+
+		// L8: Erlenhagen (Lower Saxony fixture) must not print Schleswig-Holstein ward-vote law.
+		assert.doesNotMatch(
+			gemDeHtml,
+			/in den Wahlkreisen Personen, deren Stimmen zugleich für ihre Liste zählen/,
+			"L8: shared copy must not hardcode Schleswig-Holstein municipal election law",
+		);
+		const gemEnHtml = await readFile(path.join(outDir, "en/election/gemeindewahl-2023/index.html"), "utf8");
+		assert.doesNotMatch(
+			gemEnHtml,
+			/voters in each ward vote for candidates whose votes also count towards their list/i,
+			"L8: shared EN copy must not hardcode Schleswig-Holstein municipal election law",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

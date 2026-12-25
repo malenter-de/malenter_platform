@@ -14,7 +14,14 @@ import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { getElection, getElections } from "../src/lib/api/client.ts";
 import { loadWahlenPortalConfigSync } from "../src/lib/portal-config.ts";
-import { buildPlacesTable, pickContest, pickLeadingContest } from "../src/lib/view-models.ts";
+import {
+	buildBarItems,
+	buildOverallResultsCsv,
+	buildPlacesTable,
+	buildSeatsCsv,
+	pickContest,
+	pickLeadingContest,
+} from "../src/lib/view-models.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiDir = path.join(pkgRoot, "tests/fixture/api");
@@ -192,4 +199,84 @@ test("L5: places table shows all unfolded options (>12) and CSV includes folded 
 	const manyTable = buildPlacesTable(manyDetail, manyContest, catalogue.parties, "de");
 	assert.ok(manyTable);
 	assert.equal(manyTable.parties.length, 14, "Places table must not cap unfolded options at 12");
+});
+
+test("L1: two options sharing one party_key keep distinct figures in buildPlacesTable", async () => {
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
+	}));
+
+	const firstVote = pickContest(detail, "first_vote");
+	assert.ok(firstVote);
+	// Give candidate 1 (Martin Voss) the same party_key "cdu" as candidate 0 (Klara Brandt).
+	firstVote.options[1].party_key = "cdu";
+	for (const place of detail.places) {
+		const pc = place.contests.find((c) => c.kind === "first_vote");
+		if (pc) pc.options[1].party_key = "cdu";
+	}
+	for (const bb of detail.ballot_box_result) {
+		if (bb.kind === "first_vote") bb.options[1].party_key = "cdu";
+	}
+
+	const table = buildPlacesTable(detail, firstVote, catalogue.parties, "de");
+	assert.ok(table);
+	const oberdorf = table.rows.find((r) => r.id === "place-oberdorf");
+	assert.ok(oberdorf, "Expected Oberdorf row");
+	assert.equal(oberdorf.cells[0].rawVotes, 212, "Candidate 0 must keep 212 votes");
+	assert.equal(oberdorf.cells[1].rawVotes, 145, "Candidate 1 must keep 145 votes");
+});
+
+test("L2: null vote count emits no trailing Stimmen/votes unit in buildBarItems", async () => {
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: structuredClone(await getElection(FIXTURE_ARS, "europawahl-2024")),
+	}));
+	const contest = pickLeadingContest(detail);
+	assert.ok(contest);
+	contest.options[0].votes = null;
+
+	const deBars = buildBarItems(contest, catalogue.parties, "de", new Map(), false);
+	assert.equal(deBars[0].votesText, "keine Angabe");
+	assert.equal(deBars[0].votesUnit, "", "Null vote count must have empty votesUnit in DE");
+
+	const enBars = buildBarItems(contest, catalogue.parties, "en", new Map(), false);
+	assert.equal(enBars[0].votesText, "not stated");
+	assert.equal(enBars[0].votesUnit, "", "Null vote count must have empty votesUnit in EN");
+});
+
+test("L6: German CSVs use localised headers and basis labels without raw English tokens", async () => {
+	const { catalogue, btw, eu, gem } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		btw: await getElection(FIXTURE_ARS, "bundestagswahl-2025"),
+		eu: await getElection(FIXTURE_ARS, "europawahl-2024"),
+		gem: await getElection(FIXTURE_ARS, "gemeindewahl-2023"),
+	}));
+
+	const btwTable = buildPlacesTable(btw, pickLeadingContest(btw), catalogue.parties, "de");
+	assert.ok(btwTable);
+	const placesCsv = decodeURIComponent(btwTable.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const [placesHeader, ...placesBody] = placesCsv.split("\r\n");
+	assert.doesNotMatch(placesHeader, /\bbasis\b/, `German places CSV header must not say "basis": ${placesHeader}`);
+	assert.match(placesHeader, /Zählgrundlage/, "German places CSV header must say Zählgrundlage");
+	assert.doesNotMatch(
+		placesBody.join("\n"),
+		/,ballot_box,|,postal,|,all,|,without_postal,/,
+		"German places CSV rows must not contain raw English basis enum values",
+	);
+
+	const overall = buildOverallResultsCsv(eu, pickLeadingContest(eu), "de");
+	const overallHeader = decodeURIComponent(overall.csvHref.slice("data:text/csv;charset=utf-8,".length)).split(
+		"\r\n",
+	)[0];
+	assert.doesNotMatch(
+		overallHeader,
+		/party_key|points_change|votes_change/,
+		`German overall CSV header must not contain raw field names: ${overallHeader}`,
+	);
+
+	const seats = buildSeatsCsv(gem, "de");
+	assert.ok(seats);
+	const seatsHeader = decodeURIComponent(seats.csvHref.slice("data:text/csv;charset=utf-8,".length)).split("\r\n")[0];
+	assert.doesNotMatch(seatsHeader, /party_key/, `German seats CSV header must not contain party_key: ${seatsHeader}`);
 });
