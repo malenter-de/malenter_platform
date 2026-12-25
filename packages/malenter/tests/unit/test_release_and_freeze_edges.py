@@ -250,7 +250,10 @@ def test_f4_nan_sort_key_is_rejected_as_not_a_total_order(tmp_path: Path) -> Non
         ("nan_multi", [("x", 1), ("y", 2), ("z", 3)]),
         ("nan_single", [("x", 1)]),
     ):
-        with pytest.raises(ReleaseError, match=r"not total|NaN|order"):
+        with pytest.raises(
+            ReleaseError,
+            match=r"Table 'parents' sort_key contains NaN and is not a total order",
+        ):
             _write_edge_release(
                 tmp_path / name,
                 spec_dir,
@@ -433,7 +436,7 @@ def test_l2_prune_subdir_without_contract_operations_raises_before_writing(tmp_p
         load_release=lambda _c, _r: rel,
         operations={},
     )
-    with pytest.raises(FreezeError, match=r"prune_subdir|x-frozen|contract"):
+    with pytest.raises(FreezeError, match=r"Invalid prune_subdir.*no x-frozen operations"):
         freeze_dataset_release(rel, out_dir, spec)
     assert neighbour.is_file()
 
@@ -445,7 +448,7 @@ def test_l2_prune_subdir_without_contract_operations_raises_before_writing(tmp_p
         spec_path=empty_spec_path,
         operation_contracts=None,
     )
-    with pytest.raises(FreezeError, match=r"prune_subdir|x-frozen|contract"):
+    with pytest.raises(FreezeError, match=r"Invalid prune_subdir.*no x-frozen operations"):
         write_frozen_answers(
             [("listItems", "/v1/items", {"ok": True})],
             out_dir,
@@ -565,3 +568,29 @@ def test_l3_release_dataset_normalizes_each_row_once_and_writes_checked_values(
     with (out_dir / "parents.csv").open("r", encoding="utf-8", newline="") as handle:
         written_rows = list(csv.reader(handle))[1:]
     assert written_rows == [["p1", "25"], ["p2", "40"]]
+
+
+def test_r2_l2_manifest_extra_cannot_overwrite_core_manifest_keys(tmp_path: Path) -> None:
+    """L2: manifest_extra must not overwrite core manifest keys such as 'files' or 'dataset'."""
+    spec_dir = _write_two_table_specs(tmp_path / "specs")
+    parents = _parent_export()
+    for folder, bad_extra, expected_key in (
+        ("overwrite_files", {"files": []}, "files"),
+        ("overwrite_dataset", {"dataset": "hijacked"}, "dataset"),
+    ):
+        with pytest.raises(ReleaseError, match=expected_key):
+            write_dataset_release_files(
+                tmp_path / folder,
+                dataset_id="edges",
+                exports=(parents,),
+                label="2026-12-25.1",
+                released_at=datetime(2026, 12, 25, 12, 0, tzinfo=UTC),
+                licence="CC-BY-4.0",
+                ars="990550028028",
+                area_name="Musterstadt",
+                note=None,
+                rows_by_table={"parents": [("p1", 1)]},
+                license_text="Dataset file: parents.csv.\n",
+                manifest_extra=bad_extra,
+                spec_tables_dir=spec_dir,
+            )

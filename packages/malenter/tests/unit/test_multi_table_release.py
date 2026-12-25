@@ -529,7 +529,7 @@ def test_total_sort_order_duplicate_keys_empty_guard_and_undeclared_files(tmp_pa
     }
 
     # Disallowed empty table.
-    with pytest.raises(ReleaseError, match="notes"):
+    with pytest.raises(ReleaseError, match=r"notes.*no rows.*empty"):
         write_dataset_release_files(
             tmp_path / "empty_fail",
             exports=(groups, items, notes),
