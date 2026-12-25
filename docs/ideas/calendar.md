@@ -237,9 +237,14 @@ calendar shares two keys with other datasets:
 
 **Who fetches is a setting of the deployment,** at every stage: the machine
 that reads, another one, or a scheduled job. Fetching and reading are two
-steps with a file between them. Until the home server stands a scheduled
-GitHub job fetches every source and sapling collects the files from it. The
-job's files are originals and lie where only the platform can read them.
+steps with a file between them, and the reading step has no network. Until the
+home server stands both run in one scheduled GitHub job of this repository. It
+hands on the readings alone, which hold neither a description nor a contact, with
+the file's SHA-256, the time and the source's state; sapling collects them. The
+original ends with the job and is in no artifact and no log, because everything
+a public repository keeps is public. So a reading can be repeated only by
+fetching again. **Pages for a model cannot go this way:** a proposal needs its
+source beside it, so they wait for the home server.
 
 ### Pace
 
@@ -368,9 +373,8 @@ Three proposals stand without an objection and hold until there is one:
 | 8 | How far around? | Malente and its villages; the district council as its own calendar; Eutin and Plön not |
 | 9 | In what order? | The reader first, since it touches nothing of the budget or the elections; the page after `web-shared` |
 
-**Open:** where the fetching job hands over its files, needed before
-`te-run`, and whether an agent may release by itself after each reading. The
-second would change a principle of [VISION.md](../../VISION.md), "AI suggests, a person
+**Open:** whether an agent may release by itself after each reading. That
+would change a principle of [VISION.md](../../VISION.md), "AI suggests, a person
 decides".
 
 ## Later, not now

@@ -30,7 +30,7 @@ it is plain data and can be written as JSON.
 | `records[].rule`, `dates[]` | The repetition as RFC 5545 rule, or the listed dates |
 | `records[].status` | `confirmed`, `cancelled`, `tentative`, `unstated` |
 | `records[].licence` | Where the source gives one per event |
-| `notes[]` | What the reader saw and could not place |
+| `notes[]` | What the reader saw and could not place: a code, the record's number and the field's name |
 
 - **Fetching and reading are two steps.** The fetch hands over the file as it
   came with `fetched_at`, `address`, `sha256` and whether it was refused or
@@ -40,7 +40,8 @@ it is plain data and can be written as JSON.
 - **A reader reads and decides nothing:** no village, no category of ours,
   no merging.
 - **It returns no description and no contact.** They are not taken over, so
-  they are not carried along.
+  they are not carried along. No note, error message or line of a log quotes
+  the file: a reading and the log of a job may be public.
 - **`empty`, `not_a_calendar` and `refused` are different answers.** A page
   sent with status 200 can be any of them: a refusal is known by a text the
   declaration names (`refusal_texts`) and is looked for first; a page counts
