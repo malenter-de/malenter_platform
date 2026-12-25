@@ -316,6 +316,47 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 			FINANZSTATISTIK_API_DIR: statsFixtureApiRoot,
 		});
 		assert.equal(resAcc.status, 0);
+
+		// Review 1 F1: investments answer names the newest non-planning year with investing_out and its real status (never "geplant"/"planned" for an actual result)
+		for (const [label, distDir, route, expected] of [
+			[
+				"fixture DE",
+				distFixture,
+				"/verlauf/",
+				"Für 2026 (geplant) sind 300.000 € für Investitionen und 150.000 € neue Kredite ausgewiesen.",
+			],
+			[
+				"fixture EN",
+				distFixture,
+				"/en/trend/",
+				"For 2026 (planned), 300,000 € are listed for investments and 150,000 € in new loans.",
+			],
+			[
+				"fixture-accounts DE",
+				distAccounts,
+				"/verlauf/",
+				"Für 2025 (tatsächlich) sind 1.200.000 € für Investitionen und 500.000 € neue Kredite ausgewiesen.",
+			],
+			[
+				"fixture-accounts EN",
+				distAccounts,
+				"/en/trend/",
+				"For 2025 (actual), 1,200,000 € are listed for investments and 500,000 € in new loans.",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const invSentence = (html.match(/<p\b[^>]*data-question-sentence="investments"[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "")
+				.replace(/<[^>]+>/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			assert.equal(invSentence, expected, `F1 (${label}): investments answer sentence mismatch`);
+			if (label.startsWith("fixture-accounts")) {
+				assert.ok(
+					!/\b(?:geplant|planned)\b/i.test(invSentence),
+					`F1 (${label}): actual result row must never read planned: ${invSentence}`,
+				);
+			}
+		}
 		for (const distDir of [distFixture, distAccounts]) {
 			const files = await collectAllHtmlFiles(distDir);
 			const redirects = new Map();
