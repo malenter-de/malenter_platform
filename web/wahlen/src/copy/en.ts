@@ -169,6 +169,8 @@ export const en: Copy = {
 		placesHeading: "By place",
 		placesEmpty:
 			"No figures by place or polling district are included in this release for this election – municipality total only.",
+		placesUnresolved:
+			"Polling-district figures are included in this release for this election, but cannot be assigned to places yet.",
 		yardstickBallotBox: "{municipality}, ballot box",
 		yardstickTotal: "{municipality}, total",
 		yardstickBadge: "Yardstick",
@@ -213,8 +215,13 @@ export const en: Copy = {
 			"Some places report ballot-box figures with pooled postal votes, while others count ballot box and post together. Each row states its own counting basis.",
 		methodMunicipalityAllNote:
 			"This release holds the official municipality total including postal votes; polling-district or place figures are not included.",
+		methodUnresolvedPlacesNote:
+			"Official polling-district figures are included in this release for this election, but the districts cannot be assigned to places.",
+		methodUnresolvedWithoutPostalNote:
+			"Official polling-district figures without postal votes are included in this release, but cannot be assigned to places; comparing against a full total with postal votes is omitted.",
 		methodSeatsOnlyNote:
 			"Only the official seat distribution is included in this release for this election – no vote counts by municipality, polling district or place.",
+		methodNoFiguresNote: "No official result figures are included in this release for this election.",
 		methodWithoutPostalNote:
 			"The official source for this election omits postal votes. Comparing it against a full total with postal votes would mislead and is omitted.",
 		methodComparisonNote:

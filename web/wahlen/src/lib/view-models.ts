@@ -17,6 +17,7 @@ import type {
 } from "./api/client.ts";
 import { csvDataHref, electionCsvFileName, serializeCsv } from "./csv.ts";
 import { formatCount, formatPercent, formatPoints, formatSignedCount } from "./format.ts";
+import { contestOrdinalInKind, pickLeadingContestIndex } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 
 export interface BarItem {
@@ -92,15 +93,40 @@ export interface PlacesTableModel {
 }
 
 export function pickLeadingContest(detail: ElectionDetail): ContestResult | null {
-	return detail.result.find((c) => c.leads) ?? detail.result[0] ?? null;
+	return detail.result[pickLeadingContestIndex(detail.result)] ?? null;
 }
 
-export function pickContest(detail: ElectionDetail, contestKind?: ContestResult["kind"]): ContestResult | null {
+export function pickContest(
+	detail: ElectionDetail,
+	contestKind?: ContestResult["kind"],
+	contestIndex?: number,
+): ContestResult | null {
+	if (contestIndex !== undefined && detail.result[contestIndex]) {
+		return detail.result[contestIndex];
+	}
 	if (contestKind) {
 		const exact = detail.result.find((c) => c.kind === contestKind);
 		if (exact) return exact;
 	}
 	return pickLeadingContest(detail);
+}
+
+function findMatchingContest(
+	contests: readonly ContestResult[],
+	target: ContestResult,
+	ordinalInKind = 1,
+): ContestResult | undefined {
+	const sameKind = contests.filter((c) => c.kind === target.kind);
+	if (sameKind.length <= 1) return sameKind[0];
+	if (target.question !== null) {
+		const byQuestion = sameKind.find((c) => c.question === target.question);
+		if (byQuestion) return byQuestion;
+	}
+	const seen: ContestResult[] = [];
+	for (const item of sameKind) {
+		if (seen.push(item) === ordinalInKind) return item;
+	}
+	return sameKind[0];
 }
 
 export function optionLookupKey(option: Pick<OptionResult, "party_key" | "printed_name">): string {
@@ -331,10 +357,15 @@ export function buildPlacesTable(
 	activeContest: ContestResult,
 	parties: readonly Party[],
 	locale: Locale,
+	activeContestIndex?: number,
 ): PlacesTableModel | null {
 	if (detail.places.length === 0) return null;
 
 	const t = copy[locale];
+	const resolvedIdx = activeContestIndex ?? detail.result.indexOf(activeContest);
+	const { ordinal, totalOfKind } =
+		resolvedIdx >= 0 ? contestOrdinalInKind(detail.result, resolvedIdx) : { ordinal: 1, totalOfKind: 1 };
+	const csvContestSuffix = totalOfKind > 1 ? `${activeContest.kind}-${ordinal}` : activeContest.kind;
 	const partyMap = indexParties(parties);
 	const uniquePlaceBases = new Set(detail.places.map((p) => p.basis));
 	const hasMixedBases = uniquePlaceBases.size > 1;
@@ -356,7 +387,7 @@ export function buildPlacesTable(
 
 	// M4: never substitute the municipality total for a missing ballot-box result.
 	const yardstickContest = useBallotBoxHeader
-		? (detail.ballot_box_result.find((c) => c.kind === activeContest.kind) ?? null)
+		? (findMatchingContest(detail.ballot_box_result, activeContest, ordinal) ?? null)
 		: activeContest;
 	const missingYardstickNote = useBallotBoxHeader && !yardstickContest ? t.election.missingYardstickNote : null;
 	const yardstickLabel = fill(useBallotBoxHeader ? t.election.yardstickBallotBox : t.election.yardstickTotal, {
@@ -389,7 +420,7 @@ export function buildPlacesTable(
 	}
 
 	for (const [placeIdx, place] of (detail.places as readonly PlaceResult[]).entries()) {
-		const placeContest = place.contests.find((c) => c.kind === activeContest.kind);
+		const placeContest = findMatchingContest(place.contests, activeContest, ordinal);
 		const childUnits =
 			place.unit_numbers.length > 1
 				? place.unit_numbers.map((num) => unitsByNumber.get(num)).filter((u): u is UnitResult => u !== undefined)
@@ -413,7 +444,7 @@ export function buildPlacesTable(
 		csvRowCells.set(placeRowId, buildPlaceCells(allCsvPartyCols, placeContest, locale));
 
 		for (const unit of childUnits) {
-			const unitContest = unit.contests.find((c) => c.kind === activeContest.kind);
+			const unitContest = findMatchingContest(unit.contests, activeContest, ordinal);
 			const unitTitle = unit.printed_name
 				? `${unit.number} · ${unit.printed_name}`
 				: fill(t.election.districtUnitFallback, { number: unit.number });
@@ -433,7 +464,7 @@ export function buildPlacesTable(
 	}
 
 	for (const postal of postalUnits) {
-		const postalContest = postal.contests.find((c) => c.kind === activeContest.kind);
+		const postalContest = findMatchingContest(postal.contests, activeContest, ordinal);
 		const postalLabel = postal.printed_name
 			? `${postal.printed_name} (${postal.number})`
 			: fill(t.election.postalUnitFallback, { number: postal.number });
@@ -485,7 +516,7 @@ export function buildPlacesTable(
 		secondaryTurnoutHeader,
 		hasSecondaryTurnout,
 		csvHref: csvDataHref(serializeCsv({ headers: csvHeaders, rows: csvRows })),
-		csvFileName: electionCsvFileName(locale, detail.election.slug, activeContest.kind),
+		csvFileName: electionCsvFileName(locale, detail.election.slug, csvContestSuffix),
 	};
 }
 
@@ -494,8 +525,13 @@ export function buildOverallResultsCsv(
 	detail: ElectionDetail,
 	activeContest: ContestResult,
 	locale: Locale,
+	activeContestIndex?: number,
 ): { csvHref: string; csvFileName: string } {
 	const t = copy[locale];
+	const resolvedIdx = activeContestIndex ?? detail.result.indexOf(activeContest);
+	const { ordinal, totalOfKind } =
+		resolvedIdx >= 0 ? contestOrdinalInKind(detail.result, resolvedIdx) : { ordinal: 1, totalOfKind: 1 };
+	const csvContestSuffix = totalOfKind > 1 ? `${activeContest.kind}-${ordinal}` : activeContest.kind;
 	const headers = [t.election.colGroup, "party_key", "%", t.election.votesUnit, "points_change", "votes_change"];
 	const rows = activeContest.options.map((opt) => [
 		opt.printed_name,
@@ -507,7 +543,7 @@ export function buildOverallResultsCsv(
 	]);
 	return {
 		csvHref: csvDataHref(serializeCsv({ headers, rows })),
-		csvFileName: electionCsvFileName(locale, detail.election.slug, activeContest.kind),
+		csvFileName: electionCsvFileName(locale, detail.election.slug, csvContestSuffix),
 	};
 }
 

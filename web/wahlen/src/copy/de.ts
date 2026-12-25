@@ -174,6 +174,8 @@ export const de = {
 		placesHeading: "In den Orten",
 		placesEmpty:
 			"Für diese Wahl liegen in dieser Veröffentlichung keine Ergebnisse nach Orten oder Wahlbezirken vor – nur das Gesamtergebnis der Gemeinde.",
+		placesUnresolved:
+			"Für diese Wahl liegen Ergebnisse nach Wahlbezirken vor, lassen sich in dieser Veröffentlichung jedoch noch nicht den Orten zuordnen.",
 		yardstickBallotBox: "{municipality}, Urne",
 		yardstickTotal: "{municipality}, gesamt",
 		yardstickBadge: "Vergleichswert",
@@ -219,8 +221,13 @@ export const de = {
 			"Einige Ortsteile weisen Urnenergebnisse bei gesonderter Briefwahl aus, andere zählen Urne und Brief zusammen. Jede Zeile nennt daher ihre eigene Zählgrundlage.",
 		methodMunicipalityAllNote:
 			"Für diese Wahl liegt das amtliche Gesamtergebnis der Gemeinde einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken oder Orten enthält diese Veröffentlichung nicht.",
+		methodUnresolvedPlacesNote:
+			"Für diese Wahl liegen amtliche Ergebnisse nach Wahlbezirken vor; eine Zuordnung der Wahlbezirke zu den Orten ist in dieser Veröffentlichung nicht möglich.",
+		methodUnresolvedWithoutPostalNote:
+			"Für diese Wahl liegen amtliche Ergebnisse nach Wahlbezirken ohne Briefwahlstimmen vor; eine Zuordnung zu den Orten ist in dieser Veröffentlichung nicht möglich, und ein Vergleich mit einer Gesamtzahl mit Briefwahl unterbleibt.",
 		methodSeatsOnlyNote:
 			"Für diese Wahl liegt in dieser Veröffentlichung nur die amtliche Sitzverteilung vor – keine Stimmenzahlen nach Gemeinde, Wahlbezirken oder Orten.",
+		methodNoFiguresNote: "Für diese Wahl liegen in dieser Veröffentlichung keine amtlichen Ergebniszahlen vor.",
 		methodWithoutPostalNote:
 			"Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen. Ein Vergleich mit einer Gesamtzahl mit Briefwahl wäre irreführend und unterbleibt.",
 		methodComparisonNote:

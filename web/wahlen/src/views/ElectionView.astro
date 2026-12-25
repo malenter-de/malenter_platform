@@ -8,7 +8,14 @@ import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ContestResult, ElectionDetail } from "../lib/api/client.ts";
 import { formatCount, formatIsoDate, formatPercent } from "../lib/format.ts";
-import { electionPath, electionsPath, homePath } from "../lib/pages.ts";
+import {
+	contestDisplayLabel,
+	electionContestPath,
+	electionPath,
+	electionsPath,
+	homePath,
+	pickLeadingContestIndex,
+} from "../lib/pages.ts";
 import {
 	buildBarItems,
 	buildElectionTitleIndex,
@@ -27,14 +34,17 @@ interface Props {
 	catalogue: Catalogue;
 	detail: ElectionDetail;
 	contestKind?: ContestResult["kind"];
+	contestIndex?: number;
 }
 
-const { locale, catalogue, detail, contestKind } = Astro.props;
+const { locale, catalogue, detail, contestKind, contestIndex } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
-const leadingContest = detail.result.find((c) => c.leads) ?? detail.result[0] ?? null;
-const activeContest = pickContest(detail, contestKind);
+const activeContest = pickContest(detail, contestKind, contestIndex);
+const activeIndex = activeContest
+	? (contestIndex ?? detail.result.indexOf(activeContest))
+	: pickLeadingContestIndex(detail.result);
 const titleIndex = buildElectionTitleIndex(catalogue.elections, locale);
 
 const comparisonBanner = activeContest ? resolveComparisonBanner(activeContest, locale, titleIndex) : null;
@@ -42,9 +52,13 @@ const bars = activeContest
 	? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, true, comparisonBanner?.slug ?? null)
 	: [];
 const foldedCount = bars.filter((item) => item.folded).length;
-const placesModel = activeContest ? buildPlacesTable(detail, activeContest, catalogue.parties, locale) : null;
-const fallbackCsv = activeContest && !placesModel ? buildOverallResultsCsv(detail, activeContest, locale) : null;
+const placesModel = activeContest
+	? buildPlacesTable(detail, activeContest, catalogue.parties, locale, activeIndex)
+	: null;
+const fallbackCsv =
+	activeContest && !placesModel ? buildOverallResultsCsv(detail, activeContest, locale, activeIndex) : null;
 const seatsCsv = !activeContest && detail.seats ? buildSeatsCsv(detail, locale) : null;
+const hasUnits = detail.units.length > 0;
 
 const prevTitle = detail.previous ? (titleIndex.get(detail.previous) ?? detail.previous) : null;
 const nextTitle = detail.next ? (titleIndex.get(detail.next) ?? detail.next) : null;
@@ -63,7 +77,9 @@ const checksSummary =
 
 const turnout = activeContest?.turnout ?? null;
 const methodBody = !activeContest
-	? t.election.methodSeatsOnlyNote
+	? detail.seats
+		? t.election.methodSeatsOnlyNote
+		: t.election.methodNoFiguresNote
 	: placesModel
 		? placesModel.hasMixedBases
 			? t.election.methodMixedPlacesNote
@@ -74,9 +90,13 @@ const methodBody = !activeContest
 						? t.election.methodBallotBoxNoYardstickNote
 						: t.election.methodBallotBoxNote
 					: t.election.methodAllNote
-		: activeContest.turnout.basis === "without_postal"
-			? t.election.methodWithoutPostalNote
-			: t.election.methodMunicipalityAllNote;
+		: hasUnits
+			? activeContest.turnout.basis === "without_postal"
+				? t.election.methodUnresolvedWithoutPostalNote
+				: t.election.methodUnresolvedPlacesNote
+			: activeContest.turnout.basis === "without_postal"
+				? t.election.methodWithoutPostalNote
+				: t.election.methodMunicipalityAllNote;
 ---
 
 <section class="section" data-election-detail={detail.election.slug}>
@@ -118,13 +138,12 @@ const methodBody = !activeContest
 
 		{detail.result.length > 1 && activeContest && (
 			<nav class="contest-switch" aria-label={t.election.contestSwitchLabel} data-contest-switch>
-				{detail.result.map((contest) => {
-					const isLeading = leadingContest ? contest.kind === leadingContest.kind : false;
-					const href = electionPath(locale, detail.election.slug, contest.kind, isLeading);
-					const isCurrent = contest.kind === activeContest.kind;
+				{detail.result.map((_contest, idx) => {
+					const href = electionContestPath(locale, detail.election.slug, detail.result, idx);
+					const isCurrent = idx === activeIndex;
 					return (
 						<a class="contest-link" href={href} aria-current={isCurrent ? "page" : undefined}>
-							{t.contests[contest.kind] ?? contest.kind}
+							{contestDisplayLabel(detail.result, idx, locale)}
 						</a>
 					);
 				})}
@@ -134,7 +153,7 @@ const methodBody = !activeContest
 		{activeContest && (
 			<div class="results-card arbo-surface">
 				<h2 class="display-md contest-heading" data-contest-heading>
-					{t.contests[activeContest.kind] ?? activeContest.kind}
+					{contestDisplayLabel(detail.result, activeIndex, locale)}
 				</h2>
 				{activeContest.question && <p class="contest-question">{activeContest.question}</p>}
 				<p class="basis-note">
@@ -257,7 +276,7 @@ const methodBody = !activeContest
 				<div class="places-empty-block">
 					<h2 class="display-md">{t.election.placesHeading}</h2>
 					<p class="lead" data-places-empty>
-						{t.election.placesEmpty}
+						{hasUnits ? t.election.placesUnresolved : t.election.placesEmpty}
 					</p>
 					{fallbackCsv && (
 						<p class="csv-bar">

@@ -42,6 +42,7 @@ export interface PageDefinition {
 	readonly filterKind?: ElectionKind;
 	readonly electionSlug?: string;
 	readonly contestKind?: ContestResult["kind"];
+	readonly contestIndex?: number;
 }
 
 const HOME_ROUTES: Readonly<Record<Locale, string>> = { de: "/", en: "/en/" };
@@ -78,6 +79,45 @@ export function electionsPath(locale: Locale, kind?: ElectionKind): string {
 	return `${base}${KIND_SLUGS[kind][locale]}/`;
 }
 
+export function pickLeadingContestIndex(contests: readonly ContestResult[]): number {
+	const idx = contests.findIndex((c) => c.leads);
+	if (idx >= 0) return idx;
+	return 0;
+}
+
+export function contestOrdinalInKind(
+	contests: readonly ContestResult[],
+	targetIndex: number,
+): { ordinal: number; totalOfKind: number } {
+	const target = contests[targetIndex];
+	if (!target) return { ordinal: 1, totalOfKind: 0 };
+	const seen: number[] = [];
+	let ordinal = 1;
+	for (const [idx, c] of contests.entries()) {
+		if (c.kind === target.kind) {
+			const pos = seen.push(idx);
+			if (idx === targetIndex) ordinal = pos;
+		}
+	}
+	return { ordinal, totalOfKind: seen.length };
+}
+
+export function contestDisplayLabel(contests: readonly ContestResult[], contestIndex: number, locale: Locale): string {
+	const contest = contests[contestIndex];
+	if (!contest) return "";
+	const base = copy[locale].contests[contest.kind] ?? contest.kind;
+	const { ordinal, totalOfKind } = contestOrdinalInKind(contests, contestIndex);
+	return totalOfKind > 1 ? `${base} ${ordinal}` : base;
+}
+
+export function contestRouteSlug(contests: readonly ContestResult[], contestIndex: number, locale: Locale): string {
+	const contest = contests[contestIndex];
+	if (!contest) return "";
+	const base = CONTEST_SLUGS[contest.kind][locale];
+	const { ordinal, totalOfKind } = contestOrdinalInKind(contests, contestIndex);
+	return totalOfKind > 1 ? `${base}-${ordinal}` : base;
+}
+
 export function electionPath(
 	locale: Locale,
 	slug: string,
@@ -87,6 +127,18 @@ export function electionPath(
 	const base = locale === "de" ? `/wahl/${slug}/` : `/en/election/${slug}/`;
 	if (!contestKind || isLeading) return base;
 	return `${base}${CONTEST_SLUGS[contestKind][locale]}/`;
+}
+
+export function electionContestPath(
+	locale: Locale,
+	slug: string,
+	contests: readonly ContestResult[],
+	contestIndex: number,
+): string {
+	const base = locale === "de" ? `/wahl/${slug}/` : `/en/election/${slug}/`;
+	const leadingIndex = pickLeadingContestIndex(contests);
+	if (contestIndex === leadingIndex || !contests[contestIndex]) return base;
+	return `${base}${contestRouteSlug(contests, contestIndex, locale)}/`;
 }
 
 /** Convert a leading/trailing-slashed path into Astro's [...route] param value. */
@@ -181,7 +233,8 @@ export function buildPageList(
 	for (const ref of catalogue.elections) {
 		const detail = detailsBySlug.get(ref.slug);
 		const contests = detail?.result ?? [];
-		const leading = contests.find((c) => c.leads) ?? contests[0];
+		const leadingIndex = pickLeadingContestIndex(contests);
+		const leading = contests[leadingIndex];
 
 		pages.push({
 			id: `election:${ref.slug}`,
@@ -189,6 +242,7 @@ export function buildPageList(
 			navKey: "elections",
 			electionSlug: ref.slug,
 			contestKind: leading?.kind,
+			contestIndex: leading ? leadingIndex : undefined,
 			paths: { de: electionPath("de", ref.slug), en: electionPath("en", ref.slug) },
 			titles: { de: ref.title.de, en: ref.title.en },
 			descriptions: {
@@ -197,35 +251,28 @@ export function buildPageList(
 			},
 		});
 
-		for (const contest of contests) {
-			if (leading && contest.kind === leading.kind) continue;
+		for (const [idx, contest] of contests.entries()) {
+			if (idx === leadingIndex) continue;
+			const labelDe = contestDisplayLabel(contests, idx, "de");
+			const labelEn = contestDisplayLabel(contests, idx, "en");
 			pages.push({
-				id: `election:${ref.slug}:${contest.kind}`,
+				id: `election:${ref.slug}:${contest.kind}:${idx}`,
 				view: "election",
 				navKey: "elections",
 				electionSlug: ref.slug,
 				contestKind: contest.kind,
+				contestIndex: idx,
 				paths: {
-					de: electionPath("de", ref.slug, contest.kind, false),
-					en: electionPath("en", ref.slug, contest.kind, false),
+					de: electionContestPath("de", ref.slug, contests, idx),
+					en: electionContestPath("en", ref.slug, contests, idx),
 				},
 				titles: {
-					de: `${ref.title.de} – ${copy.de.contests[contest.kind] ?? contest.kind}`,
-					en: `${ref.title.en} – ${copy.en.contests[contest.kind] ?? contest.kind}`,
+					de: `${ref.title.de} – ${labelDe}`,
+					en: `${ref.title.en} – ${labelEn}`,
 				},
 				descriptions: {
-					de: describeElection(
-						"de",
-						`${ref.title.de} (${copy.de.contests[contest.kind] ?? contest.kind})`,
-						ref.date,
-						detail,
-					),
-					en: describeElection(
-						"en",
-						`${ref.title.en} (${copy.en.contests[contest.kind] ?? contest.kind})`,
-						ref.date,
-						detail,
-					),
+					de: describeElection("de", `${ref.title.de} (${labelDe})`, ref.date, detail),
+					en: describeElection("en", `${ref.title.en} (${labelEn})`, ref.date, detail),
 				},
 			});
 		}

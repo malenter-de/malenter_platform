@@ -57,6 +57,12 @@ const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : 
 		<ElectionsView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} filterKind={page.filterKind} />
 	)}
 	{page.view === "election" && activeDetail && (
-		<ElectionView locale={locale} catalogue={catalogue} detail={activeDetail} contestKind={page.contestKind} />
+		<ElectionView
+			locale={locale}
+			catalogue={catalogue}
+			detail={activeDetail}
+			contestKind={page.contestKind}
+			contestIndex={page.contestIndex}
+		/>
 	)}
 </Layout>
