@@ -35,8 +35,11 @@ term), the calendar (what is on the next agenda).
   figure read that way is checked against the page.
 - **Votes are counted, not named.** Who voted how is not in the minutes,
   save where a member asked for it. No figure may suggest otherwise.
-- What the system marks as not available is not public. It is noted as a
-  number without content and not asked for again.
+- What the system marks as not available is not public. It answers so with
+  an ordinary page and no error code, so the reader looks for that page and
+  notes a number without content. It asks again only for a meeting the
+  calendar lists: an agenda is published some days ahead, and until then its
+  number looks the same as one that stays closed.
 
 ## How it is read
 
