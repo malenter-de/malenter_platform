@@ -77,7 +77,7 @@ for a while can be moved to lane 1 by a person.
    and sent to subscribers as cancelled. **Why:** someone may be on their
    way; an entry that silently disappears tells them nothing.
 3. **A broken source changes nothing.** An empty answer, an error or a loss
-   of more than half of the coming dates holds the last good state and
+   of more than half of the coming dates, three at least, holds the last good state and
    reports it. **Why:** Timmdorf's feed turns into a web page whenever
    nothing is planned.
 4. **A change is shown.** "Neu: 19 Uhr statt 18 Uhr" stands at the date for
@@ -361,7 +361,7 @@ to guard, for perhaps a dozen clubs.
 | Check | If it fails |
 |---|---|
 | The answer is a calendar, and not empty when it was not before | the last state stays, a report is written |
-| No more than half of a source's coming dates have vanished | the same |
+| No more than half of a source's coming dates, three at least, have vanished | the same; a person can accept it |
 | Every date has a title, a start in Europe/Berlin and a source | that date is left out and reported |
 | Start lies before end, and within two years | the end, or the date, is left out and reported |
 | The end lies no more than 30 days after the start | the end is left out and reported; it is mostly a wrong year, or a series entered as one long event |

@@ -29,7 +29,12 @@ from termine._store import (
     load_last_applied_fetched_at,
     upsert_source_record,
 )
-from termine.checks import CheckFinding, UnfoldedOccurrence, is_coming_occurrence
+from termine.checks import (
+    MIN_MISSING_TO_HOLD,
+    CheckFinding,
+    UnfoldedOccurrence,
+    is_coming_occurrence,
+)
 from termine.identity import compute_public_id
 from termine.sources import CalendarSource
 from termine.unfold import unfold_event_group
@@ -86,8 +91,12 @@ def load_reading(
     source: CalendarSource,
     http_status: int | None = None,
     zone: str = "Europe/Berlin",
+    accept_missing: bool = False,
 ) -> LoadReport:
     """Load one validated ``event_feeds.Reading`` for ``source`` in one transaction.
+
+    ``accept_missing`` is a person's word that most dates are really gone: the
+    guard over missing dates is passed, the two readings 6 hours apart are not.
 
     Runs the non-``ok`` guard, single-date checks, >50% missing-coming-dates
     guard, series unfolding, change tracking, correction preservation and
@@ -185,6 +194,8 @@ def load_reading(
         unfolded_by_ek: dict[str, list[UnfoldedOccurrence]] = {}
         excluded_by_ek: dict[str, set[tuple[date, time | None]]] = {}
         incoming_coming_by_pub: dict[uuid.UUID, int] = {}
+        excluded_by_pub: dict[uuid.UUID, set[tuple[date, time | None]]] = {}
+        dropped_pubs: set[uuid.UUID] = set()
         incoming_ahead = 0
 
         for event_key, grp_records in grouped.items():
@@ -198,6 +209,9 @@ def load_reading(
             unfolded_by_ek[event_key] = occs
             excluded_by_ek[event_key] = excluded
             pub_id = compute_public_id(source.id, event_key)
+            excluded_by_pub[pub_id] = excluded
+            if any(finding.drops_listed_date for finding in grp_findings):
+                dropped_pubs.add(pub_id)
             group_coming = 0
             for occ in occs:
                 if is_coming_occurrence(
@@ -251,15 +265,17 @@ def load_reading(
                 findings=tuple(findings),
             )
 
-        if reading.complete and source.lane == "direct":
+        if reading.complete and source.lane == "direct" and not accept_missing:
             missing_coming, previous_coming = count_missing_coming(
                 cur,
                 source_id=source.id,
                 as_of=reading.fetched_at,
                 zone=zone,
                 incoming_coming_by_public_id=incoming_coming_by_pub,
+                excluded_by_public_id=excluded_by_pub,
+                dropped_public_ids=dropped_pubs,
             )
-            if previous_coming > 0 and missing_coming * 2 > previous_coming:
+            if missing_coming >= MIN_MISSING_TO_HOLD and missing_coming * 2 > previous_coming:
                 reason = (
                     f"more than half of coming dates missing ({missing_coming}/{previous_coming})"
                 )
@@ -359,6 +375,7 @@ def load_reading(
                     fetched_at=reading.fetched_at,
                     zone=zone,
                     complete=reading.complete,
+                    lists_dropped_dates=(compute_public_id(source.id, event_key) in dropped_pubs),
                     counters=counters,
                 )
                 if event_id is not None:

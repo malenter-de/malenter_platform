@@ -320,11 +320,13 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN termine.occurrence.event_id IS 'The event.'",
     (
         "COMMENT ON COLUMN termine.occurrence.original_starts_on IS "
-        "'The day first announced; stays when the date is moved.'"
+        "'The day the source lists it under; stays when this date alone is moved, "
+        "follows when the whole series shifts.'"
     ),
     (
         "COMMENT ON COLUMN termine.occurrence.original_start_time IS "
-        "'The time first announced; null for a date without a time.'"
+        "'The time the source lists it under, by the same rule; null for a date "
+        "without a time.'"
     ),
     "COMMENT ON COLUMN termine.occurrence.starts_on IS 'The day, local.'",
     (

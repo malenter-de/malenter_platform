@@ -18,6 +18,8 @@ source-status reporting for the `termine` PostgreSQL schema.
 ```bash
 # Load a folder of reading JSON files (one transaction per reading)
 python -m termine load --instance instances/<name> --readings <dir>
+# most dates of one source are really gone, and a person has looked:
+python -m termine load --instance instances/<name> --readings <dir> --source <id> --accept-missing
 
 # Show the status of all declared calendar sources
 python -m termine status --instance instances/<name> [--json]

@@ -14,11 +14,11 @@ columns:
     references: termine.event.id
   - name: original_starts_on
     type: date
-    description: The day first announced; stays when the date is moved.
+    description: "The day the source lists it under; stays when this date alone is moved, follows when the whole series shifts."
   - name: original_start_time
     type: time
     nullable: true
-    description: The time first announced; null for a date without a time.
+    description: "The time the source lists it under, by the same rule; null for a date without a time."
   - name: starts_on
     type: date
     description: The day, local.

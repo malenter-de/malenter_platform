@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -156,21 +157,27 @@ def count_missing_coming(
     as_of: datetime,
     zone: str,
     incoming_coming_by_public_id: Mapping[uuid.UUID, int],
+    excluded_by_public_id: Mapping[uuid.UUID, set[tuple[date, time | None]]],
+    dropped_public_ids: set[uuid.UUID],
 ) -> tuple[int, int]:
     """Return ``(missing_coming, previous_coming)`` for active coming dates of ``source_id``.
 
     Counts vanished dates per ``event.public_id`` so a single event moving its
     time or a series changing its time/weekday on the same ``event_key`` is not
     treated as missing, while lost events or severely shortened series still
-    trigger the >50% missing guard.
+    trigger the >50% missing guard. Dates the source excludes by name
+    (``EXDATE``) and dates it lists but that failed a check are not missing.
     """
+    tz = ZoneInfo(zone)
     rows = cur.execute(
         """
         SELECT DISTINCT
             o.id,
             e.public_id,
             o.starts_on,
-            o.starts_at
+            o.starts_at,
+            o.original_starts_on,
+            o.original_start_time
         FROM termine.occurrence o
         JOIN termine.event e ON e.id = o.event_id
         JOIN termine.event_record er ON er.event_id = e.id
@@ -186,6 +193,13 @@ def count_missing_coming(
         starts_on: date = row[2]
         starts_at: datetime | None = row[3]
         if not is_coming_occurrence(starts_on, starts_at, as_of=as_of, zone=zone):
+            continue
+        local_time = starts_at.astimezone(tz).time() if starts_at is not None else None
+        excluded = excluded_by_public_id.get(public_id, set())
+        if public_id in dropped_public_ids or excluded & {
+            (row[4], row[5]),
+            (starts_on, local_time),
+        }:
             continue
         prev_by_pub[public_id] += 1
 

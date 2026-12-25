@@ -67,6 +67,11 @@ def build_parser() -> argparse.ArgumentParser:
         default="Europe/Berlin",
         help="Expected IANA local timezone for single-date checks (default: Europe/Berlin).",
     )
+    load_parser.add_argument(
+        "--accept-missing",
+        action="store_true",
+        help="Apply a reading of --source although most of its coming dates are gone.",
+    )
 
     status_parser = subparsers.add_parser(
         "status",
@@ -121,6 +126,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         zone = _validate_zone(args.zone)
+        if args.command == "load" and args.accept_missing and args.source is None:
+            msg = "--accept-missing needs --source: it is decided for one source at a time"
+            raise ValueError(msg)
         load_instance(args.instance)
         sources = load_all_calendar_sources(args.instance)
 
@@ -137,7 +145,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if not discovered:
                     print("no reading files found")
                 for source, _path, reading in discovered:
-                    report = load_reading(conn, reading, source=source, zone=zone)
+                    report = load_reading(
+                        conn,
+                        reading,
+                        source=source,
+                        zone=zone,
+                        accept_missing=args.accept_missing,
+                    )
                     print(format_load_report(report))
         elif args.command == "status":
             as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None

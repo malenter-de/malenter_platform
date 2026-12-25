@@ -87,7 +87,24 @@ shortened/dropped rules never withdraw a date on its first missing reading.
 | Coming date missing in two good readings in a row, the later at least 6 hours after the first | `withdrawn` |
 | It comes back | `confirmed` again, same identity |
 | Past date missing | nothing |
-| Reading not `ok`, older than the last applied reading, direct source without `[release]`, or more than half of the coming dates missing | the reading is held, nothing changes, a report is written |
+| Reading not `ok`, older than the last applied reading, direct source without `[release]`, or at least three and more than half of the coming dates missing | the reading is held, nothing changes, a report is written |
+| Date is listed but fails a check | it stays as it was and is reported; it is not missing |
+| Date excluded by name (`EXDATE`) | `cancelled` at once; it is not missing |
+
+**A date is found again by the slot the source lists it under** (the day and
+time its rule gives, `original_starts_on` and `original_start_time`). One date
+moved out of a series keeps its slot. When the whole series shifts, the slots
+shift with it; the values before stand in `changed_from`.
+
+**A past date is history.** The same identity on a coming day is a new date of
+the event, not the past one moved.
+
+A small source that takes down its only dates is not held; the two readings six
+hours apart protect it. Where most dates of a larger one are really gone, a
+person says so: `python -m termine load --source <id> --accept-missing`.
+
+A rule that names more than 24 times a day, or repeats within a day, is not
+unfolded; the listed date stays.
 
 ## A council meeting
 

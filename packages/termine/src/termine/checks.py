@@ -27,6 +27,8 @@ MAX_PAST_YEARS = 2
 CHANGE_DISPLAY_DAYS = 14
 WITHDRAW_AFTER_HOURS = 6
 MAX_SERIES_OCCURRENCES = 2000
+MAX_TIMES_PER_DAY = 24
+MIN_MISSING_TO_HOLD = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +39,8 @@ class CheckFinding:
     source_id: str
     record_key: str | None
     message: str
+    drops_listed_date: bool = False
+    """The source lists the date and it is left out: it is reported, never called missing."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,6 +208,7 @@ def is_within_two_years(
                         f"start {starts_on.isoformat()} lies more than "
                         f"{MAX_FUTURE_YEARS} years ahead; date dropped"
                     ),
+                    drops_listed_date=True,
                 )
             )
             return False
@@ -232,6 +237,7 @@ def is_within_two_years(
                     f"start {starts_on.isoformat()} lies more than "
                     f"{MAX_FUTURE_YEARS} years ahead; date dropped"
                 ),
+                drops_listed_date=True,
             )
         )
         return False

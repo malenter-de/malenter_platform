@@ -25,6 +25,7 @@ from termine.checks import (
     MAX_FUTURE_YEARS,
     MAX_PAST_YEARS,
     MAX_SERIES_OCCURRENCES,
+    MAX_TIMES_PER_DAY,
     WITHDRAW_AFTER_HOURS,
     CheckFinding,
     OccurrenceStatus,
@@ -92,6 +93,16 @@ def _normalize_rrule_until(rule: str, *, tz: ZoneInfo, is_date_only: bool) -> st
     return _UNTIL_RE.sub(_replace, rule)
 
 
+def _times_per_day(rule: str) -> int:
+    """How many times a day ``BYHOUR``, ``BYMINUTE`` and ``BYSECOND`` name together."""
+    times = 1
+    for part in rule.upper().split(";"):
+        name, _, values = part.partition("=")
+        if name.strip() in ("BYHOUR", "BYMINUTE", "BYSECOND"):
+            times *= values.count(",") + 1
+    return times
+
+
 def _is_excluded(
     occ_date: date,
     occ_at: datetime | None,
@@ -123,6 +134,20 @@ def _expand_rule_starts(
                 source_id=source_id,
                 record_key=record.key,
                 message="sub-daily recurrence rules are not unfolded; keeping listed start only",
+            )
+        )
+        return [record.start]
+
+    if _times_per_day(record.rule) > MAX_TIMES_PER_DAY:
+        findings.append(
+            CheckFinding(
+                code="unsupported_rule",
+                source_id=source_id,
+                record_key=record.key,
+                message=(
+                    f"recurrence rule names more than {MAX_TIMES_PER_DAY} times a day; "
+                    "keeping listed start only"
+                ),
             )
         )
         return [record.start]
@@ -250,6 +275,7 @@ def unfold_event_group(
                     source_id=source_id,
                     record_key=rec.key,
                     message="record has an empty title; date dropped",
+                    drops_listed_date=True,
                 )
             )
             continue
@@ -263,6 +289,7 @@ def unfold_event_group(
                         f"start timezone {rec.start.zone!r} does not match expected "
                         f"{zone!r}; date dropped"
                     ),
+                    drops_listed_date=True,
                 )
             )
             continue
@@ -300,6 +327,7 @@ def unfold_event_group(
                         message=(
                             f"listed RDATE timezone {extra.zone!r} does not match {zone!r}; dropped"
                         ),
+                        drops_listed_date=True,
                     )
                 )
                 continue
@@ -343,6 +371,7 @@ def unfold_event_group(
                     source_id=source_id,
                     record_key=rec.key,
                     message="override record has an empty title; date dropped",
+                    drops_listed_date=True,
                 )
             )
             continue
@@ -356,6 +385,7 @@ def unfold_event_group(
                         f"start timezone {rec.start.zone!r} does not match expected "
                         f"{zone!r}; date dropped"
                     ),
+                    drops_listed_date=True,
                 )
             )
             continue
@@ -369,6 +399,7 @@ def unfold_event_group(
                         f"recurrence_id timezone {rec.recurrence_id.zone!r} does not match "
                         f"expected {zone!r}; date dropped"
                     ),
+                    drops_listed_date=True,
                 )
             )
             continue

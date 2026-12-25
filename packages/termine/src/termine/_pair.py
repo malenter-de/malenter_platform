@@ -115,7 +115,7 @@ def pair_occurrences(
 
     by_orig_slot = {(occ.original_starts_on, occ.original_start_time): occ for occ in existing_occs}
 
-    # Pass 1: exact match on immutable (original_starts_on, original_start_time).
+    # Pass 1: exact match on the slot, the date the source lists the occurrence under.
     for idx, inc in enumerate(unfolded):
         ex = by_orig_slot.get(inc.slot_key)
         if ex is not None and ex.id not in used_ex_ids:
@@ -140,15 +140,24 @@ def pair_occurrences(
     rem_inc = [(idx, inc) for idx, inc in enumerate(unfolded) if idx not in used_inc_indices]
     rem_ex = [ex for ex in existing_occs if ex.id not in used_ex_ids]
 
-    # Pass 3a: single non-recurring event moved to a new day/time.
-    if is_single_date_event and len(rem_inc) == 1 and len(rem_ex) == 1:
+    # Pass 3a: single non-recurring event moved to a new day/time. A stored date that is past is
+    # history: a coming day under the same identity is next year's event, not that one moved.
+    if is_single_date_event and len(rem_inc) == 1:
         idx, inc = rem_inc[0]
-        ex = rem_ex[0]
-        paired.append((ex, inc))
-        used_ex_ids.add(ex.id)
-        used_inc_indices.add(idx)
-        rem_inc = []
-        rem_ex = []
+        candidates = rem_ex
+        if is_coming_occurrence(inc.starts_on, inc.starts_at, as_of=fetched_at, zone=zone):
+            candidates = [
+                ex
+                for ex in rem_ex
+                if is_coming_occurrence(ex.starts_on, ex.starts_at, as_of=fetched_at, zone=zone)
+            ]
+        if len(candidates) == 1:
+            ex = candidates[0]
+            paired.append((ex, inc))
+            used_ex_ids.add(ex.id)
+            used_inc_indices.add(idx)
+            rem_inc = []
+            rem_ex = []
 
     # Pass 3b: moved coming occurrences of a series or multi-interval event
     # (pair same-day first, then nearby day/weekday shift within 14 days).

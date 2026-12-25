@@ -63,6 +63,32 @@ def _mark_or_withdraw_missing_occurrences(
     return (saw_coming_missing, withdrew_any)
 
 
+def _follow_slot(
+    cur: psycopg.Cursor[Any],
+    occ: ExistingOccurrence,
+    slot: tuple[date, time | None],
+    held_slots: set[tuple[date, time | None]],
+) -> None:
+    """Store the slot the source lists ``occ`` under now, unless another row holds it.
+
+    When a whole series shifts, its dates are listed under new slots. A row that
+    kept the old one could not be found again as soon as it is moved on its own.
+    """
+    old = (occ.original_starts_on, occ.original_start_time)
+    if slot == old or slot in held_slots:
+        return
+    cur.execute(
+        """
+        UPDATE termine.occurrence
+        SET original_starts_on = %s, original_start_time = %s
+        WHERE id = %s
+        """,
+        (*slot, occ.id),
+    )
+    held_slots.discard(old)
+    held_slots.add(slot)
+
+
 def reconcile_event_group(
     cur: psycopg.Cursor[Any],
     *,
@@ -76,6 +102,7 @@ def reconcile_event_group(
     fetched_at: datetime,
     zone: str,
     complete: bool,
+    lists_dropped_dates: bool,
     counters: LoadCounters,
 ) -> tuple[int | None, bool]:
     """Persist one ``event_key`` group across source_record, event, event_record and occurrence."""
@@ -219,14 +246,12 @@ def reconcile_event_group(
 
     existing_occs = load_event_occurrences(cur, event_id)
     by_slot = {(occ.original_starts_on, occ.original_start_time): occ for occ in existing_occs}
-    by_curr_slot = {current_slot_key(occ, tz): occ for occ in existing_occs}
     is_single_date_event = (
         len(valid_records) == 1
         and valid_records[0].rule is None
         and not valid_records[0].dates
         and valid_records[0].recurrence_id is None
         and len(unfolded) == 1
-        and len(existing_occs) == 1
     )
     has_series_rule = any(r.rule is not None or bool(r.dates) for r in valid_records)
 
@@ -242,7 +267,10 @@ def reconcile_event_group(
     )
 
     occ_mutated = False
+    held_slots = set(by_slot)
     for existing_occ, occ in paired:
+        if existing_occ is not None:
+            _follow_slot(cur, existing_occ, occ.slot_key, held_slots)
         if existing_occ is None:
             cur.execute(
                 """
@@ -326,14 +354,19 @@ def reconcile_event_group(
                 (existing_occ.id,),
             )
 
+    # A row that stands for a listed date is never the excluded one, even on the same day.
+    unlisted = [occ for occ in existing_occs if occ.id not in matched_ex_ids]
+    unlisted_by_slot = {(o.original_starts_on, o.original_start_time): o for o in unlisted}
+    unlisted_by_curr_slot = {current_slot_key(o, tz): o for o in unlisted}
     excluded_occ_ids: set[int] = set()
-    for slot in excluded_slots:
-        ex_occ = by_slot.get(slot) or by_curr_slot.get(slot)
+    for slot in sorted(excluded_slots, key=lambda s: (s[0], s[1] or time.min, s[1] is None)):
+        ex_occ = unlisted_by_slot.get(slot) or unlisted_by_curr_slot.get(slot)
         if ex_occ is None and slot[1] is None:
-            ex_occ = next((o for o in existing_occs if o.starts_on == slot[0]), None)
-        if ex_occ is None:
+            ex_occ = next((o for o in unlisted if o.starts_on == slot[0]), None)
+        if ex_occ is None or ex_occ.id in excluded_occ_ids:
             continue
         excluded_occ_ids.add(ex_occ.id)
+        _follow_slot(cur, ex_occ, slot, held_slots)
         if ex_occ.status == "cancelled":
             continue
         if is_coming_occurrence(ex_occ.starts_on, ex_occ.starts_at, as_of=fetched_at, zone=zone):
@@ -346,13 +379,13 @@ def reconcile_event_group(
 
     # Two-reading / 6-hour withdrawal tracked per occurrence for any uncovered coming dates
     # (shortened rule, dropped rule, or vanished sibling record of a multi-interval event).
+    # A date that is listed but failed a check is reported and stays as it was.
     saw_uncovered_coming = False
-    if complete and event_row is not None:
+    if complete and event_row is not None and not lists_dropped_dates:
         uncovered = [
             ex
-            for ex in existing_occs
-            if ex.id not in matched_ex_ids
-            and ex.id not in excluded_occ_ids
+            for ex in unlisted
+            if ex.id not in excluded_occ_ids
             and (ex.original_starts_on, ex.original_start_time) not in excluded_slots
         ]
         saw_uncovered_coming, withdrew_any = _mark_or_withdraw_missing_occurrences(
