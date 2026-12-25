@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import defaultdict
 from pathlib import Path
 
+from election_files.excel_io import DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES
 from election_files.federal_assemble import record_duplicate_unit_notes
 from election_files.federal_checks import RowCheckInput, validate_contest_options
 from election_files.federal_columns import (
@@ -52,7 +53,6 @@ from election_files.wahlen_sh_rows import (
     resolve_row_identities,
 )
 from election_files.zip_io import (
-    DEFAULT_MAX_MEMBER_BYTES,
     decode_text_bytes,
     detect_delimiter,
     parse_csv_with_line_numbers,
@@ -68,7 +68,7 @@ def read_wahlen_sh_csv(
     companion: Path | None = None,
     key: str | None = None,
     publisher_url: str | None = None,
-    max_member_bytes: int = DEFAULT_MAX_MEMBER_BYTES,
+    max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     state_prefix: str | None = None,
 ) -> Reading:
     """Read a ``wahlen-sh.de`` coded CSV file together with its companion XLSX."""

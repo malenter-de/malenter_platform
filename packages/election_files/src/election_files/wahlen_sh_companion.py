@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Literal
 
 from election_files.excel_io import (
+    DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     SheetData,
     assert_row_has_no_formulas,
     cell_at,
@@ -34,7 +35,6 @@ from election_files.state_keys import (
     infer_state_prefix_from_text,
     normalize_portal_area_key,
 )
-from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES
 
 CompanionScope = Literal["global", "constituency", "county", "municipality"]
 
@@ -494,7 +494,7 @@ def _read_companion_cached(
 def read_companion_xlsx(
     path: Path,
     *,
-    max_member_bytes: int = DEFAULT_MAX_MEMBER_BYTES,
+    max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
 ) -> CompanionMap:
     """Read a ``wahlen-sh.de`` companion XLSX and return a code-keyed ``CompanionMap``."""
     try:

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from election_files.excel_io import (
+    DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     SheetData,
     assert_row_has_no_formulas,
     cell_at,
@@ -49,7 +50,7 @@ from election_files.state_keys import (
     clean_wrapped_heading,
     normalize_stat_association_key,
 )
-from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES, sha256_file
+from election_files.zip_io import sha256_file
 
 _GERMAN_DATE_RE = re.compile(
     r"\b(\d{1,2})\.\s*(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+(\d{4})\b",
@@ -246,7 +247,7 @@ def read_municipal_table(
     *,
     key: str | None = None,
     publisher_url: str | None = None,
-    max_member_bytes: int = DEFAULT_MAX_MEMBER_BYTES,
+    max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     _sheets: tuple[SheetData, ...] | None = None,
 ) -> Reading:
     """Read one municipality-per-row municipal-election workbook with seats."""

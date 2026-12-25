@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from election_files.excel_io import (
+    DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     SheetData,
     assert_row_has_no_formulas,
     cell_at,
@@ -50,7 +51,7 @@ from election_files.state_workbook_headers import (
     parse_headed_spec,
     spec_from_headerless,
 )
-from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES, sha256_file
+from election_files.zip_io import sha256_file
 
 
 def _is_ignorable_row(row: tuple[Any, ...]) -> bool:
@@ -116,7 +117,7 @@ def read_state_workbook(
     *,
     key: str | None = None,
     publisher_url: str | None = None,
-    max_member_bytes: int = DEFAULT_MAX_MEMBER_BYTES,
+    max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     state_prefix: str | None = None,
     extra_headerless_layouts: Mapping[str, HeaderlessLayout] | None = None,
     _sheets: tuple[SheetData, ...] | None = None,

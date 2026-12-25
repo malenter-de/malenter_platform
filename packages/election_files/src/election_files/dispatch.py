@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from election_files.excel_io import read_workbook_sheets
+from election_files.excel_io import DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES, read_workbook_sheets
 from election_files.federal import read_federal_zip
 from election_files.headerless import HeaderlessLayout
 from election_files.municipal_table import is_municipal_seat_table, read_municipal_table
@@ -21,7 +21,7 @@ def read_election_file(
     key: str | None = None,
     companion: Path | None = None,
     publisher_url: str | None = None,
-    max_member_bytes: int = DEFAULT_MAX_MEMBER_BYTES,
+    max_member_bytes: int | None = None,
     state_prefix: str | None = None,
     extra_headerless_layouts: Mapping[str, HeaderlessLayout] | None = None,
 ) -> Reading:
@@ -37,36 +37,40 @@ def read_election_file(
         raise ElectionFileError(f"Election file not found: {path}")
     suffix = path.suffix.lower()
     if suffix == ".zip":
+        zip_limit = DEFAULT_MAX_MEMBER_BYTES if max_member_bytes is None else max_member_bytes
         return read_federal_zip(
             path,
             key=key,
             publisher_url=publisher_url,
-            max_member_bytes=max_member_bytes,
+            max_member_bytes=zip_limit,
         )
+    sheet_limit = (
+        DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES if max_member_bytes is None else max_member_bytes
+    )
     if suffix == ".csv":
         return read_wahlen_sh_csv(
             path,
             companion=companion,
             key=key,
             publisher_url=publisher_url,
-            max_member_bytes=max_member_bytes,
+            max_member_bytes=sheet_limit,
             state_prefix=state_prefix,
         )
     if suffix in {".xls", ".xlsx"}:
-        sheets = read_workbook_sheets(path, max_member_bytes=max_member_bytes)
+        sheets = read_workbook_sheets(path, max_member_bytes=sheet_limit)
         if is_municipal_seat_table(sheets[0]):
             return read_municipal_table(
                 path,
                 key=key,
                 publisher_url=publisher_url,
-                max_member_bytes=max_member_bytes,
+                max_member_bytes=sheet_limit,
                 _sheets=sheets,
             )
         return read_state_workbook(
             path,
             key=key,
             publisher_url=publisher_url,
-            max_member_bytes=max_member_bytes,
+            max_member_bytes=sheet_limit,
             state_prefix=state_prefix,
             extra_headerless_layouts=extra_headerless_layouts,
             _sheets=sheets,

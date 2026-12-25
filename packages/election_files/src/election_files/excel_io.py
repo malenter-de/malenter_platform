@@ -20,9 +20,11 @@ from python_calamine import CalamineError, CalamineWorkbook, PasswordError, XmlE
 
 from election_files.reading import ElectionFileError, ZipLimitError
 from election_files.xls_formulas import inspect_xls_formulas
-from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES, ZIP_CORRUPT_ERRORS, read_zip_member
+from election_files.zip_io import ZIP_CORRUPT_ERRORS, read_zip_member
 
-DEFAULT_MAX_XLSX_XML_BYTES = 128 * 1024 * 1024  # 128 MiB streaming cap for wide XLSX sheets
+DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES = 128 * 1024 * 1024  # 128 MiB default for wide XLSX sheets
+DEFAULT_MAX_ZIP_MEMBERS = 1000
+_VERIFY_CHUNK_BYTES = 64 * 1024
 
 _OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _BIFF_LEGACY_MAGICS = (b"\x09\x00", b"\x09\x02", b"\x09\x04", b"\x09\x08")
@@ -209,10 +211,51 @@ def _stream_sheet_xml(
     return tuple(merges), {r: tuple(items) for r, items in formulas_by_row.items()}
 
 
+def _verify_xlsx_member_limits(
+    zf: zipfile.ZipFile,
+    *,
+    filename: str,
+    max_member_bytes: int,
+    max_members: int,
+) -> None:
+    """Verify member count and declared + streamed decompressed size of every XLSX member."""
+    infos = zf.infolist()
+    if len(infos) > max_members:
+        raise ZipLimitError(
+            f"XLSX archive {filename} has {len(infos)} members, exceeding limit {max_members}"
+        )
+    for info in infos:
+        if info.file_size > max_member_bytes:
+            raise ZipLimitError(
+                f"XLSX member {info.filename!r} in {filename} declares {info.file_size} bytes, "
+                f"exceeding limit {max_member_bytes}"
+            )
+        streamed = 0
+        try:
+            with zf.open(info, "r") as handle:
+                while True:
+                    chunk = handle.read(_VERIFY_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    streamed += len(chunk)
+                    if streamed > max_member_bytes:
+                        raise ZipLimitError(
+                            f"XLSX member {info.filename!r} in {filename} exceeds "
+                            f"{max_member_bytes} bytes while streaming"
+                        )
+        except ZipLimitError:
+            raise
+        except ZIP_CORRUPT_ERRORS as exc:
+            raise ElectionFileError(
+                f"Damaged XLSX member {info.filename!r} in {filename}: {exc}"
+            ) from exc
+
+
 def _inspect_xlsx_xml(
     path: Path,
     *,
-    max_member_bytes: int = DEFAULT_MAX_XLSX_XML_BYTES,
+    max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
+    max_members: int = DEFAULT_MAX_ZIP_MEMBERS,
 ) -> dict[str, tuple[tuple[MergeRange, ...], dict[int, tuple[FormulaCell, ...]], tuple[str, ...]]]:
     """Read merged cell ranges, formula cells and drawing texts from an ``.xlsx`` archive."""
     result: dict[
@@ -224,6 +267,9 @@ def _inspect_xlsx_xml(
         raise ElectionFileError(f"Damaged XLSX archive {path.name}: {exc}") from exc
 
     with zf_ctx as zf:
+        _verify_xlsx_member_limits(
+            zf, filename=path.name, max_member_bytes=max_member_bytes, max_members=max_members
+        )
         names = set(zf.namelist())
         if "xl/workbook.xml" not in names or "xl/_rels/workbook.xml.rels" not in names:
             return result
@@ -305,16 +351,16 @@ def _extract_sheet_drawing_texts(
 def read_workbook_sheets(
     path: Path,
     *,
-    max_member_bytes: int | None = None,
+    max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
+    max_members: int = DEFAULT_MAX_ZIP_MEMBERS,
 ) -> tuple[SheetData, ...]:
     """Read all sheets of an ``.xls`` or ``.xlsx`` workbook with ``python-calamine``."""
     suffix = verify_spreadsheet_magic(path)
-    xml_limit = (
-        DEFAULT_MAX_XLSX_XML_BYTES
-        if (max_member_bytes is None or max_member_bytes == DEFAULT_MAX_MEMBER_BYTES)
-        else max_member_bytes
+    xml_meta = (
+        _inspect_xlsx_xml(path, max_member_bytes=max_member_bytes, max_members=max_members)
+        if suffix == ".xlsx"
+        else {}
     )
-    xml_meta = _inspect_xlsx_xml(path, max_member_bytes=xml_limit) if suffix == ".xlsx" else {}
     xls_formulas = inspect_xls_formulas(path) if suffix == ".xls" else {}
     try:
         wb = CalamineWorkbook.from_path(str(path))
