@@ -314,3 +314,88 @@ def test_archive_state_2017_shared_postal_districts_noted_and_not_misfiled(
     unstated = [n for n in reading.notes if n.code == "postal_mode_unstated"]
     assert unstated
     assert all("no separate postal unit" not in n.message.lower() for n in unstated)
+
+
+# Official statewide party totals from the Statistikamt Nord Statistische Berichte PDFs
+# stored beside the headerless workbooks under ~/datasets/STATISTIK_NORD/WAHLEN_SH/:
+# - state-2005:  landtag-2005/B_VII_2_5_05_S.pdf, Table 1.2 ("Landesergebnisse"), p. 7
+# - state-2009:  landtag-2009/B_VII_2_5_09_S.pdf, Table 1.2 ("Landesergebnisse"), p. 7
+# - county-2008: kommunal-2008/B_VII_3_5_08_S_Korrektur.pdf, Table 1.1 ("Landesergebnisse"), p. 5
+_HEADERLESS_STATEWIDE_TOTALS: tuple[tuple[str, str, str, dict[str, int]], ...] = (
+    (
+        "state-2005",
+        "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx",
+        "second_vote",
+        {
+            "SPD": 554879,
+            "CDU": 576095,
+            "FDP": 94935,
+            "GRÜNE": 89387,
+            "SSW": 51920,
+            "PDS": 11392,
+            "NPD": 27676,
+            "GRAUE": 7536,
+            "PBC": 2930,
+            "DKP": 1279,
+            "DSP": 3485,
+            "FAMILIE": 11802,
+            "Offensive D": 1489,
+        },
+    ),
+    (
+        "state-2009",
+        "landtag-2009/DatenL2009Wb.xls",
+        "second_vote",
+        {
+            "CDU": 505612,
+            "SPD": 407643,
+            "FDP": 239338,
+            "GRÜNE": 199367,
+            "SSW": 69701,
+            "NPD": 14991,
+            "FAMILIE": 12310,
+            "DIE LINKE": 95764,
+            "FW-SH": 16362,
+            "IPD": 849,
+            "PIRATEN": 28837,
+            "RRP": 2467,
+            "RENTNER": 10165,
+        },
+    ),
+    (
+        "county-2008",
+        "kommunal-2008/DatenK2008Wb.xls",
+        "single",
+        {
+            "CDU": 432705,
+            "SPD": 297491,
+            "FDP": 100623,
+            "GRÜNE": 115286,
+            "SSW": 33799,
+            "NPD": 4717,
+            "DIE LINKE": 76835,
+            "DEMOKRATEN": 418,
+            "VERBRAUCHERSCHUTZPARTEI": 62,
+            "ZENTRUM": 216,
+            "Wählergruppen": 56918,
+            "EzB": 1296,
+        },
+    ),
+)
+
+
+@pytest.mark.timeout(60)
+def test_archive_headerless_statewide_totals_match_official_reports(
+    statistik_nord_archive: Path,
+) -> None:
+    """Prove all 3 headerless layouts match published Statistikamt Nord statewide totals."""
+    for label, rel, target_ck, want_totals in _HEADERLESS_STATEWIDE_TOTALS:
+        reading = read_election_file(statistik_nord_archive / rel, key=None)
+        contest_obj = next(c for c in reading.contests if c.kind == target_ck)
+        pos_name = {o.position: o.printed_name for o in contest_obj.options}
+        got_totals: dict[str, int] = dict.fromkeys(pos_name.values(), 0)
+        for unit in reading.units:
+            uc = next(x for x in unit.contests if x.contest_kind == target_ck)
+            for v in uc.votes:
+                got_totals[pos_name[v.option_position]] += v.votes or 0
+        assert got_totals == want_totals, f"{label}: headerless party totals mismatch"

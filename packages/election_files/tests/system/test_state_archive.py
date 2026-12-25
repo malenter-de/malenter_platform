@@ -42,7 +42,6 @@ _PARTY_SPELLING_ALIASES: dict[str, str] = {
     "Volt Deutschland": "Volt",
     "TIERSCHUTZ": "Tierschutzpartei",
     "PdH": "Die Humanisten",
-    "EzB": "Übrige",
     "DieBasis": "dieBasis",
     "MERA25 – Gemeinsam für Europäische Unabhängigkeit": "MERA25",
     "Aktion Partei für Tierschutz": "TIERSCHUTZ hier!",
@@ -50,62 +49,6 @@ _PARTY_SPELLING_ALIASES: dict[str, str] = {
     "LETZTE GENERATION": "Letzte Generation",
     "VERJÜNGUNGSFORSCHUNG": "Verjüngungsforschung",
     "Partei für schulmedizinische Verjüngungsforschung": "Verjüngungsforschung",
-}
-
-_HEADERLESS_STATEWIDE_TOTALS: dict[str, tuple[str, dict[str, int]]] = {
-    "state-2005": (
-        "second_vote",
-        {
-            "SPD": 554879,
-            "CDU": 576095,
-            "FDP": 94935,
-            "GRÜNE": 89387,
-            "SSW": 51920,
-            "PDS": 11392,
-            "NPD": 27676,
-            "GRAUE": 7536,
-            "PBC": 2930,
-            "DKP": 1279,
-            "DSP": 3485,
-            "FAMILIE": 11802,
-            "Offensive D": 1489,
-        },
-    ),
-    "state-2009": (
-        "second_vote",
-        {
-            "CDU": 505612,
-            "SPD": 407643,
-            "FDP": 239338,
-            "GRÜNE": 199367,
-            "SSW": 69701,
-            "NPD": 14991,
-            "FAMILIE": 12310,
-            "DIE LINKE": 95764,
-            "FW-SH": 16362,
-            "IPD": 849,
-            "PIRATEN": 28837,
-            "RRP": 2467,
-            "RENTNER": 10165,
-        },
-    ),
-    "county-2008": (
-        "single",
-        {
-            "CDU": 432705,
-            "SPD": 297491,
-            "FDP": 100623,
-            "GRÜNE": 115286,
-            "SSW": 33799,
-            "NPD": 4717,
-            "DIE LINKE": 76835,
-            "DEMOKRATEN": 418,
-            "VERBRAUCHERSCHUTZPARTEI": 62,
-            "ZENTRUM": 216,
-            "Wählergruppen": 56918,
-            "EzB": 1296,
-        },
-    ),
 }
 
 _GW23_INCOMPLETE_COMPANION_KEYS: frozenset[str] = frozenset(
@@ -358,16 +301,6 @@ def test_state_archive_all_municipalities_add_up_to_valid_votes(
                 if sum(v.votes or 0 for v in uc.votes) != uc.turnout.valid:
                     mismatches += 1
         assert mismatches == 0, f"{label}: found {mismatches} vote-sum mismatch(es)"
-        if label in _HEADERLESS_STATEWIDE_TOTALS:
-            target_ck, want_totals = _HEADERLESS_STATEWIDE_TOTALS[label]
-            contest_obj = next(c for c in reading.contests if c.kind == target_ck)
-            pos_name = {o.position: o.printed_name for o in contest_obj.options}
-            got_totals: dict[str, int] = dict.fromkeys(pos_name.values(), 0)
-            for unit in reading.units:
-                uc = next(x for x in unit.contests if x.contest_kind == target_ck)
-                for v in uc.votes:
-                    got_totals[pos_name[v.option_position]] += v.votes or 0
-            assert got_totals == want_totals, f"{label}: headerless party totals mismatch"
 
     # Verify county-2023 across EVERY municipality of all 11 counties (with county companion)
     # and all 4 independent cities (with municipal companion), and 0 vote-sum mismatches.
@@ -554,10 +487,8 @@ def test_second_source_bwl_vs_wsh_unit_by_unit(
             po_pairs.append((u, w_rem[sig].pop(0)))
 
         all_pairs = [(b_bb[k], w_bb[k]) for k in w_bb] + po_pairs
-        t_diffs = 0
-        p_diffs = 0
-        bb_bwl_zero_wsh_absent = 0
-        bb_wsh_zero_bwl_absent = 0
+        t_diffs = p_diffs = bb_bwl_zero_wsh_absent = bb_wsh_zero_bwl_absent = 0
+        split_present = split_bb_nonzero = split_po_nonzero = 0
         for bu, wu in all_pairs:
             bc_by = {uc.contest_kind: uc for uc in bu.contests}
             wc_by = {uc.contest_kind: uc for uc in wu.contests}
@@ -571,8 +502,24 @@ def test_second_source_bwl_vs_wsh_unit_by_unit(
                 for v in bc.votes:
                     bv[b_opts[(ckind, v.option_position)]] += v.votes or 0
                 wv: dict[str, int] = defaultdict(int)
+                ezb_present = ezb_nonzero = 0
                 for v in wc.votes:
-                    wv[w_opts[(ckind, v.option_position)]] += v.votes or 0
+                    pname = w_opts[(ckind, v.option_position)]
+                    if pname == "EzB":
+                        # Option-split difference: WSH separates independent candidates while BWL
+                        # combines them under Übrige; record split unit counts before summing.
+                        ezb_present += 1
+                        if (v.votes or 0) > 0:
+                            ezb_nonzero += 1
+                        pname = "Übrige"
+                    wv[pname] += v.votes or 0
+                if ezb_present > 1:
+                    split_present += 1
+                if ezb_nonzero > 1:
+                    if bu.kind == "ballot_box":
+                        split_bb_nonzero += 1
+                    else:
+                        split_po_nonzero += 1
                 for party in set(bv) | set(wv):
                     b_val, w_val = bv.get(party, 0), wv.get(party, 0)
                     if b_val != w_val:
@@ -586,14 +533,16 @@ def test_second_source_bwl_vs_wsh_unit_by_unit(
             f"{label}: turnout diffs {t_diffs} != {expected_t_diffs}"
         )
         assert p_diffs == 0, f"{label}: party vote diffs {p_diffs} != 0"
+        expected_splits = {
+            "federal-2021": (0, 0, 0),
+            "federal-2025": (299, 51, 23),
+            "europe-2024": (0, 0, 0),
+        }
+        assert (split_present, split_bb_nonzero, split_po_nonzero) == expected_splits[label], label
         expected_bb_zero_absent = {
             "federal-2021": 127664,
             "federal-2025": 85135,
             "europe-2024": 2457,
         }
-        assert bb_bwl_zero_wsh_absent == expected_bb_zero_absent[label], (
-            f"{label}: BWL=0 vs WSH=absent count {bb_bwl_zero_wsh_absent}"
-        )
-        assert bb_wsh_zero_bwl_absent == 0, (
-            f"{label}: unexpected WSH=0 vs BWL=absent count {bb_wsh_zero_bwl_absent}"
-        )
+        assert bb_bwl_zero_wsh_absent == expected_bb_zero_absent[label], label
+        assert bb_wsh_zero_bwl_absent == 0, label
