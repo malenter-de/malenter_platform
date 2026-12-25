@@ -399,6 +399,8 @@ def check_portal_domain() -> None:
 
 _FORM_ROW_MAX = 48
 _SUBROW_CODE_RE = re.compile(r"^([1-9]\d?)[a-f]$")
+_FRAMEWORK_REGEX_RE = re.compile(r"\[1-6\](?:\\\.|\[0-9\]|\\d|\{)")
+_ACCOUNT_PREFIX_RE = re.compile(r"^[4-7]\d{2,3}$")
 _SQL_ROW_NO_LITERAL_RE = re.compile(
     r"\brow_no\s*(?:=|!=|<>|<|>|<=|>=|\bIN\b|\bNOT\s+IN\b|\bBETWEEN\b)\s*"
     r"(?:\(\s*\d|\bANY\s*\(\s*(?:ARRAY\s*\[\s*\d|'?\{\s*\d)|\d)",
@@ -557,7 +559,7 @@ def _is_row_expr(node: ast.AST) -> bool:
     if isinstance(node, ast.Attribute):
         if _ROW_IDENT_RE.fullmatch(node.attr) is not None:
             return True
-        if node.attr == "total" and isinstance(node.value, ast.Name) and node.value.id == "rule":
+        if node.attr == "total":
             return True
         return node.attr == "code" and _is_row_expr(node.value)
     if isinstance(node, ast.Subscript):
@@ -982,6 +984,18 @@ def find_form_row_violations(
                                 (node.lineno, f"row-number comparison ({ast.unparse(node)})")
                             )
                         elif (
+                            isinstance(comp, ast.Constant)
+                            and not isinstance(comp.value, bool)
+                            and comp.value == _FORM_ROW_MAX
+                        ) or (
+                            isinstance(left, ast.Constant)
+                            and not isinstance(left.value, bool)
+                            and left.value == _FORM_ROW_MAX
+                        ):
+                            file_hits.append(
+                                (node.lineno, f"hardcoded max form row ({ast.unparse(node)})")
+                            )
+                        elif (
                             isinstance(op, (ast.In, ast.NotIn))
                             and isinstance(left, ast.Tuple)
                             and left.elts
@@ -1050,6 +1064,57 @@ def find_form_row_violations(
                             )
                         )
                 elif isinstance(node, ast.Call):
+                    call_name = _node_ident_name(node.func)
+                    if (
+                        call_name == "Finding"
+                        and node.args
+                        and isinstance(node.args[0], ast.Constant)
+                        and _is_form_row_int(node.args[0].value, min_value=1)
+                    ):
+                        file_hits.append(
+                            (
+                                node.lineno,
+                                f"hardcoded Finding row literal ({ast.unparse(node)})",
+                            )
+                        )
+                    if (
+                        isinstance(node.func, ast.Attribute)
+                        and node.func.attr in {"compile", "match", "fullmatch", "search"}
+                        and node.args
+                        and isinstance(node.args[0], ast.Constant)
+                        and isinstance(node.args[0].value, str)
+                        and _FRAMEWORK_REGEX_RE.search(node.args[0].value)
+                    ):
+                        file_hits.append(
+                            (
+                                node.lineno,
+                                f"hardcoded product-framework regex ({ast.unparse(node)})",
+                            )
+                        )
+                    if (
+                        isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "startswith"
+                        and node.args
+                    ):
+                        prefix_arg = node.args[0]
+                        prefix_strs: list[str] = []
+                        if isinstance(prefix_arg, ast.Constant) and isinstance(
+                            prefix_arg.value, str
+                        ):
+                            prefix_strs.append(prefix_arg.value)
+                        elif isinstance(prefix_arg, ast.Tuple):
+                            prefix_strs.extend(
+                                elt.value
+                                for elt in prefix_arg.elts
+                                if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                            )
+                        if any(_ACCOUNT_PREFIX_RE.fullmatch(s) for s in prefix_strs):
+                            file_hits.append(
+                                (
+                                    node.lineno,
+                                    f"hardcoded account-prefix literal ({ast.unparse(node)})",
+                                )
+                            )
                     for kw in node.keywords:
                         if (
                             kw.arg is not None
@@ -2006,55 +2071,117 @@ _RELOCATED_STATE_LAW_PATHS: tuple[str, ...] = (
 )
 
 
-def _collect_dynamic_import_aliases(tree: ast.AST) -> set[str]:
-    """Return local callable names that invoke dynamic imports in ``tree``."""
-    direct_fns: set[str] = {"__import__", "import_module", "find_spec"}
+def _collect_dynamic_import_aliases(tree: ast.AST) -> tuple[set[str], set[str], set[str]]:
+    """Return ``(direct_fns, sys_aliases, sys_modules_aliases)`` for ``tree``."""
+    direct_fns: set[str] = {"__import__", "import_module", "find_spec", "resolve_name"}
+    sys_aliases: set[str] = {"sys"}
+    sys_modules_aliases: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "sys":
+                    sys_aliases.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             if node.module in {"importlib", "importlib.util"}:
                 for alias in node.names:
-                    if alias.name in {"import_module", "find_spec"}:
+                    if alias.name in {"import_module", "find_spec", "__import__"}:
                         direct_fns.add(alias.asname or alias.name)
             elif node.module == "builtins":
                 for alias in node.names:
                     if alias.name == "__import__":
                         direct_fns.add(alias.asname or alias.name)
+            elif node.module == "pkgutil":
+                for alias in node.names:
+                    if alias.name == "resolve_name":
+                        direct_fns.add(alias.asname or alias.name)
+            elif node.module == "sys":
+                for alias in node.names:
+                    if alias.name == "modules":
+                        sys_modules_aliases.add(alias.asname or alias.name)
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
             rhs = node.value
             is_dyn_fn = (isinstance(rhs, ast.Name) and rhs.id in direct_fns) or (
-                isinstance(rhs, ast.Attribute) and rhs.attr in {"import_module", "find_spec"}
+                isinstance(rhs, ast.Attribute)
+                and rhs.attr in {"import_module", "find_spec", "__import__", "resolve_name"}
             )
             if is_dyn_fn:
                 for tgt in node.targets:
                     if isinstance(tgt, ast.Name):
                         direct_fns.add(tgt.id)
-    return direct_fns
+            elif (
+                isinstance(rhs, ast.Attribute)
+                and rhs.attr == "modules"
+                and isinstance(rhs.value, ast.Name)
+                and rhs.value.id in sys_aliases
+            ):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        sys_modules_aliases.add(tgt.id)
+    return direct_fns, sys_aliases, sys_modules_aliases
 
 
-def _dynamic_import_target(node: ast.Call, *, direct_fns: set[str]) -> str | None:
+def _is_sys_modules_expr(
+    node: ast.AST, *, sys_aliases: set[str], sys_modules_aliases: set[str]
+) -> bool:
+    if isinstance(node, ast.Name) and node.id in sys_modules_aliases:
+        return True
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr == "modules"
+        and isinstance(node.value, ast.Name)
+        and node.value.id in sys_aliases
+    )
+
+
+def _dynamic_import_target(
+    node: ast.Call,
+    *,
+    direct_fns: set[str],
+    sys_aliases: set[str],
+    sys_modules_aliases: set[str],
+) -> str | None:
     """Return the static module name string of a dynamic import call, if any."""
     func = node.func
     is_dynamic = (isinstance(func, ast.Name) and func.id in direct_fns) or (
-        isinstance(func, ast.Attribute) and func.attr in {"import_module", "find_spec"}
+        isinstance(func, ast.Attribute)
+        and func.attr in {"import_module", "find_spec", "__import__", "resolve_name"}
     )
-    if not is_dynamic:
-        return None
-    if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-        return node.args[0].value
-    for kw in node.keywords:
+    if is_dynamic:
+        raw: str | None = None
         if (
-            kw.arg == "name"
-            and isinstance(kw.value, ast.Constant)
-            and isinstance(kw.value.value, str)
+            node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
         ):
-            return kw.value.value
+            raw = node.args[0].value
+        else:
+            for kw in node.keywords:
+                if (
+                    kw.arg == "name"
+                    and isinstance(kw.value, ast.Constant)
+                    and isinstance(kw.value.value, str)
+                ):
+                    raw = kw.value.value
+                    break
+        return raw.split(":", 1)[0] if raw else None
+    if (
+        isinstance(func, ast.Attribute)
+        and func.attr in {"get", "pop", "setdefault"}
+        and _is_sys_modules_expr(
+            func.value, sys_aliases=sys_aliases, sys_modules_aliases=sys_modules_aliases
+        )
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    ):
+        return node.args[0].value
     return None
 
 
 def _iter_imported_entries(tree: ast.AST) -> list[tuple[int, str, str, str | None]]:
     """Collect ``(lineno, top_pkg, full_module, imported_name_or_none)`` across the AST."""
-    direct_fns = _collect_dynamic_import_aliases(tree)
+    direct_fns, sys_aliases, sys_modules_aliases = _collect_dynamic_import_aliases(tree)
     found: list[tuple[int, str, str, str | None]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -2066,10 +2193,35 @@ def _iter_imported_entries(tree: ast.AST) -> list[tuple[int, str, str, str | Non
                 for alias in node.names:
                     found.append((node.lineno, top, node.module, alias.name))
         elif isinstance(node, ast.Call):
-            target = _dynamic_import_target(node, direct_fns=direct_fns)
+            target = _dynamic_import_target(
+                node,
+                direct_fns=direct_fns,
+                sys_aliases=sys_aliases,
+                sys_modules_aliases=sys_modules_aliases,
+            )
             if target:
                 found.append((node.lineno, target.split(".", 1)[0], target, None))
+        elif (
+            isinstance(node, ast.Subscript)
+            and _is_sys_modules_expr(
+                node.value, sys_aliases=sys_aliases, sys_modules_aliases=sys_modules_aliases
+            )
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        ):
+            target = node.slice.value
+            found.append((node.lineno, target.split(".", 1)[0], target, None))
     return found
+
+
+def _module_name_from_src_path(rel_path: str, pkg: str) -> str | None:
+    prefix = f"packages/{pkg}/src/"
+    if not rel_path.startswith(prefix) or not rel_path.endswith(".py"):
+        return None
+    mod = rel_path[len(prefix) : -3].replace("/", ".")
+    if mod.endswith(".__init__"):
+        mod = mod[: -len(".__init__")]
+    return mod
 
 
 def find_package_import_violations(
@@ -2150,6 +2302,18 @@ def find_package_import_violations(
                 )
 
     matched_exceptions: set[tuple[str, str]] = set()
+    matched_exception_symbols: dict[tuple[str, str], set[str]] = {}
+    excepted_reexported_names: dict[tuple[str, str], dict[str, str]] = {}
+    for (exc_rel_path, exc_target), pinned_symbols in allowed_exception_symbols.items():
+        parts = exc_rel_path.split("/")
+        if len(parts) >= 4 and parts[0] == "packages" and parts[2] == "src":
+            exc_pkg = parts[1]
+            exc_mod = _module_name_from_src_path(exc_rel_path, exc_pkg)
+            if exc_mod:
+                bucket = excepted_reexported_names.setdefault((exc_pkg, exc_mod), {})
+                for qual in pinned_symbols:
+                    bucket[qual.rsplit(".", 1)[-1]] = exc_target
+
     for pkg in sorted(discovered):
         src_dir = packages_dir / pkg / "src"
         if not src_dir.is_dir():
@@ -2162,6 +2326,19 @@ def find_package_import_violations(
             rel_path = py_file.relative_to(root).as_posix()
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
             for lineno, target, full_module, symbol in _iter_imported_entries(tree):
+                if target == pkg and symbol is not None:
+                    reexports = excepted_reexported_names.get((pkg, full_module))
+                    if reexports and symbol in reexports:
+                        origin_pkg = reexports[symbol]
+                        if (
+                            origin_pkg not in allowed
+                            and (rel_path, origin_pkg) not in allowed_exceptions
+                        ):
+                            violations.append(
+                                f"{rel_path}:{lineno}: forbidden transitive import of {symbol!r} "
+                                f"(from {origin_pkg!r}) via excepted module {full_module!r}"
+                            )
+                    continue
                 if target not in all_known_packages or target == pkg:
                     continue
                 if target in allowed:
@@ -2187,13 +2364,19 @@ def find_package_import_violations(
                     pinned_symbols = allowed_exception_symbols.get(exc_key)
                     if pinned_symbols is not None:
                         qualified = f"{full_module}.{symbol}" if symbol else None
-                        if symbol is None or symbol == "*" or qualified not in pinned_symbols:
+                        if (
+                            symbol is None
+                            or symbol == "*"
+                            or qualified is None
+                            or qualified not in pinned_symbols
+                        ):
                             desc = qualified or full_module
                             violations.append(
                                 f"{rel_path}:{lineno}: unpinned import {desc!r} from {target!r} "
                                 "under handover exception (only declared reader symbols are allowed)"
                             )
                             continue
+                        matched_exception_symbols.setdefault(exc_key, set()).add(qualified)
                     matched_exceptions.add(exc_key)
                 else:
                     violations.append(
@@ -2206,6 +2389,15 @@ def find_package_import_violations(
             f"stale ALLOWED_PACKAGE_IMPORT_EXCEPTIONS entry {stale_key[0]} "
             f"({stale_key[1]!r}) — remove it so the list only shrinks"
         )
+    for exc_key, pinned_symbols in sorted(allowed_exception_symbols.items()):
+        if exc_key not in allowed_exceptions:
+            continue
+        seen = matched_exception_symbols.get(exc_key, set())
+        for stale_symbol in sorted(pinned_symbols - seen):
+            violations.append(
+                f"stale ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS entry {stale_symbol!r} "
+                f"for {exc_key[0]} ({exc_key[1]!r}) — remove it so the list only shrinks"
+            )
 
     return violations
 
