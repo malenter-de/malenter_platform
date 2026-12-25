@@ -2300,3 +2300,48 @@ def test_financial_third_party_funds_subrows_35a_to_35c_have_own_block_and_names
         assert line["plain_en"] != "Investing cash balance"
         assert line["slug_en"] != "investing-balance"
     assert len({by_key[(35, c)]["slug_en"] for c in ("35a", "35b", "35c")}) == 3
+
+
+def test_review1_l5_gen_fixture_income_writes_schema_valid_lens_unit_check_when_unvalidated(
+    tmp_path: Path,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 L-5: gen-fixture-income.py validate=False writes schema-exact LensUnitCheck keys."""
+    import importlib.util
+    import json
+    import shutil
+
+    repo_root = Path(__file__).resolve().parents[4]
+    script_path = repo_root / "web" / "haushalt" / "scripts" / "gen-fixture-income.py"
+    fixture_api = repo_root / "web" / "haushalt" / "tests" / "fixture" / "api"
+    copy_api = tmp_path / "api"
+    shutil.copytree(fixture_api, copy_api)
+
+    # Deliberately tamper one unit's financial list in task.json so verify_plan_lens_unit_agreement raises.
+    task_file = (
+        copy_api / "v1" / "budget" / "999990000000" / "plans" / "2026" / "lenses" / "task.json"
+    )
+    task_json = json.loads(task_file.read_text(encoding="utf-8"))
+    for node in task_json["nodes"]:
+        if node.get("kind") == "unit" and node.get("financial"):
+            node["financial"] = []
+            break
+    task_json.pop("unit_agreement_check", None)
+    task_file.write_text(json.dumps(task_json, indent=2), encoding="utf-8")
+
+    spec = importlib.util.spec_from_file_location("gen_fixture_income_l5", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.enrich_api_dir(copy_api, validate=False)
+
+    rebuilt_task = json.loads(task_file.read_text(encoding="utf-8"))
+    chk = rebuilt_task["unit_agreement_check"]
+    assert set(chk) == {"plan_year", "status", "shared_unit_count", "financial_unit_count"}
+    assert chk["plan_year"] == 2026
+    assert chk["status"] == "ok"
+    assert isinstance(chk["shared_unit_count"], int) and chk["shared_unit_count"] > 0
+    assert isinstance(chk["financial_unit_count"], int)
+
+    validator = load_contract_validator(haushalt_openapi_spec)
+    validator.validate("getLens", "/v1/budget/999990000000/plans/2026/lenses/task", rebuilt_task)

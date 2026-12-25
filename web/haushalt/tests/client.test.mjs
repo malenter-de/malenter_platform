@@ -471,3 +471,27 @@ test("Review 1 L-3: getFinanceStats refuses frozen answers missing history or so
 		await rm(tmpDir, { recursive: true, force: true });
 	}
 });
+
+test("Review 1 L-5: getLens refuses non-schema unit_agreement_check missing required LensUnitCheck fields", async () => {
+	await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
+	const tmpDir = await mkdtemp(path.join(pkgRoot, ".astro/test-lens-l5-"));
+	try {
+		await cp(fixtureRoot, tmpDir, { recursive: true });
+		const taskFile = path.join(tmpDir, "v1/budget/999990000000/plans/2026/lenses/task.json");
+		const tree = JSON.parse(await readFile(taskFile, "utf8"));
+		tree.unit_agreement_check = {
+			status: "ok",
+			checked_unit_count: 5,
+			mismatched_units: [],
+		};
+		await writeFile(taskFile, JSON.stringify(tree), "utf8");
+		await withEnv({ HAUSHALT_API_DIR: tmpDir }, async () => {
+			await assert.rejects(
+				() => getLens("999990000000", 2026, "task"),
+				/unit_agreement_check[\s\S]*release and freeze/i,
+			);
+		});
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true });
+	}
+});
