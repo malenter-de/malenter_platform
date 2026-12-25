@@ -89,22 +89,28 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 			if (!mainMatch) continue;
 			const mainHtml = mainMatch[1];
 
+			// Check remark words before the first figure inside <main> (Req 8 / L6: <= 15 words).
+			// Broad DOM scan counting ALL visible <p>, <details> summary, <aside>, and [role="note"] blocks
+			// before the first figure (excluding only structural chrome like eyebrow, trails, headings, and jump links).
 			const firstFigIdx = mainHtml.search(
-				/data-totals-strip\b|data-headline-figure\b|data-level-explorer\b|data-years-chart\b|data-investments-summary\b/,
+				/data-totals-strip\b|data-headline-figure\b|data-trend-lead\b|data-level-explorer\b|data-years-chart\b|data-investments-summary\b/,
 			);
 			if (firstFigIdx > 0) {
-				const beforeFirstFig = mainHtml.slice(0, firstFigIdx);
-				const remarkMatches = [
-					...beforeFirstFig.matchAll(
-						/<(?:div|p|details)\b[^>]*\b(?:data-correction-notice|data-correction-disclosure|data-correction-summary|data-supplement-notice|data-refile-moved|data-outside-core-budget-note)\b[^>]*>([\s\S]*?)<\/(?:div|p|details)>/gi,
-					),
-				];
+				const beforeFirstFig = mainHtml
+					.slice(0, firstFigIdx)
+					.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, "")
+					.replace(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi, "");
+				const structuralBeforeSkip =
+					/\b(?:eyebrow|page-trails|source-jump|trail-details|home-toolbar|control-bar|subtitle|questions-intro|ask-ai-way|data-lead|method-lead|glossary-lead|lead\b|hero-lead|dir-lead|topic-explainer)\b/i;
+				const remarkMatches = [...beforeFirstFig.matchAll(/<(p|details|aside|div)\b([^>]*)>([\s\S]*?)<\/\1>/gi)];
 				let remarkWords = 0;
 				for (const m of remarkMatches) {
+					const tag = m[1].toLowerCase();
+					const attrs = m[2];
+					if (tag === "div" && !/\brole="note"\b/i.test(attrs)) continue;
+					if (structuralBeforeSkip.test(attrs)) continue;
 					// For closed <details>, only visible <summary> counts as visible remark text before clicking.
-					const inner = m[0].startsWith("<details")
-						? (m[1].match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ?? "")
-						: m[1];
+					const inner = tag === "details" ? (m[3].match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ?? "") : m[3];
 					remarkWords += countWords(stripTags(inner));
 				}
 				assert.ok(
@@ -113,17 +119,28 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				);
 			}
 
-			// Check remarks between headline (TotalsStrip) and picture (LevelExplorer / YearsOverviewChart / InvestmentsSummary):
-			// Req 8: at most one line of remark between headline and picture.
+			// Check remarks between headline (TotalsStrip) and picture (LevelExplorer / InvestmentsSummary):
+			// Req 8 / L6: broad scan counting ALL visible remark blocks (<p>, <details>, <aside>, [role="note"])
+			// outside structural controls/leads/links — at most 1 remark line between headline and picture.
 			const totalsEndMatch = mainHtml.match(/<dl\b[^>]*data-totals-strip[^>]*>[\s\S]*?<\/dl>/i);
 			const picStartIdx = mainHtml.search(/data-level-explorer\b|data-investments-summary\b/);
 			if (totalsEndMatch && totalsEndMatch.index !== undefined && picStartIdx > totalsEndMatch.index) {
-				const between = mainHtml.slice(totalsEndMatch.index + totalsEndMatch[0].length, picStartIdx);
-				const betweenRemarks = [
-					...between.matchAll(
-						/<(?:div|p|details)\b[^>]*\b(?:data-correction-notice|data-correction-disclosure|data-correction-summary|data-supplement-notice|data-accounts-plan-diff-note|data-outside-core-budget-note)\b[^>]*>/gi,
-					),
-				];
+				const between = mainHtml
+					.slice(totalsEndMatch.index + totalsEndMatch[0].length, picStartIdx)
+					.replace(/<dl\b[^>]*data-lead-compare[^>]*>[\s\S]*?<\/dl>/gi, "")
+					.replace(/<fieldset\b[^>]*>[\s\S]*?<\/fieldset>/gi, "")
+					.replace(/<div\b[^>]*data-control-bar-wrap[^>]*>[\s\S]*?<\/div>\s*<\/div>/gi, "")
+					// Collapse closed <details> bodies so hidden paragraphs inside a folded disclosure are not double-counted.
+					.replace(/<details\b([^>]*)>[\s\S]*?<\/details>/gi, "<details$1></details>");
+				const structuralBetweenSkip =
+					/\b(?:directory-prompt|unit-link-row|key-figure-link|source-jump|share-sentence|unit-picture-intro|unit-picture-empty|lead-compare-corrections|basis-note|control-bar|control-group|topic-backlinks)\b/i;
+				const betweenRemarks = [...between.matchAll(/<(p|details|aside|div)\b([^>]*)>/gi)].filter((m) => {
+					const tag = m[1].toLowerCase();
+					const attrs = m[2];
+					if (tag === "div" && !/\brole="note"\b/i.test(attrs)) return false;
+					if (structuralBetweenSkip.test(attrs)) return false;
+					return true;
+				});
 				assert.ok(
 					betweenRemarks.length <= 1,
 					`${rel}: expected at most 1 remark line between headline and picture, found ${betweenRemarks.length}`,
@@ -169,10 +186,20 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 					/über Haushaltspläne hinweg noch nicht verknüpft/i,
 					/lassen sich mit Plan und Vorjahr noch nicht vergleichen, weil/i,
 					/data-per-capita-note\b/i,
+					/data-explain-footnote\b/i,
+					/data-bridge-internal-note\b/i,
+					/data-bridge-investments-note\b/i,
+					/data-investments-explainer\b/i,
 				];
 				for (const re of forbiddenStage3) {
 					assert.doesNotMatch(mainHtml, re, `${rel}: Stage 3 sentence matched ${re} outside /methode/`);
 				}
+			}
+
+			// L6 / Req 10 built check: every exact-sum detail folds inside a closed, print-expanding <details>.
+			for (const sumDetails of mainHtml.matchAll(/<details\b([^>]*data-rank-sum-details[^>]*)>/gi)) {
+				assert.doesNotMatch(sumDetails[1], /\bopen\b/i, `${rel}: exact-sum details must start closed`);
+				assert.match(sumDetails[1], /\bdata-print-expand\b/i, `${rel}: exact-sum details must expand in print`);
 			}
 
 			// Req 9 cell: remove remaining Stage 3 cell sentence from compare tables outside /methode/.
@@ -284,6 +311,13 @@ test("hh-ui-notices Reqs 4, 7, 8 & ring leftovers (built fixture + headless Chro
 				assert.ok(specFold, `${rel}: SourceNotice must carry <details data-source-specialists>`);
 				assert.doesNotMatch(specFold[1], /\bopen\b/i, `${rel}: specialist fold must start closed`);
 				assert.match(specFold[1], /\bdata-print-expand\b/i, `${rel}: specialist fold must expand in print`);
+				if (sourceBox.includes("data-frozen-api-link")) {
+					assert.doesNotMatch(
+						withoutSpecialists,
+						/data-frozen-api-link/i,
+						`${rel}: frozen API link must stay inside "Für Fachleute" fold`,
+					);
+				}
 			}
 
 			const isDataOrAiOrStats =
@@ -722,7 +756,19 @@ test("hh-ui-notices Req 16: full site build with two more years (2027, 2028) and
 		}
 
 		const deOverview = await readFile(path.join(distExt, "haushalt-kompakt.txt"), "utf8");
+		const enOverview = await readFile(path.join(distExt, "en/budget-brief.txt"), "utf8");
 		const deSupps = await readFile(path.join(distExt, "haushalt-nachtrag.txt"), "utf8");
+		// M5: assert explicit headroom margin below MAX_BRIEF_FILE_CHARS (9,000) so reverting the
+		// brief shortening (base 59381904 was 6,306 chars on the base fixture and > 6,600 chars with +2y/+2s)
+		// fails this built test immediately.
+		assert.ok(
+			deOverview.length <= 6_200,
+			`M5: expanded DE overview must keep >= 2,800 chars headroom below 9,000 (got ${deOverview.length} chars)`,
+		);
+		assert.ok(
+			enOverview.length <= 6_200,
+			`M5: expanded EN overview must keep >= 2,800 chars headroom below 9,000 (got ${enOverview.length} chars)`,
+		);
 		assert.ok(
 			deOverview.includes("|2027|") && deOverview.includes("|2028|"),
 			"overview must include added years 2027 and 2028",
@@ -731,6 +777,44 @@ test("hh-ui-notices Req 16: full site build with two more years (2027, 2028) and
 			deSupps.includes("/2026/nachtrag/") && deSupps.includes("/2027/nachtrag/") && deSupps.includes("/2028/nachtrag/"),
 			"supplements brief must include all three supplemented years (2026, 2027, 2028)",
 		);
+		// M5: verify real section-splitting on a built site when overview grows past 9,000 chars
+		// (add historical debt years to finance-stats copy so unsplit overview > 9,500 chars,
+		// which throws on unfixed base 59381904).
+		const fsSplitDir = path.join(tmpBase, "fs-split");
+		await cp(fsFixtureApiDir, fsSplitDir, { recursive: true });
+		const fsJsonPath = path.join(fsSplitDir, "v1/finance-stats/999990000000.json");
+		const fsJson = JSON.parse(await readFile(fsJsonPath, "utf8"));
+		for (const ind of fsJson.indicators ?? []) {
+			if (!Array.isArray(ind.values) || ind.values.length === 0) continue;
+			const baseVal = ind.values[0].value;
+			const extra = [];
+			for (let yr = 1900; yr < 2020; yr += 1) {
+				extra.push({ fiscal_year: yr, value: baseVal });
+			}
+			ind.values = [...extra, ...ind.values];
+		}
+		await writeFile(fsJsonPath, JSON.stringify(fsJson), "utf8");
+		const distSplit = path.join(tmpBase, "dist-split");
+		buildSiteToOutDir(extApi, distSplit, {
+			BEVOELKERUNG_API_DIR: popFixtureApiDir,
+			FINANZSTATISTIK_API_DIR: fsSplitDir,
+		});
+		const splitDeFiles = (await readdir(distSplit)).filter(
+			(f) => f.startsWith("haushalt-kompakt") && f.endsWith(".txt"),
+		);
+		assert.ok(
+			splitDeFiles.includes("haushalt-kompakt.txt") &&
+				splitDeFiles.includes("haushalt-kompakt-1.txt") &&
+				splitDeFiles.includes("haushalt-kompakt-2.txt"),
+			`M5: built site must split oversized overview into base index + numbered parts, got: ${splitDeFiles.join(", ")}`,
+		);
+		for (const rel of splitDeFiles) {
+			const txt = await readFile(path.join(distSplit, rel), "utf8");
+			assert.ok(
+				txt.length <= MAX_BRIEF_FILE_CHARS,
+				`M5: split built file ${rel} exceeds ${MAX_BRIEF_FILE_CHARS} chars: ${txt.length}`,
+			);
+		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

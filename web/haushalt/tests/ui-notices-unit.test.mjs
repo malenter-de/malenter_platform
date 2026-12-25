@@ -262,14 +262,7 @@ test("hh-ui-notices Reqs 1–3 (corrections): single-cause group collapses to on
 	}
 });
 
-test("Req 9, 10, 14: method page has linkable headings for all moved topics, and Stage 3 sentences stay off component copy", async () => {
-	const methodSrc = await readFile(path.join(pkgRoot, "src/views/Method.astro"), "utf8");
-	assert.match(
-		methodSrc,
-		/<section[^>]*id=\{section\.id\}[^>]*data-method-section=\{section\.id\}/,
-		"Method.astro must give every method section an id={section.id} so other pages can link directly to it",
-	);
-
+test("Req 9 & 14 (unit): method copy defines linkable section ids and sumSentence omits Stage 3 share-rounding text", () => {
 	const requiredMethodIds = [
 		"internal-charges",
 		"investments-loans",
@@ -301,67 +294,11 @@ test("Req 9, 10, 14: method page has linkable headings for all moved topics, and
 			`${locale}: rounded sumSentence must omit Stage 3 share-rounding text: ${roundedDetail}`,
 		);
 	}
-
-	// Req 9 & 10: component templates must not render Stage 3 footnotes/explainers openly and must fold Stage 2 items.
-	const explainSrc = await readFile(path.join(pkgRoot, "src/components/Explain.svelte"), "utf8");
-	assert.doesNotMatch(
-		explainSrc,
-		/data-explain-footnote/,
-		"Explain.svelte must not render the Stage 3 calculated-statements footnote",
-	);
-	assert.doesNotMatch(
-		explainSrc,
-		/data-bridge-internal-note/,
-		"Explain.svelte must not render the Stage 3 internal-charges-not-in-expenses sentence",
-	);
-	assert.doesNotMatch(
-		explainSrc,
-		/data-bridge-investments-note/,
-		"Explain.svelte must not render the Stage 3 investments-not-in-result-plan sentence (keep the link only)",
-	);
-
-	const invSrc = await readFile(path.join(pkgRoot, "src/components/InvestmentsSummary.svelte"), "utf8");
-	assert.doesNotMatch(
-		invSrc,
-		/data-investments-explainer/,
-		"InvestmentsSummary.svelte must not render the Stage 3 result-vs-financial-plan explainer",
-	);
-
-	const perCapitaSrc = await readFile(path.join(pkgRoot, "src/components/PerCapitaNote.astro"), "utf8");
-	assert.doesNotMatch(
-		perCapitaSrc,
-		/data-per-capita-note/,
-		"PerCapitaNote.astro must not render the Stage 3 residents licence paragraph on every page (footer carries licence)",
-	);
-
-	const explorerSrc = await readFile(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), "utf8");
-	assert.match(
-		explorerSrc,
-		/<details[^>]*data-rank-sum-details[^>]*data-print-expand/,
-		"LevelExplorer.svelte must fold the exact-total detail (Stage 2) into a print-expanding <details>",
-	);
 });
 
-test("Req 11: SourceNotice renders one visible source line and folds specialist details under Für Fachleute / For specialists", async () => {
-	const src = await readFile(path.join(pkgRoot, "src/components/SourceNotice.astro"), "utf8");
-	assert.match(
-		src,
-		/<p[^>]*data-source-line/,
-		"SourceNotice.astro must render one visible source line ([data-source-line])",
-	);
-	assert.match(
-		src,
-		/<details[^>]*data-source-specialists[^>]*data-print-expand/,
-		"SourceNotice.astro must fold technical links, API URLs and metadata into <details data-source-specialists data-print-expand>",
-	);
-	assert.ok(
-		src.includes("Für Fachleute") && src.includes("For specialists"),
-		"SourceNotice.astro must label the specialist fold 'Für Fachleute' / 'For specialists'",
-	);
-	// Frozen API link must sit INSIDE the specialist fold, never outside it.
-	const foldStart = src.indexOf("data-source-specialists");
-	const apiIdx = src.indexOf("data-frozen-api-link");
-	assert.ok(foldStart > 0 && apiIdx > foldStart, "data-frozen-api-link must sit inside data-source-specialists");
+test("Req 11 (unit): source copy defines specialist fold labels for both languages", () => {
+	assert.equal(copy.de.source.specialistsSummary, "Für Fachleute");
+	assert.equal(copy.en.source.specialistsSummary, "For specialists");
 });
 
 test("Req 12 & 13: Nachtrag maps to glossary term, Saldo becomes Differenz, and TotalsStrip/cards omit bracketed official names", () => {
