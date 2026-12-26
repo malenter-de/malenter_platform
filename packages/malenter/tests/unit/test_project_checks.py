@@ -3116,6 +3116,18 @@ def test_holdings_overviews_stage_passes_on_repository() -> None:
         ),
         (
             "packages/budget_pdf/src/budget_pdf/holdings.py",
+            "unlabelled-actual-inference",
+            "def _pick_col_basis(yr: int, document_year: int) -> str:\n"
+            "    return 'actual' if yr <= document_year - 2 else 'plan'\n",
+        ),
+        (
+            "packages/budget_pdf/src/budget_pdf/holdings.py",
+            "unlabelled-actual-inference",
+            "def _parse_nr14() -> object:\n"
+            "    return HoldingsFact(basis='actual', basis_inferred=True)\n",
+        ),
+        (
+            "packages/budget_pdf/src/budget_pdf/holdings.py",
             "silent-decimal-drop",
             "def _parse_nr14(tok: str) -> object:\n    return _parse_german_decimal(tok, frozenset())\n",
         ),
