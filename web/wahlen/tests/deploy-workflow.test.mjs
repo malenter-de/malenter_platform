@@ -100,6 +100,32 @@ test("wahlen.yml enforces workflow_dispatch-only, main-only, contents:read, conc
 	assert.ok(installIdx < unpackIdx && unpackIdx < buildIdx, "Archive unpack & contract check must run before build");
 	assert.ok(buildIdx < uploadIdx && uploadIdx < smokeIdx, "Upload must follow build and precede live check");
 
+	// M2: Build verifies .portal-id and upload enforces --portal-id wahlen.
+	assert.match(steps[buildIdx].run, /test -f web\/wahlen\/dist\/\.portal-id/);
+	assert.match(steps[uploadIdx].run, /--portal-id wahlen/);
+
+	// L1: Execute the actual guard step shell to prove multi-line tags are rejected.
+	const runGuard = (tag) =>
+		spawnSync("bash", ["-c", steps[guardIdx].run], {
+			cwd: repoRoot,
+			env: {
+				...process.env,
+				TAG: tag,
+				FTP_HOST: "ftp.erlenhagen.example",
+				FTP_USER: "u-wahlen",
+				FTP_PASSWORD: "secret",
+			},
+			encoding: "utf8",
+		});
+	assert.equal(runGuard("wahlen-data-2026-03-01.1").status, 0, "Valid single-line tag must pass guard");
+	for (const badTag of [
+		"x; evil --flag\nwahlen-data-2026-03-01.1",
+		"wahlen-data-2026-03-01.1\nevil",
+		"haushalt-data-2026-03-01.1",
+	]) {
+		assert.notEqual(runGuard(badTag).status, 0, `Guard must reject invalid/multi-line tag: ${JSON.stringify(badTag)}`);
+	}
+
 	// All three WAHLEN_FTP_* secrets are checked early and passed via env (never interpolated in run).
 	const guardEnv = steps[guardIdx].env ?? {};
 	assert.match(guardEnv.FTP_HOST, /^\$\{\{\s*secrets\.WAHLEN_FTP_HOST\s*\}\}$/);

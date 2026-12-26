@@ -28,7 +28,9 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 
 	assert.match(htaccess, /^Options -Indexes$/m);
 	assert.match(htaccess, /^ErrorDocument 404 \/404\.html$/m);
-	assert.match(htaccess, /RewriteRule \^\\\.deploy-manifest\\\.json\$ - \[F,L\]/);
+	assert.match(htaccess, /RewriteRule \^\\\.\(\?:deploy-manifest\\\.json\|portal-id\)\$ - \[F,L\]/);
+	const portalId = await readFile(path.join(distDir, ".portal-id"), "utf8");
+	assert.equal(portalId, "wahlen\n", "dist/.portal-id must identify the elections portal");
 	assert.match(htaccess, /RewriteCond %\{SERVER_PORT\} !=443 \[OR\]/);
 	assert.ok(
 		htaccess.includes(`RewriteCond %{HTTP_HOST} !^${siteUrl.host.replaceAll(".", "\\.")}$ [NC]`),
@@ -119,8 +121,14 @@ test("dist/sitemap.xml and dist/robots.txt list every DE/EN page with counterpar
 		assert.ok(byLoc.has(enUrl), `${loc}: EN counterpart ${enUrl} missing from sitemap.xml`);
 	}
 
-	// Only start pages (`/` and `/en/`) carry <meta name="data-release">.
+	// Only start pages (`/` and `/en/`) carry <meta name="data-release">, and sitemap matches all indexable HTML pages 1-to-1.
 	const htmlFiles = (await listDistFiles(distDir)).filter((f) => f.endsWith(".html"));
+	const indexableHtmlFiles = htmlFiles.filter((f) => f !== "404.html");
+	assert.equal(
+		byLoc.size,
+		indexableHtmlFiles.length,
+		`sitemap.xml URL count (${byLoc.size}) must equal built indexable HTML pages (${indexableHtmlFiles.length})`,
+	);
 	for (const rel of htmlFiles) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		const hasMeta = /<meta name="data-release" content="2026-03-01\.1"/.test(html);

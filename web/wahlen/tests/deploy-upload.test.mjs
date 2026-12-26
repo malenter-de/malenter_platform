@@ -51,10 +51,14 @@ if "cls -1a" in cmd_arg:
     for line in cfg.get("cls_all", []):
         print(line)
     sys.exit(0)
-m_get = re.search(r"get \\./\\.deploy-manifest\\.json -o '([^']+)'", cmd_arg)
+m_get = re.search(r"get \\./([^\\s']+) -o '([^']+)'", cmd_arg)
 if m_get:
-    if cfg.get("remote_manifest_body") is not None:
-        Path(m_get.group(1)).write_text(cfg["remote_manifest_body"], encoding="utf-8")
+    remote_name, out_path = m_get.group(1), m_get.group(2)
+    if remote_name == ".deploy-manifest.json" and cfg.get("remote_manifest_body") is not None:
+        Path(out_path).write_text(cfg["remote_manifest_body"], encoding="utf-8")
+        sys.exit(0)
+    if remote_name == ".portal-id" and cfg.get("remote_portal_id") is not None:
+        Path(out_path).write_text(cfg["remote_portal_id"], encoding="utf-8")
         sys.exit(0)
     sys.exit(1)
 m_src = re.search(r"source '([^']+)'", cmd_arg)
@@ -84,11 +88,12 @@ printf '127.0.0.1 %s\\n' "$2"
 	await chmod(getentPath, 0o755);
 }
 
-async function makeSampleDist(distDir) {
+async function makeSampleDist(distDir, portalId = "wahlen") {
 	await mkdir(path.join(distDir, "_astro"), { recursive: true });
 	await writeFile(path.join(distDir, "_astro/app.abc123.css"), "body{margin:0}\n", "utf8");
 	await writeFile(path.join(distDir, "index.html"), "<html><body>home</body></html>\n", "utf8");
 	await writeFile(path.join(distDir, ".htaccess"), "Options -Indexes\n", "utf8");
+	await writeFile(path.join(distDir, ".portal-id"), `${portalId}\n`, "utf8");
 }
 
 function runUpload(args, envOverrides = {}) {
@@ -122,6 +127,8 @@ test("missing secrets and invalid host names fail naming the exact secret withou
 		[{ FTP_PASSWORD: "" }, /WAHLEN_FTP_PASSWORD/],
 		[{ FTP_HOST: "ftp://ftp.example" }, /WAHLEN_FTP_HOST.*bare host name/i],
 		[{ FTP_HOST: "ftp.example/path" }, /WAHLEN_FTP_HOST.*bare host name/i],
+		[{ FTP_HOST: "bad host\nftp.erlenhagen.example" }, /WAHLEN_FTP_HOST.*bare host name/i],
+		[{ FTP_HOST: "ftp.erlenhagen.example\nevil" }, /WAHLEN_FTP_HOST.*bare host name/i],
 	];
 	for (const [env, pattern] of cases) {
 		const res = runUpload(["--check-secrets", "--secret-prefix", "WAHLEN_FTP"], env);
@@ -193,7 +200,11 @@ test("upload enforces DNS, verified TLS, env-only password, folder guards, full/
 		assert.ok(calls.length >= 3);
 		for (const call of calls) {
 			assert.equal(call.env_password_set, true, "LFTP_PASSWORD must be passed via environment");
-			assert.equal(call.argv.includes("super-secret-value"), false, "Password must never appear on command line");
+			assert.equal(
+				call.argv.join("\0").includes("super-secret-value"),
+				false,
+				"Password must never appear anywhere in lftp argv (not even as -u user,password)",
+			);
 			assert.equal(call.argv.includes("--env-password"), true, "lftp must use --env-password");
 			const eArg = call.argv[call.argv.indexOf("-e") + 1] ?? "";
 			assert.match(eArg, /set ftp:ssl-force true/);
@@ -202,16 +213,29 @@ test("upload enforces DNS, verified TLS, env-only password, folder guards, full/
 			assert.match(eArg, /set cmd:fail-exit true/);
 		}
 
-		// 4. Matching remote manifest -> incremental no-op (no transfer, started not written).
+		// 4. Matching remote manifest + matching portal-id -> incremental no-op (no transfer, started not written).
 		const localManifest = await readFile(path.join(workFull, "deploy-manifest.json"), "utf8");
 		await writeFile(
 			path.join(stateDir, "mode.json"),
-			JSON.stringify({ cls: ["_astro/", "index.html"], remote_manifest_body: localManifest }),
+			JSON.stringify({
+				cls: ["_astro/", "index.html"],
+				remote_portal_id: "wahlen\n",
+				remote_manifest_body: localManifest,
+			}),
 			"utf8",
 		);
 		const ghOutNoop = path.join(work, "gh-noop.out");
 		const noopRes = runUpload(
-			["--dist", distDir, "--work-dir", path.join(work, "w-noop"), "--github-output", ghOutNoop],
+			[
+				"--dist",
+				distDir,
+				"--work-dir",
+				path.join(work, "w-noop"),
+				"--github-output",
+				ghOutNoop,
+				"--portal-id",
+				"wahlen",
+			],
 			{ PATH: testPath },
 		);
 		assert.equal(noopRes.status, 0, noopRes.stderr);
@@ -219,19 +243,51 @@ test("upload enforces DNS, verified TLS, env-only password, folder guards, full/
 		assert.match(ghNoopText, /^no_op=true$/m);
 		assert.doesNotMatch(ghNoopText, /^started=true$/m);
 
+		// 4b. L4: --full and FORCE_FULL=true both force a full upload even when remote matches dist/.
+		for (const [label, extraArgs, extraEnv] of [
+			["--full flag", ["--full"], {}],
+			["FORCE_FULL=true env", [], { FORCE_FULL: "true" }],
+		]) {
+			const slug = label.replace(/\W+/g, "_");
+			const ghFullForced = path.join(work, `gh-forced-${slug}.out`);
+			const forcedRes = runUpload(
+				[
+					"--dist",
+					distDir,
+					"--work-dir",
+					path.join(work, `w-forced-${slug}`),
+					"--github-output",
+					ghFullForced,
+					"--portal-id",
+					"wahlen",
+					...extraArgs,
+				],
+				{ PATH: testPath, ...extraEnv },
+			);
+			assert.equal(forcedRes.status, 0, `${label} failed:\n${forcedRes.stdout}\n${forcedRes.stderr}`);
+			const ghForcedText = await readFile(ghFullForced, "utf8");
+			assert.match(ghForcedText, /^mode=full$/m, `${label} must force full mode`);
+			assert.match(ghForcedText, /^started=true$/m, `${label} must execute upload`);
+		}
+
 		// 5. Changed page + retired page -> incremental transfer removes manifest, uploads page, deletes retired, writes manifest last.
 		const prevManifest = JSON.parse(localManifest);
 		prevManifest.files["index.html"] = "0".repeat(64);
 		prevManifest.files["retired/index.html"] = "1".repeat(64);
 		await writeFile(
 			path.join(stateDir, "mode.json"),
-			JSON.stringify({ cls: ["_astro/", "index.html"], remote_manifest_body: JSON.stringify(prevManifest) }),
+			JSON.stringify({
+				cls: ["_astro/", "index.html"],
+				remote_portal_id: "wahlen\n",
+				remote_manifest_body: JSON.stringify(prevManifest),
+			}),
 			"utf8",
 		);
 		const ghOutInc = path.join(work, "gh-inc.out");
-		const incRes = runUpload(["--dist", distDir, "--work-dir", path.join(work, "w-inc"), "--github-output", ghOutInc], {
-			PATH: testPath,
-		});
+		const incRes = runUpload(
+			["--dist", distDir, "--work-dir", path.join(work, "w-inc"), "--github-output", ghOutInc, "--portal-id", "wahlen"],
+			{ PATH: testPath },
+		);
 		assert.equal(incRes.status, 0, incRes.stderr);
 		const executedInc = await readFile(path.join(stateDir, "executed.lftp"), "utf8");
 		assert.match(executedInc, /rm '\.\/\.deploy-manifest\.json'/);
@@ -244,14 +300,82 @@ test("upload enforces DNS, verified TLS, env-only password, folder guards, full/
 			JSON.stringify({
 				cls: ["_astro/", "index.html"],
 				cls_all: [".deploy-manifest.json", "_astro/", "index.html"],
+				remote_portal_id: "wahlen\n",
 				remote_manifest_body: null,
 			}),
 			"utf8",
 		);
-		const strictRes = runUpload(["--dist", distDir, "--work-dir", path.join(work, "w-strict")], { PATH: testPath });
+		const strictRes = runUpload(
+			["--dist", distDir, "--work-dir", path.join(work, "w-strict"), "--portal-id", "wahlen"],
+			{ PATH: testPath },
+		);
 		assert.equal(strictRes.status, 0, strictRes.stderr);
 		const executedStrict = await readFile(path.join(stateDir, "executed.lftp"), "utf8");
 		assert.match(executedStrict, /^rm '\.\/\.deploy-manifest\.json'$/m);
+
+		// 7. M2: Target folder holding the budget portal (_astro/, daten/, bereich/, no wahlen .portal-id) is refused!
+		for (const [desc, remotePortalId] of [
+			["budget folder without .portal-id", null],
+			["folder with another portal-id", "haushalt\n"],
+		]) {
+			await writeFile(
+				path.join(stateDir, "mode.json"),
+				JSON.stringify({
+					cls: ["_astro/", "daten/", "bereich/", "index.html"],
+					remote_portal_id: remotePortalId,
+					remote_manifest_body: JSON.stringify({
+						version: 1,
+						files: { "bereich/index.html": "2".repeat(64), "llms.txt": "3".repeat(64) },
+					}),
+				}),
+				"utf8",
+			);
+			const wrongPortal = runUpload(
+				["--dist", distDir, "--work-dir", path.join(work, "w-m2"), "--portal-id", "wahlen"],
+				{ PATH: testPath },
+			);
+			assert.notEqual(wrongPortal.status, 0, `M2 (${desc}): must refuse another portal's folder`);
+			assert.match(wrongPortal.stderr, /portal/i);
+		}
+
+		// 8. L2: Reusing --work-dir without --local-manifest rebuilds the manifest after dist/ changes.
+		const reusedWork = path.join(work, "w-reused");
+		await writeFile(
+			path.join(stateDir, "mode.json"),
+			JSON.stringify({
+				cls: ["_astro/", "index.html"],
+				remote_portal_id: "wahlen\n",
+				remote_manifest_body: localManifest,
+			}),
+			"utf8",
+		);
+		const firstRun = runUpload(["--dist", distDir, "--work-dir", reusedWork, "--portal-id", "wahlen"], {
+			PATH: testPath,
+		});
+		assert.equal(firstRun.status, 0, firstRun.stderr);
+		await writeFile(path.join(distDir, "index.html"), "<html><body>updated home</body></html>\n", "utf8");
+		const ghReused = path.join(work, "gh-reused.out");
+		const secondRun = runUpload(
+			["--dist", distDir, "--work-dir", reusedWork, "--github-output", ghReused, "--portal-id", "wahlen"],
+			{ PATH: testPath },
+		);
+		assert.equal(secondRun.status, 0, secondRun.stderr);
+		const ghReusedText = await readFile(ghReused, "utf8");
+		assert.match(ghReusedText, /^started=true$/m, "Reused work-dir must regenerate local manifest and upload change");
+		assert.match(ghReusedText, /^no_op=false$/m);
+
+		// M3: Verify password NEVER appeared in ANY argv across EVERY lftp call in the entire test run.
+		const allCalls = (await readFile(path.join(stateDir, "lftp-calls.jsonl"), "utf8"))
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l));
+		for (const call of allCalls) {
+			assert.equal(
+				call.argv.join("\0").includes("super-secret-value"),
+				false,
+				"Password must never appear in any lftp argv across all modes",
+			);
+		}
 	} finally {
 		await rm(work, { recursive: true, force: true });
 	}
