@@ -1905,6 +1905,119 @@ def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
     )
 
 
+def test_wahlen_shared_imports_stage_passes_on_repository_and_catches_escape(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    assert mod.find_wahlen_shared_import_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Wahlen Shared Imports" in stage_names
+    assert "Wahlen Shared Imports" in mod.STAGE_INPUTS
+
+    # An import inside web/wahlen/src/shared/ pointing into web/haushalt/src/ is allowed.
+    shared_file = tmp_path / "web/wahlen/src/shared/locales.ts"
+    shared_file.parent.mkdir(parents=True)
+    (tmp_path / "web/haushalt/src/i18n").mkdir(parents=True)
+    shared_file.write_text(
+        'export { locales } from "../../../haushalt/src/i18n/locales.ts";\n',
+        encoding="utf-8",
+    )
+    assert mod.find_wahlen_shared_import_violations(tmp_path) == []
+
+    # A direct import into web/haushalt/src/ outside shared/ must fail.
+    view_file = tmp_path / "web/wahlen/src/views/Bad.astro"
+    view_file.parent.mkdir(parents=True)
+    view_file.write_text(
+        '---\nimport BrandMark from "../../../haushalt/src/components/BrandMark.astro";\n---\n',
+        encoding="utf-8",
+    )
+    violations = mod.find_wahlen_shared_import_violations(tmp_path)
+    assert any("web/wahlen/src/views/Bad.astro" in v for v in violations)
+
+
+@pytest.mark.parametrize(
+    ("name", "rel_path", "snippet"),
+    [
+        (
+            "dynamic_import",
+            "web/wahlen/src/lib/lazy.ts",
+            'export const load = () => import("../../../haushalt/src/lib/text.ts");\n',
+        ),
+        (
+            "import_meta_glob",
+            "web/wahlen/src/lib/glob.ts",
+            'export const mods = import.meta.glob("../../../haushalt/src/lib/*.ts");\n',
+        ),
+        (
+            "new_url_import_meta",
+            "web/wahlen/src/lib/url.ts",
+            'export const target = new URL("../../../haushalt/src/lib/text.ts", import.meta.url);\n',
+        ),
+        (
+            "css_url",
+            "web/wahlen/src/styles/bad.css",
+            'body { background-image: url("../../../haushalt/src/assets/bg.svg"); }\n',
+        ),
+        (
+            "css_at_import_url",
+            "web/wahlen/src/styles/bad-import.css",
+            '@import url("../../../haushalt/src/styles/global.css");\n',
+        ),
+        (
+            "multiline_from",
+            "web/wahlen/src/lib/multiline.ts",
+            'export { fill } from\n\t"../../../haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "astro_config_import",
+            "web/wahlen/astro.config.mjs",
+            'import { fill } from "../haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "scripts_import",
+            "web/wahlen/scripts/helper.mjs",
+            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "package_name_import",
+            "web/wahlen/src/lib/pkg.ts",
+            'import { fill } from "haushalt/src/lib/text.ts";\n',
+        ),
+        (
+            "backtick_dynamic_import",
+            "web/wahlen/src/lib/tick.ts",
+            "export const load = () => import(`../../../haushalt/src/lib/text.ts`);\n",
+        ),
+        (
+            "bundler_alias",
+            "web/wahlen/astro.config.mjs",
+            'export default { alias: { "@budget": path.resolve("../haushalt/src") } };\n',
+        ),
+        (
+            "test_import",
+            "web/wahlen/tests/other.test.mjs",
+            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
+        ),
+    ],
+)
+def test_wahlen_shared_imports_refuses_all_import_forms(
+    tmp_path: Path,
+    name: str,
+    rel_path: str,
+    snippet: str,
+) -> None:
+    """Review 1 M4 & Review 2 L3: shared-import gate covers all web/wahlen files and package imports."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_wahlen_shared_import_violations(tmp_path)
+    assert any(rel_path in v for v in violations), (
+        f"expected Wahlen Shared Imports violation for {name} in {rel_path}, got {violations}"
+    )
+
+
 def _seed_workspace_packages(root: Path, names: tuple[str, ...]) -> None:
     for name in names:
         src_dir = root / "packages" / name / "src" / name

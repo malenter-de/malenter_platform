@@ -1,12 +1,15 @@
 # Idea: the Malenter calendar
 
-> **Status: TO-BE, plan of 2026-12-25.** Nothing is built. Kyell answered
-> its questions the same day; they stand in "What is decided", with what is
-> still open. What the sources deliver, and which tools were looked at:
-> [calendar-2026-12.md](../research/calendar-2026-12.md); their addresses:
+> **Status: partially built (`event_feeds` and `termine` store/schema in place;
+> fetching, matching, publishing, proposals and page remain TO-BE).** Kyell
+> answered its design questions on 2026-12-25; they stand in "What is decided",
+> with what is still open. What the sources deliver, and which tools were looked
+> at: [calendar-2026-12.md](../research/calendar-2026-12.md); their addresses:
 > [sources-2026-12.md](../research/sources-2026-12.md). The order of work:
-> [ROADMAP.md](../../ROADMAP.md), "The calendar". The contract as a draft:
-> [spec/draft/termine/](../../spec/draft/termine/README.md).
+> [ROADMAP.md](../../ROADMAP.md), "The calendar". Active store contracts:
+> [spec/termine.md](../../spec/termine.md) and
+> [spec/readings/event_feeds.md](../../spec/readings/event_feeds.md); remaining
+> draft contracts: [spec/draft/termine/](../../spec/draft/termine/README.md).
 
 ## What it is for
 
@@ -74,7 +77,7 @@ for a while can be moved to lane 1 by a person.
    and sent to subscribers as cancelled. **Why:** someone may be on their
    way; an entry that silently disappears tells them nothing.
 3. **A broken source changes nothing.** An empty answer, an error or a loss
-   of more than half of the coming dates holds the last good state and
+   of more than half of the coming dates, three at least, holds the last good state and
    reports it. **Why:** Timmdorf's feed turns into a web page whenever
    nothing is planned.
 4. **A change is shown.** "Neu: 19 Uhr statt 18 Uhr" stands at the date for
@@ -278,6 +281,8 @@ and minutes are the council part's.
 
 ## Reading by a model
 
+- **Not built for now** ([ROADMAP.md](../../ROADMAP.md), "Without a model for
+  now"): lane 1 runs without it.
 - **One call, no tools, a fixed form:** title, start, end, place, organiser,
   category, and for each of them the passage it was read from.
 - **The program checks the model.** A passage that does not stand in the
@@ -356,7 +361,7 @@ to guard, for perhaps a dozen clubs.
 | Check | If it fails |
 |---|---|
 | The answer is a calendar, and not empty when it was not before | the last state stays, a report is written |
-| No more than half of a source's coming dates have vanished | the same |
+| No more than half of a source's coming dates, three at least, have vanished | the same; a person can accept it |
 | Every date has a title, a start in Europe/Berlin and a source | that date is left out and reported |
 | Start lies before end, and within two years | the end, or the date, is left out and reported |
 | The end lies no more than 30 days after the start | the end is left out and reported; it is mostly a wrong year, or a series entered as one long event |

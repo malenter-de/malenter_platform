@@ -1,6 +1,7 @@
 # One package per subdomain (ARCHITECTURE.md, "Repository layout").
 packages:
   - haushalt
+  - wahlen
   - termine
 
 # pnpm requires an explicit decision per package with an install script.

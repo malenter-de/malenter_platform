@@ -1,0 +1,177 @@
+"""Command-line interface for the ``termine`` calendar storage package.
+
+Subcommands:
+- ``load``: validate and load a folder of ``event_feeds`` reading JSON files.
+- ``status``: show the state of all declared calendar sources.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import psycopg
+
+from event_feeds import ReadingValidationError
+from malenter import config, db
+from malenter.instance import InstanceConfigError, load_instance
+from malenter.load import LoadError, parse_fetched_at
+from termine.load import LoadReport, discover_reading_files, load_reading
+from termine.sources import load_all_calendar_sources
+from termine.status import format_sources_status, get_sources_status, statuses_to_json
+
+
+def _validate_zone(zone: str) -> str:
+    try:
+        ZoneInfo(zone)
+    except ZoneInfoNotFoundError, ValueError, OSError:
+        msg = f"Invalid IANA timezone: {zone!r}"
+        raise ValueError(msg) from None
+    return zone
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``argparse.ArgumentParser`` for ``python -m termine``."""
+    parser = argparse.ArgumentParser(
+        prog="python -m termine",
+        description="Load calendar readings into the termine schema and inspect source status.",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    load_parser = subparsers.add_parser(
+        "load",
+        help="Validate and load a folder of event_feeds reading JSON files.",
+    )
+    load_parser.add_argument(
+        "--instance",
+        type=Path,
+        required=True,
+        help="Path to the instance directory (containing instance.toml and calendar/sources/).",
+    )
+    load_parser.add_argument(
+        "--readings",
+        type=Path,
+        required=True,
+        help="Folder containing <source_id>.json or <source_id>/*.json reading files.",
+    )
+    load_parser.add_argument(
+        "--source",
+        default=None,
+        help="Optional single source id to load from the folder.",
+    )
+    load_parser.add_argument(
+        "--zone",
+        default="Europe/Berlin",
+        help="Expected IANA local timezone for single-date checks (default: Europe/Berlin).",
+    )
+    load_parser.add_argument(
+        "--accept-missing",
+        action="store_true",
+        help="Apply a reading of --source although most of its coming dates are gone.",
+    )
+
+    status_parser = subparsers.add_parser(
+        "status",
+        help="Show the latest reading state and coming-date counts for each calendar source.",
+    )
+    status_parser.add_argument(
+        "--instance",
+        type=Path,
+        required=True,
+        help="Path to the instance directory (containing instance.toml and calendar/sources/).",
+    )
+    status_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Output source status as JSON.",
+    )
+    status_parser.add_argument(
+        "--as-of",
+        default=None,
+        help="Optional ISO 8601 timestamp used to count coming dates and staleness.",
+    )
+    status_parser.add_argument(
+        "--zone",
+        default="Europe/Berlin",
+        help="Local IANA timezone for date-only coming checks (default: Europe/Berlin).",
+    )
+    return parser
+
+
+def format_load_report(report: LoadReport) -> str:
+    """Format one operator-readable summary line (plus findings) for a loaded reading."""
+    status_word = f"held ({report.held_reason})" if report.held else "applied"
+    header = (
+        f"{report.source_id} [{report.fetched_at.isoformat()}]: state={report.state} "
+        f"{status_word} records={report.records_in_reading} ahead={report.ahead} "
+        f"events=+{report.events_created}/~{report.events_updated} "
+        f"occ=+{report.occurrences_created}/~{report.occurrences_updated}/"
+        f"-{report.occurrences_withdrawn} findings={len(report.findings)}"
+    )
+    if not report.findings:
+        return header
+    lines = [header]
+    for finding in report.findings:
+        key_part = f" [{finding.record_key}]" if finding.record_key else ""
+        lines.append(f"  report {finding.code}{key_part}: {finding.message}")
+    return "\n".join(lines)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the ``python -m termine`` CLI, returning 0 on success or 1 on error."""
+    args = build_parser().parse_args(argv)
+    try:
+        zone = _validate_zone(args.zone)
+        if args.command == "load" and args.accept_missing and args.source is None:
+            msg = "--accept-missing needs --source: it is decided for one source at a time"
+            raise ValueError(msg)
+        load_instance(args.instance)
+        sources = load_all_calendar_sources(args.instance)
+
+        if args.command == "load":
+            # Validate every reading file before opening a database connection.
+            discovered = discover_reading_files(
+                args.readings,
+                sources,
+                source_filter=args.source,
+            )
+            url = config.database_url()
+            conninfo = db.psycopg_url(url)
+            with psycopg.connect(conninfo) as conn:
+                if not discovered:
+                    print("no reading files found")
+                for source, _path, reading in discovered:
+                    report = load_reading(
+                        conn,
+                        reading,
+                        source=source,
+                        zone=zone,
+                        accept_missing=args.accept_missing,
+                    )
+                    print(format_load_report(report))
+        elif args.command == "status":
+            as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None
+            url = config.database_url()
+            conninfo = db.psycopg_url(url)
+            with psycopg.connect(conninfo) as conn:
+                statuses = get_sources_status(conn, sources, as_of=as_of, zone=zone)
+            if args.as_json:
+                print(statuses_to_json(statuses))
+            else:
+                print(format_sources_status(statuses))
+    except (
+        config.ConfigError,
+        InstanceConfigError,
+        LoadError,
+        ReadingValidationError,
+        psycopg.Error,
+        OSError,
+        ValueError,
+    ) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0

@@ -1,0 +1,34 @@
+# CDU Malente public events iCalendar feed.
+# Research notes: docs/research/calendar-2026-12.md, docs/research/sources-2026-12.md.
+
+id = "cdu_malente"
+name = "CDU Malente"
+homepage = "https://www.cdu-malente.de/"
+format = "ical"
+address = "https://www.cdu-malente.de/views/view/termine/panel_pane_1/ics"
+lane = "direct"
+every = "6h"
+rank = 1
+feeds = ["alles", "parteien"]
+default_category = "parteien"
+
+[terms]
+licence = "none stated"
+read_on = 2026-12-25
+note = "Public party events calendar (robots.txt Crawl-delay: 10); no UID and no LOCATION in feed, times verified as true UTC against the web page. Facts only."
+
+# [release] is added once Kyell signs off this source individually.
+
+[quirks]
+# Verified on 2026-12-25 against the website: Z timestamps are genuine UTC.
+utc_is_local = false
+ignore_end = false
+empty_page_text = ""
+refusal_texts = []
+skip_titles = []
+cancelled_prefixes = []
+
+[original]
+public = false
+known_fields = []
+allowed_contacts = []

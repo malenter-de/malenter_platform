@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Ask every source of every instance (instances/*/sources/*.toml) for new,
 # changed or withdrawn documents — or a due manual check — against the state
-# committed beside it.
+# committed beside it. The election dates and the council an instance keeps by
+# hand are asked too: whether they are due for a look.
 #
 #   check   print what changed; exit 1 when a discovery failed (`just sources`)
 #   issue   keep one open issue per source that lists it; the weekly workflow
@@ -22,6 +23,20 @@ if [ "$mode" = issue ]; then
   gh label create "$label" --color FBCA04 \
     --description "A source offers new, changed or withdrawn documents" --force >/dev/null
 fi
+
+# keep_issue <title> <body file>: one open issue of that title with that body.
+keep_issue() {
+  local title=$1 body=$2 number
+  number=$(gh issue list --state open --label "$label" --json number,title \
+    --jq ".[] | select(.title == \"$title\") | .number" | head -n1)
+  if [ -z "$number" ]; then
+    gh issue create --title "$title" --label "$label" --body-file "$body"
+  elif ! diff -q <(gh issue view "$number" --json body --jq .body) "$body" >/dev/null; then
+    # A comment, because an edited body notifies nobody.
+    gh issue edit "$number" --body-file "$body" >/dev/null
+    gh issue comment "$number" --body "The report changed on $(date -u +%F); the description is current."
+  fi
+}
 
 sources=("$sources_root"/*/sources/*.toml)
 if [ "${#sources[@]}" -eq 0 ]; then
@@ -65,14 +80,37 @@ for toml in "${sources[@]}"; do
     echo "How to archive the originals and close this issue: \`docs/development/sources.md\`."
   } >"$report.body"
 
-  number=$(gh issue list --state open --label "$label" --json number,title \
-    --jq ".[] | select(.title == \"$title\") | .number" | head -n1)
-  if [ -z "$number" ]; then
-    gh issue create --title "$title" --label "$label" --body-file "$report.body"
-  elif ! diff -q <(gh issue view "$number" --json body --jq .body) "$report.body" >/dev/null; then
-    # A comment, because an edited body notifies nobody.
-    gh issue edit "$number" --body-file "$report.body" >/dev/null
-    gh issue comment "$number" --body "The report changed on $(date -u +%F); the description is current."
+  keep_issue "$title" "$report.body"
+  rm -f "$report" "$report.body"
+done
+
+# What a person keeps by hand (an instance's coming elections and council) is
+# reported once it is due: checked too long ago, or its day has passed.
+for file in "$sources_root"/*/elections/coming.toml "$sources_root"/*/elections/council.toml; do
+  echo "${file%/elections/*}"
+done | sort -u | while read -r instance; do
+  report=$(mktemp)
+  args=(-m wahlen records --instance "$instance")
+  [ -z "${WATCH_TODAY:-}" ] || args+=(--today "$WATCH_TODAY")
+  if [ -n "${WATCH_PYTHON:-}" ]; then
+    run=("$WATCH_PYTHON" "${args[@]}")
+  else
+    run=(uv run --locked --no-dev python "${args[@]}")
+  fi
+  if ! "${run[@]}" >"$report" 2>&1; then
+    if [ "$mode" = issue ]; then
+      {
+        echo "Records kept by hand are due:"
+        echo
+        sed 's/^/- /' "$report"
+        echo
+        echo "Found by the weekly run of \`.github/workflows/sources.yml\`."
+        echo "How to update them: \`docs/development/elections-records.md\`."
+      } >"$report.body"
+      keep_issue "Records due: ${instance#"$sources_root"/}/elections" "$report.body"
+    else
+      cat "$report"
+    fi
   fi
   rm -f "$report" "$report.body"
 done
