@@ -1169,6 +1169,7 @@ def load_reading(
             pages=reading.pages if reading.pages > 0 else None,
             fetched_at=fetched_dt,
             source_date=state_doc.source_date,
+            source_lines=reading.source_lines if reading.source_lines > 0 else None,
             update_title=True,
         )
         load_row = cur.execute(

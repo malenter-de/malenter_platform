@@ -129,7 +129,7 @@ class CorrectionRow:
     unit_name: str
     statement: str
     part: int
-    page: int
+    page: int | None
     printed_level: str | None
     printed_key: str | None
     printed_name: str | None
@@ -155,6 +155,7 @@ class CorrectionRow:
     evidence_pages: tuple[int, ...] = ()
     printed_source: str | None = None
     printed_totals: tuple[dict[str, Any], ...] = ()
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -293,7 +294,8 @@ class SupplementOverallRow:
     fiscal_year: int | None
     amount_eur: int
     document_sha256: str
-    page: int
+    page: int | None
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -2653,7 +2655,7 @@ def _index_overall_rows(
 
     ars = data.release.ars
     for ov_row in data.supplement_overall:
-        if ov_row.ars != ars or ov_row.plan_year != plan_year:
+        if ov_row.ars != ars or ov_row.plan_year != plan_year or ov_row.page is None:
             continue
         role = column_role(ov_row.kind, ov_row.fiscal_year, plan_year)
         fy = None if ov_row.kind == "commitment" else ov_row.fiscal_year

@@ -76,3 +76,7 @@ columns:
     type: text
     nullable: true
     description: "JSON array of contributing source references (`source_kind`, `source_plan_year`, `supplement`, `document_sha256`, `page`) when `source_kind` is `calculated`; null for printed figures."
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "1-based line number in a line-based source file where the figure stands; null for PDFs or calculated rows."

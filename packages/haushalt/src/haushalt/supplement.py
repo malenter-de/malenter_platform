@@ -163,6 +163,7 @@ class LoadedSupplement:
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
+    source_lines: int | None = None
 
 
 @dataclass(frozen=True)
@@ -260,6 +261,7 @@ class AppliedSupplement:
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
+    source_lines: int | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied supplement summary for ``manifest.json``."""
@@ -317,6 +319,7 @@ class SupplementOverallCell:
     amount_eur: int
     document_sha256: str
     page: int | None
+    source_line: int | None = None
 
 
 @dataclass(frozen=True)
@@ -3351,6 +3354,7 @@ def apply_supplements(
                         amount_eur=scell.amount_eur,
                         document_sha256=supp.sha256,
                         page=sline.page,
+                        source_line=sline.source_line,
                     )
 
         current_tables = next_tables
@@ -3372,6 +3376,7 @@ def apply_supplements(
                 skipped_pages=supp.skipped_pages,
                 outlined_pages=supp.outlined_pages,
                 tax_overview_unreadable=supp.tax_overview_unreadable,
+                source_lines=supp.source_lines,
             )
         )
 

@@ -387,6 +387,7 @@ class RefiledTable:
     group_title_en: str | None = None
     group_reason: str | None = None
     group_reason_en: str | None = None
+    source_line: int | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied refile entry for ``manifest.json``."""
@@ -420,7 +421,7 @@ class AmendedCell:
 
     plan_year: int
     document_sha256: str
-    page: int
+    page: int | None
     unit_slug: str
     unit_level: str
     unit_key: str | None
@@ -442,6 +443,7 @@ class AmendedCell:
     group_title_en: str | None = None
     group_reason: str | None = None
     group_reason_en: str | None = None
+    source_line: int | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied amend entry for ``manifest.json``."""
@@ -747,6 +749,7 @@ class _LoadedPlan:
     outlined_pages: tuple[int, ...] = ()
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
+    source_lines: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1273,6 +1276,7 @@ def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
         outlined_pages=_parse_int_list(row[15]) if len(row) > 15 else (),
         tax_overview_unreadable=_parse_json_page_list(row[16]) if len(row) > 16 else (),
         diagnostics_recorded=diagnostics_recorded if len(row) > 16 else True,
+        source_lines=None if len(row) <= 17 or row[17] is None else int(row[17]),
     )
 
 
@@ -1296,7 +1300,8 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
             d.source_date,
             cl.skipped_pages,
             cl.outlined_pages,
-            cl.tax_overview_unreadable
+            cl.tax_overview_unreadable,
+            d.source_lines
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -1333,7 +1338,8 @@ def _fetch_current_supplements(cur: psycopg.Cursor[Any], ars: str) -> list[_Load
             d.source_date,
             cl.skipped_pages,
             cl.outlined_pages,
-            cl.tax_overview_unreadable
+            cl.tax_overview_unreadable,
+            d.source_lines
         FROM haushalt.current_load cl
         JOIN core.area a ON a.id = cl.area_id
         JOIN core.document d ON d.id = cl.document_id
@@ -1850,7 +1856,7 @@ def _build_loaded_supplement(
         title=supp.title,
         official_url=supp.official_url,
         sha256=supp.sha256,
-        pages=supp.pages,
+        pages=supp.pages or 0,
         fetched_at=supp.fetched_at,
         source_date=supp.source_date,
         tables=supp_tables,
@@ -1859,6 +1865,7 @@ def _build_loaded_supplement(
         outlined_pages=supp.outlined_pages,
         tax_overview_unreadable=supp.tax_overview_unreadable,
         diagnostics_recorded=supp.diagnostics_recorded,
+        source_lines=supp.source_lines,
     )
 
 
@@ -3020,6 +3027,9 @@ def _insert_published_plan(
     if loaded.pages is not None:
         doc_pages = loaded.pages
         doc_source_lines = None
+    elif loaded.source_lines is not None:
+        doc_pages = 0
+        doc_source_lines = loaded.source_lines
     else:
         max_sl_row = cur.execute(
             """
@@ -3091,7 +3101,7 @@ def _insert_published_plan(
                 json.dumps(list(app_supp.tax_overview_unreadable), ensure_ascii=False),
                 json.dumps(list(app_supp.skipped_pages), ensure_ascii=False),
                 list(app_supp.outlined_pages),
-                None,
+                app_supp.source_lines,
             ),
         )
     held_rows = sorted(
@@ -3190,6 +3200,7 @@ def _insert_published_plan(
                 None,
                 None,
                 None,
+                None,
             )
         )
     for am in ordered_amends:
@@ -3233,6 +3244,7 @@ def _insert_published_plan(
                 None,
                 None,
                 None,
+                am.source_line,
             )
         )
     ordered_zeroed = sorted(
@@ -3280,6 +3292,7 @@ def _insert_published_plan(
                 list(zt.evidence_pages),
                 zt.printed_source,
                 json.dumps(list(zt.printed_totals), ensure_ascii=False),
+                None,
             )
         )
     if correction_rows:
@@ -3294,7 +3307,8 @@ def _insert_published_plan(
                 printed_eur, corrected_eur, note, note_en,
                 unit_is_whole_budget, printed_code, printed_unit_slug,
                 group_id, group_title, group_title_en, group_reason, group_reason_en,
-                printed_pages, evidence_pages, printed_source, printed_totals
+                printed_pages, evidence_pages, printed_source, printed_totals,
+                source_line
             )
             VALUES (
                 %s, %s, %s, %s, %s,
@@ -3305,7 +3319,8 @@ def _insert_published_plan(
                 %s, %s, %s, %s,
                 %s, %s, %s,
                 %s, %s, %s, %s, %s,
-                %s, %s, %s, %s::jsonb
+                %s, %s, %s, %s::jsonb,
+                %s
             )
             """,
             correction_rows,
@@ -3527,6 +3542,7 @@ def _insert_published_plan(
                     o.amount_eur,
                     o.document_sha256,
                     o.page,
+                    o.source_line,
                 )
                 for o in sorted(
                     evaluated.supplement_overall_cells,
@@ -3547,11 +3563,12 @@ def _insert_published_plan(
                     fiscal_year,
                     amount_eur,
                     document_sha256,
-                    page
+                    page,
+                    source_line
                 )
                 VALUES (
                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    %s, %s
+                    %s, %s, %s
                 )
                 """,
                 overall_rows,
@@ -4621,9 +4638,9 @@ def _insert_published_tax_overview(
                 release_id, ars, position, line_code, section, is_total, label,
                 fiscal_year, kind, amount_eur, precision_eur, source_kind,
                 source_plan_year, source_supplement, document_sha256, page,
-                selected, footnote, calculated_sources
+                selected, footnote, calculated_sources, source_line
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 (
@@ -4646,6 +4663,7 @@ def _insert_published_tax_overview(
                     r.selected,
                     r.footnote,
                     serialize_calculated_sources(r.calculated_sources),
+                    None,
                 )
                 for pos, r in enumerate(rows, 1)
             ],

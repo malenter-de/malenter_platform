@@ -524,11 +524,82 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "COMMENT ON COLUMN published.haushalt_correction.plan_year IS "
         "'The plan year (or closing fiscal year) of the document load the correction belongs to.'"
     ),
+    # 7. core.document.source_lines (LOW-5): persist the full file line count of line-based documents.
+    "ALTER TABLE core.document ADD COLUMN source_lines integer",
+    (
+        "ALTER TABLE core.document "
+        "ADD CONSTRAINT ck_document_source_lines CHECK (source_lines IS NULL OR source_lines >= 1)"
+    ),
+    (
+        "COMMENT ON COLUMN core.document.source_lines IS "
+        "'Number of lines in a line-based source file; null for PDFs.'"
+    ),
+    # 8. Remaining published evidence tables (LOW-3): published.haushalt_supplement_overall,
+    #    published.haushalt_correction, and published.haushalt_tax_overview.
+    "ALTER TABLE published.haushalt_supplement_overall ALTER COLUMN page DROP NOT NULL",
+    "ALTER TABLE published.haushalt_supplement_overall ADD COLUMN source_line integer",
+    (
+        "ALTER TABLE published.haushalt_supplement_overall "
+        "ADD CONSTRAINT ck_haushalt_supplement_overall_evidence CHECK ("
+        "(page IS NULL) <> (source_line IS NULL) "
+        "AND (page IS NULL OR page >= 1) "
+        "AND (source_line IS NULL OR source_line >= 1))"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_supplement_overall.page IS "
+        "'The page of the supplementary budget document where this overall-plan row stands; "
+        "null for line-based files.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_supplement_overall.source_line IS "
+        "'The 1-based line number in a line-based supplementary budget file where this "
+        "overall-plan row stands; null for PDFs.'"
+    ),
+    "ALTER TABLE published.haushalt_correction ALTER COLUMN page DROP NOT NULL",
+    "ALTER TABLE published.haushalt_correction ADD COLUMN source_line integer",
+    (
+        "ALTER TABLE published.haushalt_correction "
+        "ADD CONSTRAINT ck_haushalt_correction_evidence CHECK ("
+        "(page IS NULL) <> (source_line IS NULL) "
+        "AND (page IS NULL OR page >= 1) "
+        "AND (source_line IS NULL OR source_line >= 1))"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_correction.page IS "
+        "'PDF page the corrected figure or misprinted heading stands on, counted from 1; "
+        "null for line-based files.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_correction.source_line IS "
+        "'1-based line number in a line-based file where the corrected figure stands; "
+        "null for PDFs.'"
+    ),
+    "ALTER TABLE published.haushalt_tax_overview ADD COLUMN source_line integer",
+    (
+        "ALTER TABLE published.haushalt_tax_overview "
+        "ADD CONSTRAINT ck_haushalt_tax_overview_evidence CHECK ("
+        "source_line IS NULL OR (page IS NULL AND source_line >= 1))"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_tax_overview.source_line IS "
+        "'1-based line number in a line-based source file where the figure stands; "
+        "null for PDFs or calculated rows.'"
+    ),
     "RESET ROLE",
 )
 
 DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
+    "ALTER TABLE published.haushalt_tax_overview DROP CONSTRAINT IF EXISTS ck_haushalt_tax_overview_evidence",
+    "ALTER TABLE published.haushalt_tax_overview DROP COLUMN IF EXISTS source_line",
+    "ALTER TABLE published.haushalt_correction DROP CONSTRAINT IF EXISTS ck_haushalt_correction_evidence",
+    "ALTER TABLE published.haushalt_correction DROP COLUMN IF EXISTS source_line",
+    "ALTER TABLE published.haushalt_correction ALTER COLUMN page SET NOT NULL",
+    "ALTER TABLE published.haushalt_supplement_overall DROP CONSTRAINT IF EXISTS ck_haushalt_supplement_overall_evidence",
+    "ALTER TABLE published.haushalt_supplement_overall DROP COLUMN IF EXISTS source_line",
+    "ALTER TABLE published.haushalt_supplement_overall ALTER COLUMN page SET NOT NULL",
+    "ALTER TABLE core.document DROP CONSTRAINT IF EXISTS ck_document_source_lines",
+    "ALTER TABLE core.document DROP COLUMN IF EXISTS source_lines",
     "ALTER TABLE published.haushalt_correction DROP CONSTRAINT haushalt_correction_pkey",
     "ALTER TABLE published.haushalt_correction ADD PRIMARY KEY (release_id, sha256, position)",
     "ALTER TABLE published.haushalt_correction DROP COLUMN IF EXISTS plan_year",

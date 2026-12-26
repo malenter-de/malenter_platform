@@ -46,7 +46,8 @@ columns:
     description: "The table's part in the release, 1 unless the unit prints its statement in parts."
   - name: page
     type: integer
-    description: PDF page the corrected figure or misprinted heading stands on, counted from 1.
+    nullable: true
+    description: "PDF page the corrected figure or misprinted heading stands on, counted from 1; null for line-based files."
   - name: printed_level
     type: text
     nullable: true
@@ -149,3 +150,7 @@ columns:
   - name: plan_year
     type: integer
     description: The plan year (or closing fiscal year) of the document load the correction belongs to.
+  - name: source_line
+    type: integer
+    nullable: true
+    description: "1-based line number in a line-based file where the corrected figure stands; null for PDFs."

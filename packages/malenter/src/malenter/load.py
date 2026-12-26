@@ -186,6 +186,7 @@ def ensure_document(
     fetched_at: datetime,
     pages: int | None = None,
     source_date: date | None = None,
+    source_lines: int | None = None,
     update_title: bool = False,
     update_official_url: bool = False,
     validate_sha256: bool = False,
@@ -206,6 +207,8 @@ def ensure_document(
         pages: Optional page count (``None`` writes ``NULL``).
         source_date: Optional publisher document date (written when provided or
             when ``update_title`` is enabled).
+        source_lines: Optional line count for line-based source files
+            (``None`` writes ``NULL``).
         update_title: When ``True``, updates an existing document's ``title``
             and ``source_date`` if they changed.
         update_official_url: When ``True``, verifies that a differing
@@ -262,6 +265,11 @@ def ensure_document(
                     "UPDATE core.document SET source_date = %s WHERE id = %s",
                     (source_date, doc_id),
                 )
+            if source_lines is not None:
+                cur.execute(
+                    "UPDATE core.document SET source_lines = %s WHERE id = %s",
+                    (source_lines, doc_id),
+                )
             return doc_id
     else:
         existing = cur.execute(
@@ -271,7 +279,7 @@ def ensure_document(
         if existing is not None:
             return int(existing[0])
 
-    if pages is None and source_date is None and not update_title:
+    if pages is None and source_date is None and source_lines is None and not update_title:
         created = cur.execute(
             """
             INSERT INTO core.document
@@ -281,7 +289,7 @@ def ensure_document(
             """,
             (source_id, kind, title, official_url, filename, sha256, file_bytes, fetched_at),
         ).fetchone()
-    else:
+    elif source_lines is None:
         created = cur.execute(
             """
             INSERT INTO core.document
@@ -303,6 +311,31 @@ def ensure_document(
                 pages,
                 fetched_at,
                 source_date,
+            ),
+        ).fetchone()
+    else:
+        created = cur.execute(
+            """
+            INSERT INTO core.document
+                (
+                    source_id, kind, title, official_url, filename,
+                    sha256, bytes, pages, fetched_at, source_date, source_lines
+                )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                source_id,
+                kind,
+                title,
+                official_url,
+                filename,
+                sha256,
+                file_bytes,
+                pages,
+                fetched_at,
+                source_date,
+                source_lines,
             ),
         ).fetchone()
 
