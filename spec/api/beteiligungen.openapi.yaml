@@ -289,6 +289,7 @@ components:
         - page
         - source_line
         - selected
+        - basis_inferred
       properties:
         value: {type: string}
         unit: {type: string, enum: [EUR, percent]}
@@ -311,6 +312,7 @@ components:
         page: {type: [integer, "null"], minimum: 1}
         source_line: {type: [integer, "null"], minimum: 1}
         selected: {type: boolean}
+        basis_inferred: {type: boolean}
     YearlyFact:
       type: object
       additionalProperties: false
@@ -318,6 +320,7 @@ components:
         - fiscal_year
         - metric
         - basis
+        - basis_inferred
         - holder_key
         - value
         - unit
@@ -329,6 +332,7 @@ components:
         fiscal_year: {type: integer}
         metric: {$ref: "#/components/schemas/FactMetric"}
         basis: {type: string, enum: [actual, plan]}
+        basis_inferred: {type: boolean}
         holder_key: {type: [string, "null"]}
         value: {type: string}
         unit: {type: string, enum: [EUR, percent]}

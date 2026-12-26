@@ -1,9 +1,13 @@
 table: published.beteiligungen_check
 description: >-
-  Release-time checks for the dataset `beteiligungen`: recomputed printed sums
-  copied from `beteiligungen.sum_check` and cross-document conflict checks
-  recorded whenever multiple documents report the same yearly fact. Stored in a
-  table of its own so the read API carries every check result directly from
+  Release-time checks for the dataset `beteiligungen`: printed-sum checks
+  verified from `beteiligungen.sum_check` (`share_capital` and
+  `loan_rollforward` recomputed from stored facts in `release()`;
+  `total_debt_i` and `total_debt_ii`, i.e. Gesamt I and Gesamt II, recomputed
+  by the reader from the printed sub-category rows and compared against
+  tolerance in `release()`) plus cross-document conflict checks recorded
+  whenever multiple readings exist for the same yearly fact. Stored in a table
+  of its own so the read API carries every check result directly from
   `published`.
 unique: [[release_id, ars, check_group, overview, check_kind, subject, document_sha256]]
 columns:

@@ -397,6 +397,12 @@ decision, a tender). So the core knows organisations as it knows areas:
 | `core.organisation` | One row per reporting instance (`owner_area_id`), organisation and period of validity: its official key where it has one (register court and number) and a stable key of the instance, its kind, its name, its purpose, the area of its seat |
 | `core.organisation_relation` | Reporting instance (`owner_area_id`), holder, held, kind (`share`, `membership`, `successor`), share in percent, capital, period of validity, and the document that says so |
 
+- **Instance ownership (`owner_area_id`) and cross-municipality identity:**
+  each instance's `organisations.toml` owns its rows and local keys under
+  `owner_area_id`, so two municipalities sharing one database never overwrite
+  each other's keys, names or relations. Where two municipalities hold the
+  same enterprise, its official `register_key` (register court and number)
+  ties their rows together.
 - **The municipality is an organisation as well**, tied to its area. A
   holder is an organisation like any other, so a company of the
   municipality's company, or an association of forty municipalities, needs

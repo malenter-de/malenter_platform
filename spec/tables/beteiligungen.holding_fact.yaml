@@ -114,3 +114,8 @@ columns:
   - name: loaded_at
     type: timestamptz
     description: UTC timestamp when the row was loaded.
+  - name: basis_inferred
+    type: boolean
+    description: >-
+      True when `basis` was inferred from the year lag of an unlabelled column
+      rather than printed explicitly on the table or fixed by annual accounts.

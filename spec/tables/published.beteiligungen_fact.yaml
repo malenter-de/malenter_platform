@@ -102,8 +102,9 @@ columns:
     type: boolean
     description: >-
       True for the single reading selected to be shown for `(organisation_key,
-      holder_key, fiscal_year, metric, basis)` (later actual or later plan wins);
-      false for earlier or superseded readings kept for transparency.
+      holder_key, fiscal_year, metric, basis)` (a printed basis label beats an
+      inferred one, then the later document wins); false for earlier or
+      superseded readings kept for transparency.
   - name: conflict_status
     type: text
     description: >-
@@ -111,3 +112,8 @@ columns:
       metric, basis)`: `single` (one reading), `agrees` (multiple readings with
       identical value), or `differs` (multiple readings with differing values).
     codes: [single, agrees, differs]
+  - name: basis_inferred
+    type: boolean
+    description: >-
+      True when `basis` was inferred from the year lag of an unlabelled column
+      rather than printed explicitly on the table or fixed by annual accounts.

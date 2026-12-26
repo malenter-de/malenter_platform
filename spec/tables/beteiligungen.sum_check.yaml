@@ -3,7 +3,11 @@ description: >-
   Recomputed arithmetic check on a printed sum or roll-forward inside a
   statutory holdings overview (for example Gesamt I / Gesamt II in GemHVO
   § 6 Abs. 1 Nr. 17, loan roll-forward in Nr. 15, or capital share ratio in
-  Nr. 13 / annex 4.4), stored per loaded document.
+  Nr. 13 / annex 4.4), stored per loaded document. For Gesamt I and Gesamt II
+  the reader recomputes the sum from all printed sub-category rows (which are
+  not stored individually as facts) and the release compares printed_value
+  against computed_value within tolerance; share_capital and loan_rollforward
+  are recomputed from stored facts in the release.
 primary_key: [id]
 unique: [[document_id, overview, check_kind, subject]]
 columns:
