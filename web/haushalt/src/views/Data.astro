@@ -1880,10 +1880,12 @@ if (supplementedPlanYears.length > 0) {
 	color: var(--blue-hover);
 }
 
-/* The wide tables stay dense: a row holds its links apart, so the text needs no taller line. */
+/* The wide tables stay dense: there a link is one box as tall as the target, its own lines close together. */
 @media (min-width: 48rem) {
 	.source-doc-link {
-		padding-block: 0;
+		display: inline-block;
+		min-height: 1.5rem;
+		padding-block: 0.08rem;
 		line-height: inherit;
 	}
 }
@@ -2233,6 +2235,10 @@ if (supplementedPlanYears.length > 0) {
 	.dataset-link,
 	.api-link {
 		min-height: 1.5rem;
+	}
+
+	.years-table .source-doc-link {
+		padding-block: 0.04rem;
 	}
 
 	.years-table [data-whole-budget-data-link] {
