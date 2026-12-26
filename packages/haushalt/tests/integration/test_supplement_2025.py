@@ -255,6 +255,12 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
     supp_years = {(s["plan_year"], s["supplement"]) for s in manifest["supplements"]}
     assert supp_years == {(2025, 1), (2026, 1)}
 
+    # M1: every documents.csv row carries valid JSON arrays in jsonb columns.
+    with (res_with.out_dir / "documents.csv").open(encoding="utf-8", newline="") as fh:
+        for doc_row in csv.DictReader(fh):
+            assert isinstance(json.loads(doc_row["tax_overview_unreadable"]), list)
+            assert isinstance(json.loads(doc_row["skipped_pages"]), list)
+
     # Every 2026 row in amounts.csv (including Supplement 1 2026) is byte-for-byte identical,
     # and on 2025 rows ONLY what Supplement 1 2025 amends changes (L1 + M1 + L3).
     with (res_without.out_dir / "amounts.csv").open(encoding="utf-8", newline="") as fh:
@@ -402,8 +408,22 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
         assert comm_2025["investing_out"] == 13_099_400
         assert comm_2025["replaced"]["investing_out"] == 12_001_700
 
-        # Unit-level checks on 1201, 8101, and 9002.
+        # Unit-level checks on gesamthaushalt (M4), 1201, 8101, and 9002.
         by_id = {n["id"]: n for n in lens_data["nodes"]}
+        if lens == "department":
+            gh_comm = next(
+                (
+                    f
+                    for f in by_id["gesamthaushalt"]["financial"]
+                    if f["fiscal_year"] is None and f["role"] == "commitment"
+                ),
+                None,
+            )
+            assert gh_comm is not None, "gesamthaushalt in department lens must keep commitment col"
+            assert gh_comm["investing_out"] == 13_099_400
+            assert gh_comm["replaced"]["investing_out"] == 12_001_700
+            assert gh_comm["replaced"]["derived"] is True
+            assert gh_comm["replaced"]["supplement_page"] is None
         u_1201_comm = next(
             f
             for f in by_id["budgetgruppe-1201"]["financial"]
