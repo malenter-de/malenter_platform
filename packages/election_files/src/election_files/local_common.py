@@ -98,6 +98,8 @@ class LocalReaderLimits:
     max_rows: int = 10_000
     max_columns: int = 200
     max_nesting: int = 64
+    max_css_rules: int = 500
+    max_styled_elements: int = 5_000
 
     def __post_init__(self) -> None:
         fields = (
@@ -107,6 +109,8 @@ class LocalReaderLimits:
             "max_rows",
             "max_columns",
             "max_nesting",
+            "max_css_rules",
+            "max_styled_elements",
         )
         for field in fields:
             val = getattr(self, field)

@@ -185,7 +185,7 @@ def test_form3_excel_exported_html_with_seats_and_hidden_footer(tmp_path: Path) 
         "<tr><td></td><td>BVP</td><td></td><td>150</td><td>30,0%</td><td>6</td></tr>"
         "<tr><td></td><td>FWN</td><td></td><td>90</td><td>18,0%</td><td>3</td></tr>"
         "<tr><td></td><td>Gesamt</td><td></td><td>500</td><td>100,0%</td><td>19</td></tr>"
-        "<tr height=0 style='display:none'><td></td><td>IGNORED</td><td></td><td>999</td></tr>"
+        "<tr height=0 style='display:none'><td></td><td></td><td></td><td></td></tr>"
         "</table></body></html>"
     )
     p = tmp_path / "neuburg_2008.htm"

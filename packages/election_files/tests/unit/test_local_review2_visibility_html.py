@@ -85,7 +85,7 @@ def test_m2_pdf_white_text_on_earlier_dark_band_is_visible(tmp_path: Path) -> No
 
 
 def test_m2_html_white_ink_on_dark_ancestor_bgcolor_is_visible(tmp_path: Path) -> None:
-    """M2 (HTML): white text inside <tr bgcolor='#003366'> is visible and read."""
+    """M2 (HTML): white ink (even inside <tr bgcolor='#003366'>) is refused under strict allowlist."""
     doc = (
         "<html><body><table>"
         "<tr><td>Gemeindewahl 2008</td></tr>"
@@ -100,8 +100,8 @@ def test_m2_html_white_ink_on_dark_ancestor_bgcolor_is_visible(tmp_path: Path) -
     )
     p = tmp_path / "white_on_dark.htm"
     p.write_text(doc, encoding="utf-8")
-    r = read_html_table(p, key=INVENTED_ARS)
-    assert [o.printed_name for o in r.contests[0].options] == ["ALP", "BVP"]
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+        read_html_table(p, key=INVENTED_ARS)
 
 
 def test_m3_pdf_render_mode_7_row_is_invisible(tmp_path: Path) -> None:
@@ -140,7 +140,7 @@ def test_m3_pdf_render_mode_7_row_is_invisible(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("color_val", ["#FFFFFF", "white", "#fff"])
 def test_m3_html_font_color_white_hides_row(tmp_path: Path, color_val: str) -> None:
-    """M3 (HTML): <font color='#FFFFFF'> or color='white' on default background is skipped."""
+    """M3 (HTML): <font color='#FFFFFF'> or color='white' is refused under strict allowlist."""
     doc = (
         "<html><body><table>"
         "<tr><td>Gemeindewahl 2008</td></tr>"
@@ -157,8 +157,8 @@ def test_m3_html_font_color_white_hides_row(tmp_path: Path, color_val: str) -> N
     )
     p = tmp_path / "font_white.htm"
     p.write_text(doc, encoding="utf-8")
-    r = read_html_table(p, key=INVENTED_ARS)
-    assert [o.printed_name for o in r.contests[0].options] == ["ALP", "BVP"]
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+        read_html_table(p, key=INVENTED_ARS)
 
 
 def test_m5_html_optional_closing_tags_give_identical_reading(tmp_path: Path) -> None:
@@ -215,25 +215,32 @@ def test_m5_html_optional_closing_tags_give_identical_reading(tmp_path: Path) ->
 
 
 def test_l5_html_seats_only_option_and_media_print_not_hidden(tmp_path: Path) -> None:
-    """L5: row with seats but empty votes stays in options/seats; @media print does not hide screen rows."""
-    doc = (
-        "<html><head><style>"
-        "@media print { .print-hidden { display: none; } }"
-        "</style></head><body><table>"
+    """L5: row with seats but empty votes stays in options/seats; @media print is refused."""
+    doc_seats = (
+        "<html><body><table>"
         "<tr><td>Gemeindewahl 2008</td></tr>"
         "<tr><td></td><td>Anzahl</td><td>Sitze</td></tr>"
         "<tr><td>Wahlberechtigte</td><td>200</td><td></td></tr>"
         "<tr><td>Wähler/-innen</td><td>100</td><td></td></tr>"
-        "<tr class='print-hidden'><td>ALP</td><td>60</td><td>6</td></tr>"
+        "<tr><td>ALP</td><td>60</td><td>6</td></tr>"
         "<tr><td>BVP</td><td>40</td><td>4</td></tr>"
         "<tr><td>Einzelbewerber</td><td></td><td>1</td></tr>"
         "</table></body></html>"
     )
     p = tmp_path / "l5.htm"
-    p.write_text(doc, encoding="utf-8")
+    p.write_text(doc_seats, encoding="utf-8")
     r = read_html_table(p, key=INVENTED_ARS)
     assert [o.printed_name for o in r.contests[0].options] == ["ALP", "BVP", "Einzelbewerber"]
     uc = r.printed_totals[0].contests[0]
     assert [(v.option_position, v.votes) for v in uc.votes] == [(1, 60), (2, 40)]
     assert uc.seats is not None
     assert [(s.option_position, s.seats) for s in uc.seats.options] == [(1, 6), (2, 4), (3, 1)]
+
+    doc_media = doc_seats.replace(
+        "<body>",
+        "<head><style>@media print { .print-hidden { display: none; } }</style></head><body>",
+    )
+    p_media = tmp_path / "l5_media.htm"
+    p_media.write_text(doc_media, encoding="utf-8")
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+        read_html_table(p_media, key=INVENTED_ARS)

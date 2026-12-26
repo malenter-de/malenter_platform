@@ -80,18 +80,16 @@ def _html_with_postal_row(
 def test_m3_hidden_postal_row_via_css_colors_and_styles_is_never_read(
     tmp_path: Path, style_decl: str
 ) -> None:
-    """Hidden Briefwähler row must not set voters_postal or postal_mode='included'."""
+    """Hidden Briefwähler row via CSS colours or hiding styles is refused with [unsupported_style]."""
     doc = _html_with_postal_row(f"<tr style='{style_decl}'><td>Briefwähler</td><td>40</td></tr>")
     p = tmp_path / "hidden_postal.htm"
     p.write_text(doc, encoding="utf-8")
-    r = read_html_table(p, key=NEUBURG_ARS, area_name="Neuburg am See")
-    tot = r.printed_totals[0]
-    assert tot.contests[0].turnout.voters_postal is None
-    assert tot.postal_mode is None
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+        read_html_table(p, key=NEUBURG_ARS, area_name="Neuburg am See")
 
 
 def test_m3_hidden_postal_row_via_selectors_template_and_trailing_style(tmp_path: Path) -> None:
-    """Multi-class, attribute, :nth-child, <template>, and trailing <style> all hide postal row."""
+    """Multi-class, attribute, :nth-child, <template>, and trailing <style> are all refused."""
     cases = [
         (
             "multiclass",
@@ -129,10 +127,8 @@ def test_m3_hidden_postal_row_via_selectors_template_and_trailing_style(tmp_path
         p.write_text(
             _html_with_postal_row(row_html, head_extra=head, tail_extra=tail), encoding="utf-8"
         )
-        r = read_html_table(p, key=NEUBURG_ARS, area_name="Neuburg am See")
-        tot = r.printed_totals[0]
-        assert tot.contests[0].turnout.voters_postal is None, f"{name} leaked voters_postal"
-        assert tot.postal_mode is None, f"{name} leaked postal_mode={tot.postal_mode!r}"
+        with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+            read_html_table(p, key=NEUBURG_ARS, area_name="Neuburg am See")
 
 
 def test_m3_undecidable_css_color_or_selector_refused_and_linked_stylesheet_noted(
@@ -147,7 +143,7 @@ def test_m3_undecidable_css_color_or_selector_refused_and_linked_stylesheet_note
         ),
         encoding="utf-8",
     )
-    with pytest.raises(ElectionFileError, match="undecidable_text_visibility"):
+    with pytest.raises(ElectionFileError, match="unsupported_style"):
         read_html_table(p_col, key=NEUBURG_ARS)
 
     # 2. Unsupported CSS hiding selector
@@ -159,7 +155,7 @@ def test_m3_undecidable_css_color_or_selector_refused_and_linked_stylesheet_note
         ),
         encoding="utf-8",
     )
-    with pytest.raises(ElectionFileError, match="undecidable_text_visibility"):
+    with pytest.raises(ElectionFileError, match="unsupported_style"):
         read_html_table(p_sel, key=NEUBURG_ARS)
 
     # 3. Linked stylesheet cannot be loaded -> must emit a source_remark note
@@ -217,25 +213,25 @@ def test_l1_html_preamble_remark_and_extra_column_preserved_as_notes(tmp_path: P
 
 
 def test_l6_brace_free_200kb_style_block_is_linear_time(tmp_path: Path) -> None:
-    """200 KB of brace-free text inside <style> parses in linear time (< 0.5s)."""
+    """200 KB of brace-free text inside <style> refuses in linear time (< 0.5s)."""
     huge_css = ("a " * 100 + "\n") * 1000  # ~200 KB, no braces, short lines
     doc = _html_with_postal_row("", head_extra=f"<style>{huge_css}</style>")
     p = tmp_path / "huge_style.htm"
     p.write_text(doc, encoding="utf-8")
     t0 = time.monotonic()
-    r = read_html_table(p, key=NEUBURG_ARS)
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+        read_html_table(p, key=NEUBURG_ARS)
     elapsed = time.monotonic() - t0
-    assert r.printed_totals[0].contests[0].turnout.valid == 100
     assert elapsed < 0.5, f"CSS parsing took {elapsed:.2f}s (quadratic backtracking)"
 
 
 # ---------------------------------------------------------------------------
-# L7: Hidden nested <table> inside a cell does not close the outer table
+# L7: Nested <table> inside a cell does not close the outer table
 # ---------------------------------------------------------------------------
 
 
 def test_l7_hidden_nested_table_does_not_close_outer_table(tmp_path: Path) -> None:
-    """A hidden inner <table> inside a cell leaves subsequent parties and total row in the outer table."""
+    """A nested <table> inside a cell keeps outer rows intact; display:none on it is refused."""
     base = (
         "<html><body><table>"
         "<tr><td>Gemeindewahl 2008</td></tr>"
@@ -244,21 +240,29 @@ def test_l7_hidden_nested_table_does_not_close_outer_table(tmp_path: Path) -> No
         "<tr><td>Wahlberechtigte</td><td>200</td></tr>"
         "<tr><td>Wähler/-innen</td><td>100</td></tr>"
         "<tr><td>Gültig</td><td>100</td></tr>"
-        "<tr><td>ALP<table style='display:none'><tr><td>HIDDEN</td></tr></table></td><td>50</td></tr>"
+        "<tr><td>ALP<table><tr><td>NOTE</td></tr></table></td><td>50</td></tr>"
         "<tr><td>BVP</td><td>30</td></tr>"
         "<tr><td>DVP</td><td>20</td></tr>"
         "<tr><td>Gesamt</td><td>{TOTAL}</td></tr>"
         "</table></body></html>"
     )
-    # With wrong total (999), the outer table must NOT be closed early -> column_sum_mismatch!
     p_bad = tmp_path / "nested_bad.htm"
     p_bad.write_text(base.replace("{TOTAL}", "999"), encoding="utf-8")
     with pytest.raises(ElectionFileError, match="column_sum_mismatch"):
         read_html_table(p_bad, key=NEUBURG_ARS)
 
-    # With matching total (100), DVP with 20 votes is read cleanly in the outer table
     p_ok = tmp_path / "nested_ok.htm"
     p_ok.write_text(base.replace("{TOTAL}", "100"), encoding="utf-8")
     r_ok = read_html_table(p_ok, key=NEUBURG_ARS)
     assert [o.printed_name for o in r_ok.contests[0].options] == ["ALP", "BVP", "DVP"]
     assert [v.votes for v in r_ok.printed_totals[0].contests[0].votes] == [50, 30, 20]
+
+    p_hidden = tmp_path / "nested_hidden.htm"
+    p_hidden.write_text(
+        base.replace("<table><tr><td>NOTE", "<table style='display:none'><tr><td>HIDDEN").replace(
+            "{TOTAL}", "100"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+        read_html_table(p_hidden, key=NEUBURG_ARS)

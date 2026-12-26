@@ -183,11 +183,10 @@ def _build_ungridded_mayor_pdf(*, straddle_between: bool = False) -> bytes:
 
 
 def test_html_skips_hidden_rows_css_classes_scripts_and_external_links(tmp_path: Path) -> None:
-    """Requirement 13: hidden HTML/CSS rows, scripts, iframes, and links are never read."""
-    doc = (
+    """Requirement 13: scripts, iframes, external links and Excel spacer rows ignored; hidden styles refused."""
+    safe_doc = (
         "<html><head><meta charset='utf-8'>"
         "<link rel='stylesheet' href='http://127.0.0.1:9/must-never-fetch.css'>"
-        "<style>.secret { display: none; } .ghost { visibility: hidden; }</style>"
         "<script>throw new Error('must never execute');</script>"
         "</head><body>"
         "<iframe src='http://127.0.0.1:9/frame'><tr><td>FAKE</td><td>999</td></tr></iframe>"
@@ -201,21 +200,29 @@ def test_html_skips_hidden_rows_css_classes_scripts_and_external_links(tmp_path:
         "<tr><td>Gültig</td><td>96</td><td>96,0%</td><td></td></tr>"
         "<tr><td>ALP</td><td>60</td><td>62,5%</td><td>6</td></tr>"
         "<tr><td>BVP</td><td>36</td><td>37,5%</td><td>4</td></tr>"
-        "<tr style='display:none'><td>HIDDEN_INLINE</td><td>999</td><td>99,0%</td><td>9</td></tr>"
-        "<tr class='secret'><td>HIDDEN_CLASS</td><td>888</td><td>88,0%</td><td>8</td></tr>"
-        "<tr class='ghost'><td>HIDDEN_VIS</td><td>777</td><td>77,0%</td><td>7</td></tr>"
-        "<tr hidden><td>HIDDEN_ATTR</td><td>666</td><td>66,0%</td><td>6</td></tr>"
-        "<tr aria-hidden='true'><td>HIDDEN_ARIA</td><td>555</td><td>55,0%</td><td>5</td></tr>"
         "<tr><td>Gesamt</td><td>96</td><td>100,0%</td><td>10</td></tr>"
+        "<tr height=0 style='display:none'><td></td><td></td><td></td><td></td></tr>"
         "</table></body></html>"
     )
     p = tmp_path / "safe.htm"
-    p.write_text(doc, encoding="utf-8")
+    p.write_text(safe_doc, encoding="utf-8")
     reading = read_html_table(p, key=INVENTED_ARS, area_name="Neuburg am See")
     names = [o.printed_name for o in reading.contests[0].options]
     assert names == ["ALP", "BVP"]
     assert reading.printed_totals[0].contests[0].seats is not None
     assert reading.printed_totals[0].contests[0].seats.awarded == 10
+
+    for label, snippet in [
+        ("css_display", "<style>.secret { display: none; }</style>"),
+        ("inline_display", "<tr style='display:none'><td>HIDDEN</td><td>999</td></tr>"),
+        ("hidden_attr", "<tr hidden><td>HIDDEN_ATTR</td><td>666</td></tr>"),
+        ("aria_hidden", "<tr aria-hidden='true'><td>HIDDEN_ARIA</td><td>555</td></tr>"),
+    ]:
+        bad = safe_doc.replace("<tr><td>Gesamt</td>", f"{snippet}<tr><td>Gesamt</td>")
+        p_bad = tmp_path / f"bad_{label}.htm"
+        p_bad.write_text(bad, encoding="utf-8")
+        with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+            read_html_table(p_bad, key=INVENTED_ARS, area_name="Neuburg am See")
 
 
 def test_html_share_mismatch_noted_and_share_in_votes_refused(tmp_path: Path) -> None:

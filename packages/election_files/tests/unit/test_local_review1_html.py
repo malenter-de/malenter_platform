@@ -79,11 +79,11 @@ def test_m3_html_checks_or_notes_every_printed_share(tmp_path: Path) -> None:
 def test_m4_html_skips_all_css_hidden_and_white_ink_rows(
     tmp_path: Path, style: str, row_html: str
 ) -> None:
-    """M4 (HTML): selector lists, IDs, descendant rules, visibility:collapse, and white ink are skipped."""
+    """M4 (HTML): hiding CSS, IDs, descendant rules, visibility:collapse, and white ink are refused."""
     p = tmp_path / "hidden_css.htm"
     p.write_text(_html_shell(style=style, extra_option=row_html), encoding="utf-8")
-    reading = read_html_table(p, key=INVENTED_ARS)
-    assert [o.printed_name for o in reading.contests[0].options] == ["ALP", "BVP"]
+    with pytest.raises(ElectionFileError, match=r"\[unsupported_style\]"):
+        read_html_table(p, key=INVENTED_ARS)
 
 
 def test_l7_html_unlabeled_row_with_votes_is_refused(tmp_path: Path) -> None:
