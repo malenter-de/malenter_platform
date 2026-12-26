@@ -164,6 +164,33 @@ function handlePortalRequest(req, res, activeOrigin) {
 		}, delay);
 	};
 
+	if (faults.truncatePath === pathname) {
+		res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-length": "5000" });
+		res.write("<!doctype ");
+		setTimeout(() => {
+			stats.inFlight -= 1;
+			res.socket?.destroy();
+		}, 15);
+		return;
+	}
+	if (faults.dripPath === pathname) {
+		res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+		let sent = 0;
+		const iv = setInterval(() => {
+			if (res.destroyed || sent >= 80) {
+				clearInterval(iv);
+				stats.inFlight -= 1;
+				if (!res.destroyed) res.end();
+				return;
+			}
+			sent += 1;
+			res.write("a");
+		}, 80);
+		res.on("close", () => {
+			clearInterval(iv);
+		});
+		return;
+	}
 	if (faults.transient503Path === pathname && hit === 1) {
 		return respond(503, { "content-type": "text/plain" }, "warming up");
 	}
@@ -172,6 +199,13 @@ function handlePortalRequest(req, res, activeOrigin) {
 	}
 
 	const sec = buildSecurityHeaders();
+	if (faults.transientStaleCspOnRoot && pathname === "/" && hit === 1) {
+		sec["content-security-policy"] =
+			"default-src 'self'; script-src 'self' 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='; object-src 'none'; frame-ancestors 'none'";
+	}
+	if (faults.badHeaderOnContest && pathname === "/wahl/bundestagswahl-2025/erststimme/") {
+		delete sec["x-content-type-options"];
+	}
 	const pageCache = faults.immutableHtml ? "public, max-age=31536000, immutable" : "no-cache";
 	const htmlCt = faults.missingHtmlUtf8 ? "text/html" : "text/html; charset=utf-8";
 
@@ -191,6 +225,7 @@ function handlePortalRequest(req, res, activeOrigin) {
 			`${activeOrigin}/en/`,
 			`${activeOrigin}/wahlen/`,
 			`${activeOrigin}/wahl/bundestagswahl-2025/`,
+			`${activeOrigin}/wahl/bundestagswahl-2025/erststimme/`,
 			`${activeOrigin}/wahl/europawahl-2024/`,
 			`${activeOrigin}/orte/`,
 			`${activeOrigin}/ort/oberdorf/`,
@@ -217,6 +252,7 @@ function handlePortalRequest(req, res, activeOrigin) {
 		"/en/",
 		"/wahlen/",
 		"/wahl/bundestagswahl-2025/",
+		"/wahl/bundestagswahl-2025/erststimme/",
 		"/wahl/europawahl-2024/",
 		"/orte/",
 		"/ort/oberdorf/",
@@ -298,6 +334,12 @@ before(async () => {
 
 	httpRedirectServer = http.createServer((req, res) => {
 		const parsed = new URL(req.url ?? "/", httpOrigin);
+		const redirHits = (stats.seenCount.get("__http_redir__") ?? 0) + 1;
+		stats.seenCount.set("__http_redir__", redirHits);
+		if (faults.transientRedirect200 && redirHits === 1) {
+			res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("old htaccess");
+			return;
+		}
 		if (faults.badRedirectStatus) {
 			res.writeHead(302, { location: `${httpsOrigin}${parsed.pathname}${parsed.search}` }).end();
 			return;
@@ -399,4 +441,61 @@ test("readPortalSiteFromInstance resolves [portals.wahlen].site and [portal].sit
 	assert.equal(read(fixtureInst, "wahlen"), "https://wahlen.erlenhagen.example");
 	assert.equal(read(fixtureInst, ""), "https://haushalt.erlenhagen.example");
 	assert.equal(read(fixtureInst, "haushalt"), "https://haushalt.erlenhagen.example");
+});
+
+test("H1: truncated HTTP response on / or a later page exits non-zero with failure and summary", async () => {
+	for (const route of ["/", "/wahlen/"]) {
+		resetFaults();
+		faults.truncatePath = route;
+		const res = await runCli(["--label", "2026-03-01.1"]);
+		assert.notEqual(res.status, 0, `Truncated ${route} must exit non-zero, got ${res.status}`);
+		assert.match(res.stderr, /\[FAIL\]/, `Truncated ${route} must print [FAIL]`);
+		assert.match(res.stdout, /=== Summary:/, `Truncated ${route} must print summary line`);
+	}
+});
+
+test("M1: dripping response is aborted within overall wall-clock budget", async () => {
+	resetFaults();
+	faults.dripPath = "/";
+	const started = Date.now();
+	const res = await runCli(["--label", "2026-03-01.1", "--timeout-ms", "400", "--max-duration-ms", "900"]);
+	const elapsed = Date.now() - started;
+	assert.notEqual(res.status, 0, "Dripping response must exit non-zero");
+	assert.ok(elapsed < 2500, `Expected dripping check to stop near 900ms budget, took ${elapsed}ms`);
+	assert.match(res.stderr, /Overall time budget|timed out/i);
+});
+
+test("L5: silent host scales retry backoff (10x/60x) and transient stale .htaccess headers/redirect recover", async () => {
+	resetFaults();
+	faults.transientStaleCspOnRoot = true;
+	faults.transientRedirect200 = true;
+	const recovered = await runCli(["--label", "2026-03-01.1"]);
+	assert.equal(
+		recovered.status,
+		0,
+		`Stale .htaccess should recover on retry:\n${recovered.stdout}\n${recovered.stderr}`,
+	);
+
+	// Closed local port simulates silent/unreachable host: pause scales 10x then 60x of retry-pause-ms (5ms -> 50+300ms).
+	const probeSrv = http.createServer();
+	await new Promise((r) => probeSrv.listen(0, "127.0.0.1", r));
+	const deadPort = probeSrv.address().port;
+	await new Promise((r) => probeSrv.close(r));
+
+	const t0 = Date.now();
+	const deadRes = await runCli(
+		["--retry-pause-ms", "5", "--timeout-ms", "500", "--max-duration-ms", "5000", "--http-url", ""],
+		`http://127.0.0.1:${deadPort}`,
+	);
+	const deadElapsed = Date.now() - t0;
+	assert.notEqual(deadRes.status, 0);
+	assert.ok(deadElapsed >= 280, `Expected scaled backoff (>=280ms for 5ms*10 + 5ms*60), got ${deadElapsed}ms`);
+});
+
+test("L6: contest sub-page (/wahl/<slug>/erststimme/) is its own kind and gets full representative header checks", async () => {
+	resetFaults();
+	faults.badHeaderOnContest = true;
+	const res = await runCli(["--label", "2026-03-01.1", "--sample-size", "0"]);
+	assert.notEqual(res.status, 0, "Bad header on contest sub-page must fail even with --sample-size 0");
+	assert.match(res.stderr, /X-Content-Type-Options/);
 });
