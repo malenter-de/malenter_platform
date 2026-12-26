@@ -24,15 +24,22 @@ import {
 	resolveMunicipality,
 	type TurnoutHistory,
 } from "../lib/api/client.ts";
+import { buildDataGuideModel } from "../lib/data-models.ts";
+import { buildMethodViewModel } from "../lib/method-models.ts";
 import { buildPageList, type PageDefinition, pathToRouteParam, publishedElectionKinds } from "../lib/pages.ts";
+import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
+import { listReleaseDataFiles, type ReleaseDataFile } from "../lib/release-files.ts";
 import { type Locale, locales } from "../shared/locales.ts";
 import CouncilView from "../views/CouncilView.astro";
+import DataPageView from "../views/DataView.astro";
 import DatesView from "../views/DatesView.astro";
 import DirectVotesView from "../views/DirectVotesView.astro";
 import ElectionsView from "../views/ElectionsView.astro";
 import ElectionView from "../views/ElectionView.astro";
+import GlossaryView from "../views/GlossaryView.astro";
 import HistoryView from "../views/HistoryView.astro";
 import HomeView from "../views/HomeView.astro";
+import MethodView from "../views/MethodView.astro";
 import PlacesView from "../views/PlacesView.astro";
 import PlaceView from "../views/PlaceView.astro";
 import TurnoutView from "../views/TurnoutView.astro";
@@ -49,6 +56,7 @@ interface Props {
 	council: Council | null;
 	coming: ComingList | null;
 	directVotes: DirectVotes | null;
+	releaseFiles: readonly ReleaseDataFile[];
 }
 
 export async function getStaticPaths() {
@@ -61,13 +69,14 @@ export async function getStaticPaths() {
 		getTurnoutHistory(ars, releaseLabel),
 	]);
 	const kinds = publishedElectionKinds(catalogue);
-	const [details, placeDetails, histories, council, coming, directVotes] = await Promise.all([
+	const [details, placeDetails, histories, council, coming, directVotes, releaseFiles] = await Promise.all([
 		Promise.all(catalogue.elections.map((ref) => getElection(ars, ref.slug, catalogue.release.label))),
 		Promise.all((placeList?.places ?? []).map((entry) => getPlace(ars, entry.slug, catalogue.release.label))),
 		Promise.all(kinds.map((kind) => getHistory(ars, kind, catalogue.release.label))),
 		getOptionalCouncil(ars, catalogue.release.label),
 		getOptionalComingElections(ars, catalogue.release.label),
 		getOptionalDirectVotes(ars, catalogue.release.label),
+		listReleaseDataFiles(),
 	]);
 	const detailsBySlug = new Map(details.map((detail) => [detail.election.slug, detail]));
 	const placesBySlug = new Map(placeDetails.map((detail) => [detail.slug, detail]));
@@ -97,6 +106,7 @@ export async function getStaticPaths() {
 				council,
 				coming,
 				directVotes,
+				releaseFiles,
 			},
 		})),
 	);
@@ -114,6 +124,7 @@ const {
 	council,
 	coming,
 	directVotes,
+	releaseFiles,
 } = Astro.props;
 const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : undefined;
 const activePlace = page.placeSlug ? placesBySlug.get(page.placeSlug) : undefined;
@@ -125,6 +136,58 @@ const activeSeriesContest =
 const footerKinds = publishedElectionKinds(catalogue);
 const hasPlaces = placeList !== null;
 const hasDirectVotes = directVotes !== null;
+const portal = loadWahlenPortalConfigSync();
+const dataModel =
+	page.view === "data"
+		? buildDataGuideModel({
+				locale,
+				site: Astro.site ?? portal.site,
+				portal,
+				catalogue,
+				placeList,
+				council,
+				coming,
+				directVotes,
+				releaseFiles,
+			})
+		: null;
+const dataJsonLd = dataModel
+	? {
+			"@context": "https://schema.org",
+			"@type": "Dataset",
+			name: `${page.titles[locale] ?? ""} – ${dataModel.municipality}`,
+			description: page.descriptions[locale],
+			version: dataModel.releaseLabel,
+			datePublished: catalogue.release.released_at,
+			license: dataModel.licenceUrl,
+			spatialCoverage: {
+				"@type": "Place",
+				name: dataModel.municipality,
+				identifier: dataModel.ars,
+			},
+			...(dataModel.allFiles.length > 0
+				? {
+						distribution: dataModel.allFiles.map((file) => ({
+							"@type": "DataDownload",
+							name: file.path,
+							contentUrl: file.fullUrl,
+							encodingFormat: file.mediaType,
+						})),
+					}
+				: {}),
+		}
+	: undefined;
+const methodModel =
+	page.view === "method"
+		? buildMethodViewModel({
+				locale,
+				catalogue,
+				detailsBySlug,
+				placeList,
+				placesBySlug,
+				directVotes,
+			})
+		: null;
 ---
 
 <Layout
@@ -141,6 +204,7 @@ const hasDirectVotes = directVotes !== null;
 	hasCouncil={council !== null}
 	hasComing={coming !== null}
 	hasDirectVotes={hasDirectVotes}
+	jsonLd={dataJsonLd}
 >
 	{page.view === "home" && (
 		<HomeView
@@ -195,4 +259,7 @@ const hasDirectVotes = directVotes !== null;
 	{page.view === "directVotes" && directVotes && (
 		<DirectVotesView locale={locale} catalogue={catalogue} directVotes={directVotes} />
 	)}
+	{page.view === "data" && dataModel && <DataPageView locale={locale} model={dataModel} />}
+	{page.view === "method" && methodModel && <MethodView locale={locale} model={methodModel} />}
+	{page.view === "glossary" && <GlossaryView locale={locale} />}
 </Layout>

@@ -5,10 +5,12 @@
 // election, CSV download, known gaps, and official sources.
 import LineChart from "../components/LineChart.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
+import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, History, PartySeries } from "../lib/api/client.ts";
 import { buildHistoryViewModel } from "../lib/history-view-models.ts";
 import { electionsPath, historyPath, homePath, publishedElectionKinds, turnoutPath } from "../lib/pages.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -23,6 +25,7 @@ interface Props {
 const { locale, catalogue, history, activeContest } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
+const termTracker = createPageTermTracker(locale, `history-${history.kind}`);
 
 const model = buildHistoryViewModel(history, activeContest, catalogue, locale);
 const availableKinds = publishedElectionKinds(catalogue);
@@ -215,7 +218,9 @@ const allKindLabel = fill(t.history.allElectionsOfKindLink, { kind: t.kinds[hist
 							<span class="gap-period mono">{gap.period}</span>
 							<span class="badge">{gap.missingLabel}</span>
 						</div>
-						<p class="gap-note">{gap.note}</p>
+						<p class="gap-note">
+							<TermText segments={annotateTextWithTerms(gap.note, termTracker)} />
+						</p>
 					</li>
 				))}
 			</ul>

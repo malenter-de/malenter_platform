@@ -445,11 +445,10 @@ answered (2026-12-25); the table there holds the decisions.)*
 
 | Built and online | In work | Still to do |
 |---|---|---|
-| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files; first release still to come), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-deploy` | | `wa-web-data`, `wa-proof`, `web-shared`; then `wa-transitions-study` |
+| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files; first release still to come), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-web-data` (data, method, glossary, `llms.txt`, OpenAPI), `wa-deploy` | | `wa-proof`, `web-shared`; then `wa-transitions-study` |
 
-What a visitor still misses: a page to download the data, the method and a
-glossary (`wa-web-data`). The municipal elections of 2003 and 2013 have no
-machine-readable source; they are asked for by letter.
+The municipal elections of 2003 and 2013 have no machine-readable source; they
+are asked for by letter.
 
 ### Milestones
 

@@ -9,12 +9,15 @@ import { copy } from "../copy/index.ts";
 import type { ElectionKind, Release } from "../lib/api/client.ts";
 import {
 	councilPath,
+	dataPath,
 	datesPath,
 	directVotesPath,
 	electionsPath,
+	glossaryPath,
 	headerNavItems,
 	historyPath,
 	homePath,
+	methodPath,
 	type NavKey,
 	placesPath,
 	turnoutPath,
@@ -42,6 +45,7 @@ interface Props {
 	hasCouncil?: boolean;
 	hasComing?: boolean;
 	hasDirectVotes?: boolean;
+	jsonLd?: Record<string, unknown>;
 }
 
 const {
@@ -59,6 +63,7 @@ const {
 	hasCouncil = false,
 	hasComing = false,
 	hasDirectVotes = false,
+	jsonLd,
 } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
@@ -110,12 +115,15 @@ const footerGroups = [
 				? [{ href: directVotesPath(locale), label: t.footer.links.directVotes, external: false }]
 				: []),
 			...(hasComing ? [{ href: datesPath(locale), label: t.footer.links.dates, external: false }] : []),
+			{ href: glossaryPath(locale), label: t.footer.links.glossary, external: false },
+			{ href: methodPath(locale), label: t.footer.links.method, external: false },
 		],
 	},
 	{
 		id: "foot-data",
 		heading: t.footer.groups.data,
 		links: [
+			{ href: dataPath(locale), label: t.footer.links.data, external: false },
 			ext(licence.url, t.footer.links.licence, { licence: licence.name[locale] }),
 			ext(portal.sourceCode, t.footer.links.sourceCode),
 		],
@@ -146,6 +154,7 @@ const footerGroups = [
 		<title>{pageTitle}</title>
 		{!noindex && locales.map((code) => <link rel="alternate" hreflang={code} href={abs(alternates[code])} />)}
 		{!noindex && <link rel="alternate" hreflang="x-default" href={abs(alternates[defaultLocale])}>}
+		{jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />}
 		<ThemeScript />
 		<noscript>
 			<style is:inline>

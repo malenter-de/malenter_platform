@@ -1,0 +1,103 @@
+// German copy for /methode/ in the elections portal.
+// Plain words for residents ("du"), short sentences, no jargon unexplained,
+// no party judged. Every section links to a live portal page where the rule shows.
+
+export const methodDe = {
+	heading: "Methode",
+	lead: "Von der amtlichen Datei bis zur Zahl auf der Seite: welche Quellen wir nutzen, wie wir prüfen und was wir bewusst nicht vergleichen.",
+	jumpNavLabel: "Abschnitte auf dieser Seite",
+	exampleLinkPrefix: "Auf der Seite sehen:",
+	sources: {
+		id: "quellen",
+		heading: "Von der amtlichen Datei zur Zahl",
+		paragraphs: [
+			"Dieses Portal zeigt ausschließlich amtliche Wahlergebnisse – keine Hochrechnungen, keine Umfragen und keinen politischen Kommentar. Am Wahlabend verweisen wir auf die Seiten der Wahlleitungen; eigene Zahlen folgen erst mit dem endgültigen Ergebnis, vorläufige frühestens am Tag nach der Wahl und deutlich gekennzeichnet.",
+			"Jede eingelesene Originaldatei wird unverändert mit ihrer SHA-256-Prüfsumme archiviert, aber nicht von uns weiterverbreitet. Unter jedem Ergebnis führt dich ein direkter Link zur Originaladresse beim Herausgeber.",
+		],
+		publishersLead: "Herausgeber in dieser Veröffentlichung:",
+		linkDataLabel: "Alle Dateien und Quellen auf „Quellen und Daten“",
+		linkElectionLabel: "Beispiel für Quellenangaben bei {title}",
+	},
+	checks: {
+		id: "pruefungen",
+		heading: "Wie jede Zahl geprüft wird – auch gegen eine Zweitquelle",
+		paragraphs: [
+			"Bevor eine Wahl veröffentlicht wird, prüft das Programm alle Summen automatisch: Ergeben die Stimmen aller Wahlvorschläge die gültigen Stimmen? Ergeben gültige und ungültige Stimmen zusammen die Wählenden? Liegen die Wählenden nicht über den Wahlberechtigten? Und ergeben alle Wahlbezirke zusammen das Gesamtergebnis der Gemeinde?",
+			"Wo eine zweite amtliche Stelle dieselbe Wahl veröffentlicht – etwa Bundeswahlleiterin und Statistikamt Nord –, gleichen wir beide Dateien Zahl für Zahl gegeneinander ab. Schon eine ungeklärte Abweichung stoppt die Veröffentlichung.",
+			"Fehlt in einer amtlichen Datei eine eigene Spalte für gültige Stimmen, werden die gültigen Stimmen aus den einzelnen Wahlvorschlägen aufsummiert und direkt an der Zahl als aufsummiert markiert.",
+		],
+		linkSecondSourceLabel: "Zweitquellen-Abgleich und Prüfungen bei {title}",
+		linkFallbackLabel: "Prüfungen bei {title}",
+		linkSummedValidLabel: "Beispiel für aufsummierte gültige Stimmen bei {title}",
+	},
+	places: {
+		id: "orte",
+		heading: "Wie aus Wahlbezirken ein Ort wird",
+		paragraphs: [
+			"Amtliche Dateien zählen nach Wahlbezirken, deren Nummern und Wahllokale sich über die Jahre ändern können. Einwohnerinnen und Einwohner denken aber in Dörfern und Ortsteilen.",
+			"Deshalb ordnen wir jeden Wahlbezirk anhand amtlicher Straßenverzeichnisse, Wahllokale und Wahlberechtigtenzahlen seinem Ort zu. Besteht ein größerer Ort aus mehreren Wahlbezirken, zeigen wir ihn zunächst als Ganzes und lassen die einzelnen Bezirke darunter aufklappen.",
+			"Ändern sich Zuschnitt oder Nummerierung, wird die Linie nicht geglättet, sondern als Bruch in der Zeitreihe mit Begründung markiert. Eine Karte gibt es bewusst noch nicht, weil keine amtlichen, maschinenlesbaren Grenzen der Wahlbezirke vorliegen.",
+		],
+		linkPlacesLabel: "Alle Orte und ihre Wahlbezirke",
+		linkPlaceMembershipLabel: "Bezirk-Zuordnung und Belege am Beispiel {place}",
+	},
+	postal: {
+		id: "briefwahl",
+		heading: "Was Briefwahl mit Orts-Zahlen macht – und warum die Beteiligung manchmal fehlt",
+		paragraphs: [
+			"Bei manchen Wahlen zählen die Wahlbezirke Briefwahlstimmen direkt mit; bei anderen – etwa Bundestags- und Europawahlen – werden alle Briefwahlstimmen in eigenen Briefwahlbezirken der Gemeinde gesammelt ausgezählt.",
+			"Wer per Brief wählt, steht im Wählerverzeichnis seines Dorfes (Wahlberechtigte), wird aber im Briefwahlbezirk als wählend gezählt. Für das Dorf lässt sich deshalb keine echte Gesamt-Wahlbeteiligung berechnen – sie wäre künstlich zu niedrig. Stattdessen nennen wir den Urnenanteil und den Anteil der Wahlberechtigten mit Wahlschein.",
+			"Da Briefwählerinnen und Briefwähler oft anders abstimmen als Menschen im Wahllokal und ihr Anteil über die Jahre stark gestiegen ist, steht das Urnenergebnis eines Ortes immer neben dem Urnenergebnis der ganzen Gemeinde als Vergleichswert – niemals neben dem Gesamtergebnis mit Briefwahl. Fehlt die Briefwahl in einer Quelle oder sagt die Quelle nicht, ob Briefwahl enthalten ist, bleibt die Gesamtbeteiligung ebenfalls offen.",
+		],
+		linkTurnoutLabel: "Wahlbeteiligung und Wahlschein-Anteil über alle Jahre",
+		linkBallotBoxLabel: "Urnenergebnis, Vergleichswert und Briefwahl bei {title}",
+		linkWithheldLabel: "Wahl mit offener Gesamtbeteiligung: {title}",
+	},
+	comparisons: {
+		id: "vergleiche",
+		heading: "Was wir vergleichen – und was niemals",
+		paragraphs: [
+			"Veränderungen in Prozentpunkten und Stimmen zeigen wir nur zwischen zwei Wahlen derselben Wahlart, auf derselben Zählgrundlage und ohne Bruch im Gebietszuschnitt. Eine Bundestagswahl wird nie per Linie mit einer Gemeindewahl verbunden, und ein Ergebnis mit unklarer Zählgrundlage wird niemals verglichen – nicht einmal mit einem anderen unklaren.",
+			"Veränderungen sind immer die exakte Differenz zweier amtlicher Ergebnisse (Gewinne und Verluste). Geschätzte Wählerwanderungen zwischen einzelnen Parteien zeigen wir nicht: Die Wahl ist geheim, und wenige Wahlbezirke tragen keine verlässliche Schätzung.",
+			"Alle Wahlvorschläge stehen streng nach Stimmenzahl geordnet; Vorschläge unter 5,0 % fassen wir nach einer einheitlichen Regel unter „Übrige“ zusammen, und du kannst sie mit einem Klick aufklappen. Der Name auf dem Stimmzettel bleibt erhalten; Linien über die Jahre folgen einer dokumentierten Parteizuordnung.",
+		],
+		linkHistoryLabel: "Zeitreihe und Brüche im Verlauf ({kind})",
+		linkElectionComparisonLabel: "Veränderungen und Gründe am Beispiel {title}",
+		linkPlaceCompareLabel: "Ortsvergleich auf gleicher Grundlage am Beispiel {place}",
+	},
+	rounding: {
+		id: "rundung",
+		heading: "Rundung, Null und fehlende Angaben",
+		paragraphs: [
+			"Alle Anteile und Prozentpunkt-Veränderungen werden einmalig aus exakten Ganzzahlen in der Lese-Schnittstelle berechnet und kaufmännisch auf eine Nachkommastelle gerundet – niemals im Browser. Durch Rundung kann die Summe aller Anteile 99,9 % oder 100,1 % ergeben.",
+			"Null bedeutet null, und ein Strich (–) bedeutet: Die amtliche Datei nennt diese Zahl nicht. Erhält ein Wahlvorschlag mindestens eine Stimme, rundet sein Anteil aber auf 0,0 %, zeigt die Seite „< 0,1 %“; die CSV-Datei behält den genauen Wert aus der Antwort.",
+			"Kein Prozentanteil steht allein ohne seine Stimmenzahl – in einem kleinen Dorf machen schon wenige Stimmen einen ganzen Prozentpunkt aus.",
+		],
+		linkElectionLabel: "Anteile, Stimmen und Übrige am Beispiel {title}",
+		linkDataLabel: "Exakte Ganzzahlen in den offenen Dateien auf „Quellen und Daten“",
+	},
+	missing: {
+		id: "luecken",
+		heading: "Was noch fehlt",
+		paragraphs: [
+			"Bekannte Lücken benennen wir offen statt sie still wegzulassen. Fehlende Wahlen, fehlende Stimmenzahlen (wo nur Sitze vorliegen) oder ungeklärte Wahlbezirks-Zuordnungen stehen mit Zeitraum und Stand direkt in den Übersichten.",
+		],
+		gapsCountLine: "Diese Veröffentlichung dokumentiert {count} bekannte Datenlücken.",
+		gapsCountOne: "Diese Veröffentlichung dokumentiert 1 bekannte Datenlücke.",
+		gapsCountNone: "Für den veröffentlichten Zeitraum sind derzeit keine offenen Lücken verzeichnet.",
+		unresolvedLine: "Bei {count} Wahlen liegen Bezirksdaten vor, lassen sich aber keinem Ort eindeutig zuordnen.",
+		unresolvedOne: "Bei 1 Wahl liegen Bezirksdaten vor, lassen sich aber keinem Ort eindeutig zuordnen.",
+		linkGapsLabel: "Alle benannten Lücken unter „Alle Wahlen“",
+		linkUnresolvedLabel: "Wahlen ohne Ortszuordnung unter „Orte“",
+		linkDirectVotesLabel: "Direkte Abstimmungen und offene Ergebnisse unter „Abstimmungen“",
+	},
+	independent: {
+		id: "unabhaengig",
+		heading: "Unabhängig von der Gemeinde",
+		body: "Dieses Portal ist ein unabhängiges Projekt von Bürgerinnen und Bürgern und keine offizielle Seite der Gemeinde. Verbindlich ist immer das amtliche Ergebnis der jeweiligen Wahlleitung.",
+		linkGlossaryLabel: "Alle Begriffe im Glossar",
+		linkDataLabel: "Alle offenen Dateien und Schnittstellen",
+	},
+};
+
+export type MethodCopy = typeof methodDe;

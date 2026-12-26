@@ -7,10 +7,12 @@
 import CouncilHemicycle from "../components/CouncilHemicycle.svelte";
 import CouncilMembersTable from "../components/CouncilMembersTable.astro";
 import GroupShapeSwatch from "../components/GroupShapeSwatch.svelte";
+import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, Council } from "../lib/api/client.ts";
 import { buildCouncilViewModel } from "../lib/council-models.ts";
 import { councilPath, homePath } from "../lib/pages.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -26,6 +28,7 @@ const t = copy[locale];
 const c = t.council;
 const dataLang = locale === "de" ? undefined : "de";
 const vm = buildCouncilViewModel(council, catalogue, locale);
+const termTracker = createPageTermTracker(locale, "council");
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -40,7 +43,7 @@ const trailItems = [
 		<header class="council-header">
 			<p class="eyebrow" lang={dataLang}>{vm.municipality}</p>
 			<h1 class="display-xl">{fill(c.heading, { municipality: vm.municipality })}</h1>
-			<p class="lead">{c.lead}</p>
+			<p class="lead"><TermText segments={annotateTextWithTerms(c.lead, termTracker)} /></p>
 			<div class="council-meta">
 				<span class="badge badge-accent" data-council-as-of>
 					{fill(c.checkedOn, { date: vm.asOfFormatted })}

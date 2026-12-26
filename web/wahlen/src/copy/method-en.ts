@@ -1,0 +1,102 @@
+// British English copy for /en/method/ in the elections portal.
+// Matches method-de.ts section for section.
+
+import type { MethodCopy } from "./method-de.ts";
+
+export const methodEn: MethodCopy = {
+	heading: "Method",
+	lead: "From the official file to the figure on the page: which sources we use, how figures are checked, and what is never compared.",
+	jumpNavLabel: "Sections on this page",
+	exampleLinkPrefix: "See it on the portal:",
+	sources: {
+		id: "sources",
+		heading: "From the official file to the figure",
+		paragraphs: [
+			"This portal shows official election results only – no forecasts, no exit polls, and no political commentary. On election night we point to the returning officers' live pages; our own figures follow with the final result, or at earliest the day after for clearly marked preliminary results.",
+			"Every official original file is archived unchanged with its SHA-256 checksum, never redistributed here. Below every result a direct link leads to the publisher's own address.",
+		],
+		publishersLead: "Publishers in this release:",
+		linkDataLabel: "All files and sources on “Sources and data”",
+		linkElectionLabel: "Example source citations on {title}",
+	},
+	checks: {
+		id: "checks",
+		heading: "How every figure is checked – including against a second source",
+		paragraphs: [
+			"Before an election is published, automated checks verify every sum: do all ballot options add up to valid votes, do valid and invalid votes add up to voters, do voters stay within entitled voters, and do all polling districts add up to the municipality total?",
+			"Wherever a second official publisher releases the same election – such as the federal returning officer and the state statistical office – both files are compared figure by figure. Any unexplained mismatch stops publication.",
+			"Where an official file omits a separate valid-votes column, valid votes are summed from the reported options and marked directly at the figure as summed up.",
+		],
+		linkSecondSourceLabel: "Second-source cross-check and arithmetic checks on {title}",
+		linkFallbackLabel: "Arithmetic checks on {title}",
+		linkSummedValidLabel: "Example of summed valid votes on {title}",
+	},
+	places: {
+		id: "places",
+		heading: "How polling districts form a place",
+		paragraphs: [
+			"Official files count by polling districts whose numbers and polling stations can change over the years. Residents, however, think in villages and districts.",
+			"We therefore group each polling district into its place using official street lists, polling stations, and entitled-voter counts. Where a larger town centre spans several polling districts, we show it as one place first and let you unfold the single districts beneath it.",
+			"Whenever boundaries or numbering change, the line is not smoothed over but drawn as a break in the series with its reason. There is deliberately no map yet because no official machine-readable polling-district outlines exist.",
+		],
+		linkPlacesLabel: "All places and their polling districts",
+		linkPlaceMembershipLabel: "District assignment and evidence for {place}",
+	},
+	postal: {
+		id: "postal-votes",
+		heading: "What postal votes do to a place's figures – and why turnout is sometimes missing",
+		paragraphs: [
+			"In some elections polling districts count postal ballots alongside ballot-box votes; in others – such as federal and European elections – all postal ballots are pooled and counted in separate postal districts for the whole municipality.",
+			"Postal voters remain on their village's electoral roll (entitled voters) while their ballots are counted in a postal district. Computing an overall turnout for that village would therefore be artificially too low. Instead, we show the ballot-box share and the share of entitled voters issued a polling card.",
+			"Because postal voters often vote differently from ballot-box voters and their share has grown sharply over time, a place's ballot-box result is only ever shown beside the municipality's ballot-box yardstick – never beside the municipality total including post. When a source omits postal votes or does not state whether they are included, overall turnout is likewise withheld.",
+		],
+		linkTurnoutLabel: "Turnout and polling-card share over the years",
+		linkBallotBoxLabel: "Ballot-box result, yardstick, and postal votes on {title}",
+		linkWithheldLabel: "Election with withheld overall turnout: {title}",
+	},
+	comparisons: {
+		id: "comparisons",
+		heading: "What is compared – and what never",
+		paragraphs: [
+			"Changes in percentage points and votes are shown only between two elections of the same kind, on the same counting basis, and across comparable place boundaries. A federal election is never joined by a line to a municipal one, and a figure whose postal basis is unknown is never compared – not even with another unknown.",
+			"Changes are always the exact difference between two official results (gains and losses). We do not publish estimated voter transitions between individual parties: the ballot is secret, and a small number of polling districts cannot support a reliable estimate.",
+			"All options are ordered strictly by votes in that election; options below 5.0% fold under “Other” by one uniform rule and open with a single click. The name printed on the ballot stays as published; lines over the years follow a documented party identity.",
+		],
+		linkHistoryLabel: "Time series and breaks over the years ({kind})",
+		linkElectionComparisonLabel: "Changes and refusal reasons on {title}",
+		linkPlaceCompareLabel: "Place comparison on the same basis for {place}",
+	},
+	rounding: {
+		id: "rounding",
+		heading: "Rounding, zero, and missing values",
+		paragraphs: [
+			"Every share and percentage-point change is computed once from exact integer counts in the read API and rounded half up to one decimal place – never in the browser. Because of rounding, shares may add up to 99.9% or 100.1%.",
+			"Zero means zero, while a dash (–) means the official file does not state the value. Where an option won at least one vote but its share rounds to 0.0%, the page shows “< 0.1 %”; the CSV file keeps the exact figure from the answer.",
+			"No percentage share ever stands without its vote count – in a small village a handful of votes moves a whole percentage point.",
+		],
+		linkElectionLabel: "Shares, vote counts, and Other on {title}",
+		linkDataLabel: "Exact integer counts in the open files on “Sources and data”",
+	},
+	missing: {
+		id: "missing",
+		heading: "What is missing",
+		paragraphs: [
+			"Known gaps are named explicitly instead of left out silently. Missing elections, seats-only records without vote counts, or unresolved polling-district assignments appear with their period and status directly in the overviews.",
+		],
+		gapsCountLine: "This release documents {count} known data gaps.",
+		gapsCountOne: "This release documents 1 known data gap.",
+		gapsCountNone: "No open data gaps are currently recorded for the published period.",
+		unresolvedLine: "For {count} elections, district figures exist but cannot be assigned unambiguously to places.",
+		unresolvedOne: "For 1 election, district figures exist but cannot be assigned unambiguously to places.",
+		linkGapsLabel: "All named gaps under “All elections”",
+		linkUnresolvedLabel: "Elections without place assignment under “Places”",
+		linkDirectVotesLabel: "Direct votes and unknown outcomes under “Direct votes”",
+	},
+	independent: {
+		id: "independent",
+		heading: "Independent of the municipality",
+		body: "This portal is an independent civic project and not an official website of the municipality. The official result published by the respective returning officer is always binding.",
+		linkGlossaryLabel: "All terms in the glossary",
+		linkDataLabel: "All open files and API addresses",
+	},
+};

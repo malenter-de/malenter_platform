@@ -3,6 +3,7 @@
 // `/en/elections/`, and `/en/elections/<kind>/`.
 // Zero-JS kind filter via plain links, chronological election rows with
 // granularity and strongest three, and every gap named explicitly.
+import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionKind, ElectionRef } from "../lib/api/client.ts";
 import { formatGapPeriod, formatIsoDate, isoYear } from "../lib/format.ts";
@@ -17,6 +18,7 @@ import {
 	publishedElectionKinds,
 	turnoutPath,
 } from "../lib/pages.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import { buildStrongestThree, gapMissingLabel, pickLeadingContest } from "../lib/view-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -33,6 +35,7 @@ interface Props {
 const { locale, catalogue, detailsBySlug, filterKind, hasDirectVotes = false } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
+const termTracker = createPageTermTracker(locale, filterKind ? `elections-${filterKind}` : "elections");
 
 const kinds = activeElectionKinds(catalogue);
 const publishedKinds = publishedElectionKinds(catalogue);
@@ -72,7 +75,7 @@ const trailItems = filterKind
 
 		<div class="page-head">
 			<h1 class="display-xl">{heading}</h1>
-			<p class="lead">{t.elections.lead}</p>
+			<p class="lead"><TermText segments={annotateTextWithTerms(t.elections.lead, termTracker)} /></p>
 		</div>
 
 		<nav class="kind-filter" aria-label={t.elections.filterLabel} data-kind-filter>
@@ -177,7 +180,9 @@ const trailItems = filterKind
 				<h2 id="gaps-heading" class="display-lg">
 					{t.elections.gapsHeading}
 				</h2>
-				<p class="lead">{t.elections.gapsLead}</p>
+				<p class="lead">
+					<TermText segments={annotateTextWithTerms(t.elections.gapsLead, termTracker)} />
+				</p>
 			</div>
 
 			<ul class="gap-list">
