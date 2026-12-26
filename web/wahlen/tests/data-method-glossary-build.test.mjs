@@ -341,6 +341,27 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			const csvText = decodeURIComponent(csvHref.slice("data:text/csv;charset=utf-8,".length));
 			assert.ok(csvText.includes(expectedMark), `${rel}: turnout CSV must mark summed valid votes`);
 		}
+
+		// H1: Built /methode/ and /en/method/ report exact build-time check counts (fixture has units_equal_total in 4 of 5 elections,
+		// second_source in 1 of 5, voters_within_entitled in 0 of 5) and never claim all sums checked for every election.
+		for (const [rel, secId, unitsPhrase, secondPhrase, forbiddenRe] of [
+			["methode/index.html", "pruefungen", "bei 4 von 5 Wahlen", "bei 1 von 5 Wahlen", /jede Zahl|alle Summen/i],
+			["en/method/index.html", "checks", "in 4 of 5 elections", "in 1 of 5 elections", /every figure|every sum/i],
+		]) {
+			const html = await readFile(path.join(outDir, rel), "utf8");
+			const sec =
+				html.match(new RegExp(`<section[^>]*data-method-section="${secId}"[\\s\\S]*?<\\/section>`))?.[0] ?? "";
+			assert.ok(sec.length > 0, `${rel}: missing checks section`);
+			assert.doesNotMatch(sec, forbiddenRe, `${rel}: checks section must not claim every figure/sum`);
+			assert.match(sec, /data-method-checks-coverage/, `${rel}: missing build-time check coverage list`);
+			assert.ok(sec.includes(unitsPhrase), `${rel}: expected "${unitsPhrase}" for units_equal_total`);
+			assert.ok(sec.includes(secondPhrase), `${rel}: expected "${secondPhrase}" for second_source`);
+			assert.doesNotMatch(
+				sec,
+				/Wählende nicht über|voters not exceeding/i,
+				`${rel}: 0-count check must not be claimed`,
+			);
+		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

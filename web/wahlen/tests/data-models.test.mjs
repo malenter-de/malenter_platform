@@ -284,3 +284,61 @@ test("buildMethodViewModel emits all 8 sections with live portal links and relea
 		}
 	}
 });
+
+test("H1: method checks section counts checks from detail.checks, omits 0-count checks, and links only matching elections", async () => {
+	const fix = await loadFixtureData();
+	const details = new Map();
+	for (const [slug, orig] of fix.detailsBySlug.entries()) {
+		const clone = structuredClone(orig);
+		// Keep units_equal_total ONLY on gemeindewahl-2023; remove second_source from all elections.
+		clone.checks = (clone.checks ?? []).filter(
+			(c) => c.name !== "second_source" && (c.name !== "units_equal_total" || slug === "gemeindewahl-2023"),
+		);
+		clone.sources = (clone.sources ?? []).map((s) => ({ ...s, role: "primary" }));
+		details.set(slug, clone);
+	}
+
+	for (const [locale, expectedUnitsCount, forbiddenHeading, forbiddenAll] of [
+		["de", "bei 1 von 5 Wahlen", /jede Zahl/i, /alle Summen/i],
+		["en", "in 1 of 5 elections", /every figure/i, /every sum/i],
+	]) {
+		const vm = buildMethodViewModel({
+			locale,
+			catalogue: fix.catalogue,
+			detailsBySlug: details,
+			placeList: fix.placeList,
+			placesBySlug: fix.placesBySlug,
+			directVotes: fix.directVotes,
+		});
+		const checksSec = vm.sections.find((s) => s.id === "pruefungen" || s.id === "checks");
+		assert.ok(checksSec, `${locale}: missing checks section`);
+		assert.doesNotMatch(checksSec.heading, forbiddenHeading, `${locale}: heading must not claim every figure`);
+		const joinedProse = checksSec.paragraphs.join(" ");
+		assert.doesNotMatch(
+			joinedProse,
+			forbiddenAll,
+			`${locale}: prose must not claim all sums checked on every election`,
+		);
+		assert.ok(Array.isArray(checksSec.checkItems) && checksSec.checkItems.length > 0, `${locale}: missing checkItems`);
+
+		const itemsJoined = checksSec.checkItems.join("\n");
+		assert.ok(
+			itemsJoined.includes(expectedUnitsCount),
+			`${locale}: expected "${expectedUnitsCount}" in:\n${itemsJoined}`,
+		);
+		// Zero-count checks (second_source, voters_within_entitled) must not be claimed or linked.
+		assert.doesNotMatch(itemsJoined, /Zweitquelle|second/i, `${locale}: 0-count second_source must not appear`);
+		assert.equal(
+			checksSec.links.some((l) => /Zweitquelle|second/i.test(l.label)),
+			false,
+			`${locale}: must not emit a second-source link when 0 elections have second_source`,
+		);
+		// The units_equal_total link (or sum-check link) must point to an election that actually holds that check.
+		for (const link of checksSec.links) {
+			const slug = link.href.match(/\/(?:wahl|election)\/([^/#]+)\//)?.[1];
+			assert.ok(slug, `${locale}: unexpected checks link ${link.href}`);
+			const target = details.get(slug);
+			assert.ok(target && target.checks.length > 0, `${locale}: link ${link.href} must target an election with checks`);
+		}
+	}
+});
