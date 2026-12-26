@@ -3,6 +3,7 @@
 // official address, and formatting its link label accordingly.
 
 import { copy } from "../copy/index.ts";
+import { resolveLicence } from "../shared/licences.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import { urlHost } from "./portal-config.ts";
@@ -26,4 +27,21 @@ export function formatSourceLinkLabel(rawUrl: string, locale: Locale, normalLabe
 		return fill(copy[locale].sources.archivedPageLink, { host });
 	}
 	return normalLabel;
+}
+
+/**
+ * The words for a source's licence. `other-open` is the dataset catalogue's
+ * token for an office that allows reuse on terms of its own and names no
+ * licence; a reader is never shown the token.
+ */
+export function licenceSummary(licence: string | null, locale: Locale): { label: string; url: string | null } {
+	const t = copy[locale].sources;
+	if (!licence) return { label: t.licenceUnknown, url: null };
+	if (licence === "other-open") return { label: t.licenceOtherOpen, url: null };
+	try {
+		const info = resolveLicence(licence);
+		return { label: info.name[locale], url: info.url };
+	} catch {
+		return { label: licence, url: null };
+	}
 }

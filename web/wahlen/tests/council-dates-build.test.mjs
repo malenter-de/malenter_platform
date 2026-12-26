@@ -309,7 +309,10 @@ test("F5: election page with two archived sources keeps the archive wording foll
 		const notice = html.match(/data-source-notice[\s\S]*?<\/aside>/)?.[0] ?? "";
 		assert.ok(notice.length > 0, `${label}: missing SourceNotice`);
 		const linkTexts = [...notice.matchAll(/<a[^>]*class="text-link source-ext"[^>]*>([\s\S]*?)<\/a>/g)].map((m) =>
-			m[1].trim(),
+			m[1]
+				.replace(/<[^>]+>/g, "")
+				.replace(/\s+/g, " ")
+				.trim(),
 		);
 		assert.deepEqual(linkTexts, [`${prefix} – erlenhagen-ew24-haupt.csv`, `${prefix} – erlenhagen-ew24-abgleich.csv`]);
 		assert.notEqual(linkTexts[0], linkTexts[1], `${label}: two archived sources must have distinct visible labels`);

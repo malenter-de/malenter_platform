@@ -529,8 +529,12 @@ and loaders in `packages/`**:
   rebuilds the database, releases, proof checks and frozen API answers from
   the archived originals.
 - **Safe intake (`malenter.intake`, `malenter.sandbox`):** the parent process
-  checks only file existence, size (≤ 500 MB), extension/leading bytes, SHA-256
-  and reviewed exceptions (`malenter.intake.preflight_file`); it unpacks and
+  checks only file existence, size (≤ 500 MB in general; ≤ 5 MiB for `.html`,
+  `.htm` and `.js`, `MAX_HTML_BYTES` / `MAX_JS_BYTES`, because official saved
+  result pages and data scripts are well below 5 MiB), extension/leading bytes
+  (no suffixless `.html`/`.htm`/`.js`; binary signatures such as PDF, ZIP,
+  OLE2, gzip and executables are refused under text endings), SHA-256 and
+  reviewed exceptions (`malenter.intake.preflight_file`); it unpacks and
   parses nothing. Every application loader, `just budget-pdf`
   (`python -m haushalt read`), `python -m wahlen read` / `freeze`, and
   `pdftotext` in the proof then starts `bwrap` once per file with no network,
@@ -549,7 +553,17 @@ and loaders in `packages/`**:
   legacy `.xls` Excel 4.0 macro sheets), ActiveX, embedded objects, oversized
   metadata XML and XML DTDs; archives are bounded to ≤ 200×, ≤ 1 GB unpacked
   and ≤ 1,000 members, with duplicate names refused and embedded `.pdf` and
-  `.csv` members inspected by the same PDF and CSV rules. Reviewed exceptions
+  `.csv` members inspected by the same PDF and CSV rules; `.html`/`.htm` and
+  `.js` share the CSV text validation (UTF-8 with or without BOM, UTF-16 with
+  BOM, Windows-1252; no NUL or binary control bytes) and enforce a 128 KiB
+  longest-line cap (`MAX_TEXT_LINE_CHARS`) so no reader pattern meets an
+  unbounded line, with `.html`/`.htm` requiring a page or table tag within the
+  first 64 KiB while refusing plain text, non-XHTML XML and `<!ENTITY`
+  declarations, and `.js` refusing empty files and leading HTML/XML tags
+  without judging JavaScript code (the reader accepts literal data only).
+  Scripts, event attributes, frames and forms in HTML are not refused because
+  official saved result pages carry them and no reader executes scripts or
+  loads external resources. Reviewed exceptions
   live only in `instances/<name>/instance.toml` under `[[intake.exceptions]]`
   by SHA-256 with a reason, never as a switch, and print their reason to
   `stderr` on load. Results return as type-validated JSON (never `pickle`,

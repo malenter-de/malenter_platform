@@ -411,9 +411,11 @@ test("Decision 8: /ort/<key>/ election rows stay compact on a 375 px phone with 
 		metrics.maxRow <= 210,
 		`Expected compact election row height <= 210 px at 375 px, got ${metrics.maxRow} px`,
 	);
+	// 60 px above the former 6500: one source of the fixture has a file name as long
+	// as the offices' own, which wraps onto lines of its own.
 	assert.ok(
-		metrics.scrollHeight < 6500,
-		`Expected fixture /ort/oberdorf/ < 6500 px at 375 px, got ${metrics.scrollHeight} px`,
+		metrics.scrollHeight < 6560,
+		`Expected fixture /ort/oberdorf/ < 6560 px at 375 px, got ${metrics.scrollHeight} px`,
 	);
 });
 
