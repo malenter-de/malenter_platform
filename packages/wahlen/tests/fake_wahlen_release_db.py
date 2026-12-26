@@ -121,7 +121,9 @@ class FakeWahlenReleaseConn(FakeWahlenConn):
         return out
 
     def _exec_loaded_queries(self, q: str, params: tuple[Any, ...]) -> Any:
-        if not q.startswith("SELECT "):
+        if not q.startswith("SELECT ") or (
+            "WHERE a.ars = %s" not in q and "WHERE m.ars = %s" not in q
+        ):
             return None
         area_by_id = {a["id"]: a for a in self.areas}
         elec_by_id = {e["id"]: e for e in self.elections}
