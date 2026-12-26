@@ -224,6 +224,35 @@ single `read_tables` pass (`Reading.tax_overviews` and
   readable table text (for example an embedded raster image) is recorded in
   `unreadable_pages` / `tax_overview_unreadable`.
 
+## Statutory holdings overviews (§ 6 (1) no. 13–17 GemHVO and Annex 4.4)
+
+`budget_pdf.holdings` (`read_holdings_overviews`, `read_holdings_pages`) reads
+the statutory holdings overviews attached to budget plans, supplementary
+budgets and annual accounts into the core neutral handover type
+[`malenter.holdings_reading.HoldingsReading`](../../spec/readings/holdings_reading.md),
+driven by `StateProfile.holdings_overview_form`:
+
+- **No organisation or municipality knowledge:** every extracted fact carries
+  its verbatim `printed_name` (or `is_municipality_total=True` on Nr. 17
+  municipality-wide total debt rows); matching printed names to
+  `core.organisation` belongs strictly to `beteiligungen`.
+- **Basis honesty (`unstated` and `basis_inferred`):** annual accounts fix
+  `actual`; explicitly labelled columns/rows carry `actual` or `plan` with
+  `basis_inferred=False`; plan/supplement columns or rows without a printed
+  basis label carry `unstated` (never guessed as `actual`); context-inferred
+  plan/position figures (such as Nr. 13 capital in a plan, unlabelled Nr. 14
+  result rows, or unlabelled Nr. 16 sub-table columns) set
+  `basis_inferred=True`.
+- **Footnotes:** footnote definitions at the foot of an overview are matched
+  to markers on cells, rows and column headers, attaching their verbatim text
+  to `HoldingsFact.footnote`.
+- **Recomputed checks and refusal of silent losses:** printed sums
+  (`Gesamt I`, `Gesamt II`), loan roll-forwards and capital share ratios are
+  recomputed into `HoldingsSumCheck`. Unknown or mixed monetary units,
+  unparseable cell tokens and nameless numeric rows raise `ValueError`;
+  unreadable raster pages (including adjacent raster overviews) and recognised
+  headings yielding no facts are recorded in `HoldingsReading.skipped`.
+
 ### Outlined pages and what is not read
 
 - **What an outlined page is:** some PDFs draw page text as filled vector
