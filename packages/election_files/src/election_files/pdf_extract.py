@@ -1,30 +1,43 @@
 """Character-level geometry extractor for PDF election result tables.
 
-Uses ``pdfminer.six`` (already in the workspace) to extract visible characters
-grouped into positioned words and visual lines, together with vertical table
-grid lines and horizontal shaded row bands. Hidden text (zero font size,
-white/near-white ink, or characters covered by a later opaque fill) is skipped.
+Uses ``pdfminer.six`` (already in the workspace) with a custom
+``PDFPageInterpreter`` and ``PDFLayoutAnalyzer`` so characters and filled
+rectangles are tracked in exact content-stream paint order:
+- invisible text rendering mode (``3 Tr``) is skipped;
+- characters outside the active clipping path (``W`` / ``W*`` + ``n``) are skipped;
+- zero-size and white-ink characters are skipped;
+- characters covered by an opaque filled rectangle (white or coloured) painted
+  *after* the character are skipped, while backgrounds painted *before* text
+  remain visible.
+
 Enforces file-size, line-length, token, row and nesting limits.
 """
 
 from __future__ import annotations
 
 import io
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pdfminer.high_level import extract_pages
-from pdfminer.layout import LAParams, LTChar, LTContainer, LTLine, LTRect
+from pdfminer.converter import PDFLayoutAnalyzer
+from pdfminer.layout import LAParams, LTChar, LTLine, LTRect
+from pdfminer.pdfinterp import PDFPageInterpreter, PDFResourceManager
+from pdfminer.pdfpage import PDFPage
+from pdfminer.utils import apply_matrix_pt
 
 from election_files.local_common import (
     DEFAULT_LOCAL_LIMITS,
     LocalReaderLimits,
     read_bounded_bytes,
     refusal,
+    truncate_snippet,
 )
+from election_files.reading import ElectionFileError
 
 _PDF_MAGIC = b"%PDF-"
+_ClipBox = tuple[float, float, float, float]
 
 
 @dataclass(frozen=True)
@@ -126,6 +139,184 @@ def _cluster_coords(values: list[float], *, tol: float = 1.5) -> tuple[float, ..
     return tuple(sum(c) / len(c) for c in clusters)
 
 
+def _intersect_clip(a: _ClipBox | None, b: _ClipBox) -> _ClipBox:
+    if a is None:
+        return b
+    return (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
+
+
+class _StrictPdfDevice(PDFLayoutAnalyzer):
+    """Layout device recording chars and filled rects in true content-stream paint order."""
+
+    def __init__(
+        self,
+        rsrcmgr: PDFResourceManager,
+        *,
+        filename: str,
+        page_num: int,
+        limits: LocalReaderLimits,
+        token_counter: list[int],
+    ) -> None:
+        super().__init__(rsrcmgr, laparams=LAParams(char_margin=2.0, line_margin=0.5))
+        self._filename = filename
+        self._page_num = page_num
+        self._limits = limits
+        self._token_counter = token_counter
+        self.current_clip: _ClipBox | None = None
+        self.paint_order = 0
+        self.raw_chars: list[tuple[int, LTChar]] = []
+        self.cover_rects: list[tuple[int, float, float, float, float]] = []
+        self.vlines: list[float] = []
+        self.shaded_bands: list[PdfShadedBand] = []
+        self.page_width = 0.0
+        self.page_height = 0.0
+
+    def begin_page(self, page: PDFPage, ctm: Any) -> None:
+        super().begin_page(page, ctm)
+        self.page_width = float(self.cur_item.width)
+        self.page_height = float(self.cur_item.height)
+
+    def render_string(self, textstate: Any, seq: Any, ncs: Any, graphicstate: Any) -> None:
+        # PDF Reference Table 106: render mode 3 is neither fill nor stroke (invisible).
+        if getattr(textstate, "render", 0) == 3:
+            return
+        super().render_string(textstate, seq, ncs, graphicstate)
+
+    def render_char(
+        self,
+        matrix: Any,
+        font: Any,
+        fontsize: float,
+        scaling: float,
+        rise: float,
+        cid: int,
+        ncs: Any,
+        graphicstate: Any,
+    ) -> float:
+        before = len(self.cur_item._objs)
+        adv = super().render_char(matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate)
+        if len(self.cur_item._objs) > before:
+            obj = self.cur_item._objs[-1]
+            if isinstance(obj, LTChar):
+                txt = obj.get_text()
+                if txt and not txt.isspace():
+                    self._token_counter[0] += 1
+                    if self._token_counter[0] > self._limits.max_tokens:
+                        raise refusal(
+                            "token_limit",
+                            f"{self._filename}:page {self._page_num}",
+                            f"PDF token count exceeds limit {self._limits.max_tokens}",
+                        )
+                    if not _is_char_hidden(obj):
+                        cx = (obj.x0 + obj.x1) / 2.0
+                        cy = (obj.y0 + obj.y1) / 2.0
+                        clip = self.current_clip
+                        if clip is None or (clip[0] <= cx <= clip[2] and clip[1] <= cy <= clip[3]):
+                            self.paint_order += 1
+                            self.raw_chars.append((self.paint_order, obj))
+        return adv
+
+    def paint_path(
+        self,
+        gstate: Any,
+        stroke: bool,
+        fill: bool,
+        evenodd: bool,
+        path: Sequence[Any],
+    ) -> None:
+        before = len(self.cur_item._objs)
+        super().paint_path(gstate, stroke, fill, evenodd, path)
+        for obj in self.cur_item._objs[before:]:
+            if isinstance(obj, LTLine):
+                if abs(obj.x0 - obj.x1) <= 1.5 and abs(obj.y1 - obj.y0) >= 20.0:
+                    self.vlines.append((obj.x0 + obj.x1) / 2.0)
+            elif isinstance(obj, LTRect):
+                if obj.width <= 1.5 and obj.height >= 20.0:
+                    self.vlines.append((obj.x0 + obj.x1) / 2.0)
+                elif obj.fill:
+                    self.paint_order += 1
+                    self.cover_rects.append((self.paint_order, obj.x0, obj.x1, obj.y0, obj.y1))
+                    if (
+                        not _is_white_color(obj.non_stroking_color)
+                        and obj.width >= 100.0
+                        and 5.0 <= obj.height <= 40.0
+                    ):
+                        self.shaded_bands.append(
+                            PdfShadedBand(x0=obj.x0, x1=obj.x1, y0=obj.y0, y1=obj.y1)
+                        )
+
+
+class _StrictPageInterpreter(PDFPageInterpreter):
+    """PDF interpreter enforcing graphics-state nesting limits and tracking clipping paths."""
+
+    def __init__(
+        self,
+        rsrcmgr: PDFResourceManager,
+        device: _StrictPdfDevice,
+        *,
+        filename: str,
+        page_num: int,
+        limits: LocalReaderLimits,
+    ) -> None:
+        super().__init__(rsrcmgr, device)
+        self._strict_device = device
+        self._filename = filename
+        self._page_num = page_num
+        self._limits = limits
+        self._clip_stack: list[_ClipBox | None] = [None]
+        self._xobj_depth = 0
+
+    def _check_depth(self) -> None:
+        depth = len(self._clip_stack) + self._xobj_depth
+        if depth > self._limits.max_nesting:
+            raise refusal(
+                "nesting_limit",
+                f"{self._filename}:page {self._page_num}",
+                f"PDF graphics nesting depth {depth} exceeds limit {self._limits.max_nesting}",
+            )
+
+    def do_q(self) -> None:
+        super().do_q()
+        self._clip_stack.append(self._clip_stack[-1])
+        self._check_depth()
+
+    def do_Q(self) -> None:
+        super().do_Q()
+        if len(self._clip_stack) > 1:
+            self._clip_stack.pop()
+        self._strict_device.current_clip = self._clip_stack[-1]
+
+    def _apply_clip(self) -> None:
+        pts: list[tuple[float, float]] = []
+        for seg in self.curpath:
+            if seg[0] == "h":
+                continue
+            coords = seg[1:]
+            for idx in range(0, len(coords) - 1, 2):
+                px, py = float(coords[idx]), float(coords[idx + 1])
+                pts.append(apply_matrix_pt(self.ctm, (px, py)))
+        if pts:
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            bbox: _ClipBox = (min(xs), min(ys), max(xs), max(ys))
+            self._clip_stack[-1] = _intersect_clip(self._clip_stack[-1], bbox)
+            self._strict_device.current_clip = self._clip_stack[-1]
+
+    def do_W(self) -> None:
+        self._apply_clip()
+
+    def do_W_a(self) -> None:
+        self._apply_clip()
+
+    def do_Do(self, xobjid_arg: Any) -> None:
+        self._xobj_depth += 1
+        self._check_depth()
+        try:
+            super().do_Do(xobjid_arg)
+        finally:
+            self._xobj_depth -= 1
+
+
 def _group_chars_into_lines(
     chars: list[LTChar],
     *,
@@ -217,92 +408,37 @@ def extract_pdf_geometry(
         raise refusal("invalid_pdf_magic", filename, "file does not begin with %PDF- header")
 
     pages_out: list[PdfPageGeometry] = []
-    total_tokens = 0
+    token_counter = [0]
     total_rows = 0
 
     try:
-        page_iter = extract_pages(
-            io.BytesIO(raw),
-            laparams=LAParams(char_margin=2.0, line_margin=0.5),
-        )
-        for pno, page_layout in enumerate(page_iter, start=1):
+        rsrcmgr = PDFResourceManager()
+        for pno, pdf_page in enumerate(PDFPage.get_pages(io.BytesIO(raw)), start=1):
             if pno > limits.max_rows:
                 raise refusal(
                     "row_limit",
                     f"{filename}:page {pno}",
                     f"PDF page count exceeds row limit {limits.max_rows}",
                 )
-            raw_chars: list[tuple[int, LTChar]] = []
-            cover_rects: list[tuple[int, float, float, float, float]] = []
-            vlines: list[float] = []
-            shaded_bands: list[PdfShadedBand] = []
-            paint_order = 0
-
-            def _walk(
-                obj: object,
-                depth: int,
-                *,
-                _pno: int = pno,
-                _raw_chars: list[tuple[int, LTChar]] = raw_chars,
-                _cover_rects: list[tuple[int, float, float, float, float]] = cover_rects,
-                _vlines: list[float] = vlines,
-                _shaded_bands: list[PdfShadedBand] = shaded_bands,
-            ) -> None:
-                nonlocal total_tokens, paint_order
-                if depth > limits.max_nesting:
-                    raise refusal(
-                        "nesting_limit",
-                        f"{filename}:page {_pno}",
-                        f"PDF layout nesting depth {depth} exceeds limit {limits.max_nesting}",
-                    )
-                if isinstance(obj, LTChar):
-                    txt = obj.get_text()
-                    if txt and not txt.isspace():
-                        total_tokens += 1
-                        if total_tokens > limits.max_tokens:
-                            raise refusal(
-                                "token_limit",
-                                f"{filename}:page {_pno}",
-                                f"PDF token count exceeds limit {limits.max_tokens}",
-                            )
-                        if not _is_char_hidden(obj):
-                            paint_order += 1
-                            _raw_chars.append((paint_order, obj))
-                elif isinstance(obj, LTLine):
-                    if abs(obj.x0 - obj.x1) <= 1.5 and abs(obj.y1 - obj.y0) >= 20.0:
-                        _vlines.append((obj.x0 + obj.x1) / 2.0)
-                elif isinstance(obj, LTRect):
-                    if obj.width <= 1.5 and obj.height >= 20.0:
-                        _vlines.append((obj.x0 + obj.x1) / 2.0)
-                    elif obj.fill:
-                        paint_order += 1
-                        if _is_white_color(obj.non_stroking_color):
-                            _cover_rects.append((paint_order, obj.x0, obj.x1, obj.y0, obj.y1))
-                        elif obj.width >= 100.0 and 5.0 <= obj.height <= 40.0:
-                            _shaded_bands.append(
-                                PdfShadedBand(x0=obj.x0, x1=obj.x1, y0=obj.y0, y1=obj.y1)
-                            )
-                if isinstance(obj, LTContainer):
-                    for child in obj:
-                        _walk(
-                            child,
-                            depth + 1,
-                            _pno=_pno,
-                            _raw_chars=_raw_chars,
-                            _cover_rects=_cover_rects,
-                            _vlines=_vlines,
-                            _shaded_bands=_shaded_bands,
-                        )
-
-            _walk(page_layout, 1)
+            device = _StrictPdfDevice(
+                rsrcmgr,
+                filename=filename,
+                page_num=pno,
+                limits=limits,
+                token_counter=token_counter,
+            )
+            interpreter = _StrictPageInterpreter(
+                rsrcmgr, device, filename=filename, page_num=pno, limits=limits
+            )
+            interpreter.process_page(pdf_page)
 
             visible_chars: list[LTChar] = []
-            for order, ch in raw_chars:
+            for order, ch in device.raw_chars:
                 cx = (ch.x0 + ch.x1) / 2.0
                 cy = (ch.y0 + ch.y1) / 2.0
                 covered = any(
                     r_ord > order and rx0 <= cx <= rx1 and ry0 <= cy <= ry1
-                    for r_ord, rx0, rx1, ry0, ry1 in cover_rects
+                    for r_ord, rx0, rx1, ry0, ry1 in device.cover_rects
                 )
                 if not covered:
                     visible_chars.append(ch)
@@ -317,22 +453,20 @@ def extract_pdf_geometry(
             pages_out.append(
                 PdfPageGeometry(
                     page=pno,
-                    width=page_layout.width,
-                    height=page_layout.height,
+                    width=device.page_width,
+                    height=device.page_height,
                     lines=tuple(lines),
-                    vlines=_cluster_coords(vlines, tol=1.5),
-                    shaded_bands=tuple(shaded_bands),
+                    vlines=_cluster_coords(device.vlines, tol=1.5),
+                    shaded_bands=tuple(device.shaded_bands),
                 )
             )
     except Exception as exc:
-        from election_files.reading import ElectionFileError
-
         if isinstance(exc, ElectionFileError):
             raise
         raise refusal(
             "pdf_parse_error",
             filename,
-            f"failed to read PDF: {exc}",
+            f"failed to read PDF: {truncate_snippet(str(exc), max_chars=60)}",
         ) from exc
 
     if not pages_out:

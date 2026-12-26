@@ -6,27 +6,30 @@ Position determines each column; any cell straddling or sitting between two
 columns refuses the file. Every printed share is recomputed and compared after
 the table's own rounding, every column sum is verified against the printed
 total row, side boxes outside the main table are never read as rows, and all
-non-table remarks are preserved as notes.
+non-table remarks (above or below the table) are preserved as notes.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from pathlib import Path
 
 from election_files.local_common import (
     DEFAULT_LOCAL_LIMITS,
     LocalReaderLimits,
-    check_share,
     classify_local_option_kind,
     infer_election_kind_and_year,
     infer_result_status,
     is_municipality_key,
     parse_german_int,
-    parse_german_share,
     parse_supplied_area_key,
     refusal,
+)
+from election_files.pdf_checks import (
+    ParsedPdfRow,
+    check_pdf_row_identities,
+    verify_pdf_column_sums,
+    verify_pdf_row_shares,
 )
 from election_files.pdf_columns import (
     PdfColumn,
@@ -34,7 +37,7 @@ from election_files.pdf_columns import (
     assign_row_words,
     detect_table_layout,
 )
-from election_files.pdf_extract import PdfPageGeometry, extract_pdf_geometry
+from election_files.pdf_extract import PdfPageGeometry, PdfWord, extract_pdf_geometry
 from election_files.reading import (
     AreaRef,
     Contest,
@@ -53,27 +56,18 @@ from election_files.reading import (
 
 _TOTAL_LABEL_RE = re.compile(r"^(?:gesamt|gesamtstimmen|insgesamt|summe)\b", re.IGNORECASE)
 _SHARE_LABEL_RE = re.compile(r"^(?:in\s*%|%)$", re.IGNORECASE)
-
-
-@dataclass
-class _ParsedTableRow:
-    """One parsed numeric data or total row from a PDF election table."""
-
-    is_total: bool
-    source_ref: str
-    number: str
-    name: str
-    ints: dict[int, int]  # col_index -> integer value
-    inline_shares: dict[int, str]  # col_index -> raw share text
-    paired_shares: dict[int, str]  # col_index -> raw share text from following 'in %' row
-    paired_share_ref: str | None = None
+_NUMERIC_CELL_RE = re.compile(r"^[\d.,]+%?$")
+_PURE_STATUS_RE = re.compile(
+    r"^(?:vorläufiges\s+endergebnis|vorlaeufiges\s+endergebnis|endergebnis|zwischenergebnis)$",
+    re.IGNORECASE,
+)
+_REMARK_HINT_RE = re.compile(r"(?:hinweis|bemerkung|anmerkung|:)", re.IGNORECASE)
 
 
 def _parse_numeric_cells(
     col_map: dict[int, list[str]],
     columns: tuple[PdfColumn, ...],
     *,
-    filename: str,
     ref: str,
 ) -> tuple[dict[int, int], dict[int, str]]:
     """Parse integer and inline-share cells for a data or total row."""
@@ -98,140 +92,8 @@ def _parse_numeric_cells(
     return ints, inline_shares
 
 
-def _check_row_identities(
-    row: _ParsedTableRow,
-    role_to_col: dict[str, int],
-    option_cols: list[PdfColumn],
-    *,
-    filename: str,
-) -> None:
-    """Verify per-row turnout and option-vote sum identities."""
-    voters_idx = role_to_col.get("voters")
-    invalid_idx = role_to_col.get("invalid")
-    valid_idx = role_to_col.get("valid")
-    voters = row.ints.get(voters_idx) if voters_idx is not None else None
-    invalid = row.ints.get(invalid_idx) if invalid_idx is not None else None
-    valid = row.ints.get(valid_idx) if valid_idx is not None else None
-
-    if (
-        voters is not None
-        and invalid is not None
-        and valid is not None
-        and invalid + valid != voters
-    ):
-        raise refusal(
-            "column_sum_mismatch",
-            row.source_ref,
-            f"invalid ({invalid}) + valid ({valid}) != voters ({voters}) in {filename}",
-        )
-    if valid is not None and option_cols:
-        opt_sum = sum(row.ints.get(c.index, 0) for c in option_cols)
-        if opt_sum != valid:
-            raise refusal(
-                "column_sum_mismatch",
-                row.source_ref,
-                f"sum of option votes ({opt_sum}) != valid votes ({valid})",
-            )
-
-
-def _verify_column_sums(
-    data_rows: list[_ParsedTableRow],
-    total_row: _ParsedTableRow,
-    columns: tuple[PdfColumn, ...],
-) -> None:
-    """Verify that every numeric column sums across ``data_rows`` to ``total_row``."""
-    for col in columns:
-        if col.role in ("number", "name", "turnout_share"):
-            continue
-        if col.index not in total_row.ints:
-            continue
-        expected = total_row.ints[col.index]
-        actual = sum(r.ints.get(col.index, 0) for r in data_rows)
-        if actual != expected:
-            raise refusal(
-                "column_sum_mismatch",
-                total_row.source_ref,
-                f"column {col.heading!r} sums to {actual}, printed total is {expected}",
-            )
-
-
-def _verify_row_shares(
-    rows: list[_ParsedTableRow],
-    columns: tuple[PdfColumn, ...],
-    role_to_col: dict[str, int],
-    notes: list[ReadingNote],
-) -> None:
-    """Recompute and compare every printed share at the table's decimal precision."""
-    max_dp = 0
-    for row in rows:
-        for raw_sh in (*row.inline_shares.values(), *row.paired_shares.values()):
-            _, dp = parse_german_share(raw_sh, place=row.paired_share_ref or row.source_ref)
-            if dp > max_dp:
-                max_dp = dp
-
-    ent_idx = role_to_col.get("entitled")
-    vot_idx = role_to_col.get("voters")
-    val_idx = role_to_col.get("valid")
-
-    for row in rows:
-        entitled = row.ints.get(ent_idx) if ent_idx is not None else None
-        voters = row.ints.get(vot_idx) if vot_idx is not None else None
-        valid = row.ints.get(val_idx) if val_idx is not None else None
-
-        for c_idx, raw_sh in row.inline_shares.items():
-            col = columns[c_idx]
-            if col.role == "turnout_share" and entitled and voters is not None:
-                mismatch = check_share(
-                    raw_sh,
-                    numerator=voters,
-                    denominator=entitled,
-                    decimal_places=max_dp,
-                    label=f"{row.name or row.number or 'Gesamt'} ({col.heading})",
-                    source_ref=row.source_ref,
-                )
-                if mismatch is not None:
-                    notes.append(mismatch)
-
-        share_ref = row.paired_share_ref or row.source_ref
-        for c_idx, raw_sh in row.paired_shares.items():
-            col = columns[c_idx]
-            num = row.ints.get(c_idx)
-            if num is None:
-                continue
-            den: int | None = None
-            if col.role in (
-                "entitled_without_card",
-                "entitled_with_card",
-                "entitled_added",
-                "voters",
-            ):
-                den = entitled
-            elif col.role in (
-                "voters_without_card_plus_postal",
-                "voters_without_card",
-                "voters_ballot_box_with_card",
-                "voters_postal",
-                "invalid",
-                "valid",
-            ):
-                den = voters
-            elif col.role == "option":
-                den = valid
-            if den and den > 0:
-                mismatch = check_share(
-                    raw_sh,
-                    numerator=num,
-                    denominator=den,
-                    decimal_places=max_dp,
-                    label=f"{row.name or row.number or 'Gesamt'} ({col.option_name or col.heading})",
-                    source_ref=share_ref,
-                )
-                if mismatch is not None:
-                    notes.append(mismatch)
-
-
 def _build_unit(
-    row: _ParsedTableRow,
+    row: ParsedPdfRow,
     *,
     supplied_key: str,
     area_name: str | None,
@@ -279,7 +141,10 @@ def _build_unit(
         notes.append(
             ReadingNote(
                 code="postal_mode_unstated",
-                message=f"File does not state postal-vote coverage for unit {row.name or row.number or 'Gesamt'!r}",
+                message=(
+                    f"File does not state postal-vote coverage for unit "
+                    f"{row.name or row.number or 'Gesamt'!r}"
+                ),
                 source_ref=row.source_ref,
             )
         )
@@ -331,25 +196,35 @@ def _build_unit(
     )
 
 
+def _line_has_numeric_cells(words: tuple[PdfWord, ...], layout: PdfTableLayout) -> bool:
+    """Return True if any word inside the numeric table columns looks like a number/share."""
+    return any(
+        w.x0 >= layout.first_numeric_x0 - 2.0
+        and w.x1 <= layout.table_x1 + 10.0
+        and bool(_NUMERIC_CELL_RE.match(w.text))
+        for w in words
+    )
+
+
 def _extract_rows_from_pages(
     pages_geom: tuple[PdfPageGeometry, ...],
     layout: PdfTableLayout,
     *,
     filename: str,
 ) -> tuple[
-    list[str],
-    list[_ParsedTableRow],
-    _ParsedTableRow | None,
+    list[tuple[str, str]],
+    list[ParsedPdfRow],
+    ParsedPdfRow | None,
     list[tuple[str, str]],
     list[tuple[str, str]],
 ]:
     """Walk all PDF pages and return preamble, data rows, total row, side texts, remarks."""
-    preamble: list[str] = []
-    data_rows: list[_ParsedTableRow] = []
-    total_row: _ParsedTableRow | None = None
+    preamble: list[tuple[str, str]] = []
+    data_rows: list[ParsedPdfRow] = []
+    total_row: ParsedPdfRow | None = None
     side_texts: list[tuple[str, str]] = []
     remarks: list[tuple[str, str]] = []
-    last_row: _ParsedTableRow | None = None
+    last_row: ParsedPdfRow | None = None
 
     num_col = next((c.index for c in layout.columns if c.role == "number"), None)
     name_col = next((c.index for c in layout.columns if c.role == "name"), None)
@@ -360,31 +235,31 @@ def _extract_rows_from_pages(
         for l_idx, line in enumerate(page.lines):
             ref = f"{filename}:page {page.page}:y={line.y0:.1f}"
             if page.page == 1 and l_idx < first_hdr_idx:
-                preamble.append(line.text)
+                preamble.append((ref, line.text))
                 continue
             if page.page == 1 and l_idx in hdr_set:
                 continue
             if page.page > 1 and line.text in layout.header_signatures:
                 continue
 
-            # Once the printed total row has been read (and any immediate 'in %' row
-            # attached to it), remaining lines are free-form remarks/footnotes rather
-            # than column-aligned table cells.
-            if total_row is not None:
-                is_total_share = (
-                    not total_row.paired_shares
-                    and bool(line.words)
-                    and bool(
-                        _SHARE_LABEL_RE.match(
-                            " ".join(
-                                w.text for w in line.words if w.x1 <= layout.first_numeric_x0 + 2.0
-                            ).strip()
-                        )
-                    )
-                )
-                if not is_total_share:
-                    remarks.append((ref, line.text))
-                    continue
+            # Free-form prose lines below the total row (containing no numbers in the
+            # table's numeric columns) are remarks rather than column-aligned cells.
+            if total_row is not None and not _line_has_numeric_cells(line.words, layout):
+                outside_only = [
+                    w.text
+                    for w in line.words
+                    if w.x0 > layout.table_x1 + 10.0 or w.x1 < layout.table_x0 - 10.0
+                ]
+                inside_only = [
+                    w.text
+                    for w in line.words
+                    if not (w.x0 > layout.table_x1 + 10.0 or w.x1 < layout.table_x0 - 10.0)
+                ]
+                if outside_only:
+                    side_texts.append((ref, " ".join(outside_only)))
+                if inside_only:
+                    remarks.append((ref, " ".join(inside_only)))
+                continue
 
             left_text, col_map, outside = assign_row_words(line, layout, filename=filename)
             if outside:
@@ -421,9 +296,7 @@ def _extract_rows_from_pages(
                     remarks.append((ref, row_text))
                 continue
 
-            ints, inline_shares = _parse_numeric_cells(
-                col_map, layout.columns, filename=filename, ref=ref
-            )
+            ints, inline_shares = _parse_numeric_cells(col_map, layout.columns, ref=ref)
             is_total = bool(_TOTAL_LABEL_RE.match(left_text))
             number_val = (
                 ""
@@ -439,7 +312,7 @@ def _extract_rows_from_pages(
                 if name_col is not None
                 else ""
             )
-            parsed = _ParsedTableRow(
+            parsed = ParsedPdfRow(
                 is_total=is_total,
                 source_ref=ref,
                 number=number_val.strip(),
@@ -449,12 +322,35 @@ def _extract_rows_from_pages(
                 paired_shares={},
             )
             if is_total:
+                if total_row is not None:
+                    raise refusal(
+                        "multiple_total_rows",
+                        ref,
+                        f"found multiple total/subtotal rows ({left_text!r}); "
+                        f"previous total at {total_row.source_ref}",
+                    )
                 total_row = parsed
             else:
                 data_rows.append(parsed)
             last_row = parsed
 
     return preamble, data_rows, total_row, side_texts, remarks
+
+
+def _collect_preamble_remarks(
+    preamble: list[tuple[str, str]], *, filename: str
+) -> list[tuple[str, str]]:
+    """Return preamble lines that carry remark text beyond a bare election title or status."""
+    out: list[tuple[str, str]] = []
+    for ref, text in preamble:
+        stripped = text.strip()
+        if not stripped or _PURE_STATUS_RE.fullmatch(stripped):
+            continue
+        line_kind, _d, _y = infer_election_kind_and_year(stripped, filename=filename)
+        if line_kind is not None and not _REMARK_HINT_RE.search(stripped):
+            continue
+        out.append((ref, stripped))
+    return out
 
 
 def read_pdf_table(
@@ -495,16 +391,16 @@ def read_pdf_table(
 
     all_rows = [*data_rows, *([total_row] if total_row is not None else [])]
     for row in all_rows:
-        _check_row_identities(row, role_to_col, option_cols, filename=filename)
+        check_pdf_row_identities(row, role_to_col, option_cols, filename=filename)
     if total_row is not None and data_rows:
-        _verify_column_sums(data_rows, total_row, layout.columns)
+        verify_pdf_column_sums(data_rows, total_row, layout.columns)
 
-    preamble_joined = " ".join(preamble)
+    preamble_joined = " ".join(txt for _, txt in preamble)
     el_kind, el_date, el_year = infer_election_kind_and_year(preamble_joined, filename=filename)
     result_status, status_notes = infer_result_status(preamble_joined, source_ref=filename)
     notes: list[ReadingNote] = list(status_notes)
 
-    _verify_row_shares(all_rows, layout.columns, role_to_col, notes)
+    verify_pdf_row_shares(all_rows, layout.columns, role_to_col, notes)
 
     has_combined_postal = "voters_without_card_plus_postal" in role_to_col
     if has_combined_postal:
@@ -583,7 +479,7 @@ def read_pdf_table(
                 source_ref=side_texts[0][0],
             )
         )
-    for ref, txt in remarks:
+    for ref, txt in [*_collect_preamble_remarks(preamble, filename=filename), *remarks]:
         notes.append(ReadingNote(code="source_remark", message=txt, source_ref=ref))
 
     return Reading(
