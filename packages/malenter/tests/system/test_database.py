@@ -2664,8 +2664,8 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             """
-            INSERT INTO core.area (level, ars, name, valid_from)
-            VALUES ('municipality', '999990000001', 'Teststadt', '2020-01-01')
+            INSERT INTO core.area (level, key_scheme, key, ars, name, valid_from)
+            VALUES ('municipality', 'ars', '999990000001', '999990000001', 'Teststadt', '2020-01-01')
             RETURNING id
             """
         ).fetchone()
@@ -2741,8 +2741,8 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
         # held-back table, correction, cash_check, and caveat_check.
         rel_row = conn.execute(
             """
-            INSERT INTO core.release (dataset_id, label, released_by, note)
-            VALUES ('haushalt', '2026-12-25.1', 'test', 'pre-0030 release')
+            INSERT INTO core.release (dataset_id, label, released_at, released_by, note)
+            VALUES ('haushalt', '2026-12-25.1', now(), 'test', 'pre-0030 release')
             RETURNING id
             """
         ).fetchone()
@@ -2750,8 +2750,10 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
         rel_id = int(rel_row[0])
         conn.execute(
             """
-            INSERT INTO published.release (release_id, dataset_id, label, released_at, licence)
-            VALUES (%s, 'haushalt', '2026-12-25.1', now(), 'CC-BY-4.0')
+            INSERT INTO published.release
+                (release_id, dataset_id, label, released_at, licence, ars, area_name)
+            VALUES
+                (%s, 'haushalt', '2026-12-25.1', now(), 'CC-BY-4.0', '999990000001', 'Teststadt')
             """,
             (rel_id,),
         )
@@ -2805,7 +2807,7 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
         conn.execute(
             """
             INSERT INTO published.haushalt_correction
-                (release_id, sha256, position, kind, unit_slug, level, unit_name,
+                (release_id, sha256, position, kind, unit_slug, unit_level, unit_name,
                  statement, part, page, note)
             VALUES (%s, %s, 1, 'amend', 'produkt-11120', 'Produkt', 'Hauptamt',
                     'result', 1, 1, 'Korrektur')
@@ -2903,6 +2905,10 @@ def test_migration_0030_two_year_current_load_and_item_kind_backfill(database_ur
             (doc2[0],),
         ).fetchall()
         assert cur_loads == [(2026, l26[0]), (2027, l27[0])]
+        # Remove the post-0030 second-year load before testing the 0029 downgrade + re-upgrade
+        # roundtrip, since 0030's MED-1 guard intentionally refuses pre-0030 multi-year documents.
+        conn.execute("DELETE FROM haushalt.load WHERE id = %s", (l27[0],))
+        conn.commit()
 
     db.downgrade(database_url, "0029")
     db.upgrade(database_url, "0030")
@@ -2916,8 +2922,8 @@ def test_migration_0030_aborts_on_preexisting_multi_year_document_loads(database
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             """
-            INSERT INTO core.area (level, ars, name, valid_from)
-            VALUES ('municipality', '999990000003', 'Teststadt', '2020-01-01')
+            INSERT INTO core.area (level, key_scheme, key, ars, name, valid_from)
+            VALUES ('municipality', 'ars', '999990000003', '999990000003', 'Teststadt', '2020-01-01')
             RETURNING id
             """
         ).fetchone()
@@ -2968,8 +2974,8 @@ def test_migration_0030_fails_with_sentence_on_undecidable_item_no(database_url:
     with psycopg.connect(database_url) as conn:
         area_row = conn.execute(
             """
-            INSERT INTO core.area (level, ars, name, valid_from)
-            VALUES ('municipality', '999990000002', 'Teststadt', '2020-01-01')
+            INSERT INTO core.area (level, key_scheme, key, ars, name, valid_from)
+            VALUES ('municipality', 'ars', '999990000002', '999990000002', 'Teststadt', '2020-01-01')
             RETURNING id
             """
         ).fetchone()

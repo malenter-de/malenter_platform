@@ -2727,7 +2727,7 @@ def test_l2_release_cli_fails_on_unfit_framework_code_and_succeeds_with_assign(
             plan_year=2026,
             filename="Haushaltsplan_2026.pdf",
             sha256="e" * 64,
-            file_bytes=1000,
+            file_bytes=2000,
             fetched_at="2026-12-26T10:00:00Z",
         )
 
@@ -2796,6 +2796,24 @@ def test_l2_release_cli_fails_on_unfit_framework_code_and_succeeds_with_assign(
     assert code_row == ("1.1.1",)
 
 
+def _create_two_year_test_instance(root: Path) -> Path:
+    """Create a test instance whose source state registers ``Doppelhaushalt_2026_2027.pdf``."""
+    inst_dir = _create_test_instance(root)
+    state_path = inst_dir / "sources" / "budget_documents.state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["documents"].append(
+        {
+            "url": "https://example.invalid/finanzen/Doppelhaushalt_2026_2027.pdf",
+            "title": "Doppelhaushalt 2026/2027 der Stadt Musterstadt",
+            "kind": "budget_plan",
+            "year": None,
+            "bytes": 4096,
+        }
+    )
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    return inst_dir
+
+
 @pytest.mark.system
 def test_two_year_budget_loads_and_releases_both_plan_years_from_one_document(
     database_url: str,
@@ -2804,7 +2822,7 @@ def test_two_year_budget_loads_and_releases_both_plan_years_from_one_document(
     """Req 6: two plan years (2026 and 2027) of one document stand side by side
     in ``haushalt.current_load`` and in every ``published.haushalt_*`` table.
     """
-    instance_dir = _create_test_instance(tmp_path / "inst_2yr")
+    instance_dir = _create_two_year_test_instance(tmp_path / "inst_2yr")
     instance = load_instance(instance_dir)
     source = load_source(instance_dir, "budget_documents")
 
