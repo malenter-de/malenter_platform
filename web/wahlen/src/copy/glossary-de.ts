@@ -99,7 +99,7 @@ export const glossaryDe = {
 			term: "Übrige",
 			germanTerm: null,
 			definition:
-				"Alle Wahlvorschläge unter fünf Prozent in einer Wahl, die nach einer festen Regel zusammengefasst werden und sich einzeln aufklappen lassen.",
+				"Alle Wahlvorschläge unter fünf Prozent sowie amtlich zusammengefasste Sammelgruppen in einer Wahl, die nach einer festen Regel gebündelt werden und sich einzeln aufklappen lassen.",
 		},
 		{
 			id: "vergleichswert",

@@ -375,8 +375,9 @@ The workflow:
    to verify status, content types, headers, CSP script hashes, HTTP-to-HTTPS
    301 redirect, 404 page, TLS certificate validity (at least 14 days), the
    release label named by both start pages (`/` and `/en/`), every internal
-   link on `/`, and any linked `/llms.txt`, `/en/llms.txt`, `/openapi.yaml`,
-   and `/daten/wahlen/<label>/…` release files.
+   link on `/`, linked `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`, and a
+   sample of up to three linked `/daten/wahlen/<label>/…` release files
+   (`manifest.json`, one frozen JSON answer, and one open CSV or Parquet file).
 6. Always writes a deploy summary to the GitHub Actions run summary.
 
 ### 6.4 What a red run means

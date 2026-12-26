@@ -23,8 +23,8 @@ export const methodDe = {
 		heading: "Wie jede Zahl geprüft wird – auch gegen eine Zweitquelle",
 		paragraphs: [
 			"Bevor eine Wahl veröffentlicht wird, prüft das Programm alle Summen automatisch: Ergeben die Stimmen aller Wahlvorschläge die gültigen Stimmen? Ergeben gültige und ungültige Stimmen zusammen die Wählenden? Liegen die Wählenden nicht über den Wahlberechtigten? Und ergeben alle Wahlbezirke zusammen das Gesamtergebnis der Gemeinde?",
-			"Wo eine zweite amtliche Stelle dieselbe Wahl veröffentlicht – etwa Bundeswahlleiterin und Statistikamt Nord –, gleichen wir beide Dateien Zahl für Zahl gegeneinander ab. Schon eine ungeklärte Abweichung stoppt die Veröffentlichung.",
-			"Fehlt in einer amtlichen Datei eine eigene Spalte für gültige Stimmen, werden die gültigen Stimmen aus den einzelnen Wahlvorschlägen aufsummiert und direkt an der Zahl als aufsummiert markiert.",
+			"Wo eine zweite amtliche Stelle dieselbe Wahl veröffentlicht – etwa Bundeswahlleitung und Landesstatistikamt –, gleichen wir beide Dateien über alle gemeinsam vorliegenden Zahlen und Ebenen ab. Deckt die Zweitquelle nur das Gesamtergebnis der Gemeinde oder nur einen Teil der Kennzahlen ab, steht dieser engere Umfang direkt an der Prüfung auf der Wahlseite; jede ungeklärte Abweichung stoppt die Veröffentlichung.",
+			"Fehlt in einer amtlichen Datei eine eigene Spalte für gültige Stimmen, werden die gültigen Stimmen aus den einzelnen Wahlvorschlägen aufsummiert und direkt an der Zahl – auf der Wahlseite wie in der Beteiligungstabelle – als aufsummiert markiert.",
 		],
 		linkSecondSourceLabel: "Zweitquellen-Abgleich und Prüfungen bei {title}",
 		linkFallbackLabel: "Prüfungen bei {title}",
@@ -35,8 +35,8 @@ export const methodDe = {
 		heading: "Wie aus Wahlbezirken ein Ort wird",
 		paragraphs: [
 			"Amtliche Dateien zählen nach Wahlbezirken, deren Nummern und Wahllokale sich über die Jahre ändern können. Einwohnerinnen und Einwohner denken aber in Dörfern und Ortsteilen.",
-			"Deshalb ordnen wir jeden Wahlbezirk anhand amtlicher Straßenverzeichnisse, Wahllokale und Wahlberechtigtenzahlen seinem Ort zu. Besteht ein größerer Ort aus mehreren Wahlbezirken, zeigen wir ihn zunächst als Ganzes und lassen die einzelnen Bezirke darunter aufklappen.",
-			"Ändern sich Zuschnitt oder Nummerierung, wird die Linie nicht geglättet, sondern als Bruch in der Zeitreihe mit Begründung markiert. Eine Karte gibt es bewusst noch nicht, weil keine amtlichen, maschinenlesbaren Grenzen der Wahlbezirke vorliegen.",
+			"Deshalb ordnen wir jeden Wahlbezirk anhand archivierter amtlicher Straßenverzeichnisse, Wahllokale und Wahlberechtigtenzahlen seinem Ort zu; bei älteren Wahlen ohne archiviertes Straßenverzeichnis kennzeichnet die Beleg-Tabelle am Ort die Zuordnung offen als plausibel, aber nicht urkundlich belegt. Besteht ein größerer Ort aus mehreren Wahlbezirken, zeigen wir ihn zunächst als Ganzes und lassen die einzelnen Bezirke darunter aufklappen.",
+			"Ändern sich Zuschnitt oder Nummerierung, wird die Linie nicht geglättet, sondern als Bruch in der Zeitreihe mit Begründung markiert. Eine Karte der Wahlbezirke bietet das Portal bislang noch nicht; stattdessen zeigt jeder Ort seine zugeordneten Bezirke und Belege als Tabelle.",
 		],
 		linkPlacesLabel: "Alle Orte und ihre Wahlbezirke",
 		linkPlaceMembershipLabel: "Bezirk-Zuordnung und Belege am Beispiel {place}",
@@ -59,7 +59,7 @@ export const methodDe = {
 		paragraphs: [
 			"Veränderungen in Prozentpunkten und Stimmen zeigen wir nur zwischen zwei Wahlen derselben Wahlart, auf derselben Zählgrundlage und ohne Bruch im Gebietszuschnitt. Eine Bundestagswahl wird nie per Linie mit einer Gemeindewahl verbunden, und ein Ergebnis mit unklarer Zählgrundlage wird niemals verglichen – nicht einmal mit einem anderen unklaren.",
 			"Veränderungen sind immer die exakte Differenz zweier amtlicher Ergebnisse (Gewinne und Verluste). Geschätzte Wählerwanderungen zwischen einzelnen Parteien zeigen wir nicht: Die Wahl ist geheim, und wenige Wahlbezirke tragen keine verlässliche Schätzung.",
-			"Alle Wahlvorschläge stehen streng nach Stimmenzahl geordnet; Vorschläge unter 5,0 % fassen wir nach einer einheitlichen Regel unter „Übrige“ zusammen, und du kannst sie mit einem Klick aufklappen. Der Name auf dem Stimmzettel bleibt erhalten; Linien über die Jahre folgen einer dokumentierten Parteizuordnung.",
+			"Alle Wahlvorschläge stehen streng nach Stimmenzahl geordnet; Vorschläge unter 5,0 % sowie bereits in der amtlichen Datei als Sammelgruppe ausgewiesene Zeilen fassen wir nach einer einheitlichen Regel unter „Übrige“ zusammen, und du kannst sie mit einem Klick aufklappen. Der Name auf dem Stimmzettel bleibt erhalten; Linien über die Jahre folgen einer dokumentierten Parteizuordnung.",
 		],
 		linkHistoryLabel: "Zeitreihe und Brüche im Verlauf ({kind})",
 		linkElectionComparisonLabel: "Veränderungen und Gründe am Beispiel {title}",

@@ -92,7 +92,7 @@ export const glossaryEn: GlossaryCopy = {
 			term: "Other",
 			germanTerm: "Übrige",
 			definition:
-				"All options below five per cent in an election, grouped by one neutral rule and expandable with a single click.",
+				"All options below five per cent and any residual summary groups already grouped in the official file, folded by one neutral rule and expandable with a single click.",
 		},
 		{
 			id: "vergleichswert",

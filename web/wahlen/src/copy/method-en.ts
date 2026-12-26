@@ -24,8 +24,8 @@ export const methodEn: MethodCopy = {
 		heading: "How every figure is checked – including against a second source",
 		paragraphs: [
 			"Before an election is published, automated checks verify every sum: do all ballot options add up to valid votes, do valid and invalid votes add up to voters, do voters stay within entitled voters, and do all polling districts add up to the municipality total?",
-			"Wherever a second official publisher releases the same election – such as the federal returning officer and the state statistical office – both files are compared figure by figure. Any unexplained mismatch stops publication.",
-			"Where an official file omits a separate valid-votes column, valid votes are summed from the reported options and marked directly at the figure as summed up.",
+			"Wherever a second official publisher releases the same election – such as the federal returning officer and the state statistical office – both files are cross-checked on every overlapping figure and level. Where a second source covers only the municipality total or only a subset of figures, that narrower scope is stated directly at the check on the election page; any unexplained mismatch stops publication.",
+			"Where an official file omits a separate valid-votes column, valid votes are summed from the reported options and marked directly at the figure – on both the election page and the turnout table – as summed up.",
 		],
 		linkSecondSourceLabel: "Second-source cross-check and arithmetic checks on {title}",
 		linkFallbackLabel: "Arithmetic checks on {title}",
@@ -36,8 +36,8 @@ export const methodEn: MethodCopy = {
 		heading: "How polling districts form a place",
 		paragraphs: [
 			"Official files count by polling districts whose numbers and polling stations can change over the years. Residents, however, think in villages and districts.",
-			"We therefore group each polling district into its place using official street lists, polling stations, and entitled-voter counts. Where a larger town centre spans several polling districts, we show it as one place first and let you unfold the single districts beneath it.",
-			"Whenever boundaries or numbering change, the line is not smoothed over but drawn as a break in the series with its reason. There is deliberately no map yet because no official machine-readable polling-district outlines exist.",
+			"We therefore group each polling district into its place using archived official street lists, polling stations, and entitled-voter counts; for older elections without an archived street list, the place's district-history table marks the assignment openly as plausible rather than document-proven. Where a larger town centre spans several polling districts, we show it as one place first and let you unfold the single districts beneath it.",
+			"Whenever boundaries or numbering change, the line is not smoothed over but drawn as a break in the series with its reason. The portal does not yet include a polling-district map; instead, each place page lists its assigned districts and evidence as a table.",
 		],
 		linkPlacesLabel: "All places and their polling districts",
 		linkPlaceMembershipLabel: "District assignment and evidence for {place}",
@@ -60,7 +60,7 @@ export const methodEn: MethodCopy = {
 		paragraphs: [
 			"Changes in percentage points and votes are shown only between two elections of the same kind, on the same counting basis, and across comparable place boundaries. A federal election is never joined by a line to a municipal one, and a figure whose postal basis is unknown is never compared – not even with another unknown.",
 			"Changes are always the exact difference between two official results (gains and losses). We do not publish estimated voter transitions between individual parties: the ballot is secret, and a small number of polling districts cannot support a reliable estimate.",
-			"All options are ordered strictly by votes in that election; options below 5.0% fold under “Other” by one uniform rule and open with a single click. The name printed on the ballot stays as published; lines over the years follow a documented party identity.",
+			"All options are ordered strictly by votes in that election; options below 5.0%, as well as residual summary groups already grouped in the official file, fold under “Other” by one uniform rule and open with a single click. The name printed on the ballot stays as published; lines over the years follow a documented party identity.",
 		],
 		linkHistoryLabel: "Time series and breaks over the years ({kind})",
 		linkElectionComparisonLabel: "Changes and refusal reasons on {title}",
