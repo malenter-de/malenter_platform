@@ -13,7 +13,9 @@ from election_files.federal import read_federal_zip
 from election_files.headerless import HeaderlessColumn, HeaderlessLayout, load_headerless_layouts
 from election_files.municipal_table import read_municipal_table
 from election_files.reading import (
+    AREA_KEY_SOURCES,
     SCHEMA_VERSION,
+    AreaKeySource,
     AreaRef,
     Contest,
     ContestKind,
@@ -43,8 +45,10 @@ from election_files.wahlen_sh_csv import read_wahlen_sh_csv
 from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES
 
 __all__ = [
+    "AREA_KEY_SOURCES",
     "DEFAULT_MAX_MEMBER_BYTES",
     "SCHEMA_VERSION",
+    "AreaKeySource",
     "AreaRef",
     "Contest",
     "ContestKind",

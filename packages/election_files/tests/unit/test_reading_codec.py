@@ -314,9 +314,9 @@ def test_strict_type_validation_rejects_bool_as_int_and_bad_values() -> None:
 
 def test_json_decoder_rejects_unknown_keys_bad_types_and_dangling_refs() -> None:
     payload = reading_to_dict(_sample_reading())
-    assert SCHEMA_VERSION == 2
-    assert payload["schema_version"] == 2
-    old_ver = dict(payload, schema_version=1)
+    assert SCHEMA_VERSION == 3
+    assert payload["schema_version"] == 3
+    old_ver = dict(payload, schema_version=2)
     with pytest.raises(ReadingValidationError, match="Unsupported schema_version"):
         reading_from_dict(old_ver)
 
@@ -348,6 +348,50 @@ def test_json_decoder_rejects_unknown_keys_bad_types_and_dangling_refs() -> None
 
     with pytest.raises(ReadingValidationError, match="Invalid reading JSON"):
         reading_from_json("{not json")
+
+
+def test_municipality_part_and_supplied_area_key_validation() -> None:
+    part = Unit(
+        area_key="990770042042",
+        number="",
+        printed_name="Neuburg GW WK 1 bis 4",
+        kind="municipality_part",
+        postal_mode=None,
+        source_ref="wahl.html:line 50",
+        areas=(),
+        contests=(),
+        area_key_source="supplied",
+    )
+    with pytest.raises(ReadingValidationError, match="postal_mode_unstated"):
+        Reading(
+            document=DocumentMeta(sha256=SAMPLE_SHA, filename="wahl.html"),
+            election=ElectionMeta(kind="district_council", year=2013),
+            result_status="final",
+            contests=(),
+            units=(part,),
+            notes=(ReadingNote("area_key_supplied", "Supplied by caller."),),
+        )
+    with pytest.raises(ReadingValidationError, match="area_key_supplied"):
+        Reading(
+            document=DocumentMeta(sha256=SAMPLE_SHA, filename="wahl.html"),
+            election=ElectionMeta(kind="district_council", year=2013),
+            result_status="final",
+            contests=(),
+            units=(part,),
+            notes=(ReadingNote("postal_mode_unstated", "Not stated.", "wahl.html:line 50"),),
+        )
+    ok = Reading(
+        document=DocumentMeta(sha256=SAMPLE_SHA, filename="wahl.html"),
+        election=ElectionMeta(kind="district_council", year=2013),
+        result_status="final",
+        contests=(),
+        units=(part,),
+        notes=(
+            ReadingNote("area_key_supplied", "Supplied by caller."),
+            ReadingNote("postal_mode_unstated", "Not stated.", "wahl.html:line 50"),
+        ),
+    )
+    assert reading_from_json(reading_to_json(ok)) == ok
 
 
 def test_package_never_imports_pickle() -> None:
