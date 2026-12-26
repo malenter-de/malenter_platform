@@ -160,6 +160,48 @@ test("Browser E2E: filters, URL state, no cookies/storage, month grid, live refr
 		await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
 		assert.equal(await browser.eval('Boolean(document.querySelector("[data-empty-month]"))'), true);
 
+		// Item 2: Small screens (< 640px) fold the 3 selects into a closed <details> "Filter",
+		// open it with active count when any select is set, and show first day heading + first date at 375x812.
+		await browser.setViewport(375, 812);
+		await browser.goto(`${liveSrv.origin}/`);
+		await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+		const mobileStart = await browser.eval(`(() => {
+			const details = document.querySelector('details[data-mobile-filters]');
+			const summary = details?.querySelector('summary')?.textContent?.trim() ?? '';
+			const headingRect = document.querySelector('[data-day] .cal-day-heading')?.getBoundingClientRect();
+			const cardRect = document.querySelector('[data-day] .cal-card')?.getBoundingClientRect();
+			return {
+				hasDetails: Boolean(details),
+				isOpen: details ? details.open : null,
+				summary,
+				headingTop: headingRect ? Math.round(headingRect.top) : null,
+				headingBottom: headingRect ? Math.round(headingRect.bottom) : null,
+				cardTop: cardRect ? Math.round(cardRect.top) : null,
+				cardBottom: cardRect ? Math.round(cardRect.bottom) : null,
+			};
+		})()`);
+		assert.equal(mobileStart.hasDetails, true, "mobile must wrap the 3 selects in <details data-mobile-filters>");
+		assert.equal(mobileStart.isOpen, false, "mobile filter <details> must be closed when no select is active");
+		assert.match(mobileStart.summary, /^Filter$/);
+		assert.ok(
+			mobileStart.headingTop !== null && mobileStart.headingTop >= 0 && mobileStart.headingBottom <= 812,
+			`first day heading must be visible without scrolling at 375x812 (got top=${mobileStart.headingTop}, bottom=${mobileStart.headingBottom})`,
+		);
+		assert.ok(
+			mobileStart.cardTop !== null && mobileStart.cardTop >= 0 && mobileStart.cardBottom <= 812,
+			`first date card must be visible without scrolling at 375x812 (got top=${mobileStart.cardTop}, bottom=${mobileStart.cardBottom})`,
+		);
+
+		await browser.goto(`${liveSrv.origin}/?ort=kuestenblick&art=sport`);
+		await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+		const mobileFiltered = await browser.eval(`(() => {
+			const details = document.querySelector('details[data-mobile-filters]');
+			const summary = details?.querySelector('summary')?.textContent?.trim() ?? '';
+			return { isOpen: details ? details.open : null, summary };
+		})()`);
+		assert.equal(mobileFiltered.isOpen, true, "mobile filter <details> must open when a select filter is active");
+		assert.match(mobileFiltered.summary, /2/, `summary must state active count 2 (got "${mobileFiltered.summary}")`);
+
 		// Requirement 7 & 18: Below 640px (320px!) day cells hide inline titles and show count badge only; zero horizontal overflow.
 		await browser.setViewport(320, 720);
 		await browser.goto(`${liveSrv.origin}/?ansicht=monat`);
