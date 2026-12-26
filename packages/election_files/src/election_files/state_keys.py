@@ -24,7 +24,7 @@ from election_files.reading import (
     Unit,
 )
 
-_STAT_KEY_RE = re.compile(r"^(\d{2})(\d{3})(.+)$")
+_STAT_KEY_RE = re.compile(r"^(\d{2})(\d{3})(\d{3,}(?:/[^\s/]+|[^\d/\s]\S*)?)$")
 _HYPHEN_LOWER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[a-zäöüß])")
 _HYPHEN_UPPER_BREAK_RE = re.compile(r"-\s*\n\s*(?=[A-ZÄÖÜ])")
 _WHITESPACE_RE = re.compile(r"\s+")
