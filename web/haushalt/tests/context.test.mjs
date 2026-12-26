@@ -784,7 +784,7 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				"/en/2024/unit/produktbudget-90001/",
 				"/en/2024/plan/",
 				null,
-				"Provisional result. This unit stands under another key in the 2024 plan; planned figures for the level above: Whole budget, Plan.",
+				"Provisional result. This unit is listed under another key in the 2024 plan; planned figures for the level above: Whole budget, Plan.",
 			],
 			[
 				"/2024/plan/einheit/produktbudget-21199/",
@@ -796,7 +796,7 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 				"/en/2024/plan/unit/produktbudget-21199/",
 				"/en/2024/task/group-2-1/",
 				null,
-				"Planned. This unit stands under another key in the 2024 provisional result; provisional figures for the level above: Schulträgeraufgaben, Result (provisional).",
+				"Planned. This unit is listed under another key in the 2024 provisional result; provisional figures for the level above: Schulträgeraufgaben, Result (provisional).",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, fallbackRoute), "utf8");

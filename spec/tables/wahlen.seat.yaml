@@ -1,0 +1,43 @@
+table: wahlen.seat
+description: >-
+  Seats an election gave, per option. Exists without votes where the old
+  reports print only these.
+primary_key: [load_id, option_id]
+columns:
+  - name: load_id
+    type: integer
+    description: The reading.
+    references: wahlen.load.id
+  - name: option_id
+    type: integer
+    description: The list or group.
+    references: wahlen.option.id
+  - name: unit_id
+    type: integer
+    nullable: true
+    description: >-
+      The unit whose contest carried the printed seat table; null for
+      seats-only readings without units.
+    references: wahlen.unit.id
+  - name: seats
+    type: smallint
+    nullable: true
+    description: >-
+      Seats in total as printed; null when the file prints only women and men
+      or direct seats without a total column.
+    unit: seat
+  - name: direct_seats
+    type: smallint
+    nullable: true
+    description: Of them won in a ward; null when the source does not say.
+    unit: seat
+  - name: women
+    type: smallint
+    nullable: true
+    description: Seats held by women as printed; null when the source does not say.
+    unit: seat
+  - name: men
+    type: smallint
+    nullable: true
+    description: Seats held by men as printed; null when the source does not say.
+    unit: seat

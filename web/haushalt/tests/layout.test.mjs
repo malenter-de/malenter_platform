@@ -1070,15 +1070,18 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 					const navLinks = [...document.querySelectorAll("header.site-nav .nav-links a")];
 					const tops = navLinks.map((a) => Math.round(a.getBoundingClientRect().top));
 					const uniqueLinkRows = new Set(tops.map((y) => Math.round(y / 8))).size;
+					const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
 					return {
 						h: Math.round(hdr.getBoundingClientRect().height),
 						sw: document.documentElement.scrollWidth,
 						cw: document.documentElement.clientWidth,
 						linkRows: uniqueLinkRows,
 						linkCount: navLinks.length,
+						minLinkRem: Math.min(...navLinks.map((a) => parseFloat(getComputedStyle(a).fontSize) / rootPx)),
 					};
 				})()`);
 				maxHeader1280 = Math.max(maxHeader1280, m.h);
+				assert.ok(m.minLinkRem >= 0.84, `L2 1280px ${route}: header links shrank to ${m.minLinkRem} rem`);
 				assert.ok(m.h <= 72, `M1 1280px ${route}: header height ${m.h}px exceeds 72px`);
 				assert.equal(m.linkRows, 1, `M1 1280px ${route}: .nav-links wrapped onto ${m.linkRows} rows`);
 				assert.ok(m.sw <= m.cw, `M1 1280px ${route}: horizontal overflow ${m.sw} > ${m.cw}`);

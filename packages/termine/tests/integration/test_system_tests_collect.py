@@ -22,3 +22,4 @@ def test_termine_system_tests_collect_without_an_error() -> None:
     )
     assert proc.returncode == 0, f"{proc.stdout}\n{proc.stderr}"
     assert "test_termine_publish_db.py" in proc.stdout
+    assert "test_termine_round_db.py" in proc.stdout

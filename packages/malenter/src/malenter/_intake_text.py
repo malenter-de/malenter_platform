@@ -1,9 +1,9 @@
-"""Shared text-file intake validation for CSV, HTML and JavaScript files.
+"""Shared text-file intake validation for CSV, HTML, JavaScript, iCalendar, RSS and JSON files.
 
 All structural checks here run inside the ``bwrap`` sandbox worker via
 :func:`malenter.intake.check_file_contents`; only :func:`check_text_magic`
-runs in the parent during :func:`malenter.intake.preflight_file` on the first
-16 bytes of the file.
+and the per-kind leading-byte magic helpers run in the parent during
+:func:`malenter.intake.preflight_file` on the first 16 bytes of the file.
 """
 
 from __future__ import annotations
@@ -16,6 +16,9 @@ from pathlib import Path
 # general file limit (MAX_FILE_BYTES).
 MAX_HTML_BYTES: int = 5 * 1024 * 1024  # 5 MiB
 MAX_JS_BYTES: int = 5 * 1024 * 1024  # 5 MiB
+MAX_ICAL_BYTES: int = 10 * 1024 * 1024  # 10 MiB
+MAX_RSS_BYTES: int = 5 * 1024 * 1024  # 5 MiB
+MAX_JSON_BYTES: int = 10 * 1024 * 1024  # 10 MiB
 
 # Minified official data scripts can put tens of KiB on one line; 128 KiB gives
 # comfortable headroom for them while ensuring no reader pattern meets an
@@ -80,6 +83,33 @@ _ALLOWED_HTML_DEFAULT_XMLNS = frozenset(
 _JS_LEADING_TAG_RE = re.compile(
     r"^(?:<!doctype\b|<\?xml\b|<!--|<[a-z][a-z0-9:_-]*(?=[\s/>]))",
     re.IGNORECASE,
+)
+
+_ICAL_HEADER = "BEGIN:VCALENDAR"
+_RSS_ROOT_TAG_RE = re.compile(r"<rss(?=[\s/>])", re.IGNORECASE)
+_RSS_DTD_OR_ENTITY_STR_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+_RSS_DTD_OR_ENTITY_RAW_PATTERNS: tuple[re.Pattern[bytes], ...] = (
+    re.compile(rb"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE),
+    re.compile(
+        rb"<\x00!\x00(?:\s\x00)*(?:D\x00O\x00C\x00T\x00Y\x00P\x00E\x00|E\x00N\x00T\x00I\x00T\x00Y\x00)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        rb"\x00<\x00!(?:\x00\s)*(?:\x00D\x00O\x00C\x00T\x00Y\x00P\x00E|\x00E\x00N\x00T\x00I\x00T\x00Y)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        rb"<\x00\x00\x00!\x00\x00\x00(?:\s\x00\x00\x00)*"
+        rb"(?:D\x00\x00\x00O\x00\x00\x00C\x00\x00\x00T\x00\x00\x00Y\x00\x00\x00P\x00\x00\x00E\x00\x00\x00"
+        rb"|E\x00\x00\x00N\x00\x00\x00T\x00\x00\x00I\x00\x00\x00T\x00\x00\x00Y\x00\x00\x00)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        rb"\x00\x00\x00<\x00\x00\x00!(?:\x00\x00\x00\s)*"
+        rb"(?:\x00\x00\x00D\x00\x00\x00O\x00\x00\x00C\x00\x00\x00T\x00\x00\x00Y\x00\x00\x00P\x00\x00\x00E"
+        rb"|\x00\x00\x00E\x00\x00\x00N\x00\x00\x00T\x00\x00\x00I\x00\x00\x00T\x00\x00\x00Y)",
+        re.IGNORECASE,
+    ),
 )
 
 
@@ -351,3 +381,173 @@ def check_html(path: Path, _file_size: int, display_name: str) -> None:
 def check_js(path: Path, _file_size: int, display_name: str) -> None:
     """Read and validate a JavaScript file from disk inside the sandbox worker."""
     check_js_bytes(path.read_bytes(), display_name)
+
+
+def _decode_head_lead(head: bytes) -> str:
+    """Decode leading bytes (handling UTF-8 and UTF-16 BOMs) and strip leading whitespace."""
+    if head.startswith(b"\xef\xbb\xbf"):
+        raw = head[3:]
+        text = raw.decode("latin-1")
+    elif head.startswith(b"\xff\xfe"):
+        raw = head[2:]
+        raw = raw[: len(raw) - (len(raw) % 2)]
+        text = raw.decode("utf-16-le", errors="ignore")
+    elif head.startswith(b"\xfe\xff"):
+        raw = head[2:]
+        raw = raw[: len(raw) - (len(raw) % 2)]
+        text = raw.decode("utf-16-be", errors="ignore")
+    else:
+        text = head.decode("latin-1")
+    return text.lstrip()
+
+
+def _has_rss_dtd_or_entity_bytes(raw: bytes) -> bool:
+    return any(pattern.search(raw) is not None for pattern in _RSS_DTD_OR_ENTITY_RAW_PATTERNS)
+
+
+def check_ical_magic(head: bytes, display_name: str) -> None:
+    """Parent-side leading-byte check for iCalendar files."""
+    check_text_magic(head, display_name, kind_label="iCalendar")
+    lead = _decode_head_lead(head).upper()
+    if lead and not (_ICAL_HEADER.startswith(lead) or lead.startswith(_ICAL_HEADER)):
+        raise _refuse(
+            display_name,
+            "content does not match iCalendar (expected BEGIN:VCALENDAR header)",
+        )
+
+
+def check_rss_magic(head: bytes, display_name: str) -> None:
+    """Parent-side leading-byte check for RSS files."""
+    check_text_magic(head, display_name, kind_label="RSS")
+    if _has_rss_dtd_or_entity_bytes(head):
+        raise _refuse(
+            display_name,
+            "RSS contains a forbidden XML declaration (<!DOCTYPE or <!ENTITY)",
+        )
+    lead = _decode_head_lead(head)
+    if _RSS_DTD_OR_ENTITY_STR_RE.search(lead) is not None:
+        raise _refuse(
+            display_name,
+            "RSS contains a forbidden XML declaration (<!DOCTYPE or <!ENTITY)",
+        )
+    if lead and not lead.startswith("<"):
+        raise _refuse(
+            display_name,
+            "content does not match RSS (expected leading XML '<')",
+        )
+
+
+def check_json_magic(head: bytes, display_name: str) -> None:
+    """Parent-side leading-byte check for JSON files."""
+    check_text_magic(head, display_name, kind_label="JSON")
+    lead = _decode_head_lead(head)
+    if lead and lead[0] not in ("{", "["):
+        raise _refuse(
+            display_name,
+            "content does not match JSON (expected leading '{' or '[')",
+        )
+
+
+def check_ical_bytes(
+    raw: bytes,
+    display_name: str,
+    *,
+    max_bytes: int = MAX_ICAL_BYTES,
+    max_line_chars: int = MAX_TEXT_LINE_CHARS,
+) -> None:
+    """Validate iCalendar bytes inside the sandbox worker."""
+    if len(raw) > max_bytes:
+        limit_mib = max_bytes // (1024 * 1024)
+        raise _refuse(
+            display_name,
+            f"file size ({len(raw)} bytes) exceeds maximum allowed {max_bytes} bytes "
+            f"({limit_mib} MiB) for ical",
+        )
+    text = decode_and_check_text(raw, display_name, kind_label="iCalendar")
+    check_line_length(text, display_name, kind_label="iCalendar", max_line_chars=max_line_chars)
+    stripped = text.lstrip()
+    if not stripped.upper().startswith(_ICAL_HEADER):
+        raise _refuse(
+            display_name,
+            "content does not match iCalendar (missing BEGIN:VCALENDAR header)",
+        )
+
+
+def check_rss_bytes(
+    raw: bytes,
+    display_name: str,
+    *,
+    max_bytes: int = MAX_RSS_BYTES,
+) -> None:
+    """Validate RSS bytes inside the sandbox worker.
+
+    Refuses any ``<!DOCTYPE`` or ``<!ENTITY`` declaration in any spelling or
+    encoding (ASCII/UTF-8, Windows-1252, UTF-16 LE/BE, UTF-32 LE/BE) before
+    requiring an ``<rss`` root element.
+    """
+    if len(raw) > max_bytes:
+        limit_mib = max_bytes // (1024 * 1024)
+        raise _refuse(
+            display_name,
+            f"file size ({len(raw)} bytes) exceeds maximum allowed {max_bytes} bytes "
+            f"({limit_mib} MiB) for rss",
+        )
+    check_text_magic(raw[:16], display_name, kind_label="RSS")
+    if _has_rss_dtd_or_entity_bytes(raw):
+        raise _refuse(
+            display_name,
+            "RSS contains a forbidden XML declaration (<!DOCTYPE or <!ENTITY)",
+        )
+    text = decode_and_check_text(raw, display_name, kind_label="RSS")
+    if _RSS_DTD_OR_ENTITY_STR_RE.search(text) is not None:
+        raise _refuse(
+            display_name,
+            "RSS contains a forbidden XML declaration (<!DOCTYPE or <!ENTITY)",
+        )
+    stripped = text.lstrip()
+    if not stripped.startswith("<"):
+        raise _refuse(display_name, "content does not match RSS (missing XML markup)")
+    after_trivia = _skip_leading_trivia(stripped)
+    if _RSS_ROOT_TAG_RE.match(after_trivia) is None:
+        raise _refuse(display_name, "content does not match RSS (root element is not <rss>)")
+
+
+def check_json_bytes(
+    raw: bytes,
+    display_name: str,
+    *,
+    max_bytes: int = MAX_JSON_BYTES,
+) -> None:
+    """Validate JSON bytes inside the sandbox worker."""
+    if len(raw) > max_bytes:
+        limit_mib = max_bytes // (1024 * 1024)
+        raise _refuse(
+            display_name,
+            f"file size ({len(raw)} bytes) exceeds maximum allowed {max_bytes} bytes "
+            f"({limit_mib} MiB) for json",
+        )
+    text = decode_and_check_text(raw, display_name, kind_label="JSON")
+    stripped = text.strip()
+    if not stripped:
+        raise _refuse(display_name, "content does not match JSON (file is empty)")
+    if (stripped[0] == "{" and stripped[-1] == "}") or (stripped[0] == "[" and stripped[-1] == "]"):
+        return
+    raise _refuse(
+        display_name,
+        "content does not match JSON (expected a JSON object or array)",
+    )
+
+
+def check_ical(path: Path, _file_size: int, display_name: str) -> None:
+    """Read and validate an iCalendar file from disk inside the sandbox worker."""
+    check_ical_bytes(path.read_bytes(), display_name)
+
+
+def check_rss(path: Path, _file_size: int, display_name: str) -> None:
+    """Read and validate an RSS file from disk inside the sandbox worker."""
+    check_rss_bytes(path.read_bytes(), display_name)
+
+
+def check_json(path: Path, _file_size: int, display_name: str) -> None:
+    """Read and validate a JSON file from disk inside the sandbox worker."""
+    check_json_bytes(path.read_bytes(), display_name)

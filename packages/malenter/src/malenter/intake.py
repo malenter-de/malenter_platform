@@ -46,7 +46,16 @@ from malenter._intake_text import (
     MAX_HTML_BYTES as MAX_HTML_BYTES,
 )
 from malenter._intake_text import (
+    MAX_ICAL_BYTES as MAX_ICAL_BYTES,
+)
+from malenter._intake_text import (
     MAX_JS_BYTES as MAX_JS_BYTES,
+)
+from malenter._intake_text import (
+    MAX_JSON_BYTES as MAX_JSON_BYTES,
+)
+from malenter._intake_text import (
+    MAX_RSS_BYTES as MAX_RSS_BYTES,
 )
 from malenter._intake_text import (
     MAX_TEXT_LINE_CHARS as MAX_TEXT_LINE_CHARS,
@@ -61,7 +70,13 @@ from malenter._intake_text import (
     TextCheckError,
     check_csv_bytes,
     check_html,
+    check_ical,
+    check_ical_magic,
     check_js,
+    check_json,
+    check_json_magic,
+    check_rss,
+    check_rss_magic,
     check_text_magic,
 )
 
@@ -193,6 +208,27 @@ def _magic_html(head: bytes, display_name: str) -> None:
 def _magic_js(head: bytes, display_name: str) -> None:
     try:
         check_text_magic(head, display_name, kind_label="JS")
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
+
+
+def _magic_ical(head: bytes, display_name: str) -> None:
+    try:
+        check_ical_magic(head, display_name)
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
+
+
+def _magic_rss(head: bytes, display_name: str) -> None:
+    try:
+        check_rss_magic(head, display_name)
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
+
+
+def _magic_json(head: bytes, display_name: str) -> None:
+    try:
+        check_json_magic(head, display_name)
     except TextCheckError as exc:
         raise IntakeError(str(exc)) from None
 
@@ -1086,6 +1122,27 @@ def _check_js(path: Path, file_size: int, display_name: str) -> None:
         raise IntakeError(str(exc)) from None
 
 
+def _check_ical(path: Path, file_size: int, display_name: str) -> None:
+    try:
+        check_ical(path, file_size, display_name)
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
+
+
+def _check_rss(path: Path, file_size: int, display_name: str) -> None:
+    try:
+        check_rss(path, file_size, display_name)
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
+
+
+def _check_json(path: Path, file_size: int, display_name: str) -> None:
+    try:
+        check_json(path, file_size, display_name)
+    except TextCheckError as exc:
+        raise IntakeError(str(exc)) from None
+
+
 # ---------------------------------------------------------------------------
 # File-kind registry, parent preflight, worker check and sandboxed entry point
 # ---------------------------------------------------------------------------
@@ -1141,6 +1198,30 @@ FILE_KINDS: Mapping[str, FileKindCheck] = {
         magic_checker=_magic_js,
         checker=_check_js,
         max_file_bytes=MAX_JS_BYTES,
+    ),
+    "ical": FileKindCheck(
+        kind="ical",
+        suffixes=(".ics", ".ical"),
+        allow_suffixless=False,
+        magic_checker=_magic_ical,
+        checker=_check_ical,
+        max_file_bytes=MAX_ICAL_BYTES,
+    ),
+    "rss": FileKindCheck(
+        kind="rss",
+        suffixes=(".rss", ".xml"),
+        allow_suffixless=False,
+        magic_checker=_magic_rss,
+        checker=_check_rss,
+        max_file_bytes=MAX_RSS_BYTES,
+    ),
+    "json": FileKindCheck(
+        kind="json",
+        suffixes=(".json",),
+        allow_suffixless=False,
+        magic_checker=_magic_json,
+        checker=_check_json,
+        max_file_bytes=MAX_JSON_BYTES,
     ),
 }
 

@@ -27,9 +27,19 @@ const { initialDates, moreMonths, totalUpcomingCount, remainingUpcomingCount, fu
 );
 
 const description = fill(entry.descriptions[locale], { municipality: portal.municipality });
+const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.length},sources=${data.sources.sources.length}`;
 ---
 
-<Layout {locale} {portal} navCurrent="home" alternates={entry.paths} {description} licenceId={data.dates.licence}>
+<Layout
+	{locale}
+	{portal}
+	navCurrent="home"
+	alternates={entry.paths}
+	{description}
+	licenceId={data.dates.licence}
+	dataWrittenAt={data.dates.written_at}
+	{dataCounts}
+>
 	<CalendarApp
 		client:load
 		{locale}

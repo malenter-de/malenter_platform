@@ -10,7 +10,7 @@ export type ExplainFigureMode = "actual" | "provisional" | "planned";
 export const explainMethodDe = {
 	id: "explain" as const,
 	heading: "Was steckt dahinter? – automatisch berechnet",
-	body: "Die Abschnitte „Was steckt dahinter?“ schreibt niemand von Hand. Ein Programm erzeugt sie aus den Zahlen des Plans, für den ganzen Haushalt eines abgeschlossenen Jahres aus dem Jahresabschluss: Es zählt jede Art von Ausgaben mit einem Betrag ungleich 0 € auf, zeigt, wie viel davon eigene Einnahmen decken, und nennt, was sich gegenüber dem Vorjahr geändert hat. Es nutzt keine künstliche Intelligenz und bewertet nichts.",
+	body: "Die Abschnitte „Was steckt dahinter?“ schreibt niemand von Hand. Ein Programm erzeugt sie aus den Zahlen des Plans, für den ganzen Haushalt eines abgeschlossenen Jahres aus dem Jahresabschluss: Es zählt jede Ausgabenart auf, die nicht bei 0 € liegt, zeigt, wie viel davon eigene Einnahmen decken, und nennt, was sich gegenüber dem Vorjahr geändert hat. Es nutzt keine künstliche Intelligenz und bewertet nichts.",
 };
 
 export const explainDe = {
@@ -339,7 +339,7 @@ export const explainDe = {
 			result: "Ergebnis",
 		},
 		interestReceivedRowLabel: "davon Zinserträge",
-		interestPaidRowLabel: "davon gezahlte Zinsen",
+		interestPaidRowLabel: "davon Zinsausgaben",
 		roundingDiffNote:
 			"Rundungsdifferenz: Durch das Runden von Cent-Beträgen auf ganze Euro weicht die Summe der Zeilen um {diff} vom ausgewiesenen Ergebnis ab.",
 		colStep: "Block im Plan",
@@ -368,8 +368,8 @@ export const explainDe = {
 					},
 					financial_result: {
 						label: "Zinsen (netto)",
-						noteZero: "Zinserträge minus gezahlte Zinsen. Hier sind keine Zinsen eingeplant.",
-						noteDetail: "Zinserträge ({received}) minus gezahlte Zinsen ({paid}).",
+						noteZero: "Zinserträge minus Zinsausgaben. Hier sind keine Zinsen eingeplant.",
+						noteDetail: "Zinserträge samt Gewinnanteilen ({received}) minus Zinsausgaben ({paid}).",
 					},
 					internal_charges: {
 						label: "Interne Verrechnungen (interne Leistungsbeziehungen)",
@@ -401,8 +401,8 @@ export const explainDe = {
 					},
 					financial_result: {
 						label: "Zinsen (netto)",
-						noteZero: "Zinserträge minus gezahlte Zinsen. Hier fielen keine Zinsen an.",
-						noteDetail: "Zinserträge ({received}) minus gezahlte Zinsen ({paid}).",
+						noteZero: "Zinserträge minus Zinsausgaben. Hier fielen keine Zinsen an.",
+						noteDetail: "Zinserträge samt Gewinnanteilen ({received}) minus Zinsausgaben ({paid}).",
 					},
 					internal_charges: {
 						label: "Interne Verrechnungen (interne Leistungsbeziehungen)",
@@ -434,8 +434,8 @@ export const explainDe = {
 					},
 					financial_result: {
 						label: "Zinsen (netto)",
-						noteZero: "Zinserträge minus gezahlte Zinsen. Hier fielen keine Zinsen an.",
-						noteDetail: "Zinserträge ({received}) minus gezahlte Zinsen ({paid}).",
+						noteZero: "Zinserträge minus Zinsausgaben. Hier fielen keine Zinsen an.",
+						noteDetail: "Zinserträge samt Gewinnanteilen ({received}) minus Zinsausgaben ({paid}).",
 					},
 					internal_charges: {
 						label: "Interne Verrechnungen (interne Leistungsbeziehungen)",

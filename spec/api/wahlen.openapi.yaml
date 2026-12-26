@@ -193,7 +193,11 @@ components:
         official_url: {type: string, format: uri}
         sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         retrieved_on: {type: string, format: date}
-        licence: {type: [string, "null"], description: "As the publisher names it; null when none is named."}
+        licence:
+          type: [string, "null"]
+          description: >-
+            As the publisher names it (or the dataset catalogue tokens
+            `other-open` / `other-closed`); null when none is named.
         channel: {type: string, enum: [official, archived, mirror, transcribed]}
         role: {type: string, enum: [primary, second_source]}
     Basis:
@@ -257,7 +261,14 @@ components:
         with_card: {type: [integer, "null"], description: Entitled voters with a polling card.}
         with_card_percent: {type: [number, "null"]}
         invalid: {type: [integer, "null"]}
-        valid: {type: [integer, "null"]}
+        valid:
+          type: [integer, "null"]
+          description: >-
+            Valid votes as printed by the official file. Where a single-vote
+            source omits a separate valid-votes field and every option carries
+            a complete integer count not exceeding `voters`, `valid` is the sum
+            of those option votes and an explanatory note stands in
+            `ElectionDetail.notes` (`votes_equal_valid` is not run).
     Comparison:
       type: object
       description: The change against the election before, or why there is none.
@@ -321,6 +332,7 @@ components:
       properties:
         total: {type: integer}
         majority: {type: integer, description: "Computed here as floor(total / 2) + 1, never in the page."}
+        regular: {type: [integer, "null"], description: "Regular council seats by statute as printed, or null when unstated."}
         groups:
           type: array
           items:
@@ -332,6 +344,8 @@ components:
               party_key: {type: [string, "null"]}
               seats: {type: integer}
               direct_seats: {type: [integer, "null"]}
+              women: {type: [integer, "null"], description: "Elected women as printed in the official seat table; null when unstated."}
+              men: {type: [integer, "null"], description: "Elected men as printed in the official seat table; null when unstated."}
     AreaList:
       type: object
       additionalProperties: false
@@ -372,13 +386,34 @@ components:
         places: {type: array, items: {$ref: "#/components/schemas/PlaceResult"}}
         units: {type: array, description: Postal districts included., items: {$ref: "#/components/schemas/UnitResult"}}
         seats: {oneOf: [{$ref: "#/components/schemas/Seats"}, {type: "null"}]}
+        notes:
+          type: array
+          description: >-
+            Optional reader-facing notes in both languages explaining scope,
+            statutory rules (such as votes per voter) or source caveats that
+            affect how figures are read. Omitted when empty.
+          items: {$ref: "#/components/schemas/Text"}
         checks:
           type: array
           items:
             type: object
             additionalProperties: false
             required: [name, passed, note]
-            properties: {name: {type: string}, passed: {type: boolean}, note: {type: [string, "null"]}}
+            properties:
+              name: {type: string}
+              passed:
+                type: [boolean, "null"]
+                description: "True when passed (including partial comparisons with status 'partial'), false when failed (accepted), or null when not compared (with status 'not_compared')."
+              status:
+                type: string
+                enum: [passed, partial, failed, not_compared]
+                description: "Explicit check outcome; present when a check is partial or could not be compared."
+              note:
+                type: [string, "null"]
+                description: "Technical diagnostic summary; null when passed without caveat."
+              reason:
+                description: "Reader-facing explanation in both languages when a check is partial, not compared, or accepted failed."
+                oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
         sources: {type: array, minItems: 1, items: {$ref: "#/components/schemas/Source"}}
     SeriesPoint:
       type: object
@@ -390,6 +425,12 @@ components:
         basis: {$ref: "#/components/schemas/Basis"}
         votes: {type: [integer, "null"]}
         share_percent: {type: [number, "null"]}
+        printed_name:
+          type: [string, "null"]
+          description: >-
+            Name printed on the ballot in this election when it differs from
+            the party identity's `short_name` and `name`; null when it equals
+            the series name.
         joined: {type: boolean, description: Whether a line may join it to the point before.}
         break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
     PartySeries:
@@ -457,7 +498,7 @@ components:
         unit_numbers: {type: array, items: {type: string}}
         comparable: {type: boolean}
         break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
-        evidence: {type: string}
+        evidence: {$ref: "#/components/schemas/Text"}
     PlaceList:
       type: object
       additionalProperties: false
@@ -752,7 +793,7 @@ components:
       required: [election, unit_kind, unit_number, postal_mode, place, contest, option, party_key, votes, source_id, source_ref]
       properties:
         election: {type: string}
-        unit_kind: {type: string, enum: [ballot_box, postal, total]}
+        unit_kind: {type: string, enum: [ballot_box, postal, municipality_part, total]}
         unit_number: {type: string}
         postal_mode: {type: [string, "null"], enum: [included, separate, excluded, null]}
         place: {type: [string, "null"]}

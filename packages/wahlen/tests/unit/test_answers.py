@@ -28,12 +28,12 @@ from wahlen.math_rules import (
 )
 from wahlen.model import ContestRow, NoteRow
 from wahlen.parties import load_party_registry
-from wahlen.places import parse_places_config
+from wahlen.places import PlacesConfig, parse_places_config
 
 pytestmark = pytest.mark.unit
 
 
-def _simple_places() -> object:
+def _simple_places() -> PlacesConfig:
     return parse_places_config(
         {
             "place": [
@@ -44,7 +44,7 @@ def _simple_places() -> object:
                         {
                             "elections": {"from": date(2013, 1, 1), "to": date(2017, 12, 31)},
                             "numbers": ["1"],
-                            "evidence": "2017 register",
+                            "evidence": {"de": "Wahlverzeichnis 2017", "en": "2017 register"},
                             "comparable_with_next": False,
                             "break_reason": {
                                 "de": "Grenze 2021 verschoben.",
@@ -54,7 +54,7 @@ def _simple_places() -> object:
                         {
                             "elections": {"from": date(2021, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "2021 register",
+                            "evidence": {"de": "Wahlverzeichnis 2021", "en": "2021 register"},
                         },
                     ],
                 },
@@ -65,7 +65,7 @@ def _simple_places() -> object:
                         {
                             "elections": {"from": date(2013, 1, 1)},
                             "numbers": ["2"],
-                            "evidence": "Stable village",
+                            "evidence": {"de": "Unveränderter Ortsteil", "en": "Stable village"},
                         }
                     ],
                 },
@@ -372,14 +372,22 @@ def test_followup_anomalies_null_total_counted_with_other_and_joint_postal(
                     "slug": "dorf-a",
                     "name": "Dorf A",
                     "units": [
-                        {"elections": {"from": date(2000, 1, 1)}, "numbers": ["1"], "evidence": "e"}
+                        {
+                            "elections": {"from": date(2000, 1, 1)},
+                            "numbers": ["1"],
+                            "evidence": {"de": "Beleg", "en": "e"},
+                        }
                     ],
                 },
                 {
                     "slug": "dorf-b",
                     "name": "Dorf B",
                     "units": [
-                        {"elections": {"from": date(2000, 1, 1)}, "numbers": ["2"], "evidence": "e"}
+                        {
+                            "elections": {"from": date(2000, 1, 1)},
+                            "numbers": ["2"],
+                            "evidence": {"de": "Beleg", "en": "e"},
+                        }
                     ],
                 },
             ]

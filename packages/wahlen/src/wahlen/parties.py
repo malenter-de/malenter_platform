@@ -3,27 +3,49 @@
 Ships a national registry of German parties (across renames and spelling
 variants) and merges instance-specific local voter groups or explicit
 party-less options from ``instances/<name>/elections/parties.toml``. Any
-unmapped option stops the run and names its printed label.
+unmapped option stops the run and names its printed label; only a ballot of persons (a
+mayoral election) keeps a name without a party.
 """
 
 from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
 from malenter.instance import (
     InstanceConfigError,
     field_error,
+    optional_non_empty_str,
     read_toml,
     require_non_empty_str,
 )
-from wahlen.model import ContestRow, OptionRow, PartyKind
+from wahlen.model import ContestRow, ElectionKind, OptionRow, PartyKind
 
 _NATIONAL_PARTIES_PATH = Path(__file__).resolve().parent / "data" / "national_parties.toml"
 _PARTY_KINDS = frozenset({"party", "voter_group"})
+# Ballots that name persons. Everywhere else a reader's "candidate" carries a
+# party label (the first votes of a federal election), so an unknown one stops.
+_PERSON_ELECTIONS: frozenset[ElectionKind] = frozenset({"mayor", "district_administrator"})
+_PRINTED_SUM_GROUP_LABELS = frozenset(
+    {
+        "einzelbewerber",
+        "einzelbewerber/-in",
+        "einzelbewerber/-innen",
+        "einzelbewerber/in",
+        "einzelbewerber:in",
+        "einzelbewerber:innen",
+        "einzelbewerber/einzelbewerberinnen",
+        "wählergruppen",
+    }
+)
+
+
+def is_printed_sum_group_label(label: str) -> bool:
+    """Return True when ``label`` is a printed residual sum (e.g. Einzelbewerber, Wählergruppen)."""
+    return _normalize_label(label).casefold() in _PRINTED_SUM_GROUP_LABELS
 
 
 class PartyMappingError(ValueError):
@@ -72,6 +94,16 @@ class PartyIdentity:
     name: str
     kind: PartyKind
     aliases: tuple[str, ...]
+    successor_of: str | None = None
+    evidence: str | None = None
+
+    def evidence_text(self) -> str:
+        """Return explicit evidence text or a concise summary of declared aliases."""
+        if self.evidence:
+            return self.evidence
+        if len(self.aliases) <= 1:
+            return "Single printed name."
+        return f"Printed names: {', '.join(self.aliases)}."
 
     def to_dict(self) -> dict[str, str]:
         """Serialise to the OpenAPI ``Party`` schema."""
@@ -94,16 +126,24 @@ class PartyRegistry:
     parties_by_key: Mapping[str, PartyIdentity]
     alias_to_key: Mapping[str, str]
     unaligned_labels: frozenset[str] = frozenset()
+    names_persons: bool = False
+
+    def for_election(self, kind: ElectionKind) -> PartyRegistry:
+        """Return the registry as it applies to an election of ``kind``."""
+        return replace(self, names_persons=kind in _PERSON_ELECTIONS)
 
     def lookup(self, option: OptionRow) -> str | None:
         """Resolve ``option`` to a ``party_key``, or ``None`` if explicitly party-less.
 
+        On a ballot of persons (``for_election`` of a mayoral election) a
+        ``candidate`` the registry does not know returns ``None``: the name
+        stays as printed, without a party identity.
+
         Raises:
-            PartyMappingError: If ``option`` is a ``list`` or ``candidate`` whose
-                printed name is neither in the registry nor explicitly listed as
-                party-less.
+            PartyMappingError: If the printed name is neither in the registry
+                nor explicitly listed as party-less.
         """
-        if option.kind in ("group", "answer"):
+        if option.kind in ("group", "answer") or is_printed_sum_group_label(option.printed_name):
             return None
 
         candidates = [_normalize_label(option.printed_name)]
@@ -118,6 +158,9 @@ class PartyRegistry:
             if cand in self.unaligned_labels:
                 return None
 
+        if self.names_persons and option.kind == "candidate":
+            return None
+
         raise PartyMappingError((option.printed_name,))
 
     def map_contests(
@@ -125,25 +168,40 @@ class PartyRegistry:
         contests: Sequence[ContestRow],
         *,
         election: str | None = None,
+        active_positions: Mapping[tuple[str, int], frozenset[int]] | None = None,
     ) -> dict[tuple[str, int, int], str | None]:
         """Map every option of ``contests`` keyed by ``(contest.kind, contest.position, opt.position)``.
 
-        Collects all unmapped printed names before raising ``PartyMappingError``.
+        When ``active_positions`` is provided, options absent from a contest's
+        active set (e.g. all-zero local voter groups from other municipalities in
+        a statewide workbook) are looked up best-effort so known national parties
+        stay declared while unrelated foreign local groups do not stop the run.
+        Every active option (or every option when ``active_positions`` is ``None``)
+        must map cleanly or ``PartyMappingError`` is raised.
         """
         mapped: dict[tuple[str, int, int], str | None] = {}
         unmapped: list[str] = []
         seen_unmapped: set[str] = set()
         for contest in contests:
             seen_keys: dict[str, str] = {}
+            active_for_contest = (
+                None
+                if active_positions is None
+                else active_positions.get((contest.kind, contest.position))
+            )
             for option in contest.options:
+                is_active = active_for_contest is None or option.position in active_for_contest
                 try:
                     party_key = self.lookup(option)
                 except PartyMappingError:
+                    if not is_active:
+                        mapped[(contest.kind, contest.position, option.position)] = None
+                        continue
                     if option.printed_name not in seen_unmapped:
                         seen_unmapped.add(option.printed_name)
                         unmapped.append(option.printed_name)
                     continue
-                if party_key is not None:
+                if party_key is not None and is_active:
                     prev_name = seen_keys.get(party_key)
                     if prev_name is not None:
                         raise DuplicatePartyMappingError(
@@ -193,6 +251,8 @@ def _parse_party_entries(
             if not isinstance(alias, str) or not alias.strip():
                 raise field_error(path, f"{prefix}.aliases[{a_idx}]", "must be a non-empty string")
             aliases.append(_normalize_label(alias))
+        successor_of = optional_non_empty_str(item, "successor_of", path, f"{prefix}.successor_of")
+        evidence = optional_non_empty_str(item, "evidence", path, f"{prefix}.evidence")
         identities.append(
             PartyIdentity(
                 key=key,
@@ -200,6 +260,8 @@ def _parse_party_entries(
                 name=name,
                 kind=cast("PartyKind", kind_raw),
                 aliases=tuple(aliases),
+                successor_of=successor_of,
+                evidence=evidence,
             )
         )
 
@@ -255,15 +317,16 @@ def load_national_parties() -> list[PartyIdentity]:
 
 def load_party_registry(instance_parties_path: Path | None = None) -> PartyRegistry:
     """Load the national party list and merge optional instance ``parties.toml``."""
-    national = load_national_parties()
+    nat_raw = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
+    national, nat_unaligned = _parse_party_entries(nat_raw, _NATIONAL_PARTIES_PATH)
     if instance_parties_path is None or not instance_parties_path.is_file():
-        return build_party_registry(national)
+        return build_party_registry(national, unaligned_labels=frozenset(nat_unaligned))
 
     raw = read_toml(instance_parties_path)
     instance_parties, unaligned = _parse_party_entries(raw, instance_parties_path)
     return build_party_registry(
         national,
         instance_parties,
-        frozenset(unaligned),
+        frozenset(nat_unaligned | unaligned),
         source_path=instance_parties_path,
     )

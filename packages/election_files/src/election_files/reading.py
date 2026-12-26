@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
+AreaKeySource = Literal["read", "supplied"]
 ElectionKind = Literal[
     "federal",
     "european",
@@ -29,9 +30,10 @@ ElectionKind = Literal[
 ResultStatus = Literal["preliminary", "final", "corrected", "unstated"]
 ContestKind = Literal["first_vote", "second_vote", "single", "question"]
 OptionKind = Literal["list", "candidate", "answer", "group"]
-UnitKind = Literal["ballot_box", "postal", "total"]
+UnitKind = Literal["ballot_box", "postal", "municipality_part", "total"]
 PostalMode = Literal["included", "separate", "excluded"]
 
+AREA_KEY_SOURCES: frozenset[str] = frozenset({"read", "supplied"})
 ELECTION_KINDS: frozenset[str] = frozenset(
     {
         "federal",
@@ -48,7 +50,7 @@ ELECTION_KINDS: frozenset[str] = frozenset(
 RESULT_STATUSES: frozenset[str] = frozenset({"preliminary", "final", "corrected", "unstated"})
 CONTEST_KINDS: frozenset[str] = frozenset({"first_vote", "second_vote", "single", "question"})
 OPTION_KINDS: frozenset[str] = frozenset({"list", "candidate", "answer", "group"})
-UNIT_KINDS: frozenset[str] = frozenset({"ballot_box", "postal", "total"})
+UNIT_KINDS: frozenset[str] = frozenset({"ballot_box", "postal", "municipality_part", "total"})
 POSTAL_MODES: frozenset[str] = frozenset({"included", "separate", "excluded"})
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -358,7 +360,7 @@ class UnitContestResult:
 
 @dataclass(frozen=True)
 class Unit:
-    """One counted unit: polling district, postal district, or printed total."""
+    """One counted unit: polling district, postal district, municipality part, or printed total."""
 
     area_key: str
     number: str
@@ -369,9 +371,11 @@ class Unit:
     areas: tuple[AreaRef, ...]
     contests: tuple[UnitContestResult, ...]
     election_kind: ElectionKind | None = None
+    area_key_source: AreaKeySource = "read"
 
     def __post_init__(self) -> None:
         require_str(self.area_key, "unit.area_key", non_empty=True)
+        require_literal(self.area_key_source, AREA_KEY_SOURCES, "unit.area_key_source")
         require_str(self.number, "unit.number", non_empty=False)
         optional_str(self.printed_name, "unit.printed_name", non_empty=True)
         require_literal(self.kind, UNIT_KINDS, "unit.kind")
@@ -384,6 +388,13 @@ class Unit:
             if self.postal_mode not in {"included", "separate", None}:
                 raise ReadingValidationError(
                     "ballot_box unit requires postal_mode in ('included', 'separate', None), "
+                    f"got {self.postal_mode!r}"
+                )
+        elif self.kind == "municipality_part":
+            if self.postal_mode not in {"included", "separate", "excluded", None}:
+                raise ReadingValidationError(
+                    "municipality_part unit requires postal_mode in "
+                    "('included', 'separate', 'excluded', None), "
                     f"got {self.postal_mode!r}"
                 )
         elif self.kind == "total" and self.postal_mode not in {"included", "excluded", None}:
@@ -498,10 +509,13 @@ class Reading:
             if n.code in ("postal_mode_unstated", "collects_other_postal_votes")
             and n.source_ref is not None
         }
+        has_supplied_note = any(
+            n.code == "source_remark" and "area key" in n.message.lower() for n in self.notes
+        )
         for label, group in (("units", self.units), ("printed_totals", self.printed_totals)):
             for unit in group:
                 if (
-                    unit.kind in ("ballot_box", "total")
+                    unit.kind in ("ballot_box", "municipality_part", "total")
                     and unit.postal_mode is None
                     and unit.source_ref not in postal_null_refs
                 ):
@@ -509,4 +523,9 @@ class Reading:
                         f"{label} {unit.kind} with postal_mode=None requires a "
                         f"'postal_mode_unstated' or 'collects_other_postal_votes' note "
                         f"matching source_ref ({unit.source_ref})"
+                    )
+                if unit.area_key_source == "supplied" and not has_supplied_note:
+                    raise ReadingValidationError(
+                        f"{label} unit with area_key_source='supplied' requires a "
+                        f"supplied area key source_remark note ({unit.source_ref})"
                     )

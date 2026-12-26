@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import svelte from "@astrojs/svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
+import termineLiveBuild from "./scripts/live-build.mjs";
 import { loadCalendarData, loadCalendarPortalConfigSync } from "./src/lib/api/frozen.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,7 +32,7 @@ function builtDatesSnapshot() {
 // https://astro.build/config
 export default defineConfig({
 	site: portal.site,
-	integrations: [svelte(), builtDatesSnapshot()],
+	integrations: [svelte(), builtDatesSnapshot(), termineLiveBuild()],
 	compressHTML: true,
 	vite: {
 		plugins: [tailwindcss()],

@@ -2,9 +2,12 @@
 
 Usage::
 
-    python -m wahlen read <file> [--key <official-key>] [--companion <field-names.xlsx>] \\
-        [--publisher-url <url>] [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
-    python -m wahlen freeze --instance <name> --archive <folder> --out <folder> \\
+    python -m wahlen read <file> [--key <official-key>] [--area-name <name>] \\
+        [--companion <field-names.xlsx>] [--publisher-url <url>] \\
+        [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
+    python -m wahlen load --instance <name> --source <id> --fetched-at <iso-date> \\
+        [--companion <field-names.xlsx>] <file> [<file> ...]
+    python -m wahlen freeze --instance <name> --archive [NAME=]<folder> [...] --out <folder> \\
         [--spec <path>] [--release-label <label>] [--released-at <iso-datetime>]
     python -m wahlen records --instance <name> [--today YYYY-MM-DD]
 """
@@ -17,14 +20,21 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import psycopg
+
 from election_files import ElectionFileError, reading_to_json
+from malenter.areas import AreaError
+from malenter.config import ConfigError, database_url
+from malenter.db import psycopg_url
 from malenter.freeze import YAML_ERROR, ContractValidationError
 from malenter.instance import InstanceConfigError, load_instance
 from malenter.intake import IntakeError, IntakeException
+from malenter.load import LoadError
 from malenter.sandbox import SandboxError
 from wahlen.checks import CheckFailureError
 from wahlen.freeze import SourceHashMismatchError, freeze_instance
 from wahlen.instance import resolve_instance_dir
+from wahlen.load import load_election_files
 from wahlen.model import ReadingContradictionError
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError, PlaceConfigError
@@ -46,12 +56,17 @@ def _build_parser() -> argparse.ArgumentParser:
     read_p.add_argument(
         "file",
         type=Path,
-        help="Path to the election file (.zip, .csv, .xls, or .xlsx).",
+        help="Path to the election file (.zip, .csv, .xls, .xlsx, .js, .html, .htm, or .pdf).",
     )
     read_p.add_argument(
         "--key",
         default=None,
         help="Official municipality key (8-digit AGS, 11-digit key, or 12-digit ARS).",
+    )
+    read_p.add_argument(
+        "--area-name",
+        default=None,
+        help="Municipality or area name when a local result page covers more than one area.",
     )
     read_p.add_argument(
         "--companion",
@@ -96,9 +111,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     freeze_p.add_argument(
         "--archive",
-        type=Path,
+        action="append",
         required=True,
-        help="Archive root folder holding the declared election files.",
+        help=(
+            "Archive root folder as NAME=PATH (repeatable per publisher) or a "
+            "single unnamed PATH for instances without named archive roots."
+        ),
     )
     freeze_p.add_argument(
         "--out",
@@ -138,7 +156,73 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Reference date YYYY-MM-DD (defaults to today in UTC).",
     )
+
+    load_p = sub.add_parser(
+        "load",
+        help="Read archived election files inside the sandbox, check them and load into Postgres.",
+    )
+    load_p.add_argument(
+        "--instance",
+        required=True,
+        help="Instance directory path or bare instance name under instances/.",
+    )
+    load_p.add_argument(
+        "--source",
+        required=True,
+        help="Publisher source TOML id or filename stem under instances/<name>/sources/.",
+    )
+    load_p.add_argument(
+        "--fetched-at",
+        required=True,
+        help="ISO date (YYYY-MM-DD) or ISO timestamp when the archived file was fetched.",
+    )
+    load_p.add_argument(
+        "--companion",
+        type=Path,
+        default=None,
+        help="Optional explicit companion field-name workbook (.xlsx) for a coded CSV.",
+    )
+    load_p.add_argument(
+        "--election-source",
+        default=None,
+        help=(
+            "Optional source id from elections/sources.toml to select one declaration "
+            "(two declarations sharing one file SHA-256 are not supported yet)."
+        ),
+    )
+    load_p.add_argument(
+        "files",
+        nargs="+",
+        type=Path,
+        help="One or more archived election files (.zip, .csv, .xls, or .xlsx).",
+    )
     return parser
+
+
+def _parse_archive_args(raw_archives: Sequence[str]) -> Path | dict[str, Path]:
+    named: dict[str, Path] = {}
+    unnamed: list[Path] = []
+    for entry in raw_archives:
+        if "=" in entry:
+            name, raw_path = entry.split("=", 1)
+            name = name.strip()
+            raw_path = raw_path.strip()
+            if not name or not raw_path:
+                raise ValueError(f"Invalid --archive specification {entry!r}; expected NAME=PATH")
+            if name in named:
+                raise ValueError(f"Duplicate --archive name {name!r}")
+            named[name] = Path(raw_path).expanduser()
+        else:
+            unnamed.append(Path(entry).expanduser())
+    if named and unnamed:
+        raise ValueError(
+            "Cannot mix named (--archive NAME=PATH) and unnamed (--archive PATH) roots"
+        )
+    if named:
+        return named
+    if len(unnamed) != 1:
+        raise ValueError("Pass one unnamed --archive PATH or use --archive NAME=PATH for each root")
+    return unnamed[0]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -156,6 +240,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reading = read_election_file_sandboxed(
                 args.file,
                 key=args.key,
+                area_name=args.area_name,
                 companion=args.companion,
                 publisher_url=args.publisher_url,
                 max_member_bytes=args.max_member_bytes,
@@ -172,15 +257,35 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "freeze":
             instance_dir = resolve_instance_dir(args.instance)
+            archives = _parse_archive_args(args.archive)
             written = freeze_instance(
                 instance_dir,
-                args.archive,
+                archives,
                 args.out,
                 spec_path=args.spec,
                 release_label=args.release_label,
                 released_at=args.released_at,
             )
             print(f"Wrote {len(written)} frozen election answer(s) to {args.out}")
+            return 0
+        if args.command == "load":
+            instance_dir = resolve_instance_dir(args.instance)
+            conninfo = psycopg_url(database_url())
+            with psycopg.connect(conninfo) as conn:
+                results = load_election_files(
+                    conn,
+                    instance_dir=instance_dir,
+                    source_id=args.source,
+                    files=args.files,
+                    fetched_at=args.fetched_at,
+                    companion=args.companion,
+                    election_source_id=args.election_source,
+                )
+            for res in results:
+                print(
+                    f"{res.election_slug} ({res.source_key}, {res.role}): "
+                    f"{res.action} load_id={res.load_id} version={res.version}"
+                )
             return 0
         if args.command == "records":
             instance_dir = resolve_instance_dir(args.instance)
@@ -193,12 +298,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"All election records for {instance_dir} are current as of {today.isoformat()}.")
             return 0
     except (
+        AreaError,
         CheckFailureError,
+        ConfigError,
         ContractValidationError,
         ElectionFileError,
         FileNotFoundError,
         InstanceConfigError,
         IntakeError,
+        LoadError,
         OSError,
         PartyMappingError,
         PlaceAssignmentError,
@@ -208,6 +316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         SourceHashMismatchError,
         ValueError,
         YAML_ERROR,
+        psycopg.Error,
     ) as exc:
         print(f"wahlen error: {exc}", file=sys.stderr)
         return 1

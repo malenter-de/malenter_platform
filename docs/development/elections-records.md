@@ -89,6 +89,12 @@ not the wall clock; pass `--released-at` when freezing on a later day with
 unchanged sources so due coming elections are dropped:
 
 ```bash
-just elections-freeze --instance instances/<name> --archive <archive> \
+just elections-freeze --instance instances/<name> \
+  --archive bundeswahlleiterin=<archive> \
+  --archive statistik_nord=<archive> \
+  --archive wahlen_sh=<archive> \
   --out _workspace/wahlen_api --released-at 2027-05-01T00:00:00Z
 ```
+
+Instances whose `sources.toml` declares no `archive = "<name>"` pass a single
+unnamed `--archive <folder>` instead.

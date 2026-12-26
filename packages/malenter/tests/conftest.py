@@ -368,6 +368,71 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },
+        "wahlen.check": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.contest": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.election": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.load": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.note": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.option": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.party": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.place": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.place_unit": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.seat": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.turnout": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.unit": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "wahlen.vote": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
     },
     sequences={
         "beteiligungen.holding_fact_id_seq": {
@@ -470,6 +535,46 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _NONE,
             "malenter_api": _NONE,
         },
+        "wahlen.check_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "wahlen.contest_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "wahlen.election_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "wahlen.load_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "wahlen.note_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "wahlen.option_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "wahlen.place_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "wahlen.unit_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
     },
     schemas={
         "beteiligungen": {
@@ -517,6 +622,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _SCHEMA_USE,
             "malenter_api": _NONE,
         },
+        "wahlen": {
+            "malenter_loader": _SCHEMA_USE,
+            "malenter_release": _SCHEMA_USE,
+            "malenter_api": _NONE,
+        },
     },
     default_tables={
         ("malenter_owner", "beteiligungen"): {
@@ -559,6 +669,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },
+        ("malenter_owner", "wahlen"): {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
     },
     default_sequences={
         ("malenter_owner", "beteiligungen"): {
@@ -592,6 +707,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_api": _NONE,
         },
         ("malenter_owner", "termine"): {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        ("malenter_owner", "wahlen"): {
             "malenter_loader": _SEQ_USE,
             "malenter_release": _NONE,
             "malenter_api": _NONE,

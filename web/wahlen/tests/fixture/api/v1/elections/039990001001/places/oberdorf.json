@@ -18,7 +18,10 @@
 			],
 			"comparable": true,
 			"break_reason": null,
-			"evidence": "District 1 covered Oberdorf together with later Seefeld in 2017 (Erlenhagen municipal notice 2017)."
+			"evidence": {
+				"de": "Wahlbezirk 1 umfasste 2017 Oberdorf zusammen mit dem späteren Ortsteil Seefeld (Bekanntmachung der Gemeinde Erlenhagen 2017).",
+				"en": "District 1 covered Oberdorf together with later Seefeld in 2017 (Erlenhagen municipal notice 2017)."
+			}
 		},
 		{
 			"election": "bundestagswahl-2021",
@@ -30,7 +33,10 @@
 				"de": "Neuzuschnitt der Wahlbezirke: Seefeld (Wahlbezirk 2) wurde vor 2021 aus Oberdorf ausgegliedert.",
 				"en": "Polling district boundaries redrawn: Seefeld (district 2) was split off from Oberdorf before 2021."
 			},
-			"evidence": "District 1 after Seefeld split into District 2 (municipal street list 2021)."
+			"evidence": {
+				"de": "Wahlbezirk 1 nach Ausgliederung von Seefeld in Wahlbezirk 2 (Straßenverzeichnis 2021).",
+				"en": "District 1 after Seefeld split into District 2 (municipal street list 2021)."
+			}
 		},
 		{
 			"election": "gemeindewahl-2023",
@@ -39,7 +45,10 @@
 			],
 			"comparable": true,
 			"break_reason": null,
-			"evidence": "District 1 per polling-district assignment for the 2023 municipal election."
+			"evidence": {
+				"de": "Wahlbezirk 1 gemäß Wahlbezirkseinteilung zur Gemeindewahl 2023.",
+				"en": "District 1 per polling-district assignment for the 2023 municipal election."
+			}
 		},
 		{
 			"election": "bundestagswahl-2025",
@@ -48,7 +57,10 @@
 			],
 			"comparable": true,
 			"break_reason": null,
-			"evidence": "District 1 unchanged compared with 2021 and 2023 (municipal street list 2025)."
+			"evidence": {
+				"de": "Wahlbezirk 1 unverändert gegenüber 2021 und 2023 (Straßenverzeichnis 2025).",
+				"en": "District 1 unchanged compared with 2021 and 2023 (municipal street list 2025)."
+			}
 		}
 	],
 	"kinds": [

@@ -1,7 +1,7 @@
 # Dataset pipeline manifest for the municipal organisations and holdings application.
 # Schema: spec/dataset.schema.json
 id = "beteiligungen"
-order = 50
+order = 60
 
 [source]
 require_year = true

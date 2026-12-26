@@ -167,14 +167,14 @@ name = "Norddorf und Süddorf"
 [[place.units]]
 elections = { from = 2017-01-01, to = 2019-12-31 }
 numbers = ["1", "2"]
-evidence = "Districts 1 and 2 in 2017."
+evidence = { de = "Wahlbezirke 1 und 2 im Jahr 2017.", en = "Districts 1 and 2 in 2017." }
 comparable_with_next = false
 break_reason = { de = "Wahlbezirke 1 und 2 wurden 2021 mit neuem Zuschnitt zusammengelegt.", en = "Districts 1 and 2 were merged with redrawn boundaries in 2021." }
 
 [[place.units]]
 elections = { from = 2020-01-01 }
 numbers = ["1"]
-evidence = "Merged district 1 from 2021 onward."
+evidence = { de = "Zusammengelegter Wahlbezirk 1 ab 2021.", en = "Merged district 1 from 2021 onward." }
 
 [[place]]
 slug = "westfeld"
@@ -183,13 +183,13 @@ name = "Westfeld"
 [[place.units]]
 elections = { from = 2017-01-01, to = 2019-12-31 }
 numbers = ["3"]
-evidence = "District 3 in 2017."
+evidence = { de = "Wahlbezirk 3 im Jahr 2017.", en = "District 3 in 2017." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2020-01-01 }
 numbers = ["2"]
-evidence = "Renumbered to district 2 in 2021 without boundary change."
+evidence = { de = "2021 ohne Zuschnittsänderung in Wahlbezirk 2 umnummeriert.", en = "Renumbered to district 2 in 2021 without boundary change." }
 
 [[unresolved]]
 election = "bundestagswahl-2013"

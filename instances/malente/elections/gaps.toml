@@ -1,24 +1,22 @@
 # Documented election data gaps for Malente.
-# Source: docs/research/elections-2026-12.md ("Coverage" and "Whom to ask for what").
-# State (2005-2022), county (2008, 2018, 2023), municipal (2018, 2023) and
-# mayoral (2016 first ballot, 2022) official files are archived and await their
-# format readers in follow-up packages; listed here are every missing official
-# record since 2000 from the research note's coverage tables plus the two state
-# referendums (1997, 1998) that lack municipality-level figures.
+# Source: docs/research/elections-2026-12.md ("Coverage").
+# Lists every official election between 2000 and today that is missing or only
+# partly loaded (plus the 1997/1998 state referendums lacking municipality
+# figures), stating honestly what exists without claiming anybody was asked.
 
 [[gap]]
 kind = "state_referendum"
 from = 1997-11-30
 to = 1997-11-30
 missing = "votes"
-note = { de = "Volksentscheid 1997: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht.", en = "1997 state referendum: no official result is published for the municipality." }
+note = { de = "Volksentscheid 1997: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht (nur Landes- und Kreisergebnisse im Statistischen Monatsheft 1/1998).", en = "1997 state referendum: no official result is published for the municipality (state and county figures only in Statistische Monatshefte 1/1998)." }
 
 [[gap]]
 kind = "state_referendum"
 from = 1998-09-27
 to = 1998-09-27
 missing = "votes"
-note = { de = "Volksentscheid 1998: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht.", en = "1998 state referendum: no official result is published for the municipality." }
+note = { de = "Volksentscheid 1998: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht (nur Landes- und Kreisergebnisse im Statistischen Monatsheft 11/12 1998).", en = "1998 state referendum: no official result is published for the municipality (state and county figures only in Statistische Monatshefte 11/12 1998)." }
 
 [[gap]]
 kind = "state"
@@ -31,8 +29,8 @@ note = { de = "Landtagswahl 2000: Keine amtliche Ergebnisdatei online veröffent
 kind = "district_council"
 from = 2003-03-02
 to = 2003-03-02
-missing = "districts"
-note = { de = "Kreistagswahl 2003: Im Statistischen Bericht B VII 3/5 2003 T1 liegt nur das Gemeindeergebnis vor; amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2003 county council election: statistical report B VII 3/5 2003 T1 reports municipality totals only; official per-district results are not published." }
+missing = "everything"
+note = { de = "Kreistagswahl 2003: Im Statistischen Bericht B VII 3/5 2003 T1 liegt nur das Gemeindeergebnis vor (noch nicht eingelesen); amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2003 county council election: statistical report B VII 3/5 2003 T1 prints the municipality total only (not read yet); official per-district results are not published." }
 
 [[gap]]
 kind = "municipal_council"
@@ -45,8 +43,8 @@ note = { de = "Gemeindewahl 2003: Der Statistische Bericht B VII 3/5 2003 T2 nen
 kind = "european"
 from = 2004-06-13
 to = 2004-06-13
-missing = "districts"
-note = { de = "Europawahl 2004: Im Statistischen Bericht B VII 5/5 04 liegt nur das Gemeinde- bzw. Amtsergebnis vor; amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2004 European election: statistical report B VII 5/5 04 provides municipality/Amt totals only; official per-district results are not published." }
+missing = "everything"
+note = { de = "Europawahl 2004: Im Statistischen Bericht B VII 5/5 04 liegt nur das Gemeinde- bzw. Amtsergebnis vor (noch nicht eingelesen); amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2004 European election: statistical report B VII 5/5 04 provides municipality/Amt totals only (not read yet); official per-district results are not published." }
 
 [[gap]]
 kind = "district_administrator"
@@ -60,7 +58,7 @@ kind = "municipal_council"
 from = 2008-05-25
 to = 2008-05-25
 missing = "districts"
-note = { de = "Gemeindewahl 2008: Das amtliche Ergebnis liegt nur für die Gesamtgemeinde vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2008 municipal council election: official results are published for the whole municipality only, not per polling district." }
+note = { de = "Gemeindewahl 2008: Es liegt nur das amtliche Gemeindeergebnis mit den 27 Sitzen vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2008 municipal council election: only the official municipality total and 27 seats are published; per-district results are not published." }
 
 [[gap]]
 kind = "mayor"
@@ -74,7 +72,7 @@ kind = "district_council"
 from = 2013-05-26
 to = 2013-05-26
 missing = "districts"
-note = { de = "Kreistagswahl 2013: Beim Kreis Ostholstein liegt amtlich nur das Gemeindeergebnis vor; amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2013 county council election: Kreis Ostholstein publishes the municipality total only; official per-district results are not published." }
+note = { de = "Kreistagswahl 2013: Amtlich liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nur als nichtamtliche Kopie in einem Forschungsarchiv bekannt.", en = "2013 county council election: only the official municipality total is published; per-district figures exist only as an unofficial copy in a research archive." }
 
 [[gap]]
 kind = "municipal_council"
@@ -95,4 +93,4 @@ kind = "mayor"
 from = 2016-06-19
 to = 2016-06-19
 missing = "everything"
-note = { de = "Bürgermeisterwahl 2016, Stichwahl: Auf dem ehemaligen Wahlserver der Gemeinde nicht archiviert und kein amtliches Ergebnis veröffentlicht (erster Wahlgang vom 29. Mai 2016 nur vorläufig).", en = "2016 mayoral run-off: not archived on the former municipal result server and no official result is published (first ballot of 29 May 2016 exists only as preliminary result)." }
+note = { de = "Bürgermeisterwahl 2016, Stichwahl: Auf dem ehemaligen Wahlserver der Gemeinde nicht archiviert und kein amtliches Ergebnis veröffentlicht.", en = "2016 mayoral run-off: not archived on the former municipal result server and no official result is published." }

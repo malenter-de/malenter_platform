@@ -5,7 +5,8 @@
 #   "Tröndel", "Kasseedorf", "Grebin", "Lütjenburg") are no venues and stay out.
 # - Spellings are joined only where one name plainly is another spelling of the
 #   same venue (for example "Tourist Info Malente" and "Tourist Information
-#   Malente"), plus the exact "<name>, <address>" form printed by event_feeds.
+#   Malente"), plus the exact "<name>, <address>" form printed by event_feeds, which
+#   differs between the calendar programs of the sources.
 # - `area` or `outside = true` is set only where a document of this repository
 #   states it (cited in a comment) or where the printed address names a village
 #   the core knows ("Timmdorf"); every other place carries `area_open = true`
@@ -73,6 +74,7 @@ name = "Maria-Magdalenen-Kirche"
 aliases = [
     "Maria-Magdalenen-Kirche, Bahnhofstraße 64, Malente",
     "Maria-Magdalenen-Kirche, Bahnhofstr. 64, 23714 Malente",
+    "Maria-Magdalenen-Kirche, Bahnhofstraße 64, Malente, Schleswig-Holstein, 23714, Germany",
 ]
 address = "Bahnhofstraße 64, 23714 Malente"
 # Printed by both kirche and tourismus_hs; village not stated in repository documents.
@@ -119,7 +121,10 @@ area_open = true
 [[place]]
 slug = "st-petri-bosau"
 name = "St. Petri in Bosau"
-aliases = ["St. Petri in Bosau, Gerolddamm, Bosau"]
+aliases = [
+    "St. Petri in Bosau, Gerolddamm, Bosau",
+    "St. Petri in Bosau, Gerolddamm, Bosau, Schles, Germany",
+]
 address = "Gerolddamm, Bosau"
 # docs/research/calendar-2026-12.md and instances/malente/calendar/sources/kirche.toml:
 # Bosau lies outside the municipality of Malente.
@@ -128,7 +133,10 @@ outside = true
 [[place]]
 slug = "haus-der-kirche"
 name = "Haus der Kirche"
-aliases = ["Haus der Kirche, Janusallee 5, Malente"]
+aliases = [
+    "Haus der Kirche, Janusallee 5, Malente",
+    "Haus der Kirche, Janusallee 5, Malente, Schleswig-Holstein, 23714, Germany",
+]
 address = "Janusallee 5, Malente"
 # Printed address names Malente only; village not stated in repository documents.
 area_open = true
@@ -144,7 +152,10 @@ area_open = true
 [[place]]
 slug = "landgasthof-kasch"
 name = "Landgasthof Kasch"
-aliases = ["Landgasthof Kasch, Dorfstraße 60, Timmdorf"]
+aliases = [
+    "Landgasthof Kasch, Dorfstraße 60, Timmdorf",
+    "Landgasthof Kasch, Dorfstraße 60, Timmdorf, 23714, Deutschland",
+]
 address = "Dorfstraße 60, Timmdorf"
 # Printed address names the known village Timmdorf (instances/malente/elections/places.toml).
 area = "timmdorf"
@@ -160,7 +171,10 @@ area_open = true
 [[place]]
 slug = "bahnhof-bad-malente-gremsmuehlen"
 name = "Bahnhof Bad Malente-Gremsmühlen"
-aliases = ["Bahnhof Bad Malente-Gremsmühlen, Bahnhofstr. 2, 23714 Malente"]
+aliases = [
+    "Bahnhof Bad Malente-Gremsmühlen, Bahnhofstr. 2, 23714 Malente",
+    "Bahnhof Bad Malente-Gremsmühlen, Bahnhofstr. 2, 23714 Malente, 23714 Malente",
+]
 address = "Bahnhofstr. 2, 23714 Malente"
 # Printed address names Malente only; kept open until verified against the village list.
 area_open = true
@@ -168,7 +182,10 @@ area_open = true
 [[place]]
 slug = "nicolaiblick"
 name = "Nicolaiblick"
-aliases = ["Nicolaiblick, Schulstr. 1, Grömitz, Schulstrasse 1, 23743"]
+aliases = [
+    "Nicolaiblick, Schulstr. 1, Grömitz, Schulstrasse 1, 23743",
+    "Nicolaiblick, Schulstr. 1, Grömitz, Schulstrasse 1, Grömitz, Schleswig-Holstein, 23743",
+]
 address = "Schulstr. 1, Grömitz, Schulstrasse 1, 23743"
 # Grömitz is not stated as outside in repository documents; kept open until verified.
 area_open = true
@@ -176,7 +193,10 @@ area_open = true
 [[place]]
 slug = "gemeindehaus-scharbeutz"
 name = "Gemeindehaus Scharbeutz"
-aliases = ["Gemeindehaus, Strandallee 111, Scharbeutz, 23683"]
+aliases = [
+    "Gemeindehaus, Strandallee 111, Scharbeutz, 23683",
+    "Gemeindehaus, Strandallee 111, Scharbeutz, Strandallee 111, Scharbeutz, Schleswig-Holstein, 23683, Germany",
+]
 address = "Strandallee 111, Scharbeutz, 23683"
 # Scharbeutz is not stated as outside in repository documents; kept open until verified.
 area_open = true
@@ -192,7 +212,10 @@ area_open = true
 [[place]]
 slug = "badestelle-bolzplatz-timmdorf"
 name = "Badestelle / Bolzplatz Timmdorf"
-aliases = ["Badestelle / Bolzplatz, Am Behlersee, Timmdorf"]
+aliases = [
+    "Badestelle / Bolzplatz, Am Behlersee, Timmdorf",
+    "Badestelle / Bolzplatz, Am Behlersee, Timmdorf, 23714, Deutschland",
+]
 address = "Am Behlersee, Timmdorf"
 # Printed address names the known village Timmdorf (instances/malente/elections/places.toml
 # and docs/research/sources-2026-12.md: Behler See Timmdorf).
@@ -213,7 +236,10 @@ area_open = true
 [[place]]
 slug = "traenke-timmdorf"
 name = "Tränke Timmdorf"
-aliases = ["Tränke, Dorfstraße 3, Timmdorf-Malente"]
+aliases = [
+    "Tränke, Dorfstraße 3, Timmdorf-Malente",
+    "Tränke, Dorfstraße 3, Timmdorf-Malente, 23714, Deutschland",
+]
 address = "Dorfstraße 3, Timmdorf-Malente"
 # Printed address names the known village Timmdorf (instances/malente/elections/places.toml).
 area = "timmdorf"

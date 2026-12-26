@@ -105,28 +105,40 @@ test("Decision 3: buildPlaceMembershipRows collapses consecutive identical compa
 			unit_numbers: ["000008"],
 			comparable: true,
 			break_reason: null,
-			evidence: "Polling-district name matches the place.",
+			evidence: {
+				de: "Bezeichnung des Wahlbezirks entspricht dem Ort.",
+				en: "Polling-district name matches the place.",
+			},
 		},
 		{
 			election: "bundestagswahl-2021",
 			unit_numbers: ["08"],
 			comparable: false,
 			break_reason: { de: "Zuschnitt geändert", en: "Boundary changed" },
-			evidence: "Polling-district name matches the place.",
+			evidence: {
+				de: "Bezeichnung des Wahlbezirks entspricht dem Ort.",
+				en: "Polling-district name matches the place.",
+			},
 		},
 		{
 			election: "gemeindewahl-2023",
 			unit_numbers: ["007"],
 			comparable: true,
 			break_reason: null,
-			evidence: "Polling-district name matches the place.",
+			evidence: {
+				de: "Bezeichnung des Wahlbezirks entspricht dem Ort.",
+				en: "Polling-district name matches the place.",
+			},
 		},
 		{
 			election: "bundestagswahl-2025",
 			unit_numbers: ["000007"],
 			comparable: true,
 			break_reason: null,
-			evidence: "Polling-district name matches the place.",
+			evidence: {
+				de: "Bezeichnung des Wahlbezirks entspricht dem Ort.",
+				en: "Polling-district name matches the place.",
+			},
 		},
 	];
 

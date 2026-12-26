@@ -365,6 +365,7 @@ def test_owner_role_carries_default_privileges_and_schema_ownership(
         "intake",
         "published",
         "termine",
+        "wahlen",
     ):
         assert f"ALTER SCHEMA {schema} OWNER TO malenter_owner;" in upgrade_sql
         assert f"ALTER DEFAULT PRIVILEGES FOR ROLE malenter_owner IN SCHEMA {schema}" in upgrade_sql
@@ -994,7 +995,7 @@ def _assert_post_0003_relation_ddl_switches_owner(upgrade_sql: str) -> None:
     """Verify every revision after 0003 wraps platform relation DDL in SET LOCAL ROLE + RESET ROLE."""
     platform_create_re = re.compile(
         r"^CREATE\s+(?:TABLE|VIEW|SEQUENCE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"
-        r"(core|haushalt|bevoelkerung|finanzstatistik|intake|published|termine)\.",
+        r"(core|haushalt|bevoelkerung|finanzstatistik|intake|published|termine|wahlen)\.",
         re.IGNORECASE,
     )
     set_owner_re = re.compile(
@@ -2883,10 +2884,10 @@ def test_low3_and_low5_r3_migration_0032_evidence_and_document_source_lines(
 
 
 @pytest.mark.unit
-def test_migration_0033_adds_organisations_holdings_and_privileges(
+def test_migration_0035_adds_organisations_holdings_and_privileges(
     spec_tables_dir: Path,
 ) -> None:
-    """Migration 0033 creates core.organisation*, beteiligungen.* and published counterparts cleanly."""
+    """Migration 0035 creates core.organisation*, beteiligungen.* and published counterparts cleanly."""
     specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
     expected_tables = (
         "core.organisation",
@@ -2903,7 +2904,7 @@ def test_migration_0033_adds_organisations_holdings_and_privileges(
 
     step_buf = io.StringIO()
     with contextlib.redirect_stdout(step_buf):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0032:0033", sql=True)
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0034:0035", sql=True)
     step_sql = step_buf.getvalue()
     assert "CREATE SCHEMA beteiligungen" in step_sql
     assert "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation TO malenter_loader" in step_sql
@@ -2916,7 +2917,7 @@ def test_migration_0033_adds_organisations_holdings_and_privileges(
 
     down_buf = io.StringIO()
     with contextlib.redirect_stdout(down_buf):
-        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0033:0032", sql=True)
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0035:0034", sql=True)
     down_sql = down_buf.getvalue()
     assert "DROP SCHEMA IF EXISTS beteiligungen" in down_sql
     for table in expected_tables:
@@ -3001,38 +3002,122 @@ def test_db2_beteiligungen_system_test_commits_before_release() -> None:
 
 
 @pytest.mark.unit
-def test_rv1_low1_med1_migration_0034_adds_basis_inferred_and_org_area_ars(
+def test_rv1_low1_med1_migration_0036_adds_basis_inferred_and_org_area_ars(
     spec_tables_dir: Path,
 ) -> None:
-    """LOW-1 & MED-1: 0033 stays at its applied DDL; 0034 adds basis_inferred and core.organisation.area_ars."""
+    """LOW-1 & MED-1: 0035 stays at its applied DDL; 0036 adds basis_inferred and core.organisation.area_ars."""
     specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
     org_cols = [c["name"] for c in specs["core.organisation"]["columns"]]
     assert org_cols[-1] == "area_ars"
 
-    buf_33 = io.StringIO()
-    with contextlib.redirect_stdout(buf_33):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0032:0033", sql=True)
-    sql_33 = buf_33.getvalue()
-    assert "basis_inferred" not in sql_33, (
-        "Migration 0033 must stay at its applied 533d0920 schema; basis_inferred belongs in 0034"
+    buf_35 = io.StringIO()
+    with contextlib.redirect_stdout(buf_35):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0034:0035", sql=True)
+    sql_35 = buf_35.getvalue()
+    assert "basis_inferred" not in sql_35, (
+        "Migration 0035 must stay at its applied 533d0920 schema; basis_inferred belongs in 0036"
     )
 
-    buf_34 = io.StringIO()
-    with contextlib.redirect_stdout(buf_34):
-        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0033:0034", sql=True)
-    sql_34 = buf_34.getvalue()
+    buf_36 = io.StringIO()
+    with contextlib.redirect_stdout(buf_36):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0035:0036", sql=True)
+    sql_36 = buf_36.getvalue()
     assert (
-        "ALTER TABLE beteiligungen.holding_fact ADD COLUMN IF NOT EXISTS basis_inferred" in sql_34
+        "ALTER TABLE beteiligungen.holding_fact ADD COLUMN IF NOT EXISTS basis_inferred" in sql_36
     )
     assert (
-        "ALTER TABLE published.beteiligungen_fact ADD COLUMN IF NOT EXISTS basis_inferred" in sql_34
+        "ALTER TABLE published.beteiligungen_fact ADD COLUMN IF NOT EXISTS basis_inferred" in sql_36
     )
-    assert "ALTER TABLE core.organisation ADD COLUMN IF NOT EXISTS area_ars char(12)" in sql_34
-    assert "ck_organisation_municipality_area" in sql_34
+    assert "ALTER TABLE core.organisation ADD COLUMN IF NOT EXISTS area_ars char(12)" in sql_36
+    assert "ck_organisation_municipality_area" in sql_36
 
-    down_34 = io.StringIO()
-    with contextlib.redirect_stdout(down_34):
-        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0034:0033", sql=True)
-    down_sql = down_34.getvalue()
+    down_36 = io.StringIO()
+    with contextlib.redirect_stdout(down_36):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0036:0035", sql=True)
+    down_sql = down_36.getvalue()
     assert "DROP COLUMN IF EXISTS area_ars" in down_sql
     assert "DROP COLUMN IF EXISTS basis_inferred" in down_sql
+
+
+@pytest.mark.unit
+def test_migration_0033_creates_wahlen_schema_tables_constraints_and_privileges(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0033 creates all 13 wahlen tables, constraints, trigger and narrow role grants."""
+    specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    wahlen_tables = sorted(t for t in specs if t.startswith("wahlen."))
+    assert wahlen_tables == [
+        "wahlen.check",
+        "wahlen.contest",
+        "wahlen.election",
+        "wahlen.load",
+        "wahlen.note",
+        "wahlen.option",
+        "wahlen.party",
+        "wahlen.place",
+        "wahlen.place_unit",
+        "wahlen.seat",
+        "wahlen.turnout",
+        "wahlen.unit",
+        "wahlen.vote",
+    ]
+
+    step_up = io.StringIO()
+    with contextlib.redirect_stdout(step_up):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0032:0033", sql=True)
+    up_sql = step_up.getvalue()
+
+    step_down = io.StringIO()
+    with contextlib.redirect_stdout(step_down):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0033:0032", sql=True)
+    down_sql = step_down.getvalue()
+
+    assert "CREATE SCHEMA wahlen;" in up_sql
+    assert "REVOKE ALL ON SCHEMA wahlen FROM PUBLIC;" in up_sql
+    assert "ALTER SCHEMA wahlen OWNER TO malenter_owner;" in up_sql
+    assert "uq_wahlen_load_current_primary" in up_sql
+    assert "uq_wahlen_load_current_source" in up_sql
+    assert "uq_wahlen_contest_leads" in up_sql
+    assert "ck_wahlen_vote_non_negative" in up_sql
+    assert "trg_wahlen_vote_negative_note" in up_sql
+    assert "ck_wahlen_place_unit_break_reason" in up_sql
+    assert "ck_wahlen_check_accepted_reason" in up_sql
+    assert "DROP TRIGGER IF EXISTS trg_wahlen_vote_negative_note ON wahlen.vote;" in down_sql
+    assert "DROP FUNCTION IF EXISTS wahlen.check_vote_negative_note();" in down_sql
+    assert "DROP SCHEMA IF EXISTS wahlen;" in down_sql
+
+    full_up = io.StringIO()
+    with contextlib.redirect_stdout(full_up):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+    relations, sequences, schemas, _, _, owners = _evaluate_migration_privileges(
+        full_up.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert schemas["wahlen"] == {
+        "malenter_loader": frozenset({"USAGE"}),
+        "malenter_release": frozenset({"USAGE"}),
+        "malenter_api": frozenset(),
+    }
+    for table in wahlen_tables:
+        assert owners.get(table) == "malenter_owner"
+        assert relations[table] == {
+            "malenter_loader": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+            "malenter_release": frozenset({"SELECT"}),
+            "malenter_api": frozenset(),
+        }
+    for seq in (
+        "wahlen.check_id_seq",
+        "wahlen.contest_id_seq",
+        "wahlen.election_id_seq",
+        "wahlen.load_id_seq",
+        "wahlen.note_id_seq",
+        "wahlen.option_id_seq",
+        "wahlen.place_id_seq",
+        "wahlen.unit_id_seq",
+    ):
+        assert sequences[seq] == {
+            "malenter_loader": frozenset({"USAGE", "SELECT"}),
+            "malenter_release": frozenset(),
+            "malenter_api": frozenset(),
+        }

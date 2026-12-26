@@ -16,8 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from python_calamine import CalamineError, CalamineWorkbook, PasswordError, XmlError, ZipError
-
 from election_files.reading import ElectionFileError, ReadingNote, ZipLimitError
 from election_files.xls_formulas import inspect_xls_metadata
 from election_files.zip_io import ZIP_CORRUPT_ERRORS, read_zip_member
@@ -406,6 +404,8 @@ def read_workbook_sheets(
     max_members: int = DEFAULT_MAX_ZIP_MEMBERS,
 ) -> tuple[SheetData, ...]:
     """Read all sheets of an ``.xls`` or ``.xlsx`` workbook with ``python-calamine``."""
+    from python_calamine import CalamineError, CalamineWorkbook, PasswordError, XmlError, ZipError
+
     suffix = verify_spreadsheet_magic(path)
     xml_meta = (
         _inspect_xlsx_xml(path, max_member_bytes=max_member_bytes, max_members=max_members)

@@ -1159,7 +1159,7 @@ test("Review 2 F5 (unit): on the other basis the reason names both the basis and
 	const base = { actual_eur: 190_000, covered_node_ids: [], leaf_unit_slugs: ["fire"] };
 	assert.equal(
 		reasonOf(backlinkTopic("interest", { ...base, parts: [topicPart("unit-fire", "A", 1)] })),
-		"(Kreditzinsen im gesamten Haushalt: tatsächlich 190\u00a0Tsd.\u00a0€)",
+		"(Zinsausgaben im gesamten Haushalt: tatsächlich 190\u00a0Tsd.\u00a0€)",
 	);
 	assert.equal(
 		reasonOf(

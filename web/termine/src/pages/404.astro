@@ -18,11 +18,19 @@ const t = copy.de;
 	licenceId={data.dates.licence}
 	noindex={true}
 >
-	<section class="arbo-surface cal-empty">
-		<h1 class="display-lg">{t.notFound.heading}</h1>
-		<p>{t.notFound.body}</p>
-		<p>
-			<a class="cal-btn cal-btn-primary" href={PAGE_BY_KEY.home.paths.de}>{t.notFound.backHome}</a>
-		</p>
-	</section>
+	<div data-not-found-root>
+		<section class="arbo-surface cal-empty">
+			<h1 class="display-lg">{t.notFound.heading}</h1>
+			<p>{t.notFound.body}</p>
+			<div class="cal-btn-row">
+				<a class="cal-btn cal-btn-primary" href={PAGE_BY_KEY.home.paths.de}>{t.notFound.backHome}</a>
+				<a class="cal-btn" href={PAGE_BY_KEY.home.paths.en}>{t.notFound.otherLocaleOverview}</a>
+			</div>
+		</section>
+	</div>
+
+	<script>
+	import { hydrateNotFoundEvent } from "../lib/live-not-found.ts";
+	void hydrateNotFoundEvent();
+	</script>
 </Layout>

@@ -130,11 +130,12 @@ clients outside `frozen.ts`.
      `FrozenOperation` per `x-frozen` contract operation) and `DatasetCliSpec`.
    - `dataset.toml`: declarative pipeline manifest conforming to
      [`spec/dataset.schema.json`](../spec/dataset.schema.json) (`id`, `order`,
-     optional `[source]` year/kind flag rules, `[commands.<step>]` for
-     `load`/`release` and any optional `register` (with optional
-     `registers_all = true` when it registers every `[datasets.<id>]` entry)/`freeze`/`proof`,
-     `[compare]` files in their three groups, and optional `[[test_archives]]`
-     env keys and pytest fixtures).
+     optional `[source]` year/kind flag rules, `[commands.load]`, optional
+     `[commands.release]` and `[compare]` files in their three groups — both
+     omitted for load-only datasets —, optional `[commands.register]` (with
+     optional `registers_all = true` when it registers every `[datasets.<id>]`
+     entry)/`freeze`/`proof`, and optional `[[test_archives]]` env keys and
+     pytest fixtures).
 3. **Register the dataset package (no change in `packages/malenter`)**:
    - Add an entry point in `packages/<name>/pyproject.toml`:
 

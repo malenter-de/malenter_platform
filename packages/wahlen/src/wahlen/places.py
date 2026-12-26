@@ -46,7 +46,7 @@ class PlacePeriod:
     from_date: date | None
     to_date: date | None
     numbers: tuple[str, ...]
-    evidence: str
+    evidence: BilingualText
     comparable_with_next: bool
     break_reason: BilingualText | None
     election: str | None = None
@@ -192,10 +192,12 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
             )
 
         parsed_periods: list[
-            tuple[date, date | None, tuple[str, ...], str, bool | None, BilingualText | None]
+            tuple[
+                date, date | None, tuple[str, ...], BilingualText, bool | None, BilingualText | None
+            ]
         ] = []
         raw_overrides: list[
-            tuple[str, tuple[str, ...], str, bool | None, BilingualText | None]
+            tuple[str, tuple[str, ...], BilingualText, bool | None, BilingualText | None]
         ] = []
         seen_override_slugs: set[str] = set()
         for u_idx, u_raw in enumerate(raw_units):
@@ -226,7 +228,7 @@ def parse_places_config(raw: Mapping[str, Any], path: Path) -> PlacesConfig:
                     )
                 numbers.append(num.strip())
 
-            evidence = require_non_empty_str(u_raw, "evidence", path, f"{u_prefix}.evidence")
+            evidence = _parse_bilingual_text(u_raw.get("evidence"), path, f"{u_prefix}.evidence")
 
             comp_raw = u_raw.get("comparable_with_next")
             if comp_raw is not None and not isinstance(comp_raw, bool):
@@ -478,6 +480,28 @@ def resolve_election_places(
     )
 
 
+def _period_slot(
+    place: PlaceDef,
+    period_idx: int,
+    period: PlacePeriod | None,
+    election_date: date | None,
+) -> int:
+    if period is not None and period.election is not None and election_date is not None:
+        for idx, p in enumerate(place.periods):
+            if p.covers(election_date):
+                return 2 * idx
+        if not place.periods:
+            return 0
+        slot = -1
+        for idx, p in enumerate(place.periods):
+            if (p.to_date is not None and p.to_date < election_date) or (
+                p.from_date is not None and p.from_date <= election_date
+            ):
+                slot = 2 * idx + 1
+        return slot
+    return 2 * period_idx
+
+
 def place_break_between(
     place: PlaceDef,
     prev_period_idx: int,
@@ -485,6 +509,8 @@ def place_break_between(
     *,
     prev_period: PlacePeriod | None = None,
     curr_period: PlacePeriod | None = None,
+    prev_date: date | None = None,
+    curr_date: date | None = None,
 ) -> BilingualText | None:
     """Return the first ``break_reason`` across ``prev`` -> ``curr``, or ``None``."""
     default_reason = BilingualText(
@@ -503,11 +529,12 @@ def place_break_between(
         and not curr_period.comparable_with_next
     ):
         return curr_period.break_reason or default_reason
-    if curr_period_idx <= prev_period_idx:
+    prev_slot = _period_slot(place, prev_period_idx, prev_period, prev_date)
+    curr_slot = _period_slot(place, curr_period_idx, curr_period, curr_date)
+    if curr_slot <= prev_slot:
         return None
-    for idx in range(prev_period_idx, curr_period_idx):
-        period = place.periods[idx]
-        if not period.comparable_with_next:
+    for idx, period in enumerate(place.periods):
+        if prev_slot <= 2 * idx < curr_slot and not period.comparable_with_next:
             return period.break_reason or default_reason
     return None
 

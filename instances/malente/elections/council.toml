@@ -258,8 +258,8 @@ groups = [
   { name = "SPD", party = "spd", seats = 7 },
   { name = "FDP", party = "fdp", seats = 3 },
   { name = "GRÜNE", party = "gruene", seats = 2 },
-  { name = "FWM", seats = 2 },
-  { name = "UMB", seats = 1 },
+  { name = "FWM", party = "fwm", seats = 2 },
+  { name = "UMB", party = "umb", seats = 1 },
 ]
 
 [[earlier]]

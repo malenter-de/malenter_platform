@@ -64,6 +64,7 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         "bevoelkerung",
         "finanzstatistik",
         "termine",
+        "wahlen",
         "beteiligungen",
     )
 
@@ -77,6 +78,12 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         ("POPULATION_ARCHIVE", ("population",)),
         ("POPULATION_HISTORY_ARCHIVE", ("population_history",)),
         ("FINANZSTATISTIK_ARCHIVE", ("datasets",)),
+        ("ELECTION_FILES_FEDERAL_ARCHIVE", ("bundeswahlleiterin",)),
+        ("ELECTION_FILES_STATISTIK_NORD_ARCHIVE", ("statistik_nord",)),
+        ("ELECTION_FILES_WAHLEN_SH_ARCHIVE", ("wahlen_sh",)),
+        ("ELECTION_FILES_KREIS_OH_ARCHIVE", ("kreis_oh",)),
+        ("ELECTION_FILES_KREIS_PLOEN_ARCHIVE", ("kreis_ploen",)),
+        ("ELECTION_FILES_MALENTE_ARCHIVE", ("malente_de",)),
     )
     assert registry.archive_fixtures() == frozenset(
         {
@@ -84,6 +91,12 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
             "population_archive",
             "population_history_archive",
             "finanzstatistik_archive",
+            "federal_archive",
+            "statistik_nord_archive",
+            "wahlen_sh_archive",
+            "kreis_oh_archive",
+            "kreis_ploen_archive",
+            "malente_archive",
         }
     )
     assert registry.workspace_package_dirs(REPO_ROOT) == (
@@ -91,6 +104,7 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         Path("packages/bevoelkerung"),
         Path("packages/finanzstatistik"),
         Path("packages/termine"),
+        Path("packages/wahlen"),
         Path("packages/beteiligungen"),
     )
 
@@ -103,7 +117,8 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
         "reg = datasets.discover_datasets()\n"
         "fixtures = _archive_plugin.archive_fixtures()\n"
         "env_keys = pipeline.test_archive_env_keys(reg)\n"
-        "forbidden = {'haushalt', 'bevoelkerung', 'finanzstatistik', 'termine', 'beteiligungen', "
+        "forbidden = {'haushalt', 'bevoelkerung', 'finanzstatistik', 'termine', 'wahlen', "
+        "'beteiligungen', "
         "'budget_pdf', 'haushaltsrecht', 'election_files', 'event_feeds'}\n"
         "imported = sorted(m for m in sys.modules if m.split('.', 1)[0] in forbidden)\n"
         "print(json.dumps({'ids': list(reg.ids()), 'imported': imported, "
@@ -121,10 +136,11 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
         "bevoelkerung",
         "finanzstatistik",
         "termine",
+        "wahlen",
         "beteiligungen",
     ]
     assert payload["imported"] == []
-    assert payload["env_count"] == 4
+    assert payload["env_count"] == 10
 
 
 def test_duplicate_dataset_id_rejected_naming_both_files(tmp_path: Path) -> None:
@@ -391,3 +407,43 @@ def test_command_spec_builds_default_and_named_repeat_commands(tmp_path: Path) -
         "2026-12-25",
         "/data/a.csv",
     )
+
+
+def test_manifest_without_release_is_valid_and_rejects_compare_or_freeze(tmp_path: Path) -> None:
+    """L2: commands.release and compare are optional for load-only datasets; freeze/compare require release."""
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+
+    load_only = (
+        'id = "loadonly"\n'
+        "order = 99\n"
+        "[commands.load]\n"
+        'module = "loadonly"\n'
+        'subcommand = ["load"]\n'
+        'args = ["--instance", "{instance}", "--source", "{source}", "--fetched-at", "{fetched_at}", "{file}"]\n'
+    )
+    valid_path = tmp_path / "valid" / "dataset.toml"
+    valid_path.parent.mkdir(parents=True)
+    valid_path.write_text(load_only, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(load_only))) == []
+    entry = datasets.load_dataset_manifest(valid_path)
+    assert entry.release is None
+    assert entry.compare is None
+
+    # compare without commands.release must be rejected by both schema and loader.
+    bad_cmp_text = load_only + '\n[compare]\nrequired = ["items.csv"]\n'
+    bad_cmp = tmp_path / "bad_cmp" / "dataset.toml"
+    bad_cmp.parent.mkdir(parents=True)
+    bad_cmp.write_text(bad_cmp_text, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(bad_cmp_text)))
+    with pytest.raises(datasets.DatasetRegistryError, match="compare"):
+        datasets.load_dataset_manifest(bad_cmp)
+
+    # commands.freeze without commands.release must be rejected by both schema and loader.
+    bad_frz_text = load_only + '\n[commands.freeze]\nmodule = "loadonly"\nargs = []\n'
+    bad_frz = tmp_path / "bad_frz" / "dataset.toml"
+    bad_frz.parent.mkdir(parents=True)
+    bad_frz.write_text(bad_frz_text, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(bad_frz_text)))
+    with pytest.raises(datasets.DatasetRegistryError, match="freeze"):
+        datasets.load_dataset_manifest(bad_frz)

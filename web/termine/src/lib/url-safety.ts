@@ -174,6 +174,15 @@ export function isValidLiveDateList(raw: unknown): raw is DateList {
 	if (!isValidDateTime(rec.written_at) || !isString(rec.licence) || !Array.isArray(rec.dates)) {
 		return false;
 	}
+	if (rec.redirects !== undefined) {
+		if (!Array.isArray(rec.redirects)) return false;
+		for (let i = 0; i < rec.redirects.length; i += 1) {
+			const entry = rec.redirects[i];
+			if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return false;
+			const r = entry as Record<string, unknown>;
+			if (!isString(r.from) || !isString(r.to)) return false;
+		}
+	}
 	for (let i = 0; i < rec.dates.length; i += 1) {
 		const item = rec.dates[i];
 		if (typeof item !== "object" || item === null || Array.isArray(item)) return false;

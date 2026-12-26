@@ -233,7 +233,7 @@ def _parse_insert_columns(sql: str) -> tuple[str, list[str]]:
 
 def _required_not_null_columns(table_name: str) -> set[str]:
     spec = yaml.safe_load((SPEC_TABLES_DIR / f"{table_name}.yaml").read_text(encoding="utf-8"))
-    mig_sql = (MIGRATIONS_DIR / "0033_add_organisations_and_holdings.py").read_text(
+    mig_sql = (MIGRATIONS_DIR / "0035_add_organisations_and_holdings.py").read_text(
         encoding="utf-8"
     )
     default_cols = set(
@@ -1249,10 +1249,10 @@ def test_m1_release_filters_organisations_to_instance_config(tmp_path: Path) -> 
 
 
 def test_m1_migration_grants_update_on_core_organisations_to_loader() -> None:
-    """MED-1 / LOW-5 / R4 LOW-6: migration 0033 SQL and privilege contract grant loader UPDATE/DELETE as declared."""
+    """MED-1 / LOW-5 / R4 LOW-6: migration 0035 SQL and privilege contract grant loader UPDATE/DELETE as declared."""
     import sys
 
-    mig_sql = (MIGRATIONS_DIR / "0033_add_organisations_and_holdings.py").read_text(
+    mig_sql = (MIGRATIONS_DIR / "0035_add_organisations_and_holdings.py").read_text(
         encoding="utf-8"
     )
     assert "GRANT SELECT, INSERT, UPDATE ON TABLE core.organisation TO malenter_loader" in mig_sql

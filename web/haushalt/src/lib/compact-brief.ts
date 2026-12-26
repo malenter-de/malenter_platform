@@ -1796,10 +1796,13 @@ function renderUnitsFiles(ctx: BriefCtx): CompactBriefFile[] {
 			sorted.map((u) => u.slug),
 			"-",
 		);
-		const pathPattern = unitRoute(locale, planTarget.fiscal_year, SENTINEL_SLUG, "default").replace(
+		// A full address, so an assistant only inserts the slug; `baseUrl` is "/" without a site.
+		const pathPattern = `${ctx.baseUrl === "/" ? "" : ctx.baseUrl}${unitRoute(
+			locale,
+			planTarget.fiscal_year,
 			SENTINEL_SLUG,
-			`${pfx}${cb.slugPlaceholder}`,
-		);
+			"default",
+		).replace(SENTINEL_SLUG, `${pfx}${cb.slugPlaceholder}`)}`;
 		return [
 			heading,
 			"",

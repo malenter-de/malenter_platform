@@ -4,27 +4,31 @@
 > database with its migrations, `discover` and shared release code
 > ([`packages/malenter/`](packages/malenter/)), the state municipal budget-law
 > package ([`packages/haushaltsrecht/`](packages/haushaltsrecht/README.md)),
-> the PDF reader ([`packages/budget_pdf/`](packages/budget_pdf/README.md),
-> covering budget plans, supplementary budgets, annual accounts and statutory
-> holdings overviews), the budget, population, official finance-statistics and
-> calendar packages ([`packages/haushalt/`](packages/haushalt/),
+> the pure document readers ([`packages/budget_pdf/`](packages/budget_pdf/README.md),
+> [`packages/election_files/`](packages/election_files/README.md),
+> [`packages/event_feeds/`](packages/event_feeds/README.md)),
+> the budget, population, official finance-statistics, calendar and elections
+> packages ([`packages/haushalt/`](packages/haushalt/),
 > [`packages/bevoelkerung/`](packages/bevoelkerung/),
 > [`packages/finanzstatistik/`](packages/finanzstatistik/),
-> [`packages/termine/`](packages/termine/README.md)), the static budget
-> portal ([`web/haushalt/`](web/haushalt/), live at
-> `haushalt.malenter.de`), and its deploy workflow
-> ([`.github/workflows/haushalt.yml`](.github/workflows/haushalt.yml)).
-> Built in the repository, pending first database migration and live release:
-> `core.organisation`, `core.organisation_relation`, and the holdings dataset
-> package ([`packages/beteiligungen/`](packages/beteiligungen/README.md)).
-> Still the plan: a running API server, the MCP server, the other
-> applications (council, calendar, elections, environment), and the
-> platform host — [AGENTS.md](AGENTS.md) and [ROADMAP.md](ROADMAP.md)
-> track what is built. This document gathers what the applications behind
-> `malenter.de` need in common; each point becomes a decision when the
-> first application needs it, and the open ones are listed at the end.
-> The applications are described in [docs/ideas/](docs/ideas/), the
-> reason for all of it in [VISION.md](VISION.md).
+> [`packages/termine/`](packages/termine/README.md),
+> [`packages/wahlen/`](packages/wahlen/README.md) — internal schema `wahlen`
+> and transactional loader built, `published.wahlen_*` release next), the
+> organisations and holdings package
+> ([`packages/beteiligungen/`](packages/beteiligungen/README.md) — built,
+> first release next), the
+> static budget portal ([`web/haushalt/`](web/haushalt/), live at
+> `haushalt.malenter.de`), its deploy workflow
+> ([`.github/workflows/haushalt.yml`](.github/workflows/haushalt.yml)), and
+> the elections portal ([`web/wahlen/`](web/wahlen/)).
+> Still the plan: a running API server, the MCP server, the elections release
+> tables (`published.wahlen_*`), the remaining applications (council,
+> environment), and the platform host — [AGENTS.md](AGENTS.md) and
+> [ROADMAP.md](ROADMAP.md) track what is built. This document gathers what
+> the applications behind `malenter.de` need in common; each point becomes a
+> decision when the first application needs it, and the open ones are listed
+> at the end. The applications are described in [docs/ideas/](docs/ideas/),
+> the reason for all of it in [VISION.md](VISION.md).
 
 ## Repository layout
 
@@ -44,7 +48,7 @@ Inside this repository, a uv workspace under `packages/`:
 | `haushaltsrecht` | State municipal budget law — one `StateProfile` per state (model forms with rows, totals and blocks, row semantics, product framework, chart of accounts, strict framework-code rules, state-law organisation kind labels and statutory holdings overview forms); knows no PDF, no database and no municipality |
 | `election_files` | Reads official election files into one neutral form ([`spec/readings/election_files.md`](spec/readings/election_files.md)); knows no database and no municipality |
 | `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
-| one per application (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`; later `rat`, `wahlen`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
+| one per application (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`; later `rat`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
 | one per kind of document (`budget_pdf`) | A reader: documents in, core `malenter.reading` tables or `malenter.holdings_reading` readings out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
@@ -179,7 +183,7 @@ What makes both possible:
 sources (council system, feeds, PDFs, state portal, ...)
   │  declared per instance in instances/<instance>/sources/<id>.toml
   │  watched by malenter.discover → archived originals (immutable, SHA-256, never served)
-  ▼  readers (budget_pdf, ...) + application loaders (haushalt, bevoelkerung, finanzstatistik)
+  ▼  readers (budget_pdf, election_files, event_feeds, ...) + application loaders (haushalt, bevoelkerung, finanzstatistik, termine, wahlen)
 Postgres + PostGIS        internal only: one schema per domain + `core`
   │  release: a person clears a dataset version
   ▼
@@ -483,15 +487,15 @@ gate).
 
 **Roles:** four `NOLOGIN` roles — `malenter_owner`, the owner role for
 migrations and the platform schemas' (`core`, `haushalt`, `beteiligungen`, `bevoelkerung`,
-`finanzstatistik`, `termine`, `intake`, `published`) default privileges;
+`finanzstatistik`, `termine`, `wahlen`, `intake`, `published`) default privileges;
 `malenter_loader`, which reads `core` (and `public` for PostGIS), writes
-the domain schemas (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `intake`) as well as
+the domain schemas (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, `intake`) as well as
 `core.source`, `core.document`, `core.organisation_relation` (with `core.organisation_relation_id_seq`), may `INSERT` and `UPDATE` (no `DELETE`) rows in `core.organisation` (with `core.organisation_id_seq`), and may `INSERT` new rows into `core.area`
 (with `core.area_id_seq`) and `core.area_relation` (no `UPDATE` or `DELETE` on
 either, read-only on `core.area_level`) to seed areas and hierarchy links on
 load, with no write rights on `core.dataset` or `core.release` and no
 access to `published`; `malenter_release`, which reads `core` and the
-domain schemas (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, plus `public` for PostGIS) and writes
+domain schemas (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`, plus `public` for PostGIS) and writes
 `core.release` and `published` (including `published.source`,
 `published.organisation`, `published.organisation_relation`,
 `published.beteiligungen_fact`, `published.beteiligungen_check`,

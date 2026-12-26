@@ -27,7 +27,7 @@ catalogue = "MALENTE_DE/HAUSHALT"
 
 [load]
 archive = "budget"
-order = 80
+order = 140
 reader = "budget_pdf.holdings"
 
 [[load.documents]]

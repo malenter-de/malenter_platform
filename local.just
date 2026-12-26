@@ -148,6 +148,12 @@ finance-stats-compare *args:
 
 # === Elections ===
 
+# Read archived election files and load them into the database (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+wahlen-load *args:
+    uv run --locked python -m malenter dataset wahlen load "$@"
+
 # Read archived election files and write frozen read-API answers as JSON files
 [group('data')]
 [positional-arguments]
@@ -174,10 +180,39 @@ termine-freeze *args:
 termine-publish *args:
     uv run --locked python -m termine publish "$@"
 
+# Run one locked calendar round: fetch, read, load, match, release, publish and upload (reads MALENTER_DATABASE_URL, TERMINE_STATE_DIR, TERMINE_ORIGINALS_DIR and TERMINE_FTPS_*)
+[group('data')]
+[positional-arguments]
+termine-round *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    has_instance=0
+    for arg in "$@"; do
+        if [[ "$arg" == "--instance" || "$arg" == --instance=* ]]; then
+            has_instance=1
+        fi
+    done
+    if [ "$has_instance" -eq 0 ] && [ -z "${TERMINE_INSTANCE:-}" ]; then
+        exec uv run --locked python -m termine round --instance instances/malente "$@"
+    fi
+    exec uv run --locked python -m termine round "$@"
+
 # Build the calendar portal from frozen answers in <folder> and serve it on this machine only
 [group('data')]
 termine-preview folder:
     node web/termine/scripts/preview.mjs "{{folder}}"
+
+# Fetch (or read from --from-dir) and OpenAPI-validate /api/v1/{dates,feeds,sources}.json for a calendar portal build
+[group('data')]
+[positional-arguments]
+termine-fetch *args:
+    node web/termine/scripts/fetch-api.mjs "$@"
+
+# Check the live calendar portal and all feeds listed in /api/v1/feeds.json (read-only)
+[group('web')]
+[positional-arguments]
+termine-check-live *args:
+    node scripts/check-live-portal.mjs --portal termine --check-feeds "$@"
 
 # === Organisations and Holdings ===
 

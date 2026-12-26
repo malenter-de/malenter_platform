@@ -912,7 +912,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 							},
 							{
 								id: "kreis-und-land",
-								heading: "Was geht an Kreis und Land – und was kommt zurück?",
+								heading: "Was geht an Kreis und Land – und was kommt vom Land?",
 								sentenceAttr: 'data-question-sentence="district-state"',
 								sentenceSubstr: "425 €",
 								pictureRe: /<svg\b/i,
@@ -938,7 +938,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 							},
 							{
 								id: "schulden",
-								heading: "How have the debts developed?",
+								heading: "How has the debt developed?",
 								sentenceAttr: 'data-question-sentence="debt"',
 								sentenceSubstr: "€13.2 million",
 								pictureRe: /<svg\b/i,
@@ -954,7 +954,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 							},
 							{
 								id: "kreis-und-land",
-								heading: "What goes to and comes from district and state?",
+								heading: "What goes to district and state – and what comes from the state?",
 								sentenceAttr: 'data-question-sentence="district-state"',
 								sentenceSubstr: "€425",
 								pictureRe: /<svg\b/i,
@@ -1147,7 +1147,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				"fixture EN",
 				distFixture,
 				"/en/trend/",
-				"For 2026 (planned), €300,000 in investment outflows and €150,000 in new borrowing are reported.",
+				"For 2026 (planned), €300,000 in investment payments and €150,000 in new borrowing are reported.",
 			],
 			[
 				"fixture-accounts DE",
@@ -1159,7 +1159,7 @@ test("hh-ui-years built + browser: one page /verlauf/, redirects, debt card 1-cl
 				"fixture-accounts EN",
 				distAccounts,
 				"/en/trend/",
-				"For 2026 (planned), €300,000 in investment outflows and €150,000 in new borrowing are reported.",
+				"For 2026 (planned), €300,000 in investment payments and €150,000 in new borrowing are reported.",
 			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
