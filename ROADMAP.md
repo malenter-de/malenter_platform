@@ -17,7 +17,7 @@ Each part is an application with a subdomain of its own
 | Landing page | `malenter.de` | `~/code/web/malenter.de` | Online |
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
 | Council meetings and minutes | to be named | [council-data.md](docs/ideas/council-data.md): meetings, papers, decisions and bylaws as data; the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea, the data planned |
-| Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | Planned, not begun: "The calendar" below |
+| Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | In work: readers, matching, feeds, the page and its deploy are built, nothing is online yet; "The calendar" below |
 | Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | In work: the federal reader, the answers, the records and the portal's frame are built; "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
 | Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
@@ -532,9 +532,11 @@ the draft of the design, and `wa-reader-federal`.
 
 ## The calendar
 
-*(TO-BE, planned 2026-12-25 on Kyell's order; nothing begun. What it is:
-[calendar.md](docs/ideas/calendar.md). Kyell answered its questions the same
-day; what is still open stands there, "What is decided".)*
+*(In work, updated 2026-12-26: `te-feeds-reader`, `te-store`, `te-match`,
+`te-publish`, `te-web` and `te-deploy` are in `main`; `te-round` is being built.
+Nothing is online: the page is built from the feeds' files, and `te-round` is what
+uploads them. What it is: [calendar.md](docs/ideas/calendar.md); what is still open
+stands there, "What is decided".)*
 
 ### Milestones
 
@@ -560,12 +562,15 @@ day; what is still open stands there, "What is decided".)*
 | `te-store` | Schema `termine`, loader, comparison with the last reading, checks; an invented municipality in every test | `core-areas`, `te-feeds-reader` | any migration | deep | A second load of the same answer changes nothing; the database rebuilt from the sources gives the same identifiers |
 | `te-match` | Places, villages, categories, and joining the same event from two sources | `te-store` | | default | Church services that stand in two sources appear once; a doubtful pair stays two and is listed |
 | `te-publish` | `published.termine_*`, the `.ics`, RSS and JSON files, the second parser, the upload of what changed | `te-match` | any migration | deep | K2's files pass both parsers; an unchanged hour uploads nothing |
-| `te-run` | The reader as a container with its schedule, health and nightly dump; its part in `~/code/infra/linux_sapling` | `te-publish` | `deploy/` | deep | K1; the machine restarts and nothing has to be done by hand |
+| `te-round` | One command for one round on any one machine: fetch, read, load, match, release, publish, upload over FTPS | `te-publish`, `te-deploy` | `packages/malenter` (`intake.py`) | default | A round that breaks anywhere leaves the last good files in place; a round without a change uploads nothing |
+| `te-run` | It runs by itself: the scheduled GitHub job for the two council calendars, the round as a container with its schedule and health, the nightly dump, a report when a source stays silent; its part in `~/code/infra/linux_sapling` | `te-round` | `deploy/`, `.github/workflows/` | deep | K1; the machine restarts and nothing has to be done by hand |
 | `te-web` | `web/termine`: list, month, search, filters, a page per date, subscribing, sources, legal pages | `web-shared`, `te-publish` | | ux | K3; axe, 320 px and no script pass |
+| `te-deploy` | The page's upload by one button and once a day (`.github/workflows/termine.yml`), beside the feeds in one folder; redirects, the 404 page, live check, sitemap | `te-web`, `wa-deploy` | `.github/workflows/`, `scripts/` | default | A full upload leaves every feed as it was; the live check passes |
 | `te-review` | The proposals in `intake`, the console and its API ([draft](spec/draft/termine/console.openapi.yaml)), in the tailnet, without a password | `te-match` | any migration | ux | A proposal is decided with one key, its source in view; an agent releases a clear one through the API and is refused the others; every decision can be undone |
 | `te-extract` | The labelled set, the model's call, the program's checks | `te-review` | | deep | Both models are measured on the set; a page that addresses the model yields at most a marked proposal |
 | `te-submit` | Form, link, picture, confirmation by mail, privacy statement | `te-extract` | | deep | A stranger's date reaches the review and nothing else |
 
 The subdomain, its certificate and two uploads limited to its directory stand
-since 2026-12-25. What can begin at once without touching the budget or the
-elections: `te-feeds-reader`.
+since 2026-12-25. The order from here: `te-round`, the first start (feeds, then the
+page), `te-run`; `te-review` as a console for a person can follow once the calendars
+are online.
