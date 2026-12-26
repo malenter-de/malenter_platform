@@ -38,6 +38,23 @@ let tmpDir;
 let server;
 let browser;
 let routes = [];
+let redirectTargets = new Map();
+
+async function waitForPathname(browserInstance, expectedPath, timeoutMs = 10_000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		try {
+			const settled = await browserInstance.eval(
+				`location.pathname === ${JSON.stringify(expectedPath)} && document.readyState === "complete"`,
+			);
+			if (settled) return;
+		} catch {
+			// Expected while the 0-second meta-refresh navigation is in flight.
+		}
+		await new Promise((r) => setTimeout(r, 30));
+	}
+	throw new Error(`Timed out waiting for meta-refresh redirect to ${expectedPath}`);
+}
 
 async function startCspServer(distDir, csp, liveDatesJson) {
 	const root = path.resolve(distDir);
@@ -106,6 +123,10 @@ before(async () => {
 	const cspHeader = htaccess.match(/Header always set Content-Security-Policy "([^"]+)"/)?.[1] ?? "";
 	assert.ok(cspHeader, "dist/.htaccess must contain Content-Security-Policy");
 
+	redirectTargets = new Map([
+		[`/termin/${JOINED_ID}/`, `/termin/${sample.event}/`],
+		[`/en/event/${JOINED_ID}/`, `/en/event/${sample.event}/`],
+	]);
 	routes = [
 		"/",
 		"/en/",
@@ -170,7 +191,10 @@ test("every kind of calendar page runs cleanly under dist/.htaccess CSP with zer
 
 	for (const route of routes) {
 		await browser.goto(`${server.origin}${route}`);
-		if (route === `/termin/${FRESH_ID}/`) {
+		const redirectTarget = redirectTargets.get(route);
+		if (redirectTarget) {
+			await waitForPathname(browser, redirectTarget);
+		} else if (route === `/termin/${FRESH_ID}/`) {
 			await waitFor(browser, `document.querySelector('[data-live-event-resolved="${FRESH_ID}"]') !== null`);
 		}
 		const check = await browser.eval(`(() => {
