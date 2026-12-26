@@ -4453,3 +4453,69 @@ def test_rv1_med4_freeze_refuses_pre_upgrade_published_release_and_missing_colum
 
     with pytest.raises(ValueError, match=r"release and freeze again"):
         load_pub_release(cast(Any, _MissingColConn()), "latest")
+
+
+def test_rv3_low3_inferred_plan_does_not_beat_unstated() -> None:
+    """RV3 LOW-3: only a printed actual or printed plan beats unstated; an inferred plan does not."""
+    from beteiligungen.release import FactSelectionInput, resolve_fact_selections
+
+    inferred_plan = FactSelectionInput(
+        row_id=1,
+        ars="991620000001",
+        organisation_key="verbundwerk-gmbh",
+        holder_key=None,
+        fiscal_year=2024,
+        metric="result",
+        basis="plan",
+        basis_inferred=True,
+        value=Decimal("100000"),
+        overview="nr14_financial_position",
+        document_kind="budget_plan",
+        document_year=2024,
+        document_sha256="1" * 64,
+        page=55,
+        source_line=None,
+    )
+    unstated_row = FactSelectionInput(
+        row_id=2,
+        ars="991620000001",
+        organisation_key="verbundwerk-gmbh",
+        holder_key=None,
+        fiscal_year=2024,
+        metric="result",
+        basis="unstated",
+        basis_inferred=False,
+        value=Decimal("110000"),
+        overview="nr14_financial_position",
+        document_kind="budget_plan",
+        document_year=2025,
+        document_sha256="2" * 64,
+        page=55,
+        source_line=None,
+    )
+    selected, statuses, checks = resolve_fact_selections([inferred_plan, unstated_row])
+    assert selected == {1: True, 2: True}
+    assert statuses == {1: "single", 2: "single"}
+    assert checks == []
+
+    printed_plan = FactSelectionInput(
+        row_id=3,
+        ars="991620000001",
+        organisation_key="verbundwerk-gmbh",
+        holder_key=None,
+        fiscal_year=2024,
+        metric="result",
+        basis="plan",
+        basis_inferred=False,
+        value=Decimal("105000"),
+        overview="nr14_financial_position",
+        document_kind="budget_plan",
+        document_year=2024,
+        document_sha256="3" * 64,
+        page=55,
+        source_line=None,
+    )
+    selected_p, statuses_p, checks_p = resolve_fact_selections([printed_plan, unstated_row])
+    assert selected_p == {3: True, 2: False}
+    assert statuses_p == {3: "differs", 2: "differs"}
+    assert len(checks_p) == 1
