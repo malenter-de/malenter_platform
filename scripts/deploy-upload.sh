@@ -204,20 +204,29 @@ ftp() {
 # Read the whole directory listing before matching so pipefail cannot turn a
 # broken pipe from grep -q into a false negative.
 listing="$(ftp "cls -1")"
-# A fresh All-Inkl webspace contains only the host placeholder page index.htm.
-if [ "$listing" = "index.htm" ]; then
-	listing=""
+# Nothing but the host placeholder page index.htm (a fresh All-Inkl webspace),
+# or nothing but .portal-id (a first upload that broke off right after it, on a
+# server that lists dotfiles), is an empty folder. Whose .portal-id it is
+# is still checked below.
+id_listed=0
+content="$listing"
+if [ -n "$PORTAL_ID" ] && grep -qx '\.portal-id' <<<"$listing"; then
+	id_listed=1
+	content="$(grep -vx '\.portal-id' <<<"$listing" || true)"
+fi
+if [ "$content" = "index.htm" ]; then
+	content=""
 fi
 remote_was_empty=0
-if [ -z "$listing" ]; then
+if [ -z "$content" ]; then
 	remote_was_empty=1
 fi
-if [ -n "$listing" ] && ! grep -qx "$TARGET_MARKER" <<<"$listing"; then
+if [ -n "$content" ] && ! grep -qx "$TARGET_MARKER" <<<"$content"; then
 	echo "The target folder is not empty and holds no expected portal marker (${TARGET_MARKER}): refusing to mirror over it." >&2
 	printf '%s\n' "$listing" | head -20 >&2
 	exit 1
 fi
-if [ -n "$listing" ] && [ -n "$PORTAL_ID" ]; then
+if { [ -n "$content" ] || [ "$id_listed" -eq 1 ]; } && [ -n "$PORTAL_ID" ]; then
 	remote_portal_file="${WORK_DIR}/remote-portal-id"
 	portal_err_file="${WORK_DIR}/remote-portal-id.err"
 	rm -f "$remote_portal_file" "$portal_err_file"

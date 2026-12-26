@@ -179,7 +179,7 @@ jobs:
             fi
           elif [ "$UPLOAD_OUTCOME" = "failure" ] || [ "$UPLOAD_OUTCOME" = "cancelled" ]; then
             if [ "$UPLOAD_STARTED" = "true" ]; then
-              upload_line="incomplete — failed during upload; the target folder may hold a part of this upload (remote file list not updated; re-run with the same tag to finish with a full upload)"
+              upload_line="incomplete — failed during upload; the target folder may hold a part of this upload (remote file list not updated; re-run with the same tag to finish it)"
             else
               upload_line="not complete — failed in upload guards before transferring files (no files transferred in this run)"
             fi
