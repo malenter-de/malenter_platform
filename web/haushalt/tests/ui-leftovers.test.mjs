@@ -679,17 +679,83 @@ test("hh-ui-notices L1 & hh-questions-2 F4 (browser): /en/glossary/ has zero ove
 	})()`);
 	assert.equal(overflow, 0, `/en/glossary/ @ 320px WCAG 1.4.12 must not overflow horizontally (got ${overflow}px)`);
 
-	// hh-questions-2 F4: check EN directory question shortcut rows keep lang="de" spans when German names appear.
-	await browser.goto(`${server.origin}/en/2026/index/`);
-	const shortcutCheck = await browser.eval(`(() => {
-		const rows = [...document.querySelectorAll("[data-directory-question-row]")];
-		return rows.map((r) => ({
-			id: r.getAttribute("data-directory-question-row"),
-			text: r.querySelector(".dir-topic-desc")?.textContent?.trim() ?? "",
-			deSpans: [...r.querySelectorAll('.dir-topic-desc [lang="de"]')].map((s) => s.textContent?.trim()),
-		}));
-	})()`);
-	assert.ok(shortcutCheck.length > 0, "expected directory question shortcuts on /en/2026/index/");
+	// hh-questions-2 F4 & Review 1 L1: build a fixture whose [questions] resolves German unit/group names
+	// ("Steuerung und Service", "Gremien und Verwaltung") and assert EVERY occurrence inside EN directory
+	// shortcuts (.dir-topic-desc) sits inside a [lang="de"] span (fails if lang="de" is removed from Directory.astro).
+	const qTmp = await mkdtemp(path.join(os.tmpdir(), "hh-dir-lang-de-"));
+	let qServer = null;
+	try {
+		const qApi = path.join(qTmp, "api");
+		await cp(fixtureApiRoot, qApi, { recursive: true });
+		const topicsPath = path.join(qApi, "v1/budget/999990000000/topics.json");
+		const topicsPayload = JSON.parse(await readFile(topicsPath, "utf8"));
+		topicsPayload.question_targets = [
+			{
+				slot: "administration",
+				codes: ["1.1"],
+				years: [{ fiscal_year: 2026, top_node_id: "group-1-1", top_unit_id: "unit-produktbudget-11101" }],
+			},
+			{
+				slot: "council",
+				codes: ["1.1.1"],
+				years: [
+					{ fiscal_year: 2026, top_node_id: "unit-produktbudget-11101", top_unit_id: "unit-produktbudget-11101" },
+				],
+			},
+		];
+		await writeFile(topicsPath, JSON.stringify(topicsPayload, null, 2), "utf8");
+		const baseInst = await readFile(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8");
+		const qInst = path.join(qTmp, "instance.toml");
+		await writeFile(
+			qInst,
+			`${baseInst}\n[questions]\nadministration = { codes = ["1.1"] }\ncouncil = { codes = ["1.1.1"] }\n`,
+			"utf8",
+		);
+		const qDist = path.join(qTmp, "dist");
+		buildSiteToOutDir(qApi, qDist, {
+			HAUSHALT_INSTANCE_FILE: qInst,
+			BEVOELKERUNG_API_DIR: popApiRoot,
+			FINANZSTATISTIK_API_DIR: financeStatsApiRoot,
+		});
+		qServer = await startDistServer(qDist);
+		await browser.goto(`${qServer.origin}/en/2026/index/`);
+		const shortcutCheck = await browser.eval(`(() => {
+			const rows = [...document.querySelectorAll("[data-directory-question-row]")];
+			return rows.map((r) => {
+				const desc = r.querySelector(".dir-topic-desc");
+				const fullText = desc?.textContent?.trim() ?? "";
+				const deSpans = [...(desc?.querySelectorAll('[lang="de"]') ?? [])].map((s) => s.textContent?.trim() ?? "");
+				// Remove text inside [lang="de"] to verify no German unit/group name leaks untagged.
+				const clone = desc?.cloneNode(true);
+				if (clone) {
+					for (const el of clone.querySelectorAll('[lang="de"]')) el.remove();
+				}
+				const untaggedText = clone?.textContent?.trim() ?? "";
+				return {
+					id: r.getAttribute("data-directory-question-row"),
+					fullText,
+					deSpans,
+					untaggedText,
+				};
+			});
+		})()`);
+		const adminRow = shortcutCheck.find((r) => r.id === "verwaltung-personal");
+		assert.ok(adminRow, `L1: expected verwaltung-personal shortcut row, got ${JSON.stringify(shortcutCheck)}`);
+		for (const germanName of ["Steuerung und Service", "Gremien und Verwaltung"]) {
+			assert.ok(
+				adminRow.deSpans.some((s) => s.includes(germanName)),
+				`L1: "${germanName}" must sit inside .dir-topic-desc [lang="de"], got deSpans=${JSON.stringify(adminRow.deSpans)}`,
+			);
+			assert.equal(
+				adminRow.untaggedText.includes(germanName),
+				false,
+				`L1: "${germanName}" must not appear outside [lang="de"] in EN directory shortcut: "${adminRow.untaggedText}"`,
+			);
+		}
+	} finally {
+		if (qServer) await qServer.close();
+		await rm(qTmp, { recursive: true, force: true });
+	}
 });
 
 function rawHttpGet(baseUrl, rawPath) {

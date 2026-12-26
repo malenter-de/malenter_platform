@@ -610,6 +610,35 @@ test("hh-questions-2 F3, F5, F6a, F6b (unit): Q8 trade-tax-only latest, Q10 acco
 		/\[questions\]\.council/,
 		"F6b: code present only in an older plan must fail validation for the featured plan year",
 	);
+
+	// Review 1 L4: topic variant of validateQuestionsConfig also rejects a topic with has_page only in an older year.
+	const oldOnlyTopic = {
+		id: "old-fire",
+		name_de: "Feuerwehr",
+		name_en: "Fire brigade",
+		description_de: "",
+		description_en: "",
+		measure: "expenses",
+		items: [],
+		core_series: null,
+		synonyms_de: [],
+		synonyms_en: [],
+		codes: ["1.2.6"],
+		unit_names: [],
+		years: [
+			{ fiscal_year: 2025, has_page: true, parts: [] },
+			{ fiscal_year: 2026, has_page: false, parts: [] },
+		],
+	};
+	assert.throws(
+		() =>
+			validateQuestionsConfig({ fire: { topic: "old-fire" } }, [oldOnlyTopic], treesByYear, [], {
+				fiscalYear: 2026,
+				planYear: 2026,
+			}),
+		/\[questions\]\.fire.*featured year 2026/,
+		"L4: topic with has_page only in an older year must fail validation for the featured year",
+	);
 });
 
 test("hh-arch-portal L4 (unit): importing routes.ts without a valid [portal] instance config throws naming [portal]", async () => {
@@ -1000,6 +1029,73 @@ test("hh-ui-notices L4 (unit): buildAskAiPrompt stays <= 1,500 chars even when 4
 				`L4 (${locale}): topic ${topic} must remain reachable in main prompt`,
 			);
 		}
+	}
+
+	// Review 1 L3: when Step 1 compacts split labels (overview + units split -> ~1,580 chars full),
+	// keep every direct split URL AND preserve distinguishing area/section hints (never bare "(1/3)").
+	const twoSplitFiles = [
+		{
+			topic: "overview",
+			path: "/haushalt-kompakt-1.txt",
+			promptLabel: "Überblick Teil 1 (Jahre, Kassenbestand, Kredite/Zinsen)",
+		},
+		{ topic: "overview", path: "/haushalt-kompakt-2.txt", promptLabel: "Überblick Teil 2 (Schulden, Lücken, Quellen)" },
+		{
+			topic: "overview",
+			path: "/haushalt-kompakt.txt",
+			promptLabel: de.compactBrief.files.overview.promptLabel,
+			isIndex: true,
+		},
+		{ topic: "taxes", path: "/haushalt-steuern.txt", promptLabel: de.compactBrief.files.taxes.promptLabel },
+		{ topic: "tasks", path: "/haushalt-aufgaben.txt", promptLabel: de.compactBrief.files.tasks.promptLabel },
+		{ topic: "topics", path: "/haushalt-themen.txt", promptLabel: de.compactBrief.files.topics.promptLabel },
+		{
+			topic: "units",
+			path: "/haushalt-einheiten-1.txt",
+			promptLabel: "Einzelne Einrichtungen und Produkte (Innere Verwaltung, Sicherheit und Ordnung)",
+		},
+		{
+			topic: "units",
+			path: "/haushalt-einheiten-2.txt",
+			promptLabel: "Einzelne Einrichtungen und Produkte (Schulträgeraufgaben, Soziale Leistungen)",
+		},
+		{
+			topic: "units",
+			path: "/haushalt-einheiten-3.txt",
+			promptLabel: "Einzelne Einrichtungen und Produkte (Gesundheitsdienste und Sport, Bauen und Wohnen)",
+		},
+		{
+			topic: "units",
+			path: "/haushalt-einheiten.txt",
+			promptLabel: de.compactBrief.files.units.promptLabel,
+			isIndex: true,
+		},
+		{
+			topic: "investments",
+			path: "/haushalt-investitionen.txt",
+			promptLabel: de.compactBrief.files.investments.promptLabel,
+		},
+		{
+			topic: "supplements",
+			path: "/haushalt-nachtraege.txt",
+			promptLabel: de.compactBrief.files.supplements.promptLabel,
+		},
+		{ topic: "terms", path: "/haushalt-begriffe.txt", promptLabel: de.compactBrief.files.terms.promptLabel },
+	];
+	const compactPrompt = buildAskAiPrompt("de", "Gemeinde Malente", site, twoSplitFiles);
+	assert.ok(
+		compactPrompt.length <= MAX_ASK_AI_PROMPT_CHARS,
+		`L3: 2-split prompt must fit <= ${MAX_ASK_AI_PROMPT_CHARS}, got ${compactPrompt.length}`,
+	);
+	for (const partPath of ["/haushalt-einheiten-1.txt", "/haushalt-einheiten-2.txt", "/haushalt-einheiten-3.txt"]) {
+		assert.ok(compactPrompt.includes(partPath), `L3: direct split URL ${partPath} must stay in prompt`);
+	}
+	assert.doesNotMatch(compactPrompt, /\(1\/3\)|\(2\/3\)|\(3\/3\)/, "L3: must not replace area hints with bare (1/3)");
+	for (const hint of ["Innere", "Schulträgeraufgaben", "Gesundheitsdienste"]) {
+		assert.ok(
+			compactPrompt.includes(hint),
+			`L3: compacted split prompt must retain area hint "${hint}"\n${compactPrompt}`,
+		);
 	}
 });
 

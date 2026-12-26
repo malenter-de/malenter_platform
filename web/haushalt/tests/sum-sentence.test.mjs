@@ -164,36 +164,26 @@ test("sumSentence is the single place across all of src/ formatting any sum-deta
 	walkCopy(en);
 
 	const nonRowSumAllowlist = new Set([
-		"flow.mismatch",
-		"investments.unitsMismatchAccounts",
-		"investments.unitsMismatchPlan",
-		"investments.commitmentsNote",
-		"explorer.expensesBasisNote",
-		"corrections.overallDiffRow",
-		"pages.method.heldBackIntro",
-		"pages.method.rounding.body",
-		"pages.method.totals.body",
-		"pages.method.sections.0.body",
-		"pages.method.sections.1.body",
-		"pages.method.sections.2.body",
+		"corrections.printedWholeResultDiff",
+		"explain.bridge.roundingDiffNote",
+		"explain.composition.roundingDiffNote",
+		"flow.unavailableMismatch",
+		"investments.unitsAccountsDiffNote",
+		"investments.unitsPlanDiffNote",
+		"lensView.ringOrdinaryExpensesNote",
 	]);
+	// Every allowlisted key must actually exist in sumKeys (no dead/unconsulted allowlist entries, Review 1 L5).
+	for (const allowedKey of nonRowSumAllowlist) {
+		assert.ok(sumKeys.has(allowedKey), `stale nonRowSumAllowlist entry "${allowedKey}" no longer matches copy/`);
+	}
 	const sumSentenceSrc = await readFile(path.join(srcDir, "lib/sum-sentence.ts"), "utf8");
 	for (const fullKey of sumKeys) {
-		const leaf = fullKey.split(".").pop();
 		if (nonRowSumAllowlist.has(fullKey)) continue;
-		// Allow prose in method/data/glossary pages; enforce every explorer/income/accounts row-sum template lives in sum-sentence.ts.
-		if (
-			fullKey.startsWith("pages.method.") ||
-			fullKey.startsWith("pages.data.") ||
-			fullKey.startsWith("pages.glossary.")
-		) {
-			continue;
-		}
-		if (fullKey.startsWith("explorer.") || fullKey.startsWith("income.") || fullKey.startsWith("accountsItems.")) {
-			assert.ok(
-				sumSentenceSrc.includes(leaf),
-				`copy key "${fullKey}" contains sum wording ("ergeben"/"add up") and must be owned by src/lib/sum-sentence.ts`,
-			);
-		}
+		if (fullKey.startsWith("pages.method.")) continue;
+		const leaf = fullKey.split(".").pop();
+		assert.ok(
+			sumSentenceSrc.includes(leaf),
+			`copy key "${fullKey}" contains sum wording ("ergeben"/"add up") and must be owned by src/lib/sum-sentence.ts (or classified in nonRowSumAllowlist)`,
+		);
 	}
 });
