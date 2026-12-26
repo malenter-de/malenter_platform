@@ -77,11 +77,32 @@ const trailItems = [
 	{ label: detail.election.title[locale], href: electionPath(locale, detail.election.slug) },
 ];
 
-const failedChecks = detail.checks.filter((c) => !c.passed);
+const isNotComparedCheck = (check: ElectionDetail["checks"][number]): boolean =>
+	check.status === "not_compared" || check.passed === null;
+const passedChecks = detail.checks.filter((c) => !isNotComparedCheck(c) && c.passed === true);
+const failedChecks = detail.checks.filter((c) => !isNotComparedCheck(c) && c.passed === false);
+const notComparedChecks = detail.checks.filter(isNotComparedCheck);
 const checksSummary =
 	failedChecks.length === 0
-		? fill(t.election.checksPassed, { count: detail.checks.length })
-		: fill(t.election.checksFailed, { failed: failedChecks.length, count: detail.checks.length });
+		? notComparedChecks.length === 0
+			? fill(t.election.checksPassed, { count: detail.checks.length })
+			: passedChecks.length > 0
+				? fill(t.election.checksPassedWithNotCompared, {
+						passed: passedChecks.length,
+						count: detail.checks.length,
+						notCompared: notComparedChecks.length,
+					})
+				: fill(t.election.checksOnlyNotCompared, {
+						notCompared: notComparedChecks.length,
+						count: detail.checks.length,
+					})
+		: notComparedChecks.length === 0
+			? fill(t.election.checksFailed, { failed: failedChecks.length, count: detail.checks.length })
+			: fill(t.election.checksFailedWithNotCompared, {
+					failed: failedChecks.length,
+					count: detail.checks.length,
+					notCompared: notComparedChecks.length,
+				});
 
 const turnout = activeContest?.turnout ?? null;
 const methodBody = !activeContest
@@ -345,6 +366,16 @@ const methodBody = !activeContest
 			<p>{methodBody}</p>
 			{activeContest && <p>{t.election.methodComparisonNote}</p>}
 			{detail.checks.length > 0 && <p class="method-checks">{checksSummary}</p>}
+			{notComparedChecks.length > 0 && (
+				<ul class="method-checks-notes" data-checks-not-compared>
+					{notComparedChecks.map((chk) => (
+						<li>
+							<strong>{t.election.checkNames[chk.name] ?? chk.name}</strong> ({t.election.checkNotComparedLabel})
+							{chk.note ? `: ${chk.note}` : ""}
+						</li>
+					))}
+				</ul>
+			)}
 		</div>
 
 		<SourceNotice sources={detail.sources} locale={locale} />
@@ -530,6 +561,21 @@ const methodBody = !activeContest
 }
 
 .method-checks {
+	color: var(--ink);
+	font-weight: 560;
+}
+
+.method-checks-notes {
+	margin: 0;
+	padding-left: 1.25rem;
+	display: grid;
+	gap: 0.35rem;
+	color: var(--muted);
+	max-width: 72ch;
+	font-size: 0.88rem;
+}
+
+.method-checks-notes strong {
 	color: var(--ink);
 	font-weight: 560;
 }

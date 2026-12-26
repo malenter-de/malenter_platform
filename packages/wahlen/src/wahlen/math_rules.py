@@ -1,18 +1,17 @@
-"""Rounding, folding, basis, anomaly-note and comparison rules for ``wahlen``.
+"""Rounding, folding, basis and comparison rules for ``wahlen``.
 
-Every rule about what may be compared with what lives here and nowhere else:
+Every rule about what may be compared with what lives here (and in
+``wahlen.anomalies`` for reading note classification):
 - percentages and percentage-point differences are computed from exact integer
   ratios and rounded once, half up (``ROUND_HALF_UP``), to one decimal place;
 - ``folded`` follows one uniform rule for all elections;
 - comparisons are refused across different ``basis`` values, across ``unknown``
   bases, across place breaks, across election kinds, across declared gaps, or
-  whenever a source note reports ``merged_ballot_box`` or ``joint_postal_district``;
-- unknown reading note codes stop the run.
+  whenever a source note flags an anomaly that invalidates comparability.
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -20,8 +19,31 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
 
 from election_files import ElectionKind
-from wahlen.model import Basis, BilingualText, GapDef, NoteRow, UnitRow
-from wahlen.places import canonical_unit_number
+from wahlen.anomalies import (
+    KNOWN_INFO_NOTE_CODES,
+    KNOWN_NOTE_CODES,
+    NOTE_CODE_AREA_KEY_MISMATCH,
+    NOTE_CODE_COLLECTS_OTHER_POSTAL,
+    NOTE_CODE_JOINT_POSTAL_DISTRICT,
+    NOTE_CODE_MERGED_BALLOT_BOX,
+    NOTE_CODE_MIXED_ELECTION_KINDS,
+    NOTE_CODE_POSTAL_EXCEEDS_CARDS,
+    NOTE_CODE_POSTAL_IN_BALLOT_BOX,
+    NOTE_CODE_UNLINKED_POSTAL,
+    READER_NOTE_AREA_KEY_MISMATCH,
+    READER_NOTE_COLLECTS_OTHER_POSTAL,
+    READER_NOTE_MIXED_ELECTION_KINDS,
+    READER_NOTE_OTHER_MUNICIPALITY_POSTAL,
+    READER_NOTE_POSTAL_IN_BALLOT_BOX,
+    READER_NOTE_UNSTATED_POSTAL_MODE,
+    REASON_AREA_KEY_MISMATCH,
+    REASON_OTHER_MUNICIPALITY_POSTAL,
+    REASON_POSTAL_IN_BALLOT_BOX,
+    ElectionAnomalies,
+    UnknownNoteCodeError,
+    inspect_anomalies,
+)
+from wahlen.model import Basis, BilingualText, GapDef, UnitRow
 
 _ONE_DECIMAL = Decimal("0.1")
 FOLD_THRESHOLD_PERCENT = 5.0
@@ -78,73 +100,6 @@ REASON_MISSING_ELECTION_BETWEEN = BilingualText(
     de="Zwischen diesen beiden Zeitpunkten liegt eine Wahl ohne Eintrag.",
     en="An election without an entry lies between these two points.",
 )
-
-# Informational note codes emitted by packages/election_files that do not
-# invalidate district comparability on their own.
-KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
-    {
-        "adjusted_figures",
-        "turnout_breakdown_deviation",
-        "negative_vote_count",
-        "trailing_name_overflow",
-        "special_district",
-        "unassigned_voters_district",
-        "unexpected_district_type",
-        "unpaired_contest_row",
-        "duplicate_unit_number_across_kinds",
-        "duplicate_unit_number",
-        # A name, a key or a heading was unclear; the figures were not.
-        "ambiguous_leitband_name",
-        "empty_option_column",
-        "key_association_changed",
-        # The reading says so in its fields as well (status, basis).
-        "partial_repeat_election",
-        "postal_mode_unstated",
-        # Two printed figures disagree; the checks compare the figures themselves.
-        "paired_turnout_mismatch",
-        "votes_sum_mismatch",
-        # What the publisher printed beside the figures, and which layout was read.
-        "source_remark",
-        "companion_remark",
-        "headerless_layout",
-        # Parts of a workbook that hold no row of a district.
-        "extra_sheet_ignored",
-        "skipped_formula_total",
-        "unmapped_empty_code_column",
-        # The option carries every name of the shared code; a name no party answers to fails.
-        "shared_option_code",
-    }
-)
-NOTE_CODE_MERGED_BALLOT_BOX = "merged_ballot_box"
-NOTE_CODE_JOINT_POSTAL_DISTRICT = "joint_postal_district"
-KNOWN_NOTE_CODES: frozenset[str] = KNOWN_INFO_NOTE_CODES | frozenset(
-    {NOTE_CODE_MERGED_BALLOT_BOX, NOTE_CODE_JOINT_POSTAL_DISTRICT}
-)
-
-_PARTNER_TOKEN_RE = re.compile(
-    r"(?:(?:with|and|und|,)\s+(?:ballot\s+boxes?|polling\s+districts?|districts?|units?|boxes?)\s+"
-    r"|(?:mit|in|und|,)\s+(?:Urnenwahlbezirken?|Wahlbezirken?|Bezirken?)\s+"
-    r"|partner\s*[=:]\s*)['\"]?([A-Za-z0-9]+)['\"]?",
-    re.IGNORECASE,
-)
-_PARTNER_LIST_RE = re.compile(
-    r"(?:(?:with|mit|in)\s+(?:ballot\s+boxes?|polling\s+districts?|districts?|units?|boxes?|"
-    r"Urnenwahlbezirken?|Wahlbezirken?|Bezirken?)\s+)"
-    r"(['\"]?[A-Za-z0-9]+['\"]?"
-    r"(?:\s*(?:,|and|und)\s*(?:(?:ballot\s+box|polling\s+district|district|unit|box|"
-    r"Urnenwahlbezirk|Wahlbezirk|Bezirk)\s+)?['\"]?[A-Za-z0-9]+['\"]?)+)",
-    re.IGNORECASE,
-)
-
-
-class UnknownNoteCodeError(ValueError):
-    """Raised when a reading carries a note code that ``wahlen`` does not recognise."""
-
-    def __init__(self, code: str, *, source_ref: str | None = None) -> None:
-        self.code = code
-        self.source_ref = source_ref
-        where = f" ({source_ref})" if source_ref else ""
-        super().__init__(f"Unknown reading note code {code!r}{where}")
 
 
 def reason_zero_or_not_on_ballot(area_name: str) -> BilingualText:
@@ -222,110 +177,155 @@ def is_series_folded(shares: Sequence[float | None]) -> bool:
     return not any(share is not None and share >= FOLD_THRESHOLD_PERCENT for share in shares)
 
 
-def unit_basis(unit: UnitRow) -> Basis:
-    """Map a unit's ``(kind, postal_mode)`` to its OpenAPI ``Basis``."""
-    if unit.kind == "postal":
-        return "postal"
-    if unit.kind == "ballot_box":
-        if unit.postal_mode == "included":
-            return "all"
-        if unit.postal_mode == "separate":
-            return "ballot_box"
-        return "unknown"
-    if unit.postal_mode == "included":
-        return "all"
-    if unit.postal_mode == "excluded":
-        return "without_postal"
-    return "unknown"
-
-
 @dataclass(frozen=True)
-class ElectionAnomalies:
-    """Comparability flags derived from reading notes for one election."""
+class PostalBasisResolution:
+    """Resolved counting basis and unit selection for any set of districts."""
 
-    counted_with_other_refs: frozenset[str]
-    counted_with_other_all_ballot_boxes: bool
-    counted_with_other_global: bool
-    has_joint_postal: bool
-
-    def unit_counted_with_other(self, source_ref: str) -> bool:
-        """Return whether a unit with ``source_ref`` was counted with another ballot box."""
-        return (
-            self.counted_with_other_global
-            or self.counted_with_other_all_ballot_boxes
-            or source_ref in self.counted_with_other_refs
-        )
-
-    def place_counted_with_other(self, units: Sequence[UnitRow]) -> bool:
-        """Return whether any unit in a place was counted with another ballot box."""
-        return (
-            self.counted_with_other_global
-            or self.counted_with_other_all_ballot_boxes
-            or any(u.source_ref in self.counted_with_other_refs for u in units)
-        )
+    basis: Basis
+    units: tuple[UnitRow, ...]
+    ballot_box_units: tuple[UnitRow, ...] = ()
+    suppress_percentages: bool = False
 
 
-def _find_partner_ballot_box(
-    message: str,
-    ballot_boxes: Sequence[UnitRow],
-    source_unit: UnitRow,
-) -> UnitRow | None:
-    if _PARTNER_LIST_RE.search(message) is not None:
-        return None
-    matches = _PARTNER_TOKEN_RE.findall(message)
-    distinct_tokens = {canonical_unit_number(tok) for tok in matches}
-    distinct_tokens.discard(canonical_unit_number(source_unit.number))
-    if len(distinct_tokens) != 1:
-        return None
-    token_canon = next(iter(distinct_tokens))
-    candidates = [
-        u
-        for u in ballot_boxes
-        if u.source_ref != source_unit.source_ref and canonical_unit_number(u.number) == token_canon
-    ]
-    if len(candidates) == 1:
-        return candidates[0]
-    return None
+def resolve_postal_basis(
+    units: Sequence[UnitRow],
+    anomalies: ElectionAnomalies | None = None,
+    *,
+    municipality: bool = False,
+) -> PostalBasisResolution:
+    """Resolve the counting ``Basis`` and unit subset for any set of districts.
 
-
-def inspect_anomalies(notes: Sequence[NoteRow], units: Sequence[UnitRow]) -> ElectionAnomalies:
-    """Validate note codes and classify ``merged_ballot_box`` and ``joint_postal_district``.
-
-    Raises:
-        UnknownNoteCodeError: If any note carries a code not in ``KNOWN_NOTE_CODES``.
+    Used uniformly for municipality totals, places, individual units and
+    ``second_source`` comparisons. Any ballot-box district whose ``postal_mode``
+    is unstated (``None``) resolves to ``basis="unknown"`` with no ballot-box
+    result. The ``collects_other_postal_votes`` exception resolves to
+    ``basis="unknown"`` with percentages suppressed.
     """
-    ballot_boxes = [u for u in units if u.kind == "ballot_box"]
-    bb_by_ref = {u.source_ref: u for u in ballot_boxes}
-    counted_refs: set[str] = set()
-    counted_all_bb = False
-    counted_global = False
-    has_joint_postal = False
+    bb_units = tuple(u for u in units if u.kind == "ballot_box")
+    postal_units = tuple(u for u in units if u.kind == "postal")
+    total_units = tuple(u for u in units if u.kind == "total")
 
-    for note in notes:
-        code = note.code.strip()
-        if code not in KNOWN_NOTE_CODES:
-            raise UnknownNoteCodeError(code, source_ref=note.source_ref)
-        if code == NOTE_CODE_MERGED_BALLOT_BOX:
-            src_unit = bb_by_ref.get(note.source_ref) if note.source_ref is not None else None
-            if src_unit is not None:
-                partner = _find_partner_ballot_box(note.message, ballot_boxes, src_unit)
-                if partner is not None:
-                    counted_refs.add(src_unit.source_ref)
-                    counted_refs.add(partner.source_ref)
-                else:
-                    counted_all_bb = True
-            else:
-                counted_all_bb = True
-                counted_global = True
-        elif code == NOTE_CODE_JOINT_POSTAL_DISTRICT:
-            has_joint_postal = True
-
-    return ElectionAnomalies(
-        counted_with_other_refs=frozenset(counted_refs),
-        counted_with_other_all_ballot_boxes=counted_all_bb,
-        counted_with_other_global=counted_global,
-        has_joint_postal=has_joint_postal,
+    collects_other = (
+        False
+        if anomalies is None
+        else (
+            anomalies.has_collects_other_postal
+            if municipality
+            else anomalies.place_collects_other_postal(units)
+        )
     )
+    if collects_other:
+        src = bb_units or (total_units[:1] if total_units else postal_units)
+        return PostalBasisResolution(
+            basis="unknown",
+            units=src,
+            ballot_box_units=(),
+            suppress_percentages=True,
+        )
+
+    other_muni_postal = bool(
+        municipality and anomalies is not None and anomalies.has_other_municipality_postal
+    )
+    joint_postal = bool(municipality and anomalies is not None and anomalies.has_joint_postal)
+
+    if bb_units:
+        modes = {u.postal_mode for u in bb_units}
+        if not municipality:
+            if postal_units or total_units:
+                return PostalBasisResolution(basis="unknown", units=tuple(units))
+            if modes == {"included"}:
+                return PostalBasisResolution(basis="all", units=bb_units)
+            if modes == {"separate"}:
+                return PostalBasisResolution(
+                    basis="ballot_box",
+                    units=bb_units,
+                    ballot_box_units=bb_units,
+                )
+            return PostalBasisResolution(basis="unknown", units=bb_units)
+
+        if None in modes:
+            return PostalBasisResolution(
+                basis="unknown",
+                units=bb_units,
+                ballot_box_units=(),
+                suppress_percentages=other_muni_postal,
+            )
+        if other_muni_postal:
+            if modes == {"separate"}:
+                return PostalBasisResolution(
+                    basis="without_postal",
+                    units=bb_units,
+                    ballot_box_units=bb_units,
+                    suppress_percentages=True,
+                )
+            return PostalBasisResolution(
+                basis="unknown",
+                units=bb_units,
+                ballot_box_units=(),
+                suppress_percentages=True,
+            )
+        if modes == {"included"}:
+            if not postal_units and not joint_postal:
+                return PostalBasisResolution(basis="all", units=bb_units)
+            return PostalBasisResolution(basis="unknown", units=bb_units)
+        if modes == {"separate"}:
+            if postal_units and not joint_postal:
+                return PostalBasisResolution(
+                    basis="all",
+                    units=(*bb_units, *postal_units),
+                    ballot_box_units=bb_units,
+                )
+            return PostalBasisResolution(
+                basis="without_postal",
+                units=bb_units,
+                ballot_box_units=bb_units,
+            )
+        if modes == {"included", "separate"} and postal_units and not joint_postal:
+            return PostalBasisResolution(
+                basis="all",
+                units=(*bb_units, *postal_units),
+                ballot_box_units=(),
+            )
+        return PostalBasisResolution(basis="unknown", units=bb_units)
+
+    if total_units:
+        primary_total = total_units[0]
+        if other_muni_postal:
+            return PostalBasisResolution(
+                basis="unknown",
+                units=(primary_total,),
+                suppress_percentages=True,
+            )
+        if (
+            municipality
+            and primary_total.postal_mode == "excluded"
+            and postal_units
+            and not joint_postal
+        ):
+            return PostalBasisResolution(
+                basis="all",
+                units=(primary_total, *postal_units),
+                ballot_box_units=(primary_total,),
+            )
+        t_basis: Basis = (
+            "all"
+            if primary_total.postal_mode == "included"
+            else "without_postal"
+            if primary_total.postal_mode == "excluded"
+            else "unknown"
+        )
+        return PostalBasisResolution(basis=t_basis, units=(primary_total,))
+
+    if postal_units:
+        if other_muni_postal:
+            return PostalBasisResolution(
+                basis="unknown",
+                units=postal_units,
+                suppress_percentages=True,
+            )
+        return PostalBasisResolution(basis="postal", units=postal_units)
+
+    return PostalBasisResolution(basis="unknown", units=())
 
 
 def gap_between(
@@ -358,6 +358,8 @@ def comparison_refusal_reason(
     curr_counted_with_other: bool = False,
     prev_joint_postal: bool = False,
     curr_joint_postal: bool = False,
+    prev_extra_refusal: BilingualText | None = None,
+    curr_extra_refusal: BilingualText | None = None,
     gaps: Sequence[GapDef] = (),
     prev_date: date | None = None,
     curr_date: date | None = None,
@@ -366,6 +368,10 @@ def comparison_refusal_reason(
     """Return a bilingual refusal reason if two figures may not be compared, else ``None``."""
     if prev_kind != curr_kind:
         return REASON_DIFFERENT_KIND
+    if curr_extra_refusal is not None:
+        return curr_extra_refusal
+    if prev_extra_refusal is not None:
+        return prev_extra_refusal
     if curr_basis == "unknown" or prev_basis == "unknown":
         return REASON_UNKNOWN_BASIS
     if curr_joint_postal or prev_joint_postal:
@@ -387,3 +393,53 @@ def comparison_refusal_reason(
         if gap is not None:
             return gap.note
     return None
+
+
+__all__ = [
+    "FOLD_THRESHOLD_PERCENT",
+    "KNOWN_INFO_NOTE_CODES",
+    "KNOWN_NOTE_CODES",
+    "NOTE_CODE_AREA_KEY_MISMATCH",
+    "NOTE_CODE_COLLECTS_OTHER_POSTAL",
+    "NOTE_CODE_JOINT_POSTAL_DISTRICT",
+    "NOTE_CODE_MERGED_BALLOT_BOX",
+    "NOTE_CODE_MIXED_ELECTION_KINDS",
+    "NOTE_CODE_POSTAL_EXCEEDS_CARDS",
+    "NOTE_CODE_POSTAL_IN_BALLOT_BOX",
+    "NOTE_CODE_UNLINKED_POSTAL",
+    "READER_NOTE_AREA_KEY_MISMATCH",
+    "READER_NOTE_COLLECTS_OTHER_POSTAL",
+    "READER_NOTE_MIXED_ELECTION_KINDS",
+    "READER_NOTE_OTHER_MUNICIPALITY_POSTAL",
+    "READER_NOTE_POSTAL_IN_BALLOT_BOX",
+    "READER_NOTE_UNSTATED_POSTAL_MODE",
+    "REASON_AREA_KEY_MISMATCH",
+    "REASON_COUNTED_WITH_OTHER",
+    "REASON_DIFFERENT_BASIS",
+    "REASON_DIFFERENT_KIND",
+    "REASON_FIRST_ELECTION",
+    "REASON_JOINT_POSTAL",
+    "REASON_MISSING_CONTEST",
+    "REASON_MISSING_ELECTION_BETWEEN",
+    "REASON_MISSING_VOTES",
+    "REASON_NOT_ON_BALLOT",
+    "REASON_NO_PARTY_IDENTITY",
+    "REASON_OTHER_MUNICIPALITY_POSTAL",
+    "REASON_PLACE_MISSING_PREV",
+    "REASON_POSTAL_IN_BALLOT_BOX",
+    "REASON_UNIT_NOT_COMPARED",
+    "REASON_UNKNOWN_BASIS",
+    "ElectionAnomalies",
+    "PostalBasisResolution",
+    "UnknownNoteCodeError",
+    "comparison_refusal_reason",
+    "gap_between",
+    "inspect_anomalies",
+    "is_option_folded",
+    "is_series_folded",
+    "reason_zero_or_not_on_ballot",
+    "resolve_postal_basis",
+    "round_decimal_str",
+    "round_diff_percent",
+    "round_percent",
+]

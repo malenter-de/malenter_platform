@@ -33,7 +33,7 @@ def _one_place_config():
                         {
                             "elections": {"from": date(2000, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "test",
+                            "evidence": {"de": "Testbeleg", "en": "test"},
                         }
                     ],
                 },
@@ -54,7 +54,7 @@ def _two_place_config():
                         {
                             "elections": {"from": date(2000, 1, 1)},
                             "numbers": ["1"],
-                            "evidence": "test",
+                            "evidence": {"de": "Testbeleg", "en": "test"},
                         }
                     ],
                 },
@@ -65,7 +65,7 @@ def _two_place_config():
                         {
                             "elections": {"from": date(2000, 1, 1)},
                             "numbers": ["2"],
-                            "evidence": "test",
+                            "evidence": {"de": "Testbeleg", "en": "test"},
                         }
                     ],
                 },
@@ -261,14 +261,6 @@ def test_every_note_code_the_reader_writes_is_known_or_refused_on_purpose() -> N
     }
     refused_on_purpose = {
         "key_not_found",  # the file holds nothing for this municipality
-        # Each of these changes what a municipality's figures mean. A reading that
-        # carries one is refused until the answers say so on the page.
-        "area_key_district_mismatch",
-        "collects_other_postal_votes",
-        "mixed_election_kinds",
-        "postal_district_exceeds_cards",
-        "postal_voters_in_ballot_box_with_separate_postal",
-        "unlinked_postal_district",
     }
     assert "merged_ballot_box" in written
     assert written - KNOWN_NOTE_CODES == refused_on_purpose

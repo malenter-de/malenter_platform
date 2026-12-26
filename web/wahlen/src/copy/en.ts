@@ -365,7 +365,20 @@ export const en: Copy = {
 		methodComparisonNote:
 			"Changes are shown only where both elections share a comparable basis; otherwise the reason is stated beside the figure.",
 		checksPassed: "Arithmetic checks: all {count} checks passed.",
+		checksPassedWithNotCompared: "Arithmetic checks: {passed} of {count} checks passed; {notCompared} not compared.",
+		checksOnlyNotCompared: "Arithmetic checks: {notCompared} of {count} checks not compared.",
 		checksFailed: "Arithmetic checks: {failed} of {count} checks failed.",
+		checksFailedWithNotCompared: "Arithmetic checks: {failed} of {count} checks failed; {notCompared} not compared.",
+		checkNotComparedLabel: "not compared",
+		checkNames: {
+			second_source: "Second source",
+			units_equal_total: "Sum of polling districts",
+			votes_equal_valid: "Sum of votes",
+			ballots_equal_voters: "Valid and invalid votes",
+			voters_within_entitled: "Voters within entitled voters",
+			places_complete: "Place coverage",
+			options_mapped: "Party mapping",
+		},
 	},
 	sources: {
 		heading: "Official sources",

@@ -29,19 +29,19 @@ name = "Timmdorf"
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["8"]
-evidence = "..."                 # why this unit is this place
-comparable_with_next = true      # else `break_reason` is required
+evidence = { de = "...", en = "..." }   # why this unit is this place
+comparable_with_next = true             # else `break_reason` is required
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["7"]
-evidence = "..."
+evidence = { de = "...", en = "..." }
 
 # Optional single-election override (mutually exclusive with `elections`):
 # [[place.units]]
 # election = "bundestagswahl-2021"
 # numbers = ["7", "8"]
-# evidence = "..."
+# evidence = { de = "...", en = "..." }
 # comparable_with_next = false     # required unless numbers match periods; else `break_reason` is required
 # break_reason = { de = "...", en = "..." }
 

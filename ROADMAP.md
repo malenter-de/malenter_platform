@@ -446,8 +446,9 @@ step 5 of [council-data.md](docs/ideas/council-data.md).
 ## The elections portal
 
 *(In work, updated 2026-12-26: `wa-reader-federal` and `wa-reader-state`
-(`packages/election_files`), `wa-answers`, `wa-records` and `wa-votes`
-(`packages/wahlen`), `wa-web-base`, `wa-web-places`, `wa-web-council` and
+(`packages/election_files`), `wa-answers`, `wa-answers-state` (state, county
+and municipal elections plus `wahlen-sh.de` second sources), `wa-records` and
+`wa-votes` (`packages/wahlen`), `wa-web-base`, `wa-web-places`, `wa-web-council` and
 `wa-web-home` (`web/wahlen`), and `wa-deploy` (`.github/workflows/wahlen.yml`,
 `scripts/deploy-upload.sh`, `scripts/check-live-portal.mjs`, `.htaccess`,
 `sitemap.xml`, `robots.txt`, and `just wahlen-release`) are built; the counties'
