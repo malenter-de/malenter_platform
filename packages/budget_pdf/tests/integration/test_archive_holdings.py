@@ -61,8 +61,8 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
     years_by_metric: dict[str, set[int]] = {}
     pinned_seen: dict[tuple[str, str, str, int, str, str], Decimal] = {}
     pinned_footnotes: dict[tuple[str, str, str, int, str], str | None] = {}
-    unstated_by_key: dict[tuple[str, int, str], set[Decimal]] = {}
-    accounts_by_key: dict[tuple[str, int, str], set[Decimal]] = {}
+    unstated_by_key: dict[tuple[str, int, str], list[tuple[int, Decimal]]] = {}
+    accounts_by_key: dict[tuple[str, int, str], list[tuple[int, Decimal]]] = {}
 
     for fname, kind, year in _ARCHIVE_DOCS:
         pdf_path = by_name.get(fname)
@@ -84,6 +84,12 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
             )
 
         for fact in reading.facts:
+            # LOW-6 invariant: no inferred actual outside Nr. 16 subtables anywhere in the archive
+            assert not (
+                fact.basis == "actual"
+                and fact.basis_inferred
+                and fact.overview != "nr16_investments"
+            ), f"{fname} p.{fact.page}: unexpected inferred actual in {fact.overview}"
             years_by_metric.setdefault(fact.metric, set()).add(fact.fiscal_year)
             if fact.unit == "EUR":
                 assert fact.precision_eur is not None and fact.precision_eur >= 1
@@ -113,12 +119,12 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
                 )
 
             if kind == "annual_accounts":
-                accounts_by_key.setdefault((org_key, fact.fiscal_year, fact.metric), set()).add(
-                    fact.value
+                accounts_by_key.setdefault((org_key, fact.fiscal_year, fact.metric), []).append(
+                    (year, fact.value)
                 )
             elif fact.basis == "unstated":
-                unstated_by_key.setdefault((org_key, fact.fiscal_year, fact.metric), set()).add(
-                    fact.value
+                unstated_by_key.setdefault((org_key, fact.fiscal_year, fact.metric), []).append(
+                    (year, fact.value)
                 )
 
         if fname == "Haushaltsplan_2022.pdf":
@@ -133,16 +139,38 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
             f"Metric {full_span_metric!r} missing years from 2019..2029: "
             f"{sorted(set(range(2019, 2030)) - metric_years)}"
         )
-    # LOW-2: count unstated figures that have annual accounts beside them, and how many differ.
-    unstated_with_accounts = sorted(set(unstated_by_key) & set(accounts_by_key))
-    unstated_differing = [
-        k for k in unstated_with_accounts if unstated_by_key[k] != accounts_by_key[k]
+    # LOW-2 / LOW-1: count unstated figures & keys beside annual accounts accurately (latest vs latest
+    # and per-figure against latest annual accounts, rather than conflating multi-plan sets).
+    unstated_keys_with_accounts = sorted(set(unstated_by_key) & set(accounts_by_key))
+    latest_accounts = {k: max(accounts_by_key[k])[1] for k in unstated_keys_with_accounts}
+    latest_unstated_differ = [
+        k for k in unstated_keys_with_accounts if max(unstated_by_key[k])[1] != latest_accounts[k]
     ]
-    assert len(unstated_with_accounts) == 39, (
-        f"Expected 39 unstated keys beside annual accounts, got {len(unstated_with_accounts)}"
+    no_reading_matches_accounts = [
+        k
+        for k in unstated_keys_with_accounts
+        if not ({v for _yr, v in unstated_by_key[k]} & {v for _yr, v in accounts_by_key[k]})
+    ]
+    unstated_figures_beside_accounts = [
+        (k, yr, val) for k in unstated_keys_with_accounts for yr, val in unstated_by_key[k]
+    ]
+    unstated_figures_differing = [
+        item for item in unstated_figures_beside_accounts if item[2] != latest_accounts[item[0]]
+    ]
+    assert len(unstated_keys_with_accounts) == 39, (
+        f"Expected 39 unstated keys beside annual accounts, got {len(unstated_keys_with_accounts)}"
     )
-    assert len(unstated_differing) == 28, (
-        f"Expected 28 unstated keys differing from annual accounts, got {len(unstated_differing)}"
+    assert len(latest_unstated_differ) == 16, (
+        f"Expected 16 keys where latest unstated reading differs from latest accounts, got {len(latest_unstated_differ)}"
+    )
+    assert len(no_reading_matches_accounts) == 10, (
+        f"Expected 10 keys where no unstated reading equals any accounts value, got {len(no_reading_matches_accounts)}"
+    )
+    assert len(unstated_figures_beside_accounts) == 96, (
+        f"Expected 96 unstated figures beside annual accounts, got {len(unstated_figures_beside_accounts)}"
+    )
+    assert len(unstated_figures_differing) == 45, (
+        f"Expected 45 of 96 unstated figures differing from latest annual accounts, got {len(unstated_figures_differing)}"
     )
     # Every non-municipality holding in organisations.toml appears in the archive
     expected_holdings = {o.key for o in org_config.organisations if o.kind != "municipality"}
@@ -285,3 +313,14 @@ def test_archived_malente_holdings_overviews_read_match_and_pass_sum_checks(
         ("haushaltsplan_2020.pdf", "nr17_total_debt", "", 2018, "total_debt_i")
     )
     assert fn_2020_nr17 is not None and "kameralistischem Haushalt" in fn_2020_nr17
+
+    fn_ja2025_dissolved = pinned_footnotes.get(
+        (
+            "Jahresabschluss_2025_ohne_Teilrechnungen.pdf",
+            "annex44_overview",
+            "kurverwaltung-malente",
+            2023,
+            "holder_payment",
+        )
+    )
+    assert fn_ja2025_dissolved is not None and "aufgelöst" in fn_ja2025_dissolved
