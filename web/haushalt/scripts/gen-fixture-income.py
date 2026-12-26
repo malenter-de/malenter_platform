@@ -38,6 +38,7 @@ from haushalt.series import (
     build_investments_answer_from_loaders,
     build_series_answer_from_loaders,
 )
+from haushalt.statement_checks import evaluate_accounts_column_counts
 from haushalt.supplements_api import build_supplements_answer_from_loaders
 from haushalt.topics import build_topics_answer_from_loaders
 from haushaltsrecht import StateProfile, get_state_profile
@@ -273,6 +274,54 @@ def enrich_api_dir(
                 }
                 if after != before or any(k not in kind for k in before):
                     changed = True
+
+        # Synthesize release-time column population checks via the real backend rule
+        # (haushalt.statement_checks.evaluate_accounts_column_counts) so synthetic
+        # accounts fixtures never duplicate or drift from production logic.
+        if isinstance(cols, list) and cols and isinstance(closing_year, int):
+            col_max_no: dict[tuple[int | None, str], int] = {}
+            col_counts: dict[tuple[int | None, str], int] = {}
+            col_nonzero: dict[tuple[int | None, str], int] = {}
+            for idx_c, col in enumerate(cols):
+                sem_key = (col.get("fiscal_year"), str(col.get("role") or ""))
+                col_no = int(col.get("column", idx_c + 1))
+                col_max_no[sem_key] = max(col_max_no.get(sem_key, col_no), col_no)
+                col_counts.setdefault(sem_key, 0)
+                col_nonzero.setdefault(sem_key, 0)
+            for stmt in ("result", "financial"):
+                for kind in payload.get(stmt) or ():
+                    amts = kind.get("amounts") or ()
+                    for idx_c in range(min(len(cols), len(amts))):
+                        val = amts[idx_c]
+                        if val is not None:
+                            col = cols[idx_c]
+                            sem_key = (col.get("fiscal_year"), str(col.get("role") or ""))
+                            col_counts[sem_key] = col_counts.get(sem_key, 0) + 1
+                            if val != 0:
+                                col_nonzero[sem_key] = col_nonzero.get(sem_key, 0) + 1
+            evaluated = evaluate_accounts_column_counts(
+                closing_year=closing_year,
+                col_max_no=col_max_no,
+                col_counts=col_counts,
+                col_nonzero=col_nonzero,
+            )
+            unfilled_keys = {
+                (row.column_fiscal_year, row.role) for row in evaluated if not row.filled
+            }
+            for col in cols:
+                sem_key = (col.get("fiscal_year"), str(col.get("role") or ""))
+                if sem_key in unfilled_keys:
+                    if col.get("unfilled") is not True:
+                        col["unfilled"] = True
+                        changed = True
+                elif "unfilled" in col:
+                    col.pop("unfilled", None)
+                    changed = True
+            synth_col_checks = [row.to_api_dict() for row in evaluated]
+            checks_obj = payload.get("checks")
+            if isinstance(checks_obj, dict) and checks_obj.get("column_checks") != synth_col_checks:
+                checks_obj["column_checks"] = synth_col_checks
+                changed = True
         if validator is not None and acc_file.stem.isdigit():
             ars_code = acc_file.parents[1].name
             validator.validate(
@@ -735,6 +784,21 @@ def enrich_api_dir(
             require_stored_checks=False,
             profile=profile,
         )
+        # Ensure every base document in caveats.json carries a cash_check object
+        # matching published.haushalt_cash_check (defaults to status="absent" in fixtures).
+        for doc_cav in caveats_answer.get("documents") or ():
+            if not isinstance(doc_cav, dict):
+                continue
+            chk_meta = doc_cav.get("check")
+            dk = chk_meta.get("doc_kind") if isinstance(chk_meta, dict) else None
+            if dk in ("budget_plan", "annual_accounts") and not doc_cav.get("cash_check"):
+                doc_cav["cash_check"] = {
+                    "status": "absent",
+                    "rolls_forward": False,
+                    "opening_unpopulated": False,
+                    "columns": [],
+                    "breaks": [],
+                }
         if validator is not None:
             validator.validate("getCaveats", f"/v1/budget/{ars}/caveats", caveats_answer)
         _write_json(ars_dir / "caveats.json", caveats_answer)

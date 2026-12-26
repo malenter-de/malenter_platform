@@ -40,9 +40,9 @@ output)*:
 
 | | Plan 2026 | Plans 2021, 2023 to 2025 | Plans 2020, 2022 |
 |---|---|---|---|
-| Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2023 amends 56 superseded 2023–2026/commitment cells of the retired fire-brigade unit (`3103-produktgruppe-126`, keeping 2021–2022); plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | yes, after visible corrections: 3 refiled tables in 2022, 36 amended amounts (`corrections.toml`) |
+| Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080`; all five dated overall financial plans (2021, 2023–2026) are read; plan 2023 amends 56 superseded 2023–2026/commitment cells of the retired fire-brigade unit (`3103-produktgruppe-126`, keeping 2021–2022); plan 2025 replaces the four tables of budget groups 3103 and 3104 with their proven 0 EUR via `[[zero_table]]` in `instances/malente/corrections.toml`, leaving zero held-back tables | yes, after visible corrections: 3 refiled tables in 2022, 36 amended amounts (`corrections.toml`) |
 | The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
-| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021, 2023 and 2025: yes (2023 after the 56 `[[amend]]` entries on `3103-produktgruppe-126`); 2024: the bylaw, the overall result plan and the overall financial plan print 50,000 EUR more on both sides than the partial plans, whose sum the release shows (16 `[[amend]]` entries) | 2020: yes (after four `[[amend]]` entries on `4-51-produktgruppe-511`); 2022: no unit prints the borrowing (noted on the portal; our row-4/5 reader bug is fixed) |
+| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021, 2023 and 2025: yes (2023 after the 56 `[[amend]]` entries on `3103-produktgruppe-126`); 2024: the bylaw, the overall result plan and the overall financial plan print 50,000 EUR more on both sides than the partial plans, whose sum the release shows (32 `[[amend]]` entries across both overall plans) | 2020: yes (after four `[[amend]]` entries on `4-51-produktgruppe-511`); 2022: no unit prints the borrowing (noted on the portal; our row-4/5 reader bug is fixed) |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
 
 Plans 2021 to 2026 (fiscal years 2019 to 2029) are live on the
@@ -56,8 +56,8 @@ entries (Kyell, 2026-12-18): 26 in the plan 2020 (including four for the
 internal charge of `4-51-produktgruppe-511`), 10 in the plan 2022's
 Sachbereich 3, and 56 in the plan 2023's retired fire-brigade financial
 plan (`3103-produktgruppe-126`, columns 2023–2026 and commitments, keeping
-2021–2022), and 48 in the plan 2024, which holds two sets of figures (16 in
-the overall result plan, 32 in two financial plans of Sachbereich 3); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
+2021–2022), and 64 in the plan 2024, which holds two sets of figures (16 in
+the overall result plan, 16 in the overall financial plan, 32 in two financial plans of Sachbereich 3); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
 visibly by `[[assign]]` entries in `corrections.toml`, listed in the
 release manifest (`assigned`); three entries for the fire-brigade units
 of 2024 to 2026 (`1.2.6.00`) are released. Claude Sonnet 5.6, an AI model,
@@ -117,13 +117,13 @@ own commits, not before.)*
 
 **Do**, in two lanes that run side by side; built and off the list on
 2026-12-24: `hh-ui-errors`, `hh-ui-ring` and `hh-arch-supplements`; on 2026-12-25:
-`hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`.
+`hh-ui-per-resident`, `hh-arch-history`, `hh-core-law` and `hh-ui-notices`;
+on 2026-12-26: `hh-ui-years`.
 The portal's lane:
 
 | Step | Package | What a resident gets |
 |---|---|---|
-| 1 | `hh-ui-years` | One page "Über die Jahre" for result, debt, taxes and tasks; `/statistik/` stays as its data appendix |
-| 2 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
+| 1 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
 
 The platform's lane:
 
@@ -141,19 +141,19 @@ be shown, and the corrections must be right), both done:
 - [the coverage](docs/reviews/2026-12-25-coverage.md), its section 5.3 wins:
   which printed tables the portal does not show.
 
-The second is cut into these packages, in this order, `hh-all-statements`
-before the first row of the platform's lane as well, the rest behind
+The first cut of the second is done (the overall financial plans of 2021 and
+2023 to 2026, the four tables of 2025 that print the whole budget, and what
+could not be read, by name). The rest follows in this order, behind
 `hh-core-handover`:
 
 | Package | Holds |
 |---|---|
-| `hh-all-statements` | The five overall financial plans (2021, 2023 to 2026) that the reader dropped; the four held-back tables of 2025, released as the proven 0; what cannot be read is named |
 | `hh-ui-cash` | Cash at the end of each year, funds carried over, the year before as the accounts print it, and the whole budget's own tables: released or about to be, but on no page. Never the column for 2018, which was left empty |
 | `core-organisations` | Organisations and who holds them, in the core beside the areas; shares, results and debts of the holdings from the overviews in plans and accounts ([ARCHITECTURE.md](ARCHITECTURE.md), "Organisations") |
 | `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
 | `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |
+| `hh-debt` | First, because it lays the path the other printed schedules take. Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
 | `hh-projects` | The single investments with their amounts per year |
-| `hh-debt` | Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
 | `hh-grants` | Grants to associations and memberships by recipient, and which tax pays for what |
 | `hh-balance` | Balance sheets since 2019, first the fixed assets by class over the years |
 | `hh-staffing` | Posts by department and pay grade, summaries only: a single post is a single person |
@@ -286,8 +286,8 @@ as a question about what the plans print:
    but for named corrections; every released unit figure is printed on its
    page but for one row of plan 2022; the sums of the units differ from the
    overall plans, statutes and overviews only where the documents contradict
-   themselves, or through that row. No overall financial plan is released for
-   2021 and 2023 to 2026: there the printed one was compared with the units.
+   themselves, or through that row. The overall financial plans of 2021 and 2023 to 2026
+   were not in that release; they came later, and the proof covers them.
 3. **Link the years:** the product framework's code as the key, and a
    reviewed list in the instance's configuration for what was
    reorganised. With it the read API gains the series of an area or a

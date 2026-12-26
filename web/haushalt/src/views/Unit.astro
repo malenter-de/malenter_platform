@@ -94,6 +94,7 @@ import {
 	findCaveatUnitTable,
 	formatMovedRefileLine,
 	type PageCorrectionSource,
+	selectResultHeadlineMeasures,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
@@ -571,7 +572,7 @@ const deptDescendantCorrections =
 		: [];
 const deptAncestorSummaryLinks =
 	deptRedirectsHere && deptIndex
-		? buildAncestorSummaryLinks(deptDescendantUnits, deptIndex, locale, fiscalYear, "department", ctx.view, {
+		? buildAncestorSummaryLinks(deptDescendantUnits, deptIndex, locale, fiscalYear, "department", ctx.subpageView, {
 				deptRedirect,
 			})
 		: [];
@@ -588,7 +589,12 @@ const topicBacklinks = findTopicBacklinks({
 });
 
 const unitMovedRefiles = (unitCaveat?.moved_away_refiles ?? []).map((entry) =>
-	formatMovedRefileLine(entry, detail.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
+	formatMovedRefileLine(
+		entry,
+		detail.document,
+		locale,
+		unitRoute(locale, fiscalYear, entry.unit.slug, ctx.subpageView),
+	),
 );
 const unitCaveatCol = findCaveatUnitColumn(unitCaveat, ctx.column);
 const unitPageCorrectionSources: PageCorrectionSource[] = [
@@ -600,7 +606,7 @@ const unitPageCorrectionSources: PageCorrectionSource[] = [
 					year: fiscalYear,
 					tag: "hero",
 					unitNodes: planUnitNodes,
-					measures: unitCaveatCol.measures,
+					measures: selectResultHeadlineMeasures(unitCaveatCol.measures),
 					anyShortFormChanged: Boolean(unitCaveatCol.any_short_form_changed),
 				},
 			]
@@ -614,7 +620,7 @@ const unitPageCorrectionSources: PageCorrectionSource[] = [
 					tag: "hero",
 					unitLinks: deptAncestorSummaryLinks,
 					unitNodes: planUnitNodes,
-					measures: deptNodeCaveatCol?.measures,
+					measures: selectResultHeadlineMeasures(deptNodeCaveatCol?.measures),
 					anyShortFormChanged: Boolean(deptNodeCaveatCol?.any_short_form_changed),
 				},
 			]

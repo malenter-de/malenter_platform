@@ -242,7 +242,7 @@ def test_accounts_ignores_other_chapters_nachrichtlich_and_footnotes(
         [balance_sheet, statement_page, nach_page, footnote_page], profile=SCHLESWIG_HOLSTEIN
     )
 
-    assert reading.skipped == []
+    assert reading.skipped == [(76, "memo page (nachrichtlich)")]
     assert [t.pages for t in reading.tables] == [[75]]
 
 

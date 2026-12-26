@@ -686,8 +686,8 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 		// 6. Trend pages (Req 3): fixture's intra-group refile cancels and row-24 doesn't change any series measure
 		//    in caveats.json (`total_changing_corrections` is empty), so /verlauf/aufgabe/ and clean trends stay quiet.
 		for (const [_locale, affectedRoute, cleanRoutes] of [
-			["de", "/verlauf/aufgabe/", ["/verlauf/aufgabe/group-1-1/", "/verlauf/aufgabe/area-2/"]],
-			["en", "/en/trend/task/", ["/en/trend/task/group-1-1/", "/en/trend/task/area-2/"]],
+			["de", "/verlauf/", ["/verlauf/aufgabe/group-1-1/", "/verlauf/aufgabe/area-2/"]],
+			["en", "/en/trend/", ["/en/trend/task/group-1-1/", "/en/trend/task/area-2/"]],
 		]) {
 			for (const route of [affectedRoute, ...cleanRoutes]) {
 				const cleanHtml = await readFile(routeToDistFile(distDir, route), "utf8");
@@ -1239,8 +1239,8 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 		runAstroBuild(apiScoped, distScoped);
 
 		for (const [homeRoute, plan2025Route, trendRoute] of [
-			["/", "/2025/plan/", "/verlauf/aufgabe/"],
-			["/en/", "/en/2025/plan/", "/en/trend/task/"],
+			["/", "/2025/plan/", "/verlauf/"],
+			["/en/", "/en/2025/plan/", "/en/trend/"],
 		]) {
 			const homeHtml = await readFile(routeToDistFile(distScoped, homeRoute), "utf8");
 			assert.doesNotMatch(homeHtml, /data-corrected-mark/, `${homeRoute}: must never render '*' marks at numbers`);
@@ -1822,7 +1822,7 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 				"/2024/plan/amt/",
 				"/2024/",
 				"/",
-				"/verlauf/aufgabe/",
+				"/verlauf/",
 				"/daten/",
 				`27.211.900${NBSP}€`,
 				`27.161.900${NBSP}€`,
@@ -1835,7 +1835,7 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 				"/en/2024/plan/department/",
 				"/en/2024/",
 				"/en/",
-				"/en/trend/task/",
+				"/en/trend/",
 				"/en/data/",
 				"€27,211,900",
 				"€27,161,900",
@@ -1969,7 +1969,7 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 				"/2024/plan/",
 				"/2024/plan/amt/",
 				"/2024/",
-				"/verlauf/aufgabe/",
+				"/verlauf/",
 				"/en/2024/plan/",
 			]);
 			for (const m of measurements) {
@@ -2808,7 +2808,7 @@ test("hh-ui-notices Req 3 (unit + built): overview and trend never show whole-do
 	const distDir = path.join(tmpBase, "dist");
 	try {
 		runAstroBuild(fixtureApiRoot, distDir);
-		for (const route of ["/", "/en/", "/verlauf/aufgabe/", "/en/trend/task/"]) {
+		for (const route of ["/", "/en/", "/verlauf/", "/en/trend/"]) {
 			const plain = stripTags(await readFile(routeToDistFile(distDir, route), "utf8"));
 			assert.doesNotMatch(
 				plain,

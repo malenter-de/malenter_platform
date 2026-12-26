@@ -11,7 +11,7 @@ import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from haushalt.instance import Amend, Assign, HoldBack
+from haushalt.instance import Amend, Assign, HoldBack, ZeroTable
 from haushalt.proof.leaves import (
     amend_applies,
     amend_name,
@@ -54,12 +54,14 @@ class UnitCheck:
         *,
         profile: StateProfile,
         assigns: Sequence[Assign] = (),
+        zero_tables: Sequence[ZeroTable] = (),
         key_levels: Collection[str] = (),
     ) -> None:
         self.release = release
         self.amends = amends
         self.profile = profile
         self.assigns = assigns
+        self.zero_tables = zero_tables
         self.key_levels = key_levels
         self.outcome = outcome
         self.year = year
@@ -141,10 +143,61 @@ class UnitCheck:
         ]
         return sum(value < 0 for value in values) > len(values) / 2
 
+    def _matching_zero_table(
+        self, slug: str, statement: str, parts: Mapping[int, Statement]
+    ) -> ZeroTable | None:
+        """Return the matching ``[[zero_table]]`` entry when this table was proven zero."""
+        info = self.release.units.get((self.year, slug))
+        pages = tuple(sorted(set().union(*map(_pages, parts.values()))))
+        for entry in self.zero_tables:
+            if entry.plan_year != self.year or entry.statement != statement:
+                continue
+            if entry.slug is not None:
+                if entry.slug != slug:
+                    continue
+            elif info is None or info.level != entry.level or info.key != entry.key:
+                continue
+            if entry.pages == pages:
+                return entry
+        return None
+
     def _table(
         self, slug: str, statement: str, parts: Mapping[int, Statement], negative: bool
     ) -> None:
         """Compare one unit's released table with the pages it cites."""
+        zero_entry = self._matching_zero_table(slug, statement, parts)
+        if zero_entry is not None:
+            corr_label = f"zero_table ({zero_entry.group or zero_entry.key or slug})"
+            for table in parts.values():
+                for row, row_cells in table.rows.items():
+                    for column, value in sorted(row_cells.items()):
+                        if value.supplement_only:
+                            continue
+                        period = table.periods[column]
+                        if value.original != 0:
+                            self.outcome.add(
+                                self.year,
+                                CHECK,
+                                f"{slug} {statement} row {row}",
+                                f"{column}: {period}",
+                                value.original_page,
+                                0,
+                                value.original,
+                                detail="zero_table correction requires released cell to be 0",
+                            )
+                        else:
+                            self.outcome.add(
+                                self.year,
+                                CHECK,
+                                f"{slug} {statement} row {row}",
+                                f"{column}: {period}",
+                                value.original_page,
+                                None,
+                                0,
+                                correction=corr_label,
+                            )
+            return
+
         unconfirmed = self.unconfirmed.setdefault((self.year, statement), set())
         of_which = has_of_which(statement, parts.values(), profile=self.profile)
 

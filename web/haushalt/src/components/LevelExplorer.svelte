@@ -564,7 +564,9 @@ const ringData = $derived.by(() => {
 		narrowOutside: boolean;
 	}
 
-	const pieArcs = pieLayout([...effectiveSegments]);
+	// A part of 0 EUR keeps its row; a slice without a width would leave a number pointing at nothing.
+	// The combined rest stays, because its rows name it.
+	const pieArcs = pieLayout(effectiveSegments.filter((s) => s.value > 0 || s.isOther));
 	const hasAnyOutsideNarrow = pieArcs.some((datum) => {
 		const span = datum.endAngle - datum.startAngle;
 		const showFull =

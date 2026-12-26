@@ -897,7 +897,7 @@ def _write_validated_release_dir(
         table_spec = table_specs[export.name]
         ordered_rows = ordered_by_table[export.name]
         csv_path = target_dir / export.file
-        write_csv(csv_path, export.columns, ordered_rows)
+        write_csv(csv_path, export.columns, ordered_rows, spec=table_spec)
         csv_bytes, csv_digest = file_digest_and_size(csv_path)
         csv_resources.append((export.name, export.file, table_spec, csv_bytes, csv_digest))
         manifest_filenames.append(export.file)

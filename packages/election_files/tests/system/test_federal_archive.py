@@ -148,7 +148,7 @@ def test_archive_all_municipalities_options_add_up_to_valid_votes(
     wk_names: dict[str, str] = {}
     for unit in (*reading.units, *reading.printed_totals):
         for area in unit.areas:
-            if area.level == "constituency" and area.name is not None:
+            if area.level == "federal_constituency" and area.name is not None:
                 wk_names[area.key] = area.name
     if wk_names:
         assert len(set(wk_names.values())) == len(wk_names), (

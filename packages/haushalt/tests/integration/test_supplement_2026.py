@@ -45,7 +45,9 @@ import jsonschema
 import pytest
 
 from haushalt.answers import (
+    AccountsColumnCheckRow,
     AmountRow,
+    CashCheckRow,
     CaveatCheckRow,
     CorrectionRow,
     DocumentRow,
@@ -133,6 +135,8 @@ class _InMemoryReleaseDB:
         self.published_supplement_checks: list[tuple[Any, ...]] = []
         self.published_caveat_checks: list[tuple[Any, ...]] = []
         self.published_lens_unit_checks: list[tuple[Any, ...]] = []
+        self.published_cash_checks: list[tuple[Any, ...]] = []
+        self.published_accounts_column_checks: list[tuple[Any, ...]] = []
         self.published_topics: list[tuple[Any, ...]] = []
         self.published_question_slots: list[tuple[Any, ...]] = []
         self.published_topic_releases: list[tuple[Any, ...]] = []
@@ -172,6 +176,9 @@ class _InMemoryReleaseDB:
                     supplement,
                     amends_load_id,
                     source_date,
+                    [{"page": int(p), "reason": str(r)} for p, r in mapped.skipped_pages],
+                    list(mapped.outlined_pages),
+                    [{"page": int(p), "reason": str(r)} for p, r in mapped.tax_overview_unreadable],
                 )
             )
             uid_by_idx: dict[int, int] = {}
@@ -238,7 +245,16 @@ class _InMemoryReleaseDB:
                             )
                         )
                         if ln.item_no is None and ln.row_no in (10, 17, 18, 22, 26):
-                            fig_rows.append((tid, ln.row_no, a.kind, a.fiscal_year, a.amount_eur))
+                            fig_rows.append(
+                                (
+                                    tid,
+                                    ln.row_no,
+                                    a.kind,
+                                    a.fiscal_year,
+                                    a.amount_eur,
+                                    a.amount_cents,
+                                )
+                            )
                 self._lines[tid] = join_rows
                 self._figures[tid] = fig_rows
             table_rows.sort(key=lambda r: (r[1], r[2], r[3], r[0]))
@@ -301,9 +317,12 @@ class _InMemoryReleaseDB:
                 elif "l.row_no = ANY(%s)" in sql:
                     tids = [int(tid) for tid in params[0]]
                     row_nos = {int(r) for r in params[1]}
+                    want_cents = "a.amount_cents" in sql
                     out = []
                     for tid in tids:
-                        out.extend(row for row in db._figures.get(tid, ()) if row[1] in row_nos)
+                        for row in db._figures.get(tid, ()):
+                            if row[1] in row_nos:
+                                out.append(row if want_cents else row[:5])
                     db._rows = out
                 elif "FROM core.release" in sql and "SELECT label" in sql:
                     db._rows = []
@@ -319,6 +338,51 @@ class _InMemoryReleaseDB:
                     db.published_documents.append(tuple(params))
                 elif "INSERT INTO published.haushalt_topic_release" in sql:
                     db.published_topic_releases.append(tuple(params))
+                elif "INSERT INTO published.haushalt_amount" in sql and "WHERE pt.id = %s" in sql:
+                    (
+                        release_id,
+                        ars,
+                        plan_year,
+                        u_slug,
+                        part,
+                        cstatus,
+                        doc_sha,
+                        tid,
+                    ) = params
+                    table_by_id = {t[0]: t for tables in db._tables.values() for t in tables}
+                    t = table_by_id[int(tid)]
+                    for r in db._lines.get(int(tid), ()):
+                        if r[10] is None:
+                            continue
+                        db.published_amounts.append(
+                            (
+                                release_id,
+                                ars,
+                                plan_year,
+                                t[2],
+                                u_slug,
+                                part,
+                                r[2],
+                                r[3],
+                                r[4],
+                                r[5],
+                                r[6],
+                                r[7],
+                                r[8],
+                                r[10],
+                                r[11],
+                                r[12],
+                                r[13],
+                                cstatus,
+                                doc_sha,
+                                r[9],
+                                None,
+                                None,
+                                None,
+                                None,
+                                None,
+                            )
+                        )
                 elif "INSERT INTO published.haushalt_amount" in sql and "SELECT" in sql:
                     release_id, ars, plan_year, doc_sha, tids = (
                         params[0],
@@ -423,6 +487,10 @@ class _InMemoryReleaseDB:
                     db.published_caveat_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_lens_unit_check" in sql:
                     db.published_lens_unit_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_cash_check" in sql:
+                    db.published_cash_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_accounts_column_check" in sql:
+                    db.published_accounts_column_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_topic" in sql:
                     db.published_topics.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_question_slot" in sql:
@@ -437,6 +505,18 @@ class _InMemoryReleaseDB:
         return _Cur()
 
     def to_published_release(self, *, ars: str, label: str) -> PublishedRelease:
+        def _parse_json_dicts(raw: Any) -> tuple[dict[str, Any], ...]:
+            if raw is None:
+                return ()
+            parsed = json.loads(raw) if isinstance(raw, str) else raw
+            return tuple(dict(item) for item in (parsed or ()))
+
+        def _parse_ints(raw: Any) -> tuple[int, ...]:
+            if raw is None:
+                return ()
+            parsed = json.loads(raw) if isinstance(raw, str) else raw
+            return tuple(int(p) for p in (parsed or ()))
+
         docs = tuple(
             DocumentRow(
                 plan_year=int(r[1]),
@@ -454,10 +534,19 @@ class _InMemoryReleaseDB:
                     HeldBackRow(*h[2:]) for h in self.published_held_back if str(h[1]) == str(r[5])
                 ),
                 corrections=tuple(
-                    CorrectionRow(*c[3:])
+                    CorrectionRow(
+                        *c[3:32],
+                        printed_pages=_parse_ints(c[32]) if len(c) > 32 else (),
+                        evidence_pages=_parse_ints(c[33]) if len(c) > 33 else (),
+                        printed_source=c[34] if len(c) > 34 else None,
+                        printed_totals=_parse_json_dicts(c[35]) if len(c) > 35 else (),
+                    )
                     for c in sorted(self.published_corrections, key=lambda row: int(row[2]))
                     if str(c[1]) == str(r[5])
                 ),
+                tax_overview_unreadable=_parse_json_dicts(r[12]) if len(r) > 12 else (),
+                skipped_pages=_parse_json_dicts(r[13]) if len(r) > 13 else (),
+                outlined_pages=_parse_ints(r[14]) if len(r) > 14 else (),
             )
             for r in self.published_documents
         )
@@ -681,6 +770,36 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_lens_unit_checks
         )
+        cash_checks = tuple(
+            CashCheckRow(
+                sha256=str(r[2]),
+                doc_kind=str(r[3]),
+                plan_year=int(r[4]),
+                status=str(r[5]),
+                rolls_forward=bool(r[6]),
+                opening_unpopulated=bool(r[7]),
+                columns=tuple(
+                    dict(c) for c in (json.loads(r[8]) if isinstance(r[8], str) else (r[8] or ()))
+                ),
+                breaks=tuple(
+                    dict(b) for b in (json.loads(r[9]) if isinstance(r[9], str) else (r[9] or ()))
+                ),
+            )
+            for r in self.published_cash_checks
+        )
+        accounts_column_checks = tuple(
+            AccountsColumnCheckRow(
+                fiscal_year=int(r[2]),
+                column_no=int(r[3]),
+                column_fiscal_year=None if r[4] is None else int(r[4]),
+                role=str(r[5]),
+                cell_count=int(r[6]),
+                nonzero_count=int(r[7]),
+                filled=bool(r[8]),
+                reason=None if r[9] is None else str(r[9]),
+            )
+            for r in self.published_accounts_column_checks
+        )
         published_topics = tuple(
             PublishedTopicRow(
                 ars=str(r[1]),
@@ -734,6 +853,8 @@ class _InMemoryReleaseDB:
             supplement_checks=supplement_checks,
             caveat_checks=caveat_checks,
             lens_unit_checks=lens_unit_checks,
+            cash_checks=cash_checks,
+            accounts_column_checks=accounts_column_checks,
             topics=published_topics,
             question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),
@@ -1196,8 +1317,8 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         assert res_tot["replaced"]["page"] == 98
         assert "derived" not in res_tot["replaced"]
 
-    # Requirement 4: amounts.csv gains no duplicate overall financial rows for 2026.
-    assert ov_fin_in_force == {}
+    # Plan 2026 reads the overall financial plan (rows 1-48) and every row matches the supplement.
+    assert len(ov_fin_in_force) == 48
 
     # Verify whole-budget 2026 result and financial figures in force in both lenses.
     for lens in ("task", "department"):
@@ -1233,12 +1354,12 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         assert fin_2026["replaced"]["borrowing"] == 14_084_100
         assert fin_2026["replaced"]["repayment"] == 1_634_700
         assert 29 <= fin_2026["replaced"]["supplement_page"] <= 31
-        assert fin_2026["replaced"]["page"] is None
+        assert fin_2026["replaced"]["page"] == 100
         assert "derived" not in fin_2026["replaced"]
 
         if lens == "department":
             # Requirement 5 (corrected) & Requirement 10: the gesamthaushalt unit node IS the
-            # whole budget, so its financial total matches the root (p. 29-31, page None, no derived).
+            # whole budget, so its financial total matches the root (p. 29-31, base p. 100, no derived).
             gh_node = next(n for n in lens_data["nodes"] if n["id"] == "gesamthaushalt")
             gh_fin = next(
                 f for f in gh_node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
@@ -1247,7 +1368,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
             assert gh_fin["borrowing"] == 4_688_000
             assert gh_fin["repayment"] == 1_467_700
             assert 29 <= gh_fin["replaced"]["supplement_page"] <= 31
-            assert gh_fin["replaced"]["page"] is None
+            assert gh_fin["replaced"]["page"] == 100
             assert "derived" not in gh_fin["replaced"]
 
         # Requirement 10: whole-budget kinds & financial_kinds (root in both lenses, plus
@@ -1283,17 +1404,17 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                 for i, f in enumerate(wb["financial"])
                 if f["fiscal_year"] == 2026 and f["role"] == "plan"
             )
-            for row_no, expected_cur, expected_sp in (
-                (10, 7_192_500, 29),
-                (29, 1_296_700, 29),
-                (37, 4_688_000, 30),
-                (40, 1_467_700, 30),
+            for row_no, expected_cur, expected_sp, expected_base_pg in (
+                (10, 7_192_500, 29, 100),
+                (29, 1_296_700, 29, 100),
+                (37, 4_688_000, 30, 101),
+                (40, 1_467_700, 30, 101),
             ):
                 fk_entry = next(k for k in wb["financial_kinds"] if k["row"] == row_no)
                 assert fk_entry["amounts"][wb_fin_idx] == expected_cur
                 fk_rep = fk_entry["replaced"][wb_fin_idx]
                 assert fk_rep["supplement_page"] == expected_sp
-                assert fk_rep["page"] is None
+                assert fk_rep["page"] == expected_base_pg
                 assert "derived" not in fk_rep
 
         # Review 2 M1: derived summary figures (including partial fire unit 810101 and its

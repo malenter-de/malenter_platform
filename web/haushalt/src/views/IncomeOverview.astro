@@ -21,7 +21,6 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
-	developmentRoute,
 	directoryRoute,
 	type GlossaryTermId,
 	incomeAlternates,
@@ -29,6 +28,7 @@ import {
 	latestFrozenApiUrl,
 	investmentsRoute,
 	routes,
+	trendRoute,
 	urlHost,
 	type YearViewMode,
 	yearRoute,
@@ -63,8 +63,10 @@ import {
 	findCaveatNode,
 	findCaveatNodeColumn,
 	formatWholeBudgetResultDiffNotice,
+	selectResultHeadlineMeasures,
 } from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
+import { hasFinanceStatsTaxesSection } from "../lib/finance-stats.ts";
 import {
 	buildIncomeOverviewPreviews,
 	hasReportedIncomeKinds,
@@ -213,7 +215,9 @@ const pageCorrections = collectPageCorrections({
 						corrections: directRawHeroCorrections,
 						year: fiscalYear,
 						unitNodes: index.unitNodeBySlug.values(),
-						measures: useAccountsAtHero ? accountsCaveat?.measures : rootPlanCaveatCol?.measures,
+						measures: selectResultHeadlineMeasures(
+							useAccountsAtHero ? accountsCaveat?.measures : rootPlanCaveatCol?.measures,
+						),
 						anyShortFormChanged: Boolean(
 							useAccountsAtHero ? accountsCaveat?.any_short_form_changed : rootPlanCaveatCol?.any_short_form_changed,
 						),
@@ -497,14 +501,19 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				href={directoryRoute(locale, fiscalYear)}
 			/>
 
-			{financeStats && financeStatsFirstYear !== null && (
-				<p class="income-note" data-income-development-link>
-					{fill(t.development.crossLinkFromIncome, { firstYear: financeStatsFirstYear })}{" "}
-					<a class="income-plan-link" href={developmentRoute(locale)}>
-						{t.nav.development}
-					</a>
-				</p>
-			)}
+			{financeStats &&
+				financeStatsFirstYear !== null &&
+				(() => {
+					const hasTaxes = hasFinanceStatsTaxesSection(financeStats);
+					return (
+						<p class="income-note" data-income-development-link>
+							{fill(t.development.crossLinkFromIncome, { firstYear: financeStatsFirstYear })}{" "}
+							<a class="income-plan-link" href={hasTaxes ? `${trendRoute(locale)}#steuern` : trendRoute(locale)}>
+								{hasTaxes ? t.trend.taxesJumpLinkLabel : t.nav.trend}
+							</a>
+						</p>
+					);
+				})()}
 
 			{showAccountsOnlyPlanLink && (
 				<p class="income-accounts-only-note" data-income-accounts-only-note>

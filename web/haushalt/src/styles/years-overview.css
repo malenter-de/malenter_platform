@@ -1,0 +1,459 @@
+[data-years-overview-page] .hero {
+	padding-block: clamp(1rem, 2.2vw, 1.5rem);
+}
+
+[data-years-overview-page] .hero-stack,
+[data-years-overview-page] .section-stack {
+	display: grid;
+	gap: 0.95rem;
+}
+
+[data-years-overview-page] .section-subblock {
+	display: grid;
+	gap: 0.9rem;
+	padding-top: 0.35rem;
+}
+
+[data-years-overview-page] .section-subblock + .section-subblock {
+	margin-top: 0.65rem;
+	padding-top: 1.25rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+[data-years-overview-page] .sub-heading {
+	margin: 0;
+	font-size: clamp(1.12rem, 1.8vw, 1.35rem);
+	font-weight: 650;
+	line-height: 1.25;
+	color: var(--ink);
+}
+
+[data-years-overview-page] .eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--area-text);
+}
+
+[data-years-overview-page] .lead,
+[data-years-overview-page] .question-sentence {
+	margin: 0;
+	font-size: 1.02rem;
+	line-height: 1.55;
+	color: var(--ink);
+	max-width: 72ch;
+}
+
+[data-years-overview-page] .inflation-notice {
+	margin: 0;
+	padding: 0.55rem 0.85rem;
+	border-left: 3px solid var(--arbo-border-strong);
+	background: var(--surface-2);
+	border-radius: 0 var(--radius) var(--radius) 0;
+	font-size: 0.92rem;
+	font-weight: 560;
+	color: var(--ink);
+	max-width: 72ch;
+}
+
+[data-years-overview-page] .breaks-intro,
+[data-years-overview-page] .series-diff-note,
+[data-years-overview-page] .cross-link-row,
+[data-years-overview-page] .section-source-line,
+[data-years-overview-page] .planning-note,
+[data-years-overview-page] .planning-pop-legend,
+[data-years-overview-page] .trend-newest-note,
+[data-years-overview-page] .trend-missing-note {
+	margin: 0;
+	font-size: 0.9rem;
+	line-height: 1.5;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+[data-years-overview-page] .trend-expenses-lead {
+	margin: -0.25rem 0 0;
+	font-size: 0.94rem;
+	line-height: 1.5;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+[data-years-overview-page] .trend-per-capita {
+	margin: -0.35rem 0 0;
+	font-size: 0.9rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+[data-years-overview-page] .trend-per-capita .trend-per-capita-value {
+	font-size: inherit;
+	line-height: inherit;
+}
+
+[data-years-overview-page] .picture-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.35rem 1rem;
+}
+
+[data-years-overview-page] .picture-view-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 0.94rem;
+	font-weight: 600;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+	white-space: nowrap;
+}
+
+[data-years-overview-page] .picture-view-link:hover {
+	color: var(--blue-hover);
+}
+
+[data-years-overview-page] .planning-summary {
+	margin: 0;
+	font-size: 0.96rem;
+	font-weight: 560;
+	color: var(--ink);
+	max-width: 72ch;
+}
+
+[data-years-overview-page] .dev-jump-nav {
+	margin: 0;
+}
+
+[data-years-overview-page] .dev-jump-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 0.75rem;
+}
+
+[data-years-overview-page] .jump-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.2rem 0.6rem;
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--blue);
+	font-size: 0.86rem;
+	font-weight: 560;
+	text-decoration: none;
+}
+
+[data-years-overview-page] .jump-link:hover {
+	border-color: var(--arbo-border-strong);
+	color: var(--blue-hover);
+}
+
+[data-years-overview-page] .dev-chart-frame {
+	width: 100%;
+	max-width: 58rem;
+	min-width: 0;
+}
+
+[data-years-overview-page] .dev-table-details,
+[data-years-overview-page] .inv-details {
+	max-width: 58rem;
+	min-width: 0;
+	overflow: hidden;
+}
+
+[data-years-overview-page] .dev-table-summary,
+[data-years-overview-page] .inv-details-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: var(--arbo-target);
+	padding: 0.4rem 1rem;
+	font-size: 0.92rem;
+	font-weight: 600;
+	color: var(--ink);
+	cursor: pointer;
+	list-style: none;
+}
+
+[data-years-overview-page] .dev-table-summary::-webkit-details-marker,
+[data-years-overview-page] .inv-details-summary::-webkit-details-marker {
+	display: none;
+}
+
+[data-years-overview-page] .dev-table-summary::before,
+[data-years-overview-page] .inv-details-summary::before {
+	content: "▸";
+	flex: 0 0 auto;
+	color: var(--muted);
+	transition: transform 0.14s ease;
+}
+
+[data-years-overview-page] .dev-table-details[open] > .dev-table-summary::before,
+[data-years-overview-page] .inv-details[open] > .inv-details-summary::before {
+	transform: rotate(90deg);
+}
+
+@media print {
+	[data-years-overview-page] .dev-table-summary::before,
+	[data-years-overview-page] .inv-details-summary::before {
+		content: "▾";
+		transform: none;
+	}
+}
+
+[data-years-overview-page] .dev-table-summary:hover,
+[data-years-overview-page] .inv-details-summary:hover {
+	background: var(--surface-2);
+}
+
+[data-years-overview-page] .dev-table-body,
+[data-years-overview-page] .inv-details-body {
+	padding: 0 0.5rem 0.9rem;
+	display: grid;
+	gap: 0.75rem;
+}
+
+[data-years-overview-page] .table-caption {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+	max-width: 72ch;
+	line-height: 1.5;
+}
+
+[data-years-overview-page] .dev-table-wrap,
+[data-years-overview-page] .years-table-wrap {
+	position: relative;
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	overflow-x: auto;
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+}
+
+[data-years-overview-page] .dev-table,
+[data-years-overview-page] .years-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.84rem;
+}
+
+[data-years-overview-page] .dev-table th,
+[data-years-overview-page] .dev-table td {
+	padding: 0.45rem 0.6rem;
+	border-top: 1px solid var(--arbo-hairline);
+	text-align: left;
+	vertical-align: middle;
+}
+
+[data-years-overview-page] .years-table th,
+[data-years-overview-page] .years-table td {
+	padding: 0.42rem 0.42rem;
+	border-top: 1px solid var(--arbo-hairline);
+	text-align: left;
+	vertical-align: middle;
+}
+
+[data-years-overview-page] .dev-table thead th,
+[data-years-overview-page] .years-table thead th {
+	border-top: 0;
+	font-size: 0.78rem;
+	font-weight: 620;
+	line-height: 1.25;
+	color: var(--muted);
+	background: var(--surface-2);
+	vertical-align: bottom;
+}
+
+[data-years-overview-page] .dev-table .num,
+[data-years-overview-page] .years-table .num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+[data-years-overview-page] .years-table thead th.num {
+	white-space: normal;
+}
+
+[data-years-overview-page] .years-table tbody th,
+[data-years-overview-page] .years-table thead th:first-child {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+}
+
+[data-years-overview-page] .years-table tbody th {
+	background: var(--surface);
+}
+
+[data-years-overview-page] .years-table tbody tr:target {
+	background: var(--area-soft);
+}
+
+[data-years-overview-page] .dev-table .source-col,
+[data-years-overview-page] .dev-table .kind-col {
+	font-size: 0.82rem;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+[data-years-overview-page] .dev-table .break-col {
+	min-width: 14rem;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+[data-years-overview-page] .muted-cell,
+[data-years-overview-page] .dash,
+[data-years-overview-page] .diff-pct,
+[data-years-overview-page] .per-capita-tag,
+[data-years-overview-page] .cell-year {
+	color: var(--muted);
+}
+
+[data-years-overview-page] .cell-year {
+	font-size: 0.82rem;
+	font-weight: 480;
+}
+
+[data-years-overview-page] .diff-pct,
+[data-years-overview-page] .per-capita-tag {
+	display: block;
+	font-size: 0.76rem;
+	line-height: 1.2;
+}
+
+[data-years-overview-page] .gap-word {
+	font-style: italic;
+	font-weight: 560;
+	color: var(--muted);
+}
+
+[data-years-overview-page] .year-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 620;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+[data-years-overview-page] .year-link:hover {
+	color: var(--blue-hover);
+}
+
+[data-years-overview-page] .year-plain {
+	display: grid;
+	gap: 0.1rem;
+	font-weight: 600;
+	color: var(--ink);
+	max-width: 8.5rem;
+}
+
+[data-years-overview-page] .planning-row-tag {
+	font-size: 0.74rem;
+	font-weight: 480;
+	line-height: 1.2;
+	color: var(--muted);
+}
+
+[data-years-overview-page] .planning-pop-mark {
+	font-weight: 620;
+	color: var(--muted);
+}
+
+[data-years-overview-page] .held-back-mark,
+[data-years-overview-page] .held-back-detail {
+	color: var(--hh-held-back);
+	font-weight: 600;
+}
+
+[data-years-overview-page] .sources-cell {
+	min-width: 0;
+	font-size: 0.8rem;
+	line-height: 1.35;
+	color: var(--muted);
+	overflow-wrap: break-word;
+}
+
+@media (max-width: 47.99rem) {
+	[data-years-overview-page] .sources-cell {
+		min-width: 11rem;
+	}
+}
+
+[data-years-overview-page] .csv-row,
+[data-years-overview-page] .inv-csv-row {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.65rem;
+	font-size: 0.86rem;
+}
+
+[data-years-overview-page] .source-link,
+[data-years-overview-page] .source-doc-link,
+[data-years-overview-page] .planning-glossary-link {
+	display: inline-block;
+	min-height: 1.5rem;
+	padding-block: 0.15rem;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+[data-years-overview-page] .csv-link,
+[data-years-overview-page] .inv-csv-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+[data-years-overview-page] .csv-link:hover,
+[data-years-overview-page] .inv-csv-link:hover,
+[data-years-overview-page] .source-link:hover,
+[data-years-overview-page] .source-doc-link:hover,
+[data-years-overview-page] .planning-glossary-link:hover {
+	color: var(--blue-hover);
+}
+
+[data-years-overview-page] .csv-meta,
+[data-years-overview-page] .inv-csv-meta {
+	color: var(--muted);
+	font-size: 0.82rem;
+}
+
+[data-years-overview-page] .sources-list {
+	margin: 0.35rem 0 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	gap: 0.3rem;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+[data-years-overview-page] .source-publisher {
+	color: var(--ink);
+	font-weight: 560;
+}
+
+[data-years-overview-page] .source-licence {
+	font-size: 0.82rem;
+}

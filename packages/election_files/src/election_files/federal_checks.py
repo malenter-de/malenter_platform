@@ -13,9 +13,11 @@ from dataclasses import dataclass
 from election_files.reading import (
     Contest,
     Option,
+    OptionSeat,
     OptionVote,
     PostalMode,
     ReadingNote,
+    SeatAllocation,
     UnitContestResult,
     UnitKind,
     UnknownColumnError,
@@ -55,11 +57,15 @@ def validate_contest_options(
     per_row_results: list[list[UnitContestResult]] = [[] for _ in rows]
 
     for c_idx, contest in enumerate(contests):
-        # 1. Detect headings that are empty in every row read.
+        # 1. Detect headings that carry neither votes nor seats in any row read.
         seen_positions: set[int] = set()
         for row in rows:
-            for vote in row.contest_results[c_idx].votes:
+            uc_in = row.contest_results[c_idx]
+            for vote in uc_in.votes:
                 seen_positions.add(vote.option_position)
+            if uc_in.seats is not None:
+                for seat in uc_in.seats.options:
+                    seen_positions.add(seat.option_position)
 
         kept_options: list[Option] = []
         pos_remap: dict[int, int] = {}
@@ -112,11 +118,29 @@ def validate_contest_options(
                 for v in uc.votes
                 if v.option_position in pos_remap
             )
+            remapped_seats: SeatAllocation | None = None
+            if uc.seats is not None:
+                remapped_seats = SeatAllocation(
+                    regular=uc.seats.regular,
+                    awarded=uc.seats.awarded,
+                    options=tuple(
+                        OptionSeat(
+                            option_position=pos_remap[s.option_position],
+                            seats=s.seats,
+                            direct_seats=s.direct_seats,
+                            women=s.women,
+                            men=s.men,
+                        )
+                        for s in uc.seats.options
+                        if s.option_position in pos_remap
+                    ),
+                )
             new_uc = UnitContestResult(
                 contest_kind=uc.contest_kind,
                 contest_position=uc.contest_position,
                 turnout=uc.turnout,
                 votes=remapped_votes,
+                seats=remapped_seats,
             )
             remapped_ucs.append(new_uc)
             if new_uc.turnout.valid is not None:
@@ -125,6 +149,18 @@ def validate_contest_options(
                     mismatched_indices.append((r_idx, row_sum, new_uc.turnout.valid))
                 else:
                     valid_row_indices.append(r_idx)
+            elif any(v.votes is not None for v in new_uc.votes):
+                row_sum = sum(v.votes for v in new_uc.votes if v.votes is not None)
+                notes.append(
+                    ReadingNote(
+                        code="votes_sum_mismatch",
+                        message=(
+                            f"Option votes sum to {row_sum}, printed valid is missing "
+                            f"({remapped_contest.kind})"
+                        ),
+                        source_ref=rows[r_idx].source_ref,
+                    )
+                )
 
         if mismatched_indices:
             offenders = _find_single_non_option_headings(

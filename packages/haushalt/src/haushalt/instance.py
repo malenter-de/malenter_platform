@@ -60,6 +60,7 @@ from malenter.register import (
 PORTAL_LANGUAGE_PATTERN = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)*$")
 UNIT_SLUG_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
+ALLOWED_ZERO_TABLE_SOURCES = frozenset({"overall"})
 _DEPARTMENT_HEADING_FIELDS = frozenset({"actual", "planned"})
 _UNITS_FIELDS = frozenset({"moved", "buildings"})
 _UNIT_MOVE_FIELDS = frozenset({"plan_year", "slug", "year", "key"})
@@ -80,6 +81,23 @@ _PORTAL_FIELDS = frozenset(
 )
 _HOLD_BACK_FIELDS = frozenset(
     {"plan_year", "level", "key", "slug", "statement", "reason", "note_en"}
+)
+_ZERO_TABLE_FIELDS = frozenset(
+    {
+        "plan_year",
+        "statement",
+        "level",
+        "key",
+        "slug",
+        "pages",
+        "printed_source",
+        "evidence_pages",
+        "overview_pages",
+        "reason",
+        "note",
+        "note_en",
+        "group",
+    }
 )
 _REFILE_FIELDS = frozenset(
     {
@@ -164,6 +182,7 @@ _CORRECTION_SECTIONS = frozenset(
     {
         "correction_group",
         "hold_back",
+        "zero_table",
         "refile",
         "amend",
         "assign",
@@ -175,6 +194,7 @@ _CORRECTION_SECTIONS = frozenset(
 
 __all__ = [
     "ALLOWED_CORRECTION_STATEMENTS",
+    "ALLOWED_ZERO_TABLE_SOURCES",
     "AREA_LEVELS",
     "ARS_PATTERN",
     "DATASET_CADENCES",
@@ -203,6 +223,7 @@ __all__ = [
     "TaxOverviewCell",
     "TaxOverviewColumn",
     "UnitsConfig",
+    "ZeroTable",
     "compile_moved_note_template",
     "load_corrections",
     "load_instance",
@@ -479,6 +500,46 @@ class HoldBack:
 
 
 @dataclass(frozen=True)
+class ZeroTable:
+    """One reviewed ``[[zero_table]]`` entry from ``corrections.toml``.
+
+    Declares a table that prints another unit's figures (for example the overall
+    plan) and whose own proven figures are zero in every cell. The release only
+    accepts it after proving both halves itself.
+    """
+
+    plan_year: int
+    statement: str
+    pages: tuple[int, ...]
+    printed_source: str
+    evidence_pages: tuple[int, ...]
+    reason: str
+    note: str
+    level: str | None = None
+    key: str | None = None
+    slug: str | None = None
+    overview_pages: tuple[int, ...] = ()
+    note_en: str | None = None
+    group: str | None = None
+    group_title: str | None = None
+    group_title_en: str | None = None
+    group_reason: str | None = None
+    group_reason_en: str | None = None
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error and status output."""
+        parts = [f"plan_year={self.plan_year}", f"statement={self.statement!r}"]
+        if self.slug is not None:
+            parts.append(f"slug={self.slug!r}")
+        if self.level is not None:
+            parts.append(f"level={self.level!r}")
+        if self.key is not None or self.slug is None:
+            parts.append(f"key={self.key!r}")
+        parts.append(f"pages={list(self.pages)}")
+        return ", ".join(parts)
+
+
+@dataclass(frozen=True)
 class CorrectionGroup:
     """One reviewed ``[[correction_group]]`` entry from ``corrections.toml``."""
 
@@ -689,6 +750,7 @@ class TaxOverviewCell:
 type Correction = (
     CorrectionGroup
     | HoldBack
+    | ZeroTable
     | Refile
     | Amend
     | Assign
@@ -1456,6 +1518,8 @@ def validate_corrections(
             section = "correction_group"
         elif isinstance(entry, HoldBack):
             section = "hold_back"
+        elif isinstance(entry, ZeroTable):
+            section = "zero_table"
         elif isinstance(entry, Refile):
             section = "refile"
         elif isinstance(entry, Amend):
@@ -1708,6 +1772,154 @@ def parse_corrections(
                 hold_back, path=path, prefix=prefix, require_note_en=require_note_en
             )
             entries.append(hold_back)
+
+    if "zero_table" in raw:
+        zeros_raw = raw["zero_table"]
+        if not isinstance(zeros_raw, list):
+            raise _corrections_error(
+                path, "zero_table", "must be a list of tables ([[zero_table]])"
+            )
+        for index, entry in enumerate(zeros_raw):
+            prefix = f"zero_table[{index}]"
+            if not isinstance(entry, Mapping):
+                raise _corrections_error(path, prefix, "must be a table")
+
+            unknown_fields = sorted(set(entry) - _ZERO_TABLE_FIELDS)
+            if unknown_fields:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.{unknown_fields[0]}",
+                    f"is unknown (allowed: {', '.join(sorted(_ZERO_TABLE_FIELDS))})",
+                )
+
+            if "plan_year" not in entry:
+                raise _corrections_error(path, f"{prefix}.plan_year", "is missing")
+            plan_year = entry["plan_year"]
+            if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.plan_year",
+                    f"must be a positive integer, got {plan_year!r}",
+                )
+
+            if "statement" not in entry:
+                raise _corrections_error(path, f"{prefix}.statement", "is missing")
+            stmt_raw = entry["statement"]
+            if not isinstance(stmt_raw, str) or stmt_raw not in ALLOWED_CORRECTION_STATEMENTS:
+                allowed = ", ".join(sorted(ALLOWED_CORRECTION_STATEMENTS))
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.statement",
+                    f"must be one of ({allowed}), got {stmt_raw!r}",
+                )
+
+            slug: str | None = None
+            if "slug" in entry:
+                slug_raw = entry["slug"]
+                if not isinstance(slug_raw, str) or not slug_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.slug", "must be a non-empty string")
+                slug = slug_raw.strip()
+
+            level: str | None = None
+            if "level" in entry:
+                level_raw = entry["level"]
+                if not isinstance(level_raw, str) or not level_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.level", "must be a non-empty string")
+                level = level_raw.strip()
+            elif slug is None:
+                raise _corrections_error(path, f"{prefix}.level", "is missing")
+
+            key: str | None = None
+            if "key" in entry:
+                key_raw = entry["key"]
+                if not isinstance(key_raw, str) or not key_raw.strip():
+                    raise _corrections_error(path, f"{prefix}.key", "must be a non-empty string")
+                key = key_raw.strip()
+
+            def _parse_pages(
+                field_name: str,
+                *,
+                required: bool,
+                _entry: Mapping[str, Any] = entry,
+                _prefix: str = prefix,
+            ) -> tuple[int, ...]:
+                if field_name not in _entry:
+                    if required:
+                        raise _corrections_error(path, f"{_prefix}.{field_name}", "is missing")
+                    return ()
+                raw_pages = _entry[field_name]
+                if not isinstance(raw_pages, list) or not raw_pages:
+                    raise _corrections_error(
+                        path,
+                        f"{_prefix}.{field_name}",
+                        "must be a non-empty list of positive integers",
+                    )
+                parsed_pages: list[int] = []
+                for p_idx, p_val in enumerate(raw_pages):
+                    if isinstance(p_val, bool) or not isinstance(p_val, int) or p_val <= 0:
+                        raise _corrections_error(
+                            path,
+                            f"{_prefix}.{field_name}[{p_idx}]",
+                            f"must be a positive integer, got {p_val!r}",
+                        )
+                    parsed_pages.append(p_val)
+                return tuple(parsed_pages)
+
+            pages = _parse_pages("pages", required=True)
+            evidence_pages = _parse_pages("evidence_pages", required=True)
+            overview_pages = _parse_pages("overview_pages", required=False)
+
+            if "printed_source" not in entry:
+                raise _corrections_error(path, f"{prefix}.printed_source", "is missing")
+            printed_source_raw = entry["printed_source"]
+            if (
+                not isinstance(printed_source_raw, str)
+                or printed_source_raw not in ALLOWED_ZERO_TABLE_SOURCES
+            ):
+                allowed_src = ", ".join(sorted(ALLOWED_ZERO_TABLE_SOURCES))
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.printed_source",
+                    f"must be one of ({allowed_src}), got {printed_source_raw!r}",
+                )
+
+            if "reason" not in entry:
+                raise _corrections_error(path, f"{prefix}.reason", "is missing")
+            reason_raw = entry["reason"]
+            if not isinstance(reason_raw, str) or not reason_raw.strip():
+                raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
+
+            if "note" not in entry:
+                raise _corrections_error(path, f"{prefix}.note", "is missing")
+            note_raw = entry["note"]
+            if not isinstance(note_raw, str) or not note_raw.strip():
+                raise _corrections_error(path, f"{prefix}.note", "must be a non-empty string")
+
+            note_en = _optional_correction_note_en(entry, path, prefix)
+            grp = _resolve_group(entry, prefix=prefix, plan_year=plan_year)
+            zero_entry = ZeroTable(
+                plan_year=plan_year,
+                statement=stmt_raw,
+                level=level,
+                key=key,
+                slug=slug,
+                pages=pages,
+                printed_source=printed_source_raw,
+                evidence_pages=evidence_pages,
+                overview_pages=overview_pages,
+                reason=reason_raw.strip(),
+                note=note_raw.strip(),
+                note_en=note_en,
+                group=None if grp is None else grp.id,
+                group_title=None if grp is None else grp.title,
+                group_title_en=None if grp is None else grp.title_en,
+                group_reason=None if grp is None else grp.reason,
+                group_reason_en=None if grp is None else grp.reason_en,
+            )
+            _require_note_en_if_needed(
+                zero_entry, path=path, prefix=prefix, require_note_en=require_note_en
+            )
+            entries.append(zero_entry)
 
     if "refile" in raw:
         refiles_raw = raw["refile"]

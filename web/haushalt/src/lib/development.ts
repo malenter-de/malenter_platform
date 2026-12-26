@@ -1,5 +1,5 @@
-// Pure domain helpers and view-model builder for `/entwicklung/` and
-// `/en/development/` ("<Municipality> since <firstYear>"): four long series on
+// Pure domain helpers and view-model builder for the official-statistics
+// sections of `/verlauf/` and `/en/trend/`: four long series on
 // one shared year axis with documented breaks, explicit gaps (never 0),
 // zero baselines for amounts, separate markers for distinct sources and
 // planned values, and computed sentences that never compare across a break.
@@ -58,7 +58,7 @@ import { formatDate, formatEuroExact, formatEuroShort } from "./format.ts";
 import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
 import { fill } from "./text.ts";
 
-/** Shared SVG geometry constants so every chart on `/entwicklung/` aligns every year directly below itself. */
+/** Shared SVG geometry constants so every long-series chart on `/verlauf/` aligns every year directly below itself. */
 export const SHARED_CHART_WIDTH = 620;
 export const SHARED_PAD_LEFT = 118;
 export const SHARED_PAD_RIGHT = 32;
@@ -157,6 +157,7 @@ export interface DebtHistorySection {
 	tableCaption: string;
 	tableRows: readonly DebtHistoryTableRow[];
 	hasAnyBreaks: boolean;
+	sourceKeys: readonly string[];
 	csvHref: string;
 	csvFileName: string;
 }
@@ -183,6 +184,7 @@ export interface TaxHistorySection {
 	tableCaption: string;
 	tableRows: readonly TaxHistoryTableRow[];
 	hasAnyBreaks: boolean;
+	sourceKeys: readonly string[];
 	csvHref: string;
 	csvFileName: string;
 	incomeTaxesHref: string | null;
@@ -199,6 +201,7 @@ export interface TaxRatesHistorySection {
 	tableTitle: string;
 	tableRegionLabel: string;
 	tableCaption: string;
+	sourceKeys: readonly string[];
 	csvHref: string;
 	csvFileName: string;
 }
@@ -229,6 +232,7 @@ export interface DistrictStateSection {
 	tableCaption: string;
 	tableRows: readonly DistrictStateTableRow[];
 	hasAnyBreaks: boolean;
+	sourceKeys: readonly string[];
 	csvHref: string;
 	csvFileName: string;
 	incomeLeviesHref: string | null;
@@ -409,6 +413,8 @@ export interface PrepareDevelopmentInput {
 	series: SeriesList | null;
 	accountingSwitch: AccountingSwitchConfig | null;
 	locale: Locale;
+	/** Whether the newest navigable year's income page renders the levies section (`#kreis-und-land` / `#district-and-state`). */
+	hasIncomeLevies?: boolean;
 }
 
 interface TaxDisplayStyle {
@@ -450,7 +456,7 @@ const TAX_DISPLAY_STYLES: readonly TaxDisplayStyle[] = [
 	},
 ];
 
-/** Prepare the complete build-time view model for `/entwicklung/` and `/en/development/`. */
+/** Prepare the build-time official-statistics view model for `/verlauf/` and `/en/trend/`. */
 export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): DevelopmentPageModel {
 	const { financeStats, population, budget, series, accountingSwitch, locale } = input;
 	if (!financeStats.history) {
@@ -540,7 +546,11 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					canonicalIncomeKindView(newestNavYear, "default"),
 				)
 			: null;
-	const incomeLeviesHref = incomeOverviewHref ? `${incomeOverviewHref}#umlagen` : null;
+	const incomeLeviesHref = incomeOverviewHref
+		? input.hasIncomeLevies === false
+			? incomeOverviewHref
+			: `${incomeOverviewHref}#${t.income.levies.sectionId}`
+		: null;
 
 	// =========================================================================
 	// Question 1: Debts (driven by `financeStats.history.debt`)
@@ -953,6 +963,13 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			tableCaption: dev.q1TableCaption,
 			tableRows,
 			hasAnyBreaks,
+			sourceKeys: [
+				...new Set(
+					[debtTotal, debtNonPublic, debtWegweiser, debtStatPerRes]
+						.filter((s): s is FinanceIndicatorSeries => Boolean(s))
+						.map((s) => s.source_key),
+				),
+			],
 			csvHref: buildCsvHref(csvHeaders, csvRows),
 			csvFileName: developmentCsvFileName(locale, "debt"),
 		};
@@ -1436,6 +1453,13 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			tableCaption: dev.q2TableCaption,
 			tableRows,
 			hasAnyBreaks,
+			sourceKeys: [
+				...new Set(
+					[...resolvedTaxSpecs.map((r) => r.statSeries?.source_key), sharedTaxesSeries?.source_key].filter(
+						(k): k is string => Boolean(k),
+					),
+				),
+			],
 			csvHref: buildCsvHref(csvHeaders, csvRows),
 			csvFileName: developmentCsvFileName(locale, "taxes"),
 			incomeTaxesHref,
@@ -1493,6 +1517,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			tableTitle: dev.q3TableTitle,
 			tableRegionLabel: dev.q3TableRegion,
 			tableCaption: fill(dev.q3TableCaption, { statLastYear: statLast }),
+			sourceKeys: [...new Set((history.tax_rates?.series ?? []).flatMap((s) => s.points.map((pt) => pt.source_key)))],
 			csvHref: buildCsvHref(rateCsvHeaders, rateCsvRows),
 			csvFileName: developmentCsvFileName(locale, "tax-rates"),
 		};
@@ -1934,6 +1959,39 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				grantsTo: formatEuroShort(dsSummary.key_grants_to_eur, locale),
 				levyTo: formatEuroShort(dsSummary.district_levy_to_eur, locale),
 			});
+		} else {
+			// Fallback to the newest official-statistics per-resident values already plotted in the chart & table.
+			const latestKgYear = keyGrantsPerResPtMap.size > 0 ? Math.max(...keyGrantsPerResPtMap.keys()) : null;
+			const latestLvYear = levyPerResPtMap.size > 0 ? Math.max(...levyPerResPtMap.keys()) : null;
+			const sharedYear = latestKgYear !== null && latestLvYear !== null ? Math.min(latestKgYear, latestLvYear) : null;
+			const sharedKg = sharedYear !== null ? keyGrantsPerResPtMap.get(sharedYear) : undefined;
+			const sharedLv = sharedYear !== null ? levyPerResPtMap.get(sharedYear) : undefined;
+			if (sharedYear !== null && sharedKg !== undefined && sharedLv !== undefined) {
+				sentence = fill(dev.q4SentencePerResidentBoth, {
+					year: sharedYear,
+					municipality,
+					grantsPerRes: formatStatValue(readPointExactNumber(sharedKg), "EUR_per_resident", locale).display,
+					levyPerRes: formatStatValue(readPointExactNumber(sharedLv), "EUR_per_resident", locale).display,
+				});
+			} else if (latestKgYear !== null) {
+				const pt = keyGrantsPerResPtMap.get(latestKgYear);
+				if (pt !== undefined) {
+					sentence = fill(dev.q4SentencePerResidentGrantsOnly, {
+						year: latestKgYear,
+						municipality,
+						grantsPerRes: formatStatValue(readPointExactNumber(pt), "EUR_per_resident", locale).display,
+					});
+				}
+			} else if (latestLvYear !== null) {
+				const pt = levyPerResPtMap.get(latestLvYear);
+				if (pt !== undefined) {
+					sentence = fill(dev.q4SentencePerResidentLevyOnly, {
+						year: latestLvYear,
+						municipality,
+						levyPerRes: formatStatValue(readPointExactNumber(pt), "EUR_per_resident", locale).display,
+					});
+				}
+			}
 		}
 		sentence = sentence.trim();
 
@@ -2068,6 +2126,13 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			tableCaption: dev.q4TableCaption,
 			tableRows,
 			hasAnyBreaks,
+			sourceKeys: [
+				...new Set(
+					[keyGrantsPerResSeries, levyPerResSeries]
+						.filter((s): s is FinanceIndicatorSeries => Boolean(s))
+						.map((s) => s.source_key),
+				),
+			],
 			csvHref: buildCsvHref(csvHeaders, csvRows),
 			csvFileName: developmentCsvFileName(locale, "district-state"),
 			incomeLeviesHref,
@@ -2079,11 +2144,20 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	// Why not further?
 	// =========================================================================
 	const sinceYear = accountingSwitch?.doppikSinceYear ?? budgetFirstYear;
+	const switchSource = accountingSwitch
+		? ((locale === "de" ? accountingSwitch.sourceDe : accountingSwitch.sourceEn)?.trim() ?? "")
+		: "";
 	const whyNotBody = accountingSwitch?.doppikSince
-		? fill(dev.whyNotBody, {
-				year: sinceYear,
-				date: formatDate(accountingSwitch.doppikSince, locale),
-			})
+		? switchSource
+			? fill(dev.whyNotBodyWithSource, {
+					year: sinceYear,
+					date: formatDate(accountingSwitch.doppikSince, locale),
+					source: switchSource,
+				})
+			: fill(dev.whyNotBody, {
+					year: sinceYear,
+					date: formatDate(accountingSwitch.doppikSince, locale),
+				})
 		: fill(dev.whyNotBodyFallback, { year: sinceYear });
 
 	return {

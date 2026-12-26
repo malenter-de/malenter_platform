@@ -444,14 +444,19 @@ def test_an_overall_supplementary_financial_plan_spans_pages(
     assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
 
 
-def test_yearly_overall_plans_stay_unread(sheet, table_rows) -> None:
-    page = sheet("result", 2026, units=()).rows(table_rows("result")).page(10)
-    page.lines[0].words[0].text = "Ergebnisplan"
+def test_dated_overall_plans_are_read_directly(sheet, table_rows) -> None:
+    res_page = sheet("result", 2026, units=()).rows(_overall_result_rows()).page(10)
+    res_page.lines[0].words[0].text = "Ergebnisplan"
+    fin_page = sheet("financial", 2026, units=()).rows(table_rows("financial")).page(12)
+    fin_page.lines[0].words[0].text = "Finanzplan"
 
-    reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
+    reading = read_tables([res_page, fin_page], profile=SCHLESWIG_HOLSTEIN)
 
-    assert reading.tables == []
     assert reading.skipped == []
+    assert [(t.statement, t.year, t.overall, t.pages) for t in reading.tables] == [
+        ("result", 2026, True, [10]),
+        ("financial", 2026, True, [12]),
+    ]
 
 
 def test_a_four_column_row_missing_previous_or_new_is_incomplete(
@@ -551,7 +556,9 @@ def test_investment_measures_page_of_a_yearly_plan_is_passed_over(sheet, heading
     reading = read_tables([page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.tables == []
-    assert reading.skipped == []
+    assert reading.skipped == [
+        (119, "Teilfinanzplan B (project investment list; not yet read)"),
+    ]
 
 
 def test_a_stray_word_in_the_three_line_amount_area_is_reported(
@@ -751,16 +758,35 @@ def test_dated_overall_result_plan_is_read_when_no_gesamtbudget_partial_exists(
     reading = read_tables([ov_res_page, ov_fin_page, part_page], profile=SCHLESWIG_HOLSTEIN)
 
     assert reading.skipped == []
-    assert len(reading.tables) == 2
-    ov_table, part_table = reading.tables
-    assert (ov_table.statement, ov_table.year, ov_table.overall, ov_table.unit, ov_table.pages) == (
+    assert len(reading.tables) == 3
+    ov_res_table, ov_fin_table, part_table = reading.tables
+    assert (
+        ov_res_table.statement,
+        ov_res_table.year,
+        ov_res_table.overall,
+        ov_res_table.unit,
+        ov_res_table.pages,
+    ) == (
         "result",
         2024,
         True,
         Unit("", None, None, ""),
         [10],
     )
-    assert check(ov_table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
+    assert check(ov_res_table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
+    assert (
+        ov_fin_table.statement,
+        ov_fin_table.year,
+        ov_fin_table.overall,
+        ov_fin_table.unit,
+        ov_fin_table.pages,
+    ) == (
+        "financial",
+        2024,
+        True,
+        Unit("", None, None, ""),
+        [12],
+    )
     assert (part_table.statement, part_table.overall, part_table.unit.key) == (
         "result",
         False,
@@ -838,3 +864,128 @@ def test_plans_reader_uses_handed_profile_framework_patterns_and_max_row(
     ).tables[0]
     assert 11 in sh_pivot.rows
     assert 11 not in low_max_pivot.rows
+
+
+def test_wrapped_account_group_digits_do_not_flip_columns_on_overflow_page(
+    sheet, table_rows
+) -> None:
+    """Wrapped account-group trailing digits (e.g. `792..` followed by `4`, `5`, `6`) stay memo lines."""
+    from budget_pdf.text import Line, Page, Word
+
+    plan = sheet("financial", 2025, units=())
+    p1 = plan.rows(table_rows("financial")).page(96)
+    p1.lines[0].words[0].text = "Finanzplan"
+
+    # Build a memo overflow page with wrapped trailing digits in column 1 (x0=30.0)
+    # right beneath `792..` memo lines and no form rows.
+    header_lines = list(p1.lines[:5])
+    y = header_lines[-1].y0 - 15.0
+    memo_lines: list[Line] = []
+    for label, trailing in (
+        ("Umschuldung", "4"),
+        ("Ordentliche Tilgung", "5"),
+        ("Außerordentliche Tilgung", "6"),
+    ):
+        words = [
+            Word("792..", 30.0, 45.6, y, y + 8.0),
+            Word(label, 74.0, 140.0, y, y + 8.0),
+            *[
+                Word("0", col_x, col_x + 4.0, y, y + 8.0)
+                for col_x in (294.0, 347.0, 400.0, 453.0, 506.0, 558.0)
+            ],
+        ]
+        memo_lines.append(Line(words))
+        y -= 10.0
+        memo_lines.append(Line([Word(trailing, 30.0, 34.0, y, y + 8.0)]))
+        y -= 12.0
+    p2 = Page(98, header_lines + memo_lines)
+
+    reading = read_tables([p1, p2], profile=SCHLESWIG_HOLSTEIN)
+
+    assert reading.skipped == []
+    assert len(reading.tables) == 1
+    [table] = reading.tables
+    assert table.pages == [96, 98]
+    assert table.problems == []
+    assert check(table, profile=SCHLESWIG_HOLSTEIN).status == "exact"
+
+
+def test_overall_and_accounts_pages_without_column_numbers_are_classified_or_skipped() -> None:
+    """Dividers, TOC, memos and footnotes are ignored by rule; broken statement pages are skipped."""
+    from budget_pdf.text import Line, Page, Word
+
+    def _page(number: int, texts: list[str]) -> Page:
+        y = 780.0
+        built: list[Line] = []
+        for text in texts:
+            x = 40.0
+            words: list[Word] = []
+            for token in text.split():
+                w = max(len(token) * 5.0, 6.0)
+                words.append(Word(token, x, x + w, y, y + 8.0))
+                x += w + 4.0
+            built.append(Line(words))
+            y -= 14.0
+        return Page(number, built)
+
+    divider = _page(1, ["Ergebnisplan", "80 / 621"])
+    toc = _page(
+        2,
+        [
+            "Haushaltsplan 2020",
+            "Vorbericht",
+            "Übersichten § 6 Abs. 2 und 3 GemHVO-Doppik",
+            "Ergebnisplan",
+            "Finanzplan",
+            "Teilpläne",
+        ],
+    )
+    acc_memo = _page(
+        3,
+        [
+            "Ergebnisrechnung 2024",
+            "Monate: 1 bis 13",
+            "Nachrichtlich: Interne Leistungsbeziehungen",
+            "in EUR",
+        ],
+    )
+    acc_footnotes = _page(
+        4,
+        [
+            "Ergebnisrechnung 2024",
+            "Monate: 1 bis 13",
+            "1 Die fortgeschriebenen Planansätze umfassen:",
+            "- den Ansatz des Haushaltsjahres,",
+        ],
+    )
+    broken_overall = _page(
+        5,
+        [
+            "Finanzplan 2025",
+            "Ein- und Auszahlungsarten",
+            "Ergebnis 2023 Ansatz 2024 Ansatz 2025",
+            "1 Steuern 100 200 300",
+            "2 Zuwendungen 50 60 70",
+        ],
+    )
+    broken_accounts = _page(
+        6,
+        [
+            "Finanzrechnung 2024",
+            "Monate: 1 bis 13",
+            "in EUR",
+            "1 Steuern 1.000,00 2.000,00",
+        ],
+    )
+
+    reading = read_tables(
+        [divider, toc, acc_memo, acc_footnotes, broken_overall, broken_accounts],
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+
+    assert reading.tables == []
+    assert reading.skipped == [
+        (3, "memo page (nachrichtlich)"),
+        (5, "no column-number line"),
+        (6, "no column-number line"),
+    ]

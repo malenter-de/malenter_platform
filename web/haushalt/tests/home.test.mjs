@@ -336,8 +336,8 @@ test("Requirements 1–3, 5 (structure), 6, 7: start page cards, order, no table
 		runAstroBuild(accountsApiRoot, distAccounts, popFixtureApiRoot);
 
 		for (const [locale, route, labels, trendHref, trendText, yearSummary] of [
-			["de", "/", ["Einnahmen", "Ausgaben", "Ergebnis"], "/verlauf/aufgabe/", "Über die Jahre", "Jahr wählen"],
-			["en", "/en/", ["Income", "Expenses", "Result"], "/en/trend/task/", "Over the years", "Choose a year"],
+			["de", "/", ["Einnahmen", "Ausgaben", "Ergebnis"], "/verlauf/", "Über die Jahre", "Jahr wählen"],
+			["en", "/en/", ["Income", "Expenses", "Result"], "/en/trend/", "Over the years", "Choose a year"],
 		]) {
 			const html = await readFile(routeToDistFile(distAccounts, route), "utf8");
 			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
