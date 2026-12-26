@@ -190,3 +190,18 @@ def test_l2_damaged_zip_raises_election_file_error(tmp_path: Path) -> None:
     broken.write_bytes(b"PK\x03\x04truncated")
     with pytest.raises(ElectionFileError, match=r"damaged\.zip"):
         read_federal_zip(broken)
+
+
+def test_l3_federal_zip_header_only_csv_is_refused(make_zip: MakeZip) -> None:
+    """L3: a federal ZIP whose result CSV ends after headings must raise ElectionFileError."""
+    header_only = (
+        "Wahlkreis;Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;"
+        "Wahlbezirk;Bezirksart;Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;ALP;BVP\n"
+    ).encode("utf-8-sig")
+    archive = make_zip("header_only_btw.zip", {"btw25_wbz_ergebnisse.csv": header_only})
+
+    with pytest.raises(ElectionFileError, match=r"btw25_wbz_ergebnisse\.csv.*no data rows"):
+        read_federal_zip(archive, key=None)
+
+    with pytest.raises(ElectionFileError, match=r"btw25_wbz_ergebnisse\.csv.*no data rows"):
+        read_federal_zip(archive, key=INVENTED_ARS)
