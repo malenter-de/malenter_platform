@@ -711,7 +711,7 @@ export function buildUnitTrail(
 	return steps;
 }
 
-const RING_SHORT_LABEL_MAX_CHARS = 26;
+export const RING_SHORT_LABEL_MAX_CHARS = 52;
 const TYPO_MINUS = "\u2212";
 const TRAILING_STOP_WORDS = new Set([
 	"und",
@@ -753,10 +753,10 @@ function trimTrailingStopTokens(words: string[]): string[] {
 }
 
 /**
- * Derive a short label for a ring segment direct label (M7):
- * drops trailing parenthetical explanations, keeps labels up to 26 characters
- * intact, and truncates longer names strictly at a word boundary with " …"
- * so no word is ever cut mid-word.
+ * Derive a short label for a ring segment direct label (M7, Brief 4):
+ * drops trailing parenthetical explanations, keeps labels up to 52 characters
+ * (two desktop lines beside the ring) intact, and truncates longer names
+ * strictly at a word boundary with " …" so no word is ever cut mid-word.
  */
 export function shortenRingLabel(label: string, maxChars = RING_SHORT_LABEL_MAX_CHARS): string {
 	const base = stripTrailingParen(label);
@@ -813,9 +813,10 @@ export function assignRingShortLabels(labels: readonly string[], maxChars = RING
 	const result = labels.map((label) => shortenRingLabel(label, maxChars));
 	const groups = new Map<string, number[]>();
 	for (let i = 0; i < result.length; i++) {
-		const list = groups.get(result[i]) ?? [];
+		const key = result[i].toLowerCase();
+		const list = groups.get(key) ?? [];
 		list.push(i);
-		groups.set(result[i], list);
+		groups.set(key, list);
 	}
 
 	for (const indices of groups.values()) {
@@ -890,14 +891,36 @@ export function assignRingShortLabels(labels: readonly string[], maxChars = RING
 		for (let k = 0; k < indices.length; k++) {
 			const idx = indices[k];
 			const words = wordLists[k];
-			const tail = words.slice(sharedPrefix).join(" ");
+			const tailWords = words.slice(sharedPrefix);
+			const tail = tailWords.join(" ");
 			if (!tail) {
 				result[idx] = bases[k];
 				continue;
 			}
-			const prefixWords = trimTrailingStopTokens(words.slice(0, Math.min(2, sharedPrefix)));
-			const prefix = prefixWords.join(" ");
-			const candidate = prefix ? `${prefix} … ${tail}` : tail;
+			// Fit prefix + " … " + distinguishing tail into maxChars, shrinking the shared prefix first
+			// so the differing words that tell two segments apart always survive.
+			let candidate = tail;
+			for (let keep = Math.min(2, sharedPrefix); keep >= 1; keep -= 1) {
+				const prefix = trimTrailingStopTokens(words.slice(0, keep)).join(" ");
+				if (!prefix) continue;
+				const attempt = `${prefix} … ${tail}`;
+				if (attempt.length <= maxChars) {
+					candidate = attempt;
+					break;
+				}
+			}
+			if (candidate.length > maxChars && tailWords.length > 1) {
+				const keptTail: string[] = [];
+				for (let tIdx = tailWords.length - 1; tIdx >= 0; tIdx -= 1) {
+					const next = keptTail.length === 0 ? tailWords[tIdx] : `${tailWords[tIdx]} ${keptTail.join(" ")}`;
+					if (`… ${next}`.length <= maxChars || keptTail.length === 0) {
+						keptTail.unshift(tailWords[tIdx]);
+					} else {
+						break;
+					}
+				}
+				candidate = `… ${keptTail.join(" ")}`;
+			}
 			result[idx] = candidate.length <= bases[k].length ? candidate : bases[k];
 		}
 
@@ -929,9 +952,9 @@ export function assignRingShortLabels(labels: readonly string[], maxChars = RING
  * Also guarantees all non-null returned labels are pairwise distinct.
  */
 export function assignEllipsisFreeRingLabels(labels: readonly string[]): (string | null)[] {
-	const MAX_LINE_CHARS = 20;
+	const MAX_LINE_CHARS = 24;
 	const MAX_LINES = 2;
-	const MAX_TOTAL_CHARS = 34;
+	const MAX_TOTAL_CHARS = 48;
 	const fitsWithoutEllipsis = (text: string): boolean => {
 		if (text.length > MAX_TOTAL_CHARS || text.includes("…")) return false;
 		const words = text.split(/\s+/).filter(Boolean);

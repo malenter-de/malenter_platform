@@ -57,10 +57,13 @@ test("Requirement 6 & Review 1 L1 (unit): ring short labels preserve whole words
 	assert.equal(shortenRingLabel("Sach- und Dienstleistungen"), "Sach- und Dienstleistungen");
 	assert.equal(shortenRingLabel("Abschreibungen (Wertverlust von Gebäuden und Anlagen)"), "Abschreibungen");
 
-	// Long labels truncate strictly at a word boundary, never cutting mid-word.
-	const longShort = shortenRingLabel("Allgemeine Finanzwirtschaft, Steuern und Umlagen");
+	// Two-line labels that fit beside the ring stay uncut; only very long labels truncate strictly at a word boundary.
+	assert.equal(shortenRingLabel("Allgemeine Finanzwirtschaft"), "Allgemeine Finanzwirtschaft");
+	const longShort = shortenRingLabel(
+		"Allgemeine Finanzwirtschaft, Steuern, Zuweisungen und allgemeine Umlagen im Gesamthaushalt",
+	);
 	assert.doesNotMatch(longShort, /[\p{L}\p{N}]…$/u, `must not cut mid-word: "${longShort}"`);
-	assert.ok(longShort.length <= 28, `expected compact label, got "${longShort}"`);
+	assert.ok(longShort.length <= 54, `expected compact two-line label, got "${longShort}"`);
 
 	// Siblings sharing a prefix must stay pairwise distinct in prepareLevelExplorer.
 	const siblingChildren = [

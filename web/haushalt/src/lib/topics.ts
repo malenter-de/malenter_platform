@@ -61,7 +61,7 @@ import {
 	type SupplementNoticeData,
 } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import { assignRingShortLabels, displayNodeLabel } from "./view-helpers.ts";
+import { assignRingShortLabels, displayNodeLabel, RING_SHORT_LABEL_MAX_CHARS } from "./view-helpers.ts";
 
 function csvCell(value: string | number | null | undefined): string {
 	if (value === null || value === undefined) return "";
@@ -95,50 +95,12 @@ export function findTopicYear(topic: Pick<Topic, "years">, fiscalYear: number): 
 }
 
 /**
- * Shorten ring labels for a topic explorer: keep the 24-character base
- * truncation when labels are distinct, and apply distinguishing-word
- * shortening (`assignRingShortLabels`) only for colliding labels or equal-base
- * parenthetical pairs whose qualifier would be truncated (Req 6 / L2).
+ * Shorten ring labels for a topic explorer using the shared two-line ring budget:
+ * uses the available room first, truncates strictly at whole words only beyond
+ * that room, and keeps colliding / equal-base parenthetical pairs distinct.
  */
-function assignTopicRingShortLabels(labels: readonly string[], maxChars = 26): string[] {
-	const result = labels.map((l) => (l.length > maxChars ? `${l.slice(0, maxChars - 2).trimEnd()}…` : l));
-	const byTrunc = new Map<string, number[]>();
-	const byParenBase = new Map<string, number[]>();
-	for (let i = 0; i < labels.length; i++) {
-		const truncList = byTrunc.get(result[i]) ?? [];
-		truncList.push(i);
-		byTrunc.set(result[i], truncList);
-
-		const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(labels[i].trim());
-		if (m) {
-			const baseKey = m[1].trim().toLowerCase();
-			const baseList = byParenBase.get(baseKey) ?? [];
-			baseList.push(i);
-			byParenBase.set(baseKey, baseList);
-		}
-	}
-	const handled = new Set<number>();
-	const disambiguateGroup = (indices: readonly number[]) => {
-		if (indices.length < 2) return;
-		const disambiguated = assignRingShortLabels(
-			indices.map((i) => labels[i]),
-			maxChars,
-		);
-		for (let k = 0; k < indices.length; k++) {
-			result[indices[k]] = disambiguated[k];
-			handled.add(indices[k]);
-		}
-	};
-	for (const indices of byParenBase.values()) {
-		if (indices.length >= 2 && indices.some((i) => labels[i].length > maxChars)) {
-			disambiguateGroup(indices);
-		}
-	}
-	for (const indices of byTrunc.values()) {
-		const remaining = indices.filter((i) => !handled.has(i));
-		if (remaining.length >= 2) disambiguateGroup(remaining);
-	}
-	return result;
+function assignTopicRingShortLabels(labels: readonly string[], maxChars = RING_SHORT_LABEL_MAX_CHARS): string[] {
+	return assignRingShortLabels(labels, maxChars);
 }
 
 /** Format a language-neutral `TopicPartRef` into a localized display label. */
@@ -575,10 +537,7 @@ export function prepareTopicExplorer(
 
 	// Req 6 / L2: keep base truncation for unique labels and disambiguate colliding equal-name parts
 	// so their distinguishing qualifier stays readable ("Gebäude"/"Building" vs "Gesundheit …").
-	const shortLabels = assignTopicRingShortLabels(
-		rawSegments.map((s) => s.label),
-		26,
-	);
+	const shortLabels = assignTopicRingShortLabels(rawSegments.map((s) => s.label));
 	const segments: ExplorerSegment[] = rawSegments.map((seg, idx) => {
 		const shareText = formatPartShare(seg.share, locale);
 		return {
@@ -811,10 +770,7 @@ export function prepareTopicAccountExplorer(params: {
 		}
 	}
 
-	const shortLabels = assignTopicRingShortLabels(
-		rawSegments.map((s) => s.label),
-		26,
-	);
+	const shortLabels = assignTopicRingShortLabels(rawSegments.map((s) => s.label));
 	const segments: ExplorerSegment[] = rawSegments.map((seg, idx) => {
 		const shareText = formatPartShare(seg.share, locale);
 		return {

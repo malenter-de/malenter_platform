@@ -447,6 +447,57 @@ function wrapRingLabel(text: string, maxLineChars = 22): string[] {
 	return wrapRingParagraph(trimmed, maxLineChars, 3);
 }
 
+/**
+ * Wrap a ring label into balanced word-boundary lines that actually fit within `availW`
+ * (using the free horizontal width and up to `maxLines` lines before shortening).
+ */
+function fitRingLabelLines(
+	text: string,
+	availW: number,
+	maxLines = 3,
+	fontPx = 15.5,
+): { lines: string[]; fits: boolean } {
+	const trimmed = text.trim();
+	if (!trimmed) return { lines: [], fits: true };
+	const lineFits = (lines: string[]) =>
+		lines.length > 0 && lines.length <= maxLines && lines.every((l) => estimateTextWidth(l, fontPx) <= availW);
+
+	// Try from generous to tighter line widths so labels use all available width first (2 lines preferred over 3).
+	const startChars = Math.max(12, Math.floor((availW - 6) / (fontPx * 0.52)));
+	for (const limit of [2, maxLines]) {
+		for (let chars = startChars; chars >= 10; chars -= 2) {
+			const candidate = trimmed.includes("\n")
+				? trimmed
+						.split("\n")
+						.map((p) => p.trim())
+						.filter(Boolean)
+						.flatMap((p) => wrapRingParagraph(p, chars, 2))
+				: wrapRingParagraph(trimmed, chars, limit);
+			if (candidate.length <= limit && lineFits(candidate)) {
+				return { lines: candidate, fits: true };
+			}
+		}
+	}
+
+	// Still too wide/long: shorten at a word boundary to fit within `availW` and 2 lines.
+	const words = trimmed.replace(/\s+/g, " ").split(" ").filter(Boolean);
+	for (let count = words.length - 1; count >= 1; count -= 1) {
+		const head = words
+			.slice(0, count)
+			.join(" ")
+			.replace(/[,;:–—-]+$/, "");
+		const shortened = `${head} …`;
+		for (let chars = startChars; chars >= 10; chars -= 2) {
+			const candidate = wrapRingParagraph(shortened, chars, 2);
+			if (candidate.length <= 2 && lineFits(candidate)) {
+				return { lines: candidate, fits: true };
+			}
+		}
+	}
+
+	return { lines: [], fits: false };
+}
+
 /** Estimate proportional SVG text width in user units so labels stay cleanly inside the fixed viewBox. */
 function estimateTextWidth(text: string, fontPx: number): number {
 	let units = 0;
@@ -718,8 +769,9 @@ const ringData = $derived.by(() => {
 			}
 		}
 
-		// Place labelX cleanly outside the ring contour; if any label would exceed the fixed 960 px edge,
-		// tighten wrapping or demote to a number key so the ring diameter and centre NEVER change.
+		// Place labelX cleanly outside the ring contour; use the actual free width beside the ring
+		// (wrapping onto a second or third line first before cutting, and only demoting if even a
+		// single word cannot fit inside the fixed 960 px viewBox).
 		let overflowed = false;
 		for (const item of arcs) {
 			const top = item.labelY - item.boxH / 2;
@@ -731,25 +783,25 @@ const ringData = $derived.by(() => {
 			item.labelX = item.side === "right" ? DESKTOP_CX + offset : DESKTOP_CX - offset;
 
 			const availW = item.side === "right" ? DESKTOP_W - 8 - item.labelX : item.labelX - 8;
-			const estW = item.showFullLabel
-				? Math.max(
-						...item.nameLines.map((l) => estimateTextWidth(l, 15.5)),
-						estimateTextWidth(item.segment.shareDirectLabel, 19),
-					)
-				: estimateTextWidth(String(item.smallNumber ?? ""), 17);
-
-			if (item.showFullLabel && estW > availW) {
-				// Re-wrap narrower if possible before demoting.
-				const tighterChars = Math.max(10, Math.floor((availW - 8) / 9.8));
-				const tighterLines = item.segment.shortLabel ? wrapRingLabel(item.segment.shortLabel, tighterChars) : [];
-				const tighterW = Math.max(
-					...tighterLines.map((l) => estimateTextWidth(l, 15.5)),
-					estimateTextWidth(item.segment.shareDirectLabel, 19),
-				);
-				if (tighterLines.length > 0 && tighterW <= availW) {
-					item.nameLines = tighterLines;
-					item.boxH = 24 + tighterLines.length * 19;
-					overflowed = true;
+			const labelSource = item.segment.shortLabel || item.segment.label;
+			if (item.showFullLabel && labelSource) {
+				const fitted = fitRingLabelLines(labelSource, availW, labelSource.includes("\n") ? 4 : 3, 15.5);
+				if (fitted.fits && fitted.lines.length > 0) {
+					const nextH = 24 + fitted.lines.length * 19;
+					if (fitted.lines.join("\n") !== item.nameLines.join("\n") || Math.abs(nextH - item.boxH) > 0.5) {
+						item.nameLines = fitted.lines;
+						item.boxH = nextH;
+						overflowed = true;
+					}
+					const renderedFlat = fitted.lines.join(" ");
+					const isShortened =
+						renderedFlat.includes("…") ||
+						Boolean(item.segment.shortLabel && item.segment.shortLabel.trim() !== item.segment.label.trim());
+					if (isShortened) {
+						const num = rowPositionBySegKey.get(item.segment.key) ?? arcs.indexOf(item) + 1;
+						item.printNumber = num;
+						printNumberBySegKey.set(item.segment.key, num);
+					}
 				} else if (!item.segment.isOther) {
 					item.showFullLabel = false;
 					item.nameLines = [];
@@ -767,6 +819,44 @@ const ringData = $derived.by(() => {
 						11,
 						Math.min(narrowHeight - 11, Math.round((narrowCy - item.cos * narrowOutR) * 10) / 10),
 					);
+					overflowed = true;
+				}
+			}
+		}
+
+		// Guarantee two distinct segments on the same ring never end up shortened to the exact same text.
+		const byRendered = new Map<string, DesktopArcItem[]>();
+		for (const item of arcs) {
+			if (!item.showFullLabel || item.nameLines.length === 0) continue;
+			const key = item.nameLines.join(" ").toLowerCase();
+			const list = byRendered.get(key) ?? [];
+			list.push(item);
+			byRendered.set(key, list);
+		}
+		for (const group of byRendered.values()) {
+			if (group.length < 2) continue;
+			const distinctSources = new Set(group.map((g) => g.segment.label.trim().toLowerCase()));
+			if (distinctSources.size < 2) continue;
+			const wordLists = group.map((g) => g.segment.label.trim().split(/\s+/).filter(Boolean));
+			let shared = 0;
+			const minLen = Math.min(...wordLists.map((w) => w.length));
+			while (
+				shared < minLen &&
+				wordLists.every((w) => w[shared].toLowerCase() === wordLists[0][shared].toLowerCase())
+			) {
+				shared += 1;
+			}
+			for (let k = 0; k < group.length; k += 1) {
+				const item = group[k];
+				const words = wordLists[k];
+				const tail = words.slice(shared).join(" ");
+				if (!tail) continue;
+				const availW = item.side === "right" ? DESKTOP_W - 8 - item.labelX : item.labelX - 8;
+				const disambig = shared > 0 ? `${words[0]} … ${tail}` : tail;
+				const fitted = fitRingLabelLines(disambig, availW, 3, 15.5);
+				if (fitted.fits && fitted.lines.length > 0) {
+					item.nameLines = fitted.lines;
+					item.boxH = 24 + fitted.lines.length * 19;
 					overflowed = true;
 				}
 			}

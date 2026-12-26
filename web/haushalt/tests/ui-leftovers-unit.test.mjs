@@ -220,9 +220,11 @@ test("Brief 4 (unit): ring and topic labels use two-line room before cutting and
 	const termUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/Term.svelte"));
 	const perResUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/PerResidentAmount.svelte"));
 	const barRowUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/BarRow.svelte"), {
+		"d3-scale": import.meta.resolve("d3-scale"),
 		"./Term.svelte": termUrl,
 	});
 	const levelExplorerUrl = await compileSvelteToDataUrl(path.join(pkgRoot, "src/components/LevelExplorer.svelte"), {
+		"d3-shape": import.meta.resolve("d3-shape"),
 		"./BarRow.svelte": barRowUrl,
 		"./PerResidentAmount.svelte": perResUrl,
 		"./Term.svelte": termUrl,
