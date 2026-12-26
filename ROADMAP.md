@@ -17,7 +17,7 @@ Each part is an application with a subdomain of its own
 | Landing page | `malenter.de` | `~/code/web/malenter.de` | Online |
 | Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
 | Council meetings and minutes | to be named | [council-data.md](docs/ideas/council-data.md): meetings, papers, decisions and bylaws as data; the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea, the data planned |
-| Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | In work: readers, matching, feeds, the page and its deploy are built, nothing is online yet; "The calendar" below |
+| Calendar | `kalender.malenter.de` | [calendar.md](docs/ideas/calendar.md), [sources and tools](docs/research/calendar-2026-12.md) | In work: readers, matching, feeds, their upload, the page and its deploy are built, nothing is online yet; "The calendar" below |
 | Election results | `wahlen.malenter.de` | [wahlen-portal.md](docs/ideas/wahlen-portal.md), [sources](docs/research/elections-2026-12.md) | Online as a prototype since 2026-12-26; what is missing: "The elections portal" below |
 | Environment | `umwelt.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
 | Voices from local politics | on the landing page | editorial content, Markdown ([ARCHITECTURE.md](ARCHITECTURE.md), "What stays out") | Idea |
@@ -539,9 +539,9 @@ the draft of the design, and `wa-reader-federal`.
 ## The calendar
 
 *(In work, updated 2026-12-26: `te-feeds-reader`, `te-store`, `te-match`,
-`te-publish`, `te-web` and `te-deploy` are in `main`; `te-round` is being built.
-Nothing is online: the page is built from the feeds' files, and `te-round` is what
-uploads them. What it is: [calendar.md](docs/ideas/calendar.md); what is still open
+`te-publish`, `te-web`, `te-deploy` and `te-round` are in `main`.
+Nothing is online: the page is built from the feeds' files, and the first round that
+uploads them has not run. What it is: [calendar.md](docs/ideas/calendar.md); what is still open
 stands there, "What is decided".)*
 
 ### Milestones
@@ -577,6 +577,6 @@ stands there, "What is decided".)*
 | `te-submit` | Form, link, picture, confirmation by mail, privacy statement | `te-extract` | | deep | A stranger's date reaches the review and nothing else |
 
 The subdomain, its certificate and two uploads limited to its directory stand
-since 2026-12-25. The order from here: `te-round`, the first start (feeds, then the
+since 2026-12-25. The order from here: the first start (feeds, then the
 page), `te-run`; `te-review` as a console for a person can follow once the calendars
 are online.
