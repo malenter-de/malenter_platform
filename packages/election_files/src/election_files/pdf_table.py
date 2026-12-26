@@ -64,6 +64,7 @@ from election_files.reading import (
 
 _SHARE_LABEL_RE = re.compile(r"^(?:in\s*%|%)$", re.IGNORECASE)
 _NUMERIC_CELL_RE = re.compile(r"^-?[\d.,]+%?$")
+_POSTAL_UNIT_NAME_RE = re.compile(r"\bbriefwahl(?:bezirk|vorstand)?\b", re.IGNORECASE)
 _PURE_STATUS_RE = re.compile(
     r"^(?:vorläufiges\s+endergebnis|vorlaeufiges\s+endergebnis|endergebnis|"
     r"endgültiges\s+(?:end)?ergebnis|endgueltiges\s+(?:end)?ergebnis|zwischenergebnis)$",
@@ -136,8 +137,19 @@ def _build_unit(
     unit_number = "" if row.is_total else row.number
     if row.is_total:
         kind = "total"
-    elif entitled == 0:
+    elif entitled == 0 or (entitled is None and _POSTAL_UNIT_NAME_RE.search(row.name)):
         kind = "postal"
+        if entitled is None:
+            notes.append(
+                ReadingNote(
+                    code="source_remark",
+                    message=(
+                        f"Postal row {row.name!r} leaves Wahlberechtigte blank; "
+                        "classified as 'postal' from printed label."
+                    ),
+                    source_ref=row.source_ref,
+                )
+            )
     elif is_municipality_part_name(row.name) or is_joined_district_number(row.number):
         kind = "municipality_part"
         unit_number = ""
@@ -455,6 +467,14 @@ def read_pdf_table(
         [*preamble_joined_lines, *remarks_joined_lines], default_ref=filename
     )
     notes: list[ReadingNote] = list(status_notes)
+    if total_row is None and data_rows:
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message="No printed total row found; column sums were not verified against a printed total.",
+                source_ref=f"{filename}:page 1",
+            )
+        )
 
     verify_pdf_row_shares(all_rows, layout.columns, role_to_col, notes)
 
@@ -472,7 +492,14 @@ def read_pdf_table(
         )
 
     ent_idx = role_to_col.get("entitled")
-    has_separate_postal = any(ent_idx is not None and r.ints.get(ent_idx) == 0 for r in data_rows)
+    has_separate_postal = any(
+        (ent_idx is not None and r.ints.get(ent_idx) == 0)
+        or (
+            (ent_idx is None or r.ints.get(ent_idx) is None)
+            and _POSTAL_UNIT_NAME_RE.search(r.name) is not None
+        )
+        for r in data_rows
+    )
 
     option_objs: list[Option] = []
     for idx, c in enumerate(option_cols):

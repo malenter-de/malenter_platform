@@ -417,6 +417,41 @@ def _build_ungridded_columns(
     return columns, table_x0, table_x1
 
 
+def _resolve_and_check_column_roles(columns: list[PdfColumn], *, filename: str) -> list[PdfColumn]:
+    """Disambiguate ``Nr. | Wahlbezirk`` into ``number | name`` and refuse duplicate roles."""
+    resolved = list(columns)
+    has_name = any(c.role == "name" for c in resolved)
+    seen_number = False
+    for idx, col in enumerate(resolved):
+        if col.role == "number":
+            if seen_number and not has_name and col.heading.strip().lower() == "wahlbezirk":
+                resolved[idx] = PdfColumn(
+                    index=col.index,
+                    x0=col.x0,
+                    x1=col.x1,
+                    heading=col.heading,
+                    code=col.code,
+                    role="name",
+                    option_name=col.option_name,
+                )
+                has_name = True
+            else:
+                seen_number = True
+
+    seen_roles: dict[str, str] = {}
+    for col in resolved:
+        if col.role in ("option", "unknown"):
+            continue
+        if col.role in seen_roles:
+            raise refusal(
+                "duplicate_column_role",
+                f"{filename}:page 1",
+                f"multiple PDF columns map to role {col.role!r}: {seen_roles[col.role]!r} and {col.heading!r}",
+            )
+        seen_roles[col.role] = col.heading
+    return resolved
+
+
 def detect_table_layout(
     page: PdfPageGeometry, *, filename: str, limits: LocalReaderLimits
 ) -> PdfTableLayout:
@@ -437,6 +472,8 @@ def detect_table_layout(
             page, header_lines, filename=filename, limits=limits
         )
         gridded = False
+
+    columns = _resolve_and_check_column_roles(columns, filename=filename)
 
     numeric_cols = [c for c in columns if c.role not in ("number", "name")]
     if not numeric_cols:

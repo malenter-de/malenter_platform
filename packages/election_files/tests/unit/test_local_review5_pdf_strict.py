@@ -273,7 +273,7 @@ def test_l3_postal_row_with_empty_entitled_is_postal_with_note(tmp_path: Path) -
     r = read_pdf_table(p, key=NEUBURG_ARS)
     postal = [u for u in r.units if u.printed_name == "Briefwahl"]
     assert len(postal) == 1
-    assert postal[0].unit_kind == "postal"
+    assert postal[0].kind == "postal"
     assert any("Briefwahl" in n.message for n in r.notes)
 
 
