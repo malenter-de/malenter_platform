@@ -143,10 +143,9 @@ export function buildDirectVotesViewModel(
 		const matchedGap = findMatchingGap(vote, catalogue.gaps);
 		const gapNote = matchedGap ? matchedGap.note[locale] : null;
 		const rawNote = vote.note ? vote.note[locale] : null;
-		// When outcome is unknown and a catalogue gap note exists, it already
-		// states what is known and missing without repeating the shorter vote note.
-		const note =
-			(vote.outcome === "unknown" && gapNote !== null) || (rawNote && gapNote?.includes(rawNote)) ? null : rawNote;
+		// Omit vote.note only when the exact text (ignoring case) is already
+		// carried verbatim inside the matching catalogue gap note.
+		const note = rawNote && gapNote?.toLowerCase().includes(rawNote.toLowerCase()) ? null : rawNote;
 
 		const results: DirectVoteAreaResultModel[] = vote.results.map((res) => {
 			const areaName = res.area_name[locale];
