@@ -3072,6 +3072,7 @@ SAFE_INTAKE_SANDBOX_HELPER_FILES: frozenset[str] = frozenset(
 SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "budget_pdf.text": frozenset({"read_pages"}),
     "budget_pdf.plans": frozenset({"read_document"}),
+    "budget_pdf.holdings": frozenset({"read_holdings_overviews"}),
     "budget_pdf.__main__": frozenset({"inspect_document"}),
     "bevoelkerung.reader": frozenset({"read_workbook", "read_timeline_csv"}),
     "finanzstatistik.debt_reader": frozenset({"read_debt_workbook"}),

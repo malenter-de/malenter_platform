@@ -1,0 +1,372 @@
+"""Unit tests for the pure statutory holdings overview PDF reader."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+
+from budget_pdf.holdings import read_holdings_pages
+from budget_pdf.text import Line, Page, Word
+from haushaltsrecht import SCHLESWIG_HOLSTEIN
+
+pytestmark = pytest.mark.unit
+
+
+def _w(x0: float, text: str, y: float, *, width: float | None = None, height: float = 9.0) -> Word:
+    w = width if width is not None else max(4.0, 4.5 * len(text))
+    return Word(text, x0, x0 + w, y, y + height)
+
+
+def _line(words: list[Word]) -> Line:
+    return Line(words)
+
+
+def test_nr13_and_annex44_wrapped_names_superscript_and_share_check() -> None:
+    """Annex 4.4 reads capital, share, payments, actual result, skips superscript footnote."""
+    lines = [
+        _line([_w(72, "4.4", 720), _w(90, "Übersicht über die Sondervermögen", 720)]),
+        _line([_w(74, "Name", 650), _w(210, "Stammkapital", 650), _w(435, "Jahresergebnis1", 650)]),
+        _line([_w(324, "2022", 635), _w(361, "2023", 635), _w(397, "2024", 635)]),
+        _line([_w(434, "Jahr", 629), _w(461, "in", 629), _w(474, "TEUR", 629)]),
+        _line(
+            [
+                _w(138, "1", 611),
+                _w(223, "2", 611),
+                _w(259, "3", 611),
+                _w(295, "4", 611),
+                _w(331, "5", 611),
+                _w(367, "6", 611),
+                _w(403, "7", 611),
+                _w(476, "8", 611),
+            ]
+        ),
+        _line([_w(74, "I.", 598), _w(84, "Sondervermögen", 598)]),
+        # Dissolved enterprise with superscript `2` footnote in col 7 (must NOT become 2000 EUR!)
+        _line(
+            [
+                _w(74, "1)", 585),
+                _w(84, "Badebetrieb", 585),
+                _w(238, "-", 585),
+                _w(275, "-", 585),
+                _w(311, "-", 585),
+                _w(334, "-306", 585),
+                _w(370, "-135", 585),
+                Word("2", 419.0, 422.0, 589.5, 595.5),  # superscript footnote!
+                _w(440, "2023", 585),
+                _w(478, "-134", 585),
+            ]
+        ),
+        _line([_w(74, "III.", 550), _w(90, "Gesellschaften", 550)]),
+        _line([_w(74, "1)", 534), _w(84, "Nordsee-Wohnungs-", 534)]),
+        _line(
+            [
+                _w(222, "2.500", 528),
+                _w(263, "1.000", 528),
+                _w(292, "40,00%", 528),
+                _w(335, "12,5", 528),
+                _w(371, "15,0", 528),
+                _w(407, "18,0", 528),
+                _w(440, "2023", 528),
+                _w(475, "420", 528),
+            ]
+        ),
+        _line([_w(74, "gesellschaft", 522), _w(135, "mbH", 522)]),
+    ]
+    reading = read_holdings_pages(
+        [Page(number=38, lines=lines)],
+        document_kind="annual_accounts",
+        document_year=2024,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert reading.pages == 1
+    assert reading.skipped == ()
+    by_key = {(f.printed_name, f.fiscal_year, f.metric, f.basis): f.value for f in reading.facts}
+    # Superscript footnote `2` was skipped, so no 2024 holder_payment for Badebetrieb
+    assert ("Badebetrieb", 2024, "holder_payment", "actual") not in by_key
+    assert by_key[("Badebetrieb", 2023, "holder_payment", "actual")] == Decimal("-135000")
+    assert by_key[("Badebetrieb", 2023, "result", "actual")] == Decimal("-134000")
+    # Hyphenated wrapped name joined properly
+    org = "Nordsee-Wohnungsgesellschaft mbH"
+    assert by_key[(org, 2024, "capital", "actual")] == Decimal("2500000")
+    assert by_key[(org, 2024, "holder_capital", "actual")] == Decimal("1000000")
+    assert by_key[(org, 2024, "share_pct", "actual")] == Decimal("40")
+    assert by_key[(org, 2023, "result", "actual")] == Decimal("420000")
+    assert len(reading.sum_checks) == 1
+    assert reading.sum_checks[0].check_kind == "share_capital"
+    assert reading.sum_checks[0].status == "exact"
+
+
+def test_nr14_matrix_handles_adjacent_headers_and_result_signs() -> None:
+    """Nr. 14 matrix splits adjacent columns, negates positive deficits, keeps signed surplus."""
+    lines = [
+        _line(
+            [
+                _w(50, "§", 760),
+                _w(60, "6", 760),
+                _w(70, "Abs.", 760),
+                _w(90, "1", 760),
+                _w(100, "Nr.", 760),
+                _w(115, "14", 760),
+                _w(130, "GemHVO", 760),
+            ]
+        ),
+        _line([_w(140, "Übersicht über die Finanzlage", 730)]),
+        _line([_w(270, "in", 715), _w(285, "TEUR", 715)]),
+        _line(
+            [
+                Word("Stadtwerke", 369.0, 429.0, 700.0, 709.0),
+                Word("Stadtwerke", 430.0, 490.0, 700.0, 709.0),
+            ]
+        ),
+        _line(
+            [
+                _w(60, "lfd-Nr", 694),
+                Word("Badebetrieb", 313.0, 364.0, 694.0, 703.0),
+                Word("Tourismus", 494.0, 522.0, 694.0, 703.0),
+                Word("GmbH", 525.0, 545.0, 694.0, 703.0),
+            ]
+        ),
+        _line(
+            [
+                Word("AöR", 389.0, 406.0, 688.0, 697.0),
+                Word("GmbH", 447.0, 471.0, 688.0, 697.0),
+            ]
+        ),
+        _line(
+            [
+                _w(70, "2.", 660),
+                _w(100, "einen Jahresüberschuss 2025", 660),
+                Word("110", 412, 426, 660, 669),
+                Word("-38", 525, 541, 660, 669),
+            ]
+        ),
+        _line(
+            [
+                _w(70, "3.", 640),
+                _w(100, "einen Jahresfehlbetrag 2025 (Plan)", 640),
+                Word("374*", 347, 366, 640, 649),
+                Word("0", 477, 487, 640, 649),
+            ]
+        ),
+        _line(
+            [
+                _w(70, "4.", 620),
+                _w(100, "Eigenkapital Ende 2023", 620),
+                Word("907", 351, 365, 620, 629),
+                Word("2.175", 407, 426, 620, 629),
+                Word("66", 477, 487, 620, 629),
+            ]
+        ),
+        _line(
+            [
+                _w(70, "8.", 600),
+                _w(100, "eine Verschuldung Anfang 2025", 600),
+                Word("467", 351, 365, 600, 609),
+                Word("4.811", 407, 426, 600, 609),
+            ]
+        ),
+    ]
+    reading = read_holdings_pages(
+        [Page(number=50, lines=lines)],
+        document_kind="budget_plan",
+        document_year=2025,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    by_key = {(f.printed_name, f.fiscal_year, f.metric, f.basis): f.value for f in reading.facts}
+    assert by_key[("Stadtwerke AöR", 2025, "result", "plan")] == Decimal("110000")
+    assert by_key[("Tourismus GmbH", 2025, "result", "plan")] == Decimal("-38000")
+    assert by_key[("Badebetrieb", 2025, "result", "plan")] == Decimal("-374000")
+    assert by_key[("Badebetrieb", 2023, "equity", "actual")] == Decimal("907000")
+    assert by_key[("Stadtwerke GmbH", 2023, "equity", "actual")] == Decimal("66000")
+    # Opening 2025 debt maps to fiscal_year 2024 (end of previous year)
+    assert by_key[("Stadtwerke AöR", 2024, "loans", "plan")] == Decimal("4811000")
+
+
+def test_nr15_rollforward_subtable_exact_and_failed_check() -> None:
+    """Nr. 15 Layout 1 recomputes opening + borrowing - repayment == closing."""
+    lines = [
+        _line([_w(80, "§ 6 Abs. 1 Nr. 15 GemHVO", 738)]),
+        _line([_w(80, "1.) Stadtwerke AöR", 711)]),
+        _line([_w(120, "Übersicht über die Entwicklung der Verbindlichkeiten aus Krediten", 683)]),
+        _line(
+            [
+                _w(112, "1", 571),
+                _w(184, "2", 571),
+                _w(257, "3", 571),
+                _w(330, "4", 571),
+                _w(403, "5", 571),
+                _w(475, "7", 571),
+            ]
+        ),
+        # Exact: 1000 + 250 - 100 = 1150
+        _line(
+            [
+                _w(80, "Ist", 554),
+                _w(95, "-", 554),
+                _w(105, "2022", 554),
+                _w(184, "1.000", 554),
+                _w(257, "250", 554),
+                _w(330, "100", 554),
+                _w(403, "1.150", 554),
+            ]
+        ),
+        # Broken printed closing: 1150 + 0 - 100 = 1050, printed 1200 -> failed!
+        _line(
+            [
+                _w(80, "Soll", 537),
+                _w(95, "-", 537),
+                _w(105, "2023", 537),
+                _w(184, "1.150", 537),
+                _w(257, "0", 537),
+                _w(330, "100", 537),
+                _w(403, "1.200", 537),
+            ]
+        ),
+    ]
+    reading = read_holdings_pages(
+        [Page(number=64, lines=lines)],
+        document_kind="budget_plan",
+        document_year=2023,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    checks_by_year = {c.fiscal_year: c for c in reading.sum_checks}
+    assert checks_by_year[2022].status == "exact"
+    assert checks_by_year[2023].status == "failed"
+    assert checks_by_year[2023].printed_value == Decimal("1200000")
+    assert checks_by_year[2023].computed_value == Decimal("1050000")
+
+
+def test_nr17_transposed_and_raster_skipped_page() -> None:
+    """Nr. 17 transposed checks Gesamt I/II sums and raster-only adjacent pages are recorded skipped."""
+    nr17_lines = [
+        _line([_w(52, "§ 6 Abs. 1 Nr. 17 GemHVO", 515)]),
+        _line([_w(140, "Übersicht über die Gesamtverschuldung der Gemeinde", 489)]),
+        _line(
+            [
+                _w(77, "Haushaltsjahre", 456),
+                _w(317, "2024", 456),
+                _w(365, "2025", 456),
+                _w(412, "2026", 456),
+            ]
+        ),
+        _line(
+            [
+                _w(61, "Kredite nach § 85 GO", 442),
+                _w(250, "1", 442),
+                _w(263, "Mio.", 442),
+                _w(283, "EUR", 442),
+                _w(317, "10,00", 442),
+                _w(365, "12,00", 442),
+                _w(412, "14,00", 442),
+            ]
+        ),
+        _line(
+            [
+                _w(61, "Kassenkredite nach § 87 GO", 429),
+                _w(250, "2", 429),
+                _w(263, "Mio.", 429),
+                _w(283, "EUR", 429),
+                _w(317, "1,00", 429),
+                _w(365, "0,50", 429),
+                _w(412, "0,00", 429),
+            ]
+        ),
+        _line(
+            [
+                _w(61, "Kommunalunternehmen (>50%)", 402),
+                _w(250, "4", 402),
+                _w(263, "Mio.", 402),
+                _w(283, "EUR", 402),
+                _w(317, "2,00", 402),
+                _w(365, "2,50", 402),
+                _w(412, "3,00", 402),
+            ]
+        ),
+        # 2024 exact (13.00), 2025 rounding (15.01 vs 15.00), 2026 failed (19.00 vs 17.00)
+        _line(
+            [
+                _w(250, "8", 345),
+                _w(263, "Mio.", 345),
+                _w(283, "EUR", 345),
+                _w(317, "13,00", 345),
+                _w(365, "15,01", 345),
+                _w(412, "19,00", 345),
+            ]
+        ),
+        _line(
+            [
+                _w(61, "Gesamt II", 277),
+                _w(247, "13", 277),
+                _w(263, "Mio.", 277),
+                _w(283, "EUR", 277),
+                _w(317, "13,00", 277),
+                _w(365, "15,01", 277),
+                _w(412, "17,00", 277),
+            ]
+        ),
+    ]
+    toc_page = Page(
+        number=2,
+        lines=[
+            _line([_w(70, "Inhaltsverzeichnis", 720)]),
+            _line([_w(70, "§ 6 Abs. 1 Nr. 13 GemHVO ......... 70", 690)]),
+        ],
+    )
+    raster_page = Page(number=73, lines=[_line([_w(265, "Vorbericht", 8), _w(318, "66", 8)])])
+    nr17_page = Page(number=74, lines=nr17_lines)
+
+    reading = read_holdings_pages(
+        [toc_page, raster_page, nr17_page],
+        document_kind="budget_plan",
+        document_year=2026,
+        profile=SCHLESWIG_HOLSTEIN,
+    )
+    assert reading.skipped == (
+        (73, "holdings overview page has no readable text layer (raster scan)"),
+    )
+    checks_i = {c.fiscal_year: c for c in reading.sum_checks if c.check_kind == "total_debt_i"}
+    assert checks_i[2024].status == "exact"
+    assert checks_i[2025].status == "rounding"
+    assert checks_i[2026].status == "failed"
+    # Municipality total facts carry is_municipality_total=True and printed_name=""
+    assert all(f.is_municipality_total and f.printed_name == "" for f in reading.facts)
+
+
+def test_reader_uses_handed_state_form_tokens() -> None:
+    """A custom state profile's HoldingsOverviewForm drives heading and basis detection."""
+    custom_form = replace(
+        SCHLESWIG_HOLSTEIN.holdings_overview_form,
+        nr15_heading_tokens=("anlage b-15",),
+        actual_tokens=frozenset({"abschluss"}),
+        plan_tokens=frozenset({"ansatz"}),
+    )
+    other_state = replace(SCHLESWIG_HOLSTEIN, code="BY", holdings_overview_form=custom_form)
+    lines = [
+        _line([_w(50, "§ 12 Anlage B-15 GemHVO", 530)]),
+        _line([_w(220, "Abschluss", 465), _w(295, "Ansatz", 465)]),
+        _line([_w(220, "2023", 452), _w(295, "2024", 452)]),
+        _line(
+            [
+                _w(84, "1", 394),
+                _w(227, "2", 394),
+                _w(299, "3", 394),
+                _w(371, "4", 394),
+                _w(442, "5", 394),
+            ]
+        ),
+        _line([_w(50, "III.", 370), _w(70, "Gesellschaften", 370)]),
+        _line([_w(50, "Musterwerke GmbH", 345), _w(227, "500", 345), _w(299, "600", 345)]),
+    ]
+    reading = read_holdings_pages(
+        [Page(number=10, lines=lines)],
+        document_kind="budget_plan",
+        document_year=2024,
+        profile=other_state,
+    )
+    by_key = {(f.printed_name, f.fiscal_year, f.metric, f.basis): f.value for f in reading.facts}
+    assert by_key == {
+        ("Musterwerke GmbH", 2023, "loans", "actual"): Decimal("500000"),
+        ("Musterwerke GmbH", 2024, "loans", "plan"): Decimal("600000"),
+    }

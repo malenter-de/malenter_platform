@@ -130,6 +130,36 @@ class HoldingsOverviewForm:
     # Nr. 14 row-label fragments -> (metric, sign, year_role)
     # year_role: "explicit_year" (extract YYYY from label), "opening_prev_year" (extract YYYY -> YYYY-1)
     nr14_row_rules: tuple[tuple[str, str, int, str], ...]
+    # Title fragments that identify continuation pages without a repeated paragraph heading
+    nr14_title_tokens: tuple[str, ...] = ("übersicht über die finanzlage",)
+    nr15_title_tokens: tuple[str, ...] = ("entwicklung der verbindlichkeiten aus krediten",)
+    nr16_title_tokens: tuple[str, ...] = ("auszahlungen für investitionen",)
+    nr17_title_tokens: tuple[str, ...] = ("übersicht über die gesamtverschuldung",)
+    # Nr. 17 category-label fragments and statutory row/column indices for municipality-wide debt totals
+    nr17_core_debt_tokens: tuple[str, ...] = ("kredite nach §", "kredite nach")
+    nr17_cash_debt_tokens: tuple[str, ...] = ("kassenkredite",)
+    nr17_total_i_tokens: tuple[str, ...] = ("gesamt i",)
+    nr17_total_ii_tokens: tuple[str, ...] = ("gesamt ii",)
+    nr17_horizontal_metrics: tuple[tuple[int, str], ...] = (
+        (2, "total_debt_core"),
+        (3, "total_debt_cash"),
+        (9, "total_debt_i"),
+        (14, "total_debt_ii"),
+    )
+    nr17_horizontal_total_i_cols: tuple[int, ...] = (2, 3, 4, 5, 6, 7, 8)
+    nr17_horizontal_total_i_col: int = 9
+    nr17_horizontal_total_ii_extra_cols: tuple[int, ...] = (11, 12, 13)
+    nr17_horizontal_total_ii_col: int = 14
+    nr17_transposed_metrics: tuple[tuple[int, str], ...] = (
+        (1, "total_debt_core"),
+        (2, "total_debt_cash"),
+        (8, "total_debt_i"),
+        (13, "total_debt_ii"),
+    )
+    nr17_transposed_total_i_rows: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7)
+    nr17_transposed_total_i_row: int = 8
+    nr17_transposed_total_ii_extra_rows: tuple[int, ...] = (10, 11, 12)
+    nr17_transposed_total_ii_row: int = 13
 
 
 SH_ORGANISATION_KIND_LABELS_DE: Mapping[str, str] = MappingProxyType(
