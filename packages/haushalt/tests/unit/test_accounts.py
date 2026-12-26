@@ -586,16 +586,19 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
         def execute(self, query: str, _params: Any = None) -> _FakeCursor:
             q = " ".join(query.split())
             if "FROM published.release" in q:
-                self._one = (
-                    rel.release_id,
-                    rel.dataset_id,
-                    rel.label,
-                    rel.released_at,
-                    rel.licence,
-                    f"{rel.ars} ",
-                    rel.area_name,
-                    rel.note,
-                )
+                if "'bevoelkerung'" in q:
+                    self._one = None
+                else:
+                    self._one = (
+                        rel.release_id,
+                        rel.dataset_id,
+                        rel.label,
+                        rel.released_at,
+                        rel.licence,
+                        f"{rel.ars} ",
+                        rel.area_name,
+                        rel.note,
+                    )
             elif "FROM published.haushalt_document" in q:
                 self._rows = [
                     (
@@ -866,6 +869,8 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                         c.other_schedule,
                         c.other_document_sha256,
                         c.other_page,
+                        c.observed_basis,
+                        c.expected_basis,
                         c.note,
                         c.note_en,
                     )

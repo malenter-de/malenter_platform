@@ -860,6 +860,8 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                     c.other_schedule,
                     c.other_document_sha256,
                     c.other_page,
+                    c.observed_basis,
+                    c.expected_basis,
                     c.note,
                     c.note_en,
                 )
