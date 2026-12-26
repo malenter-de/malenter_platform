@@ -1,0 +1,331 @@
+// Live headless Chromium + axe-core verification for the Start page (`/`,
+// `/en/`) and Direct Votes (`/abstimmungen/`, `/en/direct-votes/`):
+// - Req 1: Phone order (next election -> places -> latest -> turnout -> council
+//   -> earlier) and 1280 px side-by-side pairs (next+places, turnout+council)
+// - Req 2: Phone first screen (375 x 812) shows next election in full and the
+//   beginning of villages without scrolling
+// - Req 4: Direct-vote bars use neutral patterns (no party colour, no green/red)
+// - Req 7: 320, 375 and 1280 px in light & dark with zero overflow and zero
+//   axe violations; works without script (`withoutScript`); print from dark
+//   theme uses light ground & >= 4.5:1 SVG text; forced colours pass cleanly.
+
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { ensureFixtureDist } from "./helpers/build.mjs";
+import {
+	findHeadlessChrome,
+	launchCdpBrowser,
+	loadAxeCoreSource,
+	startStaticServer,
+	withoutScript,
+} from "./helpers/chrome.mjs";
+
+const ROUTES = ["/", "/en/", "/abstimmungen/", "/en/direct-votes/"];
+
+const chromeBin = findHeadlessChrome();
+let server;
+let browser;
+let axeSource = null;
+
+before(async () => {
+	if (!chromeBin) return;
+	const distDir = ensureFixtureDist();
+	server = await startStaticServer(distDir);
+	browser = await launchCdpBrowser(chromeBin);
+	const loaded = await loadAxeCoreSource();
+	axeSource = loaded?.source ?? null;
+});
+
+after(async () => {
+	if (browser) await browser.close();
+	if (server) await server.close();
+});
+
+async function runAxe(label, { skip = [] } = {}) {
+	if (!axeSource) throw new Error("axe-core bundle not found");
+	await browser.eval(`(() => { if (!window.axe) { ${axeSource} } })()`);
+	const result = await browser.eval(`(async () => {
+		const r = await window.axe.run(document, {
+			runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] },
+			rules: ${JSON.stringify(Object.fromEntries(skip.map((rule) => [rule, { enabled: false }])))},
+		});
+		return r.violations.map(v => ({
+			id: v.id,
+			impact: v.impact,
+			help: v.help,
+			nodes: v.nodes.slice(0, 3).map(n => n.html)
+		}));
+	})()`);
+	assert.deepEqual(result, [], `${label}: axe-core found violations:\n${JSON.stringify(result, null, 2)}`);
+}
+
+test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 px side-by-side pairs", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const route of ["/", "/en/"]) {
+		await browser.setViewport(375, 812);
+		await browser.goto(`${server.origin}${route}`);
+
+		const phone = await browser.eval(`(() => {
+			const rect = (sel) => {
+				const el = document.querySelector(sel);
+				if (!el) return null;
+				const r = el.getBoundingClientRect();
+				return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height };
+			};
+			return {
+				next: rect("[data-home-next-election]"),
+				places: rect("[data-home-places]"),
+				firstChip: rect("[data-home-places] .place-chip"),
+				latest: rect("[data-latest-election]"),
+				turnout: rect("[data-home-turnout-card]"),
+				council: rect("[data-home-council]"),
+				earlier: rect("[data-earlier-elections]"),
+			};
+		})()`);
+
+		assert.ok(
+			phone.next && phone.places && phone.firstChip && phone.latest && phone.turnout && phone.council && phone.earlier,
+			`${route}: missing Start sections`,
+		);
+
+		// Strict phone vertical order (Req 1)
+		assert.ok(phone.next.top < phone.places.top, `${route}: next must precede places on phone`);
+		assert.ok(phone.places.top < phone.latest.top, `${route}: places must precede latest on phone`);
+		assert.ok(phone.latest.top < phone.turnout.top, `${route}: latest must precede turnout on phone`);
+		assert.ok(phone.turnout.top < phone.council.top, `${route}: turnout must precede council on phone`);
+		assert.ok(phone.council.top < phone.earlier.top, `${route}: council must precede earlier on phone`);
+
+		// Req 2: first screen (375 x 812) shows next election in full and beginning of villages
+		assert.ok(
+			phone.next.top >= 0 && phone.next.bottom <= 812,
+			`${route}: next election must fit in first screen (375x812), got top=${phone.next.top.toFixed(1)} bottom=${phone.next.bottom.toFixed(1)}`,
+		);
+		assert.ok(
+			phone.places.top < 812 && phone.firstChip.bottom <= 812,
+			`${route}: beginning of villages (including first place chip) must be visible at 375x812, got places.top=${phone.places.top.toFixed(1)} chip.bottom=${phone.firstChip.bottom.toFixed(1)}`,
+		);
+
+		// Req 1: 1280 px desktop side-by-side pairs
+		await browser.setViewport(1280, 900);
+		const desktop = await browser.eval(`(() => {
+			const rect = (sel) => {
+				const r = document.querySelector(sel).getBoundingClientRect();
+				return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+			};
+			return {
+				next: rect("[data-home-next-election]"),
+				places: rect("[data-home-places]"),
+				turnout: rect("[data-home-turnout-card]"),
+				council: rect("[data-home-council]"),
+			};
+		})()`);
+
+		assert.ok(
+			Math.abs(desktop.next.top - desktop.places.top) <= 4 && desktop.places.left >= desktop.next.right,
+			`${route} @1280: next election and places must stand side by side`,
+		);
+		assert.ok(
+			Math.abs(desktop.turnout.top - desktop.council.top) <= 4 && desktop.council.left >= desktop.turnout.right,
+			`${route} @1280: turnout and council must stand side by side`,
+		);
+	}
+});
+
+test("Req 4: direct-vote bars use neutral non-green, non-red pattern fills in light & dark", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await browser.setViewport(1280, 900);
+	for (const theme of ["light", "dark"]) {
+		await browser.goto(`${server.origin}/abstimmungen/`);
+		await browser.eval(`(() => {
+			document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+			return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+		})()`);
+
+		const bars = await browser.eval(`(() => {
+			const ctx = document.createElement("canvas").getContext("2d");
+			const toRgb = (cssColor) => {
+				ctx.fillStyle = "#000000";
+				ctx.fillStyle = cssColor;
+				ctx.clearRect(0, 0, 1, 1);
+				ctx.fillRect(0, 0, 1, 1);
+				const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+				return [r, g, b];
+			};
+			return [...document.querySelectorAll(".dv-bar-row")].map((row) => {
+				const fill = row.querySelector(".dv-bar-fill");
+				const cs = getComputedStyle(fill);
+				return {
+					pattern: row.getAttribute("data-dv-pattern"),
+					bg: toRgb(cs.backgroundColor),
+					bgImage: cs.backgroundImage,
+				};
+			});
+		})()`);
+
+		assert.ok(bars.length >= 4, `${theme}: expected direct-vote bars`);
+		for (const bar of bars) {
+			assert.ok(bar.bg, `${theme}: bar missing RGB background`);
+			const [r, g, b] = bar.bg;
+			const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+			assert.ok(
+				chroma <= 45,
+				`${theme}: direct-vote bar colour rgb(${r},${g},${b}) looks chromatic (chroma=${chroma}); expected neutral slate`,
+			);
+			assert.ok(
+				g - r < 25 && r - g < 25,
+				`${theme}: direct-vote bar colour rgb(${r},${g},${b}) must not be green or red`,
+			);
+		}
+		assert.ok(
+			bars.some((b) => b.bgImage !== "none"),
+			`${theme}: expected patterned bars to distinguish options beyond colour`,
+		);
+	}
+});
+
+test("Req 7: Start and Direct Votes have zero overflow and zero axe violations at 320, 375 and 1280 px in light & dark", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const theme of ["light", "dark"]) {
+		for (const width of [320, 375, 1280]) {
+			await browser.setViewport(width, 900);
+			for (const route of ROUTES) {
+				await browser.goto(`${server.origin}${route}`);
+				await browser.eval(`(() => {
+					document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+					return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+				})()`);
+
+				const metrics = await browser.eval(`(() => ({
+					scrollWidth: document.documentElement.scrollWidth,
+					clientWidth: document.documentElement.clientWidth
+				}))()`);
+				assert.ok(
+					metrics.scrollWidth <= metrics.clientWidth,
+					`${route} (${theme} @ ${width}px): horizontal overflow (${metrics.scrollWidth} > ${metrics.clientWidth})`,
+				);
+
+				await runAxe(`${route} (${theme} @ ${width}px)`);
+			}
+		}
+	}
+});
+
+test("Req 7: Start and Direct Votes work without JavaScript (withoutScript)", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await withoutScript(browser, async (page) => {
+		await page.setViewport(375, 812);
+		for (const route of ROUTES) {
+			await page.goto(`${server.origin}${route}`);
+			const state = await page.eval(`(() => {
+				const toggles = [...document.querySelectorAll("button.theme-toggle")];
+				return {
+					overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+					togglesHidden: toggles.every((el) => getComputedStyle(el).display === "none"),
+					hasMainText: (document.querySelector("main")?.textContent?.trim().length ?? 0) > 100,
+				};
+			})()`);
+			assert.equal(state.overflow, false, `${route} (no-JS): horizontal overflow`);
+			assert.equal(state.togglesHidden, true, `${route} (no-JS): theme toggle must stay hidden`);
+			assert.equal(state.hasMainText, true, `${route} (no-JS): main content must render`);
+		}
+	});
+});
+
+test("Req 7 & Council M1: Start and Direct Votes print light with >= 4.5:1 SVG text from dark theme and pass forced colours", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	const checkRoutes = ["/", "/abstimmungen/"];
+	await browser.setViewport(1280, 900);
+
+	// Print from dark theme
+	for (const route of checkRoutes) {
+		await browser.goto(`${server.origin}${route}`);
+		await browser.eval(`(() => {
+			document.documentElement.dataset.theme = "dark";
+			return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+		})()`);
+		await browser.send("Emulation.setEmulatedMedia", { media: "print", features: [] });
+		try {
+			const audit = await browser.eval(`(() => {
+				const ctx = document.createElement("canvas").getContext("2d");
+				const toRgb = (cssColor) => {
+					ctx.fillStyle = "#ffffff";
+					ctx.fillRect(0, 0, 1, 1);
+					ctx.fillStyle = cssColor;
+					ctx.fillRect(0, 0, 1, 1);
+					const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+					return [r, g, b];
+				};
+				const relLum = ([r, g, b]) => {
+					const c = [r, g, b].map((v) => {
+						const x = v / 255;
+						return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+					});
+					return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+				};
+				const bg = toRgb(getComputedStyle(document.body).backgroundColor);
+				const svgTexts = [...document.querySelectorAll("svg text")]
+					.filter((el) => {
+						const r = el.getBoundingClientRect();
+						return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== "none";
+					})
+					.map((el) => {
+						const fill = toRgb(getComputedStyle(el).fill);
+						const ratio = 1.05 / (relLum(fill) + 0.05);
+						return { text: el.textContent.trim(), ratio: Number(ratio.toFixed(2)) };
+					});
+				return { bgLum: relLum(bg), svgTexts };
+			})()`);
+			assert.ok(audit.bgLum >= 0.9, `${route} print-from-dark: expected white/light ground, got lum=${audit.bgLum}`);
+			for (const entry of audit.svgTexts) {
+				assert.ok(
+					entry.ratio >= 4.5,
+					`${route} print-from-dark: SVG text "${entry.text}" contrast ${entry.ratio}:1 < 4.5:1 against white`,
+				);
+			}
+		} finally {
+			await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+		}
+	}
+
+	// Forced colours (light & dark)
+	for (const scheme of ["light", "dark"]) {
+		await browser.send("Emulation.setEmulatedMedia", {
+			media: "screen",
+			features: [
+				{ name: "forced-colors", value: "active" },
+				{ name: "prefers-color-scheme", value: scheme },
+			],
+		});
+		try {
+			for (const route of checkRoutes) {
+				await browser.goto(`${server.origin}${route}`);
+				const overflow = await browser.eval(
+					"document.documentElement.scrollWidth > document.documentElement.clientWidth",
+				);
+				assert.equal(overflow, false, `${route} (forced-colors ${scheme}): horizontal overflow`);
+			}
+		} finally {
+			await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+		}
+	}
+});

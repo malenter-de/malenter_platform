@@ -141,6 +141,12 @@ export const en: Copy = {
 		turnoutLastWithPercent: "{kind} ({year}): {percent} ({voters} of {entitled})",
 		turnoutLastWithoutOverall: "{kind} ({year}): {voters} voters ({basis})",
 		turnoutMiniAria: "Turnout by election kind over the years in {municipality}",
+		nextElectionHeading: "Next election",
+		nextElectionCalendar: "Add to calendar (ICS)",
+		nextElectionAllDates: "All dates",
+		councilHeading: "Municipal council",
+		councilLink: "Members and changes",
+		councilMoreGroups: "and more",
 	},
 	chart: {
 		breaksHeading: "Breaks in the series",

@@ -58,7 +58,7 @@ const bars = activeContest
 	? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, true, comparisonBanner?.slug ?? null)
 	: [];
 const foldedCount = bars.filter((item) => item.folded).length;
-const linkedPlaceSlugs = placeList ? new Set(placeList.places.map((p) => p.slug)) : undefined;
+const linkedPlaceSlugs = new Set((placeList?.places ?? []).map((p) => p.slug));
 const placesModel = activeContest
 	? buildPlacesTable(detail, activeContest, catalogue.parties, locale, activeIndex, linkedPlaceSlugs)
 	: null;

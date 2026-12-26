@@ -147,6 +147,12 @@ export const de = {
 		turnoutLastWithPercent: "{kind} ({year}): {percent} ({voters} von {entitled})",
 		turnoutLastWithoutOverall: "{kind} ({year}): {voters} Wählerinnen und Wähler ({basis})",
 		turnoutMiniAria: "Wahlbeteiligung nach Wahlart über die Jahre in {municipality}",
+		nextElectionHeading: "Nächste Wahl",
+		nextElectionCalendar: "In den Kalender (ICS)",
+		nextElectionAllDates: "Alle Termine",
+		councilHeading: "Gemeindevertretung",
+		councilLink: "Alle Mitglieder und Veränderungen",
+		councilMoreGroups: "und weitere",
 	},
 	chart: {
 		breaksHeading: "Brüche in der Zeitreihe",
