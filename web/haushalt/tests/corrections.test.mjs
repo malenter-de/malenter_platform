@@ -323,6 +323,42 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	);
 });
 
+test("LOW-6 (unit): line-based corrections (page=null, source_line=42) render Zeile/line instead of Seite/page", () => {
+	const lineAmend = {
+		kind: "amend",
+		unit: {
+			slug: "produktbudget-11101",
+			level: "Produktbudget",
+			key: "11101",
+			name: "Gremien und Verwaltung",
+			is_whole_budget: false,
+		},
+		statement: "result",
+		part: 1,
+		page: null,
+		source_line: 42,
+		printed_unit: null,
+		row: 11,
+		item: null,
+		label: "Personalaufwendungen",
+		column: 2,
+		fiscal_year: 2022,
+		column_kind: "plan",
+		printed_eur: 1000,
+		corrected_eur: 2000,
+		note: "Zeilenkorrektur in CSV-Quelle.",
+	};
+	const deLine = formatCorrectionLine(lineAmend, sampleDoc2022, "de");
+	assert.equal(deLine.pageLabel, "Zeile 42 (example.invalid)");
+	assert.match(deLine.pageAriaLabel, /^Zeile 42 \(example\.invalid\)/);
+	assert.equal(deLine.pageHref, "https://example.invalid/haushalt-2022.pdf");
+
+	const enLine = formatCorrectionLine(lineAmend, sampleDoc2022, "en");
+	assert.equal(enLine.pageLabel, "line 42 (example.invalid)");
+	assert.match(enLine.pageAriaLabel, /^line 42 \(example\.invalid\)/);
+	assert.equal(enLine.pageHref, "https://example.invalid/haushalt-2022.pdf");
+});
+
 test("Requirement 2 & 6 (unit): precomputed caveats scoping rules from getCaveats", async () => {
 	const plan2026 = JSON.parse(
 		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
