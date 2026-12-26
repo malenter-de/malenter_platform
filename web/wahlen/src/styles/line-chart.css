@@ -3,6 +3,7 @@
 
 .line-chart-block {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.75rem;
 	min-width: 0;
 }
@@ -202,6 +203,8 @@
 	border-radius: var(--radius);
 	background: var(--surface-2);
 	padding: 0.25rem 0.85rem;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .line-chart-block .folded-summary {
@@ -251,6 +254,8 @@
 	padding-top: 0.6rem;
 	padding-bottom: 0.5rem;
 	border-top: 1px solid var(--arbo-hairline);
+	min-width: 0;
+	max-width: 100%;
 }
 
 .line-chart-block .folded-table-wrap {
