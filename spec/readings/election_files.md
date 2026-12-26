@@ -44,7 +44,7 @@ Each entry is a `Unit`:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `area_key` | `str` | Official municipality key derived from the file's key columns (8-digit AGS, 11-digit key with 3-digit association, or 12-digit ARS), or a higher-level area key (such as a 2-digit state code) for a higher-level summary row in `printed_totals[]` |
+| `area_key` | `str` | Official municipality key derived from the file's key columns (8-digit AGS, 11-digit key with 3-digit association, or 12-digit ARS), or a higher-level area key (such as a 2-digit state code or 5-digit county code) for a higher-level summary row in `printed_totals[]` |
 | `number` | `str` | District number as printed; `""` for a municipality-level row in `printed_totals[]` |
 | `printed_name` | `str \| null` | District name as printed (from the file or its companion name file), or `null` when absent |
 | `kind` | `UnitKind` | `ballot_box`, `postal`, or `total` |
@@ -119,7 +119,8 @@ at construction and JSON validation):
   taken from in a `headerless_layout` note, plus any `source_remark`) and the
   sum of option votes agrees with printed valid votes; any other headerless
   file is refused with `ElectionFileError`. Option votes in every row read must
-  add up to `valid` or produce a `votes_sum_mismatch` note; where omitting
+  add up to `valid` or produce a `votes_sum_mismatch` note (including when a row
+  carries option votes beside a blank `valid` cell); where omitting
   exactly one heading makes otherwise mismatched rows add up without breaking
   valid rows, that heading is no option and the reading stops naming it. If no
   row of the file adds up to `valid`, the reading stops and names the headings
@@ -183,7 +184,8 @@ at construction and JSON validation):
   it was counted in another district carries a `merged_ballot_box` note naming
   the receiving unit; a municipality whose postal votes sit in a shared postal
   district carries a `joint_postal_district` note naming the shared postal key
-  when the file's postal-group column or a sole shared (`999`) postal district
+  when the file's postal-group column, administrative union
+  (`Verwaltungsgemeinschaft`), or a sole shared (`999`) postal district
   in the same association identifies it, and otherwise noting that the file does
   not name the postal district. A postal row (or group of postal rows sharing a
   key) whose postal voters exceed the polling cards
