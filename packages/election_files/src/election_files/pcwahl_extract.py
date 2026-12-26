@@ -1,0 +1,330 @@
+"""HTML extraction, variable accessors, group mapping and area selection for PC-Wahl."""
+
+from __future__ import annotations
+
+import html
+import re
+from html.parser import HTMLParser
+
+from election_files.local_common import LocalReaderLimits, normalize_area_label, refusal
+from election_files.pcwahl_tokenizer import ParsedAssignment
+
+_PAREN_CODE_RE = re.compile(r"\(([^()]+)\)\s*$")
+_DOT_CODE_RE = re.compile(r"^(?:\d+\.)+(B?\d+)$")
+_PCWAHL_SNIFF_RE = re.compile(
+    r"\bbeznamen\s*=\s*new\s+Array\b.*\berg\s*=\s*new\s+Array\b",
+    re.DOTALL,
+)
+_HTML_SNIFF_RE = re.compile(r"<!doctype\s+html|<html\b|<script\b", re.IGNORECASE)
+_HIDDEN_STYLE_RE = re.compile(
+    r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?:\s|;|$))",
+    re.IGNORECASE,
+)
+
+
+def is_pcwahl_js(text: str) -> bool:
+    """Return True when plain text holds PC-Wahl JS data arrays (not wrapped in HTML)."""
+    if _HTML_SNIFF_RE.search(text[:2048]):
+        return False
+    return _PCWAHL_SNIFF_RE.search(text) is not None
+
+
+def is_pcwahl_html(text: str) -> bool:
+    """Return True when HTML embeds PC-Wahl JS data arrays inside inline ``<script>`` blocks."""
+    if not _HTML_SNIFF_RE.search(text[:4096]):
+        return False
+    return _PCWAHL_SNIFF_RE.search(text) is not None
+
+
+class PcWahlHtmlExtractor(HTMLParser):
+    """Stdlib HTML parser extracting inline ``<script>`` bodies and ``<option>`` labels."""
+
+    def __init__(self, *, filename: str, limits: LocalReaderLimits) -> None:
+        super().__init__(convert_charrefs=False)
+        self._filename = filename
+        self._limits = limits
+        self._depth = 0
+        self._events = 0
+        self._hidden_depth = 0
+        self._in_script = False
+        self._script_start_line = 1
+        self._script_buf: list[str] = []
+        self._in_option = False
+        self._option_val: int | None = None
+        self._option_buf: list[str] = []
+        self.scripts: list[tuple[int, str]] = []
+        self.select_options: dict[int, str] = {}
+
+    def _count_event(self) -> None:
+        self._events += 1
+        if self._events > self._limits.max_tokens:
+            line = self.getpos()[0]
+            raise refusal(
+                "token_limit",
+                f"{self._filename}:line {line}",
+                f"HTML token/event count exceeds limit {self._limits.max_tokens}",
+            )
+
+    def _is_hidden_attrs(self, attrs: list[tuple[str, str | None]]) -> bool:
+        for k, v in attrs:
+            kl = k.lower()
+            if kl == "hidden":
+                return True
+            if kl == "aria-hidden" and (v or "").strip().lower() == "true":
+                return True
+            if kl == "style" and v and _HIDDEN_STYLE_RE.search(v):
+                return True
+        return False
+
+    def _flush_option(self) -> None:
+        if self._in_option and self._option_val is not None:
+            label = " ".join(html.unescape("".join(self._option_buf)).split())
+            if label:
+                self.select_options[self._option_val] = label
+        self._in_option = False
+        self._option_val = None
+        self._option_buf = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._count_event()
+        tl = tag.lower()
+        if tl == "option":
+            self._flush_option()
+        if tl not in {
+            "meta",
+            "link",
+            "img",
+            "br",
+            "hr",
+            "input",
+            "col",
+            "base",
+            "area",
+            "param",
+            "option",
+        }:
+            self._depth += 1
+            if self._depth > self._limits.max_nesting:
+                raise refusal(
+                    "nesting_limit",
+                    f"{self._filename}:line {self.getpos()[0]}",
+                    f"HTML nesting depth {self._depth} exceeds limit {self._limits.max_nesting}",
+                )
+        if self._hidden_depth > 0 or self._is_hidden_attrs(attrs):
+            if tl != "option":
+                self._hidden_depth += 1
+            return
+        if tl == "script":
+            has_src = any(k.lower() == "src" and v for k, v in attrs)
+            if not has_src:
+                self._in_script = True
+                self._script_start_line = self.getpos()[0]
+                self._script_buf = []
+        elif tl == "option":
+            raw_val = next((v for k, v in attrs if k.lower() == "value"), None)
+            if raw_val is not None and re.fullmatch(r"-?\d+", raw_val.strip()):
+                self._in_option = True
+                self._option_val = int(raw_val.strip())
+                self._option_buf = []
+
+    def handle_endtag(self, tag: str) -> None:
+        self._count_event()
+        tl = tag.lower()
+        if tl == "script" and self._in_script:
+            self.scripts.append((self._script_start_line, "".join(self._script_buf)))
+            self._in_script = False
+            self._script_buf = []
+        elif tl in ("option", "select"):
+            self._flush_option()
+        if self._hidden_depth > 0 and tl != "option":
+            self._hidden_depth = max(0, self._hidden_depth - 1)
+        if self._depth > 0 and tl != "option":
+            self._depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._in_script:
+            self._script_buf.append(data)
+        elif self._in_option and self._hidden_depth == 0:
+            self._option_buf.append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        if self._in_option and self._hidden_depth == 0:
+            self._option_buf.append(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        if self._in_option and self._hidden_depth == 0:
+            self._option_buf.append(f"&#{name};")
+
+
+def req_int_var(
+    assigns: dict[str, ParsedAssignment], name: str, *, filename: str, min_value: int = 0
+) -> int:
+    """Require an integer assignment ``>= min_value`` for ``name``."""
+    entry = assigns.get(name)
+    if entry is None:
+        raise refusal("missing_required_variable", filename, f"missing required variable {name!r}")
+    val = entry.value
+    if isinstance(val, bool) or not isinstance(val, int) or val < min_value:
+        raise refusal(
+            "invalid_variable_type",
+            f"{filename}:line {entry.line}",
+            f"variable {name!r} must be int >= {min_value}",
+        )
+    return val
+
+
+def opt_str_var(assigns: dict[str, ParsedAssignment], name: str) -> str | None:
+    """Return an optional string assignment for ``name``."""
+    entry = assigns.get(name)
+    if entry is None or not isinstance(entry.value, str):
+        return None
+    return entry.value
+
+
+def opt_bool_var(assigns: dict[str, ParsedAssignment], name: str, *, filename: str) -> bool | None:
+    """Return an optional boolean assignment for ``name``."""
+    entry = assigns.get(name)
+    if entry is None:
+        return None
+    if not isinstance(entry.value, bool):
+        raise refusal(
+            "invalid_variable_type",
+            f"{filename}:line {entry.line}",
+            f"variable {name!r} must be boolean",
+        )
+    return entry.value
+
+
+def req_str_array(
+    assigns: dict[str, ParsedAssignment], name: str, *, filename: str
+) -> tuple[list[str], int]:
+    """Require an array of strings (HTML-unescaped) for ``name``."""
+    entry = assigns.get(name)
+    if entry is None:
+        raise refusal("missing_required_variable", filename, f"missing required array {name!r}")
+    if not isinstance(entry.value, list) or not all(isinstance(x, str) for x in entry.value):
+        raise refusal(
+            "invalid_variable_type",
+            f"{filename}:line {entry.line}",
+            f"variable {name!r} must be an Array of strings",
+        )
+    return [html.unescape(str(x)) for x in entry.value], entry.line
+
+
+def req_int_array(
+    assigns: dict[str, ParsedAssignment], name: str, *, filename: str
+) -> tuple[list[int], int]:
+    """Require an array of integers (rejecting booleans) for ``name``."""
+    entry = assigns.get(name)
+    if entry is None:
+        raise refusal("missing_required_variable", filename, f"missing required array {name!r}")
+    if not isinstance(entry.value, list) or not all(
+        isinstance(x, int) and not isinstance(x, bool) for x in entry.value
+    ):
+        raise refusal(
+            "invalid_variable_type",
+            f"{filename}:line {entry.line}",
+            f"variable {name!r} must be an Array of integers",
+        )
+    return [int(x) for x in entry.value], entry.line
+
+
+def extract_unit_code_parts(printed_name: str) -> tuple[str, str | None]:
+    """Extract ``(district_number, constituency_key)`` from trailing ``(a.b.c.d)`` if present."""
+    match = _PAREN_CODE_RE.search(printed_name)
+    if match is None:
+        return "", None
+    code = match.group(1).strip()
+    dot_match = _DOT_CODE_RE.fullmatch(code)
+    if dot_match is None:
+        return "", None
+    parts = code.split(".")
+    constituency = parts[0] if len(parts) == 4 else None
+    return dot_match.group(1), constituency
+
+
+def build_groups(
+    assigns: dict[str, ParsedAssignment],
+    select_options: dict[int, str],
+    *,
+    banz: int,
+    filename: str,
+) -> list[tuple[int, str, list[int]]]:
+    """Return ``(group_id, group_name, [0-based unit indices])`` from ``gidx``/``gdata``."""
+    if "gidx" not in assigns or "gdata" not in assigns:
+        return []
+    gidx, gidx_line = req_int_array(assigns, "gidx", filename=filename)
+    gdata, gdata_line = req_int_array(assigns, "gdata", filename=filename)
+    if len(gidx) < 2:
+        return []
+
+    name_by_gid: dict[int, str] = {}
+    if "befnamen" in assigns and "befnr" in assigns:
+        befnamen, _ = req_str_array(assigns, "befnamen", filename=filename)
+        befnr, _ = req_int_array(assigns, "befnr", filename=filename)
+        for gid, label in zip(befnr, befnamen, strict=False):
+            if 0 < gid < 9000:
+                name_by_gid[gid] = " ".join(label.split())
+    for gid, label in select_options.items():
+        if 0 < gid < 9000 and gid not in name_by_gid:
+            name_by_gid[gid] = label
+
+    groups: list[tuple[int, str, list[int]]] = []
+    for gid in range(1, len(gidx)):
+        start = gidx[gid - 1]
+        end = gidx[gid]
+        if start < 0 or end < start or end > len(gdata):
+            raise refusal(
+                "invalid_group_index",
+                f"{filename}:line {gidx_line}",
+                f"gidx slice [{start}:{end}] out of range for gdata (len {len(gdata)})",
+            )
+        members: list[int] = []
+        for raw_u in gdata[start:end]:
+            if raw_u < 1 or raw_u > banz:
+                raise refusal(
+                    "invalid_group_member",
+                    f"{filename}:line {gdata_line}",
+                    f"gdata member {raw_u} out of range 1..{banz}",
+                )
+            members.append(raw_u - 1)
+        groups.append((gid, name_by_gid.get(gid, ""), members))
+    return groups
+
+
+def _unit_name_matches_area(unit_name: str, area_name: str) -> bool:
+    norm_target = normalize_area_label(area_name)
+    norm_unit = normalize_area_label(unit_name)
+    if norm_unit == norm_target:
+        return True
+    if not norm_unit.startswith(norm_target + " "):
+        return False
+    rest = norm_unit[len(norm_target) + 1 :].strip()
+    if not rest:
+        return True
+    if rest.startswith(("gw wk", "wk ", "bw ", "bw", "(")):
+        return True
+    return rest[0].isdigit()
+
+
+def select_units_for_area(
+    beznamen: list[str],
+    groups: list[tuple[int, str, list[int]]],
+    *,
+    area_name: str,
+) -> list[int]:
+    """Select 0-based unit indices belonging to ``area_name`` by group name or unit prefix."""
+    target = normalize_area_label(area_name)
+    group_matches = [
+        members for _gid, gname, members in groups if normalize_area_label(gname) == target
+    ]
+    if len(group_matches) == 1:
+        return list(group_matches[0])
+    if len(group_matches) > 1:
+        seen: list[int] = []
+        for members in group_matches:
+            for idx in members:
+                if idx not in seen:
+                    seen.append(idx)
+        return seen
+    return [idx for idx, name in enumerate(beznamen) if _unit_name_matches_area(name, area_name)]
