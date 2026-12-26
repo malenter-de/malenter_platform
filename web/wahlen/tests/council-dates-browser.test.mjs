@@ -337,7 +337,7 @@ test("council and dates pages work without JavaScript, in print media, and in fo
 		assert.deepEqual(datesNoJs, { toggleHidden: true, entries: 4, icsHref: "/termine/wahlen.ics" });
 	});
 
-	// Print media on both pages.
+	// Print media on both pages, including when the reader picked dark on screen (M1).
 	await browser.setViewport(1280, 900);
 	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
 	await browser.goto(`${server.origin}/gemeindevertretung/`);
@@ -347,6 +347,99 @@ test("council and dates pages work without JavaScript, in print media, and in fo
 		tableVisible: getComputedStyle(document.querySelector("[data-council-seats-table]")).display !== "none",
 	}))()`);
 	assert.deepEqual(councilPrint, { navHidden: true, csvHidden: true, tableVisible: true });
+
+	// M1: printing from dark theme must still render the light theme on paper, with >= 4.5:1
+	// contrast against white for every drawing text element across council and line-chart pages.
+	const printDarkPages = [
+		{
+			route: "/gemeindevertretung/",
+			textSelectors: [
+				".hemicycle-wide .group-label",
+				".hemicycle-wide .majority-label",
+				".hemicycle-wide .center-total",
+				".hemicycle-wide .center-caption",
+			],
+			checkRing: true,
+		},
+		{
+			route: "/ort/oberdorf/",
+			textSelectors: [
+				".chart-svg-wide .axis-label",
+				".chart-svg-wide .axis-unit",
+				".chart-svg-wide .end-label",
+				".chart-svg-wide .end-label-val",
+				".chart-svg-wide .break-badge-text",
+			],
+			checkRing: false,
+		},
+		{
+			route: "/termine/",
+			textSelectors: [],
+			checkRing: false,
+		},
+	];
+	for (const spec of printDarkPages) {
+		await browser.goto(`${server.origin}${spec.route}`);
+		await browser.eval(`(() => {
+			document.documentElement.dataset.theme = "dark";
+			return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		})()`);
+		const printAudit = await browser.eval(`(() => {
+			const cv = document.createElement("canvas");
+			cv.width = cv.height = 1;
+			const ctx = cv.getContext("2d", { willReadFrequently: true });
+			const rgb = (col) => {
+				ctx.clearRect(0, 0, 1, 1);
+				ctx.fillStyle = col;
+				ctx.fillRect(0, 0, 1, 1);
+				return [...ctx.getImageData(0, 0, 1, 1).data];
+			};
+			const lum = (a) =>
+				a
+					.slice(0, 3)
+					.map((v) => v / 255)
+					.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+					.reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+			const whiteLum = 1.0;
+			const ratioVsWhite = (col) => {
+				const l = lum(rgb(col));
+				return +((whiteLum + 0.05) / (l + 0.05)).toFixed(2);
+			};
+			const bodyStyle = getComputedStyle(document.body);
+			const bodyBgLum = lum(rgb(bodyStyle.backgroundColor));
+			const bodyTextRatio = ratioVsWhite(bodyStyle.color);
+			const svgIssues = [];
+			for (const sel of ${JSON.stringify(spec.textSelectors)}) {
+				const els = [...document.querySelectorAll(sel)];
+				if (els.length === 0) svgIssues.push({ sel, error: "no elements matched" });
+				for (const el of els) {
+					const fill = getComputedStyle(el).fill;
+					const ratio = ratioVsWhite(fill);
+					if (ratio < 4.5) svgIssues.push({ sel, fill, ratio });
+				}
+			}
+			let ringLight = true;
+			if (${JSON.stringify(spec.checkRing)}) {
+				const rings = [...document.querySelectorAll(".hemicycle-wide .seat-mark-ring, .swatch-ring")];
+				ringLight = rings.length > 0 && rings.every((el) => lum(rgb(getComputedStyle(el).fill)) > 0.85);
+			}
+			return { bodyBgLum: +bodyBgLum.toFixed(3), bodyTextRatio, svgIssues, ringLight };
+		})()`);
+		assert.ok(
+			printAudit.bodyBgLum > 0.85,
+			`${spec.route} print from dark: body background must stay light (lum=${printAudit.bodyBgLum})`,
+		);
+		assert.ok(
+			printAudit.bodyTextRatio >= 4.5,
+			`${spec.route} print from dark: body text contrast vs white must be >= 4.5:1 (got ${printAudit.bodyTextRatio}:1)`,
+		);
+		assert.deepEqual(
+			printAudit.svgIssues,
+			[],
+			`${spec.route} print from dark: SVG text below 4.5:1 vs white: ${JSON.stringify(printAudit.svgIssues.slice(0, 5))}`,
+		);
+		assert.equal(printAudit.ringLight, true, `${spec.route} print from dark: hollow ring marks must stay light inside`);
+	}
 
 	await browser.goto(`${server.origin}/termine/`);
 	const datesPrint = await browser.eval(`(() => ({
