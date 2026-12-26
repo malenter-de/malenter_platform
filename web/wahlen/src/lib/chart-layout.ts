@@ -424,19 +424,30 @@ export function computeLineChartLayout(
 	const canonicalNum = new Map(
 		(options.canonicalBreaks ?? []).map((b) => [`${b.fromDate}|${b.toDate}|${b.reason}`, b.number]),
 	);
-	const breaks: LayoutBreak[] = [];
 	const minBadgeGap = 18;
-	for (let i = 0; i < rawBreaks.length; i++) {
-		const b = rawBreaks[i];
-		let badgeX = b.x;
-		const prevBadgeX = breaks[i - 1]?.badgeX;
-		if (prevBadgeX !== undefined && badgeX - prevBadgeX < minBadgeGap) {
-			badgeX = Math.min(plotRight - 8, prevBadgeX + minBadgeGap);
+	const minBadgeX = plotLeft + 8;
+	const maxBadgeX = Math.max(minBadgeX, plotRight - 8);
+	const badgeXs = rawBreaks.map((b) => Math.max(minBadgeX, Math.min(maxBadgeX, b.x)));
+	for (let i = 1; i < badgeXs.length; i++) {
+		if (badgeXs[i] < badgeXs[i - 1] + minBadgeGap) badgeXs[i] = badgeXs[i - 1] + minBadgeGap;
+	}
+	const lastBadgeIdx = badgeXs.length - 1;
+	if (lastBadgeIdx >= 0 && badgeXs[lastBadgeIdx] > maxBadgeX) {
+		badgeXs[lastBadgeIdx] = maxBadgeX;
+		for (let i = lastBadgeIdx - 1; i >= 0; i--) {
+			if (badgeXs[i] > badgeXs[i + 1] - minBadgeGap) badgeXs[i] = badgeXs[i + 1] - minBadgeGap;
 		}
-		breaks.push({
+	}
+	if (badgeXs.length > 1 && badgeXs[0] < minBadgeX) {
+		const step = (maxBadgeX - minBadgeX) / (badgeXs.length - 1);
+		for (let i = 0; i < badgeXs.length; i++) badgeXs[i] = minBadgeX + i * step;
+	}
+	const breaks: LayoutBreak[] = rawBreaks.map((b, i) => {
+		const badgeX = round1(badgeXs[i]);
+		return {
 			number: canonicalNum.get(`${b.fromDate}|${b.toDate}|${b.reason}`) ?? i + 1,
 			x: b.x,
-			badgeX: round1(badgeX),
+			badgeX,
 			badgeRectX: round1(badgeX - 8),
 			badgeRectY: round1(plotTop - 2),
 			badgeTextY: round1(plotTop + 9),
@@ -447,8 +458,8 @@ export function computeLineChartLayout(
 			reason: b.reason,
 			seriesLabels: b.labels,
 			isShared: seriesWithPoints > 1 && b.labels.length >= seriesWithPoints,
-		});
-	}
+		};
+	});
 
 	return {
 		width: options.width,
