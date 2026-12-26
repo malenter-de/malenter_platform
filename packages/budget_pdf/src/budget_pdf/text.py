@@ -538,22 +538,25 @@ class _FastTextDevice(PDFDevice):
         self.chunks.append(" ")
 
 
-def find_pages_matching_tokens(
+def scan_pages_matching_tokens(
     path: Path,
     tokens: Sequence[str],
     *,
     neighbor_radius: int = 1,
-) -> tuple[int, list[int]]:
+) -> tuple[int, list[int], list[tuple[int, str]]]:
     """Scan every page's text blocks without rendering vector paths to locate matching pages.
 
-    Returns ``(total_pages, candidate_page_numbers)`` including ``±neighbor_radius``
-    adjacent pages around each hit so raster-scanned pages beside matched pages are
-    also included for downstream inspection.
+    Returns ``(total_pages, candidate_page_numbers, unreadable_pages)`` where
+    ``candidate_page_numbers`` includes ``±neighbor_radius`` adjacent pages
+    around each match, and ``unreadable_pages`` records ``(page_no, reason)``
+    for pages carrying no text layer or heavily undecodable glyphs so callers
+    can surface scan-only gaps when no headings match.
     """
     lowered = tuple(tok.lower() for tok in tokens)
     nospace = tuple(tok.replace(" ", "") for tok in lowered)
 
     hits: list[int] = []
+    unreadable: list[tuple[int, str]] = []
     total_pages = 0
     with path.open("rb") as handle:
         document = PDFDocument(PDFParser(handle))
@@ -563,6 +566,12 @@ def find_pages_matching_tokens(
         for page_no, pdf_page in enumerate(PDFPage.create_pages(document), start=1):
             total_pages = page_no
             if pdf_page.contents is None:
+                unreadable.append(
+                    (
+                        page_no,
+                        "no readable holdings overview found; page has no readable text layer (raster scan)",
+                    )
+                )
                 continue
             raw_parts = []
             for stream_ref in list_value(pdf_page.contents):
@@ -570,9 +579,21 @@ def find_pages_matching_tokens(
                 if hasattr(resolved, "get_data"):
                     raw_parts.append(resolved.get_data())
             if not raw_parts:
+                unreadable.append(
+                    (
+                        page_no,
+                        "no readable holdings overview found; page has no readable text layer (raster scan)",
+                    )
+                )
                 continue
             blocks = _BT_ET_OR_TF_OR_DO_RE.findall(b"\n".join(raw_parts))
             if not blocks:
+                unreadable.append(
+                    (
+                        page_no,
+                        "no readable holdings overview found; page has no readable text layer (raster scan)",
+                    )
+                )
                 continue
             filtered = b"\n".join(blocks)
             stream = PDFStream({}, filtered)
@@ -581,13 +602,29 @@ def find_pages_matching_tokens(
             interpreter.init_state((1, 0, 0, 1, 0, 0))
             interpreter.init_resources(pdf_page.resources)
             interpreter.execute([stream])
-            txt = "".join(device.chunks).lower()
+            raw_text = "".join(device.chunks)
+            if not raw_text.strip():
+                unreadable.append(
+                    (
+                        page_no,
+                        "no readable holdings overview found; page has no readable text layer (raster scan)",
+                    )
+                )
+                continue
+            if raw_text.count(UNKNOWN) >= 10:
+                unreadable.append(
+                    (
+                        page_no,
+                        "no readable holdings overview found; page contains undecodable font glyphs",
+                    )
+                )
+            txt = raw_text.lower()
             txt_ns = "".join(txt.split())
             if any(tok in txt for tok in lowered) or any(tok in txt_ns for tok in nospace):
                 hits.append(page_no)
 
     if not hits:
-        return total_pages, []
+        return total_pages, [], unreadable
 
     candidates: set[int] = set()
     for pno in hits:
@@ -595,4 +632,17 @@ def find_pages_matching_tokens(
             neighbor = pno + delta
             if 1 <= neighbor <= total_pages:
                 candidates.add(neighbor)
-    return total_pages, sorted(candidates)
+    return total_pages, sorted(candidates), unreadable
+
+
+def find_pages_matching_tokens(
+    path: Path,
+    tokens: Sequence[str],
+    *,
+    neighbor_radius: int = 1,
+) -> tuple[int, list[int]]:
+    """Return ``(total_pages, candidate_page_numbers)`` for pages matching ``tokens``."""
+    total_pages, candidates, _unreadable = scan_pages_matching_tokens(
+        path, tokens, neighbor_radius=neighbor_radius
+    )
+    return total_pages, candidates

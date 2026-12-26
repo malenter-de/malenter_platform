@@ -131,68 +131,31 @@ class HoldingsOverviewForm:
     # year_role: "explicit_year" (extract YYYY from label), "opening_prev_year" (extract YYYY -> YYYY-1)
     nr14_row_rules: tuple[tuple[str, str, int, str], ...]
     # Title fragments that identify continuation pages without a repeated paragraph heading
-    nr14_title_tokens: tuple[str, ...] = ("übersicht über die finanzlage",)
-    nr15_title_tokens: tuple[str, ...] = ("entwicklung der verbindlichkeiten aus krediten",)
-    nr16_title_tokens: tuple[str, ...] = ("auszahlungen für investitionen",)
-    nr17_title_tokens: tuple[str, ...] = ("übersicht über die gesamtverschuldung",)
+    nr14_title_tokens: tuple[str, ...] = ()
+    nr15_title_tokens: tuple[str, ...] = ()
+    nr16_title_tokens: tuple[str, ...] = ()
+    nr17_title_tokens: tuple[str, ...] = ()
     # Nr. 17 category-label fragments and statutory row/column indices for municipality-wide debt totals
-    nr17_core_debt_tokens: tuple[str, ...] = ("kredite nach §", "kredite nach")
-    nr17_cash_debt_tokens: tuple[str, ...] = ("kassenkredite",)
-    nr17_total_i_tokens: tuple[str, ...] = ("gesamt i",)
-    nr17_total_ii_tokens: tuple[str, ...] = ("gesamt ii",)
-    nr17_horizontal_metrics: tuple[tuple[int, str], ...] = (
-        (2, "total_debt_core"),
-        (3, "total_debt_cash"),
-        (9, "total_debt_i"),
-        (14, "total_debt_ii"),
-    )
-    nr17_horizontal_total_i_cols: tuple[int, ...] = (2, 3, 4, 5, 6, 7, 8)
-    nr17_horizontal_total_i_col: int = 9
-    nr17_horizontal_total_ii_extra_cols: tuple[int, ...] = (11, 12, 13)
-    nr17_horizontal_total_ii_col: int = 14
-    nr17_transposed_metrics: tuple[tuple[int, str], ...] = (
-        (1, "total_debt_core"),
-        (2, "total_debt_cash"),
-        (8, "total_debt_i"),
-        (13, "total_debt_ii"),
-    )
-    nr17_transposed_total_i_rows: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7)
-    nr17_transposed_total_i_row: int = 8
-    nr17_transposed_total_ii_extra_rows: tuple[int, ...] = (10, 11, 12)
-    nr17_transposed_total_ii_row: int = 13
-    statute_heading_tokens: tuple[str, ...] = ("§", "gemhvo")
-    toc_markers: tuple[str, ...] = ("inhaltsverzeichnis",)
-    memo_prefixes: tuple[str, ...] = ("nachrichtlich:",)
-    footnote_hints: tuple[str, ...] = (
-        "zahlen",
-        "auflösung",
-        "wirtschaftsplan",
-        "jahresabschluss",
-        "ausgleich",
-        "restkredit",
-        "keine angaben",
-        "gemäß",
-        "jahresergebnis",
-        "die ",
-        "der ",
-        "es findet",
-    )
-    section_wrap_hints: tuple[str, ...] = (
-        "§",
-        "go",
-        "gkz",
-        "gemeinde",
-        "ausnahme",
-        "sparkasse",
-        "anstalten",
-        "kommunalunter",
-        "nehmen",
-        "rechtlichen",
-        "öffentlich",
-        "verbände",
-        "mitglied",
-    )
-    unlabelled_actual_lag_years: int | None = 2
+    nr17_core_debt_tokens: tuple[str, ...] = ()
+    nr17_cash_debt_tokens: tuple[str, ...] = ()
+    nr17_total_i_tokens: tuple[str, ...] = ()
+    nr17_total_ii_tokens: tuple[str, ...] = ()
+    nr17_horizontal_metrics: tuple[tuple[int, str], ...] = ()
+    nr17_horizontal_total_i_cols: tuple[int, ...] = ()
+    nr17_horizontal_total_i_col: int | None = None
+    nr17_horizontal_total_ii_extra_cols: tuple[int, ...] = ()
+    nr17_horizontal_total_ii_col: int | None = None
+    nr17_transposed_metrics: tuple[tuple[int, str], ...] = ()
+    nr17_transposed_total_i_rows: tuple[int, ...] = ()
+    nr17_transposed_total_i_row: int | None = None
+    nr17_transposed_total_ii_extra_rows: tuple[int, ...] = ()
+    nr17_transposed_total_ii_row: int | None = None
+    statute_heading_tokens: tuple[str, ...] = ()
+    toc_markers: tuple[str, ...] = ()
+    memo_prefixes: tuple[str, ...] = ()
+    footnote_hints: tuple[str, ...] = ()
+    section_wrap_hints: tuple[str, ...] = ()
+    unlabelled_actual_lag_years: int | None = None
 
 
 SH_ORGANISATION_KIND_LABELS_DE: Mapping[str, str] = MappingProxyType(
@@ -241,6 +204,67 @@ SH_HOLDINGS_OVERVIEW_FORM = HoldingsOverviewForm(
         ("eine verschuldung anfang", "loans", 1, "opening_prev_year"),
         ("eine verschuldung ende", "loans", 1, "explicit_year"),
     ),
+    nr14_title_tokens=("übersicht über die finanzlage",),
+    nr15_title_tokens=("entwicklung der verbindlichkeiten aus krediten",),
+    nr16_title_tokens=("auszahlungen für investitionen",),
+    nr17_title_tokens=("übersicht über die gesamtverschuldung",),
+    nr17_core_debt_tokens=("kredite nach §", "kredite nach"),
+    nr17_cash_debt_tokens=("kassenkredite",),
+    nr17_total_i_tokens=("gesamt i",),
+    nr17_total_ii_tokens=("gesamt ii",),
+    nr17_horizontal_metrics=(
+        (2, "total_debt_core"),
+        (3, "total_debt_cash"),
+        (9, "total_debt_i"),
+        (14, "total_debt_ii"),
+    ),
+    nr17_horizontal_total_i_cols=(2, 3, 4, 5, 6, 7, 8),
+    nr17_horizontal_total_i_col=9,
+    nr17_horizontal_total_ii_extra_cols=(11, 12, 13),
+    nr17_horizontal_total_ii_col=14,
+    nr17_transposed_metrics=(
+        (1, "total_debt_core"),
+        (2, "total_debt_cash"),
+        (8, "total_debt_i"),
+        (13, "total_debt_ii"),
+    ),
+    nr17_transposed_total_i_rows=(1, 2, 3, 4, 5, 6, 7),
+    nr17_transposed_total_i_row=8,
+    nr17_transposed_total_ii_extra_rows=(10, 11, 12),
+    nr17_transposed_total_ii_row=13,
+    statute_heading_tokens=("§", "gemhvo"),
+    toc_markers=("inhaltsverzeichnis",),
+    memo_prefixes=("nachrichtlich:",),
+    footnote_hints=(
+        "zahlen",
+        "auflösung",
+        "wirtschaftsplan",
+        "jahresabschluss",
+        "ausgleich",
+        "restkredit",
+        "keine angaben",
+        "gemäß",
+        "jahresergebnis",
+        "die ",
+        "der ",
+        "es findet",
+    ),
+    section_wrap_hints=(
+        "§",
+        "go",
+        "gkz",
+        "gemeinde",
+        "ausnahme",
+        "sparkasse",
+        "anstalten",
+        "kommunalunter",
+        "nehmen",
+        "rechtlichen",
+        "öffentlich",
+        "verbände",
+        "mitglied",
+    ),
+    unlabelled_actual_lag_years=2,
 )
 
 

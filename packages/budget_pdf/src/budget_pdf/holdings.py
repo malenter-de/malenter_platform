@@ -22,7 +22,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from statistics import median
 
-from budget_pdf.text import Line, Page, Word, find_pages_matching_tokens, read_pages
+from budget_pdf.text import Line, Page, Word, read_pages, scan_pages_matching_tokens
 from haushaltsrecht import HoldingsOverviewForm, StateProfile, get_state_profile
 from malenter.holdings_reading import HoldingsFact, HoldingsReading, HoldingsSumCheck
 
@@ -686,7 +686,7 @@ def _parse_nr14(
             return []
         # Group header words into vertical column bands by strict horizontal overlap
         # across rows; two words on the same visual row merge only when they form one
-        # multi-word cell (e.g. `MaTS GmbH`, `werke GmbH`) rather than two adjacent columns.
+        # multi-word cell (e.g. `Nord GmbH`, `Werke GmbH`) rather than two adjacent columns.
         col_words_by_x = sorted(col_words, key=lambda item: item[1].centre)
         clusters: list[list[tuple[int, Word]]] = []
         for item in col_words_by_x:
@@ -1333,8 +1333,12 @@ def _parse_nr17_horizontal(
             for c in form.nr17_horizontal_total_i_cols
             if str(c) in cells
         ]
-        tot_i_key = str(form.nr17_horizontal_total_i_col)
-        if tot_i_key in cells and terms_i:
+        tot_i_key = (
+            str(form.nr17_horizontal_total_i_col)
+            if form.nr17_horizontal_total_i_col is not None
+            else None
+        )
+        if tot_i_key is not None and tot_i_key in cells and terms_i:
             checks.append(
                 _sum_check_mio(
                     check_kind="total_debt_i",
@@ -1349,8 +1353,12 @@ def _parse_nr17_horizontal(
             for c in form.nr17_horizontal_total_ii_extra_cols
             if str(c) in cells
         ]
-        tot_ii_key = str(form.nr17_horizontal_total_ii_col)
-        if tot_ii_key in cells and (terms_i or terms_ii_extra):
+        tot_ii_key = (
+            str(form.nr17_horizontal_total_ii_col)
+            if form.nr17_horizontal_total_ii_col is not None
+            else None
+        )
+        if tot_ii_key is not None and tot_ii_key in cells and (terms_i or terms_ii_extra):
             checks.append(
                 _sum_check_mio(
                     check_kind="total_debt_ii",
@@ -1464,12 +1472,13 @@ def _parse_nr17_transposed(
             for r in form.nr17_transposed_total_i_rows
             if yr in row_values.get(r, {})
         ]
-        if yr in row_values.get(form.nr17_transposed_total_i_row, {}) and terms_i:
+        tot_i_row = form.nr17_transposed_total_i_row
+        if tot_i_row is not None and yr in row_values.get(tot_i_row, {}) and terms_i:
             checks.append(
                 _sum_check_mio(
                     check_kind="total_debt_i",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(row_values[form.nr17_transposed_total_i_row][yr][0]),
+                    printed_eur=_mio_to_eur(row_values[tot_i_row][yr][0]),
                     terms_eur=terms_i,
                     page_number=page.number,
                 )
@@ -1479,14 +1488,17 @@ def _parse_nr17_transposed(
             for r in form.nr17_transposed_total_ii_extra_rows
             if yr in row_values.get(r, {})
         ]
-        if yr in row_values.get(form.nr17_transposed_total_ii_row, {}) and (
-            terms_i or terms_ii_extra
+        tot_ii_row = form.nr17_transposed_total_ii_row
+        if (
+            tot_ii_row is not None
+            and yr in row_values.get(tot_ii_row, {})
+            and (terms_i or terms_ii_extra)
         ):
             checks.append(
                 _sum_check_mio(
                     check_kind="total_debt_ii",
                     fiscal_year=yr,
-                    printed_eur=_mio_to_eur(row_values[form.nr17_transposed_total_ii_row][yr][0]),
+                    printed_eur=_mio_to_eur(row_values[tot_ii_row][yr][0]),
                     terms_eur=[*terms_i, *terms_ii_extra],
                     page_number=page.number,
                 )
@@ -1569,7 +1581,8 @@ def read_holdings_pages(
             facts.extend(p_facts)
             checks.extend(p_checks)
 
-    # Detect raster-scanned holdings overview pages sitting adjacent to or between matched pages
+    # Detect raster-scanned holdings overview pages sitting adjacent to or between matched pages,
+    # or report raster/undecodable pages explicitly when zero overview pages matched at all.
     if matched_overview_pages:
         first_p = matched_overview_pages[0][0]
         last_p = matched_overview_pages[-1][0]
@@ -1583,6 +1596,22 @@ def read_holdings_pages(
             if (in_span or just_before_missing_nr13) and _is_raster_or_blank_page(page):
                 skipped.append(
                     (page.number, "holdings overview page has no readable text layer (raster scan)")
+                )
+    else:
+        for page in page_list:
+            if _is_raster_or_blank_page(page):
+                skipped.append(
+                    (
+                        page.number,
+                        "no readable holdings overview found; page has no readable text layer (raster scan)",
+                    )
+                )
+            elif page.unknown >= 10:
+                skipped.append(
+                    (
+                        page.number,
+                        "no readable holdings overview found; page contains undecodable font glyphs",
+                    )
                 )
 
     return HoldingsReading(
@@ -1624,14 +1653,16 @@ def read_holdings_overviews(
         + form.nr16_title_tokens
         + form.nr17_title_tokens
     )
-    total_pages, candidate_pages = find_pages_matching_tokens(path, tokens, neighbor_radius=1)
+    total_pages, candidate_pages, unreadable_pages = scan_pages_matching_tokens(
+        path, tokens, neighbor_radius=1
+    )
     if not candidate_pages:
         return HoldingsReading(
             document_kind=document_kind,
             document_year=document_year,
             facts=(),
             sum_checks=(),
-            skipped=(),
+            skipped=tuple(unreadable_pages),
             pages=total_pages,
         )
     reading = read_holdings_pages(
@@ -1640,4 +1671,13 @@ def read_holdings_overviews(
         document_year=document_year,
         profile=profile,
     )
+    if not reading.facts and not reading.sum_checks and unreadable_pages:
+        seen = {pno for pno, _ in reading.skipped}
+        merged = tuple(
+            sorted(
+                (*reading.skipped, *(item for item in unreadable_pages if item[0] not in seen)),
+                key=lambda item: item[0],
+            )
+        )
+        return replace(reading, skipped=merged, pages=total_pages)
     return replace(reading, pages=total_pages)
