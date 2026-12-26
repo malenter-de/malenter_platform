@@ -33,10 +33,12 @@ _SHORT_ELECTION_YEAR_RE = re.compile(r"\b(?:LW|KW|GW|EW|BTW|BW)\s*(\d{2})\b", re
 _STAND_DATE_RE = re.compile(r"Stand\s*:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", re.IGNORECASE)
 _ABOUT_STATUS_RE = re.compile(r"Status\s*:\s*([^\n<;]+)", re.IGNORECASE)
 _MUNICIPALITY_PART_RE = re.compile(
-    r"\b(?:GW\s+)?WK\s+(?:[IVXLCDM]+|\d+)\b"
+    r"\bGW\s+WK\s+(?:[IVXLCDM]+|\d+)\b"
     r"|\b(?:Wahlbezirke|Stimmbezirke|Wahlkreise)\s+(?:[IVXLCDM]+|\d+)\b",
     re.IGNORECASE,
 )
+_LONG_QUOTED_RE = re.compile(r"(['\"])(.{41,}?)\1")
+_LONG_RUN_RE = re.compile(r"\S{75,}")
 _RESIDUAL_GROUP_NAMES: frozenset[str] = frozenset(
     {"sonstige", "sonst.", "übrige", "uebrige", "wgr/eb"}
 )
@@ -90,6 +92,18 @@ def truncate_snippet(text: str, *, max_chars: int = MAX_REFUSAL_SNIPPET_CHARS) -
     return cleaned[: max_chars - 3] + "..."
 
 
+def _cap_detail(detail: str) -> str:
+    """Cap any embedded file excerpt in ``detail`` well below ``MAX_REFUSAL_SNIPPET_CHARS``."""
+    capped = _LONG_QUOTED_RE.sub(
+        lambda m: f"{m.group(1)}{truncate_snippet(m.group(2), max_chars=40)}{m.group(1)}",
+        detail,
+    )
+    capped = _LONG_RUN_RE.sub(lambda m: truncate_snippet(m.group(0), max_chars=60), capped)
+    if len(capped) > 200:
+        return truncate_snippet(capped, max_chars=160)
+    return capped
+
+
 def refusal(
     rule: str,
     place: str,
@@ -98,7 +112,7 @@ def refusal(
     snippet: str | None = None,
 ) -> ElectionFileError:
     """Build an ``ElectionFileError`` naming rule and place, capping content snippets at 80 chars."""
-    msg = f"[{rule}] {place}: {detail}"
+    msg = f"[{rule}] {place}: {_cap_detail(detail)}"
     if snippet is not None:
         msg += f" (near {truncate_snippet(snippet)!r})"
     return ElectionFileError(msg)
@@ -288,14 +302,31 @@ def _status_from_text(text: str | None) -> ResultStatus:
 def infer_result_status(
     heading: str | None,
     *,
+    alt_heading: str | None = None,
     preliminary_flag: bool | None = None,
     about_text: str | None = None,
     source_ref: str,
 ) -> tuple[ResultStatus, list[ReadingNote]]:
-    """Determine ``ResultStatus`` from heading and flags; note any disagreement."""
-    heading_status = _status_from_text(heading)
+    """Determine ``ResultStatus`` from heading(s) and flags; note any disagreement."""
+    primary_status = _status_from_text(heading)
+    alt_status = _status_from_text(alt_heading)
+    heading_status = primary_status if primary_status != "unstated" else alt_status
     notes: list[ReadingNote] = []
     conflict = False
+
+    if primary_status != "unstated" and alt_status != "unstated" and primary_status != alt_status:
+        conflict = True
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=(
+                    f"Result status conflict: heading {heading!r} ({primary_status}) disagrees "
+                    f"with alternate heading {alt_heading!r} ({alt_status}); "
+                    "leaving result_status unstated"
+                ),
+                source_ref=source_ref,
+            )
+        )
 
     if preliminary_flag is not None:
         flag_status: ResultStatus = "preliminary" if preliminary_flag else "final"

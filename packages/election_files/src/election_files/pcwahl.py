@@ -255,7 +255,8 @@ def _parse_pcwahl_core(
         else (assigns["vorl"].line if "vorl" in assigns else 1)
     )
     result_status, status_notes = infer_result_status(
-        zw or origzw,
+        zw,
+        alt_heading=origzw,
         preliminary_flag=vorl,
         about_text=about,
         source_ref=f"{filename}:line {status_line}",
@@ -380,11 +381,11 @@ def _parse_pcwahl_core(
         number, constituency = extract_unit_code_parts(printed_name)
         kind: UnitKind
         postal_mode: PostalMode | None
-        if is_municipality_part_name(printed_name):
+        if entitled1 == 0:
+            kind = "postal"
+        elif is_municipality_part_name(printed_name):
             kind = "municipality_part"
             number = ""
-        elif entitled1 == 0:
-            kind = "postal"
         else:
             kind = "ballot_box"
 

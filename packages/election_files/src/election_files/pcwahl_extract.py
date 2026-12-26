@@ -11,14 +11,31 @@ from election_files.pcwahl_tokenizer import ParsedAssignment
 
 _PAREN_CODE_RE = re.compile(r"\(([^()]+)\)\s*$")
 _DOT_CODE_RE = re.compile(r"^(?:\d+\.)+(B?\d+)$")
-_PCWAHL_SNIFF_RE = re.compile(
-    r"\bbeznamen\s*=\s*new\s+Array\b.*\berg\s*=\s*new\s+Array\b",
-    re.DOTALL,
-)
+_BEZNAMEN_SNIFF_RE = re.compile(r"\bbeznamen\s*=\s*new\s+Array\b")
+_ERG_SNIFF_RE = re.compile(r"\berg\s*=\s*new\s+Array\b")
 _HTML_SNIFF_RE = re.compile(r"<!doctype\s+html|<html\b|<script\b", re.IGNORECASE)
 _HIDDEN_STYLE_RE = re.compile(
-    r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?:\s|;|$))",
+    r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|"
+    r"opacity\s*:\s*0(?:\.0+)?(?:\s|;|$))",
     re.IGNORECASE,
+)
+_VOID_TAGS = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
 )
 
 
@@ -26,14 +43,14 @@ def is_pcwahl_js(text: str) -> bool:
     """Return True when plain text holds PC-Wahl JS data arrays (not wrapped in HTML)."""
     if _HTML_SNIFF_RE.search(text[:2048]):
         return False
-    return _PCWAHL_SNIFF_RE.search(text) is not None
+    return _BEZNAMEN_SNIFF_RE.search(text) is not None and _ERG_SNIFF_RE.search(text) is not None
 
 
 def is_pcwahl_html(text: str) -> bool:
     """Return True when HTML embeds PC-Wahl JS data arrays inside inline ``<script>`` blocks."""
     if not _HTML_SNIFF_RE.search(text[:4096]):
         return False
-    return _PCWAHL_SNIFF_RE.search(text) is not None
+    return _BEZNAMEN_SNIFF_RE.search(text) is not None and _ERG_SNIFF_RE.search(text) is not None
 
 
 class PcWahlHtmlExtractor(HTMLParser):
@@ -43,9 +60,8 @@ class PcWahlHtmlExtractor(HTMLParser):
         super().__init__(convert_charrefs=False)
         self._filename = filename
         self._limits = limits
-        self._depth = 0
+        self._stack: list[tuple[str, bool]] = []
         self._events = 0
-        self._hidden_depth = 0
         self._in_script = False
         self._script_start_line = 1
         self._script_buf: list[str] = []
@@ -85,34 +101,25 @@ class PcWahlHtmlExtractor(HTMLParser):
         self._option_val = None
         self._option_buf = []
 
+    def _is_hidden(self) -> bool:
+        return any(hidden for _, hidden in self._stack)
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self._count_event()
         tl = tag.lower()
         if tl == "option":
             self._flush_option()
-        if tl not in {
-            "meta",
-            "link",
-            "img",
-            "br",
-            "hr",
-            "input",
-            "col",
-            "base",
-            "area",
-            "param",
-            "option",
-        }:
-            self._depth += 1
-            if self._depth > self._limits.max_nesting:
+        is_void = tl in _VOID_TAGS
+        hidden_here = self._is_hidden_attrs(attrs)
+        if not is_void and tl != "option":
+            self._stack.append((tl, hidden_here))
+            if len(self._stack) > self._limits.max_nesting:
                 raise refusal(
                     "nesting_limit",
                     f"{self._filename}:line {self.getpos()[0]}",
-                    f"HTML nesting depth {self._depth} exceeds limit {self._limits.max_nesting}",
+                    f"HTML nesting depth {len(self._stack)} exceeds limit {self._limits.max_nesting}",
                 )
-        if self._hidden_depth > 0 or self._is_hidden_attrs(attrs):
-            if tl != "option":
-                self._hidden_depth += 1
+        if is_void or hidden_here or self._is_hidden():
             return
         if tl == "script":
             has_src = any(k.lower() == "src" and v for k, v in attrs)
@@ -130,29 +137,32 @@ class PcWahlHtmlExtractor(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         self._count_event()
         tl = tag.lower()
+        if tl in _VOID_TAGS:
+            return
         if tl == "script" and self._in_script:
             self.scripts.append((self._script_start_line, "".join(self._script_buf)))
             self._in_script = False
             self._script_buf = []
         elif tl in ("option", "select"):
             self._flush_option()
-        if self._hidden_depth > 0 and tl != "option":
-            self._hidden_depth = max(0, self._hidden_depth - 1)
-        if self._depth > 0 and tl != "option":
-            self._depth -= 1
+        if tl != "option":
+            for idx in range(len(self._stack) - 1, -1, -1):
+                if self._stack[idx][0] == tl:
+                    del self._stack[idx:]
+                    break
 
     def handle_data(self, data: str) -> None:
         if self._in_script:
             self._script_buf.append(data)
-        elif self._in_option and self._hidden_depth == 0:
+        elif self._in_option and not self._is_hidden():
             self._option_buf.append(data)
 
     def handle_entityref(self, name: str) -> None:
-        if self._in_option and self._hidden_depth == 0:
+        if self._in_option and not self._is_hidden():
             self._option_buf.append(f"&{name};")
 
     def handle_charref(self, name: str) -> None:
-        if self._in_option and self._hidden_depth == 0:
+        if self._in_option and not self._is_hidden():
             self._option_buf.append(f"&#{name};")
 
 

@@ -210,15 +210,23 @@ def tokenize_js(
             i = next_i
             line = next_line
             continue
-        if ch.isdigit():
+        if "0" <= ch <= "9":
             j = i + 1
             has_dot = False
-            while j < n and (text[j].isdigit() or (text[j] == "." and not has_dot)):
+            while j < n and (("0" <= text[j] <= "9") or (text[j] == "." and not has_dot)):
                 if text[j] == ".":
                     has_dot = True
                 j += 1
             raw = text[i:j]
-            num_val: int | float = float(raw) if has_dot else int(raw)
+            try:
+                num_val: int | float = float(raw) if has_dot else int(raw)
+            except ValueError as exc:
+                raise refusal(
+                    "invalid_number",
+                    f"{filename}:line {line}",
+                    "numeric literal cannot be parsed",
+                    snippet=raw,
+                ) from exc
             _emit(JsToken("NUM", num_val, line, raw))
             i = j
             continue
@@ -326,7 +334,7 @@ def _parse_needed_rhs(
             raise refusal(
                 "disallowed_js_expression",
                 f"{filename}:line {sep.line}",
-                f"disallowed token {sep.raw!r} inside new Array(...) for {var_name!r}",
+                f"disallowed token inside new Array(...) for {var_name!r}",
                 snippet=sep.raw,
             )
         raise refusal(
@@ -337,11 +345,25 @@ def _parse_needed_rhs(
     return _parse_scalar(tokens, pos, var_name=var_name, filename=filename)
 
 
-def _skip_non_needed_rhs(tokens: list[JsToken], pos: int, *, in_var_decl: bool) -> int:
+def _skip_non_needed_rhs(
+    tokens: list[JsToken],
+    pos: int,
+    *,
+    in_var_decl: bool,
+    needed_vars: frozenset[str],
+    filename: str,
+) -> int:
     depth = 0
     n = len(tokens)
     while pos < n:
         tok = tokens[pos]
+        if tok.kind == "ID" and tok.value in needed_vars:
+            raise refusal(
+                "disallowed_js_expression",
+                f"{filename}:line {tok.line}",
+                f"disallowed reference or mutation of needed variable {tok.value!r}",
+                snippet=tok.raw,
+            )
         if tok.kind == "SYM" and tok.value in ("(", "[", "{"):
             depth += 1
         elif tok.kind == "SYM" and tok.value in (")", "]", "}"):
@@ -417,7 +439,7 @@ def parse_pcwahl_assignments(
                         raise refusal(
                             "disallowed_js_expression",
                             f"{filename}:line {after.line}",
-                            f"disallowed trailing token {after.raw!r} in assignment to {var_name!r}",
+                            f"disallowed trailing token in assignment to {var_name!r}",
                             snippet=after.raw,
                         )
                 existing = parsed.get(var_name)
@@ -430,12 +452,22 @@ def parse_pcwahl_assignments(
                 parsed[var_name] = ParsedAssignment(var_name, value, var_line)
                 i = next_i
                 continue
-            i = _skip_non_needed_rhs(tokens, i + 2, in_var_decl=in_var_decl)
+            i = _skip_non_needed_rhs(
+                tokens, i + 2, in_var_decl=in_var_decl, needed_vars=needed_vars, filename=filename
+            )
             if i > 0 and tokens[i - 1].kind == "SYM" and tokens[i - 1].value == ";":
                 in_var_decl = False
             continue
-        # Non-assignment statement (e.g. `if(this.ldd2)ldd2=false;`, `male(sidx);`).
+        if tok.kind == "ID" and tok.value in needed_vars:
+            raise refusal(
+                "disallowed_js_expression",
+                f"{filename}:line {tok.line}",
+                f"disallowed mutation or expression on needed variable {tok.value!r}",
+                snippet=tok.raw,
+            )
         in_var_decl = False
-        i = _skip_non_needed_rhs(tokens, i + 1, in_var_decl=False)
+        i = _skip_non_needed_rhs(
+            tokens, i + 1, in_var_decl=False, needed_vars=needed_vars, filename=filename
+        )
 
     return parsed
