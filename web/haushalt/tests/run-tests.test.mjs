@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import annotations from "../scripts/ci-annotations.mjs";
 import { splitTests } from "../scripts/run-tests.mjs";
 
 test("every test file runs in exactly one half, sorted by the helpers it reaches", async () => {
@@ -24,4 +25,15 @@ test("every test file runs in exactly one half, sorted by the helpers it reaches
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+});
+
+test("on GitHub a failed test becomes one annotation, its suite none", async () => {
+	const events = [
+		{ type: "test:pass", data: { name: "fine" } },
+		{ type: "test:fail", data: { name: "inner 100%", details: { error: { cause: new Error("one\ntwo") } } } },
+		{ type: "test:fail", data: { name: "outer", details: { error: { failureType: "subtestsFailed" } } } },
+	];
+	const out = [];
+	for await (const line of annotations(events)) out.push(line.trim());
+	assert.deepEqual(out, ["::error title=node --test::inner 100%25%0Aone%0Atwo"]);
 });
