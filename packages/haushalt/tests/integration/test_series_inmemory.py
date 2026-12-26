@@ -255,11 +255,20 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
 
     # Removing published.haushalt_caveat_check rows also aborts freeze.
     db.published_supplement_checks.extend(saved_supp)
+    saved_cav = list(db.published_caveat_checks)
     db.published_caveat_checks.clear()
     pub_no_cav = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
     with pytest.raises(ProblemError, match=r"published\.haushalt_caveat_check"):
         freeze_release(pub_no_cav, tmp_path / "api_no_cav")
     assert not (tmp_path / "api_no_cav").exists()
+
+    # Removing published.haushalt_schedule_check rows also aborts freeze (pre-0037 release).
+    db.published_caveat_checks.extend(saved_cav)
+    db.published_schedule_checks.clear()
+    pub_no_sched = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
+    with pytest.raises(ProblemError, match=r"published\.haushalt_schedule_check"):
+        freeze_release(pub_no_sched, tmp_path / "api_no_sched")
+    assert not (tmp_path / "api_no_sched").exists()
 
 
 def test_release_and_summary_record_whole_budget_result_and_financial_diffs(
