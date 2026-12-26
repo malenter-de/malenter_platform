@@ -422,3 +422,48 @@ test("Requirement 16 fixture contains every required scenario relative to fixed 
 		"has source with own licence",
 	);
 });
+
+test("L1: decomposed NFD umlauts match NFC and ASCII umlaut queries", () => {
+	const nfdTitle = "Märchenstunde".normalize("NFD");
+	assert.notEqual(nfdTitle, "Märchenstunde");
+	assert.equal(normalizeSearchText(nfdTitle), "maerchenstunde");
+
+	const idx = prepareDateIndex([makeDate({ event: "nfd-1", title: nfdTitle })], "2026-05-15", {});
+	for (const q of ["Märchen", "maerchen", "Märchen".normalize("NFD")]) {
+		const hits = filterPreparedDates(idx, { q, zeit: "all", ort: "", art: "", quelle: "" }, "2026-05-15");
+		assert.deepEqual(
+			hits.map((e) => e.date.event),
+			["nfd-1"],
+			`query ${JSON.stringify(q)} must match NFD title`,
+		);
+	}
+});
+
+test("L5: buildMonthDayMap places multi-day events into every spanned cell of the month grid", () => {
+	assert.equal(typeof calendarLogic.buildMonthDayMap, "function", "buildMonthDayMap must live in calendar-logic.ts");
+	assert.equal(typeof calendarLogic.monthHasDates, "function", "monthHasDates must live in calendar-logic.ts");
+
+	const fixture = generateFixture(FIXTURE_NOW);
+	const market = fixture.dates.dates.find((d) => d.title.includes("Frühlingsmarkt"));
+	assert.ok(market);
+	assert.equal(market.starts_on, "2026-05-14");
+	assert.equal(market.ends_on, "2026-05-17");
+
+	const weeks = getMonthGrid("2026-05");
+	const byDay = calendarLogic.buildMonthDayMap(fixture.dates.dates, weeks);
+	for (const dayKey of ["2026-05-14", "2026-05-15", "2026-05-16", "2026-05-17"]) {
+		const cellEvents = (byDay.get(dayKey) ?? []).map((d) => d.event);
+		assert.ok(cellEvents.includes(market.event), `multi-day market must appear in cell ${dayKey}`);
+	}
+	assert.equal(
+		(byDay.get("2026-05-13") ?? []).some((d) => d.event === market.event),
+		false,
+	);
+	assert.equal(
+		(byDay.get("2026-05-18") ?? []).some((d) => d.event === market.event),
+		false,
+	);
+
+	assert.equal(calendarLogic.monthHasDates(fixture.dates.dates, "2026-05"), true);
+	assert.equal(calendarLogic.monthHasDates(fixture.dates.dates, "2026-07"), false);
+});

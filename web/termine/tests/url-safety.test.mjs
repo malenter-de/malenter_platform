@@ -22,7 +22,7 @@ test("F3: isValidLiveDateList checks every field the page reads and rejects any 
 	const badCases = [
 		["null payload", () => null],
 		["bad written_at", () => ({ ...clone(), written_at: "not-a-date" })],
-		["missing licence", () => ({ ...clone(), licence: "" })],
+		["non-string licence", () => ({ ...clone(), licence: null })],
 		[
 			"missing further_sources",
 			() => {
@@ -88,10 +88,10 @@ test("F3: isValidLiveDateList checks every field the page reads and rejects any 
 			},
 		],
 		[
-			"bad category",
+			"non-string category",
 			() => {
 				const c = clone();
-				c.dates[0].category = "";
+				c.dates[0].category = 42;
 				return c;
 			},
 		],
@@ -131,6 +131,18 @@ test("F3: isValidLiveDateList checks every field the page reads and rejects any 
 	for (const [label, makeBad] of badCases) {
 		assert.equal(isValidLiveDateList(makeBad()), false, `must reject ${label}`);
 	}
+
+	// L2: Contract-valid empty strings (allowed by termine.openapi.yaml) must be accepted so
+	// a build-valid file is never refused by the browser guard.
+	const withEmptyStrings = clone();
+	withEmptyStrings.licence = "";
+	withEmptyStrings.dates[0].title = "";
+	withEmptyStrings.dates[0].category = "";
+	withEmptyStrings.dates[0].source.name = "";
+	const withPlace = withEmptyStrings.dates.find((d) => d.place !== null);
+	assert.ok(withPlace);
+	withPlace.place.name = "";
+	assert.equal(isValidLiveDateList(withEmptyStrings), true, "L2: contract-valid empty strings must pass guard");
 });
 
 test("URL safety rejects javascript:/data:, URL state round-trips, and invalid month/day params fall back", () => {
